@@ -41,7 +41,20 @@ Inflect in four other places instead, and each is a track below:
 
 ## Current state (true today)
 
-Nothing ISA-specific has shipped. The pieces each track builds on exist:
+**Track 1 has shipped** (#6014). `src/data/libraries/isa-315-it-risk-areas.yaml`
+(key `ISA315-IT-2019`) is an installable readiness view: 19 assessable areas in
+four groups (the IT environment, information used in financial reporting,
+general IT controls, service organisations), numbers and our own paraphrase only.
+Three crosswalks map it onto controls a tenant already runs:
+`mappings/isa315-to-coso.yaml` (every general IT control area reaches principle
+11), `isa315-to-iso27001.yaml` and `isa315-to-soc2.yaml`, graded conservatively
+with no EQUAL row. It ships without a starter pack on purpose (a tenant answers
+it with controls it already holds), declared bare in
+`tests/guardrails/framework-starter-pack-completeness.test.ts`, and
+`tests/guardrails/isa315-readiness-library.test.ts` holds its labelling, its
+prose and its crosswalks.
+
+The pieces the other tracks build on exist:
 
 - **The framework library system** (`docs/framework-library-system.md`): YAML
   libraries in `src/data/libraries/`, mapping sets in
@@ -67,7 +80,9 @@ Nothing ISA-specific has shipped. The pieces each track builds on exist:
 
 ## Roadmap (future direction)
 
-### Track 1: financial-audit readiness (ISA 315), #6014
+### Track 1: financial-audit readiness (ISA 315), #6014 (shipped)
+
+Shipped as described below; see Current state for what is in the repository.
 
 ISA 315 (Revised 2019) has the auditor understand the client's IT environment,
 identify the risks arising from its use of IT, and identify the general IT
