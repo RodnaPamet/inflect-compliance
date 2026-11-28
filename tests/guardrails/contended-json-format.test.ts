@@ -339,7 +339,13 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // after `failed-migration-recovery.md` and before `joule-byoa.md`
         // ('f' < 'g' < 'j'). Two textual inserts, +6/-0 against main; the
         // previous digest matched main's file before the inserts.
-        keyOrderSha: '43ca7a1c08df5630f736b09cd2fd7480b64eea70c43fd596d8a1e14e5fffaf1b',
+        //
+        // Moved 2026-11-28 by one sorted ADDITION, docs/isa-integration-design.md
+        // (#6013), after `docs/integration-registry-sync-architecture.md`
+        // ('integ' < 'isa') and before `docs/jml-hris-write-back-design.md`,
+        // +3/-0 against main; the previous digest matched main's file before
+        // the insert, and this one is the guard's own reading of the merged file.
+        keyOrderSha: '5152cb605c68565eb5a66c88b4d514a673aacd27171db25da9cdd36853413098',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

@@ -32,6 +32,7 @@ import { prisma } from '@/lib/prisma';
 import { sendEmail } from '@/lib/mailer';
 import { resolveTenantEmailEnvelope } from '@/app-layer/notifications/settings';
 import type { JobRunResult } from './types';
+import { workspaceEmailWording, type EmailWording } from '@/app-layer/notifications/email-wording';
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -236,8 +237,9 @@ async function generateAndSendDigest(
         return false;
     }
 
-    // 5. Render and send
-    const { subject, text, html } = renderDigestEmail(data, trendDays);
+    // 5. Render and send, in the workspace's default language
+    const w = await workspaceEmailWording(prisma, tenant.id);
+    const { subject, text, html } = renderDigestEmail(data, trendDays, w);
 
     for (const email of recipients) {
         await sendEmail({
@@ -284,8 +286,8 @@ async function getDigestRecipients(tenantId: string): Promise<string[]> {
 
 // ─── Email Rendering ────────────────────────────────────────────────
 
-function formatDelta(val: number | null, suffix: string = ''): string {
-    if (val === null) return 'N/A';
+function formatDelta(w: EmailWording, val: number | null, suffix: string = ''): string {
+    if (val === null) return w.t('complianceDigest.notAvailable');
     const sign = val > 0 ? '+' : '';
     return `${sign}${val.toFixed(1)}${suffix}`;
 }
@@ -316,59 +318,69 @@ function headerSafe(str: string): string {
     return str.replace(/[\u0000-\u001f\u007f]+/g, ' ');
 }
 
-function renderDigestEmail(data: DigestData, trendDays: number): { subject: string; text: string; html: string } {
-    const subject = `[${headerSafe(data.tenantName)}] Weekly Compliance Digest — ${data.snapshotDate}`;
+/**
+ * The digest in the workspace's default language (#5996, owner decision
+ * 2026-11-28), as every email is. It quotes no catalogue text: numbers and
+ * the workspace's own name only.
+ */
+function renderDigestEmail(data: DigestData, trendDays: number, w: EmailWording): { subject: string; text: string; html: string } {
+    const { t } = w;
+    const k = (key: string, values?: Record<string, string | number>) => t(`complianceDigest.${key}`, values);
+    const subject = k('subject', { tenant: headerSafe(data.tenantName), date: data.snapshotDate });
+    const days = trendDays;
 
     // Plain text version
     const text = [
-        `Weekly Compliance Digest — ${data.tenantName}`,
-        `Report Date: ${data.snapshotDate}`,
+        k('title', { tenant: data.tenantName }),
+        k('reportDate', { date: data.snapshotDate }),
         ``,
-        `── Control Coverage ──`,
-        `  Coverage: ${data.controlCoveragePercent.toFixed(1)}% (${data.controlsImplemented}/${data.controlsApplicable})`,
-        `  ${trendDays}d change: ${formatDelta(data.coverageDelta, 'pp')}`,
+        k('sectionCoverage'),
+        k('coverageLine', { percent: data.controlCoveragePercent.toFixed(1), implemented: data.controlsImplemented, applicable: data.controlsApplicable }),
+        k('coverageChange', { days, delta: formatDelta(w, data.coverageDelta, 'pp') }),
         ``,
-        `── Risk Posture ──`,
-        `  Total: ${data.risksTotal} | Open: ${data.risksOpen}`,
-        `  Critical: ${data.risksCritical} | High: ${data.risksHigh}`,
-        `  ${trendDays}d open change: ${formatDelta(data.risksOpenDelta)}`,
+        k('sectionRisk'),
+        k('riskTotals', { total: data.risksTotal, open: data.risksOpen }),
+        k('riskSeverity', { critical: data.risksCritical, high: data.risksHigh }),
+        k('riskChange', { days, delta: formatDelta(w, data.risksOpenDelta) }),
         ``,
-        `── Evidence & Deadlines ──`,
-        `  Overdue: ${data.evidenceOverdue} | Due ≤7d: ${data.evidenceDueSoon7d}`,
-        `  ${trendDays}d overdue change: ${formatDelta(data.evidenceOverdueDelta)}`,
+        k('sectionEvidence'),
+        k('evidenceLine', { overdue: data.evidenceOverdue, soon: data.evidenceDueSoon7d }),
+        k('evidenceChange', { days, delta: formatDelta(w, data.evidenceOverdueDelta) }),
         ``,
-        `── Tasks & Findings ──`,
-        `  Open tasks: ${data.tasksOpen} (${data.tasksOverdue} overdue)`,
-        `  Open findings: ${data.findingsOpen}`,
-        `  ${trendDays}d findings change: ${formatDelta(data.findingsOpenDelta)}`,
+        k('sectionWork'),
+        k('tasksLine', { open: data.tasksOpen, overdue: data.tasksOverdue }),
+        k('findingsLine', { open: data.findingsOpen }),
+        k('findingsChange', { days, delta: formatDelta(w, data.findingsOpenDelta) }),
         ``,
-        `── Attention Required ──`,
-        ...(data.policiesOverdueReview > 0 ? [`  ${data.policiesOverdueReview} policies need review`] : []),
-        ...(data.tasksOverdue > 0 ? [`  ${data.tasksOverdue} overdue tasks`] : []),
-        ...(data.evidenceOverdue > 0 ? [`  ${data.evidenceOverdue} overdue evidence items`] : []),
-        ...(data.risksCritical > 0 ? [`  ${data.risksCritical} critical risks`] : []),
+        k('sectionAttention'),
+        ...(data.policiesOverdueReview > 0 ? [k('attentionPolicies', { count: data.policiesOverdueReview })] : []),
+        ...(data.tasksOverdue > 0 ? [k('attentionTasks', { count: data.tasksOverdue })] : []),
+        ...(data.evidenceOverdue > 0 ? [k('attentionEvidence', { count: data.evidenceOverdue })] : []),
+        ...(data.risksCritical > 0 ? [k('attentionRisks', { count: data.risksCritical })] : []),
         ...(data.policiesOverdueReview === 0 && data.tasksOverdue === 0 && data.evidenceOverdue === 0 && data.risksCritical === 0
-            ? ['  ✓ No urgent items.'] : []),
+            ? [`  ✓ ${k('attentionNone')}`] : []),
         ``,
-        `— Inflect Compliance`,
+        t('common.signOff'),
     ].join('\n');
+
+    const e = (key: string, values?: Record<string, string | number>) => escapeHtml(k(key, values));
 
     // HTML version
     const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="${w.locale}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
 <body style="margin:0;padding:0;background:#0f172a;color:#f1f5f9;font-family:Inter,system-ui,sans-serif;">
 <div style="max-width:600px;margin:0 auto;padding:32px 24px;">
-  <h1 style="font-size:20px;font-weight:700;margin:0 0 4px;">Weekly Compliance Digest</h1>
+  <h1 style="font-size:20px;font-weight:700;margin:0 0 4px;">${e('heading')}</h1>
   <p style="font-size:13px;color:#94a3b8;margin:0 0 24px;">${escapeHtml(data.tenantName)} — ${data.snapshotDate}</p>
 
   <!-- Coverage -->
   <div style="background:rgba(30,41,59,0.8);border:1px solid rgba(51,65,85,0.5);border-radius:12px;padding:16px;margin-bottom:12px;">
-    <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Control Coverage</div>
+    <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">${e('cardCoverage')}</div>
     <div style="display:flex;align-items:baseline;gap:8px;">
       <span style="font-size:28px;font-weight:700;color:#22c55e;">${data.controlCoveragePercent.toFixed(1)}%</span>
-      <span style="font-size:13px;color:#94a3b8;">${data.controlsImplemented} of ${data.controlsApplicable}</span>
-      <span style="font-size:12px;color:${deltaColor(data.coverageDelta, true)};margin-left:auto;">${formatDelta(data.coverageDelta, 'pp')}</span>
+      <span style="font-size:13px;color:#94a3b8;">${e('coverageOf', { implemented: data.controlsImplemented, applicable: data.controlsApplicable })}</span>
+      <span style="font-size:12px;color:${deltaColor(data.coverageDelta, true)};margin-left:auto;">${escapeHtml(formatDelta(w, data.coverageDelta, 'pp'))}</span>
     </div>
     <div style="background:#1e293b;border-radius:999px;height:6px;margin-top:8px;overflow:hidden;">
       <div style="background:linear-gradient(90deg,#6366f1,#22c55e);height:100%;border-radius:999px;width:${Math.min(data.controlCoveragePercent, 100)}%;"></div>
@@ -378,51 +390,51 @@ function renderDigestEmail(data: DigestData, trendDays: number): { subject: stri
   <!-- Risk + Evidence row -->
   <div style="display:flex;gap:12px;margin-bottom:12px;">
     <div style="flex:1;background:rgba(30,41,59,0.8);border:1px solid rgba(51,65,85,0.5);border-radius:12px;padding:16px;">
-      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Risks</div>
+      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">${e('cardRisks')}</div>
       <div style="font-size:24px;font-weight:700;color:#f59e0b;">${data.risksOpen}</div>
-      <div style="font-size:11px;color:#94a3b8;">open of ${data.risksTotal}</div>
-      ${data.risksCritical > 0 ? `<div style="font-size:11px;color:#ef4444;margin-top:4px;">${data.risksCritical} critical</div>` : ''}
+      <div style="font-size:11px;color:#94a3b8;">${e('risksOpenOf', { total: data.risksTotal })}</div>
+      ${data.risksCritical > 0 ? `<div style="font-size:11px;color:#ef4444;margin-top:4px;">${e('risksCritical', { count: data.risksCritical })}</div>` : ''}
     </div>
     <div style="flex:1;background:rgba(30,41,59,0.8);border:1px solid rgba(51,65,85,0.5);border-radius:12px;padding:16px;">
-      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Evidence</div>
+      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">${e('cardEvidence')}</div>
       <div style="font-size:24px;font-weight:700;color:${data.evidenceOverdue > 0 ? '#ef4444' : '#22c55e'};">${data.evidenceOverdue}</div>
-      <div style="font-size:11px;color:#94a3b8;">overdue</div>
-      ${data.evidenceDueSoon7d > 0 ? `<div style="font-size:11px;color:#f59e0b;margin-top:4px;">${data.evidenceDueSoon7d} due this week</div>` : ''}
+      <div style="font-size:11px;color:#94a3b8;">${e('overdue')}</div>
+      ${data.evidenceDueSoon7d > 0 ? `<div style="font-size:11px;color:#f59e0b;margin-top:4px;">${e('evidenceDueThisWeek', { count: data.evidenceDueSoon7d })}</div>` : ''}
     </div>
   </div>
 
   <!-- Tasks + Findings row -->
   <div style="display:flex;gap:12px;margin-bottom:12px;">
     <div style="flex:1;background:rgba(30,41,59,0.8);border:1px solid rgba(51,65,85,0.5);border-radius:12px;padding:16px;">
-      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Tasks</div>
+      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">${e('cardTasks')}</div>
       <div style="font-size:24px;font-weight:700;color:#818cf8;">${data.tasksOpen}</div>
-      <div style="font-size:11px;color:#94a3b8;">open</div>
-      ${data.tasksOverdue > 0 ? `<div style="font-size:11px;color:#ef4444;margin-top:4px;">${data.tasksOverdue} overdue</div>` : ''}
+      <div style="font-size:11px;color:#94a3b8;">${e('open')}</div>
+      ${data.tasksOverdue > 0 ? `<div style="font-size:11px;color:#ef4444;margin-top:4px;">${e('tasksOverdue', { count: data.tasksOverdue })}</div>` : ''}
     </div>
     <div style="flex:1;background:rgba(30,41,59,0.8);border:1px solid rgba(51,65,85,0.5);border-radius:12px;padding:16px;">
-      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Findings</div>
+      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">${e('cardFindings')}</div>
       <div style="font-size:24px;font-weight:700;color:#a855f7;">${data.findingsOpen}</div>
-      <div style="font-size:11px;color:#94a3b8;">open</div>
+      <div style="font-size:11px;color:#94a3b8;">${e('open')}</div>
     </div>
   </div>
 
   <!-- Attention Required -->
   ${(() => {
       const items: string[] = [];
-      if (data.risksCritical > 0) items.push(`<span style="color:#ef4444;">● ${data.risksCritical} critical risk${data.risksCritical > 1 ? 's' : ''}</span>`);
-      if (data.evidenceOverdue > 0) items.push(`<span style="color:#ef4444;">● ${data.evidenceOverdue} overdue evidence</span>`);
-      if (data.tasksOverdue > 0) items.push(`<span style="color:#f59e0b;">● ${data.tasksOverdue} overdue task${data.tasksOverdue > 1 ? 's' : ''}</span>`);
-      if (data.policiesOverdueReview > 0) items.push(`<span style="color:#f59e0b;">● ${data.policiesOverdueReview} policies need review</span>`);
-      if (items.length === 0) items.push(`<span style="color:#22c55e;">✓ No urgent items</span>`);
+      if (data.risksCritical > 0) items.push(`<span style="color:#ef4444;">● ${e('chipRisks', { count: data.risksCritical })}</span>`);
+      if (data.evidenceOverdue > 0) items.push(`<span style="color:#ef4444;">● ${e('chipEvidence', { count: data.evidenceOverdue })}</span>`);
+      if (data.tasksOverdue > 0) items.push(`<span style="color:#f59e0b;">● ${e('chipTasks', { count: data.tasksOverdue })}</span>`);
+      if (data.policiesOverdueReview > 0) items.push(`<span style="color:#f59e0b;">● ${e('chipPolicies', { count: data.policiesOverdueReview })}</span>`);
+      if (items.length === 0) items.push(`<span style="color:#22c55e;">✓ ${e('chipNone')}</span>`);
       return `
   <div style="background:rgba(30,41,59,0.8);border:1px solid rgba(51,65,85,0.5);border-radius:12px;padding:16px;margin-bottom:24px;">
-    <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Attention Required</div>
+    <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">${e('cardAttention')}</div>
     <div style="font-size:13px;line-height:1.8;">${items.join('<br>')}</div>
   </div>`;
   })()}
 
   <p style="font-size:11px;color:#64748b;text-align:center;margin:0;">
-    Inflect Compliance — automated weekly digest
+    ${e('footer')}
   </p>
 </div>
 </body>

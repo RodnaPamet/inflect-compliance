@@ -9,9 +9,9 @@
  *   3. A stored value the product does not support, or no row at all, reads
  *      as English.
  *   4. The language is read where the email is enqueued (the outbox row is
- *      sent as rendered), once, and only for the TASK_ASSIGNED emails: the
- *      bulk-Assign digest follows it too (owner decision 2026-11-25), and
- *      every other email stays English and reads nothing.
+ *      sent as rendered), once; the bulk-Assign digest follows it too (owner
+ *      decision 2026-11-25). Since 2026-11-28 every other email does as well
+ *      (`emails-workspace-language.test.ts`).
  */
 jest.mock('@/env', () => ({ env: { APP_URL: 'https://app.example.test/' } }));
 jest.mock('@/app-layer/notifications/settings', () => ({

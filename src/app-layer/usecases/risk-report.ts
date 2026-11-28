@@ -21,6 +21,8 @@ import { getStorageProvider, generatePathKey, assertTenantKey } from '@/lib/stor
 import { sendEmail } from '@/lib/mailer';
 import { logger } from '@/lib/observability/logger';
 import { resolveTenantEmailEnvelope } from '../notifications/settings';
+import { emailWording } from '../notifications/email-wording';
+import { readWorkspaceLocale } from '@/lib/i18n/workspace-text';
 import { getSharePointClient, listSharePointConnections } from '../integrations/providers/sharepoint';
 import {
     resolveScheduleRecipients,
@@ -232,7 +234,12 @@ export async function deliverReportByEmail(
 ): Promise<number> {
     if (run.status !== 'COMPLETED' || !run.outputPath || recipients.length === 0) return 0;
     // Before the artefact is read: a switched-off workspace costs no storage read.
-    const envelope = await runInTenantContext(ctx, (db) => resolveTenantEmailEnvelope(db, ctx.tenantId));
+    // The workspace's default language is read beside it: every email is
+    // written in it (#5996, owner decision 2026-11-28).
+    const { envelope, locale } = await runInTenantContext(ctx, async (db) => ({
+        envelope: await resolveTenantEmailEnvelope(db, ctx.tenantId),
+        locale: await readWorkspaceLocale(db, ctx.tenantId),
+    }));
     if (!envelope) {
         logger.info('report-delivery: email skipped — email notifications are switched off', {
             component: 'report-delivery',
@@ -254,10 +261,11 @@ export async function deliverReportByEmail(
                 'Deliver it to SharePoint or download it directly.',
         );
     }
+    const { t } = await emailWording(locale);
     await sendEmail({
         to: recipients.join(', '),
-        subject: `Scheduled risk report — ${label}`,
-        text: `Your scheduled risk report "${label}" is attached (report-${run.id}.${meta.ext}).`,
+        subject: t('riskReport.subject', { label }),
+        text: t('riskReport.body', { label, file: `report-${run.id}.${meta.ext}` }),
         attachments: [{ filename: `risk-report-${run.id}.${meta.ext}`, content, contentType: meta.mime }],
         ...envelope,
     });

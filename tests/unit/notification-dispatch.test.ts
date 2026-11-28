@@ -63,14 +63,24 @@ jest.mock('@/lib/prisma', () => ({
 
 import type { DueItem } from '../../src/app-layer/jobs/types';
 import {
-    buildDeadlineDigestEmail,
-    buildEvidenceExpiryDigestEmail,
-    buildVendorRenewalDigestEmail,
+    buildDeadlineDigestEmail as buildDeadlineDigestEmailRaw,
+    buildEvidenceExpiryDigestEmail as buildEvidenceExpiryDigestEmailRaw,
+    buildVendorRenewalDigestEmail as buildVendorRenewalDigestEmailRaw,
 } from '../../src/app-layer/notifications/digest-templates';
 import {
     dispatchDigest,
     buildDigestDedupeKey,
 } from '../../src/app-layer/notifications/digest-dispatcher';
+
+import { emailWording, type EmailWording } from '@/app-layer/notifications/email-wording';
+// The builders take the workspace's wording (#5996); these tests read the English.
+let en: EmailWording;
+beforeAll(async () => {
+    en = await emailWording('en');
+});
+const buildDeadlineDigestEmail = (payload: Parameters<typeof buildDeadlineDigestEmailRaw>[0]) => buildDeadlineDigestEmailRaw(payload, en);
+const buildEvidenceExpiryDigestEmail = (payload: Parameters<typeof buildEvidenceExpiryDigestEmailRaw>[0]) => buildEvidenceExpiryDigestEmailRaw(payload, en);
+const buildVendorRenewalDigestEmail = (payload: Parameters<typeof buildVendorRenewalDigestEmailRaw>[0]) => buildVendorRenewalDigestEmailRaw(payload, en);
 
 // ─── Test Fixtures ──────────────────────────────────────────────────
 

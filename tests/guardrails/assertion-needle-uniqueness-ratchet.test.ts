@@ -668,7 +668,13 @@ const HIGH_MULTIPLICITY = 5;
 // 1120 -> 1119 on 2026-11-23 (#5823). `rq4-back-link-fixes` stopped reading
 // the section map out of BackAffordance's source; the map moved to
 // `canonical-parents.ts` and is asserted as data. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1119;
+// 1119 -> 1100 on 2026-11-28 (#5996). The weekly compliance digest's wording
+// moved to the message files when every email began following the
+// workspace's language, and `compliance-digest.test.ts` stopped reading the
+// job's source for labels and field names ("Risks", "risksOpen" eleven
+// times, "Evidence" five). Its email-content tests render the email and
+// assert on what a reader sees. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1100;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -806,7 +812,10 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1119;
 // to the execution row's lineage write — see the ambiguous baseline. Measured.
 // 154 -> 153 on 2026-11-19: the same p5a narrowing, whose `createdAt` needle
 // had sat at eight positions in processes.prisma. Measured.
-const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 152;
+// 152 -> 145 on 2026-11-28 (#5996): seven of the compliance-digest needles
+// that left with its source reads (see the ambiguous baseline) had five or
+// more satisfying positions. Measured.
+const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 145;
 
 /**
  * RAISED 1444 -> 1449 on 2026-09-06, and the reason is recorded because a rise
