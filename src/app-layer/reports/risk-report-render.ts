@@ -7,6 +7,7 @@
  *
  * @module reports/risk-report-render
  */
+import { reportWording } from '@/lib/pdf/wording';
 import PptxGenJS from 'pptxgenjs';
 import { createPdfDocument } from '@/lib/pdf/pdfKitFactory';
 import { addCoverPage, applyHeadersAndFooters } from '@/lib/pdf/layout';
@@ -83,7 +84,8 @@ export function renderCsv(data: ReportData): Buffer {
 /** PDF export — branded cover + KPI summary + top-risks table. */
 export async function renderPdf(data: ReportData): Promise<Buffer> {
     const money = moneyFor(data);
-    const meta = { tenantName: data.tenantName, reportTitle: data.title, reportSubtitle: 'Risk quantification report', generatedAt: data.generatedAt };
+    // English until the risk report takes the workspace's language.
+    const meta = { wording: await reportWording(), tenantName: data.tenantName, reportTitle: data.title, reportSubtitle: 'Risk quantification report', generatedAt: data.generatedAt };
     const doc = createPdfDocument(meta);
     addCoverPage(doc, meta);
     doc.addPage();

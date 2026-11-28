@@ -17,6 +17,8 @@ import type { RequestContext } from '@/app-layer/types';
 import { generateReadinessReport } from '@/app-layer/usecases/framework/coverage';
 import { resolveInstalledFrameworkKey } from '@/app-layer/usecases/soa';
 import { auditReadinessLabels } from './report-labels';
+import { reportText, reportWording } from '@/lib/pdf/wording';
+import type { Locale } from '@/lib/locale-constants';
 import { createPdfDocument } from '@/lib/pdf/pdfKitFactory';
 import { addCoverPage, addMetadataPage, applyHeadersAndFooters } from '@/lib/pdf/layout';
 import { renderTable, autoColumnWidths } from '@/lib/pdf/table';
@@ -26,8 +28,11 @@ import prisma from '@/lib/prisma';
 
 export async function generateAuditReadinessPdf(
     ctx: RequestContext,
-    options?: { framework?: string; watermark?: WatermarkMode },
+    options?: { framework?: string; watermark?: WatermarkMode; locale?: Locale },
 ): Promise<PDFKit.PDFDocument> {
+    // The exporter's language (#5996, owner decision 2026-11-28).
+    const w = await reportWording(options?.locale);
+    const { t } = w;
     // ─── Fetch data — the readiness spine (same payload the view renders) ───
     const frameworkKey = options?.framework && options.framework.length > 0
         ? options.framework
@@ -46,8 +51,8 @@ export async function generateAuditReadinessPdf(
         .digest('hex');
 
     const frameworkName = report.framework.version
-        ? `${report.framework.name} ${report.framework.version}`
-        : report.framework.name;
+        ? `${reportText(w, report.framework.name)} ${report.framework.version}`
+        : reportText(w, report.framework.name);
 
     // ─── Framework-derived labels (PR-H) — SoA/Annex-A wording is gated behind
     // the ISO family, so a SOC 2 / NIS2 report never leaks an ISO literal. ───
@@ -55,12 +60,13 @@ export async function generateAuditReadinessPdf(
         frameworkName,
         hasStatementOfApplicability: report.hasStatementOfApplicability,
         requirementCount: s.totalRequirements,
-    });
+    }, w);
 
     // ─── Meta ───
     const meta: ReportMeta = {
-        tenantName: tenant?.name || 'Tenant',
-        reportTitle: 'Audit Readiness Report',
+        wording: w,
+        tenantName: tenant?.name || t('layout.tenantFallback'),
+        reportTitle: t('readiness.auditTitle'),
         reportSubtitle: labels.reportSubtitle,
         generatedAt: report.generatedAt,
         framework: report.framework.key,
@@ -70,8 +76,8 @@ export async function generateAuditReadinessPdf(
 
     const dataSources: DataSourceNote[] = [
         { source: labels.applicabilitySection, description: labels.dataSourceDescription },
-        { source: 'Implementation Verdict', description: 'Per-requirement implemented / gap / excepted rollup across its applicable mapped controls.' },
-        { source: 'Control Evidence', description: 'Evidence counts and overdue-task signals feeding the readiness score.' },
+        { source: t('readiness.sourceVerdict'), description: t('readiness.sourceVerdictDescription') },
+        { source: t('readiness.sourceEvidence'), description: t('readiness.sourceEvidenceDescription') },
     ];
 
     // ─── Build PDF ───
@@ -81,21 +87,21 @@ export async function generateAuditReadinessPdf(
     doc.addPage();
 
     // Summary metrics — readiness spine numbers (match the on-screen view).
-    addSectionTitle(doc, 'Summary');
+    addSectionTitle(doc, t('readiness.summary'));
     addSummaryMetrics(doc, [
-        { label: 'Total Requirements', value: s.totalRequirements },
-        { label: 'Mapped', value: s.mappedRequirements },
-        { label: 'Coverage', value: `${s.coveragePercent}%` },
-        { label: 'Implemented', value: s.implementedRequirements },
-        { label: 'Gaps', value: s.gapRequirements },
-        { label: 'Excepted', value: s.exceptedRequirements },
-        { label: 'Readiness', value: `${s.readinessScore}/100` },
+        { label: t('readiness.totalRequirements'), value: s.totalRequirements },
+        { label: t('readiness.mapped'), value: s.mappedRequirements },
+        { label: t('readiness.coverage'), value: `${s.coveragePercent}%` },
+        { label: t('readiness.implemented'), value: s.implementedRequirements },
+        { label: t('readiness.gaps'), value: s.gapRequirements },
+        { label: t('readiness.excepted'), value: s.exceptedRequirements },
+        { label: t('readiness.readiness'), value: `${s.readinessScore}/100` },
     ]);
 
     addSpacer(doc);
 
     // Readiness status — a readiness verdict, NOT an ISO "SoA is audit-ready" line.
-    addSectionTitle(doc, 'Readiness Status');
+    addSectionTitle(doc, t('readiness.status'));
     // "Audit-ready" must mean audit-ready. Requirement coverage alone does not
     // establish it: this branch used to fire on gaps=0 and unmapped=0 whatever
     // the evidence position, which on a large catalogue produced "Audit-ready —
@@ -126,64 +132,64 @@ export async function generateAuditReadinessPdf(
     // Overdue work never withholds the verdict, but it is never dropped from
     // the sentence either — appended in EVERY branch, because "does not
     // withhold" must not become "does not mention".
-    const overdueNote = s.overdueTaskCount > 0 ? ` ${s.overdueTaskCount} task(s) are overdue.` : '';
+    const overdueNote = s.overdueTaskCount > 0 ? t('readiness.overdueTasks', { count: s.overdueTaskCount }) : '';
 
     if (requirementsComplete && s.missingEvidenceCount === 0) {
-        addParagraph(doc, `Audit-ready — readiness score ${s.readinessScore}/100. Every requirement is mapped and implemented, and every in-scope control carries current evidence.${overdueNote}`);
+        addParagraph(doc, t('readiness.auditReady', { score: s.readinessScore, overdue: overdueNote }));
     } else if (requirementsComplete) {
-        addParagraph(doc, `Readiness score ${s.readinessScore}/100. Every requirement is mapped and implemented, but ${s.missingEvidenceCount} in-scope control(s) lack current evidence.${overdueNote}`);
+        addParagraph(doc, t('readiness.missingEvidence', { score: s.readinessScore, count: s.missingEvidenceCount, overdue: overdueNote }));
     } else {
         // The honest position, itemised. A requirement that is neither
         // implemented nor a gap is excepted or not applicable, and saying so
         // is the difference between "70 outstanding" and "70 decided".
-        const parts = [`${s.implementedRequirements} of ${s.totalRequirements} requirement(s) implemented`];
-        if (s.gapRequirements > 0) parts.push(`${s.gapRequirements} not yet implemented`);
-        if (s.exceptedRequirements > 0) parts.push(`${s.exceptedRequirements} risk-accepted under an exception`);
-        if (report.coverage.unmapped > 0) parts.push(`${report.coverage.unmapped} unmapped`);
+        const parts = [t('readiness.partImplemented', { implemented: s.implementedRequirements, total: s.totalRequirements })];
+        if (s.gapRequirements > 0) parts.push(t('readiness.partGaps', { count: s.gapRequirements }));
+        if (s.exceptedRequirements > 0) parts.push(t('readiness.partExcepted', { count: s.exceptedRequirements }));
+        if (report.coverage.unmapped > 0) parts.push(t('readiness.partUnmapped', { count: report.coverage.unmapped }));
         const evidenceNote =
             s.missingEvidenceCount > 0
-                ? ` ${s.missingEvidenceCount} in-scope control(s) lack current evidence.`
+                ? t('readiness.evidenceNote', { count: s.missingEvidenceCount })
                 : '';
-        addParagraph(doc, `Readiness score ${s.readinessScore}/100. ${parts.join('; ')}.${evidenceNote}${overdueNote}`);
+        addParagraph(doc, t('readiness.notReady', { score: s.readinessScore, parts: parts.join('; '), evidence: evidenceNote, overdue: overdueNote }));
     }
 
     addSpacer(doc);
 
     // Coverage by section — the same per-section breakdown the hub shows.
-    addSectionTitle(doc, 'Coverage by Section');
+    addSectionTitle(doc, t('readiness.bySection'));
     const secWidths = autoColumnWidths([3, 1, 1, 1.2]);
     const secColumns: TableColumn[] = [
-        { key: 'section', header: 'Section', width: secWidths[0] },
-        { key: 'total', header: 'Requirements', width: secWidths[1], align: 'center' },
-        { key: 'mapped', header: 'Mapped', width: secWidths[2], align: 'center' },
-        { key: 'coverage', header: 'Coverage', width: secWidths[3], align: 'center' },
+        { key: 'section', header: t('readiness.colSection'), width: secWidths[0] },
+        { key: 'total', header: t('readiness.colRequirements'), width: secWidths[1], align: 'center' },
+        { key: 'mapped', header: t('readiness.colMapped'), width: secWidths[2], align: 'center' },
+        { key: 'coverage', header: t('readiness.colCoverage'), width: secWidths[3], align: 'center' },
     ];
     const sectionRows = [...report.bySection]
         .sort((a, b) => a.section.localeCompare(b.section))
         .map((sec) => ({
-            section: sec.section,
+            section: reportText(w, sec.section),
             total: String(sec.total),
             mapped: String(sec.mapped),
             coverage: `${sec.coveragePercent}%`,
         }));
     renderTable(doc, secColumns, sectionRows, undefined, {
-        values: { section: 'TOTAL', total: String(s.totalRequirements), mapped: String(s.mappedRequirements), coverage: `${s.coveragePercent}%` },
+        values: { section: t('layout.total'), total: String(s.totalRequirements), mapped: String(s.mappedRequirements), coverage: `${s.coveragePercent}%` },
     });
 
     // Unmapped requirements — the readiness view's gap population (matches the
     // hub "Gap analysis — N unmapped" card exactly).
     if (report.unmappedRequirements.length > 0) {
         addSpacer(doc, 24);
-        addSectionTitle(doc, `Unmapped Requirements (${report.unmappedRequirements.length})`);
+        addSectionTitle(doc, t('readiness.unmappedTitle', { count: report.unmappedRequirements.length }));
         const gapWidths = autoColumnWidths([1.2, 4, 2]);
         const gapColumns: TableColumn[] = [
-            { key: 'code', header: 'Code', width: gapWidths[0] },
-            { key: 'title', header: 'Requirement', width: gapWidths[1] },
-            { key: 'section', header: 'Section', width: gapWidths[2] },
+            { key: 'code', header: t('readiness.colCode'), width: gapWidths[0] },
+            { key: 'title', header: t('readiness.colRequirement'), width: gapWidths[1] },
+            { key: 'section', header: t('readiness.colSection'), width: gapWidths[2] },
         ];
         const gapRows = [...report.unmappedRequirements]
             .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
-            .map((r) => ({ code: r.code, title: r.title, section: r.section || '—' }));
+            .map((r) => ({ code: r.code, title: reportText(w, r.title), section: reportText(w, r.section) || t('layout.none') }));
         renderTable(doc, gapColumns, gapRows);
     }
 

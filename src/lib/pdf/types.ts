@@ -1,6 +1,7 @@
 /**
  * PDF Report Types
  */
+import type { ReportWording } from './wording';
 
 export enum ReportType {
     AUDIT_READINESS = 'AUDIT_READINESS',
@@ -11,6 +12,11 @@ export enum ReportType {
 export type WatermarkMode = 'DRAFT' | 'FINAL' | 'NONE';
 
 export interface ReportMeta {
+    /**
+     * The report's language and wording (#5996): every label the shared layout
+     * prints comes from it. Built with `reportWording` in `./wording`.
+     */
+    wording: ReportWording;
     tenantName: string;
     reportTitle: string;
     reportSubtitle?: string;

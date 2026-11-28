@@ -28,6 +28,13 @@ import PDFDocument from 'pdfkit';
 import { applyHeadersAndFooters } from '@/lib/pdf/layout';
 import type { ReportMeta } from '@/lib/pdf/types';
 
+import { reportWording, type ReportWording } from '@/lib/pdf/wording';
+// Reports take an explicit language (#5996); these tests read the English.
+let en: ReportWording;
+beforeAll(async () => {
+    en = await reportWording('en');
+});
+
 function buildDoc(contentPages: number): PDFKit.PDFDocument {
     // contentPages includes the cover. e.g., contentPages=3 means
     // cover + metadata + 1 SoA page.
@@ -66,6 +73,7 @@ function countPageMarkers(doc: PDFKit.PDFDocument): Promise<number> {
 function makeMeta(overrides: Partial<ReportMeta> = {}): ReportMeta {
     return {
         tenantName: 'Test Tenant',
+        wording: en,
         reportTitle: 'Test Report',
         reportSubtitle: 'Test Subtitle',
         generatedAt: new Date('2026-01-01T00:00:00Z').toISOString(),
