@@ -15,28 +15,47 @@
 jest.mock('@/env', () => ({ env: { APP_URL: 'https://app.example.test/' } }));
 
 import {
-    buildAccessReviewOverdueEscalationEmail,
-    buildAccessReviewReminderEmail,
-    buildEvidenceExpiringEmail,
-    buildExceptionExpiringEmail,
-    buildPolicyApprovalRequestedEmail,
-    buildPolicyDecisionEmail,
+    buildAccessReviewOverdueEscalationEmail as buildAccessReviewOverdueEscalationEmailRaw,
+    buildAccessReviewReminderEmail as buildAccessReviewReminderEmailRaw,
+    buildEvidenceExpiringEmail as buildEvidenceExpiringEmailRaw,
+    buildExceptionExpiringEmail as buildExceptionExpiringEmailRaw,
+    buildPolicyApprovalRequestedEmail as buildPolicyApprovalRequestedEmailRaw,
+    buildPolicyDecisionEmail as buildPolicyDecisionEmailRaw,
     buildTaskAssignedEmail,
     TASK_ASSIGNED_EMAIL_NAMESPACE,
     type EmailTemplateResult,
 } from '@/app-layer/notifications/templates';
 import { workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
 import {
-    buildDeadlineDigestEmail,
-    buildEvidenceExpiryDigestEmail,
-    buildVendorRenewalDigestEmail,
+    buildDeadlineDigestEmail as buildDeadlineDigestEmailRaw,
+    buildEvidenceExpiryDigestEmail as buildEvidenceExpiryDigestEmailRaw,
+    buildVendorRenewalDigestEmail as buildVendorRenewalDigestEmailRaw,
 } from '@/app-layer/notifications/digest-templates';
 import type { DueItem } from '@/app-layer/jobs/types';
 import {
-    buildIdentityLeaverDisabledEmail,
-    buildIdentityLeaverNeedsActionEmail,
-    buildIdentityLeaverUnconfirmedEmail,
+    buildIdentityLeaverDisabledEmail as buildIdentityLeaverDisabledEmailRaw,
+    buildIdentityLeaverNeedsActionEmail as buildIdentityLeaverNeedsActionEmailRaw,
+    buildIdentityLeaverUnconfirmedEmail as buildIdentityLeaverUnconfirmedEmailRaw,
 } from '@/app-layer/notifications/leaver-templates';
+
+import { emailWording, type EmailWording } from '@/app-layer/notifications/email-wording';
+// The builders take the workspace's wording (#5996); these tests read the English.
+let en: EmailWording;
+beforeAll(async () => {
+    en = await emailWording('en');
+});
+const buildAccessReviewOverdueEscalationEmail = (payload: Parameters<typeof buildAccessReviewOverdueEscalationEmailRaw>[0]) => buildAccessReviewOverdueEscalationEmailRaw(payload, en);
+const buildAccessReviewReminderEmail = (payload: Parameters<typeof buildAccessReviewReminderEmailRaw>[0]) => buildAccessReviewReminderEmailRaw(payload, en);
+const buildEvidenceExpiringEmail = (payload: Parameters<typeof buildEvidenceExpiringEmailRaw>[0]) => buildEvidenceExpiringEmailRaw(payload, en);
+const buildExceptionExpiringEmail = (payload: Parameters<typeof buildExceptionExpiringEmailRaw>[0]) => buildExceptionExpiringEmailRaw(payload, en);
+const buildPolicyApprovalRequestedEmail = (payload: Parameters<typeof buildPolicyApprovalRequestedEmailRaw>[0]) => buildPolicyApprovalRequestedEmailRaw(payload, en);
+const buildPolicyDecisionEmail = (payload: Parameters<typeof buildPolicyDecisionEmailRaw>[0]) => buildPolicyDecisionEmailRaw(payload, en);
+const buildDeadlineDigestEmail = (payload: Parameters<typeof buildDeadlineDigestEmailRaw>[0]) => buildDeadlineDigestEmailRaw(payload, en);
+const buildEvidenceExpiryDigestEmail = (payload: Parameters<typeof buildEvidenceExpiryDigestEmailRaw>[0]) => buildEvidenceExpiryDigestEmailRaw(payload, en);
+const buildVendorRenewalDigestEmail = (payload: Parameters<typeof buildVendorRenewalDigestEmailRaw>[0]) => buildVendorRenewalDigestEmailRaw(payload, en);
+const buildIdentityLeaverDisabledEmail = (payload: Parameters<typeof buildIdentityLeaverDisabledEmailRaw>[0]) => buildIdentityLeaverDisabledEmailRaw(payload, en);
+const buildIdentityLeaverNeedsActionEmail = (payload: Parameters<typeof buildIdentityLeaverNeedsActionEmailRaw>[0]) => buildIdentityLeaverNeedsActionEmailRaw(payload, en);
+const buildIdentityLeaverUnconfirmedEmail = (payload: Parameters<typeof buildIdentityLeaverUnconfirmedEmailRaw>[0]) => buildIdentityLeaverUnconfirmedEmailRaw(payload, en);
 
 const ORIGIN = 'https://app.example.test';
 

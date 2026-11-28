@@ -39,6 +39,7 @@
  */
 import type { EmailTemplateResult } from './templates';
 import { appLink } from './app-link';
+import { htmlMessage, type EmailWording } from './email-wording';
 
 /** Who is reading. The two audiences get materially different bodies. */
 export type LeaverAudience = 'IT' | 'MANAGER';
@@ -117,87 +118,89 @@ function rosterLink(tenantSlug: string | null): string | null {
  * and states plainly what it is good for. The capture is what makes the write
  * reversible; the reference is how somebody reaches it.
  */
-function reversalLines(journalRef: string): string[] {
-    return [
-        'To reverse this:',
-        '  The state the account was in before the write was captured first, and is',
-        `  held against journal reference ${journalRef}. There is no self-service`,
-        '  restore screen — quote that reference to your platform administrator, who',
-        '  can read the captured state and re-apply it.',
-    ];
+function reversalLines(w: EmailWording, journalRef: string): string[] {
+    return [w.t('leaver.reversalHeading'), w.t('leaver.reversalText', { ref: journalRef })];
 }
 
-function reversalHtml(journalRef: string): string {
+function reversalHtml(w: EmailWording, journalRef: string): string {
     return `
-  <p style="color: #444; line-height: 1.5;"><strong>To reverse this:</strong> the state the account was in before the write was captured first, and is held against journal reference <code style="background:#f4f6fa;padding:2px 6px;border-radius:4px;">${escapeHtml(journalRef)}</code>. There is no self-service restore screen — quote that reference to your platform administrator, who can read the captured state and re-apply it.</p>`;
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(w.t, 'leaver.reversalHtml', {
+      label: `<strong>${escapeHtml(w.t('leaver.reversalHeading'))}</strong>`,
+      ref: `<code style="background:#f4f6fa;padding:2px 6px;border-radius:4px;">${escapeHtml(journalRef)}</code>`,
+  }, escapeHtml)}</p>`;
+}
+
+const JOURNAL_CODE = (ref: string) => `<code style="background:#fff;padding:2px 6px;border-radius:4px;">${escapeHtml(ref)}</code>`;
+
+function rosterButton(w: EmailWording, link: string | null): string {
+    return link
+        ? `<a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(w.t('leaver.rosterButton'))}</a>`
+        : '';
 }
 
 // ─── Disabled ───
 
 export function buildIdentityLeaverDisabledEmail(
     payload: IdentityLeaverDisabledPayload,
+    w: EmailWording,
 ): EmailTemplateResult {
     const { recipientName, audience, workerName, provider, occurredAt, journalRef, confirmation } =
         payload;
+    const { t } = w;
     const link = rosterLink(payload.tenantSlug);
-
-    const happened =
-        confirmation === 'DIRECT'
-            ? `their ${provider} account was disabled`
-            : `an earlier disable of their ${provider} account, whose result the directory never confirmed at the time, has now been confirmed as applied`;
+    const happened = t(`leaver.happened.${confirmation}`, { provider });
+    const worker = `<strong>${escapeHtml(workerName)}</strong>`;
 
     if (audience === 'MANAGER') {
         return {
-            subject: `${workerName}'s ${provider} account has been disabled`,
+            subject: t('leaver.disabledManagerSubject', { worker: workerName, provider }),
             bodyText: [
-                `Hi ${recipientName},`,
+                t('common.greeting', { name: recipientName }),
                 '',
-                `As part of offboarding ${workerName}, ${happened} on ${occurredAt}.`,
+                t('leaver.disabledManagerBody', { worker: workerName, happened, at: occurredAt }),
                 '',
-                'You are being told because you are recorded as their manager. Nothing is',
-                `required of you unless this is wrong — if ${workerName} has not left, or has`,
-                'left and still needs access, reply to your IT team and ask them to restore it.',
+                t('leaver.disabledManagerNoteText', { worker: workerName }),
                 '',
-                '— Inflect Compliance',
+                t('common.signOff'),
             ].join('\n'),
             bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">Account disabled for a leaver</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
-  <p style="color: #444; line-height: 1.5;">As part of offboarding <strong>${escapeHtml(workerName)}</strong>, ${escapeHtml(happened)} on ${escapeHtml(occurredAt)}.</p>
-  <p style="color: #666; line-height: 1.5;">You are being told because you are recorded as their manager. Nothing is required of you unless this is wrong — if ${escapeHtml(workerName)} has not left, or has left and still needs access, reply to your IT team and ask them to restore it.</p>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('leaver.disabledManagerHeading'))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'leaver.disabledManagerBody', { worker, happened: escapeHtml(happened), at: escapeHtml(occurredAt) }, escapeHtml)}</p>
+  <p style="color: #666; line-height: 1.5;">${escapeHtml(t('leaver.disabledManagerNoteHtml', { worker: workerName }))}</p>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
         };
     }
 
     return {
-        subject: `Leaver offboarded: ${workerName} — ${provider} account disabled`,
+        subject: t('leaver.disabledItSubject', { worker: workerName, provider }),
         bodyText: [
-            `Hi ${recipientName},`,
+            t('common.greeting', { name: recipientName }),
             '',
-            `Offboarding for ${workerName}: ${happened} on ${occurredAt}.`,
+            t('leaver.disabledItBody', { worker: workerName, happened, at: occurredAt }),
             '',
-            `Directory: ${provider}`,
-            `Journal reference: ${journalRef}`,
-            ...(link ? ['', `Synced account roster: ${link}`] : []),
+            t('leaver.directory', { provider }),
+            t('leaver.journal', { ref: journalRef }),
+            ...(link ? ['', t('leaver.rosterText', { link })] : []),
             '',
-            ...reversalLines(journalRef),
+            ...reversalLines(w, journalRef),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">Leaver offboarded</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
-  <p style="color: #444; line-height: 1.5;">Offboarding for <strong>${escapeHtml(workerName)}</strong>: ${escapeHtml(happened)} on ${escapeHtml(occurredAt)}.</p>
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('leaver.disabledItHeading'))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'leaver.disabledItBody', { worker, happened: escapeHtml(happened), at: escapeHtml(occurredAt) }, escapeHtml)}</p>
   <div style="background: #f4f6fa; border-left: 4px solid #4f46e5; padding: 12px 16px; margin: 16px 0; border-radius: 4px; color:#444;">
-    Directory: <strong>${escapeHtml(provider)}</strong><br/>
-    Journal reference: <code style="background:#fff;padding:2px 6px;border-radius:4px;">${escapeHtml(journalRef)}</code>
+    ${htmlMessage(t, 'leaver.directory', { provider: `<strong>${escapeHtml(provider)}</strong>` }, escapeHtml)}<br/>
+    ${htmlMessage(t, 'leaver.journal', { ref: JOURNAL_CODE(journalRef) }, escapeHtml)}
   </div>
-  ${link ? `<a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">View synced accounts</a>` : ''}
-  ${reversalHtml(journalRef)}
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  ${rosterButton(w, link)}
+  ${reversalHtml(w, journalRef)}
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
@@ -206,78 +209,75 @@ export function buildIdentityLeaverDisabledEmail(
 
 export function buildIdentityLeaverUnconfirmedEmail(
     payload: IdentityLeaverUnconfirmedPayload,
+    w: EmailWording,
 ): EmailTemplateResult {
     const { recipientName, audience, workerName, provider, occurredAt, journalRef, detail } =
         payload;
+    const { t } = w;
     const link = rosterLink(payload.tenantSlug);
+    const values = { worker: workerName, provider, at: occurredAt };
+    const htmlValues = { worker: `<strong>${escapeHtml(workerName)}</strong>`, provider: escapeHtml(provider), at: escapeHtml(occurredAt) };
 
     if (audience === 'MANAGER') {
         return {
-            subject: `${workerName}'s ${provider} account may still be active`,
+            subject: t('leaver.unconfirmedManagerSubject', values),
             bodyText: [
-                `Hi ${recipientName},`,
+                t('common.greeting', { name: recipientName }),
                 '',
-                `We tried to disable ${workerName}'s ${provider} account on ${occurredAt} as part of`,
-                'their offboarding, and the directory did not confirm the result. It may have',
-                'worked and it may not have — we are not going to guess.',
+                t('leaver.unconfirmedManagerBodyText', values),
                 '',
-                'Your IT team has been told and is checking. You are hearing about it because',
-                `you are recorded as ${workerName}'s manager, and you are best placed to know`,
-                'whether anything sensitive is still reachable in the meantime.',
+                t('leaver.unconfirmedManagerNoteText', { worker: workerName }),
                 '',
-                '— Inflect Compliance',
+                t('common.signOff'),
             ].join('\n'),
             bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #b45309; font-size: 18px; margin-bottom: 16px;">A leaver's account may still be active</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
-  <p style="color: #444; line-height: 1.5;">We tried to disable <strong>${escapeHtml(workerName)}</strong>'s ${escapeHtml(provider)} account on ${escapeHtml(occurredAt)} as part of their offboarding, and the directory did not confirm the result. It may have worked and it may not have — we are not going to guess.</p>
-  <p style="color: #666; line-height: 1.5;">Your IT team has been told and is checking. You are hearing about it because you are recorded as ${escapeHtml(workerName)}'s manager, and you are best placed to know whether anything sensitive is still reachable in the meantime.</p>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  <h2 style="color: #b45309; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('leaver.unconfirmedManagerHeading'))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'leaver.unconfirmedManagerBodyHtml', htmlValues, escapeHtml)}</p>
+  <p style="color: #666; line-height: 1.5;">${escapeHtml(t('leaver.unconfirmedManagerNoteHtml', { worker: workerName }))}</p>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
         };
     }
 
     return {
-        subject: `Action required: ${workerName}'s ${provider} disable was not confirmed`,
+        subject: t('leaver.unconfirmedItSubject', values),
         bodyText: [
-            `Hi ${recipientName},`,
+            t('common.greeting', { name: recipientName }),
             '',
-            `The disable of ${workerName}'s ${provider} account on ${occurredAt} did not report`,
-            'back. The directory may or may not have changed. Somebody has to look — this is',
-            'the one offboarding outcome that cannot be resolved from here.',
+            t('leaver.unconfirmedItBodyText', values),
             '',
-            `Provider detail: ${detail}`,
-            `Journal reference: ${journalRef}`,
-            ...(link ? ['', `Synced account roster: ${link}`] : []),
+            t('leaver.providerDetail', { detail }),
+            t('leaver.journal', { ref: journalRef }),
+            ...(link ? ['', t('leaver.rosterText', { link })] : []),
             '',
-            'What to do:',
-            `  1. Check the account's state directly in ${provider}.`,
-            '  2. If it is disabled, the next leaver pass reconciles the record',
-            '     automatically and you get a confirmation mail.',
-            '  3. If it is still enabled, disable it and re-run the offboarding.',
+            t('leaver.whatToDo'),
+            t('leaver.step1Text', { provider }),
+            t('leaver.step2Text'),
+            t('leaver.step3Text'),
             '',
-            ...reversalLines(journalRef),
+            ...reversalLines(w, journalRef),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #b45309; font-size: 18px; margin-bottom: 16px;">Leaver disable was not confirmed</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
-  <p style="color: #444; line-height: 1.5;">The disable of <strong>${escapeHtml(workerName)}</strong>'s ${escapeHtml(provider)} account on ${escapeHtml(occurredAt)} did not report back. The directory may or may not have changed. Somebody has to look — this is the one offboarding outcome that cannot be resolved from here.</p>
+  <h2 style="color: #b45309; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('leaver.unconfirmedItHeading'))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'leaver.unconfirmedItBodyHtml', htmlValues, escapeHtml)}</p>
   <div style="background: #fffbeb; border-left: 4px solid #f59e0b; padding: 12px 16px; margin: 16px 0; border-radius: 4px; color:#444;">
-    Provider detail: ${escapeHtml(detail)}<br/>
-    Journal reference: <code style="background:#fff;padding:2px 6px;border-radius:4px;">${escapeHtml(journalRef)}</code>
+    ${escapeHtml(t('leaver.providerDetail', { detail }))}<br/>
+    ${htmlMessage(t, 'leaver.journal', { ref: JOURNAL_CODE(journalRef) }, escapeHtml)}
   </div>
   <ol style="color: #444; line-height: 1.6;">
-    <li>Check the account's state directly in ${escapeHtml(provider)}.</li>
-    <li>If it is disabled, the next leaver pass reconciles the record automatically and you get a confirmation mail.</li>
-    <li>If it is still enabled, disable it and re-run the offboarding.</li>
+    <li>${escapeHtml(t('leaver.step1Html', { provider }))}</li>
+    <li>${escapeHtml(t('leaver.step2Html'))}</li>
+    <li>${escapeHtml(t('leaver.step3Html'))}</li>
   </ol>
-  ${link ? `<a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">View synced accounts</a>` : ''}
-  ${reversalHtml(journalRef)}
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  ${rosterButton(w, link)}
+  ${reversalHtml(w, journalRef)}
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
@@ -286,48 +286,51 @@ export function buildIdentityLeaverUnconfirmedEmail(
 
 export function buildIdentityLeaverNeedsActionEmail(
     payload: IdentityLeaverNeedsActionPayload,
+    w: EmailWording,
 ): EmailTemplateResult {
     const { recipientName, workerName, provider, occurredAt, outcome, detail, journalRef } = payload;
+    const { t } = w;
     const link = rosterLink(payload.tenantSlug);
 
     // Both outcomes mean the same thing to the reader — the account is still
     // live and nothing further happens on its own — but the next action differs,
     // so the sentence names which one it was rather than flattening them.
-    const headline =
-        outcome === 'REFUSED_TARGET'
-            ? 'refused before any write was attempted'
-            : 'rejected by the directory, which is unchanged';
+    const headline = t(`leaver.headline.${outcome}`);
+    const values = { worker: workerName, provider, at: occurredAt, headline };
 
     return {
-        subject: `Action required: ${workerName}'s ${provider} account is still active`,
+        subject: t('leaver.needsActionSubject', values),
         bodyText: [
-            `Hi ${recipientName},`,
+            t('common.greeting', { name: recipientName }),
             '',
-            `Offboarding for ${workerName} did not disable their ${provider} account on`,
-            `${occurredAt}: the attempt was ${headline}.`,
+            t('leaver.needsActionBodyText', values),
             '',
-            'The account is still live and nothing further happens on its own.',
+            t('leaver.stillLive'),
             '',
-            `Reason: ${detail}`,
-            ...(journalRef ? [`Journal reference: ${journalRef}`] : []),
-            ...(link ? ['', `Synced account roster: ${link}`] : []),
+            t('leaver.reason', { detail }),
+            ...(journalRef ? [t('leaver.journal', { ref: journalRef })] : []),
+            ...(link ? ['', t('leaver.rosterText', { link })] : []),
             '',
-            'Disable the account by hand, or fix the cause above and re-run the',
-            'offboarding pass.',
+            t('leaver.fixText'),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #b45309; font-size: 18px; margin-bottom: 16px;">A leaver's account is still active</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
-  <p style="color: #444; line-height: 1.5;">Offboarding for <strong>${escapeHtml(workerName)}</strong> did not disable their ${escapeHtml(provider)} account on ${escapeHtml(occurredAt)}: the attempt was ${escapeHtml(headline)}. The account is still live and nothing further happens on its own.</p>
+  <h2 style="color: #b45309; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('leaver.needsActionHeading'))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'leaver.needsActionBodyHtml', {
+      worker: `<strong>${escapeHtml(workerName)}</strong>`,
+      provider: escapeHtml(provider),
+      at: escapeHtml(occurredAt),
+      headline: escapeHtml(headline),
+  }, escapeHtml)}</p>
   <div style="background: #fffbeb; border-left: 4px solid #f59e0b; padding: 12px 16px; margin: 16px 0; border-radius: 4px; color:#444;">
-    Reason: ${escapeHtml(detail)}${journalRef ? `<br/>Journal reference: <code style="background:#fff;padding:2px 6px;border-radius:4px;">${escapeHtml(journalRef)}</code>` : ''}
+    ${escapeHtml(t('leaver.reason', { detail }))}${journalRef ? `<br/>${htmlMessage(t, 'leaver.journal', { ref: JOURNAL_CODE(journalRef) }, escapeHtml)}` : ''}
   </div>
-  <p style="color: #444; line-height: 1.5;">Disable the account by hand, or fix the cause above and re-run the offboarding pass.</p>
-  ${link ? `<a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">View synced accounts</a>` : ''}
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('leaver.fixHtml'))}</p>
+  ${rosterButton(w, link)}
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }

@@ -80,6 +80,9 @@ export async function createInvitePostHandler(
         kind: 'workspace',
         spaceName: ctx.tenantSlug ?? 'your workspace',
         roleLabel: TENANT_ROLE_LABEL[input.role] ?? input.role,
+        // Written in the workspace's default language (#5996).
+        role: input.role,
+        tenantId: ctx.tenantId,
         expiresAt: result.invite.expiresAt,
     });
 
