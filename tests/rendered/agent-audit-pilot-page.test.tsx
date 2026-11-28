@@ -40,14 +40,16 @@ jest.mock('next-intl', () => {
         t.rich = t;
         return t;
     };
-    return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en' };
+    return { useTranslations: (ns: string) => make(ns), useLocale: () => mockLocale.current };
 });
+const mockLocale = { current: 'en' };
 
 jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
     useTenantHref: () => (path: string) => `/t/acme${path}`,
 }));
 
+import { _resetContentTextCache } from '@/lib/content-i18n/use-content-text';
 import { AuditPilotClient } from '@/app/t/[tenantSlug]/(app)/agents/audit-pilot/AuditPilotClient';
 
 const PROCEDURES = [
@@ -100,7 +102,11 @@ const renderPage = () =>
 
 const posts = (calls: Call[]) => calls.filter((c) => c.method === 'POST');
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+    jest.clearAllMocks();
+    mockLocale.current = 'en';
+    _resetContentTextCache();
+});
 
 it('opens on a dry run and shows what would happen', async () => {
     const calls = mockFetch([DRY_RUN]);
@@ -235,4 +241,26 @@ it('a ready viewer sees no readiness notice', async () => {
     );
     await screen.findByTestId('audit-pilot-steps');
     expect(screen.queryByTestId('audit-pilot-readiness')).toBeNull();
+});
+
+it('lists the controls in the reader\'s language, not the stored English (#5996)', async () => {
+    // The picker builds its options once per search, so it waits for the
+    // names' translations before returning them.
+    mockLocale.current = 'bg';
+    window.history.pushState({}, '', '/t/acme/agents/audit-pilot');
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/content-translations')) {
+            return { ok: true, json: async () => ({ translations: { 'Access rights review': 'Преглед на правата за достъп' } }) } as Response;
+        }
+        if (url.includes('/controls')) {
+            return { ok: true, json: async () => ({ items: [{ id: 'c1', name: 'Access rights review', code: '5.18', annexId: null }] }) } as Response;
+        }
+        if (init?.method === 'POST') return { ok: true, json: async () => DRY_RUN } as Response;
+        return { ok: true, json: async () => ({}) } as Response;
+    }) as unknown as typeof fetch;
+    renderPage();
+    const trigger = (await screen.findByTestId('audit-pilot-procedure-iam.leaver_timeliness')).querySelector('button');
+    fireEvent.click(trigger!);
+    expect(await screen.findByText('5.18 Преглед на правата за достъп')).toBeInTheDocument();
+    expect(screen.queryByText('5.18 Access rights review')).toBeNull();
 });

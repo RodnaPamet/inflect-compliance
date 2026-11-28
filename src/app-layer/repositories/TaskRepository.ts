@@ -1,3 +1,4 @@
+import { translatedSearchConditions } from '@/lib/content-i18n/dictionary';
 import { PrismaTx } from '@/lib/db-context';
 import { RequestContext } from '../types';
 import { Prisma, TaskStatus, TaskType, TaskSeverity, TaskPriority, TaskSource, TaskLinkEntityType, TaskLinkRelation } from '@prisma/client';
@@ -519,6 +520,9 @@ export class TaskRepository {
                 OR: [
                     { title: { contains: filters.q, mode: 'insensitive' } },
                     { key: { contains: filters.q, mode: 'insensitive' } },
+                    // A query typed in the reader's language finds the
+                    // catalogue rows still holding the English (#5996).
+                    ...translatedSearchConditions(filters.q, ['title']),
                 ],
             });
         }
