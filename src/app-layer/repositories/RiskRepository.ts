@@ -1,3 +1,4 @@
+import { translatedSearchConditions } from '@/lib/content-i18n/dictionary';
 import { PrismaTx } from '@/lib/db-context';
 import { RequestContext } from '../types';
 import { Prisma, RiskStatus, TreatmentDecision } from '@prisma/client';
@@ -323,6 +324,9 @@ export class RiskRepository {
                 { title: { contains: filters.q, mode: 'insensitive' } },
                 { description: { contains: filters.q, mode: 'insensitive' } },
                 { category: { contains: filters.q, mode: 'insensitive' } },
+                // A query typed in the reader's language finds the
+                // catalogue rows still holding the English (#5996).
+                ...translatedSearchConditions(filters.q, ['title', 'description', 'category']),
             ];
         }
 

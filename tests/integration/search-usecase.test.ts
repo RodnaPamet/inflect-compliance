@@ -31,6 +31,8 @@ import type { RequestContext } from '@/app-layer/types';
 import { prisma as encryptingPrisma } from '@/lib/prisma';
 import { getUnifiedSearch } from '@/app-layer/usecases/search';
 import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
+import { ControlRepository } from '@/app-layer/repositories/ControlRepository';
+import { runInTenantContext } from '@/lib/db/rls-middleware';
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB_URL }), transactionOptions: TENANT_TX_OPTIONS });
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -61,6 +63,8 @@ function customRole(mutate: (p: PermissionSet) => void): RequestContext {
 describeFn('getUnifiedSearch (real DB)', () => {
     let uid: string;
     let descTaskId: string;
+    let catalogueControlId: string;
+    let editedControlId: string;
     beforeAll(async () => {
         await prisma.$connect();
         await prisma.tenant.upsert({ where: { id: TENANT }, update: {}, create: { id: TENANT, name: SUITE, slug: SUITE } });
@@ -90,6 +94,10 @@ describeFn('getUnifiedSearch (real DB)', () => {
             data: { tenant: { connect: { id: TENANT } }, control: { connect: { id: control.id } }, createdBy: { connect: { id: uid } }, name: `${TOKEN} plan` },
         });
         await prisma.framework.create({ data: { key: `${TOKEN}-fw`, name: `${TOKEN} framework`, version: '1' } });
+        // Installed from the catalogue, so it still holds the English source
+        // („Достъп до изходен код“ in Bulgarian), beside a copy a person edited.
+        catalogueControlId = (await prisma.control.create({ data: { tenantId: TENANT, name: 'Access to source code', code: 'A.8.4' } })).id;
+        editedControlId = (await prisma.control.create({ data: { tenantId: TENANT, name: 'Access to source code (our repos)', code: 'A.8.4b' } })).id;
     });
 
     afterAll(async () => {
@@ -223,6 +231,23 @@ describeFn('getUnifiedSearch (real DB)', () => {
                 (h) => h.type === 'task' && h.title.includes('with a description'),
             ),
         ).toBe(true);
+    });
+
+    it('finds a catalogue row by the Bulgarian the reader sees, ranked by it (#5996)', async () => {
+        const res = await getUnifiedSearch(ctx, 'изходен код');
+        const controls = res.hits.filter((h) => h.type === 'control');
+        expect(controls.map((h) => h.id)).toEqual([catalogueControlId]);
+        // Ranked against the translation it matched, as an English title match would be.
+        const english = await getUnifiedSearch(ctx, 'source code');
+        const englishHit = english.hits.find((h) => h.id === catalogueControlId);
+        expect(controls[0].score).toBe(englishHit?.score);
+        // The edited copy no longer equals its source: found only by what it says.
+        expect(english.hits.map((h) => h.id)).toContain(editedControlId);
+    });
+
+    it('filters the controls list by the Bulgarian the reader sees (#5996)', async () => {
+        const rows = await runInTenantContext(ctx, (db) => ControlRepository.list(db, ctx, { q: 'изходен код' }));
+        expect(rows.map((r: { id: string }) => r.id)).toEqual([catalogueControlId]);
     });
 
     it('honours a perTypeLimit override', async () => {

@@ -52,6 +52,7 @@ import {
     type ViewableDomain,
 } from '../policies/discovery.policies';
 import { capPerType, computeRankScore, sortHits } from '@/lib/search/rank';
+import { catalogueTranslationsMatching, translatedSearchConditions } from '@/lib/content-i18n/dictionary';
 import {
     DEFAULT_PER_TYPE_LIMIT,
     MAX_QUERY_LENGTH,
@@ -123,6 +124,19 @@ export async function getUnifiedSearch(
     // generates the same SQL. Each `contains` produces a
     // `WHERE field ILIKE %q%`.
     const contains = trimmed;
+    // A query typed in the reader's language also matches the catalogue rows
+    // still holding the English a workspace installed (#5996); the map gives
+    // each matched source's translation, to rank the hit by what was typed.
+    const translatedMatches = catalogueTranslationsMatching(trimmed);
+    const translatedSources = [...translatedMatches.keys()];
+    const alsoTranslated = <F extends string>(fields: readonly F[]) =>
+        translatedSearchConditions(translatedSources, fields);
+    const rankTranslated = (hit: SearchHit, stored: string): SearchHit => {
+        const translation = translatedMatches.get(stored);
+        if (translation === undefined) return hit;
+        const score = computeRankScore(trimmed, { type: hit.type, title: translation });
+        return score > hit.score ? { ...hit, score } : hit;
+    };
 
     type Row<T> = T & { id: string };
 
@@ -138,6 +152,7 @@ export async function getUnifiedSearch(
                           OR: [
                               { name: { contains, mode: 'insensitive' } },
                               { code: { contains, mode: 'insensitive' } },
+                              ...alsoTranslated(['name']),
                           ],
                       },
                       select: { id: true, code: true, name: true, status: true },
@@ -151,6 +166,7 @@ export async function getUnifiedSearch(
                           OR: [
                               { title: { contains, mode: 'insensitive' } },
                               { category: { contains, mode: 'insensitive' } },
+                              ...alsoTranslated(['title', 'category']),
                           ],
                       },
                       select: {
@@ -167,7 +183,7 @@ export async function getUnifiedSearch(
                 : db.policy.findMany({
                       where: {
                           tenantId,
-                          title: { contains, mode: 'insensitive' },
+                          OR: [{ title: { contains, mode: 'insensitive' } }, ...alsoTranslated(['title'])],
                       },
                       select: { id: true, title: true, status: true },
                       take: dbLimit,
@@ -228,6 +244,7 @@ export async function getUnifiedSearch(
                           OR: [
                               { title: { contains, mode: 'insensitive' } },
                               { key: { contains, mode: 'insensitive' } },
+                              ...alsoTranslated(['title']),
                           ],
                       },
                       select: {
@@ -256,6 +273,7 @@ export async function getUnifiedSearch(
                           OR: [
                               { name: { contains, mode: 'insensitive' } },
                               { description: { contains, mode: 'insensitive' } },
+                              ...alsoTranslated(['name', 'description']),
                           ],
                       },
                       select: {
@@ -274,7 +292,7 @@ export async function getUnifiedSearch(
             name: string;
             status: string;
         }>[]) {
-            allHits.push(buildControlHit(c, trimmed, tenantSlug));
+            allHits.push(rankTranslated(buildControlHit(c, trimmed, tenantSlug), c.name));
         }
         for (const r of risks as Row<{
             title: string;
@@ -282,10 +300,10 @@ export async function getUnifiedSearch(
             status: string;
             score: number;
         }>[]) {
-            allHits.push(buildRiskHit(r, trimmed, tenantSlug));
+            allHits.push(rankTranslated(buildRiskHit(r, trimmed, tenantSlug), r.title));
         }
         for (const p of policies as Row<{ title: string; status: string }>[]) {
-            allHits.push(buildPolicyHit(p, trimmed, tenantSlug));
+            allHits.push(rankTranslated(buildPolicyHit(p, trimmed, tenantSlug), p.title));
         }
         for (const e of evidence as Row<{ title: string; type: string }>[]) {
             allHits.push(buildEvidenceHit(e, trimmed, tenantSlug));
@@ -304,7 +322,7 @@ export async function getUnifiedSearch(
             severity: string;
             key: string | null;
         }>[]) {
-            allHits.push(buildTaskHit(t, trimmed, tenantSlug));
+            allHits.push(rankTranslated(buildTaskHit(t, trimmed, tenantSlug), t.title));
         }
         for (const t of tests as Row<{
             name: string;
@@ -312,7 +330,7 @@ export async function getUnifiedSearch(
             controlId: string;
             control: { code: string | null; name: string };
         }>[]) {
-            allHits.push(buildTestHit(t, trimmed, tenantSlug));
+            allHits.push(rankTranslated(buildTestHit(t, trimmed, tenantSlug), t.name));
         }
     });
 
@@ -332,13 +350,14 @@ export async function getUnifiedSearch(
                 OR: [
                     { key: { contains, mode: 'insensitive' } },
                     { name: { contains, mode: 'insensitive' } },
+                    ...alsoTranslated(['name']),
                 ],
             },
             select: { id: true, key: true, name: true, version: true },
             take: dbLimit,
         });
         for (const f of frameworks) {
-            allHits.push(buildFrameworkHit(f, trimmed, tenantSlug));
+            allHits.push(rankTranslated(buildFrameworkHit(f, trimmed, tenantSlug), f.name));
         }
     }
 
