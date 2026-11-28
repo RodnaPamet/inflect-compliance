@@ -674,7 +674,12 @@ const HIGH_MULTIPLICITY = 5;
 // job's source for labels and field names ("Risks", "risksOpen" eleven
 // times, "Evidence" five). Its email-content tests render the email and
 // assert on what a reader sees. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1100;
+// 1100 -> 1099 on 2026-11-28 (#5996). The risk-report renderer words its
+// bad-year register through one `tailAle` helper (English keeps the shared
+// formatter, other languages word the numbers themselves), so
+// `rq3-4-tail-language`'s `/formatTailAwareAle\(/` now names its one call
+// instead of two. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1099;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied

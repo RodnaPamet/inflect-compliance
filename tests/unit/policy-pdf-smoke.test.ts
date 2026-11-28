@@ -44,6 +44,7 @@ function collectPdfBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {
 describe('B9 — policy PDF smoke', () => {
     it('emits a valid PDF with cover + TOC + body sections', async () => {
         const policyMeta: PolicyPdfMeta = {
+            wording: en,
             tenantName: 'Acme Corp',
             policyTitle: 'Information Security Policy',
             category: 'Core',
@@ -69,7 +70,7 @@ describe('B9 — policy PDF smoke', () => {
             { title: 'Scope', destName: 's1' },
             { title: 'Policy Statements', destName: 's2' },
         ];
-        addPolicyToc(doc, toc);
+        addPolicyToc(doc, toc, 'Table of Contents');
 
         for (let i = 0; i < toc.length; i++) {
             if (i > 0) doc.addPage();

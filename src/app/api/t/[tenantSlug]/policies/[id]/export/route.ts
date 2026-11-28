@@ -28,6 +28,7 @@
  *   RESTRICTED. Defaults to INTERNAL. Drives the cover chip + the
  *   per-page footer suffix.
  */
+import { exporterLocale } from '@/lib/pdf/wording';
 import { NextRequest } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
@@ -80,6 +81,8 @@ export const GET = withApiErrorHandling(
         try {
             pdfDoc = await generatePolicyDocumentPdf(ctx, params.id, {
                 classification,
+                // In the exporter's language (#5996, owner decision 2026-11-28).
+                locale: exporterLocale(req),
             });
         } catch (err) {
             logger.error('Policy PDF generation failed', {

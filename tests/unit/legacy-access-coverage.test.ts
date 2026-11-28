@@ -139,8 +139,13 @@ async function renderedParagraphs(input: AccessReviewPdfInput): Promise<string[]
     return [...mockParagraphs];
 }
 
-const UNVERIFIED = populationCoverageStatement('UNKNOWN');
-const VERIFIED = populationCoverageStatement('VERIFIED');
+let UNVERIFIED = '';
+let VERIFIED = '';
+beforeAll(async () => {
+    const english = await reportWording('en');
+    UNVERIFIED = populationCoverageStatement('UNKNOWN', english);
+    VERIFIED = populationCoverageStatement('VERIFIED', english);
+});
 
 describe('the evidence PDF states the coverage of what was certified', () => {
     it('the UNKNOWN sentence says the artefact does not attest a whole population', () => {

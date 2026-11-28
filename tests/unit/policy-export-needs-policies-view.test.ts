@@ -81,6 +81,6 @@ describe('GET /policies/:id/export', () => {
         });
         const res = await handler(req(), args());
         expect(res.status).toBe(200);
-        expect(mockGenerate).toHaveBeenCalledWith(expect.anything(), 'pol-1', { classification: 'INTERNAL' });
+        expect(mockGenerate).toHaveBeenCalledWith(expect.anything(), 'pol-1', { classification: 'INTERNAL', locale: 'en' });
     });
 });

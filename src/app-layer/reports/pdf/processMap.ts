@@ -19,6 +19,7 @@
  */
 
 import { reportWording } from '@/lib/pdf/wording';
+import type { Locale } from '@/lib/locale-constants';
 import type { RequestContext } from '@/app-layer/types';
 import prisma from '@/lib/prisma';
 import { createPdfDocument, BRAND, MARGINS, FONT } from '@/lib/pdf/pdfKitFactory';
@@ -32,6 +33,8 @@ export interface ProcessMapPdfInput {
     version: number;
     /** Image bytes (PNG) — client output of html-to-image. */
     pngBytes: Buffer;
+    /** The exporter's language (#5996). Absent reads as English. */
+    locale?: Locale;
 }
 
 /**
@@ -52,12 +55,12 @@ export async function generateProcessMapPdf(
         select: { name: true },
     });
     const generatedAt = new Date().toISOString();
+    const w = await reportWording(input.locale);
     const meta: ReportMeta = {
-        // English until the process-map export takes the exporter's language.
-        wording: await reportWording(),
+        wording: w,
         tenantName: tenant?.name ?? '—',
         reportTitle: input.mapName,
-        reportSubtitle: `Process Map · v${input.version}`,
+        reportSubtitle: w.t('processMap.subtitle', { version: input.version }),
         generatedAt,
     };
 
