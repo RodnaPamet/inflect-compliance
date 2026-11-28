@@ -141,6 +141,36 @@ describe('the pack’s summary', () => {
     });
 });
 
+describe('the pack’s auditing-standards block (#6016)', () => {
+    it('names each standard with what it evaluates, the parts of the pack behind it, and the limits that bear on it', () => {
+        const { summary } = snapshots([wp('wp_a', 'PENDING')]);
+        render(<RelianceSnapshotBlock snapshot={summary} itemId="std" />);
+        const block = screen.getByTestId('reliance-standards-std').textContent ?? '';
+        expect(block).toContain('How this pack supports the auditing standards');
+        expect(block).toContain('Whether to rely is the auditor’s conclusion');
+        for (const e of summary.standards.entries as { standard: string; reference: string; bases: { statement: string }[] }[]) {
+            const entry = screen.getByTestId(`reliance-standard-${e.standard}`).textContent ?? '';
+            expect(entry).toContain(e.reference);
+            for (const b of e.bases) expect(entry).toContain(b.statement);
+        }
+        // A pack with no concluded review carries that limit, and ISA 610's entry
+        // names it in the reader's words, not as a code.
+        expect(screen.getByTestId('reliance-standard-limits-ISA_610').textContent).toContain(
+            (en as { external: { auditShare: { reliance: { limit: Record<string, string> } } } }).external.auditShare
+                .reliance.limit.NO_CONCLUDED_REVIEW,
+        );
+        expect(screen.queryByTestId('reliance-standard-limits-ISA_530')).toBeNull();
+    });
+
+    it('a pack frozen before the block existed reads exactly as it did', () => {
+        const { summary } = snapshots([wp('wp_a', 'CONCURRED')]);
+        const { standards: _dropped, ...frozenBefore } = summary;
+        render(<RelianceSnapshotBlock snapshot={{ ...frozenBefore, schemaVersion: 2 }} itemId="old" />);
+        expect(screen.getByTestId('reliance-summary-old')).toBeTruthy();
+        expect(screen.queryByTestId('reliance-standards-old')).toBeNull();
+    });
+});
+
 describe('any other pack item', () => {
     it('renders nothing', () => {
         const { container } = render(
@@ -160,6 +190,14 @@ describe('the vocabulary is the planner’s, labelled in both catalogs', () => {
         expect([...RELIANCE_LIMIT_LABELS].sort()).toEqual([...planner].sort());
         for (const catalog of [en, bg]) {
             expect(Object.keys(reliance(catalog).limit).sort()).toEqual([...planner].sort());
+        }
+    });
+
+    it('the standards block\'s two labels are in both catalogs', () => {
+        for (const catalog of [en, bg]) {
+            const r = reliance(catalog) as unknown as Record<string, unknown>;
+            expect(typeof r.standardsHeading).toBe('string');
+            expect(r.standardLimits).toEqual(expect.stringContaining('{list}'));
         }
     });
 
