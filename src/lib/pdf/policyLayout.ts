@@ -34,7 +34,7 @@ import {
     FONT,
 } from './pdfKitFactory';
 import { SAFE_BOTTOM_Y } from './layout';
-import { formatDateShort } from '@inflect/ui/lib/format-date';
+import { reportDates, type ReportWording } from './wording';
 
 // ─── Classification ────────────────────────────────────────────────
 
@@ -51,16 +51,16 @@ const CLASSIFICATION_COLOUR: Record<PolicyClassification, string> = {
     RESTRICTED: '#ef4444', //  brand.red
 };
 
-export const CLASSIFICATION_LABEL: Record<PolicyClassification, string> = {
-    PUBLIC: 'Public',
-    INTERNAL: 'Internal',
-    CONFIDENTIAL: 'Confidential',
-    RESTRICTED: 'Restricted',
-};
+/** A classification in the report's language (`workspaceText.reports.policy.level`). */
+export function classificationLabel(w: ReportWording, level: PolicyClassification): string {
+    return w.t(`policy.level.${level}`);
+}
 
 // ─── Policy meta ───────────────────────────────────────────────────
 
 export interface PolicyPdfMeta {
+    /** The export's language and wording (#5996). */
+    wording: ReportWording;
     /** The tenant the policy lives in. Rendered as the "logo" wordmark. */
     tenantName: string;
     /** The policy title — appears as the cover page H1. */
@@ -104,7 +104,7 @@ export function addPolicyCoverPage(
     doc.fontSize(8)
         .fillColor(BRAND.slateLight)
         .font(FONT.regular)
-        .text('POWERED BY', MARGINS.left, 35, { width: 200 });
+        .text(meta.wording.t('policy.poweredBy'), MARGINS.left, 35, { width: 200 });
 
     doc.fontSize(18)
         .fillColor(BRAND.white)
@@ -120,7 +120,7 @@ export function addPolicyCoverPage(
             align: 'right',
         });
     doc.fontSize(9)
-        .text('Policy Document', PAGE_WIDTH - MARGINS.right - 200, 56, {
+        .text(meta.wording.t('policy.document'), PAGE_WIDTH - MARGINS.right - 200, 56, {
             width: 200,
             align: 'right',
         });
@@ -149,7 +149,9 @@ export function addPolicyCoverPage(
     // Classification chip — coloured pill matching the level.
     const chipY = doc.y + 36;
     const chipColour = CLASSIFICATION_COLOUR[meta.classification];
-    const chipLabel = `CLASSIFICATION · ${CLASSIFICATION_LABEL[meta.classification].toUpperCase()}`;
+    const chipLabel = meta.wording.t('policy.classification', {
+        level: classificationLabel(meta.wording, meta.classification).toLocaleUpperCase(meta.wording.locale),
+    });
     doc.fontSize(9)
         .fillColor(BRAND.white)
         .font(FONT.bold);
@@ -164,18 +166,17 @@ export function addPolicyCoverPage(
 
     // Provenance row — version, effective date, review date, owner.
     doc.fontSize(9).fillColor(BRAND.slate).font(FONT.regular);
+    const { t } = meta.wording;
+    const dates = reportDates(meta.wording);
     const provLines: Array<[string, string]> = [
-        ['Version', `v${meta.versionNumber}`],
-        [
-            'Effective from',
-            meta.effectiveAt ? formatDateShort(meta.effectiveAt) : formatDateShort(meta.generatedAt),
-        ],
+        [t('policy.version'), t('policy.versionValue', { number: meta.versionNumber })],
+        [t('policy.effectiveFrom'), dates.dateShort(meta.effectiveAt ?? meta.generatedAt)],
     ];
     if (meta.nextReviewAt) {
-        provLines.push(['Next review', formatDateShort(meta.nextReviewAt)]);
+        provLines.push([t('policy.nextReview'), dates.dateShort(meta.nextReviewAt)]);
     }
     if (meta.ownerName) {
-        provLines.push(['Owner', meta.ownerName]);
+        provLines.push([t('policy.owner'), meta.ownerName]);
     }
     for (const [k, v] of provLines) {
         doc.font(FONT.bold).fillColor(BRAND.slate).text(
@@ -220,12 +221,14 @@ export interface PolicyTocEntry {
 export function addPolicyToc(
     doc: PDFKit.PDFDocument,
     entries: PolicyTocEntry[],
+    /** The heading, in the export's language (`policy.toc`). */
+    title: string,
 ): void {
     // Title.
     doc.fontSize(16)
         .fillColor(BRAND.navy)
         .font(FONT.bold)
-        .text('Table of Contents', MARGINS.left, MARGINS.top + 20);
+        .text(title, MARGINS.left, MARGINS.top + 20);
 
     const underlineY = doc.y + 4;
     doc.moveTo(MARGINS.left, underlineY)

@@ -17,6 +17,7 @@ import { resolveALE } from './fair-calculator';
 import { getLatestSimulation } from './monte-carlo';
 import { getAppetiteStatus } from './risk-appetite';
 import { renderCsv, renderPdf, renderPptx, type ReportData } from '../reports/risk-report-render';
+import { workspaceReportWording } from '@/lib/pdf/wording';
 import { getStorageProvider, generatePathKey, assertTenantKey } from '@/lib/storage';
 import { sendEmail } from '@/lib/mailer';
 import { logger } from '@/lib/observability/logger';
@@ -153,7 +154,10 @@ export async function generateReport(
         // RISK_DEEP_DIVE honours parameters.riskId to scope to one risk.
         const scopeRiskId = template.type === 'RISK_DEEP_DIVE' ? parameters.riskId : undefined;
         const data = await assembleReportData(ctx, template.name, { riskId: scopeRiskId });
-        const buffer = format === 'CSV' ? renderCsv(data) : format === 'PPTX' ? await renderPptx(data) : await renderPdf(data);
+        // A stored report is read by whoever downloads it later, so it is in
+        // the workspace's default language (#5996), as an email is.
+        const wording = await runInTenantContext(ctx, (db) => workspaceReportWording(db, ctx.tenantId));
+        const buffer = format === 'CSV' ? renderCsv(data, wording) : format === 'PPTX' ? await renderPptx(data, wording) : await renderPdf(data, wording);
         const { ext, mime } = FORMAT_META[format];
         const pathKey = generatePathKey(ctx.tenantId, `report-${run.id}.${ext}`);
         await getStorageProvider().write(pathKey, buffer, { mimeType: mime });

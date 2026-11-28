@@ -14,7 +14,9 @@
  */
 import { localizeContentText } from '@/lib/content-i18n/dictionary';
 import { DEFAULT_LOCALE, LOCALE_COOKIE, resolveLocale, type Locale } from '@/lib/locale-constants';
-import { workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
+import { readWorkspaceLocale, workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
+import type { PrismaTx } from '@/lib/db-context';
+import { logger } from '@/lib/observability/logger';
 import { dateFormattersFor } from '@inflect/ui/lib/format-date';
 
 /** Where every report's wording lives. */
@@ -32,11 +34,30 @@ export async function reportWording(locale: Locale = DEFAULT_LOCALE): Promise<Re
 }
 
 /**
+ * The wording for a report nobody asked for in person (a campaign's closeout
+ * evidence, a scheduled report): the workspace's default language. One that
+ * cannot be read is no reason to produce nothing; the report is English and
+ * the failure is logged.
+ */
+export async function workspaceReportWording(db: PrismaTx, tenantId: string): Promise<ReportWording> {
+    let locale: Locale = DEFAULT_LOCALE;
+    try {
+        locale = await readWorkspaceLocale(db, tenantId);
+    } catch (err) {
+        logger.warn('report.workspace_locale_unreadable', {
+            component: 'report',
+            error: err instanceof Error ? err.message : String(err),
+        });
+    }
+    return reportWording(locale);
+}
+
+/**
  * The exporter's language, from the same cookie the pages read
  * (`src/i18n.ts`). A request without one reads as the default.
  */
-export function exporterLocale(req: { cookies: { get(name: string): { value: string } | undefined } }): Locale {
-    return resolveLocale(req.cookies.get(LOCALE_COOKIE)?.value);
+export function exporterLocale(req: { cookies?: { get(name: string): { value: string } | undefined } }): Locale {
+    return resolveLocale(req.cookies?.get(LOCALE_COOKIE)?.value);
 }
 
 /** Catalogue text in the report's language; a person's own text as written. */

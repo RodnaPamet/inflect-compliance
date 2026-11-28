@@ -33,7 +33,7 @@ describe('addPolicyToc pagination', () => {
             title: `Section ${i + 1}`,
             destName: `s${i}`,
         }));
-        addPolicyToc(doc, entries);
+        addPolicyToc(doc, entries, 'Table of Contents');
 
         expect(rows).toHaveLength(60);
         for (const r of rows) {

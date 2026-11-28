@@ -149,14 +149,8 @@ export interface AccessReviewPdfInput {
  * The sentence the evidence prints about population coverage. Exported so the
  * wording an auditor reads is asserted directly, not inferred from a render.
  */
-export function populationCoverageStatement(coverage: PopulationCoverage): string {
-    return coverage === 'VERIFIED'
-        ? 'Population coverage: VERIFIED. The pull observed the application\'s whole account table '
-            + 'itself, so these subjects are every account the application held when it was read.'
-        : 'Population coverage: UNVERIFIED. Nothing established that this snapshot holds every account '
-            + 'the application has — a connector that reads one of several stores produces a snapshot '
-            + 'indistinguishable from one that reads them all. This artefact evidences that the accounts '
-            + 'listed were reviewed. It does not attest that they are the application\'s whole population.';
+export function populationCoverageStatement(coverage: PopulationCoverage, w: ReportWording): string {
+    return w.t(coverage === 'VERIFIED' ? 'accessReview.coverageVerified' : 'accessReview.coverageUnverified');
 }
 
 /**
@@ -191,18 +185,19 @@ export function generateAccessReviewPdf(
     input: AccessReviewPdfInput,
     wording: ReportWording,
 ): PDFKit.PDFDocument {
+    const { t } = wording;
     const contentHash = computeContentHash(input);
     const periodLabel =
         input.periodStartIso && input.periodEndIso
             ? `${input.periodStartIso.slice(0, 10)} → ${input.periodEndIso.slice(0, 10)}`
             : input.periodEndIso
-                ? `as of ${input.periodEndIso.slice(0, 10)}`
-                : 'no period specified';
+                ? t('accessReview.asOf', { date: input.periodEndIso.slice(0, 10) })
+                : t('accessReview.noPeriod');
 
     const meta: ReportMeta = {
         wording,
         tenantName: input.tenantName,
-        reportTitle: 'Access Review Evidence',
+        reportTitle: t('accessReview.title'),
         reportSubtitle: `${input.campaignName} — ${periodLabel}`,
         generatedAt: new Date().toISOString(),
         watermark: input.watermark ?? 'FINAL',
@@ -210,21 +205,9 @@ export function generateAccessReviewPdf(
     };
 
     const dataSources: DataSourceNote[] = [
-        {
-            source: 'Access Review Campaign',
-            description:
-                'Snapshot of tenant memberships at campaign creation, with reviewer verdict per user.',
-        },
-        {
-            source: 'Decision Execution',
-            description:
-                'Per-user outcome of REVOKE/MODIFY application against live TenantMembership at closeout.',
-        },
-        {
-            source: 'Audit Log',
-            description:
-                'Hash-chained per-decision audit entries are persisted alongside this artifact.',
-        },
+        { source: t('accessReview.sourceCampaign'), description: t('accessReview.sourceCampaignDescription') },
+        { source: t('accessReview.sourceExecution'), description: t('accessReview.sourceExecutionDescription') },
+        { source: t('accessReview.sourceAudit'), description: t('accessReview.sourceAuditDescription') },
     ];
 
     const doc = createPdfDocument(meta);
@@ -233,19 +216,23 @@ export function generateAccessReviewPdf(
 
     // ─── Content page ─────────────────────────────────────────────
     doc.addPage();
-    addSectionTitle(doc, 'Campaign metadata');
+    addSectionTitle(doc, t('accessReview.campaignMetadata'));
     addParagraph(
         doc,
-        `Campaign: ${input.campaignName}` +
+        t('accessReview.campaign', { name: input.campaignName }) +
             (input.campaignDescription
                 ? `\n${input.campaignDescription}`
                 : ''),
     );
     addParagraph(
         doc,
-        `Scope: ${input.scope} • Reviewer: ${input.reviewerEmail} • ` +
-            `Created by: ${input.createdByEmail} • ` +
-            `Closed by: ${input.closedByEmail} on ${input.closedAtIso.slice(0, 19).replace('T', ' ')} UTC`,
+        t('accessReview.people', {
+            scope: input.scope,
+            reviewer: input.reviewerEmail,
+            creator: input.createdByEmail,
+            closer: input.closedByEmail,
+            closedAt: input.closedAtIso.slice(0, 19).replace('T', ' '),
+        }),
     );
 
     // ─── Summary metrics ─────────────────────────────────────────
@@ -260,14 +247,14 @@ export function generateAccessReviewPdf(
         ).length,
     };
     addSpacer(doc);
-    addSectionTitle(doc, 'Summary');
+    addSectionTitle(doc, t('accessReview.summary'));
     addSummaryMetrics(doc, [
-        { label: 'Subjects', value: counts.total },
-        { label: 'Confirmed', value: counts.confirm },
-        { label: 'Revoked', value: counts.revoke },
-        { label: 'Modified', value: counts.modify },
-        { label: 'Pending', value: counts.pending },
-        { label: 'Executed', value: counts.executed },
+        { label: t('accessReview.subjects'), value: counts.total },
+        { label: t('accessReview.confirmed'), value: counts.confirm },
+        { label: t('accessReview.revoked'), value: counts.revoke },
+        { label: t('accessReview.modified'), value: counts.modify },
+        { label: t('accessReview.pending'), value: counts.pending },
+        { label: t('accessReview.executed'), value: counts.executed },
     ]);
     addSpacer(doc);
 
@@ -276,30 +263,31 @@ export function generateAccessReviewPdf(
     // Before the decisions, not after: an auditor reading this artefact needs to
     // know WHAT was certified before reading WHO certified it.
     if (input.legacyProvenance || input.legacyPopulationCoverage) {
-        addSectionTitle(doc, 'Source snapshot');
+        addSectionTitle(doc, t('accessReview.sourceSnapshot'));
         if (input.legacyProvenance) {
             // A paragraph rather than `addSummaryMetrics`: that helper renders
             // NUMBERS, and a 64-character hash is the one field here nobody
             // should see abbreviated into a metric tile.
             addParagraph(
                 doc,
-                `Certified against snapshot ${input.legacyProvenance.snapshotId} of connection `
-                + `${input.legacyProvenance.connectionId}, interpreted under mapping version `
-                + `${input.legacyProvenance.mappingVersion}. The application's reported rows hash to `
-                + `${input.legacyProvenance.payloadHash}. Re-deriving that hash from the stored rows `
-                + 'proves this certification was made against those rows and not a later state.'
+                t('accessReview.provenance', {
+                    snapshot: input.legacyProvenance.snapshotId,
+                    connection: input.legacyProvenance.connectionId,
+                    mapping: input.legacyProvenance.mappingVersion,
+                    hash: input.legacyProvenance.payloadHash,
+                }),
             );
         }
         // Directly after the hash, because the hash is the sentence most easily
         // misread as a whole-population claim: it proves WHICH rows, not ALL.
         if (input.legacyPopulationCoverage) {
-            addParagraph(doc, populationCoverageStatement(input.legacyPopulationCoverage));
+            addParagraph(doc, populationCoverageStatement(input.legacyPopulationCoverage, wording));
         }
         addSpacer(doc);
     }
 
     // ─── Per-user decision table ─────────────────────────────────
-    addSectionTitle(doc, 'Per-user decisions');
+    addSectionTitle(doc, t('accessReview.decisions'));
 
     // The method column appears only where it means something. Adding an empty
     // column to every member-flow artefact would cost width on every page to
@@ -309,15 +297,15 @@ export function generateAccessReviewPdf(
         ? autoColumnWidths([2.4, 1.0, 1.1, 1.0, 1.0, 1.2, 1.6])
         : autoColumnWidths([2.6, 1.0, 1.1, 1.1, 1.0, 2.0]);
     const columns: TableColumn[] = [
-        { key: 'subject', header: 'Subject', width: widths[0] },
-        { key: 'snapshotRole', header: 'Snapshot Role', width: widths[1], align: 'center' },
-        { key: 'decision', header: 'Decision', width: widths[2], align: 'center' },
-        { key: 'targetRole', header: 'Target Role', width: widths[3], align: 'center' },
-        { key: 'outcome', header: 'Outcome', width: widths[4], align: 'center' },
+        { key: 'subject', header: t('accessReview.colSubject'), width: widths[0] },
+        { key: 'snapshotRole', header: t('accessReview.colSnapshotRole'), width: widths[1], align: 'center' },
+        { key: 'decision', header: t('accessReview.colDecision'), width: widths[2], align: 'center' },
+        { key: 'targetRole', header: t('accessReview.colTargetRole'), width: widths[3], align: 'center' },
+        { key: 'outcome', header: t('accessReview.colOutcome'), width: widths[4], align: 'center' },
         ...(showMethod
-            ? [{ key: 'method', header: 'Attributed by', width: widths[5], align: 'center' as const }]
+            ? [{ key: 'method', header: t('accessReview.colMethod'), width: widths[5], align: 'center' as const }]
             : []),
-        { key: 'notes', header: 'Notes', width: widths[showMethod ? 6 : 5] },
+        { key: 'notes', header: t('accessReview.colNotes'), width: widths[showMethod ? 6 : 5] },
     ];
 
     const rows = [...input.decisions]
@@ -328,10 +316,10 @@ export function generateAccessReviewPdf(
                 : d.subjectUserEmail,
             snapshotRole: d.snapshotRole,
             decision: d.decision ?? 'PENDING',
-            targetRole: d.modifiedToRole ?? '—',
+            targetRole: d.modifiedToRole ?? t('layout.none'),
             outcome: d.executionOutcome,
-            method: d.resolutionMethod ?? '—',
-            notes: d.notes ?? '—',
+            method: d.resolutionMethod ?? t('layout.none'),
+            notes: d.notes ?? t('layout.none'),
         }));
 
     renderTable(doc, columns, rows);

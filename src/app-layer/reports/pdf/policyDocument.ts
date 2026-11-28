@@ -20,7 +20,8 @@
  * are folded into a single "Policy" section so a freshly-created
  * policy still exports cleanly.
  */
-import { reportWording } from '@/lib/pdf/wording';
+import { reportText, reportWording, type ReportWording } from '@/lib/pdf/wording';
+import type { Locale } from '@/lib/locale-constants';
 import crypto from 'crypto';
 import { parseDocument } from 'htmlparser2';
 import { textContent } from 'domutils';
@@ -38,7 +39,7 @@ import {
     addPolicyToc,
     addPolicySectionTitle,
     addPolicyBodyParagraph,
-    CLASSIFICATION_LABEL,
+    classificationLabel,
     type PolicyClassification,
     type PolicyPdfMeta,
     type PolicyTocEntry,
@@ -53,6 +54,21 @@ interface PolicyPdfOptions {
      * organisation-internal policy document).
      */
     classification?: PolicyClassification;
+    /** The exporter's language (#5996). Absent reads as English. */
+    locale?: Locale;
+}
+
+/**
+ * The titles the section parsers give a part that names none. They stay the
+ * parsers' English (their tests pin it); the export words them in its own
+ * language. Any other heading is printed as written (a heading that reads
+ * exactly "Policy" or "Section" is worded too, which says the same thing).
+ */
+const UNNAMED_SECTION_TITLE = { Policy: 'policy.defaultSection', Section: 'policy.untitledSection' } as const;
+
+function sectionTitle(w: ReportWording, title: string): string {
+    const key = UNNAMED_SECTION_TITLE[title as keyof typeof UNNAMED_SECTION_TITLE];
+    return key ? w.t(key) : title;
 }
 
 interface ParsedSection {
@@ -244,10 +260,17 @@ export async function generatePolicyDocumentPdf(
     const isHtml = currentVersion?.contentType === 'HTML' || looksLikeHtml(content);
     const sections = isHtml ? htmlToSections(content) : parseSections(content);
 
+    // The exporter's language (#5996, owner decision 2026-11-28). A title or
+    // category installed from a template reads in it, as on the page; the
+    // policy's text is printed as the workspace adopted it.
+    const w = await reportWording(options?.locale);
+    const { t } = w;
+    const policyTitle = reportText(w, policy.title);
     const policyMeta: PolicyPdfMeta = {
-        tenantName: tenant?.name || 'Tenant',
-        policyTitle: policy.title,
-        category: policy.category,
+        wording: w,
+        tenantName: tenant?.name || t('layout.tenantFallback'),
+        policyTitle,
+        category: reportText(w, policy.category),
         versionNumber,
         effectiveAt:
             currentVersion?.createdAt instanceof Date
@@ -281,11 +304,10 @@ export async function generatePolicyDocumentPdf(
         .digest('hex');
 
     const meta: ReportMeta = {
-        // English until the policy export takes the exporter's language.
-        wording: await reportWording(),
+        wording: w,
         tenantName: policyMeta.tenantName,
-        reportTitle: policy.title,
-        reportSubtitle: policy.category || undefined,
+        reportTitle: policyTitle,
+        reportSubtitle: policyMeta.category || undefined,
         generatedAt: policyMeta.generatedAt,
         watermark: policyWatermark(policy.status),
         contentHash: dataHash,
@@ -298,10 +320,10 @@ export async function generatePolicyDocumentPdf(
 
     // ─── TOC ───
     const toc: PolicyTocEntry[] = sections.map((s, i) => ({
-        title: s.title,
+        title: sectionTitle(w, s.title),
         destName: `policy-section-${i}`,
     }));
-    addPolicyToc(doc, toc);
+    addPolicyToc(doc, toc, t('policy.toc'));
 
     // ─── Body sections ───
     for (let i = 0; i < sections.length; i++) {
@@ -312,7 +334,7 @@ export async function generatePolicyDocumentPdf(
         // continuation.
         if (i > 0) doc.addPage();
 
-        addPolicySectionTitle(doc, section.title, toc[i].destName);
+        addPolicySectionTitle(doc, toc[i].title, toc[i].destName);
 
         // Paragraphs split on blank lines.
         const paragraphs = section.body
@@ -320,7 +342,7 @@ export async function generatePolicyDocumentPdf(
             .map((p) => p.trim())
             .filter(Boolean);
         if (paragraphs.length === 0) {
-            addPolicyBodyParagraph(doc, '— (no content) —');
+            addPolicyBodyParagraph(doc, t('policy.noContent'));
         } else {
             for (const para of paragraphs) {
                 // Replace `##` sub-headings with bold-looking prose
@@ -342,7 +364,7 @@ export async function generatePolicyDocumentPdf(
         // by overriding the title slot — this keeps the existing
         // header layout (left=tenant, center=title, right=date)
         // without needing a new stamping pass.
-        reportTitle: `${policy.title} · ${CLASSIFICATION_LABEL[classification].toUpperCase()}`,
+        reportTitle: `${policyTitle} · ${classificationLabel(w, classification).toLocaleUpperCase(w.locale)}`,
     });
 
     // Audit-log the export at the usecase layer. The route stays
