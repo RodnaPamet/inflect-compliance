@@ -7,6 +7,11 @@ import { canRunRegistrationIntake } from '@/app-layer/usecases/agent-registratio
 import { getHarnessMatrix, getHarnessScannerKeysView } from '@/app-layer/usecases/agent-harness-matrix';
 import { getHarnessEstateHealth } from '@/app-layer/usecases/agent-harness-estates';
 import { getThirdPartyAppInventory } from '@/app-layer/usecases/third-party-app-scans';
+import { getAgentRuleInventory } from '@/app-layer/usecases/agent-rule-scans';
+import { getProbeRunDetail, getProbeRunInventory } from '@/app-layer/usecases/probe-runs';
+import { getProberKeysView } from '@/app-layer/usecases/agent-prober-keys';
+import { getProbeApproverKeysView } from '@/app-layer/usecases/probe-approver-keys';
+import { NotFoundError } from '@/lib/errors/types';
 import { listAgentBehaviourAnomalies } from '@/app-layer/usecases/agent-behaviour-fingerprint-read';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
@@ -89,7 +94,7 @@ export default async function AgentReportsPage({
     searchParams,
 }: {
     params: Promise<{ tenantSlug: string }>;
-    searchParams?: Promise<{ tab?: string | string[] }>;
+    searchParams?: Promise<{ tab?: string | string[]; run?: string | string[] }>;
 }) {
     const resolved = await params;
     const ctx = await getTenantCtx(resolved);
@@ -121,7 +126,8 @@ export default async function AgentReportsPage({
     const canExport = Boolean(ctx.appPermissions?.evidence?.edit) && canInvestigate;
 
     // AFTER the gate, and only for the tab asked for.
-    const requested = ((await searchParams) ?? {}).tab;
+    const query = (await searchParams) ?? {};
+    const requested = query.tab;
     const requestedTab = Array.isArray(requested) ? requested[0] : requested;
     // The behaviour view (Morpheus 1.3) is read under the breaker's key, the
     // fingerprint route's, so a reader holding this page through the view key
@@ -150,6 +156,19 @@ export default async function AgentReportsPage({
             // Per-estate schedule health (#3678): the same inventory read.
             getHarnessEstateHealth(ctx),
         ]);
+        // What "Connect a scanner" may do, as the routes it calls decide it:
+        // the key route takes `admin.manage` and `createApiKey` the role-tier
+        // admin check; the tool grant takes `admin.agent_tool_exposure`. An
+        // affordance only: each route asks again.
+        const scannerKeysView = scannerKeys
+            ? {
+                  ...scannerKeys,
+                  connect: {
+                      canMintKeys: Boolean(ctx.appPermissions?.admin?.manage) && Boolean(ctx.permissions?.canAdmin),
+                      canGrantTools: Boolean(ctx.appPermissions?.admin?.agent_tool_exposure),
+                  },
+              }
+            : null;
         return (
             <ReportsClient
                 tab="harness"
@@ -157,7 +176,7 @@ export default async function AgentReportsPage({
                 // JSON-safe by construction (ISO strings); the round trip is the
                 // pack's, and keeps the server/client boundary honest.
                 harness={JSON.parse(JSON.stringify(harness))}
-                scannerKeys={JSON.parse(JSON.stringify(scannerKeys))}
+                scannerKeys={JSON.parse(JSON.stringify(scannerKeysView))}
                 estateHealth={JSON.parse(JSON.stringify(estateHealth))}
                 // The intake's own rule, so the shadow list's Register action
                 // is shown exactly where the usecase would take it (#3712).
@@ -183,6 +202,59 @@ export default async function AgentReportsPage({
                 // JSON-safe by construction (ISO strings, plain data): the
                 // contract's modules stay on the server.
                 integrations={JSON.parse(JSON.stringify(integrations))}
+                canReviewProposals={canReviewProposals}
+                canCompose={canCompose}
+                canInvestigate={canInvestigate}
+                canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canExport={canExport}
+            />
+        );
+    }
+
+    // What the scanner's third report found in the MCP tool definitions it read
+    // (`scanent-agent-rules/1`). The same inventory gate, read only when asked for.
+    if (requestedTab === 'agent-surface') {
+        const agentSurface = await getAgentRuleInventory(ctx);
+        return (
+            <ReportsClient
+                tab="agent-surface"
+                tenantSlug={resolved.tenantSlug}
+                agentSurface={JSON.parse(JSON.stringify(agentSurface))}
+                canReviewProposals={canReviewProposals}
+                canCompose={canCompose}
+                canInvestigate={canInvestigate}
+                canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
+                canExport={canExport}
+            />
+        );
+    }
+
+    // The probe runs (active flavour, step 8b): the same inventory gate. Each
+    // key card is read only for the key its register takes (`null` renders no
+    // card), and the run named by `?run=` is read on the server, so its
+    // excerpts reach the browser only for a holder of the register key.
+    if (requestedTab === 'probes') {
+        const runParam = Array.isArray(query.run) ? query.run[0] : query.run;
+        const [probes, proberKeys, approverKeys, detail] = await Promise.all([
+            getProbeRunInventory(ctx),
+            canInvestigate ? getProberKeysView(ctx) : Promise.resolve(null),
+            ctx.appPermissions?.admin?.tenant_lifecycle ? getProbeApproverKeysView(ctx) : Promise.resolve(null),
+            runParam
+                ? getProbeRunDetail(ctx, runParam).catch((err: unknown) => {
+                      // A run this tenant does not hold opens nothing.
+                      if (err instanceof NotFoundError) return null;
+                      throw err;
+                  })
+                : Promise.resolve(null),
+        ]);
+        return (
+            <ReportsClient
+                tab="probes"
+                tenantSlug={resolved.tenantSlug}
+                probes={JSON.parse(JSON.stringify(probes))}
+                proberKeys={JSON.parse(JSON.stringify(proberKeys))}
+                approverKeys={JSON.parse(JSON.stringify(approverKeys))}
+                detail={JSON.parse(JSON.stringify(detail))}
                 canReviewProposals={canReviewProposals}
                 canCompose={canCompose}
                 canInvestigate={canInvestigate}

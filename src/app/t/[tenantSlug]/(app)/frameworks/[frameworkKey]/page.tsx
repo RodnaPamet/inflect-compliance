@@ -13,12 +13,13 @@ import { buttonVariants } from '@/components/ui/button-variants';
 import { useCelebration, useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { celebrationDedupe, MILESTONES, scopedMilestone } from '@/lib/celebrations';
+import { celebrationDedupe, milestoneCopy, scopedMilestone } from '@/lib/celebrations';
 import type { FrameworkTreePayload } from '@/lib/framework-tree/types';
 import { Heading, Caption } from '@/components/ui/typography';
 import { KPIStat } from '@/components/ui/metric';
 import { MetaStrip } from '@/components/ui/meta-strip';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
+import { OverflowAction, PrimaryAction } from '@/components/layout/PageActions';
 import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
 import { useEntityListIds } from '@/lib/hooks/use-entity-list-ids';
@@ -28,6 +29,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { frameworkKindLabel } from '../framework-kind-label';
 import { frameworkHasClauseTracker, isIso27001Framework } from '@/lib/compliance/iso27001-clauses';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 type Tab = 'requirements' | 'packs' | 'coverage' | 'builder';
 
@@ -88,6 +90,7 @@ interface FrameworkPackSummary {
 
 export default function FrameworkDetailPage() {
     const t = useTranslations('frameworks');
+    const tc = useContentText();
     const params = useParams();
     const tenantSlug = params.tenantSlug as string;
     const frameworkKey = params.frameworkKey as string;
@@ -125,17 +128,21 @@ export default function FrameworkDetailPage() {
     // session (otherwise a single global `framework-100` key would
     // mean only the first framework ever celebrates).
     const { celebrate } = useCelebration(celebrationDedupe);
+    const tRoot = useTranslations();
+    // Read here, not in the effect: `tc` changes with every answered lookup,
+    // and the effect should run again only when this name does.
+    const celebratedName = tc(framework?.name);
     useEffect(() => {
         if (coverage?.coveragePercent !== 100) return;
-        const baseDescription = MILESTONES['framework-100'].description ?? '';
+        const copy = milestoneCopy('framework-100', tRoot);
         celebrate(
-            scopedMilestone('framework-100', frameworkKey, {
-                descriptionOverride: framework?.name
-                    ? `${framework.name} — ${baseDescription}`.trim()
+            scopedMilestone('framework-100', frameworkKey, copy, {
+                descriptionOverride: celebratedName
+                    ? `${celebratedName} — ${copy.description ?? ''}`.trim()
                     : undefined,
             }),
         );
-    }, [coverage?.coveragePercent, frameworkKey, framework?.name, celebrate]);
+    }, [coverage?.coveragePercent, frameworkKey, celebratedName, celebrate, tRoot]);
 
     useEffect(() => {
         // Epic 46 — fetch the new `/tree` endpoint instead of the
@@ -202,7 +209,7 @@ export default function FrameworkDetailPage() {
         const snapshot = packs;
         setPacks((current) => current.map((p) => (p.key === pack.key ? { ...p, chosen: false } : p)));
         triggerUndoToast({
-            message: t('detail.packRemoved', { name: pack.name }),
+            message: t('detail.packRemoved', { name: tc(pack.name) }),
             undoMessage: t('detail.undo'),
             action: async () => {
                 const res = await fetch(apiUrl(`/frameworks/${frameworkKey}?action=remove-pack`), {
@@ -227,7 +234,7 @@ export default function FrameworkDetailPage() {
     const breadcrumbs = [
         { label: t('crumb.dashboard'), href: tenantHref('/dashboard') },
         { label: t('crumb.frameworks'), href: tenantHref('/frameworks') },
-        { label: framework?.name ?? frameworkKey },
+        { label: tc(framework?.name) ?? frameworkKey },
     ];
     if (loading) {
         return (
@@ -277,7 +284,7 @@ export default function FrameworkDetailPage() {
             back={{ smart: true }}
             breadcrumbs={breadcrumbs}
 
-            title={<span id="framework-detail-heading">{framework.name}</span>}
+            title={<span id="framework-detail-heading">{tc(framework.name)}</span>}
             prevNext={{
                 ids: frameworkKeys,
                 currentId: frameworkKey,
@@ -309,31 +316,41 @@ export default function FrameworkDetailPage() {
                 />
             }
             actions={
+                // On a phone (#5815): Install pack first, the three links in
+                // the "⋯" menu. Desktop keeps four buttons, primary rightmost.
                 <>
                     {frameworkHasClauseTracker(frameworkKey) && (
-                        <Link href={tenantHref('/clauses')} className={buttonVariants({ variant: 'secondary' })} id="clause-tracker-link">
-                            {t('detail.clauseTracker')}
-                        </Link>
+                        <OverflowAction label={t('detail.clauseTracker')} href={tenantHref('/clauses')} data-testid="clause-tracker-menu-item">
+                            <Link href={tenantHref('/clauses')} className={buttonVariants({ variant: 'secondary' })} id="clause-tracker-link">
+                                {t('detail.clauseTracker')}
+                            </Link>
+                        </OverflowAction>
                     )}
-                    <Link href={tenantHref(`/frameworks/${frameworkKey}/templates`)} className={buttonVariants({ variant: 'secondary' })} id="browse-templates-cta">
-                        {t('detail.browseTemplates')}
-                    </Link>
-                    {/* #4732 — the requirements diff had no way in but a typed URL. */}
-                    <Link href={tenantHref(`/frameworks/${frameworkKey}/diff`)} className={buttonVariants({ variant: 'secondary' })} id="compare-requirements-cta">
-                        {t('detail.compareRequirements')}
-                    </Link>
-                    <RequirePermission resource="frameworks" action="install">
-                        <Link href={tenantHref(`/frameworks/${frameworkKey}/install`)} className={buttonVariants({ variant: 'primary' })} id="install-pack-cta">
-                            {t('detail.installPack')}
+                    <OverflowAction label={t('detail.browseTemplates')} href={tenantHref(`/frameworks/${frameworkKey}/templates`)} data-testid="browse-templates-menu-item">
+                        <Link href={tenantHref(`/frameworks/${frameworkKey}/templates`)} className={buttonVariants({ variant: 'secondary' })} id="browse-templates-cta">
+                            {t('detail.browseTemplates')}
                         </Link>
-                    </RequirePermission>
+                    </OverflowAction>
+                    {/* #4732 — the requirements diff had no way in but a typed URL. */}
+                    <OverflowAction label={t('detail.compareRequirements')} href={tenantHref(`/frameworks/${frameworkKey}/diff`)} data-testid="compare-requirements-menu-item">
+                        <Link href={tenantHref(`/frameworks/${frameworkKey}/diff`)} className={buttonVariants({ variant: 'secondary' })} id="compare-requirements-cta">
+                            {t('detail.compareRequirements')}
+                        </Link>
+                    </OverflowAction>
+                    <PrimaryAction>
+                        <RequirePermission resource="frameworks" action="install">
+                            <Link href={tenantHref(`/frameworks/${frameworkKey}/install`)} className={buttonVariants({ variant: 'primary' })} id="install-pack-cta">
+                                {t('detail.installPack')}
+                            </Link>
+                        </RequirePermission>
+                    </PrimaryAction>
                 </>
             }
             tabs={tabs}
             activeTab={activeTab}
             onTabChange={(next) => setActiveTab(next as Tab)}
         >
-            {framework.description && <Caption className="-mt-2">{framework.description}</Caption>}
+            {framework.description && <Caption className="-mt-2">{tc(framework.description)}</Caption>}
 
             {/* Requirements Tab — Epic 46 tree explorer */}
             {activeTab === 'requirements' && (
@@ -357,8 +374,8 @@ export default function FrameworkDetailPage() {
                         <div key={p.id} className={cardVariants({ density: 'none' })}>
                             <div className="flex items-start justify-between">
                                 <div>
-                                    <Heading level={2}>{p.name}</Heading>
-                                    {p.description && <p className="text-sm text-content-muted mt-1">{p.description}</p>}
+                                    <Heading level={2}>{tc(p.name)}</Heading>
+                                    {p.description && <p className="text-sm text-content-muted mt-1">{tc(p.description)}</p>}
                                     <div className="flex items-center gap-compact mt-2 text-xs text-content-subtle">
                                         <span>{t('detail.templatesCount', { count: p._count?.templateLinks || 0 })}</span>
                                         {p.version && <span>v{p.version}</span>}
@@ -454,7 +471,7 @@ export default function FrameworkDetailPage() {
                                 {coverage.bySection.map((s) => (
                                     <div key={s.section}>
                                         <div className="flex items-center justify-between text-xs mb-1">
-                                            <span className="text-content-default">{s.section}</span>
+                                            <span className="text-content-default">{tc(s.section)}</span>
                                             <span className="text-content-muted">{s.mapped}/{s.total} ({s.coveragePercent}%)</span>
                                         </div>
                                         <ProgressBar
@@ -467,7 +484,7 @@ export default function FrameworkDetailPage() {
                                                         ? 'brand'
                                                         : 'neutral'
                                             }
-                                            aria-label={t('detail.sectionCoverageAria', { section: s.section })}
+                                            aria-label={t('detail.sectionCoverageAria', { section: tc(s.section) })}
                                         />
                                     </div>
                                 ))}
@@ -486,7 +503,7 @@ export default function FrameworkDetailPage() {
                                     <div key={i} className="flex items-center gap-compact px-3 py-1.5 rounded-md hover:bg-bg-muted/50 text-sm">
                                         <span className="w-2 h-2 rounded-full bg-border-emphasis flex-shrink-0" />
                                         <code className="text-xs text-content-subtle font-mono w-16 sm:w-28 flex-shrink-0 truncate">{r.code}</code>
-                                        <span className="text-content-muted">{r.title}</span>
+                                        <span className="text-content-muted">{tc(r.title)}</span>
                                     </div>
                                 ))}
                             </div>
@@ -506,7 +523,7 @@ export default function FrameworkDetailPage() {
                                 {coverage.outOfScopeRequirements.map((r) => (
                                     <div key={r.code} className="flex items-center gap-compact px-3 py-1.5 rounded-md text-sm">
                                         <code className="text-xs text-content-subtle font-mono w-16 sm:w-28 flex-shrink-0 truncate">{r.code}</code>
-                                        <span className="text-content-subtle">{r.title}</span>
+                                        <span className="text-content-subtle">{tc(r.title)}</span>
                                     </div>
                                 ))}
                             </div>

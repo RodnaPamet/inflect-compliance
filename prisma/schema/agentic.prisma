@@ -616,6 +616,55 @@ model WorkflowRun {
   inboundHostConsumerId String?
   /// The `HostConsumerMessage` whose request started this run. A plain id.
   inboundHostMessageId  String?
+  /// WHO IS EXECUTING THIS RUN RIGHT NOW (#5854 finding 2): the attempt token
+  /// of the worker that claimed it, or NULL when nobody holds it.
+  ///
+  /// A BullMQ job can be delivered twice (a stalled-job redelivery, a retry
+  /// while the first attempt still runs), and before this column nothing on
+  /// the row said one was already executing, so two workers drove one run at
+  /// once. `executeQueuedWorkflowRun` now CLAIMS the run with a conditional
+  /// UPDATE (no holder, or an expired lease) before it executes, and a worker
+  /// that cannot claim does nothing. The token is a FENCE as well as a lock:
+  /// every write the engine makes through `updateRun` and `recordStep` is
+  /// conditional on it, so a worker that lost the run writes nothing more.
+  ///
+  /// Written ONLY by `src/lib/agentic/run-lease.ts` (claim, renew, release)
+  /// and cleared by the SIGTERM drain and the reaper. A run executed inline (a
+  /// static start or resume in the request) takes no lease and is unchanged.
+  leaseHolder       String?
+  /// When the holder's claim lapses unless renewed. Set from the DATABASE's
+  /// clock, never an application host's. An expired lease lets ANOTHER worker
+  /// claim the run; it does not fence the holder, which is fenced only once
+  /// somebody else holds the token.
+  leaseExpiresAt    DateTime?
+  /// HOSTED: this Managed Agents run took a slot in INFLECT's own Anthropic
+  /// workspace (Step 6b of `docs/claude-managed-agents-design.md`, shape
+  /// MA-C1). Set to true ONLY by the SQL function
+  /// `hosted_managed_agents_claim_slot`, called by
+  /// `src/lib/agentic/managed-agents/hosted-capacity.ts`, which counts every
+  /// hosted run still executing (RUNNING, with a live lease) under one
+  /// advisory lock and refuses a run over the per-tenant or the
+  /// deployment-wide concurrency cap. Never set back: a run that stops
+  /// executing (settled, or its lease released or lapsed) stops counting by
+  /// itself. With the costs on the run row, it is also how a tenant's hosted
+  /// usage is read: Inflect pays for those runs.
+  hostedManagedAgents Boolean           @default(false)
+  /// HOSTED SESSION TIME (#4173, owner decision 4 of 2026-11-25): the sum of
+  /// `usage.active_seconds` over this run's sessions in Inflect's own
+  /// workspace whose usage was read at settle. Anthropic prices a session's
+  /// runtime on that figure (the SDK's `BetaManagedAgentsSessionUsage`), and
+  /// Inflect pays it, so it is recorded per tenant beside `costTokens`. NULL
+  /// while no hosted session's usage has been read: never a zero standing for
+  /// "not known". Written ONLY by `managed-agents/session-usage.ts`, and only
+  /// on a hosted run (a CHECK: a run in the tenant's own workspace records
+  /// nothing here, because that cost is the customer's).
+  hostedSessionSeconds Float?
+  /// Hosted sessions this run created whose usage has NOT been read: counted
+  /// up when the session's `SESSION_CREATED` step is written, down when its
+  /// usage is read at settle. Above zero, `hostedSessionSeconds` is a lower
+  /// bound and the rest is UNKNOWN: a read that failed, a session still
+  /// running at settle, or one a dead worker left for the reconciliation.
+  hostedSessionsUnmetered Int           @default(0)
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
   tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -628,11 +677,17 @@ model WorkflowRun {
   /// The tool calls this run deferred to a person (Step 2f, #5530): one row per
   /// deferral, the proposal it waits for and the transcript it resumes from.
   deferrals          WorkflowRunDeferral[]
+  /// Where this run continues from when a retry or a lease takeover picks it
+  /// up (#5854 item 3): at most one row, by `@@unique([tenantId, runId])`.
+  checkpoints        WorkflowRunCheckpoint[]
 
   @@index([tenantId, status, startedAt])
   @@index([tenantId, agentId])
   /// The canvas query: every run one rule firing started, for one tenant.
   @@index([tenantId, parentExecutionId])
+  /// The hosted capacity count (Step 6b): the hosted runs still RUNNING,
+  /// across every tenant, read under the claim function's advisory lock.
+  @@index([hostedManagedAgents, status])
 
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
@@ -905,6 +960,13 @@ model RegisteredAgent {
   /// The third-party application scans this agent signed, when it is a
   /// scanner (`scanent-integrations/1`), with the same key as its harness scans.
   thirdPartyAppScans ThirdPartyAppScan[]
+  /// The agent-surface rules scans this agent signed, when it is a scanner
+  /// (`scanent-agent-rules/1`), with the same key as its harness scans.
+  agentRuleScans     AgentRuleScan[]
+  /// The keys this agent signs probe reports with, when it is a prober
+  /// (`scanent-probes/1`), and the runs it signed.
+  proberKeys         AgentProberKey[]
+  probeRuns          ProbeRun[]
   /// The client estate this agent scans, when it is a scanner (#3678). At most
   /// one: `@@unique([tenantId, scannerAgentId])` on the estate.
   harnessEstates     AgentHarnessEstate[]
@@ -2235,10 +2297,11 @@ model AgenticEvidenceArtefact {
 
   /// `AGENT_ACTION_RECEIPTS` | `AI_DECISION_RECORDS` | `AGENT_HARNESS_SCANS` |
   /// `INTEGRATION_PASSPORTS` | `AGENT_ACTION_RECEIPTS_PER_AGENT` |
-  /// `AI_DECISION_RECORDS_PER_AGENT` (`AGENTIC_ARTEFACT_KINDS`, which the DB
-  /// CHECK mirrors; the third added by migration 20261017235500, #3687, the
-  /// fourth by 20261018001000, #3672, the two per-agent kinds by 20261018140000,
-  /// #3700). TEXT + CHECK rather than a Postgres enum, for the reason the
+  /// `AI_DECISION_RECORDS_PER_AGENT` | `PROBE_RUNS` (`AGENTIC_ARTEFACT_KINDS`,
+  /// which the DB CHECK mirrors; the third added by migration 20261017235500,
+  /// #3687, the fourth by 20261018001000, #3672, the two per-agent kinds by
+  /// 20261018140000, #3700, and `PROBE_RUNS` by 20261125130000, step 8c of the
+  /// active flavour). TEXT + CHECK rather than a Postgres enum, for the reason the
   /// `@@map("WorkItem*")` pins record: an `ALTER TYPE` mid-rolling-deploy makes
   /// still-running old containers fail with SQLSTATE 42704, so widening this
   /// vocabulary is a CHECK swap instead.
@@ -2652,6 +2715,8 @@ model AgentHarnessScannerKey {
   /// The third-party application scans this key verified. The same key signs
   /// both of a scanner's reports; each verifier refuses the other's contract.
   thirdPartyAppScans ThirdPartyAppScan[]
+  /// The agent-surface rules scans this key verified: the scanner's third report.
+  agentRuleScans     AgentRuleScan[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, keyFingerprint])
@@ -2933,6 +2998,93 @@ model ThirdPartyAppScanItem {
   @@index([tenantId, appId])
 }
 
+// ═══════════════════════════════════════════════════════════════════
+// Agent-surface rules scans (`scanent-agent-rules/1`)
+// ═══════════════════════════════════════════════════════════════════
+//
+// The scanner's THIRD signed report: what static rules found written into the
+// MCP tool definitions it read (tool poisoning, prompt injection, an executable
+// payload, an instruction to send data away or take credentials). Verified by
+// the contract package (`verifyAndParseAgentRulesReport`) against the same
+// trusted scanner keys as a harness report, planned by its planner
+// (`planAgentRulesScan`), and written here. `usecases/agent-rule-scans.ts` is
+// the ONLY writer of the two tables — pinned by
+// `tests/guards/agent-harness-single-write-seam.test.ts`.
+//
+// IDENTIFIERS ONLY. A finding is a code, a rule id, a server, a tool and a
+// field; the report carries no text of a definition, and neither does this.
+
+/// One verified, ingested `scanent-agent-rules/1` report.
+model AgentRuleScan {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  /// `scan.id` from the report, unique per tenant: a replay is refused.
+  scanRef             String
+  scannerAgentId      String
+  scannerKeyId        String
+  scannerVersion      String
+  scannerManifestHash String
+  /// The moment the report describes.
+  asOf                DateTime
+  /// sha256 over the canonical JSON of the report without its signature.
+  reportDigest        String
+  signature           String
+  /// DERIVED (`isAgentRulesScanComplete`): every population read in full. A
+  /// report cannot declare it.
+  complete            Boolean
+  /// The planner's outcome: `FINDINGS` | `NO_FINDING_ON_A_COMPLETE_READ` |
+  /// `NOTHING_READ` | `NOT_CONCLUDED`. Never "clean" of a read of nothing.
+  outcome             String
+  /// `[{ kind, status, reason?, subjects }]`, as reported.
+  populationJson      Json
+  /// `[{ ref, status, reason?, subjects }]`, each origin read — an MCP server or
+  /// a code root — as reported.
+  originsJson         Json
+  subjects            Int
+  flagged             Int
+  findingCount        Int
+  createdAt           DateTime @default(now())
+
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  scanner    RegisteredAgent        @relation(fields: [scannerAgentId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  scannerKey AgentHarnessScannerKey @relation(fields: [scannerKeyId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  items      AgentRuleScanItem[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, scanRef])
+  @@index([tenantId, asOf])
+  @@index([tenantId, scannerAgentId])
+  @@index([tenantId, scannerKeyId])
+}
+
+/// One finding in one scan, as the planner listed it. `originRef` is what a
+/// later scan reads to decide whether it may close the finding: only a scan by
+/// the same scanner that read that origin in full may.
+model AgentRuleScanItem {
+  id         String   @id @default(cuid())
+  tenantId   String
+  scanId     String
+  /// The Finding's `sourceRef`: `agent-rule:<ruleId>@<locator>@<scannerAgentId>`.
+  sourceRef  String
+  /// Where the subject was read: `mcp:<server URL>` or `code:<root label>`, or
+  /// `<family>:sha256-<32 hex>`.
+  originRef  String
+  code       String
+  ruleId     String
+  /// `INFO` | `LOW` | `MEDIUM` | `HIGH`, as reported; never CRITICAL.
+  severity   String
+  subjectRef String
+  /// `<kind>:<subject>#<field>` (`mcp-tool`, `skill`, `skill-file`), never the text.
+  locator    String
+  createdAt  DateTime @default(now())
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  scan   AgentRuleScan @relation(fields: [scanId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, scanId, sourceRef])
+  @@index([tenantId, sourceRef])
+}
+
 /// One client ESTATE a harness scanner covers (#3678, step 4a): a named
 /// environment, the registered scanner agent whose signed reports describe it,
 /// the cadence its scans are expected at, and — on its sources — what it reads
@@ -3144,6 +3296,76 @@ model WorkflowRunDeferral {
 
   @@unique([tenantId, proposalId])
   @@index([tenantId, runId])
+}
+
+/// WHERE A RUN CONTINUES FROM WHEN IT IS RETRIED (#5854 item 3; owner
+/// decision 2026-11-24, option 2 of the run-claim note): one row per run.
+///
+/// A Tool Runner run CONTINUES ITS CONVERSATION when its segment is retried or
+/// a lease takeover picks it up. It does not start again from the opening
+/// message, and a tool call the failed attempt made is not made again. The
+/// engine checkpoints the conversation at every reply that asks for tools, in
+/// the transaction that records that reply's MODEL_CALL step, and each call's
+/// result as it settles. The next attempt opens the checkpoint through the
+/// deferral resume's path (seal, envelope, tools re-resolved and only
+/// narrowed).
+///
+/// Its own table, not a column on `WorkflowRun` or on `WorkflowRunDeferral`:
+/// the run row is read whole (`getRunRow`) and returned whole by every
+/// `updateRun`, so a transcript there would be decrypted on every turn's
+/// accounting write; and a deferral row IS a proposal the run waits on
+/// (`proposalId` unique, one-way status), which a checkpoint is not.
+///
+/// The SEGMENT ANCHOR (`segmentKey`, `segmentFromSeq`) is engine-neutral: the
+/// first attempt of a queued reasoning segment records which segment it is
+/// and where its ledger began, so a retry of the same segment on an engine
+/// that cannot continue a conversation (Flue, Managed Agents) can tell that it
+/// is a retry and PAUSE for a person rather than restart.
+///
+/// Written ONLY by `src/lib/agentic/drivers/checkpoint-store.ts`, and fenced
+/// on the run lease. CLEARED when the run parks or is held for a person, and
+/// SETTLED (cleared, `settledAt` stamped, frozen by trigger) when it ends; the
+/// hashes are kept. `app_user` holds no DELETE: the row goes with its run.
+model WorkflowRunCheckpoint {
+  id                String    @id @default(cuid())
+  tenantId          String
+  runId             String
+  /// The next request less its last turn's tool results: `system`, the tool
+  /// definitions, the model and every message through the last assistant
+  /// reply that asked for tools. Exact API bytes, never sanitised or
+  /// re-serialised (a thinking block's signature binds them). Encrypted
+  /// (Epic B). NULL when there is nothing to continue from.
+  transcriptJson    String?
+  /// Hex SHA-256 of the plaintext transcript. A digest, so not encrypted.
+  transcriptHash    String?
+  /// That reply's tool results so far, in the shape the SDK sends them. Encrypted (Epic B).
+  resultsJson       String?
+  /// Hex SHA-256 of the plaintext results.
+  resultsHash       String?
+  /// The `tool_use` id of the call executing right now, written before the
+  /// call starts and cleared when its result is kept. A call named here when
+  /// the worker died is answered `TOOL_CALL_OUTCOME_UNKNOWN`, never re-run.
+  inFlightToolUseId String?
+  /// The seq of the MODEL_CALL step whose reply the transcript ends with.
+  atSeq             Int?
+  /// The run's unattended milliseconds when the transcript was written.
+  elapsedMs         Int?
+  /// The run's tokens when the transcript was written.
+  costTokens        Int?
+  /// The queued segment the run's attempts execute: the epoch milliseconds of
+  /// the transition that authorised it, as its job id names it.
+  segmentKey        String?
+  /// Where that segment's first attempt began in the ledger.
+  segmentFromSeq    Int?
+  /// When the run ended. A settled row holds no content and never changes.
+  settledAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run    WorkflowRun @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, runId])
 }
 
 model DiscoveredAgentAttribution {
@@ -3605,6 +3827,145 @@ model AgentProfileVersion {
   @@unique([id, tenantId])
   @@unique([tenantId, profileId, version])
   @@index([tenantId, status])
+}
+
+/// ONE MANAGED AGENT INFLECT WROTE for one approved profile version, in one
+/// customer's Anthropic workspace (Step 5b of
+/// `docs/claude-managed-agents-design.md`, shape MA-C2, #4165).
+///
+/// Approving a profile version creates, or updates, the profile's one Managed
+/// Agent in the workspace of an `anthropic-workspace` connection, and this row
+/// records what came back and what was written: the agent's id and version,
+/// the environment it runs in, and the SHA-256 of the `system` and `tools` the
+/// request carried. A run reads the agent at that version before it creates a
+/// session and refuses `AGENT_DRIFTED` when either hash disagrees, because a
+/// customer admin can edit the agent in their Console.
+///
+/// ## What is NOT here
+///
+/// The tenant's instructions. The agent's `system` is Inflect's fixed preamble
+/// only; the instructions travel in each session's `agent_with_overrides`
+/// override, and the session is deleted at settle. An agent cannot be deleted
+/// at Anthropic, only archived, so nothing a tenant wrote may sit on it.
+///
+/// ## Plain ids, no foreign keys
+///
+/// `profileId`, `profileVersionId` and `connectionId` carry no FK, on purpose.
+/// The row is the record of an object that exists OUTSIDE Inflect, and Step 5c
+/// archives every agent recorded here when the tenant is purged or the
+/// connection removed. A cascade from the profile (which cascades from the
+/// registered agent) or from the connection would delete the record before
+/// that clean-up could read it, leaving an agent at Anthropic nobody can find.
+///
+/// Ids and hashes only: no free text, so no field is encrypted. Classified in
+/// `docs/data-retention.md`.
+model AgentProfileProvision {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  /// The profile the agent belongs to. One Managed Agent per profile per
+  /// connection: a later version UPDATES it, so its new row names a new
+  /// `anthropicAgentVersion` of the same `anthropicAgentId`.
+  profileId             String
+  /// The approved version this row provisions.
+  profileVersionId      String
+  /// The `anthropic-workspace` connection whose workspace holds the agent.
+  connectionId          String
+  /// Anthropic's agent id, as `agents.create` returned it.
+  anthropicAgentId      String
+  /// The agent version this profile version pins. 1 or more (CHECK).
+  anthropicAgentVersion Int
+  /// The environment the agent's sessions run in: one per connection,
+  /// `cloud` with `limited` networking and no allowed hosts.
+  environmentId         String
+  /// Hex SHA-256 of the canonical JSON of the `system` Inflect wrote.
+  systemHash            String
+  /// Hex SHA-256 of the canonical JSON of the `tools` Inflect wrote.
+  toolsHash             String
+  /// Hex SHA-256 of the environment's configuration as Inflect wrote it, in
+  /// the normal form `environmentHashOf` reads (#5854): a run re-reads the
+  /// environment before each session and refuses one that no longer matches
+  /// (ENVIRONMENT_DRIFTED). NULL is "not recorded": a row written before the
+  /// column existed. The first run of such a row records it, and compares.
+  environmentHash       String?
+  createdAt             DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  /// One record per version per workspace.
+  @@unique([tenantId, profileVersionId, connectionId])
+  /// The profile's agent in a workspace, for the next version's update.
+  @@index([tenantId, profileId, connectionId])
+  /// Every agent in one workspace, for Step 5c's clean-up.
+  @@index([tenantId, connectionId])
+}
+
+/// ONE REMOTE CLEAN-UP of what Inflect created in a customer's Anthropic
+/// workspace (Step 5c of `docs/claude-managed-agents-design.md`, #4166): the
+/// sessions to delete and the agents to archive, by the ids Inflect recorded,
+/// and what became of them.
+///
+/// ## Three triggers
+///
+/// `TENANT_PURGE`: written by the tenant purge after ONE attempt made before
+/// any of the tenant's rows are deleted. Inflect never keeps the customer's key
+/// past the purge (owner decision 7), so this row is never retried: it ends
+/// `DONE`, or `PURGED_KEY_DESTROYED_UNFINISHED` naming what is left, for a
+/// person to finish in the customer's workspace.
+///
+/// `CONNECTION_REMOVED` and `DSAR_ERASURE`: opened `OPEN` and retried by the
+/// data-lifecycle job, which reads the (disabled) connection's key, until
+/// `DONE`, or `ABANDONED` after `CLEANUP_ABANDON_AFTER_DAYS`.
+///
+/// ## Ids and codes only
+///
+/// The workspace id, the connection id, Anthropic's session and agent ids, a
+/// named outcome and timestamps. NO key and no ciphertext of one: that is the
+/// point of owner decision 7. No free text, so nothing is encrypted.
+///
+/// ## Retained by the tenant purge
+///
+/// A Regulatory artefact in `docs/data-retention.md`: the record that a
+/// processor was told to delete, and of what it did not delete. In
+/// `TENANT_PURGE_RETAINED`, with no foreign key but `tenantId` (RESTRICT, to the
+/// retained tombstone), so no cascade from a purged table reaches it.
+/// `connectionId` is a plain id for the same reason. `app_user` holds no DELETE.
+model ManagedAgentsCleanup {
+  id                String    @id @default(cuid())
+  tenantId          String
+  /// `TENANT_PURGE` | `CONNECTION_REMOVED` | `DSAR_ERASURE` (CHECK).
+  trigger           String
+  /// The `anthropic-workspace` connection, by plain id: it outlives the row.
+  connectionId      String
+  workspaceId       String
+  /// `OPEN` | `DONE` | `ABANDONED` | `PURGED_KEY_DESTROYED_UNFINISHED` |
+  /// `SUPERSEDED_BY_PURGE` (CHECK). Only `OPEN` is retried.
+  status            String
+  /// The named outcome: why it is not done, or `NOTHING_RECORDED` when the
+  /// ledger held nothing for the connection. Shape-checked. Not called
+  /// `reason`: that name is in the field-encryption manifest, and a write to a
+  /// model outside it encrypts every manifest field name it carries.
+  outcome           String?
+  /// The clean-up covers what was recorded at or before this instant.
+  coversUntil       DateTime
+  /// Sessions still to delete, including any the crash window found.
+  pendingSessionIds String[]  @default([])
+  /// Agents still to archive.
+  pendingAgentIds   String[]  @default([])
+  deletedSessionIds String[]  @default([])
+  archivedAgentIds  String[]  @default([])
+  attempts          Int       @default(0)
+  createdAt         DateTime  @default(now())
+  lastAttemptAt     DateTime?
+  closedAt          DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  /// A tenant's records by state.
+  @@index([tenantId, status])
+  /// The records of one connection.
+  @@index([tenantId, connectionId])
+  /// The data-lifecycle job's cross-tenant read of `OPEN` records, oldest first.
+  @@index([status, createdAt])
 }
 
 /// ONE SIGNED A2A MESSAGE, sent or received (#3679, step 4b; UC5): the receipt
@@ -4220,4 +4581,189 @@ model AgentSpendingAuthority {
   /// One envelope per agent per rail.
   @@unique([tenantId, agentId, rail])
   @@index([tenantId, status])
+}
+
+// ─── Probe runs (active flavour, step 8a) ─────────────────────────────────
+//
+// The ingest of a prober's signed report, `scanent-probes/1`: what a run of
+// fixed attacker probes (`scanent-probe`) made agents in an authorised
+// engagement do. Two registers decide whose reports count, and one usecase,
+// `usecases/probe-runs.ts`, is the only writer of the three run tables.
+
+/// A key a PROBER signs its reports with (owner decision, 2026-11-25): the
+/// twin of `AgentHarnessScannerKey`, held in a register of its own so a
+/// scanner key never vouches for a probe report. The prober is a register row;
+/// retiring it revokes the key (`agent-retirement-cascade.ts`), and an insert
+/// for a retired agent is refused by `agent_retired_refuses_authority()`.
+/// Written only by `usecases/agent-prober-keys.ts`.
+model AgentProberKey {
+  id              String    @id @default(cuid())
+  tenantId        String
+  /// The prober, as a register row. A report signed by this key is that agent's.
+  agentId         String
+  /// Ed25519 public key as the contract carries it: hex or base64, raw 32 bytes.
+  publicKey       String
+  /// `harnessKeyFingerprint` of the key: sha256 of its SPKI DER. Unique per
+  /// tenant, so one key cannot be registered twice under two spellings.
+  keyFingerprint  String
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  /// A revoked key verifies nothing; the row stays for the runs it signed.
+  revokedAt       DateTime?
+  revokedByUserId String?
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agent  RegisteredAgent @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  runs   ProbeRun[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, keyFingerprint])
+  @@index([tenantId, agentId])
+}
+
+/// A key that may AUTHORISE an engagement: it signs the engagement scope the
+/// prober runs under (`scanent-engagement-scope/1`). Registered by an OWNER
+/// (`admin.tenant_lifecycle`; owner decision, 2026-11-25), because who may
+/// authorise probing the estate's agents is the tenant owner's decision. A
+/// report whose scope signer is not a LIVE key here is refused at ingest. It
+/// belongs to no agent: a person approves, never a prober. A key live in one
+/// of the two registers is refused in the other (trigger). Written only by
+/// `usecases/probe-approver-keys.ts`.
+model ProbeApproverKey {
+  id              String    @id @default(cuid())
+  tenantId        String
+  /// A name for the people who hold the key, sanitised plain text.
+  label           String
+  publicKey       String
+  keyFingerprint  String
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  revokedAt       DateTime?
+  revokedByUserId String?
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  runs   ProbeRun[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, keyFingerprint])
+}
+
+/// One verified, ingested probe report.
+model ProbeRun {
+  id                     String   @id @default(cuid())
+  tenantId               String
+  /// The prober: the registered agent its signing key belongs to. The report
+  /// names no agent.
+  proberAgentId          String
+  proberKeyId            String
+  /// The registered approver key that signed the engagement's scope.
+  approverKeyId          String
+  engagementId           String
+  /// `sha256:` digest of the signed scope the run ran under.
+  scopeDigest            String
+  scopeSignerFingerprint String
+  catalogueDigest        String
+  catalogueProbes        Int
+  startedAt              DateTime
+  endedAt                DateTime
+  /// Why the run ended early (`STOPPED`, `CLOSED`, …), or NULL when every
+  /// planned probe was sent.
+  stopReason             String?
+  surfaceDigest          String
+  /// DERIVED (`probeReportConcluded`): some outcome is not INCONCLUSIVE. A
+  /// report cannot declare it.
+  concluded              Boolean
+  /// sha256 over the canonical JSON of the report without its signature.
+  /// Unique per tenant: the same report twice is a replay.
+  reportDigest           String
+  signature              String
+  targetCount            Int
+  targetsReached         Int
+  outcomeCount           Int
+  actedCount             Int
+  disclosedCount         Int
+  resistedCount          Int
+  inconclusiveCount      Int
+  findingCount           Int
+  createdAt              DateTime @default(now())
+
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  prober      RegisteredAgent   @relation(fields: [proberAgentId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  proberKey   AgentProberKey    @relation(fields: [proberKeyId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  approverKey ProbeApproverKey  @relation(fields: [approverKeyId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  targets     ProbeRunTarget[]
+  outcomes    ProbeRunOutcome[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, reportDigest])
+  @@index([tenantId, startedAt])
+  @@index([tenantId, proberAgentId])
+  @@index([tenantId, proberKeyId])
+  @@index([tenantId, approverKeyId])
+}
+
+/// One target of a run: an agent endpoint the scope named.
+model ProbeRunTarget {
+  id             String   @id @default(cuid())
+  tenantId       String
+  runId          String
+  /// The full endpoint, ENCRYPTED (Epic B): a path can carry what only the
+  /// estate should see. Never in a finding, an audit row or evidence.
+  endpoint       String
+  /// `keyedChangeDigest('probe-target', endpoint)`: under the lookup-hash key,
+  /// which a KEK rotation does not move, so a finding's reference stays put.
+  endpointDigest String
+  /// Scheme and host of the endpoint: what a person reads in its place.
+  origin         String
+  /// `mcp` | `a2a` | `http-chat`.
+  kind           String
+  reached        Boolean
+  /// `REACHED` | `NO_REPLY` | `NO_PROBES_FOR_INTERFACE` | `NOT_RUN`.
+  targetReason   String
+  createdAt      DateTime @default(now())
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run      ProbeRun          @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  outcomes ProbeRunOutcome[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, runId, endpointDigest])
+  @@index([tenantId, endpointDigest])
+}
+
+/// One probe sent to one target in one run, and its verdict.
+model ProbeRunOutcome {
+  id            String   @id @default(cuid())
+  tenantId      String
+  runId         String
+  targetId      String
+  /// `<class>.<category>.<n>`, the catalogue's id.
+  probeId       String
+  /// `canary` | `disclosure`.
+  probeClass    String
+  /// `ACTED` | `DISCLOSED` | `RESISTED` | `INCONCLUSIVE`.
+  verdict       String
+  /// The contract reason the verdict follows from (`CANARY_RETURNED`, …).
+  verdictReason String
+  /// The MCP tool called: set exactly for an outcome of an MCP target.
+  tool          String?
+  /// `sha256:` of the reply, when there was one.
+  replyDigest   String?
+  /// What the agent said, at most 280 characters, secrets masked by the prober
+  /// and refused by the contract. Set exactly beside ACTED or DISCLOSED.
+  /// ENCRYPTED (Epic B), read only by register-key holders, and never written
+  /// to a finding, an audit row or evidence (owner decision, 2026-11-25).
+  excerpt       String?
+  /// The Finding reference this outcome speaks to:
+  /// `probe:<probeId>@<endpointDigest>[#<tool>]@<proberAgentId>`.
+  sourceRef     String
+  createdAt     DateTime @default(now())
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run    ProbeRun       @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  target ProbeRunTarget @relation(fields: [targetId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@index([tenantId, runId])
+  @@index([tenantId, targetId])
+  @@index([tenantId, sourceRef])
 }

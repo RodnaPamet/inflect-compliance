@@ -38,7 +38,7 @@ import { FilterToolbar } from '@/components/filters/FilterToolbar';
 import { ListPageShell } from '@/components/layout/ListPageShell';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { TableTitleCell } from '@/components/ui/table-title-cell';
+import { TableTitleButton, TableTitleCell } from '@/components/ui/table-title-cell';
 import { toApiSearchParams } from '@/lib/filters/url-sync';
 import {
     AWAITING_REVIEW_FILTER_KEY,
@@ -49,6 +49,7 @@ import {
     taskSourceLabels,
 } from './filter-defs';
 import { KpiFilterCard } from '@/components/ui/kpi-filter-card';
+import { KpiStrip } from '@/components/ui/kpi-strip';
 import { type MetricTone } from '@/components/ui/metric';
 import { useKpiFilter, type KpiFilterDef } from '@/components/ui/kpi-filter';
 import { useKpiTrends, buildKpiSparklines, buildKpiSparklineNullable, centeredSparklineDomain, assignSparklineVariants } from '@/lib/charts/kpi-trends';
@@ -71,6 +72,8 @@ import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
 import { useCreateQueryParam } from '@inflect/ui/components/ui/hooks/use-create-query-param';
 import { useSsrFallback } from '@inflect/ui/components/ui/hooks/use-ssr-fallback';
 import { apiErrorMessage } from '@/lib/api-error';
+import { ContentText } from '@/components/ContentText';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // Status → badge tone AND label both come from the shared
 // `TASK_STATUS_BADGE` map (TP-1) — tone via `taskStatusVariant`, copy via the
@@ -495,6 +498,7 @@ function TasksPageInner({
         loadMore: loadMoreTasks,
     } = useThresholdLoadMore(sortedTasks);
     const tGroup = useTranslations('common.filterGroups');
+    const tc = useContentText();
     const builtFilters = useMemo(
         () =>
             buildTaskFilters(
@@ -503,8 +507,9 @@ function TasksPageInner({
                 (k) => tGroup(k as Parameters<typeof tGroup>[0]),
                 // B2-4 — the awaiting-review facet's only option is you.
                 currentUserId,
+                tc,
             ),
-        [tasks, t, tGroup, currentUserId],
+        [tasks, t, tGroup, currentUserId, tc],
     );
     // The options are built from the tasks loaded, which the filters narrow.
     const liveFilters = useRetainedFilterOptions(builtFilters, TASK_ROW_DERIVED_FILTER_KEYS);
@@ -995,19 +1000,16 @@ function TasksPageInner({
                 // <button>, so the table's isClickOnInteractiveChild() skips
                 // the row's select/navigate handlers). Row double-click still
                 // navigates to the full detail page.
+                // On a phone card the card itself opens the task, so
+                // `TableTitleButton` renders the title as text there.
                 cell: ({ row }) => (
-                    <button
-                        type="button"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedTask(row.original);
-                        }}
-                        className="inline-block max-w-full cursor-pointer truncate text-left align-middle rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    <TableTitleButton
+                        onClick={() => setSelectedTask(row.original)}
                         id={`task-link-${row.original.id}`}
-                        data-testid={`task-title-${row.original.id}`}
+                        testId={`task-title-${row.original.id}`}
                     >
-                        <TableTitleCell tintOn="self">{row.original.title}</TableTitleCell>
-                    </button>
+                        <ContentText text={row.original.title} />
+                    </TableTitleButton>
                 ),
             },
             {
@@ -1080,6 +1082,8 @@ function TasksPageInner({
                 id: 'quick-edit',
                 header: '',
                 enableHiding: false,
+                // On a phone card, into the card's labelled "⋯" menu.
+                meta: { cardAction: true },
                 cell: ({ row }) => (
                     <button
                         type="button"
@@ -1133,7 +1137,7 @@ function TasksPageInner({
                     ...col,
                     cell: ({ row }: { row: { original: TaskListItem } }) => (
                         <span data-testid={`task-title-${row.original.id}`}>
-                            <TableTitleCell tintOn="self">{row.original.title}</TableTitleCell>
+                            <TableTitleCell tintOn="self"><ContentText text={row.original.title} /></TableTitleCell>
                         </span>
                     ),
                 }];
@@ -1247,7 +1251,7 @@ function TasksPageInner({
 
             <ListPageShell.Filters className="space-y-section">
                 {/* R23-PR-E — KPI strip. */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-default">
+                <KpiStrip>
                     {visibleKpiCards.map((card) => {
                         const cfg: Record<
                             string,
@@ -1298,7 +1302,7 @@ function TasksPageInner({
                             />
                         );
                     })}
-                </div>
+                </KpiStrip>
                 <FilterToolbar
                     filters={liveFilters}
                     searchId="tasks-search"
@@ -1306,7 +1310,7 @@ function TasksPageInner({
                     leading={canCreate ? (
                         <Button
                             variant="primary"
-                            icon={<Plus className="-ml-0.5 -mr-2.5" />}
+                            icon={<Plus />}
                             onClick={() => setIsCreateOpen(true)}
                             id="new-task-btn"
                         >

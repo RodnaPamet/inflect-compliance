@@ -7,8 +7,9 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { Heading } from '@/components/ui/typography';
 import { listAgentCredentials } from '@/app-layer/usecases/api-keys';
 import { AUTONOMY_REQUIRED_BY_CAPABILITY } from '@/lib/agentic/autonomy-ceiling';
-import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { getDateFormatters } from '@/lib/i18n/date-format-server';
 import { gateAdminPage } from '../_lib/admin-page-gate';
+import { ShadedRow } from '@/components/ui/shaded-row';
 
 export const dynamic = 'force-dynamic';
 
@@ -94,6 +95,7 @@ export default async function McpAdminPage({
     const { ctx, tenantSlug } = gate;
     const tenantHref = (path: string) => `/t/${tenantSlug}${path}`;
     const t = await getTranslations('admin');
+    const { formatDateTime } = await getDateFormatters();
     const { credentials, truncated } = await listAgentCredentials(ctx);
 
     const badgeLabel = (cred: Credential): string => {
@@ -206,10 +208,10 @@ export default async function McpAdminPage({
                             const standing = standingLine(cred);
                             const ceiling = ceilingLine(cred);
                             return (
-                                <li
+                                <ShadedRow as="li" padding="lg"
                                     key={cred.id}
                                     id={`mcp-agent-credential-${cred.id}`}
-                                    className="flex flex-col gap-tight rounded-lg border border-border-subtle bg-bg-default p-4 sm:flex-row sm:items-center sm:justify-between"
+                                    className="flex flex-col gap-tight sm:flex-row sm:items-center sm:justify-between"
                                 >
                                     <span className="flex flex-col gap-tight">
                                         <span className="font-medium text-content-emphasis">
@@ -268,7 +270,7 @@ export default async function McpAdminPage({
                                             </span>
                                         )}
                                     </span>
-                                </li>
+                                </ShadedRow>
                             );
                         })}
                     </ul>

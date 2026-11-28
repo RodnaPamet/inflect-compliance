@@ -266,6 +266,10 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'webhookSecretEncrypted is an HMAC signing key. It is opaque bytes ' +
         'used only as a crypto key — never rendered, never user rich text. ' +
         'Sanitising it would corrupt the signature.',
+    UserCalendarConnection:
+        'tokenEncrypted is the OAuth payload a provider issued (access token, ' +
+        'refresh token, expiry) as machine-built JSON. Never typed by a person, ' +
+        'never rendered; sanitising it would corrupt the credential (#5937).',
     WorkflowRun:
         'contextJson/summary are engine-internal accumulated state — a JSON ' +
         'snapshot of read-tool outputs (tenant data already sanitised at its own ' +
@@ -277,12 +281,28 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         '`mintA2aSigningSeed` and never supplied by a user. Key material, not ' +
         'text: it is never rendered, returned or logged, and sanitising it would ' +
         'only risk corrupting the key.',
+    ProbeRunTarget:
+        'endpoint is the exact URL a signed scope named and the contract verified ' +
+        '(https, canonical spelling, no query, no credentials). It is an identifier, ' +
+        'not text a person wrote: stored as signed so its keyed digest stays the ' +
+        'finding reference, and shown only as its origin.',
+    ProbeRunOutcome:
+        'excerpt is the EXACT text a probed agent returned, inside the signed report ' +
+        '(step 8a). Sanitising it would change the bytes the report signed; the ' +
+        'contract already refuses a secret shape in it, it never reaches a finding, ' +
+        'an audit row or evidence, and its one reader renders it as React text.',
     PeerAgentMessage:
         'body is the EXACT signed bytes of an A2A task or result (#3679), kept so ' +
         'the receipt\'s digest re-verifies. Sanitising it would change bytes and ' +
         'break the very signature the row exists to prove; it is never rendered ' +
         '(the receipt list returns statements and signatures, no body), and the ' +
         'task text that reaches a run is labelled third-party and scanned there.',
+    WorkflowRunCheckpoint:
+        'transcriptJson and resultsJson hold the EXACT API bytes of the conversation a ' +
+        'Tool Runner run continues from when its segment is retried (#5854 item 3). ' +
+        'Never rendered, never returned by any route, and cleared when the run parks, is ' +
+        'held for a person or settles; sanitising them would change the bytes a thinking ' +
+        'block\'s signature binds, so the API would refuse the continued conversation.',
     WorkflowRunDeferral:
         'transcriptJson holds the EXACT API bytes of the conversation a Tool ' +
         'Runner run resumes from after a deferral (Step 2f, #5530). It is never ' +

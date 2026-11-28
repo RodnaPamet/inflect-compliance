@@ -52,11 +52,18 @@ const ROLLOUT: Readonly<Record<string, Stage>> = {
     // READ_ONLY in Step 2b (#4149), WRITTEN in Step 2c (#4150), once
     // production ran an image that read it (a8ba6717, confirmed 2026-10-29).
     TOOL_RUNNER: 'WRITTEN',
+    // READ_ONLY in Step 5b (#4165), WRITTEN in Step 5d (#4167), once
+    // production ran an image that read it (960503a11, the Step 5c merge,
+    // which carries 5b; confirmed 2026-11-23T08:15Z on /api/health).
+    MANAGED_AGENTS: 'WRITTEN',
 };
 
 const upsert = jest.fn(async (_args: unknown): Promise<unknown> => ({}));
 const mockDb = {
     tenantSecuritySettings: { upsert, findUnique: jest.fn(async () => null) },
+    // One connected Anthropic workspace, so the Managed Agents engine's own
+    // precondition (Step 5d) is met and only its rollout stage decides.
+    integrationConnection: { findMany: jest.fn(async () => [{ id: 'conn-1' }]) },
     $queryRaw: jest.fn(async () => []),
 };
 
@@ -64,11 +71,18 @@ jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_ctx: unknown, fn: (db: unknown) => unknown) => fn(mockDb)),
 }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn(async () => undefined) }));
+// A move TO Managed Agents enqueues provisioning (#5964); not this file's subject.
+jest.mock('@/app-layer/usecases/managed-agents-switch', () => ({ enqueueProvisionInForce: jest.fn(async () => 'QUEUED') }));
 jest.mock('@/env', () => ({ env: {} }));
 // The workspace's organization row (#4557): none, so the env-only answer stands.
+// The workspace's own Managed Agents toggle (#5964): ON, so the writer's
+// answer for MANAGED_AGENTS is about the rollout stage, not the switch.
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
-    default: { tenant: { findUnique: jest.fn(async () => ({ organization: null })) } },
+    default: {
+        tenant: { findUnique: jest.fn(async () => ({ organization: null })) },
+        tenantSecuritySettings: { findFirst: jest.fn(async () => ({ managedAgentsEnabled: true })) },
+    },
 }));
 jest.mock('@/lib/observability', () => ({
     logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },

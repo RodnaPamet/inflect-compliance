@@ -21,9 +21,11 @@ import { Heading } from '@/components/ui/typography';
 import { ApiClientError } from '@/lib/api-client';
 import { apiErrorMessage } from '@/lib/api-error';
 import { cn } from '@inflect/ui/lib/cn';
+import { ShadedRow } from '@/components/ui/shaded-row';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 import type { RegistryWritableTabProps } from './types';
 
@@ -247,6 +249,7 @@ export function RiskAssessmentTab({
     canManageRegistry,
 }: RegistryWritableTabProps) {
     const t = useTranslations('admin');
+    const tc = useContentText();
     const apiUrl = useTenantApiUrl();
     const toast = useToast();
 
@@ -613,8 +616,8 @@ export function RiskAssessmentTab({
                 .map((domain) => (
                     <section key={domain.id} className="space-y-default">
                         <div className="space-y-tight">
-                            <Heading level={3}>{domain.name}</Heading>
-                            <p className="text-xs text-content-muted">{domain.description}</p>
+                            <Heading level={3}>{tc(domain.name)}</Heading>
+                            <p className="text-xs text-content-muted">{tc(domain.description)}</p>
                         </div>
                         <ul className="space-y-compact">
                             {(questionsByDomain.get(domain.id) ?? []).map(renderQuestion)}
@@ -891,6 +894,7 @@ function QuestionRow({
     onSave: (questionId: string, answer: AnswerValue, note: string | null) => void;
 }) {
     const t = useTranslations('admin');
+    const tc = useContentText();
     const mappings = mappingLine(question.mappings);
     // The radiogroup's accessible name. Without it a screen reader meets
     // twenty consecutive unlabelled groups of Yes/Partially/No/N-A and the
@@ -898,12 +902,10 @@ function QuestionRow({
     const questionTextId = `agent-risk-question-${question.id}-text`;
 
     return (
-        <li
+        <ShadedRow
+            as="li"
             id={`agent-risk-question-${question.id}`}
-            className={cn(
-                'rounded-lg border border-border-subtle p-3 space-y-tight',
-                saving && 'opacity-60',
-            )}
+            className={cn('space-y-tight', saving && 'opacity-60')}
         >
             <div className="flex flex-wrap items-start gap-tight">
                 <StatusBadge variant={criticalityVariant(question.criticality)} size="sm">
@@ -919,11 +921,11 @@ function QuestionRow({
                     id={questionTextId}
                     className="min-w-[14rem] flex-1 text-sm text-content-emphasis"
                 >
-                    {question.text}
+                    {tc(question.text)}
                 </span>
             </div>
             {question.guidance && (
-                <p className="text-xs text-content-muted">{question.guidance}</p>
+                <p className="text-xs text-content-muted">{tc(question.guidance)}</p>
             )}
             {mappings && <p className="font-mono text-xs text-content-subtle">{mappings}</p>}
 
@@ -969,7 +971,7 @@ function QuestionRow({
             {!canWrite && current?.note && (
                 <p className="text-xs text-content-muted">{current.note}</p>
             )}
-        </li>
+        </ShadedRow>
     );
 }
 

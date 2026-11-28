@@ -17,6 +17,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { Heading } from '@/components/ui/typography';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { OverflowAction, PrimaryAction } from '@/components/layout/PageActions';
 import { CardHeader } from '@/components/ui/card-header';
 import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
@@ -40,6 +41,9 @@ import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import { auditWriteErrorFrom, auditWriteFailureMessage } from './_lib/audit-write-error';
+import { checklistPromptText } from './_lib/checklist-prompt';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // listAudits → AuditRepository.list (auditListSelect). The lighter LIST row
 // (distinct from the detail AuditDetail). List map callback stays untyped.
@@ -148,6 +152,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
     // `tx` covers strings not threaded through the server `translations` prop
     // (nav links, list counters) — mirrors the assets/risks island pattern.
     const tx = useTranslations('audits');
+    const tc = useContentText();
     const toast = useToast();
     const [selected, setSelected] = useState<AuditDetail | null>(null);
     const [isFindingOpen, setIsFindingOpen] = useState(false);
@@ -196,7 +201,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
         selected?.frameworkKey ? CACHE_KEYS.frameworks.list() : null,
     );
     const frameworkName = (key: string) =>
-        (Array.isArray(frameworksQuery.data) ? frameworksQuery.data.find((f) => f.key === key)?.name : undefined) ?? key;
+        tc(Array.isArray(frameworksQuery.data) ? frameworksQuery.data.find((f) => f.key === key)?.name : undefined) ?? key;
     const cycleOptions = useMemo<ComboboxOption[]>(
         () => [
             { value: '', label: tx('hub.cyclePickerAll') },
@@ -231,6 +236,25 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
             if (seq === latestLoad.current) toast.error(tx('detail.loadError'));
         }
     };
+
+    /**
+     * On a phone the list comes first and the detail below it (#5894), so
+     * choosing an audit — a row, a deep link, a new audit — scrolls its detail
+     * into view. Keyed on the audit's id: a re-read of the same audit (a status
+     * move, an edit) does not move the page. From `md` up the detail sits
+     * beside or below the list as before, and nothing scrolls.
+     */
+    const detailRef = useRef<HTMLDivElement>(null);
+    const selectedId = selected?.id;
+    useEffect(() => {
+        if (!selectedId || !detailRef.current) return;
+        if (typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 767.98px)').matches) return;
+        detailRef.current.scrollIntoView({ block: 'start' });
+    }, [selectedId]);
+
+    // The lifecycle guide is collapsed behind a disclosure on a phone, where
+    // it sits below the list; from `md` up it is always open.
+    const [guideOpen, setGuideOpen] = useState(false);
 
     /**
      * Deep-link into one audit: `/audits?selected=<auditId>` opens that audit
@@ -362,13 +386,29 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
         [t.notTested, t.pass, t.fail],
     );
 
+    // The header's destinations, named once: each is both a desktop link and,
+    // on a phone, an item of the "⋯" menu.
+    const hubHref = {
+        nis2Gap: `/t/${tenantSlug}/audits/nis2-gap`,
+        businessContinuity: `/t/${tenantSlug}/audits/business-continuity`,
+        frameworks: `/t/${tenantSlug}/frameworks`,
+        scans: `/t/${tenantSlug}/security-testing`,
+        findings: `/t/${tenantSlug}/findings`,
+        incidents: `/t/${tenantSlug}/incidents`,
+    };
+
     return (
-        <>
+        // A column with the page's section rhythm, so a phone can put the
+        // list first and the lifecycle guide last with `order` alone (#5894);
+        // from `md` up the order is the source order, as before.
+        <div className="flex flex-col gap-section" data-testid="audits-hub">
             <PageHeader
                 // The Internal Audit action row (6 pills + New Audit) is wide
                 // enough to wrap onto its own header line; ml-auto keeps it
-                // right-aligned there instead of landing left under justify-between.
-                actionsClassName="ml-auto"
+                // right-aligned there instead of landing left under
+                // justify-between. `sm:` only — below sm the header is a
+                // column and the row starts at the left edge.
+                actionsClassName="sm:ml-auto"
                 breadcrumbs={[
                     { label: tx('crumb.dashboard'), href: `/t/${tenantSlug}/dashboard` },
                     { label: t.title },
@@ -376,26 +416,34 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                 title={t.title}
                 description={t.listDescription || undefined}
                 actions={
-                    <div className="flex flex-wrap items-center gap-tight">
+                    // On a phone (#5815) this was nine links and a button in a
+                    // pile. Now: "New audit" and a "⋯" menu that lists the two
+                    // subpages, then the four related surfaces under their own
+                    // "Related" heading. Desktop is unchanged.
+                    <>
                         {/* PR-O — the actual /audits/* children of Internal Audit
                             (NIS2 Gap, Business Continuity). These live under
                             /audits and are true subpages. */}
                         {hasNis2 && (
-                            <Link
-                                href={`/t/${tenantSlug}/audits/nis2-gap`}
-                                className={cn(buttonVariants({ variant: 'secondary' }))}
-                                id="audits-nis2-gap-link"
-                            >
-                                {tx('nav.nis2Gap')}
-                            </Link>
+                            <OverflowAction label={tx('nav.nis2Gap')} href={hubHref.nis2Gap} data-testid="audits-nis2-gap-menu-item">
+                                <Link
+                                    href={hubHref.nis2Gap}
+                                    className={cn(buttonVariants({ variant: 'secondary' }))}
+                                    id="audits-nis2-gap-link"
+                                >
+                                    {tx('nav.nis2Gap')}
+                                </Link>
+                            </OverflowAction>
                         )}
-                        <Link
-                            href={`/t/${tenantSlug}/audits/business-continuity`}
-                            className={cn(buttonVariants({ variant: 'secondary' }))}
-                            id="audits-business-continuity-link"
-                        >
-                            {tx('nav.businessContinuity')}
-                        </Link>
+                        <OverflowAction label={tx('nav.businessContinuity')} href={hubHref.businessContinuity} data-testid="audits-business-continuity-menu-item">
+                            <Link
+                                href={hubHref.businessContinuity}
+                                className={cn(buttonVariants({ variant: 'secondary' }))}
+                                id="audits-business-continuity-link"
+                            >
+                                {tx('nav.businessContinuity')}
+                            </Link>
+                        </OverflowAction>
 
                         {/* PR-O — "Related" cross-links. These are SEPARATE
                             top-level routes (/frameworks, /security-testing,
@@ -404,41 +452,52 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                             their data feeds the audit story (framework clauses,
                             scan findings as evidence, findings raised against
                             cycles, NIS2 Art.23 incidents), but they are not
-                            /audits children. */}
-                        <span className="ml-1 text-xs text-content-subtle">{tx('hub.related')}</span>
-                        <Link
-                            href={`/t/${tenantSlug}/frameworks`}
-                            className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
-                            id="audits-frameworks-link"
-                        >
-                            {tx('nav.frameworks')}
-                        </Link>
-                        <Link
-                            href={`/t/${tenantSlug}/security-testing`}
-                            className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
-                            id="audits-scans-link"
-                        >
-                            {tx('nav.scans')}
-                        </Link>
-                        <Link
-                            href={`/t/${tenantSlug}/findings`}
-                            className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
-                            id="findings-link-btn"
-                        >
-                            {t.findingsTab}
-                        </Link>
-                        <Link
-                            href={`/t/${tenantSlug}/incidents`}
-                            className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
-                            id="audits-incidents-link"
-                        >
-                            {tx('nav.incidents')}
-                        </Link>
+                            /audits children. On a phone the "Related" label is
+                            the menu's group heading instead. */}
+                        <span className="ml-1 text-xs text-content-subtle max-md:hidden">{tx('hub.related')}</span>
+                        <OverflowAction label={tx('nav.frameworks')} href={hubHref.frameworks} group={tx('hub.related')} data-testid="audits-frameworks-menu-item">
+                            <Link
+                                href={hubHref.frameworks}
+                                className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
+                                id="audits-frameworks-link"
+                            >
+                                {tx('nav.frameworks')}
+                            </Link>
+                        </OverflowAction>
+                        <OverflowAction label={tx('nav.scans')} href={hubHref.scans} group={tx('hub.related')} data-testid="audits-scans-menu-item">
+                            <Link
+                                href={hubHref.scans}
+                                className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
+                                id="audits-scans-link"
+                            >
+                                {tx('nav.scans')}
+                            </Link>
+                        </OverflowAction>
+                        <OverflowAction label={t.findingsTab} href={hubHref.findings} group={tx('hub.related')} data-testid="audits-findings-menu-item">
+                            <Link
+                                href={hubHref.findings}
+                                className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
+                                id="findings-link-btn"
+                            >
+                                {t.findingsTab}
+                            </Link>
+                        </OverflowAction>
+                        <OverflowAction label={tx('nav.incidents')} href={hubHref.incidents} group={tx('hub.related')} data-testid="audits-incidents-menu-item">
+                            <Link
+                                href={hubHref.incidents}
+                                className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
+                                id="audits-incidents-link"
+                            >
+                                {tx('nav.incidents')}
+                            </Link>
+                        </OverflowAction>
 
                         {canWrite && (
-                            <Button variant="primary" icon={<Plus className="-ml-0.5 -mr-2.5" />} onClick={() => setIsCreateOpen(true)} id="new-audit-btn">{t.newAudit}</Button>
+                            <PrimaryAction>
+                                <Button variant="primary" icon={<Plus />} onClick={() => setIsCreateOpen(true)} id="new-audit-btn">{t.newAudit}</Button>
+                            </PrimaryAction>
                         )}
-                    </div>
+                    </>
                 }
             />
 
@@ -455,13 +514,33 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                 "Related" pills (Frameworks / Scans / Findings / Incidents) are
                 separate top-level surfaces cross-linked for convenience; this
                 band is where an audit actually starts. */}
-            <section className={cn(cardVariants(), 'space-y-default')} aria-labelledby="audit-lifecycle-heading" id="audit-lifecycle">
+            <section
+                className={cn(cardVariants(), 'space-y-default max-md:order-last')}
+                aria-labelledby="audit-lifecycle-heading"
+                id="audit-lifecycle"
+            >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-compact">
                     <div>
-                        <Heading level={2} id="audit-lifecycle-heading">{tx('hub.lifecycleTitle')}</Heading>
-                        <p className="text-sm text-content-muted">{tx('hub.lifecycleSubtitle')}</p>
+                        <div className="flex flex-wrap items-center justify-between gap-x-compact">
+                            <Heading level={2} id="audit-lifecycle-heading">{tx('hub.lifecycleTitle')}</Heading>
+                            {/* Phone only: the guide is a disclosure there. */}
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="md:hidden"
+                                aria-expanded={guideOpen}
+                                aria-controls="audit-lifecycle-subtitle audit-lifecycle-links audit-lifecycle-steps"
+                                onClick={() => setGuideOpen((o) => !o)}
+                                data-testid="audit-lifecycle-toggle"
+                            >
+                                {guideOpen ? tx('hub.guideHide') : tx('hub.guideShow')}
+                            </Button>
+                        </div>
+                        <p className={cn('text-sm text-content-muted', !guideOpen && 'max-md:hidden')} id="audit-lifecycle-subtitle">
+                            {tx('hub.lifecycleSubtitle')}
+                        </p>
                     </div>
-                    <div className="flex flex-wrap gap-tight">
+                    <div className={cn('flex flex-wrap gap-tight', !guideOpen && 'max-md:hidden')} id="audit-lifecycle-links">
                         <Link href={`/t/${tenantSlug}/audits/cycles`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-cycles-link">
                             {tx('hub.cycles')}
                         </Link>
@@ -485,7 +564,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                     </div>
                 </div>
 
-                <div className="space-y-tight">
+                <div className={cn('space-y-tight', !guideOpen && 'max-md:hidden')} id="audit-lifecycle-steps">
                     <div>
                         <Heading level={3}>{tx('hub.startTitle')}</Heading>
                         <p className="text-sm text-content-muted">{tx('hub.startSubtitle')}</p>
@@ -558,7 +637,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-default">
-                <div className="space-y-tight">
+                <div className="space-y-tight" data-testid="audits-list">
                     {/* #11a — the master list gets a real empty state instead of a
                         silently-blank column when the tenant (or the cycle filter)
                         has no audits. */}
@@ -583,9 +662,16 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                     )}
                 </div>
 
-                <div className="lg:col-span-2">
+                {/* No empty "select an audit" panel on a phone: the list is
+                    the page there, and the detail appears below it once an
+                    audit is chosen. */}
+                <div className={cn('lg:col-span-2', !selected && 'max-md:hidden')}>
                     {selected ? (
-                        <div className={cn(cardVariants(), 'animate-fadeIn space-y-default')}>
+                        <div
+                            ref={detailRef}
+                            className={cn(cardVariants(), 'animate-fadeIn space-y-default max-md:scroll-mt-20')}
+                            data-testid="audit-detail"
+                        >
                                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-compact">
                                 <Heading level={2}>{selected.title}</Heading>
                                 <div className="flex flex-wrap gap-tight">
@@ -655,7 +741,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                 <CardHeader title={`${t.checklist} (${selected.checklist?.length || 0})`} className="mb-3" />
                                 <div className="space-y-tight">
                                     {selected.checklist?.map((item) => (
-                                        <div key={item.id} className="flex flex-col sm:flex-row items-start gap-compact p-3 border border-border-default/50 rounded-lg">
+                                        <ShadedRow key={item.id} className="flex flex-col sm:flex-row items-start gap-compact">
                                             {/* A read-only viewer, or a completed or cancelled
                                                 audit, gets no picker: the badge at the row's end
                                                 already states the result. */}
@@ -670,18 +756,18 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                                     // there and ignores a top-level `aria-label` (#4531).
                                                     buttonProps={{
                                                         className: 'w-full sm:w-auto text-xs',
-                                                        'aria-label': tx('list.resultFor', { prompt: item.prompt }),
+                                                        'aria-label': tx('list.resultFor', { prompt: checklistPromptText(item.prompt, tc) }),
                                                     }}
                                                     caret
                                                 />
                                             )}
                                             <div className="flex-1">
-                                                <p className="text-sm text-content-default">{item.prompt}</p>
+                                                <p className="text-sm text-content-default">{checklistPromptText(item.prompt, tc)}</p>
                                                 {item.notes && <p className="text-xs text-content-subtle mt-1">{item.notes}</p>}
                                             </div>
                                             {/* R8-PR5 — checklist result restates the Combobox above it. Demote to `tone="subtle"` so the row reads as one state signal, not two competing pills. */}
                                             <StatusBadge tone="subtle" variant={CHECKLIST_RESULT_VARIANT[item.result] ?? DEFAULT_STATUS_VARIANT}>{resultLabel(item.result)}</StatusBadge>
-                                        </div>
+                                        </ShadedRow>
                                     ))}
                                 </div>
                             </div>
@@ -693,7 +779,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                         <Button
                                             variant="secondary"
                                             size="sm"
-                                            icon={<Plus className="-ml-0.5 -mr-2.5" />}
+                                            icon={<Plus />}
                                             onClick={() => setIsFindingOpen(true)}
                                             id="new-audit-finding-btn"
                                         >
@@ -702,7 +788,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                     )}
                                 </div>
                                 {selected.findings?.length > 0 && selected.findings.map((f) => (
-                                    <div key={f.id} className="p-3 border border-border-default/50 rounded-lg mb-2">
+                                    <ShadedRow key={f.id} className="mb-2">
                                         <div className="flex items-center justify-between">
                                             {/* Opens the finding in the register (#4962),
                                                 which links back here by its source. */}
@@ -711,14 +797,14 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                                 className="text-sm font-medium text-content-default underline-offset-2 hover:underline"
                                                 id={`audit-finding-link-${f.id}`}
                                             >
-                                                {f.title}
+                                                {tc(f.title)}
                                             </Link>
                                             {/* The severity's label, not the stored enum value. */}
                                             <StatusBadge variant={FINDING_SEVERITY_VARIANT[f.severity] ?? 'info'}>
                                                 {tx.has(`findingModal.severityOptions.${f.severity}`) ? tx(`findingModal.severityOptions.${f.severity}`) : f.severity}
                                             </StatusBadge>
                                         </div>
-                                    </div>
+                                    </ShadedRow>
                                 ))}
                             </div>
                         </div>
@@ -796,6 +882,6 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                     }}
                 />
             )}
-        </>
+        </div>
     );
 }

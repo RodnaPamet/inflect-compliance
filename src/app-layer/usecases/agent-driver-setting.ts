@@ -42,13 +42,41 @@ import {
     type StoredDriverMode,
 } from '@/lib/agentic/agent-driver';
 import { narrowToWhatAWorkflowAsksFor } from '@/lib/agentic/agent-driver-policy';
-import type { AgentSwitchBasis } from '@/lib/agentic/agent-switches';
-import { toolRunnerDecisionFor } from '@/lib/agentic/agent-switches-policy';
+import type { AgentSwitchBasis, WorkspaceAgentSwitchBasis } from '@/lib/agentic/agent-switches';
+import { managedAgentsDecisionFor, toolRunnerDecisionFor } from '@/lib/agentic/agent-switches-policy';
+import { managedAgentsOffError } from '@/lib/agentic/managed-agents-switch';
+import {
+    readManagedAgentsWorkspaceState,
+    type HostedWorkspaceRefusal,
+    type ManagedAgentsWorkspaceState,
+} from '@/lib/agentic/managed-agents/workspace';
 import { runInTenantContext } from '@/lib/db-context';
 import { readStoredDriverMode } from '@/lib/agentic/agent-driver-stored-mode';
 import { env } from '@/env';
-import { badRequest } from '@/lib/errors/types';
+import { ConflictError, badRequest } from '@/lib/errors/types';
 import { logger } from '@/lib/observability';
+
+/**
+ * Why a workspace may not choose the Managed Agents engine (Step 5d, #4167).
+ * The engine runs in the workspace's own Anthropic workspace, and a run never
+ * chooses between two, so the choice needs exactly one enabled
+ * `anthropic-workspace` connection.
+ */
+export type ManagedAgentsChoiceRefusal = 'MANAGED_AGENTS_NO_WORKSPACE' | 'MANAGED_AGENTS_AMBIGUOUS_WORKSPACE';
+
+const MANAGED_AGENTS_CHOICE_REFUSAL: Record<Exclude<ManagedAgentsWorkspaceState, 'CONNECTED' | 'HOSTED'>, ManagedAgentsChoiceRefusal> = {
+    NONE: 'MANAGED_AGENTS_NO_WORKSPACE',
+    AMBIGUOUS: 'MANAGED_AGENTS_AMBIGUOUS_WORKSPACE',
+};
+
+const MANAGED_AGENTS_CHOICE_MESSAGE: Record<ManagedAgentsChoiceRefusal, string> = {
+    MANAGED_AGENTS_NO_WORKSPACE:
+        'The Managed Agents engine runs in your own Anthropic workspace, and none is connected. Connect one under ' +
+        'Admin, Integrations, Anthropic workspace, then choose the engine.',
+    MANAGED_AGENTS_AMBIGUOUS_WORKSPACE:
+        'More than one Anthropic workspace is connected and enabled, and a run never chooses between them. ' +
+        'Disable all but one under Admin, Integrations, then choose the engine.',
+};
 
 export interface AgentDriverSetting {
     /**
@@ -82,6 +110,34 @@ export interface AgentDriverSetting {
      * says who did, so the page can name the person to ask.
      */
     toolRunner: { envEnabled: boolean; implemented: boolean; basis: AgentSwitchBasis };
+    /**
+     * The same two terms for the Managed Agents engine (Step 5d, #4167), and
+     * the one thing only it needs before it may be chosen: exactly one enabled
+     * Anthropic workspace connection (`workspace`). The page offers the engine
+     * only when the switch is on and the workspace is `CONNECTED`; the writer
+     * refuses it without one.
+     *
+     * Since #5964 the switch is the WORKSPACE's: with `AGENT_MANAGED_AGENTS`
+     * unset, an owner turns it on above this section. `envEnabled` is
+     * therefore "on for this workspace", whoever decided, and `basis` says who
+     * did (`managedAgentsDecisionFor`).
+     *
+     * Since Step 6b the workspace may instead be INFLECT's own (`HOSTED`): no
+     * connection of the tenant's, and every hosted term holds (the source
+     * constant, the deployment's workspace pair, an owner's opt-in, a
+     * residency that is not LOCAL_ONLY and the plan's entitlement). It is
+     * read by the same rules the run's resolution applies
+     * (`readManagedAgentsWorkspaceState`), with no key read. `hostedRefusal`
+     * names the hosted term that failed when the answer is `NONE`. While
+     * `HOSTED_MANAGED_AGENTS_ACTIVE` is false it is never `HOSTED`.
+     */
+    managedAgents: {
+        envEnabled: boolean;
+        basis: WorkspaceAgentSwitchBasis;
+        implemented: boolean;
+        workspace: ManagedAgentsWorkspaceState;
+        hostedRefusal: HostedWorkspaceRefusal | null;
+    };
 }
 
 /** Read the stored mode and, more importantly, what it will actually do. */
@@ -103,6 +159,9 @@ export async function getAgentDriverSetting(ctx: RequestContext): Promise<AgentD
     const envEnabled = flueEnvEnabled(env.AGENT_DRIVER_FLUE);
     const toolRunnerSwitch = await toolRunnerDecisionFor({ tenantId: ctx.tenantId });
     const toolRunnerEnvEnabled = toolRunnerSwitch.on;
+    const managedAgentsSwitch = await managedAgentsDecisionFor({ tenantId: ctx.tenantId });
+    const managedAgentsEnvEnabled = managedAgentsSwitch.on;
+    const workspace = await readManagedAgentsWorkspaceState(ctx);
     // FOUR terms, not three. `resolveAgentDriver` ANDs env, tenant and the
     // build flag; `narrowToWhatAWorkflowAsksFor` applies the fourth — no
     // registered WorkflowDefinition asks for the engine, so `selectRunDriver`
@@ -110,7 +169,10 @@ export async function getAgentDriverSetting(ctx: RequestContext): Promise<AgentD
     // reported `flue` with `reason: null` on a deployment that runs every
     // workflow on the static engine.
     const decision = await narrowToWhatAWorkflowAsksFor(
-        resolveAgentDriver({ envEnabled, toolRunnerEnvEnabled, tenantSetting: mode }),
+        // The Managed Agents switch too (Step 5d). Without it a workspace that
+        // chose the engine read ENV_DISABLED here whatever the deployment said,
+        // while the run path, which passes it, ran the engine.
+        resolveAgentDriver({ envEnabled, toolRunnerEnvEnabled, managedAgentsEnvEnabled, tenantSetting: mode }),
         ctx.tenantSlug,
     );
 
@@ -123,6 +185,13 @@ export async function getAgentDriverSetting(ctx: RequestContext): Promise<AgentD
             envEnabled: toolRunnerEnvEnabled,
             implemented: DRIVER_IMPLEMENTED['tool-runner'],
             basis: toolRunnerSwitch.basis,
+        },
+        managedAgents: {
+            envEnabled: managedAgentsEnvEnabled,
+            basis: managedAgentsSwitch.basis,
+            implemented: DRIVER_IMPLEMENTED['managed-agents'],
+            workspace: workspace.state,
+            hostedRefusal: workspace.hostedRefusal,
         },
     };
 }
@@ -143,15 +212,48 @@ export async function getAgentDriverSetting(ctx: RequestContext): Promise<AgentD
  * is the kill switch an operator reaches for while a run is misbehaving, and a
  * cooldown on the way DOWN is how a safety control becomes the incident.
  */
+/**
+ * What the write did about provisioning (#5964): `QUEUED` when it moved the
+ * stored engine TO Managed Agents and enqueued the job that provisions the
+ * versions in force, `ENQUEUE_FAILED` when that enqueue failed (logged and
+ * recorded; the choice stands), `NOT_NEEDED` for every other write, a re-save
+ * of Managed Agents included.
+ */
+export type EngineChoiceProvisioning = 'QUEUED' | 'ENQUEUE_FAILED' | 'NOT_NEEDED';
+
 export async function setAgentDriverSetting(
     ctx: RequestContext,
     next: AgentDriverMode,
-): Promise<AgentDriverSetting> {
+): Promise<AgentDriverSetting & { provisioning: EngineChoiceProvisioning }> {
     if (!AGENT_DRIVER_MODES.includes(next)) {
         throw badRequest(`Unknown agent driver mode: ${next}`);
     }
 
     const before = await getAgentDriverSetting(ctx);
+
+    // THE MANAGED AGENTS ENGINE IS NOT CHOSEN WHILE ITS SWITCH IS OFF (#5964,
+    // owner decision 2026-11-25, comment 7162402419). Refused by name, with
+    // who decided, before anything is written: the choice would run nothing,
+    // and the section does not offer it. A stored choice made while it was on
+    // is kept when it goes off (decision 3), and moving AWAY from it is never
+    // refused, for the reason the docblock gives.
+    if (next === 'MANAGED_AGENTS' && before.mode !== 'MANAGED_AGENTS' && !before.managedAgents.envEnabled) {
+        throw managedAgentsOffError({ on: false, basis: before.managedAgents.basis });
+    }
+
+    // THE MANAGED AGENTS ENGINE NEEDS A WORKSPACE TO RUN IN (Step 5d). Refused
+    // by name, before anything is written, unless exactly one enabled
+    // `anthropic-workspace` connection exists: with none a run could only
+    // refuse, and with two it would refuse too, because a run never chooses.
+    // Only the move TO this engine is refused; every move away stays instant,
+    // for the reason the docblock gives.
+    // Inflect's own workspace (`HOSTED`, Step 6b) is a workspace a run can use
+    // too, by the run's own rules.
+    const usable = before.managedAgents.workspace;
+    if (next === 'MANAGED_AGENTS' && usable !== 'CONNECTED' && usable !== 'HOSTED') {
+        const reason = MANAGED_AGENTS_CHOICE_REFUSAL[usable];
+        throw new ConflictError(`${reason}: ${MANAGED_AGENTS_CHOICE_MESSAGE[reason]}`, { reason });
+    }
 
     await runInTenantContext(ctx, (db) =>
         db.tenantSecuritySettings.upsert({
@@ -177,7 +279,7 @@ export async function setAgentDriverSetting(
             // is the audience.
             detailsJson: {
                 category: 'access',
-                // Either reasoning engine is a grant: each hands the walk of a
+                // Every reasoning engine is a grant: each hands the walk of a
                 // run to code this repository did not write. Only the move back
                 // to the built-in engine takes that away.
                 operation: next === 'STATIC' ? 'revoke' : 'grant',
@@ -195,6 +297,10 @@ export async function setAgentDriverSetting(
                 toolRunnerEnvEnabled: before.toolRunner.envEnabled,
                 toolRunnerBasis: before.toolRunner.basis,
                 toolRunnerImplemented: before.toolRunner.implemented,
+                managedAgentsEnvEnabled: before.managedAgents.envEnabled,
+                managedAgentsBasis: before.managedAgents.basis,
+                managedAgentsImplemented: before.managedAgents.implemented,
+                managedAgentsWorkspace: before.managedAgents.workspace,
             },
         }),
     );
@@ -207,5 +313,21 @@ export async function setAgentDriverSetting(
         envEnabled: before.envEnabled,
     });
 
-    return getAgentDriverSetting(ctx);
+    // CHOOSING THE ENGINE PROVISIONS WHAT IS IN FORCE (#5964, owner decisions
+    // 2026-11-25). A version approved while the engine was not in force has no
+    // agent, and the engine can be chosen only once the switch is on and a
+    // workspace is connected, so in the realistic order (switch on, connect,
+    // choose) this is the write that makes provisioning possible. After the
+    // write and its audit row have committed, and only for a real MOVE to the
+    // engine: a re-save provisions nothing. A failed enqueue is logged and
+    // recorded, and the choice stands. Lazily, as the integrations save does:
+    // the job's module loads the provisioning path, which no other engine's
+    // write needs.
+    let provisioning: EngineChoiceProvisioning = 'NOT_NEEDED';
+    if (next === 'MANAGED_AGENTS' && before.mode !== 'MANAGED_AGENTS') {
+        const { enqueueProvisionInForce } = await import('./managed-agents-switch');
+        provisioning = await enqueueProvisionInForce(ctx, 'ENGINE_CHOSEN');
+    }
+
+    return { ...(await getAgentDriverSetting(ctx)), provisioning };
 }

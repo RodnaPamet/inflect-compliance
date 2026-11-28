@@ -27,15 +27,14 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Building2, Pencil, Plus, RotateCcw, Settings2, Trash2, X } from 'lucide-react';
 
-import {
-    DashboardGrid,
-    WidgetPicker,
-    type WidgetLayoutChange,
-} from '@/components/ui/dashboard-widgets';
+// From their own modules, not the barrel: the barrel also re-exports the
+// widget picker, which is loaded on demand below.
+import { DashboardGrid, type WidgetLayoutChange } from '@/components/ui/dashboard-widgets/DashboardGrid';
 import { AnimatedNumber } from '@/components/ui/animated-number';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -49,6 +48,7 @@ import type {
 } from '@/app-layer/schemas/org-dashboard-widget.schemas';
 
 import { DispatchedWidget, type PortfolioData } from './widget-dispatcher';
+import { localizedWidgetTitle } from '@/lib/org-dashboard-widget-titles';
 // PR-3 — org dashboard now uses the same `<DashboardLayout>` shell
 // the tenant dashboard sits inside. The shell carries the
 // canonical PageHeader (title + description + meta + actions
@@ -58,6 +58,17 @@ import { DispatchedWidget, type PortfolioData } from './widget-dispatcher';
 // `<header>` block; the tenant + org dashboards drifted on
 // chrome polish even though both were built by the same team.
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+
+/**
+ * The widget picker is a modal opened on demand, with its own form controls
+ * (the `Checkbox` primitive among them). Loaded as its own chunk so those stay
+ * out of the org pages' first load: imported statically, they moved into the
+ * chunk every org route shares (+2.4 KB on each, +6.8 on this one).
+ */
+const WidgetPicker = dynamic(
+    () => import('@/components/ui/dashboard-widgets/WidgetPicker').then((m) => m.WidgetPicker),
+    { ssr: false },
+);
 
 // ─── Props ──────────────────────────────────────────────────────────
 
@@ -251,7 +262,7 @@ export function PortfolioDashboard({
         triggerUndoToast({
             action: () => deleteWidget(data.orgSlug, id),
             undoAction: restore,
-            message: t('dashboard.widgetRemoved', { name: removed.title ?? removed.chartType }),
+            message: t('dashboard.widgetRemoved', { name: localizedWidgetTitle(removed.type, removed.chartType, removed.title, (k) => t(`widgets.${k}`)) }),
             undoMessage: t('dashboard.undo'),
             onError: () => {
                 restore();
@@ -459,7 +470,7 @@ export function PortfolioDashboard({
                                                 setEditWidget(w);
                                                 setPickerOpen(true);
                                             }}
-                                            aria-label={t('dashboard.editWidgetAria', { name: w.title ?? w.chartType })}
+                                            aria-label={t('dashboard.editWidgetAria', { name: localizedWidgetTitle(w.type, w.chartType, w.title, (k) => t(`widgets.${k}`)) })}
                                             data-testid={`dashboard-edit-widget-${w.id}`}
                                             className="text-content-subtle hover:text-content-emphasis transition-colors p-1 rounded"
                                         >
@@ -470,7 +481,7 @@ export function PortfolioDashboard({
                                             onClick={() => {
                                                 handleDelete(w.id);
                                             }}
-                                            aria-label={t('dashboard.deleteWidgetAria', { name: w.title ?? w.chartType })}
+                                            aria-label={t('dashboard.deleteWidgetAria', { name: localizedWidgetTitle(w.type, w.chartType, w.title, (k) => t(`widgets.${k}`)) })}
                                             data-testid={`dashboard-delete-widget-${w.id}`}
                                             className="text-content-subtle hover:text-content-error transition-colors p-1 rounded"
                                         >

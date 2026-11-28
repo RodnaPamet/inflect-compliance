@@ -25,6 +25,7 @@ import { useTranslations } from 'next-intl';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
+import { FilePicker } from '@/components/ui/file-picker';
 import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
@@ -34,6 +35,7 @@ import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useHydratedNow } from '@/lib/hooks/use-hydrated-now';
+import { ShadedRow } from '@/components/ui/shaded-row';
 
 interface GatedDocument {
     id: string;
@@ -224,7 +226,7 @@ export function GatedDocumentsAdmin({ tenantSlug }: { tenantSlug: string }) {
                 ) : (
                     <ul className="space-y-tight" id="trust-gated-list">
                         {documents.map((d) => (
-                            <li key={d.id} className="flex items-center justify-between gap-default rounded-md border border-border-subtle px-3 py-2" id={`trust-gated-row-${d.id}`}>
+                            <ShadedRow as="li" padding="none" key={d.id} className="flex items-center justify-between gap-default px-3 py-2" id={`trust-gated-row-${d.id}`}>
                                 <span className="font-medium text-content-default">{d.label}</span>
                                 <span className="flex items-center gap-default">
                                     <span className="text-xs text-content-subtle">{t('addedOn', { date: formatDate(d.createdAt) })}</span>
@@ -238,7 +240,7 @@ export function GatedDocumentsAdmin({ tenantSlug }: { tenantSlug: string }) {
                                         {t('remove')}
                                     </Button>
                                 </span>
-                            </li>
+                            </ShadedRow>
                         ))}
                     </ul>
                 )}
@@ -248,12 +250,13 @@ export function GatedDocumentsAdmin({ tenantSlug }: { tenantSlug: string }) {
                         <Input id="trust-gated-label" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={200} />
                     </FormField>
                     <FormField label={t('fileField')} required>
-                        <input
+                        {/* The product's own picker: the browser's "Choose File"
+                            input could not shrink, and forced this section wider
+                            than a phone. A new key clears it after an upload. */}
+                        <FilePicker
                             key={fileInputKey}
-                            id="trust-gated-file"
-                            type="file"
-                            className="block text-sm text-content-default"
-                            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                            inputId="trust-gated-file"
+                            onFileChange={setFile}
                         />
                     </FormField>
                     <Button variant="secondary" onClick={() => void addDocument()} disabled={uploading} loading={uploading} id="trust-gated-upload">
@@ -296,7 +299,7 @@ export function GatedDocumentsAdmin({ tenantSlug }: { tenantSlug: string }) {
                 ) : (
                     <ul className="space-y-tight" id="trust-requests-list">
                         {requests.map((r) => (
-                            <li key={r.id} className="space-y-tight rounded-md border border-border-subtle px-3 py-2" id={`trust-request-row-${r.id}`}>
+                            <ShadedRow as="li" padding="none" key={r.id} className="space-y-tight px-3 py-2" id={`trust-request-row-${r.id}`}>
                                 <div className="flex flex-wrap items-center justify-between gap-default">
                                     <span className="font-medium text-content-default">{r.document.label}</span>
                                     <StatusBadge variant={STATUS_TONE[r.status] ?? 'neutral'}>{t(`status.${r.status}`)}</StatusBadge>
@@ -355,7 +358,7 @@ export function GatedDocumentsAdmin({ tenantSlug }: { tenantSlug: string }) {
                                         {approving === r.id ? t('approving') : t('reissue')}
                                     </Button>
                                 )}
-                            </li>
+                            </ShadedRow>
                         ))}
                     </ul>
                 )}

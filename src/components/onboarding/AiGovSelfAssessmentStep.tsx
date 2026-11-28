@@ -28,6 +28,8 @@ import { KPIStat } from '@/components/ui/metric';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@inflect/ui/components/ui/icons/loading-spinner';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // Required attribution — AISVS is CC-BY-SA-4.0; rendered wherever questions
 // show via `onboarding.aiGov.attribution` / `.disclaimer`.
@@ -88,6 +90,9 @@ function buildArchOptions(t: AiGovT) {
     ];
 }
 
+/** The criticalities `onboarding.nis2Step.criticality` labels. */
+const LABELLED_CRITICALITIES: ReadonlySet<string> = new Set(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']);
+
 function criticalityVariant(c: string): 'error' | 'warning' | 'info' | 'neutral' {
     if (c === 'CRITICAL') return 'error';
     if (c === 'HIGH') return 'warning';
@@ -117,6 +122,7 @@ export function AiGovSelfAssessmentStep({
     onSkip?: () => void;
 }) {
     const t = useTranslations('onboarding');
+    const tc = useContentText();
     const answerOptions = buildAnswerOptions(t);
     const archOptions = buildArchOptions(t);
     const [state, setState] = useState<AssessmentState | null>(null);
@@ -289,7 +295,7 @@ export function AiGovSelfAssessmentStep({
                             <AccordionTrigger>
                                 <span className="flex items-center gap-compact text-left">
                                     <StatusBadge variant="neutral" size="sm">D{domain.id}</StatusBadge>
-                                    <span className="font-medium">{domain.name}</span>
+                                    <span className="font-medium">{tc(domain.name)}</span>
                                     <span className="text-xs text-content-muted">{domAnswered}/{qs.length}</span>
                                 </span>
                             </AccordionTrigger>
@@ -299,24 +305,21 @@ export function AiGovSelfAssessmentStep({
                                         const current = answers[q.id]?.answer;
                                         const naByArch = !q.applicable;
                                         return (
-                                            <div
+                                            <ShadedRow
                                                 key={q.id}
                                                 data-testid={`ai-gov-question-${q.id}`}
-                                                className={
-                                                    'rounded-lg border border-border-subtle p-3 space-y-tight ' +
-                                                    (naByArch ? 'opacity-60' : '')
-                                                }
+                                                className={'space-y-tight ' + (naByArch ? 'opacity-60' : '')}
                                             >
                                                 <div className="flex items-start gap-tight flex-wrap">
                                                     <span className="text-sm text-content-default flex-1 min-w-[12rem]">
-                                                        {q.text}
+                                                        {tc(q.text)}
                                                     </span>
                                                     <InfoTooltip
                                                         content={t('aiGov.mapsTo', { summary: mappingSummary(q.mappings) })}
                                                         aria-label={t('aiGov.showReferences')}
                                                     />
                                                     <StatusBadge variant={criticalityVariant(q.criticality)} size="sm">
-                                                        {q.criticality}
+                                                        {LABELLED_CRITICALITIES.has(q.criticality) ? t(`nis2Step.criticality.${q.criticality}`) : q.criticality}
                                                     </StatusBadge>
                                                 </div>
                                                 {naByArch ? (
@@ -349,7 +352,7 @@ export function AiGovSelfAssessmentStep({
                                                         />
                                                     </>
                                                 )}
-                                            </div>
+                                            </ShadedRow>
                                         );
                                     })}
                                 </div>

@@ -13,6 +13,7 @@ import { useTenantApiUrl, useTenantHref, useTenantContext, usePermissions } from
 import { AgentEnforcementCard } from './AgentEnforcementCard';
 import { ApiKeyRotationCard } from './ApiKeyRotationCard';
 import { AgentTurnCapsCard } from './AgentTurnCapsCard';
+import { IncidentAuthorityCard } from './IncidentAuthorityCard';
 import { ShieldCheck, Save, AlertTriangle, LogOut, Users, UserX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { InfoTooltip } from '@/components/ui/tooltip';
@@ -27,6 +28,7 @@ import { UserCombobox, type Member } from '@/components/ui/user-combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { ShadedRow } from '@/components/ui/shaded-row';
 
 type MfaPolicy = 'DISABLED' | 'OPTIONAL' | 'REQUIRED';
 
@@ -235,6 +237,11 @@ export default function AdminSecurityPage() {
 
     return (
         <div className="space-y-section animate-fadeIn">
+            {/* The loaded page keeps the loading state's back link: without
+                it a phone showed the whole breadcrumb trail as its only way
+                back, where every other admin page shows one back link
+                (`PHONE_TRAIL_CLASS` hides the trail once a back link shows). */}
+            <BackAffordance />
             <div>
                 <PageBreadcrumbs
                     items={[
@@ -298,14 +305,14 @@ export default function AdminSecurityPage() {
                     className="space-y-compact"
                 >
                     {POLICY_VALUES.map((value) => (
-                        <label
+                        <ShadedRow
+                            as="label"
                             key={value}
                             htmlFor={`mfa-policy-${value}`}
-                            className={`flex items-start gap-compact p-4 rounded-lg border cursor-pointer transition-all ${
-                                settings?.mfaPolicy === value
-                                    ? 'border-[var(--brand-default)]/60 bg-[var(--brand-subtle)]'
-                                    : 'border-border-default hover:border-border-emphasis'
-                            }`}
+                            padding="lg"
+                            interactive
+                            selected={settings?.mfaPolicy === value}
+                            className="flex items-start gap-compact"
                         >
                             <RadioGroupItem
                                 id={`mfa-policy-${value}`}
@@ -324,7 +331,7 @@ export default function AdminSecurityPage() {
                                 </span>
                                 <p className="text-xs text-content-muted mt-1">{t(`security.policy.${value}.description`)}</p>
                             </div>
-                        </label>
+                        </ShadedRow>
                     ))}
                 </RadioGroup>
 
@@ -386,6 +393,11 @@ export default function AdminSecurityPage() {
                     {saving ? t('security.saving') : t('security.saveSettings')}
                 </Button>
             </div>
+
+            {/* ──── NIS2 Art. 23 incident notification authority ────
+                Above the cards that render only once loaded, so the incident
+                page's link lands on it without a later shift above. */}
+            <IncidentAuthorityCard />
 
             {/* ──── Agent-registration enforcement (#2443) ──── */}
             <AgentEnforcementCard tenantSlug={tenantSlug} />

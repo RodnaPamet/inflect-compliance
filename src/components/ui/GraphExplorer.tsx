@@ -40,6 +40,7 @@
  *     client'` so it never SSRs.
  */
 
+import { useTranslations } from 'next-intl';
 import { cn } from '@inflect/ui/lib/cn';
 import { cardVariants } from '@/components/ui/card';
 import {
@@ -235,12 +236,12 @@ const TraceNode = memo(function TraceNode({
                 <span className="truncate">{data.label}</span>
             </div>
             {data.secondary && (
-                <div className="text-[10px] text-content-muted truncate mt-0.5">
+                <div className="text-xs text-content-muted truncate mt-0.5">
                     {data.secondary}
                 </div>
             )}
             {data.badge && (
-                <div className="text-[10px] text-content-subtle mt-1 truncate">
+                <div className="text-xs text-content-subtle mt-1 truncate">
                     {data.badge}
                 </div>
             )}
@@ -332,6 +333,7 @@ export function GraphExplorer({
     nodeAsLinks = true,
     searchQuery = '',
 }: GraphExplorerProps) {
+    const tUi = useTranslations('common.ui');
     const highlight = useMemo(
         () => computeSearchHighlight(graph.nodes, graph.edges, searchQuery),
         [graph.nodes, graph.edges, searchQuery],
@@ -363,7 +365,7 @@ export function GraphExplorer({
                 )}
                 data-graph-empty="true"
             >
-                No traceability links to display.
+                {tUi('noTraceabilityLinks')}
             </div>
         );
     }

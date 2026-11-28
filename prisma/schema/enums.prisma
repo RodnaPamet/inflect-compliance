@@ -132,6 +132,10 @@ enum OrgAuditAction {
   /// turn may start, for the organization's workspaces (#4594). Carries the
   /// before and after of each cap that moved.
   ORG_AGENT_TURN_CAPS_CHANGED
+  /// An org owner of an operator organization (`EVALS_SWITCH_ORG_SLUGS`)
+  /// turned an LLM evaluation nightly on or off (owner decision 2026-11-27).
+  /// Carries the nightly and its before and after values.
+  ORG_EVAL_NIGHTLY_SWITCHED
 }
 
 enum MembershipStatus {
@@ -1845,6 +1849,13 @@ enum AiSystemStatus {
 ///          Step 2c (#4150): `AGENT_DRIVER_MODES` holds it, so an owner can
 ///          choose it on Admin → AI features.
 ///
+/// MANAGED_AGENTS — the Claude Managed Agents engine, which runs a profile in
+///          the customer's own Anthropic workspace (Step 5b of
+///          `docs/claude-managed-agents-design.md`, #4165). READ_ONLY: every
+///          reader understands it and NOTHING writes it. Deploy 1 of 2; the
+///          writer ships in Step 5d, once production runs an image that reads
+///          it, and `DRIVER_IMPLEMENTED['managed-agents']` is false until then.
+///
 /// This column is ONE OF TWO switches and cannot enable anything on its own:
 /// the engine's deployment switch must also be on — `AGENT_DRIVER_FLUE` for
 /// FLUE, `AGENT_DRIVER_TOOL_RUNNER` (or, while that is unset, the
@@ -1855,6 +1866,7 @@ enum AgentDriverMode {
   STATIC
   FLUE
   TOOL_RUNNER
+  MANAGED_AGENTS
 }
 
 enum IdentityWriteMode {

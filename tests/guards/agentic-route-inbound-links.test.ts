@@ -245,6 +245,15 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // quarantine. OWNER-only. Linked from Admin → AI features, the section that
     // renders them.
     't/[tenantSlug]/admin/agent-oversight/route.ts',
+    // Step 6b — the owner's opt-in to agents hosted in Inflect's own Anthropic
+    // organisation (shape MA-C1). OWNER-only, a person only, audited; opting
+    // out runs the clean-up. Read by the "Agents hosted by Inflect" section of
+    // Admin → AI features, which renders nothing until hosting is offered.
+    't/[tenantSlug]/admin/hosted-managed-agents/route.ts',
+    // #5964 — the Managed Agents switch, the workspace's own (owner decisions
+    // 2026-11-25). Read by the "Managed Agents engine" section of Admin → AI
+    // features, above Agent engines; an owner changes it there, in person.
+    't/[tenantSlug]/admin/managed-agents/route.ts',
     // The owner's checklist in that section: which of the six terms are
     // satisfied and which one blocks. Read-only, on the PUT's tenant-lifecycle key.
     't/[tenantSlug]/admin/flue-wiring/route.ts',
@@ -355,6 +364,20 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // nothing else. The Integrations tab on `/agents/reports` reads the scans
     // server-side through the usecase, so no page calls it either way.
     't/[tenantSlug]/admin/agents/integration-scans/route.ts',
+    // The agent-surface rules ingest (`scanent-agent-rules/1`), the same MACHINE
+    // surface: a scanner POSTs with a key scoped to `admin:agent_rules_ingest`;
+    // the Agent surface tab reads the scans server-side through the usecase.
+    't/[tenantSlug]/admin/agents/agent-rule-scans/route.ts',
+    // The probe-run ingest (`scanent-probes/1`, step 8a), the same MACHINE
+    // surface: a prober POSTs with a key scoped to `admin:agent_probes_ingest`.
+    // The Probes tab reads the runs server-side through the usecase, so no page
+    // calls it. The prober-key register is the register's half: since step 8b
+    // the Probes tab's card POSTs `prober-keys` (from the shared key dialog)
+    // and DELETEs `prober-keys/[keyId]`; its GET stays API surface. The
+    // describe at the end of this file pins both.
+    't/[tenantSlug]/admin/agents/probe-runs/route.ts',
+    't/[tenantSlug]/admin/agents/prober-keys/[keyId]/route.ts',
+    't/[tenantSlug]/admin/agents/prober-keys/route.ts',
     // #4472 — the discovered agents a person can start a discovered-agent
     // review with. GET only, the inventory read; the runs page's start form
     // calls it for its picker, offered only to a caller who can load it.
@@ -860,8 +883,13 @@ describe('the harness register half is called from the tab; the machine surface 
     });
 
     it('a key is registered from the register dialog, and revoked from the key card', () => {
-        expect(callers("/admin/agents/harness-scanner-keys'")).toContain(`${HARNESS}/RegisterScannerKeyModal.tsx`);
+        expect(callers("/admin/agents/harness-scanner-keys'")).toContain(`${APP}/agents/reports/keys/RegisterSigningKeyModal.tsx`);
         expect(callers('/admin/agents/harness-scanner-keys/${')).toContain(`${HARNESS}/ScannerKeysCard.tsx`);
+    });
+
+    it('a prober key is registered from the shared key dialog, and revoked from the Probes tab\'s card (step 8b)', () => {
+        expect(callers("/admin/agents/prober-keys'")).toContain(`${APP}/agents/reports/keys/RegisterSigningKeyModal.tsx`);
+        expect(callers('/admin/agents/prober-keys/${')).toContain(`${APP}/agents/reports/probes/ProberKeysCard.tsx`);
     });
 
     it('a shadow agent is registered from the shadow list\'s Register dialog (#3712)', () => {
@@ -871,6 +899,20 @@ describe('the harness register half is called from the tab; the machine surface 
     it('no page calls the scan ingest — it is a scanner\'s, behind its own API-key scope', () => {
         const pageCallers = SOURCES.filter(
             (s) => s.rel.startsWith(APP) && s.code.includes('/admin/agents/harness-scans'),
+        ).map((s) => s.rel);
+        expect(pageCallers).toEqual([]);
+    });
+
+    it('no page calls the agent-surface rules ingest either — the same reason, its own scope', () => {
+        const pageCallers = SOURCES.filter(
+            (s) => s.rel.startsWith(APP) && s.code.includes('/admin/agents/agent-rule-scans'),
+        ).map((s) => s.rel);
+        expect(pageCallers).toEqual([]);
+    });
+
+    it('no page calls the probe-run ingest either — a prober\'s, behind its own scope', () => {
+        const pageCallers = SOURCES.filter(
+            (s) => s.rel.startsWith(APP) && s.code.includes('/admin/agents/probe-runs'),
         ).map((s) => s.rel);
         expect(pageCallers).toEqual([]);
     });

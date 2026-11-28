@@ -200,12 +200,23 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     // tenant id, a closed outcome code, a status, a grade and counts.
     'src/app-layer/usecases/agent-harness-attribution.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-risk-assessment.ts — identifier bound elsewhere',
+    // The agent-surface rules ingest (`scanent-agent-rules/1`). Read line by
+    // line: its log line carries a closed refusal code (`reason`, parsed off
+    // the refusal prefix) and its audit rows carry ids, codes, rule ids,
+    // server and tool references and counts. The report it ingests carries no
+    // text of a tool definition, and no model is called.
+    'src/app-layer/usecases/agent-rule-scans.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-tool-exposure.ts — identifier bound elsewhere',
     // The execution walk moved out of `workflow-runs.ts` into the static
     // driver, and its log sinks went with it. Both files appear because both
     // still log: the usecase for run lifecycle, the driver for each step.
     'src/lib/agentic/drivers/static-driver.ts — identifier bound elsewhere',
     'src/lib/agentic/run-concurrency-policy.ts — identifier bound elsewhere',
+    // The run lease (#5854 finding 2): two warns, a renewal stopped past the
+    // wall clock and a renewal that failed. Every value is a tenant id, a run
+    // id or the database driver's `err.message`. The module holds no model
+    // call, no transcript and no tool arguments.
+    'src/lib/agentic/run-lease.ts — identifier bound elsewhere',
     // #3473 — the same shape as every other policy module in this family: the
     // log line names `tenantId` and `requestId`, which the rule cannot follow
     // to their bindings. REGISTERED rather than reworded, because that is this
@@ -356,6 +367,11 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     // readable, only the code worse.
     'src/app-layer/usecases/agent-circuit-breaker.ts — identifier bound elsewhere',
     'src/lib/agentic/circuit-breaker-store.ts — identifier bound elsewhere',
+    // #5854 item 3: the retry pause's audit row names the run (`entityId`) and
+    // where the paused segment began, ids and integers. The checkpoint's
+    // transcript and results are never in scope at a sink: the store holds
+    // them as opaque strings and logs nothing about them.
+    'src/lib/agentic/drivers/checkpoint-store.ts — identifier bound elsewhere',
     // RELOCATION BROUGHT IT INTO SCOPE, rather than new logging (#3323). The
     // grant endpoint moved from `src/app/api/t/<slug>/admin/mcp/entra-grant` to
     // `src/app/api/mcp/entra-grant` because the first path's EDGE contract
@@ -892,7 +908,27 @@ const SINK_FLOOR = 30;
 // logs, and the clean-up's error message. The clean-up is the sandbox
 // deletion; its error comes from the delete call and its transport, never
 // from the tool's output, which is already captured and is not on the error.
-const MEASURED_HOLES = 231;
+// 231 -> 235 on 2026-11-22: four holes in the new agent-surface rules ingest
+// (`agent-rule-scans.ts`), recorded with its KNOWN_UNANALYSABLE entry above —
+// the refusal warn's closed `reason` code and its audit rows' ids, finding
+// codes and references. The report it ingests carries no text of a tool
+// definition, and it calls no model.
+// 235 -> 242 on 2026-11-23 (#5854 finding 2, the run lease). Seven holes, all
+// `identifier bound elsewhere` over ids and one database error: five in
+// `run-lease.ts`'s two renewal warns (tenant id, run id, `err.message`) and
+// two in `workflow-runs.ts`'s lease-release warn (tenant id, run id). No model
+// text, transcript or tool argument is in scope at any of them.
+// 242 -> 249 on 2026-11-24 (#5854 item 3, a retried run continues its
+// conversation). Seven holes, all `identifier bound elsewhere` over ids and
+// counts: the run id in the three new Tool Runner log lines (a result not kept,
+// a compacted list not checkpointed, a continuation's call counts), the run id
+// and the paused segment's start in the retry pause's audit row, and the run
+// id, engine and outcome in `workflow-runs.ts`'s retry-pause warn (one shared
+// with its checkpoint-close warn's tenant id). The pause's `reason` was made a
+// literal so the rule reads it. No transcript, result or tool argument is in
+// scope at any of them: the checkpoint's content is only ever an opaque string
+// passed to the store.
+const MEASURED_HOLES = 249;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field
@@ -957,7 +993,12 @@ const MEASURED_HOLES = 231;
 // info line, the surface refusal's AUTHZ_DENIED row, the composer refusal's and
 // the exact-value parameter refusal's. Raising the denominator by more than the
 // numerator TIGHTENS the ratio: (225+6)/130 = 1.777.
-const MEASURED_SINKS = 130;
+//
+// 130 -> 136: #5854 item 3's six sinks — three Tool Runner log lines, the
+// retry pause's audit row, and two `workflow-runs.ts` warns (the checkpoint
+// close, the retry pause). Raising the denominator TIGHTENS the ratio:
+// (249+6)/136 = 1.875 against (242+6)/130 = 1.908.
+const MEASURED_SINKS = 136;
 const MOST_OPAQUE_SINGLE_CALL = 6;
 const HOLES_PER_SINK_CEILING =
     (MEASURED_HOLES + MOST_OPAQUE_SINGLE_CALL) / MEASURED_SINKS;

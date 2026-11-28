@@ -9,7 +9,7 @@
  * v9 requires. The `ColumnMeta` fields (disableTruncate / headerTooltip) are
  * typed via the module augmentation in `src/types/tanstack-table.d.ts`.
  */
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { cn, deepEqual, isClickOnInteractiveChild } from "./table-utils";
 // v9 renamed the hook `useReactTable` → `useTable`, which collides with THIS
@@ -972,6 +972,9 @@ export function Table<T extends TableRowData>({
   enableColumnResizing = false,
 }: TableProps<T>) {
   const t = useTranslations("common");
+  // Row counts in the reader's language, never the runtime default: the
+  // server's locale and the browser's can disagree, a hydration mismatch.
+  const locale = useLocale();
   const selectionEnabled = selectionEnabledProp ?? true;
   const visibleColumns = table.getVisibleLeafColumns();
   // Memoized on the (TanStack-memoized) visible-column array so the
@@ -1373,12 +1376,15 @@ export function Table<T extends TableRowData>({
               //
               //   `cn` is `twMerge(clsx(...))`. The th composes the shared cell
               //   base (`py-2.5 text-left text-sm leading-6 …`) and then adds
-              //   `text-xs`. Tailwind's `text-*` utilities set line-height as
-              //   well as font-size, so tailwind-merge DROPS the earlier
-              //   `leading-6`. The merged class carries no leading utility at
-              //   all — verified against the rendered `<th>` in the E2E log,
-              //   which matches character for character — so the line box is
-              //   text-xs's 16px:
+              //   `text-xs leading-4`. The `leading-4` is EXPLICIT since
+              //   tailwind-merge 3.7.1: until then `text-xs` alone made it DROP
+              //   the earlier `leading-6`, and from 3.7.1 it keeps it (Tailwind
+              //   v4's `text-*` only falls back to its own line-height when no
+              //   `leading-*` is set), which grew every header to 45px. Naming
+              //   the line-height keeps the header the size it was measured at
+              //   (against the rendered `<th>` in the E2E log, character for
+              //   character) whichever way the merge rule goes, so the line
+              //   box is 16px:
               //
               //     py-2.5 (20px) + 16px + border-b (1px) = 37px
               //
@@ -1515,7 +1521,7 @@ export function Table<T extends TableRowData>({
                             // for the first-row sticky) and above
                             // the pinned-column z-index.
                             "sticky top-0 z-20 group/th",
-                            "text-xs font-semibold text-content-muted uppercase tracking-wider bg-bg-muted select-none",
+                            "text-xs leading-4 font-semibold text-content-muted uppercase tracking-wider bg-bg-muted select-none",
                             getCommonPinningClassNames(
                               header.column,
                               !table.getRowModel().rows.length,
@@ -1755,17 +1761,17 @@ export function Table<T extends TableRowData>({
               {(
                 (pagination.pageIndex - 1) * pagination.pageSize +
                 1
-              ).toLocaleString()}
+              ).toLocaleString(locale)}
               -
               {Math.min(
                 (pagination.pageIndex - 1) * pagination.pageSize +
                   pagination.pageSize,
                 table.getRowCount(),
-              ).toLocaleString()}
+              ).toLocaleString(locale)}
             </span>{" "}
             {t("table.of")}{" "}
             <As href={paginationAllRowsHref ?? "#"} className="font-medium">
-              {table.getRowCount().toLocaleString()}{" "}
+              {table.getRowCount().toLocaleString(locale)}{" "}
               {resourceName?.(table.getRowCount() !== 1) || t("table.items")}
             </As>
           </div>

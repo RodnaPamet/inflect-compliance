@@ -60,6 +60,7 @@ import {
     formatAssetLabel,
     useTenantAssets,
 } from "@/lib/processes/use-tenant-assets";
+import { useContentText } from "@/lib/content-i18n/use-content-text";
 
 /**
  * PR-D polish — refresh cadence for linked-entity status. 30s
@@ -332,12 +333,12 @@ export function ProcessInspector({
                 aria-label={t("selectedNodeAria")}
             >
                 {kindMeta && (
-                    <span className="text-[10px] uppercase tracking-wide text-content-subtle">
+                    <span className="text-xs uppercase tracking-wide text-content-subtle">
                         {tKinds(kindMeta.id)}
                     </span>
                 )}
                 <label className="flex flex-col gap-tight">
-                <span className="text-[10px] uppercase tracking-wide text-content-muted">
+                <span className="text-xs uppercase tracking-wide text-content-muted">
                     {t("label")}
                 </span>
                 <input
@@ -356,7 +357,7 @@ export function ProcessInspector({
                 />
             </label>
             <label className="flex flex-col gap-tight">
-                <span className="text-[10px] uppercase tracking-wide text-content-muted">
+                <span className="text-xs uppercase tracking-wide text-content-muted">
                     {t("subtitle")}
                 </span>
                 <input
@@ -380,7 +381,7 @@ export function ProcessInspector({
                 advertises a capability the host does not have. */}
             {rendererHonoursSize && (
                 <div className="flex flex-col gap-tight" data-testid="inspector-size">
-                    <span className="text-[10px] uppercase tracking-wide text-content-muted">
+                    <span className="text-xs uppercase tracking-wide text-content-muted">
                         {t("size")}
                     </span>
                     <ToggleGroup
@@ -421,7 +422,7 @@ export function ProcessInspector({
                 {tenantSlug && mapId && (
                     <NodeBiaAffordance tenantSlug={tenantSlug} mapId={mapId} nodeKey={node.id} />
                 )}
-                <p className="text-[10px] text-content-subtle">
+                <p className="text-xs text-content-subtle">
                     {t("saveHint")}
                 </p>
             </div>
@@ -451,6 +452,7 @@ function NodeLinkedEntityPicker({
     // is shared module-scoped, so the 30s poll runs once per
     // tenant even with three concurrent hook mounts.
     const t = useTranslations("automation.inspector");
+    const tc = useContentText();
     const slug = tenantSlug ?? "";
     const controls = useTenantControls(slug, { pollMs: ENTITY_STATUS_POLL_MS });
     const risks = useTenantRisks(slug, { pollMs: ENTITY_STATUS_POLL_MS });
@@ -466,7 +468,8 @@ function NodeLinkedEntityPicker({
                   label: t("linkedControl"),
                   options: controls.options.map((c) => ({
                       value: c.id,
-                      label: formatControlLabel(c),
+                      label: formatControlLabel({ ...c, title: tc(c.title) }),
+                      keywords: [c.title],
                   })),
                   loading: controls.loading,
                   emptyHint: t("noControls"),
@@ -476,7 +479,8 @@ function NodeLinkedEntityPicker({
                     label: t("linkedRisk"),
                     options: risks.options.map((r) => ({
                         value: r.id,
-                        label: r.title,
+                        label: tc(r.title),
+                        keywords: [r.title],
                     })),
                     loading: risks.loading,
                     emptyHint: t("noRisks"),
@@ -512,12 +516,12 @@ function NodeLinkedEntityPicker({
             data-entity-kind={nodeKind}
         >
             <div className="flex items-center justify-between gap-tight">
-                <span className="text-[10px] uppercase tracking-wide text-content-muted">
+                <span className="text-xs uppercase tracking-wide text-content-muted">
                     {active.label}
                 </span>
                 {liveStatus && (
                     <span
-                        className={`rounded-[4px] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${entityStatusTone(liveStatus)}`}
+                        className={`rounded-[4px] px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${entityStatusTone(liveStatus)}`}
                         data-testid="inspector-node-entity-status"
                         data-status={liveStatus}
                         title={t("currentStatus", { status: liveStatus })}
@@ -569,6 +573,7 @@ function EdgeInspectorBody({
     onEdgeUpdate?: ProcessInspectorProps["onEdgeUpdate"];
 }) {
     const t = useTranslations("automation.inspector");
+    const tc = useContentText();
     const tEdges = useTranslations("automation.edges");
     const edgeMeta = useMemo(() => buildEdgeVariantMeta(tEdges), [tEdges]);
     const variantRaw = (edge.data as { variant?: unknown } | undefined)
@@ -600,9 +605,10 @@ function EdgeInspectorBody({
         () =>
             tenantControls.map((c) => ({
                 value: c.id,
-                label: formatControlLabel(c),
+                label: formatControlLabel({ ...c, title: tc(c.title) }),
+                keywords: [c.title],
             })),
-        [tenantControls],
+        [tenantControls, tc],
     );
     const selectedControlOptions = useMemo<ComboboxOption[]>(() => {
         const ids = new Set(
@@ -660,11 +666,11 @@ function EdgeInspectorBody({
                 data-inspector-mode="edge"
                 aria-label={t("selectedEdgeAria")}
             >
-                <span className="text-[10px] uppercase tracking-wide text-content-subtle">
+                <span className="text-xs uppercase tracking-wide text-content-subtle">
                     {t("connection")}
                 </span>
                 <label className="flex flex-col gap-tight">
-                <span className="text-[10px] uppercase tracking-wide text-content-muted">
+                <span className="text-xs uppercase tracking-wide text-content-muted">
                     {t("label")}
                 </span>
                 <input
@@ -684,7 +690,7 @@ function EdgeInspectorBody({
                 />
             </label>
             <div className="flex flex-col gap-tight">
-                <span className="text-[10px] uppercase tracking-wide text-content-muted">
+                <span className="text-xs uppercase tracking-wide text-content-muted">
                     {t("variant")}
                 </span>
                 <ToggleGroup
@@ -701,7 +707,7 @@ function EdgeInspectorBody({
                         })
                     }
                 />
-                <span className="text-[10px] text-content-subtle">
+                <span className="text-xs text-content-subtle">
                     {edgeMeta[variant].description}
                 </span>
             </div>
@@ -714,7 +720,7 @@ function EdgeInspectorBody({
                 className="flex flex-col gap-tight"
                 data-testid="inspector-edge-control-picker"
             >
-                <span className="text-[10px] uppercase tracking-wide text-content-muted">
+                <span className="text-xs uppercase tracking-wide text-content-muted">
                     {t("linkedControl")}
                 </span>
                 <Combobox
@@ -732,11 +738,11 @@ function EdgeInspectorBody({
                               : t("pickControl")
                     }
                 />
-                <span className="text-[10px] text-content-subtle">
+                <span className="text-xs text-content-subtle">
                     {t("auditorsHint")}
                 </span>
             </div>
-                <p className="text-[10px] text-content-subtle">
+                <p className="text-xs text-content-subtle">
                     {t("saveHint")}
                 </p>
             </div>

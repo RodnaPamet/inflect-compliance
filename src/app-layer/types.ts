@@ -143,6 +143,47 @@ export interface RequestContext {
      * when it is set. It grants nothing; it only ever narrows.
      */
     readOnlyRun?: true;
+
+    /**
+     * The attempt token of the run lease THIS execution holds (#5854 finding
+     * 2), set by `executeQueuedWorkflowRun` once its claim succeeded and
+     * absent on every other context: a request, an inline static run, a job.
+     *
+     * It is a FENCE. While it is set, `updateRun` and `recordStep` write only
+     * while the run row still names this token, and `isRunAborted` reads a run
+     * held by somebody else as stopped, so a worker that lost the run (another
+     * worker claimed it after the lease lapsed, or the SIGTERM drain paused
+     * it) stops at its next check and writes nothing more. It grants nothing;
+     * it only ever narrows. Absent, every one of those behaves exactly as it
+     * did before the lease existed.
+     */
+    runLeaseToken?: string;
+    /**
+     * WHERE THE QUEUED SEGMENT THIS EXECUTION BELONGS TO BEGAN in the run's
+     * ledger (#5854, owner decision 2026-11-25), set by
+     * `executeQueuedWorkflowRun` from the segment anchor for an engine whose
+     * recovery is `SESSION` (Managed Agents), and absent on every other
+     * context. A first attempt reads its own `fromSeq` here, so it finds
+     * nothing of its own in the ledger; a retry or a lease takeover reads the
+     * first attempt's, and the engine reconnects to the session that segment
+     * recorded there. It grants nothing: it only says which steps are this
+     * segment's.
+     *
+     * A person's resume of a PAUSED run (the owner's second decision of
+     * 2026-11-25) reads the PAUSED segment's start here, not its own: its
+     * segment continues the paused one, and reconnects to the session the
+     * paused segment left open.
+     */
+    runSegmentFromSeq?: number;
+    /**
+     * This execution's segment continues a PAUSED segment (a person's resume),
+     * rather than being a first attempt or a retry of its own, and whether the
+     * resume came in time for the paused session (`IN_TIME`) or after the
+     * window in which a resume may reconnect to it (`TOO_LATE`: the engine
+     * refuses the run by name and settles the session). Set beside
+     * `runSegmentFromSeq`, only then. It grants nothing.
+     */
+    runSegmentContinuesPause?: 'IN_TIME' | 'TOO_LATE';
 }
 
 /**

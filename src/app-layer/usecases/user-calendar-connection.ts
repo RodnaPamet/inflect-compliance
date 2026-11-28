@@ -1,13 +1,32 @@
 /**
  * A user's consent to push their own compliance deadlines to their own calendar.
  *
- * ═══ WHY THE TOKEN IS ENCRYPTED HERE AND NOT BY THE MANIFEST ═══
+ * ═══ THE TOKEN IS ENCRYPTED BY THE MANIFEST, UNDER THE TENANT'S OWN KEY ═══
  *
- * `encryptField` / `decryptField` are called EXPLICITLY at this layer, and
- * `UserCalendarConnection` is deliberately absent from `ENCRYPTED_FIELDS`.
- * That follows `IntegrationConnection`, whose own note in the manifest explains
- * the split: a credential does not live in a manifest-managed column, it goes
- * through a dedicated `*Encrypted` field written and read by its usecase.
+ * `UserCalendarConnection.tokenEncrypted` is in `ENCRYPTED_FIELDS`, so the
+ * Prisma encryption extension writes it as a `v2:` ciphertext under the
+ * tenant's DEK and decrypts it on read. This module hands it PLAINTEXT JSON and
+ * reads plaintext JSON back; it never calls `encryptField` itself.
+ *
+ * It used to. Until #5937 the usecase called `encryptField` explicitly, which
+ * is the GLOBAL key (`v1:`), and the model was absent from the manifest, so
+ * neither rotation sweep saw the column: a master-KEK rotation followed by
+ * retiring `DATA_ENCRYPTION_KEY_PREVIOUS` would have left every stored calendar
+ * token undecryptable, and a tenant-DEK rotation never touched it at all. Being
+ * in the manifest is what puts it in both sweeps (`jobs/key-rotation.ts`
+ * re-encrypts `v1:` values, `jobs/tenant-dek-rotation.ts` re-encrypts `v2:`).
+ *
+ * Rows written before the move are `v1:` and keep reading: the extension
+ * dispatches per value on the envelope prefix. Each is rewritten `v2:` the next
+ * time it is WRITTEN — a reconnect, or the push's first token refresh, which an
+ * hour-long access token makes the first push run. No backfill is needed for
+ * correctness, and until then a `v1:` row is still covered by the master-KEK
+ * sweep. See docs/calendar-push-design.md.
+ *
+ * A READ must run where the tenant's DEK resolves: inside `runInTenantContext`
+ * (a request) or `runInTenantJobContext` (a job, with a non-bypass source).
+ * Under a bypass source the extension cannot decrypt a `v2:` value, and this
+ * module refuses the ciphertext it would be handed rather than parse it.
  *
  * The whole OAuth payload is ONE ciphertext blob rather than three columns, so
  * a partial write cannot leave a refresh token stranded without the expiry that
@@ -31,10 +50,11 @@
  * @module usecases/user-calendar-connection
  */
 import type { RequestContext } from '../types';
-import { runInTenantContext } from '@/lib/db-context';
-import { encryptField, decryptField } from '@/lib/security/encryption';
-import { badRequest, notFound } from '@/lib/errors/types';
+import { runInTenantContext, runInTenantJobContext, type PrismaTx } from '@/lib/db-context';
+import { isEncryptedValue } from '@/lib/security/encryption';
+import { badRequest, notFound, InternalError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
+import { logEvent } from '../events/audit';
 
 /** The providers a user may connect. */
 export const CALENDAR_PROVIDERS = ['google-calendar', 'outlook-calendar'] as const;
@@ -60,6 +80,19 @@ export interface CalendarConnectionSummary {
     revokedReason: string | null;
     lastPushedAt: Date | null;
     scopesGranted: string[];
+    /**
+     * Set while a disconnect is still removing pushed events (#5937 step 2):
+     * the token is kept until they are gone or the retry window closes.
+     */
+    disconnectRequestedAt: Date | null;
+    /**
+     * Events Inflect pushed under this connection that are still recorded as
+     * in the person's calendar. On a live connection that is just what has
+     * been pushed. On a revoked or disconnecting one it is what a disconnect
+     * could not (yet) remove — the events the person may have to delete by
+     * hand, which the Connect control (step 4) tells them about.
+     */
+    undeletedEventCount: number;
 }
 
 /**
@@ -80,7 +113,7 @@ export async function saveCalendarConnection(
         token: CalendarTokenPayload;
         scopesGranted: string[];
     },
-): Promise<CalendarConnectionSummary> {
+): Promise<Omit<CalendarConnectionSummary, 'undeletedEventCount'>> {
     if (!isCalendarProviderId(input.provider)) {
         throw badRequest(`Unknown calendar provider: ${input.provider}`);
     }
@@ -91,7 +124,9 @@ export async function saveCalendarConnection(
         throw badRequest('Calendar consent did not return a refresh token — reconnect and grant offline access');
     }
 
-    const tokenEncrypted = encryptField(JSON.stringify(input.token));
+    // Plaintext here; the encryption extension seals it under the tenant DEK on
+    // the write (see the module note). The column name predates the move.
+    const tokenEncrypted = JSON.stringify(input.token);
 
     return runInTenantContext(ctx, async (db) => {
         const row = await db.userCalendarConnection.upsert({
@@ -114,6 +149,10 @@ export async function saveCalendarConnection(
                 scopesGranted: input.scopesGranted,
                 revokedAt: null,
                 revokedReason: null,
+                // A reconnect ends a disconnect that was still removing events:
+                // the person wants the calendar back, and the next push
+                // reconciles whatever is left against the mapping table.
+                disconnectRequestedAt: null,
             },
         });
         logger.info('calendar connection saved', {
@@ -122,6 +161,20 @@ export async function saveCalendarConnection(
             provider: input.provider,
             // NEVER the token, the scopes' values, or the user's email.
             scopeCount: input.scopesGranted.length,
+        });
+        await logEvent(db, ctx, {
+            action: 'CALENDAR_CONNECTED',
+            entityType: 'UserCalendarConnection',
+            entityId: row.id,
+            details: `Personal calendar connected (${input.provider})`,
+            detailsJson: {
+                category: 'access',
+                operation: 'grant',
+                summary: `Personal calendar connected (${input.provider})`,
+            },
+            // The provider and how many scopes were granted. Never the token,
+            // the code, or the scope values.
+            metadata: { provider: input.provider, scopeCount: input.scopesGranted.length },
         });
         return toSummary(row);
     });
@@ -145,7 +198,7 @@ export async function readCalendarToken(
             select: { id: true, tokenEncrypted: true, revokedAt: true },
         });
         if (!row || row.revokedAt) return null;
-        return { connectionId: row.id, token: JSON.parse(decryptField(row.tokenEncrypted)) as CalendarTokenPayload };
+        return { connectionId: row.id, token: parseStoredToken(row.tokenEncrypted) };
     });
 }
 
@@ -161,7 +214,9 @@ export async function updateCalendarToken(
         // token because a refresh was already in flight.
         await db.userCalendarConnection.updateMany({
             where: { tenantId: ctx.tenantId, userId: ctx.userId, provider, revokedAt: null },
-            data: { tokenEncrypted: encryptField(JSON.stringify(token)) },
+            // Plaintext; sealed `v2:` by the extension. This is also the write
+            // that moves a pre-#5937 `v1:` row onto the tenant key.
+            data: { tokenEncrypted: JSON.stringify(token) },
         });
     });
 }
@@ -182,18 +237,269 @@ export async function revokeCalendarConnection(
     reason: string,
 ): Promise<void> {
     await runInTenantContext(ctx, async (db) => {
-        const res = await db.userCalendarConnection.updateMany({
-            where: { tenantId: ctx.tenantId, userId: ctx.userId, provider },
-            data: { revokedAt: new Date(), revokedReason: reason.slice(0, 200), tokenEncrypted: '' },
-        });
-        if (res.count === 0) throw notFound('No calendar connection to revoke');
+        const count = await revokeIn(db, { tenantId: ctx.tenantId, userId: ctx.userId, provider }, reason);
+        if (count === 0) throw notFound('No calendar connection to revoke');
+    });
+}
+
+/** The one write that revokes: token destroyed, row kept, disconnect state cleared. */
+async function revokeIn(db: PrismaTx, identity: CalendarConnectionIdentity, reason: string): Promise<number> {
+    const res = await db.userCalendarConnection.updateMany({
+        where: { tenantId: identity.tenantId, userId: identity.userId, provider: identity.provider },
+        data: {
+            revokedAt: new Date(),
+            revokedReason: reason.slice(0, 200),
+            tokenEncrypted: '',
+            disconnectRequestedAt: null,
+        },
+    });
+    if (res.count > 0) {
         logger.info('calendar connection revoked', {
             component: 'user-calendar-connection',
-            tenantId: ctx.tenantId,
-            provider,
+            tenantId: identity.tenantId,
+            provider: identity.provider,
             reason: reason.slice(0, 200),
         });
+    }
+    return res.count;
+}
+
+// ─── The push path (#5937 step 2) ─────────────────────────────────────
+
+/** One person's connection to one provider, as the push job names it. */
+export interface CalendarConnectionIdentity {
+    tenantId: string;
+    userId: string;
+    provider: CalendarProviderId;
+}
+
+/** The push job's own name: never a KEK-bypass label, so the tenant DEK resolves. */
+export const CALENDAR_PUSH_JOB_SOURCE = 'calendar-push';
+
+/**
+ * Where a push-path read or write runs. The nightly job has no request, so it
+ * binds the tenant with `runInTenantJobContext` under its OWN name — a bypass
+ * label (`'job'`) would turn the tenant DEK off and the token read would come
+ * back as ciphertext, which `parseStoredToken` refuses. A disconnect arrives in
+ * a request and runs in the person's own `runInTenantContext`.
+ */
+export type CalendarTenantRun = <T>(callback: (db: PrismaTx) => Promise<T>) => Promise<T>;
+
+export function calendarJobRun(tenantId: string): CalendarTenantRun {
+    return (callback) => runInTenantJobContext({ tenantId, source: CALENDAR_PUSH_JOB_SOURCE }, callback);
+}
+
+export function calendarRequestRun(ctx: RequestContext): CalendarTenantRun {
+    return (callback) => runInTenantContext(ctx, callback);
+}
+
+/**
+ * A live connection's token, its disconnect state, and — for Microsoft — the
+ * directory its token was issued in. Null for a revoked or absent connection.
+ *
+ * The directory is the workspace's recorded admin consent
+ * (`TenantCalendarConsent.externalTenantId`), the authority the connect flow
+ * sent the person to. A refresh must go to the SAME authority; sending it to
+ * the deployment's own directory would be refused as `invalid_grant` and read
+ * as a withdrawn consent. It is read whether or not Inflect's record of the
+ * consent has since been withdrawn, because a disconnect still needs the
+ * authority to remove the events it pushed; `consentWithdrawn` reports the
+ * record, and the nightly push stops on it.
+ */
+export async function readCalendarConnectionForPush(
+    run: CalendarTenantRun,
+    identity: CalendarConnectionIdentity,
+): Promise<{
+    connectionId: string;
+    token: CalendarTokenPayload;
+    disconnectRequestedAt: Date | null;
+    entraTenantId: string | undefined;
+    /**
+     * Microsoft only: the workspace's organisation-wide consent is not in
+     * force in Inflect's own record (withdrawn, or never recorded). The push
+     * stops at once on it (owner decision 2026-11-25) rather than waiting for
+     * Microsoft to refuse the next refresh. Always false for Google.
+     */
+    consentWithdrawn: boolean;
+} | null> {
+    return run(async (db) => {
+        const row = await db.userCalendarConnection.findUnique({
+            where: {
+                tenantId_userId_provider: {
+                    tenantId: identity.tenantId,
+                    userId: identity.userId,
+                    provider: identity.provider,
+                },
+            },
+            select: { id: true, tokenEncrypted: true, revokedAt: true, disconnectRequestedAt: true },
+        });
+        if (!row || row.revokedAt) return null;
+        let entraTenantId: string | undefined;
+        let consentWithdrawn = false;
+        if (identity.provider === 'outlook-calendar') {
+            const consent = await db.tenantCalendarConsent.findUnique({
+                where: { tenantId_provider: { tenantId: identity.tenantId, provider: identity.provider } },
+                select: { externalTenantId: true, revokedAt: true },
+            });
+            entraTenantId = consent?.externalTenantId ?? undefined;
+            consentWithdrawn = !consent || consent.revokedAt !== null;
+        }
+        return {
+            connectionId: row.id,
+            token: parseStoredToken(row.tokenEncrypted),
+            disconnectRequestedAt: row.disconnectRequestedAt,
+            entraTenantId,
+            consentWithdrawn,
+        };
     });
+}
+
+/**
+ * Persist a rotated token. Called by `resolveCalendarAccessToken` BEFORE the
+ * new token is used, because Microsoft invalidates the refresh token it
+ * replaced. A connection revoked in the meantime matches nothing.
+ */
+export async function persistCalendarTokenForPush(
+    run: CalendarTenantRun,
+    identity: CalendarConnectionIdentity,
+    token: CalendarTokenPayload,
+): Promise<void> {
+    await run(async (db) => {
+        await db.userCalendarConnection.updateMany({
+            where: { tenantId: identity.tenantId, userId: identity.userId, provider: identity.provider, revokedAt: null },
+            data: { tokenEncrypted: JSON.stringify(token) },
+        });
+    });
+}
+
+/** Revoke from the push path. Silent when the connection is already gone. */
+export async function revokeCalendarConnectionForPush(
+    run: CalendarTenantRun,
+    identity: CalendarConnectionIdentity,
+    reason: string,
+): Promise<void> {
+    await run((db) => revokeIn(db, identity, reason));
+}
+
+/** Stamp a completed push. */
+export async function stampCalendarPushed(
+    run: CalendarTenantRun,
+    identity: CalendarConnectionIdentity,
+    at: Date,
+): Promise<void> {
+    await run(async (db) => {
+        await db.userCalendarConnection.updateMany({
+            where: { tenantId: identity.tenantId, userId: identity.userId, provider: identity.provider, revokedAt: null },
+            data: { lastPushedAt: at },
+        });
+    });
+}
+
+/**
+ * Mark a connection as disconnecting: the person asked to disconnect and some
+ * pushed events are still in their calendar. The token is KEPT so the nightly
+ * run can finish the removals. An earlier stamp is kept, so the retry window
+ * is measured from the first request, not the last.
+ */
+export async function markCalendarDisconnecting(
+    run: CalendarTenantRun,
+    identity: CalendarConnectionIdentity,
+    at: Date,
+): Promise<void> {
+    await run(async (db) => {
+        await db.userCalendarConnection.updateMany({
+            where: {
+                tenantId: identity.tenantId,
+                userId: identity.userId,
+                provider: identity.provider,
+                revokedAt: null,
+                disconnectRequestedAt: null,
+            },
+            data: { disconnectRequestedAt: at },
+        });
+    });
+}
+
+/**
+ * The outcomes the callback sends the person back with, as `?calendar=<outcome>`
+ * on `/t/<slug>/calendar`. A closed set, so the Connect control (step 4) can
+ * word each one and nothing else reaches the URL — a provider's own error code
+ * or description is never reflected.
+ */
+export const CALENDAR_CONNECT_OUTCOMES = [
+    'connected',
+    /** The person declined at the provider (`error=access_denied`). */
+    'connect_declined',
+    /** The provider answered with any other error. */
+    'provider_error',
+    /** Microsoft: the tenant-wide admin consent was withdrawn mid-flow. */
+    'consent_withdrawn',
+    /**
+     * Microsoft: Entra answered that the organisation has not consented (the
+     * admin consent Inflect recorded was removed in the Entra portal, or never
+     * reached this directory). The remedy is the administrator's.
+     */
+    'consent_required',
+    /** The exchange succeeded but issued no refresh token. */
+    'no_refresh_token',
+    /** The flow cookie was absent, forged, expired, or for another state/person. */
+    'flow_invalid',
+    /** The code exchange or the save failed. */
+    'connect_failed',
+] as const;
+export type CalendarConnectOutcome = (typeof CALENDAR_CONNECT_OUTCOMES)[number];
+
+/**
+ * Record a connect that did not complete, for a callback that resolved a
+ * tenant context. Audited and logged with the OUTCOME and the provider's error
+ * CODE only: never the authorization code, a token, the verifier, or the
+ * provider's `error_description`, which is prose that can carry an email
+ * address or a directory name.
+ */
+export async function recordCalendarConnectFailure(
+    ctx: RequestContext,
+    input: { provider: CalendarProviderId; outcome: Exclude<CalendarConnectOutcome, 'connected'>; providerErrorCode?: string | null },
+): Promise<void> {
+    // The provider's code is OAuth's own vocabulary (`access_denied`,
+    // `invalid_scope`, …); anything outside its shape is dropped, not stored.
+    const providerErrorCode =
+        input.providerErrorCode && /^[a-z_]{1,64}$/.test(input.providerErrorCode) ? input.providerErrorCode : undefined;
+    logger.warn('calendar connect did not complete', {
+        component: 'user-calendar-connection',
+        tenantId: ctx.tenantId,
+        provider: input.provider,
+        outcome: input.outcome,
+        providerErrorCode,
+    });
+    await runInTenantContext(ctx, async (db) => {
+        await logEvent(db, ctx, {
+            action: 'CALENDAR_CONNECT_FAILED',
+            // No connection row exists for a connect that never completed, so
+            // the subject is the person who tried.
+            entityType: 'User',
+            entityId: ctx.userId,
+            details: `Personal calendar connect did not complete (${input.provider}: ${input.outcome})`,
+            detailsJson: {
+                category: 'access',
+                operation: 'grant_failed',
+                summary: `Personal calendar connect did not complete (${input.provider}: ${input.outcome})`,
+                reason: input.outcome,
+            },
+            metadata: { provider: input.provider, outcome: input.outcome, providerErrorCode },
+        });
+    });
+}
+
+/**
+ * The stored payload, or a refusal. A value still carrying an envelope prefix
+ * is a ciphertext the extension could not decrypt (no DEK in this context) —
+ * parsing it would throw an error quoting it, and using it would be worse.
+ */
+function parseStoredToken(stored: string): CalendarTokenPayload {
+    if (!stored || isEncryptedValue(stored)) {
+        throw new InternalError('calendar token could not be decrypted in this context');
+    }
+    return JSON.parse(stored) as CalendarTokenPayload;
 }
 
 /** What the settings surface shows. Never includes the token. */
@@ -206,7 +512,13 @@ export async function listCalendarConnections(
             orderBy: { provider: 'asc' },
             take: CALENDAR_PROVIDERS.length,
         });
-        return rows.map(toSummary);
+        const counts = await db.userCalendarEventMapping.groupBy({
+            by: ['provider'],
+            where: { tenantId: ctx.tenantId, userId: ctx.userId, NOT: { remoteEventId: '' } },
+            _count: { _all: true },
+        });
+        const byProvider = new Map(counts.map((c) => [c.provider, c._count._all]));
+        return rows.map((row) => ({ ...toSummary(row), undeletedEventCount: byProvider.get(row.provider) ?? 0 }));
     });
 }
 
@@ -218,7 +530,8 @@ function toSummary(row: {
     revokedReason: string | null;
     lastPushedAt: Date | null;
     scopesGranted: string[];
-}): CalendarConnectionSummary {
+    disconnectRequestedAt?: Date | null;
+}): Omit<CalendarConnectionSummary, 'undeletedEventCount'> {
     return {
         id: row.id,
         provider: row.provider as CalendarProviderId,
@@ -227,5 +540,6 @@ function toSummary(row: {
         revokedReason: row.revokedReason,
         lastPushedAt: row.lastPushedAt,
         scopesGranted: row.scopesGranted,
+        disconnectRequestedAt: row.disconnectRequestedAt ?? null,
     };
 }

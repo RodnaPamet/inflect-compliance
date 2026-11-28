@@ -62,6 +62,8 @@ import { apiErrorMessage } from '@/lib/api-error';
 // page rendered the raw enum (`CRITICAL`) next to a filter chip reading
 // "Critical".
 import { taskSeverityLabels } from '../filter-defs';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { composedContentLabel } from '../content-label';
 
 // Status tone AND label both come from the shared `TASK_STATUS_BADGE` map
 // (TP-1) — tone via `taskStatusVariant`, copy via the map's `labelKey`.
@@ -187,6 +189,15 @@ const TERMINAL_STATUS_VERB_KEY: Record<string, string> = {
     CANCELED: 'detail.cancelVerb',
 };
 
+/**
+ * The assignee and reviewer rows: label, current name, a people picker and
+ * its button. The row wraps; below `sm` the picker and the button each take
+ * a full line, so neither can be pushed past the edge of a phone.
+ */
+const ASSIGNMENT_ROW = 'flex flex-wrap items-center gap-compact';
+const ASSIGNMENT_PICKER = 'w-full sm:w-64';
+const ASSIGNMENT_BUTTON = 'w-full sm:w-auto';
+
 type Tab = 'overview' | 'evidence' | 'links' | 'comments' | 'activity';
 
 const buildFindingSourceLabels = (t: (k: string) => string): Record<string, string> => ({
@@ -264,6 +275,7 @@ interface TaskActivityRow {
 
 export default function TaskDetailPage() {
     const t = useTranslations('tasks');
+    const tc = useContentText();
     const STATUS_LABELS = buildStatusLabels(t);
     const PRIORITY_LABELS = buildPriorityLabels(t);
     const TYPE_LABELS = buildTypeLabels(t);
@@ -796,7 +808,7 @@ export default function TaskDetailPage() {
         const title = taskQuery.data?.title ?? '';
         router.push(tenantHref('/tasks'));
         triggerUndoToast({
-            message: t('detail.taskDeleted', { title }),
+            message: t('detail.taskDeleted', { title: tc(title) }),
             undoMessage: t('detail.undo'),
             action: async () => {
                 const res = await fetch(apiUrl(`/tasks/${taskId}`), {
@@ -964,7 +976,7 @@ export default function TaskDetailPage() {
     const breadcrumbs = [
         { label: t('crumb.dashboard'), href: tenantHref('/dashboard') },
         { label: t('crumb.tasks'), href: tenantHref('/tasks') },
-        { label: task?.title ?? t('detail.crumbTaskFallback') },
+        { label: tc(task?.title) ?? t('detail.crumbTaskFallback') },
     ];
     if (loading) {
         return (
@@ -1043,19 +1055,19 @@ export default function TaskDetailPage() {
           }
         : task.finding
           ? {
-                label: t('source.findingLabel', { title: task.finding.title }),
+                label: t('source.findingLabel', { title: tc(task.finding.title) }),
                 href: tenantHref('/findings'),
-                why: t('source.findingWhy', { title: task.finding.title }),
+                why: t('source.findingWhy', { title: tc(task.finding.title) }),
                 linkId: 'task-source-finding-link',
             }
           : task.control && task.type === 'CONTROL_GAP'
             ? {
                   label: task.control.code
-                      ? t('source.controlLabel', { control: `${task.control.code} — ${task.control.name}` })
-                      : t('source.controlLabel', { control: task.control.name }),
+                      ? t('source.controlLabel', { control: `${task.control.code} — ${tc(task.control.name)}` })
+                      : t('source.controlLabel', { control: tc(task.control.name) }),
                   href: tenantHref(`/controls/${task.control.id}`),
                   why: t('source.controlWhy', {
-                      control: task.control.code ?? task.control.name,
+                      control: task.control.code ?? tc(task.control.name),
                   }),
                   linkId: 'task-source-control-link',
               }
@@ -1067,7 +1079,7 @@ export default function TaskDetailPage() {
             back={{ smart: true }}
             breadcrumbs={breadcrumbs}
 
-            title={<span id="task-title">{task.title}</span>}
+            title={<span id="task-title">{tc(task.title)}</span>}
             prevNext={{
                 ids: taskIds,
                 currentId: taskId,
@@ -1203,12 +1215,16 @@ export default function TaskDetailPage() {
             {/* Assignment controls — `POST /tasks/:id/assign` asks `tasks.assign`. */}
             {canAssignTask && (
                 <div className={cardVariants({ density: 'compact' })}>
-                    <div className="flex items-center gap-compact">
+                    {/* The row WRAPS, and below `sm` the picker and its button
+                        each take the full width. It was a fixed-width picker in
+                        a row that never wrapped, which pushed Assign past the
+                        right edge of a phone, where the shell's clip hid it. */}
+                    <div className={ASSIGNMENT_ROW} id="task-assign-row">
                         <span className="text-sm text-content-muted">{t('detail.assigneeLabel')}</span>
-                        <span className="text-sm text-content-emphasis font-medium" id="task-assignee">
+                        <span className="min-w-0 break-words text-sm text-content-emphasis font-medium" id="task-assignee">
                             {task.assignee?.name || task.assigneeUserId || t('detail.unassigned')}
                         </span>
-                        <div className="w-64">
+                        <div className={ASSIGNMENT_PICKER}>
                             <UserCombobox
                                 id="task-assignee-input"
                                 name="assigneeUserId"
@@ -1221,7 +1237,7 @@ export default function TaskDetailPage() {
                                 forceDropdown={false}
                             />
                         </div>
-                        <Button variant="secondary" onClick={handleAssign} disabled={assigning} id="assign-task-btn">
+                        <Button variant="secondary" className={ASSIGNMENT_BUTTON} onClick={handleAssign} disabled={assigning} id="assign-task-btn">
                             {assigning ? t('detail.saving') : t('detail.assign')}
                         </Button>
                     </div>
@@ -1236,14 +1252,14 @@ export default function TaskDetailPage() {
                 only a role that can edit tasks gets the picker (owner
                 decision, 2026-10-26). */}
             <div className={cardVariants({ density: 'compact' })} id="task-reviewer-card">
-                <div className="flex items-center gap-compact">
+                <div className={ASSIGNMENT_ROW} id="task-reviewer-row">
                     <span className="text-sm text-content-muted">{t('detail.reviewerLabel')}</span>
-                    <span className="text-sm text-content-emphasis font-medium" id="task-reviewer">
+                    <span className="min-w-0 break-words text-sm text-content-emphasis font-medium" id="task-reviewer">
                         {task.reviewer?.name || task.reviewerUserId || t('detail.noReviewer')}
                     </span>
                     {canEditTask && (
                         <>
-                            <div className="w-64">
+                            <div className={ASSIGNMENT_PICKER}>
                                 <UserCombobox
                                     id="task-reviewer-input"
                                     name="reviewerUserId"
@@ -1257,7 +1273,7 @@ export default function TaskDetailPage() {
                                     forceDropdown={false}
                                 />
                             </div>
-                            <Button variant="secondary" onClick={handleAssignReviewer} disabled={savingReviewer} id="assign-reviewer-btn">
+                            <Button variant="secondary" className={ASSIGNMENT_BUTTON} onClick={handleAssignReviewer} disabled={savingReviewer} id="assign-reviewer-btn">
                                 {savingReviewer ? t('detail.saving') : t('detail.setReviewer')}
                             </Button>
                         </>
@@ -1369,7 +1385,7 @@ export default function TaskDetailPage() {
                     <div className="grid grid-cols-2 gap-section">
                         <div className="col-span-2">
                             <span className="text-xs text-content-subtle uppercase">{t('detail.description')}</span>
-                            <p className="text-sm text-content-default mt-1 whitespace-pre-wrap">{task.description || t('detail.descriptionEmpty')}</p>
+                            <p className="text-sm text-content-default mt-1 whitespace-pre-wrap">{tc(task.description) || t('detail.descriptionEmpty')}</p>
                         </div>
                         <div>
                             <span className="text-xs text-content-subtle uppercase">{t('detail.type')}</span>
@@ -1407,7 +1423,7 @@ export default function TaskDetailPage() {
                                         className={textLinkVariants({ tone: 'link' })}
                                         id="task-control-link"
                                     >
-                                        {task.control.code} — {task.control.name}
+                                        {task.control.code} — {tc(task.control.name)}
                                     </Link>
                                 </p>
                             </div>
@@ -1530,7 +1546,7 @@ export default function TaskDetailPage() {
                                 primary submit of the form it reveals
                                 (`submit-link-btn`). Pays for one of the intake
                                 dialogs' primaries under `primary-secondary-ratio`. */}
-                            <Button variant="secondary" icon={<Plus className="-ml-0.5 -mr-2.5" />} onClick={() => setShowLinkForm(!showLinkForm)} id="add-link-btn">
+                            <Button variant="secondary" icon={<Plus />} onClick={() => setShowLinkForm(!showLinkForm)} id="add-link-btn">
                                 {t('detail.addLink')}
                             </Button>
                         </div>
@@ -1558,7 +1574,7 @@ export default function TaskDetailPage() {
                                 />
                                 <Combobox hideSearch id="link-relation" selected={RELATION_CB_OPTIONS.find(o => o.value === linkRelation) ?? null} setSelected={(opt) => setLinkRelation(opt?.value ?? linkRelation)} options={RELATION_CB_OPTIONS} matchTriggerWidth />
                             </div>
-                            <Button type="submit" variant="primary" icon={savingLink ? undefined : <Plus className="-ml-0.5 -mr-2.5" />} disabled={savingLink} id="submit-link-btn">
+                            <Button type="submit" variant="primary" icon={savingLink ? undefined : <Plus />} disabled={savingLink} id="submit-link-btn">
                                 {savingLink ? t('detail.linking') : t('detail.link')}
                             </Button>
                         </form>
@@ -1595,7 +1611,7 @@ export default function TaskDetailPage() {
                                 required
                                 id="comment-body"
                             />
-                            <Button type="submit" variant="primary" icon={savingComment ? undefined : <Plus className="-ml-0.5 -mr-2.5" />} disabled={savingComment} id="submit-comment-btn">
+                            <Button type="submit" variant="primary" icon={savingComment ? undefined : <Plus />} disabled={savingComment} id="submit-comment-btn">
                                 {savingComment ? t('detail.posting') : t('detail.comment')}
                             </Button>
                         </form>
@@ -1801,6 +1817,20 @@ interface TaskLinkRow {
     path?: string | null;
 }
 
+// Linked records the links loader names with a code or key in front
+// (`A.5.1 — Access control`): a control, a risk, a framework requirement.
+const CODE_LED_LINK_TYPES = new Set(['CONTROL', 'RISK', 'FRAMEWORK_REQUIREMENT']);
+
+/**
+ * A linked record's name. A control, risk, requirement or policy can be named
+ * by catalogue text (installed from a template); the rest are named by a person.
+ */
+function LinkedEntityName({ entityType, name }: { entityType: string; name: string }) {
+    const tc = useContentText();
+    if (CODE_LED_LINK_TYPES.has(entityType)) return <>{composedContentLabel(name, ' — ', tc)}</>;
+    return <>{entityType === 'POLICY' ? tc(name) : name}</>;
+}
+
 function TaskLinksTable({
     links,
     loading,
@@ -1837,19 +1867,23 @@ function TaskLinksTable({
                     // only when the entity could not be resolved.
                     header: t('detail.linkEntityHeader'),
                     cell: ({ row }) => {
-                        const { name, path, entityId } = row.original;
+                        const { name, path, entityId, entityType } = row.original;
                         if (name && path) {
                             return (
                                 <Link
                                     href={tenantHref(path)}
                                     className={textLinkVariants({ tone: 'link' })}
                                 >
-                                    {name}
+                                    <LinkedEntityName entityType={entityType} name={name} />
                                 </Link>
                             );
                         }
                         if (name) {
-                            return <span className="text-sm text-content-default">{name}</span>;
+                            return (
+                                <span className="text-sm text-content-default">
+                                    <LinkedEntityName entityType={entityType} name={name} />
+                                </span>
+                            );
                         }
                         return (
                             <span className="text-sm text-content-subtle font-mono">{entityId}</span>

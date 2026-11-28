@@ -32,6 +32,7 @@ import {
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { useThresholdLoadMore, useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { KpiFilterCard } from '@/components/ui/kpi-filter-card';
+import { KpiStrip } from '@/components/ui/kpi-strip';
 import { useKpiFilter, type KpiFilterDef } from '@/components/ui/kpi-filter';
 import { EmptyState } from '@/components/ui/empty-state';
 import { TableTitleCell } from '@/components/ui/table-title-cell';
@@ -47,6 +48,8 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { useCreateQueryParam } from '@inflect/ui/components/ui/hooks/use-create-query-param';
 import { useSsrFallback } from '@inflect/ui/components/ui/hooks/use-ssr-fallback';
 import { extractMutationError } from '@/lib/mutations';
+import { ContentText } from '@/components/ContentText';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // Status badge classes — keyed off the canonical PolicyStatus enum
 // values. POLICY_STATUS_LABELS in `filter-defs.ts` is the single
@@ -187,6 +190,7 @@ function PoliciesPageInner({
     translations: t,
 }: PoliciesClientProps) {
     const tx = useTranslations('policies');
+    const tc = useContentText();
     // Each flag is the conjunction the server enforces for that action — the
     // coarse tier AND the granular key — so the page never offers what the
     // route refuses (and never more than the base role allows):
@@ -552,8 +556,8 @@ function PoliciesPageInner({
     // chosen the facet offered only that one.
     const knownCategories = policiesData?.categoryOptions ?? initialCategoryOptions;
     const liveFilters = useMemo(
-        () => buildPolicyFilters(policies, (k, v) => tx(k as Parameters<typeof tx>[0], v as Parameters<typeof tx>[1]), (k) => tGroup(k as Parameters<typeof tGroup>[0]), knownCategories),
-        [policies, tx, tGroup, knownCategories],
+        () => buildPolicyFilters(policies, (k, v) => tx(k as Parameters<typeof tx>[0], v as Parameters<typeof tx>[1]), (k) => tGroup(k as Parameters<typeof tGroup>[0]), knownCategories, tc),
+        [policies, tx, tGroup, knownCategories, tc],
     );
 
     // R-filter-gear (#3) — the gear controls the quantifiable KPI CARDS
@@ -753,7 +757,7 @@ function PoliciesPageInner({
                 <TableTitleCell
                     href={tenantHref(`/policies/${row.original.id}`)}
                 >
-                    {row.original.title}
+                    <ContentText text={row.original.title} />
                 </TableTitleCell>
             ),
         },
@@ -779,8 +783,10 @@ function PoliciesPageInner({
             id: 'category',
             header: tx('colHeaders.category'),
             accessorFn: (p) => p.category || '—',
-            cell: ({ getValue }) => (
-                <span className="text-xs text-content-muted">{getValue()}</span>
+            cell: ({ getValue, row }) => (
+                <span className="text-xs text-content-muted">
+                    {row.original.category ? <ContentText text={row.original.category} /> : getValue()}
+                </span>
             ),
         },
         {
@@ -806,7 +812,7 @@ function PoliciesPageInner({
                     >
                         <span
                             aria-hidden
-                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-bg-elevated text-[10px] font-medium text-content-emphasis"
+                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-bg-elevated text-xs font-medium text-content-emphasis"
                         >
                             {initial}
                         </span>
@@ -835,7 +841,7 @@ function PoliciesPageInner({
                 }
                 return (
                     <span
-                        className="inline-flex items-center rounded-md bg-bg-subtle px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-content-emphasis"
+                        className="inline-flex items-center rounded-md bg-bg-subtle px-1.5 py-0.5 font-mono text-xs tabular-nums text-content-emphasis"
                         data-testid={`policy-version-${row.original.id}`}
                     >
                         v{v}
@@ -935,7 +941,7 @@ function PoliciesPageInner({
             kpis={
                 /* R23-PR-F — KPI strip rendered via EntityListPage's
                    kpis slot (added in R23-PR-D). */
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-default">
+                <KpiStrip>
                     {visibleKpiCards.map((card) => {
                         const cfg: Record<
                             string,
@@ -994,7 +1000,7 @@ function PoliciesPageInner({
                             />
                         );
                     })}
-                </div>
+                </KpiStrip>
             }
             filters={{
                 defs: liveFilters,
@@ -1003,7 +1009,7 @@ function PoliciesPageInner({
                 toolbarLeading: canCreate ? (
                     <Button
                         variant="primary"
-                        icon={<Plus className="-ml-0.5 -mr-2.5" />}
+                        icon={<Plus />}
                         onClick={() => {
                             setCreateTemplateMode(false);
                             setIsCreateOpen(true);

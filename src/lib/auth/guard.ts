@@ -59,6 +59,11 @@ const PUBLIC_PATH_EXACT = new Set([
     // its User-Agent links here. Reads no database row and names no tenant.
     // EXACT path: nothing else under `/bots/` is opened by this entry.
     '/bots/vendor-monitor',
+    // The public home page and privacy policy (#5957): Google's OAuth
+    // verification needs both reachable without signing in. Static copy only:
+    // no database row, no tenant. EXACT paths: nothing under them is opened.
+    '/about',
+    '/privacy',
 ]);
 
 const STATIC_EXTENSIONS = /\.(ico|png|jpg|jpeg|gif|svg|webp|css|js|woff|woff2|ttf|eot|map|json)$/;
@@ -173,6 +178,14 @@ export const MACHINE_CALLER_PREFIXES = [
         above is exact-or-subpath, never a bare `startsWith`.
     */
     '/api/admin',
+    // The LLM evaluation nightlies' switch read (owner decision 2026-11-27).
+    // A GitHub Actions runner, which has no cookie by construction, asks on
+    // each scheduled run whether its nightly is on. GET only, and it gates
+    // itself: `Authorization: Bearer <EVALS_SWITCH_READ_TOKEN>` compared in
+    // constant time by `verifyEvalsSwitchReadToken`, 503 while no token is
+    // configured. It answers three booleans and nothing else. EXACT-or-subpath
+    // like every entry, so `/api/evals` and its other children stay closed.
+    '/api/evals/nightly-switches',
 ];
 
 /**
@@ -641,6 +654,7 @@ function tenantPathTemplate(pathname: string): string | null {
  */
 export const AGENT_ADMIN_API_STATIC_SEGMENTS: readonly string[] = [
     'a2a-signing-key',
+    'agent-rule-scans',
     'assurance-checks',
     'audit-pilot',
     'budget',
@@ -657,6 +671,8 @@ export const AGENT_ADMIN_API_STATIC_SEGMENTS: readonly string[] = [
     'owner-orphan-pass',
     'parameter-sets',
     'peers',
+    'probe-runs',
+    'prober-keys',
     'reports',
     'review-quality',
     'skills',
@@ -680,6 +696,10 @@ export const AGENT_ADMIN_API_STATIC_SEGMENTS: readonly string[] = [
  *   - `/api/t/[slug]/admin/agents/integration-scans` the third-party
  *     application scan list, the harness list's twin; its POST is the
  *     scanner's ingest key, which AUDITOR does not hold
+ *   - `/api/t/[slug]/admin/agents/agent-rule-scans` the agent-surface rules
+ *     scan list, the same twin; its POST is the scanner's third ingest key
+ *   - `/api/t/[slug]/admin/agents/probe-runs`     the probe-run list (no
+ *     excerpt, no endpoint); its POST is a prober's ingest key
  *   - `/api/t/[slug]/admin/agents/reports`        the governance pack
  *   - `/api/t/[slug]/admin/mcp/quarantine`        the quarantine triage read
  *     (#4898). Its route takes the view key and its usecase refuses an AUDITOR
@@ -697,6 +717,8 @@ export const AUDITOR_ADMIN_READ_PATHS: readonly string[] = [
     '/api/t/[slug]/admin/agents/harness-scans',
     '/api/t/[slug]/admin/agents/harness-estates',
     '/api/t/[slug]/admin/agents/integration-scans',
+    '/api/t/[slug]/admin/agents/agent-rule-scans',
+    '/api/t/[slug]/admin/agents/probe-runs',
     '/api/t/[slug]/admin/agents/reports',
     // The quarantine triage read (#4898). Admitted at the edge so the usecase
     // can apply the Owner's switch: an AUDITOR reads it only while an owner has

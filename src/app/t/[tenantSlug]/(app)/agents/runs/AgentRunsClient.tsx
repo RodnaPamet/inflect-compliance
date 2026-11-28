@@ -112,6 +112,9 @@ const NO_START_ABILITIES: StartAbilities = { discoveredAgents: false, askPage: f
 /** The statuses a run can be resumed from — the two `resumeWorkflowRun` accepts. */
 const RESUMABLE = new Set(['AWAITING_APPROVAL', 'PAUSED']);
 
+/** A start control is a full-width, left-aligned row below `sm` (#5924). */
+const ROW_ON_PHONE = 'max-sm:w-full max-sm:justify-start';
+
 /**
  * The agent-runs client. Lists runs with live status + cost, lets an operator
  * start a workflow (through a start form when it declares required input),
@@ -326,7 +329,10 @@ export function AgentRunsClient({
             {workflows.length > 0 && (
                 <div className={cn(cardVariants({ density: 'comfortable' }), 'space-y-default')}>
                     <p className="text-sm font-medium text-content-emphasis">{t('runs.startWorkflow')}</p>
-                    <div className="flex flex-wrap gap-tight">
+                    {/* Below `sm` the workflows are a list of full-width rows:
+                        ten buttons wrapped onto six to ten ragged lines on a
+                        phone (#5924). From `sm` up they sit in a wrapping row. */}
+                    <div className="flex flex-col gap-tight sm:flex-row sm:flex-wrap" data-testid="workflow-start-list">
                         {workflows.map((w) => {
                             // ONE CLICK, A FORM, A LINK, OR NOT HERE — from the
                             // definition's `requiredInput` and what this caller
@@ -345,7 +351,7 @@ export function AgentRunsClient({
                                     <Link
                                         key={w.key}
                                         href={tenantHref(plan.path)}
-                                        className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                                        className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), ROW_ON_PHONE)}
                                         data-testid={`workflow-start-${w.key}`}
                                     >
                                         {w.name}
@@ -370,6 +376,7 @@ export function AgentRunsClient({
                                     <Button
                                         variant="secondary"
                                         size="sm"
+                                        className={ROW_ON_PHONE}
                                         disabled={!canOperate || notHere || startBusy}
                                         data-testid={`workflow-start-${w.key}`}
                                         onClick={() => {
@@ -413,8 +420,16 @@ export function AgentRunsClient({
                 <ul className="space-y-default">
                     {runs.map((r) => (
                         <li key={r.id} id={`run-${r.id}`} className={cn(cardVariants({ density: 'comfortable' }), 'space-y-tight')}>
-                            <div className="flex items-center justify-between gap-default">
-                                <div className="flex items-center gap-tight">
+                            {/* Below `sm` the row stacks and its left half wraps:
+                                the badges, then the workflow link on a line of
+                                its own, then steps / tokens / date. One row that
+                                never wrapped squeezed the link to a sliver and
+                                let the shell clip the metrics off the right edge. */}
+                            <div
+                                className="flex flex-col gap-tight sm:flex-row sm:items-center sm:justify-between sm:gap-default"
+                                data-testid={`agent-run-row-${r.id}`}
+                            >
+                                <div className="flex min-w-0 flex-wrap items-center gap-tight">
                                     <StatusBadge variant={STATUS_VARIANT[r.status] ?? 'neutral'}>{statusLabel(r.status)}</StatusBadge>
                                     <StatusBadge variant={DRIVER_VARIANT[r.driver] ?? 'neutral'}>
                                         {t(`runs.driver.${r.driver}`)}
@@ -426,12 +441,16 @@ export function AgentRunsClient({
                                         because two agentic pages shipped in
                                         exactly that state. */}
                                     <a
-                                        className="text-sm font-medium text-content-emphasis underline"
+                                        className="basis-full break-words text-sm font-medium text-content-emphasis underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center sm:basis-auto"
                                         href={tenantHref(`/agents/runs/${r.id}`)}
+                                        data-testid={`agent-run-workflow-link-${r.id}`}
                                     >
                                         {r.workflowName}
                                     </a>
-                                    <span className="text-xs text-content-subtle">
+                                    <span
+                                        className="basis-full text-xs text-content-subtle sm:basis-auto"
+                                        data-testid={`agent-run-meta-${r.id}`}
+                                    >
                                         {t('runs.stepMeta', {
                                             steps: r.stepCount,
                                             tokens: r.costTokens,
@@ -451,7 +470,7 @@ export function AgentRunsClient({
                                         </span>
                                     )}
                                 </div>
-                                <div className="flex items-center gap-tight">
+                                <div className="flex flex-wrap items-center gap-tight">
                                     {/* AWAITING_APPROVAL and PAUSED, the two
                                         statuses `resumeWorkflowRun` accepts.
                                         A PAUSED run was stopped by a shutdown

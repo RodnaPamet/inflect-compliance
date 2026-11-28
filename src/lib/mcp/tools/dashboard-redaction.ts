@@ -179,7 +179,11 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
     // for writes to a customer's third-party systems, and the prior-state
     // pairing that feeds it, sit beside it on the same key as their policy
     // surfaces (`admin/external-write-policy`, `admin/external-prior-state-read`).
-    'admin.tenant_lifecycle': ['IdentityWriteJournal', 'ExternalWriteJournal', 'ExternalToolPriorStateRead'],
+    // The record of what Inflect deleted, or could not, in a customer's own
+    // Anthropic workspace on a purge, a connection removal or a DSAR erasure
+    // (Step 5c) sits with them: it is the same kind of record, of a change
+    // made in a customer's system.
+    'admin.tenant_lifecycle': ['IdentityWriteJournal', 'ExternalWriteJournal', 'ExternalToolPriorStateRead', 'ManagedAgentsCleanup'],
 
     // ── The agent register (#5384) ──────────────────────────────────────
     //
@@ -193,6 +197,7 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AgentAssessmentDomain', 'AgentAssessmentQuestion', 'AgentRiskAssessment',
         'AgentRiskAssessmentAnswer',
         'AgentPolicyCard', 'AgentPolicyCardVersion', 'AgentProfile', 'AgentProfileVersion',
+        'AgentProfileProvision',
         'McpToolManifestPin', 'ExternalToolParameterSet', 'ExternalToolParameterSetApproval',
         'AgentKillSwitch', 'PlatformAgentKillSwitch', 'AgentKillSwitchDrill',
         'AgentBehaviourWindow', 'AgentCircuitBreaker', 'AgentBehaviourBaseline',
@@ -203,6 +208,10 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         // The third-party application scans: read on the Integrations tab of
         // `/agents/reports`, under the same inventory rule as the harness scans.
         'ThirdPartyAppScan', 'DiscoveredThirdPartyApp', 'ThirdPartyAppScanItem',
+        // The agent-surface rules scans: the Agent surface tab, the same rule.
+        'AgentRuleScan', 'AgentRuleScanItem',
+        // The probe runs and their two key registers (step 8a): the same rule.
+        'AgentProberKey', 'ProbeApproverKey', 'ProbeRun', 'ProbeRunTarget', 'ProbeRunOutcome',
         'AgentOwnershipTransfer', 'AgentSpendingAuthority', 'OpenShellSandboxLease',
         'PeerAgent', 'PeerAgentMessage', 'PeerAgentReplyDelivery', 'PeerAgentKillSwitch',
         'PeerAgentInboundCredential', 'PeerInvitation', 'TenantA2aSigningKey',
@@ -218,7 +227,7 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
     // Runs and proposals are read by `mayReadAgentActivity` (`/agent-runs`,
     // `/agent-proposals`), not the inventory predicate.
     // A run's deferred tool calls (Step 2f) are read on the run page, under the same predicate.
-    agentActivity: ['WorkflowRun', 'WorkflowStep', 'WorkflowRunDeferral', 'AgentProposal', 'AgentProposalApproval'],
+    agentActivity: ['WorkflowRun', 'WorkflowStep', 'WorkflowRunDeferral', 'WorkflowRunCheckpoint', 'AgentProposal', 'AgentProposalApproval'],
     // The retrospective sample audits of approved proposals: their only read
     // surface is `/agent-proposals/sample-audits`, on the register key alone.
     //

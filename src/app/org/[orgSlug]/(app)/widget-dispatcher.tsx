@@ -16,14 +16,14 @@
 
 import { ShieldCheck, AlertTriangle, Paperclip, Building2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { activeDateLocale } from '@inflect/ui/lib/format-date';
 
-import {
-    ChartRenderer,
-    DashboardWidget,
-    type ChartRendererProps,
-} from '@/components/ui/dashboard-widgets';
+// From their own modules, not the barrel, which also re-exports the widget
+// picker (PortfolioDashboard loads that on demand).
+import { ChartRenderer, type ChartRendererProps } from '@/components/ui/dashboard-widgets/ChartRenderer';
+import { DashboardWidget } from '@/components/ui/dashboard-widgets/DashboardWidget';
 import type { OrgDashboardWidgetDto } from '@/app-layer/schemas/org-dashboard-widget.schemas';
-import { resolveWidgetTitle } from '@/lib/org-dashboard-widget-titles';
+import { localizedWidgetTitle } from '@/lib/org-dashboard-widget-titles';
 import type { OrgThreatLevelDto } from '@/app-layer/usecases/org-threat-level';
 import { OrgThreatLevelWidget } from './OrgThreatLevelWidget';
 import type { OrgMaturityDto } from '@/app-layer/usecases/org-maturity';
@@ -43,28 +43,11 @@ import {
 
 type OrgTranslate = ReturnType<typeof useTranslations>;
 
-// Localized widget title — prefers the widget's own title, then a
-// catalog key for the known preset widgets, then the canonical
-// (English) fallback so a title is always present.
-const TITLE_KEY: Record<string, string> = {
-    'KPI/coverage': 'widgets.coverage',
-    'KPI/critical-risks': 'widgets.criticalRisks',
-    'KPI/overdue-evidence': 'widgets.overdueEvidence',
-    'KPI/tenants': 'widgets.tenants',
-    'DONUT/rag-distribution': 'widgets.tenantHealthDistribution',
-    'TREND/risks-open': 'widgets.trendRisksOpen',
-    'TREND/controls-coverage': 'widgets.trendControlsCoverage',
-    'TREND/evidence-overdue': 'widgets.trendEvidenceOverdue',
-    'TENANT_LIST/coverage': 'widgets.coverageByTenant',
-    'DRILLDOWN_CTAS/default': 'widgets.drilldown',
-};
-
-function localizedWidgetTitle(t: OrgTranslate, widget: OrgDashboardWidgetDto): string {
-    const own = widget.title?.trim();
-    if (own) return own;
-    const key = TITLE_KEY[`${widget.type}/${widget.chartType}`];
-    if (key) return t(key);
-    return resolveWidgetTitle(widget.type, widget.chartType, widget.title);
+// Localized widget title — the org's own title when it renamed the widget,
+// else the catalog's title in the reader's language. A stored title equal to
+// its stock English title (what the create path saves) is NOT a rename.
+function widgetTitle(t: OrgTranslate, widget: OrgDashboardWidgetDto): string {
+    return localizedWidgetTitle(widget.type, widget.chartType, widget.title, (key) => t(`widgets.${key}`));
 }
 
 // ─── Public types ───────────────────────────────────────────────────
@@ -173,20 +156,23 @@ function resolveKpiContent(
     // Prior-period value + sparkline from the portfolio trend series so
     // the ▲/▼ arrow + inline sparkline actually render.
     const trend = resolveKpiTrend(widget.chartType, data.trends.dataPoints);
+    // Counts in the reader's language, never the runtime default (the server's
+    // and the browser's locale can disagree, which is a hydration mismatch).
+    const count = (n: number) => n.toLocaleString(activeDateLocale());
 
     switch (widget.chartType) {
         case 'coverage':
             return {
                 chartType: 'kpi',
                 config: {
-                    label: widget.title ?? t('widgets.coverage'),
+                    label: widgetTitle(t, widget),
                     value: data.summary.controls.coveragePercent,
                     format,
                     gradient,
                     icon: KPI_ICONS.coverage,
                     subtitle: t('widgets.coverageSubtitle', {
-                        implemented: data.summary.controls.implemented.toLocaleString(),
-                        applicable: data.summary.controls.applicable.toLocaleString(),
+                        implemented: count(data.summary.controls.implemented),
+                        applicable: count(data.summary.controls.applicable),
                     }),
                     trendPolarity: 'up-good',
                     ...trend,
@@ -196,14 +182,14 @@ function resolveKpiContent(
             return {
                 chartType: 'kpi',
                 config: {
-                    label: widget.title ?? t('widgets.criticalRisks'),
+                    label: widgetTitle(t, widget),
                     value: data.summary.risks.critical,
                     format,
                     gradient,
                     icon: KPI_ICONS['critical-risks'],
                     subtitle: t('widgets.criticalRisksSubtitle', {
-                        open: data.summary.risks.open.toLocaleString(),
-                        high: data.summary.risks.high.toLocaleString(),
+                        open: count(data.summary.risks.open),
+                        high: count(data.summary.risks.high),
                     }),
                     trendPolarity: 'down-good',
                     ...trend,
@@ -213,13 +199,13 @@ function resolveKpiContent(
             return {
                 chartType: 'kpi',
                 config: {
-                    label: widget.title ?? t('widgets.overdueEvidence'),
+                    label: widgetTitle(t, widget),
                     value: data.summary.evidence.overdue,
                     format,
                     gradient,
                     icon: KPI_ICONS['overdue-evidence'],
                     subtitle: t('widgets.overdueEvidenceSubtitle', {
-                        dueSoon: data.summary.evidence.dueSoon7d.toLocaleString(),
+                        dueSoon: count(data.summary.evidence.dueSoon7d),
                     }),
                     trendPolarity: 'down-good',
                     ...trend,
@@ -229,13 +215,13 @@ function resolveKpiContent(
             return {
                 chartType: 'kpi',
                 config: {
-                    label: widget.title ?? t('widgets.tenants'),
+                    label: widgetTitle(t, widget),
                     value: data.summary.tenants.total,
                     format,
                     gradient,
                     icon: KPI_ICONS.tenants,
                     subtitle: t('widgets.tenantsSubtitle', {
-                        snapshotted: data.summary.tenants.snapshotted.toLocaleString(),
+                        snapshotted: count(data.summary.tenants.snapshotted),
                     }),
                     trendPolarity: 'neutral',
                     ...trend,
@@ -246,7 +232,7 @@ function resolveKpiContent(
         chartType: 'kpi',
         config: {
             // Never the raw chartType slug — resolve a guaranteed human title.
-            label: localizedWidgetTitle(t, widget),
+            label: widgetTitle(t, widget),
             value: null,
             format,
         },
@@ -336,7 +322,7 @@ function resolveTrendContent(
             seriesId: widget.chartType,
             seriesColorClassName:
                 cfg.colorClassName ?? colorMap[widget.chartType] ?? 'text-brand-default',
-            seriesLabel: localizedWidgetTitle(t, widget),
+            seriesLabel: widgetTitle(t, widget),
             // Epic 41 prompt 5 — forward the optional target line so
             // <TargetLine> actually renders (schema + renderer + component
             // all supported it; only this forward was missing).
@@ -424,7 +410,7 @@ export function DispatchedWidget({
     // Guaranteed human title — never undefined / a raw slug. The DONUT /
     // TREND arms (and any future chart widget) rely on this so a null-title
     // widget renders titled, not as an untitled chart.
-    let title: string = localizedWidgetTitle(t, widget);
+    let title: string = widgetTitle(t, widget);
     const domId = widgetDomId(widget);
 
     switch (widget.type) {
@@ -492,7 +478,7 @@ export function DispatchedWidget({
                 sortBy?: 'rag' | 'name' | 'coverage';
                 limit?: number;
             };
-            title = widget.title ?? t('widgets.coverageByTenant');
+            title = widgetTitle(t, widget);
             body = (
                 <div className="overflow-y-auto h-full -mx-2 px-2">
                     <TenantCoverageList
@@ -509,7 +495,7 @@ export function DispatchedWidget({
             const cfg = widget.config as {
                 entries?: ReadonlyArray<'controls' | 'risks' | 'evidence'>;
             };
-            title = widget.title ?? t('widgets.drilldown');
+            title = widgetTitle(t, widget);
             body = (
                 <DrillDownCtas
                     summary={data.summary}

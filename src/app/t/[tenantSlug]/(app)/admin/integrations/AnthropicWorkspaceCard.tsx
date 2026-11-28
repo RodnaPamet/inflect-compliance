@@ -6,9 +6,10 @@
  *
  * The PAGE decides whether this card exists: it renders it only when the
  * server lists the `anthropic-workspace` provider, which the server does only
- * when `AGENT_MANAGED_AGENTS` is on (the provider is registered behind it). So
- * a deployment with the switch off shows no card, and the generic connection
- * form never offers the provider either (`CARD_OWNED_PROVIDERS`).
+ * while the Managed Agents switch is on for the workspace (#5964: its owner's
+ * toggle on Admin → AI features, or the operator's `AGENT_MANAGED_AGENTS`
+ * override). So a workspace with the switch off shows no card, and the generic
+ * connection form never offers the provider either (`CARD_OWNED_PROVIDERS`).
  *
  * The card offers three things and no host: the workspace ID, the API key and
  * "Keep sessions in my workspace", OFF unless ticked (owner decision 4). It
@@ -30,6 +31,7 @@ import { Heading } from '@/components/ui/typography';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useOffersAdminApiWrite } from '@/lib/auth/use-offers-admin-api-write';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { ShadedRow } from '@/components/ui/shaded-row';
 
 export const ANTHROPIC_WORKSPACE_PROVIDER = 'anthropic-workspace';
 
@@ -211,9 +213,9 @@ export function AnthropicWorkspaceCard({ connections, onChanged }: Props) {
                         ? { variant: 'error' as const, label: t('statusError') }
                         : { variant: 'neutral' as const, label: t('statusUntested') };
                 return (
-                    <div
+                    <ShadedRow padding="lg"
                         key={conn.id}
-                        className="space-y-default rounded-md border border-border-subtle p-4"
+                        className="space-y-default"
                         data-testid={`anthropic-workspace-connection-${conn.id}`}
                     >
                         <div className="flex flex-wrap items-center gap-default">
@@ -246,7 +248,7 @@ export function AnthropicWorkspaceCard({ connections, onChanged }: Props) {
                             />
                             {t('keepSessions')}
                         </label>
-                    </div>
+                    </ShadedRow>
                 );
             })}
 

@@ -754,4 +754,67 @@ describe('Controls list — a stored theme category reads as its label', () => {
         await waitFor(() => expect(rail).toHaveTextContent(C.categoryLabels.TECHNOLOGICAL));
         expect(rail).not.toHaveTextContent('TECHNOLOGICAL');
     });
+
+    it('a long group name wraps beside its count instead of pushing it off the rail', async () => {
+        // "Физическа сигурност и сигурност на средата" truncated on one line,
+        // and the trigger (a flex item) would not shrink below it: the count
+        // and the chevron left the rail on a phone. Layout is not measured in
+        // jsdom, so this holds the two classes that make the wrap happen.
+        window.localStorage.setItem('aside:collapsed:controls-list-browse', 'false');
+        mountAs('EDITOR');
+        await screen.findByText(CUSTOM.name);
+        const rail = await screen.findByTestId('controls-browse-aside');
+        const label = await within(rail).findByText(C.categoryLabels.TECHNOLOGICAL);
+        expect(label).not.toHaveClass('truncate');
+        expect(label).toHaveClass('break-words');
+        expect(label.closest('button')).toHaveClass('min-w-0');
+    });
+});
+
+// ─── The optional side panel (the toggle right of "Views") ───────────
+
+describe('Controls list — the side panel is optional', () => {
+    const toggle = () => document.getElementById('controls-side-panel-toggle') as HTMLElement;
+    const nameButton = () => screen.getByTestId(`control-title-${CUSTOM.id}`);
+
+    it('on by default: the name opens the quick view and does not navigate', async () => {
+        mountAs('OWNER');
+        await screen.findByText(CUSTOM.name);
+        await readsSettled();
+        expect(toggle().getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(nameButton());
+        await screen.findByTestId('control-edit-panel');
+        expect(mockNav.router.push).not.toHaveBeenCalled();
+    });
+
+    it('off: the side column goes, the name opens the control page, and the choice is remembered', async () => {
+        const view = mountAs('OWNER');
+        await screen.findByText(CUSTOM.name);
+        await readsSettled();
+        fireEvent.click(nameButton());
+        await screen.findByTestId('control-edit-panel');
+        fireEvent.click(toggle());
+        await waitFor(() => expect(toggle().getAttribute('aria-pressed')).toBe('false'));
+        expect(screen.queryByTestId('control-edit-panel')).toBeNull();
+        fireEvent.click(nameButton());
+        await waitFor(() =>
+            expect(mockNav.router.push).toHaveBeenCalledWith(`/t/acme/controls/${CUSTOM.id}`),
+        );
+        expect(screen.queryByTestId('control-edit-panel')).toBeNull();
+        view.unmount();
+        // A fresh mount reads the remembered choice.
+        mountAs('OWNER');
+        await screen.findByText(CUSTOM.name);
+        await waitFor(() => expect(toggle().getAttribute('aria-pressed')).toBe('false'));
+    });
+
+    it('a double click on the name opens the control page with the panel on', async () => {
+        mountAs('OWNER');
+        await screen.findByText(CUSTOM.name);
+        await readsSettled();
+        fireEvent.doubleClick(nameButton());
+        await waitFor(() =>
+            expect(mockNav.router.push).toHaveBeenCalledWith(`/t/acme/controls/${CUSTOM.id}`),
+        );
+    });
 });

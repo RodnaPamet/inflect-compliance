@@ -28,6 +28,8 @@ import { useTranslations } from 'next-intl';
 import { Popover } from '@/components/ui/popover';
 import { useKeyboardShortcut } from '@/lib/hooks/use-keyboard-shortcut';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { cn } from '@inflect/ui/lib/cn';
+import { TOUCH_HIT_AREA_CLASS } from '@inflect/ui/components/ui/hit-area';
 import type { ScoreExplanation } from '@/app-layer/usecases/risk-score-explanation';
 
 /**
@@ -75,6 +77,7 @@ export function RiskScoreExplainer({
     children: React.ReactNode;
 }) {
     const t = useTranslations('panels.scoreExplainer');
+    const tShortcut = useTranslations('shortcutDescriptions');
     const [open, setOpen] = useState(false);
     const [data, setData] = useState<ScoreExplanation | null>(null);
     const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
@@ -88,7 +91,8 @@ export function RiskScoreExplainer({
     useKeyboardShortcut(['Escape'], () => setOpen(false), {
         enabled: open,
         scope: 'overlay',
-        description: 'Close the risk score explainer', // dev-facing shortcut registry label, not user-visible
+        // The command palette lists every registered shortcut by this text.
+        description: tShortcut('closeScoreExplainer'),
     });
 
     // RQ3-OB-B — load fn is hoisted so the Retry affordance can
@@ -123,7 +127,10 @@ export function RiskScoreExplainer({
             align="start"
             content={
                 <div
-                    className="w-80 max-w-[90vw] p-3 text-xs space-y-default"
+                    // Full width in the phone's bottom sheet (below `sm`, where
+                    // the Popover presents as one); a fixed card beside the
+                    // score on a wider screen.
+                    className="w-full p-3 text-xs space-y-default sm:w-80 sm:max-w-[90vw]"
                     id={`score-explainer-${riskId}`}
                     role="region"
                     aria-label={t('regionAria')}
@@ -222,9 +229,13 @@ export function RiskScoreExplainer({
                 </div>
             }
         >
+            {/* The chip keeps its size; on a touch screen the shared hit
+                area answers a 44px square around it (a bare score read 16px
+                tall, too small to tap). */}
             <button
                 type="button"
-                className="cursor-help bg-transparent border-0 p-0 text-inherit"
+                className={cn('relative cursor-help bg-transparent border-0 p-0 text-inherit', TOUCH_HIT_AREA_CLASS)}
+                data-testid="risk-score-explainer-trigger"
                 aria-label={label ? t('explainLabelAria', { label }) : t('explainAria')}
             >
                 {children}

@@ -14,12 +14,13 @@
  *     taking something away without anybody deciding it should — so rules 1 to
  *     4 below fail first, and the key either moves to the second part by a
  *     decision or the consumer moves.
- *   - `SIDE_DOOR_ADMIN_KEYS`, the five refused BY DECISION (owner decision,
+ *   - `SIDE_DOOR_ADMIN_KEYS`, the seven refused BY DECISION (owner decision,
  *     2026-10-30): `scim`, `compliance_dsar_manage`, `agent_harness_ingest`,
  *     `agent_external_tools` and, beside the harness key for its reason,
  *     `integrations_ingest` (an agent-bound API key with
  *     `admin:integrations_ingest` posts a third-party application scan past the
- *     edge). They are NOT dead elsewhere, and rules 1 to 4 do
+ *     edge), `agent_rules_ingest` (the same, for an agent-surface rules
+ *     scan) and `agent_probes_ingest` (the same, for a probe run). They are NOT dead elsewhere, and rules 1 to 4 do
  *     not ask about them. Rule 5 holds the opposite claim — that each is still
  *     reached outside the admin API's role gate — so the docblock saying the
  *     rule takes them away stays true, and a key that has gone dead is noticed
@@ -97,6 +98,8 @@ const DEFINITION_MODULES: Readonly<Record<string, string>> = {
 const AFFORDANCE_ONLY_PAGES: Readonly<Record<string, string>> = {
     'src/app/t/[tenantSlug]/(app)/agents/[agentId]/page.tsx':
         'the policy-card, tools, skills and ownership-transfer flags passed to the tabs; every one of those tabs reads and writes `/api/t/:slug/admin/agents/[agentId]/**`',
+    'src/app/t/[tenantSlug]/(app)/agents/reports/page.tsx':
+        'the Connect a scanner flag (2026-11-24): whether the viewer holds the tool-exposure key, so the panel offers the register-read tick; the grant is `POST /api/t/:slug/admin/agents/[agentId]/tools`, which asks it again',
     'src/app/t/[tenantSlug]/(app)/agents/audit-pilot/page.tsx':
         'the readiness notice (#4904): whether the viewer holds the tool-exposure key the set-up needs, so the page says so before the dry run; the set-up itself is `POST /api/t/:slug/admin/agents/audit-pilot`, which asks it again',
 };
@@ -253,12 +256,12 @@ describe('4. no bearer token carries a listed agent key, and nothing reads admin
 });
 
 /**
- * The five refused by decision are refused BECAUSE they are live outside the
+ * The seven refused by decision are refused BECAUSE they are live outside the
  * admin API's role gate. If one stops being reached that way, the docblock in
  * `src/lib/roles.ts` that says the rule takes it away is wrong, and the key
  * belongs in the first part, where rules 1 to 4 would hold it.
  */
-describe('5. the five refused by decision are live elsewhere, and the list is exactly six plus five', () => {
+describe('5. the seven refused by decision are live elsewhere, and the list is exactly six plus seven', () => {
     it('the list is the two parts, disjoint, and nothing else', () => {
         expect([...ADMIN_MEMBERSHIP_ONLY_ADMIN_KEYS].sort()).toEqual([...ADMIN_API_ONLY_KEYS, ...SIDE_DOOR_ADMIN_KEYS].sort());
         expect(new Set<string>([...ADMIN_API_ONLY_KEYS, ...SIDE_DOOR_ADMIN_KEYS]).size).toBe(
@@ -270,6 +273,8 @@ describe('5. the five refused by decision are live elsewhere, and the list is ex
             'agent_harness_ingest',
             'agent_external_tools',
             'integrations_ingest',
+            'agent_rules_ingest',
+            'agent_probes_ingest',
         ]);
     });
 

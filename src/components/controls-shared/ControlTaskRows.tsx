@@ -23,6 +23,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { taskStatusVariant, taskStatusLabel } from "@/lib/task-status-badge";
+import { useContentText } from "@/lib/content-i18n/use-content-text";
 
 export interface ControlTask {
     id: string;
@@ -42,6 +43,7 @@ export function ControlTaskRows({
     columnIds,
     renderEvidence,
     onTaskClick,
+    onTaskOpen,
     refreshToken,
 }: {
     tenantSlug: string;
@@ -60,8 +62,13 @@ export function ControlTaskRows({
      * exactly (keeps the lucide import on the page, not here).
      */
     renderEvidence?: (count: number) => ReactNode;
-    /** Whole-row click → task quick-view in the side panel. */
+    /**
+     * Whole-row single click: the task quick-view in the side panel, or the
+     * task page when the page's side panel is switched off.
+     */
     onTaskClick?: (task: ControlTask) => void;
+    /** Whole-row double click: opens the task's own page. */
+    onTaskOpen?: (task: ControlTask) => void;
     /**
      * Monotonic refresh token. The fetch keys on `[tenantSlug, controlId]`,
      * which never change while a task is edited in the side-panel quick-view —
@@ -74,6 +81,7 @@ export function ControlTaskRows({
 }) {
     const tx = useTranslations("controls");
     const tTask = useTranslations("tasks");
+    const tc = useContentText();
     const [tasks, setTasks] = useState<ControlTask[] | null>(null);
     const [error, setError] = useState(false);
 
@@ -120,12 +128,12 @@ export function ControlTaskRows({
                 // Task title, indented to read as a child of the control.
                 return (
                     <span className="block truncate pl-6 text-sm text-content-default transition-colors group-hover/subrow:text-[var(--brand-default)]">
-                        {t.title}
+                        {tc(t.title)}
                     </span>
                 );
             case "category":
                 return controlCategory ? (
-                    <StatusBadge size="sm">{controlCategory}</StatusBadge>
+                    <StatusBadge size="sm">{tc(controlCategory)}</StatusBadge>
                 ) : (
                     <span className="text-xs text-content-subtle">—</span>
                 );
@@ -143,7 +151,7 @@ export function ControlTaskRows({
                     <span className="inline-flex items-center gap-1.5">
                         <span
                             aria-hidden
-                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-bg-elevated text-[10px] font-medium text-content-emphasis"
+                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-bg-elevated text-xs font-medium text-content-emphasis"
                         >
                             {initial}
                         </span>
@@ -170,7 +178,8 @@ export function ControlTaskRows({
                     data-control-task={t.id}
                     data-task-quickview={t.id}
                     onClick={onTaskClick ? () => onTaskClick(t) : undefined}
-                    className={`group/subrow bg-bg-subtle/30 ${onTaskClick ? "cursor-pointer hover:bg-bg-muted/50" : ""} transition-colors`}
+                    onDoubleClick={onTaskOpen ? () => onTaskOpen(t) : undefined}
+                    className={`group/subrow bg-bg-subtle/30 ${onTaskClick || onTaskOpen ? "cursor-pointer hover:bg-bg-muted/50" : ""} transition-colors`}
                 >
                     {columnIds.map((columnId) => {
                         const isUtility = columnId === "select" || columnId === "menu";

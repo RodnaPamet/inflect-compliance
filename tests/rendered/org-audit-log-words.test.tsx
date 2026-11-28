@@ -87,10 +87,34 @@ const NEW_ACTIONS: Array<[string, unknown, string, string]> = [
     ['ORG_TENANT_DELETED', { name: 'Acme EU', slug: 'acme-eu', revokedMemberships: 4 }, 'Workspace deleted', 'Acme EU (acme-eu) · 4 memberships ended'],
     ['ORG_AGENT_SWITCHES_CHANGED', { changes: { agentProfiles: { before: true, after: false } } }, 'Agent features changed', 'Agent profiles: on → off'],
     ['ORG_AGENT_TURN_CAPS_CHANGED', { changes: { delegationsPerTurn: { before: 3, after: 1 }, toolCallsPerTurn: { before: 1, after: 2 } } }, 'Per-turn limits changed', 'Delegations per turn: 3 → 1; Tool calls per turn: 1 → 2'],
+    // Owner decision 2026-11-27: an evaluation nightly switched, and an owner
+    // of a non-operator organization refused.
+    ['ORG_EVAL_NIGHTLY_SWITCHED', { nightly: 'ragas', before: false, after: true }, 'Evaluation switched', 'Ragas: off → on'],
+    ['ORG_AUTHZ_DENIED', { reason: 'EVALS_SWITCH_NOT_OPERATOR_ORG', orgRole: 'ORG_OWNER', nightly: 'garak' }, 'Access refused', "Tried to switch an evaluation outside the platform operator's organization"],
 ];
 
 afterEach(() => {
     delete (globalThis as { fetch?: unknown }).fetch;
+});
+
+describe('the org audit log — an invite row written since #5950', () => {
+    // The row names the invite, never its address; the read resolves the
+    // invite and hands the address as `invitee`. A row the read could not
+    // resolve (the invite is gone) shows a dash, never an id-shaped guess.
+    it('shows the invitee the read resolved, and a dash when it resolved none', () => {
+        render(
+            <AuditLogTable
+                orgSlug="acme"
+                initialRows={[
+                    { ...row('ORG_INVITE_CREATED', { inviteId: 'inv-1', role: 'ORG_ADMIN' }), invitee: { email: 'resolved@example.com' } },
+                    { ...row('ORG_INVITE_REVOKED', { inviteId: 'inv-2', role: 'ORG_READER' }), invitee: null },
+                ] as never}
+                initialNextCursor={null}
+            />,
+        );
+        expect(screen.getByText('resolved@example.com as Org admin')).toBeInTheDocument();
+        expect(screen.getByText('— as Org reader')).toBeInTheDocument();
+    });
 });
 
 describe('the org audit log', () => {

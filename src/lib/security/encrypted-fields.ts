@@ -141,9 +141,11 @@
  * IntegrationConnection is DELIBERATELY ABSENT from this manifest.
  *
  * Its credentials do not live in a manifest-managed column: they go through an
- * explicit `secretEncrypted` field, written by `usecases/integrations.ts` as
- * `encryptField(JSON.stringify(input.secrets))` and decrypted at the read.
- * That is a separate, working mechanism.
+ * explicit `secretEncrypted` field, sealed by `usecases/integrations.ts` as
+ * `sealTenantSecret(tenantId, JSON.stringify(input.secrets))` and opened at the
+ * read.
+ * That is a separate, working mechanism, and both rotations reach it through
+ * `TENANT_SEALED_COLUMNS` below (#5942, #5969) rather than through this map.
  *
  * Do not "fix" the omission by adding `configJson` here. `configJson` is the
  * PUBLIC half of a connection — hostnames, thresholds, feature toggles — and
@@ -155,6 +157,32 @@
  * That invariant is enforced by
  * `tests/guards/integration-credential-placement.test.ts`.
  */
+/**
+ * Columns sealed EXPLICITLY by the code that writes them, outside this
+ * manifest, so the encryption extension never touches them (#5942, #5969).
+ *
+ * Every read and write goes through `sealTenantSecret` / `openTenantSecret`
+ * (`src/lib/security/tenant-sealed.ts`), which seal under the workspace's own
+ * key (`v2:`) and still read the `v1:` master-key values written before. Both
+ * rotations walk this map: the per-workspace key rotation
+ * (`jobs/tenant-dek-rotation.ts`) rewrites the `v2:` values, and the master-key
+ * rotation (`jobs/key-rotation.ts`) re-seals the `v1:` ones through
+ * `sealTenantSecret`.
+ *
+ * A column sealed outside this manifest and outside this map is reached by
+ * neither rotation, and the master-key runbook's last step (retiring
+ * `DATA_ENCRYPTION_KEY_PREVIOUS` once every tenant reports zero `v1:` rows)
+ * then makes it unreadable: the report was true of the lists and false of the
+ * database, the defect #5070 found for the PII columns and #5942 for this one.
+ * `tests/guards/tenant-sealed-columns.test.ts` fails on a seal or a read of a
+ * column that bypasses the helpers.
+ */
+export const TENANT_SEALED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+    // Every integration's credentials: OAuth client secrets, API keys, bearer
+    // tokens, refresh tokens. Read at every sync, call and test of a connection.
+    IntegrationConnection: ['secretEncrypted'],
+};
+
 export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // ─── Tenant security settings ──────────────────────
     //  Epic C.4 — audit-stream HMAC secret. URL stays plaintext so DBAs
@@ -167,6 +195,16 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  `actionConfigJson.secretRef` — a plain JSON column — despite the type
     //  documenting it as "never the raw secret".
     AutomationRule: ['webhookSecretEncrypted'],
+
+    // ─── Personal calendar connection (#5937) ──────────
+    //  The user's Google / Microsoft OAuth payload (access token, refresh
+    //  token, expiry) as ONE JSON string. Written explicitly under the global
+    //  KEK (`v1:`) until #5937, which left it outside both rotation sweeps; in
+    //  the manifest it is sealed under the tenant's DEK (`v2:`) and swept by
+    //  both. Pre-move `v1:` rows read through the per-value dispatch and are
+    //  rewritten `v2:` on their next write. `usecases/user-calendar-connection.ts`
+    //  is its only reader and writer, and an empty string marks a revoked row.
+    UserCalendarConnection: ['tokenEncrypted'],
 
     // ─── JML identity writes ───────────────────────────
     //  `detail` is free text about a NAMED person's access change: the
@@ -428,6 +466,15 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // `justification` for the same reason: an owner's rationale for carrying a
     // risk, which names systems and people. Never filtered or sorted on.
     AgentHarnessAcceptance: ['justification'],
+    // Probe runs (active flavour, step 8a). A target's full `endpoint` can
+    // carry in its path what only the estate should see, so it is stored
+    // encrypted and named elsewhere by its origin and a keyed digest. An
+    // outcome's `excerpt` is what the probed agent SAID (at most 280
+    // characters, secret shapes masked by the prober and refused by the
+    // contract): kept encrypted and read only by register-key holders (owner
+    // decision, 2026-11-25). Neither is filtered or sorted on.
+    ProbeRunTarget: ['endpoint'],
+    ProbeRunOutcome: ['excerpt'],
     // A review run's stored owner suggestion (#3728). Both columns are MODEL
     // OUTPUT: `signalsJson` holds the evidence pointers the suggestion rested
     // on (free text the model wrote, bounded and schema-checked by the skill's
@@ -466,6 +513,14 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // resumes or settles. `transcriptHash` beside it is a digest and stays
     // plaintext, as `WorkflowRun.contextHash` does. Never filtered or sorted on.
     WorkflowRunDeferral: ['transcriptJson'],
+    // `transcriptJson` and `resultsJson` (#5854 item 3) are the conversation a
+    // Tool Runner run CONTINUES from when its segment is retried: the request
+    // it sends next and the results of the calls its last reply asked for,
+    // which carry tenant data and can name people. Exact API bytes, as the
+    // deferral transcript's are, and cleared when the run parks, is held for a
+    // person or settles. Both hashes are digests and stay plaintext. Never
+    // filtered or sorted on.
+    WorkflowRunCheckpoint: ['transcriptJson', 'resultsJson'],
 
     // ─── Step 4c (#3680) — tenant-authored skills ──────
     // `instructions` is the procedure a tenant authored — third-party

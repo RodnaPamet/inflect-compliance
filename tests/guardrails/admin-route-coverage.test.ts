@@ -53,6 +53,14 @@ const ADMIN_ONLY_ROUTES = [
     // The owner's agent oversight switches (round 15). `admin.tenant_lifecycle`,
     // because they govern what agents and the roles that operate them may do.
     'admin/agent-oversight/route.ts',
+    // Hosted Managed Agents opt-in (Step 6b). `admin.tenant_lifecycle`: it
+    // decides whether the workspace's data may be stored by Inflect's own
+    // sub-processor, and the usecase refuses a key, an agent and a job.
+    'admin/hosted-managed-agents/route.ts',
+    // The Managed Agents switch, the workspace's half (#5964). GET admin.view
+    // (every admin sees whether the engine is on); PUT admin.tenant_lifecycle,
+    // and the usecase refuses a key, an agent and a job.
+    'admin/managed-agents/route.ts',
     'admin/calendar/consent/route.ts',
     // Legacy access recertification (Step 2a). Both admin.manage: PUT decides
     // which legacy column means email and which means employeeNumber, and GET
@@ -263,6 +271,20 @@ const ADMIN_ONLY_ROUTES = [
     // has its own rule, `admin.integrations_ingest`, and its GET the inventory
     // read, both above the subtree rule, as the harness scan route's are.
     'admin/agents/integration-scans/route.ts',
+    // The agent-surface rules ingest (`scanent-agent-rules/1`): the same shape,
+    // its POST on `admin.agent_rules_ingest` and its GET the inventory read.
+    'admin/agents/agent-rule-scans/route.ts',
+    // The probe-run ingest (`scanent-probes/1`, step 8a): the same shape, its
+    // POST on `admin.agent_probes_ingest` and its GET the inventory read. The
+    // prober keys fall to the subtree rule, as the scanner keys do: deciding
+    // whose probe reports count is the register's authority.
+    'admin/agents/probe-runs/route.ts',
+    'admin/agents/prober-keys/route.ts',
+    'admin/agents/prober-keys/[keyId]/route.ts',
+    // The probe approver keys: OWNER-only (`admin.tenant_lifecycle`), a sibling
+    // of the agent subtree with its own rule.
+    'admin/probe-approver-keys/route.ts',
+    'admin/probe-approver-keys/[keyId]/route.ts',
     'admin/agents/harness-scanner-keys/route.ts',
     'admin/agents/harness-scanner-keys/[keyId]/route.ts',
     'admin/agents/harness-acceptances/route.ts',
@@ -408,6 +430,10 @@ const ADMIN_ONLY_ROUTES = [
     // secret, AI guard mode + residency. Admin-only on BOTH verbs: the read
     // reveals whether an outbound streaming endpoint is configured.
     'admin/security-settings/route.ts',
+    // The workspace default language (owner decision 2026-11-24): the language
+    // of text the product writes into the workspace's records. `admin.manage`
+    // on both verbs, like the other workspace-wide settings.
+    'admin/workspace-language/route.ts',
     // The agent-enforcement PRE-FLIGHT (#2443). Read-only: it lists the ACTIVE,
     // UNBOUND credentials the tool boundary would begin refusing. Route-gated on
     // `admin.manage` like its sibling; the usecase additionally requires

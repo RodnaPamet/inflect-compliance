@@ -33,6 +33,7 @@ import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
 
 import { Button } from '@/components/ui/button';
+import { TEXT_LINK_HIT_AREA } from '@/components/ui/text-link';
 import { CardList } from '@/components/ui/card-list';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -45,6 +46,8 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { usePublishDisplayedOrder } from '@/lib/hooks/use-entity-list-ids';
 import { CACHE_KEYS } from '@/lib/swr-keys';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { ContentText } from '@/components/ContentText';
 
 import { frameworkOrderKey } from './framework-order';
 
@@ -156,6 +159,7 @@ export function FrameworksClient({
     newUpdates = 0,
 }: FrameworksClientProps) {
     const t = useTranslations('frameworks');
+    const tc = useContentText();
     const [view, setView] = useViewMode('frameworks', 'cards');
     const href = (path: string) => `/t/${tenantSlug}${path}`;
 
@@ -310,7 +314,7 @@ export function FrameworksClient({
                             <Button
                                 variant="primary"
                                 size="sm"
-                                icon={<Plus className="-ml-0.5 -mr-2.5" />}
+                                icon={<Plus />}
                                 id="import-framework-btn"
                                 data-testid="import-framework-btn"
                             >
@@ -348,14 +352,18 @@ export function FrameworksClient({
                                     title={
                                         <span className="inline-flex items-center gap-tight">
                                             <FwIcon
-                                                className="w-5 h-5"
+                                                className="w-5 h-5 shrink-0"
                                                 aria-hidden="true"
                                             />
+                                            {/* The card's title link is a line of its own:
+                                                20px of text, so on a touch screen it
+                                                answers a 44px square (#5924). */}
                                             <Link
                                                 href={row.href}
-                                                className="text-content-emphasis hover:underline"
+                                                className={cn('text-content-emphasis hover:underline', TEXT_LINK_HIT_AREA)}
+                                                data-testid={`fw-title-link-${row.key}`}
                                             >
-                                                {row.name}
+                                                {tc(row.name)}
                                             </Link>
                                         </span>
                                     }
@@ -382,12 +390,12 @@ export function FrameworksClient({
                                 >
                                     {row.description && (
                                         <p className="text-xs text-content-muted line-clamp-2">
-                                            {row.description}
+                                            {tc(row.description)}
                                         </p>
                                     )}
                                     {row.provenance && (
                                         <p
-                                            className="text-[10px] text-content-subtle"
+                                            className="text-xs text-content-subtle"
                                             data-testid={`fw-provenance-${row.key}`}
                                         >
                                             {row.provenance.provider && (
@@ -412,7 +420,7 @@ export function FrameworksClient({
                                                     ? 'brand'
                                                     : 'neutral'
                                             }
-                                            aria-label={`${row.name} coverage`}
+                                            aria-label={t('list.coverageAria', { name: tc(row.name) })}
                                         />
                                     )}
                                 </CardList.CardContent>
@@ -439,7 +447,7 @@ export function FrameworksClient({
                                     href={row.original.href}
                                     className="font-medium text-content-emphasis hover:underline"
                                 >
-                                    {row.original.name}
+                                    <ContentText text={row.original.name} />
                                 </Link>
                             ),
                         },

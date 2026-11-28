@@ -20,6 +20,9 @@ import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
 import type { RichTextContentType } from '@/components/ui/RichTextEditor';
 import type { NewPolicyFormReturn } from './useNewPolicyForm';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { LIBRARY_LANG } from '@/lib/library-language';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // Prompt-3.3 — the SAME Tiptap editor used for later versions (lazy, no SSR).
 const RichTextEditor = dynamic(
@@ -45,6 +48,7 @@ const POLICY_CATEGORIES = [
 
 export function NewPolicyFields({ form }: { form: NewPolicyFormReturn }) {
     const t = useTranslations('policies');
+    const tc = useContentText();
     const categoryOptions: ComboboxOption[] = useMemo(
         () => POLICY_CATEGORIES.map(([value, key]) => ({ value, label: t(`new.categories.${key}`) })),
         [t],
@@ -75,23 +79,29 @@ export function NewPolicyFields({ form }: { form: NewPolicyFormReturn }) {
                     ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-tight max-h-60 overflow-y-auto">
                             {form.templates.map((tpl) => (
-                                <button
+                                <ShadedRow
+                                    as="button"
                                     key={tpl.id}
                                     type="button"
                                     onClick={() => form.selectTemplate(tpl)}
-                                    className={`text-left p-3 rounded-lg border transition text-sm ${
-                                        form.fields.templateId === tpl.id
-                                            ? 'border-[var(--brand-default)] bg-[var(--brand-subtle)] text-content-emphasis'
-                                            : 'border-border-default bg-bg-default/50 text-content-default hover:bg-bg-muted/50'
-                                    }`}
+                                    interactive
+                                    selected={form.fields.templateId === tpl.id}
+                                    className={`text-left text-sm ${form.fields.templateId === tpl.id ? 'text-content-emphasis' : 'text-content-default'}`}
                                 >
-                                    <p className="font-medium">{tpl.title}</p>
-                                    {tpl.category && (
-                                        <p className="text-xs text-content-subtle mt-0.5">
-                                            {tpl.category}
-                                        </p>
-                                    )}
-                                </button>
+                                    {/* The template's title and category are the
+                                        library's English, marked as such (#5924):
+                                        content, not interface text. One the
+                                        catalogue translates is in the reader's
+                                        language and carries no mark. */}
+                                    <span className="block" data-testid={`policy-template-text-${tpl.id}`}>
+                                        <span className="block font-medium" lang={tc(tpl.title) === tpl.title ? tpl.language || LIBRARY_LANG : undefined}>{tc(tpl.title)}</span>
+                                        {tpl.category && (
+                                            <span className="block text-xs text-content-subtle mt-0.5" lang={tc(tpl.category) === tpl.category ? tpl.language || LIBRARY_LANG : undefined}>
+                                                {tc(tpl.category)}
+                                            </span>
+                                        )}
+                                    </span>
+                                </ShadedRow>
                             ))}
                         </div>
                     )}
@@ -101,7 +111,7 @@ export function NewPolicyFields({ form }: { form: NewPolicyFormReturn }) {
                       * (the template tiles are buttons, so a link can't nest
                       * inside them). */}
                     {form.templates.some((tpl) => tpl.source === 'ciso-toolkit') && (
-                        <p className="text-[10px] text-content-subtle italic" data-testid="template-source-credit">
+                        <p className="text-xs text-content-subtle italic" data-testid="template-source-credit">
                             {t.rich('templates.adaptedFrom', {
                                 link: (c) => (
                                     <a

@@ -55,6 +55,7 @@ import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { apiErrorMessage } from '@/lib/api-error';
 import { FormField } from '@/components/ui/form-field';
+import { ShadedRow } from '@/components/ui/shaded-row';
 
 // ─── Types ───
 
@@ -953,7 +954,7 @@ export default function MembersAdminPage() {
                                     title={t('members.customRoleTitle')}
                                     content={m.customRole.name}
                                 >
-                                    <span className="inline-flex items-center rounded-md px-2 py-1 text-[10px] font-medium bg-info text-content-info border border-border-info cursor-help">
+                                    <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-info text-content-info border border-border-info cursor-help">
                                         {m.customRole.name}
                                     </span>
                                 </Tooltip>
@@ -998,7 +999,7 @@ export default function MembersAdminPage() {
                 accessorKey: 'status',
                 cell: ({ row }) => (
                     <StatusBadge variant={STATUS_VARIANT[row.original.status] || 'neutral'} icon={null} size="sm">
-                        {row.original.status}
+                        {row.original.status in STATUS_VARIANT ? t(`rbac.status.${row.original.status}`) : row.original.status}
                     </StatusBadge>
                 ),
             },
@@ -1017,7 +1018,7 @@ export default function MembersAdminPage() {
                                 void openSessionsModal(m);
                             }}
                             className={cn(
-                                'inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium border transition-colors',
+                                'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium border transition-colors',
                                 count > 0
                                     ? 'bg-bg-success text-content-success border-border-success hover:bg-bg-success'
                                     : 'bg-bg-muted text-content-subtle border-border-subtle hover:bg-bg-muted',
@@ -1457,16 +1458,16 @@ export default function MembersAdminPage() {
                     {sessionsLoading ? (
                         <ul className="space-y-tight" aria-busy="true" aria-label={t('members.loadingSessionsAria')}>
                             {Array.from({ length: 3 }).map((_, i) => (
-                                <li
+                                <ShadedRow as="li"
                                     key={i}
-                                    className="border border-border-subtle rounded-md p-3 flex items-start justify-between gap-compact"
+                                    className="flex items-start justify-between gap-compact"
                                 >
                                     <div className="min-w-0 flex-1 space-y-tight">
                                         <Skeleton className="h-4 w-2/3" />
                                         <Skeleton className="h-3 w-1/2" />
                                     </div>
                                     <SkeletonButton className="h-6 w-16" />
-                                </li>
+                                </ShadedRow>
                             ))}
                         </ul>
                     ) : memberSessions.length === 0 ? (
@@ -1484,9 +1485,9 @@ export default function MembersAdminPage() {
                         )}
                         <ul className="space-y-tight" id="sessions-list">
                             {memberSessions.map((s) => (
-                                <li
+                                <ShadedRow as="li"
                                     key={s.sessionId}
-                                    className="border border-border-subtle rounded-md p-3 flex items-start justify-between gap-compact"
+                                    className="flex items-start justify-between gap-compact"
                                     data-session-id={s.sessionId}
                                 >
                                     <div className="min-w-0 flex-1">
@@ -1496,7 +1497,7 @@ export default function MembersAdminPage() {
                                         <p className="text-xs text-content-muted mt-0.5">
                                             {t('members.sessionMeta', { ip: s.ipAddress || '—', date: formatDate(s.lastActiveAt) })}
                                         </p>
-                                        <p className="text-[10px] text-content-subtle mt-0.5 font-mono break-all">
+                                        <p className="text-xs text-content-subtle mt-0.5 font-mono break-all">
                                             {s.sessionId}
                                         </p>
                                     </div>
@@ -1511,7 +1512,7 @@ export default function MembersAdminPage() {
                                             {revokingSessionId === s.sessionId ? t('members.revoking') : t('members.revoke')}
                                         </Button>
                                     )}
-                                </li>
+                                </ShadedRow>
                             ))}
                         </ul>
                         </>

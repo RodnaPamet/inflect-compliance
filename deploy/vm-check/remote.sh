@@ -32,6 +32,20 @@
 #                        the app container, whether it is a superuser, and
 #                        whether the vector extension is available and
 #                        installed in the app's database (#5720)
+#   audit-job-writes     whether a scheduled job's audit row is landing (#2851):
+#                        rejected inserts from the postgres log, and the JOB rows
+#                        that did land, per week, from the table
+#   calendar-observations `calendar.vendor_observation` lines in the app's and
+#                        the worker's logs over the last 72 hours, counted per
+#                        provider, operation, status, code and date shape: what
+#                        Graph, Entra and Google answered the calendar push
+#                        (#5957, docs/runbooks/calendar-vendor-verification.md)
+#   managed-agents-workspace-header
+#                        the Managed Agents engine's workspace-header tally
+#                        lines in the app's and the worker's logs over the last
+#                        48 hours, summed per workspace kind and endpoint: how
+#                        many responses named the configured Anthropic
+#                        workspace, named none, or named another (#5962)
 #
 # THE WORKFLOW'S LOGS ARE PUBLIC, because the repository is. So this prints
 # names, states, versions and counts, and never a log line, a row, an
@@ -441,6 +455,122 @@ lines.on("close", function () {
 });
 '
 
+# ─────────────────────────────────────────────────────────────────────────────
+# calendar-observations — #5957.
+#
+# The calendar push writes one `calendar.vendor_observation` line per vendor
+# answer the open items of docs/calendar-push-design.md depend on
+# (src/app-layer/integrations/providers/calendar/vendor-observation.ts). The
+# owner runs the real-account steps in
+# docs/runbooks/calendar-vendor-verification.md; this counts what they left.
+#
+# PUBLIC LOG DISCIPLINE. A line reaches this program only through the grep for
+# its message, and the program prints COUNTS keyed on five values, each read
+# from its own key with a strict pattern and then held to a fixed vocabulary or
+# shape. Anything else is printed as (other) or -, never as itself:
+#   provider   one of three words
+#   operation  one of the product's operations, listed below
+#   status     exactly three digits
+#   code       a machine code: a letter, then letters, digits, _ . -, at most 64
+#   dateShape  one of four words
+# The line's other keys (pino's level, time, pid and hostname, and anything a
+# future change might add) are never read. The two lists are held equal to the
+# TypeScript's by tests/guards/vm-check-workflow.test.ts, and no `>` appears in
+# the program because the "writes no file" guard reads every line for one.
+CALENDAR_OBSERVATION_COUNTER='
+BEGIN {
+    split("graph.insert graph.insert_existing graph.insert_duplicate graph.duplicate_found graph.duplicate_not_found graph.patch google.insert entra.admin_consent_error entra.personal_consent_error entra.exchange_error", ops, " ")
+    for (i in ops) op_ok[ops[i]] = 1
+    split("graph google entra", pv, " ")
+    for (i in pv) provider_ok[pv[i]] = 1
+    split("same_date shifted_back shifted_forward unreadable", ds, " ")
+    for (i in ds) shape_ok[ds[i]] = 1
+}
+function str(key,    re) {
+    re = "\"" key "\":\"[A-Za-z0-9_.-]+\""
+    if (!match($0, re)) return ""
+    return substr($0, RSTART + length(key) + 4, RLENGTH - length(key) - 5)
+}
+{
+    p = str("provider"); if (!(p in provider_ok)) p = "(other)"
+    o = str("operation"); if (!(o in op_ok)) o = "(other)"
+    c = str("code"); if (c !~ /^[A-Za-z]/ || !(length(c) <= 64)) c = "-"
+    d = str("dateShape"); if (!(d in shape_ok)) d = "-"
+    s = "-"
+    if (match($0, /"status":[0-9]+[,}]/) && RLENGTH == 13) s = substr($0, RSTART + 9, 3)
+    n[p " " o " " s " " c " " d]++
+}
+END { for (k in n) printf "%s\t%d\n", k, n[k] }
+'
+
+# ─────────────────────────────────────────────────────────────────────────────
+# managed-agents-workspace-header — #5962.
+#
+# The Managed Agents engine's client checks the `anthropic-workspace-id` header
+# of every response (src/lib/agentic/managed-agents/workspace-header.ts) and,
+# when a run segment, a provisioning or a clean-up pass is done with the client,
+# writes ONE `managed-agents: workspace-header tally` line: per endpoint, how
+# many responses matched, were missing the header, or named another workspace,
+# and whose workspace it was (OWN or HOSTED). Production has no metrics backend,
+# so these lines are the evidence the owner decides
+# REFUSE_MISSING_WORKSPACE_HEADER on.
+#
+# PUBLIC LOG DISCIPLINE. A line reaches this program only through the grep for
+# its message, and the program prints SUMS: for each of the engine's thirteen
+# endpoint names (a fixed list, held equal to MANAGED_AGENTS_ENDPOINT_NAMES in
+# src/lib/agentic/tool-runner/client.ts by tests/guards/vm-check-workflow.test.ts)
+# it reads the three counts that follow that name, digits only, at most nine,
+# and adds them. The kind is read as one of two words, anything else counted
+# as (other). No other part of a line (pino's level, time, pid and hostname, a
+# request or tenant id the logger adds) is ever read, and no line, timestamp
+# or id is printed. No `>` appears in the program, because the "writes no file"
+# guard reads every line for one, and no `{n,m}` interval either, which mawk
+# may not read.
+MANAGED_AGENTS_TALLY_SUMMER='
+BEGIN {
+    count = split("agents.create agents.retrieve agents.update environments.create environments.retrieve sessions.create sessions.list sessions.retrieve sessions.delete sessions.events.list sessions.events.send sessions.events.stream agents.archive", names, " ")
+    kinds[1] = "OWN"; kinds[2] = "HOSTED"; kinds[3] = "(other)"
+    total = 0
+}
+NF == 0 { next }
+{
+    k = "(other)"
+    if (match($0, /"kind":"[A-Z]+"/)) {
+        k = substr($0, RSTART + 8, RLENGTH - 9)
+        if (k != "OWN" && k != "HOSTED") k = "(other)"
+    }
+    lines[k]++
+    total++
+    for (i = 1; i <= count; i++) {
+        key = "\"" names[i] "\":{\"match\":"
+        at = index($0, key)
+        if (!at) continue
+        rest = substr($0, at + length(key) - 8)
+        if (!match(rest, /^"match":[0-9]+,"missing":[0-9]+,"mismatch":[0-9]+}/)) continue
+        split(substr(rest, RSTART, RLENGTH), parts, /[:,}]/)
+        if (!(length(parts[2]) <= 9 && length(parts[4]) <= 9 && length(parts[6]) <= 9)) continue
+        m[k, i] += parts[2]
+        mi[k, i] += parts[4]
+        mm[k, i] += parts[6]
+    }
+}
+END {
+    if (total == 0) {
+        print "No tally lines in the window. That is not evidence about any endpoint: no Managed Agents run, provisioning or clean-up finished inside it, or a container restarted after one did."
+        exit
+    }
+    printf "Tally lines read: %d (one per client: a run segment, a provisioning or a clean-up pass)\n", total
+    for (j = 1; j <= 3; j++) {
+        k = kinds[j]
+        if (!(k in lines)) continue
+        printf "\n### %s workspace: %d tally lines\n\n", k, lines[k]
+        print "| Endpoint | Match | Missing | Mismatch |"
+        print "| --- | --- | --- | --- |"
+        for (i = 1; i <= count; i++) printf "| %s | %d | %d | %d |\n", names[i], m[k, i], mi[k, i], mm[k, i]
+    }
+}
+'
+
 case "$CHECK" in
 containers)
     echo "## Containers"
@@ -598,6 +728,126 @@ tei-embed-timing)
 
 migrate-role)
     migrate_role
+    ;;
+
+audit-job-writes)
+    # #2851 — jobs were losing their audit events in production, ~71 a day, because
+    # a job's row carried `userId: 'system'` against a nullable FK with no such
+    # `User` row. The fix writes NULL and hashes the normalised value.
+    #
+    # TWO MEASUREMENTS, because they answer different questions and neither
+    # substitutes for the other. The first is the only witness to a rejection; the
+    # second is the only durable record of a success.
+    echo "## Jobs' audit writes (#2851)"
+    echo
+    echo "### 1. Rejected inserts — from the postgres log"
+    echo
+    echo "An FK violation REJECTS the insert, so the row never lands and no table"
+    echo "query can ever see one: the log is the only witness. Its horizon is this"
+    echo "container's lifetime, printed below, because a deploy resets it."
+    echo
+    echo "| postgres started (UTC) | window | postgres log lines | AuditLog_userId_fkey |"
+    echo "| --- | --- | --- | --- |"
+    # THE DENOMINATOR IS PRINTED BESIDE THE COUNT, and that is the whole design.
+    #
+    # Merging stderr is required here (the read-only-log rule), which means a
+    # failed read and a clean log are indistinguishable by exit status: with
+    # `pipefail`, `docker logs` exiting non-zero is masked by `grep` exiting 1 for
+    # no match. An earlier draft of this arm inferred the difference from `rc` and
+    # reported an unreadable log as ZERO VIOLATIONS — the exact mistake this check
+    # exists to stop, caught by its own test.
+    #
+    # So nothing is inferred, and the denominator counts only lines SHAPED LIKE a
+    # postgres log line. Counting every line does not work: stderr is merged into
+    # the same stream, so a failed read yields its own error text as one line and
+    # would read as "1 line, 0 violations" — a measurement. Docker's error text is
+    # not postgres-shaped, so this denominator goes to 0 exactly when there is
+    # nothing to have measured. 0 of 4812 is a result; 0 of 0 is not, and the note
+    # below says which this is rather than guessing why.
+    lines="$(docker logs "$(need postgres)" --since 24h 2>&1 | grep -E '^[0-9]{4}-|^(LOG|ERROR|FATAL|WARNING|STATEMENT|DETAIL|HINT|CONTEXT):' -c || true)"
+    fk="$(docker logs "$(need postgres)" --since 24h 2>&1 | grep -F 'AuditLog_userId_fkey' -c || true)"
+    echo "| $(docker inspect -f '{{.State.StartedAt}}' "$(need postgres)") | last 24h | ${lines:-0} | ${fk:-0} |"
+    if [ "${lines:-0}" = "0" ]; then
+        echo
+        echo "NOTE: no postgres-shaped log line was read, so the violation count"
+        echo "above measures nothing. Either the container logged nothing in the"
+        echo "window or the read failed; this check cannot tell those apart and"
+        echo "does not guess."
+    fi
+    echo
+    echo "Pre-fix baseline, measured 2026-09-24: 71 a day."
+    echo
+    echo "### 2. Rows that landed — from the AuditLog table"
+    echo
+    echo "Durable, and spans every week there has been a JOB row, not one"
+    echo "container's lifetime."
+    echo "A week with no row at all is the outage shape: JOB rows stopped entirely"
+    echo "on 2026-09-12 and resumed across the fix's deploy on 2026-09-24."
+    echo "Rows with a named user are expected — four jobs act for an accountable"
+    echo "member and their rows should carry that person."
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT date_trunc('week', "createdAt")::date AS week,
+  count(*) AS job_rows,
+  count(*) FILTER (WHERE "userId" IS NULL) AS null_user,
+  count(*) FILTER (WHERE "userId" IS NOT NULL) AS named_user
+FROM "AuditLog"
+WHERE "actorType" = 'JOB'
+GROUP BY 1 ORDER BY 1;
+SQL
+    ;;
+
+calendar-observations)
+    # #5957: what Graph, Entra and Google answered the calendar push, as counts.
+    # The callbacks run in the app and the nightly push in the worker, so both
+    # logs are read. Nothing of a line but the five counted values is printed.
+    echo "## Calendar vendor observations, last 72 hours (#5957)"
+    echo
+    echo "Counts of \`calendar.vendor_observation\` lines, per provider, operation, HTTP status, machine code and date shape. Read each row against docs/runbooks/calendar-vendor-verification.md."
+    echo
+    # A container's log starts when the container does: Watchtower replaces the
+    # app and worker on every new image, so the 72 hours shrink to the time
+    # since then. Say so, so an empty table is never read as a vendor's answer.
+    for svc in app worker; do
+        echo "- $svc: logs since $(docker inspect -f '{{.State.StartedAt}}' "$(need "$svc")") (container start)"
+    done
+    echo
+    echo "| Container | Provider | Operation | Status | Code | Date shape | Lines |"
+    echo "| --- | --- | --- | --- | --- | --- | --- |"
+    total=0
+    for svc in app worker; do
+        counts="$(docker logs --since 72h "$(need "$svc")" 2>&1 | grep -F '"msg":"calendar.vendor_observation"' \
+            | awk "$CALENDAR_OBSERVATION_COUNTER" | sort || true)"
+        while IFS=$'\t' read -r key n; do
+            [ -n "${n:-}" ] || continue
+            read -r prov op st code shape <<< "$key"
+            echo "| $svc | $prov | $op | $st | $code | $shape | $n |"
+            total=$((total + n))
+        done <<< "$counts"
+    done
+    echo
+    echo "Total: $total"
+    if [ "$total" -eq 0 ]; then
+        echo
+        echo "No observation in the window. That is not an answer from a vendor: the step was not run inside the window, or a container restarted after it."
+    fi
+    ;;
+
+managed-agents-workspace-header)
+    # #5962: which Managed Agents endpoints answered with the workspace header.
+    # Runs and clean-ups run in the worker and a provisioning in the app, so both
+    # logs are read. Nothing of a line but the counts is printed.
+    echo "## Managed Agents workspace header, last 48 hours (#5962)"
+    echo
+    echo "Sums of the engine's \`managed-agents: workspace-header tally\` lines: per endpoint, the responses that named the configured Anthropic workspace (match), named none (missing) or named another (mismatch). A container's log starts when the container does, so the window is shorter after a new image."
+    echo
+    all=""
+    for svc in app worker; do
+        tally="$(docker logs --since 48h "$(need "$svc")" 2>&1 | grep -F '"msg":"managed-agents: workspace-header tally"' || true)"
+        [ -z "$tally" ] || all="$all$tally"$'\n'
+    done
+    printf '%s' "$all" | awk "$MANAGED_AGENTS_TALLY_SUMMER"
     ;;
 
 *)

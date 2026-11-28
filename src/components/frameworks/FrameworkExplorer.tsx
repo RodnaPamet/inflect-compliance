@@ -36,11 +36,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { FileText } from 'lucide-react';
+import { ChevronLeft, FileText } from 'lucide-react';
 import { TreeView } from '@/components/ui/TreeView';
 import { TreeViewItem } from '@/components/ui/TreeViewItem';
 import { TreeExpandCollapseToggle } from '@/components/ui/TreeExpandCollapseToggle';
 import { ComplianceStatusIndicator } from '@/components/ui/ComplianceStatusIndicator';
+import { frameworkSectionLabel } from '@/lib/framework-tree/section-label';
 import { FrameworkMinimap } from '@/components/ui/FrameworkMinimap';
 import {
     collectExpandableIds,
@@ -55,6 +56,8 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
+import { useIsBelowMd } from '@/components/ui/hooks';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // ─── Coverage shapes (subset of the existing coverage usecase output) ──
 
@@ -89,6 +92,7 @@ export function FrameworkExplorer({
     onRequirementSelected,
 }: FrameworkExplorerProps) {
     const t = useTranslations('panels.framework');
+    const tc = useContentText();
     // ── Derived: per-requirement control mappings, keyed by code. ────
     // The coverage usecase keys by `requirementCode` (not id), so we
     // build a lookup once and reuse it on every selection.
@@ -112,14 +116,18 @@ export function FrameworkExplorer({
             // "people" surfaces the whole PEOPLE theme. Requirements
             // match on code OR title.
             if (node.kind === 'section') {
-                return node.label.toLowerCase().includes(trimmed);
+                return (
+                    node.label.toLowerCase().includes(trimmed) ||
+                    tc(node.label).toLowerCase().includes(trimmed)
+                );
             }
             return (
                 (node.code ?? '').toLowerCase().includes(trimmed) ||
-                node.title.toLowerCase().includes(trimmed)
+                node.title.toLowerCase().includes(trimmed) ||
+                tc(node.title).toLowerCase().includes(trimmed)
             );
         });
-    }, [tree.nodes, trimmed]);
+    }, [tree.nodes, trimmed, tc]);
 
     // ── Expansion state. ──────────────────────────────────────────────
     // While a search is active we auto-expand every matching ancestor
@@ -174,14 +182,57 @@ export function FrameworkExplorer({
         return findNodeById(tree.nodes, selectedId);
     }, [tree.nodes, selectedId]);
 
+    // ── Phone drill-in (Mobile 4.4, owner decision 2026-11-23). ───────
+    // Below `md` the panes cannot sit side by side, and stacked, a tap on a
+    // requirement changed the detail pane far below the tree, so the tap
+    // looked like it did nothing. On a phone the tree is the page; tapping
+    // a requirement opens its detail IN PLACE of the tree, scrolled into
+    // view, and Back returns to the tree at the scroll position it left.
+    // The tree stays mounted (hidden by CSS), so its expansion survives the
+    // round trip. Desktop keeps the master/detail panes: `phoneDetail` only
+    // ever changes below `md`, and its classes are all `max-md:`.
+    const belowMd = useIsBelowMd();
+    const [phoneDetail, setPhoneDetail] = useState(false);
+    /** Where the page was scrolled when the detail opened. */
+    const treeScrollY = useRef(0);
+    /** What to do once the pane swap has painted. */
+    const pendingScroll = useRef<'detail' | 'tree' | null>(null);
+    const detailRef = useRef<HTMLDivElement | null>(null);
+    const backRef = useRef<HTMLButtonElement | null>(null);
+
+    const closePhoneDetail = useCallback(() => {
+        pendingScroll.current = 'tree';
+        setPhoneDetail(false);
+    }, []);
+
+    useEffect(() => {
+        const pending = pendingScroll.current;
+        if (!pending) return;
+        pendingScroll.current = null;
+        if (pending === 'detail') {
+            detailRef.current?.scrollIntoView({ block: 'start' });
+            backRef.current?.focus({ preventScroll: true });
+        } else {
+            window.scrollTo({ top: treeScrollY.current });
+            if (selectedId) {
+                document.getElementById(`treeitem-${selectedId}`)?.focus({ preventScroll: true });
+            }
+        }
+    }, [phoneDetail, selectedId]);
+
     const handleSelect = useCallback(
         (node: FrameworkTreeNode) => {
             setSelectedId(node.id);
             if (node.kind === 'requirement') {
                 onRequirementSelected?.(node);
+                if (belowMd) {
+                    treeScrollY.current = window.scrollY;
+                    pendingScroll.current = 'detail';
+                    setPhoneDetail(true);
+                }
             }
         },
-        [onRequirementSelected],
+        [onRequirementSelected, belowMd],
     );
 
     // Clear selection when the underlying framework changes.
@@ -189,6 +240,7 @@ export function FrameworkExplorer({
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setSelectedId(null);
         setUserExpanded(new Set());
+        setPhoneDetail(false);
     }, [tree.framework.id]);
 
     // ── Mapped/unmapped lookup for badges. ────────────────────────────
@@ -241,9 +293,13 @@ export function FrameworkExplorer({
         <div
             className="grid grid-cols-1 lg:grid-cols-[minmax(0,380px)_12rem_1fr] gap-default"
             id="framework-explorer"
+            data-phone-view={phoneDetail ? 'detail' : 'tree'}
         >
-            {/* ── Tree pane ── */}
-            <div className={cn(cardVariants({ density: 'none' }), 'flex flex-col min-h-[24rem]')}>
+            {/* ── Tree pane ── (on a phone: hidden while a detail is open) */}
+            <div
+                className={cn(cardVariants({ density: 'none' }), 'flex flex-col min-h-[24rem]', phoneDetail && 'max-md:hidden')}
+                id="framework-explorer-tree"
+            >
                 <div className="flex flex-wrap items-center gap-tight mb-3">
                     <input
                         type="text"
@@ -283,7 +339,7 @@ export function FrameworkExplorer({
                         onExpandedChange={handleExpandedChange}
                         selectedId={selectedId}
                         onSelect={handleSelect}
-                        ariaLabel={t('requirementsAria', { name: tree.framework.name })}
+                        ariaLabel={t('requirementsAria', { name: tc(tree.framework.name) })}
                         renderItem={(node, ctx) => (
                             <FrameworkTreeRow
                                 node={node}
@@ -299,7 +355,18 @@ export function FrameworkExplorer({
                                     else next.add(node.id);
                                     handleExpandedChange(next);
                                 }}
-                                onSelect={() => handleSelect(node)}
+                                onSelect={() => {
+                                    // On a phone a section is a heading in a
+                                    // list, not a destination: a tap opens or
+                                    // closes it, as its chevron does.
+                                    if (belowMd && node.kind === 'section' && node.hasChildren && !trimmed) {
+                                        const next = new Set(expanded);
+                                        if (next.has(node.id)) next.delete(node.id);
+                                        else next.add(node.id);
+                                        handleExpandedChange(next);
+                                    }
+                                    handleSelect(node);
+                                }}
                             />
                         )}
                     />
@@ -315,8 +382,30 @@ export function FrameworkExplorer({
                 />
             </div>
 
-            {/* ── Detail pane ── */}
-            <div className={cn(cardVariants({ density: 'none' }), 'min-h-[24rem]')} id="framework-explorer-detail">
+            {/* ── Detail pane ── (on a phone: shown only while drilled in) */}
+            <div
+                ref={detailRef}
+                className={cn(
+                    cardVariants({ density: 'none' }),
+                    'min-h-[24rem] max-md:scroll-mt-32',
+                    !phoneDetail && 'max-md:hidden',
+                )}
+                id="framework-explorer-detail"
+            >
+                {phoneDetail && (
+                    <div className="border-b border-border-subtle px-2 py-tight md:hidden">
+                        <button
+                            ref={backRef}
+                            type="button"
+                            onClick={closePhoneDetail}
+                            id="framework-explorer-back"
+                            className="inline-flex min-h-11 items-center gap-tight rounded-md px-2 text-sm font-medium text-content-default hover:bg-bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-default)]"
+                        >
+                            <ChevronLeft className="size-4" aria-hidden="true" />
+                            {t('backToRequirements')}
+                        </button>
+                    </div>
+                )}
                 {!selectedNode ? (
                     <div className="h-full flex flex-col items-center justify-center text-center text-content-subtle px-6 py-10">
                         <FileText className="w-8 h-8 mb-2 opacity-60" aria-hidden="true" />
@@ -364,6 +453,8 @@ function FrameworkTreeRow({
     onSelect,
 }: FrameworkTreeRowProps) {
     const t = useTranslations('panels.framework');
+    const tRoot = useTranslations();
+    const tc = useContentText();
     // Epic 46.3 — compliance status comes from the server. Sections
     // get the aggregated status; requirements get their own. When
     // the tree was loaded without coverage context the status falls
@@ -387,7 +478,7 @@ function FrameworkTreeRow({
             );
         }
         meta = (
-            <span className="text-content-subtle text-[11px]">
+            <span className="text-content-subtle text-xs">
                 {node.descendantCount}
             </span>
         );
@@ -409,7 +500,7 @@ function FrameworkTreeRow({
                 );
             } else {
                 meta = isMapped ? (
-                    <span className="text-[10px] text-content-subtle tabular-nums">
+                    <span className="text-xs text-content-subtle tabular-nums">
                         {mappedCount}
                     </span>
                 ) : (
@@ -437,12 +528,21 @@ function FrameworkTreeRow({
     return (
         <TreeViewItem
             id={node.id}
-            label={node.label}
+            label={
+                isSection ? (
+                    tc(frameworkSectionLabel(node.label, tRoot))
+                ) : (
+                    // A requirement code never breaks mid-token ("A-/5.1").
+                    <span className="whitespace-nowrap">{node.label}</span>
+                )
+            }
             secondary={
                 isSection ? null : (
-                    <span className="inline-flex items-center gap-1.5">
-                        {indicator}
-                        <span>{node.title}</span>
+                    // Inline below `md`, so a wrapped title continues after
+                    // the code instead of dropping to a line of its own.
+                    <span className="max-md:inline md:inline-flex md:items-center md:gap-1.5">
+                        {indicator && <span className="max-md:mr-1.5 max-md:inline-block md:contents">{indicator}</span>}
+                        <span>{tc(node.title)}</span>
                     </span>
                 )
             }
@@ -472,12 +572,14 @@ function FrameworkTreeRow({
 
 function SectionDetail({ node }: { node: FrameworkTreeNode }) {
     const t = useTranslations('panels.framework');
+    const tRoot = useTranslations();
+    const tc = useContentText();
     return (
         <div className="p-5">
             <p className="text-xs uppercase tracking-wider text-content-subtle mb-1">
                 {t('section')}
             </p>
-            <Heading level={2}>{node.label}</Heading>
+            <Heading level={2}>{tc(frameworkSectionLabel(node.label, tRoot))}</Heading>
             <p className="text-xs text-content-muted mt-2">
                 {node.descendantCount === 1
                     ? t('sectionCountOne', { count: node.descendantCount })
@@ -496,6 +598,7 @@ function RequirementDetail({
 }) {
     const t = useTranslations('panels.framework');
     const tr = useTranslations();
+    const tc = useContentText();
     const CONTROL_STATUS_LABELS: Record<string, string> = {
         NOT_STARTED: tr('controls.statusLabels.NOT_STARTED'), IN_PROGRESS: tr('controls.statusLabels.IN_PROGRESS'),
         IMPLEMENTED: tr('controls.statusLabels.IMPLEMENTED'), NEEDS_REVIEW: tr('controls.statusLabels.NEEDS_REVIEW'),
@@ -513,7 +616,7 @@ function RequirementDetail({
                         {node.code}
                     </code>
                     <Heading level={2}>
-                        {node.title}
+                        {tc(node.title)}
                     </Heading>
                     {node.complianceStatus && (
                         <ComplianceStatusIndicator
@@ -530,7 +633,7 @@ function RequirementDetail({
 
             {node.description && (
                 <p className="text-sm text-content-muted whitespace-pre-line">
-                    {node.description}
+                    {tc(node.description)}
                 </p>
             )}
 
@@ -545,7 +648,7 @@ function RequirementDetail({
                                 <code className="font-mono text-[var(--brand-default)] mr-2">
                                     {c.code}
                                 </code>
-                                {c.title}
+                                {tc(c.title)}
                             </li>
                         ))}
                     </ul>
@@ -558,7 +661,7 @@ function RequirementDetail({
                         {t('mappedControls', { count: controls.length })}
                     </p>
                     {controls.length === 0 && !node.outOfScope && (
-                        <span className="text-[10px] text-content-warning">{t('unmapped')}</span>
+                        <span className="text-xs text-content-warning">{t('unmapped')}</span>
                     )}
                 </div>
                 {controls.length === 0 ? (
@@ -576,7 +679,7 @@ function RequirementDetail({
                                     {c.controlCode}
                                 </code>
                                 <span className="text-content-default flex-1 truncate">
-                                    {c.controlName}
+                                    {tc(c.controlName)}
                                 </span>
                                 <StatusBadge variant={c.controlStatus === 'IMPLEMENTED'
                                             ? 'success'

@@ -83,6 +83,7 @@ function ctxFor(overrides: Partial<OrgContext> = {}): OrgContext {
             canSetMaturity: true,
             canManageAgentSwitches: true,
             canManageOwners: false,
+            canSwitchEvalNightlies: false,
         },
         ...overrides,
     };
@@ -336,7 +337,7 @@ describe('getOverdueEvidenceAcrossOrg', () => {
         // most-overdue first
         expect(rows.map((r) => r.evidenceId)).toEqual(['e-old', 'e-mid', 'e-recent']);
         expect(rows[0].daysOverdue).toBeGreaterThanOrEqual(29);
-        expect(rows[0].drillDownUrl).toBe('/t/beta/evidence/e-old');
+        expect(rows[0].drillDownUrl).toBe('/t/beta/evidence?ev=e-old');
         expect(rows[1].daysOverdue).toBeGreaterThanOrEqual(9);
         expect(rows[2].daysOverdue).toBeGreaterThanOrEqual(4);
     });
@@ -379,6 +380,7 @@ describe('drill-down canViewPortfolio gate', () => {
             canSetMaturity: false,
             canManageAgentSwitches: false,
             canManageOwners: false,
+            canSwitchEvalNightlies: false,
             },
         });
 

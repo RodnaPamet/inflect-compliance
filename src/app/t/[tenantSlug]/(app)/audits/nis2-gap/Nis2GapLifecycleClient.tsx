@@ -18,6 +18,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { UserCombobox } from '@/components/ui/user-combobox';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { BackAffordance } from '@/components/nav/BackAffordance';
+import { OverflowAction, PrimaryAction } from '@/components/layout/PageActions';
 import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
 import {
@@ -30,6 +31,7 @@ import { useTenantMutation } from '@/lib/hooks/use-tenant-mutation';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { apiErrorMessage } from '@/lib/api-error';
 import { isFinalizedNis2Run } from '@/lib/nis2-run-status';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // CC BY 4.0 attribution — carries everywhere derived NIS2 content renders.
 const NIS2_ATTRIBUTION =
@@ -117,6 +119,7 @@ export function Nis2GapLifecycleClient({
     canManage: boolean;
 }) {
     const tx = useTranslations('audits');
+    const tc = useContentText();
     const locale = useLocale();
     const lang = locale === 'bg' ? 'bg' : locale === 'de' ? 'de' : 'en';
     // Derived from the SAME registry key the reads use, so a write's URL and
@@ -306,14 +309,24 @@ export function Nis2GapLifecycleClient({
                 title={tx('nav.nis2Gap')}
                 description={tx('nis2Gap.description')}
                 actions={
-                    <div className="flex items-center gap-tight">
-                        <Link
+                    // A fragment, not a `flex` div: a wrapper made the group one
+                    // flex item that could not wrap, so a phone clipped
+                    // "Повторна оценка" (#5815). On a phone: re-run first, then
+                    // "continue answering" when offered, readiness in "⋯".
+                    <>
+                        <OverflowAction
+                            label={tx('nis2Gap.viewReadiness')}
                             href={`/t/${tenantSlug}/frameworks/NIS2/readiness`}
-                            className={cn(buttonVariants({ variant: 'secondary' }))}
-                            id="nis2-gap-coverage-link"
+                            data-testid="nis2-gap-coverage-menu-item"
                         >
-                            {tx('nis2Gap.viewReadiness')}
-                        </Link>
+                            <Link
+                                href={`/t/${tenantSlug}/frameworks/NIS2/readiness`}
+                                className={cn(buttonVariants({ variant: 'secondary' }))}
+                                id="nis2-gap-coverage-link"
+                            >
+                                {tx('nis2Gap.viewReadiness')}
+                            </Link>
+                        </OverflowAction>
                         {/* The self-assessment page answers the latest run. Offered
                             while that run takes answers, to the roles it admits,
                             so it is reachable at all (#4734). */}
@@ -327,12 +340,14 @@ export function Nis2GapLifecycleClient({
                             </Link>
                         ) : null}
                         {canStartRun ? (
-                            <Button variant="secondary" onClick={handleRerun} disabled={rerunning} id="nis2-gap-rerun-btn">
-                                {rerunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                                {tx('nis2Gap.rerun')}
-                            </Button>
+                            <PrimaryAction>
+                                <Button variant="secondary" onClick={handleRerun} disabled={rerunning} id="nis2-gap-rerun-btn">
+                                    {rerunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                                    {tx('nis2Gap.rerun')}
+                                </Button>
+                            </PrimaryAction>
                         ) : null}
-                    </div>
+                    </>
                 }
             />
 
@@ -466,7 +481,7 @@ export function Nis2GapLifecycleClient({
                                         <Checkbox
                                             checked={!!approved[s.questionId]}
                                             onCheckedChange={(v) => setApproved((prev) => ({ ...prev, [s.questionId]: !!v }))}
-                                            aria-label={tx('nis2Gap.approveAria', { title: s.title })}
+                                            aria-label={tx('nis2Gap.approveAria', { title: tc(s.title) })}
                                         />
                                         <div className="min-w-0 flex-1 space-y-tight">
                                             <div className="flex items-center gap-tight flex-wrap">
@@ -474,7 +489,7 @@ export function Nis2GapLifecycleClient({
                                                 <StatusBadge variant={critVariant(s.criticality)} size="sm">{codeLabel(tx, 'crit', s.criticality)}</StatusBadge>
                                                 {s.consequence === 'PERSONAL_LIABILITY' && <StatusBadge variant="error" size="sm">{tx('nis2Gap.personalLiability')}</StatusBadge>}
                                                 {s.fineExposure && <StatusBadge variant="warning" size="sm">{tx('nis2Gap.fineExposure')}</StatusBadge>}
-                                                <span className="text-sm font-medium text-content-emphasis">{s.title}</span>
+                                                <span className="text-sm font-medium text-content-emphasis">{tc(s.title)}</span>
                                             </div>
                                             <p className="text-xs text-content-muted">{tx('nis2Gap.reasonLegal', { reason: s.reason, legalBasis: s.legalBasis })}</p>
                                         </div>

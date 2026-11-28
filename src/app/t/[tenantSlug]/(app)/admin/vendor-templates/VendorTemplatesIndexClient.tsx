@@ -32,6 +32,7 @@ import { Heading } from '@/components/ui/typography';
 import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { cardVariants } from '@/components/ui/card';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 interface TemplateRow {
     id: string;
@@ -53,6 +54,7 @@ export function VendorTemplatesIndexClient() {
     // which reads `vendors.edit`, not the coarse `canWrite` tier (#5313).
     const canAuthor = useTenantContext().appPermissions.vendors.edit;
     const t = useTranslations('admin');
+    const tc = useContentText();
 
     const [items, setItems] = useState<TemplateRow[] | null>(null);
     const [loading, setLoading] = useState(true);
@@ -213,12 +215,15 @@ export function VendorTemplatesIndexClient() {
                                 href={tenantHref(
                                     `/admin/vendor-templates/${row.id}`,
                                 )}
-                                className="flex items-center justify-between py-3 hover:bg-bg-muted/50 px-2 rounded transition"
+                                // Below `sm` the badges and date go under the
+                                // name instead of beside it, where a phone
+                                // clipped them off the right edge.
+                                className="flex flex-col gap-tight py-3 hover:bg-bg-muted/50 px-2 rounded transition sm:flex-row sm:items-center sm:justify-between"
                                 data-testid={`template-row-${row.id}`}
                             >
-                                <div>
+                                <div className="min-w-0 break-words">
                                     <div className="text-sm text-content-emphasis font-medium">
-                                        {row.name}
+                                        {tc(row.name)}
                                     </div>
                                     <div className="text-xs text-content-subtle">
                                         {t('vendorTemplates.rowMeta', {
@@ -229,7 +234,10 @@ export function VendorTemplatesIndexClient() {
                                         })}
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-compact">
+                                <div
+                                    className="flex flex-wrap items-center gap-compact"
+                                    data-testid={`template-row-status-${row.id}`}
+                                >
                                     {row.isGlobal && (
                                         <StatusBadge variant="info" size="sm" data-testid={`template-built-in-${row.id}`}>
                                             {t('vendorTemplates.builtIn')}

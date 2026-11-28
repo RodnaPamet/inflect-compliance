@@ -241,6 +241,17 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Read-only sibling at /risk-matrix-config (risks.view).',
     },
 
+    // ── Workspace default language (owner decision 2026-11-24) ──────
+    {
+        path: new RegExp(`^${T}\\/admin\\/workspace-language$`),
+        permission: 'admin.manage',
+        note:
+            'Reading and setting the language of text the product writes into ' +
+            'this workspace\'s records on its behalf (first, NIS2 dispatch task ' +
+            'titles). Workspace-wide, so on the key of the other workspace ' +
+            'settings; it changes no one\'s interface language.',
+    },
+
     // ── Risk appetite approval (#5313 item 11) ──────────────────────
     {
         path: new RegExp(`^${T}\\/risk-appetite\\/approve$`),
@@ -654,6 +665,35 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'ingests nothing: the report must be signed by a scanner key the ' +
             'tenant registered, which takes admin.agent_registry.',
     },
+    // ── Agent-surface rules scans (`scanent-agent-rules/1`) ─────────
+    //
+    // The scanner's third report, its own key by owner decision. Above the
+    // catch-all so a POST resolves here; the GET is the inventory read.
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/agent-rule-scans$`),
+        methods: ['POST'],
+        permission: 'admin.agent_rules_ingest',
+        note:
+            'Submit a signed scanent-agent-rules/1 report: what static rules ' +
+            'found in the MCP tool definitions a scanner read. The key alone ' +
+            'ingests nothing: the report must be signed by a scanner key the ' +
+            'tenant registered, which takes admin.agent_registry.',
+    },
+    // ── Probe runs (`scanent-probes/1`) ──────────────────────────────
+    //
+    // A prober's report (active flavour, step 8a), its own key by owner
+    // decision. Above the catch-all so a POST resolves here; the GET is the
+    // inventory read.
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/probe-runs$`),
+        methods: ['POST'],
+        permission: 'admin.agent_probes_ingest',
+        note:
+            'Submit a signed scanent-probes/1 report: what a run of attacker ' +
+            'probes made agents do. The key alone ingests nothing: the report ' +
+            'must be signed by a prober key the tenant registered (admin.agent_registry) ' +
+            'and its scope by an approver key the owner registered.',
+    },
     // ── Third-party application scans (`scanent-integrations/1`) ─────
     //
     // The scanner's second report, its own key by owner decision: a key
@@ -856,6 +896,24 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'harness list is; submitting one is the integrations ingest key, above.',
     },
     {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/agent-rule-scans$`),
+        methods: ['GET'],
+        permission: ['admin.agent_registry_view', 'admin.agent_registry'],
+        mode: 'any',
+        note:
+            'List agent-surface rules scans. Reading the inventory, as the ' +
+            'harness list is; submitting one is the agent-rules ingest key, above.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/probe-runs$`),
+        methods: ['GET'],
+        permission: ['admin.agent_registry_view', 'admin.agent_registry'],
+        mode: 'any',
+        note:
+            'List probe runs. Reading the inventory, as the harness list is: ' +
+            'no excerpt and no endpoint; submitting one is the probe ingest key, above.',
+    },
+    {
         path: new RegExp(`^${T}\\/admin\\/agents\\/discovered$`),
         methods: ['GET'],
         permission: ['admin.agent_registry_view', 'admin.agent_registry'],
@@ -1019,6 +1077,44 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'they bind must not be able to switch them off.',
     },
 
+    // ── Hosted Managed Agents opt-in (Step 6b) ─────────────────────
+    {
+        path: new RegExp(`^${T}\\/admin\\/hosted-managed-agents(\\/.*)?$`),
+        permission: 'admin.tenant_lifecycle',
+        note:
+            'Whether this workspace\'s agent runs may be hosted in Inflect\'s ' +
+            'own Anthropic organisation, which stores the run\'s instructions ' +
+            'and read-tool output in the US without Zero Data Retention until ' +
+            'the run ends (Step 6b of docs/claude-managed-agents-design.md). ' +
+            'OWNER-only, and the usecase also refuses an API key, an agent and ' +
+            'a job: it moves the workspace\'s data to a sub-processor.',
+    },
+
+    // ── The Managed Agents switch, the workspace's half (#5964) ────
+    // Method-scoped, as agent-driver is: every admin READS whether the engine
+    // is on and who decided; only an OWNER changes it. First match wins, so
+    // the GET rule sits above the rule that covers every other method.
+    {
+        path: new RegExp(`^${T}\\/admin\\/managed-agents$`),
+        methods: ['GET'],
+        permission: 'admin.view',
+        note:
+            'Read whether the Managed Agents engine is on for this workspace, '
+            + 'who decided it (the operator\'s AGENT_MANAGED_AGENTS override or '
+            + 'the workspace owner\'s toggle) and the stored toggle. Every admin '
+            + 'can see it, as they see the engine gate it is a term of.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/managed-agents$`),
+        permission: 'admin.tenant_lifecycle',
+        note:
+            'Turn the Managed Agents engine on or off for this workspace (owner '
+            + 'decisions 2026-11-25). OWNER-only on the key that changes the '
+            + 'engine itself, and the usecase also refuses an API key, an agent '
+            + 'and a job: it decides whether runs may use the customer\'s own '
+            + 'Anthropic workspace at all.',
+    },
+
     // ── JML identity-write authority (per direction) ────────────────
     {
         path: new RegExp(`^${T}\\/admin\\/identity-write-policy(\\/.*)?$`),
@@ -1176,6 +1272,19 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'weaker gate here than the handler enforces. Subtree rule, so the ' +
             'per-connection path is gated identically to any future index rather ' +
             'than by a second rule that could drift.',
+    },
+
+    // ── Probe approver keys (active flavour, step 8a) ───────────────
+    {
+        path: new RegExp(`^${T}\\/admin\\/probe-approver-keys(\\/[^/]+)?$`),
+        methods: ['GET', 'POST', 'DELETE'],
+        permission: 'admin.tenant_lifecycle',
+        note:
+            'The keys allowed to authorise a probe engagement: they sign the ' +
+            'engagement scope. OWNER-only by owner decision (2026-11-25): who may ' +
+            'authorise probing the tenant\'s agents is the owner\'s decision. A ' +
+            'SIBLING of admin/agents/, so the register\'s catch-all and the AI ' +
+            'admin\'s agent paths never reach it.',
     },
 
     // ── Integration passport, per MCP connection (#3672) ────────────

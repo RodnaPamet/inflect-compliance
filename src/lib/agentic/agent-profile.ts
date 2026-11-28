@@ -187,10 +187,32 @@ const RUNS_PROFILES: Readonly<Record<AgentDriver, boolean>> = {
     // Anthropic row of `docs/sub-processors.md` names "tenant-authored agent
     // instructions" in the same diff.
     'tool-runner': true,
+    // TRUE since Step 5b (#4165): the driver sends the pinned instructions in
+    // the session's `system` override, fenced as the operator's block, and
+    // only `profileTools` are dispatched. A profile reaches it from Step 5d
+    // (#4167), in a workspace that chose it (`profileEngineRequestFor`).
+    'managed-agents': true,
 };
 
 export function runsProfiles(driver: AgentDriver): boolean {
     return RUNS_PROFILES[driver];
+}
+
+/**
+ * WHICH ENGINE A PROFILE'S DEFINITION ASKS FOR (Step 5d of
+ * `docs/claude-managed-agents-design.md`, #4167), given the engine mode the
+ * workspace chose (at admission) or the run recorded (in the worker).
+ *
+ * The Managed Agents engine for a workspace that chose it, the Tool Runner for
+ * every other. A REQUEST, as every definition's `driver` is: `selectRunDriver`
+ * still intersects it with what the deployment and the tenant permit, so a
+ * workspace that chose MANAGED_AGENTS on a deployment whose switch is off gets
+ * the static engine and admission refuses the profile by name
+ * (`PROFILE_NEEDS_REASONING_ENGINE`), exactly as before this engine existed.
+ * Every other mode keeps the answer every profile had before Step 5d.
+ */
+export function profileEngineRequestFor(mode: string | null | undefined): AgentDriver {
+    return mode === 'MANAGED_AGENTS' ? 'managed-agents' : 'tool-runner';
 }
 
 /**
@@ -214,6 +236,7 @@ const RUNS_FLOWS: Readonly<Record<AgentDriver, boolean>> = {
     static: false,
     flue: false,
     'tool-runner': false,
+    'managed-agents': false,
 };
 
 export function runsFlows(driver: AgentDriver): boolean {
@@ -508,6 +531,10 @@ const RUNS_SUBAGENTS: Readonly<Record<AgentDriver, boolean>> = {
     // instructions", which the Anthropic row of `docs/sub-processors.md`
     // already names.
     'tool-runner': true,
+    // FALSE (Step 5b): the agent Inflect provisions carries no `multiagent`,
+    // and the engine offers no `delegate`. A version with sub-agents is
+    // refused by name on it rather than run without its delegates.
+    'managed-agents': false,
 };
 
 export function runsSubagents(driver: AgentDriver): boolean {
@@ -547,6 +574,9 @@ const RUNS_DEFERRALS: Readonly<Record<AgentDriver, boolean>> = {
     // refuses every version with deferred tools by name rather than running
     // it as though its calls did not wait.
     'tool-runner': true,
+    // FALSE (Step 5b): a session cannot be parked on a transcript Inflect
+    // holds, so a version with deferred tools is refused by name.
+    'managed-agents': false,
 };
 
 export function runsDeferrals(driver: AgentDriver): boolean {

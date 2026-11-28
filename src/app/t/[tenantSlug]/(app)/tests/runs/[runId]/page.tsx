@@ -9,6 +9,7 @@
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { useState, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
+import { useLocalizedPlanName } from '@/lib/agentic/use-localized-plan-name';
 import { useParams, useRouter } from 'next/navigation';
 import { Paperclip } from 'lucide-react';
 import { textLinkVariants } from '@/components/ui/typography';
@@ -23,6 +24,7 @@ import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { useToastWithUndo } from '@/components/ui/hooks';
 import { Tooltip } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -82,6 +84,7 @@ interface TestRunDetail {
 
 export default function TestRunPage() {
     const t = useTranslations('controlTests');
+    const planName = useLocalizedPlanName();
     const EV_KIND_OPTIONS = useMemo(() => buildEvKindOptions(t), [t]);
     // R4-P3 #11 — render enums through the SHARED label builders so the run page
     // speaks the same localized vocabulary ("Completed" / "Pass") as the plan
@@ -478,7 +481,7 @@ export default function TestRunPage() {
 
             title={
                 <span id="test-run-title">
-                    {t('run.title')}{run.testPlan ? ` — ${run.testPlan.name}` : ''}
+                    {t('run.title')}{run.testPlan ? ` — ${planName(run.testPlan.name)}` : ''}
                 </span>
             }
             meta={
@@ -534,11 +537,10 @@ export default function TestRunPage() {
                             return (
                                 <li key={step.id} className="flex gap-compact text-sm items-start">
                                     {isRunning && canExecute ? (
-                                        <input
-                                            type="checkbox"
-                                            className="mt-1 flex-shrink-0"
+                                        <Checkbox
+                                            className="mt-0.5"
                                             checked={checked}
-                                            onChange={() => setCheckedSteps((prev) => {
+                                            onCheckedChange={() => setCheckedSteps((prev) => {
                                                 const next = new Set(prev);
                                                 if (next.has(step.id)) next.delete(step.id); else next.add(step.id);
                                                 return next;
@@ -690,7 +692,7 @@ export default function TestRunPage() {
                         // secondary: the open form holds this region's primary.
                         <Button
                             variant="secondary"
-                            icon={showEvForm ? undefined : <Plus className="-ml-0.5 -mr-2.5" />}
+                            icon={showEvForm ? undefined : <Plus />}
                             onClick={() => { setShowEvForm(!showEvForm); setEvError(''); }}
                             id="link-evidence-btn"
                         >

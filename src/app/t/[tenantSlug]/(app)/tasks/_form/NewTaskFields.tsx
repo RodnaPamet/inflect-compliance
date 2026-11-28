@@ -32,9 +32,12 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import {
     SELECTABLE_LINK_ENTITY_TYPES,
+    pendingLinkLabel,
     type NewTaskFormFields,
     type NewTaskFormReturn,
 } from './useNewTaskForm';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 type Tr = (key: string) => string;
 const optsFrom = (t: Tr, prefix: string, values: readonly string[]): ComboboxOption[] =>
@@ -62,6 +65,7 @@ export function NewTaskFields({
 }) {
     const t = useTranslations('tasks');
     const tCommon = useTranslations('common');
+    const tc = useContentText();
     const untitled = tCommon('ui.untitled');
     // A preset link (staged by the control / risk / asset page the form
     // was opened from) carries only a type and an id. Look its name up
@@ -368,15 +372,15 @@ export function NewTaskFields({
                 {form.pendingLinks.length > 0 && (
                     <div className="space-y-1" id="pending-links-list">
                         {form.pendingLinks.map((l, i) => (
-                            <div
+                            <ShadedRow padding="none"
                                 key={i}
-                                className="flex items-center gap-tight text-sm text-content-default bg-bg-default/50 rounded px-3 py-1.5"
+                                className="flex items-center gap-tight text-sm text-content-default px-3 py-1.5"
                             >
                                 <StatusBadge variant="info">
                                     {form.linkTypeLabel(l.entityType)}
                                 </StatusBadge>
                                 <span className="text-xs flex-1">
-                                    {l.label ?? t('new.linkedRecord')}
+                                    {pendingLinkLabel(l, tc) ?? t('new.linkedRecord')}
                                 </span>
                                 <Tooltip content={t('new.removeTooltip')}>
                                     <button
@@ -388,7 +392,7 @@ export function NewTaskFields({
                                         ×
                                     </button>
                                 </Tooltip>
-                            </div>
+                            </ShadedRow>
                         ))}
                     </div>
                 )}

@@ -18,6 +18,7 @@ import type { WorkflowDefinition } from '@/lib/agentic/workflow-types';
 
 import { runFlueDriver } from '@/lib/agentic/flue/driver';
 import { runToolRunnerDriver } from '@/lib/agentic/tool-runner/driver';
+import { runManagedAgentsDriver } from '@/lib/agentic/managed-agents/driver';
 import { runStaticDriver } from './static-driver';
 import type { RunDriver } from './types';
 
@@ -45,6 +46,12 @@ const DRIVERS: Partial<Record<AgentDriver, RunDriver>> = {
     // tenant chose it and the Tool Runner is available to the workspace
     // (`AGENT_DRIVER_TOOL_RUNNER`, or its organization's choice when unset).
     'tool-runner': runToolRunnerDriver,
+    // Mapped and gated, as the others are (Step 5b, #4165; on from Step 5d,
+    // #4167): `resolveAgentDriver` permits this key only for a workspace that
+    // chose MANAGED_AGENTS, with `AGENT_MANAGED_AGENTS` on and
+    // `DRIVER_IMPLEMENTED['managed-agents']` true. Reverting that flag turns
+    // the engine off; this line does not change.
+    'managed-agents': runManagedAgentsDriver,
 };
 
 /**

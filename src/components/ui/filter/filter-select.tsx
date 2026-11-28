@@ -7,6 +7,7 @@
 import { cn } from "@inflect/ui/lib/cn";
 import { Command, useCommandState } from "cmdk";
 import { ChevronDown, ListFilter } from "lucide-react";
+import { useTranslations } from "next-intl";
 import {
   Fragment,
   PropsWithChildren,
@@ -123,6 +124,7 @@ export function FilterSelect({
   }>(undefined);
 
   const [isOpen, setIsOpen] = useState(false);
+  const tShortcut = useTranslations("shortcutDescriptions");
 
   // Epic 57 — `F` on any list page opens the first FilterSelect
   // trigger. The hook blocks the shortcut inside text inputs and any
@@ -139,7 +141,7 @@ export function FilterSelect({
     enabled: !isOpen && !!hostRef,
     scope: "global",
     within: hostRef,
-    description: "Open filters",
+    description: tShortcut("openFilters"),
   });
 
   const [search, setSearch] = useState(
@@ -511,7 +513,7 @@ export function FilterSelect({
           // Count an active content search alongside structured filters so
           // the badge signals "something is filtering" even when the search
           // text lives inside the (closed) dropdown.
-          <div className="flex size-4 shrink-0 items-center justify-center rounded-full bg-brand-emphasis text-[0.625rem] text-content-inverted">
+          <div className="flex size-4 shrink-0 items-center justify-center rounded-full bg-brand-emphasis text-xs text-content-inverted">
             {(activeFilters?.length ?? 0) +
               (contentSearch && searchValue ? 1 : 0)}
           </div>
@@ -521,7 +523,7 @@ export function FilterSelect({
               className={cn(
                 "hidden shrink-0 items-center rounded border",
                 "border-border-subtle bg-bg-muted px-1.5 py-0.5",
-                "text-[10px] font-medium text-content-muted",
+                "text-xs font-medium text-content-muted",
                 "md:inline-flex",
                 "group-data-[state=open]:hidden",
               )}
@@ -619,7 +621,7 @@ function FilterButton({
       // value (the top-level filter-type list), so cmdk has a
       // stable searchable token in both modes.
       value={`${label} ${option?.value ?? filter.key}`}
-      keywords={[label]}
+      keywords={[label, ...(option?.keywords ?? [])]}
       onSelect={onSelect}
       onMouseDown={(e) => {
         // Keep the search input focused when selecting with mouse
@@ -666,6 +668,7 @@ const CommandEmpty = ({
   onSelect: () => void;
   askAI?: boolean;
 }>) => {
+  const tFilter = useTranslations("ui.filterList");
   // If the selected filter has no options (and shouldFilter is true,
   // meaning it's leveraging Command.List's native filtering and not external/async filtering),
   // show the search input as an option
@@ -678,7 +681,7 @@ const CommandEmpty = ({
     if (!search)
       return (
         <Command.Empty className="p-2 text-center text-sm text-content-muted">
-          Start typing to search...
+          {tFilter("startTyping")}
         </Command.Empty>
       );
 

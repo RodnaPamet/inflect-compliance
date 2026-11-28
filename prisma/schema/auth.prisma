@@ -107,6 +107,19 @@ model Tenant {
   /// or sums > 1.0 are rejected at the usecase layer.
   /// Audit Coherence S5 (2026-05-22).
   readinessWeightsJson              Json?
+  /// The workspace's default language (#5868, owner decision 2026-11-24):
+  /// the language of text the PRODUCT writes into this workspace's records on
+  /// its behalf, which a person may then edit — first, the NIS2 gap-assessment
+  /// dispatch task titles. It is NOT anybody's interface language, which stays
+  /// a per-browser cookie (`inflect_locale`).
+  ///
+  /// Plain text constrained by the CHECK `Tenant_defaultLocale_supported` to
+  /// `SUPPORTED_LOCALES` (`src/lib/locale-constants.ts`), never a Postgres
+  /// enum: adding a language is then a CHECK widened in a migration, not an
+  /// `ALTER TYPE` that fails still-running containers mid-deploy. Default
+  /// `en`, which is what every workspace wrote before the column existed.
+  /// One writer: `usecases/workspace-language.ts`.
+  defaultLocale                     String                             @default("en")
   createdAt                         DateTime                           @default(now())
   updatedAt                         DateTime                           @updatedAt
   assets                            Asset[]
@@ -212,6 +225,8 @@ model Tenant {
   tenantSkillVersions               TenantSkillVersion[]
   agentProfiles                     AgentProfile[]
   agentProfileVersions              AgentProfileVersion[]
+  agentProfileProvisions            AgentProfileProvision[]
+  managedAgentsCleanups             ManagedAgentsCleanup[]
   agentSpendingAuthorities          AgentSpendingAuthority[]
   peerAgentMessages                 PeerAgentMessage[]
   peerAgentKillSwitches             PeerAgentKillSwitch[]
@@ -228,6 +243,13 @@ model Tenant {
   thirdPartyAppScans                ThirdPartyAppScan[]
   discoveredThirdPartyApps          DiscoveredThirdPartyApp[]
   thirdPartyAppScanItems            ThirdPartyAppScanItem[]
+  agentRuleScans                    AgentRuleScan[]
+  agentRuleScanItems                AgentRuleScanItem[]
+  agentProberKeys                   AgentProberKey[]
+  probeApproverKeys                 ProbeApproverKey[]
+  probeRuns                         ProbeRun[]
+  probeRunTargets                   ProbeRunTarget[]
+  probeRunOutcomes                  ProbeRunOutcome[]
   knowledgeChunks                   KnowledgeChunk[]
   knowledgeChunkEmbeddings          KnowledgeChunkEmbedding[]
   discoveredAgents                  DiscoveredAgent[]
@@ -238,6 +260,7 @@ model Tenant {
   agentServicePrincipalConfirmations AgentServicePrincipalConfirmation[]
   discoveredAgentAttributions       DiscoveredAgentAttribution[]
   workflowRunDeferrals              WorkflowRunDeferral[]
+  workflowRunCheckpoints            WorkflowRunCheckpoint[]
   auditWorkpapers                   AuditWorkpaper[]
   auditWorkpaperFindings            AuditWorkpaperFinding[]
   auditWorkpaperSampleReviews       AuditWorkpaperSampleReview[]
@@ -411,6 +434,9 @@ model Organization {
   maturityRatings              OrgMaturityRating[]
   securityInitiatives          OrgSecurityInitiative[]
   initiativeLinks              OrgInitiativeLink[]
+  /// The evaluation nightlies last switched from this (operator)
+  /// organization (owner decision 2026-11-27). `SET NULL` on the switch side.
+  evalNightlySwitchesChanged   EvalNightlySwitch[]
 }
 
 // Per-user, per-org role assignment.
@@ -1278,6 +1304,9 @@ model User {
   /// #3672 — external agent connections this user is the accountable owner of
   /// (integration passport P11). `SET NULL` on the connection side.
   integrationConnectionsOwned   IntegrationConnection[]         @relation("IntegrationConnectionOwner")
+  /// The evaluation nightlies this user last switched (owner decision
+  /// 2026-11-27). `SET NULL` on the switch side.
+  evalNightlySwitchesChanged    EvalNightlySwitch[]             @relation("EvalNightlySwitchChangedBy")
 }
 
 model Account {
@@ -1967,6 +1996,29 @@ model TenantSecuritySettings {
   auditorReadsAiDecisionLog    Boolean @default(false)
   auditorReadsAgentReceipts    Boolean @default(false)
   auditorReadsAgentQuarantine  Boolean @default(false)
+  /// HOSTED MANAGED AGENTS: has an OWNER opted this workspace in to running
+  /// Managed Agents in INFLECT's own Anthropic organisation (Step 6b of
+  /// `docs/claude-managed-agents-design.md`, shape MA-C1)? Default FALSE.
+  /// Written only by `usecases/hosted-managed-agents-opt-in.ts`, behind a
+  /// literal `requirePermission('admin.tenant_lifecycle')`, by a person, and
+  /// audited. It is one of five terms: the source constant
+  /// `HOSTED_MANAGED_AGENTS_ACTIVE`, the deployment's workspace pair in
+  /// `src/env.ts`, this opt-in, a residency that is not LOCAL_ONLY and the
+  /// plan entitlement must all hold, and a workspace with its own connected
+  /// Anthropic workspace always runs there instead.
+  hostedManagedAgentsOptIn     Boolean @default(false)
+  /// THE MANAGED AGENTS SWITCH, THE WORKSPACE'S HALF (#5964, owner decisions
+  /// 2026-11-25): has an OWNER turned the Managed Agents engine on for this
+  /// workspace? Default FALSE. Read only while the operator's override
+  /// `AGENT_MANAGED_AGENTS` is UNSET: `1`/`true` turns the engine on for every
+  /// workspace and any other set value off for every workspace, whatever this
+  /// says (`managedAgentsDecisionFor`, `src/lib/agentic/agent-switches-policy.ts`).
+  /// Written only by `usecases/managed-agents-switch.ts`, behind a literal
+  /// `requirePermission('admin.tenant_lifecycle')`, by a person, and audited.
+  /// OFF refuses new Managed Agents runs by name and hides the Anthropic
+  /// workspace card; the connection, the engine choice and everything at
+  /// Anthropic are kept, so turning it back on resumes.
+  managedAgentsEnabled         Boolean @default(false)
 
   createdAt                    DateTime          @default(now())
   updatedAt                    DateTime          @updatedAt
@@ -2119,7 +2171,10 @@ model UserCalendarConnection {
   userId         String
   /// 'google-calendar' | 'outlook-calendar'.
   provider       String
-  /// encryptField(JSON.stringify({ accessToken, refreshToken, expiresAt })).
+  /// JSON.stringify({ accessToken, refreshToken, expiresAt }), sealed by the
+  /// Epic B extension under the tenant's DEK (`v2:`; it is in ENCRYPTED_FIELDS,
+  /// so both rotation sweeps cover it). Rows written before #5937 are `v1:`
+  /// (global KEK) and still read; their next write moves them. '' = revoked.
   tokenEncrypted String
   /// The scopes actually GRANTED, which may be narrower than those requested —
   /// a user can decline individual scopes on the Google consent screen, and a
@@ -2135,6 +2190,12 @@ model UserCalendarConnection {
   /// Why it was revoked, for the settings surface. Never a raw provider body.
   revokedReason  String?
   lastPushedAt   DateTime?
+  /// Set when the person disconnected and some pushed events could not be
+  /// removed at once. The token is KEPT, the nightly run retries only the
+  /// deletes, and the connection is revoked when they are done or after
+  /// `DISCONNECT_RETRY_DAYS`, whichever comes first (#5937 step 2). NULL on a
+  /// live connection; cleared by a reconnect.
+  disconnectRequestedAt DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   tenant         Tenant    @relation(fields: [tenantId], references: [id])
@@ -2258,13 +2319,27 @@ model TenantScimToken {
 /// + dsar-erasure.ts and docs/dsar.md for the multi-PR sequence).
 model DataSubjectRequest {
   id              String                   @id @default(cuid())
-  userId          String
-  user            User                     @relation(fields: [userId], references: [id])
+  /// The subject. NULL once they are erased (#5940): the FK is
+  /// `ON DELETE SET NULL ("userId")`, so the request survives as evidence
+  /// that it was handled and stops pointing at the person. `eraseUser`
+  /// nulls `fulfilmentNotes` and `exportUrl` in the same transaction. A
+  /// NULL row matches no tenant's RLS policy: it is evidence in the
+  /// database only.
+  userId          String?
+  user            User?                    @relation(fields: [userId], references: [id], onDelete: SetNull)
   type            DataSubjectRequestType
   status          DataSubjectRequestStatus @default(RECEIVED)
   requestedAt     DateTime                 @default(now())
   verifiedAt      DateTime?
   completedAt     DateTime?
+  /// When a `dsar-erase` preflight last showed this request as an erasure
+  /// it would admit (#5940, owner decision 2026-11-25, third round).
+  /// `dsar-erase` erases only a request stamped within
+  /// `ERASURE_PREFLIGHT_VALID_HOURS` (`jobs/dsar-erasure-request.ts`), so the
+  /// approved write acts on the request the owner read and on no other.
+  /// Written only by `stampErasurePreflight`, and never cleared: the row
+  /// survives the erasure as evidence, and the stamp is part of it.
+  erasurePreflightAt DateTime?
   /// One of the DSAR_REJECTION_REASONS constants (src/lib/dsar.ts) when
   /// status = REJECTED.
   rejectionReason String?

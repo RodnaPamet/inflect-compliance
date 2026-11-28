@@ -473,6 +473,20 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         justification:
             'third-party-app-scans.listThirdPartyAppScans and getThirdPartyAppInventory filter by tenantId and order by asOf desc, then createdAt and id; bounded take ≤200 (the list) and ≤51 (the inventory window)',
     },
+    // ── Agent-surface rules scans (`scanent-agent-rules/1`) ──────────
+    {
+        model: 'AgentRuleScan',
+        fields: ['tenantId', 'asOf'],
+        justification:
+            'agent-rule-scans.listAgentRuleScans and getAgentRuleInventory filter by tenantId and order by asOf desc, then createdAt and id; bounded take ≤200 (the list) and ≤51 (the inventory window)',
+    },
+    // ── Probe runs (`scanent-probes/1`, step 8a) ─────────────────────
+    {
+        model: 'ProbeRun',
+        fields: ['tenantId', 'startedAt'],
+        justification:
+            'probe-runs.listProbeRuns filters by tenantId and orders by startedAt desc, then createdAt and id; bounded take ≤200',
+    },
     {
         model: 'AgentHarnessAcceptance',
         fields: ['tenantId', 'discoveredAgentId'],
@@ -724,6 +738,7 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     IdentityAccountLink: 'reconcileIdentityAccountLinks reads existing links by (tenantId, connectedAccountId IN [...]) to tell a re-verify from a new link — served by the field-level @unique on connectedAccountId, with @@index([tenantId, employeeId]) covering the leaver-path lookup by worker; bounded take \u2264 10000 (MAX_EMPLOYEES). The #3051 step-5c target population terminated_employee_entra_account_ids adds a third shape \u2014 (tenantId, lastVerifiedAt >= cutoff, contradictedAt IS NULL) with relation predicates on the employee and the account \u2014 which the tenantId-leading @@index([tenantId, employeeId]) serves as a tenant scan over a table bounded by one tenant\u2019s linked accounts; bounded take = MAX_POPULATION_ROWS + 1.',
     TenantCalendarConsent: 'getConsentStates filters by tenantId alone and is bounded by the provider count (1) — covered by the tenantId-leading @@unique([tenantId, provider]).',
     UserCalendarConnection: 'listCalendarConnections filters by (tenantId, userId) and orders by provider — covered by the tenantId-leading @@unique([tenantId, userId, provider]); bounded take = the provider count (2). The push fan-out\'s (tenantId, provider, revokedAt) scan has its own composite.',
+    UserCalendarEventMapping: 'The calendar push\'s MappingStore.list (#5937 step 2) filters by (tenantId, userId, provider) for one person\'s one connection — the leading three columns of @@index([tenantId, userId, provider, state]) and of the @@unique identity key; ordered by id only for a stable read; bounded take = MAPPING_READ_CAP.',
     Employee: 'listEmployees filters by tenantId (+status IN) — covered by @@index([tenantId, status]); bounded take = PERSONNEL_ROSTER_CAP + 1, and a count over the same filter only when that cap is passed. The #3051 step-5c target populations read (tenantId, status TERMINATED) with the same index, one of them adding hrisRecordId IS NOT NULL as an in-page filter; bounded take = MAX_POPULATION_ROWS + 1.',
     EvidenceReview: 'getLatestSubmitters (evidence review-gate SoD) filters by (tenantId, evidenceId IN […]) + action equality, orders by createdAt desc — covered by @@index([tenantId, evidenceId]); action is a small in-page equality filter; bounded by the evidenceId set (bulk cap ≤100).',
     EvidenceControlLink: 'listControlLinks filters by (tenantId, evidenceId) — covered by @@index([tenantId, evidenceId]); bounded by the single evidence row it lists links for.',
@@ -759,6 +774,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     // Harness ingest (#3665) — both read per tenant with a bounded take.
     AgentHarnessScannerKey:
         'listHarnessScannerKeys, the harness tab\'s key card (getHarnessScannerKeysView, ordered by createdAt desc) and the scan ingest filter by tenantId (+ revokedAt IS NULL) only — a tenant trusts a handful of scanner keys, covered by the tenantId-leading @@unique([tenantId, keyFingerprint]) and @@index([tenantId, agentId]); bounded take ≤201.',
+    // Probe runs (step 8a) — the two key registers, each read per tenant with a
+    // bounded take, as the scanner keys are.
+    AgentProberKey:
+        'listAgentProberKeys (ordered by createdAt desc) and the probe-run ingest filter by tenantId (+ revokedAt IS NULL) only — a tenant trusts a handful of prober keys, covered by the tenantId-leading @@unique([tenantId, keyFingerprint]) and @@index([tenantId, agentId]); bounded take ≤201.',
+    ProbeApproverKey:
+        'listProbeApproverKeys (ordered by createdAt desc) filters by tenantId alone, and the ingest reads one row by (tenantId, keyFingerprint) — a tenant registers a handful of approver keys, covered by the tenantId-leading @@unique([tenantId, keyFingerprint]); bounded take ≤200.',
     // Audit workpapers (#3675) — listAuditWorkpapers filters by tenantId plus
     // an optional procedure/period/auditor equality and orders by createdAt desc.
     AuditWorkpaper:
@@ -790,6 +811,11 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     TenantSkillVersion:
         'read by (tenantId, skillId) ordered by version — exactly @@unique([tenantId, skillId, version]) — or by (tenantId, status) for the mount read and the approval budget check, covered by @@index([tenantId, status]); bounded take ≤500.',
     // Agent profiles (#4143) — one profile per agent, a handful of versions each.
+    // Step 5c (#4166): the remote clean-up's reads.
+    AgentProfileProvision:
+        'the one list read is the clean-up\'s readRecordedAgents: every recorded agent of ONE tenant by (tenantId[, createdAt <= cutoff]) ordered by createdAt, bounded take 5000 — tenantId leads three indexes, and the rows are one per approved profile version per workspace.',
+    ManagedAgentsCleanup:
+        'a tenant\'s records by (tenantId[, connectionId, trigger, status]) — @@index([tenantId, status]) and @@index([tenantId, connectionId]) lead with tenantId; the data-lifecycle retry\'s one cross-tenant read is (status = OPEN) ordered by createdAt, served by @@index([status, createdAt]); every read is bounded.',
     AgentProfileVersion:
         'getAgentProfile reads one profile\'s versions by (tenantId, profileId) ordered by version desc — exactly @@unique([tenantId, profileId, version]); every other read is by (tenantId, profileId, version) or (tenantId, profileId, status), covered by the same unique and the partial uniques on status; bounded take ≤50.',
     // Spending authority (Agent Pay Phase 1) — at most one row per agent per rail.
@@ -802,6 +828,11 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'the third-party application ingest reads the applications a report names by (tenantId, applicationId IN …) — exactly the @@unique([tenantId, applicationId]); no order; bounded take by the report\'s application count (≤5000).',
     ThirdPartyAppScanItem:
         'the Integrations tab reads the latest scans\' items by (tenantId, scanId IN …) ordered by scanId, appId — the leading columns of @@unique([tenantId, scanId, appId]); bounded take ≤15001 (three scans of at most 5000 applications, one past the cap).',
+    // A probe run's targets and outcomes (active flavour, step 8b) — read one run at a time, or by finding reference.
+    ProbeRunTarget:
+        'the Probes tab\'s run detail reads one run\'s targets by (tenantId, runId) ordered by origin, id — the leading columns of @@unique([tenantId, runId, endpointDigest]); a run holds the handful of agents its scope named; bounded take ≤500.',
+    ProbeRunOutcome:
+        'the Probes tab\'s run detail reads one run\'s outcomes by (tenantId, runId) — @@index([tenantId, runId]), at most the catalogue times the targets, bounded take ≤1001; the inventory reads the latest raising outcome per open finding by (tenantId, sourceRef IN …, verdict) — @@index([tenantId, sourceRef]), bounded take by the references asked about.',
     // The auditor agent's narrative of a workpaper (#3749) — at most one per workpaper.
     AuditWorkpaperNarrative:
         'the period read\'s narrated flag and the capture read narratives by (tenantId, workpaperId IN …) — exactly the @@unique([tenantId, workpaperId]); no order; bounded take by the ids asked about (≤50 shown workpapers, ≤6 narratives an answer carries), one row per workpaper.',

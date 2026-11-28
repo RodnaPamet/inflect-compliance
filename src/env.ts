@@ -649,14 +649,30 @@ export const env = createEnv({
         // this says, and a named tenant stays open past `AGENT_PROFILES=0`.
         // Read through `agentProfilesDecisionFor`.
         AGENT_PROFILES_TENANTS: z.string().optional(),
-        // MANAGED AGENTS IN THE CUSTOMER'S OWN ANTHROPIC WORKSPACE (Step 5a of
-        // docs/claude-managed-agents-design.md) — opt-in. With it unset the
-        // `anthropic-workspace` integration provider is not registered, so no
-        // connection to a customer's workspace can be saved or tested and the
-        // integrations page shows no card for one. '1'/'true' on, anything else
-        // off, for the reason AGENT_DRIVER_FLUE above carries. Read through
-        // `managedAgentsEnabled` (src/lib/agentic/managed-agents-switch.ts).
+        // MANAGED AGENTS IN THE CUSTOMER'S OWN ANTHROPIC WORKSPACE — the
+        // operator's OVERRIDE of a switch each workspace decides (#5964, owner
+        // decisions 2026-11-25). Three states, as AGENT_PROFILES and
+        // AGENT_DRIVER_TOOL_RUNNER: unset leaves it to each workspace's owner
+        // (Admin → AI features; production), '1'/'true' turns the engine on
+        // for every workspace, any other value turns it off for every
+        // workspace. Off, the workspace's Anthropic workspace card is hidden,
+        // a save or Test of it is refused, and no Managed Agents run starts or
+        // continues. Read only through `managedAgentsDecisionFor`
+        // (src/lib/agentic/agent-switches-policy.ts); a guard refuses any
+        // other read.
         AGENT_MANAGED_AGENTS: z.string().optional(),
+        // INFLECT'S OWN ANTHROPIC WORKSPACE FOR HOSTED MANAGED AGENTS (Step 6b
+        // of docs/claude-managed-agents-design.md, shape MA-C1). One pair per
+        // deployment: production and staging never share a workspace or a key.
+        // Unset, the deployment never offers hosting, which is the self-hosted
+        // case. Set, it still offers nothing while the source constant
+        // HOSTED_MANAGED_AGENTS_ACTIVE is false
+        // (src/lib/agentic/managed-agents/hosted-activation.ts): that constant
+        // is checked BEFORE either variable is read, by the one reader,
+        // `inflectHostedWorkspace` (src/lib/agentic/managed-agents/workspace.ts).
+        // The key is a secret; the workspace id (`wrkspc_…`) is not.
+        AGENT_MANAGED_AGENTS_HOSTED_WORKSPACE_ID: z.string().trim().optional(),
+        AGENT_MANAGED_AGENTS_HOSTED_API_KEY: z.string().trim().optional(),
         // AUTOMATION RULES FROM WEB EVENTS (owner decision 2026-11-13) — opt-in.
         // Until #5541 no automation event emitted in the web process ever
         // reached the queue, so no rule fired from a task, risk or control
@@ -674,6 +690,18 @@ export const env = createEnv({
         // it is static content and this list is the only thing an operator sets.
         // Read only by the org settings page, through `evalsCardVisible`.
         EVALS_CARD_HIDDEN_ORG_SLUGS: z.string().optional(),
+        // The evaluation nightlies' switches (owner decision 2026-11-27). The
+        // OPERATOR organizations, comma-separated slugs, whose ORG_OWNERs may
+        // turn a nightly on or off on the card. Unset or empty: nobody can.
+        // Read only by `usecases/eval-nightly-switches.ts`.
+        EVALS_SWITCH_ORG_SLUGS: z.string().optional(),
+        // The bearer token the three nightly workflows present to
+        // `GET /api/evals/nightly-switches` (the same value is the GitHub
+        // secret EVALS_SWITCH_READ_TOKEN). Unset, or under 32 characters: the
+        // endpoint answers 503 and every scheduled nightly stays off. A plain
+        // optional string rather than `.min(32)`, so a short value disables
+        // the one endpoint instead of failing the deployment's boot.
+        EVALS_SWITCH_READ_TOKEN: z.string().optional(),
         // A2A HOST CONSUMERS (#3861) — admits a host that calls Inflect as a
         // CLIENT rather than as a peer agent: no card to pin, no Ed25519 key,
         // an OAuth2 bearer instead of a signed receipt.
@@ -1015,8 +1043,12 @@ export const env = createEnv({
         AGENT_PROFILES: process.env.AGENT_PROFILES,
         AGENT_PROFILES_TENANTS: process.env.AGENT_PROFILES_TENANTS,
         AGENT_MANAGED_AGENTS: process.env.AGENT_MANAGED_AGENTS,
+        AGENT_MANAGED_AGENTS_HOSTED_WORKSPACE_ID: process.env.AGENT_MANAGED_AGENTS_HOSTED_WORKSPACE_ID,
+        AGENT_MANAGED_AGENTS_HOSTED_API_KEY: process.env.AGENT_MANAGED_AGENTS_HOSTED_API_KEY,
         AUTOMATION_WEB_EVENTS_ENABLED: process.env.AUTOMATION_WEB_EVENTS_ENABLED,
         EVALS_CARD_HIDDEN_ORG_SLUGS: process.env.EVALS_CARD_HIDDEN_ORG_SLUGS,
+        EVALS_SWITCH_ORG_SLUGS: process.env.EVALS_SWITCH_ORG_SLUGS,
+        EVALS_SWITCH_READ_TOKEN: process.env.EVALS_SWITCH_READ_TOKEN,
         AGENT_FLUE_MODEL: process.env.AGENT_FLUE_MODEL,
         AGENT_FLUE_WORKER_MODEL: process.env.AGENT_FLUE_WORKER_MODEL,
         AGENT_TOOL_RUNNER_MODEL_BALANCED: process.env.AGENT_TOOL_RUNNER_MODEL_BALANCED,

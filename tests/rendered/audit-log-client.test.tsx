@@ -16,15 +16,18 @@ import { render, screen, within } from '@testing-library/react';
 
 jest.mock('next-intl', () => {
     const en = require('../../messages/en.json') as Record<string, Record<string, unknown>>;
+    // The namespace may be dotted (`admin.auditActionChip`), as next-intl allows.
     const resolve = (ns: string, key: string): unknown =>
-        key.split('.').reduce<unknown>(
+        `${ns}.${key}`.split('.').reduce<unknown>(
             (o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined),
-            en[ns],
+            en,
         );
     return {
-        useTranslations: (ns: string) => (key: string) => {
+        useTranslations: (ns: string) => (key: string, values: Record<string, string> = {}) => {
             const v = resolve(ns, key);
-            return typeof v === 'string' ? v : key;
+            return typeof v === 'string'
+                ? v.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole)
+                : key;
         },
         useLocale: () => 'en',
     };
@@ -48,6 +51,7 @@ const TRANSLATIONS = {
     action: A.action,
     entity: A.entity,
     details: A.details,
+    person: A.auditPerson,
     noEntries: A.noEntries,
     older: A.auditLogOlder,
     newest: A.auditLogNewest,
@@ -61,6 +65,7 @@ const ROW: AuditLogRow = {
     entity: 'Risk',
     details: 'Created risk "Ransomware"',
     userName: 'Ivo',
+    person: null,
 };
 
 function renderTable(props: Partial<React.ComponentProps<typeof AuditLogClient>> = {}) {
@@ -127,6 +132,21 @@ describe('columns', () => {
     test('the details text is shown as given', () => {
         renderTable();
         expect(within(screen.getByTestId('audit-log-table')).getAllByText(ROW.details!).length).toBeGreaterThan(0);
+    });
+
+    // #5950: a row names the person it is about by id only, and the server
+    // read resolves the id; the table shows what it resolved to under its own
+    // column, and a dash for a row about nobody.
+    test('the Person column shows who the row is about, as the read resolved it', () => {
+        renderTable({
+            auditLog: [
+                { ...ROW, id: 'p1', action: 'MEMBER_REMOVED', entity: 'TenantMembership', details: 'Removed member', person: 'Alice Example' },
+                { ...ROW, id: 'p2', person: null },
+            ],
+        });
+        const table = screen.getByTestId('audit-log-table');
+        expect(within(table).getAllByText(A.auditPerson).length).toBeGreaterThan(0);
+        expect(within(table).getAllByText('Alice Example').length).toBeGreaterThan(0);
     });
 
     test('offers no row selection: the table has no bulk actions', () => {

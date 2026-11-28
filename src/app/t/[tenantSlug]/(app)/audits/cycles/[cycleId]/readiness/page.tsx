@@ -20,6 +20,7 @@ import { readinessVariant } from '@/lib/readiness/bands';
 import { ReadinessScoreRing, ReadinessLegend } from '../../ReadinessScoreRing';
 import type { ReadinessGap, ReadinessResult } from '@/app-layer/usecases/audit-readiness';
 import type { ReadinessRecommendation } from '@/lib/readiness/recommendations';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 interface ReadinessSnapshot { id: string; score: number; gapCount: number; computedAt: string }
 
@@ -52,6 +53,7 @@ function gapHref(tenantSlug: string, frameworkKey: string, g: ReadinessGap): str
 
 export default function CycleReadinessPage() {
     const tx = useTranslations('audits');
+    const tc = useContentText();
     const params = useParams();
     const tenantSlug = params.tenantSlug as string;
     const cycleId = params.cycleId as string;
@@ -112,10 +114,16 @@ export default function CycleReadinessPage() {
         value && tx.has(`readiness.gap.taskType.${value}` as Parameters<typeof tx>[0])
             ? tx(`readiness.gap.taskType.${value}` as Parameters<typeof tx>[0])
             : value ?? '—';
-    const gapTitle = (g: ReadinessGap): string =>
-        g.detail?.code === 'OPEN_AUDIT_FINDINGS'
-            ? tx('readiness.gap.openAuditFindingsTitle', { count: g.detail.count })
-            : g.title;
+    const gapTitle = (g: ReadinessGap): string => {
+        if (g.detail?.code === 'OPEN_AUDIT_FINDINGS') return tx('readiness.gap.openAuditFindingsTitle', { count: g.detail.count });
+        // A requirement or control gap is titled "<code>: <its catalogue
+        // title>" by the scorer, so the lookup is asked for the title alone.
+        const sep = g.title.indexOf(': ');
+        if (sep >= 0 && (g.type === 'UNMAPPED_REQUIREMENT' || g.type === 'MISSING_EVIDENCE' || g.type === 'MISSING_POLICY')) {
+            return `${g.title.slice(0, sep)}: ${tc(g.title.slice(sep + 2))}`;
+        }
+        return tc(g.title);
+    };
     const gapDetail = (g: ReadinessGap): string => {
         const d = g.detail;
         switch (d?.code) {
@@ -191,7 +199,14 @@ export default function CycleReadinessPage() {
         >
             {/* Score + Breakdown */}
             <div className={cardVariants()}>
-                <div className="flex items-start gap-page">
+                {/* Below `sm` the gauge sits above the breakdown, which takes
+                    the full width. Side by side at any width, a 360px phone
+                    left the breakdown too little room and cut its
+                    percentages off. */}
+                <div
+                    className="flex flex-col items-center gap-section sm:flex-row sm:items-start sm:gap-page"
+                    id="readiness-score-breakdown"
+                >
                     <div className="flex-shrink-0 text-center">
                         <ReadinessScoreRing
                             score={result.score}
@@ -206,7 +221,7 @@ export default function CycleReadinessPage() {
                                 two "NIS2 readiness" numbers can't be confused. */}
                             {result.frameworkKey === 'NIS2'
                                 ? tx('readiness.nis2ControlCoverage')
-                                : tx('readiness.frameworkReadiness', { framework: result.frameworkName ?? result.frameworkKey })}
+                                : tx('readiness.frameworkReadiness', { framework: tc(result.frameworkName) ?? result.frameworkKey })}
                             <InfoTooltip
                                 aria-label={tx('readinessLegend.aria')}
                                 content={result.frameworkKey === 'NIS2' ? tx('readiness.nis2CoverageVsMaturity') : (
@@ -220,7 +235,7 @@ export default function CycleReadinessPage() {
                             />
                         </p>
                     </div>
-                    <div className="flex-1 space-y-compact" id="readiness-breakdown">
+                    <div className="w-full min-w-0 space-y-compact sm:flex-1" id="readiness-breakdown">
                         {bd.coverage && (
                             <BreakdownBar label={tx('readiness.reqCoverage')} score={bd.coverage.score}
                                 detail={tx('readiness.reqMappedDetail', { mapped: bd.coverage.mapped, total: bd.coverage.total })} weight={bd.coverage.weight} />
@@ -316,7 +331,11 @@ export default function CycleReadinessPage() {
             {/* Exports */}
             <div className={cardVariants()} id="exports-section">
                 <Heading level={3} className="mb-3 inline-flex items-center gap-tight"><AppIcon name="export" size={16} /> {tx('readiness.exports')}</Heading>
-                <div className="flex flex-wrap gap-tight">
+                {/* Below `sm` the three downloads are a full-width list: their
+                    Bulgarian names do not fit two to a line at 360px, and a
+                    wrapping row left each one on a line of its own at a
+                    different width. */}
+                <div className="grid grid-cols-1 gap-tight sm:flex sm:flex-wrap" data-testid="readiness-exports">
                     <a href={apiUrl(`/audits/cycles/${cycleId}/readiness?action=export-json`)}
                         target="_blank" rel="noopener" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>{tx('readiness.exportJson')}</a>
                     <a href={apiUrl(`/audits/cycles/${cycleId}/readiness?action=export-unmapped-csv`)}
@@ -341,9 +360,11 @@ function BreakdownBar({ label, score, detail, weight }: { label: string; score: 
     const variant = readinessVariant(score);
     return (
         <div>
-            <div className="flex items-center justify-between text-xs mb-1">
-                <span className="text-content-default">{label} ({Math.round(weight * 100)}%)</span>
-                <span className="text-content-muted">{score}%</span>
+            {/* The label may wrap; the score never shrinks, so a long
+                Bulgarian label cannot push the percentage out of view. */}
+            <div className="flex items-start justify-between gap-tight text-xs mb-1">
+                <span className="min-w-0 text-content-default">{label} ({Math.round(weight * 100)}%)</span>
+                <span className="shrink-0 tabular-nums text-content-muted" data-testid="breakdown-score">{score}%</span>
             </div>
             <ProgressBar
                 value={score}

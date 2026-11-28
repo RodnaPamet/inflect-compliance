@@ -12,9 +12,11 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { apiErrorMessage } from '@/lib/api-error';
+import { ShadedRow } from '@/components/ui/shaded-row';
 
 interface Props {
     slug: string;
@@ -33,7 +35,7 @@ export function GatedDocumentRequests({ slug, ndaRequired, documents }: Props) {
             <p className="text-sm text-content-muted">{t('intro')}</p>
             <ul className="space-y-default">
                 {documents.map((d) => (
-                    <li key={d.id} className="rounded-md border border-border-subtle p-4 space-y-default">
+                    <ShadedRow as="li" padding="lg" key={d.id} className="space-y-default">
                         <div className="flex flex-wrap items-center justify-between gap-default">
                             <span className="font-medium text-content-default">{d.label}</span>
                             {!received.includes(d.id) && openId !== d.id && (
@@ -62,7 +64,7 @@ export function GatedDocumentRequests({ slug, ndaRequired, documents }: Props) {
                                 }}
                             />
                         )}
-                    </li>
+                    </ShadedRow>
                 ))}
             </ul>
         </section>
@@ -140,8 +142,8 @@ function RequestForm({
                 <Input value={company} onChange={(e) => setCompany(e.target.value)} maxLength={200} autoComplete="organization" />
             </FormField>
             {ndaRequired && (
-                <label className="flex items-start gap-tight text-sm text-content-default">
-                    <input type="checkbox" checked={ndaAccepted} onChange={(e) => setNdaAccepted(e.target.checked)} />
+                <label className="flex items-start gap-tight text-sm text-content-default pointer-coarse:min-h-11">
+                    <Checkbox checked={ndaAccepted} onCheckedChange={(next) => setNdaAccepted(next === true)} />
                     {t('nda')}
                 </label>
             )}

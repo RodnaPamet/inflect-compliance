@@ -3,10 +3,13 @@ import { Sparkles, Shield, CreditCard, KeyRound, ShieldCheck, ShieldPlus, Users,
 import { Cube, Robot } from '@inflect/ui/components/ui/icons/glyphs';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button-variants';
+import { cn } from '@inflect/ui/lib/cn';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Eyebrow } from '@/components/ui/typography';
 import { gateAdminPage } from './_lib/admin-page-gate';
+import { getWorkspaceLanguage } from '@/app-layer/usecases/workspace-language';
+import { WorkspaceLanguageToggle } from './WorkspaceLanguageToggle';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +22,8 @@ export const dynamic = 'force-dynamic';
  * Notifications. Policy templates were unused chrome and were
  * dropped entirely.
  *
- * Reads no tenant data, and is still gated here on `admin.view` like every
+ * Reads one tenant setting, the workspace default language, and only for a
+ * holder of `admin.manage`. Gated here on `admin.view` like every
  * admin server page (`./_lib/admin-page-requirements.ts`): the client admin
  * layout cannot keep a server page's props out of the payload, so a read added
  * to this page later must already be behind a server gate.
@@ -34,6 +38,12 @@ export default async function AdminPage({
     const { tenantSlug } = gate;
 
     const t = await getTranslations('admin');
+    // The workspace default language: read and offered only to a holder of
+    // `admin.manage`, the key its PUT takes, so nobody is shown a control the
+    // server would refuse.
+    const workspaceLanguage = gate.ctx.appPermissions?.admin?.manage
+        ? await getWorkspaceLanguage(gate.ctx)
+        : null;
 
     const tenantHref = (path: string) => `/t/${tenantSlug}${path}`;
 
@@ -157,13 +167,23 @@ export default async function AdminPage({
                 ]}
                 title={t('title')}
                 actions={
+                    // One box: the theme switch, and under it, for a holder
+                    // of `admin.manage`, the workspace language (#5965). The
+                    // id keeps `<PageActions>` from unwrapping it into two
+                    // side-by-side items; below `sm` the header stacks it
+                    // under the title, left-aligned.
                     <div
-                        className="flex items-center gap-compact rounded-lg border border-border-subtle bg-bg-default px-3 py-1.5"
-                        id="admin-theme-section"
+                        className="flex flex-col gap-tight rounded-lg border border-border-subtle bg-bg-default px-3 py-1.5"
+                        id="admin-header-settings"
                     >
-                        <Palette className="w-4 h-4 text-content-muted" />
-                        <span className="text-sm text-content-muted">{t('nav.theme')}</span>
-                        <ThemeToggle id="admin-theme-toggle" />
+                        <div className="flex items-center gap-compact" id="admin-theme-section">
+                            <Palette className="w-4 h-4 text-content-muted" />
+                            <span className="text-sm text-content-muted">{t('nav.theme')}</span>
+                            <ThemeToggle id="admin-theme-toggle" className="ml-auto" />
+                        </div>
+                        {workspaceLanguage && (
+                            <WorkspaceLanguageToggle initialLocale={workspaceLanguage.defaultLocale} />
+                        )}
                     </div>
                 }
             />
@@ -172,12 +192,16 @@ export default async function AdminPage({
             {sections.map((section) => (
                 <section key={section.title} className="space-y-default" aria-label={section.title}>
                     <Eyebrow>{section.title}</Eyebrow>
-                    <div className="flex gap-tight flex-wrap">
+                    {/* Below `sm` a section is a list of full-width rows, one
+                        destination per line: a cloud of up to six pills
+                        wrapped onto three or four ragged lines on a phone
+                        (#5924). From `sm` up the pills sit in a wrapping row. */}
+                    <div className="flex flex-col gap-tight sm:flex-row sm:flex-wrap" data-testid="admin-hub-section-links">
                         {section.pills.map((pill) => (
                             <Link
                                 key={pill.id}
                                 href={tenantHref(pill.href)}
-                                className={buttonVariants({ variant: 'secondary' })}
+                                className={cn(buttonVariants({ variant: 'secondary' }), 'max-sm:w-full max-sm:justify-start')}
                                 id={pill.id}
                             >
                                 {pill.icon}

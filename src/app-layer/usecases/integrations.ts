@@ -28,7 +28,10 @@ import { isScheduledCheckProvider } from '../integrations/types';
 import { isPostureProvider } from '../integrations/posture-providers';
 import type { CheckResult, EvidencePayload, ConnectionValidationResult } from '../integrations/types';
 import { integrationEvidenceText } from '../integrations/evidence-text';
-import { encryptField, decryptField } from '@/lib/security/encryption';
+import { openTenantSecret, sealTenantSecret } from '@/lib/security/tenant-sealed';
+import { ANTHROPIC_WORKSPACE_PROVIDER } from '@/lib/agentic/managed-agents/store';
+import { managedAgentsOnFor } from '@/lib/agentic/agent-switches-policy';
+import { assertManagedAgentsOn } from '@/lib/agentic/managed-agents-switch';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
 import {
@@ -373,6 +376,12 @@ export async function upsertIntegrationConnection(
     // Validate provider is registered
     const providerImpl = registry.getProvider(input.provider);
     if (!providerImpl) throw badRequest(`Unknown provider: ${input.provider}`);
+    // The Anthropic workspace is offered only while the Managed Agents switch
+    // is on for this workspace (#5964): the provider is always registered, so
+    // the registry no longer answers that. Refused by name, before anything is
+    // validated or written. An update cannot reach the connection under another
+    // provider's name: the stored row's provider is checked below.
+    if (input.provider === ANTHROPIC_WORKSPACE_PROVIDER) await assertManagedAgentsOn({ tenantId: ctx.tenantId });
 
     // Encrypt secrets if provided — VALIDATED FIRST.
     //
@@ -385,7 +394,7 @@ export async function upsertIntegrationConnection(
     /*
         Kept for the staleness comparison below (#5476), and the canonical form
         is the point. Comparing CIPHERTEXTS would report every save as a
-        rotation, because `encryptField` uses a fresh IV and the same plaintext
+        rotation, because sealing uses a fresh IV and the same plaintext
         encrypts differently every time.
     */
     let suppliedSecretCanonical: string | undefined;
@@ -395,7 +404,7 @@ export async function upsertIntegrationConnection(
             secretFields: providerImpl.configSchema.secretFields ?? [],
         });
         suppliedSecretCanonical = canonicalSecret(validatedSecrets);
-        secretEncrypted = encryptField(JSON.stringify(validatedSecrets));
+        secretEncrypted = await sealTenantSecret(ctx.tenantId, JSON.stringify(validatedSecrets));
     }
 
     // Validate BEFORE anything is written. configJson was previously stored
@@ -414,7 +423,7 @@ export async function upsertIntegrationConnection(
     // and the guard has to treat it as one.
     const willBeEnabled = input.isEnabled ?? true;
 
-    return runInTenantContext(ctx, async (db) => {
+    const saved = await runInTenantContext(ctx, async (db) => {
         if (input.id) {
             // Update existing
             const existing = await db.integrationConnection.findFirst({
@@ -508,13 +517,13 @@ export async function upsertIntegrationConnection(
                 real change from a re-save of the same value — an unreadable one
                 is reported rather than assumed current.
             */
-            const previousCredential = ((): StoredCredential => {
+            const previousCredential = await (async (): Promise<StoredCredential> => {
                 if (!existing.secretEncrypted) return { kind: 'none' };
                 try {
                     return {
                         kind: 'readable',
                         canonical: canonicalSecret(
-                            decryptConnectionSecrets(existing.secretEncrypted),
+                            await decryptConnectionSecrets(ctx.tenantId, existing.secretEncrypted),
                         ),
                     };
                 } catch {
@@ -588,6 +597,20 @@ export async function upsertIntegrationConnection(
 
         return created;
     });
+
+    // #4173 (owner decision 3 of 2026-11-25): a workspace that CONNECTS its
+    // own Anthropic workspace no longer runs in Inflect's, so what Inflect
+    // created for it there is cleaned up by recorded id (Step 5c's clean-up)
+    // and its hosted opt-in is withdrawn. After the save has COMMITTED, and
+    // never failing it: what the first attempt leaves stays OPEN and is
+    // retried by the data-lifecycle job.
+    if (saved.provider === ANTHROPIC_WORKSPACE_PROVIDER && saved.isEnabled) {
+        // Lazily: the clean-up loads the Anthropic SDK seam, which no other
+        // connection's save needs.
+        const { cleanUpHostedOnOwnWorkspaceConnected } = await import('@/app-layer/usecases/hosted-managed-agents-own-workspace');
+        await cleanUpHostedOnOwnWorkspaceConnected(ctx, saved.id);
+    }
+    return saved;
 }
 
 /**
@@ -596,7 +619,7 @@ export async function upsertIntegrationConnection(
 export async function removeIntegrationConnection(ctx: RequestContext, connectionId: string) {
     if (!ctx.permissions?.canAdmin) throw forbidden('Admin only');
 
-    return runInTenantContext(ctx, async (db) => {
+    const removed = await runInTenantContext(ctx, async (db) => {
         const existing = await db.integrationConnection.findFirst({
             where: { id: connectionId, tenantId: ctx.tenantId },
         });
@@ -627,8 +650,21 @@ export async function removeIntegrationConnection(ctx: RequestContext, connectio
             },
         });
 
-        return { ok: true };
+        return { ok: true as const, provider: existing.provider };
     });
+
+    // STEP 5c (#4166): removing a customer's Anthropic workspace deletes what
+    // Inflect created there — every session it recorded, kept ones included,
+    // and its agents archived. After the disable has COMMITTED, and never
+    // failing the removal: what the first attempt leaves is retried by the
+    // data-lifecycle job with the disabled row's key, which stays.
+    if (removed.provider === ANTHROPIC_WORKSPACE_PROVIDER) {
+        // Lazily: the clean-up loads the Anthropic SDK seam, which no other
+        // connection's removal needs.
+        const { openConnectionRemovalCleanup } = await import('@/app-layer/usecases/managed-agents-cleanup');
+        await openConnectionRemovalCleanup(ctx, connectionId);
+    }
+    return { ok: true };
 }
 
 // ─── Automation Execution ────────────────────────────────────────────
@@ -665,6 +701,11 @@ export async function testConnectionCredentials(
 ): Promise<ConnectionValidationResult> {
     const providerImpl = registry.getProvider(input.provider);
     if (!providerImpl) throw badRequest(`Unknown provider: ${input.provider}`);
+    // As the save (#5964): no Test of the Anthropic workspace while the Managed
+    // Agents switch is off, before any stored secret is read. A stored
+    // connection of that provider cannot be tested under another name: the
+    // row's provider is checked below.
+    if (input.provider === ANTHROPIC_WORKSPACE_PROVIDER) await assertManagedAgentsOn({ tenantId: ctx.tenantId });
 
     let storedConfig: Record<string, unknown> = {};
     let storedSecrets: Record<string, unknown> = {};
@@ -696,7 +737,7 @@ export async function testConnectionCredentials(
         }
 
         storedConfig = (connection.configJson as Record<string, unknown>) ?? {};
-        storedSecrets = decryptConnectionSecrets(connection.secretEncrypted);
+        storedSecrets = await decryptConnectionSecrets(ctx.tenantId, connection.secretEncrypted);
 
         // ═══ THE SAME REFUSAL THE SAVE PATH MAKES, FOR THE SAME REASON ═══
         //
@@ -742,10 +783,11 @@ export async function testConnectionCredentials(
     const persistSecret = testsStoredSecrets
         ? async (patch: Record<string, unknown>) => {
               Object.assign(storedSecrets, patch);
+              const sealed = await sealTenantSecret(ctx.tenantId, JSON.stringify(storedSecrets));
               await runInTenantContext(ctx, (db) =>
                   db.integrationConnection.update({
                       where: { id: connectionId },
-                      data: { secretEncrypted: encryptField(JSON.stringify(storedSecrets)) },
+                      data: { secretEncrypted: sealed },
                   }),
               );
           }
@@ -783,10 +825,13 @@ function canonicalSecret(secrets: Record<string, unknown>): string {
     );
 }
 
-function decryptConnectionSecrets(secretEncrypted: string | null): Record<string, unknown> {
+async function decryptConnectionSecrets(
+    tenantId: string,
+    secretEncrypted: string | null,
+): Promise<Record<string, unknown>> {
     if (!secretEncrypted) return {};
     try {
-        return JSON.parse(decryptField(secretEncrypted));
+        return JSON.parse(await openTenantSecret(tenantId, secretEncrypted));
     } catch {
         logger.error('Failed to decrypt integration secrets', { component: 'integrations' });
         return {};
@@ -851,7 +896,7 @@ export async function runAutomationForControl(
         let result: CheckResult;
 
         try {
-            const secrets = decryptConnectionSecrets(connection.secretEncrypted);
+            const secrets = await decryptConnectionSecrets(ctx.tenantId, connection.secretEncrypted);
             result = await provider.runCheck({
                 automationKey: control.automationKey,
                 parsed,
@@ -1510,7 +1555,7 @@ export async function listConnectedAccounts(
                     select: { id: true, configJson: true, secretEncrypted: true },
                 });
                 for (const c of conns) {
-                    selfIdsByConnection.set(c.id, selfAccountIdsFromConnection(c));
+                    selfIdsByConnection.set(c.id, await selfAccountIdsFromConnection(ctx.tenantId, c));
                 }
             }
 
@@ -1723,7 +1768,23 @@ const PROVIDER_CATEGORY: Record<string, string> = {
 };
 
 export function listAvailableProviders() {
-    return registry.listProviders().map(p => ({
+    return registry.listProviders().map(describeProvider);
+}
+
+/**
+ * The providers THIS workspace may connect (#5964): every registered one,
+ * except the Anthropic workspace while the Managed Agents switch is off for
+ * it. The integrations page offers the card only for a provider listed here,
+ * so off hides the card. The connection itself is kept, and the page does not
+ * list a card-owned provider's connections anywhere else.
+ */
+export async function listAvailableProvidersFor(ctx: RequestContext) {
+    const managedAgentsOn = await managedAgentsOnFor({ tenantId: ctx.tenantId });
+    return listAvailableProviders().filter((p) => p.id !== ANTHROPIC_WORKSPACE_PROVIDER || managedAgentsOn);
+}
+
+function describeProvider(p: ReturnType<typeof registry.listProviders>[number]) {
+    return ({
         id: p.id,
         displayName: p.displayName,
         description: p.description,
@@ -1734,7 +1795,7 @@ export function listAvailableProviders() {
         liveValidation: p.liveValidation ?? false,
         // P3 — hub category (identity / cloud / scm / hris / document / internal).
         category: PROVIDER_CATEGORY[p.id] ?? 'other',
-    }));
+    });
 }
 
 /**

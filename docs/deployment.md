@@ -65,7 +65,9 @@ curl http://localhost:3000/api/health | jq .
 | `AGENT_FLUE_MODEL` | Optional (default `claude-sonnet-5-5`) | The model the Flue agent runtime's external provider names, and the default model `npm run skills:evaluate` records skill evaluations against. Its own variable on purpose: the compliance-posture summary and the AI risk suggestions keep `ANTHROPIC_MODEL` (default `claude-haiku-4-5`), and setting one never moves the other. The credential and workspace are still the shared `ANTHROPIC_API_KEY` and `ANTHROPIC_WORKSPACE_ID`. A `LOCAL_ONLY` tenant's run never reads it; its model is `AI_LOCAL_MODEL`. It reaches the `app` and `worker` containers through the service's `env_file:`, like `ANTHROPIC_API_KEY`. |
 | `AGENT_FLUE_WORKER_MODEL` | Optional (unset) | The WORKER role's model (D-L3-1): the model a Flue run's subagents run on, on the same external provider, key and workspace as `AGENT_FLUE_MODEL`. Registered beside it at boot, never instead of it. Unset, blank or equal to `AGENT_FLUE_MODEL`, subagents run on the run's own model, which is the behaviour before the variable existed; each run's opening audit entry records both models and whether the worker's was configured or a fallback. A `LOCAL_ONLY` tenant's run never reads it; both its roles use `AI_LOCAL_MODEL` or are refused. |
 | `AUTOMATION_WEB_EVENTS_ENABLED` | Optional (unset = off) | Whether automation events emitted in the **web** process (a task, risk or control created through the UI or the API) reach the job queue and fire automation rules. Off by default; see "Automation rules from web events" below before turning it on. `1` or `true` turns it on; any other value is off. **On in production** since 2026-11-14 (owner decision): `deploy/docker-compose.prod.yml` sets it to `"1"` in the `app` service's `environment:`, which overrides any value in `.env.prod`. |
-| `EVALS_CARD_HIDDEN_ORG_SLUGS` | Optional (unset) | The opt-out list for the read-only **Evaluations** card on `/org/<slug>/settings`. Every organization's admins (owner or admin) see the card by default, a newly created organization included; comma-separated organization slugs listed here do not. Unset or empty hides it nowhere. The card describes the garak and Inspect CI nightlies (`garak.yml`, `agent-evals.yml`) and where their repository variables `GARAK_ENABLED` / `AGENT_EVALS_ENABLED` are set; it is static content, reads no live state and calls nothing, so this opt-out list is all there is to configure. Not a sub-processor. |
+| `EVALS_CARD_HIDDEN_ORG_SLUGS` | Optional (unset) | The opt-out list for the **Evaluations** card on `/org/<slug>/settings`. Every organization's admins (owner or admin) see the card by default, a newly created organization included; comma-separated organization slugs listed here do not. Unset or empty hides it nowhere. The card shows the three LLM evaluation nightlies (`rag-eval.yml`, `garak.yml`, `agent-evals.yml`) and whether each is switched on; who may switch them is `EVALS_SWITCH_ORG_SLUGS`, not this list. Not a sub-processor. |
+| `EVALS_SWITCH_ORG_SLUGS` | Optional (unset = nobody) | The **operator** organizations, comma-separated slugs, whose org owners may switch the LLM evaluation nightlies on and off on the Evaluations card (owner decision 2026-11-27). An allowlist: unset or empty names none, so nobody can switch and every nightly stays as it is (off unless switched on). Everybody else who sees the card reads the state. See [The evaluation nightlies' switches](#the-evaluation-nightlies-switches-evals_switch_read_token). Not a sub-processor. |
+| `EVALS_SWITCH_READ_TOKEN` | Optional (unset = every nightly off) | The bearer token the three nightly workflows present to `GET /api/evals/nightly-switches`; the same value is the GitHub secret `EVALS_SWITCH_READ_TOKEN`. At least 32 characters (`openssl rand -base64 48`); unset or shorter, the endpoint answers 503 and every scheduled nightly stays off. A real secret: never echo it. Not a sub-processor. |
 
 ## Docker Compose (Self-hosted / VPS)
 
@@ -231,6 +233,65 @@ other deployment:
 To turn it off again, remove the line from the compose file in a pull request,
 merge, and apply (`preflight`, then `apply`); the next web event is held again. The switch takes effect at the
 next event; executions that have already been queued run to completion.
+
+### The evaluation nightlies' switches (`EVALS_SWITCH_READ_TOKEN`)
+
+The three LLM evaluation nightlies (Ragas `rag-eval.yml`, garak `garak.yml`,
+Inspect `agent-evals.yml`) run on GitHub's runners against a throwaway copy of
+the app, never against production. Since 2026-11-27 (owner decision) each is
+switched **in the product**: an org owner of an operator organization turns it
+on or off on the Evaluations card of `/org/<slug>/settings`, the state is a row
+of `EvalNightlySwitch` (absent is off), and every change is audited
+`ORG_EVAL_NIGHTLY_SWITCHED`. Each scheduled run asks production
+`GET /api/evals/nightly-switches` with `Authorization: Bearer <token>`, which
+answers `{ "garak": bool, "ragas": bool, "inspect": bool }`, and runs only on
+`true` for its own key. Any failure (unset URL or token, network error, a
+status other than 200, an answer that is not a boolean) leaves the nightly off
+with a warning. A manual dispatch runs once and asks nothing. Production holds
+no GitHub credential.
+
+Setup, once, by the operator:
+
+1. **`.env.prod` on the VM:** `EVALS_SWITCH_READ_TOKEN=<a fresh random value,
+   at least 32 characters>` and `EVALS_SWITCH_ORG_SLUGS=<the operator
+   organization's slug>`. The app reads `.env.prod` through `env_file:`, so no
+   Compose change is needed; recreate the `app` container for it to read them.
+2. **GitHub → Settings → Secrets and variables → Actions:** the repository
+   **secret** `EVALS_SWITCH_READ_TOKEN`, the same value as in `.env.prod`, and
+   the repository **variable** `EVALS_SWITCH_URL`, the full https URL of
+   `/api/evals/nightly-switches` on the production host (a URL, not a secret).
+   The workflow refuses a plain-http URL.
+3. **Delete** the retired repository variables `GARAK_ENABLED`,
+   `RAG_EVAL_ENABLED` and `AGENT_EVALS_ENABLED`; nothing reads them.
+
+Until all of step 1 and step 2 are done every scheduled nightly is off and its
+run says why in a warning; that is the fail-closed direction, not a fault.
+Rotating the token is the same two edits, `.env.prod` first.
+
+### The Managed Agents engine (`AGENT_MANAGED_AGENTS`), an operator override
+
+Whether a workspace may run agents on the Managed Agents engine, in its own
+connected Anthropic workspace, is **that workspace's owner's decision** (#5964,
+owner decisions 2026-11-25): a toggle on Admin → AI features, off by default,
+which takes effect at once with no restart. `AGENT_MANAGED_AGENTS` no longer
+turns the engine on. It **overrides** the workspaces, read in the same three
+states as `AGENT_PROFILES` and `AGENT_DRIVER_TOOL_RUNNER`:
+
+- **Unset** (or blank): each workspace's owner decides. This is production.
+- **`1` or `true`**: on for every workspace, whatever its owner chose.
+- **Any other value**, `0` and a typo included: off for every workspace, a
+  veto.
+
+Off, for whatever reason, refuses new Managed Agents runs by name
+(`MANAGED_AGENTS_OFF`), fails a queued run's next segment
+(`managed_agents_off: …`), refuses a person's resume of a paused one, and hides
+the Anthropic workspace card (saving or testing the connection is refused). It
+keeps the connection, the engine choice and what Inflect created in the
+customer's workspace, and the clean-ups (connection removal, tenant purge, DSAR
+erasure, the session reconciliation) still reach it. The variable is read on
+every request; setting it takes the usual restart of the process that reads
+it. The `anthropic-workspace` integration provider is registered in every
+process whatever the variable says.
 
 ---
 
@@ -970,7 +1031,7 @@ runs in the `production` GitHub environment, whose reviewer approves every run.
 | --- | --- |
 | `Scanner VM` (`scanner-vm.yml`) | Configures, checks and starts the harness scanner (`deploy/harness-scanner/README.md`). |
 | `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
-| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers`, `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `tei-embed-timing`, `migrate-role`. |
+| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers`, `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851). |
 
 `VM check` is how a Claude Code session looks at production without holding a
 credential: the session dispatches it, the reviewer approves, and the session
@@ -1000,6 +1061,35 @@ starts after 480 s, and a run normally takes a few minutes. The container is
 capped at one core at half CPU weight (`cpus: 1.0`, `cpu_shares: 512`), so while
 the batches run they compete with the app and worker for that core: run it at a
 quiet hour, and not twice in a row.
+
+`audit-job-writes` answers whether a scheduled job's audit row is landing
+(#2851: jobs were losing roughly 71 audit events a day, because a job's row
+carried `userId: 'system'` against a nullable FK with no such `User`). It takes
+**two measurements, because they answer different questions and neither
+substitutes for the other.**
+
+An FK violation REJECTS the insert, so the row never lands and no table query can
+ever see one: the postgres log is the only witness, and its horizon is the
+container's lifetime, which a deploy resets. The table is the opposite half — it
+is the durable record that the rows which were being lost now land, and it spans
+every week there has been a `JOB` row.
+
+The log count is printed **with its denominator**, and that is deliberate.
+Stderr is merged into the read (the read-only-log rule), so a failed read and a
+clean log cannot be told apart by exit status: under `pipefail`, `docker logs`
+failing is masked by `grep` exiting 1 for no match. Counting every line does not
+fix it either, because a failed read emits its own error text as a line and would
+read as "1 line, 0 violations". So the denominator counts only lines SHAPED like a
+postgres log line — docker's error text is not — and goes to zero exactly when
+there was nothing to measure, at which point the check says the count measures
+nothing rather than guessing why. `0 of 90` is a result; `0 of 0` is not.
+
+The table half prints one row per week: `JOB` rows, those with `userId IS NULL`,
+and those with a named user. Rows with a named user are expected — four jobs act
+for an accountable member and their rows should carry that person. A week with no
+row at all is the outage shape (`JOB` rows stopped entirely on 2026-09-12 and
+resumed across the fix's deploy on 2026-09-24). Counts and dates only; no tenant,
+user or entity identifier is printed.
 
 `migrate-role` says which database role `prisma migrate deploy` runs as, and
 whether that role is a superuser, which a migration running `CREATE EXTENSION`
@@ -1091,6 +1181,8 @@ owner's to make.
 | `retire-capacity-recorder` | `deploy/vm-apply/remote.sh`: stops and disables the capacity recorder's timer and removes its units, script and rows (installed by `host-config-apply`) |
 | `refresh-env-prod-example` | `deploy/vm-apply/remote.sh`: replaces `/opt/inflect/.env.prod.example`, the VM's copy of the public template, with the repository's, keeping the previous copy root-only; it writes no other file, and prints hashes, never content |
 | `retire-tei-embed` | `deploy/vm-apply/remote.sh`: `docker compose rm --stop --force tei-embed`, or, when the live compose file no longer defines it, `docker rm --force` of the container carrying the `inflect` project's and the `tei-embed` service's compose labels; the `inflect_tei-embed-data` volume kept, never `down` or `--remove-orphans`; a no-op when no such container exists, and fails if one is left |
+| `dsar-erase-preflight` | `deploy/vm-apply/remote.sh`: checks the running app image carries `dist/dsar-erase.mjs`, then `docker compose exec -T app node dist/dsar-erase.mjs --due`: the DSAR erasure's plan for the ONE erasure request the register holds as due, writing nothing but the preflight stamp on that request, and failing unless exactly one is due and the erasure would be admitted (#5940) |
+| `dsar-erase` | the same image check, then `--due --check` (the erase's own decision, writing nothing), then — only if it passed — `--due --confirm`: the erasure of that request's subject, which completes the request. Both refuse a request the preflight did not stamp in the last 24 hours. The runbook is `docs/runbooks/dsar-erasure.md` |
 
 Every action that writes runs its preflight first in the same run and writes
 only if it passed. The input is a choice, never a command, a path, a host or a
@@ -1101,6 +1193,18 @@ error lines from caddy and the ops agent (whose only input is a repository
 file), and counts the rest as withheld; the remote script prints names,
 states, counts and limits. `tests/guards/vm-apply-workflow.test.ts` holds these
 properties, and runs the filters on a stream carrying secret-shaped lines.
+
+**The two DSAR actions take no request id** (owner decision 2026-11-25): an id
+input would be the free text the workflow refuses, so they act on the one due
+request and refuse otherwise, and the preflight names it for the reviewer to
+read before approving `dsar-erase`. The preflight stamps the request it named,
+and `dsar-erase` erases only a request stamped in the last 24 hours (third
+round), so the approval binds to the request the reviewer read even though the
+write selects the due request afresh. Their output is the erasure command's own
+lines, which carry ids, statuses, timestamps and counts and start with
+`[dsar-erase] `; `dsar_lines` in `remote.sh` lets through exactly those and
+counts the rest as withheld, and the command prints a failure from outside the
+repository's code as its class and code only.
 
 A compose error line is not simply withheld: both filters (`shape_compose` in
 `apply.sh`, `shape` in `remote.sh`, with identical `error_class` and

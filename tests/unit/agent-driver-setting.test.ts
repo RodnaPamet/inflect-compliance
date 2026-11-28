@@ -39,13 +39,28 @@ const findUnique = jest.fn(async (_args: unknown): Promise<unknown> => row);
  * `tests/integration/agent-driver-unknown-stored-mode.test.ts`.
  */
 const queryRaw = jest.fn(async (): Promise<unknown> => (row ? [row] : []));
-const mockDb = { tenantSecuritySettings: { findUnique, upsert }, $queryRaw: queryRaw };
+/**
+ * The workspace's ENABLED `anthropic-workspace` connections (Step 5d), as the
+ * engine setting reads them: none unless a test sets some.
+ */
+let workspaceConnections: Array<{ id: string }> = [];
+const connectionFindMany = jest.fn(async (_args: unknown): Promise<unknown> => workspaceConnections);
+const mockDb = {
+    tenantSecuritySettings: { findUnique, upsert },
+    integrationConnection: { findMany: connectionFindMany },
+    $queryRaw: queryRaw,
+};
 
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_ctx: unknown, fn: (db: unknown) => unknown) => fn(mockDb)),
 }));
 
 const logEvent = jest.fn(async () => undefined);
+// The provisioning job a move TO Managed Agents enqueues (#5964).
+const mockEnqueueProvisionInForce = jest.fn(async (..._args: unknown[]) => 'QUEUED');
+jest.mock('@/app-layer/usecases/managed-agents-switch', () => ({
+    enqueueProvisionInForce: (...args: unknown[]) => mockEnqueueProvisionInForce(...args),
+}));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: (...a: unknown[]) => logEvent(...(a as [])) }));
 
 const envBag: Record<string, string | undefined> = {};
@@ -53,9 +68,14 @@ jest.mock('@/env', () => ({ env: new Proxy({}, { get: (_t, k: string) => envBag[
 // The workspace's organization row (#4557). `null` — no organization — unless a
 // test sets one, so every env-only case reads exactly as it did before.
 const orgRow: { value: { agentProfilesEnabled: boolean; agentToolRunnerEnabled: boolean } | null } = { value: null };
+// The workspace's own Managed Agents toggle (#5964): off unless a test sets it.
+const workspaceToggle = { value: false };
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
-    default: { tenant: { findUnique: jest.fn(async () => ({ organization: orgRow.value })) } },
+    default: {
+        tenant: { findUnique: jest.fn(async () => ({ organization: orgRow.value })) },
+        tenantSecuritySettings: { findFirst: jest.fn(async () => ({ managedAgentsEnabled: workspaceToggle.value })) },
+    },
 }));
 
 jest.mock('@/lib/observability', () => ({
@@ -98,10 +118,12 @@ const ctx = makeRequestContext('OWNER');
 
 beforeEach(() => {
     orgRow.value = null;
+    workspaceToggle.value = false;
     jest.clearAllMocks();
     row = { agentDriver: 'STATIC' };
     for (const k of Object.keys(envBag)) delete envBag[k];
     mockDefinitions = [];
+    workspaceConnections = [];
 });
 
 describe('what the tenant has asked for', () => {
@@ -356,5 +378,232 @@ describe('the Tool Runner engine (Step 2c)', () => {
                 ? { driver: 'tool-runner', reason: null }
                 : { driver: 'static', reason: 'DRIVER_NOT_IMPLEMENTED' },
         );
+    });
+});
+
+describe('the Managed Agents engine (Step 5d)', () => {
+    async function refusalOf(p: Promise<unknown>): Promise<{ status?: number; reason?: string }> {
+        try {
+            await p;
+        } catch (err) {
+            const e = err as { status?: number; details?: { reason?: string } };
+            return { status: e.status, reason: e.details?.reason };
+        }
+        throw new Error('expected a refusal');
+    }
+
+    it('cannot be chosen without a connected workspace, by name, and nothing is written', async () => {
+        workspaceConnections = [];
+        envBag.AGENT_MANAGED_AGENTS = '1';
+        expect(await refusalOf(setAgentDriverSetting(ctx, 'MANAGED_AGENTS'))).toEqual({
+            status: 409,
+            reason: 'MANAGED_AGENTS_NO_WORKSPACE',
+        });
+        expect(upsert).not.toHaveBeenCalled();
+        expect(logEvent).not.toHaveBeenCalled();
+    });
+
+    it('cannot be chosen with two enabled workspaces, because a run never chooses between them', async () => {
+        workspaceConnections = [{ id: 'c1' }, { id: 'c2' }];
+        envBag.AGENT_MANAGED_AGENTS = '1';
+        expect(await refusalOf(setAgentDriverSetting(ctx, 'MANAGED_AGENTS'))).toEqual({
+            status: 409,
+            reason: 'MANAGED_AGENTS_AMBIGUOUS_WORKSPACE',
+        });
+        expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it('asks only about ENABLED connections of the workspace provider, one past the answer', async () => {
+        await getAgentDriverSetting(ctx);
+        expect(connectionFindMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { tenantId: ctx.tenantId, provider: 'anthropic-workspace', isEnabled: true },
+                take: 2,
+            }),
+        );
+    });
+
+    it('is written with exactly one connected workspace, recorded as a grant with its terms', async () => {
+        workspaceConnections = [{ id: 'c1' }];
+        envBag.AGENT_MANAGED_AGENTS = '1';
+        await setAgentDriverSetting(ctx, 'MANAGED_AGENTS');
+        expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ update: { agentDriver: 'MANAGED_AGENTS' } }));
+        expect(logEvent).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.anything(),
+            expect.objectContaining({
+                detailsJson: expect.objectContaining({ operation: 'grant' }),
+                metadata: expect.objectContaining({
+                    to: 'MANAGED_AGENTS',
+                    managedAgentsEnvEnabled: true,
+                    managedAgentsWorkspace: 'CONNECTED',
+                }),
+            }),
+        );
+    });
+
+    it('moving AWAY never needs a workspace: the narrow stays instant', async () => {
+        row = { agentDriver: 'MANAGED_AGENTS' };
+        workspaceConnections = [];
+        await setAgentDriverSetting(ctx, 'STATIC');
+        expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ update: { agentDriver: 'STATIC' } }));
+    });
+
+    it('reports its own switch, build flag and workspace', async () => {
+        workspaceConnections = [{ id: 'c1' }];
+        envBag.AGENT_MANAGED_AGENTS = '1';
+        const view = await getAgentDriverSetting(ctx);
+        expect(view.managedAgents).toEqual({
+            envEnabled: true,
+            basis: 'DEPLOYMENT_ON',
+            implemented: DRIVER_IMPLEMENTED['managed-agents'],
+            workspace: 'CONNECTED',
+            // Step 6b: its own workspace wins, so no hosted term is named.
+            hostedRefusal: null,
+        });
+    });
+
+    it('with no connection of its own, names the hosted term that failed: hosting is not active (Step 6b)', async () => {
+        workspaceConnections = [];
+        envBag.AGENT_MANAGED_AGENTS = '1';
+        const view = await getAgentDriverSetting(ctx);
+        expect(view.managedAgents).toMatchObject({ workspace: 'NONE', hostedRefusal: 'HOSTED_NOT_ACTIVE' });
+    });
+
+    it('is in force for a workspace that chose it, with its switch on and profiles on', async () => {
+        // The setting's read passes the engine's own switch to the gate: before
+        // Step 5d it did not, and reported ENV_DISABLED while runs used it.
+        workspaceConnections = [{ id: 'c1' }];
+        envBag.AGENT_MANAGED_AGENTS = '1';
+        envBag.AGENT_PROFILES_TENANTS = ctx.tenantSlug ?? '';
+        row = { agentDriver: 'MANAGED_AGENTS' };
+        const view = await getAgentDriverSetting(ctx);
+        expect(view.effective).toEqual(
+            DRIVER_IMPLEMENTED['managed-agents']
+                ? { driver: 'managed-agents', reason: null }
+                : { driver: 'static', reason: 'DRIVER_NOT_IMPLEMENTED' },
+        );
+    });
+
+    describe('it is not chosen while its switch is off (#5964, owner decision 2026-11-25)', () => {
+        it.each([
+            ['the workspace has not turned it on', undefined, false, 'WORKSPACE_OFF'],
+            ['the operator vetoed it, over a workspace that turned it on', '0', true, 'DEPLOYMENT_OFF'],
+        ] as const)('refused with MANAGED_AGENTS_OFF when %s, and nothing is written', async (_label, variable, toggle, basis) => {
+            workspaceConnections = [{ id: 'c1' }];
+            workspaceToggle.value = toggle;
+            if (variable !== undefined) envBag.AGENT_MANAGED_AGENTS = variable;
+            const refused = await setAgentDriverSetting(ctx, 'MANAGED_AGENTS').then(
+                () => null,
+                (err: { status?: number; details?: unknown }) => ({ status: err.status, details: err.details }),
+            );
+            expect(refused).toEqual({ status: 409, details: { reason: 'MANAGED_AGENTS_OFF', basis } });
+            expect(upsert).not.toHaveBeenCalled();
+            expect(logEvent).not.toHaveBeenCalled();
+        });
+
+        it('allowed while the workspace has it on', async () => {
+            workspaceConnections = [{ id: 'c1' }];
+            workspaceToggle.value = true;
+            await setAgentDriverSetting(ctx, 'MANAGED_AGENTS');
+            expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ update: { agentDriver: 'MANAGED_AGENTS' } }));
+        });
+    });
+
+    describe('choosing it provisions the versions in force (#5964, owner decisions 2026-11-25)', () => {
+        it('a move TO it enqueues the job, as the chooser, after the write', async () => {
+            workspaceConnections = [{ id: 'c1' }];
+            workspaceToggle.value = true;
+            const view = await setAgentDriverSetting(ctx, 'MANAGED_AGENTS');
+            expect(mockEnqueueProvisionInForce).toHaveBeenCalledTimes(1);
+            expect(mockEnqueueProvisionInForce).toHaveBeenCalledWith(ctx, 'ENGINE_CHOSEN');
+            expect(upsert.mock.invocationCallOrder[0]).toBeLessThan(mockEnqueueProvisionInForce.mock.invocationCallOrder[0]);
+            expect(view.provisioning).toBe('QUEUED');
+        });
+
+        it('reports a failed enqueue, and the choice stands', async () => {
+            workspaceConnections = [{ id: 'c1' }];
+            workspaceToggle.value = true;
+            mockEnqueueProvisionInForce.mockResolvedValueOnce('ENQUEUE_FAILED');
+            const view = await setAgentDriverSetting(ctx, 'MANAGED_AGENTS');
+            expect(view.provisioning).toBe('ENQUEUE_FAILED');
+            expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ update: { agentDriver: 'MANAGED_AGENTS' } }));
+        });
+
+        it('a re-save of it enqueues nothing', async () => {
+            row = { agentDriver: 'MANAGED_AGENTS' };
+            workspaceConnections = [{ id: 'c1' }];
+            workspaceToggle.value = true;
+            const view = await setAgentDriverSetting(ctx, 'MANAGED_AGENTS');
+            expect(mockEnqueueProvisionInForce).not.toHaveBeenCalled();
+            expect(view.provisioning).toBe('NOT_NEEDED');
+        });
+
+        it.each(['STATIC', 'FLUE', 'TOOL_RUNNER'] as const)('a move to %s enqueues nothing', async (to) => {
+            row = { agentDriver: 'MANAGED_AGENTS' };
+            workspaceConnections = [{ id: 'c1' }];
+            workspaceToggle.value = true;
+            expect((await setAgentDriverSetting(ctx, to)).provisioning).toBe('NOT_NEEDED');
+            expect(mockEnqueueProvisionInForce).not.toHaveBeenCalled();
+        });
+
+        it.each(['STATIC', 'FLUE', 'TOOL_RUNNER'] as const)('moving from it to %s is allowed while it is off', async (to) => {
+            row = { agentDriver: 'MANAGED_AGENTS' };
+            workspaceConnections = [{ id: 'c1' }];
+            await setAgentDriverSetting(ctx, to);
+            expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ update: { agentDriver: to } }));
+        });
+    });
+
+    describe('with AGENT_MANAGED_AGENTS unset, the workspace decides (#5964)', () => {
+        it('on when its owner turned it on, saying so, and the engine is in force', async () => {
+            workspaceToggle.value = true;
+            workspaceConnections = [{ id: 'c1' }];
+            envBag.AGENT_PROFILES_TENANTS = ctx.tenantSlug ?? '';
+            row = { agentDriver: 'MANAGED_AGENTS' };
+            const view = await getAgentDriverSetting(ctx);
+            expect(view.managedAgents).toMatchObject({ envEnabled: true, basis: 'WORKSPACE_ON' });
+            expect(view.effective).toEqual({ driver: 'managed-agents', reason: null });
+        });
+
+        it('off while its owner has not, naming the workspace as who holds it', async () => {
+            workspaceConnections = [{ id: 'c1' }];
+            envBag.AGENT_PROFILES_TENANTS = ctx.tenantSlug ?? '';
+            row = { agentDriver: 'MANAGED_AGENTS' };
+            const view = await getAgentDriverSetting(ctx);
+            expect(view.managedAgents).toMatchObject({ envEnabled: false, basis: 'WORKSPACE_OFF' });
+            expect(view.effective).toEqual({ driver: 'static', reason: 'ENV_DISABLED' });
+        });
+
+        it('the operator\'s 0 vetoes a workspace that turned it on', async () => {
+            workspaceToggle.value = true;
+            envBag.AGENT_MANAGED_AGENTS = '0';
+            row = { agentDriver: 'MANAGED_AGENTS' };
+            const view = await getAgentDriverSetting(ctx);
+            expect(view.managedAgents).toMatchObject({ envEnabled: false, basis: 'DEPLOYMENT_OFF' });
+        });
+
+        it('records the basis beside the switch when the engine choice changes', async () => {
+            workspaceToggle.value = true;
+            workspaceConnections = [{ id: 'c1' }];
+            await setAgentDriverSetting(ctx, 'MANAGED_AGENTS');
+            expect(logEvent).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.anything(),
+                expect.objectContaining({
+                    metadata: expect.objectContaining({ managedAgentsEnvEnabled: true, managedAgentsBasis: 'WORKSPACE_ON' }),
+                }),
+            );
+        });
+    });
+
+    it('reads static, naming why, when the profile surface is off for the workspace', async () => {
+        envBag.AGENT_MANAGED_AGENTS = '1';
+        row = { agentDriver: 'MANAGED_AGENTS' };
+        const view = await getAgentDriverSetting(ctx);
+        expect(view.effective).toEqual({
+            driver: 'static',
+            reason: DRIVER_IMPLEMENTED['managed-agents'] ? 'NO_WORKFLOW_REQUESTS_IT' : 'DRIVER_NOT_IMPLEMENTED',
+        });
     });
 });

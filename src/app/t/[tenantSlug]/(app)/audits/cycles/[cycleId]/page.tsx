@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import { KPIStat } from '@/components/ui/metric';
 import { useToast } from '@/components/ui/hooks';
@@ -39,6 +40,7 @@ import { DateRangePicker } from '@/components/ui/date-picker/date-range-picker';
 import type { DateRangeValue } from '@/components/ui/date-picker/types';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { AUDIT_PERIOD_PRESETS } from '../../_lib/audit-period-presets';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // The icon only. The framework's name comes from the catalogue
 // (`frameworkName`): this table used to carry English labels for two
@@ -90,6 +92,7 @@ interface DefaultPackPreview {
 
 export default function CycleDetailPage() {
     const tx = useTranslations('audits');
+    const tc = useContentText();
     const params = useParams();
     const router = useRouter();
     const tenantSlug = params.tenantSlug as string;
@@ -370,7 +373,7 @@ export default function CycleDetailPage() {
         );
     }
 
-    const fw = { icon: FW_ICON[cycle.frameworkKey] ?? ('shield' as AppIconName), label: cycle.frameworkName ?? cycle.frameworkKey };
+    const fw = { icon: FW_ICON[cycle.frameworkKey] ?? ('shield' as AppIconName), label: tc(cycle.frameworkName) ?? cycle.frameworkKey };
     const periodText = cycle.periodStartAt || cycle.periodEndAt
         ? `${cycle.periodStartAt ? formatDate(cycle.periodStartAt) : '…'} – ${cycle.periodEndAt ? formatDate(cycle.periodEndAt) : '…'}`
         : tx('cycleDetail.periodNotSet');
@@ -509,13 +512,14 @@ export default function CycleDetailPage() {
             <div className="space-y-compact">
                 <div className="flex items-center justify-between">
                     <Heading level={2}>{tx('cycleDetail.fieldworkAudits')}</Heading>
-                    <Link
+                    <TextLink
                         href={`/t/${tenantSlug}/audits?cycleId=${cycleId}`}
-                        className="text-xs text-content-muted underline underline-offset-2"
+                        tone="underline"
+                        className="text-xs text-content-muted"
                         id="cycle-audits-hub-link"
                     >
                         {tx('cycleDetail.viewInHub')}
-                    </Link>
+                    </TextLink>
                 </div>
                 {cycle.audits?.length > 0 ? (
                     cycle.audits.map((a) => (

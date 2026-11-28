@@ -33,7 +33,12 @@ import {
     type AgentDriverDecision,
 } from './agent-driver';
 import { readDeploymentSwitch } from './agent-switches';
-import { agentProfilesOnFor, toolRunnerDecisionFor } from './agent-switches-policy';
+import {
+    agentProfilesOnFor,
+    managedAgentsDecisionFor,
+    managedAgentsDeployment,
+    toolRunnerDecisionFor,
+} from './agent-switches-policy';
 import { listWorkflowDefinitions } from './workflow-registry';
 
 /**
@@ -55,19 +60,34 @@ export async function resolveDriverForTenant(tenantId: string): Promise<AgentDri
     // that has not enabled this. The Tool Runner's switch is OFF only when the
     // deployment says so; UNSET leaves it to the tenant's organization (#4557),
     // which is one read, and only on that path.
-    if (!envEnabled && readDeploymentSwitch(env.AGENT_DRIVER_TOOL_RUNNER) === 'OFF') {
+    //
+    // The Managed Agents switch (Step 5b) is a third engine's, and since #5964
+    // the WORKSPACE decides it while `AGENT_MANAGED_AGENTS` is unset: it is
+    // off for every tenant only when the operator set the variable to
+    // something other than on. Reading it as a boolean here (unset = off) would
+    // answer ENV_DISABLED for a workspace whose owner turned the engine on.
+    if (
+        !envEnabled &&
+        managedAgentsDeployment() === 'OFF' &&
+        readDeploymentSwitch(env.AGENT_DRIVER_TOOL_RUNNER) === 'OFF'
+    ) {
         return { driver: STATIC_DRIVER, reason: 'ENV_DISABLED' };
     }
 
     let toolRunnerEnvEnabled = false;
+    let managedAgentsEnvEnabled = false;
     let stored: string | null = null;
     try {
-        // The organization's half of the Tool Runner switch (#4557), read only
-        // when the deployment left it open. Inside the same `try` as the
+        // The organization's half of the Tool Runner switch (#4557) and the
+        // workspace's half of the Managed Agents switch (#5964), each read
+        // only when the deployment left it open. Inside the same `try` as the
         // stored mode, so an unread switch takes the same fallback: static,
         // never a grant.
-        toolRunnerEnvEnabled = (await toolRunnerDecisionFor({ tenantId })).on;
-        if (!envEnabled && !toolRunnerEnvEnabled) {
+        [toolRunnerEnvEnabled, managedAgentsEnvEnabled] = await Promise.all([
+            toolRunnerDecisionFor({ tenantId }).then((d) => d.on),
+            managedAgentsDecisionFor({ tenantId }).then((d) => d.on),
+        ]);
+        if (!envEnabled && !toolRunnerEnvEnabled && !managedAgentsEnvEnabled) {
             return { driver: STATIC_DRIVER, reason: 'ENV_DISABLED' };
         }
         // AS TEXT (#4224), through the reader the settings usecase also uses.
@@ -87,7 +107,13 @@ export async function resolveDriverForTenant(tenantId: string): Promise<AgentDri
         return { driver: STATIC_DRIVER, reason: 'TENANT_NOT_OPTED_IN' };
     }
 
-    const decision = resolveAgentDriver({ envEnabled, toolRunnerEnvEnabled, tenantSetting: stored });
+    // The Managed Agents switch answers only a tenant that chose MANAGED_AGENTS.
+    const decision = resolveAgentDriver({
+        envEnabled,
+        toolRunnerEnvEnabled,
+        managedAgentsEnvEnabled,
+        tenantSetting: stored,
+    });
     if (decision.driver !== 'flue') return decision;
 
     return narrowToWhatAWorkflowAsksFor(decision);
@@ -132,6 +158,15 @@ export async function narrowToWhatAWorkflowAsksFor(
     }
     if (decision.driver === 'tool-runner') {
         return (await somethingRequestsToolRunner(tenantSlug))
+            ? decision
+            : { driver: STATIC_DRIVER, reason: 'NO_WORKFLOW_REQUESTS_IT' };
+    }
+    // MANAGED AGENTS (Step 5d) is asked for by agent profiles alone: a profile
+    // of a workspace that chose it compiles asking for it
+    // (`profileEngineRequestFor`), and no registered workflow does. So it is
+    // reachable exactly when the profile surface is on for the workspace.
+    if (decision.driver === 'managed-agents') {
+        return (await agentProfilesOnFor(tenantSlug))
             ? decision
             : { driver: STATIC_DRIVER, reason: 'NO_WORKFLOW_REQUESTS_IT' };
     }

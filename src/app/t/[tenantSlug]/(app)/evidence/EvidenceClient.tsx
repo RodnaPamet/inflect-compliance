@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations } from 'next-intl';
-import { useEffect, useState, useMemo, useCallback } from 'react';
+import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSWRConfig } from 'swr';
 import { useTenantSWR, usePrefetchTenant } from '@/lib/hooks/use-tenant-swr';
@@ -54,6 +54,7 @@ import { FilterToolbar } from '@/components/filters/FilterToolbar';
 import { ListPageShell } from '@/components/layout/ListPageShell';
 import { useCreateQueryParam, useThresholdLoadMore, useToast } from '@/components/ui/hooks';
 import { KpiFilterCard } from '@/components/ui/kpi-filter-card';
+import { KpiStrip } from '@/components/ui/kpi-strip';
 import { useKpiFilter, type KpiFilterDef } from '@/components/ui/kpi-filter';
 import {
     resolveFileTypeIcon,
@@ -85,6 +86,7 @@ import { isScanServable, isScanInfected } from '@/lib/evidence-scan';
 import { ownerLabel } from '@/lib/evidence-owner-label';
 import { apiErrorMessage } from '@/lib/api-error';
 import { mayDownloadEvidenceFile } from '@/lib/evidence-download-access';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 interface Permissions {
     canRead: boolean;
@@ -219,11 +221,39 @@ interface EvidenceRow {
 /** EP-3 — condensed label for the linked-controls table cell. */
 function controlLinksLabel(
     links: EvidenceRow['evidenceControlLinks'] | undefined | null,
+    // Catalogue content lookup (`useContentText()`), for the cell; the sort
+    // and the accessor read the stored name.
+    tc: (text: string) => string = (text) => text,
 ): string {
     if (!links || links.length === 0) return '—';
     const first = links[0].control;
-    const prefix = first.annexId || first.code || first.name;
+    const prefix = first.annexId || first.code || tc(first.name);
     return links.length > 1 ? `${prefix} +${links.length - 1}` : prefix;
+}
+
+/**
+ * The Control cell: the first link condensed, every link in the tooltip. A
+ * component so the content lookup has a hook of its own, outside the columns
+ * memo.
+ */
+function ControlLinksCell({ links }: { links: EvidenceRow['evidenceControlLinks'] }) {
+    const tc = useContentText();
+    if (links.length === 0) {
+        return <span className="text-content-subtle">—</span>;
+    }
+    const label = controlLinksLabel(links, tc);
+    const full = links
+        .map((l) => {
+            const c = l.control;
+            const prefix = c.annexId || c.code || '';
+            return prefix ? `${prefix}: ${tc(c.name)}` : tc(c.name);
+        })
+        .join(', ');
+    return (
+        <Tooltip content={full}>
+            <span className="text-xs text-content-muted">{label}</span>
+        </Tooltip>
+    );
 }
 
 // Minimal control shape this page consumes (filter builder + upload modal).
@@ -290,6 +320,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
     // `translations` prop (retention labels, bulk actions, KPI labels,
     // empty states, tooltips, toasts, …). The prop `t` stays intact.
     const tx = useTranslations('evidence');
+    const tc = useContentText();
     const tGroup = useTranslations('common.filterGroups');
     // The Type column's label, in the reader's language — the resolver's
     // `label` is English and doubles as an identifier.
@@ -971,6 +1002,12 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
     //   - hydratedNow set (skips SSR / first-render race)
     //   - default 'active' retention tab + no other filters
     //   - query has actually loaded data at least once
+    //   - the state was REACHED while the page was open (#5882): the
+    //     register has to have read as not-all-current first. Opening a
+    //     register that was already current used to celebrate on load,
+    //     and on a phone the toast sat bottom-centre over the list the
+    //     reader had just opened. A celebration marks the moment of
+    //     getting there — a review, an upload — not finding it so.
     // Session dedupe in `useCelebration` prevents repeat fires across
     // refreshes / re-renders.
     // EP-4 — "all current" is judged from the SERVER retention aggregate
@@ -984,12 +1021,17 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
         metrics.expired === 0 &&
         metrics.expiringSoon === 0 &&
         metrics.needsReview === 0;
+    const sawEvidenceNotCurrent = useRef(false);
     useEffect(() => {
+        if (!allEvidenceCurrent) {
+            sawEvidenceNotCurrent.current = true;
+            return;
+        }
+        if (!sawEvidenceNotCurrent.current) return;
         if (!hydratedNow) return;
         if (retentionFilter !== 'active') return;
         if (anyFilterActive) return;
         if (evidenceQuery.isLoading) return;
-        if (!allEvidenceCurrent) return;
         const def = MILESTONES['evidence-all-current'];
         // The registry's copy is English; the toast reads the catalogue.
         celebrate({
@@ -1052,8 +1094,9 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                 evidence,
                 (k, v) => tx(k as Parameters<typeof tx>[0], v as Parameters<typeof tx>[1]),
                 (k) => tGroup(k as Parameters<typeof tGroup>[0]),
+                tc,
             ),
-        [controls, evidence, tx, tGroup],
+        [controls, evidence, tx, tGroup, tc],
     );
     // The folder and category options are built from the evidence loaded,
     // which the filters narrow.
@@ -1197,25 +1240,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
             // EP-3 — many-to-many links; the cell condenses to the
             // first control's code/annex id + a "+N" overflow badge.
             accessorFn: (ev) => controlLinksLabel(ev.evidenceControlLinks),
-            cell: ({ row }) => {
-                const links = row.original.evidenceControlLinks ?? [];
-                if (links.length === 0) {
-                    return <span className="text-content-subtle">—</span>;
-                }
-                const label = controlLinksLabel(links);
-                const full = links
-                    .map((l) => {
-                        const c = l.control;
-                        const prefix = c.annexId || c.code || '';
-                        return prefix ? `${prefix}: ${c.name}` : c.name;
-                    })
-                    .join(', ');
-                return (
-                    <Tooltip content={full}>
-                        <span className="text-xs text-content-muted">{label}</span>
-                    </Tooltip>
-                );
-            },
+            cell: ({ row }) => <ControlLinksCell links={row.original.evidenceControlLinks ?? []} />,
         },
         {
             id: 'category',
@@ -1366,7 +1391,8 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                     </Tooltip>
                 );
             },
-            meta: { disableTruncate: true },
+            // On a phone card, into the card's labelled "⋯" menu.
+            meta: { disableTruncate: true, cardAction: true },
         },
         // Archive — icon-only column. Toggles archive / unarchive.
         {
@@ -1400,7 +1426,8 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                     </Tooltip>
                 );
             },
-            meta: { disableTruncate: true },
+            // On a phone card, into the card's labelled "⋯" menu.
+            meta: { disableTruncate: true, cardAction: true },
         },
         // Download — icon-only column. Only file-backed evidence is
         // downloadable; non-file rows render nothing.
@@ -1452,7 +1479,8 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                     </Tooltip>
                 );
             },
-            meta: { disableTruncate: true },
+            // On a phone card, into the card's labelled "⋯" menu.
+            meta: { disableTruncate: true, cardAction: true },
         },
         // Review workflow — the remaining state-transition actions.
         {
@@ -1533,7 +1561,8 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                     </div>
                 );
             },
-            meta: { disableTruncate: true },
+            // On a phone card, into the card's labelled "⋯" menu.
+            meta: { disableTruncate: true, cardAction: true },
         },
     // R5-P3 #4 — include hydratedNow: the retention column's rendered labels
     // (getRetentionStatus) close over it, and sortAccessors already depends on
@@ -1775,7 +1804,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                     `grid-cols-2 md:grid-cols-4` therefore fills exactly one
                     row at the default, and wraps to a second only for a user
                     who asked for more. */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-default">
+                <KpiStrip>
                     {visibleKpiCards.map((card) => {
                         // Status cards drive `useKpiFilter`; freshness cards
                         // drive the `freshness` filter directly. Both axes
@@ -1867,7 +1896,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                             />
                         );
                     })}
-                </div>
+                </KpiStrip>
 
                 {/*
                   Filter toolbar — the Filter button + live search sit on
@@ -1948,7 +1977,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                             >
                                 <Button
                                     variant="primary"
-                                    icon={<Plus className="-ml-0.5 -mr-2.5" />}
+                                    icon={<Plus />}
                                     id="add-evidence-btn"
                                 >
                                     {t.addEvidence}

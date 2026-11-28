@@ -45,6 +45,8 @@ let _scannerFindingsTruncated: ReturnType<ReturnType<typeof getMeter>['createCou
 let _harnessScan: Counter | null = null;
 let _anthropicWorkspaceValidation: Counter | null = null;
 let _thirdPartyAppScan: Counter | null = null;
+let _agentRuleScan: Counter | null = null;
+let _probeRun: Counter | null = null;
 let _deviceReport: Counter | null = null;
 let _aiGeneration: Counter | null = null;
 let _aiTokens: Histogram | null = null;
@@ -438,6 +440,50 @@ export function recordThirdPartyAppScanOutcome(attrs:
     }
     _thirdPartyAppScan.add(1, attrs.outcome === 'ingested'
         ? { outcome: attrs.outcome, complete: String(attrs.complete), empty: String(attrs.empty) }
+        : { outcome: attrs.outcome, reason: attrs.reason });
+}
+
+/**
+ * One agent-surface rules scan submission (`scanent-agent-rules/1`), by how it
+ * ended: the scanner's third report, the integrations metric's twin. `empty`
+ * is a read of no tool definition, which is never a clean result; a refusal
+ * carries its stable reason code, never anything from the report.
+ *
+ * No tenant label.
+ */
+export function recordAgentRuleScanOutcome(attrs:
+    | { outcome: 'ingested'; complete: boolean; empty: boolean }
+    | { outcome: 'refused'; reason: string }): void {
+    if (!_agentRuleScan) {
+        _agentRuleScan = getMeter().createCounter('agent_rule.scan.outcome', {
+            description: 'Agent-surface rules scan submissions by outcome',
+            unit: '1',
+        });
+    }
+    _agentRuleScan.add(1, attrs.outcome === 'ingested'
+        ? { outcome: attrs.outcome, complete: String(attrs.complete), empty: String(attrs.empty) }
+        : { outcome: attrs.outcome, reason: attrs.reason });
+}
+
+/**
+ * One probe-run submission (`scanent-probes/1`; active flavour, step 8a), by
+ * how it ended. `concluded` is false for a run in which every probe was
+ * INCONCLUSIVE, which says nothing about the agents; a refusal carries its
+ * stable reason code, never anything from the report.
+ *
+ * No tenant label.
+ */
+export function recordProbeRunOutcome(attrs:
+    | { outcome: 'ingested'; concluded: boolean; stopped: boolean }
+    | { outcome: 'refused'; reason: string }): void {
+    if (!_probeRun) {
+        _probeRun = getMeter().createCounter('probe.run.outcome', {
+            description: 'Probe-run report submissions by outcome',
+            unit: '1',
+        });
+    }
+    _probeRun.add(1, attrs.outcome === 'ingested'
+        ? { outcome: attrs.outcome, concluded: String(attrs.concluded), stopped: String(attrs.stopped) }
         : { outcome: attrs.outcome, reason: attrs.reason });
 }
 
@@ -2131,4 +2177,126 @@ export function recordAuditPackSnapshotEncryption(attrs: {
         }
         _snapshotEncryptionRows.add(attrs.encrypted);
     }
+}
+
+// ── Managed Agents: the remote clean-up (Step 5c, #4166) ───────────────────
+
+let _managedAgentsCleanup: Counter | undefined;
+let _managedAgentsLostDelete: Counter | undefined;
+let _managedAgentsFailedDeleteRetry: Counter | undefined;
+let _managedAgentsAbandonedSession: Counter | undefined;
+let _managedAgentsWorkspaceHeader: Counter | undefined;
+
+/**
+ * One remote clean-up record settled or retried: the purge's one attempt, or a
+ * pass at a connection-removal or DSAR record
+ * (`usecases/managed-agents-cleanup.ts`).
+ *
+ * `status` is the record's: `DONE`, `OPEN` (retried later), `ABANDONED`,
+ * `PURGED_KEY_DESTROYED_UNFINISHED`. `reason` is its named outcome (`NONE`
+ * when there is none), a closed set of codes.
+ *
+ * ALERT ON — any `status="PURGED_KEY_DESTROYED_UNFINISHED"` or
+ * `status="ABANDONED"`: something Inflect created in a customer's workspace is
+ * still there and nothing will retry it. A person finishes it in the
+ * customer's workspace, reading the record's ids
+ * (`AgenticManagedAgentsCleanupUnfinished`).
+ */
+export function recordManagedAgentsCleanup(attrs: { trigger: string; status: string; reason: string }): void {
+    if (!_managedAgentsCleanup) {
+        _managedAgentsCleanup = getMeter().createCounter('agentic.managed_agents.cleanup', {
+            description: 'Remote clean-ups of a customer Anthropic workspace, by trigger, record status and reason',
+            unit: '1',
+        });
+    }
+    _managedAgentsCleanup.add(1, { trigger: attrs.trigger, status: attrs.status, reason: attrs.reason });
+}
+
+/**
+ * The lost-delete reconciliation: a session the ledger records DELETED, read
+ * back. `deleted` — it still existed and was deleted now; `delete_failed` — it
+ * still exists; `unverified` — the read-back did not answer.
+ *
+ * ALERT ON — any `outcome="delete_failed"`.
+ */
+export function recordManagedAgentsLostDelete(attrs: { outcome: 'deleted' | 'delete_failed' | 'unverified' }): void {
+    if (!_managedAgentsLostDelete) {
+        _managedAgentsLostDelete = getMeter().createCounter('agentic.managed_agents.lost_delete', {
+            description: 'Sessions recorded deleted that still existed in a customer Anthropic workspace, by outcome',
+            unit: '1',
+        });
+    }
+    _managedAgentsLostDelete.add(1, { outcome: attrs.outcome });
+}
+
+/**
+ * The failed-delete retry (#5843): a session whose latest ledger step is
+ * `SESSION_DELETE_FAILED`, retried by the data-lifecycle reconciliation, one
+ * count per session per pass. `outcome` is the clean-up's named outcome
+ * (`CleanupItemOutcome`: `DONE` and `ALREADY_GONE` are deleted, and the run's
+ * `SESSION_DELETED` step is written; anything else is left for the next
+ * pass), or why the session could not be attempted (`CONNECTION_UNREADABLE`,
+ * `CONNECTION_GONE`, `SDK_AMBIENT_HEADERS_SET`), or `LEDGER_TRUNCATED` once per
+ * tenant whose failed deletes were more than one pass reads, or
+ * `LEDGER_WRITE_FAILED` when the session went but its step could not be
+ * written (the next pass reads it back as gone and writes it).
+ */
+export function recordManagedAgentsFailedDeleteRetry(attrs: { outcome: string }): void {
+    if (!_managedAgentsFailedDeleteRetry) {
+        _managedAgentsFailedDeleteRetry = getMeter().createCounter('agentic.managed_agents.failed_delete_retry', {
+            description: 'Sessions whose delete had failed, retried in a customer Anthropic workspace, by outcome',
+            unit: '1',
+        });
+    }
+    _managedAgentsFailedDeleteRetry.add(1, { outcome: attrs.outcome });
+}
+
+/**
+ * The abandoned-session pass (Step 5H, #4169): a session whose run's ledger
+ * holds only `SESSION_CREATED`, older than any segment of a run lasts, left
+ * by a worker that died mid-run. One count per session per pass. `outcome` is
+ * `KEPT` (the connection keeps sessions, so it is recorded kept and not
+ * deleted), the clean-up's named outcome (`DONE` and `ALREADY_GONE` are
+ * deleted and recorded DELETED; anything else is left for the next pass), why
+ * it could not be attempted (`CONNECTION_UNREADABLE`, `CONNECTION_GONE`,
+ * `SDK_AMBIENT_HEADERS_SET`), or `LEDGER_WRITE_FAILED`.
+ */
+export function recordManagedAgentsAbandonedSession(attrs: { outcome: string }): void {
+    if (!_managedAgentsAbandonedSession) {
+        _managedAgentsAbandonedSession = getMeter().createCounter('agentic.managed_agents.abandoned_session', {
+            description: 'Sessions a dead worker abandoned in a customer Anthropic workspace, settled by outcome',
+            unit: '1',
+        });
+    }
+    _managedAgentsAbandonedSession.add(1, { outcome: attrs.outcome });
+}
+
+/**
+ * The workspace a Managed Agents response named, against the one its client
+ * was built for (#5854 finding 4): one count per response, every response of
+ * the engine's client (`managed-agents/workspace-header.ts`).
+ *
+ * `endpoint` is the route's name (`sessions.create`, `sessions.events.stream`,
+ * …, a closed set of thirteen), `answered` is `match`, `missing` or
+ * `mismatch`, and `response` is `success` (2xx) or `error`. Never a workspace
+ * id.
+ *
+ * Diagnostic. A `mismatch` already failed its call and its run by name; a
+ * `missing` passed. The `missing` series by endpoint is the evidence the
+ * owner's decision waits on before a missing header is refused too: zero
+ * `missing` beside non-zero `match` on every endpoint a real-workspace run
+ * uses (5H part 2).
+ */
+export function recordManagedAgentsWorkspaceHeader(attrs: {
+    endpoint: string;
+    answered: 'match' | 'missing' | 'mismatch';
+    response: 'success' | 'error';
+}): void {
+    if (!_managedAgentsWorkspaceHeader) {
+        _managedAgentsWorkspaceHeader = getMeter().createCounter('agentic.managed_agents.workspace_header', {
+            description: 'Managed Agents responses, by endpoint and whether they named the configured Anthropic workspace',
+            unit: '1',
+        });
+    }
+    _managedAgentsWorkspaceHeader.add(1, { endpoint: attrs.endpoint, answered: attrs.answered, response: attrs.response });
 }

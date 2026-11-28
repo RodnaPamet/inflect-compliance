@@ -25,6 +25,12 @@ import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { codeOf } from '../helpers/source-blocks';
+import {
+    ALL_DAY_DATE_SHAPES,
+    CALENDAR_VENDOR_OPERATIONS,
+} from '@/app-layer/integrations/providers/calendar/vendor-observation';
+import { WORKSPACE_HEADER_TALLY_MESSAGE } from '@/lib/agentic/managed-agents/workspace-header';
+import { MANAGED_AGENTS_ENDPOINT_NAMES } from '@/lib/agentic/tool-runner/client';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
@@ -147,7 +153,8 @@ describe('the scripts it runs', () => {
         const psql = execs.filter((l) => l.includes('need postgres'));
         // access-review-dates, automation-rules, migrate-role and
         // posture-provider-names.
-        expect(psql).toHaveLength(4);
+        // +audit-job-writes (#2851): the AuditLog JOB-rows-per-week read.
+        expect(psql).toHaveLength(5);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
@@ -234,7 +241,8 @@ describe('the scripts it runs', () => {
         // and posture-provider-names. #5741 and #5742 each added one and each
         // moved this literal from 2 to 3, so merging them had to move it again —
         // which is exactly the kind of count two green branches get wrong.
-        expect(queries).toHaveLength(4);
+        // +audit-job-writes (#2851).
+        expect(queries).toHaveLength(5);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -600,5 +608,385 @@ esac
         expect(r.status).toBe(0);
         expect(r.stdout.split('\n')).toContain('| Supplied by | neither (DIRECT_DATABASE_URL and DATABASE_URL are both unset) |');
         expect(r.calls).not.toContain(' psql ');
+    });
+});
+
+/**
+ * calendar-observations (#5957): counts of the calendar push's
+ * `calendar.vendor_observation` lines, so the owner's real-account steps are
+ * read from a table and nobody reads a raw log. The log is public, so the
+ * counter prints five values per row, each held to a vocabulary or a shape,
+ * and nothing else of any line.
+ */
+describe('calendar-observations', () => {
+    const SENTINEL = 'SENTINELVALUE';
+    const line = (fields: Record<string, unknown>) =>
+        JSON.stringify({ level: 30, time: 1764064800000, pid: 7, hostname: `host-${SENTINEL}`, ...fields, msg: 'calendar.vendor_observation' });
+    const APP_LINES = [
+        line({ provider: 'entra', operation: 'entra.admin_consent_error', status: null, code: 'AADSTS65004' }),
+        line({ provider: 'entra', operation: 'entra.admin_consent_error', status: null, code: 'AADSTS65004' }),
+        line({ provider: 'entra', operation: 'entra.exchange_error', status: 400, code: 'AADSTS65001' }),
+        // Hostile or malformed values: each must print as - or (other).
+        line({ provider: 'entra', operation: 'entra.personal_consent_error', status: null, code: `jane@contoso.example ${SENTINEL}`, tenantId: SENTINEL }),
+        line({ provider: SENTINEL.toLowerCase(), operation: `graph.${SENTINEL.toLowerCase()}`, status: 4000, code: `9${SENTINEL}`, dateShape: '2026-09-01' }),
+        line({ provider: 'graph', operation: 'graph.insert', status: 201, code: `A${'x'.repeat(64)}`, dateShape: 'same_date' }),
+        // Not an observation at all: never read.
+        JSON.stringify({ level: 50, msg: `calendar push failed for ${SENTINEL}` }),
+    ];
+    const WORKER_LINES = [
+        line({ provider: 'graph', operation: 'graph.insert', status: 201, code: null, dateShape: 'same_date' }),
+        line({ provider: 'graph', operation: 'graph.insert', status: 201, code: null, dateShape: 'shifted_back' }),
+        line({ provider: 'graph', operation: 'graph.insert_duplicate', status: 409, code: 'ErrorItemAlreadyExists' }),
+        line({ provider: 'graph', operation: 'graph.patch', status: 404, code: null }),
+    ];
+    const FAKE_DOCKER = `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FAKE_ROOT/calls"
+case "$1" in
+ps) echo "id-\${3##*=}" ;;
+inspect) echo 2026-11-25T10:00:00.123456Z ;;
+logs) f="$FAKE_ROOT/\${*: -1}.log"; [ -f "$f" ] && cat "$f" ;;
+*) echo "fake docker: $1" >&2; exit 2 ;;
+esac
+`;
+
+    function run(logs: { app: string[]; worker: string[] }) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-cal-'));
+        const bin = path.join(root, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+        fs.writeFileSync(path.join(root, 'id-app.log'), logs.app.join('\n') + '\n');
+        fs.writeFileSync(path.join(root, 'id-worker.log'), logs.worker.join('\n') + '\n');
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'calendar-observations'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin`, FAKE_ROOT: root },
+            encoding: 'utf8',
+        });
+        const calls = fs.existsSync(path.join(root, 'calls')) ? fs.readFileSync(path.join(root, 'calls'), 'utf8') : '';
+        fs.rmSync(root, { recursive: true, force: true });
+        return { status: p.status, stdout: p.stdout, stderr: p.stderr, calls };
+    }
+
+    const ok = run({ app: APP_LINES, worker: WORKER_LINES });
+    const rows = ok.stdout.split('\n').filter((l) => /^\| (app|worker) \|/.test(l));
+
+    it('counts each combination of provider, operation, status, code and date shape, per container', () => {
+        expect(ok.status).toBe(0);
+        expect(rows.sort()).toEqual(
+            [
+                '| app | entra | entra.admin_consent_error | - | AADSTS65004 | - | 2 |',
+                '| app | entra | entra.exchange_error | 400 | AADSTS65001 | - | 1 |',
+                '| app | entra | entra.personal_consent_error | - | - | - | 1 |',
+                '| app | (other) | (other) | - | - | - | 1 |',
+                '| app | graph | graph.insert | 201 | - | same_date | 1 |',
+                '| worker | graph | graph.insert | 201 | - | same_date | 1 |',
+                '| worker | graph | graph.insert | 201 | - | shifted_back | 1 |',
+                '| worker | graph | graph.insert_duplicate | 409 | ErrorItemAlreadyExists | - | 1 |',
+                '| worker | graph | graph.patch | 404 | - | - | 1 |',
+            ].sort(),
+        );
+        expect(ok.stdout.split('\n')).toContain('Total: 10');
+    });
+
+    it('prints nothing of a line but the five counted values', () => {
+        expect(ok.stdout).not.toContain(SENTINEL);
+        expect(ok.stdout.toLowerCase()).not.toContain(SENTINEL.toLowerCase());
+        expect(ok.stdout).not.toMatch(/jane|contoso|hostname|tenantId|2026-09-01|"/);
+        // Every cell of every row is from a vocabulary or a shape.
+        const cells = rows.flatMap((r) => r.split('|').slice(1, -1).map((c) => c.trim()));
+        expect(cells.filter((c) => !/^(app|worker|graph|google|entra|\(other\)|-|[a-z]+\.[a-z_]+|\d{1,3}|[A-Za-z][A-Za-z0-9_.-]{0,63}|same_date|shifted_back|shifted_forward|unreadable)$/.test(c))).toEqual([]);
+    });
+
+    it('reads 72 hours of both the app’s and the worker’s logs, and says where each log starts', () => {
+        expect(ok.calls.split('\n').filter((l) => l.startsWith('logs '))).toEqual(['logs --since 72h id-app', 'logs --since 72h id-worker']);
+        expect(ok.stdout).toContain('- app: logs since 2026-11-25T10:00:00.123456Z (container start)');
+        expect(ok.stdout).toContain('- worker: logs since 2026-11-25T10:00:00.123456Z (container start)');
+    });
+
+    it('an empty window says it is not a vendor’s answer', () => {
+        const r = run({ app: [], worker: [] });
+        expect(r.status).toBe(0);
+        expect(r.stdout.split('\n')).toContain('Total: 0');
+        expect(r.stdout).toContain('That is not an answer from a vendor');
+    });
+
+    it('its vocabularies are the TypeScript’s own', () => {
+        const program = read('deploy/vm-check/remote.sh').split("CALENDAR_OBSERVATION_COUNTER='")[1].split("\n'\n")[0];
+        const lists = [...program.matchAll(/split\("([^"]+)", [a-z]+, " "\)/g)].map((m) => m[1].split(' '));
+        expect(lists).toHaveLength(3);
+        expect([...lists[0]].sort()).toEqual([...CALENDAR_VENDOR_OPERATIONS].sort());
+        expect([...lists[1]].sort()).toEqual([...new Set(CALENDAR_VENDOR_OPERATIONS.map((o) => o.split('.')[0]))].sort());
+        expect([...lists[2]].sort()).toEqual([...ALL_DAY_DATE_SHAPES].sort());
+    });
+});
+
+/**
+ * managed-agents-workspace-header (#5962): the sums of the Managed Agents
+ * engine's `managed-agents: workspace-header tally` lines, so the owner reads
+ * which endpoints answered with the workspace header from a table and nobody
+ * reads a raw log. The log is public, so the output is the table and fixed
+ * text: no line, timestamp or id from the logs.
+ */
+describe('managed-agents-workspace-header', () => {
+    const SENTINEL = 'SENTINELVALUE';
+    const SECRET = 'sk-ant-api03-SENTINELsecretKEY'; // pragma: allowlist secret
+    /** A tally line as pino writes it in production, with the bindings the logger adds. */
+    const tally = (kind: string, endpoints: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+        JSON.stringify({
+            level: 30,
+            time: 1795622214508,
+            pid: 7,
+            hostname: `host-${SENTINEL}`,
+            requestId: `req-${SENTINEL}`,
+            tenantId: `tenant-${SENTINEL}`,
+            route: `job:agent-run-${SENTINEL}`,
+            component: 'agentic',
+            kind,
+            endpoints,
+            ...extra,
+            msg: 'managed-agents: workspace-header tally',
+        });
+    const c = (match: number, missing: number, mismatch: number) => ({ match, missing, mismatch });
+    const WORKER_LINES = [
+        tally('OWN', {
+            'agents.retrieve': c(1, 0, 0),
+            'environments.retrieve': c(1, 0, 0),
+            'sessions.create': c(1, 0, 0),
+            'sessions.events.send': c(2, 0, 0),
+            'sessions.events.stream': c(0, 1, 0),
+            'sessions.delete': c(0, 0, 1),
+            'sessions.list': c(1, 0, 0),
+        }),
+        tally('OWN', { 'sessions.events.send': c(1, 0, 0), 'sessions.events.stream': c(2, 0, 0), 'sessions.retrieve': c(3, 1, 0) }),
+        tally('HOSTED', { 'sessions.delete': c(1, 0, 0) }),
+        // Unrelated lines holding ids and secrets: never read.
+        JSON.stringify({ level: 30, component: 'agentic', runId: `run-${SENTINEL}`, method: 'GET', path: `/v1/sessions/sesn_${SENTINEL}`, refused: null, msg: 'managed-agents: request' }),
+        JSON.stringify({ level: 50, tenantId: `tenant-${SENTINEL}`, apiKey: SECRET, workspaceId: `wrkspc_${SENTINEL}`, msg: 'managed-agents: the run failed' }),
+        `plain text ${SECRET} "sessions.create":{"match":999,"missing":999,"mismatch":999}`,
+    ];
+    const APP_LINES = [
+        tally('OWN', { 'environments.create': c(1, 0, 0), 'agents.create': c(1, 0, 0), 'agents.update': c(0, 2, 0) }),
+        // Hostile or malformed tally lines: an unknown kind, an unknown endpoint,
+        // a non-numeric or overlong count, and an extra field. Only well-formed
+        // counts of known names are summed, and nothing of them is printed.
+        tally(`ADMIN${SENTINEL}`, { [`sessions.${SENTINEL}`]: c(5, 5, 5), 'agents.archive': c(1, 0, 0) }, { note: SECRET }),
+        tally('OWN', { 'sessions.create': { match: `1${SENTINEL}`, missing: 0, mismatch: 0 }, 'sessions.events.list': c(1234567890, 0, 0) }),
+        JSON.stringify({ level: 30, msg: `calendar.vendor_observation ${SENTINEL}` }),
+    ];
+    const FAKE_DOCKER = `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FAKE_ROOT/calls"
+case "$1" in
+ps) echo "id-\${3##*=}" ;;
+logs) f="$FAKE_ROOT/\${*: -1}.log"; [ -f "$f" ] && cat "$f" ;;
+*) echo "fake docker: $1" >&2; exit 2 ;;
+esac
+`;
+
+    function run(logs: { app: string[]; worker: string[] }) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-ma-'));
+        const bin = path.join(root, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+        fs.writeFileSync(path.join(root, 'id-app.log'), logs.app.map((l) => `${l}\n`).join(''));
+        fs.writeFileSync(path.join(root, 'id-worker.log'), logs.worker.map((l) => `${l}\n`).join(''));
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'managed-agents-workspace-header'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin`, FAKE_ROOT: root },
+            encoding: 'utf8',
+        });
+        const calls = fs.existsSync(path.join(root, 'calls')) ? fs.readFileSync(path.join(root, 'calls'), 'utf8') : '';
+        fs.rmSync(root, { recursive: true, force: true });
+        return { status: p.status, stdout: p.stdout, stderr: p.stderr, calls };
+    }
+
+    const HEADER = [
+        '## Managed Agents workspace header, last 48 hours (#5962)',
+        '',
+        'Sums of the engine\'s `managed-agents: workspace-header tally` lines: per endpoint, the responses that named the configured Anthropic workspace (match), named none (missing) or named another (mismatch). A container\'s log starts when the container does, so the window is shorter after a new image.',
+        '',
+    ];
+    const table = (rows: Record<string, [number, number, number]>) => [
+        '| Endpoint | Match | Missing | Mismatch |',
+        '| --- | --- | --- | --- |',
+        ...MANAGED_AGENTS_ENDPOINT_NAMES.map((n) => `| ${n} | ${(rows[n] ?? [0, 0, 0]).join(' | ')} |`),
+    ];
+
+    const ok = run({ app: APP_LINES, worker: WORKER_LINES });
+
+    it('prints the summed table per workspace kind and endpoint, and nothing else', () => {
+        expect(ok.status).toBe(0);
+        expect(ok.stderr).toBe('');
+        expect(ok.stdout).toBe(
+            [
+                ...HEADER,
+                'Tally lines read: 6 (one per client: a run segment, a provisioning or a clean-up pass)',
+                '',
+                '### OWN workspace: 4 tally lines',
+                '',
+                ...table({
+                    'agents.create': [1, 0, 0],
+                    'agents.retrieve': [1, 0, 0],
+                    'agents.update': [0, 2, 0],
+                    'environments.create': [1, 0, 0],
+                    'environments.retrieve': [1, 0, 0],
+                    'sessions.create': [1, 0, 0],
+                    'sessions.list': [1, 0, 0],
+                    'sessions.retrieve': [3, 1, 0],
+                    'sessions.delete': [0, 0, 1],
+                    'sessions.events.send': [3, 0, 0],
+                    'sessions.events.stream': [2, 1, 0],
+                }),
+                '',
+                '### HOSTED workspace: 1 tally lines',
+                '',
+                ...table({ 'sessions.delete': [1, 0, 0] }),
+                '',
+                '### (other) workspace: 1 tally lines',
+                '',
+                ...table({ 'agents.archive': [1, 0, 0] }),
+                '',
+            ].join('\n'),
+        );
+    });
+
+    it('prints no id, timestamp, secret or raw line from the logs', () => {
+        expect(ok.stdout).not.toContain(SENTINEL);
+        expect(ok.stdout.toLowerCase()).not.toContain(SENTINEL.toLowerCase());
+        expect(ok.stdout).not.toMatch(/sk-ant|wrkspc_|sesn_|tenant|1795622214508|hostname|"/);
+        expect(ok.stdout).not.toContain('999');
+    });
+
+    it('reads 48 hours of both the app’s and the worker’s logs, and nothing else of docker', () => {
+        expect(ok.calls.split('\n').filter(Boolean)).toEqual([
+            'ps -qf label=com.docker.compose.service=app',
+            'logs --since 48h id-app',
+            'ps -qf label=com.docker.compose.service=worker',
+            'logs --since 48h id-worker',
+        ]);
+    });
+
+    it('an empty window says so, and that it is not evidence', () => {
+        const r = run({ app: [JSON.stringify({ level: 30, msg: `something else ${SENTINEL}` })], worker: [] });
+        expect(r.status).toBe(0);
+        expect(r.stdout).toBe(
+            [
+                ...HEADER,
+                'No tally lines in the window. That is not evidence about any endpoint: no Managed Agents run, provisioning or clean-up finished inside it, or a container restarted after one did.',
+                '',
+            ].join('\n'),
+        );
+    });
+
+    it('its endpoint names are the engine’s own, in the engine’s order', () => {
+        const program = read('deploy/vm-check/remote.sh').split("MANAGED_AGENTS_TALLY_SUMMER='")[1].split("\n'\n")[0];
+        const lists = [...program.matchAll(/split\("([^"]+)", names, " "\)/g)].map((m) => m[1].split(' '));
+        expect(lists).toEqual([[...MANAGED_AGENTS_ENDPOINT_NAMES]]);
+        expect(MANAGED_AGENTS_ENDPOINT_NAMES).toHaveLength(13);
+    });
+
+    it('its message is the one the engine writes', () => {
+        expect(code('deploy/vm-check/remote.sh').filter((l) => l.includes(`grep -F '"msg":"${WORKSPACE_HEADER_TALLY_MESSAGE}"'`))).toHaveLength(1);
+    });
+});
+
+/**
+ * audit-job-writes (#2851) RUN, against a fake `docker`.
+ *
+ * The check exists because a long-running probe for this same question reported
+ * `FAILED — unknown, NOT zero` and could not say why: it sent stderr to
+ * /dev/null, so an expired login, a slow tunnel, a missing container and a
+ * changed log format all collapsed into one word. Reporting NOT-zero rather than
+ * zero was right; making the reason unrecoverable cost an afternoon.
+ *
+ * So the case that earns this harness is the THIRD one: a failed read must name
+ * its exit status and must not print a count. The second earns it too, for a
+ * different reason — `grep` exits 1 when it matches nothing, and under
+ * `set -euo pipefail` that is the assignment's status, so "zero violations" is
+ * the shape most likely to kill the script instead of reporting.
+ */
+describe('audit-job-writes', () => {
+    const TABLE = '    week    | job_rows | null_user | named_user \n 2026-09-28 |        7 |         7 |          0';
+    const FAKE_DOCKER = `#!/usr/bin/env bash
+case "$1" in
+ps) echo "id-\${3##*=}" ;;
+inspect) echo 2026-11-16T08:57:03.357316352Z ;;
+logs) [ -n "\${FAKE_LOGS_FAIL:-}" ] && { echo "fake: cannot read" >&2; exit 2; }; cat "$FAKE_ROOT/pg.log" ;;
+exec) cat >/dev/null; printf '%s\\n' "${TABLE.replace(/\n/g, '\\n')}" ;;
+*) echo "fake docker: $1" >&2; exit 9 ;;
+esac
+`;
+
+    function run(opts: { fkLines: number; logsFail?: boolean }) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-audit-'));
+        const bin = path.join(root, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+        const lines = [
+            'LOG:  some unrelated line',
+            ...Array.from({ length: opts.fkLines }, () =>
+                'ERROR:  insert or update on table "AuditLog" violates foreign key constraint "AuditLog_userId_fkey"'),
+        ];
+        fs.writeFileSync(path.join(root, 'pg.log'), `${lines.join('\n')}\n`);
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'audit-job-writes'], {
+            env: {
+                NODE_ENV: 'test',
+                PATH: `${bin}:/usr/bin:/bin`,
+                FAKE_ROOT: root,
+                ...(opts.logsFail ? { FAKE_LOGS_FAIL: '1' } : {}),
+            },
+            encoding: 'utf8',
+        });
+        fs.rmSync(root, { recursive: true, force: true });
+        return { status: p.status, stdout: p.stdout ?? '', stderr: p.stderr ?? '' };
+    }
+
+    /** The one row of the log table, whatever it says. */
+    const countRow = (out: string) =>
+        out.split('\n').find((l) => l.includes('| last 24h |')) ?? '(no row)';
+
+    it('counts the violations it finds, beside the number of lines read', () => {
+        const r = run({ fkLines: 3 });
+        expect(r.status).toBe(0);
+        // 3 OF 4 — the denominator is what makes the numerator a measurement.
+        expect(countRow(r.stdout)).toContain('| last 24h | 4 | 3 |');
+        // And the horizon, because a deploy resets it and a bare count would
+        // read as "3 ever".
+        expect(countRow(r.stdout)).toContain('2026-11-16T08:57:03');
+    });
+
+    it('reports ZERO OF N without dying, which pipefail makes the hard case', () => {
+        // `grep` exits 1 on no match and `set -euo pipefail` makes that the
+        // assignment's status, so the healthy answer is the one most likely to
+        // kill the script. `|| true` inside each substitution is what stops it.
+        const r = run({ fkLines: 0 });
+        expect(r.status).toBe(0);
+        expect(countRow(r.stdout)).toContain('| last 24h | 1 | 0 |');
+        expect(r.stdout).not.toContain('measures nothing');
+    });
+
+    it('does NOT report an unreadable log as zero violations', () => {
+        /*
+            THE CASE THAT EARNS THIS HARNESS, and the one an earlier draft of the
+            arm got wrong: it inferred readability from `rc`, and because
+            `pipefail` lets grep's no-match status mask docker's failure, a log it
+            could not read printed as `0` violations. Its own test caught it.
+
+            Nothing is inferred now. A failed read yields zero LINES, and zero of
+            zero is reported as measuring nothing — distinguishable from the
+            0-of-N above, which is a real result.
+        */
+        const r = run({ fkLines: 3, logsFail: true });
+        expect(r.status).toBe(0);
+        expect(countRow(r.stdout)).toContain('| last 24h | 0 | 0 |');
+        expect(r.stdout).toContain('measures nothing');
+        expect(r.stdout).toContain('cannot tell those apart and');
+    });
+
+    it('still reports the durable half when the log read failed', () => {
+        // The two measurements answer different questions, so losing one must
+        // not lose the other.
+        const r = run({ fkLines: 0, logsFail: true });
+        expect(r.stdout).toContain('job_rows');
+    });
+
+    it('states the pre-fix baseline, so a count means something', () => {
+        expect(run({ fkLines: 0 }).stdout).toContain('71 a day');
     });
 });

@@ -182,7 +182,14 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `postgres-pgvector-image.yml:build-scan-push` and `:decide`, its
         // scheduled publish, before `queue-candidate-sweep.yml` ('p' < 'q').
         // Three mid-file inserts, +15/-0.
-        keyOrderSha: '59563706557582b8b1dc4f78fb181e6728c5fb29a3a69e04ad0c7274deb4eea2',
+        // Updated 2026-11-24 for the nightly whole-product mobile audit (#5899):
+        // `mobile-audit.yml:audit` and `mobile-audit.yml:notify`, before
+        // `override-freshness.yml` ('m' < 'o'). Two mid-file inserts, +10/-0.
+        // Updated 2026-11-27 for the parse-fidelity measurement (document
+        // parsing Phase 0.3): `parse-fidelity.yml:docling`, dispatch only,
+        // before `postgres-pgvector-image.yml` ('pa' < 'po'). One mid-file
+        // insert, +5/-0.
+        keyOrderSha: 'a957a4026e3cab330cfeee0236866969f9e9e66307b26a797ef161e444b61ac0',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
@@ -302,7 +309,37 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `docs/keyboard-shortcuts.md` ('ke' < 'kn'). Two textual inserts,
         // +6/-0 against main; the previous digest was recomputed over main's
         // file first and matched.
-        keyOrderSha: '4774bd42cb20e315ca4c2bbc0e366613f9dc0a0df0fce474fe5dabf28064bf46',
+        //
+        // Moved 2026-11-22 by one sorted ADDITION, docs/mobile-roadmap.md (the
+        // mobile-view audit and roadmap), +3/-0 against main; the previous
+        // digest matched main's file before the insert.
+        //
+        // Moved 2026-11-23 by two sorted ADDITIONS: docs/mobile-audit.md (the
+        // mobile audit harness and E2E project), before `docs/mobile-roadmap.md`
+        // ('au' < 'ro'), and the drafted Step 6a customer notice
+        // docs/notices/2026-11-23-anthropic-hosted-managed-agents.md, after the
+        // TypeSafe notice ('2026-10' < '2026-11'). Recomputed with this guard's
+        // own `keyOrder` over the merged file.
+        //
+        // Moved 2026-11-25 by one sorted ADDITION, docs/calendar-push-design.md
+        // (epic #5937), before `docs/calendar-surface-do-not-touch.md`
+        // ('pu' < 'su'), +3/-0 against main; the previous digest matched main's
+        // file before the insert.
+        //
+        // Moved 2026-11-25 by one sorted ADDITION, the DSAR erasure runbook
+        // docs/runbooks/dsar-erasure.md (#5802), after `docs/rsc-guidelines.md`
+        // ('rs' < 'ru') and before `docs/runbooks/enabling-the-flue-engine.md`
+        // ('ds' < 'en'), +3/-0 against main; recomputed with this guard's own
+        // `keyOrder` over the file merged with #5937's addition.
+        //
+        // Moved 2026-11-25 by two sorted ADDITIONS, the calendar vendor
+        // runbooks (#5957): docs/runbooks/calendar-vendor-verification.md,
+        // after `docs/rsc-guidelines.md` and before `docs/runbooks/dsar-erasure.md`
+        // ('ca' < 'ds'), and docs/runbooks/google-calendar-oauth-verification.md,
+        // after `failed-migration-recovery.md` and before `joule-byoa.md`
+        // ('f' < 'g' < 'j'). Two textual inserts, +6/-0 against main; the
+        // previous digest matched main's file before the inserts.
+        keyOrderSha: '43ca7a1c08df5630f736b09cd2fd7480b64eea70c43fd596d8a1e14e5fffaf1b',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

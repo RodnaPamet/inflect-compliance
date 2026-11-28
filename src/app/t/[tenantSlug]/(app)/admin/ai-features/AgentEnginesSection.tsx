@@ -37,6 +37,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
+import { SettingRow } from '@/components/layout/SettingRow';
 import { CircleCheck, CircleDotted } from '@inflect/ui/components/ui/icons/glyphs';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
@@ -44,7 +45,6 @@ import { usePermissions, useTenantApiUrl, useTenantHref } from '@/lib/tenant-con
 import type { AgentDriverMode } from '@/lib/agentic/agent-driver';
 
 import {
-    OFFERED_ENGINES,
     choiceEnabled,
     effectiveEngineNameFor,
     engineControlFor,
@@ -52,11 +52,14 @@ import {
     gateTermsFor,
     headlineFor,
     headlineToneFor,
+    listedEngines,
+    managedAgentsChoiceBlockedBy,
     type AgentDriverSettingPayload,
     type EngineTerm,
     type EngineTermKey,
     type FlueWiringPayload,
 } from './agent-engine-display';
+import { ShadedRow } from '@/components/ui/shaded-row';
 
 export function AgentEnginesSection() {
     const t = useTranslations('admin.agentEngines');
@@ -135,32 +138,41 @@ export function AgentEnginesSection() {
     // The owner's six terms only when they have arrived. While the checklist
     // is loading, or if it failed, the three terms the gate reports are shown
     // under the gate's own heading, never as "what a Flue run needs".
-    const wiringData = canChange ? wiring.data : undefined;
+    // ...and only when they are THIS engine's terms. Right after a change of
+    // engine the setting refetch can land before the checklist's, and the old
+    // engine's terms (Flue's WORKFLOW and BOUND_KEY, say) have no sentence in
+    // the new engine's vocabulary (Step 5d found it in the E2E).
+    const wiringData = canChange && wiring.data?.engine === engine ? wiring.data : undefined;
     const terms: EngineTerm[] = wiringData ? wiringData.terms : gateTermsFor(state);
     // Term sentences per engine: `term.*` for Flue, `toolRunnerTerm.*` for the
-    // Tool Runner, whose terms are about its own switch, build and needs.
-    const termNamespace = engine === 'TOOL_RUNNER' ? 'toolRunnerTerm' : 'term';
+    // Tool Runner and `managedAgentsTerm.*` for Managed Agents, whose terms are
+    // about each engine's own switch, build and needs.
+    const termNamespace =
+        engine === 'TOOL_RUNNER' ? 'toolRunnerTerm' : engine === 'MANAGED_AGENTS' ? 'managedAgentsTerm' : 'term';
+    // Why the Managed Agents engine cannot be chosen yet, when its switch is on.
+    const managedAgentsBlockedBy = managedAgentsChoiceBlockedBy(state);
     const tone = headlineToneFor(state, wiringData);
 
     /** Where a tenant-owned wiring term is fixed. Operator terms have no link. */
     const fixHref = (key: EngineTermKey): string | null => {
         if (key === 'REGISTERED_AGENT') return tenantHref('/admin/agents');
         if (key === 'BOUND_KEY') return tenantHref('/admin/api-keys');
+        if (key === 'WORKSPACE') return tenantHref('/admin/integrations');
         return null;
     };
 
     return (
         <section id="agent-engines" data-testid="agent-engines" data-control={control}>
             <Card className="space-y-default p-6">
-                <div className="flex items-start justify-between gap-default">
-                    <div className="space-y-tight">
-                        <Heading level={2}>{t('title')}</Heading>
-                        <p className="max-w-3xl text-sm text-content-muted">{t('description')}</p>
-                    </div>
-                    <StatusBadge variant={tone === 'info' ? 'neutral' : tone}>
-                        {t(effectiveEngineNameFor(state))}
-                    </StatusBadge>
-                </div>
+                <SettingRow
+                    title={<Heading level={2}>{t('title')}</Heading>}
+                    description={t('description')}
+                    control={
+                        <StatusBadge variant={tone === 'info' ? 'neutral' : tone}>
+                            {t(effectiveEngineNameFor(state))}
+                        </StatusBadge>
+                    }
+                />
 
                 {/* The headline, and the reason the section exists: what runs
                     TODAY, which the stored choice alone does not tell you. */}
@@ -193,11 +205,23 @@ export function AgentEnginesSection() {
                                 {t('deploymentOffStoredToolRunner')}
                             </span>
                         )}
+                        {state.mode === 'MANAGED_AGENTS' && (
+                            <span data-testid="agent-engines-deployment-off-stored-managed-agents" className="mt-1 block">
+                                {t('deploymentOffStoredManagedAgents')}
+                            </span>
+                        )}
                         {/* The organization, not the operator, can turn the
                             Tool Runner on here (#4557): say so. */}
                         {state.toolRunner.basis === 'ORGANIZATION_OFF' && (
                             <span data-testid="agent-engines-organization-can-enable" className="mt-1 block">
                                 {t('deploymentOffOrganization')}
+                            </span>
+                        )}
+                        {/* The workspace's owner can turn the Managed Agents
+                            engine on in the section above (#5964). */}
+                        {state.managedAgents?.basis === 'WORKSPACE_OFF' && (
+                            <span data-testid="agent-engines-workspace-can-enable-managed-agents" className="mt-1 block">
+                                {t('deploymentOffWorkspaceManagedAgents')}
                             </span>
                         )}
                     </InlineNotice>
@@ -221,19 +245,18 @@ export function AgentEnginesSection() {
                         aria-label={t('choiceAria')}
                         className="space-y-1.5"
                     >
-                        {OFFERED_ENGINES.map((mode) => {
+                        {listedEngines(state).map((mode) => {
                             const id = `agent-engine-${mode}`;
                             const checked = state.mode === mode;
                             const enabled = choiceEnabled(control, mode, state);
                             return (
-                                <label
+                                <ShadedRow
+                                    as="label"
                                     key={mode}
                                     htmlFor={id}
-                                    className={`flex items-start gap-compact rounded-lg border p-3 transition-colors duration-150 ease-out ${
-                                        checked
-                                            ? 'border-border-emphasis bg-bg-subtle'
-                                            : 'border-border-subtle hover:bg-bg-muted'
-                                    } ${enabled ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+                                    interactive={enabled}
+                                    selected={checked}
+                                    className={`flex items-start gap-compact${enabled ? '' : ' cursor-not-allowed'}`}
                                 >
                                     <RadioGroupItem
                                         id={id}
@@ -248,8 +271,17 @@ export function AgentEnginesSection() {
                                             {t(`engine.${mode}.name`)}
                                         </p>
                                         <p className="text-xs text-content-muted">{t(`engine.${mode}.description`)}</p>
+                                        {/* Why it cannot be chosen yet, and where that is fixed (Step 5d). */}
+                                        {mode === 'MANAGED_AGENTS' && managedAgentsBlockedBy && (
+                                            <p className="text-xs text-content-muted" data-testid="agent-engines-managed-agents-blocked">
+                                                {t(managedAgentsBlockedBy)}{' '}
+                                                <Link href={tenantHref('/admin/integrations')} className="text-content-link">
+                                                    {t('fix')}
+                                                </Link>
+                                            </p>
+                                        )}
                                     </div>
-                                </label>
+                                </ShadedRow>
                             );
                         })}
                     </RadioGroup>
@@ -263,7 +295,13 @@ export function AgentEnginesSection() {
                     )}
                     <p className="text-sm font-medium text-content-emphasis">
                         {wiringData
-                            ? t(engine === 'TOOL_RUNNER' ? 'wiringHeadingToolRunner' : 'wiringHeading')
+                            ? t(
+                                  engine === 'TOOL_RUNNER'
+                                      ? 'wiringHeadingToolRunner'
+                                      : engine === 'MANAGED_AGENTS'
+                                        ? 'wiringHeadingManagedAgents'
+                                        : 'wiringHeading',
+                              )
                             : t('gateHeading')}
                     </p>
                     <ul className="space-y-tight" data-testid="agent-engines-terms">
@@ -313,9 +351,32 @@ export function AgentEnginesSection() {
                         to every viewer: it is the one condition the three-term
                         gate cannot report. */}
                     <p className="text-xs text-content-muted">
-                        {t(engine === 'TOOL_RUNNER' ? 'toolRunnerStartNote' : 'boundKeyNote')}
+                        {t(
+                            engine === 'TOOL_RUNNER'
+                                ? 'toolRunnerStartNote'
+                                : engine === 'MANAGED_AGENTS'
+                                  ? 'managedAgentsStartNote'
+                                  : 'boundKeyNote',
+                        )}
                     </p>
                 </div>
+
+                {/* WHAT THE MANAGED AGENTS ENGINE DOES WITH THE WORKSPACE'S
+                    DATA, in plain words (Step 5d, decision 4), wherever the
+                    engine is listed: where the conversation lives, for how
+                    long, what Inflect cannot see of it, and that it does not
+                    watch for events from someone else holding the key. */}
+                {listedEngines(state).includes('MANAGED_AGENTS') && (
+                    <div className="space-y-tight" data-testid="agent-engines-managed-agents-explainer">
+                        <p className="text-sm font-medium text-content-emphasis">{t('managedAgentsExplainer.heading')}</p>
+                        <p className="text-sm text-content-muted">{t('managedAgentsExplainer.where')}</p>
+                        <p className="text-sm text-content-muted">{t('managedAgentsExplainer.sessions')}</p>
+                        <p className="text-sm text-content-muted">{t('managedAgentsExplainer.controls')}</p>
+                        <p className="text-sm text-content-muted">{t('managedAgentsExplainer.record')}</p>
+                        {/* Owner decision 8 (2026-11-23): accepted, and said. */}
+                        <p className="text-sm text-content-muted">{t('managedAgentsExplainer.keyHolders')}</p>
+                    </div>
+                )}
             </Card>
 
             {pending && (

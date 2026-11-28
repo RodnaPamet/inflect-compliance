@@ -67,9 +67,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { resolveBandForScore } from '@/lib/risk-matrix/scoring';
 import { RISK_STATUS_VARIANT } from '@/app-layer/domain/entity-status-mapping';
 import type { RiskMatrixConfigShape } from '@/lib/risk-matrix/types';
+import { useLocalizedRiskMatrixConfig } from '@/lib/hooks/use-risk-matrix-config';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import { KpiFilterCard } from '@/components/ui/kpi-filter-card';
+import { KpiStrip } from '@/components/ui/kpi-strip';
 import { useKpiFilter, type KpiFilterDef } from '@/components/ui/kpi-filter';
 import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
 import { Plus } from '@inflect/ui/components/ui/icons/glyphs';
@@ -88,6 +90,8 @@ import { useTranslations } from 'next-intl';
 import { useCreateQueryParam } from '@inflect/ui/components/ui/hooks/use-create-query-param';
 import { useSsrFallback } from '@inflect/ui/components/ui/hooks/use-ssr-fallback';
 import { apiErrorMessage } from '@/lib/api-error';
+import { ContentText } from '@/components/ContentText';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 /** Bulk-action status options (canonical BulkActionBar). Labels resolve
  *  through the `risks.bulkStatus.*` catalog inside the component. */
@@ -281,7 +285,7 @@ const RISK_VIEW_LINKS: ReadonlyArray<{ href: string; labelKey: string; icon: App
 function RisksPageInner({
     initialRisks,
     initialFilters,
-    matrixConfig,
+    matrixConfig: storedMatrixConfig,
     tenantSlug,
     bulkPermissions,
     canCreate,
@@ -289,6 +293,8 @@ function RisksPageInner({
     translations: t,
 }: RisksClientProps) {
     const tx = useTranslations('risks');
+    // The default band / level names in the viewer's language; a tenant's own names as stored.
+    const matrixConfig = useLocalizedRiskMatrixConfig(storedMatrixConfig);
     const { cache: swrCache } = useSWRConfig();
     const buildApiUrl = useTenantApiUrl();
     const toast = useToast();
@@ -893,7 +899,7 @@ function RisksPageInner({
                     href={tenantHref(`/risks/${row.original.id}`)}
                     id={`risk-link-${row.original.id}`}
                 >
-                    {getValue<string>()}
+                    <ContentText text={getValue<string>()} />
                 </TableTitleCell>
             ),
         },
@@ -1199,7 +1205,7 @@ function RisksPageInner({
                     Risks page is the first consumer of the shared
                     primitive; later R23 PRs roll it out to Assets,
                     Controls, Tasks, Evidence, Policies, Vendors. */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-default">
+                <KpiStrip>
                     {visibleKpiCards.map((card) => {
                         const cfg: Record<
                             string,
@@ -1260,7 +1266,7 @@ function RisksPageInner({
                             />
                         );
                     })}
-                </div>
+                </KpiStrip>
 
                 <RisksFilterToolbar
                     risks={risks}
@@ -1270,7 +1276,7 @@ function RisksPageInner({
                         canCreate ? (
                             <Button
                                 variant="primary"
-                                icon={<Plus className="-ml-0.5 -mr-2.5" />}
+                                icon={<Plus />}
                                 onClick={() => setIsCreateOpen(true)}
                                 id="new-risk-btn"
                             >
@@ -1572,6 +1578,7 @@ function RisksFilterToolbar({
     // shows the FULL filter defs.
     const tx = useTranslations('risks');
     const tGroup = useTranslations('common.filterGroups');
+    const tc = useContentText();
     // next-intl's scoped Translator types the key as a narrow union; the
     // filter-defs factory takes a plain (key: string) resolver. Adapt with a
     // thin arrow — the runtime accepts any dotted key in the namespace.
@@ -1581,8 +1588,9 @@ function RisksFilterToolbar({
                 risks,
                 (k, v) => tx(k as Parameters<typeof tx>[0], v as Parameters<typeof tx>[1]),
                 (k) => tGroup(k as Parameters<typeof tGroup>[0]),
+                tc,
             ),
-        [risks, tx, tGroup],
+        [risks, tx, tGroup, tc],
     );
     // The options are built from the risks loaded, which the filters narrow.
     const filters = useRetainedFilterOptions(builtFilters, RISK_ROW_DERIVED_FILTER_KEYS);

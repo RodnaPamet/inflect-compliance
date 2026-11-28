@@ -29,6 +29,7 @@ import { InfoTooltip } from '@/components/ui/tooltip';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { KPIStat } from '@/components/ui/metric';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { LoadingSpinner } from '@inflect/ui/components/ui/icons/loading-spinner';
 import { DIGITAL_SOVEREIGNTY_ASSESSMENT, type SovereigntyBandKey } from '@/data/self-assessments/digital-sovereignty';
 import {
@@ -36,6 +37,8 @@ import {
     buildGapSuggestions,
     type SelfAssessmentAnswers,
 } from '@/lib/self-assessments/scoring';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 type SovereigntyT = ReturnType<typeof useTranslations>;
 
@@ -85,6 +88,7 @@ export function SovereigntySelfAssessmentStep({
     onSkip?: () => void;
 }) {
     const t = useTranslations('onboarding');
+    const tc = useContentText();
     const dimensionLabels = buildDimensionLabels(t);
     const dimLabel = (dim: { labelKey: string }): string => dimensionLabels[dim.labelKey] ?? dim.labelKey;
     const assessment = DIGITAL_SOVEREIGNTY_ASSESSMENT;
@@ -209,10 +213,10 @@ export function SovereigntySelfAssessmentStep({
                                     {dim.questions.map((q) => {
                                         const current = answers[q.id];
                                         return (
-                                            <div
+                                            <ShadedRow
                                                 key={q.id}
                                                 data-testid={`sovereignty-question-${q.id}`}
-                                                className="rounded-lg border border-border-subtle p-3 space-y-tight"
+                                                className="space-y-tight"
                                             >
                                                 <div className="flex items-start gap-tight flex-wrap">
                                                     <span className="text-sm text-content-default flex-1 min-w-[12rem]">
@@ -235,7 +239,7 @@ export function SovereigntySelfAssessmentStep({
                                                         </label>
                                                     ))}
                                                 </RadioGroup>
-                                            </div>
+                                            </ShadedRow>
                                         );
                                     })}
                                 </div>
@@ -253,30 +257,28 @@ export function SovereigntySelfAssessmentStep({
                         {gaps.map((g) => {
                             const a = approvalFor(g.dimensionId);
                             return (
-                                <div key={g.dimensionId} className="rounded-md border border-border-subtle p-3 space-y-tight" data-testid={`sovereignty-suggestion-${g.dimensionId}`}>
+                                <ShadedRow key={g.dimensionId} className="space-y-tight" data-testid={`sovereignty-suggestion-${g.dimensionId}`}>
                                     <div className="flex items-center gap-tight flex-wrap">
                                         <span className="text-sm font-medium">{dimensionLabels[g.labelKey] ?? g.labelKey}</span>
                                         <StatusBadge variant="neutral" size="sm">{g.clauseRef}</StatusBadge>
                                     </div>
                                     <label className="flex items-start gap-tight text-sm cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            className="mt-1"
+                                        <Checkbox
+                                            className="mt-0.5"
                                             checked={a.createRisk}
-                                            onChange={(e) => setApproval(g.dimensionId, { createRisk: e.target.checked })}
+                                            onCheckedChange={(v) => setApproval(g.dimensionId, { createRisk: v === true })}
                                         />
-                                        <span>{t('sovereignty.riskPrefix')}<span className="text-content-muted">{g.riskTitle}</span></span>
+                                        <span>{t('sovereignty.riskPrefix')}<span className="text-content-muted">{tc(g.riskTitle)}</span></span>
                                     </label>
                                     <label className="flex items-start gap-tight text-sm cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            className="mt-1"
+                                        <Checkbox
+                                            className="mt-0.5"
                                             checked={a.createControl}
-                                            onChange={(e) => setApproval(g.dimensionId, { createControl: e.target.checked })}
+                                            onCheckedChange={(v) => setApproval(g.dimensionId, { createControl: v === true })}
                                         />
-                                        <span>{t('sovereignty.controlPrefix')}<span className="text-content-muted">{g.controlName}</span></span>
+                                        <span>{t('sovereignty.controlPrefix')}<span className="text-content-muted">{tc(g.controlName)}</span></span>
                                     </label>
-                                </div>
+                                </ShadedRow>
                             );
                         })}
                     </div>

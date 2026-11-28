@@ -51,6 +51,7 @@ import {
     type SetStateAction,
 } from 'react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Modal } from '@/components/ui/modal';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
@@ -72,6 +73,7 @@ import { useTranslations } from 'next-intl';
 import { buildRiskCategoryOptions } from './_shared/risk-options';
 import { extractMutationError } from '@/lib/mutations';
 import { useNewRiskForm } from './_form/useNewRiskForm';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // ─── Constants ──────────────────────────────────────────────────────
 
@@ -120,6 +122,7 @@ export function NewRiskModal({
     canLinkControls,
 }: NewRiskModalProps) {
     const tx = useTranslations('risks');
+    const tc = useContentText();
     // #4692 — the stored value stays English; the label is the user's language.
     const categoryOptions = useMemo(() => buildRiskCategoryOptions(tx), [tx]);
     const RISK_TREATMENT_OPTIONS = useMemo(
@@ -193,10 +196,11 @@ export function NewRiskModal({
         () =>
             templates.map((tmpl) => ({
                 value: tmpl.id,
-                label: tmpl.category ? `${tmpl.title} · ${tmpl.category}` : tmpl.title,
+                label: tmpl.category ? `${tc(tmpl.title)} · ${tc(tmpl.category)}` : tc(tmpl.title),
+                keywords: tmpl.category ? [tmpl.title, tmpl.category] : [tmpl.title],
                 meta: tmpl,
             })),
-        [templates],
+        [templates, tc],
     );
 
     // ─── B2-8 — the shared form hook ───
@@ -536,7 +540,7 @@ export function NewRiskModal({
                                 disabledDays={{
                                     before: startOfUtcDay(new Date()),
                                 }}
-                                aria-label="Next review date"
+                                aria-label={tx('new.nextReviewLabel')}
                             />
                         </FormField>
 
@@ -569,24 +573,22 @@ export function NewRiskModal({
                                         {controls.map((c) => (
                                             <label
                                                 key={c.id}
-                                                className="flex cursor-pointer items-center gap-tight rounded px-1 py-1 text-sm text-content-default hover:bg-bg-muted"
+                                                className="flex cursor-pointer items-center gap-tight rounded px-1 py-1 text-sm text-content-default hover:bg-bg-muted pointer-coarse:min-h-11"
                                             >
-                                                <input
-                                                    type="checkbox"
+                                                <Checkbox
                                                     checked={selectedControlIds.has(
                                                         c.id,
                                                     )}
-                                                    onChange={() =>
+                                                    onCheckedChange={() =>
                                                         toggleControl(c.id)
                                                     }
-                                                    className="accent-brand-emphasis"
                                                     data-testid={`risk-control-opt-${c.id}`}
                                                 />
                                                 <span className="w-16 shrink-0 text-xs text-content-muted">
                                                     {c.annexId || 'CUST'}
                                                 </span>
                                                 <span className="text-content-emphasis">
-                                                    {c.name}
+                                                    {tc(c.name)}
                                                 </span>
                                             </label>
                                         ))}

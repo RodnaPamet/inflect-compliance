@@ -35,7 +35,9 @@ import { cn } from "@inflect/ui/lib/cn";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { useIsBelowMd } from "@/components/ui/hooks";
 import { cardVariants } from "@/components/ui/card";
+import { ScrollCueStrip } from "@/components/ui/scroll-cue-strip";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
+import { Heading } from "@/components/ui/typography";
 import { RulesTab } from "./RulesTab";
 import { AnalyticsTab } from "./AnalyticsTab";
 import { MonitorTab } from "./MonitorTab";
@@ -165,10 +167,31 @@ export function ProcessesClient({
 
     return (
         <div className="flex h-full min-h-0 flex-col">
-            <nav
-                className="flex gap-1 border-b border-border-default overflow-x-auto"
+            {/* The page's name. The canvas announces itself on a desktop (its
+                document bar carries the map's title, and the sidebar the
+                section), so there it is only the a11y landmark; a phone has
+                neither on screen, so there it is shown. The Rules tab carries
+                its own page header and H1, so this one stands aside for it. */}
+            {tab !== "rules" && (
+                <Heading
+                    level={1}
+                    className="pb-compact md:sr-only"
+                    data-testid="processes-page-title"
+                >
+                    {t("title")}
+                </Heading>
+            )}
+            {/* The shared scroll-cue strip (fades, chevrons, active tab in
+                view, end padding) — the same behaviour as the detail-page
+                tab bar. The governance link scrolls with the tabs, as it
+                always has: pinned outside the strip it took more than half
+                of a phone's width from them. */}
+            <ScrollCueStrip
+                className="border-b border-border-default"
+                listClassName="gap-1"
                 role="tablist"
                 aria-label={t("tabsAria")}
+                activeKey={tab}
             >
                 {TABS.map((t) => {
                     const isActive = tab === t.key;
@@ -201,7 +224,7 @@ export function ProcessesClient({
                 >
                     {t("governanceLink")}
                 </Link>
-            </nav>
+            </ScrollCueStrip>
             <div className="flex min-h-0 flex-1 flex-col pt-3">
                 {tab === "rules" ? (
                     <RulesTab tenantSlug={tenantSlug} canManage={canManageRules} />
@@ -360,7 +383,7 @@ function ProcessListMobile({
                                     variant={PROCESS_STATUS_BADGE[p.status]}
                                     size="sm"
                                 >
-                                    {p.status}
+                                    {t(`mapStatus.${p.status}`)}
                                 </StatusBadge>
                             </div>
                             {p.description && (

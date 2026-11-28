@@ -14,7 +14,10 @@ import { IncidentBiaContext } from '@/components/bia/IncidentBiaContext';
 import { Card, cardVariants } from '@/components/ui/card';
 import LinkedTasksPanel from '@/components/LinkedTasksPanel';
 import { useTenantContext } from '@/lib/tenant-context-provider';
+import { useOffersAdminApiWrite } from '@/lib/auth/use-offers-admin-api-write';
+import { INCIDENT_AUTHORITY_ANCHOR } from '@/lib/incidents/authority';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Modal } from '@/components/ui/modal';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
@@ -39,6 +42,7 @@ import {
     type IncidentSeverityKey,
     type IncidentPhaseKey,
 } from '../filter-defs';
+import { ShadedRow } from '@/components/ui/shaded-row';
 
 // ─── Types (the GET /incidents/{id} payload) ───────────────────────
 interface IncidentNotification {
@@ -73,6 +77,8 @@ interface IncidentDetail {
     notifications: IncidentNotification[];
     timeline: TimelineEntry[];
     evidenceLinks: IncidentEvidenceLink[];
+    /** The Article 23 authority the workspace names, or null when it names none. */
+    notifyAuthority: string | null;
 }
 interface IncidentEvidenceLink {
     id: string;
@@ -148,6 +154,10 @@ export default function IncidentDetailPage() {
     // (no coarse tier on either), so that one key is what shows the controls.
     // OWNER and ADMIN hold it by default; a custom role may grant it.
     const canManage = !!appPermissions?.incidents?.manage;
+    // The authority is set on the admin security page, behind the settings
+    // route's key: only a viewer that page would take the write from is
+    // offered the link to it; everybody else is told who sets it.
+    const canSetAuthority = useOffersAdminApiWrite({ key: 'admin.manage' });
     // #4697 — the runbook, forensic checklist and roles are reference text
     // kept in English in `src/data/incident-containment.ts`; the page reads
     // each one from `incidents.containment`, falling back to that English.
@@ -370,19 +380,32 @@ export default function IncidentDetailPage() {
                                         return (
                                             <li key={step.key} className="flex items-start gap-tight">
                                                 {canManage ? (
-                                                    <input
-                                                        type="checkbox"
-                                                        className="mt-1"
-                                                        checked={checked}
-                                                        disabled={busy}
-                                                        onChange={(e) =>
-                                                            post('/containment-step', {
-                                                                stepKey: step.key,
-                                                                completed: e.target.checked,
-                                                            })
-                                                        }
-                                                        aria-label={stepLabel(step)}
-                                                    />
+                                                    // A labelled row: the step's own words tick it,
+                                                    // and on a touch screen the row is 44px tall
+                                                    // with the box centred in it, so the box's
+                                                    // 44px hit area stays inside its own row.
+                                                    <label className="flex flex-1 cursor-pointer items-start gap-tight pointer-coarse:min-h-11 pointer-coarse:py-2.5">
+                                                        <Checkbox
+                                                            className="mt-0.5"
+                                                            checked={checked}
+                                                            disabled={busy}
+                                                            onCheckedChange={(next) =>
+                                                                post('/containment-step', {
+                                                                    stepKey: step.key,
+                                                                    completed: next === true,
+                                                                })
+                                                            }
+                                                        />
+                                                        <span
+                                                            className={
+                                                                checked
+                                                                    ? 'text-sm text-content-muted line-through'
+                                                                    : 'text-sm text-content-default'
+                                                            }
+                                                        >
+                                                            {stepLabel(step)}
+                                                        </span>
+                                                    </label>
                                                 ) : (
                                                     // Read-only: the step's state, without a
                                                     // box the viewer cannot tick.
@@ -395,17 +418,17 @@ export default function IncidentDetailPage() {
                                                         <span className="sr-only">
                                                             {checked ? tx('detail.stepDone') : tx('detail.stepNotDone')}
                                                         </span>
+                                                        <span
+                                                            className={
+                                                                checked
+                                                                    ? 'text-sm text-content-muted line-through'
+                                                                    : 'text-sm text-content-default'
+                                                            }
+                                                        >
+                                                            {stepLabel(step)}
+                                                        </span>
                                                     </>
                                                 )}
-                                                <span
-                                                    className={
-                                                        checked
-                                                            ? 'text-sm text-content-muted line-through'
-                                                            : 'text-sm text-content-default'
-                                                    }
-                                                >
-                                                    {stepLabel(step)}
-                                                </span>
                                             </li>
                                         );
                                     })}
@@ -440,12 +463,12 @@ export default function IncidentDetailPage() {
                                     const n = incident.notifications.find((x) => x.kind === kind);
                                     if (!n) return null;
                                     return (
-                                        <div
+                                        <ShadedRow padding="none"
                                             key={kind}
                                             // Anchor target for the compliance-calendar
                                             // incident-notification-due deep-link.
                                             id={`incident-notification-${n.id}`}
-                                            className="flex flex-wrap items-center justify-between gap-default rounded-lg border border-border-subtle px-4 py-3 scroll-mt-24"
+                                            className="flex flex-wrap items-center justify-between gap-default px-4 py-3 scroll-mt-24"
                                         >
                                             <div className="space-y-tight">
                                                 <div className="font-medium text-content-emphasis">
@@ -485,28 +508,46 @@ export default function IncidentDetailPage() {
                                                     </Button>
                                                 )}
                                             </div>
-                                        </div>
+                                        </ShadedRow>
                                     );
                                 })}
                             </div>
                         )}
                     </section>
 
-                    {/* Jurisdiction / authority. */}
-                    <section className="space-y-default">
+                    {/* Jurisdiction / authority: the one the workspace names on its
+                        security settings, or how to name one. */}
+                    <section className="space-y-tight" data-testid="incident-authority">
                         <Heading level={2}>{tx('detail.authorityHeading')}</Heading>
-                        <p className="text-sm text-content-muted">
-                            {tx.rich('detail.authorityText', {
-                                settings: (c) => (
-                                    <Link
-                                        href={`/t/${tenantSlug}/admin/settings`}
-                                        className="text-content-link underline"
-                                    >
-                                        {c}
-                                    </Link>
-                                ),
-                            })}
-                        </p>
+                        {incident.notifyAuthority ? (
+                            <p className="text-sm text-content-default break-words" data-testid="incident-authority-name">
+                                {tx.rich('detail.authorityConfigured', {
+                                    authority: incident.notifyAuthority,
+                                    b: (c) => <span className="font-medium text-content-emphasis">{c}</span>,
+                                })}
+                            </p>
+                        ) : (
+                            <p className="text-sm text-content-muted">{tx('detail.authorityNone')}</p>
+                        )}
+                        {canSetAuthority ? (
+                            <p className="text-sm text-content-muted">
+                                {tx.rich(incident.notifyAuthority ? 'detail.authorityChange' : 'detail.authoritySet', {
+                                    settings: (c) => (
+                                        <Link
+                                            href={`/t/${tenantSlug}/admin/security#${INCIDENT_AUTHORITY_ANCHOR}`}
+                                            className="text-content-link underline"
+                                            data-testid="incident-authority-settings-link"
+                                        >
+                                            {c}
+                                        </Link>
+                                    ),
+                                })}
+                            </p>
+                        ) : (
+                            !incident.notifyAuthority && (
+                                <p className="text-sm text-content-muted">{tx('detail.authorityAskAdmin')}</p>
+                            )
+                        )}
                     </section>
 
                     {/* Forensic evidence collection checklist. */}
@@ -534,9 +575,9 @@ export default function IncidentDetailPage() {
                                     (l) => l.forensicCategory === cat.key,
                                 );
                                 return (
-                                    <li
+                                    <ShadedRow as="li" padding="none"
                                         key={cat.key}
-                                        className="flex flex-wrap items-center justify-between gap-default rounded-lg border border-border-subtle px-4 py-2"
+                                        className="flex flex-wrap items-center justify-between gap-default px-4 py-2"
                                     >
                                         <div className="space-y-tight">
                                             <div className="text-sm font-medium text-content-emphasis">
@@ -547,7 +588,7 @@ export default function IncidentDetailPage() {
                                         <StatusBadge variant={links.length > 0 ? 'success' : 'neutral'}>
                                             {links.length > 0 ? tx('detail.nLinked', { count: links.length }) : tx('detail.noneLinked')}
                                         </StatusBadge>
-                                    </li>
+                                    </ShadedRow>
                                 );
                             })}
                         </ul>
@@ -620,7 +661,7 @@ export default function IncidentDetailPage() {
                     </div>
                     <ol className="space-y-default">
                         {incident.timeline.map((t) => (
-                            <li key={t.id} className="rounded-lg border border-border-subtle px-4 py-3">
+                            <ShadedRow as="li" padding="none" key={t.id} className="px-4 py-3">
                                 <div className="flex items-center justify-between gap-default">
                                     <span className="text-xs text-content-muted">{formatDateTime(t.at)}</span>
                                     <StatusBadge variant="neutral">
@@ -628,7 +669,7 @@ export default function IncidentDetailPage() {
                                     </StatusBadge>
                                 </div>
                                 <p className="mt-1 text-sm text-content-default">{t.entry}</p>
-                            </li>
+                            </ShadedRow>
                         ))}
                     </ol>
                 </div>

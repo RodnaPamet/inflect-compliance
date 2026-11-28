@@ -151,9 +151,12 @@ function toLocalYMD(d: Date): string {
  * untrustworthy. One constant now, imported by both.
  */
 // Weekday column headers, localized + SSR-safe via the shared formatter.
+// Built at RENDER, not at module load: the formatter writes in the reader's
+// language, which is bound per render — a module-level constant would freeze
+// whichever language happened to load the module first.
 // 2023-01-01 (UTC) is a Sunday, so offsetting by WEEK_STARTS_ON walks the
 // labels to the configured first day.
-const WEEKDAY_HEADERS = Array.from({ length: 7 }, (_, i) =>
+const weekdayHeaders = () => Array.from({ length: 7 }, (_, i) =>
     formatWeekdayShort(new Date(Date.UTC(2023, 0, 1 + ((i + WEEK_STARTS_ON) % 7)))),
 );
 
@@ -331,7 +334,7 @@ export function CalendarMonth({
                 {/* `display: contents` — the row stays in the a11y tree
                     while its cells participate in the parent CSS grid. */}
                 <div role="row" className="contents">
-                    {WEEKDAY_HEADERS.map((label, i) => (
+                    {weekdayHeaders().map((label, i) => (
                         <div
                             key={i}
                             role="columnheader"
@@ -497,7 +500,7 @@ export function CalendarMonth({
                                                     'text-content-emphasis font-semibold',
                                             )}
                                             onClick={() => onSelectDate?.(ymd)}
-                                            aria-label={`${ymd}: ${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'}`}
+                                            aria-label={`${ymd}: ${t('eventCount', { count: dayEvents.length })}`}
                                         >
                                             {cell.date.getUTCDate()}
                                         </button>
@@ -520,7 +523,7 @@ export function CalendarMonth({
                                                         <Link
                                                             href={ev.href}
                                                             className={cn(
-                                                                'flex items-center gap-1 px-1 py-0.5 rounded text-[10px] truncate',
+                                                                'flex items-center gap-1 px-1 py-0.5 rounded text-xs truncate',
                                                                 'hover:bg-bg-muted transition-colors',
                                                                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]',
                                                                 ev.status === 'overdue' &&
@@ -554,7 +557,7 @@ export function CalendarMonth({
                                         <button
                                             type="button"
                                             onClick={() => onSelectDate?.(ymd)}
-                                            className="text-[10px] text-content-muted hover:text-content-emphasis text-left px-1"
+                                            className="text-xs text-content-muted hover:text-content-emphasis text-left px-1"
                                         >
                                             {t('moreEvents', { count: overflow })}
                                         </button>

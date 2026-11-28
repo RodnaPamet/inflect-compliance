@@ -434,3 +434,126 @@ route, which needs no import at all.
 
 **What it cannot see.** A computed module specifier, and a token assembled from
 pieces at run time. Comments are not literals, so prose may name the token.
+
+### `shaded-list-rows`
+
+Under `src/app` and `src/components`, an intrinsic `li`, `div`, `section` or
+`article` whose class is a neutral box — a `rounded` radius, a bare `border`
+and a `border-border-subtle` / `border-border-default` tone — is refused when
+it is a ROW: any `<li>`, or the element a `.map(…)` / `.flatMap(…)` callback
+returns. The remedy is `<ShadedRow>` from `@/components/ui/shaded-row`.
+
+**Why.** Owner request, 2026-11-22: every card that lists two or more boxed
+rows draws each row as its own shaded box, through one shared style, with the
+detail-page tab bar's look (`--bg-shaded` and `border-border-strong`). A
+hand-rolled row looks fine in review; it is only wrong beside its neighbours.
+
+**What it leaves alone, on purpose.** A box with a state (a `hover:` / `focus:`
+/ `aria-` / `data-` variant, a `ring`, a state tone), a chip (`inline-flex`), a
+pill (`rounded-full`), a skeleton (`animate-pulse`), a map root inside a
+`grid` (tiles, not rows), and a class with a part it cannot read (an
+identifier or a call, which may be a tone). A deliberate exception carries an
+`eslint-disable-next-line local/shaded-list-rows -- <reason>`; there are two
+(an edit-state box, a loading skeleton).
+
+**What it cannot see.** A row component whose root is a `div` (an `li` root is
+seen), a class held in a constant, and a box built with `cardVariants`.
+
+**Option cards (owner decision, 2026-11-22).** A `<label>` (or a `.map(…)`
+root `div`) that wraps a radio or checkbox and draws a padded `rounded border`
+box with a neutral tone in any branch is reported as `handRolledOption`: the
+remedy is `<ShadedRow as="label" interactive selected={…}>`, which keeps
+every option shaded and swaps only the chosen one's border, to the brand
+outline on every site (owner decision, 2026-11-22). A
+`<button>` choice with no radio inside is invisible to this check. Grid tiles
+stay unshaded by owner decision (readiness tiles, org drill-down CTAs, api-keys
+scope groups).
+
+### `no-native-choice-input`
+
+Flags a JSX `<input>` whose `type` is the literal `checkbox`, `radio` or
+`range` (as a string, a string in braces or a plain template literal, any
+letter case) in a file under `src/app/`, `src/components/` or
+`packages/ui/src/`.
+
+**Why.** The mobile re-audit of 2026-11-23 found native checkboxes, radios
+and ranges on six pages, each 13-16px: too small to tap, painted by the
+browser rather than the theme. `Checkbox`, `RadioGroup` + `RadioGroupItem`
+and `Slider` render `role="checkbox"` / `role="radio"` / `role="slider"`,
+which carry a 44px hit area on a touch screen and the semantic tokens. Put
+the control in a `<label>` with its words, so the whole row answers a tap.
+
+**What it cannot see.** A `type` it cannot read (`type={kind}`) and an input
+built with `createElement`. Shared components came into scope with #5884,
+which converted the last native boxes there (the widget picker, the
+treatment-plan milestones, the onboarding sovereignty step, the card list's
+selection box).
+
+### `no-literal-aria-label`
+
+Under `src/` and `packages/ui/src/`, flags a JSX `aria-label` whose value is a
+string literal (quoted, in braces, or a template literal with no expression)
+containing a letter in any script. The remedy is `aria-label={t('…')}` with the
+key in both message files.
+
+**Why.** An accessible name is text a screen reader speaks, and nothing on
+screen shows it, so a literal stays English on a Bulgarian page unnoticed. The
+mobile re-audit found `aria-label="Next review date"` on the new-risk date
+picker (#5884).
+
+**What it leaves alone.** A computed value, a template with an expression, and
+a literal with no letter (a dash, an arrow).
+
+**What it cannot see.** A DOM call (`setAttribute('aria-label', …)`, as the
+policy table of contents builds its `<nav>`), and a literal passed through a
+prop of another name (`ariaLabel="…"`).
+
+### `no-negative-margin-icon`
+
+Under `src/` and `packages/ui/src/`, a JSX element whose name is imported from
+`lucide-react` or from a module with an `icons` path segment
+(`@inflect/ui/components/ui/icons/glyphs`, `@/components/icons/AppIcon`) is
+refused when its `className` carries a negative margin (`-m-`, `-mx-`, `-ml-`,
+`-mr-`, … with or without a variant prefix or `!`). The remedy is to drop the
+margin and let the container space the icon: `<Button icon={<Plus />}>` sets
+`gap-tight` between the slot and the label.
+
+**Why.** Thirty-one create buttons carried `<Plus className="-ml-0.5 -mr-2.5" />`
+in the Button's icon slot. The `-mr-2.5` (-10 px) cancelled the slot's 8 px gap,
+so the plus touched the label: "+Одит", "+Доказателство" (#5880). The margin
+looked deliberate, so each new button copied it.
+
+**What it leaves alone, on purpose.** A positive margin, a negative non-margin
+utility (`-translate-y-px`, `-rotate-90`), a negative margin on an element that
+is not an imported icon (a `Command.Separator`'s `-mx-1`), a component named
+like an icon but imported from elsewhere, and a class part it cannot read.
+
+**What it cannot see.** An icon re-exported through a module with no `icons`
+segment, a class held in a constant, and a wrapper span carrying the margin.
+
+### `no-person-identity-in-audit-payload`
+
+Under `src/`, flags a person's e-mail address or name in the stored payload of
+an audit write (#5950, owner decision 2026-11-25): the `details`, `detailsJson`,
+`metadata`, `metadataJson` and `diffJson` members of a call to an audit writer
+(`logEvent`, `appendAuditEntry`, `appendOrgAuditEntry`, …), any property named
+`detailsJson` wherever it is written, and a wrapper's positional payload named
+in the `payloadArgs` option (`emitScimAudit`'s fourth argument). It reports a
+key or a read named `email`, `…Email`, `displayName`, `fullName`, `givenName`,
+`userName` and the other name fields, and `<person>.name` on a person-shaped
+object (`user`, `membership.user`, `subjectUser`, `employee`, …). The remedy is
+the person's id: `detailsJson.targetUserId`, or the row's own record.
+
+**Why.** An audit row is immutable and hash-chained, so a DSAR erasure cannot
+remove what it says, and `detailsJson` streams to the tenant's SIEM. A reader
+resolves the id while the person exists (`src/lib/audit/audit-person.ts`).
+
+**What it leaves alone.** A bare `.name` (a control's, a vendor's, a
+campaign's); the arguments of a call whose name contains `hash`; members of the
+call that are not stored. It follows an identifier one step to a `const`
+initialiser only when the payload uses the whole value: `auditor.id` and
+`after[f]` contribute one member, judged by its own name.
+
+**What it cannot see.** A value that reaches the payload through a function
+call's return, a `let`, a parameter, or a wrapper not named in `payloadArgs`
+that takes the payload positionally.

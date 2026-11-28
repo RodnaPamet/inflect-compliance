@@ -5,13 +5,13 @@
  *
  * MUTATING, so it runs in its own isolated tenant.
  *
- * The provider is registered because `AGENT_MANAGED_AGENTS=1` is in
- * `.env.e2e.example`. It dials the loopback faux Playwright starts
+ * The card is listed because `AGENT_MANAGED_AGENTS=1` in `.env.e2e.example`
+ * turns the Managed Agents switch on for every workspace (#5964). It dials the loopback faux Playwright starts
  * (`scripts/e2e-anthropic-workspace-faux.mjs`) instead of api.anthropic.com
  * because the webServer command sets both NEXT_TEST_MODE and AUTH_TEST_MODE —
  * the deployment-level seam in `e2e-faux.ts`, which no tenant setting reaches.
  * The faux answers key `sk-ant-e2e-valid` for whatever workspace the request
- * names, and counts every request it receives.
+ * names, and counts every request it receives, by workspace.
  *
  * One `test()` with `test.step(...)`: connect, then Test, is one sequence.
  */
@@ -24,7 +24,9 @@ const WORKSPACE = 'wrkspc_e2eIsolated';
 
 type Seen = { method: string; path: string };
 async function fauxRequests(request: import('@playwright/test').APIRequestContext): Promise<Seen[]> {
-    const res = await request.get(`${FAUX}/__faux/requests`);
+    // This spec's workspace only: the faux also serves the Managed Agents
+    // spec (Step 5d), whose requests run beside these.
+    const res = await request.get(`${FAUX}/__faux/requests?workspace=${encodeURIComponent(WORKSPACE)}`);
     expect(res.ok()).toBe(true);
     return ((await res.json()) as { requests: Seen[] }).requests;
 }

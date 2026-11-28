@@ -3,8 +3,10 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { isControlCategoryTheme } from '@/lib/controls/control-categories';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading, Eyebrow } from '@/components/ui/typography';
@@ -16,6 +18,14 @@ import { planLimitRefusalOf } from '@/lib/billing/plan-limit-message';
 import { apiErrorMessage } from '@/lib/api-error';
 import { usePermissions } from '@/lib/tenant-context-provider';
 import { cn } from '@inflect/ui/lib/cn';
+import { useIsBelowMd } from '@/components/ui/hooks';
+import {
+    TemplateInstallDock,
+    TemplateSelectBox,
+    TemplateShowMore,
+    useProgressiveCount,
+} from '@/components/controls-shared/template-library-phone';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // getFramework (framework/catalog.ts) — only the name is read here.
 interface FrameworkSummary {
@@ -58,6 +68,14 @@ interface CatalogTemplate {
 
 export default function TemplateLibraryPage() {
     const tx = useTranslations('frameworks');
+    const tControls = useTranslations('controls');
+    const tc = useContentText();
+    // An ISO 27002 theme constant (`TECHNOLOGICAL`) reads as its label; any
+    // other category is already prose and passes through.
+    const categoryLabel = useCallback(
+        (c: string) => (isControlCategoryTheme(c) ? tControls(`categoryLabels.${c}`) : tc(c)),
+        [tControls, tc],
+    );
     const params = useParams();
     const searchParams = useSearchParams();
     const tenantSlug = params.tenantSlug as string;
@@ -208,9 +226,9 @@ export default function TemplateLibraryPage() {
         return allTemplates.filter((t) =>
             (!category || t.category === category) &&
             (!section || t.requirements.some((r) => r.section === section)) &&
-            (!q || t.code.toLowerCase().includes(q) || t.title.toLowerCase().includes(q)),
+            (!q || t.code.toLowerCase().includes(q) || t.title.toLowerCase().includes(q) || tc(t.title).toLowerCase().includes(q)),
         );
-    }, [allTemplates, category, section, search]);
+    }, [allTemplates, category, section, search, tc]);
     const installed = templates.filter(t => t.installed).length;
     const available = templates.filter(t => !t.installed).length;
 
@@ -223,17 +241,33 @@ export default function TemplateLibraryPage() {
     const categoryOptions = useMemo<ComboboxOption[]>(
         () => [
             { value: '', label: tx('templates.allCategories') },
-            ...categories.map((c) => ({ value: c as string, label: c as string })),
+            ...categories.map((c) => ({ value: c as string, label: categoryLabel(c as string) })),
         ],
-        [categories],
+        [categories, categoryLabel],
     );
     const sectionOptions = useMemo<ComboboxOption[]>(
         () => [
             { value: '', label: tx('templates.allSections') },
-            ...sections.map((s) => ({ value: s as string, label: s as string })),
+            // A section stored as an ISO 27002 theme constant reads as its label too.
+            ...sections.map((s) => ({ value: s as string, label: categoryLabel(s as string) })),
         ],
-        [sections],
+        [sections, categoryLabel],
     );
+
+    // Below `md` (Mobile 4.3): one page of cards at a time, a real 24px
+    // checkbox with a 44px tap, titles that wrap, and the bulk install pinned
+    // to the bottom of the screen. `false` on the server and the first
+    // render, so a larger screen renders exactly what it did.
+    const belowMd = useIsBelowMd();
+    const phone = useProgressiveCount(`${search.trim().toLowerCase()}|${category}|${section}`);
+    const shownTemplates = belowMd ? templates.slice(0, phone.count) : templates;
+    // On a phone the install is tapped in the bottom bar or on a card far
+    // below the notice; bring a refusal into view.
+    useEffect(() => {
+        if (belowMd && installError) {
+            document.getElementById('template-install-error')?.scrollIntoView?.({ block: 'center' });
+        }
+    }, [belowMd, installError]);
 
     if (loadState === 'loading') return <div className="p-8 animate-pulse text-content-muted">{tx('templates.loading')}</div>;
     if (loadState === 'failed') {
@@ -253,7 +287,7 @@ export default function TemplateLibraryPage() {
             <div className="flex items-center justify-between">
                 <div>
                     <Heading level={1} className="mt-2" id="template-library-heading">
-                        {framework ? tx('templates.heading', { name: framework.name }) : tx('templates.headingFallback')}
+                        {framework ? tx('templates.heading', { name: tc(framework.name) }) : tx('templates.headingFallback')}
                     </Heading>
                     <div className="flex gap-compact mt-1 text-xs text-content-subtle">
                         <span>{tx('templates.templatesCount', { count: templates.length })}</span>
@@ -267,6 +301,7 @@ export default function TemplateLibraryPage() {
                         onClick={bulkInstall}
                         disabled={bulkInstalling}
                         id="bulk-install-btn"
+                        className="max-md:hidden"
                     >
                         {bulkInstalling ? tx('templates.installing') : tx('templates.installNSelected', { count: selected.size })}
                     </Button>
@@ -276,7 +311,7 @@ export default function TemplateLibraryPage() {
             {/* Filters — live search by code or title (#4735), then category
                 and section. */}
             <div className="flex flex-wrap gap-compact items-center" id="template-filters">
-                <div className="w-56">
+                <div className="w-full sm:w-56">
                     <Input
                         id="template-search"
                         size="sm"
@@ -321,7 +356,7 @@ export default function TemplateLibraryPage() {
 
             {/* Template cards */}
             <div className="space-y-compact" id="template-list">
-                {templates.map(t => {
+                {shownTemplates.map(t => {
                     const isExpanded = expandedTemplate === t.code;
                     const isSelected = selected.has(t.code);
                     // The template's own authored evidence, one line per
@@ -339,15 +374,21 @@ export default function TemplateLibraryPage() {
                         <div key={t.code} className={cn(cardVariants({ density: 'none' }), 'transition-colors', isSelected ? 'ring-1 ring-[var(--ring)]/50' : '')} id={`template-${t.code}`}>
                             <div className="flex items-start gap-compact">
                                 {/* Checkbox */}
-                                {canInstall && !t.installed && (
-                                    <input
-                                        type="checkbox"
+                                {canInstall && !t.installed && (belowMd ? (
+                                    <TemplateSelectBox
+                                        id={`template-select-${t.code}`}
                                         checked={isSelected}
-                                        aria-label={tx('templates.selectTemplateAria', { code: t.code, title: t.title })}
-                                        onChange={() => toggleSelect(t.code)}
-                                        className="mt-1 accent-[var(--brand-default)]"
+                                        onCheckedChange={() => toggleSelect(t.code)}
+                                        label={tx('templates.selectTemplateAria', { code: t.code, title: tc(t.title) })}
                                     />
-                                )}
+                                ) : (
+                                    <Checkbox
+                                        checked={isSelected}
+                                        aria-label={tx('templates.selectTemplateAria', { code: t.code, title: tc(t.title) })}
+                                        onCheckedChange={() => toggleSelect(t.code)}
+                                        className="mt-0.5"
+                                    />
+                                ))}
 
                                 {/* Main */}
                                 <div className="flex-1 min-w-0">
@@ -356,9 +397,11 @@ export default function TemplateLibraryPage() {
                                             onClick={() => setExpandedTemplate(isExpanded ? null : t.code)}
                                             className="text-left flex-1 min-w-0"
                                         >
-                                            <div className="flex items-center gap-tight">
-                                                <code className="text-xs text-[var(--brand-default)] font-mono">{t.code}</code>
-                                                <span className="text-sm font-medium text-content-emphasis truncate">{t.title}</span>
+                                            {/* Below `md` the title takes a line of its own and
+                                                wraps; the code never breaks mid-token. */}
+                                            <div className="flex items-center gap-tight max-md:flex-wrap">
+                                                <code className="text-xs text-[var(--brand-default)] font-mono whitespace-nowrap">{t.code}</code>
+                                                <span className="text-sm font-medium text-content-emphasis md:truncate max-md:order-last max-md:basis-full max-md:break-words" data-testid="template-title">{tc(t.title)}</span>
                                                 {t.installed ? (
                                                     <StatusBadge variant="success" className="flex-shrink-0">{tx('templates.installed')}</StatusBadge>
                                                 ) : (
@@ -383,7 +426,7 @@ export default function TemplateLibraryPage() {
 
                                     {/* Badges row */}
                                     <div className="flex flex-wrap gap-1.5 mt-1">
-                                        {t.category && <span className="text-xs text-content-subtle bg-bg-default px-2 py-0.5 rounded">{t.category}</span>}
+                                        {t.category && <span className="text-xs text-content-subtle bg-bg-default px-2 py-0.5 rounded">{categoryLabel(t.category)}</span>}
                                         {t.defaultFrequency && <span className="text-xs text-content-subtle bg-bg-default px-2 py-0.5 rounded">{tx(`templates.frequency.${t.defaultFrequency}`)}</span>}
                                         <span className="text-xs text-content-subtle">{tx('templates.tasksCount', { count: t.tasks.length })}</span>
                                         <span className="text-xs text-content-subtle">{tx('templates.requirementsCount', { count: t.requirements.length })}</span>
@@ -393,7 +436,7 @@ export default function TemplateLibraryPage() {
                                     {isExpanded && (
                                         <div className="mt-3 space-y-compact border-t border-border-default/30 pt-3">
                                             {t.description && (
-                                                <p className="text-sm text-content-muted">{t.description}</p>
+                                                <p className="text-sm text-content-muted">{tc(t.description)}</p>
                                             )}
 
                                             {/* Requirements */}
@@ -403,8 +446,8 @@ export default function TemplateLibraryPage() {
                                                     {t.requirements.map((r, i: number) => (
                                                         <div key={i} className="flex items-center gap-tight text-xs">
                                                             <code className="text-[var(--brand-default)] font-mono">{r.code}</code>
-                                                            <span className="text-content-muted">{r.title}</span>
-                                                            <span className="text-content-subtle">({r.framework.name})</span>
+                                                            <span className="text-content-muted">{tc(r.title)}</span>
+                                                            <span className="text-content-subtle">({tc(r.framework.name)})</span>
                                                         </div>
                                                     ))}
                                                 </div>
@@ -417,7 +460,7 @@ export default function TemplateLibraryPage() {
                                                     {t.tasks.map((task, i: number) => (
                                                         <div key={i} className="flex items-center gap-tight text-xs">
                                                             <span className="w-1.5 h-1.5 rounded-full bg-border-emphasis" />
-                                                            <span className="text-content-default">{task.title}</span>
+                                                            <span className="text-content-default">{tc(task.title)}</span>
                                                         </div>
                                                     ))}
                                                 </div>
@@ -432,7 +475,7 @@ export default function TemplateLibraryPage() {
                                                         {evidenceHints.map((hint) => (
                                                             <div key={hint} className="flex items-center gap-tight text-xs">
                                                                 <span className="w-1.5 h-1.5 rounded-full bg-border-emphasis" />
-                                                                <span className="text-content-default">{hint}</span>
+                                                                <span className="text-content-default">{tc(hint)}</span>
                                                             </div>
                                                         ))}
                                                     </div>
@@ -449,7 +492,25 @@ export default function TemplateLibraryPage() {
                 {templates.length === 0 && (
                     <div className={cn(cardVariants({ density: 'none' }), 'text-center py-8 text-content-subtle')}>{tx('templates.emptyFilter')}</div>
                 )}
+                {shownTemplates.length < templates.length && (
+                    <TemplateShowMore
+                        id="template-phone-more"
+                        onClick={phone.showMore}
+                        label={tx('templates.phone.showMore', { remaining: templates.length - shownTemplates.length })}
+                    />
+                )}
             </div>
+
+            {canInstall && allTemplates.some((tpl) => !tpl.installed) && (
+                <TemplateInstallDock
+                    id="template-phone-install"
+                    installLabel={bulkInstalling ? tx('templates.installing') : tx('templates.installNSelected', { count: selected.size })}
+                    onInstall={bulkInstall}
+                    disabled={selected.size === 0 || bulkInstalling}
+                    clearLabel={selected.size > 0 ? tx('templates.phone.clearSelection') : undefined}
+                    onClear={() => setSelected(new Set())}
+                />
+            )}
         </div>
     );
 }

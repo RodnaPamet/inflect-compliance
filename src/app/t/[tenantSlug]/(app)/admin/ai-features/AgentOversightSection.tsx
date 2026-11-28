@@ -8,10 +8,12 @@ import { ErrorState } from '@/components/ui/error-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
+import { SettingRow } from '@/components/layout/SettingRow';
 import { apiRefusalMessage } from '@/lib/api-error';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { AgentOversightKey, AgentOversightSettings } from '@/app-layer/usecases/agent-oversight-settings';
+import { ShadedRow } from '@/components/ui/shaded-row';
 
 /**
  * The OWNER's agent oversight switches (round 15: #4895, #4900, #4896–#4898).
@@ -84,35 +86,36 @@ export function AgentOversightSection() {
                         {group.keys.map((key) => {
                             const on = data?.settings[key];
                             return (
-                                <div
+                                <ShadedRow padding="xl"
                                     key={key}
-                                    className="flex items-start justify-between gap-default rounded-lg border border-border-subtle p-5"
                                     data-testid={`agent-oversight-${key}`}
                                 >
-                                    <div className="space-y-tight">
-                                        <div className="flex flex-wrap items-center gap-tight">
+                                    <SettingRow
+                                        title={
                                             <span className="text-sm font-medium text-content-emphasis">
                                                 {t(`agentOversight.setting.${key}.name`)}
                                             </span>
-                                            {on !== undefined && (
+                                        }
+                                        titleAdornment={
+                                            on !== undefined && (
                                                 <StatusBadge variant={on ? 'success' : 'neutral'}>
                                                     {on ? t('agentOversight.on') : t('agentOversight.off')}
                                                 </StatusBadge>
-                                            )}
-                                        </div>
-                                        <p className="max-w-3xl text-sm text-content-muted">
-                                            {t(`agentOversight.setting.${key}.description`)}
-                                        </p>
-                                    </div>
-                                    <Button
-                                        variant="secondary"
-                                        onClick={() => void change(key, !on)}
-                                        disabled={isLoading || on === undefined || saving !== null}
-                                        data-testid={`agent-oversight-toggle-${key}`}
-                                    >
-                                        {on ? t('agentOversight.turnOff') : t('agentOversight.turnOn')}
-                                    </Button>
-                                </div>
+                                            )
+                                        }
+                                        description={t(`agentOversight.setting.${key}.description`)}
+                                        control={
+                                            <Button
+                                                variant="secondary"
+                                                onClick={() => void change(key, !on)}
+                                                disabled={isLoading || on === undefined || saving !== null}
+                                                data-testid={`agent-oversight-toggle-${key}`}
+                                            >
+                                                {on ? t('agentOversight.turnOff') : t('agentOversight.turnOn')}
+                                            </Button>
+                                        }
+                                    />
+                                </ShadedRow>
                             );
                         })}
                     </div>

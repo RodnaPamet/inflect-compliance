@@ -48,6 +48,8 @@ import { formatBytes } from '@/lib/evidence-upload-limits';
 import { mayDownloadEvidenceFile } from '@/lib/evidence-download-access';
 import { apiErrorMessage } from '@/lib/api-error';
 import { extractMutationError } from '@/lib/mutations';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // formatBytes now comes from @/lib/evidence-upload-limits. Its comment used
 // to say it mirrored FileDropzone's local helper — which it did, and a third
@@ -213,6 +215,7 @@ export function EvidenceDetailSheet({
     onReview,
 }: EvidenceDetailSheetProps) {
     const t = useTranslations('evidence');
+    const tc = useContentText();
     const toast = useToast();
     const tenantHref = useTenantHref();
     const tenantApiUrl = useTenantApiUrl();
@@ -351,7 +354,7 @@ export function EvidenceDetailSheet({
                         className={textLinkVariants({ tone: 'link' })}
                     >
                         {evidence.task.key ? `${evidence.task.key} — ` : ''}
-                        {evidence.task.title}
+                        {tc(evidence.task.title)}
                     </Link>
                 ),
             });
@@ -365,7 +368,7 @@ export function EvidenceDetailSheet({
                         className={textLinkVariants({ tone: 'link' })}
                     >
                         {evidence.risk.key ? `${evidence.risk.key} — ` : ''}
-                        {evidence.risk.title}
+                        {tc(evidence.risk.title)}
                     </Link>
                 ),
             });
@@ -410,7 +413,7 @@ export function EvidenceDetailSheet({
             });
         }
         return rows;
-    }, [evidence, tenantHref, t]);
+    }, [evidence, tenantHref, t, tc]);
 
     return (
         <Sheet
@@ -578,8 +581,8 @@ export function EvidenceDetailSheet({
                                                         })}
                                                     >
                                                         {prefix
-                                                            ? `${prefix}: ${l.control.name}`
-                                                            : l.control.name}
+                                                            ? `${prefix}: ${tc(l.control.name)}`
+                                                            : tc(l.control.name)}
                                                     </Link>
                                                     {canEditControlLinks && (
                                                         <button
@@ -1208,16 +1211,16 @@ function EvidenceFileVersions({
             ) : (
                 <ul className="space-y-tight">
                     {prior.map((v) => (
-                        <li
+                        <ShadedRow as="li" padding="none"
                             key={v.id}
-                            className="flex items-center justify-between gap-tight rounded border border-border-subtle px-2 py-1.5"
+                            className="flex items-center justify-between gap-tight px-2 py-1.5"
                             data-testid={`evidence-file-version-${v.version}`}
                         >
                             <span className="min-w-0">
                                 <span className="block truncate text-xs text-content-default">
                                     {t('detail.versionBadge', { version: v.version })} · {v.originalName}
                                 </span>
-                                <span className="block text-[10px] text-content-subtle">
+                                <span className="block text-xs text-content-subtle">
                                     {formatDateTime(v.createdAt)} · {formatBytes(v.sizeBytes)}
                                 </span>
                             </span>
@@ -1232,7 +1235,7 @@ function EvidenceFileVersions({
                                 <Download className="size-4" />
                             </a>
                             )}
-                        </li>
+                        </ShadedRow>
                     ))}
                 </ul>
             )}

@@ -3,8 +3,9 @@ inflect · claude managed agents · design v1 · 2026-10-24
 # Claude Managed Agents in Inflect: hosted agents, and what hosting costs the tenant's data
 
 > **Status: living design** — research into Claude Managed Agents and a
-> recommendation for how, and how far, they enter Inflect's agent stack. None
-> of it is built. The **Current state** section is true today. The **Roadmap**
+> recommendation for how, and how far, they enter Inflect's agent stack. Phase
+> 5 is built through Step 5d, and Phase 6's hosted path through Step 6b, behind
+> a constant that is false. The **Current state** section is true today. The **Roadmap**
 > section is the plan, one pull request per step, and its later steps wait on
 > owner decisions about data that no code can make. Companion documents:
 > `docs/claude-agent-sdk-design.md` (the agent builder, and Route B: customer-
@@ -101,12 +102,49 @@ puts at Anthropic:
   2026-11-22), while an Agent SDK program on the same wizard path did connect and
   was held to its grants (`docs/claude-agent-sdk-design.md`, "Operational
   evidence", Phase 3).
-- **The tenant purge and DSAR flows reach only Inflect's own database.** No
-  provider today holds tenant content that a purge would need to delete
-  remotely; the `anthropic-workspace` connection holds a key, and nothing has
-  been created with it.
+- **The tenant purge, connection removal and DSAR erasure reach the customer's
+  workspace (Step 5c, #4166).** What Inflect created there is removed by the
+  ids Inflect recorded (`usecases/managed-agents-cleanup.ts`, the calls in
+  `src/lib/agentic/managed-agents/cleanup.ts`). The tenant purge, before any row
+  goes, makes ONE bounded attempt with the connection's key: it deletes every
+  session the run ledger records (kept ones included) and any a crash left
+  unrecorded, found by listing sessions only by a recorded agent and taking only
+  those whose metadata names the tenant and one of its runs, and archives every
+  agent in `AgentProfileProvision`. Inflect keeps no key past the purge
+  (decision 7), so what that attempt cannot finish ends, ids only, on a retained
+  `ManagedAgentsCleanup` row in the terminal `PURGED_KEY_DESTROYED_UNFINISHED`,
+  with an alert, for a person. Removing the connection makes the same clean-up,
+  and a DSAR erasure deletes every KEPT session in every tenant where the person
+  held a membership; both read the connection's key, which stays (a removed
+  connection is disabled, not deleted), and are retried by `data-lifecycle`
+  until done, or end `ABANDONED` after 30 days. A periodic
+  reconciliation, run by `data-lifecycle`, retries every session whose latest
+  ledger step is `SESSION_DELETE_FAILED` (a run's delete that Anthropic refused
+  or could not take), by its recorded id and never a KEPT one, writing
+  `SESSION_DELETED` on the run's ledger once it goes (#5843); it settles a
+  session a dead worker abandoned, recorded only `SESSION_CREATED` and older
+  than any run segment can last, by deleting it, or recording it kept when the
+  connection keeps sessions (Step 5H, #4169), and never one whose run is still
+  RUNNING, which a retry or a takeover reconnects to (decision 9), nor one
+  whose run has been PAUSED for less than 24 hours, which a person's resume
+  reconnects to; a paused run's session past that is settled however old it
+  is; and it
+  deletes a session recorded DELETED that still exists. Nothing has been created in a
+  customer's workspace in production yet: the engine runs from Step 5d, and
+  it is off for every workspace there (#5797; since #5964 that is each
+  workspace's own switch, off by default, with `AGENT_MANAGED_AGENTS` unset).
+  - **Which tenants a DSAR erasure reaches (#5802).** The erasure reads them
+    from membership history in the audit trail, not only from the person's own
+    rows (`readErasureWorkspaces`, owner decision 2026-11-25), so a member added
+    by SCIM or org provisioning who never acted is reached. Its operator entry
+    point is `scripts/dsar-erase.ts`. Since #5940 every removal names the
+    person, and an erasure needs every membership removed first, so a tenant
+    joined through a writer that records no row at the join (SSO just-in-time
+    provisioning, credentials signup, an org admin creating a tenant) is reached
+    from its removal. A removal written before #5940 names nobody; the
+    command's plan says so.
 - **A customer can connect its own Anthropic workspace (Step 5a, #4164),
-  behind the opt-in `AGENT_MANAGED_AGENTS` switch.** The `anthropic-workspace`
+  while the Managed Agents switch is on for its workspace (#5964).** The `anthropic-workspace`
   provider (`src/app-layer/integrations/providers/anthropic-workspace/`) stores
   the workspace ID and keep-sessions choice in the connection's config and the
   API key encrypted as every connection secret. The host is fixed: `apiHost` is a
@@ -117,9 +155,240 @@ puts at Anthropic:
   passes only when the response names the configured workspace. It creates
   nothing in the workspace and never calls `markAuthFailure`. The Admin →
   Integrations card says what Inflect will create there and offers "Keep sessions
-  in my workspace", off by default (decision 4). With the switch unset the
-  provider is not registered and the card does not render. Nothing runs in the
-  workspace yet: no agent, environment or session is created until Steps 5b–5d.
+  in my workspace", off by default (decision 4). The provider is registered in
+  every process since #5964; while the switch is off for a workspace the card
+  is not listed for it and a save or a Test is refused `MANAGED_AGENTS_OFF`.
+- **The Managed Agents switch is the workspace's (#5964, owner decisions
+  2026-11-25).** An owner turns the engine on or off on Admin → AI features
+  (`TenantSecuritySettings.managedAgentsEnabled`, default off; one writer,
+  `usecases/managed-agents-switch.ts`, behind `admin.tenant_lifecycle`, a person
+  only, audited `MANAGED_AGENTS_SWITCH_CHANGED`). `AGENT_MANAGED_AGENTS` is the
+  operator's override, in the three states of the other agent switches: unset
+  leaves it to each workspace, `1`/`true` turns it on for every workspace, and
+  any other value turns it off for every workspace. One function decides,
+  `managedAgentsDecisionFor` (`src/lib/agentic/agent-switches-policy.ts`), read
+  on every call, so a toggle takes effect at once; the run gate, the engine
+  page and the integrations surface all ask it, and a guard refuses a second
+  read of the variable. Off refuses a new run, fails a queued segment and
+  refuses a person's resume, each by name (`MANAGED_AGENTS_OFF`,
+  `managed_agents_off`), and hides the card; the connection, the engine choice
+  and what Inflect created in the workspace are kept, and the clean-ups (removal,
+  purge, DSAR, the session reconciliation) never ask the switch. While it is off
+  the engine cannot be chosen (`MANAGED_AGENTS_OFF`; moving away always works),
+  and turning it on, or then choosing the engine, enqueues
+  `managed-agents-provision-in-force`, which provisions every profile's version
+  in force through approval's own provisioning once the switch, one workspace
+  and the engine all hold, idempotently, recording every outcome (owner
+  decisions 2026-11-25).
+- **The Managed Agents engine is built (Step 5b, #4165) and turned on
+  (Step 5d, #4167).** The driver (`src/lib/agentic/managed-agents/`) provisions
+  an approved profile version as one agent per profile (Inflect's preamble as
+  `system`, custom tools only) in one environment per connection (`cloud`,
+  `limited`, no allowed hosts), recorded in `AgentProfileProvision`; checks the
+  agent for drift before each session; runs the session with the tenant's
+  instructions only in its `agent_with_overrides` override, a dollar budget
+  derived from the run's caps and metadata naming the tenant and run by id;
+  bridges every custom tool call through `runGuardedTool`; writes one
+  `MODEL_CALL` and one span-derived Art 12 row per `span.model_request_end`;
+  resumes a dropped stream without answering a call twice; and deletes the
+  session in `finally`, or records it kept when the connection keeps sessions.
+  It passes the driver conformance suite on a faux SSE transport with two
+  declared variances (decision 3).
+  - **What selects it.** `DRIVER_IMPLEMENTED['managed-agents']` is true (its own
+    commit, so reverting it is the rollback) and `MANAGED_AGENTS` is a WRITTEN
+    driver mode. A workspace can choose it on Admin → AI features only while
+    the Managed Agents switch is on for it (#5964) and exactly one Anthropic
+    workspace is connected and enabled; the setting refuses it otherwise
+    (`MANAGED_AGENTS_NO_WORKSPACE`, `MANAGED_AGENTS_AMBIGUOUS_WORKSPACE`). The
+    page explains the engine in plain words: the conversation exists in the
+    customer's workspace until the run ends, unless the connection keeps it
+    (decision 4), and Inflect cannot see each call's prompt (decision 3).
+    In production every workspace's switch stays off until #5797 is settled.
+  - **What runs on it.** A profile of a workspace that chose it asks for it.
+    Approval provisions the version's agent, so a Test run tries the approved
+    version in force (`TEST_RUN_NEEDS_APPROVED_VERSION` for one under review).
+  - **A removed, then re-enabled connection.** Its provision rows name agents
+    the removal archived. A run of such a version is refused
+    `managed_agents_agent_archived` before a session exists, and the next
+    approved version is provisioned as a NEW agent.
+  - **An agent edited or archived in the Console (#5854).** A run of the
+    version in force is refused `managed_agents_agent_drifted`, and the
+    sentence names the remedy that works: approve a new version. Before it
+    updates the profile's agent, provisioning reads it at its latest version,
+    and one ahead of the record or archived is replaced by a NEW agent rather
+    than updated. The old agent stays on the earlier versions' rows, so a
+    connection removal and a purge still archive it.
+  - **The environment is checked like the agent (#5854).** Before each session
+    the run reads the environment again and compares it with the hash of the
+    configuration Inflect wrote (`AgentProfileProvision.environmentHash`);
+    a changed or archived environment refuses the run
+    `managed_agents_environment_drifted` before a session exists. A row from
+    before the column is not refused for it: its first run records the hash of
+    what Inflect wrote, never what it read, and compares.
+  - **A dead segment's session is found at the next segment's start (#5854).**
+    A worker that dies after `sessions.create` answers and before the ledger
+    records the session leaves one nobody recorded. Every segment first lists
+    the pinned agent's sessions through the crash window's own call, takes
+    those whose metadata names this tenant and this run and that the run's
+    ledger does not hold, records them and settles them.
+  - **A retried or taken-over segment reconnects to its session (decision 9,
+    #5854).** It does not pause for a person, and it never makes a second
+    session for the segment. The worker anchors the segment and hands the
+    engine where it began (`RequestContext.runSegmentFromSeq`); the engine
+    reads its own part of the ledger (`readSegmentLedger`) and, when the newest
+    session there was never settled, re-runs the agent and environment drift
+    checks, reads the session (gone or ended by Anthropic: the run FAILS by
+    name, `managed_agents_reconnect_session_gone` / `_terminated`), reads its
+    history paged and bounded (5,000 events; past that the run fails
+    `managed_agents_session_history_truncated`), and answers every custom-tool
+    call with no result the Tool Runner's way: a result kept on the run's
+    checkpoint as kept, the call the checkpoint names in flight
+    `TOOL_CALL_OUTCOME_UNKNOWN`, any other `TOOL_CALL_NOT_RUN`. No call is run
+    again. The checkpoint is the Tool Runner's `WorkflowRunCheckpoint` row,
+    pointing at the session and span instead of holding a transcript. A
+    session an earlier attempt already deleted or kept, or stopped (an
+    interrupt in its history), is not continued, by name. The first
+    `MODEL_CALL` of a reconnected segment records the session and the event it
+    picked up after. A worker whose lease another worker took leaves the
+    session alone: no answer, no interrupt, no delete.
+  - **A person's resume of a PAUSED run reconnects to its session (decision 9,
+    second part, #5854).** The SIGTERM drain no longer interrupts or deletes
+    the session of a run it pauses: the worker reads its lease cleared on a run
+    that is not ABORTED or FAILED and leaves the session exactly as it is. A
+    person's resume then continues the paused segment: the worker anchors the
+    new segment at the paused segment's start, and the engine reconnects to the
+    session that segment left open, with every check a retry makes. The
+    reconciliation leaves that session alone while the run has been PAUSED for
+    less than 24 hours (from the pause) and settles it after, deleting it, or
+    recording it kept where the connection keeps sessions, however old the
+    session is. A resume claimed more than 23 hours after the pause settles the
+    session itself and fails `managed_agents_reconnect_resumed_too_late`; one
+    that finds it already settled fails `_session_settled_while_paused`. An
+    operator's Abort of a PAUSED run deletes its session by its recorded id
+    after the Abort commits, and a retirement of its agent has the next
+    reconciliation pass settle it. A kill engaged while the run is paused does
+    not reach the session; a resume reads the kill first and the next
+    reconciliation pass settles the session.
+  - **The client checks bodies against an allowlist (#5854).** Each POST may
+    carry only the members the engine writes, an agent's `system` must be
+    Inflect's preamble byte for byte, and a session's events may only be
+    `user.message`, `user.custom_tool_result` and `user.interrupt`.
+  - **Every response must come from the configured workspace (#5854 finding
+    4, decision 10).** The client's middleware compares each response's
+    `anthropic-workspace-id` with the workspace the client was built for,
+    through the comparison the 5a Test makes (`answeredWorkspace`), for the
+    customer's workspace and Inflect's hosted one, the event stream's initial
+    response included (`managed-agents/workspace-header.ts`). One naming
+    another workspace fails the call: its body is cancelled, a typed error
+    carrying no status is thrown, the SDK does not retry it, and the client
+    latches it. A run that hears one stops driving its session (no queued call
+    runs, no stream is reopened, no `is_error` answers or interrupt) and fails
+    `managed_agents_workspace_mismatch`; its session is still settled, and a
+    delete counts only on an answer from the right workspace, otherwise it is
+    recorded `SESSION_DELETE_FAILED` (`workspace_mismatch`) for the
+    reconciliation. A mismatched session create is looked for as a lost create
+    is. The clean-up's outcome is `WORKSPACE_MISMATCH`, never done, and it
+    halts the pass. A response naming no workspace passes, is counted on
+    `agentic.managed_agents.workspace_header` by endpoint, and is logged once
+    per client without ids; refusing it too is one source constant
+    (`REFUSE_MISSING_WORKSPACE_HEADER`), flipped on 5H part 2's evidence.
+  - **That evidence is read with the `VM check` action
+    `managed-agents-workspace-header` (#5962).** Production has no metrics
+    backend, so the counter above goes nowhere there. Each answer is also
+    counted on the client, and when a run segment, a provisioning or a clean-up
+    pass is done with its client it writes ONE log line,
+    `managed-agents: workspace-header tally`: per endpoint (the thirteen names
+    the counter uses), how many responses matched, named no workspace or named
+    another, and whether the workspace was the customer's own (`OWN`) or
+    Inflect's (`HOSTED`), with no workspace, run or tenant id and no key. The
+    check sums the app's and the worker's lines over the last 48 hours into a
+    table per kind and endpoint, prints nothing else of the logs, and says so
+    when the window holds no line. A real run whose table shows `missing` 0 on
+    every endpoint it called is the evidence the switch waits for; an endpoint
+    reading 0 in all three columns was not called in the window, and says
+    nothing either way. The lines live in the containers' own logs, so a new
+    image (Watchtower replaces `app` and `worker` on every publish) starts them
+    afresh: run the check after the run and before the next deploy, within the
+    48 hours.
+  - **Events from someone else holding the workspace's key are not detected**
+    (decision 8). Every real tool call still goes through Inflect's checks.
+  - **The run timeline** says, beside each span-derived decision row, that the
+    call's prompt was not visible to Inflect.
+- **Hosting in Inflect's own organisation (MA-C1) is proposed, not in effect
+  (Step 6a drafts).** `docs/sub-processors.md` carries it as Anthropic (g),
+  marked PROPOSED, NOT IN EFFECT, and the customer notice
+  (`docs/notices/2026-11-23-anthropic-hosted-managed-agents.md`) was issued on
+  2026-11-24; its objection window closes 2026-12-24. Decision 6 is recorded on
+  #5865 and the change approved (see "MA-C1", "Notice").
+- **The hosted path is built and cannot run (Step 6b, #4172).** Everything
+  hosting needs exists behind the source constant `HOSTED_MANAGED_AGENTS_ACTIVE`,
+  which is `false` (`src/lib/agentic/managed-agents/hosted-activation.ts`, a
+  leaf module). Setting it true is Step 6c's one-line diff, after 2026-12-24.
+  - **The constant is asked first.** Inflect's workspace id and key are
+    deployment configuration (`AGENT_MANAGED_AGENTS_HOSTED_WORKSPACE_ID`,
+    `AGENT_MANAGED_AGENTS_HOSTED_API_KEY`), and their one reader,
+    `inflectHostedWorkspace`, returns before it reads either while the
+    constant is false. So no run, provisioning or clean-up resolves Inflect's
+    workspace or builds a client with its key, and no workspace can opt in. A
+    guard reads the source for that order.
+  - **One resolution.** `resolveManagedAgentsWorkspace` (`workspace.ts`) is what
+    the driver and provisioning ask, and the engine setting asks its key-free
+    twin: the tenant's own connected workspace wins (one that is ambiguous or
+    unreadable refuses, never falls back); otherwise Inflect's workspace when
+    the constant, the deployment's pair, an owner's opt-in, a residency that is
+    not `LOCAL_ONLY` and the plan's entitlement all hold; otherwise the run is
+    refused naming the first that failed (`managed_agents_no_workspace`,
+    `_hosted_not_opted_in`, `_hosted_local_only`, `_hosted_not_entitled`).
+    Every hosted record carries the connection id `inflect-hosted`, and a
+    hosted session is always deleted at settle. The ledger's `SESSION_CREATED`
+    step and every `MODEL_CALL` step record the workspace kind.
+  - **The opt-in** is `TenantSecuritySettings.hostedManagedAgentsOptIn`, written
+    only by `usecases/hosted-managed-agents-opt-in.ts` behind a literal
+    `requirePermission('admin.tenant_lifecycle')`, by a person (an API key, an
+    agent and a job are refused), audited. Opting in is refused unless hosting
+    is offered, entitled and not `LOCAL_ONLY`; opting out is always allowed and
+    runs Step 5c's clean-up for the tenant. The Admin → AI features section
+    says what hosting stores, where and for how long, and renders nothing
+    until hosting is offered.
+  - **The shared workspace.** Every lookup is by recorded id; agent names and
+    session metadata carry opaque ids only (asserted on the faux transport).
+    The clean-up and the reconciliation reach a hosted tenant's records only.
+    A purge of Inflect's workspace that cannot finish stays `OPEN` and is
+    retried: decision 7 keeps no customer key past a purge, and Inflect's key
+    is not destroyed with the tenant's rows. A DSAR erasure skips it, since no
+    hosted session is ever kept.
+  - **Capacity and cost.** One hosted run per tenant and two per deployment
+    execute at once (`hosted-capacity.ts`, source constants), counted under
+    one advisory lock by the SQL function `hosted_managed_agents_claim_slot`
+    over runs holding a live run lease; a run over a cap is refused by name
+    before any client exists. A hosted run is marked
+    `WorkflowRun.hostedManagedAgents`, so its tokens (`costTokens`, and each
+    span-derived `MODEL_CALL`) are recorded per tenant. Hosted runs need the
+    plan entitlement `hostedManagedAgents`, which no plan includes until the
+    owner opens one.
+  - **Session time, per tenant (#4173, owner decision 4 of 2026-11-25).** At
+    settle a hosted run reads its session's `usage.active_seconds` (the
+    duration Anthropic prices a session's runtime on) before the delete and
+    records it on the run, `WorkflowRun.hostedSessionSeconds`, beside the
+    tokens; `hostedSessionsUnmetered` counts the hosted sessions whose usage
+    was not read (a failed read, a session still running, one a dead worker
+    left), so an unknown is never recorded as zero. A read that fails never
+    blocks the settle or the delete. A run in the tenant's own workspace
+    records nothing (a CHECK holds it): that time is billed to the tenant.
+    Each read is also counted on `agent.hosted.session.usage` and observed on
+    `agent.hosted.session.seconds`, with no tenant label.
+  - **A tenant's own workspace, connected later (#4173, owner decision 3 of
+    2026-11-25).** When a workspace with hosted records saves an enabled
+    `anthropic-workspace` connection of its own, its hosted opt-in is
+    withdrawn (audited, cause `OWN_WORKSPACE_CONNECTED`) and Step 5c's
+    clean-up of its records in Inflect's workspace is opened, by recorded id,
+    after the save commits; what it leaves is retried by data-lifecycle. Only
+    records no finished hosted clean-up covers trigger it, so a later save of
+    the same connection sends nothing. Opting back in is an owner's decision,
+    taken again.
+  - **Decided, needing no code (owner, 2026-11-25).** No plan is entitled to
+    hosting yet, and the caps stay at one hosted run per tenant and two per
+    deployment.
 
 ## What Managed Agents is, as documented on 2026-10-24
 
@@ -347,6 +616,69 @@ switched on (6c) only after the window closes with no sustained objection. This
 is the pattern `TYPESAFE_SUBPROCESSOR_ACTIVE` already follows: code may exist
 before the window closes, but tenant data may not reach the new processing.
 
+**Anthropic's terms, re-read from the live pages on 2026-11-23 (Step 6a).** Each
+term MA-C1 relies on is unchanged; none is worse and none is better for this
+shape.
+
+- **Zero Data Retention.** "Claude Managed Agents is stateful by design …
+  Because of this, Managed Agents is not currently eligible for Zero Data
+  Retention or HIPAA Business Associate Agreement (BAA) coverage. The exception
+  for Zero Data Retention is self-hosted Claude Managed Agents, where you store
+  that data yourself"
+  ([overview](https://platform.claude.com/docs/en/managed-agents/overview)).
+  The same exception is on the
+  [API and data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention)
+  page, under "What ZDR does not cover".
+- **Workspace geography.** "Workspace geo is set when you create a workspace and
+  can't be changed afterward. Currently, `"us"` is the only available workspace
+  geo." Workspace geo: "Controls where data is stored at rest"
+  ([data residency](https://platform.claude.com/docs/en/manage-claude/data-residency)).
+- **How long sessions are kept.** "Claude Managed Agents is a stateful
+  resource; session transcripts persist until you delete them"
+  ([API and data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention)).
+  "Deleting a session is permanent. It deletes the session's record, events,
+  and associated sandbox"
+  ([session operations](https://platform.claude.com/docs/en/managed-agents/session-operations)).
+- **Deleting or archiving agents.** "Archiving makes the agent read-only and
+  cannot be undone"; the agent lifecycle lists Update, List versions and
+  Archive ([agent setup](https://platform.claude.com/docs/en/managed-agents/agent-setup)).
+  The Agents API reference lists Create, List, Get, Update and Archive, and no
+  delete ([API reference](https://platform.claude.com/docs/en/api/beta/agents)).
+- **Who sees transcripts.** "The session viewer is only accessible to
+  Developers and Admins"
+  ([observability](https://platform.claude.com/docs/en/managed-agents/observability)).
+
+Two things on those pages that this section did not record before:
+
+- **Self-hosted Claude Managed Agents** is a service an organisation runs on its
+  own infrastructure, with its own database, and it is the one form of Managed
+  Agents eligible for ZDR. It is a different shape from MA-C1, where Anthropic
+  runs the service in Inflect's organisation, so it changes none of MA-C1's
+  terms. Whether Inflect ever hosts the service itself is a separate decision,
+  and nothing here takes it.
+- **Retention regardless of arrangement.** "Even with ZDR or HIPAA arrangements
+  in place, Anthropic may retain data where required by law or where it has
+  been flagged by Anthropic's automated trust and safety systems. As a result,
+  if a chat or session is flagged, Anthropic may retain inputs and outputs for
+  up to 2 years" (API and data retention). This is general to Anthropic's API,
+  the Messages API calls already on the sub-processor row included, so it is
+  not a Managed Agents term; the register entry and the notice state it.
+
+**Notice.** The register entry is Anthropic (g) in `docs/sub-processors.md`,
+marked PROPOSED, NOT IN EFFECT. The customer notice,
+`docs/notices/2026-11-23-anthropic-hosted-managed-agents.md`, was **issued on
+2026-11-24**.
+
+- Date the notice was sent: 2026-11-24 (repo owner).
+- Date the 30-day window closes: 2026-12-24. Step 6c may not activate hosting
+  before then.
+- Decision 6 — recorded by the repo owner on #5865 on 2026-11-23, once for
+  every use of Anthropic as Inflect's sub-processor: the EU SCCs incorporated in
+  Anthropic's DPA; no transfer impact assessment, the repo owner accepting
+  proceeding without one.
+- Approval of the change and the notice (policy step 2): the repo owner,
+  2026-11-23. Objection address: privacy@inflect.bg.
+
 ## Decisions for the owner
 
 1. **MA-B now, then MA-C2 and MA-C1 once the engine is built.** The staging
@@ -393,6 +725,77 @@ before the window closes, but tenant data may not reach the new processing.
 
    The owner's decision to host is a product decision, and it does not answer
    these.
+
+   **Where they are recorded (owner, 2026-11-23):** once, on #5865, for every
+   use of Anthropic as Inflect's sub-processor. The Messages API engines and the
+   assistant already carry personal data there, and their register entry says
+   only "per its terms". The Step 6a pull request cites that record and holds
+   only what is specific to hosting: the notice, its dates and the objection
+   address. The notice still waits for all three to be recorded.
+7. **What a purge does when it cannot reach the customer's workspace, and whom
+   a DSAR erasure reaches.** Step 5c found that the remote clean-up's retry
+   could authenticate after a tenant purge only by keeping the customer's
+   Anthropic key past the purge, which is a retention question.
+   **Decided (owner, 2026-11-22):**
+   - **Inflect never keeps the customer's key past the purge.** The purge makes
+     its remote clean-up ONCE, before any of the tenant's rows are deleted, with
+     the connection's key as it stands then. What that attempt cannot finish is
+     written, ids only (workspace, connection, session and agent ids, a named
+     reason, timestamps, and no key or ciphertext of one), to a retained record
+     that is never marked done: it ends in a named terminal outcome
+     (`PURGED_KEY_DESTROYED_UNFINISHED`), raises an operator alert and emits a
+     metric, so a person can finish the job in the customer's workspace. Step
+     5c's item 2 ("retried by the existing data-lifecycle job until it
+     succeeds") therefore does NOT hold for the purge path.
+   - **A DSAR erasure reaches every tenant where the erased person held a
+     membership**: after the erasure commits, every KEPT session in each of
+     those tenants is deleted.
+8. **Events sent into a running session by someone else holding the
+   customer's workspace key.** The Step 5H adversarial read (#5854, finding 3)
+   found that such a key holder could post a `user.message`, a
+   `user.custom_tool_result` or a `user.tool_confirmation` into a session a run
+   is driving, or attach resources to it, and the engine would not tell those
+   events from its own. **Decided (owner, 2026-11-23): accepted as a risk.**
+   Decision 5 makes the workspace the customer's own, and anyone holding its
+   key can already act in it directly. Inflect's funnel still checks every
+   real tool call the agent makes. No detection is built. The engine-settings
+   page says so in one sentence.
+9. **What a retried segment does with the session its dead attempt created.**
+   Before this, a run never re-attached to a session: a retried segment that
+   had already made a call paused for a person (#5854 item 3, the fallback
+   Flue keeps), and one that had not started a new session.
+   **Decided (owner, 2026-11-25):** a retried, or lease-taken-over, Managed
+   Agents segment that already made a tool call does NOT pause. It RECONNECTS
+   to the session it created and continues there, reading the session's event
+   history and answering each pending custom-tool call the way the Tool Runner
+   continuation does: a kept result as kept, the call in flight
+   `TOOL_CALL_OUTCOME_UNKNOWN`, a call not run `TOOL_CALL_NOT_RUN`. The
+   reconciliation leaves such a session alone while its run is live. Flue keeps
+   the pause, because its runtime cannot resume. See
+   `docs/implementation-notes/2026-11-25-fix-5854-ma-reattach.md`.
+   **Decided (owner, 2026-11-25, second):** a run that was PAUSED (for example
+   by a SIGTERM drain) and is resumed by a person ALSO reconnects to the
+   session its paused segment created, instead of starting a new session, with
+   the same checks: drift; refuse a gone, terminated or stopped session;
+   re-apply recorded guard verdicts; answer open calls as kept /
+   `TOOL_CALL_OUTCOME_UNKNOWN` / `TOOL_CALL_NOT_RUN`. This matches how the Tool
+   Runner continues a paused run. How long the session waits for the resume
+   (24 hours from the pause) was left to the implementation: the
+   reconciliation settles it after that, and a resume after 23 hours fails by
+   name. See
+   `docs/implementation-notes/2026-11-25-fix-5854-ma-resume-reconnect.md`.
+10. **A response that names another workspace (#5854, finding 4).** The
+    engine sent the `anthropic-workspace-id` header on every request and read
+    the response's on none, so it relied on Anthropic refusing a mismatched
+    request. **Decided (owner, 2026-11-25):** a Managed Agents response whose
+    `anthropic-workspace-id` names a workspace other than the configured one
+    FAILS THE CALL. A response without the header PASSES, and is counted and
+    logged without ids. Refusing a missing header too waits for evidence from a
+    real-workspace run (5H part 2) that every endpoint a run uses sends it; it
+    is one source constant, not configuration. The evidence so far (#5797): the
+    agents list answers with the header, for a workspace key and for an
+    organisation key that sends the header. See
+    `docs/implementation-notes/2026-11-25-fix-5854-workspace-header.md`.
 
 ## Roadmap (future direction)
 
@@ -499,6 +902,10 @@ Deliver per the Definition of done. This step is Significant.
 
 #### Step 5b — Managed Agents driver, reader-only
 
+Built for #4165; the Current state section above describes the result, and
+`docs/implementation-notes/2026-11-22-step-5b-managed-agents-driver.md` the
+decisions.
+
 **Goal.** Build the whole engine behind `DRIVER_IMPLEMENTED = false`. It covers
 provisioning, the drift check, the session job and the custom-tool bridge, and
 ships the `MANAGED_AGENTS` enum value with no writer.
@@ -581,6 +988,28 @@ Deliver per the Definition of done. This step is Significant.
 
 #### Step 5c — Purge and DSAR reach the provider
 
+Built for #4166; the Current state section above describes the result, and
+`docs/implementation-notes/2026-11-22-step-5c-managed-agents-purge.md` the
+decisions. Two things in the prompt below changed while it was built, and a
+third after:
+
+- **The purge is attempted once and never retried** (decision 7). Item 2's
+  retry holds for connection removal and DSAR erasure, whose connection row,
+  and so whose key, stays; it does not hold for the tenant purge.
+- **The reconciliation also retries a failed delete** (#5843, after 5c
+  merged). Item 4 named only the lost delete, so a session whose delete failed
+  at the end of its run was retried only by a purge, a connection removal or
+  (when kept) an erasure. The same reconciliation now retries every session
+  whose latest step is `SESSION_DELETE_FAILED`, never a KEPT one, and records
+  `SESSION_DELETED` when it goes; a 401/403, an unreachable provider or a
+  running session leaves it for the next pass.
+- **A retried clean-up does not live for ever.** A connection-removal or DSAR
+  record still not done 30 days after it opened ends `ABANDONED`, with the same
+  alert as an unfinished purge (`CLEANUP_ABANDON_AFTER_DAYS`). This is an
+  implementation decision of Step 5c, not an owner decision: a 401/403 stays a
+  retryable outcome, and without a limit a revoked key would keep a record open
+  indefinitely.
+
 **Goal.** Before any tenant data reaches a workspace, make deleting a tenant, or
 disconnecting its workspace, delete what Inflect created there.
 
@@ -607,6 +1036,8 @@ what remains.
 2. A provider that cannot be reached does not block the rest of the purge. The
    remote clean-up is recorded with a named outcome and retried by the existing
    data-lifecycle job until it succeeds. It is never reported done when it is not.
+   (Superseded for the tenant purge by decision 7: one attempt, then a terminal
+   record with an alert. Still true for connection removal and DSAR erasure.)
 3. docs/data-retention.md records what remains at Anthropic after a purge (the
    archived agent objects with Inflect's preamble and tool schemas, and nothing
    tenant-authored) and why.
@@ -623,13 +1054,32 @@ Deliver per the Definition of done. This step is Significant.
 **Hardening**
 
 - [ ] The clean-up touches only recorded ids. A test with a foreign session in the faux workspace proves it is left alone.
-- [ ] An unreachable provider never marks the clean-up done, and the retry succeeds once it is reachable (test).
+- [ ] An unreachable provider never marks the clean-up done (test). On connection removal and DSAR erasure the retry succeeds once it is reachable (test); on the tenant purge the attempt is made once and ends in `PURGED_KEY_DESTROYED_UNFINISHED` with no key kept (test, decision 7).
+- [ ] The crash window: a session on a recorded agent with this tenant's metadata and no step is deleted; one naming another tenant, or a run the tenant does not hold, is not (test).
+- [ ] Disconnecting a workspace triggers the same clean-up, and a DSAR erasure deletes kept sessions only, after the erasure commits (tests).
+- [ ] Two tenants in one workspace: the clean-up of one never touches the other's sessions, agents or records (test).
 - [ ] `docs/data-retention.md` and `tenant-purge-retained-never-cascades` agree with the new table's retention class.
 - [ ] The reconciliation deletes a lost session and emits its metric (test).
+- [ ] The reconciliation retries a session whose delete failed, records it deleted, leaves a KEPT one alone, and leaves one the provider cannot take for the next pass (tests, #5843).
 
 **Exit.** Anything Inflect creates in a customer's workspace can be removed, and is removed when the tenant or the connection goes.
 
 #### Step 5d — Turn the Managed Agents engine on
+
+Built for #4167; the Current state section above describes the result, and
+`docs/implementation-notes/2026-11-23-step-5d-managed-agents-on.md` the
+decisions. Production ran `960503a11` (the Step 5c merge, which carries 5b's
+READ_ONLY value) before `MANAGED_AGENTS` was written, confirmed on
+`/api/health` on 2026-11-23. Three things the prompt below does not say were
+decided while building it:
+
+- **Re-enabling a removed connection** refuses a run of an archived agent by
+  name and provisions a new agent on the next approval; it does not
+  re-provision the version in force in place.
+- **A Test run tries the approved version only** on this engine: approval is
+  what provisions.
+- **The E2E executes the queued run with the worker's own job body**
+  (`tests/e2e/run-queued-agent-run.ts`): the harness has no worker.
 
 **Goal.** One deploy after 5c, let a tenant with a connected workspace run a profile
 on this engine.
@@ -850,6 +1300,23 @@ Deliver per the Definition of done. This step is Significant.
 **Exit.** The 30-day window is running, against a description that matches the code.
 
 #### Step 6b — The hosted path, behind a constant that is false
+
+Built for #4172; the Current state section above describes the result, and
+`docs/implementation-notes/2026-11-24-step-6b-hosted-managed-agents.md` the
+decisions. Three things the prompt below left open were decided while
+building it:
+
+- **A run over a capacity cap is refused, not held.** It settles before any
+  client exists, with a named reason; holding it would keep a worker and its
+  run lease busy, and re-enqueueing a segment is dropped by BullMQ's
+  per-segment job id (#5900).
+- **The purge of Inflect's own workspace is retried.** Decision 7's one
+  attempt follows from destroying the customer's key with the tenant's rows;
+  Inflect's key is not destroyed, so an unfinished purge record stays `OPEN`
+  and data-lifecycle retries it, or it ends `ABANDONED` after 30 days.
+- **No plan is entitled to hosting.** Which plans include it is the owner's
+  decision; until it is made, every hosted run is refused
+  `managed_agents_hosted_not_entitled`.
 
 **Goal.** Build everything hosting needs, so that 6c is a one-line diff. Tenant data
 must not reach Inflect's organisation in this step.

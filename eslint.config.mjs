@@ -384,6 +384,24 @@ const config = [
         rules: { 'local/anthropic-client-single-seam': 'off' },
     },
     {
+        // ── An audit row names a person by user id only (#5950) ──
+        //
+        // Owner decision 2026-11-25: new audit rows carry the person's user id
+        // and no e-mail address or name, in `details` and `detailsJson` alike.
+        // The trail is immutable and hash-chained, so an erasure cannot remove
+        // what a row says, and `detailsJson` streams to the tenant's SIEM. A
+        // reader resolves the id while the person exists.
+        //
+        // `payloadArgs` names a wrapper whose positional argument BECOMES the
+        // row's `detailsJson`; a wrapper that takes `{ detailsJson }` is
+        // covered without being listed. There is no exemption list.
+        // See eslint-rules/rules/no-person-identity-in-audit-payload.js.
+        files: ['src/**/*.ts', 'src/**/*.tsx'],
+        rules: {
+            'local/no-person-identity-in-audit-payload': ['error', { payloadArgs: { emitScimAudit: 3 } }],
+        },
+    },
+    {
         // ── One way into the vector store (Layer 4, D-L4-1 pgvector first) ──
         //
         // `src/app-layer/repositories/VectorRepository.ts` takes the tenant
@@ -411,6 +429,69 @@ const config = [
         // See eslint-rules/rules/web-bot-auth-single-seam.js.
         files: ['src/**/*.ts', 'src/**/*.tsx'],
         rules: { 'local/web-bot-auth-single-seam': 'error' },
+    },
+    {
+        // ── Boxed list rows are <ShadedRow> (owner request, 2026-11-22) ──
+        //
+        // Every card that lists two or more boxed rows draws each row as its
+        // own shaded box, through ONE shared style with the detail-page tab
+        // bar's look: `src/components/ui/shaded-row.tsx`. A hand-rolled
+        // `rounded border border-border-subtle|default` row returned from a
+        // `.map(...)`, or on any `<li>`, fails here. A row that carries a
+        // state (a tone, a hover, a ring), a chip, a pill, a skeleton and a
+        // grid tile are left alone. See eslint-rules/rules/shaded-list-rows.js.
+        files: ['src/app/**/*.tsx', 'src/components/**/*.tsx'],
+        ignores: ['**/__tests__/**', '**/*.test.tsx', '**/*.spec.tsx'],
+        rules: { 'local/shaded-list-rows': 'error' },
+    },
+    {
+        // ── No native checkbox / radio / range in an app page (mobile 3.6) ──
+        //
+        // A native `<input type="checkbox|radio|range">` is a 13-16px target
+        // painted by the browser. Pages use `Checkbox`, `RadioGroup` and
+        // `Slider`, which carry the 44px touch hit area and the theme. See
+        // eslint-rules/rules/no-native-choice-input.js.
+        // `src/components` too: a shared component draws on every page that
+        // renders it, and the widget picker, the treatment-plan milestones
+        // and the onboarding sovereignty step were the last native boxes.
+        files: ['src/app/**/*.tsx', 'src/components/**/*.tsx', 'packages/ui/src/**/*.tsx'],
+        ignores: ['**/__tests__/**', '**/*.test.tsx', '**/*.spec.tsx'],
+        rules: { 'local/no-native-choice-input': 'error' },
+    },
+    {
+        // ── An accessible name comes from the message catalogue ──
+        //
+        // A literal `aria-label` is English on a Bulgarian page, and nothing
+        // on screen shows it (#5884: "Next review date" on the new-risk date
+        // picker). See eslint-rules/rules/no-literal-aria-label.js.
+        files: ['src/**/*.tsx', 'packages/ui/src/**/*.tsx'],
+        ignores: ['**/__tests__/**', '**/*.test.tsx', '**/*.spec.tsx'],
+        rules: { 'local/no-literal-aria-label': 'error' },
+    },
+    {
+        // ── An icon is spaced by its container, not a negative margin ──
+        //
+        // Thirty-one create buttons carried `<Plus className="-ml-0.5
+        // -mr-2.5" />` in the Button's icon slot. The slot already spaces the
+        // glyph with `gap-tight`; the -10 px margin cancelled it, and the plus
+        // touched the label ("+Одит", #5880). This refuses a negative margin
+        // on any element imported from `lucide-react` or an `icons` module.
+        // See eslint-rules/rules/no-negative-margin-icon.js.
+        files: ['src/**/*.tsx', 'packages/ui/src/**/*.tsx'],
+        ignores: ['**/__tests__/**', '**/*.test.tsx', '**/*.spec.tsx'],
+        rules: { 'local/no-negative-margin-icon': 'error' },
+    },
+    {
+        // ── Small text is 12 px everywhere ──
+        //
+        // Owner decision (2026-11-23): the type scale's floor, `text-xs`, is
+        // the smallest text on any page, desktop included. The sub-12 text a
+        // phone audit found was always an arbitrary size written beside the
+        // scale (`text-[10px]`, `text-[11px]`, #5924). See
+        // eslint-rules/rules/no-sub-12px-text.js.
+        files: ['src/**/*.{ts,tsx}', 'packages/ui/src/**/*.{ts,tsx}'],
+        ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'],
+        rules: { 'local/no-sub-12px-text': 'error' },
     },
     {
         // The seam and the signer it calls.

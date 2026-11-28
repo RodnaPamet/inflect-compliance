@@ -65,6 +65,7 @@ import {
     lowerRole,
 } from '@/lib/agentic/agent-authority';
 import { enqueue } from '@/app-layer/jobs/queue';
+import { agentRunExecuteJobId } from '@/app-layer/jobs/agent-run-job-id';
 import {
     failRun,
     OPERATOR_ABORT_MESSAGE,
@@ -107,10 +108,26 @@ import {
 } from '@/lib/agentic/run-concurrency-policy';
 import { trackInFlightRun, untrackInFlightRun } from '@/lib/agentic/in-flight-runs';
 import {
+    claimRunLease,
+    keepRunLease,
+    releaseRunLease,
+    runLeaseLost,
+    RunLeaseLostError,
+    type RunLeaseTiming,
+} from '@/lib/agentic/run-lease';
+import {
     recordAgentRunStarted,
     recordAgentRunSettled,
 } from '@/lib/observability/metrics';
 import { getRunRow } from '@/lib/agentic/drivers/run-store';
+import {
+    anchorSegment,
+    closeCheckpointForRun,
+    pauseRetriedSegment,
+    segmentMadeCalls,
+    settleCheckpointInTx,
+} from '@/lib/agentic/drivers/checkpoint-store';
+import { PAUSED_SESSION_RESUME_WINDOW_MS } from '@/lib/agentic/managed-agents/session-ledger';
 import {
     readWaitingDeferral,
     readWaitingDeferralsForRuns,
@@ -122,8 +139,10 @@ import { logger } from '@/lib/observability/logger';
 import { captureReviewAttributionAfterRun } from './agent-harness-attribution';
 import { captureAuditNarrativeAfterRun } from './audit-workpaper-narrative';
 import { selectRunDriver, requestedDriver } from '@/lib/agentic/drivers';
+import { managedAgentsDecisionFor } from '@/lib/agentic/agent-switches-policy';
+import { managedAgentsOffError, managedAgentsOffMessage } from '@/lib/agentic/managed-agents-switch';
 import type { RunDriverOutcome } from '@/lib/agentic/drivers';
-import { isReasoningEngine, recordedModeOf, type AgentDriver } from '@/lib/agentic/agent-driver';
+import { isReasoningEngine, recordedModeOf, segmentRecoveryOf, type AgentDriver } from '@/lib/agentic/agent-driver';
 import { readRecordedRunDriver, readRecordedRunDrivers } from '@/lib/agentic/agent-driver-stored-mode';
 import {
     estimateTokens,
@@ -680,7 +699,14 @@ export async function startWorkflowRun(
     // Moving BOTH would change the contract of every existing run — the route
     // returns a terminal status today — for no benefit the static engine needs.
     if (isReasoningEngine(chosenDriver)) {
-        await enqueue('agent-run-execute', { tenantId: ctx.tenantId, runId: run.id });
+        // ONE JOB PER SEGMENT (#5854): named by the run and its start, so a
+        // second enqueue of this segment is a duplicate BullMQ drops. See
+        // `agentRunExecuteJobId`.
+        // `segment` names it in the payload too (#5854 item 3), so a retry of
+        // it can tell itself from its first attempt.
+        await enqueue('agent-run-execute', { tenantId: ctx.tenantId, runId: run.id, segment: run.startedAt.getTime() }, {
+            jobId: agentRunExecuteJobId(run.id, run.startedAt),
+        });
         // RUNNING is what `createSealedRun` wrote (the column's default), and
         // it is reported rather than a synthesised QUEUED. The reaper already
         // understands a RUNNING row that stops moving; a new enum value would
@@ -762,6 +788,17 @@ export async function resumeWorkflowRun(
     const { run, def } = await loadRunAndDef(ctx, runId);
     if (run.status !== 'AWAITING_APPROVAL' && run.status !== 'PAUSED') {
         throw badRequest(`Run is ${run.status}, cannot resume`);
+    }
+
+    // ── THE MANAGED AGENTS SWITCH (#5964) ───────────────────────────────────
+    //
+    // A run that RECORDED the Managed Agents engine (its pinned definition asks
+    // for it) does not resume while the switch is off for the workspace.
+    // Refused by name, before anything is claimed or dispatched, and the run is
+    // left as it is: turning the switch back on lets the same person resume it.
+    if (requestedDriver(def) === 'managed-agents') {
+        const managedAgents = await managedAgentsDecisionFor({ tenantId: ctx.tenantId });
+        if (!managedAgents.on) throw managedAgentsOffError(managedAgents);
     }
 
     // ── A RUN THAT WAITS ON A PROPOSAL IS CONTINUED BY ITS DECISION (Step 2f) ──
@@ -880,7 +917,7 @@ export async function resumeWorkflowRun(
     };
 
     // Close the pending checkpoint step (the one that paused the run).
-    const resumedFrom = await runInTenantContext(ctx, async (db) => {
+    const { resumedFrom, segmentAt } = await runInTenantContext(ctx, async (db) => {
         // CLAIM FIRST (#5119). The status check above is a read; two resumes
         // of one paused run both passed it, both moved it to RUNNING with an
         // unconditional write, and both executed the remaining steps —
@@ -898,6 +935,12 @@ export async function resumeWorkflowRun(
                 reason: 'RUN_ALREADY_RESUMED',
             });
         }
+        // THE INSTANT OF THIS CLAIM names the resumed segment's job (#5854):
+        // the claim succeeds once per pause, so no two resumes share it.
+        const claimedRow = await db.workflowRun.findFirst({
+            where: { id: runId, tenantId: ctx.tenantId },
+            select: { updatedAt: true },
+        });
         const pending = await db.workflowStep.findFirst({
             where: { runId, tenantId: ctx.tenantId, status: 'PENDING' },
             orderBy: { seq: 'desc' },
@@ -933,7 +976,7 @@ export async function resumeWorkflowRun(
         // stamp, and branching on the driver would put the engine's identity in
         // a place that does not otherwise need to know it.
         await recordDecisionOutcome(db, ctx, runId, 'ACCEPTED');
-        return pending?.seq ?? run.stepCount - 1;
+        return { resumedFrom: pending?.seq ?? run.stepCount - 1, segmentAt: claimedRow?.updatedAt ?? new Date() };
     });
 
     await appendAuditEntry({
@@ -1006,6 +1049,21 @@ export async function resumeWorkflowRun(
             // retry keeps this base and a wedged segment cannot buy a fresh
             // hour per attempt.
             clockBase: Date.now(),
+            // The segment, as the job id names it (#5854 item 3).
+            segment: segmentAt.getTime(),
+            // A PAUSED run's resume continues the paused segment (#5854, the
+            // owner's second decision of 2026-11-25): on Managed Agents it
+            // reconnects to the session the SIGTERM drain left open. The pause's
+            // instant is the row's `updatedAt` before the claim above (the
+            // drain's write moved it, and nothing writes a PAUSED run), so the
+            // worker can tell whether this resume came in time for the
+            // session. A run resumed from AWAITING_APPROVAL (a checkpoint, a
+            // guard hold) does not continue: its session was settled when it
+            // parked.
+            ...(run.status === 'PAUSED' ? { pausedAt: run.updatedAt.getTime() } : {}),
+        }, {
+            // ONE JOB PER SEGMENT (#5854), named by the claim above.
+            jobId: agentRunExecuteJobId(runId, segmentAt),
         });
         // RUNNING, matching what `startWorkflowRun` returns for the same
         // engine. The transaction above already wrote it; this reports it
@@ -1099,6 +1157,9 @@ export async function abortWorkflowRun(ctx: RequestContext, runId: string): Prom
             // NOT_RESUMED and its transcript is cleared, in this transaction.
             // The proposal stays in the queue as an ordinary proposal.
             await settleOpenDeferralsInTx(db, ctx, runId);
+            // …and its continuation checkpoint settles (#5854 item 3): an
+            // aborted run is never continued, and its conversation is cleared.
+            await settleCheckpointInTx(db, ctx.tenantId, runId);
         });
     } catch (err) {
         // No row matched: the run settled after the read above. Say which way,
@@ -1112,6 +1173,21 @@ export async function abortWorkflowRun(ctx: RequestContext, runId: string): Prom
         entity: 'WorkflowRun', entityId: runId, action: 'WORKFLOW_RUN_ABORTED',
         requestId: ctx.requestId, detailsJson: { category: 'access' },
     }).catch(() => undefined);
+    // ── A RUN NO WORKER DRIVES HAS ITS SESSION SETTLED HERE (#5854) ─────────
+    //
+    // A RUNNING Managed Agents run's engine reads this Abort and deletes its
+    // own session. A PAUSED one has no engine: the SIGTERM drain left its
+    // session open for a person's resume (the owner's second decision of
+    // 2026-11-25), and an Abort means nobody will resume it. So its session
+    // is deleted by its recorded id, through the clean-up's own call, AFTER
+    // the transaction above has committed (a provider call is never held
+    // inside a transaction), and bounded: what it cannot finish is recorded
+    // for the reconciliation's retry. Every other engine's run reads one
+    // ledger query and sends nothing. Never throws.
+    if (run.status !== 'RUNNING') {
+        const { settleAbortedRunSessions } = await import('@/app-layer/usecases/managed-agents-cleanup');
+        await settleAbortedRunSessions(ctx.tenantId, runId);
+    }
 }
 
 export async function getWorkflowRun(ctx: RequestContext, runId: string) {
@@ -1352,17 +1428,26 @@ async function executeFrom(
     // in-flight registry, which is exactly the lifecycle the counters measure.
     recordAgentRunStarted({ driver: driverLabel });
 
-    trackInFlightRun(runId);
+    trackInFlightRun(runId, runCtx.runLeaseToken);
     try {
+        const driven = await run(runCtx, runId, def, fromSeq, runStartMs);
+        // A WORKER THAT LOST THE RUN SETTLES NOTHING (#5854). Its engine
+        // stopped at the abort check and its writes were fenced; none of the
+        // settlement steps below are its to take, because the run is another
+        // worker's now (or paused by the SIGTERM drain).
+        if (await lostRunLease(runCtx, runId)) throw new RunLeaseLostError(runId);
         // THE OPERATOR'S ABORT IS THE SETTLEMENT (#5366), whatever the engine
         // reports: it may have finished its last call before it next read the
         // row, and its own write did not land on the ABORTED.
-        const outcome = await yieldToOperatorAbort(runCtx, runId, await run(runCtx, runId, def, fromSeq, runStartMs));
+        const outcome = await yieldToOperatorAbort(runCtx, runId, driven);
         await recordRunSettlementMetrics(runCtx, runId, driverLabel, outcome.status);
         // A run that ended without resuming from an open deferral (a kill or a
         // suspension found at the resume, a refused transcript, any settlement
         // that is not a park) settles it and clears its transcript (Step 2f).
         await settleDeferralsAfterRun(runCtx, runId, outcome.status);
+        // Its continuation checkpoint is kept, cleared or settled by the status
+        // the row now holds (#5854 item 3).
+        await closeCheckpointAfterRun(runCtx, runId);
         // A FINISHED run's unreviewed model calls are stamped "no human
         // review" here (#4896), at the one seam that sees every settlement.
         await settleRunDecisionLog(runCtx, runId, outcome.status);
@@ -1376,6 +1461,12 @@ async function executeFrom(
         await captureAuditNarrativeAfterRun(runCtx, runId, def.key, outcome.status);
         return outcome;
     } catch (err) {
+        // A lost lease is not a failure, and the run is not this worker's to
+        // settle: nothing below runs for it (#5854).
+        if (err instanceof RunLeaseLostError || (await lostRunLease(runCtx, runId).catch(() => false))) {
+            recordAgentRunSettled({ driver: driverLabel, outcome: 'lease_lost' });
+            throw err instanceof RunLeaseLostError ? err : new RunLeaseLostError(runId);
+        }
         // A THROW IS A FAILED RUN for metric purposes, and it has to be
         // counted here: the settlement path that writes FAILED is reached by
         // `failRun` from the CALLER, so a throw that propagated past this
@@ -1387,13 +1478,26 @@ async function executeFrom(
         // rather than stamped unreviewed (#5366).
         const settled = await yieldToOperatorAbort(runCtx, runId, { status: 'FAILED', stepFailures: 0 });
         await settleDeferralsAfterRun(runCtx, runId, 'FAILED');
+        // A throw leaves the run RUNNING for BullMQ's retry, which CONTINUES
+        // from the checkpoint (#5854 item 3): it is kept unless the row says
+        // the run ended (an operator's abort).
+        await closeCheckpointAfterRun(runCtx, runId);
         recordAgentRunSettled({ driver: driverLabel, outcome: settled.status === 'ABORTED' ? 'aborted' : 'failed' });
         // The caller fails the run; nobody reviews what it did before the throw.
         await settleRunDecisionLog(runCtx, runId, 'FAILED');
         throw err;
     } finally {
-        untrackInFlightRun(runId);
+        untrackInFlightRun(runId, runCtx.runLeaseToken);
     }
+}
+
+/**
+ * Did this execution lose its run lease (#5854)? False, with no query, for a
+ * context that holds none: every inline run.
+ */
+async function lostRunLease(ctx: RequestContext, runId: string): Promise<boolean> {
+    if (ctx.runLeaseToken === undefined) return false;
+    return runLeaseLost(ctx, await readRunSettlementState(ctx, runId));
 }
 
 /** The run statuses that are not a settlement: a run in one still holds its open deferral. */
@@ -1410,6 +1514,21 @@ async function settleDeferralsAfterRun(ctx: RequestContext, runId: string, statu
     if (NOT_SETTLED_RUN_STATUSES.has(status)) return;
     await settleOpenDeferrals(ctx, runId).catch(() => {
         logger.warn('workflow run: open deferral not settled after the run ended', {
+            component: 'workflow-runs',
+            tenantId: ctx.tenantId,
+        });
+    });
+}
+
+/**
+ * Keep, clear or settle the run's continuation checkpoint by the status its row
+ * now holds (#5854 item 3; `closeCheckpointForRun`). NEVER THROWS, for the
+ * reason `settleDeferralsAfterRun` gives: a row left open is closed by the next
+ * touch, and the cascade removes it with the run.
+ */
+async function closeCheckpointAfterRun(ctx: RequestContext, runId: string): Promise<void> {
+    await closeCheckpointForRun(ctx, runId).catch(() => {
+        logger.warn('workflow run: continuation checkpoint not closed after the run ended', {
             component: 'workflow-runs',
             tenantId: ctx.tenantId,
         });
@@ -1636,7 +1755,7 @@ async function createSealedRun(
      * and never after: a trigger refuses any later change (Step 1a, #4143).
      */
     profilePin: { versionId: string; instructionsHash: string } | null,
-): Promise<{ id: string }> {
+): Promise<{ id: string; startedAt: Date }> {
     try {
         return await runInTenantContext(ctx, async (db) => {
             // THE EXACT CONCURRENCY GATE, inside this transaction and BEFORE
@@ -1708,7 +1827,8 @@ async function createSealedRun(
                     profileVersionId: profilePin?.versionId ?? null,
                     profileInstructionsHash: profilePin?.instructionsHash ?? null,
                 },
-                select: { id: true },
+                // `startedAt` names the run's first segment's job (#5854).
+                select: { id: true, startedAt: true },
             });
             const sealed = sealContext({
                 tenantId: ctx.tenantId,
@@ -1888,7 +2008,26 @@ export function queuedRunClockBase(
 export async function executeQueuedWorkflowRun(
     tenantId: string,
     runId: string,
-    opts: { clockBase?: number } = {},
+    opts: {
+        clockBase?: number;
+        /**
+         * The segment this job executes: the epoch milliseconds of the
+         * transition that authorised it, as its job id names it (#5854 item 3).
+         * Absent on a job enqueued by a build that sent none: then a retry
+         * cannot be told from a first attempt, and nothing pauses.
+         */
+        segment?: number;
+        /**
+         * When the run was PAUSED, set by a person's resume of a paused run
+         * (#5854, the owner's second decision of 2026-11-25). On a `SESSION`
+         * engine the segment continues the paused one (see `anchorSegment`),
+         * in time or too late by `PAUSED_SESSION_RESUME_WINDOW_MS` from this to
+         * `segment`.
+         */
+        pausedAt?: number;
+        /** The lease's TTL and renewal interval. Tests shorten them; the job never passes them. */
+        leaseTiming?: RunLeaseTiming;
+    } = {},
 ): Promise<QueuedRunOutcome> {
     // Read the row BEFORE there is a context to read it with — the one place
     // that is unavoidable, and scoped by BOTH ids so a wrong tenant cannot
@@ -1912,100 +2051,257 @@ export async function executeQueuedWorkflowRun(
     // work left, and BullMQ can deliver a job more than once.
     if (row.status !== 'RUNNING') return { skipped: `NOT_RUNNING:${row.status}` };
 
-    // A profile run's definition is read from the version it PINNED, inside
-    // the tenant, once there is a context to read it with (below). A
-    // registered workflow resolves from the registry here, as it always has.
-    const profileRun = isProfileRunKey(row.workflowKey);
-    let def = profileRun ? undefined : getWorkflowDefinition(row.workflowKey);
-    if (!profileRun && !def) {
-        await failRun(
-            { tenantId, userId: row.startedByUserId ?? 'system' } as RequestContext,
-            runId,
-            'workflow_definition_missing: the workflow this run was started from no longer exists.',
-        );
-        return { skipped: 'NO_DEFINITION' };
-    }
-
-    if (!(await runAgentStillInService(tenantId, row.agentId))) {
-        await failRun(
-            { tenantId, userId: row.startedByUserId ?? 'system' } as RequestContext,
-            runId,
-            'run_agent_no_longer_in_service: the registered agent this run was started by ' +
-                'is no longer ACTIVE, so the run does not resume on its behalf.',
-        );
-        await settleDeferralsAfterRun({ tenantId, userId: row.startedByUserId ?? 'system' } as RequestContext, runId, 'FAILED');
-        return { skipped: 'AGENT_NOT_ACTIVE' };
-    }
-
-    const ctx = await rebuildRunContext(row);
-    if (!ctx) {
-        await failRun(
-            { tenantId, userId: row.startedByUserId ?? 'system' } as RequestContext,
-            runId,
-            'run_principal_no_longer_authorised: the principal that started this run ' +
-                'no longer holds an active membership in this workspace.',
-        );
-        await settleDeferralsAfterRun({ tenantId, userId: row.startedByUserId ?? 'system' } as RequestContext, runId, 'FAILED');
-        return { skipped: 'PRINCIPAL_REVOKED' };
-    }
-
-    if (profileRun) {
-        def = await resolvePinnedRunDefinition(ctx, row);
-        if (!def) {
+    // ═══ CLAIM THE RUN BEFORE EXECUTING ANY OF IT (#5854 finding 2) ═══
+    //
+    // `status === 'RUNNING'` cannot tell a run that waits for a worker from one
+    // a worker is executing right now, and BullMQ can hand one job to two
+    // workers (a stalled-job redelivery, a retry while the first attempt still
+    // runs). Before this, both executed it: two model loops, two Managed Agents
+    // sessions, tools run twice. The claim is one conditional UPDATE only one
+    // worker can win; a worker that cannot claim does nothing, and that is a
+    // correct refusal rather than an error. See `src/lib/agentic/run-lease.ts`.
+    //
+    // FIRST, before anything below can settle the run: the refusals that
+    // follow (`failRun`) are writes, and two workers must not both make them.
+    const claim = await claimRunLease(tenantId, runId, { timing: opts.leaseTiming });
+    if ('refused' in claim) return { skipped: claim.refused };
+    const keeper = keepRunLease(tenantId, runId, claim.token, opts.leaseTiming);
+    try {
+        // A profile run's definition is read from the version it PINNED, inside
+        // the tenant, once there is a context to read it with (below). A
+        // registered workflow resolves from the registry here, as it always has.
+        const profileRun = isProfileRunKey(row.workflowKey);
+        let def = profileRun ? undefined : getWorkflowDefinition(row.workflowKey);
+        if (!profileRun && !def) {
             await failRun(
-                ctx,
+                { tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext,
                 runId,
-                'profile_version_unavailable: the agent profile version this run pinned can no longer be ' +
-                    'read as it was pinned, so the run does not continue.',
+                'workflow_definition_missing: the workflow this run was started from no longer exists.',
             );
-            await settleDeferralsAfterRun(ctx, runId, 'FAILED');
+            await closeCheckpointAfterRun({ tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext, runId);
             return { skipped: 'NO_DEFINITION' };
         }
-    }
-    // Both arms above have already failed and returned a run with no
-    // definition; this only tells the compiler so.
-    if (!def) return { skipped: 'NO_DEFINITION' };
 
-    const permitted = (
-        await resolveDriverForRun(ctx.tenantId, {
-            requestId: ctx.requestId,
-            workflowKey: row.workflowKey,
-        })
-    ).driver;
-    // `max(seq) + 1` rather than `count(*)`: a gap in the sequence must not pull
-    // the resume point back on top of a step that already committed.
-    const ledger = await runInTenantContext(ctx, (db) =>
-        db.workflowStep.aggregate({
-            where: { runId, tenantId: ctx.tenantId },
-            _max: { seq: true },
-        }),
-    );
+        if (!(await runAgentStillInService(tenantId, row.agentId))) {
+            await failRun(
+                { tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext,
+                runId,
+                'run_agent_no_longer_in_service: the registered agent this run was started by ' +
+                    'is no longer ACTIVE, so the run does not resume on its behalf.',
+            );
+            await settleDeferralsAfterRun({ tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext, runId, 'FAILED');
+            await closeCheckpointAfterRun({ tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext, runId);
+            return { skipped: 'AGENT_NOT_ACTIVE' };
+        }
 
-    // THE CLOCK: the person's resume when one enqueued this job, the run's
-    // start otherwise — never this attempt's, so a retry re-delivering the
-    // same payload halts at the wall clock rather than buying a fresh hour.
-    // See `queuedRunClockBase` and the payload's `clockBase` (#5534).
-    const clock = queuedRunClockBase(opts.clockBase, row.startedAt.getTime(), Date.now());
-    if (clock.ignored) {
-        logger.warn('workflow run: queued clock base ignored, measuring from the run start', {
-            component: 'workflow-runs',
-            tenantId: ctx.tenantId,
-            runId: row.id,
-            reason: clock.ignored,
+        const rebuilt = await rebuildRunContext(row);
+        if (!rebuilt) {
+            await failRun(
+                { tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext,
+                runId,
+                'run_principal_no_longer_authorised: the principal that started this run ' +
+                    'no longer holds an active membership in this workspace.',
+            );
+            await settleDeferralsAfterRun({ tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext, runId, 'FAILED');
+            await closeCheckpointAfterRun({ tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext, runId);
+            return { skipped: 'PRINCIPAL_REVOKED' };
+        }
+        // THE LEASE RIDES ON THE CONTEXT (#5854): every write the engine makes
+        // through `updateRun` and `recordStep` is fenced on it, and its abort check
+        // reads a run somebody else now holds as stopped.
+        const ctx: RequestContext = { ...rebuilt, runLeaseToken: claim.token };
+
+        if (profileRun) {
+            def = await resolvePinnedRunDefinition(ctx, row);
+            if (!def) {
+                await failRun(
+                    ctx,
+                    runId,
+                    'profile_version_unavailable: the agent profile version this run pinned can no longer be ' +
+                        'read as it was pinned, so the run does not continue.',
+                );
+                await settleDeferralsAfterRun(ctx, runId, 'FAILED');
+                await closeCheckpointAfterRun(ctx, runId);
+                return { skipped: 'NO_DEFINITION' };
+            }
+        }
+        // Both arms above have already failed and returned a run with no
+        // definition; this only tells the compiler so.
+        if (!def) return { skipped: 'NO_DEFINITION' };
+
+        // ═══ THE MANAGED AGENTS SWITCH (#5964) ═══
+        //
+        // A run whose pinned definition asks for the Managed Agents engine (it
+        // RECORDED that engine at admission) does not continue while the
+        // switch is off for its workspace: the owner turned the engine off, or
+        // the operator vetoed it, after the run was queued. FAILED by name
+        // rather than continued, because a queued segment has nobody to wait
+        // for, and rather than moved to the built-in engine, which would settle
+        // a profile run with an answer it never produced. A session an earlier
+        // segment left open is settled by the session reconciliation, which
+        // never asks the switch.
+        if (requestedDriver(def) === 'managed-agents') {
+            const managedAgents = await managedAgentsDecisionFor({ tenantId: ctx.tenantId });
+            if (!managedAgents.on) {
+                await failRun(
+                    ctx,
+                    runId,
+                    `managed_agents_off: ${managedAgentsOffMessage(managedAgents.basis)} The run does not continue.`,
+                );
+                await settleDeferralsAfterRun(ctx, runId, 'FAILED');
+                await closeCheckpointAfterRun(ctx, runId);
+                return { skipped: 'MANAGED_AGENTS_OFF' };
+            }
+        }
+
+        const permitted = (
+            await resolveDriverForRun(ctx.tenantId, {
+                requestId: ctx.requestId,
+                workflowKey: row.workflowKey,
+            })
+        ).driver;
+        // `max(seq) + 1` rather than `count(*)`: a gap in the sequence must not pull
+        // the resume point back on top of a step that already committed.
+        const ledger = await runInTenantContext(ctx, (db) =>
+            db.workflowStep.aggregate({
+                where: { runId, tenantId: ctx.tenantId },
+                _max: { seq: true },
+            }),
+        );
+
+        // THE CLOCK: the person's resume when one enqueued this job, the run's
+        // start otherwise — never this attempt's, so a retry re-delivering the
+        // same payload halts at the wall clock rather than buying a fresh hour.
+        // See `queuedRunClockBase` and the payload's `clockBase` (#5534).
+        const clock = queuedRunClockBase(opts.clockBase, row.startedAt.getTime(), Date.now());
+        if (clock.ignored) {
+            logger.warn('workflow run: queued clock base ignored, measuring from the run start', {
+                component: 'workflow-runs',
+                tenantId: ctx.tenantId,
+                runId: row.id,
+                reason: clock.ignored,
+            });
+        }
+
+        // The ledger's answer OR the counter's, whichever is further on — see
+        // `resumePositionOf` for why neither alone is safe. Read AFTER the
+        // claim, so a predecessor's last step is in it.
+        const fromSeq = resumePositionOf(ledger._max.seq ?? -1, row.stepCount);
+
+        // ═══ A RETRY ON AN ENGINE THAT CANNOT CONTINUE ITS CONVERSATION ═══
+        // (#5854 item 3, owner decision 2026-11-24)
+        //
+        // The Tool Runner continues a retried segment from its checkpoint, and
+        // the static engine from its ledger. Flue cannot (see
+        // `segmentRecoveryOf`), and before this a retry started it again from
+        // the opening message, so a call the dead attempt made was made again.
+        // Now the first attempt of a segment anchors it (`segment` names it, as
+        // its job id does), and a LATER attempt of the same segment that finds
+        // a call in its own part of the ledger PAUSES the run for a person, at
+        // a `retry-paused` checkpoint, instead of restarting. A retry that
+        // finds no call restarts, as nothing was done twice.
+        //
+        // ═══ A RETRY ON AN ENGINE WHOSE CONVERSATION IS A SESSION ═══
+        // (#5854, owner decision 2026-11-25)
+        //
+        // Managed Agents is anchored the same way and is never paused: the
+        // engine RECONNECTS to the session its segment recorded and continues
+        // there. It learns where its segment began from the context
+        // (`runSegmentFromSeq`): a first attempt's own `fromSeq`, under which
+        // the ledger holds nothing of its own, or the first attempt's on a
+        // retry or a takeover. A job naming no segment (an older build's)
+        // carries none, and the engine creates its session as before.
+        const segmentDriver = selectRunDriver(def, permitted).driver;
+        const recovery = segmentRecoveryOf(segmentDriver);
+        let execCtx: RequestContext = ctx;
+        if (
+            (recovery === 'PAUSE_ON_RETRY' || recovery === 'SESSION') &&
+            typeof opts.segment === 'number' &&
+            Number.isSafeInteger(opts.segment) &&
+            opts.segment >= 0
+        ) {
+            // A PERSON'S RESUME OF A PAUSED RUN continues the paused segment
+            // on a `SESSION` engine (#5854, the owner's second decision of
+            // 2026-11-25): it takes over that segment's start, so the engine
+            // finds the session the SIGTERM drain left open and reconnects to
+            // it, as a retry does, instead of starting a new session.
+            const continuePaused =
+                recovery === 'SESSION' &&
+                typeof opts.pausedAt === 'number' &&
+                Number.isSafeInteger(opts.pausedAt) &&
+                opts.pausedAt >= 0 &&
+                opts.pausedAt <= opts.segment;
+            const anchor = await anchorSegment(ctx, runId, String(opts.segment), fromSeq, { continuePaused });
+            if (anchor === 'LEASE_LOST') return { skipped: 'LEASE_LOST' };
+            if (recovery === 'SESSION') {
+                const segmentFromSeq = anchor.retry ? anchor.segmentFromSeq : (anchor.continuesFromSeq ?? fromSeq);
+                // IN TIME OR TOO LATE, from the payload alone (the pause and
+                // the claim), so every attempt of the segment decides alike.
+                const pausedFor = opts.segment - (opts.pausedAt ?? opts.segment);
+                execCtx = {
+                    ...ctx,
+                    runSegmentFromSeq: segmentFromSeq,
+                    // A retry of the resumed segment continues the pause too:
+                    // it carries the resume's payload.
+                    ...(continuePaused && (anchor.retry || anchor.continuesFromSeq !== null)
+                        ? { runSegmentContinuesPause: pausedFor < PAUSED_SESSION_RESUME_WINDOW_MS ? ('IN_TIME' as const) : ('TOO_LATE' as const) }
+                        : {}),
+                };
+            } else if (anchor.retry && (await segmentMadeCalls(ctx, runId, anchor.segmentFromSeq))) {
+                const paused = await pauseRetriedSegment(ctx, runId, {
+                    checkpointSeq: fromSeq,
+                    segmentFromSeq: anchor.segmentFromSeq,
+                    engine: recordedModeOf(segmentDriver),
+                });
+                logger.warn('workflow run: a retried segment had already made calls; paused for a person', {
+                    component: 'workflow-runs',
+                    tenantId: ctx.tenantId,
+                    runId,
+                    engine: segmentDriver,
+                    outcome: paused,
+                });
+                if (paused === 'LEASE_LOST') return { skipped: 'LEASE_LOST' };
+                if (paused === 'NOT_RUNNING') {
+                    const now = await readRunSettlementState(ctx, runId);
+                    return { skipped: `NOT_RUNNING:${now?.status ?? 'UNKNOWN'}` };
+                }
+                return { status: 'PAUSED', stepFailures: 0 };
+            }
+        }
+
+        let driven: RunDriverOutcome;
+        try {
+            driven = await executeFrom(
+                execCtx,
+                runId,
+                def,
+                fromSeq,
+                clock.baseMs,
+                permitted,
+            );
+        } catch (err) {
+            // A WORKER THAT LOST THE RUN declined, it did not fail: the run is
+            // another worker's now (or the SIGTERM drain paused it), and BullMQ
+            // must not retry this attempt into a third executor.
+            if (err instanceof RunLeaseLostError) return { skipped: 'LEASE_LOST' };
+            throw err;
+        }
+        const { status, stepFailures } = driven;
+        return { status, stepFailures };
+    } finally {
+        keeper.stop();
+        // Released whatever happened, so a paused or parked run can be claimed
+        // by the job that resumes it. Matches only this token, so a worker that
+        // lost the run never releases its successor's lease. A release that
+        // fails leaves a lease that lapses on its own.
+        await releaseRunLease(tenantId, runId, claim.token).catch(() => {
+            logger.warn('workflow run: lease not released; it lapses on its own', {
+                component: 'workflow-runs',
+                tenantId,
+                runId,
+            });
         });
     }
-
-    const { status, stepFailures } = await executeFrom(
-        ctx,
-        runId,
-        def,
-        // The ledger's answer OR the counter's, whichever is further on — see
-        // `resumePositionOf` for why neither alone is safe.
-        resumePositionOf(ledger._max.seq ?? -1, row.stepCount),
-        clock.baseMs,
-        permitted,
-    );
-    return { status, stepFailures };
 }
 
 

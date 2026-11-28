@@ -39,6 +39,8 @@ import { useTranslations } from 'next-intl';
 import { cardVariants } from '@/components/ui/card';
 import { EntityPrevNextNav } from '@/components/ui/entity-prev-next-nav';
 import { Button } from '@/components/ui/button';
+import { SHADED_SURFACE_CLASS } from '@/components/ui/shaded-row';
+import { ScrollCueStrip } from '@/components/ui/scroll-cue-strip';
 
 import { cn } from '@inflect/ui/lib/cn';
 import { type BreadcrumbItem } from '@/components/ui/breadcrumbs';
@@ -321,17 +323,29 @@ export function EntityDetailLayout<TKey extends string = string>({
 
 
             {/* Tab bar (optional). One shaded, outlined band (2026-11-22):
-                `--bg-tab-bar` is the warm muted shade in light and the cool
+                `--bg-shaded` is the warm muted shade in light and the cool
                 blue tint in dark, each chosen to set off the active tab's
                 brand underline (orange / yellow); `border-border-strong`
                 (3.4:1 light, 5.8:1 dark on the page) traces the bar's
-                edge. No dividers between tabs: the gap separates them. */}
+                edge. No dividers between tabs: the gap separates them.
+                The band's classes are `SHADED_SURFACE_CLASS`, the same
+                source every boxed list row (`ShadedRow`) draws from, so
+                the two cannot drift apart.
+
+                On a phone it shows two or three of up to nine tabs, so the
+                strip is a `ScrollCueStrip` (owner decision, 2026-11-22: a
+                scrolling strip with cues, not a dropdown): edge fades and a
+                chevron where tabs are hidden, the active tab scrolled into
+                view, end padding, and sticky under the top bar below md. */}
             {tabs && tabs.length > 0 && (
-                <nav
-                    className="flex gap-1 overflow-x-auto rounded-lg border border-border-strong bg-[var(--bg-tab-bar)] px-1"
+                <ScrollCueStrip
+                    className={SHADED_SURFACE_CLASS}
+                    listClassName="gap-1 px-1"
                     role="tablist"
                     aria-label={t('table.detailSections')}
                     data-testid="entity-detail-tabs"
+                    activeKey={activeTab}
+                    sticky
                 >
                     {tabs.map((t) => {
                         const isActive = activeTab === t.key;
@@ -363,7 +377,7 @@ export function EntityDetailLayout<TKey extends string = string>({
                             </button>
                         );
                     })}
-                </nav>
+                </ScrollCueStrip>
             )}
 
             {/* Body — wraps in a 2-column grid when a `rail` slot

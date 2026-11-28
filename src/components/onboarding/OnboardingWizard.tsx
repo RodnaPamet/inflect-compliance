@@ -45,6 +45,8 @@ import { isOnboardingRefusal } from '@/lib/onboarding-refusals';
 import { Nis2SelfAssessmentStep } from './Nis2SelfAssessmentStep';
 import { AiGovSelfAssessmentStep } from './AiGovSelfAssessmentStep';
 import { SovereigntySelfAssessmentStep } from './SovereigntySelfAssessmentStep';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // ─── Step Definitions ───
 //
@@ -219,6 +221,7 @@ function describeError(t: OnboardingT, e: unknown, fallback: string): string {
 
 export default function OnboardingWizard() {
     const t = useTranslations('onboarding');
+    const tc = useContentText();
     const { tenantSlug, permissions } = useTenantContext();
     const tenantHref = useTenantHref();
     const tenantApiUrl = useTenantApiUrl();
@@ -585,7 +588,7 @@ export default function OnboardingWizard() {
                         {installFailures.map((f) => (
                             <li key={`${f.framework}:${f.packKey}`}>
                                 {t('wizard.frameworks.installFailedItem', {
-                                    framework: f.name || f.framework,
+                                    framework: tc(f.name) || f.framework,
                                     message: f.message || t('wizard.frameworks.installFailedFallback'),
                                 })}
                             </li>
@@ -823,7 +826,7 @@ function CompanyProfileStep({ data, onUpdate }: { data: StepData; onUpdate: (d: 
             {/* Screening toggle — gates the conditional AI-governance
                 self-assessment step (also triggered by selecting an AI
                 framework). */}
-            <label className="flex items-start gap-tight cursor-pointer rounded-lg border border-border-subtle p-3">
+            <ShadedRow as="label" interactive className="flex items-start gap-tight">
                 <Checkbox
                     className="mt-0.5"
                     checked={data.usesAiSystems === true}
@@ -836,7 +839,7 @@ function CompanyProfileStep({ data, onUpdate }: { data: StepData; onUpdate: (d: 
                         {t('wizard.companyProfile.usesAiHint')}
                     </span>
                 </span>
-            </label>
+            </ShadedRow>
         </div>
     );
 }
@@ -869,6 +872,7 @@ function frameworkBadge(fw: InstallableFramework): string | null {
 
 function FrameworkSelectionStep({ data, onUpdate }: { data: StepData; onUpdate: (d: StepData) => void }) {
     const t = useTranslations('onboarding');
+    const tc = useContentText();
     const { tenantSlug } = useTenantContext();
     const [frameworks, setFrameworks] = useState<InstallableFramework[]>([]);
     const [loading, setLoading] = useState(true);
@@ -955,10 +959,10 @@ function FrameworkSelectionStep({ data, onUpdate }: { data: StepData; onUpdate: 
                                 }`}
                             >
                                 <div className="flex items-center justify-between mb-2">
-                                    <span className="font-semibold text-content-emphasis text-sm">{fw.name}</span>
+                                    <span className="font-semibold text-content-emphasis text-sm">{tc(fw.name)}</span>
                                     {badge && <StatusBadge variant="info" size="sm">{t(badge)}</StatusBadge>}
                                 </div>
-                                {fw.description && <p className="text-xs text-content-muted leading-relaxed">{fw.description}</p>}
+                                {fw.description && <p className="text-xs text-content-muted leading-relaxed">{tc(fw.description)}</p>}
                                 <p className="mt-2 text-xs text-content-subtle">
                                     {fw.controlCount > 0 && <>{t(fw.controlCount === 1 ? 'wizard.frameworks.installsControl' : 'wizard.frameworks.installsControls', { count: fw.controlCount })}</>}
                                     {t(fw.requirementCount === 1 ? 'wizard.frameworks.requirement' : 'wizard.frameworks.requirements', { count: fw.requirementCount })}
@@ -974,8 +978,8 @@ function FrameworkSelectionStep({ data, onUpdate }: { data: StepData; onUpdate: 
             {frameworks.filter(fw => isSelected(fw.key) && choosesPacks(fw)).map(fw => {
                 const chosen = selectedPacks[fw.key] ?? [];
                 return (
-                    <div key={fw.key} className="rounded-lg border border-border-subtle p-4 space-y-compact" data-testid={`fw-packs-${fw.key.toLowerCase()}`}>
-                        <p className="text-sm font-semibold text-content-emphasis">{t('wizard.frameworks.choosePacks', { name: fw.name })}</p>
+                    <ShadedRow padding="lg" key={fw.key} className="space-y-compact" data-testid={`fw-packs-${fw.key.toLowerCase()}`}>
+                        <p className="text-sm font-semibold text-content-emphasis">{t('wizard.frameworks.choosePacks', { name: tc(fw.name) })}</p>
                         <p className="text-xs text-content-muted">{t('wizard.frameworks.choosePacksHint')}</p>
                         <div className="space-y-tight">
                             {(fw.packs ?? []).map(p => (
@@ -987,16 +991,16 @@ function FrameworkSelectionStep({ data, onUpdate }: { data: StepData; onUpdate: 
                                         className="mt-0.5"
                                     />
                                     <span>
-                                        <span className="block text-sm text-content-emphasis">{p.name}</span>
-                                        {p.description && <span className="block text-xs text-content-muted">{p.description}</span>}
+                                        <span className="block text-sm text-content-emphasis">{tc(p.name)}</span>
+                                        {p.description && <span className="block text-xs text-content-muted">{tc(p.description)}</span>}
                                     </span>
                                 </label>
                             ))}
                         </div>
                         {chosen.length === 0 && (
-                            <p className="text-xs text-content-warning">{t('wizard.frameworks.choosePacksRequired', { name: fw.name })}</p>
+                            <p className="text-xs text-content-warning">{t('wizard.frameworks.choosePacksRequired', { name: tc(fw.name) })}</p>
                         )}
-                    </div>
+                    </ShadedRow>
                 );
             })}
 
@@ -1050,7 +1054,7 @@ function AssetSetupStep({ data, onUpdate }: { data: StepData; onUpdate: (d: Step
             {assets.length > 0 && (
                 <div className="space-y-1">
                     {assets.map(a => (
-                        <div key={a} className="flex items-center justify-between bg-bg-default/50 rounded-lg px-3 py-2 text-sm">
+                        <ShadedRow padding="none" key={a} className="flex items-center justify-between px-3 py-2 text-sm">
                             <div className="flex items-center gap-tight">
                                 <Server className="w-3.5 h-3.5 text-content-subtle" />
                                 <span className="text-content-emphasis">{a}</span>
@@ -1062,7 +1066,7 @@ function AssetSetupStep({ data, onUpdate }: { data: StepData; onUpdate: (d: Step
                                 aria-label={t('wizard.assets.remove', { name: a })}
                                 onClick={() => removeAsset(a)}
                             />
-                        </div>
+                        </ShadedRow>
                     ))}
                 </div>
             )}
@@ -1075,6 +1079,7 @@ function AssetSetupStep({ data, onUpdate }: { data: StepData; onUpdate: (d: Step
 
 function ControlInstallStep({ data, onUpdate, allData }: { data: StepData; onUpdate: (d: StepData) => void; allData: StepData }) {
     const t = useTranslations('onboarding');
+    const tc = useContentText();
     const selectedFrameworks: string[] = allData['FRAMEWORK_SELECTION']?.selectedFrameworks || [];
     const fwLabels: Record<string, string> = allData['FRAMEWORK_SELECTION']?.frameworkLabels || {};
 
@@ -1088,14 +1093,14 @@ function ControlInstallStep({ data, onUpdate, allData }: { data: StepData; onUpd
             ) : (
                 <div className="space-y-compact">
                     {selectedFrameworks.map(fw => (
-                        <div key={fw} className="flex items-center gap-compact p-3 bg-bg-default/50 rounded-lg">
+                        <ShadedRow key={fw} className="flex items-center gap-compact">
                             <ShieldCheck className="w-5 h-5 text-brand-400" />
                             <div>
-                                <span className="text-sm font-medium text-content-emphasis">{fwLabels[fw] || fw}</span>
+                                <span className="text-sm font-medium text-content-emphasis">{tc(fwLabels[fw]) || fw}</span>
                                 <p className="text-xs text-content-subtle">{t('wizard.controls.willInstall')}</p>
                             </div>
                             <CheckCircle2 className="w-4 h-4 text-content-success ml-auto" />
-                        </div>
+                        </ShadedRow>
                     ))}
                 </div>
             )}
@@ -1182,7 +1187,7 @@ function TeamSetupStep({ data, onUpdate }: { data: StepData; onUpdate: (d: StepD
             {emails.length > 0 && (
                 <div className="space-y-1">
                     {emails.map(e => (
-                        <div key={e} className="flex items-center justify-between bg-bg-default/50 rounded-lg px-3 py-2 text-sm">
+                        <ShadedRow padding="none" key={e} className="flex items-center justify-between px-3 py-2 text-sm">
                             <div className="flex items-center gap-tight">
                                 <Users className="w-3.5 h-3.5 text-content-subtle" />
                                 <span className="text-content-emphasis">{e}</span>
@@ -1194,7 +1199,7 @@ function TeamSetupStep({ data, onUpdate }: { data: StepData; onUpdate: (d: StepD
                                 aria-label={t('wizard.team.remove', { email: e })}
                                 onClick={() => removeEmail(e)}
                             />
-                        </div>
+                        </ShadedRow>
                     ))}
                 </div>
             )}
@@ -1215,12 +1220,13 @@ function TeamSetupStep({ data, onUpdate }: { data: StepData; onUpdate: (d: StepD
 
 function ReviewStep({ completedSteps, allData }: { completedSteps: string[]; allData: StepData }) {
     const t = useTranslations('onboarding');
+    const tc = useContentText();
     const summaryItems = [
         { key: 'COMPANY_PROFILE', label: t('wizard.steps.companyProfile'), detail: allData['COMPANY_PROFILE']?.name || t('wizard.review.notConfigured') },
         { key: 'FRAMEWORK_SELECTION', label: t('wizard.steps.frameworks'), detail: (() => {
             const keys: string[] = allData['FRAMEWORK_SELECTION']?.selectedFrameworks || [];
             const labels: Record<string, string> = allData['FRAMEWORK_SELECTION']?.frameworkLabels || {};
-            return keys.map(k => labels[k] || k).join(', ') || t('wizard.review.noneSelected');
+            return keys.map(k => tc(labels[k]) || k).join(', ') || t('wizard.review.noneSelected');
         })() },
         { key: 'ASSET_SETUP', label: t('wizard.steps.assets'), detail: t('wizard.review.assetsAdded', { count: (allData['ASSET_SETUP']?.assets || []).length }) },
         { key: 'CONTROL_BASELINE_INSTALL', label: t('wizard.steps.controls'), detail: allData['CONTROL_BASELINE_INSTALL']?.confirmed ? t('wizard.review.baselineConfirmed') : t('wizard.review.pendingConfirmation') },
@@ -1235,7 +1241,7 @@ function ReviewStep({ completedSteps, allData }: { completedSteps: string[]; all
                 {summaryItems.map(item => {
                     const done = completedSteps.includes(item.key);
                     return (
-                        <div key={item.key} className="flex items-center gap-compact p-3 bg-bg-default/30 rounded-lg" data-testid={`review-${item.key}`}>
+                        <ShadedRow key={item.key} className="flex items-center gap-compact" data-testid={`review-${item.key}`}>
                             {done ? (
                                 <CheckCircle2 className="w-5 h-5 text-content-success flex-shrink-0" />
                             ) : (
@@ -1245,7 +1251,7 @@ function ReviewStep({ completedSteps, allData }: { completedSteps: string[]; all
                                 <span className="text-sm font-medium text-content-emphasis">{item.label}</span>
                                 <p className="text-xs text-content-subtle truncate">{item.detail}</p>
                             </div>
-                        </div>
+                        </ShadedRow>
                     );
                 })}
             </div>

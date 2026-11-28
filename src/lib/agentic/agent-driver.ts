@@ -51,7 +51,7 @@
  */
 
 /** The engines a run can be executed by. */
-export const AGENT_DRIVERS = ['static', 'flue', 'tool-runner'] as const;
+export const AGENT_DRIVERS = ['static', 'flue', 'tool-runner', 'managed-agents'] as const;
 
 export type AgentDriver = (typeof AGENT_DRIVERS)[number];
 
@@ -73,16 +73,23 @@ export const STATIC_DRIVER: AgentDriver = 'static';
  * NOT necessarily every value the enum declares. A new value ships in two
  * deploys (#4241, `tests/unit/agent-driver-mode-rollout.test.ts`): first
  * READ_ONLY, in {@link STORED_DRIVER_MODES} only, and then here. `TOOL_RUNNER`
- * made that move in Step 2c, once production ran an image that read it.
+ * made that move in Step 2c, once production ran an image that read it, and
+ * `MANAGED_AGENTS` in Step 5d of `docs/claude-managed-agents-design.md`
+ * (#4167), once production ran `960503a11`, the image that carried Step 5b's
+ * READ_ONLY value (confirmed 2026-11-23).
  */
-export const AGENT_DRIVER_MODES = ['STATIC', 'FLUE', 'TOOL_RUNNER'] as const;
+export const AGENT_DRIVER_MODES = ['STATIC', 'FLUE', 'TOOL_RUNNER', 'MANAGED_AGENTS'] as const;
 
 export type AgentDriverMode = (typeof AGENT_DRIVER_MODES)[number];
 
 /**
  * Every value the `AgentDriverMode` Prisma enum declares, which every READER
- * understands. Equal to {@link AGENT_DRIVER_MODES} while no value is READ_ONLY;
- * the next new value joins here first and there one deploy later.
+ * understands. {@link AGENT_DRIVER_MODES} plus the READ_ONLY values, which
+ * join here first and there one deploy later.
+ *
+ * No value is READ_ONLY today: `MANAGED_AGENTS` was, from Step 5b (#4165), and
+ * moved to the writable list in Step 5d (#4167). The next value the enum gains
+ * is added here first, as `[...AGENT_DRIVER_MODES, 'NEW_VALUE']`.
  */
 export const STORED_DRIVER_MODES = [...AGENT_DRIVER_MODES] as const;
 
@@ -223,6 +230,14 @@ export const DRIVER_IMPLEMENTED: Readonly<Record<AgentDriver, boolean>> = {
     // operator's `AGENT_DRIVER_TOOL_RUNNER` switch and the tenant's choice of
     // TOOL_RUNNER still each refuse. Revert this line to turn the engine off.
     'tool-runner': true,
+    // TRUE since Step 5d of `docs/claude-managed-agents-design.md` (#4167),
+    // flipped in a commit of its own once production ran 5c's purge path
+    // (`960503a11`). Like the others it enables nothing alone: the operator's
+    // `AGENT_MANAGED_AGENTS` switch and a workspace that chose MANAGED_AGENTS
+    // (which needs a connected Anthropic workspace) still each refuse. Revert
+    // this line to turn the engine off: a stored MANAGED_AGENTS then reads
+    // static with `DRIVER_NOT_IMPLEMENTED`.
+    'managed-agents': true,
 };
 
 /**
@@ -242,10 +257,53 @@ const REASONING_ENGINE: Readonly<Record<AgentDriver, boolean>> = {
     static: false,
     flue: true,
     'tool-runner': true,
+    // A model chooses its own calls, in Anthropic's loop rather than ours: the
+    // run is vouched, its skills pinned and it runs in the worker, as every
+    // reasoning engine's does (Step 5b).
+    'managed-agents': true,
 };
 
 export function isReasoningEngine(driver: AgentDriver): boolean {
     return REASONING_ENGINE[driver];
+}
+
+/**
+ * HOW AN ENGINE RECOVERS A SEGMENT WHOSE ATTEMPT WAS INTERRUPTED (#5854 item 3,
+ * owner decision 2026-11-24): a BullMQ retry, a stalled-job redelivery or a
+ * lease takeover of the same segment.
+ *
+ *   • `LEDGER` — the static engine resumes after the ledger's last step: each
+ *     step is one declared call, so a step already made is never made again.
+ *   • `CHECKPOINT` — the engine CONTINUES THE CONVERSATION from the checkpoint
+ *     it kept (`WorkflowRunCheckpoint`): the Tool Runner.
+ *   • `SESSION` — the engine's conversation lives in a session at Anthropic,
+ *     and a retried or taken-over segment RECONNECTS to the session it created
+ *     and continues there (owner decision 2026-11-25, #5854): Managed Agents.
+ *     The worker anchors the segment as for `PAUSE_ON_RETRY` and tells the
+ *     engine where it began (`RequestContext.runSegmentFromSeq`); the engine
+ *     reads its own part of the ledger, re-runs its drift checks, reads the
+ *     session's history and answers every open custom-tool call the Tool
+ *     Runner's way (kept, `TOOL_CALL_OUTCOME_UNKNOWN`, `TOOL_CALL_NOT_RUN`).
+ *     Nothing pauses, and no call is made twice.
+ *   • `PAUSE_ON_RETRY` — the engine cannot continue a conversation, so a
+ *     retried segment that already made a call PAUSES for a person rather than
+ *     start again from its opening message: Flue (its runtime resumes only
+ *     from its own durable store, which Inflect does not configure).
+ *
+ * A `Record<AgentDriver, …>`, so a new engine fails `tsc` until somebody
+ * decides how it recovers.
+ */
+export type SegmentRecovery = 'LEDGER' | 'CHECKPOINT' | 'SESSION' | 'PAUSE_ON_RETRY';
+
+const SEGMENT_RECOVERY: Readonly<Record<AgentDriver, SegmentRecovery>> = {
+    static: 'LEDGER',
+    flue: 'PAUSE_ON_RETRY',
+    'tool-runner': 'CHECKPOINT',
+    'managed-agents': 'SESSION',
+};
+
+export function segmentRecoveryOf(driver: AgentDriver): SegmentRecovery {
+    return SEGMENT_RECOVERY[driver];
 }
 
 /**
@@ -266,6 +324,11 @@ const RECORDED_MODE: Readonly<Record<AgentDriver, StoredDriverMode>> = {
     // WRITTEN since Step 2c (#4512): the driver is implemented and chosen, so
     // its runs record it. The rollout test holds the stage to that.
     'tool-runner': 'TOOL_RUNNER',
+    // WRITTEN since Step 5d (#4167): the engine is implemented and chosen,
+    // so its runs record it. It was READ_ONLY in Step 5b, while the driver was
+    // not implemented and no run could record it; the rollout test holds the
+    // pairing either way.
+    'managed-agents': 'MANAGED_AGENTS',
 };
 
 export function recordedModeOf(driver: AgentDriver): StoredDriverMode {
@@ -297,6 +360,15 @@ export interface AgentDriverTerms {
      */
     readonly toolRunnerEnvEnabled?: boolean;
     /**
+     * The Managed Agents engine's switch for this workspace, read through
+     * `managedAgentsDecisionFor` (Step 5b; the workspace's own since #5964,
+     * with `AGENT_MANAGED_AGENTS` as the operator's override). Optional, and absent reads as OFF, as
+     * the Tool Runner's does. It answers only a tenant that chose
+     * `MANAGED_AGENTS`, and only while `DRIVER_IMPLEMENTED` says the build has
+     * the engine (Step 5d).
+     */
+    readonly managedAgentsEnvEnabled?: boolean;
+    /**
      * The tenant's stored setting, exactly as it came out of the database —
      * `TenantSecuritySettings.agentDriver`, or `null`/`undefined` when the row
      * does not exist. Passed RAW on purpose: coercion happens here, so there is
@@ -322,13 +394,12 @@ export interface AgentDriverTerms {
  *                             deploy, and something an operator should see.
  *   DRIVER_NOT_IMPLEMENTED  — both switches name an engine this build cannot
  *                             execute. The loudest of the four: it means
- *                             configuration is ahead of code. Reachable for no
- *                             driver today: every `DRIVER_IMPLEMENTED` entry is
- *                             true, and `TOOL_RUNNER` is written, chosen and
- *                             recorded by runs since Step 2c (#4150). It stays
- *                             as the answer for the next engine declared ahead
- *                             of its implementation, or a flag reverted to
- *                             false.
+ *                             configuration is ahead of code. It is the answer
+ *                             for an engine declared ahead of its
+ *                             implementation, or one whose flag was reverted to
+ *                             false to turn it off (the Managed Agents flip of
+ *                             Step 5d is one commit, so reverting it lands a
+ *                             stored `MANAGED_AGENTS` here).
  */
 export type StaticDriverReason =
     | 'ENV_DISABLED'
@@ -373,6 +444,22 @@ export interface AgentDriverDecision {
  */
 export function resolveAgentDriver(terms: AgentDriverTerms): AgentDriverDecision {
     const raw = terms.tenantSetting;
+
+    // MANAGED AGENTS, under its own switch and its own build flag (Step 5b,
+    // writable since Step 5d). Answered by its terms alone, as the Tool
+    // Runner's below is, and never degraded to another engine: static, with
+    // the reason. That the workspace is connected is not a term here: the
+    // setting refuses the choice without one, and a run without one refuses
+    // by name (`managed_agents_no_workspace`) rather than moving engine.
+    if (coerceStoredDriverMode(raw) === 'MANAGED_AGENTS') {
+        if (terms.managedAgentsEnvEnabled !== true) {
+            return { driver: STATIC_DRIVER, reason: 'ENV_DISABLED' };
+        }
+        if (!DRIVER_IMPLEMENTED['managed-agents']) {
+            return { driver: STATIC_DRIVER, reason: 'DRIVER_NOT_IMPLEMENTED' };
+        }
+        return { driver: 'managed-agents', reason: null };
+    }
 
     // THE TOOL RUNNER, under its own switch and its own build flag (Step 2b).
     // First, because a tenant that chose it is answered by its terms alone; the

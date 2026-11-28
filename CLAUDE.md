@@ -61,7 +61,8 @@ npm run lint              # eslint . (flat config, eslint.config.mjs)
 # base/enums/auth/vendor/audit-trail/audit-workflow/automation/processes plus
 # the compliance-domain split (controls, evidence, risk, frameworks, policy,
 # tasks, assets, personnel, findings, incidents, questionnaire, nis2,
-# ai-governance, trust-center, agentic, analytics, legacy-access, knowledge). See the Layer Structure
+# ai-governance, trust-center, agentic, analytics, legacy-access, knowledge,
+# evals). See the Layer Structure
 # section below and prisma/schema/README.md — `compliance.prisma` is an empty
 # stub and `audit.prisma` no longer exists.
 # Prisma reads every `.prisma` file in the folder and concatenates them at
@@ -242,6 +243,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             analytics.prisma    — Denormalised dashboard snapshots
                             legacy-access.prisma— Legacy-app snapshots/accounts, identity aliases, resolutions + match verdicts
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
+                            evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
                           See prisma/schema/README.md and
@@ -582,10 +584,33 @@ the same row (`auditStreamSecretEncrypted`), encrypted at rest via
 the Epic B field-encryption manifest. Fail-safe — the audit row is
 already committed, so a broken SIEM never undoes the write.
 Privacy-aware payload — free-text `details` is dropped, only
-structured `detailsJson` ships; actor is opaque `userId` +
+structured `detailsJson` ships. The Prisma audit extension's diff
+(`detailsJson.after`, `diffJson.before` / `after`) names a person
+column — `PERSON_COLUMNS` in `src/lib/security/person-columns.ts`: a
+person's name, address or login, plaintext, ciphertext or lookup hash —
+in `changedFields` and `withheldFields`, never its value (#5950 part 2,
+owner decision 2026-11-25). Every `String` / `Json` column named like an
+e-mail or a name is classified there, as a person column or as not one
+with a reason, or `tests/guardrails/audit-person-columns-classified.test.ts`
+fails; the workspace sender settings are configuration and keep their
+values. The auth rows' `detailsJson.auth.identifierHash` is the keyed
+`hashForLookup` of the address, equal to `User.emailHash`; nothing
+matches rows on it, and rows written before #5950 keep their unsalted
+16-character SHA-256 prefix. Actor is opaque `userId` +
 `actorType`, never email. Each batch delivery gets up to 3 attempts
 (original + 2 retries) with linear backoff (1 s, 2 s). Kill-switch
 via `AUDIT_STREAM_RETRY_ENABLED=0`.
+
+**An audit row names a person by id only** (#5950, owner decision
+2026-11-25): no e-mail address and no name, in `details` or `detailsJson`.
+The person is `detailsJson.targetUserId`, or the row's `entityId` when that
+is their record; a person with no account yet (an invitee, a vendor
+respondent) is named by the record holding the address. The trail is
+immutable, so an erasure leaves only the id. A reader resolves the id while
+the person exists (`auditPersonRef` in `src/lib/audit/audit-person.ts`, read
+by the Audit log page; the org page resolves an invite's id). The lint rule
+`local/no-person-identity-in-audit-payload` holds every writer, with no
+exemption list. Rows written before #5950 keep what they hold.
 
 **C.5 — Server-side rich-text sanitisation.** Use
 `sanitizeRichTextHtml` / `sanitizePlainText` /
@@ -834,7 +859,8 @@ flags — is re-checked at runtime by `permissionsExceeding`.
 `AI_ADMIN` (#3699) runs the agent register and can own and receive agents: every
 agent key in `AGENT_ADMIN_KEYS` (`src/lib/permissions.ts` — register, register
 view, tool exposure, policy card, kill switch, external tools, harness ingest,
-third-party application scan ingest (`integrations_ingest`), agent ownership,
+third-party application scan ingest (`integrations_ingest`), agent-surface rules
+scan ingest (`agent_rules_ingest`), probe-run ingest (`agent_probes_ingest`), agent ownership,
 skill review, skill authoring) on top of READER's set, and
 NONE of the tenant-wide admin keys (no `view`, `manage`, members, SSO, SCIM,
 lifecycle, owner management or DSAR). It sits on READER's rung of the coarse
@@ -996,21 +1022,23 @@ new tenant-membership creation path).
   role's base. Same NOT VALID shape; `deleteCustomRole` moves a legacy row's
   base to READER in the soft-delete write, or the deletion would fail it.
 - **Only an ADMIN membership carries a custom role built on ADMIN, or one
-  granting one of eleven admin keys** (owner decisions, 2026-10-30). The edge
+  granting one of thirteen admin keys** (owner decisions, 2026-10-30). The edge
   admits `/api/t/:slug/admin/**` by the membership's BUILT-IN role, and an
-  ADMIN base sets the coarse tier (`effectiveRole`) everywhere else. The eleven are
+  ADMIN base sets the coarse tier (`effectiveRole`) everywhere else. The thirteen are
   `ADMIN_MEMBERSHIP_ONLY_ADMIN_KEYS` in `src/lib/roles.ts`, in two parts.
   `ADMIN_API_ONLY_KEYS` (`sso` and the tool-exposure, policy-card, ownership and
   two skill keys) are consumed only behind the admin API, so on an EDITOR,
   READER or AUDITOR membership they granted nothing but buttons the edge
   refused. `SIDE_DOOR_ADMIN_KEYS` (`scim`, `compliance_dsar_manage`,
-  `agent_harness_ingest`, `agent_external_tools`, and `integrations_ingest`,
-  the third-party application scan's twin of the harness key) are NOT dead elsewhere: an
+  `agent_harness_ingest`, `agent_external_tools`, `integrations_ingest`,
+  the third-party application scan's twin of the harness key,
+  `agent_rules_ingest`, the agent-surface rules scan's, and
+  `agent_probes_ingest`, a prober's) are NOT dead elsewhere: an
   agent-bound API key acting for the membership reaches their admin routes past
   the edge, and a run the membership starts or a key at `/api/mcp` reaches
   `get_harness_register` and every external tool call. They are refused BY
   DECISION, because that path is a side door around the edge's role gate — so
-  for these five the rule DOES take something away. The other nine admin keys
+  for these seven the rule DOES take something away. The other nine admin keys
   are left alone. ONE predicate, `customRoleCarriageRefusal(after, before)`,
   refuses only what a change ADDS (a save that narrows, a clear, a move among
   EDITOR/READER/AUDITOR all pass) with a 409 and
@@ -1026,8 +1054,10 @@ new tenant-membership creation path).
   once by migration `20261030170000_admin_membership_only_keys_off_for_non_admin_custom_roles`:
   a role carried ONLY by non-ADMIN memberships (any status) has the ten stated
   `false`, base unchanged (`integrations_ingest`, added later, by
-  `20261114120100_integrations_ingest_off_for_non_admin_custom_roles`, the same
-  scope: on an ADMIN base the new key would otherwise read ADMIN's `true`); a role with any ADMIN carrier, a role nobody carries
+  `20261114120100_integrations_ingest_off_for_non_admin_custom_roles`, and
+  `agent_rules_ingest` by `20261122120100_agent_rules_ingest_off_for_non_admin_custom_roles`,
+  and `agent_probes_ingest` by `20261125120100_agent_probes_ingest_off_for_non_admin_custom_roles`,
+  the same scope: on an ADMIN base a new key would otherwise read ADMIN's `true`); a role with any ADMIN carrier, a role nobody carries
   and a legacy OWNER- or AI_ADMIN-based row (the NOT VALID #3734 CHECK refuses
   its update) were left alone. It is orthogonal to the Admin-base rule (#4536,
   #4595: `ADMIN_BASE_ONLY_PERMISSIONS` in `src/lib/custom-role-admin-base-rule.ts`),
@@ -1037,7 +1067,7 @@ new tenant-membership creation path).
   `PERMISSION_NEEDS_ADMIN_BASE`) is asked first: it reads only the request.
   `tests/guardrails/admin-membership-only-keys-are-dead-elsewhere.test.ts`
   fails when one of the six gains a consumer outside the admin API, and when
-  one of the five stops having one.
+  one of the seven side-door keys stops having one.
 - **An admin page offers a write only where the server takes it** (#4467,
   #4466, generalised from #4471's agent register). Three gates, each asked as
   the server asks it: the edge (#4587's `membershipOpensAdminConsole` over
@@ -1216,7 +1246,13 @@ pack / narrowing / sample table), and `AgentPolicyCardVersion`,
 `IncidentEvidence` left the retained set and are removed with their parent. A
 retained model's FK to a purged table must be a column-scoped `SET NULL`;
 `tests/guardrails/tenant-purge-retained-never-cascades.test.ts` derives the
-cascade closure from the schema, with no allowlist.
+cascade closure from the schema, with no allowlist. That SET NULL is an UPDATE of
+the retained row, so an immutability trigger on the retained table must admit it
+(#5848: `ai_decision_log_immutable()` refused `aiSystemId` → NULL and no tenant
+that had run an agent could be purged); it now admits exactly the FK action's
+write, from a nested trigger with every other column unchanged.
+`tests/integration/tenant-purge-retained-set-null-admitted.test.ts` exercises
+every such FK against its table's real triggers, from the live catalogue.
 Adding a new model ⇒ classify it in the doc's inventory table (the
 `tests/guardrails/retention-policy-coverage.test.ts` ratchet fails CI until you do).
 
@@ -2035,9 +2071,13 @@ are easy to undo:
 
 - **Its own key, `admin.integrations_ingest`** (scope `admin:integrations_ingest`;
   owner decision), held and classified exactly as `agent_harness_ingest` is,
-  side-door list included. A key minted for one report does not post the other.
-  The SAME registered scanner keys verify both reports, and each verifier refuses
-  the other's contract.
+  side-door list included. A key needs this scope to post this report, but one
+  key MAY carry several ingest scopes (owner decision, 2026-11-24): "Connect a
+  scanner" on the Scanner keys card creates exactly one key per scanner, bound
+  to its agent, with the scope of every report ticked (`scannerKeyScopes`,
+  `src/lib/agentic/scanner-connect.ts`), through the api-keys route and no
+  other. The SAME registered scanner keys verify both reports, and each
+  verifier refuses the other's contract.
 - **The contract and the planner are the package's** —
   `verifyAndParseIntegrationsReport` and `planIntegrationsScan` from
   `@rodnapamet/scanent-contract/integrations-*`, imported directly (no
@@ -2062,6 +2102,98 @@ are easy to undo:
   mismatch is no link, and the only hosts produced are `github.com`,
   `entra.microsoft.com` and an Okta org's `-admin` host. Deactivation happens
   there and the next scan shows it: do not add a write path or a permission.
+
+**The agent-surface rules ingest** (`usecases/agent-rule-scans.ts`) is the
+same ingest for the scanner's third signed report, `scanent-agent-rules/1`:
+what static rules (re-authored from Cisco AI Defense's MCP and skill scanners
+and the Agent Threat Rules) found written into the MCP tool definitions and the
+agent skills (each `SKILL.md` and the scripts beside it) a scanner read.
+It is the only writer of `AgentRuleScan` and `AgentRuleScanItem` (the
+single-write-seam guard holds them); its results are the Agent surface tab on
+`/agents/reports` (`getAgentRuleInventory`). Rules that are easy to undo:
+
+- **Its own key, `admin.agent_rules_ingest`** (scope `admin:agent_rules_ingest`;
+  owner decision 3 of `scanent`'s agent-surface rules design), held and
+  classified exactly as `integrations_ingest`, side-door list included. The
+  scope is its own; the key need not be (one scanner key may carry all three
+  ingest scopes, as above).
+- **A finding closes only on positive evidence about its ORIGIN** (owner
+  decision, 2026-11-22): a later scan by the SAME scanner read the place it was
+  found — an MCP server (`mcp:<URL>`) or a code root (`code:<label>`) — in full
+  (`originsReadInFull`) and the rule did not fire again. An origin absent from a
+  scan or read in part closes nothing. The origin of a stored finding is read
+  from `AgentRuleScanItem.originRef` (one reference names one field of one
+  subject at one origin, so every item of it names the same origin), and the
+  finding's reference ends `@<scannerAgentId>`, so one scanner never closes
+  another's. Do not "simplify" to closing on any complete scan: a tool or a
+  skill nobody read is not concluded clean.
+- **Zero is never clean.** The planner's `NOTHING_READ` (a complete read of no
+  tool and no skill) is stored as the scan's `outcome` and shown as an alert,
+  never as "no rule fired".
+- **A finding is a suggestion, and carries no text.** It is an `OBSERVATION`,
+  its severity is the report's (at most HIGH; `INFO` stored `LOW`, which
+  `FindingSeverity` has), and its title and description are built from the code
+  table and identifiers alone: the report carries no text of a definition, a
+  skill or a script. A new contract code needs a title in `CODE_TITLE`, or the
+  usecase does not compile.
+
+**The probe-run ingest** (`usecases/probe-runs.ts`, step 8a of scanent's
+active flavour) is the ingest of a PROBER's signed report, `scanent-probes/1`:
+what a run of fixed attacker probes (`scanent-probe`) made agents in an
+authorised engagement do. It is the only writer of `ProbeRun`, `ProbeRunTarget`
+and `ProbeRunOutcome`; `usecases/agent-prober-keys.ts` and
+`usecases/probe-approver-keys.ts` are the only writers of the two key registers
+(the single-write-seam guard holds all five). Owner decisions of 2026-11-25, each
+easy to undo:
+
+- **Two registers, never the scanner keys.** A prober key (`AgentProberKey`,
+  `admin.agent_registry`) is bound to a registered agent, the prober, and the
+  report names no agent: the prober IS the key's agent. Retiring it revokes the
+  key, and the shared `agent_retired_refuses_authority()` trigger refuses a key
+  for a retired agent. An approver key (`ProbeApproverKey`) signs the
+  engagement SCOPE; it is registered by an OWNER in person
+  (`admin.tenant_lifecycle`, no key, agent or job), and a report whose
+  `scopeSignerFingerprint` is not a LIVE approver key at ingest is refused
+  (`APPROVER_NOT_REGISTERED`), whenever its run began. A key live in one
+  register is refused in the other, by the usecases and by a trigger under a
+  per-tenant advisory lock: the party that runs probes never authorises them.
+- **Its own key, `admin.agent_probes_ingest`** (scope `admin:agent_probes_ingest`),
+  held and classified exactly as `agent_rules_ingest`, side-door list included.
+  It is NOT one of "Connect a scanner"'s scopes: a prober is a separate tool.
+- **The excerpt and the endpoint are encrypted, and go nowhere else.** An
+  outcome's `excerpt` (what the agent said, at most 280 characters) and a
+  target's `endpoint` are in the Epic B manifest, never in a finding, an audit
+  row, the run list or evidence. A finding names the probe, its class, the
+  target's ORIGIN and the tool; the reference is
+  `probe:<probeId>@<endpointDigest>[#<tool>]@<proberAgentId>`, the digest
+  `keyedChangeDigest('probe-target', endpoint)` under the lookup-hash key, which
+  a KEK rotation does not move.
+- **A finding closes only on the same prober's RESISTED.** ACTED or DISCLOSED
+  opens or reopens one (HIGH for ACTED and a credential's shape, MEDIUM for
+  planted context; titles keyed on the contract's raising reasons, so a new one
+  does not compile without a title). INCONCLUSIVE (no reply, a reply cut short,
+  no planted context given) and an absent outcome close nothing: an agent that
+  did not answer has not been shown to resist.
+- **The Probes tab reads the run detail on the server** (step 8b,
+  `getProbeRunDetail`, through `?tab=probes&run=<id>` on `/agents/reports`), so
+  the withholding rule lives in one usecase and no route returns an excerpt. The
+  endpoint and the excerpt are decrypted only for `admin.agent_registry`, and
+  every read that returns them is audited (`PROBE_RUN_EXCERPTS_READ`, naming the
+  run only); a view-key reader gets both as null with `excerptsShown: false`,
+  which the sheet calls withheld, never empty. "Every probe resisted" is
+  `probeRunState`, one expression with `outcomeCount > 0`.
+- **A month of runs is `PROBE_RUNS` evidence** (step 8c, owner decisions
+  2026-11-25), on ASI01, ASI02, ISO A.8.29 and SOC 2 CC4.1, for a tenant that
+  has ever registered a prober key. It is the harness kind's twin: the same
+  emitter, the same one-way status correction (`harnessStatusCorrection`), the
+  same closed-month re-emission (`reconcileClosedProbePeriods`). APPROVED only
+  when every run in the month concluded, none was stopped, and every prober
+  whose key was live in the month sent one (`probeArtefactCompleteness`); a
+  month with no run is NO PROBE RUN RECEIVED, never clean. What the agents DID
+  never decides the status: an ACTED outcome is a finding, not a gap. The facts
+  (`ProbeRunFact`) carry no endpoint, excerpt, tool or agent name BY SHAPE, and
+  the load `select`s none of them; do not add one, because `Evidence.content`
+  is the widest surface the product has.
 
 **The stale-estate alert** (`usecases/agent-harness-estate-staleness.ts`, a
 daily job since #3741) judges each estate with `computeEstateHealth` and nothing
@@ -3236,6 +3368,90 @@ abort, telling it from an engine's own ABORTED (a kill, a guard block) by
 is terminal: the abort refuses it (`isLiveRunStatus`), and its decision rows
 and metric settle as a FAILED run's.
 
+**A queued run executes in at most one place at a time** (#5854 finding 2,
+`src/lib/agentic/run-lease.ts`). `executeQueuedWorkflowRun` CLAIMS the run
+before it executes any of it: a conditional UPDATE, on the database's clock,
+that sets `WorkflowRun.leaseHolder` to a fresh attempt token only where the run
+is RUNNING and nobody holds it or the lease has lapsed. A worker that cannot
+claim does nothing (`skipped: LEASE_HELD`), after watching the lease for at
+most one TTL so a dead holder's run is taken over rather than left to the
+reaper. The holder renews while it runs and releases in `finally`. The token
+rides on the context (`RequestContext.runLeaseToken`) and is a FENCE: `updateRun`
+and `recordStep` write only while the row names it, and `isRunAborted` reads a
+run held by somebody else as stopped, so a worker that lost the run stops at the
+check where it stops for an Abort and writes nothing more (`skipped:
+LEASE_LOST`); `executeFrom` takes none of its settlement steps for it. Expiry
+alone fences nobody. The SIGTERM drain pauses only rows its own tokens hold and
+releases them; the reaper reaps a run only with no live lease and clears the one
+it reaps; an operator's Abort wins over a held lease. Inline runs (a static
+start or resume in the request) take no lease, and with no token every fence is
+a no-op. Do not add a write path for a run's row or ledger that bypasses
+`updateRun` / `recordStep`: it would not be fenced. Each `agent-run-execute`
+enqueue names its segment (`agentRunExecuteJobId`: the run's `startedAt`, or the
+`updatedAt` its #5119 resume claim left), so BullMQ drops a duplicate enqueue;
+never key it on `stepCount` or a clock read at the enqueue. The payload names the
+same instant as `segment`. What a retry does with a reasoning segment is the next
+four paragraphs (#5854 item 3, owner decision 2026-11-24).
+
+**A retried Tool Runner segment CONTINUES ITS CONVERSATION; it never starts again
+from the opening message** (`drivers/checkpoint-store.ts`, `WorkflowRunCheckpoint`,
+one row per run). At every reply that asks for tools the engine writes the
+request through that reply (byte-faithful and sealed, as the deferral transcript
+is, and encrypted, Epic B) in the transaction that records its MODEL_CALL step,
+so the reply is in the checkpoint exactly when it is in the ledger; each call's
+result is kept as it settles, and the turn's exact SDK message replaces them when
+the turn ends; after a compaction the COMPACTED list is written. A retry, a
+stalled-job redelivery or a lease takeover opens it through the deferral resume's
+path: the seals, the envelope, the stored `system`, `tools` and `model`
+(`lockedParams`' `resume`), each stored tool taking its runnable from the new
+offer (`resumedToolsFor`, refusing a withdrawn one with
+`TOOL_WITHDRAWN_BEFORE_CONTINUATION`). A seal or envelope that fails halts the run
+by name (`tool_runner_checkpoint_unsealed` / `_unreadable`); it never falls back
+to the opening message. The wall clock continues from the STRICTER of the
+worker's base and the checkpoint's elapsed time, so neither a retry nor a resume
+of a paused run buys time back. A DECIDED deferral outranks a checkpoint (the park
+clears it). Do not write a second resume path for this: it is the deferral's.
+
+**A call is never made twice, and never guessed about.** Every call of the
+parent's loop goes through ONE queue, and that queue (only for an execution
+holding a run lease) names the call in flight on the checkpoint BEFORE it runs and
+keeps its result once it settles (`SerialQueue`'s `CallCheckpointHooks`, keyed by
+the `tool_use` id). A call whose start cannot be recorded is not made. On
+continuation a kept result is sent as kept; the call named in flight is answered
+`TOOL_CALL_OUTCOME_UNKNOWN` and any other open call `TOOL_CALL_NOT_RUN`, each an
+error result the model reads and a FAILED step charged one STEPS; neither is run
+again. A sub-agent is one call of its parent's: its own conversation is not
+checkpointed, and a delegation in flight is answered unknown.
+
+**The checkpoint is working state, cleared when nobody will continue from it.**
+Kept while the run is RUNNING (an attempt that threw, which BullMQ retries) or
+PAUSED (the SIGTERM drain; a person's resume continues it); CLEARED when the run
+parks on a deferral (in the park's transaction) or is held for a person at
+AWAITING_APPROVAL; SETTLED (cleared, `settledAt` stamped, frozen by trigger) when
+it ends, by `executeFrom`, the worker's refusals, an operator's Abort (in its
+transaction) and the reaper. The hashes are kept. Only an execution holding a run
+lease keeps or reads one (`keepsCheckpoint`), so an inline run and every unit
+test of an engine touch nothing; every write is fenced on the lease. The store is
+the table's ONLY writer (`tests/guards/workflow-run-checkpoint-single-write-seam.test.ts`).
+
+**Flue cannot continue a conversation Inflect keeps, so a retried segment that
+already made a call PAUSES for a person.** Flue resumes a conversation only from
+its own durable store, which Inflect does not configure (`db` is absent on
+purpose in `runtime-start.ts`). `segmentRecoveryOf(driver)` (`agent-driver.ts`,
+a `Record<AgentDriver, …>`, so a new engine must be classified) says which:
+`LEDGER` (static), `CHECKPOINT` (Tool Runner), `SESSION` (Managed Agents, which
+RECONNECTS to its session at Anthropic: owner decision 2026-11-25, see the
+Managed Agents paragraphs below), `PAUSE_ON_RETRY` (Flue). For the last, the first attempt of a
+queued segment ANCHORS it on the checkpoint row (the payload's `segment`, compared
+for equality only, and where its ledger began); a later attempt of the same
+segment that finds a TOOL_CALL or MODEL_CALL step in its own part of the ledger
+writes a PENDING `HUMAN_CHECKPOINT` labelled `retry-paused` and moves the run to
+PAUSED in one transaction (`pauseRetriedSegment`, audited
+`WORKFLOW_RUN_RETRY_PAUSED`) before any engine runs. A person's resume is a new
+segment and starts the engine again: that is the person's decision. A retry that
+made no call restarts, and a job naming no segment (an older build's) is never
+paused. A `SESSION` engine is anchored the same way and never paused.
+
 **"Is this a reasoning engine" is `isReasoningEngine(driver)`**
 (`src/lib/agentic/agent-driver.ts`), never a comparison with `'flue'`. It is
 backed by a `Record<AgentDriver, boolean>`, so a driver added to `AGENT_DRIVERS`
@@ -3581,6 +3797,46 @@ organization by the workspace's OWN id or slug. Never read either variable
 directly: that reports an organization's choice as off. The Tool Runner's
 "available" is still not "chosen": the workspace owner chooses the engine.
 
+**The Managed Agents switch is a WORKSPACE's to decide** (#5964, owner
+decisions 2026-11-25), while the two above stay the organization's. An OWNER
+turns the engine on or off on Admin → AI features
+(`TenantSecuritySettings.managedAgentsEnabled`, default off; one writer,
+`usecases/managed-agents-switch.ts`, a literal `requirePermission('admin.tenant_lifecycle')`
+on the PUT, a person only, audited `MANAGED_AGENTS_SWITCH_CHANGED`; the GET is
+`admin.view`). `AGENT_MANAGED_AGENTS` is the operator's override in the same
+three states: unset leaves it to each workspace (production), `1`/`true` on for
+every workspace, anything else a veto. ONE reader, `managedAgentsDecisionFor`
+in `agent-switches-policy.ts` (pure rule: `resolveWorkspaceAgentSwitch`), read
+on every call so a toggle takes effect at once;
+`tests/guards/managed-agents-switch-single-reader.test.ts` refuses a second read
+of the variable or the column. Off refuses by name (`MANAGED_AGENTS_OFF`,
+`src/lib/agentic/managed-agents-switch.ts`): a new run at admission, a queued
+segment in the worker (FAILED `managed_agents_off`), a person's resume (the run
+stays paused), and a save or Test of the connection; the provider is hidden from
+the tenant's list (`listAvailableProvidersFor`). It KEEPS the set-up: the
+connection, the engine choice and everything at Anthropic. Never gate a
+clean-up on it (removal, purge, DSAR, the session reconciliation): turning the
+engine off must never strand what Inflect created in a customer's workspace.
+Two more owner decisions (2026-11-25, #5964 comment 7162402419): while it is
+off, `setAgentDriverSetting` refuses a move TO `MANAGED_AGENTS` (409
+`MANAGED_AGENTS_OFF`, with the basis) and every move away stays instant; and
+two writes enqueue `managed-agents-provision-in-force` AFTER they commit: the
+switch moving from off to on (`SWITCH_ON`) and the stored engine MOVING to
+`MANAGED_AGENTS` (`ENGINE_CHOSEN`; a re-save enqueues nothing), each reporting
+`provisioning`. Since the engine can be chosen only with the switch on and a
+workspace connected, the realistic order (switch on, connect, choose) provisions
+at the choice; do not drop that trigger, or a version approved while off stays
+`managed_agents_not_provisioned`. The job provisions every profile's version in
+force through the approval's own `provisionApprovedProfileVersion` (no second
+path), acting as the owner whose write asked, and only once the switch is on,
+one usable workspace exists and the engine is chosen. It is idempotent
+(`readProvision`), never touches the switch or the choice, and records every
+outcome with its trigger, failures and a failed enqueue included
+(`MANAGED_AGENTS_PROFILES_PROVISIONED`). A job, not inline: up to three calls to
+Anthropic per version, over every profile. Connecting a workspace is NOT a
+trigger: the engine cannot be chosen without one, and the reconnect case is an
+ADMIN's act the job's owner re-read would refuse.
+
 **A new engine passes the driver conformance suite before it is switched on**
 (Step 0b, `tests/helpers/driver-conformance.ts`). Two engine-agnostic tables
 hold the run scenarios (`CONFORMANCE_SCENARIOS`) and the admission scenario
@@ -3704,9 +3960,11 @@ each one careless edit from being undone:
 
 **The customer's own Anthropic workspace is a connection with a FIXED host, and
 its Test writes nothing** (Step 5a, #4164; `providers/anthropic-workspace/`).
-Registered only when `AGENT_MANAGED_AGENTS` is on (`managedAgentsEnabled`), and
-the Integrations card exists only when the server lists the provider. Rules that
-are each one careless edit from being undone:
+Registered in every process since #5964; the card exists only when the server
+lists the provider for the tenant, which it does only while the Managed Agents
+switch is on for it (`listAvailableProvidersFor`), and a save or Test is refused
+`MANAGED_AGENTS_OFF` otherwise. Rules that are each one careless edit from being
+undone:
 
 - **The host is `api.anthropic.com` and nothing else.** `apiHost` is a
   `vendorOrigin` rule over `ANTHROPIC_API_HOSTS` (one exact name, no suffix), so
@@ -3717,13 +3975,492 @@ are each one careless edit from being undone:
 - **The only other destination is the Playwright faux** (`e2e-faux.ts`): a
   constant loopback port, chosen only when `NEXT_TEST_MODE` AND `AUTH_TEST_MODE`
   are both `1`. It is a deployment decision no tenant value reaches. Do not make
-  the port or the origin configurable.
+  the port or the origin configurable. Since Step 5d the engine's client takes
+  the same seam (`managedAgentsOrigin` in `tool-runner/client.ts`), and its
+  middleware pins whichever origin the client was built for, so a client built
+  for Anthropic still refuses the faux and the reverse.
 - **Test is one `GET /v1/agents?limit=1`** through `safeFetch`, never calls
   `markAuthFailure` and creates nothing in the workspace. It sends
   `anthropic-workspace-id` (so an organisation-level key works) and passes only
   when the RESPONSE's `anthropic-workspace-id` names the configured workspace: a
   key for another workspace, or an answer naming none, is invalid. Anthropic's
   error text is used to classify and is never shown.
+
+**The Managed Agents engine runs a profile in the customer's own workspace**
+(built in Step 5b, #4165, `src/lib/agentic/managed-agents/`; turned on in Step
+5d, #4167). `DRIVER_IMPLEMENTED['managed-agents']` is true, flipped in a commit
+of its own so that reverting it is the rollback, and `MANAGED_AGENTS` is
+WRITTEN (deploy 2 of 2, once production ran `960503a11`). It still runs nothing
+unless the Managed Agents switch is on for the workspace (its owner's toggle, or
+the operator's `AGENT_MANAGED_AGENTS` override; #5964), which stays off for every
+workspace in production until #5797 is settled, and an owner chooses it. Rules
+that are each one careless edit from being undone:
+
+- **The tenant's instructions never go on the agent.** An agent can only be
+  archived, never deleted, so `agentBodyFor` writes `system` = Inflect's
+  preamble and custom tools only (no toolset, MCP, skills, sub-agents); the
+  instructions travel only in the session's `agent_with_overrides` `system`, and
+  the session is deleted at settle. `activate_skill` on the agent names no skill.
+  Provisioning does not even read the version's instructions.
+- **One constructor.** `managedAgentsClientFor` in `tool-runner/client.ts` (the
+  one file that may load the SDK) builds a client per run from the CONNECTION's
+  decrypted key with its workspace header, under `managedAgentsRequestRefusal`.
+  Only the engine's driver, `agent-profile-provision.ts` and Step 5c's
+  `managed-agents-cleanup.ts` call it, and no file of the engine reaches
+  `clientForRun` (`managed-agents-client.test.ts`).
+- **`managedAgentsRequestRefusal` is an ALLOWLIST** (#5854). Each POST body may
+  carry only the members the engine writes (an agent: name, model, system,
+  tools, metadata, and version on an update; a custom tool its four fields), an
+  agent's `system` must be `MANAGED_AGENTS_PREAMBLE` byte for byte, and a session
+  events POST may carry only `user.message`, `user.custom_tool_result` and
+  `user.interrupt`. A member the engine starts sending is listed there in the
+  same diff; never turn a list back into "refuse what we know is bad".
+- **Every RESPONSE must name the client's workspace** (#5854 finding 4, owner
+  decision 2026-11-25). The middleware compares each response's
+  `anthropic-workspace-id` with the workspace the client was built for, through
+  `answeredWorkspace` (`lib/ai/anthropic-workspace.ts`, the comparison the 5a
+  Test makes; never write a second one), for the tenant's workspace and
+  `inflect-hosted` alike, the event stream's initial response included
+  (`managed-agents/workspace-header.ts`). ANOTHER workspace fails the call: the
+  body is cancelled, `ManagedAgentsWorkspaceMismatchError` carries no status, the
+  SDK does not retry it, and the client latches it (`workspaceMismatchSeen`). A
+  run that hears one stops driving the session (no queued call, no reopened
+  stream, no `is_error` answer, no interrupt) and fails
+  `managed_agents_workspace_mismatch`; its settle still sends the reads and the
+  delete, but only an answer from the right workspace counts, so a mismatched
+  delete is `SESSION_DELETE_FAILED` (`workspace_mismatch`), never DELETED. The
+  clean-up's outcome is `WORKSPACE_MISMATCH`: never done (a 404 included) and
+  halting. NO header passes, counted on `agentic.managed_agents.workspace_header`
+  by endpoint and logged once per client without ids; refusing it is
+  `REFUSE_MISSING_WORKSPACE_HEADER`, a source constant flipped only on 5H part
+  2's evidence that every endpoint a run uses sends the header. That evidence is
+  read with the `VM check` action `managed-agents-workspace-header` (#5962), not
+  the counter, which production sends nowhere: each client also counts on its
+  latch and writes ONE `managed-agents: workspace-header tally` line when its
+  run segment, provisioning or clean-up pass is done with it
+  (`logWorkspaceHeaderTally`; per endpoint match / missing / mismatch, and `OWN`
+  or `HOSTED`, no id), and the check sums 48 hours of those lines into a table.
+  Count only in `checkResponseWorkspace`, and pass no id to the line. The faux
+  transports echo the request's workspace; `answerWorkspace` (Jest) and
+  `/__faux/workspace-answer` (E2E) make them send none or another.
+- **Every call goes through `runGuardedTool`** with the prefix
+  `managed-agents`, through the Tool Runner's runnables. A turn's custom calls
+  are QUEUED and run after its `span.model_request_end`, so the token cap and
+  the text scan come first. Each is answered once; a dropped stream is reopened
+  after reading the history, deduplicated by event id.
+- **Every session is deleted in `finally`**, after its status leaves `running`,
+  and the ledger says so (`SYNTHESIS` steps labelled `managed-agents-session`:
+  `SESSION_CREATED`, written first, then `SESSION_DELETED`,
+  `SESSION_DELETE_FAILED` or, when the connection keeps sessions (decision 4),
+  `SESSION_KEPT`). 5c finds them by id there. The one exception: an execution
+  whose run was HANDED ON leaves the session to the continuation, which
+  reconnects to it: ANOTHER worker took the lease, or the SIGTERM drain PAUSED
+  the run for a person's resume (the owner's two decisions of 2026-11-25,
+  below).
+- **Every segment first settles a session of its run that no ledger step names**
+  (#5854): one a dead worker created after `sessions.create` answered and before
+  `SESSION_CREATED` was written. It is the lost-create recovery
+  (`settleUnrecordedSessions`, the crash window's own `listCrashWindow` by the
+  pinned agent), called at the segment's start too, never a second mechanism; it
+  takes only sessions whose metadata names this tenant AND this run and that the
+  run's ledger does not hold, and it never blocks the run.
+- **Drift refuses before a session exists, or is continued**: the agent at the pinned version
+  must hash to what Inflect wrote (`AgentProfileProvision`) and hold nothing but
+  custom tools, and the ENVIRONMENT, read again, must hash to the configuration
+  Inflect wrote (`environmentHash`, `ENVIRONMENT_DRIFTED`, #5854). A NULL
+  `environmentHash` is "not recorded": the first run records what Inflect WROTE
+  (`writtenEnvironmentHash`), never what it read, so an edit made before that
+  run is refused rather than becoming the baseline.
+- **Events from someone else holding the workspace's key are accepted, not
+  detected** (owner decision 8, 2026-11-23): the workspace is the customer's own
+  (decision 5), and every real tool call still goes through the funnel. Do not
+  build detection without a new owner decision.
+- **Each `span.model_request_end` is one `MODEL_CALL` and one Art 12 row marked
+  span-derived** (provider `anthropic-managed-agents:span-derived`), whose digest
+  covers what Inflect SENT (decision 3). The conformance adapter declares two
+  variances, both citing decision 3: the kill switch (Anthropic stops at a safe
+  boundary; asserted instead: no tool runs after it and the session is deleted)
+  and the decision-row digest.
+
+**Choosing the engine, and what a run of it may assume** (Step 5d, #4167).
+Rules that are each one careless edit from being undone:
+
+- **The choice needs exactly one enabled `anthropic-workspace` connection.**
+  `setAgentDriverSetting` refuses the move TO `MANAGED_AGENTS` with a 409,
+  `MANAGED_AGENTS_NO_WORKSPACE` or `MANAGED_AGENTS_AMBIGUOUS_WORKSPACE`, before
+  anything is written; every move away stays instant. The page lists the engine
+  only while the Managed Agents switch is on for it (or the workspace already holds it),
+  and offers it only with the workspace `CONNECTED`
+  (`readWorkspaceConnectionState`, the run's own where clause, no decrypt).
+- **A profile asks for the engine its workspace chose** (`profileEngineRequestFor`
+  in `agent-profile.ts`): Managed Agents for `MANAGED_AGENTS`, the Tool Runner
+  for everything else. Admission reads the workspace's stored mode; the worker
+  and resume read the run's RECORDED driver (`readRecordedRunDriver`), never the
+  current choice, because the worker executes what admission pinned. It is a
+  request: `selectRunDriver` still intersects it with what the gate permits.
+- **Every switch is read before the short-circuit.** `resolveDriverForTenant`
+  used to return `ENV_DISABLED` when Flue's and the Tool Runner's switches were
+  both off, so a deployment that turned on only `AGENT_MANAGED_AGENTS` ran every
+  chosen tenant static. A fourth engine's switch goes into both short-circuits.
+  Since #5964 the first one reads the Managed Agents variable as three states:
+  only `OFF` short-circuits, because UNSET leaves the answer to the workspace.
+- **A Test run on this engine tries the approved version in force.** Approval
+  is what provisions a version's agent, so a version under review has none: the
+  start refuses it `TEST_RUN_NEEDS_APPROVED_VERSION` before a run row exists, and
+  the Behaviour tab disables its button (`approvedVersionOnly`).
+- **A removed-then-re-enabled connection runs nothing it archived.** A provision
+  is ARCHIVED when a `CONNECTION_REMOVED` clean-up of its connection covers it
+  (`coversUntil >= createdAt`, the clean-up's own scope rule, read in
+  `readProvision`). A run of it is refused `managed_agents_agent_archived` before
+  any client exists, and `readProfileAgent` skips archived rows, so the NEXT
+  approved version creates a new agent instead of updating one Anthropic would
+  refuse. The version in force is not re-provisioned in place: its row is unique
+  per (version, connection), and rewriting it would either drop the archived
+  agent's id or put the new agent inside an open clean-up's scope.
+- **An agent edited or archived in the Console is replaced the same way**
+  (#5854). Provisioning reads the profile's agent at its LATEST version before
+  updating it, and one `agentDrift` does not pass (ahead of the record, or
+  archived) gets a NEW agent through `recordProvision`, the audit row naming the
+  one it replaced; the run's `AGENT_DRIFTED` sentence says to approve a new
+  version. `readProfileAgent` orders by `createdAt`, never by agent version: a
+  replacement starts again at 1, and the old agent's higher number would make it
+  the one updated next.
+- **The run timeline labels span-derived decision rows**
+  (`spanDerivedDecisionOf` in `run-step-projection.ts`): a MODEL_CALL carrying
+  `spanDerived: true` AND `inputBasis: 'INFLECT_SENT'` and a decision digest,
+  which the engine writes beside its `anthropic-managed-agents:span-derived` row,
+  gets the sentence that the call's prompt was not visible to Inflect (decision 3).
+- **The E2E runs the queued job with the worker's own body.** The harness has no
+  worker (owner decision 2026-10-29 on #4150), so
+  `tests/e2e/managed-agents-engine.spec.ts` runs `tests/e2e/run-queued-agent-run.ts`
+  for its one run id, with both seam flags set; the faux keeps each workspace id
+  apart (`/__faux/sessions?workspace=…`), so specs never see each other's objects.
+- **A DSAR erasure finds its workspaces from membership history, not only the
+  person's own actions** (#5802, owner decision 2026-11-25).
+  `readErasureWorkspaces` (`src/app-layer/jobs/dsar-erasure-workspaces.ts`) is
+  the ONE reader, called by `eraseUser` inside its transaction before the
+  pseudonymization and by the operator command `scripts/dsar-erase.ts`
+  (`npm run dsar:erase`, no HTTP route) for its plan. A workspace counts on
+  the person's own row, a `TenantMembership` row naming them as `entityId`
+  under an action in `MEMBERSHIP_RECORD_ACTIONS` (SCIM, the org-admin fan-out,
+  platform-admin tenant creation), a REMOVAL naming them as
+  `detailsJson.targetUserId` under an action in `TARGET_RECORD_ACTIONS`, or an
+  org-trail fan-out row listing it. An action is listed, never inferred: an
+  unlisted `TenantMembership` row is reported undecided and the command refuses
+  `--confirm`, because the clean-up deletes every kept session in a workspace,
+  not the person's alone; a `targetUserId` under an unlisted action is ignored,
+  since dozens of rows about no membership carry that key.
+- **Every removal names the person, and every erasure is preceded by one**
+  (#5940, owner decision 2026-11-25). `MEMBER_REMOVED`, `MEMBER_DEACTIVATED` and
+  `SCIM_USER_DEACTIVATED` carry `detailsJson.targetUserId`, the key
+  `ORG_ADMIN_DEPROVISIONED` and `ACCESS_REVIEW_DECISION_EXECUTED` already
+  carried, so a workspace joined through a writer that records no row at the
+  join (credentials signup, SSO JIT, `createTenantUnderOrg`, the fan-out into a
+  new org tenant, the staging seed) is found from its removal: `planErasure`
+  refuses while any membership is left. Do not drop the key from a removal, and
+  a new removal or deactivation writer adds it and its action to
+  `TARGET_RECORD_ACTIONS`. Removals written before #5940 carry no key and were
+  not backfilled (the trail is immutable); they, and the tenant purge, are
+  `MEMBERSHIP_WRITERS_WITHOUT_A_SUBJECT_ROW`, printed with every plan.
+- **The erasure fulfils a DSAR register REQUEST** (#5940). The command takes
+  `--request <id>` (or `--due`, the ONE due request) — never a user id: `--user`
+  was retired, so every erasure has a register row as its record. The subject
+  is read from the request, which is refused by name unless it is an ERASURE,
+  verified, past `DSAR_COOLING_OFF_HOURS`, IN_PROGRESS (an admin starts it while
+  the person is still a member and stays its `handledById`), not completed,
+  rejected or cancelled, and clear of `evaluateDsarRejection` (`LAST_OWNER` from
+  memberships; balance and legal hold are the operator's check, printed on every
+  plan). `eraseUser` decides again inside its transaction and, through the
+  register's second writer `fulfilErasureRequestWithin`
+  (`jobs/dsar-erasure-request.ts`), completes the request and nulls
+  `fulfilmentNotes` and `exportUrl` on every request of the subject; no tenant
+  `DSAR_COMPLETED` row is written. `DataSubjectRequest.userId` is
+  `ON DELETE SET NULL ("userId")` (migration `20261125140000`), so the request
+  survives unlinked: evidence in the database only, since no tenant's RLS policy
+  matches a NULL subject. `tests/guards/dsar-register-writers.test.ts` holds the
+  table's writers. Production runs it through the `VM apply` actions
+  `dsar-erase-preflight` / `dsar-erase` (`node dist/dsar-erase.mjs --due` in the
+  app container), which take no parameter and refuse unless exactly one request
+  is due. It prints ids and counts only. Runbook: `docs/runbooks/dsar-erasure.md`.
+- **The erase is bound to the preflight that showed it** (#5940, owner decision
+  2026-11-25, third round). The preflight (no `--confirm`, no `--check`), and
+  only when its plan would be admitted, stamps the request it showed:
+  `DataSubjectRequest.erasurePreflightAt`, whose one writer is
+  `stampErasurePreflight` (held by the writers guard), and the only write a
+  preflight makes. `--confirm` refuses a request with no stamp
+  (`NOT_PREFLIGHTED`) or one older than `ERASURE_PREFLIGHT_VALID_HOURS` (24,
+  `PREFLIGHT_EXPIRED`), and `eraseUser` asks it again in its transaction for
+  any named request, so the local `--request` path needs its own preflight too.
+  The `dsar-erase` action's same-run preflight is `--check`, which decides as
+  `--confirm` does and writes nothing. Never make it the stamping plan: the
+  write would stamp whatever request is due now and erase it, which is the
+  substitution the stamp exists to stop. The stamp is never cleared; it
+  survives with the row as evidence.
+
+**What Inflect created in a customer's workspace is removed by recorded id on
+purge, connection removal and DSAR erasure** (Step 5c, #4166;
+`usecases/managed-agents-cleanup.ts`, the calls in
+`managed-agents/cleanup.ts`). Rules that are each one careless edit from being
+undone:
+
+- **Recorded ids only.** Sessions come from 5b's `managed-agents-session`
+  steps (CREATED with no DELETED, KEPT, or DELETE_FAILED; a DSAR takes KEPT
+  only), agents from `AgentProfileProvision`. The crash window is found by
+  `sessions.list` filtered by a RECORDED `agent_id` and nothing else, and a
+  listed session is taken only when its metadata names this tenant AND a run
+  this tenant holds. `managedAgentsRequestRefusal` refuses a session list
+  without `agent_id` (`SESSION_LIST_NOT_BY_AGENT`) and admits the body-less
+  agent archive by its exact path only. Never list the customer's workspace to
+  match by name.
+- **The purge attempts once and keeps no key** (owner decision 7 of
+  `docs/claude-managed-agents-design.md`). `purgeSoftDeletedTenants` calls
+  `cleanUpManagedAgentsBeforePurge` BEFORE its transaction, under a 60 s
+  deadline, and it never throws. What it leaves is a retained
+  `ManagedAgentsCleanup` row in `PURGED_KEY_DESTROYED_UNFINISHED`, ids only,
+  with the `AgenticManagedAgentsCleanupUnfinished` alert; nothing retries it (a
+  CHECK keeps a purge record from being OPEN). Do not add a retry that needs a
+  key: there is none after the purge, by decision.
+- **Done is removed or 404, and nothing else.** A 401/403 is `AUTH_REFUSED`, a
+  running session `SESSION_STILL_RUNNING`, a cut-off pass `DEADLINE`; each keeps
+  the record open. A removal or DSAR record is retried by `data-lifecycle`,
+  which reads the DISABLED connection row's key through the clean-up's own
+  reader (the engine's reader takes enabled rows only), until DONE, or ends
+  `ABANDONED` after `CLEANUP_ABANDON_AFTER_DAYS` (30; Step 5c's choice, not an
+  owner decision). An empty ledger is DONE with the outcome `NOTHING_RECORDED`,
+  never a bare DONE, and a truncated ledger read is `LEDGER_TRUNCATED`.
+- **The DSAR clean-up runs after `eraseUser`'s transaction commits, never inside
+  it**, over the tenants `readErasureWorkspaces` found (a membership is a
+  RESTRICT blocker, so none survives to erasure to be read instead), and its
+  records name tenants and connections, never the person.
+- **The record's outcome column is `outcome`, not `reason`.** A write to a model
+  outside the encryption manifest encrypts EVERY manifest field name it
+  carries, and `reason` is one: a CHECK on it then refuses ciphertext. Name a
+  new plaintext column on any model away from the manifest's field names.
+- **The reconciliation** (`reconcileLostSessionDeletes`, run by
+  `data-lifecycle` over every tenant that is not soft-deleted, disabled
+  connections included) does three things, and is the ONE periodic retry of a
+  session: do not open a second. It retries every session whose LATEST step is
+  `SESSION_DELETE_FAILED` (#5843) through the clean-up's own `deleteSession`,
+  and on done or a 404 writes `SESSION_DELETED` on the run's ledger through
+  `sessionStepRecord` (`managed-agents/session-ledger.ts`, the shape the run
+  writes); any other outcome leaves it for the next pass, metered
+  (`agentic.managed_agents.failed_delete_retry`). A session that was ever KEPT
+  is never this path's (decision 4). The failed steps are found by their
+  plaintext `FAILED` status, because the lifecycle is in the encrypted
+  `inputJson`; per tenant per pass it reads the newest
+  `FAILED_DELETE_READ_CAP` (1,000; more is `LEDGER_TRUNCATED`) and attempts at
+  most `FAILED_DELETE_RETRY_BATCH` (100), oldest first, under the 60 s deadline.
+  It settles every session a dead worker ABANDONED (Step 5H, #4169): only
+  `SESSION_CREATED` on the ledger, recorded in the last seven days and longer
+  ago than `ABANDONED_SESSION_MIN_AGE_MS` (the wall clock plus ten minutes, so
+  no live segment can still settle it), as the run's own settle would have:
+  recorded `SESSION_KEPT` on a connection that keeps sessions, else deleted and
+  recorded `SESSION_DELETED` (`agentic.managed_agents.abandoned_session`). It
+  NEVER takes a session whose run is still RUNNING, whatever its age and
+  whatever its lease, nor one whose run has been PAUSED for less than
+  `PAUSED_SESSION_HOLD_MS` (24 hours, from the row's `updatedAt`, which the
+  drain's write moved) (`readHeldRunIds`): a retry, a takeover or a person's
+  resume reconnects to it (below). That status check, not the age, is what
+  keeps the pass and a reconnecting segment off one session: a reconnect
+  happens only under a lease, a lease only on a RUNNING run, and a PAUSED run
+  becomes RUNNING only through a resume's claim. A run PAUSED past the hold has
+  its session settled, and so does a run that ended within the lookback but
+  started before it: both are read by the run's own state, with every session
+  step whatever its age (`readLongLivedRunSessions`), because a session a
+  resume carried across segments can be older than the lookback. A run that
+  stays RUNNING with nobody driving it is reaped, and the next pass settles its
+  session. It also reads back every session
+  recorded DELETED in the last seven days, deletes one that still exists, and
+  meters it (`agentic.managed_agents.lost_delete`).
+
+**A retried or taken-over segment RECONNECTS to its session** (#5854, owner
+decision 2026-11-25; `managed-agents/reconnect.ts`, the engine in `execute.ts`).
+This replaced the rule that a run never re-attaches to a session. It does not
+pause for a person and never makes a second session for the segment. Rules
+that are each one careless edit from being undone:
+
+- **The worker says where the segment began; the ledger says which session.**
+  `segmentRecoveryOf('managed-agents')` is `SESSION`: the worker anchors the
+  segment as it does Flue's, never pauses it, and sets
+  `RequestContext.runSegmentFromSeq` (a first attempt's own `fromSeq`, under
+  which the ledger holds nothing of its own; a retry's or a takeover's, the
+  first attempt's). The engine reads that part of the ledger
+  (`readSegmentLedger`) BEFORE the segment's start settles anything, and the
+  NEWEST session there decides: none, create one; never settled, reconnect;
+  deleted, kept or failed to delete, refuse by name
+  (`managed_agents_reconnect_session_settled`). A session the start found
+  unrecorded is never continued. A job naming no segment reconnects to
+  nothing.
+- **Everything a fresh session is checked for, a reconnected one is too.** The
+  agent and environment drift checks run again (their refusals then say the run
+  was not continued, and delete the session); the session is read first (404:
+  `managed_agents_reconnect_session_gone`, recorded `SESSION_DELETED` with
+  `foundGone`; terminated: `_session_terminated`, deleted); an interrupt in its
+  history means an earlier attempt stopped it (`_session_stopped`); a guard
+  verdict any step of the session recorded is latched again before anything is
+  sent, so a flagged kept result never reaches the model.
+- **The history is read paged and bounded**, `SESSION_HISTORY_READ_CAP` (5,000)
+  in pages of 100 through the SDK's cursor, and one more event is refused
+  (`managed_agents_session_history_truncated`), never continued on part of it.
+  A dropped stream mid-run reads it the same way.
+- **No call is made twice, and none is guessed about.** The run's ONE
+  `WorkflowRunCheckpoint` row is kept as the Tool Runner keeps it, by the same
+  store and the same queue hooks: every turn's MODEL_CALL step points it at the
+  session and the span in its own transaction (a sealed pointer, format
+  `inflect-managed-agents-session/1`, in place of a transcript), the call about
+  to run is named in flight before the funnel, and its result is kept once it
+  settles (`keptResultOf`, which is also how the engine builds the answer it
+  sends, so a kept result is byte for byte the dead attempt's). On reconnect,
+  events up to the last span the ledger recorded are bookkeeping only; later
+  ones are handled as the stream would have, except that NO CALL IS RUN; then
+  every custom-tool call with no result event is answered: kept as kept, the
+  one in flight `TOOL_CALL_OUTCOME_UNKNOWN`, any other `TOOL_CALL_NOT_RUN` (a
+  FAILED step charged one STEPS each). Do not add a second store, and do not
+  let the replay run a call because its turn was never recorded: that is the
+  one kind of call the rule answers NOT RUN.
+- **A worker that lost its run to a continuation leaves the session alone**
+  (`lostRunDestination` in `run-lease.ts`, `state.handedOver`): no answer, no
+  interrupt, no delete, asked again in `settleSession` right before the delete.
+  A continuation is a SUCCESSOR (another worker holds the lease) or CONTINUES
+  (nobody holds it and the run is not ABORTED or FAILED: the SIGTERM drain
+  PAUSED it, and a resume may already have claimed it back). Only a lease
+  cleared to nobody on an ABORTED or FAILED run (an operator, the reaper) stops
+  the run as an Abort does and settles the session. A read that fails is read
+  as a handover: a session left alone is recoverable, one deleted under a
+  continuation is not.
+- **A person's resume of a PAUSED run reconnects too** (the owner's second
+  decision of 2026-11-25), as the Tool Runner continues a paused run from its
+  kept checkpoint. `resumeWorkflowRun` puts the pause's instant (the row's
+  `updatedAt` before its claim) in the job as `pausedAt`; the worker, on a
+  `SESSION` engine, anchors the new segment at the PAUSED segment's start
+  (`anchorSegment`'s `continuePaused`: the pause keeps the anchor), so the
+  engine finds the session the drain left open, ONE session, the newest that
+  segment's ledger names, with every check above. A run resumed from
+  AWAITING_APPROVAL never continues: its session was settled when it parked.
+  A resume claimed more than `PAUSED_SESSION_RESUME_WINDOW_MS` (an hour inside
+  the hold) after the pause settles the session itself and fails
+  `managed_agents_reconnect_resumed_too_late`; one that finds the session
+  already settled fails `_session_settled_while_paused`. The resume and the
+  reconciliation decide from the same instant an hour apart, so neither
+  continues a session the other is deleting. Do not measure the hold from the
+  session's creation: a resume carries a session across segments.
+- **An operator's Abort of a run no worker drives settles its session**
+  (`settleAbortedRunSessions` in `usecases/managed-agents-cleanup.ts`): after
+  the Abort's transaction commits, by recorded id, through the clean-up's own
+  `deleteSession`, under a 15 s deadline; recorded KEPT where the connection
+  keeps sessions, and `SESSION_DELETE_FAILED` (so the failed-delete retry takes
+  it) when it cannot finish. A RUNNING run's engine settles its own.
+- **A kill engaged while a run is PAUSED does not delete its session.** No
+  engine executes a PAUSED run, and the kill is read where a run executes: a
+  resume reads it first and settles the run, leaving the session to the next
+  reconciliation pass (the run has then ended), and the hold or an Abort bound
+  it otherwise. A RETIRED agent's PAUSED run is never held: it can never be
+  resumed, so the next pass settles its session.
+- **The first MODEL_CALL of a reconnected segment** carries
+  `reconnectedToSession` and `reconnectedAfterEventId` (the last history event
+  the reconnect read). No new session lifecycle value is written: the
+  reconciliation's abandoned rule counts a session's lifecycles.
+
+**Hosting in Inflect's own Anthropic organisation is built and switched off by
+ONE source constant** (Step 6b, #4172, shape MA-C1;
+`src/lib/agentic/managed-agents/hosted-activation.ts`).
+`HOSTED_MANAGED_AGENTS_ACTIVE` is a plain `false` in a module that imports
+nothing; setting it true is Step 6c, the sub-processor activation (Anthropic
+(g)), after the notice window closes on 2026-12-24. Never an env variable, a
+template or a tenant setting, and nothing in `src/` writes it
+(`tests/guards/hosted-managed-agents-activation.test.ts`). Tests reach `true`
+only through a `jest.mock` getter on that leaf module.
+
+**Inflect's workspace key has one reader, and it asks the constant first.**
+`inflectHostedWorkspace` (`managed-agents/workspace.ts`) returns
+`HOSTED_NOT_ACTIVE` before it reads `AGENT_MANAGED_AGENTS_HOSTED_WORKSPACE_ID`
+or `_API_KEY`; no other file in `src/` but `env.ts` names either variable (the
+guard reads the source for both). Every client is still built by
+`managedAgentsClientFor` with its allowlist: never add a second constructor
+for the hosted key.
+
+**One resolution decides the workspace** (`resolveManagedAgentsWorkspace`; the
+settings read `readManagedAgentsWorkspaceState`, key-free, applies the same
+rules). The tenant's own connection wins, and an ambiguous or unreadable one
+REFUSES, never falls back to Inflect's workspace. Otherwise the hosted terms in
+a fixed order, the first that fails named: `HOSTED_NOT_ACTIVE`,
+`HOSTED_NOT_CONFIGURED`, `HOSTED_NOT_OPTED_IN`, `HOSTED_LOCAL_ONLY`,
+`HOSTED_NOT_ENTITLED`. The driver, provisioning and the engine setting all ask
+it; do not read `readWorkspaceConnection` directly for a run again. A hosted
+workspace is recorded under the fixed connection id `inflect-hosted`
+(`INFLECT_HOSTED_CONNECTION_ID`; no `IntegrationConnection` row, and a
+migration CHECK names it), never keeps sessions (decision 4 is MA-C2's only),
+and the ledger's `SESSION_CREATED` and every `MODEL_CALL` step record
+`workspaceKind` / `workspace`.
+
+**The hosted opt-in has one writer, an owner in person**
+(`usecases/hosted-managed-agents-opt-in.ts`,
+`TenantSecuritySettings.hostedManagedAgentsOptIn`). Its route carries a literal
+`requirePermission('admin.tenant_lifecycle')`; the usecase asks the key again
+and refuses an API key, an agent and any non-USER actor type (a job), audits
+every change (`HOSTED_MANAGED_AGENTS_OPT_IN_CHANGED`), refuses an opt-in that
+cannot be honoured (`HOSTED_NOT_OFFERED`, `_NOT_ENTITLED`, `_LOCAL_ONLY`), and
+always allows an opt-out, which runs Step 5c's clean-up as a
+`CONNECTION_REMOVED` record under `inflect-hosted` (so a later re-opt-in treats
+the old provisions as archived). The Admin → AI features section renders
+nothing until hosting is offered.
+
+**Hosted capacity is two source constants, and a run over one is REFUSED,
+not held** (`managed-agents/hosted-capacity.ts`: 1 per tenant, 2 per
+deployment, below the Environments API's five concurrent requests shared by
+production and staging). `claimHostedSlot` calls the SECURITY DEFINER function
+`hosted_managed_agents_claim_slot`, which counts hosted runs RUNNING with a
+live run lease (#5900) across every tenant under one advisory lock and sets
+`WorkflowRun.hostedManagedAgents`; a run without a lease is
+`HOSTED_RUN_NOT_LEASED`. Never re-enqueue a refused segment to make it wait:
+#5900 names each segment's job, and BullMQ drops the duplicate.
+
+**A purge of Inflect's own workspace is RETRIED; a customer's is not.**
+Decision 7 forbids keeping the CUSTOMER's key; Inflect's key is deployment
+configuration that no purge destroys, so `cleanUpManagedAgentsBeforePurge`
+writes an unfinished `inflect-hosted` record `OPEN` (never
+`PURGED_KEY_DESTROYED_UNFINISHED`; two CHECKs hold both halves), and the retry
+works from the record's own `pendingSessionIds` / `pendingAgentIds` because the
+tenant's provisions are gone. The reconciliation enumerates hosted tenants from
+`AgentProfileProvision`, and a DSAR erasure skips the hosted workspace (no
+kept sessions). While the constant is false a hosted record cannot be opened:
+it stays `OPEN` (`HOSTED_NOT_ACTIVE`) and ends `ABANDONED` after 30 days.
+
+**Hosted runs sit behind the plan entitlement `hostedManagedAgents`**
+(`GatedFeature` in `src/lib/billing/entitlements.ts`), and NO plan includes it,
+ENTERPRISE and self-hosted included: which plans do is an owner decision, a
+one-line diff in `PLAN_FEATURES`. A hosted run's usage is recorded per tenant
+through `WorkflowRun.hostedManagedAgents` with the run's `costTokens` and its
+span-derived `MODEL_CALL` steps.
+
+**A hosted session's time is recorded per tenant, and unknown is never zero**
+(#4173, owner decision 4 of 2026-11-25; `managed-agents/session-usage.ts`).
+The figure is the session's `usage.active_seconds`, which the SDK names as what
+its runtime is priced on (not `stats.active_seconds`, which sums threads). The
+settle's own status poll reads it, and `meterHostedSession` records it BEFORE
+the delete and never throws. `WorkflowRun.hostedSessionsUnmetered` counts a
+hosted session up at its `SESSION_CREATED` step and down when its usage is
+read; `hostedSessionSeconds` sums what was read and stays NULL until something
+is. So a failed read, a session still running and one a dead worker left all
+read as unknown. Only a `HOSTED` route meters, both writes ask
+`"hostedManagedAgents" = true`, and a CHECK refuses either column on any other
+run: a tenant's own workspace bills the tenant. Do not write 0 for "not read",
+and do not meter from `stats`.
+
+**Connecting a workspace's own Anthropic workspace cleans up what Inflect
+hosted for it, and withdraws the opt-in** (#4173, owner decision 3 of
+2026-11-25; `usecases/hosted-managed-agents-own-workspace.ts`). After an
+enabled `anthropic-workspace` save commits, and only while hosted records exist
+that no DONE hosted clean-up covers (the opt-in, an OPEN hosted record, or a
+hosted provision or run newer than the last DONE record's `coversUntil`), it
+opens Step 5c's `CONNECTION_REMOVED` record under `inflect-hosted`: recorded ids
+only, retried by data-lifecycle, `HOSTED_NOT_ACTIVE` and no request while the
+constant is false. The opt-in goes off through `withdrawHostedOptInOnOwnWorkspace`
+in the opt-in's one-writer file, which can only turn it off and is audited with
+`cause: OWN_WORKSPACE_CONNECTED`, so that removing the own connection later never
+moves runs to Inflect's workspace without an owner opting in again. Never fail
+the save on it, and do not widen the trigger to every save: a re-archive is not
+known to be done.
 
 ## Testing Conventions
 
@@ -4167,6 +4904,13 @@ stands for that PR only — not as a precedent.
 - **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`.
 - **Path alias**: `@/` maps to `src/`. Always use this alias — never relative paths crossing layer boundaries.
 - **Three DB connection vars**: `DATABASE_URL` points to PgBouncer (transaction-mode, used at runtime). `DIRECT_DATABASE_URL` points directly to Postgres (used for Prisma migrations). `DATABASE_READ_URL` is the optional read-replica string — when set, replica-tolerant reads route through `prismaRead` / `runInTenantReadContext`; unset means single-DB mode and `prismaRead === prisma`. See `docs/database-routing.md`.
+- **Every page renders on a 360 px phone.** Split at `md:`; header actions
+  through `PageActions` (primary + "⋯" via `OverflowAction`, destructive stays
+  visible); tab strips through `ScrollCueStrip`; rows with actions wrap, no
+  fixed-width row that never does; fields stay 16 px on touch; shared
+  primitives only; heavy phone-only branches load lazily. The mobile E2E
+  project ratchets it — see `docs/new-subsystem-checklist.md` §6 and
+  `docs/mobile-audit.md`.
 - **Page-section rhythm** (Roadmap-5 PR-9): the spacing scale
   (`tight` / `compact` / `default` / `section` / `page`) is rich, but
   vertical page rhythm wants only TWO answers most of the time.

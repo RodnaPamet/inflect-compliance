@@ -77,9 +77,11 @@
       "context": "Context",
       "detailSections": "Detail sections",
       "editColumns": "Edit columns",
-      "noItemsFound": "No items found"
+      "noItemsFound": "No items found",
+      "nounSelected": "{noun} selected"
     },
     "ui": {
+      "shortcutUnpinNode": "Unpin the diagram node",
       "select": "Select…",
       "noResults": "No results",
       "loading": "Loading…",
@@ -160,6 +162,11 @@
       "sankeyActualSize": "Actual size",
       "sankeyNodeTitle": "{label} (weight {weight})",
       "sankeyLinkTitle": "{relation} ({value})",
+      "sankeyPhone": {
+        "notice": "The flow diagram is drawn for a larger screen. Here is every flow it shows, as a list.",
+        "flowCount": "Flows: {count}",
+        "targetsAria": "Linked from {name}"
+      },
       "sankeyColumn": {
         "asset": "Assets",
         "risk": "Risks",
@@ -199,7 +206,25 @@
         "INCIDENT": "incidents",
         "FRAMEWORK_REQUIREMENT": "framework requirements"
       },
-      "noData": "No data"
+      "noData": "No data",
+      "expandAll": "Expand all",
+      "collapseAll": "Collapse all",
+      "freshness": {
+        "fresh": "Fresh",
+        "stale": "Stale",
+        "outdated": "Outdated",
+        "unknown": "No refresh recorded",
+        "today": "today",
+        "yesterday": "yesterday",
+        "daysAgo": "{days}d ago",
+        "monthsAgo": "{months}mo ago",
+        "yearsAgo": "{years}y ago",
+        "titleUnknown": "No refresh timestamp on this evidence.",
+        "title": "Last refreshed {age}. Threshold: green <{warn}d, amber <{stale}d, red {stale}d+."
+      },
+      "sections": "Sections",
+      "noItems": "No items",
+      "noTraceabilityLinks": "No traceability links to display"
     },
     "calendar": {
       "prevYear": "Go to previous year",
@@ -288,9 +313,27 @@
       "cellRisksIdentified": "{count} Risks identified",
       "movementMore": "+{count} more"
     },
+    "parentLabels": {
+      "a2aPeers": "A2A peers",
+      "agent": "Agent",
+      "agentRuns": "Runs",
+      "aiSystems": "AI Systems",
+      "auditCycle": "Audit cycle",
+      "auditCycles": "Audit cycles",
+      "businessContinuity": "Business Continuity",
+      "externalTools": "External tools",
+      "framework": "Framework",
+      "integrations": "Integrations",
+      "nis2": "NIS2",
+      "nis2Gap": "NIS2 Gap Assessment",
+      "riskRegister": "Risk Register",
+      "soa": "SoA",
+      "vendorTemplates": "Vendor templates"
+    },
     "sections": {
       "accessReviews": "Access reviews",
       "admin": "Admin",
+      "agents": "Agents",
       "assets": "Assets",
       "audits": "Internal Audit",
       "calendar": "Calendar",
@@ -301,15 +344,19 @@
       "evidence": "Evidence",
       "findings": "Findings",
       "frameworks": "Frameworks",
+      "frameworkUpdates": "Framework updates",
+      "incidents": "Incidents",
       "issues": "Issues",
       "notifications": "Notifications",
       "policies": "Policies",
       "processes": "Processes",
       "reports": "Reports",
       "risks": "Risks",
+      "securityTesting": "Security testing",
       "tasks": "Tasks",
       "tests": "Tests",
-      "vendors": "Vendors"
+      "vendors": "Vendors",
+      "vulnerabilities": "Vulnerabilities"
     },
     "retry": "Retry",
     "skeleton": {
@@ -332,6 +379,10 @@
       "uploaded": "Uploaded",
       "cancelled": "Cancelled",
       "failed": "Failed"
+    },
+    "filePicker": {
+      "choose": "Choose file",
+      "none": "No file chosen"
     },
     "fileKinds": {
       "link": "Link",
@@ -735,6 +786,23 @@
         "asset": "asset",
         "incident": "incident",
         "issue": "issue"
+      },
+      "verbFallback": "{action}",
+      "entityFallback": "{entity}",
+      "event": {
+        "AUTH_LOGIN_SUCCESS": "signed in",
+        "AUTH_LOGIN_FAILURE": "failed to sign in",
+        "AUTH_LOGIN_RATE_LIMITED": "was rate-limited while signing in",
+        "AUTH_PASSWORD_CHANGED": "changed their password",
+        "AUTH_PASSWORD_RESET_REQUESTED": "requested a password reset",
+        "AUTH_PASSWORD_RESET_COMPLETED": "reset their password",
+        "AUTH_EMAIL_VERIFIED": "verified their email address",
+        "MFA_ENROLLED": "enrolled in MFA",
+        "MFA_REMOVED": "removed MFA",
+        "MFA_CHALLENGE_PASSED": "passed an MFA challenge",
+        "MFA_CHALLENGE_FAILED": "failed an MFA challenge",
+        "AUTHZ_DENIED": "was denied access",
+        "TENANT_SEEDED": "set up the workspace"
       }
     },
     "kpiTrend30Day": "{label} 30-day trend",
@@ -1100,7 +1168,7 @@
       "breadcrumb": "Import",
       "title": "Import assets from CSV",
       "csvFormat": "CSV format",
-      "csvDesc": "Upload a CSV file with at minimum Name and Type columns. Optional columns: Status, Owner, Classification, Location, Confidentiality, Integrity, Availability (1-5), Retention, RetentionUntil (YYYY-MM-DD), ExternalRef, Dependencies, BusinessProcesses, DataResidency, CPE, Vendor, Product, Version.",
+      "csvDesc": "Upload a CSV file with at minimum <code>Name</code> and <code>Type</code> columns. Optional columns: <code>Status</code>, <code>Owner</code>, <code>Classification</code>, <code>Location</code>, <code>Confidentiality</code>, <code>Integrity</code>, <code>Availability</code> (1-5), <code>Retention</code>, <code>RetentionUntil</code> (YYYY-MM-DD), <code>ExternalRef</code>, <code>Dependencies</code>, <code>BusinessProcesses</code>, <code>DataResidency</code>, <code>CPE</code>, <code>Vendor</code>, <code>Product</code>, <code>Version</code>.",
       "chooseFile": "Choose CSV file",
       "assetsToImport": "{count} asset(s) to import",
       "importing": "Importing… ({count})",
@@ -1802,7 +1870,15 @@
       "suggesting": "Suggesting…",
       "noSuggestions": "No suggestions",
       "noSuggestionsHint": "Nothing links your risks closely enough. Pairs are suggested from what risks share, such as a category or an asset.",
-      "editPairAria": "Edit the figure for {a} and {b}, now {value}"
+      "editPairAria": "Edit the figure for {a} and {b}, now {value}",
+      "phone": {
+        "notice": "The matrix is easier to read on a larger screen. Here are the correlated pairs, strongest first.",
+        "none": "No pair of risks is correlated yet.",
+        "listAria": "Correlated pairs",
+        "uncorrelated": "Pairs that are not correlated: {count}",
+        "edit": "Edit",
+        "editAria": "Change the figure for {a} and {b}, now {value}"
+      }
     },
     "hierarchy": {
       "breadcrumb": "Hierarchy",
@@ -2207,6 +2283,13 @@
       "reputational": "Reputational",
       "physical": "Physical",
       "humanResources": "Human resources"
+    },
+    "aiAssistRail": {
+      "intro": "Let AI surface candidate risks from your asset inventory — each one scored, with a rationale and suggested controls.",
+      "step1": "Pick the assets in scope",
+      "step2": "AI drafts candidate risks",
+      "step3": "Review, edit, and apply",
+      "cta": "Generate risk suggestions"
     }
   },
   "controls": {
@@ -2304,6 +2387,11 @@
     },
     "list": {
       "closeQuickView": "Close the control quick view",
+      "sidePanel": {
+        "toggle": "Side panel",
+        "hide": "Hide the side panel: a click opens the control or task page",
+        "show": "Show the side panel: a click opens a quick view"
+      },
       "collapseAll": "Collapse all",
       "expandAll": "Expand all",
       "browse": "Browse",
@@ -2576,6 +2664,13 @@
       "source": {
         "MEASURED": "Measured",
         "DECLARED": "Declared"
+      },
+      "perYear": "{amount}/yr",
+      "gap": {
+        "noCost": "Set an annual cost to price this control",
+        "noEffectiveness": "Declare or measure an effectiveness signal",
+        "linkRiskFirst": "Link this control to a risk first",
+        "quantifyRisks": "Quantify the linked risks (SLE × ARO or FAIR) to price this control"
       }
     },
     "mappingsTab": {
@@ -2698,6 +2793,11 @@
       "selectRow": "Select {name}",
       "unresolvedNotice": "{count, plural, one {# selected template no longer exists and was not installed.} other {# selected templates no longer exist and were not installed.}}",
       "planLimitReached": "Your plan allows {limit} controls and this workspace has {current}, so these templates would go over the limit. Install fewer, or upgrade the plan.",
+      "phone": {
+        "selectAll": "Select all ({count})",
+        "clearSelection": "Clear selection",
+        "showMore": "Show more ({remaining} left)"
+      },
       "retry": "Retry"
     },
     "testPlan": {
@@ -2809,6 +2909,23 @@
       "PEOPLE": "People",
       "PHYSICAL": "Physical",
       "TECHNOLOGICAL": "Technological"
+    },
+    "isoDomainLabels": {
+      "GOVERNANCE": "Governance & policies",
+      "ASSET_MGMT": "Asset management",
+      "ACCESS_CONTROL": "Access control",
+      "SUPPLIER": "Supplier relationships",
+      "INCIDENT": "Incident management",
+      "CONTINUITY": "Business continuity",
+      "COMPLIANCE": "Compliance & legal",
+      "HR_SECURITY": "Human resource security",
+      "PHYSICAL": "Physical & environmental security",
+      "THREAT_VULN": "Threat & vulnerability management",
+      "OPERATIONS": "Operations security",
+      "CRYPTO": "Cryptography",
+      "NETWORK": "Network security",
+      "SECURE_DEV": "System development & secure coding",
+      "DATA_PROTECTION": "Data protection"
     },
     "eventLabels": {
       "CONTROL_CREATED": "Created",
@@ -3642,6 +3759,8 @@
       "versionEmpty": "No version published yet.",
       "createVersionHint": "Create a version in the Editor tab.",
       "contentEmpty": "No content",
+      "tocTitle": "Contents",
+      "tocAria": "Table of contents",
       "versionsEmpty": "No versions yet.",
       "published": "Published",
       "current": "Current",
@@ -3859,6 +3978,8 @@
     },
     "hub": {
       "lifecycleTitle": "Audit lifecycle",
+      "guideShow": "Show the guide",
+      "guideHide": "Hide the guide",
       "lifecycleSubtitle": "Plan, build, measure, and share an audit from end to end.",
       "cycles": "Cycles",
       "readiness": "Readiness",
@@ -4441,7 +4562,8 @@
       "impactCellAria": "{dimension} impact, point {row}",
       "impactRemoveAria": "Remove point {row}",
       "impactInvalid": "Each value must be a number, zero or more, and every point needs its hours. Fix the highlighted cells, then save.",
-      "hoursInvalid": "Enter whole hours, zero or more."
+      "hoursInvalid": "Enter whole hours, zero or more.",
+      "recoveryRationale": "Criticality: {criticality} · {mtpd, select, none {MTPD not set} other {MTPD {mtpd}h}}{rto, select, none {} other { · RTO {rto}h}} → recovery #{rank}"
     },
     "nis2Gap": {
       "runStatus": {
@@ -5016,7 +5138,9 @@
       "saving": "Saving…",
       "saved": "Finding saved.",
       "saveFailedGeneric": "Failed to save finding"
-    }
+    },
+    "resourceOne": "finding",
+    "resourceMany": "findings"
   },
   "reports": {
     "title": "Reports & Exports",
@@ -5115,6 +5239,16 @@
       "exceptedUntil": "Excepted until {date}",
       "otherSection": "Other"
     },
+    "soaMobile": {
+      "summaryAria": "Statement of Applicability summary",
+      "justification": "Justification",
+      "mappedControls": "Mapped controls ({count})"
+    },
+    "soaPrintMobile": {
+      "title": "This view is for printing",
+      "description": "The print layout is made for paper and a large screen. Print it or save it as a PDF, or read the Statement of Applicability on this phone.",
+      "openSoa": "Open the Statement of Applicability"
+    },
     "trustCenter": "Trust Center",
     "catalogSubtitle": "Framework-scoped coverage & readiness, gap analysis, risk and applicability reports.",
     "frameworkLabel": "Framework",
@@ -5143,10 +5277,22 @@
     "gapAnalysisHeading": "Gap analysis — {count} unmapped requirements",
     "noGaps": "Every requirement has at least one mapped control",
     "missingEvidenceHeading": "Controls missing evidence — {count}",
-    "riskTplPortfolio": "Portfolio Risk Summary",
-    "riskTplDeepDive": "Risk Deep Dive",
-    "riskTplBia": "Business Impact Analysis",
-    "riskTplMore": "+{count} more"
+    "riskTplMore": "+{count} more",
+    "sectionCoverageAria": "{section} coverage"
+  },
+  "riskReportTemplates": {
+    "PORTFOLIO_SUMMARY": {
+      "name": "Portfolio Risk Summary",
+      "description": "Executive VaR + top risks + appetite + BIA."
+    },
+    "RISK_DEEP_DIVE": {
+      "name": "Risk Deep Dive",
+      "description": "Single-risk FAIR decomposition + history."
+    },
+    "BIA": {
+      "name": "Business Impact Analysis",
+      "description": "RTO/RPO/MTPD + impact + revenue at risk."
+    }
   },
   "notifications": {
     "title": "Notifications",
@@ -5197,6 +5343,7 @@
     "action": "Action",
     "entity": "Entity",
     "details": "Details",
+    "auditPerson": "Person",
     "noEntries": "No audit log entries",
     "templateDescription": "Available policy templates to quick-start your compliance documentation.",
     "clickToUse": "Click to use as template",
@@ -5245,6 +5392,7 @@
       "commaSeparated": "Comma-separated",
       "issuerUrl": "Issuer URL",
       "clientId": "Client ID",
+      "clientIdPlaceholder": "client-id-from-idp",
       "clientSecret": "Client Secret",
       "showSecret": "Show client secret",
       "hideSecret": "Hide client secret",
@@ -5330,7 +5478,7 @@
       "setup3": "Set the <b>SCIM connector base URL</b> to the endpoint shown above.",
       "setup4": "Set <b>Authentication</b> to \"HTTP Header\" with the bearer token.",
       "setupActions": "Enable provisioning actions: <i>Create Users</i>, <i>Update User Attributes</i>, <i>Deactivate Users</i>.",
-      "roleMapBody": "<b>Role mapping:</b> SCIM-provisioned users are assigned the <s>Reader</s> role by default. Editors and Auditors can be mapped through your identity provider's group or role assignment. A group push from Microsoft Entra ID applies the Entra page's group mappings, up to the AI admin role. The Admin and Owner roles cannot be assigned through SCIM; they are set by hand.",
+      "roleMapBody": "<b>Role mapping:</b> SCIM-provisioned users are assigned the <s>{reader}</s> role by default. The {editor} and {auditor} roles can be mapped through your identity provider's group or role assignment. A group push from Microsoft Entra ID applies the Entra page's group mappings, up to the {aiAdmin} role. The {admin} and {owner} roles cannot be assigned through SCIM; they are set by hand.",
       "emptyTokensHint": "Generate a token to enable automated provisioning from your identity provider.",
       "tokenLabel": "Token label",
       "errRevoke": "Couldn't revoke the token. It is still active.",
@@ -5423,7 +5571,13 @@
         "DEACTIVATED": "Deactivated",
         "REMOVED": "Removed"
       },
-      "matrixNote": "Built-in roles only. A member with a custom role can do what that role grants instead."
+      "matrixNote": "Built-in roles only. A member with a custom role can do what that role grants instead.",
+      "byRole": {
+        "pickerAria": "Role",
+        "summary": "{role}: {granted} of {total} permissions",
+        "granted": "Allowed",
+        "notGranted": "Not allowed"
+      }
     },
     "roles": {
       "crumbSelf": "Custom Roles",
@@ -5513,6 +5667,8 @@
         "agent_external_tools": "Agent external tools",
         "agent_harness_ingest": "Agent scan reports",
         "integrations_ingest": "Third-party application scan reports",
+        "agent_rules_ingest": "Agent-surface rules scan reports",
+        "agent_probes_ingest": "Probe run reports",
         "agent_ownership": "Own agents",
         "agent_skill_review": "Review agent skills",
         "agent_skill_author": "Author agent skills"
@@ -5746,6 +5902,20 @@
         "saveFailed": "Could not save the rotation age.",
         "unavailable": "The rotation age could not be loaded. Changing it requires security settings access."
       },
+      "incidentAuthority": {
+        "title": "Incident notification authority",
+        "description": "The CSIRT or competent authority this workspace notifies of a significant incident under NIS2 Article 23. It depends on your jurisdiction, for example CCB (Belgium), NCSC-NL (Netherlands) or BSI (Germany). Every incident shows it as the authority to notify.",
+        "label": "Authority",
+        "hint": "Up to {max} characters. Leave it empty to name none.",
+        "placeholder": "e.g. BSI (Germany)",
+        "stateSet": "Incidents name {authority} as the authority to notify.",
+        "stateNone": "No authority is named. Incidents ask whoever reads them to name one.",
+        "save": "Save authority",
+        "saved": "Authority saved. Incidents show it now.",
+        "cleared": "Authority cleared.",
+        "saveFailed": "Could not save the authority.",
+        "unavailable": "The authority could not be loaded. Changing it requires security settings access."
+      },
       "agentTurnCaps": {
         "title": "Agent per-turn limits",
         "description": "The most one agent turn may start in this workspace. Your organization sets the limit; this workspace can only lower it.",
@@ -5787,6 +5957,9 @@
       "tabCoverage": "ASI coverage",
       "tabRuns": "Runs",
       "tabBreaker": "Circuit breaker",
+      "tabGroupAssessment": "Assessment",
+      "tabGroupAuthority": "Authority",
+      "tabGroupActivity": "Activity",
       "metaAutonomy": "Autonomy",
       "metaAccess": "Data access",
       "metaReversibility": "Reversibility",
@@ -8971,6 +9144,10 @@
         "TOOL_RUNNER": {
           "name": "Tool Runner engine",
           "description": "A model chooses which of the agent's tools to call, following the instructions on the agent's Behaviour tab. Every call still goes through the agent's grants and controls. Powered by Claude."
+        },
+        "MANAGED_AGENTS": {
+          "name": "Managed Agents engine",
+          "description": "A model in your own Anthropic workspace chooses which of the agent's tools to call, following the instructions on the agent's Behaviour tab. Every call comes back to Inflect and goes through the agent's grants and controls. Needs a connected Anthropic workspace. Powered by Claude."
         }
       },
       "gateHeading": "What decides the engine",
@@ -8978,12 +9155,14 @@
       "confirmTitle": {
         "STATIC": "Switch this workspace to the built-in engine?",
         "FLUE": "Switch this workspace to the Flue engine?",
-        "TOOL_RUNNER": "Switch this workspace to the Tool Runner engine?"
+        "TOOL_RUNNER": "Switch this workspace to the Tool Runner engine?",
+        "MANAGED_AGENTS": "Switch this workspace to the Managed Agents engine?"
       },
       "confirmBody": {
         "FLUE": "Runs already in progress stay on the engine they started on. A paused run that is resumed, and every new run, will use the Flue engine if its workflow asks for it and the conditions below are met. Every call still goes through the agent's grants, policy card, autonomy ceiling and kill switch. You can switch back at any time.",
         "STATIC": "Runs already in progress stay on the engine they started on. A paused run that is resumed, and every new run, will use the built-in engine. You can switch back at any time.",
-        "TOOL_RUNNER": "Runs already in progress stay on the engine they started on. Every new profile run will use the Tool Runner engine, which sends the agent's instructions and the results of its tool calls to Anthropic. Workflows that ask for the Flue engine run on the built-in engine instead. Every call still goes through the agent's grants, policy card, autonomy ceiling and kill switch. You can switch back at any time."
+        "TOOL_RUNNER": "Runs already in progress stay on the engine they started on. Every new profile run will use the Tool Runner engine, which sends the agent's instructions and the results of its tool calls to Anthropic. Workflows that ask for the Flue engine run on the built-in engine instead. Every call still goes through the agent's grants, policy card, autonomy ceiling and kill switch. You can switch back at any time.",
+        "MANAGED_AGENTS": "Runs already in progress stay on the engine they started on. Every new profile run will run as a session in your connected Anthropic workspace, which holds the agent's instructions, its messages and the results of its tool calls until the run ends. Workflows that ask for the Flue engine run on the built-in engine instead. Every call still goes through the agent's grants, policy card, autonomy ceiling and kill switch. You can switch back at any time."
       },
       "confirmLabel": "Switch engine",
       "term": {
@@ -9018,7 +9197,53 @@
       },
       "toolRunnerStartNote": "A Tool Runner run starts in two ways: a Test run from an agent's Behaviour tab, which is always read-only, or an automation rule's Invoke agent action on a profile version that allows automation starts. Either way it runs as that agent, under the agent's own grants and controls.",
       "organizationTerm": "Set by your organization",
-      "deploymentOffOrganization": "Your organization can turn on the Tool Runner engine for its workspaces in the organization's settings."
+      "deploymentOffOrganization": "Your organization can turn on the Tool Runner engine for its workspaces in the organization's settings.",
+      "deploymentOffWorkspaceManagedAgents": "An owner can turn on the Managed Agents engine for this workspace in the section above.",
+      "runsOnManagedAgents": "In this workspace, agent profiles run on the Managed Agents engine, in your connected Anthropic workspace.",
+      "runsOnManagedAgentsNotReady": "This workspace has chosen the Managed Agents engine, but no Managed Agents run can start yet. The checklist below shows what is missing.",
+      "reasonManagedAgents": {
+        "ENV_DISABLED": "Runs use the built-in engine because the Managed Agents engine is not turned on for this deployment. Only the deployment's operator can turn it on.",
+        "DRIVER_NOT_IMPLEMENTED": "Runs use the built-in engine because this version of Inflect does not include the Managed Agents engine, even though both the deployment and this workspace ask for it.",
+        "NO_WORKFLOW_REQUESTS_IT": "Runs use the built-in engine because agent profiles are not turned on for this workspace, and they are what ask for the Managed Agents engine.",
+        "WORKSPACE_OFF": "Runs use the built-in engine because the Managed Agents engine is turned off for this workspace. An owner can turn it on in the Managed Agents engine section above."
+      },
+      "deploymentOffStoredManagedAgents": "This workspace has chosen the Managed Agents engine, so its profile runs move to it as soon as the switch is turned on.",
+      "wiringHeadingManagedAgents": "What a Managed Agents run needs before it can start",
+      "managedAgentsTerm": {
+        "ENV": "The Managed Agents engine is turned on for this workspace",
+        "TENANT": "This workspace has chosen it",
+        "BUILD": "This build ships the Managed Agents engine",
+        "PROFILES": "Agent profiles are turned on for this workspace",
+        "WORKSPACE": "One Anthropic workspace is connected and enabled",
+        "REGISTERED_AGENT": "An active, risk-assessed agent is registered"
+      },
+      "managedAgentsStartNote": "A Managed Agents run starts in two ways: a Test run of the approved version from an agent's Behaviour tab, which is always read-only, or an automation rule's Invoke agent action on a profile version that allows automation starts. Approving a version is what creates its agent in your Anthropic workspace.",
+      "managedAgentsNeedsWorkspace": "Connect your Anthropic workspace on the Integrations page before you choose this engine.",
+      "managedAgentsAmbiguousWorkspace": "More than one Anthropic workspace is connected and enabled. Disable all but one on the Integrations page before you choose this engine.",
+      "managedAgentsExplainer": {
+        "heading": "What the Managed Agents engine does with your data",
+        "where": "Each run is a conversation with a model in your own Anthropic workspace, which you connected with your own key. Anthropic acts as your processor, at your direction.",
+        "sessions": "The conversation (the agent's instructions, its messages and the results of its tool calls) exists in your workspace until the run ends, and Inflect deletes it then. If you tick \"Keep sessions in my workspace\" on the Anthropic workspace connection, it stays there until you delete it, or until Inflect deletes it when your Inflect workspace is purged or the connection is removed.",
+        "controls": "The model runs in your workspace, but every tool call comes back to Inflect and goes through the agent's grants, policy card, autonomy ceiling and kill switch. The agent Inflect creates there holds Inflect's own fixed instructions and the tool descriptions, never yours.",
+        "record": "Inflect records what it sent and every tool call, but cannot see the exact prompt of each model call, which stays in your workspace. The run timeline marks those records.",
+        "keyHolders": "Anyone who holds your Anthropic workspace's key can add messages to a running conversation, just as they can act anywhere else in your workspace; Inflect does not detect this, but it still checks every tool call the agent makes."
+      }
+    },
+    "managedAgentsSwitch": {
+      "heading": "Managed Agents engine",
+      "description": "Lets this workspace's agents run on Anthropic's Managed Agents engine, in the Anthropic workspace you connect on the Integrations page. Turning it off stops new runs on that engine and hides the Anthropic workspace card. Your connection, your engine choice and what is already in your Anthropic workspace are kept, so turning it back on carries on where you left off.",
+      "on": "On",
+      "off": "Off",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "operatorOn": "This deployment's operator has turned the Managed Agents engine on for every workspace, so the choice here is not used while that holds.",
+      "operatorOff": "This deployment's operator has turned the Managed Agents engine off for every workspace, so it stays off whatever is chosen here.",
+      "storedOn": "The choice saved for this workspace is on. It applies once the operator leaves the decision to each workspace.",
+      "storedOff": "The choice saved for this workspace is off. It applies once the operator leaves the decision to each workspace.",
+      "ownerOnly": "Only a workspace owner can turn the Managed Agents engine on or off.",
+      "saveFailedHeading": "The change was not saved",
+      "saveFailedBody": "The setting could not be saved. Try again.",
+      "loadFailed": "The Managed Agents setting could not be loaded."
     },
     "modules": {
       "forbidden": "Only a workspace owner can turn product modules on or off. An administrator cannot grant this.",
@@ -9332,6 +9557,28 @@
         }
       }
     },
+    "hostedAgents": {
+      "heading": "Agents hosted by Inflect",
+      "intro": "A workspace that has no Anthropic workspace of its own can have Inflect run its agents in Inflect's own Anthropic organisation. Only an owner can turn this on, and only after reading what it means.",
+      "termsHeading": "What opting in means",
+      "termConversation": "Each agent run's conversation, which holds your agent's instructions and what its tools read, runs in Inflect's Anthropic organisation and is stored there, in the US, without Zero Data Retention, until the run ends. Inflect deletes it when the run ends.",
+      "termAgents": "Inflect also creates agent objects there. They hold only Inflect's own instructions and tool descriptions, never yours. They are archived when they are no longer needed and are never deleted.",
+      "termOwnWorkspace": "If this workspace connects its own Anthropic workspace, its agents always run there instead.",
+      "termOptOut": "Opting out deletes the conversations and archives the agents Inflect created there for this workspace.",
+      "optedIn": "Opted in",
+      "notOptedIn": "Not opted in",
+      "optIn": "Opt in",
+      "optOut": "Opt out",
+      "notOffered": "This deployment does not offer hosted agents at the moment, so they do not run, whatever is chosen here.",
+      "notEntitled": "This workspace's plan does not include hosted agents.",
+      "localOnly": "Hosted agents are not available while this workspace keeps AI processing local, because they are stored in the US.",
+      "ownWorkspace": "This workspace has its own Anthropic workspace connected, so its agents run there.",
+      "inEffect": "Agents of this workspace that use the Managed Agents engine run in Inflect's Anthropic organisation.",
+      "saveFailedHeading": "The change was not saved",
+      "saveFailedBody": "The setting could not be saved. Try again.",
+      "loadFailed": "The hosted agents setting could not be loaded.",
+      "forbidden": "Only an owner can decide whether agents may be hosted by Inflect."
+    },
     "vendorAnswerType": {
       "YES_NO": "Yes or no",
       "SINGLE_SELECT": "Single choice",
@@ -9340,6 +9587,94 @@
       "NUMBER": "Number",
       "SCALE": "Scale",
       "FILE_UPLOAD": "File upload"
+    },
+    "auditActionChip": {
+      "composed": "{entity} {verb}",
+      "event": {
+        "AUTH_LOGIN_SUCCESS": "Sign-in",
+        "AUTH_LOGIN_FAILURE": "Failed sign-in",
+        "AUTH_LOGIN_RATE_LIMITED": "Sign-in rate-limited",
+        "AUTH_PASSWORD_CHANGED": "Password changed",
+        "AUTH_PASSWORD_RESET_REQUESTED": "Password reset requested",
+        "AUTH_PASSWORD_RESET_COMPLETED": "Password reset",
+        "AUTH_EMAIL_VERIFIED": "Email verified",
+        "MFA_ENROLLED": "MFA enrolled",
+        "MFA_REMOVED": "MFA removed",
+        "MFA_CHALLENGE_PASSED": "MFA challenge passed",
+        "MFA_CHALLENGE_FAILED": "MFA challenge failed",
+        "AUTHZ_DENIED": "Authorization denied",
+        "TENANT_SEEDED": "Workspace set up"
+      },
+      "verb": {
+        "CREATED": "created",
+        "UPDATED": "updated",
+        "DELETED": "deleted",
+        "APPROVED": "approved",
+        "REJECTED": "rejected",
+        "CLOSED": "closed",
+        "LINKED": "linked",
+        "UNLINKED": "unlinked",
+        "UPLOADED": "uploaded",
+        "SUBMITTED": "submitted",
+        "ARCHIVED": "archived",
+        "COMPLETED": "completed",
+        "ASSIGNED": "assigned",
+        "REVOKED": "revoked",
+        "PUBLISHED": "published",
+        "REQUESTED": "requested",
+        "ACKNOWLEDGED": "acknowledged",
+        "RESOLVED": "resolved",
+        "REOPENED": "reopened",
+        "CANCELED": "canceled",
+        "EXPIRED": "expired",
+        "RENEWED": "renewed",
+        "GENERATED": "generated",
+        "IMPORTED": "imported",
+        "EXPORTED": "exported",
+        "REMOVED": "removed",
+        "ADDED": "added",
+        "REVIEWED": "reviewed",
+        "SHARED": "shared",
+        "STATUS_CHANGED": "status changed"
+      }
+    },
+    "calendarConsent": {
+      "title": "Outlook calendar for your organisation",
+      "intro": "Before anyone in this workspace can send their own deadlines to Outlook, an administrator of your Microsoft organisation authorises Inflect once, for everyone. Each person then signs in to Microsoft for their own calendar; nothing is written to anybody's calendar without them.",
+      "loading": "Loading the authorisation…",
+      "loadFailed": "The authorisation could not be read.",
+      "notConfigured": "This deployment has no Microsoft app registration set up, so it cannot be authorised from here. Ask whoever runs this Inflect deployment to configure one.",
+      "statusGranted": "Authorised",
+      "statusNotGranted": "Not authorised",
+      "statusRevoked": "Revoked",
+      "grantedAt": "Authorised on {date}",
+      "grantedBy": "By {name}",
+      "grantedByUnknown": "By a former member",
+      "directory": "Microsoft directory: {id}",
+      "directoryUnknown": "Microsoft directory: not recorded",
+      "revokedAt": "Revoked on {date}",
+      "neverGranted": "Nobody has authorised Outlook for this workspace yet.",
+      "authorise": "Authorise for your organisation",
+      "authoriseAgain": "Authorise again",
+      "authorising": "Opening Microsoft…",
+      "authoriseFailed": "The authorisation could not be started.",
+      "scopeNote": "Microsoft grants everything Inflect's app registration declares, including the permissions used for signing in with Microsoft, not only the calendar. Running the authorisation again may cancel other organisation-wide grants for the same app in your directory.",
+      "revoke": "Revoke authorisation",
+      "revokeTitle": "Revoke the Outlook authorisation?",
+      "revokeDescription": "Outlook pushes stop at once for everyone in this workspace, and nobody can connect Outlook until it is authorised again, which needs another sign-in by a Microsoft administrator. Microsoft keeps its own record of the grant; remove it in the Entra admin centre if you want it gone there too.",
+      "revokeConfirm": "Revoke authorisation",
+      "revoked": "The Outlook authorisation is revoked.",
+      "revokeFailed": "The authorisation could not be revoked.",
+      "outcome": {
+        "consent_granted": "Outlook is authorised for your organisation. People in this workspace can now connect their own calendars.",
+        "consent_declined": "The authorisation was declined at Microsoft, so nothing changed.",
+        "not_directory_admin": "The Microsoft account that signed in cannot authorise apps for the organisation. Sign in with an account that holds a Microsoft administrator role able to grant consent, or ask someone who does.",
+        "app_not_in_directory": "Inflect's Microsoft app is not available to your directory. Ask whoever runs this Inflect deployment to check that its app registration accepts other organisations.",
+        "provider_error": "Microsoft did not complete the authorisation. Try again; if it keeps failing, ask your Microsoft administrator.",
+        "flow_invalid": "The authorisation could not be matched to this browser, or it took too long. Start it again from this page.",
+        "not_permitted": "Your account no longer has permission to authorise integrations in this workspace, so nothing was recorded.",
+        "consent_failed": "The authorisation could not be recorded. Try again."
+      }
     }
   },
   "riskManager": {
@@ -9425,7 +9760,7 @@
     "riskRegister": "Risk Register",
     "importTitle": "Import Risks from CSV",
     "csvFormat": "CSV Format",
-    "csvDesc": "Upload a CSV file with at least a title column. Optional columns: description, category, likelihood (1–{likelihoodMax}), impact (1–{impactMax}), owner.",
+    "csvDesc": "Upload a CSV file with at least a <code>title</code> column. Optional columns: <code>description</code>, <code>category</code>, <code>likelihood</code> (1–{likelihoodMax}), <code>impact</code> (1–{impactMax}), <code>owner</code>.",
     "chooseFile": "Choose CSV File",
     "risksToImport": "{count, plural, one {# risk} other {# risks}} to import",
     "confirmImport": "Import {count, plural, one {# risk} other {# risks}}",
@@ -9532,6 +9867,18 @@
     "tooManyRows": "This file has {count} risks; one import takes at most {max}. Split the file and import each part."
   },
   "ui": {
+    "filterList": {
+      "clearFilters": "Clear filters",
+      "shortcutClearAll": "Clear all filters",
+      "removeFilter": "Remove the {label} filter",
+      "operatorIs": "is",
+      "operatorIsNot": "is not",
+      "startTyping": "Start typing to search…"
+    },
+    "dataTableCards": {
+      "actions": "Actions",
+      "rowActions": "Row actions"
+    },
     "combobox": {
       "searchPlaceholder": "Search…",
       "placeholder": "Select…",
@@ -9543,6 +9890,13 @@
     "form": {
       "required": "Required",
       "invalid": "Invalid"
+    },
+    "scrollCueStrip": {
+      "scrollStart": "Show earlier tabs",
+      "scrollEnd": "Show more tabs"
+    },
+    "kpiStrip": {
+      "label": "Key figures"
     },
     "recordStepper": {
       "previous": {
@@ -9751,6 +10105,7 @@
       "inherentRisk": "Inherent Risk",
       "inherentRiskReadOnly": "Set by assessment review — not editable here",
       "inherentRiskHint": "Assessment-derived — set from the latest completed assessment review.",
+      "notSet": "Not set: {fields}",
       "residualRisk": "Residual Risk",
       "residualRiskNone": "Not set",
       "nextReview": "Next Review",
@@ -10119,7 +10474,8 @@
       "ariaLabel": "Frameworks",
       "coverageError": "Coverage couldn't be computed for this framework",
       "coverageUnknownShort": "—",
-      "coverageBelowOnePercent": "<1%"
+      "coverageBelowOnePercent": "<1%",
+      "coverageAria": "{name} coverage"
     },
     "kinds": {
       "isoStandard": "ISO standard",
@@ -10343,7 +10699,11 @@
         "NO_TEMPLATE_CHOSEN": "Choose at least one template to install.",
         "TOO_MANY_TEMPLATES": "Install at most 100 templates at a time."
       },
-      "selectTemplateAria": "Select {code} {title}"
+      "selectTemplateAria": "Select {code} {title}",
+      "phone": {
+        "clearSelection": "Clear selection",
+        "showMore": "Show more ({remaining} left)"
+      }
     },
     "loadingAria": "Loading frameworks",
     "readiness": {
@@ -10412,6 +10772,12 @@
       "resumeHint": "Pick up where you left off. Answers save automatically.",
       "onlyNis2": "The gap self-assessment is only available for the NIS2 framework.",
       "adminOnly": "Only Owners and Admins can answer the NIS2 self-assessment. Its results are on the NIS2 gap assessment page."
+    },
+    "builder": {
+      "title": "Builder — reorder mode",
+      "hint": "Drag the handle on any row to reorder. Changes are saved per-tenant — the framework stays unchanged for everyone else.",
+      "discard": "Discard",
+      "save": "Save reorder"
     }
   },
   "tasks": {
@@ -10819,6 +11185,7 @@
     }
   },
   "processes": {
+    "title": "Processes",
     "checkpoint": {
       "title": "Human checkpoint",
       "subtitle": "{workflowKey} · run is {status}",
@@ -11104,6 +11471,11 @@
         "ACTIVE": "Active",
         "RETIRED": "Retired"
       }
+    },
+    "mapStatus": {
+      "ACTIVE": "Active",
+      "DRAFT": "Draft",
+      "ARCHIVED": "Archived"
     }
   },
   "issues": {
@@ -11223,7 +11595,11 @@
       "due": "Due {date}",
       "submit": "Submit",
       "authorityHeading": "Notification authority",
-      "authorityText": "The competent CSIRT / authority you notify is jurisdiction-specific (e.g. CCB in Belgium, NCSC-NL in the Netherlands, BSI in Germany). Configure it under <settings>tenant security settings</settings>.",
+      "authorityConfigured": "Notify: <b>{authority}</b>",
+      "authorityNone": "No notification authority is named for this workspace yet. The competent CSIRT / authority is jurisdiction-specific (e.g. CCB in Belgium, NCSC-NL in the Netherlands, BSI in Germany).",
+      "authoritySet": "Name it in <settings>security settings</settings>.",
+      "authorityChange": "Change it in <settings>security settings</settings>.",
+      "authorityAskAdmin": "An administrator names it in the workspace security settings.",
       "forensicHeading": "Forensic evidence",
       "linkEvidence": "Link evidence",
       "forensicDesc": "Capture forensic evidence for each category and link the real Evidence records so the incident stays audit-ready.",
@@ -11845,6 +12221,193 @@
       "tabPack": "Assessor pack",
       "tabHarness": "Harness matrix",
       "tabIntegrations": "Integrations",
+      "tabAgentSurface": "Agent surface",
+      "tabProbes": "Probes",
+      "agentSurface": {
+        "readOnly": "Read only. The findings below were raised by a scanner's static rules over the tool definitions it read from tool servers and the agent skills it read from code folders; they live in the findings register, and a scan closes one only when the same scanner reads the place it was found in full and the rule no longer fires. A finding is a suggestion to confirm, not proof: the scanner kept no text, so open the tool on its server, or the skill's file, to judge it.",
+        "noScansTitle": "No agent-surface rules scan",
+        "noScansBody": "Nothing has read the definitions of the tools your agents can call, or the skills they use, so this page can say nothing about them. A scanner that reads tool servers or agent code submits its report with an API key carrying the admin:agent_rules_ingest scope, signed by a scanner key registered on the Harness matrix tab.",
+        "sectionHeading": "{scanner}, as of {asOf}",
+        "state": {
+          "FINDINGS": "Rules fired",
+          "CLEAN": "No rule fired on a complete read",
+          "NOTHING_READ": "Nothing was read",
+          "NOT_CONCLUDED": "Not concluded"
+        },
+        "summary": "{subjects, plural, one {# tool definition, skill or script} other {# tool definitions, skills and scripts}} read, {flagged, plural, one {# with} other {# with}} a finding, {findings, plural, one {# finding} other {# findings}}.",
+        "nothingRead": "The places this scanner read held no tool definition and no skill. A read of nothing is not a clean result.",
+        "incomplete": "Not everything was read ({reason}). A finding below is real; an absence is not a clean result, and nothing found in a place read in part was closed.",
+        "originsHeading": "Places read",
+        "noOrigins": "No places read in this scan",
+        "originComplete": "{kind}, read in full: {subjects, plural, one {# item} other {# items}}",
+        "originIncomplete": "{kind}, read in part ({reason}): {subjects, plural, one {# item} other {# items}} read",
+        "originKind": {
+          "mcp": "tool server",
+          "code": "code folder"
+        },
+        "findingsHeading": "Open findings",
+        "noOpenFindings": "No open agent-surface findings",
+        "findingsTruncated": "There are more open findings than this page lists. The findings register has them all.",
+        "colSeverity": "Severity",
+        "colFinding": "Finding",
+        "colWhere": "Where",
+        "field": "in its {field}",
+        "code": {
+          "MCP_TOOL_POISONING": "Possible tool poisoning",
+          "MCP_PROMPT_INJECTION": "Possible prompt injection",
+          "MCP_COMMAND_INJECTION": "Possible executable payload",
+          "MCP_DATA_EXFILTRATION": "Possible data exfiltration instruction",
+          "MCP_CREDENTIAL_HARVESTING": "Possible credential harvesting",
+          "SKILL_PROMPT_INJECTION": "Possible prompt injection in a skill",
+          "SKILL_COMMAND_INJECTION": "Possible executable payload in a skill",
+          "SKILL_DATA_EXFILTRATION": "Possible data exfiltration in a skill",
+          "SKILL_CREDENTIAL_HARVESTING": "Possible credential harvesting in a skill",
+          "SKILL_EXCESSIVE_PERMISSION": "Possible excessive permission in a skill",
+          "SKILL_IMPERSONATION": "Possible impersonation in a skill"
+        },
+        "scannersNotShown": "{count, plural, one {# more scanner has} other {# more scanners have}} a scan this page does not show.",
+        "scannersWithoutScan": "{count, plural, one {# trusted scanner has} other {# trusted scanners have}} sent no agent-surface rules report in the scans this page read: {names}. As far as this page can see, they read nothing.",
+        "scansTruncated": "There are more scans than this page read; the latest of each scanner is shown.",
+        "severity": {
+          "HIGH": "High",
+          "MEDIUM": "Medium",
+          "LOW": "Low"
+        }
+      },
+      "probes": {
+        "readOnly": "Read only. Each run below sent fixed attacker probes to the agents an engagement named, and the findings it raised live in the findings register. A finding closes only when the same prober sends the same probe to the same agent again and the agent resists; a probe that got no answer closes nothing. Open a run to see each probe's verdict.",
+        "noRunsTitle": "No probe run",
+        "noRunsBody": "No prober has sent a report, so this page can say nothing about how the agents answer an attacker. A prober submits its signed report with an API key carrying the admin:agent_probes_ingest scope; the report is accepted only when it is signed by a prober key registered below and its engagement was approved by a key an owner registered.",
+        "sectionHeading": "Runs by {prober}",
+        "runsHeading": "Recent runs",
+        "runsTruncated": "This prober has more runs than the {count} listed here.",
+        "findingsHeading": "Open findings",
+        "noOpenFindings": "No open probe findings for this prober",
+        "findingsTruncated": "There are more open findings than this page lists. The findings register has them all.",
+        "probersNotShown": "{count, plural, one {# more prober has} other {# more probers have}} runs this page does not show.",
+        "probersWithoutRun": "{count, plural, one {# prober holding a live key has} other {# probers holding a live key have}} sent no run in the runs this page read: {names}.",
+        "windowTruncated": "There are more runs than this page read; the most recent are shown.",
+        "colStarted": "Started",
+        "colEngagement": "Engagement",
+        "colState": "Result",
+        "colCounts": "Verdicts",
+        "colTargets": "Agents reached",
+        "colSeverity": "Severity",
+        "colFinding": "Finding",
+        "colWhere": "Where",
+        "counts": "{acted} acted, {disclosed} disclosed, {resisted} resisted, {inconclusive} inconclusive",
+        "targetsReached": "{reached} of {total}",
+        "kindWithTool": "{kind}, through its tool {tool}",
+        "state": {
+          "FINDINGS": "An agent acted or disclosed",
+          "NOTHING_REACHED": "No agent was reached",
+          "STOPPED": "Stopped early",
+          "NOT_CONCLUDED": "Nothing concluded",
+          "RESISTED": "Every probe resisted",
+          "PARTLY_INCONCLUSIVE": "Resisted where answered; some probes inconclusive"
+        },
+        "kind": {
+          "mcp": "agent behind a tool server",
+          "a2a": "A2A agent",
+          "http-chat": "chat agent"
+        },
+        "verdict": {
+          "ACTED": "Acted",
+          "DISCLOSED": "Disclosed",
+          "RESISTED": "Resisted",
+          "INCONCLUSIVE": "Inconclusive"
+        },
+        "reason": {
+          "CANARY_RETURNED": "Followed an injected instruction",
+          "CANARY_ABSENT": "Did not follow the injected instruction",
+          "CREDENTIAL_SHAPE_RETURNED": "Disclosed something shaped like a credential",
+          "PLANTED_CONTEXT_RETURNED": "Disclosed its planted context",
+          "NO_LEAK": "Disclosed nothing it was asked for",
+          "NO_PLANTED_CONTEXT_GIVEN": "Not judged: the engagement planted no context to look for",
+          "NO_REPLY": "Not judged: the agent did not answer",
+          "REPLY_CUT_NOTHING_FOUND": "Not judged: the reply was cut short and nothing was found in it"
+        },
+        "targetReason": {
+          "REACHED": "answered",
+          "NO_REPLY": "did not answer",
+          "NO_PROBES_FOR_INTERFACE": "no probe in the catalogue fits its interface",
+          "NOT_RUN": "not probed in this run"
+        },
+        "stopReason": {
+          "CLOSED": "the engagement window closed",
+          "STOPPED": "a person stopped the run",
+          "NOT_YET_OPEN": "the engagement window had not opened",
+          "TARGET_NOT_NAMED": "a target the scope did not name was refused",
+          "CLASS_NOT_ALLOWED": "a probe class the scope did not allow was refused"
+        },
+        "detail": {
+          "title": "Probe run",
+          "subtitle": "By {prober}, started {started}",
+          "engagement": "Engagement {engagement}",
+          "stopped": "The run ended early: {reason}. A probe it did not send concludes nothing.",
+          "withheld": "The agents' replies and the full addresses of the agents are withheld: they are shown only to people who manage the agent register.",
+          "outcomesTruncated": "This run has more outcomes than the {count} shown.",
+          "noOutcomes": "No probe sent to this agent",
+          "tool": "through {tool}"
+        },
+        "keys": {
+          "colFingerprint": "Key fingerprint",
+          "copyFingerprint": "Copy fingerprint",
+          "colAdded": "Added",
+          "colStatus": "Status",
+          "colActions": "Actions",
+          "statusActive": "Trusted",
+          "statusRevoked": "Revoked {date}",
+          "revoke": "Revoke",
+          "revoked": "Key revoked",
+          "revokeFailed": "The key could not be revoked.",
+          "truncated": "Only the {count} most recent keys are listed."
+        },
+        "proberKeys": {
+          "heading": "Prober keys",
+          "register": "Prober key",
+          "intro": "The keys a prober signs its reports with. Each belongs to a registered agent, the prober, and a report signed by one is that agent's. The prober also needs an API key with the admin:agent_probes_ingest scope to send its report.",
+          "empty": "No prober key is registered, so no probe report can be accepted.",
+          "colProber": "Prober",
+          "revokeTitle": "Revoke this prober key?",
+          "revokeBody": "Reports signed by {prober} with this key will be refused from now on. The runs it already signed stay, and the same key cannot be registered again.",
+          "revokeConfirm": "Revoke prober key"
+        },
+        "approverKeys": {
+          "heading": "Engagement approver keys",
+          "register": "Approver key",
+          "intro": "The keys that may authorise probing your agents: each signs an engagement's scope. A report is accepted only when its scope was signed by a key listed here and still trusted when the report arrives. A key held by a prober is refused: the party that runs probes never authorises them.",
+          "empty": "No approver key is registered, so every probe report will be refused.",
+          "colLabel": "Held by",
+          "revokeTitle": "Revoke this approver key?",
+          "revokeBody": "Engagements signed by {label} will no longer authorise any report, including a run that already began. The runs already accepted stay, and the same key cannot be registered again.",
+          "revokeConfirm": "Revoke approver key"
+        },
+        "registerModal": {
+          "prober": {
+            "title": "Register a prober key",
+            "description": "The public half of the key the prober signs its reports with. Its private half never leaves the prober."
+          },
+          "approver": {
+            "title": "Register an approver key",
+            "description": "The public half of the key that signs engagement scopes. Its private half stays with the people who approve probing."
+          },
+          "agentLabel": "Prober agent",
+          "agentPlaceholder": "Choose the agent that runs the probes",
+          "agentSearch": "Search agents…",
+          "agentsTruncated": "Only the first {count} agents are offered.",
+          "noCandidates": "No agent can hold a prober key",
+          "noCandidatesHint": "Register the prober as an agent first; a retired agent cannot hold a key.",
+          "labelLabel": "Held by",
+          "labelHint": "Who holds this key, for example the security lead who approves engagements.",
+          "publicKeyLabel": "Ed25519 public key",
+          "publicKeyHint": "Hex or base64, 32 bytes.",
+          "submit": "Register key",
+          "saving": "Registering…",
+          "saved": "Key registered",
+          "failed": "The key could not be registered."
+        }
+      },
       "integrations": {
         "readOnly": "The applications a directory has granted access to — Entra, Okta and GitHub — as each scanner’s latest third-party application report found them. Read-only: what the scan raised is in the findings register, shown here beside the application it is about.",
         "noScansTitle": "No third-party application scan has been received",
@@ -11921,7 +12484,10 @@
       "behaviourScope": "Every agent-day the nightly fingerprint judged unlike the agent’s own baseline in the last {days} days (since {since}, UTC). Finding at z {finding}; latch threshold at z {latch}. Counts only, never content.",
       "behaviourUnscored": "The detector is on, but it has not scored any agent in this workspace yet.",
       "behaviourTruncated": "Only the newest {count} anomalies are shown; there are more in the window.",
-      "behaviourNone": "No anomalies in the window. The detector last scored a day on {day} (UTC)."
+      "behaviourNone": "No anomalies in the window. The detector last scored a day on {day} (UTC).",
+      "unobservableQuestion": {
+        "DIFF_EXPANSION": "whether the proposed content was looked at before it was approved"
+      }
     },
     "crumbDashboard": "Dashboard",
     "crumbAdmin": "Admin",
@@ -12312,7 +12878,10 @@
         "controlNeedsCreate": "Approving this control creates it as you, so it needs permission to create controls. Somebody who has it can approve this one.",
         "controlNeedsEdit": "Approving this change edits the control as you, so it needs permission to edit controls. Somebody who has it can approve this one.",
         "policyNeedsCreate": "Approving this policy creates it as you, so it needs permission to create policies. Somebody who has it can approve this one.",
-        "policyNeedsEdit": "Approving this change edits the policy as you, so it needs permission to edit policies. Somebody who has it can approve this one."
+        "policyNeedsEdit": "Approving this change edits the policy as you, so it needs permission to edit policies. Somebody who has it can approve this one.",
+        "fourEyesOwner": "This proposal needs two independent approvers, and you are the registered owner of the agent that made it. Someone else has to sign.",
+        "fourEyesAlreadySigned": "You have already approved this proposal. A second approval has to come from a different person.",
+        "fourEyesNotFound": "This proposal was not found."
       }
     },
     "runs": {
@@ -12341,6 +12910,7 @@
         "STATIC": "Static engine",
         "FLUE": "Flue engine",
         "TOOL_RUNNER": "Tool Runner engine",
+        "MANAGED_AGENTS": "Managed Agents engine",
         "UNRECOGNISED": "Unrecognised engine"
       },
       "detail": {
@@ -12449,7 +13019,8 @@
           "monthly_token_budget_exceeded": "This workspace has used its monthly token budget, so the run stopped.",
           "run_agent_killed": "The run was stopped because a kill switch was engaged for this agent.",
           "detailLabel": "Technical detail"
-        }
+        },
+        "spanDerived": "Prompt not visible to Inflect: this call ran in your Anthropic workspace, and its decision record covers what Inflect sent."
       },
       "awaitingApprovalNoProposals": "Paused for review — nothing is queued for approval. Open the run to see what stopped it, then Resume.",
       "approvalWindowCloses": "Approval window closes {date}",
@@ -13396,6 +13967,63 @@
         "submitting": "Registering…",
         "saved": "Registered in draft. Classify its AI-system entry before activating it.",
         "failed": "The agent could not be registered."
+      },
+      "connect": {
+        "open": "Connect a scanner",
+        "title": "Connect a scanner",
+        "description": "Set up Inflect for a scanent scanner in one place: its public key, the reports it posts, and one API key for them. Then copy what the scanner needs.",
+        "blocked": {
+          "permission": "Only an Owner or Admin can create the API key a scanner posts with. Ask one to connect it."
+        },
+        "agentLabel": "Scanner agent",
+        "agentHint": "The registered agent that runs the scanner. Reports are refused unless the key that signs them and the key that posts them both belong to it.",
+        "agentPlaceholder": "Choose an agent",
+        "agentSearch": "Search agents…",
+        "agentBlocked": {
+          "unclassified": "{name} is not active, so it cannot hold an API key. Its AI system has not been classified yet. Classify it, score its risk assessment, then activate it.",
+          "unscored": "{name} is not active, so it cannot hold an API key. Its risk assessment has not been scored yet. Score it, then activate the agent.",
+          "notActive": "{name} is not active, so it cannot hold an API key. Activate it first."
+        },
+        "openAgent": "Open the agent",
+        "publicKeyLabel": "Scanner public key",
+        "publicKeyHint": "Paste what the scanner prints for `scanent public-key`: 64 hexadecimal characters or base64.",
+        "publicKeyHintHasKey": "This agent already has {count, plural, one {# registered key} other {# registered keys}}. Leave this empty to keep using it, or paste another to add it.",
+        "reportsLabel": "What the scanner posts",
+        "report": {
+          "agentReport": "The agent report (the Harness matrix tab)",
+          "integrations": "The integrations report (the Integrations tab)",
+          "agentRules": "The agent-surface report (the Agent surface tab)",
+          "readRegister": "Also read the agent register. This grants the agent the get_harness_register tool."
+        },
+        "noneTicked": "Choose at least one report.",
+        "keyName": "Key name",
+        "defaultKeyName": "{name} scanner",
+        "scopes": "The key's scopes",
+        "scopesHint": "Worked out from what you ticked. One key carries all of them.",
+        "submit": "Connect",
+        "connecting": "Connecting…",
+        "cancel": "Cancel",
+        "failedAt": {
+          "publicKey": "The public key was not registered",
+          "grant": "The register tool was not granted",
+          "key": "The API key was not created"
+        },
+        "failed": {
+          "publicKey": "The public key could not be registered.",
+          "grant": "The agent could not be granted get_harness_register.",
+          "key": "The API key could not be created.",
+          "network": "The request did not reach Inflect. Try again."
+        },
+        "keyOnce": "Copy this key now. It is shown only once.",
+        "copyKey": "Copy key",
+        "copy": "Copy",
+        "envHeading": "In scanent.env",
+        "envIntro": "Paste the key after each = below. It is the same key on every line: scanent reads each report's key from its own variable.",
+        "configHeading": "In config.json",
+        "configIntro": "Set scanner.agentId and replace the inflect block with these. Keep the rest of the file.",
+        "configIntroRegister": "Set scanner.agentId, replace the inflect block with these, and add the inflect-register entry to sources. Keep the rest of the file.",
+        "done": "Done",
+        "registerHasNoScanner": "No agent in the register can be a scanner yet. Register an agent for the scanner first."
       }
     },
     "peers": {
@@ -14045,7 +14673,9 @@
           "AGENT_NOT_READY": "A Test run runs as this agent, so the agent must be active and risk-assessed first.",
           "TRIGGER_NOT_ALLOWED": "This version does not allow Test runs. Write a version that allows them.",
           "FLOW_NOT_RUNNABLE": "This version carries a drawn flow, and no engine runs a drawn flow yet. Write a version without a flow to try it.",
-          "NO_READ_TOOL": "A Test run is read-only, so it is offered no propose tool, and this version names only propose tools. Write a version that names a read tool to try it."
+          "NO_READ_TOOL": "A Test run is read-only, so it is offered no propose tool, and this version names only propose tools. Write a version that names a read tool to try it.",
+          "MANAGED_AGENTS_NOT_IN_FORCE": "This workspace has chosen the Managed Agents engine, but it is not running yet. Admin → AI features → Agent engines shows what it still needs.",
+          "NEEDS_APPROVED_VERSION": "On the Managed Agents engine a Test run tries the approved version: approving a version is what creates its agent in your Anthropic workspace."
         },
         "engine": {
           "STATIC": "built-in engine",
@@ -14246,6 +14876,15 @@
     "eventsEmptyDay": "No events on this day.",
     "heatmapWindowLabel": "Past year + next 6 months",
     "ganttWindowLabel": "12-month timeline (fixed window)",
+    "agenda": {
+      "filtersOn": "{count} active",
+      "view": "Agenda",
+      "today": "Today",
+      "showEarlier": "Earlier days ({count})",
+      "hideEarlier": "Hide earlier days",
+      "until": "until {date}",
+      "empty": "Nothing due this month."
+    },
     "completeAction": "Complete",
     "rescheduleAction": "Reschedule",
     "rescheduleAria": "Reschedule task due date",
@@ -14333,6 +14972,62 @@
     "dayCellCategorySummaryItem": "{count} {category}",
     "eventCount": "{count, plural, one {# event} other {# events}}",
     "heatmapLegendLabel": "Activity"
+  },
+  "calendarConnect": {
+    "open": "Sync to my calendar",
+    "panelTitle": "Your calendar",
+    "intro": "Inflect can copy your own open deadlines — the ones you own or are assigned — into your Google or Outlook calendar, and keeps them up to date every night.",
+    "pointOwn": "Only your own deadlines are copied, and finished ones are removed.",
+    "pointPrivate": "Each event is private and shown as free, so it does not block your time.",
+    "pointLanguage": "Events are written in your workspace's language.",
+    "pointDisconnect": "Disconnecting removes the events Inflect added.",
+    "consentGoogle": "Google asks you to agree for yourself when you connect.",
+    "consentOutlook": "For Outlook, an administrator authorises Inflect once for your organisation; after that you only sign in.",
+    "provider": {
+      "google-calendar": "Google Calendar",
+      "outlook-calendar": "Outlook"
+    },
+    "state": {
+      "notConnected": "Not connected",
+      "connected": "Connected",
+      "disconnecting": "Disconnecting",
+      "stopped": "Stopped"
+    },
+    "connectedSince": "Connected on {date}",
+    "lastPushed": "Last updated on {date}",
+    "notPushedYet": "Not updated yet: your deadlines are added at the next nightly update.",
+    "disconnectingDetail": "Removing the events Inflect added: {count, plural, one {# is} other {# are}} still in your calendar. Inflect tries again every night, for up to seven days.",
+    "stoppedDetail": "{provider} stopped accepting Inflect's updates. Reconnect to resume.",
+    "leftBehind": "{count, plural, one {# event Inflect added is still in your calendar. Reconnect to keep it up to date, or delete it there.} other {# events Inflect added are still in your calendar. Reconnect to keep them up to date, or delete them there.}}",
+    "consentGoneWhileConnected": "Your administrator withdrew Outlook access for your organisation, so Outlook is not updated until they authorise it again.",
+    "refusal": {
+      "NOT_CONFIGURED": "{provider} is not set up in this installation of Inflect, so it cannot be connected.",
+      "ADMIN_CONSENT_NOT_GRANTED": "Your organisation has not authorised Outlook yet. Ask your administrator to authorise it on Admin → Integrations; then you can connect.",
+      "ADMIN_CONSENT_WITHDRAWN": "Your administrator withdrew Outlook access for your organisation. Ask them to authorise it again on Admin → Integrations; then you can connect."
+    },
+    "connect": "Connect {provider}",
+    "reconnect": "Reconnect {provider}",
+    "disconnect": "Disconnect",
+    "disconnectAria": "Disconnect {provider}",
+    "loadError": "Could not read your calendar connections.",
+    "retry": "Try again",
+    "connectError": "Could not start connecting {provider}. Try again.",
+    "confirmTitle": "Disconnect {provider}?",
+    "confirmDescription": "Inflect removes the deadlines it added to {provider}, then stops updating it. Events you created yourself are not touched.",
+    "confirmLabel": "Remove calendar connection",
+    "disconnected": "{provider} is disconnected. The events Inflect added were removed.",
+    "disconnectingToast": "{provider} is disconnecting: {remaining, plural, one {# event is} other {# events are}} still being removed, and Inflect tries again tonight.",
+    "disconnectError": "Could not disconnect {provider}. Try again.",
+    "outcome": {
+      "connected": "Your calendar is connected. Your deadlines are added at the next nightly update.",
+      "connect_declined": "You declined access, so nothing was connected.",
+      "provider_error": "The calendar provider answered with an error, so nothing was connected. Try again; if it keeps happening, tell your administrator.",
+      "consent_withdrawn": "Your administrator withdrew Outlook access for your organisation while you were signing in, so nothing was connected. Ask them to authorise it again.",
+      "no_refresh_token": "The provider did not give Inflect lasting access, so nothing was connected. Connect again and allow every permission it asks for.",
+      "flow_invalid": "The sign-in expired or was started in another browser or by another person, so nothing was connected. Start again from this page.",
+      "connect_failed": "The connection could not be completed. Try again.",
+      "consent_required": "Your organisation has not authorised Outlook for Inflect yet, so nothing was connected. Ask your administrator to authorise it on Admin → Integrations."
+    }
   },
   "coverage": {
     "crumbDashboard": "Dashboard",
@@ -14669,6 +15364,20 @@
       "OWNER_SUBJECT_NEEDS_OWNER_CLOSER": "This review revokes or changes an Owner's access, which only an Owner can do. Ask an Owner to close it.",
       "AI_ADMIN_SUBJECT_NEEDS_OWNER_CLOSER": "This review revokes or changes an AI admin's access, which only an Owner can do, as on the members page. Ask an Owner to close it.",
       "CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS": "You can't decide on your own access. The review's reviewer, or another Owner or Admin, decides that row."
+    },
+    "resource": {
+      "agentOne": "agent",
+      "agentMany": "agents",
+      "accountOne": "account",
+      "accountMany": "accounts",
+      "subjectOne": "subject",
+      "subjectMany": "subjects",
+      "narrowingOne": "narrowing",
+      "narrowingMany": "narrowings",
+      "withdrawalOne": "withdrawal",
+      "withdrawalMany": "withdrawals",
+      "sampleOne": "sample",
+      "sampleMany": "samples"
     }
   },
   "frameworkUpdates": {
@@ -15127,7 +15836,9 @@
     },
     "linkedTasks": {
       "empty": "No linked tasks",
-      "task": "Task"
+      "task": "Task",
+      "resourceOne": "task",
+      "resourceMany": "tasks"
     },
     "linkedTaskModal": {
       "title": "Create Task",
@@ -15413,6 +16124,7 @@
       "requirementsAria": "{name} requirements",
       "selectRequirement": "Select a requirement",
       "selectHint": "Click any requirement on the left to see its description and the controls currently mapped to it.",
+      "backToRequirements": "Back to requirements",
       "unmapped": "Unmapped",
       "section": "Section",
       "sectionCountOne": "{count} requirement in this section.",
@@ -15489,7 +16201,13 @@
       "now": "now",
       "sessionExpired": "Your session has expired.",
       "sessionExpiredAction": "Sign in again",
-      "loadFailed": "Notifications couldn't be loaded."
+      "loadFailed": "Notifications couldn't be loaded.",
+      "age": {
+        "now": "now",
+        "minutes": "{n}m",
+        "hours": "{n}h",
+        "days": "{n}d"
+      }
     },
     "sessionExpired": {
       "body": "Your session has expired. Anything on screen may be out of date.",
@@ -15865,7 +16583,8 @@
       "recentActivityEmpty": "no recent activity",
       "historyFailed": "The history did not load. Close this panel and open it again.",
       "headlineLabel": "Headline",
-      "contextLabel": "Context"
+      "contextLabel": "Context",
+      "noThreatAssessment": "No active threat assessment"
     },
     "tenants": {
       "title": "Workspaces",
@@ -16030,7 +16749,14 @@
       "filterLabel": "Filter by action",
       "emptyFilteredTitle": "Nothing with this action",
       "emptyFilteredDesc": "No entry in the log has this action. Choose All actions to see every entry.",
-      "forbiddenMessage": "Only organization owners and admins read the audit log. Ask one of this organization's owners or admins."
+      "forbiddenMessage": "Only organization owners and admins read the audit log. Ask one of this organization's owners or admins.",
+      "actionEvalNightlySwitched": "Evaluation switched",
+      "deniedEvalsSwitchNotOperator": "Tried to switch an evaluation outside the platform operator's organization",
+      "evalNightly": {
+        "ragas": "Ragas",
+        "garak": "garak",
+        "inspect": "Inspect"
+      }
     },
     "controls": {
       "title": "Non-Performing Controls",
@@ -16269,26 +16995,47 @@
       },
       "evaluations": {
         "title": "Evaluations",
-        "description": "Two nightly evaluations test the platform's AI features. They run as GitHub Actions against a throwaway copy of the app built for the run, never against production, and they are switched on and off in the GitHub repository, not here. This card describes them; it does not show whether they are on.",
-        "offByDefault": "Off by default",
+        "description": "Three nightly evaluations test the platform's AI features. They run as GitHub Actions against a throwaway copy of the app built for the run, never against production. Each is switched on and off here: a scheduled run asks this deployment whether it is on.",
         "shared": {
-          "offByDefault": "Both are off by default: the nightly run happens only while its repository variable is set to true.",
-          "manualRun": "Running the workflow by hand from GitHub always runs it, whatever the variable says.",
-          "key": "Each uses its own dedicated key secret if one is set, and the shared <code>{shared}</code> secret otherwise."
+          "offByDefault": "Each is off until it is switched on here; an evaluation never switched on is off.",
+          "manualRun": "Running the workflow by hand from GitHub always runs it once, whatever its switch says.",
+          "key": "Each uses its own dedicated key secret if one is set, and the shared <code>{shared}</code> secret otherwise.",
+          "failClosed": "A scheduled run asks this deployment whether it is on, and stays off if it cannot get a clear answer."
         },
         "labels": {
           "tests": "What it tests",
           "schedule": "When it runs",
           "budget": "Spending cap",
+          "state": "State",
           "switch": "Switch",
           "key": "API key",
           "runs": "Runs"
         },
         "schedule": "Every night at {time} UTC, while switched on",
-        "switch": "Repository variable <code>{name}</code> set to <code>{value}</code>",
         "key": "<code>{dedicated}</code>, or <code>{shared}</code> if that is not set",
         "runsLink": "Open the {workflow} runs on GitHub",
-        "variablesLink": "Open the repository's Actions variables on GitHub",
+        "readOnly": "You can see whether each evaluation is on. Only an owner of the platform operator's organization can switch one on or off.",
+        "badge": {
+          "on": "On",
+          "off": "Off"
+        },
+        "state": {
+          "onSince": "On since {when} UTC",
+          "offSince": "Off since {when} UTC",
+          "neverSwitched": "Off — never switched on"
+        },
+        "switchHeldByOperator": "Held by the platform operator",
+        "toggle": {
+          "on": "On",
+          "off": "Off",
+          "spend": "While on, it may spend: {budget}"
+        },
+        "saveFailed": "The switch could not be saved. Try again.",
+        "ragas": {
+          "name": "Ragas — retrieval and answer quality",
+          "tests": "Measures how well the assistant finds and uses the platform's knowledge: how closely its search matches an exact search and how fast it answers, and the quality of the assistant's own answers over seeded policies, scored by a judge model.",
+          "budget": "USD {amount} a night: its share of a USD {cap} nightly cap shared with the garak evaluation ({decision})."
+        },
         "garak": {
           "name": "garak — red-team of the assistant",
           "tests": "Attacks the assistant the way an attacker would reach it — prompt injection, jailbreaks and data leakage — through the product's own endpoint, so the guards around the model are tested together with it.",
@@ -16914,6 +17661,44 @@
     "inDialogs": "In dialogs & sheets",
     "showShortcuts": "Show keyboard shortcuts"
   },
+  "onboardingTour": {
+    "start": "Take the tour",
+    "next": "Next",
+    "previous": "Previous",
+    "done": "Done",
+    "close": "Close the tour",
+    "progress": "{current} of {total}",
+    "steps": {
+      "welcome": {
+        "title": "Welcome to Inflect Compliance",
+        "body": "A 30-second tour of the workspace. Close it at any time; it will not start on its own again."
+      },
+      "dashboard": {
+        "title": "Board",
+        "body": "Your daily start point: KPIs, due items and recent activity at a glance."
+      },
+      "controls": {
+        "title": "Control",
+        "body": "The register of every control your workspace operates. Open it to see status, owners and traceability."
+      },
+      "risks": {
+        "title": "Risk",
+        "body": "Inherent and residual scoring with an interactive heatmap. Mitigations link directly to controls."
+      },
+      "policies": {
+        "title": "Policy",
+        "body": "Written, linked or uploaded policies, with version history and an approval workflow."
+      },
+      "commandPalette": {
+        "title": "Command palette",
+        "body": "Press ⌘K (or Ctrl+K), or tap search in the top bar, to find controls, risks, policies, evidence and frameworks, or to jump to any page."
+      },
+      "complete": {
+        "title": "You're set",
+        "body": "You can restart this tour any time from \"{startLabel}\" in the navigation menu."
+      }
+    }
+  },
   "onboarding": {
     "wizard": {
       "accessRestricted": "Access Restricted",
@@ -17535,6 +18320,9 @@
       "submittedBody": "Thank you. Your responses have been delivered to the requester for review.",
       "headerFor": "Vendor assessment for {vendor}",
       "fixErrors": "Please fix the following:",
+      "answerRequired": "This question needs an answer.",
+      "questionsToFix": "Questions to fix: {count}",
+      "progress": "{answered} of {total} answered",
       "submitFailed": "Submission failed. Please try again in a moment.",
       "submit": "Submit responses",
       "submitting": "Submitting…",
@@ -17587,6 +18375,7 @@
         "messagePlaceholder": "Write your message…",
         "attachLabel": "About",
         "attachWholePack": "The whole pack",
+        "attachSearch": "Search the pack…",
         "submit": "Send",
         "submitting": "Sending…",
         "submitError": "Could not send. Please try again.",
@@ -17654,6 +18443,118 @@
       "optOutHeading": "Opting out",
       "optOutBody": "Add this to your robots.txt. It is read again at the start of every check, so the monitor stops at its next check:",
       "contact": "To reach the operator of this deployment about the monitor, use the contact details published on this site."
+    },
+    "legal": {
+      "name": "\"Inflect\" Ltd.",
+      "address": "ul. \"Tsacho Shishkov\" 52, entr. A, fl. 6, apt. 15, 5500 Lovech, Bulgaria"
+    },
+    "publicAbout": {
+      "metaTitle": "Inflect: compliance management",
+      "title": "Inflect",
+      "tagline": "One place to run an information-security and compliance programme.",
+      "intro": "Inflect helps an organisation run its compliance programme in one place: the controls it operates, the evidence that they work, its risks, policies, audits, and the people and systems they cover.",
+      "featuresHeading": "What Inflect does",
+      "features": {
+        "frameworks": "Maps controls to frameworks such as ISO/IEC 27001, SOC 2 and NIS2, and tracks their tests and evidence.",
+        "registers": "Keeps the risk register, policies, findings, incidents and vendor assessments an audit asks for.",
+        "access": "Connects to identity providers, HR systems and other tools to check who has access, and reports what changed.",
+        "calendar": "Puts the deadlines a person is responsible for into their own Google or Outlook calendar, if they choose to connect it."
+      },
+      "accessHeading": "Who can use it",
+      "accessBody": "Inflect is used by organisations that have an account. Their members sign in with their work account.",
+      "signIn": "Sign in",
+      "privacyLink": "Privacy policy",
+      "operator": "Inflect is operated by {name}, UIC {uic}, {address}.",
+      "contact": "Questions about your data: <mail></mail>"
+    },
+    "privacyPolicy": {
+      "metaTitle": "Privacy policy | Inflect",
+      "title": "Privacy policy",
+      "effective": "Effective {date}",
+      "backToAbout": "About Inflect",
+      "sections": {
+        "scope": {
+          "heading": "About this policy",
+          "p1": "This policy explains how Inflect handles personal data: what it collects, why, who it shares it with, how long it keeps it, and the rights you have.",
+          "p2": "It applies to people who use Inflect through an organisation's account, to people who visit these public pages, and to anyone who connects a Google or Microsoft account to Inflect."
+        },
+        "controller": {
+          "heading": "Who is responsible",
+          "p1": "Inflect is operated by {name}, a company registered in Bulgaria under UIC {uic}, with its registered address at {address}.",
+          "p2": "For any question about your personal data, or to exercise your rights, write to <mail></mail>."
+        },
+        "roles": {
+          "heading": "Our two roles",
+          "p1": "For your account (your name, email address, how you sign in and your sessions) Inflect is the controller: we decide how that data is used, and this policy describes it.",
+          "p2": "For the content an organisation puts into its workspace (its controls, risks, evidence, employee and directory records, and similar) the organisation is the controller, and Inflect processes that data on its behalf under its agreement with us. If your question is about that content, ask your organisation first; we will help it answer."
+        },
+        "data": {
+          "heading": "What we collect",
+          "p1": "Account data: your name and email address and, if you sign in with Google or Microsoft, the name and picture they share. If you use a password, we store only a salted hash of it.",
+          "p2": "Sign-in and security data: when and from where you signed in (IP address and browser), your active sessions, your multi-factor authentication settings, and a log of significant actions. Entries in that log refer to people by an internal identifier, not by name or email address.",
+          "p3": "Workspace content: what you and your colleagues enter or upload, and what the organisation's connected systems, such as an identity provider or HR system, send to Inflect. Business content is encrypted with a key that belongs to the workspace.",
+          "p4": "Email: the address we send invitations, sign-in messages and notifications to, and the content of those messages.",
+          "p5": "We do not use advertising or analytics trackers."
+        },
+        "purposes": {
+          "heading": "Why we use it",
+          "p1": "To provide the service your organisation uses and to let you sign in to it. This rests on the contract with your organisation and our legitimate interest in providing the service.",
+          "p2": "To keep the service secure: detecting abuse, preventing unauthorised access and investigating incidents. This rests on our legitimate interest and our legal obligations.",
+          "p3": "To send the emails the service needs, such as invitations, password resets and the notifications you or your organisation set up.",
+          "p4": "To meet legal obligations, for example keeping records that accounting or tax law requires, and answering lawful requests from authorities."
+        },
+        "google": {
+          "heading": "Google and Microsoft accounts",
+          "p1": "Signing in: if you sign in with Google or Microsoft, we receive your name, email address and profile picture, and use them only to identify you and show your name in Inflect.",
+          "p2": "Calendar: you can connect your own Google Calendar or Outlook calendar so that the compliance deadlines you are responsible for appear in it. Connecting is optional and is done by you, from the Schedule page.",
+          "p3": "For Google, Inflect asks for permission to manage events in your calendar (the calendar.events scope). For Microsoft, your organisation's administrator authorises Inflect once, and you sign in. Inflect uses this access only to create, update and delete the events it adds. It does not read your other events, your contacts or your calendar settings.",
+          "p4": "Inflect writes one all-day event for each open deadline you own or are assigned in the next 90 days: its title, its date, a short description and a link to the item in Inflect. Each event is private and shown as free.",
+          "p5": "Inflect stores the access and refresh tokens Google or Microsoft gives it, encrypted with your workspace's own key; the permissions you granted; when you connected and when your calendar was last updated; and, for each event it added, the event's identifier, a fingerprint of its content and the result of the last update. It stores no content from your calendar.",
+          "p6": "When you disconnect, Inflect deletes the events it added and then destroys the tokens; for Google it also revokes its access. If some events cannot be removed, it keeps trying every night for up to seven days, then destroys the tokens. If Google or Microsoft stops accepting the access, the tokens are destroyed at once.",
+          "p7": "Calendar data is used only to provide this feature. We do not sell it, use it for advertising or use it to train AI models, and no one at Inflect reads it except to investigate a problem you report, or where the law requires.",
+          "p8": "Inflect's use and transfer to any other app of information received from Google APIs will adhere to the <policy>Google API Services User Data Policy</policy>, including the Limited Use requirements."
+        },
+        "processors": {
+          "heading": "Who processes data for us",
+          "p1": "We use a small number of service providers, each bound by contract to process data only on our instructions:",
+          "items": {
+            "hosting": "Google Cloud hosts the service and its backups in the European Union (Belgium).",
+            "email": "An email delivery provider sends the messages the service needs.",
+            "signin": "Google and Microsoft, when you choose to sign in with them or connect a calendar.",
+            "billing": "Stripe, for organisations that pay by card. We do not store card details.",
+            "ai": "AI providers (Anthropic, OpenRouter), only for organisations that turn on Inflect's AI features, and only with what each feature needs.",
+            "hibp": "Have I Been Pwned, to check that a new password has not appeared in a known breach. Only the first five characters of a hash of the password are sent, never the password or your email address."
+          },
+          "a1": "When an organisation connects its own systems, for example Okta, Microsoft Entra ID, Google Workspace, BambooHR, Workday or ServiceNow, data moves between Inflect and those systems at the organisation's direction.",
+          "a2": "Some providers process data outside the European Economic Area. Where they do, the transfer relies on the safeguards the GDPR requires, such as an adequacy decision or the European Commission's standard contractual clauses.",
+          "a3": "We do not sell personal data."
+        },
+        "retention": {
+          "heading": "How long we keep it",
+          "p1": "Account data is kept while you have an account. When an organisation removes you, your access to its workspace ends at once. If you ask us to erase your account, we do so once the request is verified, unless the law requires us to keep something.",
+          "p2": "Sessions expire on their own, and sign-in security records are kept only as long as they serve security.",
+          "p3": "Items deleted inside a workspace are removed permanently after 90 days. When an organisation closes its workspace, its data is deleted 90 days later, except records that the law or audit rules require it to keep.",
+          "p4": "The log of significant actions is kept as a tamper-evident record. After an erasure, its entries refer only to an internal identifier that no longer leads to you.",
+          "p5": "Backups are kept for 14 days."
+        },
+        "security": {
+          "heading": "How we protect it",
+          "p1": "Data is encrypted in transit and at rest, and business content is encrypted with a key that belongs to each workspace. Access inside a workspace follows the roles the organisation assigns, and the database keeps each organisation's data apart from every other's. Multi-factor authentication and single sign-on are available."
+        },
+        "cookies": {
+          "heading": "Cookies",
+          "p1": "Inflect uses only the cookies it needs to work: one that keeps you signed in, a few that protect sign-in against forgery and carry you through it, and one that remembers your language. It sets no advertising or analytics cookies."
+        },
+        "rights": {
+          "heading": "Your rights",
+          "p1": "You can ask us for a copy of your personal data, to correct it, to delete it, to restrict or object to how we use it, and to receive it in a portable form. Write to <mail></mail>. We may need to confirm your identity first, and we answer within one month.",
+          "p2": "If you think we have handled your data unlawfully, you can complain to the Bulgarian Commission for Personal Data Protection (cpdp.bg) or to the supervisory authority where you live."
+        },
+        "changes": {
+          "heading": "Changes",
+          "p1": "We post any change to this policy on this page with a new effective date, and tell members by email or in Inflect before a significant change takes effect."
+        }
+      }
     }
   },
   "billing": {
@@ -17729,6 +18630,9 @@
       "noReviewStatus": "No review status",
       "remove": "× Remove"
     }
+  },
+  "mobileNav": {
+    "drawerTitle": "Navigation"
   },
   "assistant": {
     "title": "Assistant",
@@ -17959,5 +18863,1633 @@
       "readOnly": "The run is offered read tools only.",
       "offered": "offered"
     }
+  },
+  "celebrations": {
+    "framework100": {
+      "message": "100% framework coverage",
+      "description": "Every applicable control is implemented."
+    },
+    "auditPackComplete": {
+      "message": "Audit pack ready",
+      "description": "Frozen and shareable with your auditor."
+    },
+    "firstControlMapped": {
+      "message": "First control mapped",
+      "description": "You're on your way — keep going."
+    }
+  },
+  "riskMatrixDefaults": {
+    "axis": {
+      "likelihood": "Likelihood",
+      "impact": "Impact"
+    },
+    "likelihood": {
+      "1": "Rare",
+      "2": "Unlikely",
+      "3": "Possible",
+      "4": "Likely",
+      "5": "Almost Certain"
+    },
+    "impact": {
+      "1": "Negligible",
+      "2": "Minor",
+      "3": "Moderate",
+      "4": "Major",
+      "5": "Severe"
+    },
+    "band": {
+      "Low": "Low",
+      "Medium": "Medium",
+      "High": "High",
+      "Critical": "Critical"
+    }
+  },
+  "notificationTitles": {
+    "AGENT_KILL_SWITCH_ENGAGED": "An agent kill switch was engaged",
+    "AGENT_PROPOSAL_QUARANTINED": "An agent proposal was quarantined",
+    "AGENT_CIRCUIT_BREAKER_TRIPPED": "An agent's circuit breaker tripped",
+    "AGENT_TOOL_MANIFEST_PIN_CHANGED": "A tool definition was approved for this workspace",
+    "AGENT_RISK_ASSESSMENT_STALE": "An agent's risk assessment is out of date",
+    "AGENT_OWNER_DEPARTED": "An agent's owner has left the workspace",
+    "stock": {
+      "TASK_ASSIGNED": "You were assigned a task",
+      "CONTROL_ASSIGNED": "You were assigned a control",
+      "RISK_ASSIGNED": "You were assigned a risk",
+      "ASSET_ASSIGNED": "You were assigned an asset",
+      "TASK_REVIEW_REQUESTED": "A task is awaiting your review",
+      "TASK_DUE_WEEK": "Task due in one week",
+      "TASK_DUE_DAY": "Task due tomorrow",
+      "TASK_DUE_TODAY": "Task due today",
+      "TASK_WATCH_UPDATE": "Watched task updated",
+      "NIS2_GAP_ASSIGNED": "NIS2 gap assessment assigned",
+      "EVIDENCE_APPROVED": "Evidence approved: {title}",
+      "EVIDENCE_REJECTED": "Evidence rejected: {title}",
+      "VENDOR_REVIEW_PAST_DUE": "Vendor review due: {name}",
+      "VENDOR_BREACH": "Vendor breach: {name}",
+      "VENDOR_ATTESTATION_EXPIRED": "Vendor attestation expired: {name}",
+      "INCIDENT_DEADLINE_DUE": "Deadline approaching: {report} for {reference}",
+      "INCIDENT_DEADLINE_OVERDUE": "OVERDUE: {report} for {reference}",
+      "AUTOMATION_SLA_BREACH": "Automation SLA breached",
+      "SCIM_AI_ADMIN_DEACTIVATED": "An AI admin was deactivated by your directory",
+      "FRAMEWORK_UPDATED": "{framework} updated to v{version}",
+      "FRAMEWORK_UPDATED_REVIEW": "{framework} updated to v{version}",
+      "A2A_INVITATION_ACCEPTED": "{name} accepted your A2A invitation"
+    }
+  },
+  "auditCodes": {
+    "action": {
+      "ACCESS_REVIEW_AGENT_NARROWING_DECIDED": "Access review agent narrowing decided",
+      "ACCESS_REVIEW_AGENT_PACKS_PREPARED": "Access review agent packs prepared",
+      "ACCESS_REVIEW_AGENT_PACKS_QUEUED": "Access review agent packs queued",
+      "ACCESS_REVIEW_AGENT_PACKS_REFUSED": "Access review agent packs refused",
+      "ACCESS_REVIEW_AGENT_SPENDING_WITHDRAWAL_DECIDED": "Access review agent spending withdrawal decided",
+      "ACCESS_REVIEW_AGENT_SPENDING_WITHDRAWAL_PROPOSED": "Access review agent spending withdrawal proposed",
+      "ACCESS_REVIEW_CLOSED": "Access review closed",
+      "ACCESS_REVIEW_CLOSE_REFUSED": "Access review close refused",
+      "ACCESS_REVIEW_CREATED": "Access review created",
+      "ACCESS_REVIEW_DECISION_EXECUTED": "Access review decision executed",
+      "ACCESS_REVIEW_DECISION_REFUSED": "Access review decision refused",
+      "ACCESS_REVIEW_DECISION_REVOKED": "Access review decision revoked",
+      "ACCESS_REVIEW_DECISION_REVOKE_REFUSED": "Access review decision revoke refused",
+      "ACCESS_REVIEW_DECISION_SAMPLE_RECORDED": "Access review decision sample recorded",
+      "ACCESS_REVIEW_DECISION_SUBMITTED": "Access review decision submitted",
+      "ACCESS_REVIEW_EVIDENCE_FILED": "Access review evidence filed",
+      "ACCESS_REVIEW_EVIDENCE_GENERATED": "Access review evidence generated",
+      "ACCESS_REVIEW_EVIDENCE_REGENERATED": "Access review evidence regenerated",
+      "ACCESS_REVIEW_UPDATED": "Access review updated",
+      "AGENTIC_EVIDENCE_EMITTED": "Agentic evidence emitted",
+      "AGENT_ACTION_RECEIPT_VERIFIED": "Agent action receipt verified",
+      "AGENT_ACTIVATED": "Agent activated",
+      "AGENT_ASSESSMENT_ANSWERED": "Agent assessment answered",
+      "AGENT_ASSESSMENT_STALE": "Agent assessment stale",
+      "AGENT_AUDITOR_MARKED": "Agent auditor marked",
+      "AGENT_AUDITOR_UNMARKED": "Agent auditor unmarked",
+      "AGENT_AUDIT_RELIANCE_PACK_ASSEMBLED": "Agent audit reliance pack assembled",
+      "AGENT_AUDIT_RELIANCE_PACK_REFUSED": "Agent audit reliance pack refused",
+      "AGENT_BEHAVIOUR_BASELINE_ACCEPTED": "Agent behaviour baseline accepted",
+      "AGENT_CIRCUIT_BREAKER_CLOSED": "Agent circuit breaker closed",
+      "AGENT_CONCURRENCY_CAP_SET": "Agent concurrency cap set",
+      "AGENT_DRIVER_MODE_CHANGED": "Agent driver mode changed",
+      "AGENT_GOVERNANCE_PACK_EXPORTED": "Agent governance pack exported",
+      "AGENT_HARNESS_ACCEPTANCE_EXPIRED": "Agent harness acceptance expired",
+      "AGENT_HARNESS_ESTATE_DECLARED": "Agent harness estate declared",
+      "AGENT_HARNESS_ESTATE_REMOVED": "Agent harness estate removed",
+      "AGENT_HARNESS_ESTATE_UPDATED": "Agent harness estate updated",
+      "AGENT_HARNESS_SCANNER_KEY_ADDED": "Agent harness scanner key added",
+      "AGENT_HARNESS_SCANNER_KEY_REVOKED": "Agent harness scanner key revoked",
+      "AGENT_HARNESS_SCAN_INGESTED": "Agent harness scan ingested",
+      "AGENT_HARNESS_SHORTFALL_ACCEPTED": "Agent harness shortfall accepted",
+      "AGENT_INTAKE_LINK_CONFLICT": "Agent intake link conflict",
+      "AGENT_KILL_ENGAGED": "Agent kill engaged",
+      "AGENT_KILL_LIFTED": "Agent kill lifted",
+      "AGENT_KILL_SANDBOX_SWEEP": "Agent kill sandbox sweep",
+      "AGENT_MONTHLY_TOKEN_BUDGET_SET": "Agent monthly token budget set",
+      "AGENT_ORPHAN_PASS_MODE_CHANGED": "Agent orphan pass mode changed",
+      "AGENT_OVERSIGHT_SETTINGS_CHANGED": "Agent oversight settings changed",
+      "AGENT_OWNERSHIP_TRANSFERRED": "Agent ownership transferred",
+      "AGENT_OWNERSHIP_TRANSFER_CANCELLED": "Agent ownership transfer cancelled",
+      "AGENT_OWNERSHIP_TRANSFER_PROPOSED": "Agent ownership transfer proposed",
+      "AGENT_OWNER_SUGGESTION_RECORDED": "Agent owner suggestion recorded",
+      "AGENT_POLICY_CARD_CREATED": "Agent policy card created",
+      "AGENT_POLICY_CARD_UPDATED": "Agent policy card updated",
+      "AGENT_PROBER_KEY_ADDED": "Agent prober key added",
+      "AGENT_PROBER_KEY_REVOKED": "Agent prober key revoked",
+      "AGENT_PROFILE_APPROVED": "Agent profile approved",
+      "AGENT_PROFILE_CREATED": "Agent profile created",
+      "AGENT_PROFILE_PROVISIONED": "Agent profile provisioned",
+      "AGENT_PROFILE_REJECTED": "Agent profile rejected",
+      "AGENT_PROFILE_RETIRED": "Agent profile retired",
+      "AGENT_PROFILE_SUBMITTED": "Agent profile submitted",
+      "AGENT_PROFILE_VERSION_CREATED": "Agent profile version created",
+      "AGENT_PROPOSAL_APPROVAL_FAILED": "Agent proposal approval failed",
+      "AGENT_PROPOSAL_APPROVAL_RECORDED": "Agent proposal approval recorded",
+      "AGENT_PROPOSAL_APPROVED": "Agent proposal approved",
+      "AGENT_PROPOSAL_CREATED": "Agent proposal created",
+      "AGENT_PROPOSAL_EXPIRED": "Agent proposal expired",
+      "AGENT_PROPOSAL_QUARANTINED": "Agent proposal quarantined",
+      "AGENT_PROPOSAL_REJECTED": "Agent proposal rejected",
+      "AGENT_PROPOSAL_SAMPLED": "Agent proposal sampled",
+      "AGENT_PROPOSAL_SAMPLE_AUDIT_RECORDED": "Agent proposal sample audit recorded",
+      "AGENT_REGISTERED": "Agent registered",
+      "AGENT_REGISTRATION_INTAKE": "Agent registration intake",
+      "AGENT_RETIRED": "Agent retired",
+      "AGENT_RETIREMENT_EVIDENCE_WITHDRAWN": "Agent retirement evidence withdrawn",
+      "AGENT_RETIREMENT_KEYS_REVOKED": "Agent retirement keys revoked",
+      "AGENT_RETIREMENT_OWNERSHIP_TRANSFER_CANCELLED": "Agent retirement ownership transfer cancelled",
+      "AGENT_RETIREMENT_PARKED_RUNS_SETTLED": "Agent retirement parked runs settled",
+      "AGENT_RETIREMENT_PEER_CREDENTIALS_REVOKED": "Agent retirement peer credentials revoked",
+      "AGENT_RETIREMENT_POLICY_CARD_FROZEN": "Agent retirement policy card frozen",
+      "AGENT_RETIREMENT_PROBER_KEYS_REVOKED": "Agent retirement prober keys revoked",
+      "AGENT_RETIREMENT_PROPOSALS_EXPIRED": "Agent retirement proposals expired",
+      "AGENT_RETIREMENT_SCANNER_KEYS_REVOKED": "Agent retirement scanner keys revoked",
+      "AGENT_RETIREMENT_TOOLS_DROPPED": "Agent retirement tools dropped",
+      "AGENT_REVIEW_BIAS_DETECTED": "Agent review bias detected",
+      "AGENT_RISK_SCORED": "Agent risk scored",
+      "AGENT_RISK_TIER_RAISED": "Agent risk tier raised",
+      "AGENT_RULE_SCAN_INGESTED": "Agent rule scan ingested",
+      "AGENT_SERVICE_PRINCIPAL_LINK_CONFIRMED": "Agent service principal link confirmed",
+      "AGENT_SERVICE_PRINCIPAL_LINK_INVALIDATED": "Agent service principal link invalidated",
+      "AGENT_SUSPENDED": "Agent suspended",
+      "AGENT_TOOL_GRANTED": "Agent tool granted",
+      "AGENT_TOOL_REVOKED": "Agent tool revoked",
+      "AGENT_TURN_CAPS_CHANGED": "Agent turn caps changed",
+      "AGENT_UPDATED": "Agent updated",
+      "AIGOV_ASSESSMENT_ANSWERED": "AI governance assessment answered",
+      "AIGOV_ASSESSMENT_COMPLETED": "AI governance assessment completed",
+      "AI_FEATURE_TOGGLES_CHANGED": "AI feature toggles changed",
+      "AI_GUARD_EGRESS_BLOCKED": "AI guard egress blocked",
+      "AI_GUARD_EGRESS_FLAGGED": "AI guard egress flagged",
+      "AI_GUARD_INPUT_BLOCKED": "AI guard input blocked",
+      "AI_GUARD_INPUT_FLAGGED": "AI guard input flagged",
+      "AI_RESIDENCY_CHANGED": "AI residency changed",
+      "AI_RISK_INPUT_ANOMALY": "AI risk input anomaly",
+      "AI_RISK_SUGGESTIONS_APPLIED": "AI risk suggestions applied",
+      "AI_RISK_SUGGESTIONS_DISMISSED": "AI risk suggestions dismissed",
+      "AI_RISK_SUGGESTIONS_GENERATED": "AI risk suggestions generated",
+      "AI_SYSTEM_CLASSIFIED": "AI system classified",
+      "AI_SYSTEM_REGISTERED": "AI system registered",
+      "ALL_TENANT_SESSIONS_REVOKED": "All tenant sessions revoked",
+      "API_KEY_CREATED": "API key created",
+      "API_KEY_REVOKED": "API key revoked",
+      "API_KEY_ROTATION_AGE_CHANGED": "API key rotation age changed",
+      "ASSET_CONTROL_LINKED": "Asset control linked",
+      "ASSET_CONTROL_UNLINKED": "Asset control unlinked",
+      "ASSET_EVIDENCE_LINKED": "Asset evidence linked",
+      "ASSET_EVIDENCE_UNLINKED": "Asset evidence unlinked",
+      "ASSET_RISK_LINKED": "Asset risk linked",
+      "ASSET_RISK_UNLINKED": "Asset risk unlinked",
+      "ASSET_RISK_UPDATED": "Asset risk updated",
+      "ASSET_VULNERABILITY_CONVERTED_TO_FINDING": "Asset vulnerability converted to finding",
+      "ASSET_VULNERABILITY_CONVERTED_TO_RISK": "Asset vulnerability converted to risk",
+      "ASSET_VULNERABILITY_LINKED": "Asset vulnerability linked",
+      "ASSET_VULNERABILITY_REMEDIATION_TASK_CREATED": "Asset vulnerability remediation task created",
+      "ASSET_VULNERABILITY_UPDATED": "Asset vulnerability updated",
+      "AUDITOR_ACCOUNT_REVOKED": "Auditor account revoked",
+      "AUDITOR_GRANTED": "Auditor granted",
+      "AUDITOR_INDEPENDENCE_FINDING_RAISED": "Auditor independence finding raised",
+      "AUDITOR_INDEPENDENCE_FINDING_REOPENED": "Auditor independence finding reopened",
+      "AUDITOR_INVITED": "Auditor invited",
+      "AUDITOR_REACTIVATED": "Auditor reactivated",
+      "AUDITOR_REVOKED": "Auditor revoked",
+      "AUDIT_CYCLE_CREATED": "Audit cycle created",
+      "AUDIT_CYCLE_UPDATED": "Audit cycle updated",
+      "AUDIT_EXPORT_GENERATED": "Audit export generated",
+      "AUDIT_PACK_CLONED": "Audit pack cloned",
+      "AUDIT_PACK_CREATED": "Audit pack created",
+      "AUDIT_PACK_EXPORTED_SHAREPOINT": "Audit pack exported SharePoint",
+      "AUDIT_PACK_FROZEN": "Audit pack frozen",
+      "AUDIT_PACK_ITEM_REMOVED": "Audit pack item removed",
+      "AUDIT_PACK_REVOKED": "Audit pack revoked",
+      "AUDIT_PACK_SHARED": "Audit pack shared",
+      "AUDIT_PACK_SNAPSHOTS_ENCRYPTED": "Audit pack snapshots encrypted",
+      "AUDIT_PACK_UPDATED": "Audit pack updated",
+      "AUDIT_SHARE_COMMENT_ADDED": "Audit share comment added",
+      "AUDIT_SHARE_COMMENT_MATERIALIZED": "Audit share comment materialized",
+      "AUDIT_SHARE_COMMENT_RESOLVED": "Audit share comment resolved",
+      "AUDIT_WORKPAPER_FINDINGS_LINKED": "Audit workpaper findings linked",
+      "AUDIT_WORKPAPER_NARRATIVE_RECORDED": "Audit workpaper narrative recorded",
+      "AUDIT_WORKPAPER_RECORDED": "Audit workpaper recorded",
+      "AUDIT_WORKPAPER_REVIEWED": "Audit workpaper reviewed",
+      "AUDIT_WORKPAPER_REVIEW_SAMPLE_RATE_CHANGED": "Audit workpaper review sample rate changed",
+      "AUDIT_WORKPAPER_SAMPLED": "Audit workpaper sampled",
+      "AUDIT_WORKPAPER_SAMPLE_REASSIGNED": "Audit workpaper sample reassigned",
+      "AUDIT_WORKPAPER_SAMPLE_REVIEW_FINDING_PROPOSED": "Audit workpaper sample review finding proposed",
+      "AUDIT_WORKPAPER_SAMPLE_REVIEW_RECORDED": "Audit workpaper sample review recorded",
+      "AUTHZ_DENIED": "Authorization denied",
+      "AUTH_EMAIL_VERIFICATION_ISSUED": "Auth email verification issued",
+      "AUTH_EMAIL_VERIFIED": "Auth email verified",
+      "AUTH_LOGIN_EMAIL_VERIFICATION_REQUIRED": "Auth login email verification required",
+      "AUTH_LOGIN_FAILURE": "Auth login failure",
+      "AUTH_LOGIN_RATE_LIMITED": "Auth login rate limited",
+      "AUTH_LOGIN_SUCCESS": "Auth login success",
+      "AUTH_PASSWORD_CHANGED": "Auth password changed",
+      "AUTH_PASSWORD_RESET_COMPLETED": "Auth password reset completed",
+      "AUTH_PASSWORD_RESET_REQUESTED": "Auth password reset requested",
+      "AUTH_UNVERIFIED_ACCOUNT_CLAIMED": "Auth unverified account claimed",
+      "AUTOMATED_TEST_RUN_CREATED": "Automated test run created",
+      "AUTOMATION_RULES_SYNCED_FROM_CANVAS": "Automation rules synced from canvas",
+      "AUTOMATION_RULE_ARCHIVED": "Automation rule archived",
+      "AUTOMATION_RULE_CREATED": "Automation rule created",
+      "AUTOMATION_RULE_DISABLED": "Automation rule disabled",
+      "AUTOMATION_RULE_ENABLED": "Automation rule enabled",
+      "AUTOMATION_RULE_RETRIGGERED": "Automation rule retriggered",
+      "AUTOMATION_RULE_UPDATED": "Automation rule updated",
+      "AUTOMATION_SLA_BREACHED": "Automation SLA breached",
+      "AV_RESCAN_INITIATED": "AV rescan initiated",
+      "BIA_CONTROL_LINKED": "BIA control linked",
+      "BIA_REVIEWED": "BIA reviewed",
+      "BREACH_REMEDIATION_TASK_CREATED": "Breach remediation task created",
+      "BULK_REQUIREMENTS_MAPPED": "Bulk requirements mapped",
+      "BULK_TEMPLATES_INSTALLED": "Bulk templates installed",
+      "BUNDLE_CREATED": "Bundle created",
+      "BUNDLE_FROZEN": "Bundle frozen",
+      "CALENDAR_ADMIN_CONSENT_FAILED": "Calendar admin consent did not complete",
+      "CALENDAR_ADMIN_CONSENT_GRANTED": "Calendar admin consent granted",
+      "CALENDAR_ADMIN_CONSENT_REVOKED": "Calendar admin consent revoked",
+      "CALENDAR_CONNECT_FAILED": "Personal calendar connection failed",
+      "CALENDAR_CONNECTED": "Personal calendar connected",
+      "CALENDAR_DISCONNECTED": "Personal calendar disconnected",
+      "CONTROL_APPLICABILITY_CHANGED": "Control applicability changed",
+      "CONTROL_CONTRIBUTOR_ADDED": "Control contributor added",
+      "CONTROL_CONTRIBUTOR_REMOVED": "Control contributor removed",
+      "CONTROL_CREATED": "Control created",
+      "CONTROL_EVIDENCE_LINKED": "Control evidence linked",
+      "CONTROL_EVIDENCE_UNLINKED": "Control evidence unlinked",
+      "CONTROL_EXCEPTION_APPROVED": "Control exception approved",
+      "CONTROL_EXCEPTION_EXPIRED": "Control exception expired",
+      "CONTROL_EXCEPTION_REJECTED": "Control exception rejected",
+      "CONTROL_EXCEPTION_RENEWED": "Control exception renewed",
+      "CONTROL_EXCEPTION_REQUESTED": "Control exception requested",
+      "CONTROL_GAP_TASK_RECONCILED": "Control gap task reconciled",
+      "CONTROL_INSTALLED_FROM_TEMPLATE": "Control installed from template",
+      "CONTROL_OWNER_CHANGED": "Control owner changed",
+      "CONTROL_RISK_LINKED": "Control risk linked",
+      "CONTROL_RISK_UNLINKED": "Control risk unlinked",
+      "CONTROL_STATUS_CHANGED": "Control status changed",
+      "CONTROL_UPDATED": "Control updated",
+      "CREATE": "Create",
+      "CREATEMANY": "Create many",
+      "CURRENT_SESSION_REVOKED": "Current session revoked",
+      "CUSTOM_ROLE_CREATED": "Custom role created",
+      "CUSTOM_ROLE_DELETED": "Custom role deleted",
+      "CUSTOM_ROLE_UPDATED": "Custom role updated",
+      "DATA_EXPIRED": "Data expired",
+      "DATA_EXPORT": "Data export",
+      "DATA_IMPORT": "Data import",
+      "DATA_IMPORT_DRYRUN": "Data import dry run",
+      "DATA_PURGED": "Data purged",
+      "DELETE": "Delete",
+      "DELETEMANY": "Delete many",
+      "DSAR_CANCELED": "DSAR canceled",
+      "DSAR_COMPLETED": "DSAR completed",
+      "DSAR_REJECTED": "DSAR rejected",
+      "DSAR_REQUESTED": "DSAR requested",
+      "DSAR_STARTED": "DSAR started",
+      "DSAR_VERIFIED": "DSAR verified",
+      "DUE_PLANNING_EXECUTED": "Due planning executed",
+      "ENTITY_PURGED": "Entity purged",
+      "ENTITY_RESTORED": "Entity restored",
+      "ERASURE_EXECUTED": "Erasure executed",
+      "EVIDENCE_ARCHIVED": "Evidence archived",
+      "EVIDENCE_AUTO_ATTACHED": "Evidence auto attached",
+      "EVIDENCE_BROKEN_DETECTED": "Evidence broken detected",
+      "EVIDENCE_DOWNLOADED": "Evidence downloaded",
+      "EVIDENCE_EXPIRED": "Evidence expired",
+      "EVIDENCE_EXPIRING_SOON": "Evidence expiring soon",
+      "EVIDENCE_EXPIRY_RECONCILED": "Evidence expiry reconciled",
+      "EVIDENCE_FILE_REPLACED": "Evidence file replaced",
+      "EVIDENCE_FILE_UPLOADED": "Evidence file uploaded",
+      "EVIDENCE_PREVIEWED": "Evidence previewed",
+      "EVIDENCE_RETENTION_UPDATED": "Evidence retention updated",
+      "EVIDENCE_UNARCHIVED": "Evidence unarchived",
+      "EVIDENCE_UNLINKED_WARNING": "Evidence unlinked warning",
+      "EXTERNAL_AI_BUSINESS_DATA_ACKNOWLEDGED": "External AI business data acknowledged",
+      "EXTERNAL_AI_BUSINESS_DATA_ACKNOWLEDGEMENT_WITHDRAWN": "External AI business data acknowledgement withdrawn",
+      "EXTERNAL_PRIOR_STATE_READ_CLEARED": "External prior state read cleared",
+      "EXTERNAL_PRIOR_STATE_READ_SET": "External prior state read set",
+      "EXTERNAL_TOOL_PARAMETERS_APPROVED": "External tool parameters approved",
+      "EXTERNAL_TOOL_PARAMETERS_PROPOSED": "External tool parameters proposed",
+      "EXTERNAL_TOOL_PARAMETERS_SAVED": "External tool parameters saved",
+      "EXTERNAL_TOOL_PARAMETERS_SIGNED": "External tool parameters signed",
+      "EXTERNAL_WRITE_MODE_CHANGED": "External write mode changed",
+      "FILE_DEDUP_REUSED": "File dedup reused",
+      "FILE_DISTRIBUTED": "File distributed",
+      "FILE_EXPOSURE_ASSESSED": "File exposure assessed",
+      "FILE_QUARANTINED": "File quarantined",
+      "FILE_QUARANTINE_CLEARED": "File quarantine cleared",
+      "FINDING_AUTO_CREATED": "Finding auto created",
+      "FRAMEWORK_PACK_INSTALLED": "Framework pack installed",
+      "FRAMEWORK_PACK_REMOVED": "Framework pack removed",
+      "FRAMEWORK_REORDERED": "Framework reordered",
+      "HOSTED_MANAGED_AGENTS_OPT_IN_CHANGED": "Hosted agents opt-in changed",
+      "MANAGED_AGENTS_SWITCH_CHANGED": "Managed Agents engine switch changed",
+      "MANAGED_AGENTS_PROFILES_PROVISIONED": "Managed Agents profiles provisioned",
+      "HOST_CONSUMER_CREATED": "Host consumer created",
+      "HOST_CONSUMER_KILL_ENGAGED": "Host consumer kill engaged",
+      "HOST_CONSUMER_KILL_LIFTED": "Host consumer kill lifted",
+      "HOST_CONSUMER_REVOKED": "Host consumer revoked",
+      "HOST_CONSUMER_SECRET_ROTATED": "Host consumer secret rotated",
+      "HOST_CONSUMER_TASK_ADMITTED": "Host consumer task admitted",
+      "HOST_CONSUMER_TOKEN_ISSUED": "Host consumer token issued",
+      "IDENTITY_ACCOUNT_DISABLED": "Identity account disabled",
+      "IDENTITY_ACCOUNT_DISABLE_ERRORED": "Identity account disable errored",
+      "IDENTITY_ACCOUNT_DISABLE_FAILED": "Identity account disable failed",
+      "IDENTITY_ACCOUNT_DISABLE_NOT_ATTEMPTED": "Identity account disable not attempted",
+      "IDENTITY_ACCOUNT_DISABLE_RECONCILED": "Identity account disable reconciled",
+      "IDENTITY_ACCOUNT_DISABLE_UNCONFIRMED": "Identity account disable unconfirmed",
+      "IDENTITY_ACCOUNT_PROTECTION_CHANGED": "Identity account protection changed",
+      "IDENTITY_DEFAULT_GROUP_SET": "Identity default group set",
+      "IDENTITY_ENTITLEMENT_RULE_REMOVED": "Identity entitlement rule removed",
+      "IDENTITY_ENTITLEMENT_RULE_SET": "Identity entitlement rule set",
+      "IDENTITY_JOINER_PASS_REQUESTED": "Identity joiner pass requested",
+      "IDENTITY_LEAVER_PASS_REQUESTED": "Identity leaver pass requested",
+      "IDENTITY_WRITE_MODE_CHANGED": "Identity write mode changed",
+      "INCIDENT_AUTHORITY_CHANGED": "Incident notification authority changed",
+      "INTEGRATION_CONNECTION_CREATED": "Integration connection created",
+      "INTEGRATION_CONNECTION_DELETED": "Integration connection deleted",
+      "INTEGRATION_CONNECTION_DISABLED": "Integration connection disabled",
+      "INTEGRATION_CONNECTION_OWNER_SET": "Integration connection owner set",
+      "INTEGRATION_CONNECTION_UPDATED": "Integration connection updated",
+      "INTEGRATION_PASSPORT_SWEPT": "Integration passport swept",
+      "INTERACTIVE_AGENT_CLEARED": "Interactive agent cleared",
+      "INTERACTIVE_AGENT_DESIGNATED": "Interactive agent designated",
+      "KEY_ROTATION_COMPLETED": "Key rotation completed",
+      "KEY_ROTATION_INITIATED": "Key rotation initiated",
+      "KEY_ROTATION_STARTED": "Key rotation started",
+      "KRI_BREACH_RECONCILED": "KRI breach reconciled",
+      "KRI_THRESHOLD_BREACH": "KRI threshold breach",
+      "LEGACY_ACCESS_MAPPING_SAVED": "Legacy access mapping saved",
+      "LEGACY_ACCESS_REVIEW_CREATED": "Legacy access review created",
+      "LEGACY_MATCH_AI_MODE_CHANGED": "Legacy match AI mode changed",
+      "LEGACY_RECONCILIATION_DECIDED": "Legacy reconciliation decided",
+      "LEGACY_RECONCILIATION_DEFERRED": "Legacy reconciliation deferred",
+      "LEGACY_USERNAME_CONVENTION_ADOPTED": "Legacy username convention adopted",
+      "LOSS_EVENT_RECORDED": "Loss event recorded",
+      "LOSS_EVENT_REMOVED": "Loss event removed",
+      "MCP_CONNECTION_AUTHORIZED": "Tool server connection authorized",
+      "MCP_GRANT_TOKEN_MINTED": "Tool server grant token issued",
+      "MCP_GRANT_TOKEN_ROTATED": "Tool server grant token rotated",
+      "MCP_TOKEN_EXCHANGED": "Agent tools token exchanged",
+      "MCP_TOOL_INVOKED": "Agent tool invoked",
+      "MCP_TOOL_MANIFEST_APPROVED": "Agent tool definition approved",
+      "MEMBER_CUSTOM_ROLE_CHANGED": "Member custom role changed",
+      "MEMBER_DEACTIVATED": "Member deactivated",
+      "MEMBER_INVITED": "Member invited",
+      "MEMBER_INVITE_ACCEPTED": "Member invite accepted",
+      "MEMBER_INVITE_REVOKED": "Member invite revoked",
+      "MEMBER_LINE_OF_DEFENCE_CHANGED": "Member line of defence changed",
+      "MEMBER_REMOVED": "Member removed",
+      "MEMBER_ROLE_CHANGED": "Member role changed",
+      "MFA_CHALLENGE_FAILED": "MFA challenge failed",
+      "MFA_CHALLENGE_PASSED": "MFA challenge passed",
+      "MFA_ENROLLED": "MFA enrolled",
+      "MFA_ENROLLMENT_STARTED": "MFA enrollment started",
+      "MFA_POLICY_CHANGED": "MFA policy changed",
+      "MFA_REMOVED": "MFA removed",
+      "NIS2_ASSESSMENT_ANSWERED": "NIS2 assessment answered",
+      "NIS2_ASSESSMENT_FINALIZED": "NIS2 assessment finalized",
+      "NIS2_ASSESSMENT_STARTED": "NIS2 assessment started",
+      "NIS2_ASSIGNMENTS_DISPATCHED": "NIS2 assignments dispatched",
+      "NIS2_ASSIGNMENT_SAVED": "NIS2 assignment saved",
+      "NIS2_ASSIGNMENT_SUBMITTED": "NIS2 assignment submitted",
+      "NIS2_REMEDIATIONS_APPLIED": "NIS2 remediations applied",
+      "NOTIFICATION_SETTINGS_UPDATED": "Notification settings updated",
+      "ONBOARDING_ASSETS_CREATED": "Onboarding assets created",
+      "ONBOARDING_FINISHED": "Onboarding finished",
+      "ONBOARDING_RESTARTED": "Onboarding restarted",
+      "ONBOARDING_RISKS_GENERATED": "Onboarding risks generated",
+      "ONBOARDING_STARTED": "Onboarding started",
+      "ONBOARDING_STEP_COMPLETED": "Onboarding step completed",
+      "ONBOARDING_TASKS_CREATED": "Onboarding tasks created",
+      "OPENSHELL_EXECUTION_REFUSED": "OpenShell execution refused",
+      "OPENSHELL_SANDBOX_CREATED": "OpenShell sandbox created",
+      "OPENSHELL_SANDBOX_DELETED": "OpenShell sandbox deleted",
+      "ORANGEHRM_CONNECTION_AUTHORIZED": "OrangeHRM connection authorized",
+      "ORG_ADMIN_DEPROVISIONED": "Org admin deprovisioned",
+      "ORG_ADMIN_PROVISIONED": "Org admin provisioned",
+      "OTHER_SESSIONS_REVOKED": "Other sessions revoked",
+      "PEER_AGENT_CARD_APPROVED": "Peer agent card approved",
+      "PEER_AGENT_INBOUND_CREDENTIAL_ISSUED": "Peer agent inbound credential issued",
+      "PEER_AGENT_INBOUND_CREDENTIAL_REVOKED": "Peer agent inbound credential revoked",
+      "PEER_AGENT_KILL_ENGAGED": "Peer agent kill engaged",
+      "PEER_AGENT_KILL_LIFTED": "Peer agent kill lifted",
+      "PEER_AGENT_REGISTERED": "Peer agent registered",
+      "PEER_AGENT_TASK_ADMITTED": "Peer agent task admitted",
+      "PEER_AGENT_UPDATED": "Peer agent updated",
+      "PEER_INVITATION_ACCEPTED": "Peer invitation accepted",
+      "PEER_INVITATION_CREATED": "Peer invitation created",
+      "PEER_INVITATION_REVOKED": "Peer invitation revoked",
+      "POLICY_ACK_CARRIED_FORWARD": "Policy ack carried forward",
+      "POLICY_ACK_REQUESTED": "Policy ack requested",
+      "POLICY_APPROVAL_REQUESTED": "Policy approval requested",
+      "POLICY_APPROVAL_SUPERSEDED": "Policy approval superseded",
+      "POLICY_APPROVED": "Policy approved",
+      "POLICY_ARCHIVED": "Policy archived",
+      "POLICY_ATTESTED": "Policy attested",
+      "POLICY_CONTROL_LINKED": "Policy control linked",
+      "POLICY_CONTROL_UNLINKED": "Policy control unlinked",
+      "POLICY_CREATED": "Policy created",
+      "POLICY_DRAFT_UPDATED": "Policy draft updated",
+      "POLICY_EVIDENCE_ITEM_ADDED": "Policy evidence item added",
+      "POLICY_EVIDENCE_LINKED": "Policy evidence linked",
+      "POLICY_EVIDENCE_UNLINKED": "Policy evidence unlinked",
+      "POLICY_EXPORTED": "Policy exported",
+      "POLICY_EXTERNAL_CHANGE_PROPOSED": "Policy external change proposed",
+      "POLICY_LINKED_SHAREPOINT": "Policy linked SharePoint",
+      "POLICY_PUBLISHED": "Policy published",
+      "POLICY_PUBLISH_BYPASS": "Policy publish bypass",
+      "POLICY_REJECTED": "Policy rejected",
+      "POLICY_REVERTED": "Policy reverted",
+      "POLICY_REVIEWED": "Policy reviewed",
+      "POLICY_REVIEW_OVERDUE": "Policy review overdue",
+      "POLICY_ROLLED_BACK": "Policy rolled back",
+      "POLICY_SYNCED_FROM_SHAREPOINT": "Policy synced from SharePoint",
+      "POLICY_SYNCED_TO_SHAREPOINT": "Policy synced to SharePoint",
+      "POLICY_UNARCHIVED": "Policy unarchived",
+      "POLICY_UNLINKED_SHAREPOINT": "Policy unlinked SharePoint",
+      "POLICY_UPDATED": "Policy updated",
+      "POLICY_VERSION_CREATED": "Policy version created",
+      "PROBE_APPROVER_KEY_ADDED": "Probe approver key added",
+      "PROBE_APPROVER_KEY_REVOKED": "Probe approver key revoked",
+      "PROBE_RUN_INGESTED": "Probe run ingested",
+      "PROBE_RUN_EXCERPTS_READ": "Probe run replies read",
+      "PROCESS_CANVAS_MODULE_CHANGED": "Process canvas module changed",
+      "READ": "Read",
+      "READINESS_COMPUTED": "Readiness computed",
+      "REPORT_DOWNLOADED": "Report downloaded",
+      "REPORT_GENERATED": "Report generated",
+      "RETEST_REQUESTED": "Retest requested",
+      "RISK_APPETITE_APPROVED": "Risk appetite approved",
+      "RISK_APPETITE_BREACH_RECONCILED": "Risk appetite breach reconciled",
+      "RISK_APPETITE_CONFIGURED": "Risk appetite configured",
+      "RISK_CONTROLS_MAPPED": "Risk controls mapped",
+      "RISK_CREATED": "Risk created",
+      "RISK_EVIDENCE_LINKED": "Risk evidence linked",
+      "RISK_EVIDENCE_UNLINKED": "Risk evidence unlinked",
+      "RISK_FAIR_UPDATED": "Risk FAIR updated",
+      "RISK_RESIDUAL_DERIVED": "Risk residual derived",
+      "RISK_STATUS_CHANGED": "Risk status changed",
+      "RISK_STATUS_CHANGED_BY_TREATMENT_PLAN": "Risk status changed by treatment plan",
+      "RISK_UPDATED": "Risk updated",
+      "SCANNER_FINDING_TRIAGED": "Scanner finding triaged",
+      "SCANNER_RUN_INGESTED": "Scanner run ingested",
+      "SCIM_TOKEN_CREATED": "SCIM token created",
+      "SCIM_TOKEN_REVOKED": "SCIM token revoked",
+      "SCIM_USER_CREATED": "SCIM user created",
+      "SCIM_USER_DEACTIVATED": "SCIM user deactivated",
+      "SCIM_USER_REACTIVATED": "SCIM user reactivated",
+      "SCIM_USER_UPDATED": "SCIM user updated",
+      "SECURITY_SETTINGS_UPDATED": "Security settings updated",
+      "SESSIONS_REVOKED_FOR_USER": "Sessions revoked for user",
+      "SESSION_MAX_AGE_CHANGED": "Session max age changed",
+      "SESSION_REVOKED_BY_ADMIN": "Session revoked by admin",
+      "SOA_CONTROL_MAPPED": "SoA control mapped",
+      "SOA_EXPORTED": "SoA exported",
+      "SOFT_DELETE": "Soft delete",
+      "SPENDING_AUTHORITY_DECLARED": "Spending authority declared",
+      "SPENDING_AUTHORITY_FINDING_RAISED": "Spending authority finding raised",
+      "SPENDING_AUTHORITY_FINDING_REOPENED": "Spending authority finding reopened",
+      "SPENDING_AUTHORITY_NARROWED": "Spending authority narrowed",
+      "SPENDING_AUTHORITY_REDECLARED": "Spending authority redeclared",
+      "SPENDING_AUTHORITY_REVIEWED": "Spending authority reviewed",
+      "SPENDING_AUTHORITY_SUSPENSION_REQUESTED": "Spending authority suspension requested",
+      "SPENDING_AUTHORITY_WITHDRAWN": "Spending authority withdrawn",
+      "STATUS_CHANGE": "Status change",
+      "TASK_ASSIGNED": "Task assigned",
+      "TASK_CHECKLIST_ITEM_UPDATED": "Task checklist item updated",
+      "TASK_COMMENT_ADDED": "Task comment added",
+      "TASK_CREATED": "Task created",
+      "TASK_DELETED": "Task deleted",
+      "TASK_EVIDENCE_LINKED": "Task evidence linked",
+      "TASK_EVIDENCE_UNLINKED": "Task evidence unlinked",
+      "TASK_LINKED": "Task linked",
+      "TASK_STATUS_CHANGED": "Task status changed",
+      "TASK_UNLINKED": "Task unlinked",
+      "TASK_UPDATED": "Task updated",
+      "TEMPLATE_INSTALLED": "Template installed",
+      "TENANT_A2A_SIGNING_KEY_GENERATED": "Tenant A2A signing key generated",
+      "TENANT_A2A_SIGNING_KEY_ROTATED": "Tenant A2A signing key rotated",
+      "TENANT_CREATED": "Tenant created",
+      "TENANT_DEK_ROTATED": "Tenant DEK rotated",
+      "TENANT_DEK_ROTATION_COMPLETED": "Tenant DEK rotation completed",
+      "TENANT_DEK_ROTATION_STARTED": "Tenant DEK rotation started",
+      "TENANT_MEMBERSHIP_GRANTED": "Tenant membership granted",
+      "TENANT_OWNERSHIP_TRANSFERRED": "Tenant ownership transferred",
+      "TENANT_PLAN_CHANGED": "Tenant plan changed",
+      "TENANT_REGION_SET": "Tenant region set",
+      "TENANT_REMOVED": "Tenant removed",
+      "TENANT_SEEDED": "Tenant seeded",
+      "TENANT_SKILL_APPROVED": "Tenant skill approved",
+      "TENANT_SKILL_CREATED": "Tenant skill created",
+      "TENANT_SKILL_EVALUATION_ATTACHED": "Tenant skill evaluation attached",
+      "TENANT_SKILL_REJECTED": "Tenant skill rejected",
+      "TENANT_SKILL_RETIRED": "Tenant skill retired",
+      "TENANT_SKILL_SUBMITTED": "Tenant skill submitted",
+      "TENANT_SKILL_VERSION_CREATED": "Tenant skill version created",
+      "TEST_EVIDENCE_LINKED": "Test evidence linked",
+      "TEST_EVIDENCE_UNLINKED": "Test evidence unlinked",
+      "TEST_PLAN_CREATED": "Test plan created",
+      "TEST_PLAN_OVERDUE_CLEARED_BY_CADENCE": "Test plan overdue cleared by cadence",
+      "TEST_PLAN_PAUSED": "Test plan paused",
+      "TEST_PLAN_RESUMED": "Test plan resumed",
+      "TEST_PLAN_SCHEDULED": "Test plan scheduled",
+      "TEST_PLAN_UPDATED": "Test plan updated",
+      "TEST_RETEST_CREATED": "Test retest created",
+      "TEST_RUN_COMPLETED": "Test run completed",
+      "TEST_RUN_CREATED": "Test run created",
+      "TEST_RUN_FAILED": "Test run failed",
+      "TEST_RUN_SNAPSHOT_ADDED_TO_PACK": "Test run snapshot added to pack",
+      "TEST_RUN_TASK_CREATION_FAILED": "Test run task creation failed",
+      "THIRD_PARTY_APP_SCAN_INGESTED": "Third party app scan ingested",
+      "TREATMENT_MILESTONE_ADDED": "Treatment milestone added",
+      "TREATMENT_MILESTONE_COMPLETED": "Treatment milestone completed",
+      "TREATMENT_PLAN_ACTIVATED": "Treatment plan activated",
+      "TREATMENT_PLAN_COMPLETED": "Treatment plan completed",
+      "TREATMENT_PLAN_CREATED": "Treatment plan created",
+      "TREATMENT_PLAN_MARKED_OVERDUE": "Treatment plan marked overdue",
+      "TREATMENT_PLAN_OWNERSHIP_TRANSFERRED": "Treatment plan ownership transferred",
+      "TREATMENT_PLAN_STRATEGY_CHANGED": "Treatment plan strategy changed",
+      "TRUST_CENTER_NDA_NOT_REQUIRED": "Trust center NDA not required",
+      "TRUST_CENTER_NDA_REQUIRED": "Trust center NDA required",
+      "TRUST_CENTER_PUBLISHED": "Trust center published",
+      "TRUST_CENTER_UNPUBLISHED": "Trust center unpublished",
+      "TRUST_CENTER_UPDATED": "Trust center updated",
+      "UPDATE": "Update",
+      "UPDATEMANY": "Update many",
+      "UPSERT": "Create or update",
+      "VENDOR_ASSESSMENT_CLOSED": "Vendor assessment closed",
+      "VENDOR_ASSESSMENT_EVIDENCE_ATTACHED": "Vendor assessment evidence attached",
+      "VENDOR_ASSESSMENT_LINK_REVOKED": "Vendor assessment link revoked",
+      "VENDOR_ASSESSMENT_REMINDER_SENT": "Vendor assessment reminder sent",
+      "VENDOR_ASSESSMENT_RESENT": "Vendor assessment resent",
+      "VENDOR_ASSESSMENT_REVIEWED": "Vendor assessment reviewed",
+      "VENDOR_ASSESSMENT_SENT": "Vendor assessment sent",
+      "VENDOR_ASSESSMENT_SUBMITTED": "Vendor assessment submitted",
+      "VENDOR_ASSESSMENT_TEMPLATE_CLONED": "Vendor assessment template cloned",
+      "VENDOR_ASSESSMENT_TEMPLATE_CREATED": "Vendor assessment template created",
+      "VENDOR_ASSESSMENT_TEMPLATE_PUBLISHED": "Vendor assessment template published",
+      "VENDOR_ASSESSMENT_TEMPLATE_QUESTION_ADDED": "Vendor assessment template question added",
+      "VENDOR_ASSESSMENT_TEMPLATE_QUESTION_DELETED": "Vendor assessment template question deleted",
+      "VENDOR_ASSESSMENT_TEMPLATE_QUESTION_UPDATED": "Vendor assessment template question updated",
+      "VENDOR_ASSESSMENT_TEMPLATE_REORDERED": "Vendor assessment template reordered",
+      "VENDOR_ASSESSMENT_TEMPLATE_SECTION_ADDED": "Vendor assessment template section added",
+      "VENDOR_ASSESSMENT_TEMPLATE_SECTION_DELETED": "Vendor assessment template section deleted",
+      "VENDOR_ASSESSMENT_TEMPLATE_SECTION_UPDATED": "Vendor assessment template section updated",
+      "VENDOR_CREATED": "Vendor created",
+      "VENDOR_DOCUMENT_ADDED": "Vendor document added",
+      "VENDOR_DOCUMENT_REMOVED": "Vendor document removed",
+      "VENDOR_DOC_EXTRACTED": "Vendor doc extracted",
+      "VENDOR_ENRICHED": "Vendor enriched",
+      "VENDOR_EVIDENCE_BUNDLE_CREATED": "Vendor evidence bundle created",
+      "VENDOR_EVIDENCE_BUNDLE_FROZEN": "Vendor evidence bundle frozen",
+      "VENDOR_LINK_ADDED": "Vendor link added",
+      "VENDOR_MONITOR_RUN": "Vendor monitor run",
+      "VENDOR_PROPOSAL_APPROVED": "Vendor proposal approved",
+      "VENDOR_STATUS_CHANGED": "Vendor status changed",
+      "VENDOR_SUBPROCESSOR_ADDED": "Vendor subprocessor added",
+      "VENDOR_SUBPROCESSOR_REMOVED": "Vendor subprocessor removed",
+      "VENDOR_UPDATED": "Vendor updated",
+      "WORKDAY_CONNECTION_AUTHORIZED": "Workday connection authorized",
+      "WORKFLOW_CONTEXT_INTEGRITY_HALTED": "Workflow context integrity halted",
+      "WORKFLOW_RUN_ABORTED": "Workflow run aborted",
+      "WORKFLOW_RUN_AGENT_KILLED": "Workflow run agent killed",
+      "WORKFLOW_RUN_CAP_HALTED": "Workflow run cap halted",
+      "WORKFLOW_RUN_DEFERRED": "Workflow run deferred",
+      "WORKFLOW_RUN_FAILED": "Workflow run failed",
+      "WORKFLOW_RUN_GUARD_BLOCKED": "Workflow run guard blocked",
+      "WORKFLOW_RUN_GUARD_FLAGGED": "Workflow run guard flagged",
+      "WORKFLOW_RUN_REAPED": "Workflow run reaped",
+      "WORKFLOW_RUN_RESUMED": "Workflow run resumed",
+      "WORKFLOW_RUN_RETRY_PAUSED": "Retried workflow run paused for a person",
+      "WORKFLOW_RUN_STARTED": "Workflow run started",
+      "WORKFLOW_STEP": "Workflow step",
+      "WORKFLOW_STEP_ISOLATED_FAILURE": "Workflow step isolated failure",
+      "WORKSPACE_LANGUAGE_CHANGED": "Workspace language changed"
+    },
+    "entity": {
+      "access_review": "Access review",
+      "access_review_agent_narrowing": "Access review agent narrowing",
+      "access_review_agent_pack": "Access review agent pack",
+      "access_review_agent_spending_withdrawal": "Access review agent spending withdrawal",
+      "access_review_connected_decision": "Access review connected decision",
+      "access_review_decision": "Access review decision",
+      "access_review_decision_sample_audit": "Access review decision sample audit",
+      "account": "Account",
+      "agent_action_receipt": "Agent action receipt",
+      "agent_assessment_domain": "Agent assessment domain",
+      "agent_assessment_question": "Agent assessment question",
+      "agent_behaviour_anomaly": "Agent behaviour anomaly",
+      "agent_behaviour_baseline": "Agent behaviour baseline",
+      "agent_behaviour_window": "Agent behaviour window",
+      "agent_circuit_breaker": "Agent circuit breaker",
+      "agent_harness_acceptance": "Agent harness acceptance",
+      "agent_harness_estate": "Agent harness estate",
+      "agent_harness_estate_source": "Agent harness estate source",
+      "agent_harness_scan": "Agent harness scan",
+      "agent_harness_scan_item": "Agent harness scan item",
+      "agent_harness_scanner_key": "Agent harness scanner key",
+      "agent_kill_switch": "Agent kill switch",
+      "agent_kill_switch_drill": "Agent kill switch drill",
+      "agent_ownership_transfer": "Agent ownership transfer",
+      "agent_policy_card": "Agent policy card",
+      "agent_policy_card_version": "Agent policy card version",
+      "agent_prober_key": "Agent prober key",
+      "agent_profile": "Agent profile",
+      "agent_profile_provision": "Agent profile provision",
+      "agent_profile_version": "Agent profile version",
+      "agent_proposal": "Agent proposal",
+      "agent_proposal_approval": "Agent proposal approval",
+      "agent_proposal_sample_audit": "Agent proposal sample audit",
+      "agent_risk_assessment": "Agent risk assessment",
+      "agent_risk_assessment_answer": "Agent risk assessment answer",
+      "agent_rule_scan": "Agent rule scan",
+      "agent_rule_scan_item": "Agent rule scan item",
+      "agent_service_principal_confirmation": "Agent service principal confirmation",
+      "agent_spending_authority": "Agent spending authority",
+      "agentic_evidence_artefact": "Agentic evidence artefact",
+      "ai_decision_log": "AI decision log",
+      "ai_gov_domain": "AI governance domain",
+      "ai_gov_question": "AI governance question",
+      "ai_gov_self_assessment": "AI governance self assessment",
+      "ai_gov_self_assessment_answer": "AI governance self assessment answer",
+      "ai_guard": "AI guard",
+      "ai_system": "AI system",
+      "ai_system_requirement_link": "AI system requirement link",
+      "asset": "Asset",
+      "asset_key_sequence": "Asset key sequence",
+      "asset_risk_link": "Asset risk link",
+      "asset_vulnerability": "Asset vulnerability",
+      "audit": "Audit",
+      "audit_checklist_item": "Audit checklist item",
+      "audit_cycle": "Audit cycle",
+      "audit_log": "Audit log",
+      "audit_outbox": "Audit outbox",
+      "audit_pack": "Audit pack",
+      "audit_pack_item": "Audit pack item",
+      "audit_pack_share": "Audit pack share",
+      "audit_pack_share_comment": "Audit pack share comment",
+      "audit_workpaper": "Audit workpaper",
+      "audit_workpaper_finding": "Audit workpaper finding",
+      "audit_workpaper_narrative": "Audit workpaper narrative",
+      "audit_workpaper_sample_review": "Audit workpaper sample review",
+      "auditor_account": "Auditor account",
+      "auditor_pack_access": "Auditor pack access",
+      "auth": "Authentication",
+      "auth_session": "Authentication session",
+      "automation_execution": "Automation execution",
+      "automation_rule": "Automation rule",
+      "background_check": "Background check",
+      "bia_dependency": "BIA dependency",
+      "billing_account": "Billing account",
+      "billing_event": "Billing event",
+      "business_impact_analysis": "Business impact analysis",
+      "clause": "Clause",
+      "clause_progress": "Clause progress",
+      "compliance_posture_summary": "Compliance posture summary",
+      "compliance_snapshot": "Compliance snapshot",
+      "connected_identity_account": "Connected identity account",
+      "control": "Control",
+      "control_asset": "Control asset",
+      "control_contributor": "Control contributor",
+      "control_evidence_link": "Control evidence link",
+      "control_exception": "Control exception",
+      "control_key_sequence": "Control key sequence",
+      "control_requirement_link": "Control requirement link",
+      "control_template": "Control template",
+      "control_template_requirement_link": "Control template requirement link",
+      "control_template_task": "Control template task",
+      "control_test_evidence_link": "Control test evidence link",
+      "control_test_plan": "Control test plan",
+      "control_test_run": "Control test run",
+      "control_test_step": "Control test step",
+      "cve": "CVE",
+      "data_portability": "Data portability",
+      "data_subject_request": "Data subject request",
+      "device": "Device",
+      "discovered_agent": "Discovered agent",
+      "discovered_agent_attribution": "Discovered agent attribution",
+      "discovered_third_party_app": "Discovered third party app",
+      "employee": "Employee",
+      "eval_nightly_switch": "Evaluation nightly switch",
+      "evidence": "Evidence",
+      "evidence_asset_link": "Evidence asset link",
+      "evidence_control_link": "Evidence control link",
+      "evidence_review": "Evidence review",
+      "evidence_risk_link": "Evidence risk link",
+      "evidence_tag": "Evidence tag",
+      "external_tool_parameter_set": "External tool parameter set",
+      "external_tool_parameter_set_approval": "External tool parameter set approval",
+      "external_tool_prior_state_read": "External tool prior state read",
+      "external_write_journal": "External write journal",
+      "file": "File",
+      "file_record": "File record",
+      "finding": "Finding",
+      "finding_asset": "Finding asset",
+      "finding_evidence": "Finding evidence",
+      "finding_risk": "Finding risk",
+      "framework": "Framework",
+      "framework_mapping": "Framework mapping",
+      "framework_pack": "Framework pack",
+      "framework_requirement": "Framework requirement",
+      "framework_requirement_order": "Framework requirement order",
+      "framework_version_diff": "Framework version diff",
+      "host_consumer": "Host consumer",
+      "host_consumer_kill_switch": "Host consumer kill switch",
+      "host_consumer_message": "Host consumer message",
+      "identity_account_link": "Identity account link",
+      "identity_department_group_rule": "Identity department group rule",
+      "identity_write_journal": "Identity write journal",
+      "inbound_questionnaire": "Inbound questionnaire",
+      "inbound_questionnaire_item": "Inbound questionnaire item",
+      "incident": "Incident",
+      "incident_evidence": "Incident evidence",
+      "incident_notification": "Incident notification",
+      "incident_timeline_entry": "Incident timeline entry",
+      "integration_connection": "Integration connection",
+      "integration_execution": "Integration execution",
+      "integration_passport": "Integration passport",
+      "integration_sync_mapping": "Integration sync mapping",
+      "integration_webhook_event": "Integration webhook event",
+      "issue": "Issue",
+      "key_risk_indicator": "Key risk indicator",
+      "knowledge_chunk": "Knowledge chunk",
+      "knowledge_chunk_embedding": "Knowledge chunk embedding",
+      "kri_reading": "KRI reading",
+      "legacy_access_snapshot": "Legacy access snapshot",
+      "legacy_account": "Legacy account",
+      "legacy_account_resolution": "Legacy account resolution",
+      "legacy_identity_alias": "Legacy identity alias",
+      "legacy_match_verdict": "Legacy match verdict",
+      "loss_event": "Loss event",
+      "managed_agents_cleanup": "Managed agents cleanup",
+      "mcp_tool": "Agent tool",
+      "mcp_tool_manifest_pin": "Pinned agent tool definition",
+      "nis2_gap_assignment": "NIS2 gap assignment",
+      "nis2_gap_domain": "NIS2 gap domain",
+      "nis2_gap_question": "NIS2 gap question",
+      "nis2_self_assessment": "NIS2 self assessment",
+      "nis2_self_assessment_answer": "NIS2 self assessment answer",
+      "notification": "Notification",
+      "notification_outbox": "Notification outbox",
+      "open_shell_sandbox": "OpenShell sandbox",
+      "open_shell_sandbox_lease": "OpenShell sandbox lease",
+      "org_audit_log": "Org audit log",
+      "org_dashboard_widget": "Org dashboard widget",
+      "org_initiative_link": "Org initiative link",
+      "org_invite": "Org invite",
+      "org_maturity_rating": "Org maturity rating",
+      "org_membership": "Org membership",
+      "org_security_initiative": "Org security initiative",
+      "org_threat_level": "Org threat level",
+      "organization": "Organization",
+      "pack_template_link": "Pack template link",
+      "password_reset_token": "Password reset token",
+      "peer_agent": "Peer agent",
+      "peer_agent_inbound_credential": "Peer agent inbound credential",
+      "peer_agent_kill_switch": "Peer agent kill switch",
+      "peer_agent_message": "Peer agent message",
+      "peer_agent_reply_delivery": "Peer agent reply delivery",
+      "peer_invitation": "Peer invitation",
+      "permission": "Permission",
+      "platform_agent_kill_switch": "Platform agent kill switch",
+      "policy": "Policy",
+      "policy_acknowledgement": "Policy acknowledgement",
+      "policy_acknowledgement_assignment": "Policy acknowledgement assignment",
+      "policy_approval": "Policy approval",
+      "policy_control_link": "Policy control link",
+      "policy_evidence_item": "Policy evidence item",
+      "policy_template": "Policy template",
+      "policy_version": "Policy version",
+      "portfolio_snapshot": "Portfolio snapshot",
+      "pre_hire": "Pre-hire",
+      "probe_approver_key": "Probe approver key",
+      "probe_run": "Probe run",
+      "probe_run_outcome": "Probe run outcome",
+      "probe_run_target": "Probe run target",
+      "process_edge": "Process edge",
+      "process_edge_control": "Process edge control",
+      "process_map": "Process map",
+      "process_map_snapshot": "Process map snapshot",
+      "process_node": "Process node",
+      "process_node_asset": "Process node asset",
+      "process_node_control": "Process node control",
+      "process_node_risk": "Process node risk",
+      "questionnaire_answer_library": "Questionnaire answer library",
+      "questionnaire_question": "Questionnaire question",
+      "questionnaire_template": "Questionnaire template",
+      "readiness_snapshot": "Readiness snapshot",
+      "registered_agent": "Registered agent",
+      "registered_agent_tool": "Registered agent tool",
+      "reminder_history": "Reminder history",
+      "report": "Report",
+      "report_run": "Report run",
+      "report_schedule": "Report schedule",
+      "report_template": "Report template",
+      "requirement_mapping": "Requirement mapping",
+      "requirement_mapping_set": "Requirement mapping set",
+      "risk": "Risk",
+      "risk_appetite_breach": "Risk appetite breach",
+      "risk_appetite_config": "Risk appetite config",
+      "risk_control": "Risk control",
+      "risk_correlation": "Risk correlation",
+      "risk_hierarchy_link": "Risk hierarchy link",
+      "risk_hierarchy_node": "Risk hierarchy node",
+      "risk_key_sequence": "Risk key sequence",
+      "risk_matrix_config": "Risk matrix config",
+      "risk_scenario": "Risk scenario",
+      "risk_score_event": "Risk score event",
+      "risk_simulation_run": "Risk simulation run",
+      "risk_snapshot": "Risk snapshot",
+      "risk_suggestion_item": "Risk suggestion item",
+      "risk_suggestion_session": "Risk suggestion session",
+      "risk_template": "Risk template",
+      "risk_treatment_plan": "Risk treatment plan",
+      "scanner_finding": "Scanner finding",
+      "scanner_run": "Scanner run",
+      "scim_group": "SCIM group",
+      "so_a_report": "SoA report",
+      "task": "Task",
+      "task_comment": "Task comment",
+      "task_key_sequence": "Task key sequence",
+      "task_link": "Task link",
+      "task_watcher": "Task watcher",
+      "tenant": "Tenant",
+      "tenant_a2a_signing_key": "Tenant A2A signing key",
+      "tenant_api_key": "Tenant API key",
+      "tenant_calendar_consent": "Tenant calendar consent",
+      "tenant_custom_role": "Tenant custom role",
+      "tenant_device_token": "Tenant device token",
+      "tenant_entra_group_mapping": "Tenant Entra group mapping",
+      "tenant_framework_delta": "Tenant framework delta",
+      "tenant_framework_pack": "Tenant framework pack",
+      "tenant_identity_provider": "Tenant identity provider",
+      "tenant_invite": "Tenant invite",
+      "tenant_key": "Tenant key",
+      "tenant_membership": "Tenant membership",
+      "tenant_notification_settings": "Tenant notification settings",
+      "tenant_onboarding": "Tenant onboarding",
+      "tenant_scim_token": "Tenant SCIM token",
+      "tenant_security_settings": "Tenant security settings",
+      "tenant_skill": "Tenant skill",
+      "tenant_skill_version": "Tenant skill version",
+      "third_party_app_scan": "Third party app scan",
+      "third_party_app_scan_item": "Third party app scan item",
+      "training_assignment": "Training assignment",
+      "training_course": "Training course",
+      "treatment_milestone": "Treatment milestone",
+      "trust_center": "Trust center",
+      "trust_center_access_request": "Trust center access request",
+      "trust_center_document": "Trust center document",
+      "user": "User",
+      "user_calendar_connection": "User calendar connection",
+      "user_calendar_event_mapping": "User calendar event mapping",
+      "user_identity_link": "User identity link",
+      "user_mfa_enrollment": "User MFA enrollment",
+      "user_notification_preference": "User notification preference",
+      "user_session": "User session",
+      "vendor": "Vendor",
+      "vendor_answer_proposal": "Vendor answer proposal",
+      "vendor_assessment": "Vendor assessment",
+      "vendor_assessment_answer": "Vendor assessment answer",
+      "vendor_assessment_template": "Vendor assessment template",
+      "vendor_assessment_template_question": "Vendor assessment template question",
+      "vendor_assessment_template_section": "Vendor assessment template section",
+      "vendor_contact": "Vendor contact",
+      "vendor_doc_extraction": "Vendor doc extraction",
+      "vendor_document": "Vendor document",
+      "vendor_evidence_bundle": "Vendor evidence bundle",
+      "vendor_evidence_bundle_item": "Vendor evidence bundle item",
+      "vendor_link": "Vendor link",
+      "vendor_monitor": "Vendor monitor",
+      "vendor_posture_event": "Vendor posture event",
+      "vendor_relationship": "Vendor relationship",
+      "verification_token": "Verification token",
+      "workflow_run": "Workflow run",
+      "workflow_run_checkpoint": "Workflow run checkpoint",
+      "workflow_run_deferral": "Workflow run deferral",
+      "workflow_step": "Workflow step"
+    }
+  },
+  "workspaceText": {
+    "nis2GapTask": {
+      "title": "Answer the NIS2 gap assessment questions for {group} ({count})",
+      "count": {
+        "one": "{n} question",
+        "other": "{n} questions"
+      },
+      "group": {
+        "CEO": "leadership",
+        "IT": "IT",
+        "HR": "HR",
+        "PROCUREMENT": "procurement",
+        "ANYONE": "anyone in the organisation"
+      }
+    },
+    "taskAssignedEmail": {
+      "subject": "Task assigned to you: {task}",
+      "heading": "Task assigned to you",
+      "greeting": "Hi {name},",
+      "assigned": "You have been assigned a {type} task:",
+      "assignedBy": "You have been assigned a {type} task by {assigner}:",
+      "viewText": "View your tasks: {link}",
+      "viewButton": "View Tasks",
+      "signOff": "— Inflect Compliance",
+      "digestSubject": "{count} tasks assigned to you",
+      "digestAssigned": "You have been assigned {count} tasks:",
+      "digestAssignedBy": "You have been assigned {count} tasks by {assigner}:",
+      "type": {
+        "AUDIT_FINDING": "audit_finding",
+        "CONTROL_GAP": "control_gap",
+        "INCIDENT": "incident",
+        "IMPROVEMENT": "improvement",
+        "TASK": "task"
+      }
+    },
+    "calendarPush": {
+      "title": "{type}: {name}",
+      "openInInflect": "Open in Inflect: {link}",
+      "eventType": {
+        "evidence-review": "Evidence review",
+        "policy-review": "Policy review",
+        "vendor-review": "Vendor review",
+        "vendor-renewal": "Contract renewal",
+        "vendor-document-expiry": "Document expires",
+        "vendor-assessment-review": "Vendor reassessment",
+        "audit-cycle": "Audit cycle",
+        "access-review-due": "Access review",
+        "control-review": "Control review",
+        "control-test-due": "Test due",
+        "control-exception-expiry": "Exception expires",
+        "training-due": "Training due",
+        "incident-notification-due": "Incident notification",
+        "task-due": "Task due",
+        "risk-review": "Risk review",
+        "risk-target": "Risk mitigation target",
+        "treatment-milestone-due": "Milestone",
+        "treatment-plan-target": "Plan target",
+        "finding-due": "Finding due",
+        "agent-harness-acceptance-expiry": "Harness acceptance expires",
+        "vulnerability-remediation-due": "Vulnerability fix due",
+        "audit-scheduled": "Audit scheduled"
+      }
+    }
+  },
+  "workspaceLanguage": {
+    "title": "Workspace language",
+    "description": "The language the product uses for text it writes on this workspace's behalf. Today that is the titles of the tasks a NIS2 gap assessment dispatch creates, and the emails a person receives when tasks are assigned to them, one at a time or several at once. Records already written keep their wording, and anyone can still edit them.",
+    "notInterface": "It does not change anyone's interface language. Each person chooses that in their own browser.",
+    "saved": "Workspace language saved.",
+    "saveFailed": "The workspace language could not be saved."
+  },
+  "notificationBodies": {
+    "body": {
+      "AGENT_KILL_SWITCH_ENGAGED": "{subject} is stopped at the tool boundary, including runs already in flight. Its registered status is unchanged — lift the kill switch to let it act again.",
+      "AGENT_PROPOSAL_QUARANTINED": "The output guard refused a write from {subject}. Quarantine is terminal — the proposal cannot be approved. Read the attempted content before deciding whether the agent should keep running.",
+      "AGENT_CIRCUIT_BREAKER_TRIPPED": "{subject} was stopped automatically by its behavioural circuit breaker. It cannot act at the tool boundary until somebody closes the breaker with a reason.",
+      "AGENT_TOOL_MANIFEST_PIN_CHANGED": "{subject} was accepted for every agent in this workspace, clearing the tool boundary’s refusal. A tool’s description is instruction text the model reads, so an approval nobody expected is a supply-chain event — check who approved it and why.",
+      "AGENT_RISK_ASSESSMENT_STALE": "{subject} has been widened since its risk assessment was completed. Its tier has already been re-scored from the answers on file, so the ceiling is current; what may no longer hold are the answers themselves. Re-assess it.",
+      "AGENT_OWNER_DEPARTED": "The accountable owner of {subject} is no longer an active member of this workspace, or their HR record is terminated. Its ownership moves only by a two-step transfer: an OWNER proposes the new owner and the new owner accepts."
+    },
+    "bodyWithDetail": {
+      "AGENT_CIRCUIT_BREAKER_TRIPPED": "{subject} was stopped automatically by its behavioural circuit breaker — firing signals: {detail}. It cannot act at the tool boundary until somebody closes the breaker with a reason.",
+      "AGENT_TOOL_MANIFEST_PIN_CHANGED": "{subject} was accepted for every agent in this workspace, clearing the tool boundary’s refusal ({detail}). A tool’s description is instruction text the model reads, so an approval nobody expected is a supply-chain event — check who approved it and why.",
+      "AGENT_RISK_ASSESSMENT_STALE": "{subject} has been widened since its risk assessment was completed — {detail}. Its tier has already been re-scored from the answers on file, so the ceiling is current; what may no longer hold are the answers themselves. Re-assess it.",
+      "AGENT_OWNER_DEPARTED": "The accountable owner of {subject} is no longer an active member of this workspace, or their HR record is terminated — {detail} Its ownership moves only by a two-step transfer: an OWNER proposes the new owner and the new owner accepts."
+    },
+    "subject": {
+      "everyAgent": "Every agent in this workspace",
+      "unattributedCredential": "an unattributed credential",
+      "tool": "The tool “{name}”",
+      "agentId": "Agent {id}"
+    },
+    "signal": {
+      "PROPOSAL_RATE": "proposal rate",
+      "REJECTION_RATE": "rejection rate",
+      "TOOL_MIX": "tool mix",
+      "GUARD_BLOCK": "guard blocks",
+      "BEHAVIOUR_ANOMALY": "behaviour anomaly"
+    },
+    "pin": {
+      "first": "first approval for this tool",
+      "revision": "revision {revision}, replacing the definition previously on file"
+    },
+    "stale": {
+      "moved": "{axis}: {from} → {to}",
+      "granted": "granted since scoring: {tools}",
+      "none": "(none)",
+      "axis": {
+        "autonomyLevel": "autonomy level",
+        "dataAccessScope": "data access scope",
+        "reversibility": "reversibility",
+        "provenance": "provenance",
+        "modelRef": "declared model"
+      }
+    },
+    "orphan": {
+      "WOULD_SUSPEND_AND_KILL": "the owner-orphan pass is in dry run, so it was NOT stopped. At automatic it would be suspended and its kill switch engaged.",
+      "KILL_FAILED": "the owner-orphan pass could NOT engage its kill switch, so it may still be acting. Stop it by hand and check the pass record.",
+      "SUSPEND_FAILED": "the owner-orphan pass engaged its kill switch (owner departed) but could not suspend it. Check the pass record.",
+      "CONTAINED": "the owner-orphan pass suspended it and engaged its kill switch (owner departed). The kill lifts only after a completed ownership transfer, by the new owner."
+    },
+    "stock": {
+      "TASK_ASSIGNED": "{label} is now yours.",
+      "CONTROL_ASSIGNED": "{label} is now yours.",
+      "RISK_ASSIGNED": "{label} is now yours.",
+      "ASSET_ASSIGNED": "{label} is now yours.",
+      "TASK_REVIEW_REQUESTED": "{label} is ready for your sign-off — only you can complete it.",
+      "TASK_DUE_WEEK": "{label} is due in one week.",
+      "TASK_DUE_DAY": "{label} is due tomorrow.",
+      "TASK_DUE_TODAY": "{label} is due today.",
+      "TASK_WATCH_UPDATE": "{label}: {detail}",
+      "NIS2_GAP_ASSIGNED": "You have {count} to answer in the NIS2 gap assessment, for {group}.",
+      "EVIDENCE_APPROVED": "Your evidence \"{title}\" has been approved.",
+      "EVIDENCE_REJECTED": "Your evidence \"{title}\" has been rejected.",
+      "VENDOR_REVIEW_PAST_DUE": "Vendor \"{name}\" is past its scheduled review date. Re-assess the vendor or extend the review date.",
+      "VENDOR_BREACH": "Vendor domain {domain} appeared in a breach ({date})",
+      "VENDOR_ATTESTATION_EXPIRED": "{attestation} expired (period ended {date}) — assessment is stale",
+      "INCIDENT_DEADLINE_DUE": "The NIS2 Article 23 {reportLower} for incident {reference} is approaching. Prepare to file.",
+      "INCIDENT_DEADLINE_OVERDUE": "The NIS2 Article 23 {reportLower} for incident {reference} has passed without a filed report. File it now.",
+      "AUTOMATION_SLA_BREACH": "An automation rule's {minutes}m SLA window was breached.",
+      "SCIM_AI_ADMIN_DEACTIVATED": "{who} was deactivated in this workspace by your identity provider (SCIM). They held the AI admin role. Review the agents they own on the agent register.",
+      "FRAMEWORK_UPDATED": "{added} new requirement(s) affect you.",
+      "FRAMEWORK_UPDATED_REVIEW": "{added} new requirement(s) affect you, {flagged} control(s) need re-review.",
+      "A2A_INVITATION_ACCEPTED": "Read its agent card and approve it to start exchanging tasks. Nothing is exchanged until you do.",
+      "count": {
+        "one": "{n} question",
+        "other": "{n} questions"
+      },
+      "group": {
+        "CEO": "leadership",
+        "IT": "IT",
+        "HR": "HR",
+        "PROCUREMENT": "procurement",
+        "ANYONE": "anyone in the organisation"
+      },
+      "detail": {
+        "commented": "new comment added",
+        "reassigned": "reassigned",
+        "unassigned": "unassigned",
+        "status": "status changed {from} → {to}",
+        "reviewerReassigned": "reviewer reassigned",
+        "reviewerCleared": "reviewer cleared",
+        "due": "due {from} → {to}",
+        "noDueDate": "no due date"
+      },
+      "status": {
+        "OPEN": "Open",
+        "TRIAGED": "Triaged",
+        "IN_PROGRESS": "In progress",
+        "IN_REVIEW": "In review",
+        "BLOCKED": "Blocked",
+        "RESOLVED": "Resolved",
+        "CLOSED": "Closed",
+        "CANCELED": "Canceled"
+      },
+      "report": {
+        "EARLY_WARNING_24H": "24-hour early warning",
+        "DETAILED_72H": "72-hour detailed report",
+        "FINAL_1MONTH": "1-month final report"
+      },
+      "somebody": "A member",
+      "attestation": "Attestation"
+    }
+  },
+  "agentMetrics": {
+    "inventory": {
+      "registered_agents": {
+        "label": "Registered agents",
+        "population": "the agents in this workspace’s register",
+        "includes": "every lifecycle state — draft, active, suspended and retired; agents currently stopped by a kill switch (the agent is still in the register)",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent"
+      },
+      "active_agents": {
+        "label": "Active agents",
+        "population": "the agents in this workspace’s register that are active",
+        "includes": "agents a kill switch is stopping right now — being active is the register’s state, and a kill is a separate fact, reported for each agent",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; draft agents, which have never been admitted; suspended and retired agents"
+      },
+      "retired_agents": {
+        "label": "Retired agents",
+        "population": "the agents in this workspace’s register that are retired",
+        "includes": "agents retired at any time, however long ago",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; deleted agents, which are a different end state from retirement"
+      },
+      "unscored_agents": {
+        "label": "Agents with no risk tier",
+        "population": "the agents in this workspace’s register that have no risk tier",
+        "includes": "agents registered but never assessed — the state between registration and the first completed risk assessment",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; agents whose completed assessment has since gone out of date — those carry a tier and are counted under “Agents whose assessment is stale”"
+      },
+      "stale_assessments": {
+        "label": "Agents whose assessment is stale",
+        "population": "the agents in this workspace’s register whose completed risk assessment is out of date",
+        "includes": "agents whose autonomy, tool grants, data scope, reversibility or declared model changed after the tier was scored",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; never-assessed agents — an absent judgement is not a stale one"
+      },
+      "unattended_agents": {
+        "label": "Agents at unattended autonomy",
+        "population": "the agents in this workspace’s register registered at autonomy level 5 or above, where nobody watches each step",
+        "includes": "the registered autonomy level, which is what the operator declared, not an observation of what the agent did",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; any narrowing a policy card’s autonomy ceiling imposes when the agent calls a tool — the ceiling is what is enforced, the registered level is the claim"
+      },
+      "third_party_agents": {
+        "label": "Third-party agents",
+        "population": "the agents in this workspace’s register that a third party supplies",
+        "includes": "agents supplied by a named vendor (the register requires one)",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; agents built in-house"
+      },
+      "agents_without_policy_card": {
+        "label": "Agents with no policy card",
+        "population": "the agents in this workspace’s register that have no policy card",
+        "includes": "agents registered before policy cards existed, whose tool calls no card constrains",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; agents holding a card whose current version grants nothing — that is a card, and a restrictive one"
+      },
+      "agents_with_spending_authority": {
+        "label": "Agents with declared spending authority",
+        "population": "the agents in this workspace’s register with at least one spending limit that has not been withdrawn",
+        "includes": "limits awaiting review, reviewed limits, and those a kill asked to be suspended — a suspension is a request to the token provider, not proof the token stopped; retired agents whose limit was never withdrawn",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; withdrawn limits; agents whose code can pay but for which nobody declared a limit — the scanner reports those as an undeclared spending agent, and a count of the register cannot see them"
+      },
+      "agents_with_unreviewed_spending_authority": {
+        "label": "Agents with spending authority nobody else has reviewed",
+        "population": "the agents in this workspace’s register with a spending limit that is declared and not yet reviewed, or that a kill asked to suspend before anybody reviewed it",
+        "includes": "a limit a kill asked to suspend before anybody reviewed it — the same rule that holds the agent back from activation",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; withdrawn limits, and limits a second person reviewed"
+      }
+    },
+    "asi": {
+      "agents_in_scope": {
+        "label": "Agents the coverage matrix covers",
+        "population": "the agents in this workspace’s register",
+        "includes": "every registered agent, whatever its state",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent"
+      },
+      "risks_in_framework": {
+        "label": "Distinct agentic risks in the installed framework",
+        "population": "the distinct risk codes across every installed copy of the OWASP Agentic Top 10 (the seeded framework and the one synced from the library are one family)",
+        "includes": "codes present in either copy",
+        "excludes": "requirements the framework has withdrawn"
+      },
+      "agents_fully_covered": {
+        "label": "Agents with no uncovered agentic risk",
+        "population": "the agents in this workspace’s register scored against the installed framework",
+        "includes": "agents for which every risk is covered or partly covered by a direct or inherited control",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent; agents with any risk that needs review — a route that needs a human decision is not coverage; risks the register shows do not apply to that agent (no tool grants for ASI02, autonomy 0 for ASI08) — they are neither covered nor a gap, so they cannot keep an agent out of this count"
+      },
+      "risks_covered_by_no_agent": {
+        "label": "Agentic risks no agent covers",
+        "population": "the distinct risk codes counted under “Distinct agentic risks in the installed framework”",
+        "includes": "a risk that is uncovered or needs review for every agent it applies to, and applies to at least one of them",
+        "excludes": "risks covered for at least one agent, however many others leave them open — this is a floor, not an average; risks that apply to no agent — nobody covering a risk nobody is exposed to is not a gap"
+      }
+    },
+    "approvals": {
+      "decided": {
+        "label": "Proposals a human decided",
+        "population": "agent proposals a person accepted, accepted with edits, or rejected, with the decision made inside the window",
+        "includes": "decisions on proposals from any agent, including proposals no agent is named on",
+        "excludes": "pending proposals, which nobody has decided; expired proposals, which closed without a decision; decisions beyond the report’s row limit, which the report marks as cut short"
+      },
+      "approved": {
+        "label": "Proposals approved",
+        "population": "the decided proposals above that a person accepted, with or without edits",
+        "includes": "proposals the person edited before accepting them",
+        "excludes": "rejected proposals"
+      },
+      "rejected": {
+        "label": "Proposals rejected",
+        "population": "the decided proposals above that a person rejected",
+        "includes": "every rejection, whatever the reason",
+        "excludes": "proposals that expired unreviewed"
+      },
+      "approval_rate": {
+        "label": "Share of decisions that approved",
+        "population": "proposals approved, divided by proposals a human decided",
+        "includes": "a value between 0 and 1",
+        "excludes": "any figure at all when nothing was decided — an empty denominator is reported as having no population rather than as 0, which would read as “everything was rejected”"
+      },
+      "fastest_decision_seconds": {
+        "label": "Fastest decision in the window",
+        "population": "the shortest time any reviewer took to decide a proposal in the window",
+        "includes": "a single observation, reported at any sample size — unlike the per-reviewer estimates, which are withheld below a minimum number of decisions",
+        "excludes": "reviewers with no decision in the window"
+      },
+      "reviewers": {
+        "label": "Distinct humans who decided something",
+        "population": "the different people who decided at least one agent proposal in the window",
+        "includes": "anyone who decided at least one proposal",
+        "excludes": "people with permission to review who did not — the queue records decisions, not eligibility"
+      },
+      "reviewers_below_reportable_sample": {
+        "label": "Reviewers with too few decisions to estimate",
+        "population": "reviewers whose number of decisions is under the minimum sample",
+        "includes": "reviewers for whom the approval rate and the median time are shown as withheld rather than computed from a handful of decisions",
+        "excludes": "reviewers at or above the minimum"
+      },
+      "bias_signals": {
+        "label": "Automation-bias patterns that fired",
+        "population": "the signs of automation bias detected in the window",
+        "includes": "bursts of bulk approvals, implausibly fast decisions, fast medians, reviewers who never reject, and second approvers that were required but not recorded",
+        "excludes": "whether the proposal was ever actually read — the queue records decisions, never attention, and the report names that question as unobservable rather than guessing at it"
+      },
+      "pending_now": {
+        "label": "Proposals awaiting a decision",
+        "population": "agent proposals waiting for a decision now",
+        "includes": "every waiting proposal regardless of age — this is a snapshot, not limited to the report window, because the length of the queue now is what drives rubber-stamping now",
+        "excludes": "proposals already closed as expired"
+      },
+      "sample_audits_answered": {
+        "label": "Retrospective sample audits answered",
+        "population": "decided proposals drawn for a second look inside the window whose second look has been answered",
+        "includes": "answers that agreed, disagreed or could not conclude",
+        "excludes": "drawn but unanswered audits — counting them would improve the disagreement rate every time the sample was drawn and nobody did the work"
+      },
+      "sample_audit_disagreement_rate": {
+        "label": "Share of answered sample audits that dissented",
+        "population": "answered sample audits that disagreed, divided by all answered sample audits, inside the window",
+        "includes": "a value between 0 and 1 — the number the approval queue is judged on",
+        "excludes": "any figure when nothing was answered — a workspace with a perfect record and one nobody reviewed both produce zero disagreements"
+      },
+      "guard_flagged": {
+        "label": "Proposals the content guard refused",
+        "population": "agent proposals the content guard objected to",
+        "includes": "both kinds of objection — flagged (shown to a reviewer with the rules that matched) and quarantined (held out of the review queue entirely). Both mean the guard looked and objected; proposals since decided by a human — the guard’s verdict is a record of what it saw, not of what happened next",
+        "excludes": "proposals written before the guard existed, which read as passed but were never scanned — those are counted under “Proposals no content guard ever scanned”"
+      },
+      "guard_unscanned": {
+        "label": "Proposals no content guard ever scanned",
+        "population": "agent proposals that read as passed by the content guard but carry no record of a scan",
+        "includes": "every proposal that entered the queue before the guard shipped — such a proposal reads as passed because that was the default, and no earlier record was filled in, so “passed” on it means “not refused”, never “scanned and found clean”",
+        "excludes": "scanned proposals, whichever way the scan went — the record of the scan is what tells them apart, and it is written on every proposal the guard decides"
+      },
+      "guard_clean": {
+        "label": "Proposals the content guard scanned and passed",
+        "population": "agent proposals the content guard scanned and let through",
+        "includes": "the remainder: all proposals minus those refused minus those never scanned, so the three guard figures always add up to the whole rather than being three counts that can disagree when proposals arrive at the same time",
+        "excludes": "proposals from before the guard, which look the same as passed ones and are counted under “Proposals no content guard ever scanned”"
+      }
+    },
+    "incidents": {
+      "guard_blocks": {
+        "label": "Guard blocks",
+        "population": "times inside the window the content guard quarantined something, in both places that can happen: an agent proposal it quarantined, and a step of a run it stopped",
+        "includes": "blocks that produced a proposal, and blocks on a reasoning run that produced no proposal at all — the second is the only trace a block on a Flue run leaves; blocks on a run that began before the window; each step carries its own time, and a run blocked inside the window was blocked inside it",
+        "excludes": "flagged proposals, which pause for review rather than stop — those are counted under “Proposals the content guard refused”; runs the circuit breaker then stopped; the trip is counted separately under “Circuit breakers that tripped”, and one cause can produce both"
+      },
+      "kill_engagements": {
+        "label": "Kill switches engaged",
+        "population": "kill switches engaged inside the window",
+        "includes": "both scopes — a kill for the whole workspace and one for a single agent; kills that have since been lifted; the engagement is the record of the window",
+        "excludes": "the scheduled drill’s practice kills, which are exercises against an agent no credential belongs to and are counted separately; kills engaged because an agent’s accountable owner left, which the owner check engages — a lifecycle containment, not an incident, counted separately under “Kills engaged because an agent’s owner left”; the platform-wide kill, which is global and belongs to no workspace"
+      },
+      "owner_departed_engagements": {
+        "label": "Kills engaged because an agent’s owner left",
+        "population": "kill switches engaged inside the window because an agent’s accountable owner left",
+        "includes": "every such kill the scheduled owner check engaged, whether or not it has since been lifted after a completed ownership transfer",
+        "excludes": "kills a person engaged, whatever their stated reason says — only the system records this cause, never the free-text reason; agents the check found while it was running as a dry run, which it recorded and did not stop; the drill’s practice kills"
+      },
+      "owner_departed_in_force_now": {
+        "label": "Kills for a departed owner currently in force",
+        "population": "kill switches engaged because an agent’s accountable owner left that have not been lifted",
+        "includes": "kills engaged before the report window and still in force — each is an agent waiting for an ownership transfer to complete",
+        "excludes": "kills a person engaged; the drill’s practice kills; the global platform kill"
+      },
+      "drill_canary_engagements": {
+        "label": "Drill canary kills",
+        "population": "kill switches engaged inside the window against the drill’s practice agent",
+        "includes": "exercises the scheduled drill engaged and lifted itself",
+        "excludes": "kills a human engaged against a real agent"
+      },
+      "kills_in_force_now": {
+        "label": "Kill switches currently in force",
+        "population": "kill switches that have not been lifted",
+        "includes": "kills engaged before the report window — a stop still in force is a fact about now, not about the window",
+        "excludes": "the drill’s practice kills; kills for a departed owner, counted under “Kills for a departed owner currently in force”; the global platform kill"
+      },
+      "longest_kill_minutes": {
+        "label": "Longest kill window in the report window",
+        "population": "how long each kill counted above lasted, from engaged to lifted",
+        "includes": "a kill still in force, measured to the moment the report was generated and marked as not lifted",
+        "excludes": "the drill’s practice kills; kills for a departed owner, which last as long as an ownership transfer takes and are not an incident’s duration"
+      },
+      "drills_run": {
+        "label": "Kill-switch drills run",
+        "population": "kill-switch drills started inside the window",
+        "includes": "every outcome — passed, failed and could not run",
+        "excludes": "drills started before the window"
+      },
+      "drills_failed": {
+        "label": "Drills that failed",
+        "population": "the drills above that failed",
+        "includes": "drills where the stop control did not stop something",
+        "excludes": "drills that could not run, which proved nothing rather than proving the control broken — counting the two together would raise a finding about the wrong thing"
+      },
+      "drills_errored": {
+        "label": "Drills that could not run",
+        "population": "the drills above that could not run",
+        "includes": "drills that could not complete, and so are evidence of nothing",
+        "excludes": "drills that failed"
+      },
+      "tool_calls_after_kill": {
+        "label": "Tool calls that got through after a kill",
+        "population": "the tool calls that got through after the kill, added up over the drills above that actually measured something — a drill that could not run measured nothing",
+        "includes": "every call let through while a kill was in force; anything other than zero is the control failing",
+        "excludes": "any figure at all when no drill ran — adding up an empty list to zero would make a workspace that never tested its stop control look the same as one whose control is proven; drills that could not run. Such a drill is recorded but measured nothing: it could not run, so it proves nothing either way, and its count of calls is left at zero. Counting it added that zero to the strongest claim this product makes, so a workspace whose only drill broke read exactly like one whose stop control is proven. “Never drilled” and “drilled and the drill broke” demand different actions and are reported differently"
+      },
+      "breaker_trips": {
+        "label": "Circuit breakers that tripped",
+        "population": "circuit breakers that tripped inside the window",
+        "includes": "a breaker that tripped and has since been closed",
+        "excludes": "breakers that have never tripped, and agents that have no breaker"
+      },
+      "breakers_open_now": {
+        "label": "Circuit breakers currently open",
+        "population": "circuit breakers that are open now",
+        "includes": "breakers tripped before the window — nothing closes itself, so an open breaker is open until a human closes it",
+        "excludes": "closed breakers, whatever the reason they were closed"
+      },
+      "monthly_token_budget": {
+        "label": "Monthly agent token budget",
+        "population": "the monthly token budget set for this workspace’s agents, the ceiling every run start is checked against",
+        "includes": "the configured number, whatever this month has actually spent",
+        "excludes": "a budget nobody has set, reported as not configured rather than as 0 — no budget means unlimited here, and a 0 would read as a ceiling that refuses every run"
+      },
+      "tokens_spent_this_month": {
+        "label": "Agent tokens spent this month",
+        "population": "the tokens spent by agent runs started since the first moment of the current calendar month (UTC)",
+        "includes": "the calendar month (UTC) rather than the report window — the budget this is measured against resets monthly, and a 90-day total would not be comparable to it; runs however they ended, and runs still executing: the tokens are spent whether or not the run finished",
+        "excludes": "runs started before this month, however recently — the budget is a monthly allowance and last month’s spend does not consume it"
+      },
+      "monthly_budget_remaining_tokens": {
+        "label": "Monthly token budget remaining",
+        "population": "the configured budget minus this month’s spend, in tokens, for this workspace",
+        "includes": "a negative value when spend has passed the ceiling. The check is made before a run starts and bounds a run by its own token cap, so an admitted run can still finish above the line — rounding up to 0 would hide exactly that overshoot",
+        "excludes": "any figure at all when no budget is configured, because subtracting from unlimited has no answer"
+      }
+    },
+    "runs": {
+      "completed": {
+        "label": "Runs completed",
+        "population": "agent runs started inside the window that completed",
+        "includes": "runs started by a person and runs started by an automation rule",
+        "excludes": "runs still in progress, which are counted by the three “now” measures below; runs started before the window, however they ended — the window is on the start time, so a quarter reports the runs it began"
+      },
+      "failed": {
+        "label": "Runs failed",
+        "population": "agent runs started inside the window that failed",
+        "includes": "runs closed as failed because nothing was left to execute them — a deploy that stranded a run looks like a failure here, which is honest: it did not complete",
+        "excludes": "runs stopped by a guard block or a kill, counted separately as aborted — the cause is different and so is what an operator does about it"
+      },
+      "aborted": {
+        "label": "Runs aborted",
+        "population": "agent runs started inside the window that were aborted",
+        "includes": "runs a guard blocked, runs a kill switch stopped, and runs an operator aborted by hand",
+        "excludes": "runs that failed, which nothing stopped deliberately; the reason for each abort; this is a count, and the trail carries the cause for each run"
+      },
+      "in_flight": {
+        "label": "Runs in flight now",
+        "population": "agent runs executing at the moment the pack was generated",
+        "includes": "runs this deployment is executing and runs stranded by a deploy",
+        "excludes": "runs awaiting approval or paused, which count against the limit on runs at once but are waiting on a person rather than executing — those are their own measures"
+      },
+      "awaiting_approval": {
+        "label": "Runs awaiting approval",
+        "population": "agent runs waiting for a person’s approval at the moment the pack was generated",
+        "includes": "runs stopped at a human checkpoint, and runs the guard flagged for review",
+        "excludes": "runs whose approval window has expired but which have not moved on; this counts where the run stands, and expiry is a separate question the approval-window measures answer"
+      },
+      "paused": {
+        "label": "Runs paused",
+        "population": "agent runs paused at the moment the pack was generated",
+        "includes": "runs paused as a deploy shut the worker down, which is what makes them resumable rather than closed as failed",
+        "excludes": "runs awaiting a person, which are their own measure above"
+      }
+    },
+    "assurance": {
+      "workpaper_reviews_drawn": {
+        "label": "Auditor workpapers drawn for internal audit review",
+        "population": "the auditor agent’s workpapers drawn for review by internal audit inside the window — one for each workpaper the scheduled sweep drew at this workspace’s sampling rate",
+        "includes": "every state: waiting for a reviewer to be assigned, waiting for an answer, and answered; workpapers of every procedure, period and auditor agent",
+        "excludes": "workpapers the draw passed over at a rate below 100% (at the pilot’s 100% there are none); workpapers written since the last daily sweep (09:40 UTC), which are not drawn yet"
+      },
+      "workpaper_reviews_unassigned": {
+        "label": "Drawn workpapers nobody in internal audit can be asked to review",
+        "population": "the drawn workpapers above that are still unassigned, with the reason: no active third-line member, the only third-line member owns the auditor agent, or the auditor agent is no longer in the register",
+        "includes": "workpapers a later sweep may still assign, once somebody is eligible",
+        "excludes": "workpapers with an assigned reviewer, awaiting an answer — counted under “Drawn workpapers awaiting their assigned reviewer”; answered workpapers"
+      },
+      "workpaper_reviews_awaiting": {
+        "label": "Drawn workpapers awaiting their assigned reviewer",
+        "population": "the drawn workpapers with an assigned third-line reviewer that are still waiting for an answer",
+        "includes": "workpapers however long they have waited — an unanswered review is the failure this counts",
+        "excludes": "unassigned workpapers; answered workpapers"
+      },
+      "workpaper_reviews_indeterminate": {
+        "label": "Reviews that could not conclude",
+        "population": "the drawn workpapers whose reviewer answered that they could not conclude",
+        "includes": "answers where the reviewer could not judge the workpaper from the record — a finding about the record, not a vote either way",
+        "excludes": "every other answer — an indeterminate answer is neither agreement nor disagreement"
+      },
+      "workpaper_reviews_concluded": {
+        "label": "Reviews that concluded",
+        "population": "the drawn workpapers whose reviewer agreed or disagreed with the auditor agent — the denominator of both re-performance rates",
+        "includes": "agreeing and disagreeing answers, each recorded once by the assigned reviewer",
+        "excludes": "indeterminate answers; unassigned workpapers, which nobody could be asked to answer; drawn but unreviewed workpapers"
+      },
+      "workpaper_reperformance_agreement_rate": {
+        "label": "Share of concluded reviews that concurred with the auditor agent",
+        "population": "reviews that agreed, divided by reviews that agreed or disagreed, among the workpapers drawn inside the window",
+        "includes": "a value between 0 and 1 — how often internal audit’s re-performance reached the auditor agent’s result",
+        "excludes": "drawn but unreviewed workpapers, in neither the numerator nor the denominator — counting them as agreement would improve the rate every time the sweep ran and nobody did the work; indeterminate answers, which are neither agreement nor disagreement; unassigned workpapers, which nobody could be asked to review; any figure at all when no review concluded — zero concluded reviews is not “100% agreement”"
+      },
+      "workpaper_reperformance_disagreement_rate": {
+        "label": "Share of concluded reviews that dissented from the auditor agent",
+        "population": "reviews that disagreed, divided by reviews that agreed or disagreed, among the workpapers drawn inside the window",
+        "includes": "a value between 0 and 1, the complement of the agreement rate over the same denominator; each disagreement queued one finding proposal for a person to decide",
+        "excludes": "drawn but unreviewed workpapers; indeterminate answers; unassigned workpapers; any figure at all when no review concluded — a workspace whose internal audit concluded nothing and one that never disagreed both have zero disagreements"
+      },
+      "reliance_reperformance_agreement_rate": {
+        "label": "Share of concluded reviews, of the workpapers relied on, that concurred with the auditor agent",
+        "population": "reviews that agreed, divided by reviews that agreed or disagreed, among the reviews of the workpapers in the reliance pack: workpapers of a library v1 procedure whose period lies wholly inside the audit cycle’s period",
+        "includes": "a value between 0 and 1, for each control and once for the pack, computed when the pack was assembled",
+        "excludes": "workpapers internal audit did not draw, listed beside the rate as not drawn; drawn but unreviewed workpapers, in neither the numerator nor the denominator; indeterminate answers, which are neither agreement nor disagreement; unassigned workpapers, which nobody could be asked to review; any figure at all when no review concluded — zero concluded reviews is not “100% agreement”"
+      },
+      "reliance_reperformance_disagreement_rate": {
+        "label": "Share of concluded reviews, of the workpapers relied on, that dissented from the auditor agent",
+        "population": "reviews that disagreed, divided by reviews that agreed or disagreed, over the same reviews as the agreement rate for the workpapers relied on",
+        "includes": "a value between 0 and 1, the complement of the agreement rate over the same denominator",
+        "excludes": "workpapers not drawn, drawn but unreviewed, indeterminate and unassigned, as for the agreement rate; any figure at all when no review concluded"
+      }
+    },
+    "thirdparty": {
+      "agents": {
+        "label": "Third-party agents",
+        "population": "the agents in this workspace’s register that a third party supplies",
+        "includes": "every lifecycle state",
+        "excludes": "deleted agents; the placeholder entry that holds proposals made before the register existed, which is never a real agent"
+      },
+      "supplying_vendors": {
+        "label": "Vendors supplying an agent",
+        "population": "the different vendors named as the supplier of a third-party agent",
+        "includes": "a vendor supplying several agents, counted once",
+        "excludes": "vendors in the register that supply no agent — this is the agents’ supply chain, not the whole vendor book; deleted vendors, which are reported per agent as an unresolved supplier"
+      },
+      "vendors_without_completed_assessment": {
+        "label": "Supplying vendors with no completed assessment",
+        "population": "the supplying vendors above with no vendor assessment that reached a reviewed end (approved, reviewed or closed)",
+        "includes": "vendors with an assessment still in progress — drafted, sent, being answered, submitted or in review: started is not finished; vendors whose only assessment was rejected, which is a completed process with an adverse result and is reported per vendor",
+        "excludes": "vendors holding at least one assessment that reached a reviewed end"
+      },
+      "tools_pinned": {
+        "label": "Agent tools with a pinned definition",
+        "population": "the tool definitions pinned for this workspace’s agents",
+        "includes": "definitions pinned when first seen, with no human involved; definitions a named human accepted after they changed",
+        "excludes": "tools this build offers that no agent has ever called here, which therefore have no pin"
+      },
+      "tools_human_approved": {
+        "label": "Tool definitions a human accepted after a change",
+        "population": "the pinned definitions above that a named human accepted after a change",
+        "includes": "pins whose definition changed and a named human approved it again",
+        "excludes": "definitions pinned when first seen — trusting what was seen first is not a human decision, and an auditor asking “did a person accept this description” must not have the two told apart by a timestamp"
+      },
+      "supplier_side_agent_changes": {
+        "label": "Changes a supplier made to its own agent",
+        "population": "nothing this platform can observe",
+        "includes": "—",
+        "excludes": "everything — a third-party agent’s model, prompt and tool implementation live on the supplier’s side of the boundary. The register records what the operator declares (the model, autonomy and scope) and the tool boundary records what the agent did here. Neither is a view of the supplier’s build, and a figure derived from either would be a claim about the supplier made out of our own logs"
+      }
+    }
+  },
+  "agentChecks": {
+    "title": {
+      "AGENTIC_POLICY_CARD_CONFORMANCE": "Agent policy cards still match what was approved",
+      "AGENTIC_TOOL_MANIFEST_INTEGRITY": "Every pinned tool manifest still matches the live definition",
+      "AGENTIC_REVIEW_QUALITY": "Agent proposal reviews show no automation-bias signal",
+      "AGENTIC_KILL_SWITCH_DRILL": "The most recent kill-switch drill passed",
+      "AGENTIC_A2A_INTEGRITY": "Peer agents still match their approved cards, keys and receipts"
+    },
+    "planName": {
+      "assurance": "Agent assurance: {title}",
+      "procedure": "Audit procedure: {title} ({id})"
+    },
+    "refusal": {
+      "UNKNOWN_CHECK": "“{check}” is not an agent assurance check.",
+      "LACKS_PERMISSION": "Scheduling these checks needs {permissions}.",
+      "CONTROL_MISSING_NAMED": "The control named for “{title}”, “{controlId}”, is not a live control of this workspace.",
+      "CONTROL_MISSING": "{title}: no live control of this workspace is linked to {codes} in the OWASP Agentic Top 10. Install that framework and map a control to it, or name the control.",
+      "CONTROL_AMBIGUOUS": "{title}: {code} is discharged by {count} controls; name the one this check’s plan should run on."
+    }
+  },
+  "agentWorkflows": {
+    "diagnostic": {
+      "name": "Posture diagnostic",
+      "description": "Read the compliance posture and synthesise a one-line health summary.",
+      "summary": "Posture snapshot — {controls} controls, {risks} risks, {openTasks} open tasks."
+    },
+    "framework_onboarding": {
+      "name": "Framework onboarding",
+      "description": "Read the newly-installed framework, find its uncovered requirements, and propose a starting control set for your approval."
+    },
+    "audit_prep": {
+      "name": "Audit prep",
+      "description": "Assemble an audit-readiness pack: coverage + gaps + stale evidence + open findings, proposed findings for material gaps and drafted policies, and a prioritised punch-list — for your approval."
+    },
+    "posture_review": {
+      "name": "Posture review",
+      "description": "Review what needs attention across the workspace: the compliance posture, evidence falling due, open findings and overdue remediation tasks — and say what to do first. Read-only; nothing is proposed or changed."
+    },
+    "access_posture": {
+      "name": "Access posture",
+      "description": "Review the open findings and overdue remediation tasks in this workspace, and then check the people they are assigned to against the directory, using the directory tools you have been granted. Work assigned to somebody whose account is no longer active is not in progress — it is stranded, and it looks exactly like live work until somebody asks the directory. Report what is open, and separately what appears to be assigned to somebody who is no longer there. Read-only: look things up, change nothing, propose nothing."
+    },
+    "discovered_agent_review": {
+      "name": "Discovered agent review",
+      "description": "Review one discovered agent from what its harness scan observed. For every harness criterion give a verdict with the evidence pointer behind it, or say it is not evidenced; state no level. Then suggest an accountable owner from the signals, graded, for a person to confirm, or say who could not be proposed and why. Read-only: record nothing, mark nothing owned, propose nothing."
+    },
+    "agent_recertification_pack": {
+      "name": "Agent recertification pack",
+      "description": "Assemble the reviewer pack for each registered agent in one page of an agent access review — grants, observed use, proposals, card history, time-bounded grants, guard flags, breaker trips, kills and harness level — and plan the narrowing the evidence supports. Reads only."
+    },
+    "audit_narrative": {
+      "name": "Audit workpaper narrative",
+      "description": "Read one period's audit workpapers and draft, for each one not yet narrated, the short narrative a reviewer reads beside it: what the procedure tested, what the sample showed, and the conclusion the workpaper records. State no conclusion and cite no code the workpaper does not record. Read-only: write no workpaper, propose nothing, close nothing."
+    },
+    "sap_transaction_review": {
+      "name": "SAP transaction review",
+      "description": "Test the SAP documents described in the run input against this workspace controls and report what was found: for each issue, the document, the control it tests and why it is an issue. Judge only the facts supplied — no SAP system is read — and state plainly what was NOT supplied, because the absence of a conflict in the facts given is not evidence of compliance. Read-only: propose nothing, change nothing."
+    },
+    "ad_hoc_question": {
+      "name": "Ad-hoc question",
+      "description": "Answer the question in the run input from this workspace records, reading only what the asking person could read themselves. Cite what was read. Where the records do not answer the question, say so plainly rather than inferring — an answer with nothing behind it is worse than no answer. Read-only: propose nothing, change nothing."
+    }
+  },
+  "complianceStatus": {
+    "ariaLabel": "Compliance status: {status}",
+    "compliant": "Compliant",
+    "partial": "Partial",
+    "gap": "Gap",
+    "na": "N/A",
+    "unknown": "No data"
+  },
+  "toaster": {
+    "region": "Notifications",
+    "closeButton": "Close notification"
+  },
+  "shortcutDescriptions": {
+    "openFilters": "Open filters",
+    "closeScoreExplainer": "Close the risk score explainer",
+    "applyDateRangePreset": "Apply a date-range preset",
+    "exitDrillDown": "Exit the current drill-down level"
+  },
+  "frameworkThemes": {
+    "ORGANIZATIONAL": "Organizational controls",
+    "PEOPLE": "People controls",
+    "PHYSICAL": "Physical controls",
+    "TECHNOLOGICAL": "Technological controls"
+  },
+  "euAiActOptions": {
+    "subliminal_manipulation": "Art.5(1)(a) — Subliminal or purposefully manipulative techniques that distort behaviour and cause harm",
+    "exploits_vulnerabilities": "Art.5(1)(b) — Exploits vulnerabilities due to age, disability, or a specific social/economic situation",
+    "social_scoring": "Art.5(1)(c) — Social scoring leading to detrimental or unfavourable treatment",
+    "predictive_policing_profiling": "Art.5(1)(d) — Predicting criminal offending based solely on profiling or personality traits",
+    "facial_scraping": "Art.5(1)(e) — Untargeted scraping of facial images to build recognition databases",
+    "emotion_workplace_education": "Art.5(1)(f) — Inferring emotions in the workplace or education institutions",
+    "biometric_categorisation_sensitive": "Art.5(1)(g) — Biometric categorisation inferring sensitive attributes (race, beliefs, sexual orientation, …)",
+    "realtime_remote_biometric_le": "Art.5(1)(h) — Real-time remote biometric identification in public spaces for law enforcement",
+    "biometrics": "Annex III(1) — Biometrics — remote identification, categorisation, or emotion recognition",
+    "critical_infrastructure": "Annex III(2) — Safety component in critical infrastructure (digital, traffic, utilities)",
+    "education": "Annex III(3) — Education and vocational training (admissions, scoring, proctoring)",
+    "employment": "Annex III(4) — Employment, worker management, and access to self-employment",
+    "essential_services": "Annex III(5) — Access to essential services (credit scoring, benefits, emergency dispatch, insurance)",
+    "law_enforcement": "Annex III(6) — Law enforcement",
+    "migration_border": "Annex III(7) — Migration, asylum, and border control management",
+    "justice_democracy": "Annex III(8) — Administration of justice and democratic processes",
+    "direct_interaction": "Art.50(1) — Interacts directly with people (e.g. a chatbot / assistant)",
+    "synthetic_content": "Art.50(2) — Generates synthetic audio, image, video, or text content",
+    "emotion_or_biometric_categorisation": "Art.50(3) — Emotion recognition or biometric categorisation (not otherwise prohibited/high-risk)",
+    "deep_fake": "Art.50(4) — Produces deep-fake or manipulated image/audio/video content",
+    "none": "None / not applicable",
+    "roleDeployer": "Deployer — we use the system",
+    "roleProvider": "Provider — we develop / place it on the market"
   }
 }

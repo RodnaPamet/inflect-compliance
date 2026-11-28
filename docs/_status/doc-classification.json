@@ -146,6 +146,9 @@
         "docs/branch-divergence-o64va-analysis.md": {
             "class": "historical"
         },
+        "docs/calendar-push-design.md": {
+            "class": "living"
+        },
         "docs/calendar-surface-do-not-touch.md": {
             "class": "authoritative"
         },
@@ -368,6 +371,12 @@
         "docs/mfa-session-security.md": {
             "class": "authoritative"
         },
+        "docs/mobile-audit.md": {
+            "class": "authoritative"
+        },
+        "docs/mobile-roadmap.md": {
+            "class": "living"
+        },
         "docs/modal-sheet-strategy.md": {
             "class": "authoritative"
         },
@@ -378,6 +387,9 @@
             "class": "authoritative"
         },
         "docs/notices/2026-10-13-typesafe-ai-sub-processor.md": {
+            "class": "authoritative"
+        },
+        "docs/notices/2026-11-23-anthropic-hosted-managed-agents.md": {
             "class": "authoritative"
         },
         "docs/observability-reliability.md": {
@@ -470,10 +482,19 @@
         "docs/rsc-guidelines.md": {
             "class": "authoritative"
         },
+        "docs/runbooks/calendar-vendor-verification.md": {
+            "class": "authoritative"
+        },
+        "docs/runbooks/dsar-erasure.md": {
+            "class": "authoritative"
+        },
         "docs/runbooks/enabling-the-flue-engine.md": {
             "class": "authoritative"
         },
         "docs/runbooks/failed-migration-recovery.md": {
+            "class": "authoritative"
+        },
+        "docs/runbooks/google-calendar-oauth-verification.md": {
             "class": "authoritative"
         },
         "docs/runbooks/joule-byoa.md": {

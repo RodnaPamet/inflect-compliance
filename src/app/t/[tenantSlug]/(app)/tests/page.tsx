@@ -4,7 +4,10 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import { useHydratedNow } from '@/lib/hooks/use-hydrated-now';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useLocalizedPlanName } from '@/lib/agentic/use-localized-plan-name';
 import Link from 'next/link';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
+import { TextLink } from '@/components/ui/text-link';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { usePublishDisplayedOrder } from '@/lib/hooks/use-entity-list-ids';
 import { CACHE_KEYS } from '@/lib/swr-keys';
@@ -38,6 +41,7 @@ import { useThresholdLoadMore } from '@inflect/ui/components/ui/hooks/use-thresh
 import { useToastWithUndo } from '@/components/ui/hooks/use-toast-with-undo';
 import { Heading } from '@/components/ui/typography';
 import { KpiFilterCard } from '@/components/ui/kpi-filter-card';
+import { KpiStrip } from '@/components/ui/kpi-strip';
 import { useKpiFilter, type KpiFilterDef } from '@/components/ui/kpi-filter';
 import { useKpiTrends, buildKpiSparklines, buildKpiSparklineNullable, centeredSparklineDomain, assignSparklineVariants } from '@/lib/charts/kpi-trends';
 import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
@@ -45,6 +49,7 @@ import { AppIcon } from '@/components/icons/AppIcon';
 import { Tooltip } from '@/components/ui/tooltip';
 import { buildTestFilters, TEST_FILTER_KEYS } from './filter-defs';
 import { apiErrorMessage } from '@/lib/api-error';
+import { ContentText } from '@/components/ContentText';
 
 /** Bulk-action status values, in the order the bar offers them. */
 const TEST_PLAN_STATUS_VALUES = ['ACTIVE', 'PAUSED', 'ARCHIVED'] as const;
@@ -258,6 +263,7 @@ function TestsRollupContent() {
     // Hydration-safe clock — see the note on isOverdue above.
     const hydratedNow = useHydratedNow();
     const t = useTranslations('controlTests');
+    const planName = useLocalizedPlanName();
     const FREQ_LABELS = useMemo(() => freqLabels(t), [t]);
     // PR-R — localized enum→label maps for the plan-status + last-result badges.
     // PR-DD moved the builders into `@/components/test-plans/test-plan-labels` so the plan
@@ -689,12 +695,12 @@ function TestsRollupContent() {
                 {
                     id: 'name', header: t('colHeaders.name'), accessorKey: 'name',
                     cell: ({ row }) => (
-                        <Link
+                        <TableTitleCell
                             href={tenantHref(`/tests/plans/${row.original.id}`)}
-                            className="text-content-emphasis font-medium hover:text-[var(--brand-default)] transition"
+                            className="hover:text-[var(--brand-default)]"
                         >
-                            {row.original.name}
-                        </Link>
+                            {planName(row.original.name)}
+                        </TableTitleCell>
                     ),
                 },
                 {
@@ -708,9 +714,10 @@ function TestsRollupContent() {
                 {
                     id: 'control', header: t('colHeaders.control'), accessorFn: (p) => p.control?.code || p.control?.name || '—',
                     cell: ({ row }) => (
-                        <Link href={tenantHref(`/controls/${row.original.control.id}`)} className="text-content-muted hover:text-content-emphasis text-xs transition">
-                            {row.original.control?.code || row.original.control?.name || '—'}
-                        </Link>
+                        <TextLink href={tenantHref(`/controls/${row.original.control.id}`)} tone="muted" className="text-xs">
+                            {row.original.control?.code
+                                || (row.original.control?.name ? <ContentText text={row.original.control.name} /> : '—')}
+                        </TextLink>
                     ),
                 },
                 {
@@ -789,7 +796,7 @@ function TestsRollupContent() {
                         ) : null,
                 },
             ])),
-        [t, tenantHref, orderColumns, FREQ_LABELS, PLAN_STATUS_LABELS, RESULT_LABELS, canRunTests, hydratedNow, handleQuickRun],
+        [t, tenantHref, orderColumns, FREQ_LABELS, PLAN_STATUS_LABELS, RESULT_LABELS, canRunTests, hydratedNow, handleQuickRun, planName],
     );
 
     // R3-P1 — columns for the Automated checks view.
@@ -806,9 +813,9 @@ function TestsRollupContent() {
                     id: 'control', header: t('colHeaders.control'),
                     accessorFn: (c) => c.control?.code || c.control?.name || '',
                     cell: ({ row }) => row.original.control ? (
-                        <Link href={tenantHref(`/controls/${row.original.control.id}`)} className="text-content-muted hover:text-content-emphasis text-xs transition">
-                            {row.original.control.code || row.original.control.name}
-                        </Link>
+                        <TextLink href={tenantHref(`/controls/${row.original.control.id}`)} tone="muted" className="text-xs">
+                            {row.original.control.code || <ContentText text={row.original.control.name} />}
+                        </TextLink>
                     ) : <span className="text-content-subtle text-xs">—</span>,
                 },
                 {
@@ -847,8 +854,12 @@ function TestsRollupContent() {
                     ]}
                     className="mb-1"
                 />
-                <div className="flex items-start justify-between gap-default">
-                    <div>
+                {/* `flex-wrap` + `min-w-0`: on a phone the plans/checks toggle
+                    (whose labels never wrap) and the create button do not fit
+                    one row, and without these the button was pushed past the
+                    edge. */}
+                <div className="flex flex-wrap items-start justify-between gap-default">
+                    <div className="min-w-0">
                         {/* U4 — sr-only, matching risks / assets / evidence /
                             vendors / tasks. The visible page title is the
                             breadcrumb trail; a second visible H1 directly under
@@ -890,7 +901,7 @@ function TestsRollupContent() {
             <ListPageShell.Filters className="space-y-section">
                 {view === 'plans' && (<>
                 {/* KPI strip — clickable cards filter the table by status. */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-default">
+                <KpiStrip>
                     {visibleKpiCards.map((card) => {
                         const cfg: Record<
                             string,
@@ -940,7 +951,7 @@ function TestsRollupContent() {
                             />
                         );
                     })}
-                </div>
+                </KpiStrip>
 
                 {/* Filter bar (Status / Last Result / Frequency / Due) +
                     live content search + column-visibility gear. Replaces

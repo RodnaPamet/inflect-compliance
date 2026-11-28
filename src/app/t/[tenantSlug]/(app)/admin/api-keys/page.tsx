@@ -135,10 +135,12 @@ const SCOPE_GROUPS: Record<string, { labelKey: string; scopes: string[] }> = {
     // `admin:integrations_ingest` is its twin for the scanner's second report,
     // the third-party applications a directory has granted access to: its own
     // scope by owner decision, so a key posts one kind of report and not both.
+    // `admin:agent_rules_ingest` is the third report's, the agent-surface rules.
+    // `admin:agent_probes_ingest` is a prober's: the probe-run report.
     // `admin:agent_registry_view` (#3710) too: reading the agent inventory,
     // owner references included, is what an agent reviewing discovered agents
     // needs, and no wildcard carries it — ticking it is the only way to grant it.
-    admin:      { labelKey: 'scopeGroup.admin',      scopes: ['admin:read', 'admin:write', 'admin:external_tools', 'admin:harness_ingest', 'admin:integrations_ingest', 'admin:agent_registry_view'] },
+    admin:      { labelKey: 'scopeGroup.admin',      scopes: ['admin:read', 'admin:write', 'admin:external_tools', 'admin:harness_ingest', 'admin:integrations_ingest', 'admin:agent_rules_ingest', 'admin:agent_probes_ingest', 'admin:agent_registry_view'] },
     // The MCP capability markers. They map to NO permissions in
     // SCOPE_ACTION_MAP — each one is an empty action list — because they are
     // checked as capabilities by the MCP boundary rather than granting anything
@@ -283,7 +285,7 @@ function ScopePicker({
                     content={t('apiKeys.fullAccessTooltip')}
                 />
                 {isFullAccess && (
-                    <span className="text-[10px] text-content-warning flex items-center gap-1">
+                    <span className="text-xs text-content-warning flex items-center gap-1">
                         <AlertTriangle className="w-3.5 h-3.5" />
                         {t('apiKeys.grantsAll')}
                     </span>
@@ -294,7 +296,7 @@ function ScopePicker({
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-tight">
                     {Object.entries(SCOPE_GROUPS).map(([groupKey, group]) => (
                         <div key={groupKey} className="bg-bg-default/40 rounded-lg p-2 space-y-1">
-                            <div className="text-[10px] text-content-subtle uppercase tracking-wider font-medium">
+                            <div className="text-xs text-content-subtle uppercase tracking-wider font-medium">
                                 {t(group.labelKey)}
                             </div>
                             {group.scopes.map((scope) => {
@@ -306,7 +308,7 @@ function ScopePicker({
                                         type="button"
                                         onClick={() => toggleScope(scope)}
                                         className={`
-                                            w-full text-left text-[11px] px-2 py-1 rounded transition
+                                            w-full text-left text-xs px-2 py-1 rounded transition
                                             ${isSelected
                                                 ? 'bg-[var(--brand-subtle)] text-[var(--brand-muted)] border border-[var(--brand-default)]/40'
                                                 : 'bg-bg-elevated/30 text-content-muted border border-transparent hover:border-border-emphasis'
@@ -745,7 +747,7 @@ export default function ApiKeysPage() {
                     </p>
                 </div>
                 {!showCreate && !createdKey && (
-                    <Button variant="primary" icon={<Plus className="-ml-0.5 -mr-2.5" />} onClick={() => setShowCreate(true)} id="create-api-key-btn">
+                    <Button variant="primary" icon={<Plus />} onClick={() => setShowCreate(true)} id="create-api-key-btn">
                         {t('apiKeys.headerButton')}
                     </Button>
                 )}

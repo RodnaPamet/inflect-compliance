@@ -404,6 +404,12 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
       mechanism: /verifyPlatformApiKey/ },
     { handler: 'api/admin/agent-kill-switch/route.ts#PATCH', klass: 'PROTOCOL_CREDENTIAL',
       mechanism: /verifyPlatformApiKey/ },
+    // The evaluation nightlies' switch read (owner decision 2026-11-27): a
+    // GitHub runner presents the CI bearer token; there is no session and no
+    // tenant, so no role for a permission gate to read. Read-only, three
+    // booleans.
+    { handler: 'api/evals/nightly-switches/route.ts#GET', klass: 'PROTOCOL_CREDENTIAL',
+      mechanism: /verifyEvalsSwitchReadToken/ },
     { handler: 'api/scim/v2/Users/route.ts#GET', klass: 'PROTOCOL_CREDENTIAL', mechanism: /authenticateScimRequest/ },
     { handler: 'api/scim/v2/Users/route.ts#POST', klass: 'PROTOCOL_CREDENTIAL', mechanism: /authenticateScimRequest/ },
     { handler: 'api/scim/v2/Users/[id]/route.ts#GET', klass: 'PROTOCOL_CREDENTIAL', mechanism: /authenticateScimRequest/ },
@@ -495,9 +501,14 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
       mechanism: /processIncomingWebhook|auth_failed/,
       note: 'Provider signature verified in webhook-processor against the connection\'s stored webhook secret before any processing; the route delegates and maps auth_failed to 401.' },
     { handler: 'api/integrations/calendar/callback/route.ts#GET', klass: 'SIGNED_WEBHOOK',
-      note: 'OAuth redirect. The cal_oauth_state cookie nonce is the CSRF defence; the cookie is deleted on use.' },
+      // The flow cookie is HMAC-signed by the server and carries the state, the
+      // member who started it and the PKCE verifier (#5937). The callback then
+      // resolves the session's tenant context and refuses anybody else.
+      mechanism: /readCalendarOAuthFlow/,
+      note: 'OAuth redirect. The sealed, signed calendar flow cookie (state + starter + PKCE verifier) is the CSRF defence; spent on every outcome.' },
     { handler: 'api/integrations/calendar/admin-callback/route.ts#GET', klass: 'SIGNED_WEBHOOK',
-      note: 'Admin-consent OAuth redirect. cal_admin_state nonce, single-use — it grants tenant-wide access, so a lingering cookie would be replayable.' },
+      mechanism: /readCalendarAdminConsentFlow/,
+      note: 'Admin-consent OAuth redirect. The sealed, signed admin flow cookie (state + workspace + the admin who started it) is the CSRF defence; spent on every outcome. The session must be that admin and still hold admin.manage (assertPermission).' },
 
     // ── MEMBERSHIP_SCOPED ────────────────────────────────────────────
     { handler: 'api/org/[orgSlug]/route.ts#GET', klass: 'MEMBERSHIP_SCOPED',

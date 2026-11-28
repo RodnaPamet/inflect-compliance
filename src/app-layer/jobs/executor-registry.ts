@@ -499,6 +499,26 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         dryRun: payload.dryRun,
     });
 
+    // Step 5c (#4166) — what Inflect created in customers' Anthropic
+    // workspaces. The OPEN clean-ups (a removed connection, a DSAR erasure)
+    // are retried with the disabled connection's key until done, or ABANDONED
+    // after 30 days; then the reconciliation retries the sessions whose
+    // delete failed (#5843), settles the sessions a dead worker abandoned
+    // (Step 5H, #4169) and reads back the sessions recorded DELETED.
+    // Both BEFORE the tenant purge, which closes
+    // the open records of the tenants it purges. A dry run sends nothing.
+    const managedAgentsCleanup = payload.dryRun
+        ? null
+        : await (async () => {
+            const { retryOpenManagedAgentsCleanups, reconcileLostSessionDeletes } = await import(
+                '../usecases/managed-agents-cleanup'
+            );
+            return {
+                retried: await retryOpenManagedAgentsCleanups(),
+                reconciled: await reconcileLostSessionDeletes(),
+            };
+        })();
+
     // #2747 — tenants deleted from the org plane. Runs LAST, after the
     // per-model purges above: those work on `deletedAt` per row and would
     // otherwise be scanning tables this is about to empty wholesale.
@@ -532,7 +552,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         totalScanned, totalActioned, 0,
         {
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge,
-            retentionResults, tenantPurge,
+            retentionResults, tenantPurge, managedAgentsCleanup,
         },
     );
 });
@@ -1003,6 +1023,41 @@ executorRegistry.register('tenant-dek-rotation', async (payload, ctx) => {
 // (it was already settled, its definition is gone, or its principal lost
 // access). The alternative — reporting 0/0/0 — would make a refusal
 // indistinguishable from a job that did nothing at all.
+// ── managed-agents-provision-in-force (#5964) ────────────────────
+//
+// One run per trigger (the switch turned on, the engine chosen): provisions
+// each agent profile's version in force,
+// through the approval's own usecase. ERROR when any version failed, so the
+// job history does not read green over a version a run would refuse.
+executorRegistry.register('managed-agents-provision-in-force', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runManagedAgentsProvisionInForce } = await import('./managed-agents-provision-in-force');
+    const { tenantId, requestedByUserId, trigger, requestId } = payload;
+    const forwarded: NamesEveryField<JobPayload<'managed-agents-provision-in-force'>> = {
+        tenantId,
+        requestedByUserId,
+        trigger,
+        requestId,
+    };
+    const r = await runManagedAgentsProvisionInForce(forwarded);
+    return makeResult(
+        'managed-agents-provision-in-force',
+        startedAt,
+        startMs,
+        r.versions,
+        r.created + r.alreadyProvisioned,
+        r.failed.length,
+        { tenantId, status: r.outcome, created: r.created, alreadyProvisioned: r.alreadyProvisioned, failed: r.failed },
+        r.failed.length > 0
+            ? {
+                  status: 'ERROR',
+                  errorMessage: `managed-agents-provision-in-force: ${r.failed.length} version(s) not provisioned`,
+              }
+            : { status: 'PASSED' },
+    );
+});
+
 executorRegistry.register('agent-run-execute', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
@@ -1017,8 +1072,12 @@ executorRegistry.register('agent-run-execute', async (payload) => {
     // its clock base in the payload, and an executor that kept naming two
     // fields would silently measure every resumed segment from the run's start.
     // `NamesEveryField` makes leaving it out a compile error.
-    const { tenantId, runId, clockBase } = payload;
-    const forwarded: NamesEveryField<JobPayload<'agent-run-execute'>> = { tenantId, runId, clockBase };
+    // `segment` likewise (#5854 item 3): without it a retry of a Flue or
+    // Managed Agents segment cannot tell itself from a first attempt, and
+    // `pausedAt` (#5854, 2026-11-25): without it a person's
+    // resume of a paused Managed Agents run starts a new session.
+    const { tenantId, runId, clockBase, segment, pausedAt } = payload;
+    const forwarded: NamesEveryField<JobPayload<'agent-run-execute'>> = { tenantId, runId, clockBase, segment, pausedAt };
     const r = await runAgentRunExecute(forwarded);
     return makeResult(
         'agent-run-execute',

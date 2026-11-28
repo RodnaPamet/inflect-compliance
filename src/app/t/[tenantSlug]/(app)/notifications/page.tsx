@@ -2,7 +2,7 @@
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
+import { TextLink } from '@/components/ui/text-link';
 import { useParams } from 'next/navigation';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,9 @@ import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
 import { MARK_NOTIFICATION_READ_REQUEST } from '@/lib/notifications/mark-read';
 import { resolveNotificationHref } from '@/lib/notifications/notification-href';
+import { localizedNotificationTitle } from '@/lib/notifications/agentic-titles';
+import { localizedNotificationBody } from '@/lib/notifications/agentic-bodies';
+import { localizedStockNotification } from '@/lib/notifications/stock-notifications';
 
 type Notification = {
     id: string;
@@ -34,6 +37,8 @@ export default function NotificationsPage() {
     const params = useParams();
     const tenantSlug = typeof params?.tenantSlug === 'string' ? params.tenantSlug : null;
     const t = useTranslations('notifications');
+    const tTitles = useTranslations('notificationTitles');
+    const tBodies = useTranslations('notificationBodies');
     const [notifications, setNotifications] = useState<Notification[]>([]);
     // Loading, loaded and failed are three facts, and the page used to show the
     // empty list for all of them: "No notifications" while it loaded, and the
@@ -119,27 +124,35 @@ export default function NotificationsPage() {
                     <div className={cn(cardVariants({ density: 'spacious' }), 'text-center text-content-subtle')}>{t('noNotifications')}</div>
                 ) : (
                     optimisticList.map(n => (
-                        <div key={n.id} data-testid={`inbox-notification-${n.id}`} className={cn(cardVariants({ density: 'compact' }), 'flex items-start gap-compact', !n.read ? 'border-l-2 border-[var(--brand-default)]' : 'opacity-60')}>
+                        <div key={n.id} data-testid={`inbox-notification-${n.id}`} className={cn(cardVariants({ density: 'compact' }), 'flex flex-wrap items-start gap-compact', !n.read ? 'border-l-2 border-[var(--brand-default)]' : 'opacity-60')}>
                             <span className="text-lg"><AppIcon name={n.type === 'EVIDENCE' ? 'evidence' : n.type === 'FINDING' ? 'bug' : 'bell'} size={18} /></span>
-                            <div className="flex-1">
-                                <p className="text-sm font-medium text-content-emphasis">{n.title}</p>
-                                <p className="text-sm text-content-default">{n.message}</p>
+                            {/* The text keeps at least 12rem; on a phone the actions wrap below it. */}
+                            <div className="min-w-0 flex-1 basis-48">
+                                <p className="text-sm font-medium text-content-emphasis">{localizedStockNotification(n, tTitles, tBodies)?.title ?? localizedNotificationTitle(n.type, n.title, tTitles)}</p>
+                                <p className="text-sm text-content-default">{localizedStockNotification(n, tTitles, tBodies)?.message ?? localizedNotificationBody(n.type, n.message, tBodies)}</p>
                                 <p className="text-xs text-content-subtle mt-1">{formatDateTime(n.createdAt)}</p>
                             </div>
+                            <div className="ml-auto flex items-center gap-compact" data-testid={`inbox-notification-actions-${n.id}`}>
                             {n.linkUrl && (
                                 // Resolved the way the bell resolves it, so an
                                 // old link without the workspace prefix opens in
                                 // this workspace. Opening it marks it read, as a
                                 // click in the bell does.
-                                <Link
+                                // A stand-alone link, so it takes the touch
+                                // square: as tall as its 12px text it was
+                                // under 24px on a phone (#5924).
+                                <TextLink
                                     href={resolveNotificationHref(n.linkUrl, tenantSlug)}
                                     onClick={() => { if (!n.read) void markRead(n.id); }}
-                                    className="text-xs font-medium text-content-link hover:underline"
+                                    tone="link"
+                                    className="text-xs font-medium"
+                                    data-testid={`inbox-notification-open-${n.id}`}
                                 >
                                     {t('open')}
-                                </Link>
+                                </TextLink>
                             )}
                             {!n.read && <Button variant="ghost" size="sm" className="text-xs" onClick={() => markRead(n.id)}>{t('markRead')}</Button>}
+                            </div>
                         </div>
                     ))
                 )}

@@ -34,6 +34,8 @@ import { cn } from '@inflect/ui/lib/cn';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ComplianceStatusIndicator } from './ComplianceStatusIndicator';
+import { frameworkSectionLabel } from '@/lib/framework-tree/section-label';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 import {
     type MinimapSection,
     deriveMinimapSections,
@@ -175,8 +177,8 @@ export function FrameworkMinimap({
                 className,
             )}
         >
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle px-1 mb-1">
-                Sections
+            <p className="text-xs font-semibold uppercase tracking-wider text-content-subtle px-1 mb-1">
+                {t('sections')}
             </p>
             {sections.map((section) => (
                 <MinimapRow
@@ -201,6 +203,8 @@ function MinimapRow({
     active: boolean;
     onClick: () => void;
 }) {
+    const tRoot = useTranslations();
+    const tc = useContentText();
     const status = section.status ?? 'unknown';
     return (
         <button
@@ -222,8 +226,8 @@ function MinimapRow({
                 className="self-stretch h-auto"
                 labelled={false}
             />
-            <span className="truncate flex-1 min-w-0">{section.label}</span>
-            <span className="text-[10px] text-content-subtle tabular-nums">
+            <span className="truncate flex-1 min-w-0">{tc(frameworkSectionLabel(section.label, tRoot))}</span>
+            <span className="text-xs text-content-subtle tabular-nums">
                 {section.descendantCount}
             </span>
         </button>
