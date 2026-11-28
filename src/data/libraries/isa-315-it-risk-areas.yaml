@@ -1,0 +1,434 @@
+# ISA 315 (Revised 2019) — IT risk areas: a financial-audit readiness view
+#
+# ORIGINAL STRUCTURAL OUTLINE — NOT IAASB text.
+# The International Standards on Auditing are copyright IFAC (the IAASB's
+# parent body). This file reproduces no requirement or application-material
+# text. It names the areas of a client's IT that ISA 315 (Revised 2019) has a
+# financial-statement auditor understand — the IT environment, the risks arising
+# from the use of IT, and the general IT controls that address them — and every
+# description, artifact list and checklist below is our OWN ORIGINAL wording
+# (owner decision, 2026-11-28, #6013).
+#
+# A READINESS VIEW, NOT A STANDARD THE TENANT COMPLIES WITH. ISA 315 binds the
+# auditor, not the audited organisation. These requirements describe what the
+# auditor will examine, so a tenant can see which of its own controls answer
+# each area before the audit, through the mapping sets to COSO, ISO/IEC 27001
+# and SOC 2. See docs/isa-integration-design.md, Track 1 (#6014).
+
+urn: urn:inflect:library:isa-315-it-risk-areas
+locale: en
+ref_id: ISA315-IT-2019
+name: "ISA 315 (Revised 2019) — IT risk areas (financial-audit readiness)"
+description: >
+  A readiness view of what a financial-statement auditor examines in a client's
+  IT under ISA 315 (Revised 2019): the IT environment, the information the
+  financial statements rely on, and the general IT controls over access,
+  change, operations and development. It is not a standard the organisation
+  complies with: the ISAs bind the auditor. Installed, it shows which of the
+  organisation's own controls answer each area, through its mappings to COSO,
+  ISO/IEC 27001 and SOC 2.
+copyright: >
+  Structural outline only. The International Standards on Auditing are
+  copyright IFAC and published by the IAASB at https://www.iaasb.org. This file
+  reproduces no IAASB text; every description is original.
+version: 1
+text_hash: eb7305fa22a58e8660ca55cc2d10da1dc237959aaa0b1b3a0793391ccfedf77e
+publication_date: "2019-12-19"
+provider: IAASB
+packager: inflect
+kind: INDUSTRY_STANDARD
+
+objects:
+  framework:
+    urn: urn:inflect:framework:isa-315-it-risk-areas
+    ref_id: ISA315-IT-2019
+    name: ISA 315 IT risk areas (financial-audit readiness)
+    description: >
+      The areas of a client's IT a financial-statement auditor examines under
+      ISA 315 (Revised 2019), as a readiness view. Not a standard the
+      organisation complies with.
+
+    requirement_nodes:
+
+      # ─── The IT environment ───────────────────────────────────────────
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:env
+        ref_id: ISA315-ENV
+        name: The IT environment
+        description: >
+          What the auditor needs to know about the systems the financial
+          statements depend on before deciding which risks and controls matter.
+        depth: 1
+        assessable: false
+        category: IT environment
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:env-1
+        ref_id: ISA315-ENV-1
+        name: Systems in scope for financial reporting
+        description: >
+          The applications, databases, operating systems and networks that
+          initiate, record, process or report financial transactions are known
+          and listed, with an owner for each. An auditor cannot judge the risks
+          of systems nobody can name.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:env
+        depth: 2
+        assessable: true
+        category: IT environment
+        artifacts: "System inventory marked for financial-reporting relevance, Data-flow diagram of the reporting process"
+        checklist:
+          - List every application that records or reports financial data
+          - Record the database, operating system and hosting behind each
+          - Name an owner for each in-scope system
+          - Mark which systems are hosted or operated by a third party
+          - Review the list when a system is introduced or retired
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:env-2
+        ref_id: ISA315-ENV-2
+        name: IT organisation and responsibilities
+        description: >
+          Who runs, changes and secures the in-scope systems is defined, inside
+          the organisation and at any provider, so the auditor can see where
+          duties are divided and where they are not.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:env
+        depth: 2
+        assessable: true
+        category: IT environment
+        artifacts: "IT organisation chart, Roles and responsibilities matrix, Outsourcing agreements"
+        checklist:
+          - Document the IT function's structure and reporting lines
+          - Assign responsibility for operating, changing and securing each in-scope system
+          - Identify which of those duties a provider performs
+          - Record where one person holds incompatible duties and what mitigates it
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:env-3
+        ref_id: ISA315-ENV-3
+        name: Risks arising from the use of IT
+        description: >
+          The ways the in-scope systems could cause a misstatement — unauthorised
+          access, unapproved change, failed processing, lost data — are
+          identified per system, so controls can be traced to the risks they
+          answer.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:env
+        depth: 2
+        assessable: true
+        category: IT environment
+        artifacts: "IT risk assessment for in-scope systems, Risk-to-control matrix"
+        checklist:
+          - Assess each in-scope system for access, change, operations and data risks
+          - Trace each identified risk to the control that addresses it
+          - Revisit the assessment when systems or processes change
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:env-4
+        ref_id: ISA315-ENV-4
+        name: Automated controls and system-generated reports
+        description: >
+          The controls a system performs by itself (validations, calculations,
+          matching, workflow approvals) and the reports management relies on are
+          identified, because the auditor will rely on them only if the general
+          IT controls around them work.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:env
+        depth: 2
+        assessable: true
+        category: IT environment
+        artifacts: "List of automated controls with their configuration, List of key system reports and their owners"
+        checklist:
+          - Identify automated controls in each financial process
+          - Record how each automated control is configured and who can change it
+          - List the system reports used in reviews and reconciliations
+          - Link each to the general IT controls it depends on
+
+      # ─── Information used in financial reporting ───────────────────────
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:info
+        ref_id: ISA315-INFO
+        name: Information used in financial reporting
+        description: >
+          The data and reports the financial statements are built from, and how
+          their completeness and accuracy are assured.
+        depth: 1
+        assessable: false
+        category: Information
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:info-1
+        ref_id: ISA315-INFO-1
+        name: Information produced by the entity
+        description: >
+          Reports and extracts used as evidence or in reviews can be shown to be
+          complete and accurate: their source, parameters and logic are known,
+          and someone checks them before relying on them.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:info
+        depth: 2
+        assessable: true
+        category: Information
+        artifacts: "Report inventory with source and parameters, Evidence of completeness and accuracy checks"
+        checklist:
+          - Record the source system, query and parameters of each key report
+          - Control changes to report logic like any other program change
+          - Check a report's completeness and accuracy before relying on it
+          - Keep the evidence of that check with the review it supports
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:info-2
+        ref_id: ISA315-INFO-2
+        name: Interfaces and data transfers
+        description: >
+          Data moving between systems arrives whole and unchanged: interfaces are
+          known, their failures are detected, and what fails is followed up.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:info
+        depth: 2
+        assessable: true
+        category: Information
+        artifacts: "Interface inventory, Reconciliation or control-total evidence, Interface error logs and follow-up"
+        checklist:
+          - List the interfaces that carry financial data between systems
+          - Reconcile record counts or totals between source and target
+          - Alert on failed or partial transfers
+          - Record how each failure was resolved
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:info-3
+        ref_id: ISA315-INFO-3
+        name: End-user computing
+        description: >
+          Spreadsheets and other user-built tools that feed the financial
+          statements are known and controlled — access, versions and logic
+          checks — because they sit outside the general IT controls.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:info
+        depth: 2
+        assessable: true
+        category: Information
+        artifacts: "Inventory of key spreadsheets and tools, Evidence of access and version control, Logic review records"
+        checklist:
+          - Identify spreadsheets and tools that feed reported figures
+          - Restrict who can change them and keep prior versions
+          - Review formulas and logic when they change
+          - Reconcile their outputs to the systems of record
+
+      # ─── General IT controls ───────────────────────────────────────────
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:gitc
+        ref_id: ISA315-GITC
+        name: General IT controls
+        description: >
+          The controls over access, change, operations and development that
+          keep the in-scope systems, and the automated controls in them,
+          working as intended.
+        depth: 1
+        assessable: false
+        category: General IT controls
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:gitc-ac-1
+        ref_id: ISA315-GITC-AC-1
+        name: Granting and removing access
+        description: >
+          Access to in-scope systems is granted on documented approval and
+          removed promptly when a person leaves or changes role.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:gitc
+        depth: 2
+        assessable: true
+        category: Access
+        artifacts: "Access request and approval records, Leaver reports reconciled to account removals"
+        checklist:
+          - Require an approved request before access is granted
+          - Remove access for leavers within a defined time
+          - Adjust access when a person changes role
+          - Reconcile HR leaver lists to account removals
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:gitc-ac-2
+        ref_id: ISA315-GITC-AC-2
+        name: Privileged access
+        description: >
+          Administrator and other powerful access to in-scope applications,
+          databases and operating systems is held by few, justified, and its use
+          is logged and reviewed.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:gitc
+        depth: 2
+        assessable: true
+        category: Access
+        artifacts: "List of privileged accounts with justification, Privileged activity logs and review evidence"
+        checklist:
+          - List every privileged account on in-scope systems
+          - Justify and approve each one
+          - Log privileged activity
+          - Review the logs and the list periodically
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:gitc-ac-3
+        ref_id: ISA315-GITC-AC-3
+        name: Periodic access review
+        description: >
+          The people with access to in-scope systems are reviewed at a set
+          interval by someone who can judge whether it is still needed, and what
+          the review removes is removed.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:gitc
+        depth: 2
+        assessable: true
+        category: Access
+        artifacts: "Access review records with reviewer sign-off, Evidence that revoked access was removed"
+        checklist:
+          - Review user access to each in-scope system at a defined frequency
+          - Have the review done by a business owner, not the person administering access
+          - Remove what the review decides to remove, and keep the evidence
+          - Confirm the population reviewed was complete
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:gitc-ac-4
+        ref_id: ISA315-GITC-AC-4
+        name: Authentication
+        description: >
+          Sign-in to in-scope systems is configured so that one person cannot
+          act as another: unique accounts, strong authentication, and shared or
+          generic accounts controlled.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:gitc
+        depth: 2
+        assessable: true
+        category: Access
+        artifacts: "Authentication configuration settings, List of shared or generic accounts with their owners"
+        checklist:
+          - Give each person a unique account
+          - Enforce strong authentication, including multi-factor where available
+          - Assign an owner to every shared or generic account and restrict its use
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:gitc-ch-1
+        ref_id: ISA315-GITC-CH-1
+        name: Program change control
+        description: >
+          Changes to in-scope applications and their configuration are
+          requested, tested and approved before they reach production, and the
+          record shows it.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:gitc
+        depth: 2
+        assessable: true
+        category: Change
+        artifacts: "Change tickets with test and approval evidence, Release records"
+        checklist:
+          - Record every change to an in-scope system
+          - Test each change before release
+          - Approve each change before it reaches production
+          - Reconcile changes in production to approved change records
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:gitc-ch-2
+        ref_id: ISA315-GITC-CH-2
+        name: Separation of development and production
+        description: >
+          The people who build a change cannot also move it into production
+          unreviewed, and emergency changes are approved after the fact.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:gitc
+        depth: 2
+        assessable: true
+        category: Change
+        artifacts: "Access lists for development and production, Emergency change records with retrospective approval"
+        checklist:
+          - Separate development, test and production environments
+          - Restrict who can deploy to production
+          - Approve emergency changes retrospectively within a set time
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:gitc-ch-3
+        ref_id: ISA315-GITC-CH-3
+        name: Direct data changes
+        description: >
+          Changes made directly to data in in-scope systems, outside the
+          application, are rare, approved and logged.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:gitc
+        depth: 2
+        assessable: true
+        category: Change
+        artifacts: "Records of direct data changes with approval, Database activity logs"
+        checklist:
+          - Restrict who can change data directly
+          - Approve each direct data change
+          - Log direct data changes and review the log
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:gitc-op-1
+        ref_id: ISA315-GITC-OP-1
+        name: Job scheduling and processing
+        description: >
+          Scheduled and batch processing the financial statements depend on runs
+          as configured, and failures are noticed and resolved.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:gitc
+        depth: 2
+        assessable: true
+        category: Operations
+        artifacts: "Job schedule, Job failure alerts and resolution records"
+        checklist:
+          - Document the jobs that process financial data
+          - Restrict who can change the schedule
+          - Monitor job outcomes and follow up failures
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:gitc-op-2
+        ref_id: ISA315-GITC-OP-2
+        name: Backup and recovery
+        description: >
+          Financial data is backed up and can be restored, and restores are
+          tested rather than assumed.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:gitc
+        depth: 2
+        assessable: true
+        category: Operations
+        artifacts: "Backup schedule and logs, Restore test results"
+        checklist:
+          - Back up in-scope data on a defined schedule
+          - Monitor backup completion
+          - Test restores periodically and record the outcome
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:gitc-op-3
+        ref_id: ISA315-GITC-OP-3
+        name: Incident and problem handling
+        description: >
+          Operational incidents affecting in-scope systems are logged, resolved
+          and, where they could affect financial data, assessed for that effect.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:gitc
+        depth: 2
+        assessable: true
+        category: Operations
+        artifacts: "Incident log, Root-cause records for recurring problems"
+        checklist:
+          - Log incidents affecting in-scope systems
+          - Assess whether an incident could have affected financial data
+          - Track recurring problems to a root cause
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:gitc-dev-1
+        ref_id: ISA315-GITC-DEV-1
+        name: Acquiring and implementing systems
+        description: >
+          New in-scope systems, and major upgrades, are selected, configured,
+          tested and accepted before go-live, and data migrated into them is
+          checked for completeness and accuracy.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:gitc
+        depth: 2
+        assessable: true
+        category: Development
+        artifacts: "Project approval and go-live sign-off, Data migration reconciliation"
+        checklist:
+          - Approve new systems and major upgrades before implementation
+          - Test configuration and automated controls before go-live
+          - Reconcile migrated data to the source system
+          - Obtain business sign-off at go-live
+
+      # ─── Service organisations ─────────────────────────────────────────
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:svc
+        ref_id: ISA315-SVC
+        name: Service organisations
+        description: >
+          Systems and processing a third party runs for the organisation, and how
+          the organisation knows those controls work.
+        depth: 1
+        assessable: false
+        category: Service organisations
+
+      - urn: urn:inflect:req:isa-315-it-risk-areas:svc-1
+        ref_id: ISA315-SVC-1
+        name: Controls at service organisations
+        description: >
+          For each provider that runs part of the financial reporting process,
+          the organisation holds a current assurance report (such as SOC 1 or
+          ISAE 3402) covering the period, has read it, and operates the controls
+          the report says the client must run itself.
+        parent_urn: urn:inflect:req:isa-315-it-risk-areas:svc
+        depth: 2
+        assessable: true
+        category: Service organisations
+        artifacts: "Current assurance reports per provider, Review of each report, Client-side controls the reports name, with evidence"
+        checklist:
+          - List providers that run part of the financial reporting process
+          - Obtain a current assurance report from each, covering the period
+          - Review each report's exceptions and their effect
+          - Operate the client-side controls each report names, and keep the evidence
+          - Cover any gap between the report's period and the year end

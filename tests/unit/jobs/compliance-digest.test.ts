@@ -26,10 +26,19 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { setEmailProvider, StubEmailProvider, ConsoleEmailProvider } from '@/lib/mailer';
 import {
     runComplianceDigest,
-    _renderDigestEmail,
+    _renderDigestEmail as _renderDigestEmailRaw,
     _getDigestRecipients,
     type DigestData,
 } from '@/app-layer/jobs/compliance-digest';
+
+import { emailWording, type EmailWording } from '@/app-layer/notifications/email-wording';
+// The digest takes the workspace's wording (#5996); these tests read the English.
+let en: EmailWording;
+beforeAll(async () => {
+    en = await emailWording('en');
+});
+const _renderDigestEmail = (data: Parameters<typeof _renderDigestEmailRaw>[0], trendDays: number) =>
+    _renderDigestEmailRaw(data, trendDays, en);
 
 function baseData(over: Partial<DigestData> = {}): DigestData {
     return {

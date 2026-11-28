@@ -110,6 +110,11 @@ const BARE_FRAMEWORKS: Record<string, string> = {
         'GDPR articles are the obligations that ISO 27701 and other controls map ' +
         'TO (via mappings/iso27701-to-gdpr.yaml); the framework carries no control ' +
         'templates by design, so it ships without a starter pack.',
+    'ISA315-IT-2019':
+        'Financial-audit readiness view (#6014): the areas of IT a financial-statement ' +
+        'auditor examines under ISA 315, which bind the AUDITOR. A tenant answers them ' +
+        'with controls it already runs, reached through mappings/isa315-to-{coso,' +
+        'iso27001,soc2}.yaml; a starter pack would duplicate those controls.',
 };
 
 /** Every framework ref_id discovered in the library directory. */

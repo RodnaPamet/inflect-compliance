@@ -1,0 +1,100 @@
+# Cross-Framework Mapping Set: ISA 315 IT risk areas → SOC 2 (2017)
+#
+# A readiness crosswalk (#6014, docs/isa-integration-design.md Track 1). The
+# source is NOT a standard the organisation complies with: it lists what a
+# financial-statement auditor examines under ISA 315 (Revised 2019). Each row
+# says which SOC 2 requirement a tenant's existing controls answer that area
+# through, graded conservatively. Only factual identifiers appear; every
+# rationale is our own wording, and no IAASB or AICPA text is reproduced.
+
+urn: urn:inflect:mappingset:isa315-to-soc2
+name: "ISA 315 IT risk areas → SOC 2 (2017)"
+description: >
+  Readiness traceability from the areas of IT a financial-statement auditor
+  examines under ISA 315 (Revised 2019) to SOC 2 (2017) Trust Services Criteria. Structural
+  guidance showing where an organisation's existing controls answer an audit
+  area, not a guarantee that the auditor will rely on them.
+version: 1
+source_framework_ref: ISA315-IT-2019
+target_framework_ref: SOC2-2017
+
+mapping_entries:
+  - source_ref: ISA315-ENV-3
+    target_ref: CC3.1
+    strength: RELATED
+    rationale: Risk identification includes the risks arising from the use of IT.
+
+  - source_ref: ISA315-INFO-1
+    target_ref: PI1
+    strength: RELATED
+    rationale: Processing integrity covers part of producing complete and accurate reports.
+
+  - source_ref: ISA315-INFO-2
+    target_ref: PI1
+    strength: RELATED
+    rationale: Processing integrity covers part of moving data between systems whole and unchanged.
+
+  - source_ref: ISA315-GITC-AC-1
+    target_ref: CC6.2
+    strength: INTERSECT
+    rationale: Registering and removing users is the core of granting and removing access.
+
+  - source_ref: ISA315-GITC-AC-1
+    target_ref: CC6.1
+    strength: RELATED
+    rationale: Logical access security sets the rules that provisioning follows.
+
+  - source_ref: ISA315-GITC-AC-2
+    target_ref: CC6.3
+    strength: INTERSECT
+    rationale: Least privilege covers restricting powerful access to those who need it.
+
+  - source_ref: ISA315-GITC-AC-3
+    target_ref: CC6.3
+    strength: INTERSECT
+    rationale: Periodic access review is part of this criterion.
+
+  - source_ref: ISA315-GITC-AC-4
+    target_ref: CC6.1
+    strength: INTERSECT
+    rationale: Logical access security covers authentication to systems.
+
+  - source_ref: ISA315-GITC-CH-1
+    target_ref: CC8.1
+    strength: INTERSECT
+    rationale: Change authorisation covers requesting, testing and approving changes.
+
+  - source_ref: ISA315-GITC-CH-2
+    target_ref: CC8.1
+    strength: RELATED
+    rationale: Change authorisation includes controlling how changes reach production.
+
+  - source_ref: ISA315-GITC-CH-3
+    target_ref: CC8.1
+    strength: RELATED
+    rationale: Direct data changes are a kind of change the criterion should cover.
+
+  - source_ref: ISA315-GITC-OP-1
+    target_ref: CC7.1
+    strength: RELATED
+    rationale: Anomaly detection can surface failed scheduled processing.
+
+  - source_ref: ISA315-GITC-OP-2
+    target_ref: A1
+    strength: RELATED
+    rationale: Availability covers part of backing up and recovering data.
+
+  - source_ref: ISA315-GITC-OP-3
+    target_ref: CC7.1
+    strength: RELATED
+    rationale: Anomaly detection covers part of noticing operational incidents.
+
+  - source_ref: ISA315-GITC-DEV-1
+    target_ref: CC8.1
+    strength: RELATED
+    rationale: Change authorisation covers part of implementing new systems and upgrades.
+
+  - source_ref: ISA315-SVC-1
+    target_ref: CC9.1
+    strength: RELATED
+    rationale: Vendor risk management covers part of relying on a provider's controls.
