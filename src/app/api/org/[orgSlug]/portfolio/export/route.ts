@@ -30,7 +30,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getOrgCtx } from '@/app-layer/context';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { forbidden } from '@/lib/errors/types';
-import { neutralizeCsvCell } from '@/lib/csv/format-csv';
+import { csvForLocale, neutralizeCsvCell } from '@/lib/csv/format-csv';
+import { localizeContentText } from '@/lib/content-i18n/dictionary';
+import { exporterLocale } from '@/lib/pdf/wording';
 import { contentDispositionHeader } from '@/lib/http/content-disposition';
 import {
     getPortfolioSummary,
@@ -82,6 +84,10 @@ export const GET = withApiErrorHandling(
         }
 
         const sections: string[] = [];
+        // #5996 — a catalogue control, risk or evidence title in the
+        // exporter's language. Labels and coded values stay English.
+        const locale = exporterLocale(req);
+        const text = (value: string) => localizeContentText(locale, value);
 
         // ── Section 1: portfolio summary (always included) ────────────
         const summary = await getPortfolioSummary(ctx);
@@ -156,7 +162,7 @@ export const GET = withApiErrorHandling(
                     [
                         escapeCSV(c.tenantName),
                         escapeCSV(c.tenantSlug),
-                        escapeCSV(c.name),
+                        escapeCSV(text(c.name)),
                         escapeCSV(c.code ?? ''),
                         escapeCSV(c.status),
                         escapeCSV(c.updatedAt),
@@ -176,7 +182,7 @@ export const GET = withApiErrorHandling(
                     [
                         escapeCSV(r.tenantName),
                         escapeCSV(r.tenantSlug),
-                        escapeCSV(r.title),
+                        escapeCSV(text(r.title)),
                         escapeCSV(r.inherentScore),
                         escapeCSV(r.status),
                         escapeCSV(r.updatedAt),
@@ -196,7 +202,7 @@ export const GET = withApiErrorHandling(
                     [
                         escapeCSV(e.tenantName),
                         escapeCSV(e.tenantSlug),
-                        escapeCSV(e.title),
+                        escapeCSV(text(e.title)),
                         escapeCSV(e.daysOverdue),
                         escapeCSV(e.status),
                         escapeCSV(e.nextReviewDate),
@@ -210,7 +216,7 @@ export const GET = withApiErrorHandling(
         const today = new Date().toISOString().slice(0, 10);
         const filename = `${ctx.orgSlug}_portfolio_${today}.csv`;
 
-        return new NextResponse(csv, {
+        return new NextResponse(csvForLocale(csv, locale), {
             status: 200,
             headers: {
                 'Content-Type': 'text/csv; charset=utf-8',

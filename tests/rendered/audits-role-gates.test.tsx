@@ -102,7 +102,7 @@ import AuditCyclesPage from '@/app/t/[tenantSlug]/(app)/audits/cycles/page';
 import CycleDetailPage from '@/app/t/[tenantSlug]/(app)/audits/cycles/[cycleId]/page';
 import PackDetailPage from '@/app/t/[tenantSlug]/(app)/audits/packs/[packId]/page';
 import AuditorsManagementPage from '@/app/t/[tenantSlug]/(app)/audits/auditors/page';
-import SharedPackPage from '@/app/audit/shared/[token]/page';
+import SharedPackPage from '@/app/audit/shared/[token]/SharedPackClient';
 import { __setConfettiForTest } from '@inflect/ui/components/ui/hooks/use-celebration';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 import { getPermissionsForRole } from '@/lib/permissions';

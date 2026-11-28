@@ -21,7 +21,7 @@ jest.mock('next/navigation', () => ({
     useSearchParams: () => new URLSearchParams(),
 }));
 
-import SharedPackPage from '@/app/audit/shared/[token]/page';
+import SharedPackPage from '@/app/audit/shared/[token]/SharedPackClient';
 
 const EN = jest.requireActual('../../messages/en.json') as {
     external: { auditShare: { returnChannel: Record<string, unknown> } };

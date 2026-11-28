@@ -375,6 +375,17 @@ describeFn('test-hardening usecases (real DB)', () => {
         expect(csv).toBe('No test runs found.\n');
     });
 
+    it("exportTestEvidenceBundle writes a catalogue control name in the exporter's language (#5996)", async () => {
+        await makeRun();
+        await prisma.control.update({ where: { id: controlId }, data: { name: 'Access control' } });
+        const bg = (await exportTestEvidenceBundle(ctx, { controlId, locale: 'bg' })) as { rows: Array<Record<string, unknown>> };
+        expect(bg.rows[0].controlName).toBe('Контрол на достъпа');
+        // A plan name somebody wrote is not catalogue text.
+        expect(bg.rows[0].planName).toBe('Plan 1');
+        const en = (await exportTestEvidenceBundle(ctx, { controlId, locale: 'en' })) as { rows: Array<Record<string, unknown>> };
+        expect(en.rows[0].controlName).toBe('Access control');
+    });
+
     it('exportTestEvidenceBundle honours controlId + periodDays filters', async () => {
         await makeRun();
         const { rows } = (await exportTestEvidenceBundle(ctx, {
