@@ -1,3 +1,4 @@
+import { translatedSearchConditions } from '@/lib/content-i18n/dictionary';
 import { PrismaTx } from '@/lib/db-context';
 import { controlsDueSoonWhere, controlsMissingEvidenceWhere } from '@/lib/compliance/control-predicates';
 import { RequestContext } from '../types';
@@ -354,6 +355,9 @@ export class ControlRepository {
                     { name: { contains: filters.q, mode: 'insensitive' } },
                     { code: { contains: filters.q, mode: 'insensitive' } },
                     { objective: { contains: filters.q, mode: 'insensitive' } },
+                    // A query typed in the reader's language finds the
+                    // catalogue rows still holding the English (#5996).
+                    ...translatedSearchConditions(filters.q, ['name', 'objective']),
                 ],
             });
         }

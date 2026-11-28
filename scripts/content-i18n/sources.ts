@@ -12,6 +12,7 @@ import * as path from 'path';
 import yaml from 'js-yaml';
 import { GENERIC_TEMPLATE_TASK_TITLES } from '../../prisma/generic-template-tasks';
 import { contentKey } from '../../src/lib/content-i18n/limits';
+import { parseEvidenceToRetain } from '../../src/lib/policy/template-skeleton';
 
 const ROOT = path.join(__dirname, '..', '..');
 
@@ -85,6 +86,13 @@ function collect(node: unknown, out: Set<string>, headings?: Set<string>): void 
     if (!node || typeof node !== 'object') return;
     for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
         if (typeof value === 'string') {
+            // A policy template's body stays as the workspace adopted it, but the
+            // "Evidence to Retain" lines become checklist items of their own when
+            // a policy is created from it, and those are shown in the viewer's
+            // language. Same parser as `createPolicyFromTemplate`, so the keys match.
+            if (key === 'contentText') {
+                for (const line of parseEvidenceToRetain(value)) if (isProse(line)) out.add(contentKey(line));
+            }
             if (TEXT_KEYS.has(key) && isProse(value)) {
                 out.add(contentKey(value));
                 if (HEADING_KEYS.has(key)) headings?.add(contentKey(value));
