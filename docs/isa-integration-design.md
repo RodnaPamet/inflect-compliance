@@ -121,7 +121,6 @@ and tenants already ask whether their ISO or SOC 2 controls answer it.
 
 Shipped as described below; see Current state for what is in the repository.
 
-
 An external auditor deciding whether to rely on the auditor agent's workpapers
 judges them against four standards. A section of the reliance memo, and a block
 of the assembled pack, names for each the part of the workpaper that supports
