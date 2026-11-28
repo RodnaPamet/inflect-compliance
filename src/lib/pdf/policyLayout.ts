@@ -31,6 +31,7 @@ import {
     MARGINS,
     PAGE_WIDTH,
     CONTENT_WIDTH,
+    FONT,
 } from './pdfKitFactory';
 import { SAFE_BOTTOM_Y } from './layout';
 import { formatDateShort } from '@inflect/ui/lib/format-date';
@@ -102,18 +103,18 @@ export function addPolicyCoverPage(
     // the same accent the other cover pages use.
     doc.fontSize(8)
         .fillColor(BRAND.slateLight)
-        .font('Helvetica')
+        .font(FONT.regular)
         .text('POWERED BY', MARGINS.left, 35, { width: 200 });
 
     doc.fontSize(18)
         .fillColor(BRAND.white)
-        .font('Helvetica-Bold')
+        .font(FONT.bold)
         .text('● Inflect', MARGINS.left, 50, { width: 200 });
 
     // Tenant name on the right (the policy's "publisher").
     doc.fontSize(10)
         .fillColor(BRAND.slateLight)
-        .font('Helvetica')
+        .font(FONT.regular)
         .text(meta.tenantName, PAGE_WIDTH - MARGINS.right - 200, 40, {
             width: 200,
             align: 'right',
@@ -127,7 +128,7 @@ export function addPolicyCoverPage(
     // Title block — middle of the page.
     doc.fontSize(28)
         .fillColor(BRAND.navy)
-        .font('Helvetica-Bold')
+        .font(FONT.bold)
         .text(meta.policyTitle, MARGINS.left, 200, {
             width: CONTENT_WIDTH,
         });
@@ -136,7 +137,7 @@ export function addPolicyCoverPage(
     if (meta.category) {
         doc.fontSize(13)
             .fillColor(BRAND.slate)
-            .font('Helvetica')
+            .font(FONT.regular)
             .text(meta.category, MARGINS.left, doc.y + 4, {
                 width: CONTENT_WIDTH,
             });
@@ -151,7 +152,7 @@ export function addPolicyCoverPage(
     const chipLabel = `CLASSIFICATION · ${CLASSIFICATION_LABEL[meta.classification].toUpperCase()}`;
     doc.fontSize(9)
         .fillColor(BRAND.white)
-        .font('Helvetica-Bold');
+        .font(FONT.bold);
     const chipWidth = doc.widthOfString(chipLabel) + 24;
     doc.roundedRect(MARGINS.left, chipY, chipWidth, 22, 11).fill(chipColour);
     doc.fillColor(BRAND.white).text(chipLabel, MARGINS.left + 12, chipY + 6, {
@@ -162,7 +163,7 @@ export function addPolicyCoverPage(
     doc.y = chipY + 40;
 
     // Provenance row — version, effective date, review date, owner.
-    doc.fontSize(9).fillColor(BRAND.slate).font('Helvetica');
+    doc.fontSize(9).fillColor(BRAND.slate).font(FONT.regular);
     const provLines: Array<[string, string]> = [
         ['Version', `v${meta.versionNumber}`],
         [
@@ -177,13 +178,13 @@ export function addPolicyCoverPage(
         provLines.push(['Owner', meta.ownerName]);
     }
     for (const [k, v] of provLines) {
-        doc.font('Helvetica-Bold').fillColor(BRAND.slate).text(
+        doc.font(FONT.bold).fillColor(BRAND.slate).text(
             `${k}: `,
             MARGINS.left,
             doc.y,
             { continued: true },
         );
-        doc.font('Helvetica').fillColor(BRAND.navy).text(v);
+        doc.font(FONT.regular).fillColor(BRAND.navy).text(v);
     }
 
     // Page-break to start the TOC on a clean page.
@@ -223,7 +224,7 @@ export function addPolicyToc(
     // Title.
     doc.fontSize(16)
         .fillColor(BRAND.navy)
-        .font('Helvetica-Bold')
+        .font(FONT.bold)
         .text('Table of Contents', MARGINS.left, MARGINS.top + 20);
 
     const underlineY = doc.y + 4;
@@ -233,7 +234,7 @@ export function addPolicyToc(
         .lineWidth(2)
         .stroke();
 
-    doc.font('Helvetica');
+    doc.font(FONT.regular);
     doc.y = underlineY + 16;
 
     // Rows.
@@ -249,7 +250,7 @@ export function addPolicyToc(
         const lineY = doc.y;
         const rowText = `${i + 1}. ${entry.title}`;
 
-        doc.fontSize(11).fillColor(BRAND.navy).font('Helvetica');
+        doc.fontSize(11).fillColor(BRAND.navy).font(FONT.regular);
         // Reserve the full content width so the underline sits past
         // the visible glyphs — keeps the link target hit-box
         // generous.
@@ -306,7 +307,7 @@ export function addPolicySectionTitle(
 
     doc.fontSize(16)
         .fillColor(BRAND.navy)
-        .font('Helvetica-Bold')
+        .font(FONT.bold)
         .text(title, MARGINS.left, doc.y);
 
     const underlineY = doc.y + 4;
@@ -316,7 +317,7 @@ export function addPolicySectionTitle(
         .lineWidth(2)
         .stroke();
 
-    doc.font('Helvetica');
+    doc.font(FONT.regular);
     doc.y = underlineY + 14;
 }
 
@@ -337,7 +338,7 @@ export function addPolicyBodyParagraph(
 
     doc.fontSize(10)
         .fillColor(BRAND.navy)
-        .font('Helvetica')
+        .font(FONT.regular)
         .text(text, MARGINS.left, doc.y, {
             width: CONTENT_WIDTH,
             lineGap: 4,

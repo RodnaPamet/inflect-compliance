@@ -4,8 +4,47 @@
  * Creates pre-configured PDFKit documents with consistent margins,
  * metadata, and brand colors.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import PDFDocument from 'pdfkit';
 import type { ReportMeta } from './types';
+
+// ─── Fonts ───
+
+/**
+ * The faces every report draws with. PDFKit's built-in Helvetica carries only
+ * the WinAnsi code page, so Cyrillic printed as garbage: a Bulgarian policy a
+ * workspace wrote itself came out unreadable, and no report could be offered
+ * in Bulgarian (#5996). Noto Sans covers Latin, Greek and Cyrillic, and PDFKit
+ * embeds only the glyphs a document uses.
+ *
+ * The files are read from `src/data/fonts` at `process.cwd()`, which the
+ * runtime image copies (Dockerfile; held by
+ * `tests/guardrails/catalogue-reaches-production.test.ts`), as the catalogue
+ * dictionaries are. Licensed under the SIL Open Font License (`OFL.txt` beside
+ * them).
+ */
+export const FONT = {
+    regular: 'Body',
+    bold: 'Body-Bold',
+} as const;
+
+const FONT_FILES: Record<(typeof FONT)[keyof typeof FONT], string> = {
+    [FONT.regular]: 'NotoSans-Regular.ttf',
+    [FONT.bold]: 'NotoSans-Bold.ttf',
+};
+
+let fontBytes: Map<string, Buffer> | null = null;
+
+/** Each face's bytes, read once per process. */
+function fontsOnDisk(): Map<string, Buffer> {
+    if (fontBytes) return fontBytes;
+    const dir = path.join(process.cwd(), 'src/data/fonts');
+    fontBytes = new Map(
+        Object.entries(FONT_FILES).map(([name, file]) => [name, fs.readFileSync(path.join(dir, file))]),
+    );
+    return fontBytes;
+}
 
 // ─── Brand Tokens ───
 
@@ -52,6 +91,11 @@ export function createPdfDocument(meta: ReportMeta): PDFKit.PDFDocument {
             CreationDate: new Date(meta.generatedAt),
         },
     });
+
+    for (const [name, bytes] of fontsOnDisk()) doc.registerFont(name, bytes);
+    // Text drawn before any section picks a face would otherwise fall back to
+    // Helvetica.
+    doc.font(FONT.regular);
 
     return doc;
 }

@@ -4,7 +4,7 @@
  * Cover page, page header/footer, watermark, and metadata page.
  */
 import type { ReportMeta, DataSourceNote } from './types';
-import { BRAND, MARGINS, PAGE_WIDTH, PAGE_HEIGHT, CONTENT_WIDTH } from './pdfKitFactory';
+import { BRAND, MARGINS, PAGE_WIDTH, PAGE_HEIGHT, CONTENT_WIDTH, FONT } from './pdfKitFactory';
 import { formatDateTime, formatDateTimeLong, formatDateShort } from '@inflect/ui/lib/format-date';
 
 // ─── Cover Page ───
@@ -52,9 +52,9 @@ export function addCoverPage(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     // Watermark badge on cover
     if (meta.watermark && meta.watermark !== 'NONE') {
         const badgeColor = meta.watermark === 'DRAFT' ? '#ef4444' : '#22c55e';
-        doc.fontSize(12).fillColor(badgeColor).font('Helvetica-Bold')
+        doc.fontSize(12).fillColor(badgeColor).font(FONT.bold)
             .text(meta.watermark, PAGE_WIDTH - MARGINS.right - 80, 40, { width: 80, align: 'right' });
-        doc.font('Helvetica');
+        doc.font(FONT.regular);
     }
 
     // Move cursor past cover
@@ -67,14 +67,14 @@ export function addMetadataPage(doc: PDFKit.PDFDocument, meta: ReportMeta, dataS
     doc.addPage();
 
     // Title
-    doc.fontSize(16).fillColor(BRAND.navy).font('Helvetica-Bold')
+    doc.fontSize(16).fillColor(BRAND.navy).font(FONT.bold)
         .text('Report Information', MARGINS.left, MARGINS.top + 20);
 
     const lineY = doc.y + 4;
     doc.moveTo(MARGINS.left, lineY).lineTo(MARGINS.left + 60, lineY)
         .strokeColor(BRAND.purple).lineWidth(2).stroke();
 
-    doc.font('Helvetica');
+    doc.font(FONT.regular);
     doc.y = lineY + 16;
 
     // Key-value pairs. Epic 58 — audit-quality timestamp through the
@@ -92,9 +92,9 @@ export function addMetadataPage(doc: PDFKit.PDFDocument, meta: ReportMeta, dataS
     if (meta.contentHash) kvPairs.push(['Content Hash (SHA-256)', meta.contentHash]);
 
     for (const [key, value] of kvPairs) {
-        doc.fontSize(9).fillColor(BRAND.slate).font('Helvetica-Bold')
+        doc.fontSize(9).fillColor(BRAND.slate).font(FONT.bold)
             .text(`${key}: `, MARGINS.left, doc.y, { continued: true });
-        doc.font('Helvetica').fillColor(BRAND.navy)
+        doc.font(FONT.regular).fillColor(BRAND.navy)
             .text(value);
     }
 
@@ -102,15 +102,15 @@ export function addMetadataPage(doc: PDFKit.PDFDocument, meta: ReportMeta, dataS
 
     // Data Sources
     if (dataSources && dataSources.length > 0) {
-        doc.fontSize(12).fillColor(BRAND.navy).font('Helvetica-Bold')
+        doc.fontSize(12).fillColor(BRAND.navy).font(FONT.bold)
             .text('Data Sources', MARGINS.left, doc.y);
-        doc.font('Helvetica');
+        doc.font(FONT.regular);
         doc.y += 8;
 
         for (const ds of dataSources) {
-            doc.fontSize(9).fillColor(BRAND.navy).font('Helvetica-Bold')
+            doc.fontSize(9).fillColor(BRAND.navy).font(FONT.bold)
                 .text(`• ${ds.source}`, MARGINS.left + 8, doc.y);
-            doc.font('Helvetica').fillColor(BRAND.slate)
+            doc.font(FONT.regular).fillColor(BRAND.slate)
                 .text(ds.description, MARGINS.left + 16, doc.y, { width: CONTENT_WIDTH - 16 });
             doc.y += 4;
         }

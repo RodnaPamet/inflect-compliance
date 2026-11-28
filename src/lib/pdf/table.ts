@@ -5,7 +5,7 @@
  * with repeated headers, wrapped cell text, and optional totals row.
  */
 import type { TableColumn, TableRenderOptions, TotalsRow } from './types';
-import { BRAND, MARGINS, CONTENT_WIDTH } from './pdfKitFactory';
+import { BRAND, MARGINS, CONTENT_WIDTH, FONT } from './pdfKitFactory';
 import { SAFE_BOTTOM_Y } from './layout';
 
 const DEFAULTS: Required<TableRenderOptions> = {
@@ -102,7 +102,7 @@ export function renderTable(
             const col = columns[c];
             const text = totalTexts[c];
             if (text) {
-                doc.fontSize(o.fontSize).fillColor(BRAND.navy).font('Helvetica-Bold')
+                doc.fontSize(o.fontSize).fillColor(BRAND.navy).font(FONT.bold)
                     .text(text, cellX + o.rowPadding, y + o.rowPadding + 1, {
                         width: col.width - o.rowPadding * 2,
                         align: col.align || 'left',
@@ -114,7 +114,7 @@ export function renderTable(
             }
             cellX += col.width;
         }
-        doc.font('Helvetica');
+        doc.font(FONT.regular);
 
         // Bottom border
         doc.moveTo(x0, y + totalHeight).lineTo(x0 + CONTENT_WIDTH, y + totalHeight)
@@ -144,7 +144,7 @@ function drawHeaderRow(
     // Header text
     let cellX = x0;
     for (const col of columns) {
-        doc.fontSize(o.fontSize).fillColor(o.headerColor).font('Helvetica-Bold')
+        doc.fontSize(o.fontSize).fillColor(o.headerColor).font(FONT.bold)
             .text(col.header, cellX + o.rowPadding, y + o.rowPadding + 1, {
                 width: col.width - o.rowPadding * 2,
                 align: col.align || 'left',
@@ -152,7 +152,7 @@ function drawHeaderRow(
             });
         cellX += col.width;
     }
-    doc.font('Helvetica');
+    doc.font(FONT.regular);
 
     return y + headerHeight;
 }
@@ -171,7 +171,7 @@ function drawRowCells(
         const col = columns[c];
         const text = texts[c];
 
-        doc.fontSize(o.fontSize).fillColor(BRAND.navy).font('Helvetica');
+        doc.fontSize(o.fontSize).fillColor(BRAND.navy).font(FONT.regular);
         doc.text(text, cellX + o.rowPadding, y + o.rowPadding, {
             width: col.width - o.rowPadding * 2,
             align: col.align || 'left',

@@ -75,3 +75,13 @@ These are DEVELOPER TOOLING for engineers working on this repository. The
 product runtime never loads them; no product code, workflow, or Flue skill
 references them. Local guidance on where this repository's standards differ
 from what they teach is in .claude/skills/OPENSHELL-LOCAL-NOTES.md.
+
+------------------------------------------------------------------------
+Noto Sans — The Noto Project Authors (SIL Open Font License 1.1)
+------------------------------------------------------------------------
+The report fonts `src/data/fonts/NotoSans-Regular.ttf` and
+`src/data/fonts/NotoSans-Bold.ttf` are REDISTRIBUTED, unmodified, from the
+Noto Sans family (https://github.com/notofonts/latin-greek-cyrillic),
+Copyright 2022 The Noto Project Authors. They are embedded, subset, into the
+PDF reports the product generates. The licence is beside them in
+`src/data/fonts/OFL.txt`.
