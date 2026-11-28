@@ -12,7 +12,9 @@ import type { EmailNotificationType } from '@prisma/client';
 import { isNotificationsEnabled } from './settings';
 import { logger } from '@/lib/observability/logger';
 import { hashForLookup } from '@/lib/security/encryption';
-import { readWorkspaceLocale, workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
+import { readWorkspaceLocale, workspaceTranslator } from '@/lib/i18n/workspace-text';
+import type { Locale } from '@/lib/locale-constants';
+import { emailWording } from './email-wording';
 import {
     buildTaskAssignedEmail,
     buildTaskAssignedDigestEmail,
@@ -151,15 +153,13 @@ export async function enqueueEmail(
         return null;
     }
 
-    // Build email content from template. Both TASK_ASSIGNED emails, the
-    // single task and the bulk-Assign digest, are written in the workspace's
-    // default language (owner decisions 2026-11-25), read here once per email:
-    // the row is sent as rendered, so this is the one place the language can
-    // be chosen. Every other email is still English.
-    const t = type === 'TASK_ASSIGNED'
-        ? await workspaceTranslator(await readWorkspaceLocale(db, tenantId), TASK_ASSIGNED_EMAIL_NAMESPACE)
-        : null;
-    const { subject, bodyText, bodyHtml } = buildEmailContent(type, payload, t);
+    // Build email content from template. Every email is written in the
+    // workspace's default language (owner decisions 2026-11-25 for the two
+    // TASK_ASSIGNED emails, 2026-11-28 for the rest), read here once per
+    // email: the row is sent as rendered, so this is the one place the
+    // language can be chosen.
+    const locale = await readWorkspaceLocale(db, tenantId);
+    const { subject, bodyText, bodyHtml } = await buildEmailContent(type, payload, locale);
 
     // Compute dedupe key
     const dedupeKey = buildDedupeKey(tenantId, type, toEmail, entityId);
@@ -213,54 +213,63 @@ function isSingleTaskAssigned(type: EmailNotificationType, payload: EmailPayload
 }
 
 /**
- * Build email content based on notification type. `t` is the workspace-language
- * translator for both TASK_ASSIGNED emails, and `null` for every other email.
+ * Build email content based on notification type, in `locale`: the
+ * workspace's default language.
  */
-function buildEmailContent(
+async function buildEmailContent(
     type: EmailNotificationType,
     payload: EmailPayload,
-    t: WorkspaceTranslator | null,
-): { subject: string; bodyText: string; bodyHtml: string } {
+    locale: Locale,
+): Promise<{ subject: string; bodyText: string; bodyHtml: string }> {
+    if (type === 'TASK_ASSIGNED') {
+        const t = await workspaceTranslator(locale, TASK_ASSIGNED_EMAIL_NAMESPACE);
+        if (isSingleTaskAssigned(type, payload)) return buildTaskAssignedEmail(payload, t, locale);
+        return buildTaskAssignedDigestEmail(payload as TaskAssignedDigestPayload, t, locale);
+    }
+    const w = await emailWording(locale);
     switch (type) {
-        case 'TASK_ASSIGNED':
-            if (!t) throw new Error('TASK_ASSIGNED email built without its workspace translator');
-            if (isSingleTaskAssigned(type, payload)) return buildTaskAssignedEmail(payload, t);
-            return buildTaskAssignedDigestEmail(payload as TaskAssignedDigestPayload, t);
         case 'EVIDENCE_EXPIRING':
-            return buildEvidenceExpiringEmail(payload as EvidenceExpiringPayload);
+            return buildEvidenceExpiringEmail(payload as EvidenceExpiringPayload, w);
         case 'POLICY_APPROVAL_REQUESTED':
-            return buildPolicyApprovalRequestedEmail(payload as PolicyApprovalRequestedPayload);
+            return buildPolicyApprovalRequestedEmail(payload as PolicyApprovalRequestedPayload, w);
         case 'POLICY_APPROVED':
-            return buildPolicyDecisionEmail({ ...(payload as PolicyDecisionPayload), decision: 'APPROVED' });
+            return buildPolicyDecisionEmail({ ...(payload as PolicyDecisionPayload), decision: 'APPROVED' }, w);
         case 'POLICY_REJECTED':
-            return buildPolicyDecisionEmail({ ...(payload as PolicyDecisionPayload), decision: 'REJECTED' });
+            return buildPolicyDecisionEmail({ ...(payload as PolicyDecisionPayload), decision: 'REJECTED' }, w);
         case 'VENDOR_ASSESSMENT_INVITATION':
             return buildVendorAssessmentInvitationEmail(
                 payload as VendorAssessmentInvitationPayload,
+                w,
             );
         case 'VENDOR_ASSESSMENT_REMINDER':
             return buildVendorAssessmentReminderEmail(
                 payload as VendorAssessmentReminderPayload,
+                w,
             );
         case 'VENDOR_ASSESSMENT_SUBMITTED':
             return buildVendorAssessmentSubmittedEmail(
                 payload as VendorAssessmentSubmittedPayload,
+                w,
             );
         case 'VENDOR_ASSESSMENT_REVIEWED':
             return buildVendorAssessmentReviewedEmail(
                 payload as VendorAssessmentReviewedPayload,
+                w,
             );
         case 'ACCESS_REVIEW_REMINDER':
             return buildAccessReviewReminderEmail(
                 payload as AccessReviewReminderPayload,
+                w,
             );
         case 'ACCESS_REVIEW_OVERDUE_ESCALATION':
             return buildAccessReviewOverdueEscalationEmail(
                 payload as AccessReviewOverdueEscalationPayload,
+                w,
             );
         case 'EXCEPTION_EXPIRING':
             return buildExceptionExpiringEmail(
                 payload as ExceptionExpiringPayload,
+                w,
             );
         // JML leaver offboarding. Three types rather than one because the
         // outbox dedupe key includes the type, and the "we could not confirm
@@ -270,14 +279,17 @@ function buildEmailContent(
         case 'IDENTITY_LEAVER_DISABLED':
             return buildIdentityLeaverDisabledEmail(
                 payload as IdentityLeaverDisabledPayload,
+                w,
             );
         case 'IDENTITY_LEAVER_UNCONFIRMED':
             return buildIdentityLeaverUnconfirmedEmail(
                 payload as IdentityLeaverUnconfirmedPayload,
+                w,
             );
         case 'IDENTITY_LEAVER_NEEDS_ACTION':
             return buildIdentityLeaverNeedsActionEmail(
                 payload as IdentityLeaverNeedsActionPayload,
+                w,
             );
         default:
             throw new Error(`Unknown notification type: ${type}`);

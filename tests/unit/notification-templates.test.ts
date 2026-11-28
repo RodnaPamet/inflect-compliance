@@ -3,13 +3,23 @@
  */
 import {
     buildTaskAssignedEmail,
-    buildEvidenceExpiringEmail,
-    buildPolicyApprovalRequestedEmail,
-    buildPolicyDecisionEmail,
+    buildEvidenceExpiringEmail as buildEvidenceExpiringEmailRaw,
+    buildPolicyApprovalRequestedEmail as buildPolicyApprovalRequestedEmailRaw,
+    buildPolicyDecisionEmail as buildPolicyDecisionEmailRaw,
     TASK_ASSIGNED_EMAIL_NAMESPACE,
     type TaskAssignedPayload,
 } from '@/app-layer/notifications/templates';
 import { workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
+
+import { emailWording, type EmailWording } from '@/app-layer/notifications/email-wording';
+// The builders take the workspace's wording (#5996); these tests read the English.
+let en: EmailWording;
+beforeAll(async () => {
+    en = await emailWording('en');
+});
+const buildEvidenceExpiringEmail = (payload: Parameters<typeof buildEvidenceExpiringEmailRaw>[0]) => buildEvidenceExpiringEmailRaw(payload, en);
+const buildPolicyApprovalRequestedEmail = (payload: Parameters<typeof buildPolicyApprovalRequestedEmailRaw>[0]) => buildPolicyApprovalRequestedEmailRaw(payload, en);
+const buildPolicyDecisionEmail = (payload: Parameters<typeof buildPolicyDecisionEmailRaw>[0]) => buildPolicyDecisionEmailRaw(payload, en);
 
 describe('Notification Templates', () => {
     describe('buildTaskAssignedEmail', () => {
