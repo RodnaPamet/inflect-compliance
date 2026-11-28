@@ -329,6 +329,9 @@
         "docs/integration-registry-sync-architecture.md": {
             "class": "authoritative"
         },
+        "docs/isa-integration-design.md": {
+            "class": "living"
+        },
         "docs/jml-hris-write-back-design.md": {
             "class": "living"
         },
