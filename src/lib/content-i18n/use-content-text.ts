@@ -20,7 +20,7 @@
  * request. Kept off the tenant context provider on purpose, so its code ships
  * only with the pages that use it.
  */
-import { useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import * as nextIntl from 'next-intl';
 import { DEFAULT_LOCALE } from '@/lib/locale-constants';
 import { CONTENT_TRANSLATION_BATCH, CONTENT_TRANSLATION_MAX_CHARS } from './limits';
@@ -36,6 +36,8 @@ const queued = new Map<string, Set<string>>();
  * budget before the last batch went out.
  */
 const inflight = new Set<string>();
+/** Callers of `useContentTextsReady` waiting for a key's lookup to settle. */
+const waiters = new Map<string, Array<() => void>>();
 const listeners = new Set<() => void>();
 let version = 0;
 let scheduled = false;
@@ -51,6 +53,14 @@ function subscribe(listener: () => void): () => void {
 }
 
 const cacheKey = (locale: string, text: string): string => `${locale}\n${text}`;
+
+/** A key's lookup is over, answered or not: wake whoever waits on it. */
+function settle(key: string): void {
+    const waiting = waiters.get(key);
+    if (!waiting) return;
+    waiters.delete(key);
+    for (const resolve of waiting) resolve();
+}
 
 /**
  * The reader's locale. `useLocale` wherever next-intl provides it, which is
@@ -79,7 +89,12 @@ async function flush(): Promise<void> {
     queued.clear();
     if (!tenantSlug) {
         // Left unanswered: asked again on a later render.
-        for (const [locale, texts] of work) for (const text of texts) inflight.delete(cacheKey(locale, text));
+        for (const [locale, texts] of work) {
+            for (const text of texts) {
+                inflight.delete(cacheKey(locale, text));
+                settle(cacheKey(locale, text));
+            }
+        }
         return;
     }
     for (const [locale, texts] of work) {
@@ -87,7 +102,12 @@ async function flush(): Promise<void> {
         for (let i = 0; i < all.length; i += CONTENT_TRANSLATION_BATCH) {
             const batch = all.slice(i, i + CONTENT_TRANSLATION_BATCH);
             let translations: Record<string, string> = {};
-            const release = () => { for (const text of batch) inflight.delete(cacheKey(locale, text)); };
+            const release = () => {
+                for (const text of batch) {
+                    inflight.delete(cacheKey(locale, text));
+                    settle(cacheKey(locale, text));
+                }
+            };
             try {
                 const res = await fetch(`/api/t/${encodeURIComponent(tenantSlug)}/content-translations`, {
                     method: 'POST',
@@ -148,10 +168,51 @@ export function useContentText(): ContentText {
     }, [locale, answered]);
 }
 
+/**
+ * For text built outside render, such as the options an async picker returns
+ * from its search: those are made once, so a `tc` call there would keep the
+ * stored text after the answer arrived.
+ *
+ *     const tc = useContentText();
+ *     const ready = useContentTextsReady();
+ *     await ready(rows.map((r) => r.name));
+ *     return rows.map((r) => ({ label: tc(r.name) }));
+ *
+ * The promise resolves once every text's lookup has settled, answered or not
+ * (a failed lookup leaves the stored text). `tc` reads the shared cache when
+ * it is called, so the call after it returns the translation.
+ */
+export function useContentTextsReady(): (texts: ReadonlyArray<string | null | undefined>) => Promise<void> {
+    const locale = useReaderLocale();
+    return useCallback(
+        async (texts) => {
+            if (locale === DEFAULT_LOCALE || workspaceSlug() === null) return;
+            const pending = new Set(
+                texts.filter(
+                    (text): text is string =>
+                        !!text && text.length <= CONTENT_TRANSLATION_MAX_CHARS && !cache.has(cacheKey(locale, text)),
+                ),
+            );
+            await Promise.all(
+                [...pending].map(
+                    (text) =>
+                        new Promise<void>((resolve) => {
+                            const key = cacheKey(locale, text);
+                            waiters.set(key, [...(waiters.get(key) ?? []), resolve]);
+                            request(locale, text);
+                        }),
+                ),
+            );
+        },
+        [locale],
+    );
+}
+
 /** Test seam: empty the cache between tests. */
 export function _resetContentTextCache(): void {
     cache.clear();
     queued.clear();
     inflight.clear();
+    for (const key of [...waiters.keys()]) settle(key);
     scheduled = false;
 }
