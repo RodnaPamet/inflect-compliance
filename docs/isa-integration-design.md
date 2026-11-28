@@ -44,7 +44,8 @@ Inflect in four other places instead, and each is a track below:
 **Track 1 has shipped** (#6014). `src/data/libraries/isa-315-it-risk-areas.yaml`
 (key `ISA315-IT-2019`) is an installable readiness view: 19 assessable areas in
 four groups (the IT environment, information used in financial reporting,
-general IT controls, service organisations), numbers and our own paraphrase only.
+general IT controls, service organisations), numbers and our own paraphrase only,
+with Bulgarian text for every string (`src/data/content-i18n/bg/isa-315-it-risk-areas.json`).
 Three crosswalks map it onto controls a tenant already runs:
 `mappings/isa315-to-coso.yaml` (every general IT control area reaches principle
 11), `isa315-to-iso27001.yaml` and `isa315-to-soc2.yaml`, graded conservatively

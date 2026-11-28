@@ -34,6 +34,7 @@ export const BG_DICTIONARY_FILES = [
     'generic',
     'imda-mgf',
     'internal-controls',
+    'isa-315-it-risk-areas',
     'iso-27001',
     'iso-27701',
     'iso-42001',

@@ -151,6 +151,10 @@ describe('the section axis is structural, not a tier (#2619)', () => {
             'FINOS-AIGF': 2,
             GDPR: 4,
             'IMDA-MGF-2026': 4,
+            // The IT environment, information used in financial reporting, the
+            // four general IT control families (access, change, operations,
+            // development) and service organisations (#6014).
+            'ISA315-IT-2019': 7,
             'ISO27001-2022': 4,
             // PIMS Controls (clause 6), PII Controller, PII Processor. Clause 6
             // became assessable in library version 2; the catalogue already
