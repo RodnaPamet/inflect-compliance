@@ -20,7 +20,7 @@
 
 import type { RequestContext } from '@/app-layer/types';
 import prisma from '@/lib/prisma';
-import { createPdfDocument, BRAND, MARGINS } from '@/lib/pdf/pdfKitFactory';
+import { createPdfDocument, BRAND, MARGINS, FONT } from '@/lib/pdf/pdfKitFactory';
 import { addCoverPage, applyHeadersAndFooters } from '@/lib/pdf/layout';
 import type { ReportMeta } from '@/lib/pdf/types';
 
@@ -65,11 +65,11 @@ export async function generateProcessMapPdf(
 
     // Image page — the canvas PNG fitted to the page area.
     doc.addPage();
-    doc.fontSize(14).fillColor(BRAND.navy).font('Helvetica-Bold')
+    doc.fontSize(14).fillColor(BRAND.navy).font(FONT.bold)
         .text(input.mapName, MARGINS.left, MARGINS.top, {
             width: doc.page.width - MARGINS.left - MARGINS.right,
         });
-    doc.font('Helvetica');
+    doc.font(FONT.regular);
     doc.moveDown(0.5);
 
     // PDFKit fits the image into the remaining content rect.
