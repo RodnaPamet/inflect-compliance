@@ -1,0 +1,60 @@
+/**
+ * The language a report PDF is written in (#5996, owner decision 2026-11-28).
+ *
+ * An export follows the EXPORTER's language: a download is read by the person
+ * who asked for it, as a page is. A report generated where nobody asked (a
+ * scheduled risk report, a campaign's closeout evidence) is in the workspace's
+ * default language, as an email is.
+ *
+ * Catalogue text a report quotes (a control's name, a requirement's title) is
+ * shown in that language through the content dictionary; anything a person
+ * wrote or edited is printed as written.
+ *
+ * Server-only: the content dictionary reads its files from disk.
+ */
+import { localizeContentText } from '@/lib/content-i18n/dictionary';
+import { DEFAULT_LOCALE, LOCALE_COOKIE, resolveLocale, type Locale } from '@/lib/locale-constants';
+import { workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
+import { dateFormattersFor } from '@inflect/ui/lib/format-date';
+
+/** Where every report's wording lives. */
+export const REPORT_NAMESPACE = 'workspaceText.reports';
+
+export interface ReportWording {
+    /** A translator over `REPORT_NAMESPACE`, in `locale`. */
+    t: WorkspaceTranslator;
+    locale: Locale;
+}
+
+/** The wording for `locale`; an unsupported value reads as the default. */
+export async function reportWording(locale: Locale = DEFAULT_LOCALE): Promise<ReportWording> {
+    return { t: await workspaceTranslator(locale, REPORT_NAMESPACE), locale };
+}
+
+/**
+ * The exporter's language, from the same cookie the pages read
+ * (`src/i18n.ts`). A request without one reads as the default.
+ */
+export function exporterLocale(req: { cookies: { get(name: string): { value: string } | undefined } }): Locale {
+    return resolveLocale(req.cookies.get(LOCALE_COOKIE)?.value);
+}
+
+/** Catalogue text in the report's language; a person's own text as written. */
+export function reportText(w: ReportWording, text: string): string;
+export function reportText(w: ReportWording, text: string | null | undefined): string | null | undefined;
+export function reportText(w: ReportWording, text: string | null | undefined): string | null | undefined {
+    return localizeContentText(w.locale, text);
+}
+
+/**
+ * Dates in the report's language, in UTC, through the same formatters the
+ * pages use (`dateFormattersFor`), so a PDF reads like the screen it came from.
+ */
+export function reportDates(w: ReportWording) {
+    const f = dateFormattersFor(w.locale);
+    return {
+        dateTime: (iso: string | Date) => f.formatDateTime(iso),
+        dateTimeLong: (iso: string | Date) => f.formatDateTimeLong(iso),
+        dateShort: (iso: string | Date) => f.formatDateShort(iso),
+    };
+}

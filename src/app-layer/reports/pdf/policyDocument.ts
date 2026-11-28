@@ -20,6 +20,7 @@
  * are folded into a single "Policy" section so a freshly-created
  * policy still exports cleanly.
  */
+import { reportWording } from '@/lib/pdf/wording';
 import crypto from 'crypto';
 import { parseDocument } from 'htmlparser2';
 import { textContent } from 'domutils';
@@ -280,6 +281,8 @@ export async function generatePolicyDocumentPdf(
         .digest('hex');
 
     const meta: ReportMeta = {
+        // English until the policy export takes the exporter's language.
+        wording: await reportWording(),
         tenantName: policyMeta.tenantName,
         reportTitle: policy.title,
         reportSubtitle: policy.category || undefined,

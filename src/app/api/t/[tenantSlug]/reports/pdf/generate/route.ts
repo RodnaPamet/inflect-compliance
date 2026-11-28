@@ -16,6 +16,7 @@ import type { WatermarkMode } from '@/lib/pdf/types';
 import { generateAuditReadinessPdf } from '@/app-layer/reports/pdf/auditReadiness';
 import { generateRiskRegisterPdf } from '@/app-layer/reports/pdf/riskRegister';
 import { generateGapAnalysisPdf } from '@/app-layer/reports/pdf/gapAnalysis';
+import { exporterLocale } from '@/lib/pdf/wording';
 import { logEvent } from '@/app-layer/events/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { getStorageProvider, buildTenantObjectKey } from '@/lib/storage';
@@ -70,18 +71,20 @@ export const POST = withApiErrorHandling(
     // ─── Generate PDF ───
 
     const watermark = body.watermark as WatermarkMode;
+    // An export is in the exporter's language (#5996, owner decision 2026-11-28).
+    const locale = exporterLocale(req);
     let pdfDoc: PDFKit.PDFDocument;
 
     try {
         switch (body.type) {
             case ReportType.AUDIT_READINESS:
-                pdfDoc = await generateAuditReadinessPdf(ctx, { watermark, framework: body.framework });
+                pdfDoc = await generateAuditReadinessPdf(ctx, { watermark, framework: body.framework, locale });
                 break;
             case ReportType.RISK_REGISTER:
-                pdfDoc = await generateRiskRegisterPdf(ctx, { watermark });
+                pdfDoc = await generateRiskRegisterPdf(ctx, { watermark, locale });
                 break;
             case ReportType.GAP_ANALYSIS:
-                pdfDoc = await generateGapAnalysisPdf(ctx, { watermark, framework: body.framework });
+                pdfDoc = await generateGapAnalysisPdf(ctx, { watermark, framework: body.framework, locale });
                 break;
             default:
                 return jsonResponse({ error: 'Unknown report type' }, { status: 400 });

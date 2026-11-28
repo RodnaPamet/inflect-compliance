@@ -15,11 +15,16 @@ import { renderTable, autoColumnWidths } from '@/lib/pdf/table';
 import { addSectionTitle, addSummaryMetrics, addSpacer } from '@/lib/pdf/sections';
 import type { ReportMeta, TableColumn, WatermarkMode, DataSourceNote } from '@/lib/pdf/types';
 import prisma from '@/lib/prisma';
+import { reportText, reportWording, type ReportWording } from '@/lib/pdf/wording';
+import type { Locale } from '@/lib/locale-constants';
 
 export async function generateRiskRegisterPdf(
     ctx: RequestContext,
-    options?: { watermark?: WatermarkMode },
+    options?: { watermark?: WatermarkMode; locale?: Locale },
 ): Promise<PDFKit.PDFDocument> {
+    // The exporter's language (#5996, owner decision 2026-11-28).
+    const w = await reportWording(options?.locale);
+    const { t } = w;
     // ─── Fetch data ───
     const data = await getReports(ctx);
     const risks = data.riskRegister;
@@ -42,7 +47,7 @@ export async function generateRiskRegisterPdf(
             (r) => resolveBandForScore(r.score, matrix.bands).name === band.name,
         ).length,
     }));
-    const untreated = risks.filter(r => r.treatment === 'Untreated').length;
+    const untreated = risks.filter(r => !r.treatmentDecision).length;
 
     // ─── Content hash ───
     const dataHash = crypto.createHash('sha256')
@@ -54,17 +59,18 @@ export async function generateRiskRegisterPdf(
 
     // ─── Meta ───
     const meta: ReportMeta = {
-        tenantName: tenant?.name || 'Tenant',
-        reportTitle: 'Risk Register',
-        reportSubtitle: `${totalRisks} risks assessed`,
+        wording: w,
+        tenantName: tenant?.name || t('layout.tenantFallback'),
+        reportTitle: t('riskRegister.title'),
+        reportSubtitle: t('riskRegister.subtitle', { count: totalRisks }),
         generatedAt: new Date().toISOString(),
         watermark: options?.watermark || 'NONE',
         contentHash: dataHash,
     };
 
     const dataSources: DataSourceNote[] = [
-        { source: 'Risk Register', description: 'All active risks with likelihood, impact, scoring, and treatment decisions.' },
-        { source: 'Control Mappings', description: 'Controls linked to each risk for mitigation tracking.' },
+        { source: t('riskRegister.sourceRegister'), description: t('riskRegister.sourceRegisterDescription') },
+        { source: t('riskRegister.sourceMappings'), description: t('riskRegister.sourceMappingsDescription') },
     ];
 
     // ─── Build PDF ───
@@ -80,22 +86,22 @@ export async function generateRiskRegisterPdf(
     doc.addPage();
 
     // Summary
-    addSectionTitle(doc, 'Risk Summary');
+    addSectionTitle(doc, t('riskRegister.summary'));
     addSummaryMetrics(doc, [
-        { label: 'Total Risks', value: totalRisks },
+        { label: t('riskRegister.totalRisks'), value: totalRisks },
         // Tenant-band buckets, severity-descending (bands are stored
         // ascending by score range).
         ...[...bandCounts].reverse().map((b) => ({
-            label: `${b.band.name} (${b.band.minScore}–${b.band.maxScore})`,
+            label: t('riskRegister.band', { name: b.band.name, min: b.band.minScore, max: b.band.maxScore }),
             value: b.count,
         })),
-        { label: 'Untreated', value: untreated },
+        { label: t('riskRegister.untreated'), value: untreated },
     ]);
 
     addSpacer(doc);
 
     // Risk table — deterministic order by score desc, then title
-    addSectionTitle(doc, 'Risk Register');
+    addSectionTitle(doc, t('riskRegister.title'));
 
     const sortedRisks = [...risks].sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
@@ -104,34 +110,37 @@ export async function generateRiskRegisterPdf(
 
     const widths = autoColumnWidths([2.5, 1.5, 0.8, 0.8, 1.2, 1.5, 2]);
     const columns: TableColumn[] = [
-        { key: 'title', header: 'Risk', width: widths[0] },
-        { key: 'threat', header: 'Threat', width: widths[1] },
-        { key: 'lxi', header: 'L×I', width: widths[2], align: 'center' },
-        { key: 'score', header: 'Score', width: widths[3], align: 'center' },
-        { key: 'treatment', header: 'Treatment', width: widths[4] },
-        { key: 'owner', header: 'Owner', width: widths[5] },
-        { key: 'controls', header: 'Controls', width: widths[6] },
+        { key: 'title', header: t('riskRegister.colRisk'), width: widths[0] },
+        { key: 'threat', header: t('riskRegister.colThreat'), width: widths[1] },
+        { key: 'lxi', header: t('riskRegister.colLxI'), width: widths[2], align: 'center' },
+        { key: 'score', header: t('riskRegister.colScore'), width: widths[3], align: 'center' },
+        { key: 'treatment', header: t('riskRegister.colTreatment'), width: widths[4] },
+        { key: 'owner', header: t('riskRegister.colOwner'), width: widths[5] },
+        { key: 'controls', header: t('riskRegister.colControls'), width: widths[6] },
     ];
 
+    const none = t('layout.none');
     const rows = sortedRisks.map(r => ({
-        title: r.title,
-        threat: r.threat || '—',
+        title: reportText(w, r.title),
+        threat: r.threat || none,
         lxi: `${r.likelihood}×${r.impact}`,
         score: String(r.score),
-        treatment: r.treatment || '—',
-        owner: r.owner || '—',
-        controls: r.controls || '—',
+        treatment: treatmentLabel(w, r.treatmentDecision),
+        owner: r.hasOwner ? r.owner : t('riskRegister.unassigned'),
+        controls: r.controlRefs.length > 0
+            ? r.controlRefs.map((c) => (c.code ? `${c.code} ${reportText(w, c.name)}` : reportText(w, c.name))).join(', ')
+            : none,
     }));
 
     const avgScore = totalRisks > 0 ? (risks.reduce((s, r) => s + r.score, 0) / totalRisks).toFixed(1) : '0';
 
     renderTable(doc, columns, rows, undefined, {
         values: {
-            title: `${totalRisks} risks total`,
+            title: t('riskRegister.totalCount', { count: totalRisks }),
             threat: '',
             lxi: '',
-            score: `Avg: ${avgScore}`,
-            treatment: `${untreated} untreated`,
+            score: t('riskRegister.average', { average: avgScore }),
+            treatment: t('riskRegister.untreatedCount', { count: untreated }),
             owner: '',
             controls: '',
         },
@@ -141,4 +150,12 @@ export async function generateRiskRegisterPdf(
     applyHeadersAndFooters(doc, meta);
 
     return doc;
+}
+
+/** The worded decisions; any other stored value is printed as stored. */
+const TREATMENT_DECISIONS: ReadonlySet<string> = new Set(['TREAT', 'TOLERATE', 'TRANSFER', 'AVOID']);
+
+function treatmentLabel(w: ReportWording, decision: string | null): string {
+    if (!decision) return w.t('treatment.none');
+    return TREATMENT_DECISIONS.has(decision) ? w.t(`treatment.${decision}`) : decision;
 }

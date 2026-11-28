@@ -15,6 +15,8 @@ import type { RequestContext } from '@/app-layer/types';
 import { generateReadinessReport } from '@/app-layer/usecases/framework/coverage';
 import { resolveInstalledFrameworkKey } from '@/app-layer/usecases/soa';
 import { gapAnalysisLabels } from './report-labels';
+import { reportText, reportWording } from '@/lib/pdf/wording';
+import type { Locale } from '@/lib/locale-constants';
 import { createPdfDocument } from '@/lib/pdf/pdfKitFactory';
 import { addCoverPage, addMetadataPage, applyHeadersAndFooters } from '@/lib/pdf/layout';
 import { renderTable, autoColumnWidths } from '@/lib/pdf/table';
@@ -24,8 +26,11 @@ import prisma from '@/lib/prisma';
 
 export async function generateGapAnalysisPdf(
     ctx: RequestContext,
-    options?: { watermark?: WatermarkMode; framework?: string },
+    options?: { watermark?: WatermarkMode; framework?: string; locale?: Locale },
 ): Promise<PDFKit.PDFDocument> {
+    // The exporter's language (#5996, owner decision 2026-11-28).
+    const w = await reportWording(options?.locale);
+    const { t } = w;
     // ─── Fetch data — the readiness spine (same payload the view renders) ───
     const frameworkKey = options?.framework && options.framework.length > 0
         ? options.framework
@@ -49,20 +54,22 @@ export async function generateGapAnalysisPdf(
         .digest('hex');
 
     const frameworkName = report.framework.version
-        ? `${report.framework.name} ${report.framework.version}`
-        : report.framework.name;
+        ? `${reportText(w, report.framework.name)} ${report.framework.version}`
+        : reportText(w, report.framework.name);
 
     // ─── Framework-derived labels (PR-H) — SoA/Annex-A wording gated on the ISO family ───
     const labels = gapAnalysisLabels(
         { frameworkName, hasStatementOfApplicability: report.hasStatementOfApplicability, requirementCount: s.totalRequirements },
         totalGaps,
+        w,
     );
     const requirementsPhrase = labels.requirementsPhrase;
 
     // ─── Meta ───
     const meta: ReportMeta = {
-        tenantName: tenant?.name || 'Tenant',
-        reportTitle: 'Gap Analysis Report',
+        wording: w,
+        tenantName: tenant?.name || t('layout.tenantFallback'),
+        reportTitle: t('readiness.gapTitle'),
         reportSubtitle: labels.reportSubtitle,
         generatedAt: report.generatedAt,
         framework: report.framework.key,
@@ -71,9 +78,9 @@ export async function generateGapAnalysisPdf(
     };
 
     const dataSources: DataSourceNote[] = [
-        { source: 'Coverage & Readiness', description: `Requirement mapping + implementation verdict against ${requirementsPhrase}.` },
-        { source: 'Control Mappings', description: 'Requirement-to-control mappings driving the mapped / unmapped split.' },
-        { source: 'Implementation Status', description: 'Per-requirement implemented / gap rollup across its in-scope controls.' },
+        { source: t('readiness.sourceCoverage'), description: t('readiness.sourceCoverageDescription', { requirements: requirementsPhrase }) },
+        { source: t('readiness.sourceMappings'), description: t('readiness.sourceMappingsDescription') },
+        { source: t('readiness.sourceImplementation'), description: t('readiness.sourceImplementationDescription') },
     ];
 
     // ─── Build PDF ───
@@ -83,13 +90,13 @@ export async function generateGapAnalysisPdf(
     doc.addPage();
 
     // Summary — the same populations the hub tiles show.
-    addSectionTitle(doc, 'Analysis Summary');
+    addSectionTitle(doc, t('readiness.analysisSummary'));
     addSummaryMetrics(doc, [
-        { label: 'Total Requirements', value: s.totalRequirements },
-        { label: 'Unmapped', value: unmappedCount },
-        { label: 'Mapped, not implemented', value: s.gapRequirements },
-        { label: 'Excepted', value: s.exceptedRequirements },
-        { label: 'Coverage', value: `${s.coveragePercent}%` },
+        { label: t('readiness.totalRequirements'), value: s.totalRequirements },
+        { label: t('readiness.unmapped'), value: unmappedCount },
+        { label: t('readiness.mappedNotImplemented'), value: s.gapRequirements },
+        { label: t('readiness.excepted'), value: s.exceptedRequirements },
+        { label: t('readiness.coverage'), value: `${s.coveragePercent}%` },
     ]);
 
     addSpacer(doc);
@@ -116,32 +123,32 @@ export async function generateGapAnalysisPdf(
         // would still be false. Say which half is missing.
         const parts: string[] = [];
         if (!allImplemented) {
-            parts.push(`${s.implementedRequirements} of ${s.totalRequirements} requirement(s) implemented`);
-            if (s.exceptedRequirements > 0) parts.push(`${s.exceptedRequirements} risk-accepted under an exception`);
+            parts.push(t('readiness.partImplemented', { implemented: s.implementedRequirements, total: s.totalRequirements }));
+            if (s.exceptedRequirements > 0) parts.push(t('readiness.partExcepted', { count: s.exceptedRequirements }));
         }
-        if (s.missingEvidenceCount > 0) parts.push(`${s.missingEvidenceCount} in-scope control(s) lack current evidence`);
-        addParagraph(doc, `No unmapped or unimplemented requirements remain, but this is not yet audit-ready: ${parts.join('; ')}.`);
+        if (s.missingEvidenceCount > 0) parts.push(t('readiness.partMissingEvidence', { count: s.missingEvidenceCount }));
+        addParagraph(doc, t('readiness.notYetReady', { parts: parts.join('; ') }));
     } else {
-        addParagraph(doc, `${totalGaps} gap(s) to close before audit: ${unmappedCount} requirement(s) with no mapping, and ${s.gapRequirements} mapped but not yet implemented.`);
+        addParagraph(doc, t('readiness.gapsToClose', { total: totalGaps, unmapped: unmappedCount, gaps: s.gapRequirements }));
     }
 
     addSpacer(doc);
 
     // Unmapped requirements — the "Gap analysis — N unmapped" card population.
     if (report.unmappedRequirements.length > 0) {
-        addSectionTitle(doc, `Unmapped Requirements (${report.unmappedRequirements.length})`);
+        addSectionTitle(doc, t('readiness.unmappedTitle', { count: report.unmappedRequirements.length }));
         const widths = autoColumnWidths([1.2, 4, 2]);
         const columns: TableColumn[] = [
-            { key: 'code', header: 'Code', width: widths[0] },
-            { key: 'title', header: 'Requirement', width: widths[1] },
-            { key: 'section', header: 'Section', width: widths[2] },
+            { key: 'code', header: t('readiness.colCode'), width: widths[0] },
+            { key: 'title', header: t('readiness.colRequirement'), width: widths[1] },
+            { key: 'section', header: t('readiness.colSection'), width: widths[2] },
         ];
         renderTable(doc, columns, [...report.unmappedRequirements]
             .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
-            .map((r) => ({ code: r.code, title: r.title, section: r.section || '—' })));
+            .map((r) => ({ code: r.code, title: reportText(w, r.title), section: reportText(w, r.section) || t('layout.none') })));
     } else {
-        addSectionTitle(doc, 'No Unmapped Requirements');
-        addParagraph(doc, `Every ${requirementsPhrase} requirement is mapped to at least one control.`);
+        addSectionTitle(doc, t('readiness.noUnmappedTitle'));
+        addParagraph(doc, t('readiness.everyMapped', { requirements: requirementsPhrase }));
     }
 
     applyHeadersAndFooters(doc, meta);

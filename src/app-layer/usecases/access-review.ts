@@ -47,6 +47,7 @@
  *     a CLOSED member campaign whose PDF failed at close, rebuilt from the
  *     stored decisions with the close's own builder (#4130).
  */
+import { reportWording } from '@/lib/pdf/wording';
 import { latestSignInByUser } from '@/lib/security/session-tracker';
 import { RequestContext } from '../types';
 import { AccessReviewRepository } from '../repositories/AccessReviewRepository';
@@ -1341,7 +1342,8 @@ async function storeMemberEvidencePdf(
         summary: string;
     },
 ): Promise<string> {
-    const pdfDoc = generateAccessReviewPdf(memberEvidencePdfInput(src));
+    // English until the closeout evidence takes the workspace's language.
+    const pdfDoc = generateAccessReviewPdf(memberEvidencePdfInput(src), await reportWording());
     const pdfBuffer = await collectPdfBuffer(pdfDoc);
     const fileName = `access_review_${src.review.name.replace(/[^a-z0-9]+/gi, '_')}_${src.closedAt.toISOString().slice(0, 10)}.pdf`;
     const storage = getStorageProvider();

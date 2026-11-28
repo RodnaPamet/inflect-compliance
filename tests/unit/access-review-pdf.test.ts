@@ -26,6 +26,13 @@ import {
     type AccessReviewPdfDecisionRow,
 } from '@/app-layer/reports/pdf/accessReview';
 
+import { reportWording, type ReportWording } from '@/lib/pdf/wording';
+// Reports take an explicit language (#5996); these tests read the English.
+let en: ReportWording;
+beforeAll(async () => {
+    en = await reportWording('en');
+});
+
 function row(over: Partial<AccessReviewPdfDecisionRow> = {}): AccessReviewPdfDecisionRow {
     return {
         subjectUserEmail: over.subjectUserEmail ?? 'user@example.com',
@@ -94,7 +101,7 @@ describe('generateAccessReviewPdf', () => {
             ),
         ];
 
-        const doc = generateAccessReviewPdf(input({ decisions, watermark: 'FINAL' }));
+        const doc = generateAccessReviewPdf(input({ decisions, watermark: 'FINAL' }), en);
         const buf = await renderToBuffer(doc);
 
         expect(buf.subarray(0, 5).toString()).toBe('%PDF-');
@@ -111,6 +118,7 @@ describe('generateAccessReviewPdf', () => {
                 campaignDescription: null,
                 decisions: [row({ decision: 'MODIFY', modifiedToRole: 'AUDITOR' as any })],
             }),
+            en,
         );
         const buf = await renderToBuffer(doc);
         expect(buf.length).toBeGreaterThan(0);
@@ -126,6 +134,7 @@ describe('generateAccessReviewPdf', () => {
                 watermark: undefined,
                 decisions: [row({ subjectUserName: null, notes: null })],
             }),
+            en,
         );
         const buf = await renderToBuffer(doc);
         expect(buf.length).toBeGreaterThan(0);
@@ -134,7 +143,7 @@ describe('generateAccessReviewPdf', () => {
     it('empty decisions array: zero-row table still renders with summary', async () => {
         // Branch: decisions.length === 0 — all counts are 0, sorted/mapped arrays
         // are empty, the table renders header + no body rows.
-        const doc = generateAccessReviewPdf(input({ decisions: [], watermark: 'DRAFT' }));
+        const doc = generateAccessReviewPdf(input({ decisions: [], watermark: 'DRAFT' }), en);
         const buf = await renderToBuffer(doc);
         expect(buf.subarray(0, 5).toString()).toBe('%PDF-');
         expect(buf.length).toBeGreaterThan(0);
@@ -157,8 +166,8 @@ describe('generateAccessReviewPdf', () => {
                 row({ subjectUserEmail: 'z@example.com' }),
             ],
         });
-        const bufA = await renderToBuffer(generateAccessReviewPdf(a));
-        const bufB = await renderToBuffer(generateAccessReviewPdf(b));
+        const bufA = await renderToBuffer(generateAccessReviewPdf(a, en));
+        const bufB = await renderToBuffer(generateAccessReviewPdf(b, en));
         expect(bufA.length).toBeGreaterThan(0);
         expect(bufB.length).toBeGreaterThan(0);
     });

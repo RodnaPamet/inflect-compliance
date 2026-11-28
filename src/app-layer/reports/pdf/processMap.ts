@@ -18,6 +18,7 @@
  *     the browser.
  */
 
+import { reportWording } from '@/lib/pdf/wording';
 import type { RequestContext } from '@/app-layer/types';
 import prisma from '@/lib/prisma';
 import { createPdfDocument, BRAND, MARGINS, FONT } from '@/lib/pdf/pdfKitFactory';
@@ -52,6 +53,8 @@ export async function generateProcessMapPdf(
     });
     const generatedAt = new Date().toISOString();
     const meta: ReportMeta = {
+        // English until the process-map export takes the exporter's language.
+        wording: await reportWording(),
         tenantName: tenant?.name ?? '—',
         reportTitle: input.mapName,
         reportSubtitle: `Process Map · v${input.version}`,

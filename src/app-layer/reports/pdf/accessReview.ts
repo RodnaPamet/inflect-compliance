@@ -20,6 +20,7 @@
  * already committed to the DB. Safe to invoke synchronously
  * inside the closeout transaction.
  */
+import type { ReportWording } from '@/lib/pdf/wording';
 import crypto from 'crypto';
 import type {
     AccessReviewDecisionType,
@@ -188,6 +189,7 @@ function computeContentHash(input: AccessReviewPdfInput): string {
 
 export function generateAccessReviewPdf(
     input: AccessReviewPdfInput,
+    wording: ReportWording,
 ): PDFKit.PDFDocument {
     const contentHash = computeContentHash(input);
     const periodLabel =
@@ -198,6 +200,7 @@ export function generateAccessReviewPdf(
                 : 'no period specified';
 
     const meta: ReportMeta = {
+        wording,
         tenantName: input.tenantName,
         reportTitle: 'Access Review Evidence',
         reportSubtitle: `${input.campaignName} — ${periodLabel}`,

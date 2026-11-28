@@ -77,7 +77,9 @@ export const CONTENT_WIDTH = PAGE_WIDTH - MARGINS.left - MARGINS.right;
 /**
  * Create a new PDFKit document with branding defaults.
  */
-export function createPdfDocument(meta: ReportMeta): PDFKit.PDFDocument {
+export function createPdfDocument(
+    meta: Pick<ReportMeta, 'reportTitle' | 'reportSubtitle' | 'tenantName' | 'generatedAt'>,
+): PDFKit.PDFDocument {
     const doc = new PDFDocument({
         size: 'A4',
         margins: { ...MARGINS },

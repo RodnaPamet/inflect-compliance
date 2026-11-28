@@ -55,9 +55,16 @@ function risk(over: Partial<any> = {}) {
         treatment: over.treatment ?? 'Mitigate',
         owner: over.owner ?? 'Alice',
         controls: over.controls ?? 'A.5.1',
+        // The unworded facts the PDF words in its own language (#5996),
+        // derived from the English the usecase also returns.
+        treatmentDecision: TREATMENT_CODE[over.treatment ?? 'Mitigate'] ?? null,
+        hasOwner: Boolean(over.owner ?? 'Alice'),
+        controlRefs: (over.controls ?? 'A.5.1') ? [{ code: over.controls ?? 'A.5.1', name: 'Policies' }] : [],
         ...over,
     };
 }
+
+const TREATMENT_CODE: Record<string, string> = { Mitigate: 'TREAT', Accept: 'TOLERATE', Transfer: 'TRANSFER', Avoid: 'AVOID' };
 
 /** Render a real PDFKit doc to a Buffer so we assert non-empty, no-throw output. */
 async function renderToBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {

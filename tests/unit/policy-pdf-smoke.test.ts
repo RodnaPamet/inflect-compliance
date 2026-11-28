@@ -24,6 +24,13 @@ import {
 import { createPdfDocument } from '@/lib/pdf/pdfKitFactory';
 import { applyHeadersAndFooters } from '@/lib/pdf/layout';
 
+import { reportWording, type ReportWording } from '@/lib/pdf/wording';
+// Reports take an explicit language (#5996); these tests read the English.
+let en: ReportWording;
+beforeAll(async () => {
+    en = await reportWording('en');
+});
+
 function collectPdfBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {
     return new Promise((resolve, reject) => {
         const chunks: Buffer[] = [];
@@ -75,6 +82,7 @@ describe('B9 — policy PDF smoke', () => {
 
         applyHeadersAndFooters(doc, {
             tenantName: policyMeta.tenantName,
+            wording: en,
             reportTitle: policyMeta.policyTitle,
             generatedAt: policyMeta.generatedAt,
         });
