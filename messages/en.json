@@ -18426,6 +18426,14 @@
         "DRAFT": "Draft",
         "FROZEN": "Frozen",
         "EXPORTED": "Exported"
+      },
+      "soa": {
+        "summary": "{count, plural, one {# requirement} other {# requirements}}, {applicable} applicable",
+        "applicable": "Applicable",
+        "notApplicable": "Not applicable",
+        "justification": "Justification: {text}",
+        "controls": "Controls: {list}",
+        "evidence": "{count, plural, one {# evidence item} other {# evidence items}}"
       }
     },
     "botPage": {

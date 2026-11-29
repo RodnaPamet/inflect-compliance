@@ -18426,6 +18426,14 @@
         "DRAFT": "Чернова",
         "FROZEN": "Замразен",
         "EXPORTED": "Експортиран"
+      },
+      "soa": {
+        "summary": "{count, plural, one {# изискване} other {# изисквания}}, приложими: {applicable}",
+        "applicable": "Приложимо",
+        "notApplicable": "Неприложимо",
+        "justification": "Обосновка: {text}",
+        "controls": "Контроли: {list}",
+        "evidence": "{count, plural, one {# доказателство} other {# доказателства}}"
       }
     },
     "botPage": {

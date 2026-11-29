@@ -173,9 +173,18 @@ function catalogueCandidates(items: ReadonlyArray<{ snapshotJson: string | null 
             continue;
         }
         if (!snap || typeof snap !== 'object') continue;
-        for (const key of ['title', 'name', 'description'] as const) {
+        for (const key of ['title', 'name', 'description', 'objective'] as const) {
             const value = (snap as Record<string, unknown>)[key];
             if (typeof value === 'string' && value) texts.add(value);
+        }
+        // #6031 — a Statement of Applicability's row titles are catalogue
+        // requirement titles, shown on the page now.
+        const entries = (snap as { entries?: unknown }).entries;
+        if (Array.isArray(entries)) {
+            for (const entry of entries) {
+                const title = entry && typeof entry === 'object' ? (entry as { title?: unknown }).title : undefined;
+                if (typeof title === 'string' && title) texts.add(title);
+            }
         }
     }
     return [...texts];

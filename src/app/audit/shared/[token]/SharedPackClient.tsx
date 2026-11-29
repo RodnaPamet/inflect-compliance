@@ -67,13 +67,30 @@ function itemDisplayName(
         return item.entityId;
     }
 }
+/** One row of a frozen Statement of Applicability (`packs.ts`, type SOA_REPORT). */
+interface SoaEntrySnapshot {
+    code?: string;
+    title?: string;
+    section?: string | null;
+    applicable?: boolean;
+    justification?: string | null;
+    status?: string | null;
+    controlRefs?: string;
+    evidenceCount?: number;
+}
+
 // Parsed `snapshotJson` blob — heterogeneous per entity type, all optional.
 interface PackSnapshot {
+    type?: string;
     code?: string;
     title?: string;
     name?: string;
     status?: string;
     description?: string;
+    /** A CONTROL snapshot stores its text as `objective`, not `description` (#6031). */
+    objective?: string;
+    /** A SOA_REPORT snapshot's rows (#6031). */
+    entries?: SoaEntrySnapshot[];
     taskCompletion?: { done: number; total: number };
     evidenceCount?: number;
     mappedRequirements?: { code: string }[];
@@ -246,7 +263,14 @@ export default function SharedPackClient() {
                                             <span className="font-medium">{name}</span>
                                             {snap.status && <StatusBadge variant="neutral">{statusLabel(snap.status)}</StatusBadge>}
                                         </div>
-                                        {snap.description && <p className="text-xs text-content-subtle mt-1">{text(snap.description)}</p>}
+                                        {/* #6031 — a control's text is its objective; older
+                                            snapshots and other entities carry `description`. */}
+                                        {(snap.objective || snap.description) && (
+                                            <p className="text-xs text-content-subtle mt-1">{text((snap.objective || snap.description)!)}</p>
+                                        )}
+                                        {snap.type === 'SOA_REPORT' && Array.isArray(snap.entries) && (
+                                            <SoaEntries entries={snap.entries} itemId={item.id} text={text} statusLabel={statusLabel} />
+                                        )}
                                         <div className="flex gap-default mt-1 text-xs text-content-subtle">
                                             {snap.taskCompletion && <span>{t('tasksLabel', { done: snap.taskCompletion.done, total: snap.taskCompletion.total })}</span>}
                                             {snap.evidenceCount !== undefined && <span>{t('evidenceLabel', { count: snap.evidenceCount })}</span>}
@@ -386,5 +410,55 @@ export default function SharedPackClient() {
                 </div>
             </div>
         </div>
+    );
+}
+
+/**
+ * #6031 — the rows of a frozen Statement of Applicability. They were stored in
+ * the snapshot and never shown, so the auditor saw only the item's title.
+ * Collapsed by default: a full Annex A runs to about ninety rows. A list rather
+ * than a table, so it reads on a phone.
+ */
+function SoaEntries({
+    entries,
+    itemId,
+    text,
+    statusLabel,
+}: {
+    entries: SoaEntrySnapshot[];
+    itemId: string;
+    text: (source: string) => string;
+    statusLabel: (status: string) => string;
+}) {
+    // Its own name: the i18n key guard cannot read a file that binds `t` twice.
+    const tSoa = useTranslations('external.auditShare.soa');
+    const applicable = entries.filter((e) => e.applicable === true).length;
+    return (
+        <details className="mt-2" data-testid={`soa-entries-${itemId}`}>
+            <summary className="cursor-pointer text-xs text-content-muted">
+                {tSoa('summary', { count: entries.length, applicable })}
+            </summary>
+            <ul className="mt-2 space-y-compact">
+                {entries.map((e, i) => (
+                    <li key={`${e.code ?? ''}-${i}`} className="text-xs border-l-2 border-border-subtle pl-2" data-testid="soa-entry">
+                        <div className="flex flex-wrap items-center gap-tight">
+                            {e.code && <span className="font-medium tabular-nums">{e.code}</span>}
+                            {e.title && <span>{text(e.title)}</span>}
+                            <StatusBadge variant={e.applicable ? 'success' : 'neutral'}>
+                                {e.applicable ? tSoa('applicable') : tSoa('notApplicable')}
+                            </StatusBadge>
+                            {e.status && <StatusBadge variant="neutral">{statusLabel(e.status)}</StatusBadge>}
+                        </div>
+                        {e.justification && (
+                            <p className="text-content-subtle mt-tight">{tSoa('justification', { text: e.justification })}</p>
+                        )}
+                        <div className="flex flex-wrap gap-default text-content-subtle mt-tight">
+                            {e.controlRefs && <span>{tSoa('controls', { list: e.controlRefs })}</span>}
+                            {typeof e.evidenceCount === 'number' && <span>{tSoa('evidence', { count: e.evidenceCount })}</span>}
+                        </div>
+                    </li>
+                ))}
+            </ul>
+        </details>
     );
 }

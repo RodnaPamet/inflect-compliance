@@ -344,6 +344,22 @@ describe('getPackByShareToken', () => {
         expect(result.translations).toEqual({ 'Access control': 'Контрол на достъпа' });
     });
 
+    // #6031 — the page now shows a control's objective and a Statement of
+    // Applicability's rows, so their catalogue text is offered for translation.
+    it.each([
+        ['a control objective', { code: 'A.5.15', objective: 'Access control' }],
+        ['a Statement of Applicability row title', { type: 'SOA_REPORT', title: 'SoA', entries: [{ code: 'A.5.15', title: 'Access control' }] }],
+    ])('translates %s', async (_label, snapshot) => {
+        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
+        tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1', name: 'Q1', status: 'FROZEN', frozenAt: null, cycle: {} });
+        tenantDb.auditPackItem.findMany.mockResolvedValueOnce([
+            { id: 'i-1', entityType: 'CONTROL', entityId: 'c-1', snapshotJson: JSON.stringify(snapshot) },
+        ]);
+        tenantDb.tenant.findUnique.mockResolvedValueOnce({ defaultLocale: 'bg' });
+        const result = await getPackByShareToken('legit');
+        expect(result.translations).toEqual(expect.objectContaining({ 'Access control': 'Контрол на достъпа' }));
+    });
+
     it('shows a link in English when its workspace is English, or its language cannot be read', async () => {
         for (const tenantRead of [() => Promise.resolve({ defaultLocale: 'en' }), () => Promise.reject(new Error('down'))]) {
             globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
