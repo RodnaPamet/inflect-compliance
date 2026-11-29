@@ -1983,6 +1983,28 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'ACTIVE and third-line, never the auditor agent\'s owner (403 + ' +
             'AUTHZ_DENIED with a named reason), and the answer is write-once.',
     },
+    // #6034 — the workpapers page. Every workpaper read asserts audits.manage
+    // OR audits.workpaper_view; AUDITOR holds the second (owner decision
+    // 2026-11-29: an auditor reads workpapers for reliance review).
+    {
+        path: new RegExp(`^${T}\\/audits\\/workpapers$`),
+        methods: ['GET'],
+        permission: ['audits.manage', 'audits.workpaper_view'],
+        mode: 'any',
+        note:
+            'The auditor agent\'s workpapers, newest first and capped with a truncation ' +
+            'flag (#6034). audits.manage or its read half audits.workpaper_view, the gate ' +
+            'listAuditWorkpaperPage asserts; OWNER, ADMIN and AUDITOR hold one. Read-only.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/workpapers\\/[^/]+$`),
+        methods: ['GET'],
+        permission: ['audits.manage', 'audits.workpaper_view'],
+        mode: 'any',
+        note:
+            'One workpaper with its stored narrative and the auditor agent that wrote it ' +
+            '(#6034). Same keys as the list; getAuditWorkpaperDetail asserts them. Read-only.',
+    },
     // Step 4d (#3681) — the agent-audit reliance pack. Assembling it freezes
     // it, so the key is the freeze population's, as for the auditor routes.
     {

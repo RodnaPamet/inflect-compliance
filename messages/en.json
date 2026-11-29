@@ -320,6 +320,7 @@
       "aiSystems": "AI Systems",
       "auditCycle": "Audit cycle",
       "auditCycles": "Audit cycles",
+      "auditWorkpapers": "Workpapers",
       "businessContinuity": "Business Continuity",
       "externalTools": "External tools",
       "framework": "Framework",
@@ -4010,6 +4011,7 @@
       "emptyDescReadOnly": "Owners, Admins and Editors can create audits.",
       "truncatedHint": "Pick a cycle in the Cycle picker to list only that cycle's audits.",
       "workpaperReviews": "Workpaper reviews",
+      "workpapers": "Workpapers",
       "dsarRegister": "Data subject requests"
     },
     "readinessLegend": {
@@ -5018,6 +5020,31 @@
         "UNIT_NOT_FOUND": "The unit could not be found",
         "WINDOW_UNDERCOUNTS": "The window undercounts"
       }
+    },
+    "workpapers": {
+      "accessTitle": "Workpapers are not available",
+      "accessMessage": "You do not have permission to read the auditor agent’s workpapers in this workspace.",
+      "crumb": "Workpapers",
+      "title": "Workpapers",
+      "detailTitle": "Workpaper",
+      "count": "{total, plural, one {# workpaper} other {# workpapers}}",
+      "searchPlaceholder": "Search workpapers…",
+      "about": "Every workpaper the auditor agent wrote: the procedure it ran, the period, what it concluded and the exceptions it found. A workpaper is written once and is never changed here. Open one to read its record.",
+      "truncated": "Showing the newest {shown} workpapers. Older ones exist and are not shown here.",
+      "loadFailed": "The workpapers could not be loaded.",
+      "resourcePlural": "workpapers",
+      "resourceSingular": "workpaper",
+      "emptyTitle": "No workpapers yet",
+      "emptyDesc": "When the auditor agent runs an audit procedure, its workpaper appears here.",
+      "colExceptions": "Exceptions",
+      "colPopulation": "Sample",
+      "colFindings": "Findings",
+      "colWritten": "Written",
+      "colReviewed": "Reviewed",
+      "sampledOf": "{sample} of {population}",
+      "notReviewed": "Not reviewed",
+      "sectionFindings": "Findings linked ({count})",
+      "noFindings": "No findings linked"
     }
   },
   "findings": {

@@ -278,6 +278,8 @@ export const SUBPAGES: readonly string[] = [
     '/audits/packs/[packId]',
     '/audits/readiness',
     '/audits/workpaper-reviews', // #3677 — internal audit's sampled-workpaper queue
+    '/audits/workpapers', // #6034 — the auditor agent's workpapers
+    '/audits/workpapers/[workpaperId]', // #6034 — one workpaper
 
     // Auth (in-app)
     '/auth/mfa',

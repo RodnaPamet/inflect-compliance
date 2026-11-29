@@ -289,6 +289,12 @@ const PRIVILEGED_ROOTS: ReadonlyArray<{
         relPath: 'src/app/api/t/[tenantSlug]/audits/workpaper-reviews',
         why: 'Internal audit\'s review of the auditor agent\'s sampled workpapers — audits.view on the queue, the read and the write-once answer, narrowed in the usecase to the assigned third-line reviewer who does not own the auditor agent, each refusal audited.',
     },
+    // #6034 — the workpapers page's reads. A workpaper lists exceptions about
+    // named people's access, and the route sits under no other root.
+    {
+        relPath: 'src/app/api/t/[tenantSlug]/audits/workpapers',
+        why: 'The auditor agent\'s workpapers, list and one — audits.manage or audits.workpaper_view (OWNER, ADMIN and AUDITOR, owner decision 2026-11-29), the gate every workpaper read asserts. Read-only.',
+    },
     // Step 4d (#3681) — assembling the reliance pack freezes it, so it sits
     // at the freeze population. A leaf root: the cycle route above it and its
     // readiness sibling stay on usecase-layer authorization.

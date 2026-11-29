@@ -152,7 +152,9 @@ export type PermissionSet = {
          * freeze and share nothing. The workpaper reads admit either key, so
          * nobody who could read workpapers before it lost the read.
          *
-         * Held by OWNER and ADMIN, the roles that hold `audits.manage`. A custom
+         * Held by OWNER and ADMIN, the roles that hold `audits.manage`, and by
+         * AUDITOR, which reads workpapers for reliance review and manages
+         * nothing (#6034, owner decision 2026-11-29). A custom
          * role may express it; a stored custom role saved before it existed
          * takes it from its own `audits.manage` (`DERIVED_FROM`), never from its
          * base role, so a role that switched `manage` off does not gain the read.
@@ -769,7 +771,9 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 frameworks: { view: true, install: false },
                 // #6033 — no `share`: a pack is shared by built-in role, OWNER or
                 // ADMIN (`lib/audit-readiness/access.ts`), so the key granted nothing.
-                audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false },
+                // #6034 — `workpaper_view`: an auditor reads the auditor agent's
+                // workpapers for reliance review (owner decision 2026-11-29).
+                audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: true },
                 reports: { view: true, export: true, schedule_external: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: true, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: true, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };

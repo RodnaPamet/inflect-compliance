@@ -161,6 +161,10 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
     const tenantCtx = useTenantContext();
     const offersDsarRegister =
         mayOpenDsarRegister(tenantCtx) && !membershipOpensAdminConsole(tenantCtx.membershipRole);
+    // #6034 — the workpapers page, on the gate its route asks: audits.manage or
+    // its read half audits.workpaper_view (OWNER, ADMIN, AUDITOR).
+    const offersWorkpapers =
+        tenantCtx.appPermissions?.audits?.manage === true || tenantCtx.appPermissions?.audits?.workpaper_view === true;
     const tc = useContentText();
     const toast = useToast();
     const [selected, setSelected] = useState<AuditDetail | null>(null);
@@ -570,6 +574,11 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                         <Link href={`/t/${tenantSlug}/audits/workpaper-reviews`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-workpaper-reviews-link">
                             {tx('hub.workpaperReviews')}
                         </Link>
+                        {offersWorkpapers && (
+                            <Link href={`/t/${tenantSlug}/audits/workpapers`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-workpapers-link">
+                                {tx('hub.workpapers')}
+                            </Link>
+                        )}
                         {offersDsarRegister && (
                             <Link href={`/t/${tenantSlug}/admin/dsar-requests`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-dsar-register-link">
                                 {tx('hub.dsarRegister')}

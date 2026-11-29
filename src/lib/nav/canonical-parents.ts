@@ -54,6 +54,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.aiSystems',
     'parentLabels.auditCycle',
     'parentLabels.auditCycles',
+    'parentLabels.auditWorkpapers',
     'parentLabels.businessContinuity',
     'parentLabels.externalTools',
     'parentLabels.framework',
@@ -253,6 +254,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/audits/packs/[packId]': { href: '/audits', labelKey: 'sections.audits' },
     '/audits/readiness': { href: '/audits', labelKey: 'sections.audits' },
     '/audits/workpaper-reviews': { href: '/audits', labelKey: 'sections.audits' },
+    '/audits/workpapers': { href: '/audits', labelKey: 'sections.audits' }, // #6034
+    '/audits/workpapers/[workpaperId]': { href: '/audits/workpapers', labelKey: 'parentLabels.auditWorkpapers' }, // #6034
 
     // Auth
     '/auth/mfa': { href: '/dashboard', labelKey: 'sections.dashboard' },

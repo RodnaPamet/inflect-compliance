@@ -21,7 +21,8 @@ An auditor cannot yet do an audit in Inflect.
   - read the audit log;
   - use Ask;
   - read the agent register;
-  - decide an access review it is assigned to.
+  - decide an access review it is assigned to;
+  - read the auditor agent's workpapers (`audits.workpaper_view`), on the workpapers page (`/audits/workpapers`, linked from the Audits hub).
 - **What it cannot do:**
   - record an audit checklist result (`updateAudit` asserts `canWrite`), which is also the only path that raises a finding automatically;
   - raise a finding (`finding.policies.ts` requires `canWrite` as well as the key);
@@ -29,7 +30,6 @@ An auditor cannot yet do an audit in Inflect.
   - request evidence (there is no request model);
   - run or record a control test;
   - create an audit or cycle, or freeze or share a pack;
-  - read the auditor agent's workpapers (`audit-workpaper.ts` needs `audits.manage` or `audits.workpaper_view`, and no route lists them);
   - verify the audit log chain;
   - download evidence linked to no control.
 - **It reads the DSAR register** (`admin.compliance_dsar_view`), from a link on the Audits hub. It cannot record or move a request. The edge admits it to a GET of `/api/t/:slug/admin/dsar-requests` only (`DSAR_VIEW_READ_PATHS`).
