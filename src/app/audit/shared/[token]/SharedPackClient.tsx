@@ -430,12 +430,13 @@ function SoaEntries({
     text: (source: string) => string;
     statusLabel: (status: string) => string;
 }) {
-    const t = useTranslations('external.auditShare.soa');
+    // Its own name: the i18n key guard cannot read a file that binds `t` twice.
+    const tSoa = useTranslations('external.auditShare.soa');
     const applicable = entries.filter((e) => e.applicable === true).length;
     return (
         <details className="mt-2" data-testid={`soa-entries-${itemId}`}>
             <summary className="cursor-pointer text-xs text-content-muted">
-                {t('summary', { count: entries.length, applicable })}
+                {tSoa('summary', { count: entries.length, applicable })}
             </summary>
             <ul className="mt-2 space-y-compact">
                 {entries.map((e, i) => (
@@ -444,16 +445,16 @@ function SoaEntries({
                             {e.code && <span className="font-medium tabular-nums">{e.code}</span>}
                             {e.title && <span>{text(e.title)}</span>}
                             <StatusBadge variant={e.applicable ? 'success' : 'neutral'}>
-                                {e.applicable ? t('applicable') : t('notApplicable')}
+                                {e.applicable ? tSoa('applicable') : tSoa('notApplicable')}
                             </StatusBadge>
                             {e.status && <StatusBadge variant="neutral">{statusLabel(e.status)}</StatusBadge>}
                         </div>
                         {e.justification && (
-                            <p className="text-content-subtle mt-tight">{t('justification', { text: e.justification })}</p>
+                            <p className="text-content-subtle mt-tight">{tSoa('justification', { text: e.justification })}</p>
                         )}
                         <div className="flex flex-wrap gap-default text-content-subtle mt-tight">
-                            {e.controlRefs && <span>{t('controls', { list: e.controlRefs })}</span>}
-                            {typeof e.evidenceCount === 'number' && <span>{t('evidence', { count: e.evidenceCount })}</span>}
+                            {e.controlRefs && <span>{tSoa('controls', { list: e.controlRefs })}</span>}
+                            {typeof e.evidenceCount === 'number' && <span>{tSoa('evidence', { count: e.evidenceCount })}</span>}
                         </div>
                     </li>
                 ))}
