@@ -2,7 +2,8 @@
  * Every error sentence the server can send a person (#5996).
  *
  * Walks the source for the error factories and classes in
- * `src/lib/errors/types.ts` and collects the first argument of each call:
+ * `src/lib/errors/types.ts`, and for the `error` of a body a route answers
+ * itself through `jsonResponse`, and collects each sentence:
  *
  *   - a fixed sentence (`forbidden('Policy not found')`) as itself;
  *   - a sentence with values (`` notFound(`Control ${code} not found`) ``) as
@@ -58,6 +59,12 @@ export const MACHINE_ONLY_PREFIXES: readonly string[] = [
     'src/app/api/mcp/',
     'src/app/api/a2a/',
     'src/app/api/scim/',
+    'src/app/api/stripe/',
+    'src/app/api/webhooks/',
+    'src/app/api/integrations/webhooks/',
+    'src/app/api/storage/av-webhook/',
+    'src/app/api/staging/',
+    'src/app/api/evals/',
     'src/app-layer/jobs/',
     'src/lib/mcp/',
     'scripts/',
@@ -131,13 +138,26 @@ export function collectErrorSources(files: readonly string[] = sourceFiles()): E
         if (MACHINE_ONLY_PREFIXES.some((p) => file.startsWith(p))) continue;
         if (file === 'src/lib/errors/types.ts') continue;
         const text = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
-        if (!/\b(badRequest|unauthorized|forbidden|notFound|conflict|rateLimited|gone|Error)\(/.test(text)) continue;
+        if (!/(\b(badRequest|unauthorized|forbidden|notFound|conflict|rateLimited|gone|jsonResponse)|Error)\(/.test(text)) continue;
         const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
         const visit = (node: ts.Node): void => {
             if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
                 const name = calleeName(node);
                 const wanted = ts.isNewExpression(node) ? ERROR_CLASSES.has(name ?? '') : ERROR_FACTORIES.has(name ?? '');
                 const first = node.arguments?.[0];
+                // A route that answers a refusal itself: `jsonResponse({ error: '…' }, …)`.
+                if (name === 'jsonResponse' && first && ts.isObjectLiteralExpression(first)) {
+                    for (const property of first.properties) {
+                        if (!ts.isPropertyAssignment(property) || property.name.getText() !== 'error') continue;
+                        const sentence = translatablePart(sentenceOf(property.initializer));
+                        if (sentence !== null) {
+                            const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+                            const list = sites.get(sentence) ?? [];
+                            list.push(`${file}:${line}`);
+                            sites.set(sentence, list);
+                        }
+                    }
+                }
                 if (wanted && first) {
                     const sentence = translatablePart(sentenceOf(first));
                     if (sentence !== null) {

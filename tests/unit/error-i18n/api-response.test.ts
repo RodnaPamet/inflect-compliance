@@ -9,6 +9,7 @@ jest.mock('@/data/error-i18n/bg.json', () => ({
 
 import { NextRequest } from 'next/server';
 
+import { jsonResponse } from '@/lib/api-response';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { notFound } from '@/lib/errors/types';
 
@@ -40,5 +41,34 @@ describe('an API error in the reader’s language', () => {
     it('stays English for an English reader', async () => {
         const res = await handler(request({ cookie: 'inflect_locale=en' }), {});
         expect((await messageOf(res)).message).toBe('Control not found');
+    });
+});
+
+
+describe('an error body a route answers itself', () => {
+    const answering = (status: number) =>
+        withApiErrorHandling(async () =>
+            jsonResponse({ error: 'Control not found', remaining: 2 }, { status }),
+        );
+
+    it('has its sentence in the reader’s language, and every other field as written', async () => {
+        const res = await answering(404)(request({ cookie: 'inflect_locale=bg' }), {});
+        expect(res.status).toBe(404);
+        expect(await res.json()).toEqual({ error: 'Контролата не е намерена', remaining: 2 });
+    });
+
+    it('is left alone when it is not an error response', async () => {
+        const res = await answering(200)(request({ cookie: 'inflect_locale=bg' }), {});
+        expect(await res.json()).toEqual({ error: 'Control not found', remaining: 2 });
+    });
+
+    it('stays English for a caller with no language cookie', async () => {
+        const res = await answering(400)(request(), {});
+        expect(await res.json()).toEqual({ error: 'Control not found', remaining: 2 });
+    });
+
+    it('is unchanged outside a wrapped request, where no language is known', async () => {
+        const res = jsonResponse({ error: 'Control not found' }, { status: 404 });
+        expect(await res.json()).toEqual({ error: 'Control not found' });
     });
 });
