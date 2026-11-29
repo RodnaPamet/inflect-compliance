@@ -563,6 +563,7 @@ enum ChecklistResult {
   NOT_TESTED
   PASS
   FAIL
+  NOT_APPLICABLE
 }
 
 /// Risk lifecycle status.

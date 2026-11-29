@@ -38,6 +38,11 @@ import {
 import { useCreateQueryParam } from '@inflect/ui/components/ui/hooks/use-create-query-param';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
+import {
+    RECORDABLE_CHECKLIST_RESULTS,
+    isChecklistResult,
+    type ChecklistResultValue,
+} from '@/lib/audit-checklist-results';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import { auditWriteErrorFrom, auditWriteFailureMessage } from './_lib/audit-write-error';
@@ -90,6 +95,7 @@ interface AuditsClientProps {
         notTested: string;
         pass: string;
         fail: string;
+        notApplicable: string;
         checklist: string;
         findingsTab: string;
         selectAudit: string;
@@ -385,19 +391,24 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
         return map[status] || status;
     };
 
-    const resultLabel = (result: string) => {
-        const map: Record<string, string> = { NOT_TESTED: t.notTested, PASS: t.pass, FAIL: t.fail };
-        return map[result] || result;
-    };
+    // Every stored result has a label (a missing one fails `tsc`), and the picker
+    // offers only the results a person may record (#6035).
+    const resultLabels = useMemo<Record<ChecklistResultValue, string>>(
+        () => ({ NOT_TESTED: t.notTested, PASS: t.pass, FAIL: t.fail, NOT_APPLICABLE: t.notApplicable }),
+        [t.notTested, t.pass, t.fail, t.notApplicable],
+    );
+    const resultLabel = (result: string) => (isChecklistResult(result) ? resultLabels[result] : result);
 
     const resultOptions = useMemo<ComboboxOption[]>(
-        () => [
-            { value: 'NOT_TESTED', label: t.notTested },
-            { value: 'PASS', label: t.pass },
-            { value: 'FAIL', label: t.fail },
-        ],
-        [t.notTested, t.pass, t.fail],
+        () => RECORDABLE_CHECKLIST_RESULTS.map((value) => ({ value, label: resultLabels[value] })),
+        [resultLabels],
     );
+    // A stored result the picker does not offer (one no writer may yet record)
+    // is never handed to it as the selection: the Combobox lists its selection
+    // among the options, which would offer the value for picking. The trigger
+    // names it through the placeholder instead.
+    const selectedResultOption = (result: string): ComboboxOption | null =>
+        resultOptions.find((o) => o.value === result) ?? null;
 
     // The header's destinations, named once: each is both a desktop link and,
     // on a phone, an item of the "⋯" menu.
@@ -772,7 +783,8 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                                 <Combobox
                                                     hideSearch
                                                     options={resultOptions}
-                                                    selected={resultOptions.find(o => o.value === item.result) ?? null}
+                                                    selected={selectedResultOption(item.result)}
+                                                    placeholder={resultLabel(item.result)}
                                                     setSelected={(opt) => opt && updateChecklist(item.id, opt.value)}
                                                     matchTriggerWidth
                                                     // On `buttonProps`: the Combobox names its trigger from
@@ -789,7 +801,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                                 {item.notes && <p className="text-xs text-content-subtle mt-1">{item.notes}</p>}
                                             </div>
                                             {/* R8-PR5 — checklist result restates the Combobox above it. Demote to `tone="subtle"` so the row reads as one state signal, not two competing pills. */}
-                                            <StatusBadge tone="subtle" variant={CHECKLIST_RESULT_VARIANT[item.result] ?? DEFAULT_STATUS_VARIANT}>{resultLabel(item.result)}</StatusBadge>
+                                            <StatusBadge tone="subtle" variant={isChecklistResult(item.result) ? CHECKLIST_RESULT_VARIANT[item.result] : DEFAULT_STATUS_VARIANT}>{resultLabel(item.result)}</StatusBadge>
                                         </ShadedRow>
                                     ))}
                                 </div>

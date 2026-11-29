@@ -1050,6 +1050,12 @@ exports[`API contract — per-schema snapshots schema: AuditUpdateRequest 1`] = 
             "type": [
               "string",
               "null"
+            ],
+            "enum": [
+              "NOT_TESTED",
+              "PASS",
+              "FAIL",
+              null
             ]
           },
           "notes": {

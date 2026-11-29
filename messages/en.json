@@ -3957,6 +3957,7 @@
     "notTested": "Not Tested",
     "pass": "Pass",
     "fail": "Fail",
+    "notApplicable": "Not applicable",
     "planned": "Planned",
     "inProgress": "In Progress",
     "completed": "Completed",

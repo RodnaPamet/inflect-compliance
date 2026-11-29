@@ -13,6 +13,7 @@
  * `.openapi(...)` to every NEW request schema when you add it.
  */
 import { EVIDENCE_DESCRIPTION_MAX } from '@/lib/evidence-description';
+import { RECORDABLE_CHECKLIST_RESULTS } from '@/lib/audit-checklist-results';
 import { RISK_IMPORT_MAX_ROWS } from '@/lib/risk-import-limits';
 import { z } from '@/lib/openapi/zod';
 import { RECORDABLE_VENDOR_DOCUMENT_TYPES } from '@/lib/vendor-document-types';
@@ -606,7 +607,9 @@ export const UpdateFindingSchema = z.object({
 
 const ChecklistUpdateSchema = z.object({
     id: z.string().min(1),
-    result: z.string().optional().nullable(),
+    // Only a recordable result (#6035). A stored value nothing may yet write
+    // (`NOT_APPLICABLE`, deploy 1 of 2) is refused here with a 400.
+    result: z.enum(RECORDABLE_CHECKLIST_RESULTS).optional().nullable(),
     notes: z.string().optional().nullable(),
 }).strip();
 
