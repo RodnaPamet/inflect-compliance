@@ -329,6 +329,20 @@ describe('vendor documents', () => {
         expect(payload.action).toBe('VENDOR_DOCUMENT_ADDED');
     });
 
+    // #6017 deploy 1: a service-organisation report type is readable before it
+    // is recordable. The usecase refuses it before any write, so no row carrying
+    // it exists while a container whose Prisma client predates the value runs.
+    it.each(['SOC1_TYPE1', 'SOC1_TYPE2', 'BRIDGE_LETTER'])(
+        'addVendorDocument refuses %s until it is recordable, writing nothing',
+        async (type) => {
+            await expect(addVendorDocument(editorCtx, 'v-1', { type, title: 'Report' })).rejects.toMatchObject({
+                status: 400,
+            });
+            expect(VendorDocumentRepository.create).not.toHaveBeenCalled();
+            expect(logEvent).not.toHaveBeenCalled();
+        },
+    );
+
     it('addVendorDocument passes null fields through (clear contract)', async () => {
         (VendorDocumentRepository.create as jest.Mock).mockResolvedValue({ id: 'd-1', vendorId: 'v-1', type: 'SOC2' });
         await addVendorDocument(editorCtx, 'v-1', { type: 'SOC2', title: null, notes: null });
