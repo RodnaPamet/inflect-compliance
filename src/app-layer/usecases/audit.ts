@@ -1,6 +1,7 @@
 import { RequestContext } from '../types';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { assertCanRead, assertCanWrite } from '../policies/common';
+import { assertCanDoAuditFieldwork } from '../policies/audit-fieldwork.policies';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest, ConflictError } from '@/lib/errors/types';
 import { auditWriteRefusal, type AuditReadOnlyReason } from '@/lib/audit-lifecycle';
@@ -10,7 +11,7 @@ import type { AuditStatus } from '@prisma/client';
 import { z } from 'zod';
 import { CreateAuditSchema, UpdateAuditSchema } from '@/lib/schemas';
 import { createFinding } from './finding';
-import { createTask } from './task';
+import { createChecklistFailureTask } from './task';
 
 // Epic D.2 — preserve the three-state contract on update paths.
 function sanitizeOptional(v: string | null | undefined): string | null | undefined {
@@ -28,12 +29,12 @@ const CHECKLIST_FINDING_SOURCE = 'AUDIT_CHECKLIST';
 /**
  * feat/audit-cycle-unify — cascade a checklist item transitioning to
  * FAIL into a real connected lifecycle: a `Finding` (via the canonical
- * `createFinding` usecase) plus a remediation `Task` (via `createTask`).
+ * `createFinding` usecase) plus a remediation `Task` (via `createChecklistFailureTask`).
  *
  * Idempotency is critical: a FAIL → PASS → FAIL toggle must NOT spawn a
  * second finding. We guard on the existing
  * (sourceKind='AUDIT_CHECKLIST', sourceRef=itemId) finding before
- * creating. `createFinding` / `createTask` open their own nested tenant
+ * creating. `createFinding` / `createChecklistFailureTask` open their own nested tenant
  * transactions (same pattern as control/test-plans.ts's FAIL → task cascade);
  * `db` here is only used for the pre-flight idempotency read.
  */
@@ -75,12 +76,11 @@ async function cascadeChecklistFailure(
     // FINDING TaskLinkEntityType). type=AUDIT_FINDING per the lifecycle;
     // validateTypeRelevance defers the control-link requirement to a
     // later status transition, so creation is unblocked here.
-    await createTask(ctx, {
+    // #6035 — the task's own floor is audit fieldwork, not `tasks.create`: the
+    // Auditor role records a Fail and opens this task, and no other.
+    await createChecklistFailureTask(ctx, {
         title: `Remediate finding: ${shortPrompt}`,
-        type: 'AUDIT_FINDING',
         description,
-        severity: 'MEDIUM',
-        source: 'AUDIT',
         // TP-3 — first-class FK to the Finding (reconciliation closes
         // it when this task terminates). metadataJson.findingId is kept
         // for back-compat with any reader that still consumes it.
@@ -232,8 +232,20 @@ const READ_ONLY_MESSAGE: Record<AuditReadOnlyReason, string> = {
     AUDIT_CANCELLED_READ_ONLY: 'This audit is cancelled and can no longer be changed.',
 };
 
+/**
+ * Whether an update carries anything beyond checklist fieldwork. A field left
+ * `undefined` is not being changed; `null` is (it clears the field).
+ */
+function changesAuditFields(data: z.infer<typeof UpdateAuditSchema>): boolean {
+    return Object.entries(data).some(([key, value]) => key !== 'checklistUpdates' && value !== undefined);
+}
+
 export async function updateAudit(ctx: RequestContext, id: string, data: z.infer<typeof UpdateAuditSchema>) {
-    assertCanWrite(ctx);
+    // #6035 — recording checklist results and notes is audit fieldwork, which
+    // the Auditor role does through `audits.fieldwork`. Any other field (the
+    // title, the status, the scope, the dates) is still the audit's own write.
+    if (changesAuditFields(data)) assertCanWrite(ctx);
+    else assertCanDoAuditFieldwork(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         // A COMPLETED audit accepts only the move back to IN_PROGRESS, and a

@@ -16,18 +16,18 @@ Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar. The bread
 | --- | --- |
 | Open the page, the list of audits, and an audit's checklist and findings | Every role: Owner, Admin, Editor, Reader, Auditor and AI admin |
 | Create an audit | Owner, Admin, Editor |
-| Edit an audit, or raise a finding on it, while it is {{ui:audits.planned}} or {{ui:audits.inProgress}} | Owner, Admin, Editor |
+| Edit an audit, while it is {{ui:audits.planned}} or {{ui:audits.inProgress}} | Owner, Admin, Editor |
 | Move an audit forward or back a step, or cancel it | Owner, Admin, Editor |
-| Record a checklist result, while the audit is {{ui:audits.planned}} or {{ui:audits.inProgress}} | Owner, Admin, Editor |
+| Record a checklist result, or raise a finding on the audit, while it is {{ui:audits.planned}} or {{ui:audits.inProgress}} | Owner, Admin, Editor, Auditor |
 | Open the pages the header and **{{ui:audits.hub.lifecycleTitle}}** link to | Every role. Each page has its own rules for what you can change there |
 
-The **{{ui:audits.newAudit}}** button, the status buttons, **{{ui:audits.detail.cancelAudit}}**, **{{ui:audits.editModal.trigger}}**, **{{ui:audits.findingModal.trigger}}** and the checklist result lists appear only for Owners, Admins and Editors. Readers, Auditors and AI admins see each audit read-only, with each checklist item's result shown as a badge. A {{ui:audits.completed}} or {{ui:audits.cancelled}} audit is read-only for everyone; see [Move an audit on](#move-an-audit-on).
+The **{{ui:audits.newAudit}}** button, the status buttons, **{{ui:audits.detail.cancelAudit}}** and **{{ui:audits.editModal.trigger}}** appear only for Owners, Admins and Editors. The checklist result lists and **{{ui:audits.findingModal.trigger}}** also appear for Auditors, who record results and raise findings without changing the audit itself. Readers and AI admins see each audit read-only, with each checklist item's result shown as a badge. A {{ui:audits.completed}} or {{ui:audits.cancelled}} audit is read-only for everyone; see [Move an audit on](#move-an-audit-on).
 
-If your workspace uses custom roles, these changes follow the built-in role your custom role is based on, not the custom role's own permissions.
+If your workspace uses custom roles, creating, editing and moving an audit follow the built-in role your custom role is based on. Recording checklist results also follows the custom role's **{{ui:admin.roles.actions.fieldwork}}** permission, and raising a finding needs that permission and its permission to create findings.
 
 ## What it is for
 
-Use the page to run internal audits: plan one against a framework, work through its checklist marking each item passed or failed, and record what you find. A failed checklist item becomes a finding with a remediation task. From here you also reach the cycles and packs you prepare for an external auditor.
+Use the page to run internal audits: plan one against a framework, work through its checklist marking each item passed, failed or not applicable, and record what you find. A failed checklist item becomes a finding with a remediation task. From here you also reach the cycles and packs you prepare for an external auditor.
 
 ## What you see
 
@@ -65,8 +65,8 @@ Below them, **{{ui:audits.hub.startTitle}}** sets out six numbered steps. Steps 
 - Its title and, for Owners, Admins and Editors, the buttons that change its status and **{{ui:audits.editModal.trigger}}**.
 - Its scope, when one was written.
 - Its **{{ui:audits.auditors}}**, when any were entered.
-- **{{ui:audits.checklist}}**, with the number of items. Each item shows its text and a badge with its result, {{ui:audits.notTested}}, {{ui:audits.pass}} or {{ui:audits.fail}}. Owners, Admins and Editors also get a result list beside each item. An item's note, when it has one, is shown under its text.
-- **{{ui:audits.findingsTab}}**, with the number of findings and, for Owners, Admins and Editors, the **{{ui:audits.findingModal.trigger}}** button. Each finding shows its title, which opens it in the [{{ui:findings.title}}](findings.md), and its severity, such as **{{ui:audits.findingModal.severityOptions.HIGH}}**, in the register's colours.
+- **{{ui:audits.checklist}}**, with the number of items. Each item shows its text and a badge with its result, {{ui:audits.notTested}}, {{ui:audits.pass}}, {{ui:audits.fail}} or {{ui:audits.notApplicable}}. Owners, Admins, Editors and Auditors also get a result list beside each item. An item's note, when it has one, is shown under its text.
+- **{{ui:audits.findingsTab}}**, with the number of findings and, for Owners, Admins, Editors and Auditors, the **{{ui:audits.findingModal.trigger}}** button. Each finding shows its title, which opens it in the [{{ui:findings.title}}](findings.md), and its severity, such as **{{ui:audits.findingModal.severityOptions.HIGH}}**, in the register's colours.
 
 Under its scope, the panel names the audit's **{{ui:audits.newModal.framework}}**, its **{{ui:audits.newModal.cycle}}** and its **{{ui:audits.editModal.labelSchedule}}**, when it has them. Its departments and criteria are in the **{{ui:audits.editModal.trigger}}** form.
 
@@ -85,9 +85,9 @@ The page cannot add, reword or remove checklist items. If you close the form aft
 
 ### Record checklist results
 
-Choose a result in the list beside each item, and the message **{{ui:audits.detail.checklistSaved}}** confirms it. Changing the result keeps the item's note.
+Choose a result in the list beside each item, {{ui:audits.notTested}}, {{ui:audits.pass}}, {{ui:audits.fail}} or {{ui:audits.notApplicable}}, and the message **{{ui:audits.detail.checklistSaved}}** confirms it. Changing the result keeps the item's note. Choose {{ui:audits.notApplicable}} for an item that does not apply to this audit; it raises nothing.
 
-When an item moves to {{ui:audits.fail}} from any other result, Inflect also raises a finding on the audit, a {{ui:findings.nonconformity}} of {{ui:findings.medium}} severity titled with the item's text, and a remediation task for it. Setting the item back and failing it again does not raise a second one.
+When an item moves to {{ui:audits.fail}} from any other result, Inflect also raises a finding on the audit, a {{ui:findings.nonconformity}} of {{ui:findings.medium}} severity titled with the item's text, and a remediation task for it. The task is not assigned to anyone, whoever recorded the result, so the workspace decides who remediates. Setting the item back and failing it again does not raise a second one.
 
 ### Move an audit on
 

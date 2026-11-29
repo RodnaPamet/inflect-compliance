@@ -74,6 +74,12 @@ interface FindingsClientProps {
      */
     canCreate: boolean;
     /**
+     * Whether the creator sets a finding's client fields (assignee, due date):
+     * the write half of the create floor (#6035). An auditor raising findings
+     * through audit fieldwork alone gets the form without them.
+     */
+    setsClientFields?: boolean;
+    /**
      * May change a finding: `findings.edit`, the key `PUT /findings/{id}`
      * asks, AND the coarse write tier `updateFinding` asserts. Decides the
      * status actions and the detail sheet's Edit. Without these two, Readers,
@@ -143,6 +149,7 @@ function FindingsPageInner({
     initialFilters,
     tenantSlug,
     canCreate,
+    setsClientFields = true,
     canEdit,
     translations: t,
     filterDefs,
@@ -471,6 +478,7 @@ function FindingsPageInner({
                     setOpen={setShowForm}
                     tenantSlug={tenantSlug}
                     apiUrl={apiUrl}
+                    setsClientFields={setsClientFields}
                 />
             )}
 

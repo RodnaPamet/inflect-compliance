@@ -23,13 +23,13 @@ The breadcrumb reads **{{ui:findings.list.crumbDashboard}}** › **{{ui:findings
 | --- | --- |
 | View the register | Every role: Owner, Admin, Editor, Reader, Auditor and AI admin |
 | Open a finding's panel and read every field | Every role |
-| Create a finding | Owner, Admin, Editor |
+| Create a finding | Owner, Admin, Editor, Auditor |
 | Edit a finding | Owner, Admin, Editor |
 | Move a finding to its next status | Owner, Admin, Editor |
 
-Readers, Auditors and AI admins see no **{{ui:findings.newFinding}}** button, no {{ui:common.actions}} column and no **{{ui:findings.detail.edit}}** button.
+Readers and AI admins see no **{{ui:findings.newFinding}}** button, no {{ui:common.actions}} column and no **{{ui:findings.detail.edit}}** button. Auditors see **{{ui:findings.newFinding}}** but not the other two: an Auditor describes a finding and leaves its assignee and due date to the workspace, so its form has neither field.
 
-If your workspace uses custom roles, the role's own **{{ui:admin.resourceLabels.findings}}** permissions decide: **{{ui:admin.roles.actions.view}}** to open the register, **{{ui:admin.roles.actions.create}}** to create a finding, and **{{ui:admin.roles.actions.edit}}** to edit one or move its status. Creating and changing also need a base role that can make changes: Owner, Admin or Editor. A role without view sees **{{ui:findings.accessTitle}}** instead of the register.
+If your workspace uses custom roles, the role's own **{{ui:admin.resourceLabels.findings}}** permissions decide: **{{ui:admin.roles.actions.view}}** to open the register, **{{ui:admin.roles.actions.create}}** to create a finding, and **{{ui:admin.roles.actions.edit}}** to edit one or move its status. Changing also needs a base role that can make changes: Owner, Admin or Editor. Creating needs that, or the role's **{{ui:admin.roles.actions.fieldwork}}** permission, which is how an Auditor-based role creates findings; such a role cannot set a finding's assignee or due date. A role without view sees **{{ui:findings.accessTitle}}** instead of the register.
 
 ## What it is for
 

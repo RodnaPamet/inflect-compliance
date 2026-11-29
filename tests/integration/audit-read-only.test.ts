@@ -25,6 +25,8 @@ const TENANTS = [T1, T2];
 
 let ctx: RequestContext;
 let otherCtx: RequestContext;
+/** An AUDITOR member of T1 (#6035): fieldwork through `audits.fieldwork`. */
+let auditorCtx: RequestContext;
 
 async function clearOwnRows() {
     await prisma.task.deleteMany({ where: { tenantId: { in: TENANTS } } });
@@ -48,6 +50,10 @@ beforeAll(async () => {
         contexts.push(makeRequestContext('EDITOR', { tenantId, tenantSlug: tenantId, userId: user.id }));
     }
     [ctx, otherCtx] = contexts;
+    const auditorEmail = `auditor-${T1}@audit-read-only.test`;
+    const auditor = await prisma.user.create({ data: { email: auditorEmail, emailHash: hashForLookup(auditorEmail) } });
+    await prisma.tenantMembership.create({ data: { tenantId: T1, userId: auditor.id, role: Role.AUDITOR } });
+    auditorCtx = makeRequestContext('AUDITOR', { tenantId: T1, tenantSlug: T1, userId: auditor.id });
 });
 
 afterAll(async () => {
@@ -175,5 +181,49 @@ describe('POST /findings naming a closed audit (#5313 item 29)', () => {
         const { auditId } = await auditWith('COMPLETED');
         await createFinding(ctx, { ...body(auditId), sourceKind: 'AUDITOR_SHARE_COMMENT', sourceRef: 'comment-1' });
         expect(await prisma.finding.count({ where: { auditId } })).toBe(1);
+    });
+});
+
+// #6035, owner decision 2026-11-29: the Auditor records checklist results and
+// raises findings through `audits.fieldwork`, and stays on rung 2.
+describe('the Auditor’s fieldwork', () => {
+    it('records Not applicable on an open audit, and nothing cascades', async () => {
+        const { auditId, itemId } = await auditWith('IN_PROGRESS');
+        await updateAudit(auditorCtx, auditId, {
+            checklistUpdates: [{ id: itemId, result: 'NOT_APPLICABLE', notes: 'Out of scope this cycle' }],
+        });
+        expect((await prisma.auditChecklistItem.findUniqueOrThrow({ where: { id: itemId } })).result).toBe('NOT_APPLICABLE');
+        expect(await prisma.finding.count({ where: { auditId } })).toBe(0);
+    });
+
+    it('records a FAIL: the finding and an UNASSIGNED remediation task, both the auditor’s', async () => {
+        const { auditId, itemId } = await auditWith('IN_PROGRESS');
+        await updateAudit(auditorCtx, auditId, { checklistUpdates: [{ id: itemId, result: 'FAIL' }] });
+        const finding = await prisma.finding.findFirstOrThrow({ where: { auditId } });
+        expect(finding.assigneeUserId).toBeNull();
+        const task = await prisma.task.findFirstOrThrow({ where: { tenantId: T1, findingId: finding.id } });
+        expect(task).toMatchObject({ type: 'AUDIT_FINDING', source: 'AUDIT', assigneeUserId: null, createdByUserId: auditorCtx.userId });
+    }, 30_000);
+
+    it('may not change the audit itself', async () => {
+        const { auditId, itemId } = await auditWith('IN_PROGRESS');
+        await expect(
+            updateAudit(auditorCtx, auditId, { title: 'Renamed', checklistUpdates: [{ id: itemId, result: 'PASS' }] }),
+        ).rejects.toMatchObject({ status: 403 });
+        const item = await prisma.auditChecklistItem.findUniqueOrThrow({ where: { id: itemId } });
+        expect(item.result).toBe('NOT_TESTED');
+    });
+
+    it('raises a finding, and is refused one that sets the client’s fields', async () => {
+        const { auditId } = await auditWith('IN_PROGRESS');
+        const raised = await createFindingFromRequest(auditorCtx, {
+            auditId, title: 'Access review evidence missing', description: 'No sign-off for Q3', severity: 'MEDIUM', type: 'NONCONFORMITY',
+        } as never);
+        expect(raised.auditId).toBe(auditId);
+        await expect(
+            createFindingFromRequest(auditorCtx, {
+                auditId, title: 'With a due date', description: 'x', severity: 'LOW', type: 'OBSERVATION', dueDate: '2026-12-31',
+            } as never),
+        ).rejects.toMatchObject({ status: 403, details: { reason: 'FIELDWORK_FINDING_SETS_CLIENT_FIELDS', fields: ['dueDate'] } });
     });
 });

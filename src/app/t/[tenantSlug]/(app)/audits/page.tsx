@@ -3,6 +3,7 @@ import { getTenantCtx } from '@/app-layer/context';
 import { listAudits } from '@/app-layer/usecases/audit';
 import { tenantHasNis2 } from '@/app-layer/usecases/nis2-gap-lifecycle';
 import { AuditsClient } from './AuditsClient';
+import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,6 +54,8 @@ export default async function AuditsPage({
                 cycleId={cycleId}
                 hasNis2={hasNis2}
                 canWrite={ctx.permissions.canWrite}
+                mayDoFieldwork={mayDoAuditFieldwork(ctx)}
+                mayRaiseFindings={ctx.appPermissions.findings.create && mayDoAuditFieldwork(ctx)}
                 translations={{
                     title: t('title'),
                 listDescription: t('listDescription'),
