@@ -18413,7 +18413,9 @@
           "CONCURRED": "съгласен",
           "DISSENTED": "несъгласен",
           "INDETERMINATE": "неопределен"
-        }
+        },
+        "standardsHeading": "Как пакетът подкрепя одиторските стандарти",
+        "standardLimits": "Ограничения, които се отнасят до него: {list}"
       },
       "soaItemName": "Декларация за приложимост — {framework}",
       "packStatus": {

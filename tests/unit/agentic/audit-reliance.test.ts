@@ -263,7 +263,7 @@ describe('a pack holding workpapers of catalogue versions 1 and 2', () => {
 
     it('lists both versions, and states each one\'s standing on its own issue', () => {
         const { summary } = both();
-        expect(summary.schemaVersion).toBe(2);
+        expect(summary.schemaVersion).toBe(3);
         expect(summary.catalogue.versions).toEqual([1, 2]);
         expect(summary.catalogue.byVersion).toEqual([
             { catalogueVersion: 1, internalAuditApproval: 'OWNER_APPROVED_NOT_INDEPENDENT', providerAgreement: 'OWNER_APPROVED_NOT_INDEPENDENT', providerMethodologyReference: 'OWNER_APPROVED_NOT_INDEPENDENT', recordedOn: '#3663' },

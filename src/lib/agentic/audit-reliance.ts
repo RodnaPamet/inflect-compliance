@@ -38,13 +38,16 @@ import {
 import { AUDIT_PROCEDURE_CATALOGUE_VERSION, PERIOD_LABEL, periodBounds } from './audit-workpaper';
 import { METRIC_DEFINITIONS, type MetricDefinition } from './report-definitions';
 import { workpaperReviewRate, type WorkpaperReviewRate } from './workpaper-review-sampling';
+import { relianceStandardsFor, type RelianceStandardsBlock } from './audit-reliance-standards';
 
 /**
  * Bumped when a snapshot's shape changes, so a reader can tell two packs apart.
  * 2: the summary's `catalogue` gained `byVersion`, the standing of each catalogue
  * version the pack's workpapers were written under (catalogue version 2, #4379).
+ * 3: the summary gained `standards`, which part of the pack supports each of
+ * ISA 610, 500, 530 and 230 (#6016).
  */
-export const RELIANCE_SNAPSHOT_VERSION = 2;
+export const RELIANCE_SNAPSHOT_VERSION = 3;
 export const RELIANCE_CONTROL_SNAPSHOT_TYPE = 'AGENT_AUDIT_RELIANCE_CONTROL';
 export const RELIANCE_SUMMARY_SNAPSHOT_TYPE = 'AGENT_AUDIT_RELIANCE_SUMMARY';
 
@@ -240,6 +243,8 @@ export interface RelianceSummarySnapshot {
     readonly agreement: WorkpaperReviewRate & { readonly workpapers: number; readonly notDrawn: number };
     readonly definitions: readonly MetricDefinition[];
     readonly limits: readonly ReliancePackLimit[];
+    /** Which part of the pack supports each auditing standard's evaluation (#6016). */
+    readonly standards: RelianceStandardsBlock;
 }
 
 /**
@@ -541,6 +546,7 @@ export function planReliancePack(input: RelianceInput): ReliancePlanResult {
         agreement,
         definitions: RELIANCE_METRIC_IDS.map((id) => METRIC_DEFINITIONS[id]),
         limits: packLimits,
+        standards: relianceStandardsFor(packLimits),
     };
 
     return {

@@ -60,6 +60,17 @@ interface SummaryRelianceView {
     agreement: SamplingView;
     definitions: { id: string; label: string; population: string; excludes: string[] }[];
     limits: string[];
+    /** Absent on a pack frozen before #6016 (schema version 2 and below). */
+    standards?: {
+        statement: string;
+        entries: {
+            standard: string;
+            reference: string;
+            evaluates: string;
+            bases: { id: string; statement: string; supportedBy: string[] }[];
+            packLimits: string[];
+        }[];
+    };
 }
 
 type RelianceView = ControlRelianceView | SummaryRelianceView;
@@ -103,6 +114,41 @@ export const RELIANCE_STATE_LABELS: ReadonlySet<string> = new Set([
     'DISSENTED',
     'INDETERMINATE',
 ]);
+
+/**
+ * Which part of the pack supports each auditing standard's evaluation (#6016).
+ * The text is the frozen snapshot's own, as the catalogue statement and the
+ * metric definitions are: a pack is a record of what was said when it froze.
+ */
+function Standards({ standards, id }: { standards: NonNullable<SummaryRelianceView['standards']>; id: string }) {
+    const t = useTranslations('external.auditShare.reliance');
+    return (
+        <div className="space-y-tight" data-testid={`reliance-standards-${id}`}>
+            <p className="text-xs font-medium">{t('standardsHeading')}</p>
+            <p className="text-xs text-content-muted">{standards.statement}</p>
+            {standards.entries.map((e) => (
+                <div key={e.standard} className="text-xs" data-testid={`reliance-standard-${e.standard}`}>
+                    <p className="font-medium">{e.reference}</p>
+                    <p className="text-content-muted">{e.evaluates}</p>
+                    <ul className="list-disc pl-4 text-content-muted">
+                        {e.bases.map((b) => (
+                            <li key={b.id}>{b.statement}</li>
+                        ))}
+                    </ul>
+                    {e.packLimits.length > 0 && (
+                        <p className="text-content-muted" data-testid={`reliance-standard-limits-${e.standard}`}>
+                            {t('standardLimits', {
+                                list: e.packLimits
+                                    .map((code) => (RELIANCE_LIMIT_LABELS.has(code) ? t(`limit.${code}`) : code))
+                                    .join('; '),
+                            })}
+                        </p>
+                    )}
+                </div>
+            ))}
+        </div>
+    );
+}
 
 const percent = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
@@ -217,6 +263,7 @@ export function RelianceSnapshotBlock({ snapshot, itemId }: { snapshot: unknown;
                     </div>
                 ))}
             </div>
+            {view.standards && <Standards standards={view.standards} id={itemId} />}
         </div>
     );
 }

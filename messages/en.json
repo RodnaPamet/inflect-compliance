@@ -18413,7 +18413,9 @@
           "CONCURRED": "concurred",
           "DISSENTED": "dissented",
           "INDETERMINATE": "indeterminate"
-        }
+        },
+        "standardsHeading": "How this pack supports the auditing standards",
+        "standardLimits": "Limits that bear on it: {list}"
       },
       "soaItemName": "Statement of Applicability — {framework}",
       "packStatus": {

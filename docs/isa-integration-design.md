@@ -55,7 +55,19 @@ it with controls it already holds), declared bare in
 `tests/guardrails/isa315-readiness-library.test.ts` holds its labelling, its
 prose and its crosswalks.
 
-The pieces the other tracks build on exist:
+**Track 2 has shipped** (#6016). The reliance pack's summary item carries a
+`standards` block (snapshot schema version 3), built by the pure
+`src/lib/agentic/audit-reliance-standards.ts`. For each of ISA 610, 500, 530
+and 230 it names what the external auditor evaluates, in our own words, and the
+pack fields designed to support that evaluation. It also lists the limits the
+pack carries that bear on it. A unit test walks every field pointer against a
+planned pack and refuses conformance wording
+(`tests/unit/agentic/audit-reliance-standards.test.ts`). The pack page and the
+share page render it (`RelianceSnapshotBlock`), and
+`docs/agentic-audit-reliance-memo.md` describes it to the auditor. It adds no
+read: the assembler already held every fact it points at.
+
+The pieces the remaining tracks build on exist:
 
 - **The framework library system** (`docs/framework-library-system.md`): YAML
   libraries in `src/data/libraries/`, mapping sets in
@@ -105,7 +117,9 @@ and tenants already ask whether their ISO or SOC 2 controls answer it.
 - **No schema or code change.** The library sync, the text-hash guardrail and
   the catalogue-reaches-production guardrail carry it.
 
-### Track 2: the reliance pack, #6016
+### Track 2: the reliance pack, #6016 (shipped)
+
+Shipped as described below; see Current state for what is in the repository.
 
 An external auditor deciding whether to rely on the auditor agent's workpapers
 judges them against four standards. A section of the reliance memo, and a block
