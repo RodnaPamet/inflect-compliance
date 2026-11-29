@@ -32,7 +32,8 @@ An auditor cannot yet do an audit in Inflect.
   - read the auditor agent's workpapers (`audit-workpaper.ts` needs `audits.manage` or `audits.workpaper_view`, and no route lists them);
   - verify the audit log chain;
   - download evidence linked to no control.
-- **Two keys it holds do nothing.** `audits.share` (sharing is decided by built-in role, `src/lib/audit-readiness/access.ts`) and `admin.compliance_dsar_view` (the page and the edge refuse it).
+- **It reads the DSAR register** (`admin.compliance_dsar_view`), from a link on the Audits hub. It cannot record or move a request. The edge admits it to a GET of `/api/t/:slug/admin/dsar-requests` only (`DSAR_VIEW_READ_PATHS`).
+- **It holds no `audits.share`.** Sharing is decided by built-in role, OWNER or ADMIN (`src/lib/audit-readiness/access.ts`).
 
 **An external auditor never signs in.**
 

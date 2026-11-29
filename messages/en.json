@@ -4009,7 +4009,8 @@
       "emptyDesc": "Create your first audit to start tracking checklist results and findings.",
       "emptyDescReadOnly": "Owners, Admins and Editors can create audits.",
       "truncatedHint": "Pick a cycle in the Cycle picker to list only that cycle's audits.",
-      "workpaperReviews": "Workpaper reviews"
+      "workpaperReviews": "Workpaper reviews",
+      "dsarRegister": "Data subject requests"
     },
     "readinessLegend": {
       "aria": "How the readiness score works",

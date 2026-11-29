@@ -767,8 +767,9 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 continuity: { edit: false },
                 processes: { edit: false },
                 frameworks: { view: true, install: false },
-                // Auditors can view and maybe export/share depending on policy, but let's keep view/share
-                audits: { view: true, manage: false, freeze: false, share: true, workpaper_view: false },
+                // #6033 — no `share`: a pack is shared by built-in role, OWNER or
+                // ADMIN (`lib/audit-readiness/access.ts`), so the key granted nothing.
+                audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false },
                 reports: { view: true, export: true, schedule_external: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: true, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: true, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };
@@ -866,7 +867,8 @@ function readerPermissions(): PermissionSet {
 // scope, via `getTenantCtx`) OR `OrgContext` (org scope, via
 // `getOrgCtx`) — never both at the same time. The drill-down from
 // portfolio → tenant detail re-resolves as `RequestContext` against
-// the auto-provisioned AUDITOR membership, where the existing
+// the ADMIN membership provisioned in every child tenant for an org
+// administrator (`usecases/org-provisioning.ts`), where the existing
 // per-tenant permissions take over.
 
 /**
@@ -875,10 +877,10 @@ function readerPermissions(): PermissionSet {
  *   - canViewPortfolio  — see the org dashboard summary cards
  *                         (snapshot aggregates across child tenants).
  *   - canDrillDown      — open per-tenant detail rows from the
- *                         portfolio. ORG_ADMIN only — relies on the
- *                         auto-provisioned AUDITOR `TenantMembership`
- *                         in every child tenant; ORG_READER doesn't
- *                         get that auto-provisioning, so even if the
+ *                         portfolio. ORG_ADMIN and ORG_OWNER — relies on
+ *                         the ADMIN `TenantMembership` provisioned in
+ *                         every child tenant; ORG_READER doesn't
+ *                         get that provisioning, so even if the
  *                         UI hint were `true` they'd 403 at the
  *                         tenant RLS layer.
  *   - canExportReports  — CSV/PDF export of portfolio summary +
@@ -922,7 +924,7 @@ export type OrgPermissionSet = {
     /**
      * Turn the agent profile surface and the Tool Runner engine on or off for
      * the organization's workspaces, where the deployment leaves them open
-     * (#4557). ORG_ADMIN; the ORG_OWNER role, when it lands, holds it too.
+     * (#4557). ORG_ADMIN and ORG_OWNER.
      * Reading the switches takes only `canViewPortfolio`.
      */
     canManageAgentSwitches: boolean;

@@ -6,8 +6,9 @@
  * gate on the BUILT-IN role (`ctx.role`), not on a permission key. The pages
  * used to gate on `audits.manage` / `audits.share`, which hold different
  * populations: `audits.manage` is OWNER + ADMIN, so an Editor could not see
- * controls the server allowed them, and `audits.share` is held by AUDITOR, so
- * an Auditor saw share, resolve and create-finding buttons that always failed.
+ * controls the server allowed them, and `audits.share` was held by AUDITOR
+ * (until #6033 removed it), so an Auditor saw share, resolve and
+ * create-finding buttons that always failed.
  * The policies now read these predicates, and the pages read them through
  * `auditReadinessAccess`, so the two cannot drift apart again.
  *

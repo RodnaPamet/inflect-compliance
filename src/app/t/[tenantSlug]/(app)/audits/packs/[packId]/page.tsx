@@ -703,8 +703,8 @@ export default function PackDetailPage() {
                             />
                         </>
                     )}
-                    {/* Owner and Admin only: an Auditor holds `audits.share`
-                        but the server refuses every share action to that role. */}
+                    {/* Owner and Admin only: the server refuses every share
+                        action to any other role. */}
                     {isFrozen && access.sharePacks && (
                         <UpgradeGate feature="AUDIT_PACK_SHARING">
                             <IconAction variant="primary" onClick={() => { setShareExpiry(defaultShareExpiry()); setShareModalOpen(true); }} loading={sharing} id="share-pack-btn" icon={<AppIcon name="share" size={16} />} label={tx('packs.generateShareLink')} />

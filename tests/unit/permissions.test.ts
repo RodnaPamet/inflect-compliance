@@ -35,8 +35,9 @@ describe('Permissions Map', () => {
         expect(permissions.controls.edit).toBe(false);
         expect(permissions.evidence.upload).toBe(false);
 
-        // Auditors can share audits
-        expect(permissions.audits.share).toBe(true);
+        // #6033 — sharing is decided by built-in role (OWNER/ADMIN); the key
+        // granted an Auditor nothing, so it holds none.
+        expect(permissions.audits.share).toBe(false);
         expect(permissions.audits.freeze).toBe(false);
     });
 

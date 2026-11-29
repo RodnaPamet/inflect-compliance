@@ -29,17 +29,20 @@
  * `assertCanAdmin` / `assertCanAudit`), so the page renders the forbidden page
  * rather than an error when the read would refuse.
  *
- * The one row without `admin.view` is the audit log: owner decision
- * 2026-10-29, an AUDITOR may read it, so it takes exactly what `listAuditLogs`
- * asserts (`canAudit`: OWNER, ADMIN, AUDITOR).
+ * Three rows stand without `admin.view`, each by owner decision, and each
+ * admits AUDITOR beside the admin roles:
+ *   - the audit log (2026-10-29): exactly what `listAuditLogs` asserts
+ *     (`canAudit`: OWNER, ADMIN, AUDITOR);
+ *   - the reconciliation queue (2026-11-15, #5695): its view key;
+ *   - the DSAR register (2026-11-29, #6033): its view key.
  *
  * ═══ THE CLIENT LAYOUT READS THIS TABLE TOO ═══
  *
  * The layout shows a page when the caller holds `admin.view` OR the page's own
- * row here admits them (`adminPageRouteForPath`). Every row but the audit
- * log's includes `admin.view`, so for those the second half adds nobody; for
- * the audit log it is what lets an AUDITOR see the page the server already
- * renders for them. One table, so what the screen shows and what the server
+ * row here admits them (`adminPageRouteForPath`). Every other row includes
+ * `admin.view`, so for those the second half adds nobody; for the three above
+ * it is what lets an AUDITOR see the page the server already renders for
+ * them. One table, so what the screen shows and what the server
  * sends cannot disagree about a page in it.
  *
  * For every built-in OWNER and ADMIN each row admits, so they see no change.
@@ -48,7 +51,7 @@
  *
  * Every row also requires the caller's own membership role — not a custom
  * role's base — to be one the edge admits to an admin path: OWNER or ADMIN
- * (`EDGE_ADMIN_ROLES`), and on the audit log AUDITOR too. Without it a custom
+ * (`EDGE_ADMIN_ROLES`), and on the three rows above AUDITOR too. Without it a custom
  * role that grants `admin.view` to a Reader, Editor or Auditor membership
  * opened the admin pages while the edge refused almost every call they make
  * (owner decision 2026-10-30, #4581 B). An absent membership role admits
@@ -96,8 +99,18 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     '/admin/billing': { keys: ['admin.view', 'admin.manage'] },
     // `GET /devices` is `personnel.view`.
     '/admin/devices': { keys: ['admin.view', 'personnel.view'] },
-    // `GET /admin/dsar-requests` and `listDsarRequests` are `admin.compliance_dsar_view`.
-    '/admin/dsar-requests': { keys: ['admin.view', 'admin.compliance_dsar_view'] },
+    // `GET /admin/dsar-requests` and `listDsarRequests` are
+    // `admin.compliance_dsar_view`. #6033, owner decision 2026-11-29: the view
+    // key is enough to open the register, and AUDITOR is the one role below the
+    // admin roles that holds it, so an auditor reads it as compliance evidence.
+    // The edge admits an AUDITOR membership to a GET of the register's route
+    // (`DSAR_VIEW_READ_PATHS`, `DSAR_VIEW_EDGE_ROLES`); its POST and PATCH are
+    // `admin.compliance_dsar_manage`, which the page reads for its buttons. No
+    // `admin.view`, as for the reconciliation queue below.
+    '/admin/dsar-requests': {
+        keys: ['admin.compliance_dsar_view'],
+        roles: ['OWNER', 'ADMIN', 'AUDITOR'],
+    },
     // `listAgentCredentials` asserts `canAdmin`.
     '/admin/mcp': { keys: ['admin.view'], tier: 'canAdmin' },
     // The legacy reconciliation queue (#5695, owner decisions 2026-11-15: the

@@ -707,9 +707,10 @@ export const AGENT_ADMIN_API_STATIC_SEGMENTS: readonly string[] = [
  *     admitting it decides nothing by itself
  *
  * Nothing under those paths, no other method, and no other admin path: AUDITOR
- * holds no key that writes, and the only other admin key it holds
- * (`compliance_dsar_view`) is not widened here. The handler's literal
- * `requirePermission` stays the authority, as for every role.
+ * holds no key that writes. Its other admin read, the DSAR register
+ * (`compliance_dsar_view`), has its own allowance below
+ * (`DSAR_VIEW_READ_PATHS`, #6033). The handler's literal `requirePermission`
+ * stays the authority, as for every role.
  */
 export const AUDITOR_ADMIN_READ_PATHS: readonly string[] = [
     '/api/t/[slug]/admin/agents',
@@ -798,6 +799,43 @@ export function isReconciliationViewReadPath(pathname: string, method: string | 
 }
 
 /**
+ * The DSAR register's admin API READ the edge admits an AUDITOR to (#6033,
+ * owner decision 2026-11-29: the Auditor's `admin.compliance_dsar_view` is made
+ * to work, so an auditor reads the register as compliance evidence). One exact
+ * template, GET or HEAD only:
+ *
+ *   - `/api/t/[slug]/admin/dsar-requests`  the register's rows
+ *
+ * The same route's POST and PATCH are `admin.compliance_dsar_manage`, which
+ * AUDITOR does not hold, and stay refused here because only a read is
+ * admitted. The handler's literal `requirePermission` on the view key stays
+ * the authority. The edge reads the MEMBERSHIP role, so a custom role granting
+ * the key on a READER, EDITOR or AI_ADMIN membership is still refused.
+ * `tests/unit/dsar-view-key-edge.test.ts` pins the list, the roles and the
+ * refusals with the real middleware.
+ */
+export const DSAR_VIEW_READ_PATHS: readonly string[] = ['/api/t/[slug]/admin/dsar-requests'];
+
+/**
+ * The built-in roles below `EDGE_ADMIN_ROLES` whose permission set holds
+ * `admin.compliance_dsar_view`: AUDITOR alone. Spelled out, as
+ * `RECONCILIATION_VIEW_EDGE_ROLES` is, because this module runs at the edge
+ * and stays free of the permission tables; the test above holds it equal to
+ * `getPermissionsForRole`.
+ */
+export const DSAR_VIEW_EDGE_ROLES: ReadonlySet<string> = new Set(['AUDITOR']);
+
+/** Whether this request is a GET/HEAD of one of `DSAR_VIEW_READ_PATHS`. */
+export function isDsarViewReadPath(pathname: string, method: string | null | undefined): boolean {
+    const verb = (method ?? '').toUpperCase();
+    if (verb !== 'GET' && verb !== 'HEAD') return false;
+    const raw = tenantPathTemplate(pathname);
+    if (raw === null) return false;
+    const template = raw.endsWith('/') ? raw.slice(0, -1) : raw;
+    return DSAR_VIEW_READ_PATHS.includes(template);
+}
+
+/**
  * Pure gate function: may this session reach an admin path, judged by the
  * role it holds IN THE TENANT THE PATH NAMES (#3701)?
  *
@@ -815,6 +853,7 @@ export function isReconciliationViewReadPath(pathname: string, method: string | 
  *             #3699), or is AUDITOR and the request is a GET of the agent
  *             inventory (`AUDITOR_ADMIN_READ_PATHS`, #3710) or of the
  *             reconciliation queue (`RECONCILIATION_VIEW_READ_PATHS`, #5695)
+ *             or of the DSAR register (`DSAR_VIEW_READ_PATHS`, #6033)
  *   'deny'  — the role here is not
  *   'defer' — the URL's tenant is not in the claim. This gate does not own
  *             that answer: the tenant-access gate does, and it refuses
@@ -854,6 +893,9 @@ export function checkAdminAccess(
     // #5695 — AUDITOR (the one view-key holder below the admin roles) in THIS
     // tenant, reading the reconciliation queue only.
     if (RECONCILIATION_VIEW_EDGE_ROLES.has(here.role) && isReconciliationViewReadPath(pathname, method)) return 'allow';
+    // #6033 — AUDITOR (the one DSAR view-key holder below the admin roles) in
+    // THIS tenant, reading the DSAR register only.
+    if (DSAR_VIEW_EDGE_ROLES.has(here.role) && isDsarViewReadPath(pathname, method)) return 'allow';
     return 'deny';
 }
 

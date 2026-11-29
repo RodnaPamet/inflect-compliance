@@ -33,6 +33,8 @@ import {
 const ROUTES = Object.keys(ADMIN_PAGE_REQUIREMENTS) as AdminPageRoute[];
 /** The one page the reconciliation view key opens without `admin.view` (#5695). */
 const RECON: AdminPageRoute = '/admin/integrations/[connectionId]/reconciliation';
+/** The page the DSAR view key opens without `admin.view` (#6033). */
+const DSAR: AdminPageRoute = '/admin/dsar-requests';
 /** A built-in membership: its own role and its effective role are the same. */
 const builtIn = (role: string) => makeRequestContext(role, { membershipRole: role as Role });
 const admitted = (role: string, route: AdminPageRoute) =>
@@ -51,8 +53,23 @@ describe('built-in roles', () => {
         expect(ROUTES.filter((r) => admitted(role, r))).toEqual([]);
     });
 
-    test('AUDITOR reaches the audit log and the reconciliation queue, and nothing else', () => {
-        expect(ROUTES.filter((r) => admitted('AUDITOR', r)).sort()).toEqual(['/admin/audit-log', RECON].sort());
+    test('AUDITOR reaches the audit log, the reconciliation queue and the DSAR register, and nothing else', () => {
+        expect(ROUTES.filter((r) => admitted('AUDITOR', r)).sort()).toEqual(['/admin/audit-log', RECON, DSAR].sort());
+    });
+
+    // #6033, owner decision 2026-11-29: the Auditor's DSAR view key opens the register.
+    test('the DSAR register admits an AUDITOR membership on the view key, and refuses READER, EDITOR and a withheld key', () => {
+        const row = ADMIN_PAGE_REQUIREMENTS[DSAR];
+        expect(admitsAdminPage(makeRequestContext('AUDITOR', { membershipRole: 'AUDITOR' as Role }), row)).toBe(true);
+        for (const role of ['READER', 'EDITOR', 'AI_ADMIN']) {
+            const granted = { ...getPermissionsForRole(role as Role) };
+            granted.admin = { ...granted.admin, compliance_dsar_view: true };
+            const ctx = makeRequestContext(role, { membershipRole: role as Role, appPermissions: granted });
+            expect({ role, admitted: admitsAdminPage(ctx, row) }).toEqual({ role, admitted: false });
+        }
+        const withheld = { ...getPermissionsForRole('AUDITOR') };
+        withheld.admin = { ...withheld.admin, compliance_dsar_view: false };
+        expect(admitsAdminPage(makeRequestContext('AUDITOR', { membershipRole: 'AUDITOR' as Role, appPermissions: withheld }), row)).toBe(false);
     });
 
     test('the reconciliation queue refuses a member whose custom role withholds the view key', () => {
@@ -131,8 +148,9 @@ describe('custom roles are judged by their own keys', () => {
         const ctx = custom('ADMIN', { admin: { view: false } });
         const reached = ROUTES.filter((r) => admitsAdminPage(ctx, ADMIN_PAGE_REQUIREMENTS[r]));
         // The audit log asks `canAudit`, which the ADMIN base still carries; the
-        // reconciliation queue asks only its own view key (#5695).
-        expect(reached.sort()).toEqual(['/admin/audit-log', RECON].sort());
+        // reconciliation queue (#5695) and the DSAR register (#6033) ask only
+        // their own view keys.
+        expect(reached.sort()).toEqual(['/admin/audit-log', RECON, DSAR].sort());
     });
 });
 
@@ -160,6 +178,9 @@ describe('the membership\'s own role, as the edge reads it (#4581 B)', () => {
                 const expected = [
                     ...(membershipRole === 'AUDITOR' && ctx.permissions.canAudit ? ['/admin/audit-log'] : []),
                     ...(membershipRole === 'AUDITOR' && ctx.appPermissions.identity_reconciliation.view ? [RECON] : []),
+                    // …and the DSAR register on its view key (#6033), which this
+                    // custom role grants.
+                    ...(membershipRole === 'AUDITOR' && ctx.appPermissions.admin.compliance_dsar_view ? [DSAR] : []),
                 ].sort();
                 expect({ base, reached: reached.sort() }).toEqual({ base, reached: expected });
             }
@@ -245,14 +266,15 @@ describe('the client layout reads the same rows (adminPageRouteForPath)', () => 
         expect(adminPageRouteForPath(path)).toBeNull();
     });
 
-    test('the only rows that stand without admin.view are the audit log and the reconciliation queue', () => {
+    test('the only rows that stand without admin.view are the audit log, the reconciliation queue and the DSAR register', () => {
         // The layout shows a page whose row admits the caller, so a row without
         // admin.view opens that page on screen to whoever the row admits. Today
-        // that is two pages, each by owner decision (the audit log 2026-10-29;
-        // the reconciliation queue 2026-11-15, #5695); a third is a decision too.
+        // that is three pages, each by owner decision (the audit log 2026-10-29;
+        // the reconciliation queue 2026-11-15, #5695; the DSAR register
+        // 2026-11-29, #6033); a fourth is a decision too.
         const withoutAdminView = ROUTES.filter(
             (r) => !(ADMIN_PAGE_REQUIREMENTS[r].keys as readonly string[]).includes('admin.view'),
         );
-        expect(withoutAdminView.sort()).toEqual(['/admin/audit-log', RECON].sort());
+        expect(withoutAdminView.sort()).toEqual(['/admin/audit-log', RECON, DSAR].sort());
     });
 });
