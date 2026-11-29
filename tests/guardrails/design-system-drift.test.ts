@@ -86,6 +86,15 @@ const MIGRATED_PAGES = [
     // has nothing to migrate and does not raise the shared ceiling.
     'audits/workpaper-reviews/page.tsx',
     'audits/workpaper-reviews/WorkpaperReviewsClient.tsx',
+    // #6034 — the auditor agent's workpapers, list and one. PROMOTED ON
+    // LANDING, as the review queue above was: EntityListPage /
+    // EntityDetailLayout / MetaStrip / StatusBadge / InlineNotice /
+    // EmptyState and the shared WorkpaperRecord, semantic tokens only.
+    'audits/workpapers/page.tsx',
+    'audits/workpapers/WorkpapersClient.tsx',
+    'audits/workpapers/[workpaperId]/page.tsx',
+    'audits/workpapers/[workpaperId]/WorkpaperDetailClient.tsx',
+    'audits/workpapers/[workpaperId]/loading.tsx',
     'agents/review-quality/page.tsx',
     // Asset CSV import wizard; design-system-native from birth
     // (semantic tokens + Card/Button/DataTable/StatusBadge only).

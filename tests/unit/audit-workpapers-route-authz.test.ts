@@ -23,6 +23,7 @@ jest.mock('@/app-layer/context', () => ({
 
 const auditWrites: Array<{ action?: string; details?: unknown }> = [];
 jest.mock('@/lib/audit', () => ({
+    ...jest.requireActual('@/lib/audit'),
     appendAuditEntryOrQueue: jest.fn(async (entry: { action?: string }) => {
         auditWrites.push(entry);
         return { recorded: 'chain' as const, auditId: 'audit-x' };

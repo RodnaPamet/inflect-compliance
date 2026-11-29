@@ -5043,7 +5043,7 @@
       "sampledOf": "{sample} от {population}",
       "notReviewed": "Непрегледан",
       "sectionFindings": "Свързани констатации ({count})",
-      "noFindings": "Няма констатация, свързана с този работен документ."
+      "noFindings": "Няма свързани констатации"
     }
   },
   "findings": {

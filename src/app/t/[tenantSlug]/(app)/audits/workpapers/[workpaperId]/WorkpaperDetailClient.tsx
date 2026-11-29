@@ -13,7 +13,7 @@ import { useTranslations } from 'next-intl';
 import { WorkpaperRecord, type WorkpaperNarrative, type WorkpaperRecordData } from '@/components/audits/WorkpaperRecord';
 import { useWorkpaperLabels } from '@/components/audits/workpaper-labels';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
-import { StatusBadge } from '@/components/ui/status-badge';
+import { MetaStrip } from '@/components/ui/meta-strip';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
 
@@ -49,12 +49,18 @@ export function WorkpaperDetailClient({ tenantSlug, workpaperId }: { tenantSlug:
             title={title}
             meta={
                 wp ? (
-                    <div className="flex flex-wrap items-center gap-tight">
-                        <StatusBadge variant={conclusionVariant(wp.conclusion)}>
-                            {labels.conclusion(wp.conclusion, wp.conclusionBasis)}
-                        </StatusBadge>
-                        <span className="text-sm text-content-muted">{wp.periodLabel}</span>
-                    </div>
+                    <MetaStrip
+                        items={[
+                            {
+                                kind: 'status',
+                                label: t('workpaperReviews.fieldConclusion'),
+                                value: labels.conclusion(wp.conclusion, wp.conclusionBasis),
+                                variant: conclusionVariant(wp.conclusion),
+                            },
+                            { label: t('workpaperReviews.fieldPeriod'), value: wp.periodLabel },
+                            { kind: 'metric', label: t('workpapers.colExceptions'), value: wp.exceptionsJson.length },
+                        ]}
+                    />
                 ) : undefined
             }
             loading={isLoading || (!data && !error)}
