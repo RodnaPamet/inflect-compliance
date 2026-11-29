@@ -51,9 +51,13 @@ way in
   which is the defect. The row still requires the membership role to be
   OWNER, ADMIN or AUDITOR, so a custom role granting the key on a Reader or
   Editor membership opens nothing, matching the edge.
-- **The hub link asks the page's own row.** It is shown exactly where the page
-  opens. It is hidden from OWNER and ADMIN, who reach the page from the admin
-  console.
+- **The hub link and the page gate share one predicate.** The page's admission
+  rule lives in `src/lib/auth/dsar-register-access.ts`, because a route
+  directory is not a module another surface may import from
+  (`route-import-boundaries`); the page row reads its roles from there, the hub
+  reads `mayOpenDsarRegister`, and a test holds the two equal for every
+  built-in role. The link is hidden from OWNER and ADMIN, who reach the page
+  from the admin console.
 - **Stored custom roles are not migrated.** A custom role on an AUDITOR base
   keeps whatever `audits.share` it states; the key gates nothing anywhere.
 - **The org comment** said org administrators are provisioned as AUDITOR

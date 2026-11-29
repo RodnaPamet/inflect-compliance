@@ -46,7 +46,7 @@ import { ShadedRow } from '@/components/ui/shaded-row';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { membershipOpensAdminConsole } from '@/lib/auth/edge-admin-roles';
-import { ADMIN_PAGE_REQUIREMENTS, admitsAdminPage } from '../admin/_lib/admin-page-requirements';
+import { mayOpenDsarRegister } from '@/lib/auth/dsar-register-access';
 
 // listAudits → AuditRepository.list (auditListSelect). The lighter LIST row
 // (distinct from the detail AuditDetail). List map callback stays untyped.
@@ -156,12 +156,11 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
     // (nav links, list counters) — mirrors the assets/risks island pattern.
     const tx = useTranslations('audits');
     // #6033 — the DSAR register, for a member the page admits who has no admin
-    // console to reach it from (an Auditor). Asked with the page's own row, so
-    // the link is offered exactly where the page opens.
+    // console to reach it from (an Auditor). Asked with the predicate the
+    // page's own gate reads, so the link is offered exactly where it opens.
     const tenantCtx = useTenantContext();
     const offersDsarRegister =
-        admitsAdminPage(tenantCtx, ADMIN_PAGE_REQUIREMENTS['/admin/dsar-requests']) &&
-        !membershipOpensAdminConsole(tenantCtx.membershipRole);
+        mayOpenDsarRegister(tenantCtx) && !membershipOpensAdminConsole(tenantCtx.membershipRole);
     const tc = useContentText();
     const toast = useToast();
     const [selected, setSelected] = useState<AuditDetail | null>(null);

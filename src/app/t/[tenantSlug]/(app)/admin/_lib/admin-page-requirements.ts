@@ -63,6 +63,7 @@
 import type { Role } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
+import { DSAR_REGISTER_PAGE_ROLES } from '@/lib/auth/dsar-register-access';
 import { EDGE_ADMIN_ROLES } from '@/lib/auth/edge-admin-roles';
 import { hasPermission, type PermissionKey } from '@/lib/security/permission-key';
 
@@ -106,10 +107,11 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     // The edge admits an AUDITOR membership to a GET of the register's route
     // (`DSAR_VIEW_READ_PATHS`, `DSAR_VIEW_EDGE_ROLES`); its POST and PATCH are
     // `admin.compliance_dsar_manage`, which the page reads for its buttons. No
-    // `admin.view`, as for the reconciliation queue below.
+    // `admin.view`, as for the reconciliation queue below. The roles are read
+    // from the shared predicate the Audits hub links by.
     '/admin/dsar-requests': {
         keys: ['admin.compliance_dsar_view'],
-        roles: ['OWNER', 'ADMIN', 'AUDITOR'],
+        roles: DSAR_REGISTER_PAGE_ROLES,
     },
     // `listAgentCredentials` asserts `canAdmin`.
     '/admin/mcp': { keys: ['admin.view'], tier: 'canAdmin' },

@@ -23,6 +23,7 @@ import { makeRequestContext } from '../helpers/make-context';
 import { getPermissionsForRole, type PermissionSet } from '@/lib/permissions';
 import { AI_ADMIN_ADMIN_PATH_PREFIXES, EDGE_ADMIN_ROLES } from '@/lib/auth/guard';
 import type { Role } from '@prisma/client';
+import { mayOpenDsarRegister } from '@/lib/auth/dsar-register-access';
 import {
     ADMIN_PAGE_REQUIREMENTS,
     adminPageRouteForPath,
@@ -276,5 +277,32 @@ describe('the client layout reads the same rows (adminPageRouteForPath)', () => 
             (r) => !(ADMIN_PAGE_REQUIREMENTS[r].keys as readonly string[]).includes('admin.view'),
         );
         expect(withoutAdminView.sort()).toEqual(['/admin/audit-log', RECON, DSAR].sort());
+    });
+});
+
+// #6033 — the Audits hub links the register by a shared predicate (a route
+// directory is not a module another surface may import from). It must say
+// exactly what the page gate says, for every built-in role, key held or not.
+describe('mayOpenDsarRegister says what the DSAR page gate says', () => {
+    const ROLES = ['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN'] as const;
+    test.each(ROLES.flatMap((role) => [true, false].map((held) => [role, held] as const)))(
+        '%s membership, view key %s',
+        (role, held) => {
+            const granted = { ...getPermissionsForRole(role as Role) };
+            granted.admin = { ...granted.admin, compliance_dsar_view: held };
+            const ctx = makeRequestContext(role, { membershipRole: role as Role, appPermissions: granted });
+            expect(mayOpenDsarRegister(ctx)).toBe(admitsAdminPage(ctx, ADMIN_PAGE_REQUIREMENTS[DSAR]));
+        },
+    );
+
+    test('it admits OWNER, ADMIN and AUDITOR holding the key, and nobody with no membership role', () => {
+        const admittedRoles = ROLES.filter((role) => {
+            const granted = { ...getPermissionsForRole(role as Role) };
+            granted.admin = { ...granted.admin, compliance_dsar_view: true };
+            return mayOpenDsarRegister({ membershipRole: role, appPermissions: granted });
+        });
+        expect([...admittedRoles].sort()).toEqual(['ADMIN', 'AUDITOR', 'OWNER']);
+        expect(mayOpenDsarRegister({ membershipRole: null, appPermissions: getPermissionsForRole('OWNER') })).toBe(false);
+        expect(mayOpenDsarRegister({ membershipRole: 'OWNER', appPermissions: null })).toBe(false);
     });
 });
