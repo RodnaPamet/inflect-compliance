@@ -34,6 +34,7 @@ import {
     strengthToConfidence,
 } from '../../services/cross-framework-traceability';
 import { resolveFamilyRequirementAliases } from '../../services/framework-representation-aliases';
+import { frameworkFamilyId } from '../../domain/framework-representation';
 import {
     loadControlsByRequirement,
     loadFrameworkCatalogue,
@@ -209,4 +210,90 @@ export async function computeInheritedCoverage(
             truncated: requirementsTruncated || inherited.truncated,
         };
     });
+}
+
+// ─── The Frameworks list's hint (#6030) ──────────────────────────────────────
+
+/** How many frameworks one list render works the reach out for. */
+export const INHERITED_REACH_CANDIDATE_CAP = 12;
+
+export interface InheritedReachSummary {
+    /**
+     * Framework key → requirements with no control of their own that the
+     * tenant's controls on another framework reach (PARTIALLY_COVERED plus
+     * REVIEW_NEEDED). Only frameworks with at least one are present.
+     */
+    readonly reach: Readonly<Record<string, number>>;
+    /** TRUE when more frameworks qualified than `INHERITED_REACH_CANDIDATE_CAP`; the rest carry no hint. */
+    readonly truncated: boolean;
+}
+
+/**
+ * The Frameworks list's "partly covered from your other frameworks" hint.
+ *
+ * The list's percentage counts only requirements with a control of their own,
+ * so a framework the tenant already answers through the crosswalks (ISA 315,
+ * reached from COSO, ISO/IEC 27001 and SOC 2) reads 0% "Available". This says
+ * how many of its requirements the tenant's other controls reach, without
+ * changing what the percentage means: inherited coverage is never coverage
+ * (see the module header).
+ *
+ * Bounded before it reads anything per framework. A framework is a candidate
+ * only when some mapping set targets its family FROM a family the tenant holds
+ * a control link in (`coverages[key].mapped > 0`), and its own coverage is not
+ * already complete. Two global queries decide that; `computeInheritedCoverage`
+ * then runs once per candidate, at most `INHERITED_REACH_CANDIDATE_CAP` of them.
+ * A candidate whose computation fails is left out: the hint is an extra, and
+ * never the reason a row is missing.
+ */
+export async function summariseInheritedReach(
+    ctx: RequestContext,
+    coverages: Readonly<Record<string, { readonly mapped: number; readonly total: number }>>,
+): Promise<InheritedReachSummary> {
+    assertCanViewFrameworks(ctx);
+
+    const { catalogue, sets } = await runInTenantContext(ctx, async (db) => ({
+        catalogue: await loadFrameworkCatalogue(db),
+        // Global and small: one row per curated source/target pair.
+        sets: await db.requirementMappingSet.findMany({
+            select: { sourceFrameworkId: true, targetFrameworkId: true },
+            take: 1000,
+        }),
+    }));
+
+    const familyById = new Map(catalogue.map((fw) => [fw.id, frameworkFamilyId(fw)] as const));
+    const familyByKey = new Map(catalogue.map((fw) => [fw.key, frameworkFamilyId(fw)] as const));
+
+    const heldFamilies = new Set<string>();
+    for (const [key, cov] of Object.entries(coverages)) {
+        const family = familyByKey.get(key);
+        if (family && cov.mapped > 0) heldFamilies.add(family);
+    }
+
+    const reachedFamilies = new Set<string>();
+    for (const set of sets) {
+        const source = familyById.get(set.sourceFrameworkId);
+        const target = familyById.get(set.targetFrameworkId);
+        if (source && target && source !== target && heldFamilies.has(source)) reachedFamilies.add(target);
+    }
+
+    const candidates = Object.entries(coverages)
+        .filter(([key, cov]) => {
+            const family = familyByKey.get(key);
+            return family !== undefined && reachedFamilies.has(family) && cov.total > 0 && cov.mapped < cov.total;
+        })
+        .map(([key]) => key)
+        .sort();
+
+    const chosen = candidates.slice(0, INHERITED_REACH_CANDIDATE_CAP);
+    const settled = await Promise.allSettled(chosen.map((key) => computeInheritedCoverage(ctx, key)));
+
+    const reach: Record<string, number> = {};
+    settled.forEach((result, i) => {
+        if (result.status !== 'fulfilled') return;
+        const reached = result.value.summary.partiallyCovered + result.value.summary.reviewNeeded;
+        if (reached > 0) reach[chosen[i]] = reached;
+    });
+
+    return { reach, truncated: candidates.length > chosen.length };
 }

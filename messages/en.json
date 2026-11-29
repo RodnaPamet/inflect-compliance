@@ -10478,7 +10478,8 @@
       "coverageError": "Coverage couldn't be computed for this framework",
       "coverageUnknownShort": "—",
       "coverageBelowOnePercent": "<1%",
-      "coverageAria": "{name} coverage"
+      "coverageAria": "{name} coverage",
+      "inheritedReach": "{count, plural, one {# requirement} other {# requirements}} partly covered from your other frameworks"
     },
     "kinds": {
       "isoStandard": "ISO standard",

@@ -42,7 +42,7 @@ export {
 } from './coverage';
 
 // Coverage inherited from the tenant's other frameworks through mappings
-export { computeInheritedCoverage } from './inherited-coverage';
+export { computeInheritedCoverage, summariseInheritedReach } from './inherited-coverage';
 export type {
     InheritedCoverageReport,
     InheritedRequirementEntry,

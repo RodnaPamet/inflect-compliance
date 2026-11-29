@@ -40,7 +40,7 @@ import {
     importMappingSet,
     parseMappingSetFile,
 } from '@/app-layer/services/mapping-set-importer';
-import { computeCoverage, computeInheritedCoverage } from '@/app-layer/usecases/framework';
+import { computeCoverage, computeInheritedCoverage, summariseInheritedReach } from '@/app-layer/usecases/framework';
 
 const prisma: PrismaClient = prismaTestClient();
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
@@ -262,6 +262,41 @@ describeFn('framework coverage inherited from other frameworks', () => {
         ]);
         // The three ISO 42001 requirements A holds controls on read DIRECT.
         expect(report.summary.direct).toBe(3);
+    });
+
+    // #6030 — the Frameworks list's hint, from the coverages the list page
+    // already holds.
+    async function listCoverages(tenantId: string) {
+        const out: Record<string, { mapped: number; total: number }> = {};
+        for (const key of ['AIUC-1', 'ISO42001-2023', 'ISO27001-2022']) {
+            const cov = await computeCoverage(ctxFor(tenantId), key);
+            out[key] = { mapped: cov.mapped, total: cov.total };
+        }
+        return out;
+    }
+
+    it('gives the Frameworks list the count of requirements the crosswalks reach', async () => {
+        const summary = await summariseInheritedReach(ctxFor(TA), await listCoverages(TA));
+        // AIUC-1: 7 partly covered + 2 for review, the panel's own figures.
+        expect(summary.reach['AIUC-1']).toBe(9);
+        expect(summary.truncated).toBe(false);
+    });
+
+    it('offers no hint for a framework the tenant reaches nothing of, or holds nothing that maps into', async () => {
+        // C holds no control at all: no source family, so no candidate is read.
+        expect(await summariseInheritedReach(ctxFor(TC), await listCoverages(TC))).toEqual({ reach: {}, truncated: false });
+        // D holds only ISO 27001: AIUC-1 is reached, ISO 42001 is not a target of
+        // any family D holds a control in.
+        const d = await summariseInheritedReach(ctxFor(TD), await listCoverages(TD));
+        expect(d.reach['AIUC-1']).toBe(5);
+        expect(d.reach['ISO42001-2023']).toBeUndefined();
+    });
+
+    it('skips a framework whose own coverage is complete', async () => {
+        const coverages = await listCoverages(TA);
+        coverages['AIUC-1'] = { mapped: coverages['AIUC-1'].total, total: coverages['AIUC-1'].total };
+        const summary = await summariseInheritedReach(ctxFor(TA), coverages);
+        expect(summary.reach['AIUC-1']).toBeUndefined();
     });
 
     it('refuses a framework that does not exist', async () => {
