@@ -32,9 +32,10 @@ import {
  *
  * The one exception to `admin.view` is read off the server gate's own table:
  * a page whose row in `ADMIN_PAGE_REQUIREMENTS` admits the caller is shown.
- * Every row but the audit log's includes `admin.view`, so that adds nobody
- * anywhere else; on the audit log it shows an AUDITOR the page the server
- * renders for them (owner decision 2026-10-29).
+ * Every row includes `admin.view` except three, each an owner decision: the
+ * audit log (2026-10-29), the reconciliation queue (2026-11-15, #5695) and the
+ * DSAR register (2026-11-29, #6033). On those it shows an AUDITOR the page the
+ * server renders for them, and adds nobody anywhere else.
  *
  * Every other page also needs the caller's OWN membership role to be one the
  * edge admits to an admin path (OWNER or ADMIN), whatever a custom role

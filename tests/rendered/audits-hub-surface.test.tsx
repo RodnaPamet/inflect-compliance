@@ -429,3 +429,58 @@ describe('what the page says', () => {
         expect(bg.audits.newModal.description).not.toMatch(/можете да го редактирате/);
     });
 });
+
+// #6033, owner decision 2026-11-29: the Auditor's DSAR view key opens the
+// register, and an Auditor has no admin console to reach it from, so the hub
+// links it. The link is asked with the page's own row, so it is offered exactly
+// where the page opens, and not to an Owner or Admin, who reach it from the
+// admin console.
+describe('the DSAR register link', () => {
+    async function renderAs(role: 'AUDITOR' | 'OWNER' | 'READER', appPermissions = getPermissionsForRole(role)) {
+        render(
+            <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+                <TenantProvider
+                    value={{
+                        ...tenantCtx('READER'),
+                        role,
+                        membershipRole: role,
+                        permissions: { canRead: true, canWrite: role === 'OWNER', canAdmin: role === 'OWNER', canAudit: role !== 'READER', canExport: true },
+                        appPermissions,
+                    } as never}
+                >
+                    <AuditsClient
+                        initialAudits={[LIST_ROW] as never}
+                        tenantSlug="acme"
+                        hasNis2={false}
+                        canWrite={role === 'OWNER'}
+                        translations={TRANSLATIONS}
+                    />
+                </TenantProvider>
+            </SWRConfig>,
+        );
+        await flush();
+    }
+
+    it('is offered to an Auditor, and opens the register', async () => {
+        await renderAs('AUDITOR');
+        const link = document.getElementById('audits-dsar-register-link');
+        expect(link?.getAttribute('href')).toBe('/t/acme/admin/dsar-requests');
+        expect(link?.textContent).toBe('Data subject requests');
+    });
+
+    it('is not offered to an Owner, who has the admin console', async () => {
+        await renderAs('OWNER');
+        expect(document.getElementById('audits-dsar-register-link')).toBeNull();
+    });
+
+    it('is not offered to a Reader', async () => {
+        await renderAs('READER');
+        expect(document.getElementById('audits-dsar-register-link')).toBeNull();
+    });
+
+    it('is not offered to an Auditor membership whose custom role withholds the view key', async () => {
+        const withheld = getPermissionsForRole('AUDITOR');
+        await renderAs('AUDITOR', { ...withheld, admin: { ...withheld.admin, compliance_dsar_view: false } });
+        expect(document.getElementById('audits-dsar-register-link')).toBeNull();
+    });
+});

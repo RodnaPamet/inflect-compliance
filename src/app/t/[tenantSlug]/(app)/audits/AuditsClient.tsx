@@ -44,6 +44,9 @@ import { auditWriteErrorFrom, auditWriteFailureMessage } from './_lib/audit-writ
 import { checklistPromptText } from './_lib/checklist-prompt';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { useTenantContext } from '@/lib/tenant-context-provider';
+import { membershipOpensAdminConsole } from '@/lib/auth/edge-admin-roles';
+import { mayOpenDsarRegister } from '@/lib/auth/dsar-register-access';
 
 // listAudits → AuditRepository.list (auditListSelect). The lighter LIST row
 // (distinct from the detail AuditDetail). List map callback stays untyped.
@@ -152,6 +155,12 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
     // `tx` covers strings not threaded through the server `translations` prop
     // (nav links, list counters) — mirrors the assets/risks island pattern.
     const tx = useTranslations('audits');
+    // #6033 — the DSAR register, for a member the page admits who has no admin
+    // console to reach it from (an Auditor). Asked with the predicate the
+    // page's own gate reads, so the link is offered exactly where it opens.
+    const tenantCtx = useTenantContext();
+    const offersDsarRegister =
+        mayOpenDsarRegister(tenantCtx) && !membershipOpensAdminConsole(tenantCtx.membershipRole);
     const tc = useContentText();
     const toast = useToast();
     const [selected, setSelected] = useState<AuditDetail | null>(null);
@@ -561,6 +570,11 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                         <Link href={`/t/${tenantSlug}/audits/workpaper-reviews`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-workpaper-reviews-link">
                             {tx('hub.workpaperReviews')}
                         </Link>
+                        {offersDsarRegister && (
+                            <Link href={`/t/${tenantSlug}/admin/dsar-requests`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-dsar-register-link">
+                                {tx('hub.dsarRegister')}
+                            </Link>
+                        )}
                     </div>
                 </div>
 

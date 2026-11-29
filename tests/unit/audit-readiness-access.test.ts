@@ -79,8 +79,8 @@ describe('the populations the issue named', () => {
         expect(of('EDITOR')).toMatchObject({ manageCycles: true, managePacks: true, freezePacks: false, sharePacks: false });
     });
 
-    it('an Auditor holds audits.share but may not share', () => {
-        expect(getPermissionsForRole('AUDITOR').audits.share).toBe(true);
+    it('an Auditor may not share, and holds no audits.share key (#6033)', () => {
+        expect(getPermissionsForRole('AUDITOR').audits.share).toBe(false);
         expect(of('AUDITOR')).toMatchObject({ sharePacks: false, managePacks: false, manageCycles: false });
     });
 
