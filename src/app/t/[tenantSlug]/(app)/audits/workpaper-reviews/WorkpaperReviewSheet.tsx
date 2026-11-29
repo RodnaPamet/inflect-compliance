@@ -44,21 +44,14 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import Link from 'next/link';
-import { useWorkpaperLabels } from './workpaper-labels';
+import {
+    WorkpaperField,
+    WorkpaperRecord,
+    type WorkpaperNarrative,
+    type WorkpaperRecordData,
+} from '@/components/audits/WorkpaperRecord';
 
 import { WORKPAPER_REVIEWS_ENDPOINT, type ReviewOutcome } from './WorkpaperReviewsClient';
-
-interface ItemOutcome {
-    unitId: string;
-    outcome: string;
-    code: string | null;
-}
-
-interface ExceptionRow {
-    unitId: string | null;
-    code: string;
-    proposalId?: string;
-}
 
 /** `GET /api/t/:slug/audits/workpaper-reviews/:reviewId`. */
 export interface WorkpaperReviewDetailPayload {
@@ -77,35 +70,12 @@ export interface WorkpaperReviewDetailPayload {
     };
     /** Whether THIS viewer may answer — only ever on their own row. */
     viewer: { mine: boolean; answerable: boolean; refusal: string | null };
-    workpaper: {
-        id: string;
-        procedureId: string;
-        catalogueVersion: number;
-        periodLabel: string;
-        populationDefinition: string;
-        populationCount: number;
-        populationDigest: string;
-        sampleEpoch: string | null;
-        seedFingerprint: string | null;
-        sampleSize: number | null;
-        sampledUnitIds: string[];
-        parametersJson: Record<string, unknown> | null;
-        attributesTested: string[];
-        itemOutcomesJson: ItemOutcome[];
-        exceptionsJson: ExceptionRow[];
-        conclusion: string;
-        conclusionBasis: string;
-        evidenceRefs: string[];
-        proposalIds: string[];
-        auditorAgentId: string;
-        controlTestRunId: string;
-        createdAt: string;
-    };
+    workpaper: WorkpaperRecordData;
     /**
      * The auditor agent's narrative of the workpaper (#3749), held to its
      * record before it was stored; `null` when none has been drafted.
      */
-    narrative: { text: string; exceptionCodes: string[]; runId: string; createdAt: string } | null;
+    narrative: WorkpaperNarrative | null;
     /** The auditor agent that wrote the workpaper, or null when the register no longer holds it. */
     auditorAgent?: { id: string; name: string } | null;
 }
@@ -114,9 +84,6 @@ export interface WorkpaperReviewDetailPayload {
 function isDissentCode(value: string): value is WorkpaperReviewDissentCode {
     return (WORKPAPER_REVIEW_DISSENT_CODES as readonly string[]).includes(value);
 }
-
-/** Shown in the sheet, and capped: a population can hold 5,000 units. */
-const UNIT_ROW_CAP = 200;
 
 export function WorkpaperReviewSheet({
     reviewId,
@@ -128,7 +95,6 @@ export function WorkpaperReviewSheet({
     onAnswered: () => void;
 }) {
     const t = useTranslations('audits');
-    const labels = useWorkpaperLabels();
     const tenantHref = useTenantHref();
     const apiUrl = useTenantApiUrl();
     const toast = useToast();
@@ -206,137 +172,21 @@ export function WorkpaperReviewSheet({
                     ) : null}
                     {wp && review ? (
                         <>
-                            <section className="space-y-tight">
-                                <Heading level={3} as="h3">{t('workpaperReviews.sectionRecord')}</Heading>
-                                <dl className="space-y-tight" data-testid="workpaper-review-facts">
-                                    <Field label={t('workpaperReviews.fieldProcedure')}>
-                                        {t('workpaperReviews.procedureValue', {
-                                            procedure: labels.procedure(wp.procedureId),
-                                            version: wp.catalogueVersion,
-                                        })}
-                                    </Field>
-                                    <Field label={t('workpaperReviews.fieldPeriod')}>{wp.periodLabel}</Field>
-                                    <Field label={t('workpaperReviews.fieldPopulation')}>
-                                        {t('workpaperReviews.populationValue', { count: wp.populationCount })}
-                                    </Field>
-                                    <Field label={t('workpaperReviews.fieldPopulationDefinition')}>
-                                        {wp.populationDefinition}
-                                    </Field>
-                                    <Field label={t('workpaperReviews.fieldPopulationDigest')}>
-                                        <span className="font-mono text-xs break-all">{wp.populationDigest}</span>
-                                    </Field>
-                                    <Field label={t('workpaperReviews.fieldSample')}>
-                                        {wp.sampleEpoch
-                                            ? t('workpaperReviews.sampleValue', {
-                                                  size: wp.sampleSize ?? 0,
-                                                  epoch: wp.sampleEpoch,
-                                              })
-                                            : t('workpaperReviews.noSample')}
-                                    </Field>
-                                    {wp.seedFingerprint && (
-                                        <Field label={t('workpaperReviews.fieldSeedFingerprint')}>
-                                            <span className="font-mono text-xs break-all">{wp.seedFingerprint}</span>
-                                        </Field>
-                                    )}
-                                    <Field label={t('workpaperReviews.fieldAttributes')}>
-                                        {wp.attributesTested.length > 0 ? wp.attributesTested.join(', ') : '—'}
-                                    </Field>
-                                    <Field label={t('workpaperReviews.fieldParameters')}>
-                                        {labels.parameters(wp.parametersJson)}
-                                    </Field>
-                                    <Field label={t('workpaperReviews.fieldConclusion')}>
-                                        {labels.conclusion(wp.conclusion, wp.conclusionBasis)}
-                                    </Field>
-                                    <Field label={t('workpaperReviews.fieldEvidence')}>
-                                        {wp.evidenceRefs.length > 0 ? wp.evidenceRefs.join(', ') : '—'}
-                                    </Field>
-                                    <Field label={t('workpaperReviews.fieldAuditor')}>
-                                        {data?.auditorAgent ? (
-                                            <Link
-                                                href={tenantHref(`/agents/${data.auditorAgent.id}`)}
-                                                className="text-content-info hover:underline"
-                                                data-testid="workpaper-review-auditor-link"
-                                            >
-                                                {data.auditorAgent.name}
-                                            </Link>
-                                        ) : (
-                                            t('workpaperReviews.auditorUnknown')
-                                        )}
-                                    </Field>
-                                    <Field label={t('workpaperReviews.fieldWritten')}>{formatDateTime(wp.createdAt)}</Field>
-                                    <Field label={t('workpaperReviews.fieldDrawn')}>
+                            <WorkpaperRecord
+                                workpaper={wp}
+                                narrative={data?.narrative ?? null}
+                                auditorAgent={data?.auditorAgent}
+                                testIdPrefix="workpaper-review"
+                                extraFacts={
+                                    <WorkpaperField label={t('workpaperReviews.fieldDrawn')}>
                                         {t('workpaperReviews.drawnValue', {
                                             at: formatDateTime(review.sampledAt),
                                             epoch: review.samplingEpoch,
                                             percent: review.samplePercent,
                                         })}
-                                    </Field>
-                                </dl>
-                            </section>
-
-                            <section className="space-y-tight" data-testid="workpaper-review-narrative">
-                                <Heading level={3} as="h3">{t('workpaperReviews.sectionNarrative')}</Heading>
-                                {data?.narrative ? (
-                                    <>
-                                        <InlineNotice variant="info" icon={null}>
-                                            {t('workpaperReviews.narrativeNotice')}
-                                        </InlineNotice>
-                                        <p className="text-sm whitespace-pre-wrap" data-testid="workpaper-review-narrative-text">
-                                            {data.narrative.text}
-                                        </p>
-                                        <p className="text-xs text-content-muted">
-                                            {t('workpaperReviews.narrativeMeta', {
-                                                at: formatDateTime(data.narrative.createdAt),
-                                                run: data.narrative.runId,
-                                            })}
-                                        </p>
-                                    </>
-                                ) : (
-                                    <p className="text-sm text-content-muted">{t('workpaperReviews.noNarrative')}</p>
-                                )}
-                            </section>
-
-                            <section className="space-y-tight">
-                                <Heading level={3} as="h3">
-                                    {t('workpaperReviews.sectionOutcomes', { count: wp.itemOutcomesJson.length })}
-                                </Heading>
-                                <ul className="space-y-tight text-sm" data-testid="workpaper-review-outcomes">
-                                    {wp.itemOutcomesJson.slice(0, UNIT_ROW_CAP).map((o) => (
-                                        <li key={o.unitId} className="text-xs">
-                                            <span className="font-mono">{o.unitId}</span> · {labels.outcome(o.outcome)}
-                                            {o.code ? ` · ${labels.code(o.code)}` : ''}
-                                        </li>
-                                    ))}
-                                </ul>
-                                {wp.itemOutcomesJson.length > UNIT_ROW_CAP && (
-                                    <p className="text-xs text-content-muted">
-                                        {t('workpaperReviews.moreRows', { more: wp.itemOutcomesJson.length - UNIT_ROW_CAP })}
-                                    </p>
-                                )}
-                            </section>
-
-                            <section className="space-y-tight">
-                                <Heading level={3} as="h3">
-                                    {t('workpaperReviews.sectionExceptions', { count: wp.exceptionsJson.length })}
-                                </Heading>
-                                {wp.exceptionsJson.length === 0 ? (
-                                    <p className="text-sm text-content-muted">{t('workpaperReviews.noExceptions')}</p>
-                                ) : (
-                                    <ul className="space-y-tight text-sm" data-testid="workpaper-review-exceptions">
-                                        {wp.exceptionsJson.slice(0, UNIT_ROW_CAP).map((e, i) => (
-                                            <li key={`${e.unitId ?? 'POPULATION'}-${e.code}-${i}`} className="text-xs">
-                                                {e.unitId ? (
-                                                    <span className="font-mono">{e.unitId}</span>
-                                                ) : (
-                                                    t('workpaperReviews.populationLevel')
-                                                )}{' '}
-                                                · {labels.code(e.code)}
-                                                {e.proposalId ? ` · ${t('workpaperReviews.exceptionProposed')}` : ''}
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
-                            </section>
+                                    </WorkpaperField>
+                                }
+                            />
 
                             {review.outcome === 'PENDING' && !viewer?.answerable ? (
                                 <section className="space-y-tight" data-testid="workpaper-review-read-only">

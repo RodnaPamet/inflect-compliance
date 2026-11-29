@@ -461,6 +461,18 @@ describe('the DSAR register link', () => {
         await flush();
     }
 
+    // #6034 — the workpapers page, on its route's gate: audits.manage or
+    // audits.workpaper_view (OWNER, ADMIN, AUDITOR).
+    it.each(['AUDITOR', 'OWNER'] as const)('the Workpapers link is offered to an %s', async (role) => {
+        await renderAs(role);
+        expect(document.getElementById('audits-workpapers-link')?.getAttribute('href')).toBe('/t/acme/audits/workpapers');
+    });
+
+    it('the Workpapers link is not offered to a Reader', async () => {
+        await renderAs('READER');
+        expect(document.getElementById('audits-workpapers-link')).toBeNull();
+    });
+
     it('is offered to an Auditor, and opens the register', async () => {
         await renderAs('AUDITOR');
         const link = document.getElementById('audits-dsar-register-link');

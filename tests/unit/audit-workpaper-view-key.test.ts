@@ -83,17 +83,21 @@ describe('audits.workpaper_view — who holds it by default', () => {
         ['ADMIN', true],
         ['EDITOR', false],
         ['READER', false],
-        ['AUDITOR', false],
+        // #6034, owner decision 2026-11-29: an auditor reads workpapers for
+        // reliance review, and manages nothing.
+        ['AUDITOR', true],
         ['AI_ADMIN', false],
     ] as const)('%s → %s', (role, expected) => {
         expect(getPermissionsForRole(role).audits.workpaper_view).toBe(expected);
     });
 
-    it('is held by exactly the built-in roles that hold audits.manage', () => {
+    it('is held by the built-in roles that hold audits.manage, and by AUDITOR, which manages nothing (#6034)', () => {
         for (const role of TENANT_ROLES) {
             const audits = getPermissionsForRole(role).audits;
-            expect({ role, view: audits.workpaper_view }).toEqual({ role, view: audits.manage });
+            const expected = audits.manage || role === 'AUDITOR';
+            expect({ role, view: audits.workpaper_view }).toEqual({ role, view: expected });
         }
+        expect(getPermissionsForRole('AUDITOR').audits.manage).toBe(false);
     });
 });
 
@@ -231,6 +235,12 @@ describe('listAuditWorkpapersForPeriod', () => {
         mockNarrativeFindMany.mockClear();
     });
 
+    it('admits an AUDITOR, who holds the view key (#6034)', async () => {
+        mockRows = [storedRow(1)];
+        const view = await listAuditWorkpapersForPeriod(makeRequestContext('AUDITOR', { tenantId: 'tenant-1' }), '2026-09');
+        expect(view.workpapers.map((w) => w.workpaperId)).toEqual(['wp_1']);
+    });
+
     it.each([
         ['audits.workpaper_view alone', { workpaper_view: true }],
         ['audits.manage alone', { manage: true }],
@@ -243,7 +253,6 @@ describe('listAuditWorkpapersForPeriod', () => {
     it.each([
         ['audits.view, every role’s', 'READER'],
         ['an EDITOR', 'EDITOR'],
-        ['an AUDITOR, who holds share but not the view key', 'AUDITOR'],
         ['an AI_ADMIN', 'AI_ADMIN'],
     ] as const)('refuses %s before the database', async (_label, role) => {
         mockRefuseDb = true;

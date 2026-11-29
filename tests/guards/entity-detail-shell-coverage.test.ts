@@ -64,6 +64,9 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   // A2A peer (#3679) — server page delegates to PeerDetailClient, which mounts
   // <EntityDetailLayout>, the same pattern as the register's detail page.
   { page: "src/app/t/[tenantSlug]/(app)/agents/peers/[peerId]/PeerDetailClient.tsx", entity: "A2A peer" },
+  // One of the auditor agent's workpapers (#6034). Server page delegates to
+  // WorkpaperDetailClient, which mounts <EntityDetailLayout>.
+  { page: "src/app/t/[tenantSlug]/(app)/audits/workpapers/[workpaperId]/WorkpaperDetailClient.tsx", entity: "Audit workpaper" },
   // One agent, read-only, on the process canvas (Phase 2 of
   // docs/ai-architecture/langflow.md). Server page delegates to
   // AgentCanvasClient, which mounts <EntityDetailLayout>.
