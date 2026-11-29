@@ -1050,6 +1050,12 @@
                   "type": [
                     "string",
                     "null"
+                  ],
+                  "enum": [
+                    "NOT_TESTED",
+                    "PASS",
+                    "FAIL",
+                    null
                   ]
                 },
                 "notes": {

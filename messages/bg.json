@@ -3957,6 +3957,7 @@
     "notTested": "Нетествана",
     "pass": "Успешна",
     "fail": "Неуспешна",
+    "notApplicable": "Неприложима",
     "planned": "Планиран",
     "inProgress": "В процес",
     "completed": "Завършен",

@@ -69,6 +69,7 @@ export default async function AuditsPage({
                     notTested: t('notTested'),
                     pass: t('pass'),
                     fail: t('fail'),
+                    notApplicable: t('notApplicable'),
                     checklist: t('checklist'),
                     findingsTab: t('findingsTab'),
                     selectAudit: t('selectAudit'),

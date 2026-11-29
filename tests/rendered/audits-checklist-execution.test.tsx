@@ -145,7 +145,7 @@ const TRANSLATIONS = {
     title: 'Audits', listDescription: '', newAudit: 'Audit', auditTitle: 'Title',
     auditors: 'Auditors', scope: 'Scope', createAudit: 'Create audit', cancel: 'Cancel',
     planned: 'Planned', inProgress: 'In progress', completed: 'Completed', cancelled: 'Cancelled',
-    notTested: 'Not tested', pass: 'Pass', fail: 'Fail', checklist: 'Checklist',
+    notTested: 'Not tested', pass: 'Pass', fail: 'Fail', notApplicable: 'Not applicable', checklist: 'Checklist',
     findingsTab: 'Findings', selectAudit: 'Select an audit',
 };
 
@@ -313,6 +313,29 @@ describe('recording a checklist result', () => {
         // And the control has not painted the unsaved value.
         const combos = screen.getAllByRole('combobox');
         expect(combos.some((c) => /not tested/i.test(c.textContent ?? ''))).toBe(true);
+    });
+});
+
+describe('a stored "Not applicable" result (#6035, deploy 1 of 2)', () => {
+    function markItemOneNotApplicable() {
+        (detail.checklist as Array<Record<string, unknown>>)[0].result = 'NOT_APPLICABLE';
+    }
+
+    it('reads as "Not applicable" in the picker, which still offers only Not tested, Pass and Fail', async () => {
+        markItemOneNotApplicable();
+        await openAudit();
+        const trigger = screen.getAllByRole('combobox').find((t) => /not applicable/i.test(t.textContent ?? ''));
+        expect(trigger).toBeTruthy();
+        await act(async () => { fireEvent.click(trigger!); });
+        const options = (await screen.findAllByRole('option')).map((o) => (o.textContent ?? '').trim());
+        expect(options).toEqual(['Not tested', 'Pass', 'Fail']);
+    });
+
+    it('reads as "Not applicable" on a read-only audit, never as its code', async () => {
+        markItemOneNotApplicable();
+        await openAudit('COMPLETED');
+        expect(screen.getAllByText('Not applicable').length).toBeGreaterThan(0);
+        expect(screen.queryByText('NOT_APPLICABLE')).toBeNull();
     });
 });
 
