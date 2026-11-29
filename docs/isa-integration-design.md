@@ -67,6 +67,16 @@ share page render it (`RelianceSnapshotBlock`), and
 `docs/agentic-audit-reliance-memo.md` describes it to the auditor. It adds no
 read: the assembler already held every fact it points at.
 
+**Track 3 is under way** (#6017). Deploy 1 has added `SOC1_TYPE1`,
+`SOC1_TYPE2` and `BRIDGE_LETTER` to `VendorDocumentType`. Every reader labels
+and filters them, and no writer accepts them: the API schema and
+`addVendorDocument` read `RECORDABLE_VENDOR_DOCUMENT_TYPES` from
+`src/lib/vendor-document-types.ts`. That list leaves them out while
+`SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE` is false.
+`tests/unit/vendor-document-types.test.ts` holds the classification against the
+database enum. Deploy 2 sets the brake to true. The client-side controls and the
+report-coverage posture follow it.
+
 The pieces the remaining tracks build on exist:
 
 - **The framework library system** (`docs/framework-library-system.md`): YAML
@@ -85,8 +95,9 @@ The pieces the remaining tracks build on exist:
   (`docs/agentic-audit-reliance-memo.md`).
 - **Vendor documents** (`VendorDocument`, `VendorDocumentType` in
   `prisma/schema/enums.prisma`): `CONTRACT`, `SOC2`, `ISO_CERT`, `DPA`,
-  `SECURITY_POLICY`, `PEN_TEST`, `OTHER`, each with a validity window. There is
-  no SOC 1 / ISAE 3402 type and no record of client-side controls.
+  `SECURITY_POLICY`, `PEN_TEST`, `OTHER`, and since #6017 deploy 1 the
+  service-organisation report types, which cannot yet be recorded. Each has a
+  validity window. There is no record of client-side controls.
 - **Audits** (`Audit`, `AuditCycle`, `AuditPack`, the auditor portal): an audit
   names the framework it assesses (`frameworkKey`); auditor accounts read packs
   shared with them. There is no engagement model for an audit firm.

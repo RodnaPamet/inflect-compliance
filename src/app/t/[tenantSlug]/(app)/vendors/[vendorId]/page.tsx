@@ -56,14 +56,18 @@ import LinkedTasksPanel from '@/components/LinkedTasksPanel';
 import { cn } from '@inflect/ui/lib/cn';
 import { ContentText } from '@/components/ContentText';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { RECORDABLE_VENDOR_DOCUMENT_TYPES, VENDOR_DOCUMENT_TYPES } from '@/lib/vendor-document-types';
 
 // Polish PR-1 — STATUS_BADGE / CRIT_BADGE moved to shared domain
 // mapping. Local aliases preserved so the dozens of inline-table
 // consumers below stay short and readable.
 const CRIT_BADGE = VENDOR_CRITICALITY_VARIANT;
-const DOC_TYPE_KEYS = ['CONTRACT','SOC2','ISO_CERT','DPA','SECURITY_POLICY','PEN_TEST','OTHER'] as const;
+// #6017 — every type a row can carry is labelled and filterable; only the
+// types a person may record now are offered in the add form, so the form never
+// offers a type the server refuses.
+const DOC_TYPE_KEYS = VENDOR_DOCUMENT_TYPES;
 const buildDocTypeLabels = (t: (k: string) => string): Record<string, string> => Object.fromEntries(DOC_TYPE_KEYS.map(k => [k, t(`docTypeLabels.${k}`)]));
-const DOC_TYPES = [...DOC_TYPE_KEYS];
+const DOC_TYPES: readonly string[] = RECORDABLE_VENDOR_DOCUMENT_TYPES;
 
 const ASSESSMENT_STATUS_BADGE = VENDOR_ASSESSMENT_VARIANT;
 // PR-T — vendor status/criticality edit options are built localized inside the
@@ -73,9 +77,9 @@ const DATA_ACCESS_LABEL_KEY: Record<string, string> = { NONE: 'dataNone', LOW: '
 const buildDocTypeCbOptions = (docTypeLabels: Record<string, string>): ComboboxOption[] => DOC_TYPES.map(ty => ({ value: ty, label: docTypeLabels[ty] || ty }));
 // B4 — Document filter options. Prepended "All types" sentinel so
 // clearing the type filter is a single click.
-const buildDocTypeFilterOptions = (tx: (k: string) => string, docTypeCbOptions: ComboboxOption[]): ComboboxOption[] => [
+const buildDocTypeFilterOptions = (tx: (k: string) => string, docTypeLabels: Record<string, string>): ComboboxOption[] => [
     { value: '', label: tx('detail.allTypes') },
-    ...docTypeCbOptions,
+    ...DOC_TYPE_KEYS.map(ty => ({ value: ty, label: docTypeLabels[ty] || ty })),
 ];
 const buildVendorLinkTypeOptions = (t: (key: string) => string): ComboboxOption[] =>
     ['ASSET', 'RISK', 'ISSUE', 'CONTROL'].map((v) => ({ value: v, label: t(`linkType.${v}`) }));
@@ -244,7 +248,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
             })),
         [tx],
     );
-    const DOC_TYPE_FILTER_OPTIONS = buildDocTypeFilterOptions(tx, DOC_TYPE_CB_OPTIONS);
+    const DOC_TYPE_FILTER_OPTIONS = buildDocTypeFilterOptions(tx, DOC_TYPE_LABELS);
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
     // Ordered ids for the prev/next stepper beside the name — list order,

@@ -19,6 +19,7 @@ import {
 } from '@/lib/soft-delete-blockers';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 import { CreateVendorSchema } from '@/lib/schemas';
+import { isRecordableVendorDocumentType } from '@/lib/vendor-document-types';
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import {
     VENDOR_ACTIVATION_NEEDS_REVIEW,
@@ -262,6 +263,12 @@ export async function addVendorDocument(ctx: RequestContext, vendorId: string, d
     folder?: string | null;
 }) {
     assertCanManageVendorDocs(ctx);
+    // A type a row may carry is not always one a person may record yet: the
+    // service-organisation report types are readable from deploy 1 and
+    // recordable from deploy 2 (#6017). The route's schema refuses them too.
+    if (!isRecordableVendorDocumentType(docInput.type)) {
+        throw badRequest(`Document type ${docInput.type} cannot be recorded`);
+    }
     // Epic D.2 — sanitise the free-text columns before persistence.
     // `notes` is encrypted at rest (manifest); sanitisation closes the
     // downstream-renderer integrity gap. `folder` is plain-text and

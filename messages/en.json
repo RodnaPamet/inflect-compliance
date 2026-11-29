@@ -10424,7 +10424,10 @@
       "DPA": "DPA",
       "SECURITY_POLICY": "Security Policy",
       "PEN_TEST": "Pen Test Report",
-      "OTHER": "Other"
+      "OTHER": "Other",
+      "SOC1_TYPE1": "SOC 1 Type 1 / ISAE 3402",
+      "SOC1_TYPE2": "SOC 1 Type 2 / ISAE 3402",
+      "BRIDGE_LETTER": "Bridge Letter"
     },
     "linkType": {
       "ASSET": "Asset",

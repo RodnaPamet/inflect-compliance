@@ -1167,6 +1167,13 @@ enum VendorDocumentType {
   SECURITY_POLICY
   PEN_TEST
   OTHER
+  // Service-organisation reports (ISA 402, #6017). SOC 1 Type 1 / Type 2 also
+  // stand for ISAE 3402 outside the US. Deploy 1 of 2: readers only. No writer
+  // accepts them until SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE
+  // (src/lib/vendor-document-types.ts) is true.
+  SOC1_TYPE1
+  SOC1_TYPE2
+  BRIDGE_LETTER
 }
 
 enum AnswerType {
