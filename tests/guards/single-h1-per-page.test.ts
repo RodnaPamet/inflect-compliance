@@ -55,7 +55,7 @@ const EXEMPT_FILES: Record<string, string> = {
         "Invite preview renders one H1 for valid invite and another for `invalid / expired` — two distinct page identities.",
     "src/app/invite/org/[token]/page.tsx":
         "Org invite preview — same shape as tenant invite.",
-    "src/app/audit/shared/[token]/page.tsx":
+    "src/app/audit/shared/[token]/SharedPackClient.tsx":
         "Shared audit pack renders distinct H1s for `access denied` (token revoked / wrong) and `pack contents`.",
 };
 

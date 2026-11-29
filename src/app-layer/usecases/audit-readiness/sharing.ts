@@ -8,7 +8,7 @@ import {
 import { logEvent } from '../../events/audit';
 import { createFinding } from '../finding';
 import { createTask } from '../task';
-import { runInTenantContext, runInGlobalContext, withTenantDb } from '@/lib/db-context';
+import { runInTenantContext, runInGlobalContext, withTenantDb, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, forbidden } from '@/lib/errors/types';
 import type { AuditPackRefusal } from '@/lib/audit-pack-refusals';
 import type { AuditorRefusal } from '@/lib/auditor-refusals';
@@ -18,6 +18,9 @@ import { appendAuditEntry } from '@/lib/audit';
 import { recordAuditPackShared } from '@/lib/observability/business-metrics';
 import { logger } from '@/lib/observability/logger';
 import crypto from 'crypto';
+import { readWorkspaceLocale } from '@/lib/i18n/workspace-text';
+import { translateContentTexts } from '@/lib/content-i18n/dictionary';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/locale-constants';
 
 /** Discriminator for a return-channel row (mirrors the Prisma enum). */
 export type AuditShareCommentKind = 'COMMENT' | 'EVIDENCE_REQUEST' | 'FINDING' | 'QUESTION';
@@ -127,12 +130,79 @@ export async function getPackByShareToken(token: string) {
             take: 2000,
         });
 
+        // #5996 — a shared link is read by somebody outside the workspace, who
+        // has no language the product knows of: it is shown in the workspace's
+        // default language (owner decision, 2026-11-28). The frozen snapshots
+        // are served as frozen; catalogue text in them is translated beside
+        // them, source → translation, and the page shows the translation.
+        const locale = await shareLocaleOf(db, share.tenantId);
         return {
             pack: { id: pack.id, name: pack.name, status: pack.status, frozenAt: pack.frozenAt },
             cycle: pack.cycle,
             items,
+            locale,
+            translations: locale === DEFAULT_LOCALE ? {} : translateContentTexts(locale, catalogueCandidates(items)),
         };
     });
+}
+
+/**
+ * A share's language. One that cannot be read is no reason to refuse a valid
+ * link: the page is shown in English and the failure is logged.
+ */
+async function shareLocaleOf(db: PrismaTx, tenantId: string): Promise<Locale> {
+    try {
+        return await readWorkspaceLocale(db, tenantId);
+    } catch (err) {
+        logger.warn('audit_share.locale_unreadable', {
+            component: 'audit-share',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return DEFAULT_LOCALE;
+    }
+}
+
+/** The texts in a pack's snapshots that the content dictionary may hold. */
+function catalogueCandidates(items: ReadonlyArray<{ snapshotJson: string | null }>): string[] {
+    const texts = new Set<string>();
+    for (const item of items) {
+        let snap: unknown;
+        try {
+            snap = JSON.parse(item.snapshotJson || '{}');
+        } catch {
+            continue;
+        }
+        if (!snap || typeof snap !== 'object') continue;
+        for (const key of ['title', 'name', 'description'] as const) {
+            const value = (snap as Record<string, unknown>)[key];
+            if (typeof value === 'string' && value) texts.add(value);
+        }
+    }
+    return [...texts];
+}
+
+/**
+ * The language a shared link is shown in: its workspace's default. A token
+ * that names no live share reads as the default, so the page can say the link
+ * is invalid in some language; the API refuses it on its own.
+ */
+export async function getShareLinkLocale(token: string): Promise<Locale> {
+    try {
+        const share = await runInGlobalContext((db) =>
+            db.auditPackShare.findFirst({
+                where: { tokenHash: hashToken(token), revokedAt: null },
+                select: { tenantId: true },
+            }),
+        );
+        if (!share) return DEFAULT_LOCALE;
+        return await withTenantDb(share.tenantId, (db) => shareLocaleOf(db, share.tenantId));
+    } catch (err) {
+        logger.warn('audit_share.locale_unreadable', {
+            component: 'audit-share',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return DEFAULT_LOCALE;
+    }
 }
 
 // ─── Return channel: auditor → tenant (feat/auditor-return-channel) ───

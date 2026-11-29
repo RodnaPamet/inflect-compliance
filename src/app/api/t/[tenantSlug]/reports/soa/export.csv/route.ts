@@ -4,7 +4,9 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { logEvent } from '@/app-layer/events/audit';
 import { runInTenantContext } from '@/lib/db-context';
-import { neutralizeCsvCell } from '@/lib/csv/format-csv';
+import { csvForLocale, neutralizeCsvCell } from '@/lib/csv/format-csv';
+import { localizeContentText } from '@/lib/content-i18n/dictionary';
+import { exporterLocale } from '@/lib/pdf/wording';
 import { contentDispositionHeader } from '@/lib/http/content-disposition';
 
 // Report generation is long-running by nature, and the platform default
@@ -59,6 +61,11 @@ export const GET = withApiErrorHandling(
         includeTests: true,
     });
     const isIso = report.hasStatementOfApplicability;
+    // #5996 — catalogue text (a requirement's title and section, a control's
+    // name) in the exporter's language. The column names and the coded values
+    // (Yes/No, the status) stay English: they are the file's data contract.
+    const locale = exporterLocale(req);
+    const text = (value: string | null | undefined) => localizeContentText(locale, value);
 
     // ─── Build CSV ───
     // The SoA columns (Annex-A key + Applicability + Justification) are an
@@ -94,7 +101,7 @@ export const GET = withApiErrorHandling(
 
     const rows = report.entries.map(entry => {
         const controlRefs = entry.mappedControls
-            .map(c => `${c.code || '—'} ${c.title}`)
+            .map(c => `${c.code || '—'} ${text(c.title)}`)
             .join('; ');
 
         const owners = [...new Set(
@@ -124,8 +131,8 @@ export const GET = withApiErrorHandling(
         ];
         const lead = [
             escapeCSV(entry.requirementCode),
-            escapeCSV(entry.requirementTitle),
-            escapeCSV(entry.section),
+            escapeCSV(text(entry.requirementTitle)),
+            escapeCSV(text(entry.section)),
         ];
         return (
             isIso
@@ -154,7 +161,7 @@ export const GET = withApiErrorHandling(
     const kind = isIso ? 'SoA' : 'Coverage';
     const filename = `${ctx.tenantSlug || 'tenant'}_${fwSlug}_${kind}_${now}.csv`;
 
-    return new NextResponse(csv, {
+    return new NextResponse(csvForLocale(csv, locale), {
         status: 200,
         headers: {
             'Content-Type': 'text/csv; charset=utf-8',

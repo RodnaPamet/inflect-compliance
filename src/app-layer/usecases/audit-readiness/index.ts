@@ -43,6 +43,7 @@ export {
     revokeAuditorAccount,
     listAuditors,
     listPackShares,
+    getShareLinkLocale,
 } from './sharing';
 export type {
     AddShareCommentInput, ShareCommentRow, AuditShareCommentKind,

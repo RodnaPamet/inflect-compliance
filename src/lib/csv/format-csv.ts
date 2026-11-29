@@ -87,3 +87,17 @@ export function csvCell(value: string | null | undefined): string {
 export function toCsv(rows: ReadonlyArray<ReadonlyArray<string | null | undefined>>): string {
     return rows.map((row) => row.map(csvCell).join(',')).join('\n');
 }
+
+/**
+ * A UTF-8 byte-order mark, for a CSV that is not in English (#5996).
+ *
+ * Excel on Windows opens a CSV without one in the system code page, so a
+ * Bulgarian export reads as mojibake. An English export keeps its exact bytes:
+ * a parser that does not expect a BOM can carry it into the first header.
+ */
+export const UTF8_BOM = '\uFEFF';
+
+/** `csv`, prefixed with the BOM when `locale` is not English. */
+export function csvForLocale(csv: string, locale: string): string {
+    return locale === 'en' ? csv : UTF8_BOM + csv;
+}

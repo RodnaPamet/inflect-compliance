@@ -72,6 +72,8 @@ const tenantDb: any = {
     // feat/audit-cycle-unify — materialize path reads for the finding cascade.
     finding: { findFirst: jest.fn() },
     audit: { findFirst: jest.fn() },
+    // #5996 — a shared link is shown in its workspace's default language.
+    tenant: { findUnique: jest.fn() },
 };
 
 // The materialize cascade delegates to the ctx-level createFinding / createTask
@@ -319,6 +321,41 @@ describe('getPackByShareToken', () => {
         // DEK, and decrypt only with that tenant in context.
         expect(withTenantDb).toHaveBeenCalledWith('t-1', expect.any(Function));
         expect(packQuery.where.tenantId).toBe('t-1');
+    });
+
+    it("serves the snapshots as frozen, with their catalogue text translated beside them in the workspace's language (#5996)", async () => {
+        const frozen = JSON.stringify({ code: 'A.5.15', title: 'Access control', description: 'Our own words' });
+        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
+        tenantDb.auditPack.findFirst.mockResolvedValueOnce({
+            id: 'p-1', name: 'Q1 pack', status: 'FROZEN', frozenAt: null,
+            cycle: { name: 'Cycle 1', frameworkKey: 'iso', frameworkVersion: '2022' },
+        });
+        tenantDb.auditPackItem.findMany.mockResolvedValueOnce([
+            { id: 'i-1', entityType: 'CONTROL', entityId: 'c-1', snapshotJson: frozen },
+            { id: 'i-2', entityType: 'POLICY', entityId: 'p-9', snapshotJson: 'not json' },
+        ]);
+        tenantDb.tenant.findUnique.mockResolvedValueOnce({ defaultLocale: 'bg' });
+
+        const result = await getPackByShareToken('legit');
+
+        expect(result.locale).toBe('bg');
+        expect(result.items[0].snapshotJson).toBe(frozen);
+        // Only catalogue text is translated; a person's own words are not.
+        expect(result.translations).toEqual({ 'Access control': 'Контрол на достъпа' });
+    });
+
+    it('shows a link in English when its workspace is English, or its language cannot be read', async () => {
+        for (const tenantRead of [() => Promise.resolve({ defaultLocale: 'en' }), () => Promise.reject(new Error('down'))]) {
+            globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
+            tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1', name: 'Q1', status: 'FROZEN', frozenAt: null, cycle: {} });
+            tenantDb.auditPackItem.findMany.mockResolvedValueOnce([
+                { id: 'i-1', entityType: 'CONTROL', entityId: 'c-1', snapshotJson: JSON.stringify({ title: 'Access control' }) },
+            ]);
+            tenantDb.tenant.findUnique.mockImplementationOnce(tenantRead);
+            const result = await getPackByShareToken('legit');
+            expect(result.locale).toBe('en');
+            expect(result.translations).toEqual({});
+        }
     });
 
     it('treats a soft-deleted OR DRAFT pack as a dead link (never serves it)', async () => {
