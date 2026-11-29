@@ -1,0 +1,129 @@
+# Auditors in Inflect
+
+> **Status: living design** — how a person auditing an organisation works in
+> Inflect: a fieldwork Auditor role, a read-only External auditor role whose
+> reach the client grants, and the fixes around them. The **Current state**
+> section is true today. The **Roadmap** section is the plan, one pull request
+> per step, each a sub-issue of tracking issue #6029. If the code contradicts a
+> fact here, the code wins and the pull request that finds it corrects this
+> document.
+
+## Current state (true today)
+
+An auditor cannot yet do an audit in Inflect.
+
+**A tenant member with the built-in `AUDITOR` role is a reader with exports.**
+
+- **Its rung and permissions.** It sits on rung 2 of `ROLE_ORDER` (`src/lib/tenant-context.ts`), so `canWrite` is false. Its permission set is in `src/lib/permissions.ts` (`getPermissionsForRole`).
+- **What it can do:**
+  - read every product area;
+  - export PDF reports, frozen pack and readiness files, and the test evidence bundle;
+  - read the audit log;
+  - use Ask;
+  - read the agent register;
+  - decide an access review it is assigned to.
+- **What it cannot do:**
+  - record an audit checklist result (`updateAudit` asserts `canWrite`), which is also the only path that raises a finding automatically;
+  - raise a finding (`finding.policies.ts` requires `canWrite` as well as the key);
+  - comment (the only comment model, `TaskComment`, needs `tasks.edit`);
+  - request evidence (there is no request model);
+  - run or record a control test;
+  - create an audit or cycle, or freeze or share a pack;
+  - read the auditor agent's workpapers (`audit-workpaper.ts` needs `audits.manage` or `audits.workpaper_view`, and no route lists them);
+  - verify the audit log chain;
+  - download evidence linked to no control.
+- **Two keys it holds do nothing.** `audits.share` (sharing is decided by built-in role, `src/lib/audit-readiness/access.ts`) and `admin.compliance_dsar_view` (the page and the edge refuse it).
+
+**An external auditor never signs in.**
+
+- **What they get.** A share link (`usecases/audit-readiness/sharing.ts`) gives a bearer-token, read-only view of one frozen pack. The link's expiry is optional. They can send typed messages back (comment, evidence request, finding, question).
+- **What they cannot do:**
+  - open any evidence file;
+  - see the Statement of Applicability rows (stored, not rendered);
+  - see a control's objective (the page reads a field the snapshot does not store);
+  - see their earlier messages or a reply.
+- **What isn't recorded:**
+  - opening a link writes no audit row;
+  - the "auditor accounts" list records who may see which pack, but grants nothing.
+
+**The ISA 315 framework (`ISA315-IT-2019`) shows "Available 0%" on the Frameworks list.** The list counts only direct control links. Its crosswalks to COSO, ISO/IEC 27001 and SOC 2 show only on the detail page's "Coverage from your other frameworks" panel.
+
+## Owner decisions (2026-11-29)
+
+1. **The Auditor role becomes the fieldwork role**, for internal auditors and for audit firms working in Inflect. It may:
+   - record checklist results and notes;
+   - raise findings and observations;
+   - comment;
+   - request evidence;
+   - read the auditor agent's workpapers;
+   - on findings: raise, comment, verify and close, and edit the text of findings it raised.
+
+   It never edits the client's controls, evidence or policies, or the client's finding fields: assignee, due date, root cause, corrective action.
+2. **A new built-in role, `EXTERNAL_AUDITOR`**, does what the Auditor role did until now, read only, over what the client grants in a separate admin pane:
+   - per area, VIEW and DOWNLOAD;
+   - optionally limited to chosen audit cycles: what is linked to the cycle's framework requirements;
+   - DOWNLOAD means evidence files only.
+3. **Evidence requests ("provided by client")** are a dedicated request list per audit, with their own statuses and screen, not Tasks.
+4. **Comments** on audit checklist items, findings, evidence and controls.
+5. **Share links stay**, fixed. The "auditor accounts" list is retired and replaced by invitations that create a real External auditor membership.
+6. **Expiry:**
+   - share links: 30 days by default, at most 365; existing open-ended links get 30 days from the deploy date;
+   - External auditor access: expiry required, 90 days by default, renewable.
+7. **Further defaults:**
+   - the Auditor's DSAR view is made to work;
+   - "Not applicable" is added as a checklist result;
+   - a recorded Fail still opens the remediation task, unassigned.
+
+## Rules every step obeys
+
+- **The Auditor stays on rung 2.**
+  - Fieldwork is its own key, `audits.fieldwork`.
+  - Its floor is `canWrite || (canRead && audits.fieldwork)`, in `src/app-layer/policies/audit-fieldwork.policies.ts`. That is the same shape as the agent-governance floor `AI_ADMIN` uses.
+  - Raising the rung would admit the role to most of the product's writes.
+  - A reach test fails when a control, evidence or policy write path reads the floor.
+- **The External auditor sits on rung 0**, with an all-false `PermissionSet`.
+  - Its grant lives on the request context (`ctx.externalAudit`), never inside `appPermissions`. Otherwise every route reading a `<domain>.view` key would admit it without applying the cycle scope.
+  - It reaches only its own read namespace, `/t/:slug/external-audit/**` and GET `/api/t/:slug/external-audit/**`. That is enforced at the edge, in `getTenantCtx` and in the `(app)` layout.
+  - So every other route refuses it by default, and a route added later cannot leak to it.
+- **`Role` is a database enum, so `EXTERNAL_AUDITOR` lands in two deploys, as `AI_ADMIN` did.**
+  - Deploy 1: the value and every reader. Deploy 2: the writers.
+  - It is appended last, because job actor pickers sort `TenantMembership.role` ascending.
+  - A census test names every writer.
+- **Grants are per membership.**
+  - The scope mode is explicit (`WORKSPACE` or `CYCLES`). `CYCLES` with no cycle sees nothing, so deleting a cycle never widens a grant.
+  - A tenant default template is copied into a grant when an auditor is invited, and is never read for authority.
+- **One `Comment` table.**
+  - One nullable composite-foreign-key column per target, with a CHECK that exactly one is set.
+  - Encrypted body (Epic B) and sanitised.
+  - RLS.
+  - Audited without the body.
+  - Commenting on a target never grants editing it.
+- **Every new value of an existing enum lands one pull request before its first writer**, in a migration of its own: `NotificationType`, `ChecklistResult.NOT_APPLICABLE`.
+
+## Roadmap (future direction)
+
+One pull request per step, in this order. Each is a sub-issue of #6029.
+
+| Step | Issue | What |
+| --- | --- | --- |
+| 1 | #6030 | The Frameworks list says "partly covered from your other frameworks" where the crosswalks reach a framework's requirements. The percentage is unchanged |
+| 2 | #6031 | The shared pack page shows the control objective and the Statement of Applicability rows |
+| 3 | #6032 | Share links require an expiry, and opening one is logged |
+| 4 | #6033 | The Auditor role's dead keys: `audits.share` removed, DSAR view made to work |
+| 5 | #6034 | A workpapers page, and the Auditor role reads workpapers |
+| 6 | #6035 | Fieldwork: checklist results (with "Not applicable") and raising findings |
+| 7 | #6036 | Fieldwork: verifying and closing findings, editing the text of findings the Auditor raised |
+| 8 | #6037 | Comments on checklist items, findings, evidence and controls |
+| 9 | #6038 | Evidence requests: model, status machine and API |
+| 10 | #6039 | Evidence request screens |
+| 11 | #6040 | Evidence request notifications, due reminders, calendar and digest |
+| 12 | #6041 | `EXTERNAL_AUDITOR`, deploy 1: the value, every reader, the gates; no writer |
+| 13 | #6042 | External auditor grants, the context resolver and the scope core |
+| 14 | #6043 | The external-audit read namespace, with the evidence download as its only download |
+| 15 | #6044 | `EXTERNAL_AUDITOR`, deploy 2: invitations and the admin pane `/admin/external-auditors` |
+| 16 | #6045 | The "auditor accounts" list retired; its page redirects to the new pane |
+| 17 | #6046 | Clean-up: the `AuditorAccount` tables dropped, share-link expiry enforced in the database |
+
+The programme is done when two walkthroughs are recorded on #6029:
+- **An Auditor:** records a Fail, raises an observation, comments, requests evidence, accepts the client's response, verifies and closes a finding, and reads a workpaper.
+- **An External auditor:** invited, sees only the granted areas within the chosen cycle, downloads evidence only where allowed, and loses access at revocation or expiry.

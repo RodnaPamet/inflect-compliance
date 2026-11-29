@@ -345,7 +345,12 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // ('integ' < 'isa') and before `docs/jml-hris-write-back-design.md`,
         // +3/-0 against main; the previous digest matched main's file before
         // the insert, and this one is the guard's own reading of the merged file.
-        keyOrderSha: '5152cb605c68565eb5a66c88b4d514a673aacd27171db25da9cdd36853413098',
+        //
+        // Moved 2026-11-29 by one sorted ADDITION, docs/auditor-workspace-design.md
+        // (#6029), after `docs/attributions.md` and before
+        // `docs/audits-surface-do-not-touch.md` ('audito' < 'audits'), +3/-0
+        // against main; the previous digest matched main's file before the insert.
+        keyOrderSha: 'a859c47a3fd92de4b5dd88e76fddd2fa17343d5fc58d72de47aadd819be58e66',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
