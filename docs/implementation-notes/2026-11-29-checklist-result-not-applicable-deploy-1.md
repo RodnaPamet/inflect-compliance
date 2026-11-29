@@ -43,5 +43,10 @@ its own, so reverting that commit withdraws it from every writer at once.
   placeholder, never handed to the Combobox as its selection.** The Combobox
   lists its selection among the options, so handing it a value it does not
   offer would offer that value for picking. The row's badge names it too.
+- **Every lookup keyed on a stored value narrows first.** The tone and label
+  maps are `Record<ChecklistResultValue, …>`, so a stored string is passed
+  through `isChecklistResult` before it indexes one, and anything else falls
+  back to the neutral tone and the raw value. Keying the maps on `string` would
+  have let a value with no tone or label compile.
 - **No help-page change in this deploy.** Nobody can record the value yet; the
   help page describes it in Step 6b, where it becomes something a person does.
