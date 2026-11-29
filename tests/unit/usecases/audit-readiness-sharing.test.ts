@@ -61,7 +61,7 @@ jest.mock('@/lib/audit', () => ({
 
 const tenantDb: any = {
     auditPack: { findFirst: jest.fn() },
-    auditPackShare: { create: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), update: jest.fn() },
+    auditPackShare: { create: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     auditPackItem: { findFirst: jest.fn(), findMany: jest.fn() },
     // `updateMany` is the CLAIM materializeShareCommentFinding now takes before
     // creating anything — see the claim-before-create fix. Without it here the
@@ -135,7 +135,7 @@ beforeEach(() => {
         tenantDb.auditPackShareComment.findMany, tenantDb.auditPackShareComment.update,
         tenantDb.auditPackShareComment.updateMany,
         tenantDb.auditorAccount.upsert, tenantDb.auditorAccount.findUnique, tenantDb.auditorAccount.findFirst, tenantDb.auditorAccount.findMany, tenantDb.auditorAccount.update,
-        tenantDb.auditPackShare.findMany,
+        tenantDb.auditPackShare.findMany, tenantDb.auditPackShare.updateMany,
         tenantDb.auditorPackAccess.create, tenantDb.auditorPackAccess.deleteMany,
         globalDb.auditPackShare.findFirst, tenantDb.auditPackItem.findMany,
         assertCanSharePack as jest.Mock,
@@ -148,6 +148,9 @@ beforeEach(() => {
     // resolution, so without this default the claim reads undefined.count. The
     // race-specific assertions live in share-comment-claim-before-create.
     tenantDb.auditPackShareComment.updateMany.mockResolvedValue({ count: 1 });
+    // #6032 — a valid open is recorded on the share; by default it is the
+    // first open in the quiet interval, so it also asks for an audit row.
+    tenantDb.auditPackShare.updateMany.mockResolvedValue({ count: 1 });
 });
 
 const ctx = makeRequestContext('ADMIN');
@@ -201,30 +204,53 @@ describe('generateShareLink', () => {
     it('creates the share row, fires AUDIT_PACK_SHARED, and returns { token, expiresAt }', async () => {
         tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1', status: 'FROZEN' });
         tenantDb.auditPackShare.create.mockResolvedValueOnce({ id: 's-1' });
+        const chosen = new Date(Date.now() + 10 * 86_400_000).toISOString();
 
-        const result = await generateShareLink(ctx, 'p-1', '2027-01-01T00:00:00Z');
+        const result = await generateShareLink(ctx, 'p-1', chosen);
 
         expect(result.token).toMatch(/^[0-9a-f]{64}$/);
-        expect(result.expiresAt).toBe('2027-01-01T00:00:00Z');
+        expect(result.expiresAt).toBe(chosen);
         expect(policyCalls).toEqual(['share']);
         // Token stored as HASH, never raw — load-bearing for the
         // "leaked DB dump cannot replay" property.
         const createArg = tenantDb.auditPackShare.create.mock.calls[0][0];
         expect(createArg.data.tokenHash).toBe(hashToken(result.token));
-        expect(createArg.data.expiresAt).toBeInstanceOf(Date);
+        expect(createArg.data.expiresAt.toISOString()).toBe(chosen);
         expect(auditCalls).toHaveLength(1);
         expect(auditCalls[0].action).toBe('AUDIT_PACK_SHARED');
     });
 
-    it('supports null expiry (no `expiresAt` argument → DB column null)', async () => {
+    // #6032 — a link always expires.
+    it('gives a link with no chosen date 30 days, never no expiry', async () => {
         tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1', status: 'FROZEN' });
         tenantDb.auditPackShare.create.mockResolvedValueOnce({ id: 's-1' });
+        const before = Date.now();
 
         const result = await generateShareLink(ctx, 'p-1');
 
-        expect(result.expiresAt).toBeNull();
-        const createArg = tenantDb.auditPackShare.create.mock.calls[0][0];
-        expect(createArg.data.expiresAt).toBeNull();
+        const stored: Date = tenantDb.auditPackShare.create.mock.calls[0][0].data.expiresAt;
+        expect(stored).toBeInstanceOf(Date);
+        const days = (stored.getTime() - before) / 86_400_000;
+        expect(days).toBeGreaterThanOrEqual(30 - 0.001);
+        expect(days).toBeLessThan(30.01);
+        expect(result.expiresAt).toBe(stored.toISOString());
+    });
+
+    it.each([
+        ['a date that does not parse', 'next tuesday', 'SHARE_EXPIRY_INVALID'],
+        ['a date in the past', new Date(Date.now() - 60_000).toISOString(), 'SHARE_EXPIRY_IN_PAST'],
+        ['a date past the 365-day ceiling', new Date(Date.now() + 367 * 86_400_000).toISOString(), 'SHARE_EXPIRY_TOO_LONG'],
+    ])('refuses %s by name and writes nothing', async (_label, requested, reason) => {
+        let thrown: any;
+        try {
+            await generateShareLink(ctx, 'p-1', requested);
+        } catch (err) {
+            thrown = err;
+        }
+        expect(thrown?.details?.reason).toBe(reason);
+        expect(tenantDb.auditPack.findFirst).not.toHaveBeenCalled();
+        expect(tenantDb.auditPackShare.create).not.toHaveBeenCalled();
+        expect(auditCalls).toHaveLength(0);
     });
 });
 
@@ -321,6 +347,60 @@ describe('getPackByShareToken', () => {
         // DEK, and decrypt only with that tenant in context.
         expect(withTenantDb).toHaveBeenCalledWith('t-1', expect.any(Function));
         expect(packQuery.where.tenantId).toBe('t-1');
+    });
+
+    // #6032 — a valid open is recorded on the share, and logged at most once
+    // in the quiet interval.
+    describe('records the open', () => {
+        const openValid = () => {
+            globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ id: 's-1', auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
+            tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1', name: 'Q1', status: 'FROZEN', frozenAt: null, cycle: {} });
+            tenantDb.auditPackItem.findMany.mockResolvedValueOnce([]);
+        };
+
+        it('counts the first open in the quiet interval and writes one AUDIT_PACK_SHARE_OPENED row', async () => {
+            openValid();
+            await getPackByShareToken('legit');
+
+            const guarded = tenantDb.auditPackShare.updateMany.mock.calls[0][0];
+            expect(guarded.where.id).toBe('s-1');
+            expect(guarded.where.OR).toEqual([{ lastOpenedAt: null }, { lastOpenedAt: { lt: expect.any(Date) } }]);
+            const quietFor = Date.now() - guarded.where.OR[1].lastOpenedAt.lt.getTime();
+            expect(Math.round(quietFor / 60_000)).toBe(15);
+            expect(guarded.data).toEqual({ lastOpenedAt: expect.any(Date), openCount: { increment: 1 } });
+            expect(tenantDb.auditPackShare.updateMany).toHaveBeenCalledTimes(1);
+
+            const opened = appendCalls.filter((e) => e.action === 'AUDIT_PACK_SHARE_OPENED');
+            expect(opened).toEqual([expect.objectContaining({ tenantId: 't-1', userId: null, entity: 'AuditPackShare', entityId: 's-1' })]);
+        });
+
+        it('counts an open inside the quiet interval without another audit row', async () => {
+            openValid();
+            tenantDb.auditPackShare.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+            await getPackByShareToken('legit');
+
+            expect(tenantDb.auditPackShare.updateMany).toHaveBeenCalledTimes(2);
+            expect(tenantDb.auditPackShare.updateMany.mock.calls[1][0]).toEqual({
+                where: { id: 's-1' },
+                data: { lastOpenedAt: expect.any(Date), openCount: { increment: 1 } },
+            });
+            expect(appendCalls.filter((e) => e.action === 'AUDIT_PACK_SHARE_OPENED')).toEqual([]);
+        });
+
+        it('still serves the link when the open cannot be recorded', async () => {
+            openValid();
+            tenantDb.auditPackShare.updateMany.mockRejectedValueOnce(new Error('db down'));
+            const result = await getPackByShareToken('legit');
+
+            expect(result.pack.id).toBe('p-1');
+            expect(appendCalls.filter((e) => e.action === 'AUDIT_PACK_SHARE_OPENED')).toEqual([]);
+        });
+
+        it('records nothing for an expired link', async () => {
+            globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ id: 's-1', auditPackId: 'p-1', expiresAt: new Date(Date.now() - 1000), tenantId: 't-1' });
+            await expect(getPackByShareToken('expired')).rejects.toThrow(/expired/i);
+            expect(tenantDb.auditPackShare.updateMany).not.toHaveBeenCalled();
+        });
     });
 
     it("serves the snapshots as frozen, with their catalogue text translated beside them in the workspace's language (#5996)", async () => {

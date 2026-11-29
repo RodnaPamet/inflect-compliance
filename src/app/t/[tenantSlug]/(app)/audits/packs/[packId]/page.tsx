@@ -38,6 +38,7 @@ import { AUDIT_PACK_STATUS_VARIANT, DEFAULT_STATUS_VARIANT } from '../../_lib/st
 import { humanizeSnakeCase } from '@/lib/audit/activity-humanize';
 import { apiErrorMessage } from '@/lib/api-error';
 import { auditPackRefusal } from '@/lib/audit-pack-refusals';
+import { defaultShareExpiry as defaultShareExpiryAt, latestShareExpiry } from '@/lib/audit-share-expiry';
 import { isNotFoundError, useAuditReadinessAccess } from '../../_lib/use-audit-access';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 
@@ -46,11 +47,11 @@ const ENTITY_ICON: Record<string, AppIconName> = {
     READINESS_REPORT: 'dashboard', FRAMEWORK_COVERAGE: 'frameworks',
 };
 
-// #3 — a generated share link is an UNAUTHENTICATED URL to a full evidence
-// pack. Default the expiry to a bounded window so the modal never pre-selects
-// a permanent link; the user can still opt into a longer/no expiry explicitly.
-const SHARE_EXPIRY_DEFAULT_DAYS = 30;
-const defaultShareExpiry = () => new Date(Date.now() + SHARE_EXPIRY_DEFAULT_DAYS * 86_400_000);
+// #6032 — a generated share link is an UNAUTHENTICATED URL to a full evidence
+// pack, so it always expires: 30 days unless another date is picked, and never
+// later than the server's ceiling (`latestShareExpiry`), which the picker
+// offers no day past.
+const defaultShareExpiry = () => defaultShareExpiryAt(new Date());
 
 // getAuditPack (audit-readiness/packs.ts) — fields this page reads.
 interface PackItem {
@@ -103,6 +104,9 @@ interface PackShare {
     createdAt: string;
     expiresAt: string | null;
     revokedAt: string | null;
+    /** #6032 — the last valid open, and how many there have been. */
+    lastOpenedAt?: string | null;
+    openCount?: number;
 }
 
 /** How many items of one kind are listed before "Show all" (#4700). */
@@ -161,7 +165,7 @@ export default function PackDetailPage() {
 
     // Part B — share lifecycle: shares list, expiry-picker modal, revoke.
     const [shareModalOpen, setShareModalOpen] = useState(false);
-    const [shareExpiry, setShareExpiry] = useState<Date | null>(() => defaultShareExpiry());
+    const [shareExpiry, setShareExpiry] = useState<Date>(() => defaultShareExpiry());
     const [revokeShareTarget, setRevokeShareTarget] = useState<string | null>(null);
 
     // Part C — add-to-pack picker.
@@ -356,7 +360,7 @@ export default function PackDetailPage() {
         }
     };
 
-    const shareMutation = useTenantMutation<PackShare[], { expiresAt?: string }, { token: string }>({
+    const shareMutation = useTenantMutation<PackShare[], { expiresAt: string }, { token: string }>({
         key: CACHE_KEYS.audits.packShares(packId),
         // The share row's id and token are server-minted, so there is nothing
         // to predict — the list refreshes when the response lands.
@@ -368,7 +372,7 @@ export default function PackDetailPage() {
     const submitShare = async () => {
         try {
             const data = await shareMutation.trigger({
-                expiresAt: shareExpiry ? shareExpiry.toISOString() : undefined,
+                expiresAt: shareExpiry.toISOString(),
             });
             setShareLink(`${window.location.origin}/audit/shared/${data.token}`);
             setShareModalOpen(false);
@@ -792,6 +796,11 @@ export default function PackDetailPage() {
                                             <p className="text-xs text-content-subtle mt-1">
                                                 {s.expiresAt ? tx('packs.shareExpiresOn', { date: formatDateTime(s.expiresAt) }) : tx('packs.shareNoExpiry')}
                                             </p>
+                                            <p className="text-xs text-content-subtle mt-1" id={`share-opens-${s.id}`}>
+                                                {s.lastOpenedAt
+                                                    ? tx('packs.shareOpened', { count: s.openCount ?? 0, date: formatDateTime(s.lastOpenedAt) })
+                                                    : tx('packs.shareNeverOpened')}
+                                            </p>
                                         </div>
                                         {active && (
                                             <Button variant="secondary" size="sm" onClick={() => setRevokeShareTarget(s.id)} id={`revoke-share-${s.id}`}>
@@ -998,7 +1007,7 @@ export default function PackDetailPage() {
                 <Modal.Body>
                     <div className="space-y-default">
                         <div className="flex flex-wrap gap-tight">
-                            {[7, 30, 90].map((days) => (
+                            {[7, 30, 90, 365].map((days) => (
                                 <Button
                                     key={days}
                                     variant="secondary"
@@ -1009,23 +1018,19 @@ export default function PackDetailPage() {
                                     {tx('packs.shareModal.presetDays', { days })}
                                 </Button>
                             ))}
-                            <Button variant="secondary" size="sm" onClick={() => setShareExpiry(null)} id="share-preset-none">
-                                {tx('packs.shareModal.noExpiry')}
-                            </Button>
                         </div>
                         <FormField label={tx('packs.shareModal.expiryLabel')}>
                             <DatePicker
                                 id="share-expiry-date"
                                 placeholder={tx('packs.shareModal.expiryPlaceholder')}
-                                clearable
                                 align="start"
                                 value={shareExpiry}
                                 // The picker answers with the picked DAY at 00:00 UTC.
                                 // A link chosen to expire "on" a day expires at the END
                                 // of it: at its start, picking today made a link that
                                 // was already expired.
-                                onChange={(next) => setShareExpiry(next ? endOfUtcDay(next) : null)}
-                                disabledDays={{ before: new Date() }}
+                                onChange={(next) => { if (next) setShareExpiry(endOfUtcDay(next)); }}
+                                disabledDays={[{ before: new Date() }, { after: latestShareExpiry(new Date()) }]}
                                 aria-label={tx('packs.shareModal.expiryLabel')}
                             />
                         </FormField>
