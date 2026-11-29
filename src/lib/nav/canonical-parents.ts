@@ -54,6 +54,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.aiSystems',
     'parentLabels.auditCycle',
     'parentLabels.auditCycles',
+    'parentLabels.auditWorkpapers',
     'parentLabels.businessContinuity',
     'parentLabels.externalTools',
     'parentLabels.framework',
