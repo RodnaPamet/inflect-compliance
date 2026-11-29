@@ -1055,6 +1055,7 @@ exports[`API contract — per-schema snapshots schema: AuditUpdateRequest 1`] = 
               "NOT_TESTED",
               "PASS",
               "FAIL",
+              "NOT_APPLICABLE",
               null
             ]
           },

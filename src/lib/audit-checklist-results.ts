@@ -7,11 +7,11 @@
  * else, and the checklist's result picker offers exactly these.
  *
  * `NOT_APPLICABLE` reached the database in deploy 1 of 2 (migration
- * `20261129130000_checklist_result_not_applicable`). Every reader shows it, and
- * nothing writes it until deploy 2 adds it to `RECORDABLE_CHECKLIST_RESULTS`:
- * a Prisma client meeting a stored value it was not generated with fails the
- * whole read, so the value must be readable everywhere before anything stores
- * it.
+ * `20261129130000_checklist_result_not_applicable`, #6052), which taught every
+ * reader and wrote nothing: a Prisma client meeting a stored value it was not
+ * generated with fails the whole read. Deploy 2 (#6035) made it recordable, in
+ * a commit of its own: reverting that commit withdraws it from every writer at
+ * once, while every reader keeps reading the rows already stored.
  *
  * Client-safe: no server imports, so the result picker can hold it.
  */
@@ -21,12 +21,13 @@ export const CHECKLIST_RESULTS = ['NOT_TESTED', 'PASS', 'FAIL', 'NOT_APPLICABLE'
 
 export type ChecklistResultValue = (typeof CHECKLIST_RESULTS)[number];
 
-/**
- * The values a person may record. Deploy 1 of 2 leaves out `NOT_APPLICABLE`;
- * deploy 2 adds it, in a commit of its own so that reverting that commit
- * withdraws the value from every writer at once.
- */
-export const RECORDABLE_CHECKLIST_RESULTS = ['NOT_TESTED', 'PASS', 'FAIL'] as const satisfies readonly ChecklistResultValue[];
+/** The values a person may record: every stored value, since deploy 2. */
+export const RECORDABLE_CHECKLIST_RESULTS = [
+    'NOT_TESTED',
+    'PASS',
+    'FAIL',
+    'NOT_APPLICABLE',
+] as const satisfies readonly ChecklistResultValue[];
 
 export type RecordableChecklistResult = (typeof RECORDABLE_CHECKLIST_RESULTS)[number];
 
