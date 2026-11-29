@@ -505,25 +505,58 @@ describe('Audit pack detail', () => {
         await mount(<PackDetailPage />, 'OWNER');
         await screen.findByText('Missing MFA evidence');
         await act(async () => { fireEvent.click(byId('share-pack-btn')!); });
-        // Clear the 30-day default so the calendar opens on this month.
-        await act(async () => { fireEvent.click(byId('share-preset-none')!); });
+        // #6032 — no "no expiry" any more: the calendar opens on the 30-day
+        // default's month, and a neighbouring day in that month is picked.
         const trigger = await waitFor(() => {
             const el = document.querySelector('[data-date-picker-trigger]');
             expect(el).toBeTruthy();
             return el as HTMLElement;
         });
         await act(async () => { fireEvent.click(trigger); });
-        const now = new Date();
-        const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-        const today = await waitFor(() => {
+        const dflt = new Date(Date.now() + 30 * 86_400_000);
+        const at = new Date(dflt.getTime() + (dflt.getDate() > 1 ? -1 : 1) * 86_400_000);
+        const ymd = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+        const day = await waitFor(() => {
             const el = document.querySelector(`[data-day="${ymd}"] button`);
             expect(el).toBeTruthy();
             return el as HTMLElement;
         });
-        await act(async () => { fireEvent.click(today); });
+        await act(async () => { fireEvent.click(day); });
         await act(async () => { fireEvent.click(byId('share-modal-submit')!); });
         await waitFor(() => expect(created).toHaveLength(1));
         expect(created[0]).toEqual({ expiresAt: `${ymd}T23:59:59.999Z` });
+    });
+
+    // #6032 — each share link says whether and how often it was opened.
+    it('says how often each share link was opened', async () => {
+        const share = (id: string, extra: object) => ({
+            id, createdAt: '2026-10-02T00:00:00.000Z', expiresAt: '2099-01-01T00:00:00.000Z', revokedAt: null, ...extra,
+        });
+        routes = packRoutes(frozen(), [
+            get(/\/audits\/packs\/pack-1\/shares$/, { body: [
+                share('sh-1', { lastOpenedAt: '2026-10-03T09:00:00.000Z', openCount: 3 }),
+                share('sh-2', { lastOpenedAt: null, openCount: 0 }),
+            ] }),
+        ]);
+        await mount(<PackDetailPage />, 'OWNER');
+        await waitFor(() => expect(byId('share-opens-sh-1')).toBeTruthy());
+        expect(byId('share-opens-sh-1')!.textContent).toMatch(/^Opens: 3 · last /);
+        expect(byId('share-opens-sh-2')!.textContent).toBe('Not opened yet');
+    });
+
+    it('offers no share link without an expiry, and says a refused expiry in words', async () => {
+        routes = packRoutes(frozen(), [
+            post(/action=share$/, { status: 400, body: { error: { code: 'X', message: 'server sentence', details: { reason: 'SHARE_EXPIRY_TOO_LONG' } } } }),
+        ]);
+        await mount(<PackDetailPage />, 'OWNER');
+        await screen.findByText('Missing MFA evidence');
+        await act(async () => { fireEvent.click(byId('share-pack-btn')!); });
+        await waitFor(() => expect(byId('share-modal-submit')).toBeTruthy());
+        expect(byId('share-preset-none')).toBeNull();
+        await act(async () => { fireEvent.click(byId('share-modal-submit')!); });
+        await waitFor(() =>
+            expect(toast.error).toHaveBeenCalledWith('A share link expires at most 365 days after it is made.', expect.anything()),
+        );
     });
 
     it('names the attached Statement of Applicability in words', async () => {

@@ -171,10 +171,17 @@ model AuditPackShare {
   tenantId        String
   auditPackId     String
   tokenHash       String
+  /// #6032 — every link made since expires (30 days by default, at most
+  /// 365); a migration gave each open-ended link 30 days from its deploy.
+  /// The column stays nullable until #6046 enforces it, so a container of
+  /// the previous build mid-deploy can still write.
   expiresAt       DateTime?
   createdByUserId String
   revokedAt       DateTime?
   createdAt       DateTime                @default(now())
+  /// #6032 — the last valid open of the link, and how many there have been.
+  lastOpenedAt    DateTime?
+  openCount       Int                     @default(0)
   pack            AuditPack               @relation(fields: [auditPackId, tenantId], references: [id, tenantId], onDelete: Restrict)
   createdBy       User                    @relation(fields: [createdByUserId], references: [id])
   tenant          Tenant                  @relation(fields: [tenantId], references: [id])

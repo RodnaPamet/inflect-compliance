@@ -21,6 +21,9 @@ import crypto from 'crypto';
 import { readWorkspaceLocale } from '@/lib/i18n/workspace-text';
 import { translateContentTexts } from '@/lib/content-i18n/dictionary';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/locale-constants';
+import {
+    resolveShareExpiry, SHARE_EXPIRY_MAX_DAYS, SHARE_OPEN_LOG_INTERVAL_MINUTES, type ShareExpiryRefusal,
+} from '@/lib/audit-share-expiry';
 
 /** Discriminator for a return-channel row (mirrors the Prisma enum). */
 export type AuditShareCommentKind = 'COMMENT' | 'EVIDENCE_REQUEST' | 'FINDING' | 'QUESTION';
@@ -39,6 +42,11 @@ export function generateShareToken(): string {
 
 export async function generateShareLink(ctx: RequestContext, packId: string, expiresAt?: string) {
     assertCanSharePack(ctx);
+    // #6032 — every link expires: 30 days by default, at most 365, and a date
+    // the rule refuses is refused by name rather than clamped.
+    const expiry = resolveShareExpiry(expiresAt, new Date());
+    if (!expiry.ok) throw shareExpiryRefused(expiry.refusal);
+    const expiresAtIso = expiry.expiresAt.toISOString();
     const token = generateShareToken();
     const hash = hashToken(token);
 
@@ -52,16 +60,31 @@ export async function generateShareLink(ctx: RequestContext, packId: string, exp
                 tenantId: ctx.tenantId,
                 auditPackId: packId,
                 tokenHash: hash,
-                expiresAt: expiresAt ? new Date(expiresAt) : null,
+                expiresAt: expiry.expiresAt,
                 createdByUserId: ctx.userId,
             },
         });
 
-        await logEvent(tdb, ctx, { action: 'AUDIT_PACK_SHARED', entityType: 'AuditPack', entityId: packId, details: JSON.stringify({ expiresAt }), detailsJson: { category: 'access', operation: 'permission_changed', detail: `Pack shared${expiresAt ? ` until ${expiresAt}` : ' (no expiry)'}` } });
+        await logEvent(tdb, ctx, { action: 'AUDIT_PACK_SHARED', entityType: 'AuditPack', entityId: packId, details: JSON.stringify({ expiresAt: expiresAtIso }), detailsJson: { category: 'access', operation: 'permission_changed', detail: `Pack shared until ${expiresAtIso}` } });
     });
 
     recordAuditPackShared();
-    return { token, expiresAt: expiresAt || null };
+    return { token, expiresAt: expiresAtIso };
+}
+
+/**
+ * Each expiry refusal, by name. The sentences are literal at their call sites
+ * so the error dictionary translates them; the pack page shows its own.
+ */
+function shareExpiryRefused(refusal: ShareExpiryRefusal) {
+    switch (refusal) {
+        case 'SHARE_EXPIRY_INVALID':
+            return badRequest('The expiry date is not a valid date', { reason: refusal satisfies AuditPackRefusal });
+        case 'SHARE_EXPIRY_IN_PAST':
+            return badRequest('The expiry date must be in the future', { reason: refusal satisfies AuditPackRefusal });
+        case 'SHARE_EXPIRY_TOO_LONG':
+            return badRequest(`A share link expires at most ${SHARE_EXPIRY_MAX_DAYS} days after it is made`, { reason: refusal satisfies AuditPackRefusal });
+    }
 }
 
 export async function revokeShare(ctx: RequestContext, packId: string, shareId: string) {
@@ -88,7 +111,7 @@ export async function getPackByShareToken(token: string) {
     const share = await runInGlobalContext((db) =>
         db.auditPackShare.findFirst({
             where: { tokenHash: hash, revokedAt: null },
-            select: { auditPackId: true, expiresAt: true, tenantId: true },
+            select: { id: true, auditPackId: true, expiresAt: true, tenantId: true },
         }),
     );
     if (!share) throw notFound('Invalid or expired share link');
@@ -104,7 +127,7 @@ export async function getPackByShareToken(token: string) {
     // the Statement of Applicability with no content at all — while the pack
     // page inside the product read fine. The share token is the authority; the
     // share row names the tenant, and RLS scopes the reads to it.
-    return withTenantDb(share.tenantId, async (db) => {
+    const result = await withTenantDb(share.tenantId, async (db) => {
         // PUBLIC projection — the token holder is UNAUTHENTICATED, so expose
         // ONLY the fields the external share page renders. Internal columns
         // (tenantId, notes, frozenByUserId, spExport*, deletedAt, …) must
@@ -136,14 +159,81 @@ export async function getPackByShareToken(token: string) {
         // are served as frozen; catalogue text in them is translated beside
         // them, source → translation, and the page shows the translation.
         const locale = await shareLocaleOf(db, share.tenantId);
+        const opening = await recordShareOpen(db, share.id);
         return {
-            pack: { id: pack.id, name: pack.name, status: pack.status, frozenAt: pack.frozenAt },
-            cycle: pack.cycle,
-            items,
-            locale,
-            translations: locale === DEFAULT_LOCALE ? {} : translateContentTexts(locale, catalogueCandidates(items)),
+            opening,
+            body: {
+                pack: { id: pack.id, name: pack.name, status: pack.status, frozenAt: pack.frozenAt },
+                cycle: pack.cycle,
+                items,
+                locale,
+                translations: locale === DEFAULT_LOCALE ? {} : translateContentTexts(locale, catalogueCandidates(items)),
+            },
         };
     });
+
+    if (result.opening === 'LOG') {
+        await logShareOpened(share.tenantId, share.id, share.auditPackId);
+    }
+    return result.body;
+}
+
+/**
+ * #6032 — a valid open is recorded on the share: `openCount` up by one and
+ * `lastOpenedAt` now, every time. It asks for an `AUDIT_PACK_SHARE_OPENED` row
+ * (`'LOG'`) only when the previous open is more than
+ * `SHARE_OPEN_LOG_INTERVAL_MINUTES` ago, or there was none: the first, guarded
+ * update matches only such a row, and under READ COMMITTED a concurrent open
+ * re-reads the row after the first commits and falls through to the plain one,
+ * so two opens at once log once. A failure is logged and never refuses the
+ * link: the record is about the link, not a condition of it.
+ */
+async function recordShareOpen(db: PrismaTx, shareId: string): Promise<'LOG' | 'COUNTED' | 'UNRECORDED'> {
+    try {
+        const now = new Date();
+        const quietSince = new Date(now.getTime() - SHARE_OPEN_LOG_INTERVAL_MINUTES * 60_000);
+        const fresh = await db.auditPackShare.updateMany({
+            where: { id: shareId, OR: [{ lastOpenedAt: null }, { lastOpenedAt: { lt: quietSince } }] },
+            data: { lastOpenedAt: now, openCount: { increment: 1 } },
+        });
+        if (fresh.count === 1) return 'LOG';
+        await db.auditPackShare.updateMany({
+            where: { id: shareId },
+            data: { lastOpenedAt: now, openCount: { increment: 1 } },
+        });
+        return 'COUNTED';
+    } catch (err) {
+        logger.warn('audit_share.open_unrecorded', {
+            component: 'audit-share',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return 'UNRECORDED';
+    }
+}
+
+/** The audit row for an open: an external actor, no person, no address. */
+async function logShareOpened(tenantId: string, shareId: string, packId: string): Promise<void> {
+    try {
+        await appendAuditEntry({
+            tenantId,
+            userId: null,
+            actorType: 'AUDITOR',
+            entity: 'AuditPackShare',
+            entityId: shareId,
+            action: 'AUDIT_PACK_SHARE_OPENED',
+            details: `Share link opened for pack ${packId}`,
+            detailsJson: {
+                category: 'custom',
+                detail: 'Share link opened',
+                auditPackId: packId,
+            },
+        });
+    } catch (err) {
+        logger.warn('audit_share.open_audit_failed', {
+            component: 'audit-share',
+            error: err instanceof Error ? err.message : String(err),
+        });
+    }
 }
 
 /**
@@ -749,6 +839,9 @@ export interface PackShareRow {
     expiresAt: Date | null;
     revokedAt: Date | null;
     createdByUserId: string;
+    /** #6032 — the last valid open, and how many there have been. */
+    lastOpenedAt: Date | null;
+    openCount: number;
 }
 
 /**
@@ -764,7 +857,7 @@ export async function listPackShares(ctx: RequestContext, packId: string): Promi
         const rows = await tdb.auditPackShare.findMany({
             where: { tenantId: ctx.tenantId, auditPackId: packId },
             orderBy: { createdAt: 'desc' },
-            select: { id: true, createdAt: true, expiresAt: true, revokedAt: true, createdByUserId: true },
+            select: { id: true, createdAt: true, expiresAt: true, revokedAt: true, createdByUserId: true, lastOpenedAt: true, openCount: true },
             take: 200,
         });
         return rows;

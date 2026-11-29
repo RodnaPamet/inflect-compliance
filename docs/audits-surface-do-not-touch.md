@@ -39,6 +39,17 @@ What it already does:
 - `withTenantDb` scoping throughout.
 - An audit row written with **`actorType: AUDITOR`, `userId: null`** — the trail
   records an external actor as an external actor rather than as nobody.
+- **Every link expires** (#6032, owner decision 2026-11-29): 30 days unless
+  another date is chosen, at most 365, by one rule (`src/lib/audit-share-expiry.ts`)
+  read by `generateShareLink` and the pack page. A date that does not parse, is
+  not in the future or passes the ceiling is refused by name
+  (`SHARE_EXPIRY_INVALID` / `_IN_PAST` / `_TOO_LONG`), never clamped. A
+  migration gave every open-ended link 30 days from its deploy; the column
+  stays nullable until #6046 enforces it.
+- **Every valid open is recorded on the share** (`lastOpenedAt`, `openCount`),
+  and writes an `AUDIT_PACK_SHARE_OPENED` row (actor `AUDITOR`, no person, no
+  address) at most once per link per 15 minutes. A failure to record never
+  refuses the link. The pack page shows both.
 
 ## 2 · RLS on the audit domain
 

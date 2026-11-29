@@ -27,6 +27,12 @@ export const AUDIT_PACK_REFUSALS = [
     'PACK_ITEM_NOT_FOUND',
     /** Add asked for a control, policy or piece of evidence this workspace does not hold. */
     'PACK_ITEM_REF_INVALID',
+    /** #6032 — a share link's expiry is not a date. */
+    'SHARE_EXPIRY_INVALID',
+    /** #6032 — a share link's expiry is not in the future. */
+    'SHARE_EXPIRY_IN_PAST',
+    /** #6032 — a share link expires at most 365 days after it is made. */
+    'SHARE_EXPIRY_TOO_LONG',
     /** Revoke asked for a share link this pack does not have. */
     'SHARE_NOT_FOUND',
     /** Revoke asked for a share link that is already revoked. */

@@ -32,8 +32,10 @@ const RemoveItemSchema = z.object({
     itemId: z.string().min(1),
 }).strip();
 
+// #6032 — the expiry is optional in the body (absent is the 30-day default)
+// and judged by the usecase, which refuses a bad date by name.
 const ShareSchema = z.object({
-    expiresAt: z.string().optional(),
+    expiresAt: z.string().max(64).optional(),
 }).strip();
 
 const RevokeShareSchema = z.object({

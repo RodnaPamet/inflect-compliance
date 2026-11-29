@@ -403,6 +403,15 @@ describe('the external auditor’s access is pack-scoped', () => {
         const shared = await getPackByShareToken(token);
         expect(shared.pack.id).toBe(reliance.packId);
         expect(shared.pack.name).toBe('Reliance for the certification body');
+        // #6032 — the link expires (30 days, none was chosen), each open is
+        // counted on it, and a second open inside the quiet interval writes no
+        // second AUDIT_PACK_SHARE_OPENED row.
+        await getPackByShareToken(token);
+        const shareRow = await prisma.auditPackShare.findFirstOrThrow({ where: { tenantId: T1, auditPackId: reliance.packId } });
+        expect(shareRow.expiresAt).toBeInstanceOf(Date);
+        expect(shareRow.openCount).toBe(2);
+        expect(shareRow.lastOpenedAt).toBeInstanceOf(Date);
+        expect(await prisma.auditLog.count({ where: { tenantId: T1, action: 'AUDIT_PACK_SHARE_OPENED', entityId: shareRow.id } })).toBe(1);
         const sharedIds = shared.items.map((i) => i.id);
         for (const id of otherItemIds) expect(sharedIds).not.toContain(id);
         expect(shared.items.map((i) => i.entityType).sort()).toEqual(['CONTROL', 'CONTROL', 'FRAMEWORK_COVERAGE']);

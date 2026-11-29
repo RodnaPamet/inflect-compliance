@@ -36,15 +36,12 @@ An auditor cannot yet do an audit in Inflect.
 
 **An external auditor never signs in.**
 
-- **What they get.** A share link (`usecases/audit-readiness/sharing.ts`) gives a bearer-token, read-only view of one frozen pack. The link's expiry is optional. They can send typed messages back (comment, evidence request, finding, question).
+- **What they get.** A share link (`usecases/audit-readiness/sharing.ts`) gives a bearer-token, read-only view of one frozen pack, with each control's objective and the Statement of Applicability rows. Every link expires: 30 days by default, at most 365. They can send typed messages back (comment, evidence request, finding, question).
 - **What they cannot do:**
   - open any evidence file;
-  - see the Statement of Applicability rows (stored, not rendered);
-  - see a control's objective (the page reads a field the snapshot does not store);
   - see their earlier messages or a reply.
-- **What isn't recorded:**
-  - opening a link writes no audit row;
-  - the "auditor accounts" list records who may see which pack, but grants nothing.
+- **What is recorded:** each valid open of a link, on the link (last open and count, shown on the pack page), with an `AUDIT_PACK_SHARE_OPENED` audit row at most every 15 minutes.
+- **What isn't:** the "auditor accounts" list records who may see which pack, but grants nothing.
 
 **The ISA 315 framework (`ISA315-IT-2019`) shows "Available 0%" on the Frameworks list.** The list counts only direct control links. Its crosswalks to COSO, ISO/IEC 27001 and SOC 2 show only on the detail page's "Coverage from your other frameworks" panel.
 
