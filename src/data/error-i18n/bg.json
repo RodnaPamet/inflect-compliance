@@ -263,6 +263,7 @@
   "Dissent codes belong only to a DISSENTED sample audit": "Кодове на несъгласие се посочват само при извадкова проверка с отговор „Несъгласие“",
   "Document not found": "Документът не е намерен",
   "Document not found.": "Документът не е намерен.",
+  "Document type {0} cannot be recorded": "Типът документ {0} не може да бъде записан",
   "Drill-down access is restricted to org admins with auto-provisioned tenant access": "Детайлният достъп е ограничен до администратори на организацията с автоматично предоставен достъп до работните пространства",
   "Duplicate requirement id in reorder payload: {0}": "Повтарящ се идентификатор на изискване в заявката за пренареждане: {0}",
   "EXTERNAL requires an expiry in the future": "Външното приемане изисква срок на валидност в бъдещето",
