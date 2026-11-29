@@ -127,7 +127,7 @@ const TRANSLATIONS = {
     title: 'Audits', listDescription: '', newAudit: 'Audit', auditTitle: 'Title',
     auditors: 'Auditors', scope: 'Scope', createAudit: 'Create audit', cancel: 'Cancel',
     planned: 'Planned', inProgress: 'In progress', completed: 'Completed', cancelled: 'Cancelled',
-    notTested: 'Not tested', pass: 'Pass', fail: 'Fail', checklist: 'Checklist',
+    notTested: 'Not tested', pass: 'Pass', fail: 'Fail', notApplicable: 'Not applicable', checklist: 'Checklist',
     findingsTab: 'Findings', selectAudit: 'Select an audit',
 };
 
