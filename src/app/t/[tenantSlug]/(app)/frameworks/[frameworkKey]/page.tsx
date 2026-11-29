@@ -98,6 +98,12 @@ export default function FrameworkDetailPage() {
     const tenantHref = useCallback((path: string) => `/t/${tenantSlug}${path}`, [tenantSlug]);
 
     const [activeTab, setActiveTab] = useState<Tab>('requirements');
+    // #6030 — the Frameworks list's crosswalk hint links here with
+    // `?tab=coverage`. Read once after mount, so the page needs no Suspense
+    // boundary for `useSearchParams`.
+    useEffect(() => {
+        if (new URLSearchParams(window.location.search).get('tab') === 'coverage') setActiveTab('coverage');
+    }, []);
     const [framework, setFramework] = useState<FrameworkDetail | null>(null);
     const [tree, setTree] = useState<FrameworkTreePayload | null>(null);
     const [packs, setPacks] = useState<FrameworkPackSummary[]>([]);

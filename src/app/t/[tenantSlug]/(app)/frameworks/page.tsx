@@ -1,5 +1,5 @@
 import { getTenantCtx } from '@/app-layer/context';
-import { listFrameworks, computeCoverage } from '@/app-layer/usecases/framework';
+import { listFrameworks, computeCoverage, summariseInheritedReach } from '@/app-layer/usecases/framework';
 import { countNewTenantFrameworkDeltas } from '@/app-layer/usecases/framework-delta';
 
 import { FrameworksClient } from './FrameworksClient';
@@ -35,11 +35,16 @@ export default async function FrameworksPage({
         }),
     );
 
+    // #6030 — how many requirements the tenant's other frameworks reach through
+    // the crosswalks. A failure hides the hint, never the list.
+    const inherited = await summariseInheritedReach(ctx, coverages).catch(() => ({ reach: {}, truncated: false }));
+
     return (
         <FrameworksClient
             frameworks={frameworks}
             coverages={coverages}
             coverageErrors={coverageErrors}
+            inheritedReach={inherited.reach}
             tenantSlug={tenantSlug}
             // The key the install API checks — see FrameworksClient.
             canInstall={ctx.appPermissions.frameworks.install}

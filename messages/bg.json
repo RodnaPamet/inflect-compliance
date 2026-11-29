@@ -10478,7 +10478,8 @@
       "coverageError": "Покритието не можа да бъде изчислено за тази рамка",
       "coverageUnknownShort": "—",
       "coverageBelowOnePercent": "<1%",
-      "coverageAria": "Покритие на {name}"
+      "coverageAria": "Покритие на {name}",
+      "inheritedReach": "{count, plural, one {# изискване е частично покрито} other {# изисквания са частично покрити}} от другите ви рамки"
     },
     "kinds": {
       "isoStandard": "Стандарт ISO",

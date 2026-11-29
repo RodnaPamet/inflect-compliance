@@ -322,3 +322,49 @@ describe('the table view has no row selection (#4459)', () => {
         expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     });
 });
+
+// #6030 — a framework the tenant answers through the crosswalks reads 0%
+// "Available" by its own count. The hint says how many requirements the
+// tenant's other frameworks reach, links to the Coverage tab, and leaves the
+// percentage exactly as it was.
+describe('the crosswalk hint (#6030)', () => {
+    const coverages = { NIS2: { coveragePercent: 0, mapped: 0, total: 20 } };
+
+    it('shows beside an untouched 0%, linking to the Coverage tab', () => {
+        render(
+            <FrameworksClient frameworks={FRAMEWORKS} coverages={coverages} inheritedReach={{ NIS2: 12 }} tenantSlug="acme" />,
+        );
+        const card = screen.getByTestId('fw-card-NIS2');
+        const hint = within(card).getByTestId('fw-inherited-reach-NIS2');
+        expect(hint.getAttribute('href')).toBe('/t/acme/frameworks/NIS2?tab=coverage');
+        expect(hint.textContent).toContain('partly covered from your other frameworks');
+        expect(card.textContent).toContain('0%');
+        expect(within(card).getByText(en.frameworks.list.available)).toBeTruthy();
+    });
+
+    it('shows nothing without reach, and nothing over a failed coverage calculation', () => {
+        render(
+            <FrameworksClient
+                frameworks={FRAMEWORKS}
+                coverages={coverages}
+                coverageErrors={['ISO27001']}
+                inheritedReach={{ ISO27001: 5 }}
+                tenantSlug="acme"
+            />,
+        );
+        expect(screen.queryByTestId('fw-inherited-reach-NIS2')).toBeNull();
+        expect(screen.queryByTestId('fw-inherited-reach-ISO27001')).toBeNull();
+    });
+
+    it('appears in the table view under the coverage figure too', async () => {
+        await renderTable(
+            <FrameworksClient frameworks={FRAMEWORKS} coverages={coverages} inheritedReach={{ NIS2: 3 }} tenantSlug="acme" />,
+        );
+        expect(screen.getByTestId('fw-inherited-reach-NIS2')).toBeTruthy();
+    });
+
+    it('has its words in both catalogs', () => {
+        expect(en.frameworks.list.inheritedReach).toContain('{count, plural');
+        expect(bg.frameworks.list.inheritedReach).toContain('{count, plural');
+    });
+});
