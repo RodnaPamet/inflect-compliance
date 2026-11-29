@@ -152,12 +152,15 @@ export function withApiErrorHandling<Context = unknown>(
         const route = req.nextUrl.pathname;
         const method = req.method;
         const startTime = performance.now();
+        // #5996 — the reader's language, read once: error messages are worded
+        // in it, here and by `jsonResponse` through the request context.
+        const locale = resolveLocale(req.cookies?.get(LOCALE_COOKIE)?.value);
 
         // Run the entire request inside an observability context so that
         // any downstream code can access requestId/route via getRequestContext().
         // tenantId and userId are enriched later by getTenantCtx/getLegacyCtx.
         return runWithRequestContext(
-            { requestId, route, startTime },
+            { requestId, route, startTime, locale },
             async () => {
                 // ── OTel root span ──
                 const tracer = getTracer();
@@ -300,10 +303,7 @@ export function withApiErrorHandling<Context = unknown>(
                         // the same cookie the pages read. A caller with no
                         // cookie (an API key, an agent) keeps the English, and
                         // the log line above keeps it for everyone.
-                        payload.error.message = translateErrorMessage(
-                            resolveLocale(req.cookies?.get(LOCALE_COOKIE)?.value),
-                            payload.error.message,
-                        );
+                        payload.error.message = translateErrorMessage(locale, payload.error.message);
 
                         return NextResponse.json(payload, {
                             status,

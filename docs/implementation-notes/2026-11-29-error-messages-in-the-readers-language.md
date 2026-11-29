@@ -46,7 +46,8 @@ message in toasts and banners (`apiErrorMessage`).
 | `src/lib/error-i18n/message-parts.ts` | Which part of a message is a sentence; placeholders. |
 | `src/lib/error-i18n/translate.ts` | The runtime translator. |
 | `src/lib/errors/api.ts` | Translates the response's message by the reader's cookie. |
-| `src/data/error-i18n/bg.json` | The Bulgarian dictionary, 1,094 sentences. |
+| `src/data/error-i18n/bg.json` | The Bulgarian dictionary, 1,140 sentences. |
+| `src/lib/api-response.ts`, `src/lib/observability/context.ts` | A route's own error body, worded by the request context's language. |
 
 ## Decisions
 
@@ -62,8 +63,19 @@ message in toasts and banners (`apiErrorMessage`).
 - **English values stay values.** Where a pattern's value is an English word (a
   model name, a status code), the translation frames it as a label
   ("Записът (Risk) не е намерен") instead of reading it as a Bulgarian word.
-- **Not in scope:** about 38 routes build an error body directly
-  (`jsonResponse({ error: '…' })`) instead of throwing, mostly for a missing
-  field in a malformed request that the UI does not send. Those messages stay
-  English. Zod's own issue messages also stay English; forms word those by
-  field (`validationIssueFields`).
+- **A refusal a route answers itself is translated too** (follow-up branch
+  `claude/i18n-error-bodies`). About 45 routes build the error body
+  themselves (`jsonResponse({ error: '…' }, { status: 400 })`), some with extra
+  fields a screen reads (`success`, `retryAfterMs`). Converting them to throws
+  would change the response shapes. Instead, `withApiErrorHandling` puts the
+  reader's language on the request context (`RequestContextData.locale`), and
+  `jsonResponse` translates a string `error` on a 4xx or 5xx response. Every
+  other field and the shape stay as written. The extractor collects those
+  sentences too, and the webhooks, the staging seed and the evals switch join
+  the machine-only paths. Codes (`nda_required`, `access_denied`) are never
+  translated, so the public pages that compare them are unaffected.
+- **The prefilter that found the files had a hole**: `\bError\(` never matches
+  `new ValidationError(`, so a file that raised errors only through classes was
+  skipped. That is fixed, and the nine sentences it hid are translated.
+- Zod's own issue messages stay English; forms word those by field
+  (`validationIssueFields`).
