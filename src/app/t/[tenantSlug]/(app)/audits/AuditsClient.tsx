@@ -813,7 +813,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                                 {item.notes && <p className="text-xs text-content-subtle mt-1">{item.notes}</p>}
                                             </div>
                                             {/* R8-PR5 — checklist result restates the Combobox above it. Demote to `tone="subtle"` so the row reads as one state signal, not two competing pills. */}
-                                            <StatusBadge tone="subtle" variant={CHECKLIST_RESULT_VARIANT[item.result] ?? DEFAULT_STATUS_VARIANT}>{resultLabel(item.result)}</StatusBadge>
+                                            <StatusBadge tone="subtle" variant={isChecklistResult(item.result) ? CHECKLIST_RESULT_VARIANT[item.result] : DEFAULT_STATUS_VARIANT}>{resultLabel(item.result)}</StatusBadge>
                                         </ShadedRow>
                                     ))}
                                 </div>
