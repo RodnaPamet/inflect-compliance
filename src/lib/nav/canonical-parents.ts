@@ -253,6 +253,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/audits/packs/[packId]': { href: '/audits', labelKey: 'sections.audits' },
     '/audits/readiness': { href: '/audits', labelKey: 'sections.audits' },
     '/audits/workpaper-reviews': { href: '/audits', labelKey: 'sections.audits' },
+    '/audits/workpapers': { href: '/audits', labelKey: 'sections.audits' }, // #6034
+    '/audits/workpapers/[workpaperId]': { href: '/audits/workpapers', labelKey: 'parentLabels.auditWorkpapers' }, // #6034
 
     // Auth
     '/auth/mfa': { href: '/dashboard', labelKey: 'sections.dashboard' },
