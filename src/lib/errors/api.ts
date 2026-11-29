@@ -14,6 +14,8 @@ import {
 } from '@/lib/security/rate-limit-middleware';
 import type { RateLimitConfig } from '@/lib/security/rate-limit';
 import { API_VERSION, API_VERSION_HEADER } from '@/lib/api-version';
+import { translateErrorMessage } from '@/lib/error-i18n/translate';
+import { LOCALE_COOKIE, resolveLocale } from '@/lib/locale-constants';
 
 // Depending on the Node.js / Edge runtime version, crypto.randomUUID() is natively available globally.
 // If it fails (e.g. extremely old runtimes), fallback to a simple Math.random() based ID.
@@ -293,6 +295,15 @@ export function withApiErrorHandling<Context = unknown>(
                             errorCode: payload.error.code,
                             error: extractErrorMeta(error),
                         });
+
+                        // #5996 — the message in the reader's language, by
+                        // the same cookie the pages read. A caller with no
+                        // cookie (an API key, an agent) keeps the English, and
+                        // the log line above keeps it for everyone.
+                        payload.error.message = translateErrorMessage(
+                            resolveLocale(req.cookies?.get(LOCALE_COOKIE)?.value),
+                            payload.error.message,
+                        );
 
                         return NextResponse.json(payload, {
                             status,
