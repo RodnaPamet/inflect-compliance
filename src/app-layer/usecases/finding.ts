@@ -1,7 +1,7 @@
 import { RequestContext } from '../types';
 import { FindingRepository } from '../repositories/FindingRepository';
 import { assertCanRead } from '../policies/common';
-import { assertCanCreateFinding, assertCanUpdateFinding } from '../policies/finding.policies';
+import { assertCanCreateFinding, assertCanUpdateFinding, assertFieldworkFindingLeavesClientFields } from '../policies/finding.policies';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest, ConflictError } from '@/lib/errors/types';
 import {
@@ -110,6 +110,7 @@ export async function getFinding(ctx: RequestContext, id: string) {
 
 export async function createFinding(ctx: RequestContext, data: CreateFindingInput) {
     assertCanCreateFinding(ctx);
+    assertFieldworkFindingLeavesClientFields(ctx, data);
 
     return runInTenantContext(ctx, async (db) => {
         const riskIds = await validateFindingRefs(db, ctx, {

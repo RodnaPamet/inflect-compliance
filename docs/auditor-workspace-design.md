@@ -10,9 +10,9 @@
 
 ## Current state (true today)
 
-An auditor cannot yet do an audit in Inflect.
+An auditor can record fieldwork in Inflect, and not yet comment, request evidence or close findings.
 
-**A tenant member with the built-in `AUDITOR` role is a reader with exports.**
+**A tenant member with the built-in `AUDITOR` role is a reader with exports, plus fieldwork.**
 
 - **Its rung and permissions.** It sits on rung 2 of `ROLE_ORDER` (`src/lib/tenant-context.ts`), so `canWrite` is false. Its permission set is in `src/lib/permissions.ts` (`getPermissionsForRole`).
 - **What it can do:**
@@ -22,10 +22,10 @@ An auditor cannot yet do an audit in Inflect.
   - use Ask;
   - read the agent register;
   - decide an access review it is assigned to;
-  - read the auditor agent's workpapers (`audits.workpaper_view`), on the workpapers page (`/audits/workpapers`, linked from the Audits hub).
+  - read the auditor agent's workpapers (`audits.workpaper_view`), on the workpapers page (`/audits/workpapers`, linked from the Audits hub);
+  - record an audit checklist result and notes, "Not applicable" included, through `audits.fieldwork` (#6035). The floor is `canWrite || (canRead && audits.fieldwork)` in `src/app-layer/policies/audit-fieldwork.policies.ts`, read only by fieldwork (`tests/guards/audit-fieldwork-floor-reach.test.ts`). The audit's own fields still take `canWrite`. A Fail it records opens the finding and an unassigned remediation task (`createChecklistFailureTask`);
+  - raise a finding: `findings.create`, which the role now holds, with `canWrite` or the fieldwork key. Raised that way, a finding may not set the client's fields (assignee, owner, due date, root cause, corrective action): 403 `FIELDWORK_FINDING_SETS_CLIENT_FIELDS`.
 - **What it cannot do:**
-  - record an audit checklist result (`updateAudit` asserts `canWrite`), which is also the only path that raises a finding automatically;
-  - raise a finding (`finding.policies.ts` requires `canWrite` as well as the key);
   - comment (the only comment model, `TaskComment`, needs `tasks.edit`);
   - request evidence (there is no request model);
   - run or record a control test;

@@ -55,13 +55,13 @@ beforeEach(() => {
     ) as unknown as typeof fetch;
 });
 
-function renderModal() {
+function renderModal(setsClientFields?: boolean) {
     const apiUrl = (p: string) => `/api/t/acme${p}`;
     // Fresh per-test SWR cache. (React Query fully removed — the modal's
     // dropdowns + nested <UserCombobox> read via useSWR now.)
     return render(
         <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
-            <CreateFindingModal open setOpen={() => {}} tenantSlug="acme" apiUrl={apiUrl} />
+            <CreateFindingModal open setOpen={() => {}} tenantSlug="acme" apiUrl={apiUrl} setsClientFields={setsClientFields} />
         </SWRConfig>,
     );
 }
@@ -88,6 +88,16 @@ describe('CreateFindingModal', () => {
         // the risks linker.
         expect(screen.getByText('Due date')).not.toBeNull();
         expect(screen.getByTestId('finding-risks-list')).not.toBeNull();
+    });
+
+    // #6035 — an auditor raising a finding through audit fieldwork leaves the
+    // client's fields to the client; the server refuses them from it.
+    it('offers no assignee or due date to a creator who does not set the client’s fields', async () => {
+        renderModal(false);
+        await waitFor(() => expect(document.getElementById('finding-title')).not.toBeNull());
+        expect(document.getElementById('finding-assignee')).toBeNull();
+        expect(screen.queryByText('Due date')).toBeNull();
+        expect(document.getElementById('finding-description')).not.toBeNull();
     });
 
     it('disables submit until title AND description are filled', async () => {

@@ -1,11 +1,11 @@
 /**
- * #6035 — an audit checklist item's result, deploy 1 of 2.
+ * #6035 — an audit checklist item's result.
  *
  *   • `CHECKLIST_RESULTS` is exactly the `ChecklistResult` database enum, in its
  *     order: a value added to one and not the other fails here;
- *   • `NOT_APPLICABLE` is stored and read, and NOT recordable: the checklist
- *     update schema refuses it, as it refuses a string that is no result at
- *     all (both used to reach Prisma, which failed the write at query time);
+ *   • `NOT_APPLICABLE` is recordable since deploy 2 of 2; the checklist update
+ *     schema refuses a string that is no result at all (it used to reach
+ *     Prisma, which failed the write at query time);
  *   • every recordable value is accepted, and `null` still means "leave the
  *     result as it is".
  */
@@ -33,10 +33,10 @@ describe('the stored values', () => {
     });
 });
 
-describe('what may be recorded (deploy 1 of 2)', () => {
-    it('leaves out NOT_APPLICABLE: it is stored and read, and nothing writes it yet', () => {
-        expect([...RECORDABLE_CHECKLIST_RESULTS]).toEqual(['NOT_TESTED', 'PASS', 'FAIL']);
-        expect(update('NOT_APPLICABLE').success).toBe(false);
+describe('what may be recorded (deploy 2 of 2)', () => {
+    it('is every stored value, NOT_APPLICABLE included', () => {
+        expect([...RECORDABLE_CHECKLIST_RESULTS]).toEqual([...CHECKLIST_RESULTS]);
+        expect(update('NOT_APPLICABLE').success).toBe(true);
     });
 
     it('refuses a string that is no result at all', () => {

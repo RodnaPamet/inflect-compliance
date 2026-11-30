@@ -165,6 +165,24 @@ export type PermissionSet = {
          * every key already issued resolves to what it did before.
          */
         workpaper_view: boolean;
+        /**
+         * AUDIT FIELDWORK (#6035, owner decision 2026-11-29): recording an audit
+         * checklist item's result and notes, and raising a finding.
+         *
+         * The Auditor role stays on rung 2 (`canWrite` false), so this key is
+         * how it does fieldwork without being admitted to the product's other
+         * writes. The floor is `canWrite || (canRead && audits.fieldwork)`
+         * (`src/app-layer/policies/audit-fieldwork.policies.ts`), so OWNER,
+         * ADMIN and EDITOR keep doing what they did through `canWrite`, and the
+         * key is true for them only so a custom role built on them reads it.
+         * READER and AI_ADMIN do not hold it. It never reaches a control,
+         * evidence or policy write: a reach test pins every reader.
+         *
+         * A stored custom role saved before it existed takes it from its own
+         * `audits.manage` (`DERIVED_FROM`), never from its base role, so a role
+         * gains no write it did not have. No API-key scope carries it.
+         */
+        fieldwork: boolean;
     };
     reports: {
         view: boolean;
@@ -562,7 +580,7 @@ export const PERMISSION_SCHEMA: Record<keyof PermissionSet, string[]> = {
     continuity: ['edit'],
     processes: ['edit'],
     frameworks: ['view', 'install'],
-    audits: ['view', 'manage', 'freeze', 'share', 'workpaper_view'],
+    audits: ['view', 'manage', 'freeze', 'share', 'workpaper_view', 'fieldwork'],
     reports: ['view', 'export', 'schedule_external'],
     admin: [
         'view', 'manage', 'members', 'sso', 'scim',
@@ -643,7 +661,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 continuity: { edit: true },
                 processes: { edit: true },
                 frameworks: { view: true, install: true },
-                audits: { view: true, manage: true, freeze: true, share: true, workpaper_view: true },
+                audits: { view: true, manage: true, freeze: true, share: true, workpaper_view: true, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: true },
                 admin: {
                     view: true, manage: true, members: true, sso: true, scim: true,
@@ -679,7 +697,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 continuity: { edit: true },
                 processes: { edit: true },
                 frameworks: { view: true, install: true },
-                audits: { view: true, manage: true, freeze: true, share: true, workpaper_view: true },
+                audits: { view: true, manage: true, freeze: true, share: true, workpaper_view: true, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: true },
                 admin: {
                     view: true, manage: true, members: true, sso: true, scim: true,
@@ -744,7 +762,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 continuity: { edit: true },
                 processes: { edit: true },
                 frameworks: { view: true, install: false },
-                audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false },
+                audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: false, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: false, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };
@@ -759,7 +777,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 risks: { view: true, create: false, edit: false },
                 assets: { view: true, create: false, edit: false },
                 vendors: { view: true, create: false, edit: false },
-                findings: { view: true, create: false, edit: false },
+                findings: { view: true, create: true, edit: false },
                 tests: { view: true, create: false, execute: false },
                 incidents: { view: true, manage: false },
                 // OWNER/ADMIN only — see the `personnel` docblock above.
@@ -773,7 +791,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 // ADMIN (`lib/audit-readiness/access.ts`), so the key granted nothing.
                 // #6034 — `workpaper_view`: an auditor reads the auditor agent's
                 // workpapers for reliance review (owner decision 2026-11-29).
-                audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: true },
+                audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: true, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: true, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: true, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };
@@ -852,7 +870,7 @@ function readerPermissions(): PermissionSet {
         continuity: { edit: false },
         processes: { edit: false },
         frameworks: { view: true, install: false },
-        audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false },
+        audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false, fieldwork: false },
         reports: { view: true, export: false, schedule_external: false },
         admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: false, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: false, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
     };
@@ -1107,7 +1125,9 @@ export function validatePermissionsJson(json: unknown): string[] {
  * workpapers exactly when it could before: when it held `audits.manage`.
  */
 const DERIVED_FROM: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-    audits: { workpaper_view: 'manage' },
+    // #6035: a stored role that predates fieldwork records results only when
+    // it could manage audits before; it gains no write it did not have.
+    audits: { workpaper_view: 'manage', fieldwork: 'manage' },
     // #3778: a role that could author through the review key before the split
     // keeps authoring, and one that could not does not gain it.
     admin: { agent_skill_author: 'agent_skill_review' },

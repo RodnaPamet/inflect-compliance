@@ -73,12 +73,24 @@ interface AuditsClientProps {
     hasNis2: boolean;
     /**
      * `ctx.permissions.canWrite` — the coarse tier `createAudit` and
-     * `updateAudit` assert (`assertCanWrite`), and the only gate either route
-     * has. Every write control on this page follows it: the create button (and
-     * `?create=1`), the status buttons, the checklist result pickers, Edit and
-     * Finding. A role without it sees the audit read-only.
+     * `updateAudit` assert (`assertCanWrite`) for the audit's own fields. The
+     * create button (and `?create=1`), the status buttons and Edit follow it.
      */
     canWrite: boolean;
+    /**
+     * The audit fieldwork floor (#6035, `mayDoAuditFieldwork`): `canWrite`, or
+     * `canRead` and `audits.fieldwork`. The checklist result pickers and the
+     * Finding button follow it, so the Auditor role records results and raises
+     * findings while seeing the rest of the audit read-only. Defaults to
+     * `canWrite`.
+     */
+    mayDoFieldwork?: boolean;
+    /**
+     * May raise a finding from the audit: `findings.create` (the key
+     * `POST /findings` asks) and the fieldwork floor (#6035). Decides the
+     * Finding button. Defaults to `canWrite`.
+     */
+    mayRaiseFindings?: boolean;
     translations: {
         title: string;
         listDescription: string;
@@ -157,7 +169,7 @@ const FINDING_SEVERITY_VARIANT: Record<string, StatusBadgeVariant> = {
  * Client island for audits — handles master/detail, create form, checklist interactions.
  * Data is pre-fetched server-side and passed via props.
  */
-export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canWrite, translations: t }: AuditsClientProps) {
+export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canWrite, mayDoFieldwork = canWrite, mayRaiseFindings = canWrite, translations: t }: AuditsClientProps) {
     // `tx` covers strings not threaded through the server `translations` prop
     // (nav links, list counters) — mirrors the assets/risks island pattern.
     const tx = useTranslations('audits');
@@ -779,7 +791,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                             {/* A read-only viewer, or a completed or cancelled
                                                 audit, gets no picker: the badge at the row's end
                                                 already states the result. */}
-                                            {canWrite && !readOnly && (
+                                            {mayDoFieldwork && !readOnly && (
                                                 <Combobox
                                                     hideSearch
                                                     options={resultOptions}
@@ -810,7 +822,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                             <div>
                                 <div className="mb-2 flex items-center justify-between gap-compact">
                                     <Heading level={3}>{t.findingsTab} ({selected.findings?.length || 0})</Heading>
-                                    {canWrite && !readOnly && (
+                                    {mayRaiseFindings && !readOnly && (
                                         <Button
                                             variant="secondary"
                                             size="sm"

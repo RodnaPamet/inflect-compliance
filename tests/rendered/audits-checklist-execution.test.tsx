@@ -316,19 +316,28 @@ describe('recording a checklist result', () => {
     });
 });
 
-describe('a stored "Not applicable" result (#6035, deploy 1 of 2)', () => {
+describe('"Not applicable" (#6035)', () => {
     function markItemOneNotApplicable() {
         (detail.checklist as Array<Record<string, unknown>>)[0].result = 'NOT_APPLICABLE';
     }
 
-    it('reads as "Not applicable" in the picker, which still offers only Not tested, Pass and Fail', async () => {
+    it('is offered, and picking it sends NOT_APPLICABLE for the row', async () => {
+        await openAudit();
+        await pickFromCombobox(/not tested/i, /^not applicable$/i);
+        await waitFor(() => expect(puts().length).toBeGreaterThan(0));
+        expect(puts()[0].checklistUpdates).toEqual([
+            expect.objectContaining({ id: 'item-1', result: 'NOT_APPLICABLE' }),
+        ]);
+    });
+
+    it('a stored one reads as its label in the picker, among all four results', async () => {
         markItemOneNotApplicable();
         await openAudit();
         const trigger = screen.getAllByRole('combobox').find((t) => /not applicable/i.test(t.textContent ?? ''));
         expect(trigger).toBeTruthy();
         await act(async () => { fireEvent.click(trigger!); });
         const options = (await screen.findAllByRole('option')).map((o) => (o.textContent ?? '').trim());
-        expect(options).toEqual(['Not tested', 'Pass', 'Fail']);
+        expect([...options].sort()).toEqual(['Fail', 'Not applicable', 'Not tested', 'Pass']);
     });
 
     it('reads as "Not applicable" on a read-only audit, never as its code', async () => {

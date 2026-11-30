@@ -2,6 +2,7 @@ import { RequestContext } from '../types';
 import { TaskRepository, TaskLinkRepository, TaskCommentRepository, TaskWatcherRepository, TaskFilters, TaskListParams } from '../repositories/TaskRepository';
 import { assertCanReadTasks, assertCanWriteTasks, assertCanCreateTask, assertCanAssignTasks, assertCanCommentOnTasks } from '../policies/task.policies';
 import { assertCanAdmin } from '../policies/common';
+import { assertCanDoAuditFieldwork } from '../policies/audit-fieldwork.policies';
 import { logEvent } from '../events/audit';
 import { emitAutomationEvent } from '../automation';
 import { enqueueEmail } from '../notifications/enqueue';
@@ -375,7 +376,7 @@ export async function getTask(ctx: RequestContext, taskId: string) {
 
 // ─── Create ───
 
-export async function createTask(ctx: RequestContext, input: {
+interface CreateTaskInput {
     title: string;
     type?: string;
     description?: string | null;
@@ -388,8 +389,22 @@ export async function createTask(ctx: RequestContext, input: {
     controlId?: string | null;
     findingId?: string | null;
     metadataJson?: unknown;
-}) {
-    assertCanCreateTask(ctx);
+}
+
+/**
+ * The floor the Fail cascade's remediation task takes instead of
+ * `tasks.create` (#6035). Module-private: no caller outside this file can
+ * obtain it, so only `createChecklistFailureTask` below selects that floor.
+ */
+const CHECKLIST_FAILURE_FLOOR: unique symbol = Symbol('checklist-failure-task');
+
+export async function createTask(
+    ctx: RequestContext,
+    input: CreateTaskInput,
+    floor?: typeof CHECKLIST_FAILURE_FLOOR,
+) {
+    if (floor === CHECKLIST_FAILURE_FLOOR) assertCanDoAuditFieldwork(ctx);
+    else assertCanCreateTask(ctx);
     const result = await runInTenantContext(ctx, async (db) => {
         // Validate metadataJson on write
         if (input.metadataJson !== undefined) {
@@ -494,6 +509,38 @@ export async function createTask(ctx: RequestContext, input: {
  * unconditional — see the implementation note. If one is ever added, this
  * helper is the single place to consult it.
  */
+
+/**
+ * The remediation task a FAILED audit checklist item opens (#6035), and
+ * nothing else: type `AUDIT_FINDING`, source `AUDIT`, MEDIUM, linked to its
+ * finding, UNASSIGNED (owner decision 2026-11-29), with no reviewer, control or
+ * due date.
+ *
+ * Its floor is audit fieldwork, not `tasks.create`: the Auditor role records a
+ * Fail through `audits.fieldwork` and may create no other task. Only the
+ * checklist's Fail cascade (`usecases/audit.ts`) calls it, and a guard pins
+ * that (`tests/guards/audit-fieldwork-floor-reach.test.ts`).
+ */
+export async function createChecklistFailureTask(ctx: RequestContext, input: {
+    title: string;
+    description: string;
+    findingId: string;
+    metadataJson: { findingId: string; auditId: string; checklistItemId: string };
+}) {
+    return createTask(
+        ctx,
+        {
+            title: input.title,
+            type: 'AUDIT_FINDING',
+            description: input.description,
+            severity: 'MEDIUM',
+            source: 'AUDIT',
+            findingId: input.findingId,
+            metadataJson: input.metadataJson,
+        },
+        CHECKLIST_FAILURE_FLOOR,
+    );
+}
 export function assertReviewerIsNotAssignee(
     reviewerUserId: string | null | undefined,
     assigneeUserId: string | null | undefined,

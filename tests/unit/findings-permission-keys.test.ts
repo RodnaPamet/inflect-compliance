@@ -112,12 +112,14 @@ beforeEach(() => {
     jest.clearAllMocks();
 });
 
-describe('the defaults reproduce the coarse tiers, so no built-in role moves', () => {
+describe('the defaults reproduce the coarse tiers, the Auditor’s create aside (#6035)', () => {
     it.each(Object.values(Role))('%s', (role) => {
         const coarse = computePermissions(role);
         expect(getPermissionsForRole(role).findings).toEqual({
             view: coarse.canRead,
-            create: coarse.canWrite,
+            // #6035 — the Auditor raises findings through audit fieldwork
+            // (owner decision 2026-11-29) while staying on rung 2.
+            create: coarse.canWrite || role === 'AUDITOR',
             edit: coarse.canWrite,
         });
     });
