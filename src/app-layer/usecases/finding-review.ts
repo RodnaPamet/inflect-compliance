@@ -38,21 +38,6 @@ import {
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 
-const REFUSAL_MESSAGE: Record<FindingReviewRefusal, string> = {
-    NO_FIELDWORK: 'You do not have permission to record audit fieldwork.',
-    NOT_ON_REVIEW_TRACK: 'This finding was not raised in an audit, so it has no review to prepare or record.',
-    WRONG_REVIEW_STATE: 'This finding is not in a state that allows this review step.',
-    REVIEWER_IS_PREPARER: 'The person who prepared a finding cannot review it.',
-    REVIEWER_IS_ASSIGNEE: 'The person a finding is assigned to cannot review it.',
-};
-
-/** The refusals that are about WHO acts: 403 and an `AUTHZ_DENIED` row. */
-const AUTHORITY_REFUSALS: ReadonlySet<FindingReviewRefusal> = new Set([
-    'NO_FIELDWORK',
-    'REVIEWER_IS_PREPARER',
-    'REVIEWER_IS_ASSIGNEE',
-]);
-
 const reviewSelect = {
     id: true,
     title: true,
@@ -63,7 +48,13 @@ const reviewSelect = {
     deletedAt: true,
 } as const;
 
-async function deny(ctx: RequestContext, findingId: string, reason: string, message: string): Promise<never> {
+/**
+ * Record a refusal about WHO acts — a hash-chained `AUTHZ_DENIED` row — and
+ * throw the refusal. Every error is built at its call site with its sentence
+ * written out, so the error dictionary (`scripts/error-i18n/sources.ts`) sees
+ * each one.
+ */
+async function deny(ctx: RequestContext, findingId: string, reason: string, error: Error): Promise<never> {
     await appendAuditEntry({
         tenantId: ctx.tenantId,
         userId: ctx.userId,
@@ -75,12 +66,23 @@ async function deny(ctx: RequestContext, findingId: string, reason: string, mess
         detailsJson: { category: 'access', event: 'authz_denied', reason },
         metadataJson: { role: ctx.role, reason },
     }).catch(() => undefined);
-    throw forbidden(message, { reason });
+    throw error;
 }
 
 async function refuseReview(ctx: RequestContext, findingId: string, refusal: FindingReviewRefusal): Promise<never> {
-    if (AUTHORITY_REFUSALS.has(refusal)) return deny(ctx, findingId, refusal, REFUSAL_MESSAGE[refusal]);
-    throw new ConflictError(REFUSAL_MESSAGE[refusal], { reason: refusal });
+    const details = { reason: refusal };
+    switch (refusal) {
+        case 'NO_FIELDWORK':
+            return deny(ctx, findingId, refusal, forbidden('You do not have permission to record audit fieldwork.', details));
+        case 'REVIEWER_IS_PREPARER':
+            return deny(ctx, findingId, refusal, forbidden('The person who prepared a finding cannot review it.', details));
+        case 'REVIEWER_IS_ASSIGNEE':
+            return deny(ctx, findingId, refusal, forbidden('The person a finding is assigned to cannot review it.', details));
+        case 'NOT_ON_REVIEW_TRACK':
+            throw new ConflictError('This finding was not raised in an audit, so it has no review to prepare or record.', details);
+        case 'WRONG_REVIEW_STATE':
+            throw new ConflictError('This finding is not in a state that allows this review step.', details);
+    }
 }
 
 async function loadFinding(ctx: RequestContext, findingId: string) {
@@ -181,10 +183,10 @@ export async function updateFindingText(ctx: RequestContext, findingId: string, 
         holdsFieldworkKey: holdsAuditFieldworkKey(ctx),
     });
     if (refusal === 'NO_PERMISSION') {
-        return deny(ctx, findingId, refusal, 'You do not have permission to edit findings.');
+        return deny(ctx, findingId, refusal, forbidden('You do not have permission to edit findings.', { reason: refusal }));
     }
     if (refusal === 'NOT_FINDING_RAISER') {
-        return deny(ctx, findingId, refusal, 'Only the person who raised this finding can change its text.');
+        return deny(ctx, findingId, refusal, forbidden('Only the person who raised this finding can change its text.', { reason: refusal }));
     }
     if (refusal === 'FINDING_TEXT_FROZEN') {
         throw new ConflictError(
