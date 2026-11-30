@@ -43,6 +43,8 @@ A cycle's status is **{{ui:audits.cycleStatus.PLANNING}}**, **{{ui:audits.cycleS
 4. Choose the **{{ui:audits.cycles.auditPeriod}}**: a preset such as a quarter or a year, or your own dates.
 5. Click **{{ui:audits.cycles.createCycle}}**.
 
+If the workspace already has a cycle for the same framework, the newest one's reviewed findings are copied into the new cycle as open findings, each linked to the one it came from. Findings still at Draft or Prepared stay in the earlier cycle, and the new cycle's page says how many.
+
 See [Set up an audit cycle](../../how-to/audits/set-up-an-audit-cycle.md).
 
 ### Open a cycle

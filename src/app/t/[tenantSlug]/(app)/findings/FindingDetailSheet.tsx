@@ -86,6 +86,9 @@ export interface FindingDetail {
     reviewedAt: string | null;
     reviewNotes: string | null;
     reviewPeople?: FindingReviewFacts['reviewPeople'];
+    /** #6036 — the cycle a carried-forward finding belongs to, and its original. */
+    auditCycle?: { id: string; name: string } | null;
+    carriedForwardFromId?: string | null;
 }
 
 interface EditForm {
@@ -253,10 +256,27 @@ export function FindingDetailSheet({ findingId, onClose, canWrite, tenantSlug, o
                                         >
                                             {finding.audit.title}
                                         </Link>
+                                    ) : finding.auditCycle ? (
+                                        <Link
+                                            href={tenantHref(`/audits/cycles/${finding.auditCycle.id}`)}
+                                            className={textLinkVariants({ tone: 'link' })}
+                                        >
+                                            {finding.auditCycle.name}
+                                        </Link>
                                     ) : (
                                         t('adHoc')
                                     )}
                                 </DetailRow>
+                                {finding.carriedForwardFromId && (
+                                    <DetailRow label={t('review.carriedForwardFrom')} id="finding-sheet-carried-from">
+                                        <Link
+                                            href={tenantHref(`/findings?finding=${finding.carriedForwardFromId}`)}
+                                            className={textLinkVariants({ tone: 'link' })}
+                                        >
+                                            {t('review.carriedForwardOriginal')}
+                                        </Link>
+                                    </DetailRow>
+                                )}
                             </dl>
 
                             {reviewViewer && (

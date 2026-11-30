@@ -8,7 +8,9 @@
  * are named, each for one column it sets at creation:
  *
  *   • `usecases/finding.ts` — `createFinding` puts a finding raised in an
- *     audit on the track at DRAFT, and records who raised it.
+ *     audit on the track at DRAFT, and records who raised it;
+ *   • `usecases/audit-readiness/carry-forward.ts` — a Reviewed finding copied
+ *     into the next cycle starts its own review at DRAFT.
  *
  * Any other file under `src/app-layer` or `src/app/api` that writes the
  * `Finding` table (a `finding` delegate's create / update / upsert) and whose
@@ -33,6 +35,8 @@ const WRITES_FINDINGS = /\.finding\.(?:create|createMany|update|updateMany|upser
 const WRITERS: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/finding-review.ts': 'the review track itself',
     'src/app-layer/usecases/finding.ts': 'createFinding: DRAFT for a finding raised in an audit, and who raised it',
+    'src/app-layer/usecases/audit-readiness/carry-forward.ts':
+        'a Reviewed finding copied into the next cycle starts its own review at DRAFT (#6036, Step 7b)',
 };
 
 describe('who writes a finding’s review', () => {

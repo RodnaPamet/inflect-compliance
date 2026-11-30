@@ -62,6 +62,8 @@ interface FindingRow {
         auditCycleId: string | null;
         auditCycle: { id: string; name: string } | null;
     } | null;
+    /** #6036 — the cycle a carried-forward finding belongs to directly. */
+    auditCycle?: { id: string; name: string } | null;
     _count: { riskLinks: number };
 }
 
@@ -382,9 +384,18 @@ function FindingsPageInner({
             // the finding was raised under, or "Ad-hoc" for register-created.
             id: 'source',
             header: tx('colHeaders.source'),
-            accessorFn: (f) => f.audit?.auditCycle?.name ?? f.audit?.title ?? tx('adHoc'),
+            accessorFn: (f) => f.audit?.auditCycle?.name ?? f.audit?.title ?? f.auditCycle?.name ?? tx('adHoc'),
             cell: ({ row }) => {
                 const a = row.original.audit;
+                const ownCycle = row.original.auditCycle;
+                if (!a && ownCycle) {
+                    // #6036 — carried forward into a cycle, before any audit.
+                    return (
+                        <Link href={`/t/${tenantSlug}/audits/cycles/${ownCycle.id}`} className="text-xs text-content-default underline underline-offset-2" onClick={(e) => e.stopPropagation()}>
+                            {ownCycle.name}
+                        </Link>
+                    );
+                }
                 if (!a) return <span className="text-xs text-content-subtle">{tx('adHoc')}</span>;
                 if (a.auditCycle) {
                     return (

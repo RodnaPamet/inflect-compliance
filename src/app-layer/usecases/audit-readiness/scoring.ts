@@ -238,6 +238,9 @@ async function countOpenCycleFindings(ctx: RequestContext, cycleId: string, fram
                 OR: [
                     // Fieldwork findings reach the cycle via their audit.
                     { audit: { auditCycleId: cycleId } },
+                    // #6036 — a finding carried forward into the cycle is
+                    // attached to it directly, with no audit yet.
+                    { auditCycleId: cycleId },
                     // NIS2 self-assessment gap-findings are materialised with NO
                     // fieldwork audit (auditId = null), so the audit-join above
                     // never sees them. They are tenant-wide, so they count once —

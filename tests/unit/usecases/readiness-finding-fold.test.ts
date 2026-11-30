@@ -70,6 +70,8 @@ describe('computeReadiness folds open Findings into the issue count', () => {
         const whereArg = tdb.finding.count.mock.calls[0][0].where;
         expect(whereArg.status).toEqual({ not: 'CLOSED' });
         expect(whereArg.OR).toContainEqual({ audit: { auditCycleId: 'cyc1' } });
+        // #6036 — a finding carried forward into the cycle, with no audit yet.
+        expect(whereArg.OR).toContainEqual({ auditCycleId: 'cyc1' });
         // A non-NIS2 cycle does NOT broaden to sourceKind matching.
         expect(whereArg.OR).not.toContainEqual(
             expect.objectContaining({ sourceKind: 'NIS2_SELF_ASSESSMENT' }),

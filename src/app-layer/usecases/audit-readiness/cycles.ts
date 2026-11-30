@@ -12,6 +12,7 @@ import { notFound, badRequest } from '@/lib/errors/types';
 import { recordAuditCycleStarted } from '@/lib/observability/business-metrics';
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import { isFrameworkInUse } from '../framework/coverage';
+import { carryReviewedFindingsForwardInTx, countUnreviewedFindings, previousCycleOf } from './carry-forward';
 
 // РІвЂќР‚РІвЂќР‚РІвЂќР‚ Audit Cycles РІвЂќР‚РІвЂќР‚РІвЂќР‚
 
@@ -50,7 +51,11 @@ export async function createAuditCycle(
             },
         });
         await logEvent(tdb, ctx, { action: 'AUDIT_CYCLE_CREATED', entityType: 'AuditCycle', entityId: created.id, details: JSON.stringify({ frameworkKey: data.frameworkKey, name: data.name }), detailsJson: { category: 'entity_lifecycle', entityName: 'AuditCycle', operation: 'created', after: { frameworkKey: data.frameworkKey, name: data.name }, summary: `Audit cycle created: ${data.name}` } });
-        return created;
+        // #6036 — the previous cycle's Reviewed findings start this one, as
+        // Open copies, in the same transaction: a cycle never exists without
+        // the findings it should have inherited.
+        const carryForward = await carryReviewedFindingsForwardInTx(tdb, ctx, created);
+        return { ...created, carryForward };
     });
     recordAuditCycleStarted();
     await bumpEntityCacheVersion(ctx, 'audit');
@@ -107,7 +112,19 @@ export async function getAuditCycle(ctx: RequestContext, cycleId: string) {
     const framework = await runInTenantContext(ctx, (tdb) =>
         tdb.framework.findFirst({ where: { key: cycle.frameworkKey }, select: { name: true } }),
     );
-    return { ...cycle, frameworkName: framework?.name ?? null };
+    // #6036 — what this cycle inherited, and what the previous cycle of the
+    // framework left behind unreviewed. Counted on read; nothing is stored.
+    const carryForward = await runInTenantContext(ctx, async (tdb) => {
+        const [carried, previous] = await Promise.all([
+            tdb.finding.count({
+                where: { tenantId: ctx.tenantId, deletedAt: null, auditCycleId: cycle.id, carriedForwardFromId: { not: null } },
+            }),
+            previousCycleOf(tdb, ctx, cycle),
+        ]);
+        const leftUnreviewed = previous ? await countUnreviewedFindings(tdb, ctx, previous.id) : 0;
+        return { previousCycle: previous, carried, leftUnreviewed };
+    });
+    return { ...cycle, frameworkName: framework?.name ?? null, carryForward };
 }
 
 export async function updateAuditCycle(

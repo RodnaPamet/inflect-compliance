@@ -29,6 +29,8 @@ Keep one audit's preparation in one place. The cycle names the framework and ver
 
 **The header.** The cycle's name, its **{{ui:audits.cycleDetail.framework}}** by name, **{{ui:audits.cycleDetail.version}}**, **{{ui:audits.cycleDetail.period}}** (or **{{ui:audits.cycleDetail.periodNotSet}}**) and **{{ui:audits.cycleDetail.status}}**: **{{ui:audits.cycleStatus.PLANNING}}**, **{{ui:audits.cycleStatus.IN_PROGRESS}}**, **{{ui:audits.cycleStatus.READY}}** or **{{ui:audits.cycleStatus.COMPLETE}}**. On the right, if you can change them, **{{ui:audits.cycleDetail.edit}}** and the status list, and **{{ui:audits.cycles.viewReadiness}}**.
 
+**Findings carried forward.** When the workspace has an earlier cycle for the same framework, a notice says how many of its reviewed findings were carried into this cycle as open, with a link to the {{ui:findings.title}}. A second notice says how many of the earlier cycle's findings were not reviewed and stayed behind; reviewing them there carries them into the next cycle. See [Review a finding raised in an audit](findings.md#review-a-finding-raised-in-an-audit).
+
 **{{ui:audits.cycleDetail.defaultPackPreview}}.** What a default pack for this cycle would hold today: how many **{{ui:audits.cycleDetail.controls}}**, **{{ui:audits.cycleDetail.policies}}**, **{{ui:audits.cycleDetail.evidence}}** and **{{ui:audits.cycleDetail.issues}}**, and the total.
 
 **{{ui:audits.cycleDetail.relianceTitle}}.** Shown to Owners and Admins only. {{ui:audits.cycleDetail.relianceHelp}}
