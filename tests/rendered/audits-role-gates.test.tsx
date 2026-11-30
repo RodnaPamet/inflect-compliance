@@ -255,6 +255,31 @@ describe('Audit cycle detail', () => {
         expect(byId('pack-link-pack-9')?.textContent).not.toContain('FROZEN');
     });
 
+    // #6036 — the previous cycle's reviewed findings start this one; the page
+    // says how many were carried and how many stayed behind unreviewed.
+    it('says what was carried forward from the previous cycle, and what stayed behind', async () => {
+        routes = [
+            get(/\/audits\/cycles\/cyc-1\?action=default-pack-preview$/, { body: preview }),
+            get(/\/audits\/cycles\/cyc-1$/, {
+                body: { ...cycle, carryForward: { previousCycle: { id: 'cyc-0', name: 'SOC 2 FY25' }, carried: 3, leftUnreviewed: 2 } },
+            }),
+        ];
+        await mount(<CycleDetailPage />, 'READER');
+        await waitFor(() => expect(document.querySelector('[data-testid="cycle-carried-forward"]')).toBeTruthy());
+        expect(document.querySelector('[data-testid="cycle-carried-forward"]')?.textContent).toContain('SOC 2 FY25');
+        expect(document.querySelector('[data-testid="cycle-left-unreviewed"]')?.textContent).toContain('SOC 2 FY25');
+    });
+
+    it('says nothing about carrying when there is no previous cycle', async () => {
+        routes = [
+            get(/\/audits\/cycles\/cyc-1\?action=default-pack-preview$/, { body: preview }),
+            get(/\/audits\/cycles\/cyc-1$/, { body: { ...cycle, carryForward: { previousCycle: null, carried: 0, leftUnreviewed: 0 } } }),
+        ];
+        await mount(<CycleDetailPage />, 'READER');
+        await waitFor(() => expect(byId('cycle-name')?.textContent).toContain('SOC 2 FY26'));
+        expect(byId('cycle-carry-forward')).toBeNull();
+    });
+
     it('a missing cycle reads as not found, not as a load failure', async () => {
         routes = [
             get(/\/audits\/cycles\/cyc-1\?action=default-pack-preview$/, envelope(404, 'Audit cycle not found')),

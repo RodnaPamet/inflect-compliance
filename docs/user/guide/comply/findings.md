@@ -95,6 +95,8 @@ A finding raised in an audit, by hand or by a failed checklist item, is also rev
 
 The review never changes the finding's status, and the status never changes the review.
 
+When the next audit cycle is created for the same framework, every **{{ui:findings.review.state.REVIEWED}}** finding is copied into it as an open finding at **{{ui:findings.review.state.DRAFT}}**, so the next audit starts from it. The copy's panel shows **{{ui:findings.review.carriedForwardFrom}}**, linking to the original, which stays in its cycle as reviewed. The copy takes the title, description, type, severity, control and risks, but not the assignee, due date, root cause or corrective action.
+
 ## What happens next
 
 - Creating a finding, every edit and every status change are recorded in the workspace's audit log, naming who made them. Closing a finding also records who closed it and when.

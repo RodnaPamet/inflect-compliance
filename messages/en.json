@@ -4170,7 +4170,10 @@
       "saving": "Saving…",
       "saved": "Cycle updated.",
       "saveError": "The cycle was not updated. Try again.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "carriedForward": "{count, plural, one {# reviewed finding was} other {# reviewed findings were}} carried forward from {cycle} as open.",
+      "carriedForwardLink": "See them in the findings register",
+      "leftUnreviewed": "{count, plural, one {# finding of {cycle} was not reviewed and stayed behind} other {# findings of {cycle} were not reviewed and stayed behind}}. Review them there to carry them into the next cycle."
     },
     "readiness": {
       "cycleFallback": "Cycle",
@@ -5210,7 +5213,9 @@
       "textSaved": "Finding text saved.",
       "cancel": "Cancel",
       "save": "Save",
-      "colReview": "Review"
+      "colReview": "Review",
+      "carriedForwardFrom": "Carried forward from",
+      "carriedForwardOriginal": "The previous cycle’s reviewed finding"
     }
   },
   "reports": {
@@ -19574,7 +19579,8 @@
       "WORKSPACE_LANGUAGE_CHANGED": "Workspace language changed",
       "FINDING_REVIEW_PREPARE": "Finding prepared for review",
       "FINDING_REVIEW_APPROVE": "Finding review approved",
-      "FINDING_REVIEW_RETURN": "Finding returned to its preparer"
+      "FINDING_REVIEW_RETURN": "Finding returned to its preparer",
+      "FINDING_CARRIED_FORWARD": "Finding carried into the next audit cycle"
     },
     "entity": {
       "access_review": "Access review",

@@ -30,6 +30,8 @@ const findingListSelect = {
             auditCycle: { select: { id: true, name: true } },
         },
     },
+    // #6036 — a finding carried into a cycle belongs to it directly.
+    auditCycle: { select: { id: true, name: true } },
     _count: { select: { riskLinks: true } },
 } as const;
 
@@ -78,6 +80,8 @@ export class FindingRepository {
             where: { id, tenantId: ctx.tenantId },
             include: {
                 audit: { select: { id: true, title: true } },
+                // #6036 — a carried-forward copy's own cycle (it has no audit).
+                auditCycle: { select: { id: true, name: true } },
                 evidenceLinks: { include: { evidence: true } },
                 assignee: { select: { id: true, name: true, email: true } },
                 control: { select: { id: true, code: true, name: true } },
