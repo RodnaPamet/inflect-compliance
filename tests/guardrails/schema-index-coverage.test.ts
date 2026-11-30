@@ -180,6 +180,7 @@ const FK_INDEX_EXEMPT: Record<string, string> = {
     'Task.createdByUserId': R_ACTOR,
     'Task.reviewerUserId': R_ACTOR,
     'TaskComment.createdByUserId': R_ACTOR,
+    'Comment.authorUserId': R_ACTOR,
     'TaskWatcher.userId': R_ACTOR,
     'Asset.ownerUserId': R_ACTOR,
     'RiskSuggestionSession.createdByUserId': R_ACTOR,
@@ -1102,6 +1103,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'fetched per risk via a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed today.',
     TaskComment:
         'fetched per task via a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed today.',
+    Comment:
+        'read per item through a tenant-leading composite on each target column ([tenantId, <target>Id, createdAt]) and per thread through [tenantId, parentId]; no curated list composite needed.',
     TaskWatcher:
         'join table — fetched by tenantId plus a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed.',
     TenantApiKey:

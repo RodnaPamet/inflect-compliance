@@ -67,6 +67,8 @@ model Finding {
   audit                 Audit?            @relation(fields: [auditId, tenantId], references: [id, tenantId])
   auditCycle            AuditCycle?       @relation(fields: [auditCycleId, tenantId], references: [id, tenantId])
   tenant                Tenant            @relation(fields: [tenantId], references: [id])
+  // Auditor step 8 (#6037) — discussion on the finding. Cascades with it.
+  comments              Comment[]
   assignee              User?             @relation("FindingAssignee", fields: [assigneeUserId], references: [id])
   control               Control?          @relation("FindingControl", fields: [controlId], references: [id], onDelete: SetNull)
   compensatingControl   Control?          @relation("FindingCompensatingControl", fields: [compensatingControlId], references: [id], onDelete: SetNull)

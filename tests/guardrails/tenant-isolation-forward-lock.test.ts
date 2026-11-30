@@ -53,6 +53,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // RLS-bound read sees none of A's rows, and the facts read and the reverse
     // lookup learn nothing about A's control.
     ProcessNodeControl: 'tests/integration/process-node-control-two-tenant.test.ts',
+    Comment: 'tests/integration/comments.test.ts',
     // Risk- and asset-node links, the same four refusals, in one file.
     ProcessNodeRisk: 'tests/integration/process-node-risk-asset-two-tenant.test.ts',
     ProcessNodeAsset: 'tests/integration/process-node-risk-asset-two-tenant.test.ts',

@@ -1,0 +1,59 @@
+// ═══════════════════════════════════════════════════════════════════
+//  COMMENTS — discussion on controls, evidence, findings and audit
+//  checklist items (auditor step 8, #6037; owner decisions 2026-11-30).
+// ═══════════════════════════════════════════════════════════════════
+
+/// One comment on exactly one item. A top-level comment (`parentId` NULL)
+/// starts a discussion thread; a reply names its thread's top-level comment,
+/// one level deep.
+///
+/// Rules held by the database, not only by the use case
+/// (`src/app-layer/usecases/comments.ts`, the table's only writer):
+///   • exactly one target column is set (CHECK `Comment_exactly_one_target`);
+///   • every target and the parent are composite (id, tenantId) foreign keys,
+///     so a comment can never name another tenant's row, and each CASCADEs —
+///     a comment goes with its item, a reply with its thread;
+///   • a reply's parent is a top-level comment on the SAME item, and the
+///     target and parent never change (trigger `comment_reply_shape`);
+///   • a removed comment keeps its row, with its text gone
+///     (CHECK `Comment_removed_has_no_body`), so its replies survive.
+///
+/// `removedAt`, not `deletedAt`: a comment is no soft-delete model, and the
+/// 90-day purge of soft-deleted rows must never delete a tombstone, whose
+/// cascade would take the thread's replies with it.
+///
+/// `body` is encrypted at rest (Epic B manifest) and sanitised on write. No
+/// audit row and no notification carries it.
+model Comment {
+  id                   String    @id @default(cuid())
+  tenantId             String
+  controlId            String?
+  evidenceId           String?
+  findingId            String?
+  auditChecklistItemId String?
+  parentId             String?
+  body                 String?
+  authorUserId         String
+  editedAt             DateTime?
+  removedAt            DateTime?
+  // Plain id: who removed it (the author or a moderator).
+  removedByUserId      String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  tenant             Tenant              @relation(fields: [tenantId], references: [id])
+  author             User                @relation("CommentAuthor", fields: [authorUserId], references: [id])
+  control            Control?            @relation(fields: [controlId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  evidence           Evidence?           @relation(fields: [evidenceId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  finding            Finding?            @relation(fields: [findingId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  auditChecklistItem AuditChecklistItem? @relation(fields: [auditChecklistItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  parent             Comment?            @relation("CommentReplies", fields: [parentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  replies            Comment[]           @relation("CommentReplies")
+
+  @@unique([id, tenantId])
+  @@index([tenantId, controlId, createdAt])
+  @@index([tenantId, evidenceId, createdAt])
+  @@index([tenantId, findingId, createdAt])
+  @@index([tenantId, auditChecklistItemId, createdAt])
+  @@index([tenantId, parentId])
+}

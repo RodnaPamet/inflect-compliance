@@ -1558,6 +1558,38 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note: "A finding's text: the Auditor only for findings it raised, and nobody once it is prepared.",
     },
 
+    // ── Comments (#6037) ────────────────────────────────────────────
+    // Discussion on controls, evidence, findings and audit checklist items.
+    // Reading a thread takes the item's own view key, which the usecase asks
+    // for the named item; posting adds `comments.create`. Nothing here grants
+    // editing the item commented on.
+    {
+        path: new RegExp(`^${T}\\/comments$`),
+        methods: ['GET'],
+        permission: ['controls.view', 'evidence.view', 'findings.view', 'audits.view'],
+        mode: 'any',
+        note: "An item's comment threads. Here, one of the four items' view keys; in the usecase, the named item's own.",
+    },
+    {
+        path: new RegExp(`^${T}\\/comments$`),
+        methods: ['POST'],
+        permission: 'comments.create',
+        note: 'Post a comment or a reply — OWNER, ADMIN, EDITOR and AUDITOR by default; the usecase also asks the item’s view key.',
+    },
+    {
+        path: new RegExp(`^${T}\\/comments\\/[^/]+$`),
+        methods: ['PATCH'],
+        permission: 'comments.create',
+        note: 'Edit a comment: the usecase admits its author alone.',
+    },
+    {
+        path: new RegExp(`^${T}\\/comments\\/[^/]+$`),
+        methods: ['DELETE'],
+        permission: ['comments.create', 'comments.moderate'],
+        mode: 'any',
+        note: 'Remove a comment: its author, or a holder of comments.moderate for anybody’s.',
+    },
+
     // ── Report export surface (reports.export) ──────────────────────
     // The UI gates these three export actions with
     // <RequirePermission resource="reports" action="export"> — the API

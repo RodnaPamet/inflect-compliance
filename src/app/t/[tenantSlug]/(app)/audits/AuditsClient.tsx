@@ -48,6 +48,8 @@ import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import { auditWriteErrorFrom, auditWriteFailureMessage } from './_lib/audit-write-error';
 import { checklistPromptText } from './_lib/checklist-prompt';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { Sheet } from '@/components/ui/sheet';
+import { CommentThread } from '@/components/comments/CommentThread';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { membershipOpensAdminConsole } from '@/lib/auth/edge-admin-roles';
@@ -129,6 +131,8 @@ interface AuditChecklistItemRow {
     prompt: string;
     result: string;
     notes: string | null;
+    /** Its discussion threads (#6037), for the Comments button. */
+    commentCount?: number;
 }
 interface AuditFindingRow {
     id: string;
@@ -173,6 +177,9 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
     // `tx` covers strings not threaded through the server `translations` prop
     // (nav links, list counters) — mirrors the assets/risks island pattern.
     const tx = useTranslations('audits');
+    const tComments = useTranslations('comments');
+    // #6037 — the checklist item whose comments are open in the side panel.
+    const [commentsItem, setCommentsItem] = useState<AuditChecklistItemRow | null>(null);
     // #6033 — the DSAR register, for a member the page admits who has no admin
     // console to reach it from (an Auditor). Asked with the predicate the
     // page's own gate reads, so the link is offered exactly where it opens.
@@ -814,6 +821,15 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                             </div>
                                             {/* R8-PR5 — checklist result restates the Combobox above it. Demote to `tone="subtle"` so the row reads as one state signal, not two competing pills. */}
                                             <StatusBadge tone="subtle" variant={isChecklistResult(item.result) ? CHECKLIST_RESULT_VARIANT[item.result] : DEFAULT_STATUS_VARIANT}>{resultLabel(item.result)}</StatusBadge>
+                                            {/* #6037 — the item's discussion, in a side panel. */}
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                id={`checklist-comments-${item.id}`}
+                                                onClick={() => setCommentsItem(item)}
+                                            >
+                                                {tComments('open', { count: item.commentCount ?? 0 })}
+                                            </Button>
                                         </ShadedRow>
                                     ))}
                                 </div>
@@ -929,6 +945,34 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                     }}
                 />
             )}
+
+            {/* #6037 — a checklist item's discussion. Closing it reloads the
+                audit, so the row's count follows what was posted. */}
+            <Sheet
+                open={commentsItem !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setCommentsItem(null);
+                        if (selected) void loadAudit(selected.id);
+                    }
+                }}
+                size="md"
+                title={tComments('sheetTitle')}
+            >
+                <Sheet.Header title={tComments('sheetTitle')} />
+                <Sheet.Body>
+                    {commentsItem && (
+                        <div className="space-y-default">
+                            <p className="text-sm text-content-default">{checklistPromptText(commentsItem.prompt, tc)}</p>
+                            <CommentThread
+                                targetType="AUDIT_CHECKLIST_ITEM"
+                                targetId={commentsItem.id}
+                                idPrefix="checklist-item-comments"
+                            />
+                        </div>
+                    )}
+                </Sheet.Body>
+            </Sheet>
         </div>
     );
 }

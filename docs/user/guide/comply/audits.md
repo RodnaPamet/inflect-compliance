@@ -20,6 +20,9 @@ Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar. The bread
 | Move an audit forward or back a step, or cancel it | Owner, Admin, Editor |
 | Record a checklist result, or raise a finding on the audit, while it is {{ui:audits.planned}} or {{ui:audits.inProgress}} | Owner, Admin, Editor, Auditor |
 | Open the pages the header and **{{ui:audits.hub.lifecycleTitle}}** link to | Every role. Each page has its own rules for what you can change there |
+| Comment, and reply in a discussion | Owner, Admin, Editor, Auditor |
+| Edit or remove your own comment | Owner, Admin, Editor, Auditor |
+| Remove anybody's comment | Owner, Admin |
 
 The **{{ui:audits.newAudit}}** button, the status buttons, **{{ui:audits.detail.cancelAudit}}** and **{{ui:audits.editModal.trigger}}** appear only for Owners, Admins and Editors. The checklist result lists and **{{ui:audits.findingModal.trigger}}** also appear for Auditors, who record results and raise findings without changing the audit itself. Readers and AI admins see each audit read-only, with each checklist item's result shown as a badge. A {{ui:audits.completed}} or {{ui:audits.cancelled}} audit is read-only for everyone; see [Move an audit on](#move-an-audit-on).
 
@@ -113,6 +116,14 @@ Click **{{ui:audits.editModal.trigger}}**. The **{{ui:audits.editModal.title}}**
 ### Raise a finding
 
 Click **{{ui:audits.findingModal.trigger}}** in the audit's findings. The **{{ui:audits.findingModal.title}}** form asks for a {{ui:audits.findingModal.labelTitle}} and a {{ui:audits.findingModal.labelDescription}}, both required, a {{ui:audits.findingModal.labelType}}, starting on {{ui:audits.findingModal.typeOptions.NONCONFORMITY}}, and a {{ui:audits.findingModal.labelSeverity}}, starting on {{ui:audits.findingModal.severityOptions.MEDIUM}}. Click **{{ui:audits.findingModal.submit}}**. The finding joins the audit's list.
+
+### Discuss the checklist item
+
+Click the **{{ui:comments.heading}}** button on a checklist item to open its comments beside the audit; the button counts its discussions. Each comment starts a discussion, and the **{{ui:comments.reply}}** button under it adds a reply to that discussion. Anyone who can open the checklist item reads the comments; Owners, Admins, Editors and Auditors write them. Commenting never lets you edit the checklist item itself.
+
+You can **{{ui:comments.edit}}** your own comment, which then shows **{{ui:comments.edited}}**, and **{{ui:comments.remove}}** it. Owners and Admins can remove anybody's. A removed comment reads **{{ui:comments.removed}}**, and its replies stay. You have a few seconds to **{{ui:comments.undo}}** a removal.
+
+A checklist item has no owner, so a new comment tells nobody; a reply tells everyone who has already commented in that discussion, in the notification bell. The notification names the item, never what was written.
 
 ## What happens next
 

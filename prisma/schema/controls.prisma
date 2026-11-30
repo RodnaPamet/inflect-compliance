@@ -104,6 +104,8 @@ model Control {
   createdBy                    User?                    @relation("ControlCreator", fields: [createdByUserId], references: [id])
   owner                        User?                    @relation("ControlOwner", fields: [ownerUserId], references: [id])
   tenant                       Tenant?                  @relation(fields: [tenantId], references: [id])
+  // Auditor step 8 (#6037) — discussion on the control. Cascades with it.
+  comments                     Comment[]
   assets                       ControlAsset[]
   contributors                 ControlContributor[]
   evidenceLinks                ControlEvidenceLink[]

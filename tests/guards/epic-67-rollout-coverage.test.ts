@@ -60,6 +60,14 @@ const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
         handlers: ['handleUnlink'],
     },
     {
+        // #6037 — removing a comment on a control, evidence, a finding or a
+        // checklist item. It shows as removed at once; the DELETE is sent when
+        // the window closes, and Undo puts the comment back as it was.
+        file: 'src/components/comments/CommentThread.tsx',
+        name: 'Comment removal (CommentThread)',
+        handlers: ['removeComment'],
+    },
+    {
         // #4842 — removing a widget from the organization dashboard. The
         // tile leaves the grid at once; the DELETE is sent when the window
         // closes, and Undo or a refusal puts the tile back where it was.

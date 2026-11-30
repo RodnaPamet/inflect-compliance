@@ -290,6 +290,7 @@ model Tenant {
   reportSchedules                   ReportSchedule[]
   tasks                             Task[]
   taskComments                      TaskComment[]
+  comments                          Comment[]
   taskLinks                         TaskLink[]
   taskWatchers                      TaskWatcher[]
   identityProviders                 TenantIdentityProvider[]
@@ -1227,6 +1228,7 @@ model User {
   createdTasks                  Task[]                          @relation("TaskCreator")
   reviewingTasks                Task[]                          @relation("TaskReviewer")
   taskCommentsCreated           TaskComment[]                   @relation("TaskCommentCreator")
+  commentsAuthored              Comment[]                       @relation("CommentAuthor")
   taskWatches                   TaskWatcher[]
   invitesSent                   TenantInvite[]
   invitedMemberships            TenantMembership[]              @relation("MembershipInviter")

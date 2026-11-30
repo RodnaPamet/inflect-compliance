@@ -1311,6 +1311,66 @@ exports[`API contract — per-schema snapshots schema: AuthResetPasswordRequest 
 }"
 `;
 
+exports[`API contract — per-schema snapshots schema: CommentAddRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "targetType": {
+      "type": "string",
+      "enum": [
+        "CONTROL",
+        "EVIDENCE",
+        "FINDING",
+        "AUDIT_CHECKLIST_ITEM"
+      ]
+    },
+    "targetId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "parentId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+    }
+  },
+  "required": [
+    "targetType",
+    "targetId",
+    "body"
+  ],
+  "additionalProperties": false,
+  "description": "Comment on a control, evidence, a finding or an audit checklist item, or reply in a thread (parentId). The body is sanitised server-side and encrypted at rest; it is never written to an audit row or a notification."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: CommentEditRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    }
+  },
+  "required": [
+    "body"
+  ],
+  "additionalProperties": false,
+  "description": "The author's new text for their own comment."
+}"
+`;
+
 exports[`API contract — per-schema snapshots schema: ContributorAddRequest 1`] = `
 "{
   "type": "object",

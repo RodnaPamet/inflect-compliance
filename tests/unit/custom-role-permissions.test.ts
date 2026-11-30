@@ -60,9 +60,10 @@ describe('getPermissionsForRole', () => {
             // deliberate acts were performed: it caught each addition in CI
             // exactly as designed, rather than letting a new domain appear in
             // the model with nothing recording that anybody chose it.
-            // `findings` is #4535's (owner decision 2026-10-30).
+            // `findings` is #4535's (owner decision 2026-10-30); `comments` is
+            // the auditor programme's step 8 (#6037, owner decisions 2026-11-30).
             expect(Object.keys(perms).sort()).toEqual([
-                'access_reviews', 'admin', 'assets', 'audits', 'continuity',
+                'access_reviews', 'admin', 'assets', 'audits', 'comments', 'continuity',
                 'controls', 'evidence', 'findings', 'frameworks', 'identity_reconciliation',
                 'incidents', 'personnel',
                 'policies', 'processes', 'reports', 'risks', 'tasks', 'tests',

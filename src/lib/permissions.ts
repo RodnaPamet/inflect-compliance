@@ -21,6 +21,20 @@ export type PermissionSet = {
      * role's default, as `parsePermissionsJson` does for any missing domain.
      */
     findings: { view: boolean; create: boolean; edit: boolean };
+    /**
+     * Comments on controls, evidence, findings and audit checklist items
+     * (auditor step 8, #6037; owner decisions 2026-11-30). `create` posts a
+     * comment or a reply, and edits or removes one's own; `moderate` removes
+     * anybody's. Reading a thread takes the ITEM's view key, never one of
+     * these, and neither key grants editing the item commented on
+     * (`src/app-layer/policies/comment.policies.ts`).
+     *
+     * OWNER and ADMIN hold both; EDITOR and AUDITOR `create`; READER and
+     * AI_ADMIN neither. A custom role stored before the domain existed takes
+     * its base role's defaults, as `parsePermissionsJson` does for any
+     * missing domain.
+     */
+    comments: { create: boolean; moderate: boolean };
     tests: { view: boolean; create: boolean; execute: boolean };
     /**
      * NIS2 Article 23 incident response. `manage` (create incidents,
@@ -572,6 +586,7 @@ export const PERMISSION_SCHEMA: Record<keyof PermissionSet, string[]> = {
     assets: ['view', 'create', 'edit'],
     vendors: ['view', 'create', 'edit'],
     findings: ['view', 'create', 'edit'],
+    comments: ['create', 'moderate'],
     tests: ['view', 'create', 'execute'],
     incidents: ['view', 'manage'],
     personnel: ['view', 'manage'],
@@ -653,6 +668,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 assets: { view: true, create: true, edit: true },
                 vendors: { view: true, create: true, edit: true },
                 findings: { view: true, create: true, edit: true },
+                comments: { create: true, moderate: true },
                 tests: { view: true, create: true, execute: true },
                 incidents: { view: true, manage: true },
                 personnel: { view: true, manage: true },
@@ -689,6 +705,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 assets: { view: true, create: true, edit: true },
                 vendors: { view: true, create: true, edit: true },
                 findings: { view: true, create: true, edit: true },
+                comments: { create: true, moderate: true },
                 tests: { view: true, create: true, execute: true },
                 incidents: { view: true, manage: true },
                 personnel: { view: true, manage: true },
@@ -751,6 +768,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 assets: { view: true, create: true, edit: true },
                 vendors: { view: true, create: true, edit: true },
                 findings: { view: true, create: true, edit: true },
+                comments: { create: true, moderate: false },
                 tests: { view: true, create: true, execute: true },
                 incidents: { view: true, manage: false },
                 // OWNER/ADMIN only — see the `personnel` docblock above.
@@ -778,6 +796,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 assets: { view: true, create: false, edit: false },
                 vendors: { view: true, create: false, edit: false },
                 findings: { view: true, create: true, edit: false },
+                comments: { create: true, moderate: false },
                 tests: { view: true, create: false, execute: false },
                 incidents: { view: true, manage: false },
                 // OWNER/ADMIN only — see the `personnel` docblock above.
@@ -859,6 +878,7 @@ function readerPermissions(): PermissionSet {
         assets: { view: true, create: false, edit: false },
         vendors: { view: true, create: false, edit: false },
         findings: { view: true, create: false, edit: false },
+        comments: { create: false, moderate: false },
         tests: { view: true, create: false, execute: false },
         incidents: { view: true, manage: false },
         // OWNER/ADMIN only — see the `personnel` docblock on `PermissionSet`.

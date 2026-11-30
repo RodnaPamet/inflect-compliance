@@ -110,6 +110,13 @@ const PRIVILEGED_ROOTS: ReadonlyArray<{
             'writes no AUTHZ_DENIED row and cannot tell a custom role apart.',
     },
     {
+        relPath: 'src/app/api/t/[tenantSlug]/comments',
+        why:
+            'Comments on controls, evidence, findings and checklist items (#6037). ' +
+            'In scope as a WHOLE root: posting takes comments.create by name, so a ' +
+            'refusal writes an AUTHZ_DENIED row, and no route may arrive ungated.',
+    },
+    {
         relPath: 'src/app/api/t/[tenantSlug]/access-reviews',
         why:
             'Access-review campaigns (Step 5a). Every route under this root is ' +
