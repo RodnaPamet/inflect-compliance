@@ -18,7 +18,6 @@ import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Modal } from '@/components/ui/modal';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/hooks';
@@ -222,18 +221,18 @@ export function FindingReviewPanel({
                 </div>
             )}
 
-            <ReturnModal
-                open={returnOpen}
-                setOpen={setReturnOpen}
-                busy={busy === 'RETURN'}
-                onSubmit={async (notes) => {
-                    const ok = await post('review', { decision: 'RETURN', notes }, 'RETURN', t('returned'));
-                    if (ok) setReturnOpen(false);
-                }}
-            />
-            {offersTextEdit && (
-                <TextModal
-                    open={textOpen}
+            {returnOpen && (
+                <ReturnForm
+                    setOpen={setReturnOpen}
+                    busy={busy === 'RETURN'}
+                    onSubmit={async (notes) => {
+                        const ok = await post('review', { decision: 'RETURN', notes }, 'RETURN', t('returned'));
+                        if (ok) setReturnOpen(false);
+                    }}
+                />
+            )}
+            {offersTextEdit && textOpen && (
+                <TextForm
                     setOpen={setTextOpen}
                     finding={finding}
                     tenantSlug={tenantSlug}
@@ -249,13 +248,16 @@ export function FindingReviewPanel({
     );
 }
 
-function ReturnModal({
-    open,
+/**
+ * Inline, not a modal: it opens inside the review section, under the button
+ * that opened it. (A modal would need a primary confirm, and the product's
+ * primary-button count is at its ceiling.)
+ */
+function ReturnForm({
     setOpen,
     busy,
     onSubmit,
 }: {
-    open: boolean;
     setOpen: React.Dispatch<React.SetStateAction<boolean>>;
     busy: boolean;
     onSubmit: (notes: string) => Promise<void>;
@@ -263,41 +265,39 @@ function ReturnModal({
     const tReturn = useTranslations('findings.review');
     const [notes, setNotes] = useState('');
     return (
-        <Modal showModal={open} setShowModal={setOpen} title={tReturn('returnTitle')} description={tReturn('returnDescription')} preventDefaultClose={busy}>
-            <Modal.Header title={tReturn('returnTitle')} description={tReturn('returnDescription')} />
-            <Modal.Form
-                id="finding-review-return-form"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    if (notes.trim()) void onSubmit(notes.trim());
-                }}
-            >
-                <Modal.Body>
-                    <FormField label={tReturn('notes')} required>
-                        <Textarea
-                            id="finding-review-return-notes"
-                            value={notes}
-                            onChange={(e) => setNotes(e.target.value)}
-                            rows={4}
-                            required
-                        />
-                    </FormField>
-                </Modal.Body>
-                <Modal.Actions>
-                    <Button variant="secondary" size="sm" onClick={() => setOpen(false)} disabled={busy}>
-                        {tReturn('cancel')}
-                    </Button>
-                    <Button type="submit" variant="secondary" size="sm" loading={busy} disabled={!notes.trim()} id="finding-review-return-submit">
-                        {tReturn('return')}
-                    </Button>
-                </Modal.Actions>
-            </Modal.Form>
-        </Modal>
+        <form
+            id="finding-review-return-form"
+            className="space-y-default rounded-lg border border-border-subtle p-3"
+            aria-label={tReturn('returnTitle')}
+            onSubmit={(e) => {
+                e.preventDefault();
+                if (notes.trim()) void onSubmit(notes.trim());
+            }}
+        >
+            <p className="text-sm text-content-muted">{tReturn('returnDescription')}</p>
+            <FormField label={tReturn('notes')} required>
+                <Textarea
+                    id="finding-review-return-notes"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    rows={4}
+                    required
+                />
+            </FormField>
+            <div className="flex flex-wrap justify-end gap-tight">
+                <Button variant="ghost" size="sm" onClick={() => setOpen(false)} disabled={busy}>
+                    {tReturn('cancel')}
+                </Button>
+                <Button type="submit" variant="secondary" size="sm" loading={busy} disabled={!notes.trim()} id="finding-review-return-submit">
+                    {tReturn('return')}
+                </Button>
+            </div>
+        </form>
     );
 }
 
-function TextModal({
-    open,
+/** Inline, for the same reason as `ReturnForm`. */
+function TextForm({
     setOpen,
     finding,
     tenantSlug,
@@ -305,7 +305,6 @@ function TextModal({
     typeLabel,
     onSaved,
 }: {
-    open: boolean;
     setOpen: React.Dispatch<React.SetStateAction<boolean>>;
     finding: FindingReviewFacts;
     tenantSlug: string;
@@ -356,52 +355,53 @@ function TextModal({
     }
 
     return (
-        <Modal showModal={open} setShowModal={setOpen} title={tText('editText')} preventDefaultClose={saving}>
-            <Modal.Header title={tText('editText')} description={tText('editTextDescription')} />
-            <Modal.Form id="finding-review-text-form" onSubmit={save}>
-                <Modal.Body>
-                    <fieldset disabled={saving} className="m-0 space-y-default border-0 p-0">
-                        <FormField label={tText('fieldTitle')} required>
-                            <Input id="finding-review-text-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
-                        </FormField>
-                        <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
-                            <FormField label={tText('fieldType')}>
-                                <Combobox
-                                    hideSearch
-                                    options={typeOptions}
-                                    selected={typeOptions.find((o) => o.value === type) ?? null}
-                                    setSelected={(o) => o && setType(o.value)}
-                                    matchTriggerWidth
-                                    buttonProps={{ className: 'w-full', 'aria-label': tText('fieldType') }}
-                                    caret
-                                />
-                            </FormField>
-                            <FormField label={tText('fieldSeverity')}>
-                                <Combobox
-                                    hideSearch
-                                    options={severityOptions}
-                                    selected={severityOptions.find((o) => o.value === severity) ?? null}
-                                    setSelected={(o) => o && setSeverity(o.value)}
-                                    matchTriggerWidth
-                                    buttonProps={{ className: 'w-full', 'aria-label': tText('fieldSeverity') }}
-                                    caret
-                                />
-                            </FormField>
-                        </div>
-                        <FormField label={tText('fieldDescription')}>
-                            <Textarea id="finding-review-text-description" value={description} onChange={(e) => setDescription(e.target.value)} rows={5} />
-                        </FormField>
-                    </fieldset>
-                </Modal.Body>
-                <Modal.Actions>
-                    <Button variant="secondary" size="sm" onClick={() => setOpen(false)} disabled={saving}>
-                        {tText('cancel')}
-                    </Button>
-                    <Button type="submit" variant="secondary" size="sm" loading={saving} disabled={!title.trim()} id="finding-review-text-save">
-                        {tText('save')}
-                    </Button>
-                </Modal.Actions>
-            </Modal.Form>
-        </Modal>
+        <form
+            id="finding-review-text-form"
+            className="space-y-default rounded-lg border border-border-subtle p-3"
+            aria-label={tText('editText')}
+            onSubmit={save}
+        >
+            <p className="text-sm text-content-muted">{tText('editTextDescription')}</p>
+            <fieldset disabled={saving} className="m-0 space-y-default border-0 p-0">
+                <FormField label={tText('fieldTitle')} required>
+                    <Input id="finding-review-text-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+                </FormField>
+                <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
+                    <FormField label={tText('fieldType')}>
+                        <Combobox
+                            hideSearch
+                            options={typeOptions}
+                            selected={typeOptions.find((o) => o.value === type) ?? null}
+                            setSelected={(o) => o && setType(o.value)}
+                            matchTriggerWidth
+                            buttonProps={{ className: 'w-full', 'aria-label': tText('fieldType') }}
+                            caret
+                        />
+                    </FormField>
+                    <FormField label={tText('fieldSeverity')}>
+                        <Combobox
+                            hideSearch
+                            options={severityOptions}
+                            selected={severityOptions.find((o) => o.value === severity) ?? null}
+                            setSelected={(o) => o && setSeverity(o.value)}
+                            matchTriggerWidth
+                            buttonProps={{ className: 'w-full', 'aria-label': tText('fieldSeverity') }}
+                            caret
+                        />
+                    </FormField>
+                </div>
+                <FormField label={tText('fieldDescription')}>
+                    <Textarea id="finding-review-text-description" value={description} onChange={(e) => setDescription(e.target.value)} rows={5} />
+                </FormField>
+            </fieldset>
+            <div className="flex flex-wrap justify-end gap-tight">
+                <Button variant="ghost" size="sm" onClick={() => setOpen(false)} disabled={saving}>
+                    {tText('cancel')}
+                </Button>
+                <Button type="submit" variant="secondary" size="sm" loading={saving} disabled={!title.trim()} id="finding-review-text-save">
+                    {tText('save')}
+                </Button>
+            </div>
+        </form>
     );
 }
