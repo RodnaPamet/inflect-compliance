@@ -457,6 +457,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['POLICY_DRAFT_UPDATED', 'POLICY_PUBLISHED', 'POLICY_VERSION_CREATED', 'POLICY_REVERTED', 'POLICY_ARCHIVED'],
         why: 'buildAction(<prefix>, <operation>); the policy adapter is the one config',
     },
+    'src/app-layer/usecases/finding-review.ts': {
+        sites: 1,
+        codes: ['FINDING_REVIEW_PREPARE', 'FINDING_REVIEW_APPROVE', 'FINDING_REVIEW_RETURN'],
+        why: 'FINDING_REVIEW_<action>, the action a FindingReviewAction union (#6036)',
+    },
     'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
     'src/app-layer/usecases/scim-users.ts': {
         sites: 1,

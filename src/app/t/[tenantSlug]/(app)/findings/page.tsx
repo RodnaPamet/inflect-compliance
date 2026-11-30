@@ -5,7 +5,7 @@ import { FindingsClient } from './FindingsClient';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { FINDING_STATUSES } from './filter-defs';
-import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
+import { holdsAuditFieldworkKey, mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 
 export const dynamic = 'force-dynamic';
 
@@ -74,6 +74,14 @@ export default async function FindingsPage({
                 canCreate={ctx.appPermissions.findings.create && mayDoAuditFieldwork(ctx)}
                 setsClientFields={ctx.permissions.canWrite}
                 canEdit={ctx.permissions.canWrite && ctx.appPermissions.findings.edit}
+                // #6036 — the audit team's review: the panel offers exactly the
+                // steps `usecases/finding-review.ts` takes for this viewer.
+                reviewViewer={{
+                    userId: ctx.userId,
+                    mayDoFieldwork: mayDoAuditFieldwork(ctx),
+                    holdsFieldworkKey: holdsAuditFieldworkKey(ctx),
+                    editsFindings: ctx.permissions.canWrite && ctx.appPermissions.findings.edit,
+                }}
                 translations={{
                     title: t('title'),
                 listDescription: t('listDescription'),

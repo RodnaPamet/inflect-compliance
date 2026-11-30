@@ -26,6 +26,7 @@ import { toApiSearchParams } from '@/lib/filters/url-sync';
 import { useSsrFallback } from '@inflect/ui/components/ui/hooks/use-ssr-fallback';
 import { CreateFindingModal } from './CreateFindingModal';
 import { FindingDetailSheet } from './FindingDetailSheet';
+import type { FindingReviewViewer } from './FindingReviewPanel';
 import { buildFindingFilters, FINDING_FILTER_KEYS, FINDING_STATUSES } from './filter-defs';
 import { ContentText } from '@/components/ContentText';
 
@@ -38,6 +39,7 @@ export const FINDING_PARAM = 'finding';
 
 const SEV_BADGE: Record<string, StatusBadgeVariant> = { LOW: 'info', MEDIUM: 'warning', HIGH: 'error', CRITICAL: 'error' };
 const STATUS_BADGE: Record<string, StatusBadgeVariant> = { OPEN: 'error', IN_PROGRESS: 'info', READY_FOR_VERIFICATION: 'warning', CLOSED: 'success' };
+const REVIEW_BADGE: Record<string, StatusBadgeVariant> = { DRAFT: 'neutral', PREPARED: 'info', REVIEWED: 'success' };
 
 // listFindings → FindingRepository.list (findingListSelect). Cell/accessor
 // callbacks stay explicitly-untyped (the file-level disable above covers them
@@ -48,6 +50,8 @@ interface FindingRow {
     severity: string;
     type: string;
     status: string;
+    /** #6036 — the audit team's review state; null off the track. */
+    reviewState?: string | null;
     owner: string | null;
     assignee: { id: string; name: string | null; email: string | null } | null;
     control: { id: string; code: string | null; name: string } | null;
@@ -86,6 +90,8 @@ interface FindingsClientProps {
      * Auditors and AI admins were shown writes the server refused.
      */
     canEdit: boolean;
+    /** Who is looking, for the audit team's review in the panel (#6036). */
+    reviewViewer?: FindingReviewViewer;
     translations: {
         title: string;
         listDescription: string;
@@ -151,6 +157,7 @@ function FindingsPageInner({
     canCreate,
     setsClientFields = true,
     canEdit,
+    reviewViewer,
     translations: t,
     filterDefs,
 }: FindingsClientProps & { filterDefs: ReturnType<typeof buildFindingFilters> }) {
@@ -320,6 +327,7 @@ function FindingsPageInner({
             { id: 'source', label: tx('colVis.source') },
             { id: 'owner', label: tx('colVis.owner') },
             { id: 'status', label: tx('colVis.status') },
+            { id: 'review', label: tx('review.colReview') },
         ],
         [tx],
     );
@@ -416,6 +424,21 @@ function FindingsPageInner({
             // primary state signal. Keeps the workflow tone visible without
             // creating a two-loud-badge wall per row.
             cell: ({ row }) => <StatusBadge tone="subtle" variant={STATUS_BADGE[row.original.status]}>{statusLabel(row.original.status)}</StatusBadge>,
+        },
+        {
+            // #6036 — the audit team's review, beside the remediation status.
+            id: 'review',
+            header: tx('review.colReview'),
+            accessorFn: (f) => f.reviewState ?? '',
+            cell: ({ row }) => {
+                const state = row.original.reviewState;
+                if (!state) return <span className="text-xs text-content-subtle">—</span>;
+                return (
+                    <StatusBadge tone="subtle" variant={REVIEW_BADGE[state] ?? 'neutral'}>
+                        {tx(`review.state.${state}`)}
+                    </StatusBadge>
+                );
+            },
         },
     ]),
     // The status actions only for a role the server lets edit; for any
@@ -533,6 +556,7 @@ function FindingsPageInner({
                 canWrite={canEdit}
                 tenantSlug={tenantSlug}
                 onSaved={revalidateFindingLists}
+                reviewViewer={reviewViewer}
             />
         </ListPageShell>
     );

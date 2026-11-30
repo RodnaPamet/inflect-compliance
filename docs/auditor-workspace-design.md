@@ -10,7 +10,7 @@
 
 ## Current state (true today)
 
-An auditor can record fieldwork in Inflect, and not yet comment, request evidence or close findings.
+An auditor can record fieldwork and review findings in Inflect, and not yet comment or request evidence.
 
 **A tenant member with the built-in `AUDITOR` role is a reader with exports, plus fieldwork.**
 
@@ -24,7 +24,9 @@ An auditor can record fieldwork in Inflect, and not yet comment, request evidenc
   - decide an access review it is assigned to;
   - read the auditor agent's workpapers (`audits.workpaper_view`), on the workpapers page (`/audits/workpapers`, linked from the Audits hub);
   - record an audit checklist result and notes, "Not applicable" included, through `audits.fieldwork` (#6035). The floor is `canWrite || (canRead && audits.fieldwork)` in `src/app-layer/policies/audit-fieldwork.policies.ts`, read only by fieldwork (`tests/guards/audit-fieldwork-floor-reach.test.ts`). The audit's own fields still take `canWrite`. A Fail it records opens the finding and an unassigned remediation task (`createChecklistFailureTask`);
-  - raise a finding: `findings.create`, which the role now holds, with `canWrite` or the fieldwork key. Raised that way, a finding may not set the client's fields (assignee, owner, due date, root cause, corrective action): 403 `FIELDWORK_FINDING_SETS_CLIENT_FIELDS`.
+  - raise a finding: `findings.create`, which the role now holds, with `canWrite` or the fieldwork key. Raised that way, a finding may not set the client's fields (assignee, owner, due date, root cause, corrective action): 403 `FIELDWORK_FINDING_SETS_CLIENT_FIELDS`;
+  - prepare and review findings raised in an audit (#6036). A finding raised in an audit starts on the audit team's review track, `Finding.reviewState` Draft → Prepared → Reviewed, beside its remediation `status`. Any fieldwork holder prepares it; another reviews it, approving it or returning it to Draft with notes. The reviewer is never the preparer (also the CHECK `Finding_reviewer_is_not_preparer`) and never the assignee. The rules are `src/lib/finding-review.ts`, and the only writer is `usecases/finding-review.ts`;
+  - edit the text (title, description, type, severity) of findings it raised (`Finding.raisedByUserId`). Nobody edits a prepared or reviewed finding's text: 409 `FINDING_TEXT_FROZEN`.
 - **What it cannot do:**
   - comment (the only comment model, `TaskComment`, needs `tasks.edit`);
   - request evidence (there is no request model);
@@ -71,6 +73,12 @@ An auditor can record fieldwork in Inflect, and not yet comment, request evidenc
    - the Auditor's DSAR view is made to work;
    - "Not applicable" is added as a checklist result;
    - a recorded Fail still opens the remediation task, unassigned.
+8. **The audit team's review of findings** (2026-11-30, refining "verify and close" in decision 1; recorded on #6036). This is for the product used by auditors alone, with no client role in it:
+   - a finding raised in an audit gets a review state, Draft → Prepared → Reviewed, beside its remediation status, which is unchanged;
+   - one auditor creates and prepares it; another reviews it, approving it or returning it to Draft with notes;
+   - the reviewer is any fieldwork holder except the preparer, and never the finding's assignee (for everyone);
+   - the Auditor's text is the title, description, type and severity of findings it raised;
+   - a reviewed finding stays in its cycle as Reviewed. When the next cycle is created for the same framework, every Reviewed finding is copied into it as Open, linked to the original; Draft and Prepared ones stay behind, and the new cycle says how many.
 
 ## Rules every step obeys
 
@@ -110,7 +118,7 @@ One pull request per step, in this order. Each is a sub-issue of #6029.
 | 4 | #6033 | The Auditor role's dead keys: `audits.share` removed, DSAR view made to work |
 | 5 | #6034 | A workpapers page, and the Auditor role reads workpapers |
 | 6 | #6035 | Fieldwork: checklist results (with "Not applicable") and raising findings |
-| 7 | #6036 | Fieldwork: verifying and closing findings, editing the text of findings the Auditor raised |
+| 7 | #6036 | The audit team's review of findings (Draft → Prepared → Reviewed), the Auditor's text edits, and reviewed findings carried into the next cycle |
 | 8 | #6037 | Comments on checklist items, findings, evidence and controls |
 | 9 | #6038 | Evidence requests: model, status machine and API |
 | 10 | #6039 | Evidence request screens |
@@ -123,5 +131,5 @@ One pull request per step, in this order. Each is a sub-issue of #6029.
 | 17 | #6046 | Clean-up: the `AuditorAccount` tables dropped, share-link expiry enforced in the database |
 
 The programme is done when two walkthroughs are recorded on #6029:
-- **An Auditor:** records a Fail, raises an observation, comments, requests evidence, accepts the client's response, verifies and closes a finding, and reads a workpaper.
+- **An Auditor:** records a Fail, raises an observation, comments, requests evidence, accepts the client's response, prepares a finding that another auditor reviews, and reads a workpaper.
 - **An External auditor:** invited, sees only the granted areas within the chosen cycle, downloads evidence only where allowed, and loses access at revocation or expiry.

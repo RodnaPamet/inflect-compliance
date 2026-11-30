@@ -26,6 +26,8 @@ The breadcrumb reads **{{ui:findings.list.crumbDashboard}}** › **{{ui:findings
 | Create a finding | Owner, Admin, Editor, Auditor |
 | Edit a finding | Owner, Admin, Editor |
 | Move a finding to its next status | Owner, Admin, Editor |
+| Prepare a finding raised in an audit for review, or review one somebody else prepared | Owner, Admin, Editor, Auditor |
+| Change the text of a finding you raised, before it is prepared | Auditor (Owners, Admins and Editors use **{{ui:findings.detail.edit}}**) |
 
 Readers and AI admins see no **{{ui:findings.newFinding}}** button, no {{ui:common.actions}} column and no **{{ui:findings.detail.edit}}** button. Auditors see **{{ui:findings.newFinding}}** but not the other two: an Auditor describes a finding and leaves its assignee and due date to the workspace, so its form has neither field.
 
@@ -52,6 +54,7 @@ Use the register to follow every finding to closure, whichever audit raised it: 
 | {{ui:findings.colHeaders.source}} | Where the finding came from: the audit cycle, which opens the cycle; the audit, which opens it on the {{ui:audits.title}} page; or **{{ui:findings.adHoc}}** for a finding raised on this page with no audit |
 | {{ui:findings.owner}} | The member it is assigned to. An older finding may show a name typed in by hand. A dash means nobody |
 | {{ui:findings.status}} | {{ui:findings.open}}, {{ui:findings.inProgress}}, {{ui:findings.readyForVerification}} or {{ui:findings.closed}} |
+| {{ui:findings.review.colReview}} | For a finding raised in an audit, where its audit review stands: {{ui:findings.review.state.DRAFT}}, {{ui:findings.review.state.PREPARED}} or {{ui:findings.review.state.REVIEWED}}. A dash means the finding is not reviewed this way |
 | {{ui:common.actions}} | The button that moves the finding to its next status. Shown only to roles that can change findings |
 
 **The finding's panel.** Click a row to open the finding in a panel at the side, over the register. The page's address then names the finding, so you can share a link to it. The panel shows the finding's severity and status, then its {{ui:findings.create.labelType}}, {{ui:findings.create.labelAssignee}}, {{ui:findings.create.labelDueDate}}, {{ui:findings.create.labelOriginatingAudit}}, {{ui:findings.create.labelDescription}}, {{ui:findings.create.labelLinkedControl}}, {{ui:findings.create.labelCompensatingControl}}, {{ui:findings.detail.labelRisks}} and {{ui:findings.create.labelAnalysis}}. Close the panel to return to the register as you left it.
@@ -81,6 +84,16 @@ Each finding that is not closed has one button in the {{ui:common.actions}} colu
 3. A finding that is {{ui:findings.readyForVerification}} shows **{{ui:findings.closed}}**.
 
 Click it, and the status changes at once. If the change is refused, the status flips back and a message gives the reason. The register cannot move a finding back a step or reopen a closed one.
+
+### Review a finding raised in an audit
+
+A finding raised in an audit, by hand or by a failed checklist item, is also reviewed by the audit team, separately from its status. Its panel shows **{{ui:findings.review.heading}}**, with where the review stands, who prepared and who reviewed it, and the reviewer's notes.
+
+1. The finding starts as **{{ui:findings.review.state.DRAFT}}**. Whoever raised it can still change its title, description, type and severity: an Auditor with **{{ui:findings.review.editText}}**, others with **{{ui:findings.detail.edit}}**.
+2. When it is ready, click **{{ui:findings.review.prepare}}**. It becomes **{{ui:findings.review.state.PREPARED}}**, and its title, description, type and severity can no longer be changed, by anyone.
+3. Another member reviews it. The person who prepared it, and the person it is assigned to, cannot. Click **{{ui:findings.review.approve}}** to mark it **{{ui:findings.review.state.REVIEWED}}**, or **{{ui:findings.review.return}}** to send it back to Draft. Returning needs notes saying what to change, and the preparer sees them.
+
+The review never changes the finding's status, and the status never changes the review.
 
 ## What happens next
 

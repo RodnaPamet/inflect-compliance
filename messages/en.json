@@ -5173,7 +5173,45 @@
       "saveFailedGeneric": "Failed to save finding"
     },
     "resourceOne": "finding",
-    "resourceMany": "findings"
+    "resourceMany": "findings",
+    "review": {
+      "heading": "Audit review",
+      "state": {
+        "DRAFT": "Draft",
+        "PREPARED": "Prepared",
+        "REVIEWED": "Reviewed"
+      },
+      "explain": {
+        "DRAFT": "Being written. When it is ready, the person writing it prepares it for review.",
+        "PREPARED": "Waiting for review by another auditor. Its title, description, type and severity can no longer be changed.",
+        "REVIEWED": "Reviewed. It stays in this audit cycle as reviewed, and is carried into the next cycle as open."
+      },
+      "raisedBy": "Raised by",
+      "preparedBy": "Prepared",
+      "reviewedBy": "Reviewed",
+      "byOn": "{person}, {when}",
+      "unknownPerson": "A former member",
+      "notes": "Review notes",
+      "prepare": "Prepare for review",
+      "approve": "Approve",
+      "return": "Return to preparer",
+      "prepared": "Finding prepared for review.",
+      "approved": "Finding reviewed.",
+      "returned": "Finding returned to its preparer.",
+      "failed": "The review step was not saved.",
+      "returnTitle": "Return to preparer",
+      "returnDescription": "Say what needs to change. The preparer sees your notes, edits the finding and prepares it again.",
+      "editText": "Edit text",
+      "editTextDescription": "Change the title, description, type or severity of a finding you raised, before it is prepared.",
+      "fieldTitle": "Title",
+      "fieldDescription": "Description",
+      "fieldType": "Type",
+      "fieldSeverity": "Severity",
+      "textSaved": "Finding text saved.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "colReview": "Review"
+    }
   },
   "reports": {
     "title": "Reports & Exports",
@@ -19533,7 +19571,10 @@
       "WORKFLOW_RUN_STARTED": "Workflow run started",
       "WORKFLOW_STEP": "Workflow step",
       "WORKFLOW_STEP_ISOLATED_FAILURE": "Workflow step isolated failure",
-      "WORKSPACE_LANGUAGE_CHANGED": "Workspace language changed"
+      "WORKSPACE_LANGUAGE_CHANGED": "Workspace language changed",
+      "FINDING_REVIEW_PREPARE": "Finding prepared for review",
+      "FINDING_REVIEW_APPROVE": "Finding review approved",
+      "FINDING_REVIEW_RETURN": "Finding returned to its preparer"
     },
     "entity": {
       "access_review": "Access review",

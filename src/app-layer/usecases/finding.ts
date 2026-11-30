@@ -105,7 +105,27 @@ export async function getFinding(ctx: RequestContext, id: string) {
     return runInTenantContext(ctx, async (db) => {
         const finding = await FindingRepository.getById(db, ctx, id);
         if (!finding) throw notFound('Finding not found');
-        return finding;
+        // #6036 — the review track names people by plain id; the panel shows
+        // their names. One bounded read, and a departed person reads as null.
+        const personIds = [finding.raisedByUserId, finding.preparedByUserId, finding.reviewedByUserId].filter(
+            (v): v is string => typeof v === 'string' && v.length > 0,
+        );
+        const people = personIds.length
+            ? await db.user.findMany({
+                  where: { id: { in: [...new Set(personIds)] } },
+                  select: { id: true, name: true, email: true },
+                  take: 3,
+              })
+            : [];
+        const person = (userId: string | null) => people.find((p) => p.id === userId) ?? null;
+        return {
+            ...finding,
+            reviewPeople: {
+                raisedBy: person(finding.raisedByUserId),
+                preparedBy: person(finding.preparedByUserId),
+                reviewedBy: person(finding.reviewedByUserId),
+            },
+        };
     });
 }
 
