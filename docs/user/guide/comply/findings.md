@@ -28,6 +28,9 @@ The breadcrumb reads **{{ui:findings.list.crumbDashboard}}** › **{{ui:findings
 | Move a finding to its next status | Owner, Admin, Editor |
 | Prepare a finding raised in an audit for review, or review one somebody else prepared | Owner, Admin, Editor, Auditor |
 | Change the text of a finding you raised, before it is prepared | Auditor (Owners, Admins and Editors use **{{ui:findings.detail.edit}}**) |
+| Comment, and reply in a discussion | Owner, Admin, Editor, Auditor |
+| Edit or remove your own comment | Owner, Admin, Editor, Auditor |
+| Remove anybody's comment | Owner, Admin |
 
 Readers and AI admins see no **{{ui:findings.newFinding}}** button, no {{ui:common.actions}} column and no **{{ui:findings.detail.edit}}** button. Auditors see **{{ui:findings.newFinding}}** but not the other two: an Auditor describes a finding and leaves its assignee and due date to the workspace, so its form has neither field.
 
@@ -96,6 +99,14 @@ A finding raised in an audit, by hand or by a failed checklist item, is also rev
 The review never changes the finding's status, and the status never changes the review.
 
 When the next audit cycle is created for the same framework, every **{{ui:findings.review.state.REVIEWED}}** finding is copied into it as an open finding at **{{ui:findings.review.state.DRAFT}}**, so the next audit starts from it. The copy's panel shows **{{ui:findings.review.carriedForwardFrom}}**, linking to the original, which stays in its cycle as reviewed. The copy takes the title, description, type, severity, control and risks, but not the assignee, due date, root cause or corrective action.
+
+### Discuss the finding
+
+Open a finding's panel: its comments are at the bottom. Each comment starts a discussion, and the **{{ui:comments.reply}}** button under it adds a reply to that discussion. Anyone who can open the finding reads the comments; Owners, Admins, Editors and Auditors write them. Commenting never lets you edit the finding itself.
+
+You can **{{ui:comments.edit}}** your own comment, which then shows **{{ui:comments.edited}}**, and **{{ui:comments.remove}}** it. Owners and Admins can remove anybody's. A removed comment reads **{{ui:comments.removed}}**, and its replies stay. You have a few seconds to **{{ui:comments.undo}}** a removal.
+
+A new comment tells the finding's assignee and the person who raised it in the notification bell; a reply also tells everyone who has already commented in that discussion. The notification names the item, never what was written.
 
 ## What happens next
 

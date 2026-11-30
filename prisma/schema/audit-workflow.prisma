@@ -75,7 +75,12 @@ model AuditChecklistItem {
   sortOrder   Int             @default(0)
   audit       Audit           @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
   tenant      Tenant          @relation(fields: [tenantId], references: [id])
+  // Auditor step 8 (#6037) — discussion on the checklist item. Cascades with it.
+  comments    Comment[]
 
+  /// Composite parent key for `Comment.(auditChecklistItemId, tenantId)`
+  /// (#6037), so a comment can never name another tenant's checklist item.
+  @@unique([id, tenantId])
   @@index([tenantId])
   @@index([tenantId, auditId])
 }

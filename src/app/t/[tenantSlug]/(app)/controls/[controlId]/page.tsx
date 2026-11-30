@@ -88,6 +88,7 @@ import { buildControlStatusLabels } from '../filter-defs';
 import { buildControlPatchBody } from '../_lib/control-write-values';
 import { PenWriting } from '@inflect/ui/components/ui/icons/glyphs/pen-writing';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { LazyCommentThread } from '@/components/comments/LazyCommentThread';
 
 // The detail status dropdown reuses the CANONICAL status vocabulary
 // (buildControlStatusLabels — the same i18n source the list badges + filter
@@ -135,7 +136,7 @@ function ConceptEyebrow({ label, help, helpLabel }: { label: string; help: strin
     );
 }
 
-type Tab = 'overview' | 'tasks' | 'evidence' | 'mappings' | 'traceability' | 'activity' | 'tests' | 'checks';
+type Tab = 'overview' | 'tasks' | 'evidence' | 'mappings' | 'traceability' | 'activity' | 'tests' | 'checks' | 'comments';
 
 /**
  * Evidence-tab payload — `GET /controls/{id}/evidence` (#102 item 1).
@@ -854,6 +855,8 @@ export default function ControlDetailPage() {
         { key: 'activity', label: tx('detailPage.tabActivity') },
         { key: 'tests', label: tx('detailPage.tabTests') },
         { key: 'checks', label: tx('detailPage.tabChecks') },
+        // #6037 — discussion on the control. Commenting never grants editing it.
+        { key: 'comments', label: tx('detailPage.tabComments') },
     ];
 
     // ── Header meta strip (Polish PR-1) ──
@@ -1339,6 +1342,12 @@ export default function ControlDetailPage() {
                     <div className="border-t border-border-subtle pt-default">
                         <LinkedVendorsPanel entityType="CONTROL" entityId={controlId} />
                     </div>
+                </div>
+            )}
+
+            {tab === 'comments' && (
+                <div className={cn(cardVariants({ density: 'compact' }))}>
+                    <LazyCommentThread targetType="CONTROL" targetId={controlId} idPrefix="control-comments" />
                 </div>
             )}
 

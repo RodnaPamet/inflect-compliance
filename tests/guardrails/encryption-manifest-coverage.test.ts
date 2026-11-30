@@ -152,6 +152,7 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ProbeRunOutcome.verdictReason': "One of the contract's fixed verdict reasons (CANARY_RETURNED, NO_REPLY, …), each tied to one verdict by the schema; never text. What the agent said is the encrypted excerpt.",
     'AgentKillSwitchDrill.boundaryRefusalReason': "One of three fixed literals ('agent_killed' | 'refused_for_another_reason' | 'not_refused') written by the drill, never by a user.",
     'AgentKillSwitchDrill.findingId': 'A cuid pointing at the Finding this drill raised. An identifier, not content.',
+    'Comment.findingId': 'A cuid pointing at the Finding a comment is on (#6037). An identifier, not content; the comment text is the encrypted body.',
     'AgentBehaviourAnomaly.findingId': 'A cuid pointing at the Finding the behaviour fingerprint raised or found open for this agent-day. An identifier, not content.',
 
     'AgentActionReceipt.toolDescriptionHash': 'A SHA-256 DIGEST of the MCP tool description in force when the mediated action happened — never the description itself, and the description is our own published tool documentation carrying no tenant data. It exists so an audit can tell WHICH definition produced an action after a poisoned one is found; encrypting it would defeat the equality comparison that is its only use.',

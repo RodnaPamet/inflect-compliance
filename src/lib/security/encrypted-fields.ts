@@ -334,6 +334,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  is safe to encrypt.
     Task: ['description', 'resolution'],
     TaskComment: ['body'],
+    // Auditor step 8 (#6037) — a comment on a control, evidence, a finding or
+    // an audit checklist item. Free text an auditor and a client exchange
+    // about a weakness: exactly what an attacker reading a dump wants.
+    // Sanitised on write (sanitizePlainText) and never searched or sorted on.
+    // NULL once removed, so the CHECK `Comment_removed_has_no_body` tests
+    // NULL-ness only, never the ciphertext.
+    Comment: ['body'],
 
     // ─── Compliance audits (model: Audit, not AuditLog) ────
     Audit: [

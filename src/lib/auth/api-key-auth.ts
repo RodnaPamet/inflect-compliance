@@ -139,6 +139,11 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     // the coarse tier gave them (`findings:read` for every live non-`*` key,
     // `findings:write` for one with a write scope).
     findings:   { read: ['view'], write: ['create', 'edit'] },
+    // Comments (#6037). Only `write`: posting a comment, or editing or
+    // removing the key's own. Reading a thread takes the ITEM's view key, so
+    // there is no `comments:read`, and no named scope carries `moderate`
+    // (removing anybody's comment), which only `*` reaches, as ADMIN does.
+    comments:   { write: ['create'] },
     tests:      { read: ['view'], write: ['create', 'execute'] },
     incidents:  { read: ['view'], admin: ['manage'] },
     personnel:  { read: ['view'], admin: ['manage'] },

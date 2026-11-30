@@ -857,6 +857,36 @@ export const AddTaskCommentSchema = z.object({
     description: 'Append a comment to a task. body is sanitized server-side (rich-text allowlist) and encrypted at rest (Epic B field-encryption manifest).',
 });
 
+// ─── Comments (#6037) ───
+
+/** The kinds of item a comment is on: `COMMENT_TARGET_TYPES` in `@/lib/comments/comment-rules`. */
+const CommentTargetTypeSchema = z.enum(['CONTROL', 'EVIDENCE', 'FINDING', 'AUDIT_CHECKLIST_ITEM']);
+
+export const CommentListQuerySchema = z
+    .object({
+        targetType: CommentTargetTypeSchema,
+        targetId: z.string().min(1).max(64),
+    })
+    .strict();
+
+export const AddCommentSchema = z
+    .object({
+        targetType: CommentTargetTypeSchema,
+        targetId: z.string().min(1).max(64),
+        body: z.string().min(1).max(10000),
+        parentId: z.string().min(1).max(64).nullish(),
+    })
+    .strict()
+    .openapi('CommentAddRequest', {
+        description:
+            'Comment on a control, evidence, a finding or an audit checklist item, or reply in a thread (parentId). The body is sanitised server-side and encrypted at rest; it is never written to an audit row or a notification.',
+    });
+
+export const EditCommentSchema = z
+    .object({ body: z.string().min(1).max(10000) })
+    .strict()
+    .openapi('CommentEditRequest', { description: "The author's new text for their own comment." });
+
 // ─── Task Bulk Actions ───
 
 export const BulkTaskAssignSchema = z.object({

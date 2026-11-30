@@ -63,6 +63,10 @@ export const API_KEY_PATH_RESOURCES: Readonly<Record<string, string>> = {
     evidence: 'evidence',
     files: 'evidence',
     findings: 'findings',
+    // Comments on controls, evidence, findings and checklist items (#6037).
+    // A key needs `comments:write` to reach the path at all; the route then
+    // asks the item's own view key for a read and `comments.create` to post.
+    comments: 'comments',
     incidents: 'incidents',
     issues: 'tasks',
     tasks: 'tasks',

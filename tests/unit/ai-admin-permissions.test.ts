@@ -39,6 +39,8 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     vendors: { view: true, create: false, edit: false },
     // READER's coarse tier reads findings and writes none (#4535).
     findings: { view: true, create: false, edit: false },
+    // Comments (#6037): AI_ADMIN is READER's set here — it neither posts nor moderates.
+    comments: { create: false, moderate: false },
     tests: { view: true, create: false, execute: false },
     incidents: { view: true, manage: false },
     // The people layer is OWNER/ADMIN only (owner decision, 2026-10-29).

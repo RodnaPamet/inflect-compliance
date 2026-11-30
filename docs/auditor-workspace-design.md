@@ -10,7 +10,7 @@
 
 ## Current state (true today)
 
-An auditor can record fieldwork and review findings in Inflect, and not yet comment or request evidence.
+An auditor can record fieldwork, review findings and comment in Inflect, and cannot request evidence.
 
 **A tenant member with the built-in `AUDITOR` role is a reader with exports, plus fieldwork.**
 
@@ -28,8 +28,8 @@ An auditor can record fieldwork and review findings in Inflect, and not yet comm
   - prepare and review findings raised in an audit (#6036). A finding raised in an audit starts on the audit team's review track, `Finding.reviewState` Draft → Prepared → Reviewed, beside its remediation `status`. Any fieldwork holder prepares it; another reviews it, approving it or returning it to Draft with notes. The reviewer is never the preparer (also the CHECK `Finding_reviewer_is_not_preparer`) and never the assignee. The rules are `src/lib/finding-review.ts`, and the only writer is `usecases/finding-review.ts`;
   - edit the text (title, description, type, severity) of findings it raised (`Finding.raisedByUserId`). Nobody edits a prepared or reviewed finding's text: 409 `FINDING_TEXT_FROZEN`.
 - **Reviewed findings roll forward** (#6036 Step 7b). `createAuditCycle` copies the previous cycle's Reviewed findings into the new cycle of the same framework, in its transaction (`usecases/audit-readiness/carry-forward.ts`). The copies are Open, at Draft, attached to the cycle by `Finding.auditCycleId`, and name their original (`carriedForwardFromId`, one copy each by a partial unique). Draft and Prepared findings stay behind, counted on the cycle page. Readiness scoring counts a cycle's directly attached findings.
+- **Comments** (#6037). Anybody who can open a control, evidence, a finding or an audit checklist item reads its discussion; `comments.create` (Owner, Admin, Editor, Auditor) posts a comment or a reply, and edits or removes one's own; `comments.moderate` (Owner, Admin) removes anybody's. A top-level comment starts a thread; replies are one level deep. One `Comment` table, one composite foreign key per kind of item with a CHECK that exactly one is set, an encrypted and sanitised body, RLS, and a trigger that keeps a reply on its thread's item. A removed comment keeps its row with the text gone, so its replies survive. Audit rows and notifications never carry the text. A new comment notifies the item's owner or assignee (a finding's assignee and raiser; a checklist item has none) and, for a reply, the thread's earlier commenters, bell only (`COMMENT_ADDED`). The only writer is `usecases/comments.ts`; the rules are `src/lib/comments/comment-rules.ts`, and `tests/guards/comment-grants-no-edit.test.ts` holds that commenting reaches no write permission of the item.
 - **What it cannot do:**
-  - comment (the only comment model, `TaskComment`, needs `tasks.edit`);
   - request evidence (there is no request model);
   - run or record a control test;
   - create an audit or cycle, or freeze or share a pack;
@@ -80,6 +80,10 @@ An auditor can record fieldwork and review findings in Inflect, and not yet comm
    - the reviewer is any fieldwork holder except the preparer, and never the finding's assignee (for everyone);
    - the Auditor's text is the title, description, type and severity of findings it raised;
    - a reviewed finding stays in its cycle as Reviewed. When the next cycle is created for the same framework, every Reviewed finding is copied into it as Open, linked to the original; Draft and Prepared ones stay behind, and the new cycle says how many.
+9. **Comments** (2026-11-30, recorded on #6037):
+   - each top-level comment starts its own discussion thread; replies sit under it, one level deep, and a reply to a reply goes into the same thread;
+   - the author edits their own comment (it shows "edited") and removes it; an Owner or Admin removes anybody's. A removed comment stays as "Comment removed", with its text gone, so its replies survive;
+   - a new comment notifies the item's owner or assignee: a control's and evidence's owner, a finding's assignee and the person who raised it, nobody for a checklist item. A reply also notifies everyone who has already commented in that thread. The commenter is never notified.
 
 ## Rules every step obeys
 

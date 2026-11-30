@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { CreateAuditSchema, UpdateAuditSchema } from '@/lib/schemas';
 import { createFinding } from './finding';
 import { createChecklistFailureTask } from './task';
+import { countChecklistItemThreads } from './comments';
 
 // Epic D.2 — preserve the three-state contract on update paths.
 function sanitizeOptional(v: string | null | undefined): string | null | undefined {
@@ -108,7 +109,17 @@ export async function getAudit(ctx: RequestContext, id: string) {
     return runInTenantContext(ctx, async (db) => {
         const audit = await AuditRepository.getById(db, ctx, id);
         if (!audit) throw notFound('Audit not found');
-        return audit;
+        // #6037 — how many discussion threads each checklist item has, for
+        // its Comments button. Empty when the reader cannot read them.
+        const threads = await countChecklistItemThreads(
+            db,
+            ctx,
+            (audit.checklist ?? []).map((item) => item.id),
+        );
+        return {
+            ...audit,
+            checklist: (audit.checklist ?? []).map((item) => ({ ...item, commentCount: threads.get(item.id) ?? 0 })),
+        };
     });
 }
 
