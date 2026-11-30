@@ -124,6 +124,8 @@ describe('the rule', () => {
         [['tasks:write'], 'GET', '/api/t/a/risks', 'no_scope_on_resource'],
         [['tasks:write'], 'GET', '/api/t/a/search', 'unmapped_path'],
         [['tasks:write'], 'GET', '/api/findings', 'unmapped_path'],
+        [['comments:write'], 'POST', '/api/t/a/comments', null],
+        [['controls:read'], 'GET', '/api/t/a/comments', 'no_scope_on_resource'],
     ])('%j %s %s → %s', (scopes, method, pathname, expected) => {
         const refusal = apiKeyPathRefusal(scopes as string[], method as string, pathname as string);
         expect(refusal?.reason ?? null).toBe(expected);
