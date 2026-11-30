@@ -314,6 +314,21 @@ const SIGNED_OFF: Array<{ name: string; members: readonly string[] }> = [
             'ALTER TABLE "AssetVulnerability" ADD CONSTRAINT "AssetVulnerability_convertedFindingId_tenantId_fkey" FOREIGN KEY ("convertedFindingId", "tenantId") REFERENCES "Finding"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
         ],
     },
+    {
+        name: 'group 7 — #6036, a finding\'s own cycle pointer',
+        // Same permanent divergence as group 6, for one NEW column:
+        // `Finding.auditCycleId` -> AuditCycle (migration
+        // 20261130090000_finding_audit_review_track), the pointer a finding
+        // carried forward into a new cycle has before it has an audit. It is
+        // the exact shape of `Audit.auditCycleId` (group 3): composite so a
+        // cross-tenant pointer is unrepresentable, `ON DELETE SET NULL
+        // ("auditCycleId")` so purging a cycle nulls only the pointer. Prisma
+        // renders RESTRICT; we refuse.
+        members: [
+            'ALTER TABLE "Finding" DROP CONSTRAINT "Finding_auditCycleId_tenantId_fkey";',
+            'ALTER TABLE "Finding" ADD CONSTRAINT "Finding_auditCycleId_tenantId_fkey" FOREIGN KEY ("auditCycleId", "tenantId") REFERENCES "AuditCycle"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
+        ],
+    },
 ];
 
 /** Every signed-off statement, flattened. */

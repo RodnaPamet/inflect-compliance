@@ -66,7 +66,7 @@ Below them, **{{ui:audits.hub.startTitle}}** sets out six numbered steps. Steps 
 - Its scope, when one was written.
 - Its **{{ui:audits.auditors}}**, when any were entered.
 - **{{ui:audits.checklist}}**, with the number of items. Each item shows its text and a badge with its result, {{ui:audits.notTested}}, {{ui:audits.pass}}, {{ui:audits.fail}} or {{ui:audits.notApplicable}}. Owners, Admins, Editors and Auditors also get a result list beside each item. An item's note, when it has one, is shown under its text.
-- **{{ui:audits.findingsTab}}**, with the number of findings and, for Owners, Admins, Editors and Auditors, the **{{ui:audits.findingModal.trigger}}** button. Each finding shows its title, which opens it in the [{{ui:findings.title}}](findings.md), and its severity, such as **{{ui:audits.findingModal.severityOptions.HIGH}}**, in the register's colours.
+- **{{ui:audits.findingsTab}}**, with the number of findings and, for Owners, Admins, Editors and Auditors, the **{{ui:audits.findingModal.trigger}}** button. A finding raised here is also reviewed by the audit team, one member preparing it and another reviewing it, from its panel in the [{{ui:findings.title}}](findings.md#review-a-finding-raised-in-an-audit). Each finding shows its title, which opens it in the [{{ui:findings.title}}](findings.md), and its severity, such as **{{ui:audits.findingModal.severityOptions.HIGH}}**, in the register's colours.
 
 Under its scope, the panel names the audit's **{{ui:audits.newModal.framework}}**, its **{{ui:audits.newModal.cycle}}** and its **{{ui:audits.editModal.labelSchedule}}**, when it has them. Its departments and criteria are in the **{{ui:audits.editModal.trigger}}** form.
 

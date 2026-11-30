@@ -1544,6 +1544,19 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'findings.edit',
         note: 'Edit a finding, its status included — OWNER, ADMIN and EDITOR by default.',
     },
+    // #6036 — the audit team's review track, and the Auditor's text edits.
+    {
+        path: new RegExp(`^${T}\\/findings\\/[^/]+\\/(?:prepare|review)$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Prepare or review a finding raised in an audit: audit fieldwork. The usecase refuses the preparer and the assignee as reviewer.',
+    },
+    {
+        path: new RegExp(`^${T}\\/findings\\/[^/]+\\/text$`),
+        methods: ['PUT'],
+        permission: 'audits.fieldwork',
+        note: "A finding's text: the Auditor only for findings it raised, and nobody once it is prepared.",
+    },
 
     // ── Report export surface (reports.export) ──────────────────────
     // The UI gates these three export actions with

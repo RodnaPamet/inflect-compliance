@@ -27,6 +27,7 @@ const READERS: Readonly<Record<string, string>> = {
     'src/app-layer/policies/audit-fieldwork.policies.ts': 'the floor itself, which throws on the predicate',
     'src/app-layer/policies/finding.policies.ts': 'raising a finding ORs in the fieldwork key',
     'src/app-layer/usecases/audit.ts': 'recording checklist results and notes takes the floor',
+    'src/app-layer/usecases/finding-review.ts': 'preparing and reviewing a finding take the floor; the text edit asks the key (#6036)',
     'src/app-layer/usecases/task.ts': 'the Fail cascade’s remediation task (`createChecklistFailureTask`) takes the floor',
     'src/app/t/[tenantSlug]/(app)/audits/page.tsx': 'offers the result pickers and the Finding button where the floor holds',
     'src/app/t/[tenantSlug]/(app)/findings/page.tsx': 'offers the create button to a holder of the fieldwork key',

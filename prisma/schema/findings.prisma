@@ -35,11 +35,37 @@ model Finding {
   // hand-raised findings.
   sourceKind            String?
   sourceRef             String?
+  // ─── The audit team's review track (#6036) ───
+  // Beside the remediation `status`, a finding raised in an audit is
+  // prepared by one auditor and reviewed by another: Draft → Prepared →
+  // Reviewed. NULL means not on the track (raised outside an audit, or
+  // before the track existed). Written only by `usecases/finding-review.ts`
+  // (and `createFinding`, which puts a finding on the track as DRAFT).
+  reviewState           FindingReviewState?
+  // Who raised the finding. A plain id, as `verifiedBy` is: the trail of a
+  // finding outlives its people. NULL for findings raised before #6036.
+  raisedByUserId        String?
+  preparedByUserId      String?
+  preparedAt            DateTime?
+  reviewedByUserId      String?
+  reviewedAt            DateTime?
+  // The reviewer's notes, required when a finding is returned to Draft.
+  // Encrypted at rest (see encrypted-fields manifest).
+  reviewNotes           String?
+  // The cycle a finding belongs to directly — a finding carried forward
+  // into a new cycle has no audit yet. A finding raised in an audit reaches
+  // its cycle through `audit.auditCycleId` instead.
+  auditCycleId          String?
+  // The finding of the previous cycle this one was copied from (#6036). A
+  // plain id: purging an original never blocks on, or cascades into, its
+  // copy. A partial unique index (migration) holds one copy per original.
+  carriedForwardFromId  String?
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
   deletedAt             DateTime?
   deletedByUserId       String?
   audit                 Audit?            @relation(fields: [auditId, tenantId], references: [id, tenantId])
+  auditCycle            AuditCycle?       @relation(fields: [auditCycleId, tenantId], references: [id, tenantId])
   tenant                Tenant            @relation(fields: [tenantId], references: [id])
   assignee              User?             @relation("FindingAssignee", fields: [assigneeUserId], references: [id])
   control               Control?          @relation("FindingControl", fields: [controlId], references: [id], onDelete: SetNull)
@@ -58,6 +84,8 @@ model Finding {
   @@index([tenantId, createdAt])
   @@index([tenantId, deletedAt])
   @@index([tenantId, auditId])
+  @@index([tenantId, auditCycleId])
+  @@index([tenantId, reviewState])
   @@index([tenantId, assigneeUserId])
   @@index([tenantId, controlId])
   @@index([tenantId, compensatingControlId])

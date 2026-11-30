@@ -45,6 +45,7 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import { Pen2 } from '@inflect/ui/components/ui/icons/glyphs';
 import { extractMutationError } from '@/lib/mutations';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { FindingReviewPanel, type FindingReviewFacts, type FindingReviewViewer } from './FindingReviewPanel';
 
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const TYPES = ['NONCONFORMITY', 'OBSERVATION', 'OPPORTUNITY'] as const;
@@ -76,6 +77,15 @@ export interface FindingDetail {
     compensatingControl: { id: string; code: string | null; name: string } | null;
     audit: { id: string; title: string } | null;
     riskLinks: Array<{ risk: { id: string; key: string | null; title: string } }>;
+    // #6036 — the audit team's review track.
+    reviewState: string | null;
+    raisedByUserId: string | null;
+    preparedByUserId: string | null;
+    preparedAt: string | null;
+    reviewedByUserId: string | null;
+    reviewedAt: string | null;
+    reviewNotes: string | null;
+    reviewPeople?: FindingReviewFacts['reviewPeople'];
 }
 
 interface EditForm {
@@ -140,9 +150,14 @@ export interface FindingDetailSheetProps {
     tenantSlug: string;
     /** Called after a successful save, so the register can refetch. */
     onSaved?: () => void;
+    /**
+     * Who is looking, for the audit team's review (#6036). Without it the
+     * panel shows no review section.
+     */
+    reviewViewer?: FindingReviewViewer;
 }
 
-export function FindingDetailSheet({ findingId, onClose, canWrite, tenantSlug, onSaved }: FindingDetailSheetProps) {
+export function FindingDetailSheet({ findingId, onClose, canWrite, tenantSlug, onSaved, reviewViewer }: FindingDetailSheetProps) {
     const t = useTranslations('findings');
     const tc = useContentText();
     const tenantHref = useTenantHref();
@@ -243,6 +258,18 @@ export function FindingDetailSheet({ findingId, onClose, canWrite, tenantSlug, o
                                     )}
                                 </DetailRow>
                             </dl>
+
+                            {reviewViewer && (
+                                <FindingReviewPanel
+                                    finding={finding}
+                                    viewer={reviewViewer}
+                                    tenantSlug={tenantSlug}
+                                    onChanged={async () => {
+                                        await detailQuery.mutate();
+                                        onSaved?.();
+                                    }}
+                                />
+                            )}
 
                             <DetailBlock label={t('create.labelDescription')} id="finding-sheet-description">
                                 {finding.description || '—'}

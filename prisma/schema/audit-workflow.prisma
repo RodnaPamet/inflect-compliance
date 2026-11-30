@@ -99,6 +99,8 @@ model AuditCycle {
   packs              AuditPack[]
   // feat/audit-cycle-unify — fieldwork audits attached to this cycle.
   audits             Audit[]
+  // #6036 — findings carried forward into this cycle (no audit yet).
+  findings           Finding[]
   readinessSnapshots ReadinessSnapshot[]
 
   @@index([tenantId, frameworkKey, status])
