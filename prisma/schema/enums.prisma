@@ -559,6 +559,15 @@ enum AuditStatus {
   CANCELLED
 }
 
+/// The audit team's review of a finding raised in an audit (#6036): one
+/// auditor prepares it, another reviews it. Separate from the remediation
+/// `FindingStatus`.
+enum FindingReviewState {
+  DRAFT
+  PREPARED
+  REVIEWED
+}
+
 enum ChecklistResult {
   NOT_TESTED
   PASS

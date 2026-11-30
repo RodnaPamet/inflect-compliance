@@ -306,6 +306,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
         'correctiveAction',
         'analysis',
         'verificationNotes',
+        // #6036 — the reviewer's notes on a finding returned to its preparer.
+        'reviewNotes',
     ],
 
     // ─── Evidence / review ─────────────────────────────

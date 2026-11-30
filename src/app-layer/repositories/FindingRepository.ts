@@ -16,6 +16,8 @@ const findingListSelect = {
     type: true,
     owner: true,
     status: true,
+    // #6036 — the audit team's review state beside the remediation status.
+    reviewState: true,
     assignee: { select: { id: true, name: true, email: true } },
     control: { select: { id: true, code: true, name: true } },
     // feat/audit-cycle-unify — surface the finding's audit/cycle provenance

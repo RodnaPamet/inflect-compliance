@@ -3103,6 +3103,69 @@ exports[`API contract — per-schema snapshots schema: FindingCreateRequest 1`] 
 }"
 `;
 
+exports[`API contract — per-schema snapshots schema: FindingReviewRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "decision": {
+      "type": "string",
+      "enum": [
+        "APPROVE",
+        "RETURN"
+      ]
+    },
+    "notes": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 10000
+    }
+  },
+  "required": [
+    "decision"
+  ],
+  "additionalProperties": false,
+  "description": "The audit team's review of a prepared finding: APPROVE marks it Reviewed; RETURN sends it back to Draft and needs notes. The reviewer is never the preparer or the assignee."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: FindingTextUpdateRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 20000
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "NONCONFORMITY",
+        "OBSERVATION",
+        "OPPORTUNITY"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH",
+        "CRITICAL"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "description": "A finding's text and nothing else. The Auditor changes only findings it raised; nobody changes a prepared or reviewed finding's text."
+}"
+`;
+
 exports[`API contract — per-schema snapshots schema: FindingUpdateRequest 1`] = `
 "{
   "type": "object",

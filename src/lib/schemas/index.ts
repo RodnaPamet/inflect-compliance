@@ -603,6 +603,32 @@ export const UpdateFindingSchema = z.object({
     description: 'Partial update for a finding — including lifecycle transitions and verification notes. Relation fields (assignee/control/compensating/risks) are validated against the tenant; riskIds is a full replace.',
 });
 
+// ─── Finding review track (#6036) ───
+
+export const ReviewFindingSchema = z
+    .object({
+        decision: z.enum(['APPROVE', 'RETURN']),
+        notes: z.string().max(10_000).optional().nullable(),
+    })
+    .strict()
+    .openapi('FindingReviewRequest', {
+        description:
+            "The audit team's review of a prepared finding: APPROVE marks it Reviewed; RETURN sends it back to Draft and needs notes. The reviewer is never the preparer or the assignee.",
+    });
+
+export const FindingTextSchema = z
+    .object({
+        title: z.string().min(1).max(500).optional(),
+        description: z.string().max(20_000).optional(),
+        type: z.nativeEnum(FindingType).optional(),
+        severity: z.nativeEnum(FindingSeverity).optional(),
+    })
+    .strict()
+    .openapi('FindingTextUpdateRequest', {
+        description:
+            "A finding's text and nothing else. The Auditor changes only findings it raised; nobody changes a prepared or reviewed finding's text.",
+    });
+
 // ─── Audits ───
 
 const ChecklistUpdateSchema = z.object({
