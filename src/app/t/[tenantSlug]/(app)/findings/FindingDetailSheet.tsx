@@ -46,7 +46,7 @@ import { Pen2 } from '@inflect/ui/components/ui/icons/glyphs';
 import { extractMutationError } from '@/lib/mutations';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 import { FindingReviewPanel, type FindingReviewFacts, type FindingReviewViewer } from './FindingReviewPanel';
-import { CommentThread } from '@/components/comments/CommentThread';
+import { LazyCommentThread } from '@/components/comments/LazyCommentThread';
 
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const TYPES = ['NONCONFORMITY', 'OBSERVATION', 'OPPORTUNITY'] as const;
@@ -350,7 +350,7 @@ export function FindingDetailSheet({ findingId, onClose, canWrite, tenantSlug, o
                                 {finding.analysis || '—'}
                             </DetailBlock>
 
-                            <CommentThread targetType="FINDING" targetId={finding.id} idPrefix="finding-comments" />
+                            <LazyCommentThread targetType="FINDING" targetId={finding.id} idPrefix="finding-comments" />
                         </div>
                     </Sheet.Body>
                     {canWrite && (

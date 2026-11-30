@@ -88,7 +88,7 @@ import { buildControlStatusLabels } from '../filter-defs';
 import { buildControlPatchBody } from '../_lib/control-write-values';
 import { PenWriting } from '@inflect/ui/components/ui/icons/glyphs/pen-writing';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
-import { CommentThread } from '@/components/comments/CommentThread';
+import { LazyCommentThread } from '@/components/comments/LazyCommentThread';
 
 // The detail status dropdown reuses the CANONICAL status vocabulary
 // (buildControlStatusLabels — the same i18n source the list badges + filter
@@ -1347,7 +1347,7 @@ export default function ControlDetailPage() {
 
             {tab === 'comments' && (
                 <div className={cn(cardVariants({ density: 'compact' }))}>
-                    <CommentThread targetType="CONTROL" targetId={controlId} idPrefix="control-comments" />
+                    <LazyCommentThread targetType="CONTROL" targetId={controlId} idPrefix="control-comments" />
                 </div>
             )}
 

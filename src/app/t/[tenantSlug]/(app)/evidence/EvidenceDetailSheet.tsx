@@ -50,7 +50,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { extractMutationError } from '@/lib/mutations';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
-import { CommentThread } from '@/components/comments/CommentThread';
+import { LazyCommentThread } from '@/components/comments/LazyCommentThread';
 
 // formatBytes now comes from @/lib/evidence-upload-limits. Its comment used
 // to say it mirrored FileDropzone's local helper — which it did, and a third
@@ -783,7 +783,7 @@ export function EvidenceDetailSheet({
                             {/* #6037 — discussion on the evidence. Commenting
                                 never grants editing it. */}
                             {evidenceId && (
-                                <CommentThread targetType="EVIDENCE" targetId={evidenceId} idPrefix="evidence-comments" />
+                                <LazyCommentThread targetType="EVIDENCE" targetId={evidenceId} idPrefix="evidence-comments" />
                             )}
                         </div>
                     </Sheet.Body>

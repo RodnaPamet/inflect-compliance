@@ -49,7 +49,7 @@ import { auditWriteErrorFrom, auditWriteFailureMessage } from './_lib/audit-writ
 import { checklistPromptText } from './_lib/checklist-prompt';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { Sheet } from '@/components/ui/sheet';
-import { CommentThread } from '@/components/comments/CommentThread';
+import { LazyCommentThread } from '@/components/comments/LazyCommentThread';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { membershipOpensAdminConsole } from '@/lib/auth/edge-admin-roles';
@@ -964,7 +964,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                     {commentsItem && (
                         <div className="space-y-default">
                             <p className="text-sm text-content-default">{checklistPromptText(commentsItem.prompt, tc)}</p>
-                            <CommentThread
+                            <LazyCommentThread
                                 targetType="AUDIT_CHECKLIST_ITEM"
                                 targetId={commentsItem.id}
                                 idPrefix="checklist-item-comments"
