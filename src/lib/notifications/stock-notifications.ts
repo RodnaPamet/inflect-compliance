@@ -7,7 +7,8 @@
  * request, task due, watched-task activity, the NIS2 gap-assessment
  * assignment, evidence review, vendor review and posture alerts, incident
  * reporting deadlines, an automation SLA breach, a SCIM AI-admin
- * deactivation, a framework update and an accepted A2A invitation.
+ * deactivation, a framework update, an accepted A2A invitation and a comment
+ * or reply on a control, evidence, a finding or an audit checklist item.
  *
  * A row is written once, at emit time, for a recipient whose language the
  * server does not know (the UI locale is a per-browser cookie), so it carries
@@ -132,6 +133,11 @@ export const STOCK_NOTIFICATIONS = sentences({
         title: FRAMEWORK_UPDATED,
         body: '{added} new requirement(s) affect you, {flagged} control(s) need re-review.',
     },
+    // A comment on a control, evidence, a finding or a checklist item (#6037).
+    // Never the comment's text: it is encrypted at rest and a notification row
+    // is not. The label is the item's name as the record holds it.
+    COMMENT_ADDED: { type: 'COMMENT_ADDED', title: 'New comment', body: '{label}: new comment' },
+    COMMENT_REPLY: { type: 'COMMENT_ADDED', title: 'New reply', body: '{label}: new reply' },
     A2A_INVITATION_ACCEPTED: {
         type: 'GENERAL',
         title: '{name} accepted your A2A invitation',
