@@ -775,6 +775,25 @@ enum NotificationType {
   // moves ownership — minus the departed owner, and deduped per (agent,
   // recipient, day).
   AGENT_OWNER_DEPARTED
+  // Auditor step 8 (#6037) — somebody commented on a control, a piece of
+  // evidence, a finding or an audit checklist item.
+  //
+  // Routed to the item's owner or assignee (a control's and evidence's owner,
+  // a finding's assignee and the person who raised it; a checklist item has
+  // none) and, for a reply, to everyone who already commented in that thread —
+  // minus the commenter, and only members who can read the item. Bell only,
+  // like watched-task activity: an e-mail per comment is the notification
+  // fatigue that makes people stop reading the bell.
+  //
+  // The bell NEVER carries the comment's text. The body is encrypted at rest
+  // and a notification row is not, so the message names the item and says
+  // there is a new comment or reply, nothing more (`COMMENT_ADDED` /
+  // `COMMENT_REPLY` in `src/lib/notifications/stock-notifications.ts`).
+  //
+  // Added one release before its first writer (owner decision 2026-11-29: a
+  // new value of an existing enum lands a pull request ahead of the code that
+  // writes it), so a container that has not heard of it never reads one.
+  COMMENT_ADDED
   GENERAL
 }
 

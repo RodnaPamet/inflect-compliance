@@ -19024,7 +19024,9 @@
       "SCIM_AI_ADMIN_DEACTIVATED": "Вашата директория деактивира AI администратор",
       "FRAMEWORK_UPDATED": "Обновление на {framework} до версия {version}",
       "FRAMEWORK_UPDATED_REVIEW": "Обновление на {framework} до версия {version}",
-      "A2A_INVITATION_ACCEPTED": "{name} прие поканата ви за A2A"
+      "A2A_INVITATION_ACCEPTED": "{name} прие поканата ви за A2A",
+      "COMMENT_ADDED": "Нов коментар",
+      "COMMENT_REPLY": "Нов отговор"
     }
   },
   "auditCodes": {
@@ -20544,6 +20546,8 @@
       "FRAMEWORK_UPDATED": "Нови изисквания, които ви засягат: {added}.",
       "FRAMEWORK_UPDATED_REVIEW": "Нови изисквания, които ви засягат: {added}; контроли за повторен преглед: {flagged}.",
       "A2A_INVITATION_ACCEPTED": "Прочетете картата на агента му и я одобрете, за да започне обменът на задачи. Нищо не се обменя, докато не го направите.",
+      "COMMENT_ADDED": "{label}: нов коментар",
+      "COMMENT_REPLY": "{label}: нов отговор",
       "count": {
         "one": "{n} въпрос",
         "other": "{n} въпроса"

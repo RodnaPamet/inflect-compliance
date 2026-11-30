@@ -1,0 +1,18 @@
+-- Auditor step 8 (#6037) — the notification type a comment on a control,
+-- evidence, a finding or an audit checklist item rings. The reasoning lives
+-- beside the member in prisma/schema/enums.prisma.
+--
+-- ITS OWN MIGRATION, and its own pull request, one release ahead of the first
+-- writer (the comments table and its emitter). Postgres commits an enum
+-- addition outside the surrounding transaction, so mixing it with other DDL
+-- would leave the value behind a half-failed migration; `IF NOT EXISTS` keeps
+-- a re-run a no-op (tests/guardrails/migration-enum-isolation).
+--
+-- ROLLING-DEPLOY SAFETY. `ADD VALUE` only, and nothing writes it yet, so a
+-- running container that has never heard of the value never reads one.
+--
+-- ORDINAL. `BEFORE 'GENERAL'` places the member where prisma/schema/enums.prisma
+-- declares it; the signed-off NotificationType entry in
+-- tests/guardrails/enum-member-order-matches-migrations.test.ts is extended in
+-- both pinned sequences, in the slot this statement gives it.
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'COMMENT_ADDED' BEFORE 'GENERAL';

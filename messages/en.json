@@ -19024,7 +19024,9 @@
       "SCIM_AI_ADMIN_DEACTIVATED": "An AI admin was deactivated by your directory",
       "FRAMEWORK_UPDATED": "{framework} updated to v{version}",
       "FRAMEWORK_UPDATED_REVIEW": "{framework} updated to v{version}",
-      "A2A_INVITATION_ACCEPTED": "{name} accepted your A2A invitation"
+      "A2A_INVITATION_ACCEPTED": "{name} accepted your A2A invitation",
+      "COMMENT_ADDED": "New comment",
+      "COMMENT_REPLY": "New reply"
     }
   },
   "auditCodes": {
@@ -20544,6 +20546,8 @@
       "FRAMEWORK_UPDATED": "{added} new requirement(s) affect you.",
       "FRAMEWORK_UPDATED_REVIEW": "{added} new requirement(s) affect you, {flagged} control(s) need re-review.",
       "A2A_INVITATION_ACCEPTED": "Read its agent card and approve it to start exchanging tasks. Nothing is exchanged until you do.",
+      "COMMENT_ADDED": "{label}: new comment",
+      "COMMENT_REPLY": "{label}: new reply",
       "count": {
         "one": "{n} question",
         "other": "{n} questions"
