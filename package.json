@@ -287,6 +287,7 @@
       "minimatch": "^11.0.3"
     },
     "@modelcontextprotocol/client": "^2.3.0",
+    "cross-spawn": "^7.1.2",
     "sharp": "0.35.5",
     "undici": "$undici",
     "tar": "^7.5.21",
