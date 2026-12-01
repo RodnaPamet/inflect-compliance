@@ -10,7 +10,7 @@
 
 ## Current state (true today)
 
-An auditor can record fieldwork, review findings and comment in Inflect, and cannot request evidence.
+An auditor can record fieldwork, review findings, comment and request evidence in Inflect.
 
 **A tenant member with the built-in `AUDITOR` role is a reader with exports, plus fieldwork.**
 
@@ -29,12 +29,12 @@ An auditor can record fieldwork, review findings and comment in Inflect, and can
   - edit the text (title, description, type, severity) of findings it raised (`Finding.raisedByUserId`). Nobody edits a prepared or reviewed finding's text: 409 `FINDING_TEXT_FROZEN`.
 - **Reviewed findings roll forward** (#6036 Step 7b). `createAuditCycle` copies the previous cycle's Reviewed findings into the new cycle of the same framework, in its transaction (`usecases/audit-readiness/carry-forward.ts`). The copies are Open, at Draft, attached to the cycle by `Finding.auditCycleId`, and name their original (`carriedForwardFromId`, one copy each by a partial unique). Draft and Prepared findings stay behind, counted on the cycle page. Readiness scoring counts a cycle's directly attached findings.
 - **Comments** (#6037). Anybody who can open a control, evidence, a finding or an audit checklist item reads its discussion; `comments.create` (Owner, Admin, Editor, Auditor) posts a comment or a reply, and edits or removes one's own; `comments.moderate` (Owner, Admin) removes anybody's. A top-level comment starts a thread; replies are one level deep. One `Comment` table, one composite foreign key per kind of item with a CHECK that exactly one is set, an encrypted and sanitised body, RLS, and a trigger that keeps a reply on its thread's item. A removed comment keeps its row with the text gone, so its replies survive. Audit rows and notifications never carry the text. A new comment notifies the item's owner or assignee (a finding's assignee and raiser; a checklist item has none) and, for a reply, the thread's earlier commenters, bell only (`COMMENT_ADDED`). The only writer is `usecases/comments.ts`; the rules are `src/lib/comments/comment-rules.ts`, and `tests/guards/comment-grants-no-edit.test.ts` holds that commenting reaches no write permission of the item.
+- **Evidence requests** (#6038 Step 9b). A fieldwork holder asks the client for evidence for an audit. A request is numbered per audit (R-1, R-2…) and moves Draft → Open → Submitted → Accepted, with Returned (with a reason) and Cancelled; an accepted request can be reopened. It names one to five requesters, each on the fieldwork floor, and, once open, one to five requestees, each holding `evidence.upload`, never on both sides; a trigger holds the counts and the sides. Any requester edits it, opens it, accepts, returns, reopens or cancels it, and nobody accepts a response they submitted (also a CHECK); any requestee links evidence and submits. A draft is seen only by fieldwork holders. Opening one or many drafts of one audit can email the requestees, one email per person per act listing every request it opened (`EVIDENCE_REQUESTS_OPENED`), never the description. A completed or cancelled audit's requests are read-only. Evidence linked to a request downloads on the same terms as evidence linked to a control. A request also takes comments (`EVIDENCE_REQUEST`). The API is under `/api/t/:slug/audits/evidence-requests`; the screens come in Step 10 and the bell, reminders and calendar in Step 11. The rules are `src/lib/audit-evidence-requests/rules.ts`, and the only writer is `usecases/audit-evidence-requests.ts` (`tests/guards/audit-evidence-request-single-write-seam.test.ts`).
 - **What it cannot do:**
-  - request evidence (there is no request model);
   - run or record a control test;
   - create an audit or cycle, or freeze or share a pack;
   - verify the audit log chain;
-  - download evidence linked to no control.
+  - download evidence linked to no control and to no evidence request.
 - **It reads the DSAR register** (`admin.compliance_dsar_view`), from a link on the Audits hub. It cannot record or move a request. The edge admits it to a GET of `/api/t/:slug/admin/dsar-requests` only (`DSAR_VIEW_READ_PATHS`).
 - **It holds no `audits.share`.** Sharing is decided by built-in role, OWNER or ADMIN (`src/lib/audit-readiness/access.ts`).
 
@@ -84,6 +84,15 @@ An auditor can record fieldwork, review findings and comment in Inflect, and can
    - each top-level comment starts its own discussion thread; replies sit under it, one level deep, and a reply to a reply goes into the same thread;
    - the author edits their own comment (it shows "edited") and removes it; an Owner or Admin removes anybody's. A removed comment stays as "Comment removed", with its text gone, so its replies survive;
    - a new comment notifies the item's owner or assignee: a control's and evidence's owner, a finding's assignee and the person who raised it, nobody for a checklist item. A reply also notifies everyone who has already commented in that thread. The commenter is never notified.
+10. **Evidence requests** (2026-12-01, recorded on #6038):
+   - statuses: Draft → Open → Submitted → Accepted, plus Returned and Cancelled. An auditor can reopen an accepted request (→ Returned, with a reason);
+   - numbering is per audit: R-1, R-2…;
+   - anyone who can view audits sees requests; a draft is seen only by fieldwork holders and notifies nobody;
+   - requesters: the creator plus up to four more (five in all), each doing fieldwork. All are notified; any of them may accept, return, reopen, cancel or edit. The acceptor is never the submitter;
+   - requestees: one to five ACTIVE members who can upload evidence, never requesters. Any of them links evidence and submits; the submitter is recorded;
+   - on opening, the auditor chooses whether to email the requestees. Skipping suppresses only the email; the bell (Step 11) still notifies;
+   - CSV import and export. An import asks Draft or Open; if Open, the email choice follows. One email per requestee per opening act, listing every request opened for them;
+   - defaults: an import skips a title already in the audit (case-insensitive), at most 500 rows; links change only while Open or Returned; a completed or cancelled audit makes its requests read-only.
 
 ## Rules every step obeys
 

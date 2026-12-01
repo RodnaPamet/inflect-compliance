@@ -80,6 +80,10 @@ const RICH_TEXT_COVERAGE: Readonly<
         usecases: ['src/app-layer/usecases/comments.ts'],
         sanitizer: 'sanitizePlainText',
     },
+    AuditEvidenceRequest: {
+        usecases: ['src/app-layer/usecases/audit-evidence-requests.ts'],
+        sanitizer: 'sanitizePlainText',
+    },
     // `protectionReason` is wholly operator-authored: a note saying why an
     // account must never be offboarded. It is read back by the roster page and
     // will be read by anything that later renders the protected set, so it is

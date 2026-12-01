@@ -142,6 +142,10 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AuditorPackAccess', 'ReadinessSnapshot',
         // `logEvent` spelling of a readiness report.
         'ReadinessReport',
+        // Evidence requests (#6038): a request, its two sides, its evidence
+        // links and its numbering. A row names the entity, id and action only.
+        'AuditEvidenceRequest', 'AuditEvidenceRequestRequester', 'AuditEvidenceRequestRequestee',
+        'AuditEvidenceRequestEvidence', 'AuditEvidenceRequestSequence',
     ],
     // The findings register's own key (#4574), as `STATS_BY_DOMAIN` counts
     // `openFindings` under it (#5384). `AuditWorkpaperFinding` stays above: it

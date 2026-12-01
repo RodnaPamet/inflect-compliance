@@ -329,6 +329,22 @@ const SIGNED_OFF: Array<{ name: string; members: readonly string[] }> = [
             'ALTER TABLE "Finding" ADD CONSTRAINT "Finding_auditCycleId_tenantId_fkey" FOREIGN KEY ("auditCycleId", "tenantId") REFERENCES "AuditCycle"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
         ],
     },
+    {
+        name: 'group 8 — #6038, an evidence request\'s control and checklist pointers',
+        // Same permanent divergence as groups 6 and 7, for two NEW columns:
+        // `AuditEvidenceRequest.controlId` -> Control and
+        // `.auditChecklistItemId` -> AuditChecklistItem (migration
+        // 20261201100000_audit_evidence_requests). Composite so a cross-tenant
+        // pointer is unrepresentable; `ON DELETE SET NULL ("<column>")` so
+        // deleting the control or the checklist item keeps the request and
+        // nulls only the pointer. Prisma renders RESTRICT; we refuse.
+        members: [
+            'ALTER TABLE "AuditEvidenceRequest" DROP CONSTRAINT "AuditEvidenceRequest_auditChecklistItemId_tenantId_fkey";',
+            'ALTER TABLE "AuditEvidenceRequest" DROP CONSTRAINT "AuditEvidenceRequest_controlId_tenantId_fkey";',
+            'ALTER TABLE "AuditEvidenceRequest" ADD CONSTRAINT "AuditEvidenceRequest_controlId_tenantId_fkey" FOREIGN KEY ("controlId", "tenantId") REFERENCES "Control"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
+            'ALTER TABLE "AuditEvidenceRequest" ADD CONSTRAINT "AuditEvidenceRequest_auditChecklistItemId_tenantId_fkey" FOREIGN KEY ("auditChecklistItemId", "tenantId") REFERENCES "AuditChecklistItem"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
+        ],
+    },
 ];
 
 /** Every signed-off statement, flattened. */

@@ -1520,6 +1520,15 @@ export const EVIDENCE_FILE_AUDIT_ACTION: Record<EvidenceFilePurpose, string> = {
  * - When several records hold the file, the gates are asked of a live one.
  * - A preview is gated identically; only what is recorded differs.
  */
+/**
+ * Is a holder linked to something that makes its file readable to the read
+ * tier: a control, or an audit's evidence request (#6038)? A count that is not
+ * there reads as zero, so a missing figure refuses rather than admits.
+ */
+function linkedHolder(count: { evidenceControlLinks?: number; evidenceRequestLinks?: number }): boolean {
+    return (count.evidenceControlLinks ?? 0) > 0 || (count.evidenceRequestLinks ?? 0) > 0;
+}
+
 export async function downloadEvidenceFile(
     ctx: RequestContext,
     fileId: string,
@@ -1590,7 +1599,7 @@ export async function downloadEvidenceFile(
                     id: true,
                     deletedAt: true,
                     isArchived: true,
-                    _count: { select: { evidenceControlLinks: true } },
+                    _count: { select: { evidenceControlLinks: true, evidenceRequestLinks: true } },
                 },
                 orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
                 take: OWNING_EVIDENCE_READ_CAP,
@@ -1598,7 +1607,7 @@ export async function downloadEvidenceFile(
         );
         const live = holders.filter((h) => !h.deletedAt && !h.isArchived);
         const evidence =
-            live.find((h) => h._count.evidenceControlLinks > 0)
+            live.find((h) => linkedHolder(h._count))
             ?? live[0]
             ?? holders.find((h) => !h.deletedAt)
             ?? holders[0]
@@ -1628,8 +1637,10 @@ export async function downloadEvidenceFile(
             // was read-tier-shaped. It is now unreachable (the check above
             // throws first, for every role), so this is purely the
             // control-link rule it was always meant to be.
-            if (evidence._count.evidenceControlLinks === 0) {
-                throw forbidden('You can only download evidence that is linked to a control. Contact an admin to link this evidence.');
+            // Evidence given in answer to an audit's evidence request (#6038)
+            // is downloadable on the same terms: it is what the auditor asked for.
+            if (!linkedHolder(evidence._count)) {
+                throw forbidden('You can only download evidence that is linked to a control or an evidence request. Contact an admin to link this evidence.');
             }
         }
 

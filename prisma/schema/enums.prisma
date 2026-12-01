@@ -559,6 +559,20 @@ enum AuditStatus {
   CANCELLED
 }
 
+/// Auditor step 9 (#6038) — an evidence request's status. DRAFT is the auditor
+/// side's working copy; OPEN is requested of the client; SUBMITTED awaits the
+/// auditor; RETURNED is back with the client (also where a reopened ACCEPTED
+/// request goes); ACCEPTED and CANCELLED close it. The transitions are
+/// `src/lib/audit-evidence-requests/rules.ts`.
+enum AuditEvidenceRequestStatus {
+  DRAFT
+  OPEN
+  SUBMITTED
+  RETURNED
+  ACCEPTED
+  CANCELLED
+}
+
 /// The audit team's review of a finding raised in an audit (#6036): one
 /// auditor prepares it, another reviews it. Separate from the remediation
 /// `FindingStatus`.

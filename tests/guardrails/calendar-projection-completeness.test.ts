@@ -59,6 +59,8 @@ const isDeadlineName = (n: string) =>
  * projection gap gets laundered into a documented decision.
  */
 const EXCLUSIONS: Record<string, string> = {
+    'AuditEvidenceRequest.dueDate':
+        'An evidence request\'s due date (#6038). Excluded only until auditor step 11 (#6040), which owns its calendar projection, reminders and the digest together, so the date reaches the calendar with the reminders that make it actionable. Shown on the request itself meanwhile.',
     'AgentSpendingAuthority.expiresAt':
         'The end of an agent\'s declared spending envelope (Agent Pay Phase 1). Excluded for the reason `AgentProposal.expiresAt` and `LegacyIdentityAlias.expiresAt` are: lapsing IS the designed outcome. An expired envelope authorises nothing, so the agent fails closed, and the remedy is a new declaration that a second person reviews against the facts of the day. A reminder to renew before the date would turn a deliberate bound on spending authority into a prompt to re-approve it, which is the rubber-stamping the four-eyes review exists to prevent. The expiry is shown on the agent\'s register page, where the declaration is made and reviewed.',
     'AccessReviewAgentSpendingWithdrawal.expiresAt':

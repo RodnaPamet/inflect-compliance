@@ -106,6 +106,8 @@ model Control {
   tenant                       Tenant?                  @relation(fields: [tenantId], references: [id])
   // Auditor step 8 (#6037) — discussion on the control. Cascades with it.
   comments                     Comment[]
+  // Auditor step 9 (#6038) — evidence requests about this control. SET NULL ("controlId").
+  evidenceRequests             AuditEvidenceRequest[]
   assets                       ControlAsset[]
   contributors                 ControlContributor[]
   evidenceLinks                ControlEvidenceLink[]

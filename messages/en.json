@@ -19598,7 +19598,17 @@
       "FINDING_REVIEW_PREPARE": "Finding prepared for review",
       "FINDING_REVIEW_APPROVE": "Finding review approved",
       "FINDING_REVIEW_RETURN": "Finding returned to its preparer",
-      "FINDING_CARRIED_FORWARD": "Finding carried into the next audit cycle"
+      "FINDING_CARRIED_FORWARD": "Finding carried into the next audit cycle",
+      "EVIDENCE_REQUEST_CREATED": "Evidence request created",
+      "EVIDENCE_REQUEST_UPDATED": "Evidence request updated",
+      "EVIDENCE_REQUEST_OPENED": "Evidence request opened",
+      "EVIDENCE_REQUEST_SUBMITTED": "Evidence request submitted",
+      "EVIDENCE_REQUEST_ACCEPTED": "Evidence request accepted",
+      "EVIDENCE_REQUEST_RETURNED": "Evidence request returned",
+      "EVIDENCE_REQUEST_REOPENED": "Evidence request reopened",
+      "EVIDENCE_REQUEST_CANCELLED": "Evidence request cancelled",
+      "EVIDENCE_REQUEST_EVIDENCE_LINKED": "Evidence linked to a request",
+      "EVIDENCE_REQUEST_EVIDENCE_UNLINKED": "Evidence unlinked from a request"
     },
     "entity": {
       "access_review": "Access review",
@@ -19656,6 +19666,11 @@
       "audit": "Audit",
       "audit_checklist_item": "Audit checklist item",
       "audit_cycle": "Audit cycle",
+      "audit_evidence_request": "Evidence request",
+      "audit_evidence_request_evidence": "Evidence given for a request",
+      "audit_evidence_request_requestee": "Evidence request recipient",
+      "audit_evidence_request_requester": "Evidence request requester",
+      "audit_evidence_request_sequence": "Evidence request numbering",
       "audit_log": "Audit log",
       "audit_outbox": "Audit outbox",
       "audit_pack": "Audit pack",
@@ -20104,6 +20119,16 @@
         "openButton": "Open exception",
         "footerText": "Renew the exception or accept that the control becomes\nin-effect again on the expiry date. Auditors expect every\nexpired exception to either have a renewal record or a\nclosing remediation note.",
         "footerHtml": "Renew the exception or let it lapse — auditors expect every expired exception to have a renewal record or a closing remediation note."
+      },
+      "evidenceRequestsOpened": {
+        "subject": "{count, plural, one {# evidence request} other {# evidence requests}} for {audit}",
+        "heading": "New evidence requests: {count}",
+        "body": "{requester} has asked you for evidence for {audit}:",
+        "bodyNoRequester": "You have been asked for evidence for {audit}:",
+        "line": "R-{number} — {title}",
+        "lineDue": "R-{number} — {title} (due {date})",
+        "viewText": "Open the audit: {link}",
+        "viewButton": "Open the audit"
       },
       "leaver": {
         "happened": {

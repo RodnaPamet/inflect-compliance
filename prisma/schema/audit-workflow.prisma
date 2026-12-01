@@ -10,6 +10,8 @@
 //    • ReadinessSnapshot            — the readiness trend time-series
 //    • AuditWorkpaper + …Finding    — the auditor agent's re-performance of
 //                                     one procedure for one period (#3675)
+//    • AuditEvidenceRequest + its requesters, requestees, linked evidence
+//      and per-audit number sequence — evidence "provided by client" (#6038)
 //
 //  THIS IS NOT THE PLATFORM AUDIT TRAIL. The hash-chained immutable
 //  event log (AuditLog / OrgAuditLog) lives in `audit-trail.prisma`.
@@ -53,6 +55,8 @@ model Audit {
   auditCycle      AuditCycle?          @relation(fields: [auditCycleId, tenantId], references: [id, tenantId])
   checklist       AuditChecklistItem[]
   findings        Finding[]
+  // Auditor step 9 (#6038) — the audit's evidence requests. Cascade with it.
+  evidenceRequests AuditEvidenceRequest[]
 
   @@unique([id, tenantId])
   @@index([tenantId])
@@ -77,6 +81,8 @@ model AuditChecklistItem {
   tenant      Tenant          @relation(fields: [tenantId], references: [id])
   // Auditor step 8 (#6037) — discussion on the checklist item. Cascades with it.
   comments    Comment[]
+  // Auditor step 9 (#6038) — requests that name this item. SET NULL ("auditChecklistItemId").
+  evidenceRequests AuditEvidenceRequest[]
 
   /// Composite parent key for `Comment.(auditChecklistItemId, tenantId)`
   /// (#6037), so a comment can never name another tenant's checklist item.
@@ -864,4 +870,129 @@ model AuditWorkpaperNarrative {
   /// One narrative per workpaper, ever — the capture's idempotency key, and
   /// the tenant-leading construct that indexes the `workpaperId` FK.
   @@unique([tenantId, workpaperId])
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  EVIDENCE REQUESTS ("provided by client") — auditor step 9 (#6038,
+//  owner decisions 2026-12-01).
+// ═══════════════════════════════════════════════════════════════════
+
+/// One request for evidence in one audit, numbered per audit (R-1, R-2 …).
+///
+/// The auditor side (its requesters, at most five, each holding audit
+/// fieldwork) opens, edits, accepts, returns, reopens and cancels it; the
+/// client side (its requestees, one to five members who can upload evidence)
+/// links evidence and submits. Nobody is on both sides, and nobody accepts a
+/// response they submitted. The only writer is
+/// `src/app-layer/usecases/audit-evidence-requests.ts`; the rules are
+/// `src/lib/audit-evidence-requests/rules.ts`.
+///
+/// `description`, `responseNote` and `returnReason` are encrypted at rest
+/// (Epic B manifest) and sanitised on write; no audit row, notification or
+/// email carries them.
+model AuditEvidenceRequest {
+  id                   String                     @id @default(cuid())
+  tenantId             String
+  auditId              String
+  /// Per audit, from `AuditEvidenceRequestSequence`; never changes.
+  number               Int
+  title                String
+  description          String?
+  /// Optional pointers to what the request is about. Column-scoped SET NULL in
+  /// the migration, so deleting a control or checklist item keeps the request.
+  controlId            String?
+  auditChecklistItemId String?
+  dueDate              DateTime?
+  status               AuditEvidenceRequestStatus @default(DRAFT)
+  createdByUserId      String
+  openedAt             DateTime?
+  openedByUserId       String?
+  submittedAt          DateTime?
+  submittedByUserId    String?
+  responseNote         String?
+  decidedAt            DateTime?
+  decidedByUserId      String?
+  returnReason         String?
+  cancelledAt          DateTime?
+  cancelledByUserId    String?
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+
+  tenant             Tenant                          @relation(fields: [tenantId], references: [id])
+  audit              Audit                           @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  control            Control?                        @relation(fields: [controlId, tenantId], references: [id, tenantId])
+  auditChecklistItem AuditChecklistItem?             @relation(fields: [auditChecklistItemId, tenantId], references: [id, tenantId])
+  requesters         AuditEvidenceRequestRequester[]
+  requestees         AuditEvidenceRequestRequestee[]
+  evidenceLinks      AuditEvidenceRequestEvidence[]
+  comments           Comment[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, auditId, number])
+  @@index([tenantId, status, dueDate])
+  @@index([tenantId, controlId])
+  @@index([tenantId, auditChecklistItemId])
+}
+
+/// A member on the auditor side of a request: the one who created it plus up
+/// to four more, all notified, any of whom decides it. At most five and never a
+/// requestee of the same request (trigger `audit_evidence_request_people`).
+model AuditEvidenceRequestRequester {
+  id        String   @id @default(cuid())
+  tenantId  String
+  requestId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id])
+  request AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, requestId, userId])
+  @@index([tenantId, userId])
+}
+
+/// A member on the client side of a request: one to five, any of whom links
+/// evidence and submits. Never a requester of the same request (same trigger).
+model AuditEvidenceRequestRequestee {
+  id        String   @id @default(cuid())
+  tenantId  String
+  requestId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id])
+  request AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, requestId, userId])
+  @@index([tenantId, userId])
+}
+
+/// Evidence a requestee linked to answer a request. Linking never changes the
+/// evidence row; the link goes with either side.
+model AuditEvidenceRequestEvidence {
+  id             String   @id @default(cuid())
+  tenantId       String
+  requestId      String
+  evidenceId     String
+  linkedByUserId String
+  createdAt      DateTime @default(now())
+
+  tenant   Tenant               @relation(fields: [tenantId], references: [id])
+  request  AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  evidence Evidence             @relation(fields: [evidenceId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, requestId, evidenceId])
+  @@index([tenantId, evidenceId])
+}
+
+/// The next request number of one audit: an upsert-increment, the
+/// `TaskKeySequence` pattern keyed per audit.
+model AuditEvidenceRequestSequence {
+  tenantId  String
+  auditId   String
+  lastValue Int    @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@id([tenantId, auditId])
 }

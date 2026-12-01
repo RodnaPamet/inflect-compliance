@@ -2050,6 +2050,55 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'One workpaper with its stored narrative and the auditor agent that wrote it ' +
             '(#6034). Same keys as the list; getAuditWorkpaperDetail asserts them. Read-only.',
     },
+    // #6038 — evidence requests. Reading takes audits.view (drafts only for
+    // fieldwork); the auditor side writes under audits.fieldwork, the client
+    // side under evidence.upload. The usecase asks which side the caller is
+    // on for each request, and refuses who-acts with an AUTHZ_DENIED row.
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'List evidence requests; a draft is listed only for someone doing audit fieldwork.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Create an evidence request, as a draft or opened; the caller becomes a requester.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/open$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Open drafts of one audit, all or none; the caller must be a requester on each.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/[^/]+$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'One evidence request; a draft reads as missing to someone not doing fieldwork.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/[^/]+$`),
+        methods: ['PATCH'],
+        permission: 'audits.fieldwork',
+        note: 'A requester edits a draft, open or returned request and its people.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/[^/]+\\/transition$`),
+        methods: ['POST'],
+        permission: ['audits.fieldwork', 'evidence.upload'],
+        mode: 'any',
+        note:
+            'Move an evidence request: a requestee (evidence.upload) submits, a requester ' +
+            '(audits.fieldwork) accepts, returns, reopens or cancels; the usecase asks the side.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/[^/]+\\/evidence(\\/[^/]+)?$`),
+        methods: ['POST', 'DELETE'],
+        permission: 'evidence.upload',
+        note: 'A requestee links or unlinks evidence while the request is open or returned.',
+    },
     // Step 4d (#3681) — the agent-audit reliance pack. Assembling it freezes
     // it, so the key is the freeze population's, as for the auditor routes.
     {
