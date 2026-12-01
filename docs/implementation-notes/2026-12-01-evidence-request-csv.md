@@ -41,3 +41,9 @@ GET /audits/evidence-requests/export?auditId=   audits.view
   control codes, but its people must be given as emails again.
 - **An export too long for one read refuses** (`EXPORT_TOO_LARGE`) rather
   than writing part of the list.
+- **SIGNIFICANT by class, image-only to roll back.** The two new rules in
+  `src/lib/security/route-permissions.ts` make this a security-middleware
+  change under `docs/change-management-policy.md`. It adds no migration, so
+  redeploying the previous image removes the two endpoints and nothing else.
+  The rules sit above the `[requestId]` catch-all, so `import` and `export`
+  match their own keys first.
