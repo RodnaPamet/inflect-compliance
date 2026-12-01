@@ -28,12 +28,15 @@ import type { Prisma } from '@prisma/client';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { hashForLookup } from '@/lib/security/encryption';
 import { logger } from '@/lib/observability/logger';
 import { computePermissions } from '@/lib/tenant-context';
 import { permissionsForMembership } from '@/lib/permissions';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 import {
+    EVIDENCE_REQUEST_TEXT_MAX,
+    EVIDENCE_REQUEST_TITLE_MAX,
     evidenceRequestLabel,
     maySeeEvidenceRequest,
     TRANSITION_RULES,
@@ -632,7 +635,7 @@ export async function openEvidenceRequests(
                 data: { status: 'OPEN', openedAt: now, openedByUserId: ctx.userId },
             });
             if (changed.count !== 1) throwChanged();
-            await logTransition(db, ctx, row, 'OPEN', { notifyByEmail: input.notifyByEmail });
+            await logTransition(db, ctx, row, 'OPEN', {});
         }
         const after = await db.auditEvidenceRequest.findMany({
             where: { id: { in: ids }, tenantId: ctx.tenantId },
@@ -885,4 +888,253 @@ export async function emailOpenedRequests(ctx: RequestContext, requestIds: reado
             error: err instanceof Error ? err.message : String(err),
         });
     }
+}
+
+// ─── Import and export (Step 9c) ────────────────────────────────────
+
+/** At most this many rows in one import (owner default, 2026-12-01). */
+export const EVIDENCE_REQUEST_IMPORT_MAX_ROWS = 500;
+/** An audit's existing titles are read up to this many to find duplicates; one more refuses. */
+const IMPORT_EXISTING_TITLES_CAP = 5000;
+
+export interface ImportEvidenceRequestRow {
+    title: string;
+    description?: string | null;
+    dueDate?: string | null;
+    controlCode?: string | null;
+    /** The importer is always a requester; these are the others, by email. */
+    requesterEmails?: string[];
+    requesteeEmails?: string[];
+}
+
+export type ImportRowRefusal =
+    | 'TITLE_REQUIRED'
+    | 'TITLE_TOO_LONG'
+    | 'DESCRIPTION_TOO_LONG'
+    | 'DUE_DATE_INVALID'
+    | 'CONTROL_NOT_FOUND'
+    | 'CONTROL_AMBIGUOUS'
+    | 'UNKNOWN_PERSON'
+    | 'NO_REQUESTEE'
+    | 'TOO_MANY_REQUESTERS'
+    | 'TOO_MANY_REQUESTEES'
+    | 'ON_BOTH_SIDES'
+    | 'REQUESTER_NOT_ELIGIBLE'
+    | 'REQUESTEE_NOT_ELIGIBLE';
+
+export interface EvidenceRequestImportResult {
+    created: number;
+    createdIds: string[];
+    /** Rows whose title is already in the audit (case-insensitive), or earlier in this file. */
+    skipped: Array<{ row: number; title: string; reason: 'DUPLICATE_TITLE' }>;
+    /** Rows refused, each with a code a page translates. A refused row never stops the others. */
+    errors: Array<{ row: number; title: string; reason: ImportRowRefusal }>;
+}
+
+const DUE_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function emailKey(email: string): string {
+    return email.trim().toLowerCase();
+}
+
+/**
+ * Import evidence requests for one audit from rows a page parsed out of a
+ * CSV. Each row becomes a draft, or an open request when `mode` is OPEN; with
+ * `notifyByEmail` the requestees of the opened ones get one email each for the
+ * whole import. People are named by email and must be ACTIVE members on their
+ * side; a control by its code. A title already in the audit is skipped, so a
+ * re-import is harmless. Every row is checked before anything is written; the
+ * rows that pass are written in one transaction.
+ */
+export async function importEvidenceRequests(
+    ctx: RequestContext,
+    input: { auditId: string; mode: 'DRAFT' | 'OPEN'; notifyByEmail: boolean; rows: ImportEvidenceRequestRow[] },
+): Promise<EvidenceRequestImportResult> {
+    await assertCanCreateEvidenceRequest(ctx, input.auditId);
+    if (input.rows.length === 0) throw badRequest('The file has no rows to import.', { reason: 'NOTHING_TO_IMPORT' });
+    if (input.rows.length > EVIDENCE_REQUEST_IMPORT_MAX_ROWS) {
+        throw badRequest('At most 500 evidence requests can be imported at once.', { reason: 'TOO_MANY_ROWS' });
+    }
+    const status: EvidenceRequestStatus = input.mode === 'OPEN' ? 'OPEN' : 'DRAFT';
+
+    const result = await runInTenantContext(ctx, async (db) => {
+        await assertAuditWritable(db, ctx, input.auditId);
+
+        const existing = await db.auditEvidenceRequest.findMany({
+            where: { tenantId: ctx.tenantId, auditId: input.auditId },
+            select: { title: true },
+            take: IMPORT_EXISTING_TITLES_CAP + 1,
+        });
+        if (existing.length > IMPORT_EXISTING_TITLES_CAP) {
+            throw new ConflictError('This audit has too many evidence requests to check an import against.', {
+                reason: 'AUDIT_TOO_LARGE_TO_IMPORT',
+            });
+        }
+        const seen = new Set(existing.map((r) => r.title.trim().toLowerCase()));
+
+        // Everyone named anywhere in the file, resolved once through an ACTIVE membership.
+        const emails = [...new Set(input.rows.flatMap((r) => [...(r.requesterEmails ?? []), ...(r.requesteeEmails ?? [])]).map(emailKey))]
+            .filter(Boolean);
+        const hashes = emails.map((e) => hashForLookup(e));
+        const members = hashes.length
+            ? await db.tenantMembership.findMany({
+                  where: { tenantId: ctx.tenantId, status: 'ACTIVE', user: { emailHash: { in: hashes } } },
+                  select: { userId: true, user: { select: { emailHash: true } } },
+                  take: hashes.length,
+              })
+            : [];
+        const userByHash = new Map(members.map((m) => [m.user.emailHash, m.userId]));
+        const userOf = (email: string) => userByHash.get(hashForLookup(emailKey(email)));
+        const eligibility = await readEligibility(db, ctx, [ctx.userId, ...members.map((m) => m.userId)]);
+
+        const codes = [...new Set(input.rows.map((r) => r.controlCode?.trim()).filter((c): c is string => Boolean(c)))];
+        const controls = codes.length
+            ? await db.control.findMany({
+                  where: { tenantId: ctx.tenantId, deletedAt: null, code: { in: codes } },
+                  select: { id: true, code: true },
+                  take: codes.length * 2,
+              })
+            : [];
+        const controlsByCode = new Map<string, string[]>();
+        for (const c of controls) controlsByCode.set(c.code!, [...(controlsByCode.get(c.code!) ?? []), c.id]);
+
+        const out: EvidenceRequestImportResult = { created: 0, createdIds: [], skipped: [], errors: [] };
+        const ready: CreateEvidenceRequestInput[] = [];
+        input.rows.forEach((row, index) => {
+            const n = index + 1;
+            const title = sanitizePlainText(row.title ?? '').trim();
+            const refuse = (reason: ImportRowRefusal) => out.errors.push({ row: n, title, reason });
+            if (!title) return refuse('TITLE_REQUIRED');
+            if (title.length > EVIDENCE_REQUEST_TITLE_MAX) return refuse('TITLE_TOO_LONG');
+            if ((row.description ?? '').length > EVIDENCE_REQUEST_TEXT_MAX) return refuse('DESCRIPTION_TOO_LONG');
+            const key = title.toLowerCase();
+            if (seen.has(key)) {
+                out.skipped.push({ row: n, title, reason: 'DUPLICATE_TITLE' });
+                return;
+            }
+            const due = row.dueDate?.trim() || null;
+            if (due && (!DUE_DATE.test(due) || Number.isNaN(new Date(due).getTime()))) return refuse('DUE_DATE_INVALID');
+            let controlId: string | null = null;
+            const code = row.controlCode?.trim();
+            if (code) {
+                const found = controlsByCode.get(code) ?? [];
+                if (found.length === 0) return refuse('CONTROL_NOT_FOUND');
+                if (found.length > 1) return refuse('CONTROL_AMBIGUOUS');
+                controlId = found[0];
+            }
+            const requesterIds: string[] = [ctx.userId];
+            const requesteeIds: string[] = [];
+            for (const e of row.requesterEmails ?? []) {
+                const id = userOf(e);
+                if (!id) return refuse('UNKNOWN_PERSON');
+                requesterIds.push(id);
+            }
+            for (const e of row.requesteeEmails ?? []) {
+                const id = userOf(e);
+                if (!id) return refuse('UNKNOWN_PERSON');
+                requesteeIds.push(id);
+            }
+            const reqs = [...new Set(requesterIds)];
+            const recs = [...new Set(requesteeIds)];
+            const people = peopleRefusal(reqs, recs, status);
+            if (people) return refuse(people);
+            if (reqs.some((id) => !eligibility.requester.has(id))) return refuse('REQUESTER_NOT_ELIGIBLE');
+            if (recs.some((id) => !eligibility.requestee.has(id))) return refuse('REQUESTEE_NOT_ELIGIBLE');
+            seen.add(key);
+            ready.push({
+                auditId: input.auditId,
+                title,
+                description: row.description ?? null,
+                controlId,
+                dueDate: due,
+                requesterIds: reqs.filter((id) => id !== ctx.userId),
+                requesteeIds: recs,
+                open: status === 'OPEN',
+            });
+        });
+
+        for (const item of ready) {
+            const id = await createEvidenceRequestInTx(db, ctx, item);
+            out.createdIds.push(id);
+        }
+        out.created = out.createdIds.length;
+        await logEvent(db, ctx, {
+            action: 'EVIDENCE_REQUESTS_IMPORTED',
+            entityType: 'Audit',
+            entityId: input.auditId,
+            details: `Evidence requests imported: ${out.created} created, ${out.skipped.length} skipped, ${out.errors.length} refused`,
+            detailsJson: {
+                category: 'custom',
+                event: 'evidence_requests_imported',
+                mode: status,
+                rows: input.rows.length,
+                created: out.created,
+                skipped: out.skipped.length,
+                refused: out.errors.length,
+            },
+        });
+        return out;
+    });
+
+    if (status === 'OPEN' && input.notifyByEmail && result.createdIds.length > 0) {
+        await emailOpenedRequests(ctx, result.createdIds);
+    }
+    return result;
+}
+
+/** The columns of an export, in order. Fixed English keys, so a file reads the same in every language. */
+export const EVIDENCE_REQUEST_EXPORT_COLUMNS = [
+    'number',
+    'title',
+    'description',
+    'status',
+    'due_date',
+    'control_code',
+    'checklist_item',
+    'requesters',
+    'requestees',
+    'evidence_count',
+    'opened_at',
+    'submitted_at',
+    'decided_at',
+] as const;
+
+/**
+ * An audit's evidence requests as CSV rows, under `audits.view`, drafts only
+ * for fieldwork holders. People are named, not addressed: member email
+ * addresses are an admin read. A list too long for one read refuses rather
+ * than exporting part of it.
+ */
+export async function exportEvidenceRequests(
+    ctx: RequestContext,
+    auditId: string,
+): Promise<{ auditTitle: string | null; rows: string[][] }> {
+    const { requests, truncated } = await listEvidenceRequests(ctx, { auditId });
+    if (truncated) {
+        throw new ConflictError('This audit has more evidence requests than one export holds.', { reason: 'EXPORT_TOO_LARGE' });
+    }
+    const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
+    const names = (people: Array<{ name: string | null }>) =>
+        people.map((p) => p.name ?? '').filter(Boolean).join('; ');
+    return {
+        auditTitle: requests[0]?.auditTitle ?? null,
+        rows: [
+            [...EVIDENCE_REQUEST_EXPORT_COLUMNS],
+            ...requests.map((r) => [
+                r.label,
+                r.title,
+                r.description ?? '',
+                r.status,
+                day(r.dueDate),
+                r.control?.code ?? '',
+                r.checklistItem?.prompt ?? '',
+                names(r.requesters),
+                names(r.requestees),
+                String(r.evidence.length),
+                day(r.openedAt),
+                day(r.submittedAt),
+                day(r.decidedAt),
+            ]),
+        ],
+    };
 }

@@ -2073,6 +2073,18 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note: 'Open drafts of one audit, all or none; the caller must be a requester on each.',
     },
     {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/import$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Import evidence requests for one audit from parsed CSV rows, as drafts or opened (9c).',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/export$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: "An audit's evidence requests as CSV; drafts only for someone doing fieldwork (9c).",
+    },
+    {
         path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/[^/]+$`),
         methods: ['GET'],
         permission: 'audits.view',

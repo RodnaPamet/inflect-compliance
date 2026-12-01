@@ -960,6 +960,37 @@ export const EvidenceRequestTransitionSchema = z
             'SUBMIT (a requestee), ACCEPT, RETURN, REOPEN or CANCEL (a requester). RETURN and REOPEN need a reason. Nobody accepts a response they submitted.',
     });
 
+export const ImportEvidenceRequestsSchema = z
+    .object({
+        auditId: z.string().min(1).max(64),
+        mode: z.enum(['DRAFT', 'OPEN']),
+        notifyByEmail: z.boolean().default(false),
+        rows: z
+            .array(
+                z
+                    .object({
+                        // Lengths are checked per row by the usecase, so one long
+                        // title refuses its row, not the whole file.
+                        title: z.string().max(2000),
+                        description: z.string().max(20000).nullish(),
+                        dueDate: z.string().max(32).nullish(),
+                        controlCode: z.string().max(200).nullish(),
+                        requesterEmails: z.array(z.string().max(320)).max(10).optional(),
+                        requesteeEmails: z.array(z.string().max(320)).max(10).optional(),
+                    })
+                    .strict(),
+            )
+            .min(1)
+            .max(500),
+    })
+    .strict()
+    .openapi('EvidenceRequestImportRequest', {
+        description:
+            'Import evidence requests for one audit from parsed CSV rows, as drafts or opened. People are named by email; a control by its code. A title already in the audit is skipped. Each refused row is reported with a code; it never stops the others.',
+    });
+
+export const EvidenceRequestExportQuerySchema = z.object({ auditId: z.string().min(1).max(64) }).strict();
+
 export const LinkEvidenceToRequestSchema = z
     .object({ evidenceId: z.string().min(1).max(64) })
     .strict()

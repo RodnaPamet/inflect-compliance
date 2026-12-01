@@ -19608,7 +19608,8 @@
       "EVIDENCE_REQUEST_REOPENED": "Повторно отваряне на искане за доказателства",
       "EVIDENCE_REQUEST_CANCELLED": "Отмяна на искане за доказателства",
       "EVIDENCE_REQUEST_EVIDENCE_LINKED": "Свързване на доказателство с искане",
-      "EVIDENCE_REQUEST_EVIDENCE_UNLINKED": "Премахване на връзка на доказателство с искане"
+      "EVIDENCE_REQUEST_EVIDENCE_UNLINKED": "Премахване на връзка на доказателство с искане",
+      "EVIDENCE_REQUESTS_IMPORTED": "Импортиране на искания за доказателства"
     },
     "entity": {
       "access_review": "Преглед на достъпа",

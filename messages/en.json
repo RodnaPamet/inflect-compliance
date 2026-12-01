@@ -19608,7 +19608,8 @@
       "EVIDENCE_REQUEST_REOPENED": "Evidence request reopened",
       "EVIDENCE_REQUEST_CANCELLED": "Evidence request cancelled",
       "EVIDENCE_REQUEST_EVIDENCE_LINKED": "Evidence linked to a request",
-      "EVIDENCE_REQUEST_EVIDENCE_UNLINKED": "Evidence unlinked from a request"
+      "EVIDENCE_REQUEST_EVIDENCE_UNLINKED": "Evidence unlinked from a request",
+      "EVIDENCE_REQUESTS_IMPORTED": "Evidence requests imported"
     },
     "entity": {
       "access_review": "Access review",

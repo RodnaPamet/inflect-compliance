@@ -2985,6 +2985,92 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestCreateRequ
 }"
 `;
 
+exports[`API contract — per-schema snapshots schema: EvidenceRequestImportRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "auditId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "OPEN"
+      ]
+    },
+    "notifyByEmail": {
+      "type": "boolean",
+      "default": false
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20000
+          },
+          "dueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32
+          },
+          "controlCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "requesterEmails": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 320
+            },
+            "maxItems": 10
+          },
+          "requesteeEmails": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 320
+            },
+            "maxItems": 10
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 500
+    }
+  },
+  "required": [
+    "auditId",
+    "mode",
+    "rows"
+  ],
+  "additionalProperties": false,
+  "description": "Import evidence requests for one audit from parsed CSV rows, as drafts or opened. People are named by email; a control by its code. A title already in the audit is skipped. Each refused row is reported with a code; it never stops the others."
+}"
+`;
+
 exports[`API contract — per-schema snapshots schema: EvidenceRequestLinkRequest 1`] = `
 "{
   "type": "object",
