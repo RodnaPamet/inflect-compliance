@@ -189,6 +189,7 @@ const SIGNED_OFF: ReadonlyArray<{
             'IDENTITY_LEAVER_DISABLED',
             'IDENTITY_LEAVER_UNCONFIRMED',
             'IDENTITY_LEAVER_NEEDS_ACTION',
+            'EVIDENCE_REQUESTS_OPENED',
         ],
         migrationOrder: [
             'TASK_ASSIGNED',
@@ -210,6 +211,7 @@ const SIGNED_OFF: ReadonlyArray<{
             'IDENTITY_LEAVER_DISABLED',
             'IDENTITY_LEAVER_UNCONFIRMED',
             'IDENTITY_LEAVER_NEEDS_ACTION',
+            'EVIDENCE_REQUESTS_OPENED',
         ],
     },
     {
@@ -267,6 +269,7 @@ const SIGNED_OFF: ReadonlyArray<{
             'AGENT_RISK_ASSESSMENT_STALE',
             'AGENT_OWNER_DEPARTED',
             'COMMENT_ADDED',
+            'EVIDENCE_REQUEST_UPDATE',
             'GENERAL',
         ],
         migrationOrder: [
@@ -284,6 +287,7 @@ const SIGNED_OFF: ReadonlyArray<{
             'AGENT_RISK_ASSESSMENT_STALE',
             'AGENT_OWNER_DEPARTED',
             'COMMENT_ADDED',
+            'EVIDENCE_REQUEST_UPDATE',
             'GENERAL',
             'TASK_DUE',
             'VENDOR_REVIEW_DUE',

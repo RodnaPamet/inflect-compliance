@@ -19030,7 +19030,16 @@
       "FRAMEWORK_UPDATED_REVIEW": "Обновление на {framework} до версия {version}",
       "A2A_INVITATION_ACCEPTED": "{name} прие поканата ви за A2A",
       "COMMENT_ADDED": "Нов коментар",
-      "COMMENT_REPLY": "Нов отговор"
+      "COMMENT_REPLY": "Нов отговор",
+      "EVIDENCE_REQUEST_OPENED": "Поискани доказателства",
+      "EVIDENCE_REQUEST_SUBMITTED": "Предоставени доказателства",
+      "EVIDENCE_REQUEST_RETURNED": "Върнато искане за доказателства",
+      "EVIDENCE_REQUEST_ACCEPTED": "Приети доказателства",
+      "EVIDENCE_REQUEST_REOPENED": "Отново отворено искане за доказателства",
+      "EVIDENCE_REQUEST_CANCELLED": "Отменено искане за доказателства",
+      "EVIDENCE_REQUEST_DUE_WEEK": "Искане за доказателства със срок след една седмица",
+      "EVIDENCE_REQUEST_DUE_DAY": "Искане за доказателства със срок утре",
+      "EVIDENCE_REQUEST_DUE_TODAY": "Искане за доказателства със срок днес"
     }
   },
   "auditCodes": {
@@ -20593,7 +20602,16 @@
         "FINAL_1MONTH": "окончателен доклад до 1 месец"
       },
       "somebody": "Член на работното пространство",
-      "attestation": "Атестацията"
+      "attestation": "Атестацията",
+      "EVIDENCE_REQUEST_OPENED": "{label} беше отправено към вас.",
+      "EVIDENCE_REQUEST_SUBMITTED": "{label} беше предадено за ваш преглед.",
+      "EVIDENCE_REQUEST_RETURNED": "{label} ви беше върнато за допълване.",
+      "EVIDENCE_REQUEST_ACCEPTED": "{label} беше прието.",
+      "EVIDENCE_REQUEST_REOPENED": "{label} беше отворено отново и ви беше върнато.",
+      "EVIDENCE_REQUEST_CANCELLED": "{label} беше отменено.",
+      "EVIDENCE_REQUEST_DUE_WEEK": "Срокът на {label} е след една седмица.",
+      "EVIDENCE_REQUEST_DUE_DAY": "Срокът на {label} е утре.",
+      "EVIDENCE_REQUEST_DUE_TODAY": "Срокът на {label} е днес."
     }
   },
   "agentMetrics": {
