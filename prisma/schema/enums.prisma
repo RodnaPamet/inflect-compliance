@@ -794,6 +794,16 @@ enum NotificationType {
   // new value of an existing enum lands a pull request ahead of the code that
   // writes it), so a container that has not heard of it never reads one.
   COMMENT_ADDED
+  // Auditor step 9 (#6038) — something happened to an evidence request a person
+  // is named on: opened for them, submitted, returned, accepted, reopened,
+  // cancelled, or coming due. Requesters hear the client's moves and requestees
+  // the auditor's; the actor is never told of their own. Bell only here: the
+  // opening email is its own type (`EVIDENCE_REQUESTS_OPENED`), chosen by the
+  // auditor. One type with stock templates per event, so a new event is a
+  // template, not another migration. Never carries the request's description or
+  // a response note, which are encrypted at rest. Added a release before its
+  // first writer (step 11).
+  EVIDENCE_REQUEST_UPDATE
   GENERAL
 }
 
@@ -857,6 +867,13 @@ enum EmailNotificationType {
   /// Connect topology, and mail they cannot act on is what teaches an audience
   /// to stop reading the channel the UNCONFIRMED mail also arrives on.
   IDENTITY_LEAVER_NEEDS_ACTION
+  /// Auditor step 9 (#6038) — evidence requests were opened for a client-side
+  /// requestee, and the auditor chose to email them. ONE email per requestee per
+  /// opening act, listing every request opened for them in it, so a batch of
+  /// forty requests is one message, not forty. It names each request's number,
+  /// title and audit, never its description, which is encrypted at rest while an
+  /// outbox body is not. Added one release before its writer.
+  EVIDENCE_REQUESTS_OPENED
 }
 
 enum EmailOutboxStatus {

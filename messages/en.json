@@ -19030,7 +19030,16 @@
       "FRAMEWORK_UPDATED_REVIEW": "{framework} updated to v{version}",
       "A2A_INVITATION_ACCEPTED": "{name} accepted your A2A invitation",
       "COMMENT_ADDED": "New comment",
-      "COMMENT_REPLY": "New reply"
+      "COMMENT_REPLY": "New reply",
+      "EVIDENCE_REQUEST_OPENED": "Evidence requested",
+      "EVIDENCE_REQUEST_SUBMITTED": "Evidence submitted",
+      "EVIDENCE_REQUEST_RETURNED": "Evidence request returned",
+      "EVIDENCE_REQUEST_ACCEPTED": "Evidence accepted",
+      "EVIDENCE_REQUEST_REOPENED": "Evidence request reopened",
+      "EVIDENCE_REQUEST_CANCELLED": "Evidence request cancelled",
+      "EVIDENCE_REQUEST_DUE_WEEK": "Evidence request due in one week",
+      "EVIDENCE_REQUEST_DUE_DAY": "Evidence request due tomorrow",
+      "EVIDENCE_REQUEST_DUE_TODAY": "Evidence request due today"
     }
   },
   "auditCodes": {
@@ -20593,7 +20602,16 @@
         "FINAL_1MONTH": "1-month final report"
       },
       "somebody": "A member",
-      "attestation": "Attestation"
+      "attestation": "Attestation",
+      "EVIDENCE_REQUEST_OPENED": "{label} was opened for you.",
+      "EVIDENCE_REQUEST_SUBMITTED": "{label} was submitted for your review.",
+      "EVIDENCE_REQUEST_RETURNED": "{label} was returned to you for more.",
+      "EVIDENCE_REQUEST_ACCEPTED": "{label} was accepted.",
+      "EVIDENCE_REQUEST_REOPENED": "{label} was reopened and returned to you.",
+      "EVIDENCE_REQUEST_CANCELLED": "{label} was cancelled.",
+      "EVIDENCE_REQUEST_DUE_WEEK": "{label} is due in one week.",
+      "EVIDENCE_REQUEST_DUE_DAY": "{label} is due tomorrow.",
+      "EVIDENCE_REQUEST_DUE_TODAY": "{label} is due today."
     }
   },
   "agentMetrics": {
