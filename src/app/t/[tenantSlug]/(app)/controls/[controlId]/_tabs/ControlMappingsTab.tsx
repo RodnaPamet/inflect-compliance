@@ -407,7 +407,7 @@ export function ControlMappingsTab({
                                 placeholder={t('mappingsTab.selectRequirement')}
                                 matchTriggerWidth
                             />
-                            <Button variant="primary" onClick={mapRequirement} disabled={!selectedReq || savingMap} id="submit-mapping-btn">
+                            <Button variant="secondary" onClick={mapRequirement} disabled={!selectedReq || savingMap} id="submit-mapping-btn">
                                 {savingMap ? t('mappingsTab.mapping') : t('mappingsTab.map')}
                             </Button>
                         </>

@@ -50,10 +50,21 @@ import { checklistPromptText } from './_lib/checklist-prompt';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { Sheet } from '@/components/ui/sheet';
 import { LazyCommentThread } from '@/components/comments/LazyCommentThread';
+import dynamic from 'next/dynamic';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { membershipOpensAdminConsole } from '@/lib/auth/edge-admin-roles';
 import { mayOpenDsarRegister } from '@/lib/auth/dsar-register-access';
+
+/**
+ * The audit's evidence requests (#6039), loaded when an audit is open: the
+ * request form brings the date and people pickers, which the hub itself never
+ * needs, so they stay out of the page's first load.
+ */
+const AuditRequestsPanel = dynamic(
+    () => import('./requests/_components/AuditRequestsPanel').then((m) => m.AuditRequestsPanel),
+    { ssr: false },
+);
 
 // listAudits → AuditRepository.list (auditListSelect). The lighter LIST row
 // (distinct from the detail AuditDetail). List map callback stays untyped.
@@ -601,6 +612,10 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                         {/* #3677 — internal audit's queue of the auditor agent's
                             sampled workpapers. Every role may open it; it shows
                             only the reviews assigned to the viewer. */}
+                        {/* #6039 — what the auditors have asked the client for. */}
+                        <Link href={`/t/${tenantSlug}/audits/requests`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-evidence-requests-link">
+                            {tx('hub.evidenceRequests')}
+                        </Link>
                         <Link href={`/t/${tenantSlug}/audits/workpaper-reviews`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-workpaper-reviews-link">
                             {tx('hub.workpaperReviews')}
                         </Link>
@@ -834,6 +849,14 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                     ))}
                                 </div>
                             </div>
+
+                            <AuditRequestsPanel
+                                tenantSlug={tenantSlug}
+                                auditId={selected.id}
+                                readOnly={readOnly}
+                                mayDoFieldwork={mayDoFieldwork}
+                                checklistItems={selected.checklist.map((i) => ({ id: i.id, prompt: i.prompt }))}
+                            />
 
                             <div>
                                 <div className="mb-2 flex items-center justify-between gap-compact">

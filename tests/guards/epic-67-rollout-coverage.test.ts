@@ -31,6 +31,13 @@ interface SiteContract {
 
 const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
     {
+        // #6039 — evidence given in answer to an audit's evidence request.
+        // Unlinking leaves the evidence in the library; only the link goes.
+        file: 'src/app/t/[tenantSlug]/(app)/audits/requests/_components/EvidenceLinker.tsx',
+        name: 'evidence request: unlink evidence',
+        handlers: ['unlinkEvidence'],
+    },
+    {
         // AGENTIC UI 3/4 (#2453). `AgentToolGrant` has NO soft-delete rail: a
         // revoke deletes the row, and re-granting is a new grant by a new actor
         // at a new time. The undo window is the only thing that preserves the

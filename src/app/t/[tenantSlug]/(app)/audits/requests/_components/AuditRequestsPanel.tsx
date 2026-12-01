@@ -1,0 +1,113 @@
+'use client';
+
+/**
+ * The evidence requests of one audit, on the audit's pane (#6039).
+ *
+ * How many are still with the client or awaiting a decision, the first few
+ * with their status, a link to all of them, and a Request button for someone
+ * doing audit fieldwork while the audit is not completed or cancelled.
+ */
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+
+import { Button } from '@/components/ui/button';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Heading } from '@/components/ui/typography';
+import { Plus } from '@inflect/ui/components/ui/icons/glyphs';
+import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+
+import { RequestFormModal, type ChecklistItemChoice } from './RequestFormModal';
+import {
+    EVIDENCE_REQUESTS_ENDPOINT,
+    STATUS_VARIANT,
+    useRequestStatusLabel,
+    type EvidenceRequestListPayload,
+    type RequestStatus,
+} from './request-types';
+
+/** Requests still in play: with the client, or awaiting the auditor's decision. */
+export const OUTSTANDING: readonly RequestStatus[] = ['OPEN', 'RETURNED', 'SUBMITTED'];
+
+/** How many rows the pane shows before "View all". */
+const SHOWN = 5;
+
+export function AuditRequestsPanel({
+    tenantSlug,
+    auditId,
+    readOnly,
+    mayDoFieldwork,
+    checklistItems,
+}: {
+    tenantSlug: string;
+    auditId: string;
+    readOnly: boolean;
+    mayDoFieldwork: boolean;
+    checklistItems: ChecklistItemChoice[];
+}) {
+    const t = useTranslations('audits');
+    const statusLabel = useRequestStatusLabel();
+    const [formOpen, setFormOpen] = useState(false);
+    const query = useTenantSWR<EvidenceRequestListPayload>(
+        `${EVIDENCE_REQUESTS_ENDPOINT}?auditId=${encodeURIComponent(auditId)}`,
+    );
+    const rows = useMemo(() => query.data?.requests ?? [], [query.data]);
+    const open = rows.filter((r) => OUTSTANDING.includes(r.status)).length;
+
+    return (
+        <div id="audit-evidence-requests">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-compact">
+                <Heading level={3}>{t('evidenceRequests.panel.heading', { open })}</Heading>
+                <div className="flex flex-wrap gap-tight">
+                    <Link
+                        href={`/t/${tenantSlug}/audits/requests?audit=${encodeURIComponent(auditId)}`}
+                        className="self-center text-sm text-content-muted underline-offset-2 hover:underline"
+                        id="audit-evidence-requests-all"
+                    >
+                        {t('evidenceRequests.panel.viewAll')}
+                    </Link>
+                    {mayDoFieldwork && !readOnly && (
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            icon={<Plus />}
+                            onClick={() => setFormOpen(true)}
+                            id="new-audit-evidence-request-btn"
+                        >
+                            {t('evidenceRequests.panel.new')}
+                        </Button>
+                    )}
+                </div>
+            </div>
+            {rows.length === 0 && !query.isLoading ? (
+                <p className="text-sm text-content-muted" id="audit-evidence-requests-none">
+                    {t('evidenceRequests.panel.none')}
+                </p>
+            ) : (
+                rows.slice(0, SHOWN).map((r) => (
+                    <ShadedRow key={r.id} className="mb-2">
+                        <div className="flex flex-wrap items-center justify-between gap-tight">
+                            <Link
+                                href={`/t/${tenantSlug}/audits/requests/${encodeURIComponent(r.id)}`}
+                                className="min-w-0 text-sm font-medium text-content-default underline-offset-2 hover:underline"
+                                id={`audit-evidence-request-link-${r.id}`}
+                            >
+                                {r.label} · {r.title}
+                            </Link>
+                            <StatusBadge variant={STATUS_VARIANT[r.status]}>{statusLabel(r.status)}</StatusBadge>
+                        </div>
+                    </ShadedRow>
+                ))
+            )}
+            <RequestFormModal
+                open={formOpen}
+                setOpen={setFormOpen}
+                tenantSlug={tenantSlug}
+                auditId={auditId}
+                checklistItems={checklistItems}
+                onSaved={() => void query.mutate()}
+            />
+        </div>
+    );
+}
