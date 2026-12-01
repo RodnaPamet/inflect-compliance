@@ -133,6 +133,8 @@ const EXEMPTIONS: Record<string, string> = {
         '(b) reports landing — composite of discrete report tiles, not a single entity list.',
     'controls/templates/page.tsx':
         '(b) control-template catalogue — small fixed catalogue browsed by section.',
+    'audits/requests/import/ImportRequestsClient.tsx':
+        '(b) evidence request import (#6039) — the preview shows a file\'s first rows before importing.',
     'risks/import/page.tsx':
         '(b) risk import wizard — staged workflow, each step has its own controls.',
     'assets/import/page.tsx':

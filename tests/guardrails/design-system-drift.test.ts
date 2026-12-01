@@ -104,6 +104,8 @@ const MIGRATED_PAGES = [
     'audits/requests/[requestId]/page.tsx',
     'audits/requests/[requestId]/RequestDetailClient.tsx',
     'audits/requests/[requestId]/loading.tsx',
+    'audits/requests/import/page.tsx',
+    'audits/requests/import/ImportRequestsClient.tsx',
     'agents/review-quality/page.tsx',
     // Asset CSV import wizard; design-system-native from birth
     // (semantic tokens + Card/Button/DataTable/StatusBadge only).

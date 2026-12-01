@@ -1,0 +1,102 @@
+---
+route: /t/[tenantSlug]/audits/requests
+---
+
+# {{ui:audits.evidenceRequests.title}}
+
+During an audit, the auditors ask the people being audited for evidence: a report, a log, a signed review. Each ask is an evidence request. This page lists every request you can see, across audits. Open one to answer it, or to decide on the answer you were given.
+
+## Where to find it
+
+On the [{{ui:nav.audits}}](audits.md) page, click **{{ui:audits.hub.evidenceRequests}}**. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.crumb.audits}}** › **{{ui:audits.evidenceRequests.crumb}}**. An audit's own requests are also listed on the audits page, under the audit's checklist; **{{ui:audits.evidenceRequests.panel.viewAll}}** there opens this page showing that audit's requests only.
+
+## Who can use it
+
+| Action | Who |
+| --- | --- |
+| See the requests | Everyone who can see audits |
+| See drafts | People doing audit fieldwork |
+| Create, import, edit and send requests; accept, return, reopen or cancel them | The requesters: people doing audit fieldwork (Owner, Admin, Editor, Auditor) |
+| Answer a request: link or upload evidence and submit | The people the request asks |
+| Export an audit's requests | Everyone who can see audits |
+
+If your workspace uses custom roles, these follow the permissions your custom role gives you.
+
+## What you see
+
+When you do no audit fieldwork, the page opens on **{{ui:audits.evidenceRequests.mine.REQUESTEE}}**: the requests waiting on you. Clear that filter to see the rest.
+
+Each row shows:
+
+- **{{ui:audits.evidenceRequests.colRequest}}**: the request's number in its audit.
+- **{{ui:audits.evidenceRequests.colTitle}}**: what is asked.
+- **{{ui:audits.evidenceRequests.colAudit}}**.
+- **{{ui:audits.evidenceRequests.colStatus}}**: **{{ui:audits.evidenceRequests.status.DRAFT}}**, **{{ui:audits.evidenceRequests.status.OPEN}}**, **{{ui:audits.evidenceRequests.status.SUBMITTED}}**, **{{ui:audits.evidenceRequests.status.RETURNED}}**, **{{ui:audits.evidenceRequests.status.ACCEPTED}}** or **{{ui:audits.evidenceRequests.status.CANCELLED}}**.
+- **{{ui:audits.evidenceRequests.colDue}}**, marked **{{ui:audits.evidenceRequests.overdue}}** once it has passed.
+- **{{ui:audits.evidenceRequests.colRequestees}}**: the people asked.
+- **{{ui:audits.evidenceRequests.colEvidence}}**: how many pieces of evidence are linked.
+
+Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}**, **{{ui:audits.evidenceRequests.filterMine}}** (**{{ui:audits.evidenceRequests.mine.REQUESTEE}}** or **{{ui:audits.evidenceRequests.mine.REQUESTER}}**) and **{{ui:audits.evidenceRequests.filterOverdue}}**. The search box finds a request by its number, title or audit.
+
+A draft is seen only by people doing audit fieldwork. Nobody is asked anything until it is sent.
+
+## What you can do
+
+### Open a request
+
+Click its row. See [An evidence request](audit-evidence-request.md).
+
+### Ask for evidence
+
+On the [{{ui:nav.audits}}](audits.md) page, select the audit and click **{{ui:audits.evidenceRequests.panel.new}}** under **{{ui:audits.hub.evidenceRequests}}**.
+
+1. Say what you need, and add details and a due date if you want to.
+2. Under **{{ui:audits.evidenceRequests.form.labelRequesters}}**, add up to four more people doing audit fieldwork. You are always a requester.
+3. Under **{{ui:audits.evidenceRequests.form.labelRequestees}}**, choose one to five people who can upload evidence. Nobody can be on both sides.
+4. Click **{{ui:audits.evidenceRequests.form.saveDraft}}** to keep it to yourselves for now, or **{{ui:audits.evidenceRequests.form.request}}** to send it.
+5. When you send it, you are asked whether to email the people asked. **{{ui:audits.evidenceRequests.email.send}}** emails them; **{{ui:audits.evidenceRequests.email.skip}}** does not. Either way they see the request in Inflect. **{{ui:audits.evidenceRequests.email.back}}** sends nothing.
+
+### Import requests from a spreadsheet
+
+Click **{{ui:audits.evidenceRequests.importCsv}}** at the top of the page. It is shown to people doing audit fieldwork.
+
+1. Choose the **{{ui:audits.evidenceRequests.import.labelAudit}}**. A completed or cancelled audit takes no new requests and is not offered.
+2. Click **{{ui:audits.evidenceRequests.import.chooseFile}}** and choose a CSV file. **{{ui:audits.evidenceRequests.import.template}}** gives you one to start from.
+3. Check the preview. It shows the first 20 rows, and warns about a column it will not read and rows with no title.
+4. Click **{{ui:audits.evidenceRequests.import.asDrafts}}**, or **{{ui:audits.evidenceRequests.import.andRequest}}**, which asks about email as one request does.
+
+The file's first row names its columns:
+
+| Column | What goes in it |
+| --- | --- |
+| `title` | What is asked. Required. |
+| `description` | Details. |
+| `due_date` | The due date, written YYYY-MM-DD. |
+| `control_code` | The code of the control the request is about. |
+| `requester_emails` | Other requesters, by email. You are always one. |
+| `requestee_emails` | The people asked, by email. |
+
+Separate several email addresses in one cell with `;`. Each person must be an active member of the workspace. One import takes at most 500 rows.
+
+Each row is checked on its own. The result lists the rows skipped because the audit already has a request with that title, so importing the same file twice creates nothing new, and the rows refused, each with its reason. A refused row never stops the others.
+
+### Export an audit's requests
+
+Choose one audit in the **{{ui:audits.evidenceRequests.filterAudit}}** filter, then click **{{ui:audits.evidenceRequests.exportCsv}}**. The file names people, not their email addresses. Drafts are in it only for people doing audit fieldwork.
+
+## Empty and error states
+
+| What you see | What it means | What to do |
+| --- | --- | --- |
+| **{{ui:audits.evidenceRequests.emptyTitle}}** | Nobody has asked for evidence yet, or nothing matches your filters | Clear the filters |
+| **{{ui:audits.evidenceRequests.loadFailed}}** | The list could not load | Reload the page |
+| **{{ui:audits.evidenceRequests.accessTitle}}** | Your role cannot see audits | Ask an administrator |
+| **{{ui:audits.evidenceRequests.import.accessTitle}}** | Only people doing audit fieldwork import requests | Ask a requester to import the file |
+| **{{ui:audits.evidenceRequests.import.missingTitleColumn}}** | The file's first row has no `title` column | Fix the header row and choose the file again |
+| **{{ui:audits.evidenceRequests.import.failed}}** | The import was refused as a whole, for the reason shown. **{{ui:audits.evidenceRequests.import.failedNothingCreated}}** | Follow the reason, then click **{{ui:audits.evidenceRequests.import.backToPreview}}** |
+
+## Related
+
+- [An evidence request](audit-evidence-request.md), answering and deciding one request.
+- [{{ui:audits.title}}](audits.md), the audits the requests belong to.
+- [{{ui:nav.evidence}}](evidence.md), the evidence library the answers come from.
