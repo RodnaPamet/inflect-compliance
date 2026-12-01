@@ -31,6 +31,11 @@ import { computePermissions } from '@/lib/tenant-context';
 import { getPermissionsForRole, parsePermissionsJson } from '@/lib/permissions';
 import { recordLabel } from '@/lib/notifications/stock-notifications';
 import {
+    evidenceRequestLabel,
+    MAX_PEOPLE_PER_SIDE,
+    maySeeEvidenceRequest,
+} from '@/lib/audit-evidence-requests/rules';
+import {
     COMMENT_MAX_LENGTH,
     COMMENT_TARGET_COLUMN,
     COMMENT_TARGET_TYPES,
@@ -65,6 +70,7 @@ const TARGET_ENTITY: Record<CommentTargetType, string> = {
     EVIDENCE: 'Evidence',
     FINDING: 'Finding',
     AUDIT_CHECKLIST_ITEM: 'AuditChecklistItem',
+    EVIDENCE_REQUEST: 'AuditEvidenceRequest',
 };
 
 interface LoadedTarget {
@@ -116,6 +122,30 @@ async function loadTarget(db: PrismaTx, ctx: RequestContext, target: CommentTarg
             // thread's earlier commenters.
             return { label: recordLabel(item.audit.title), path: `/audits?selected=${item.auditId}`, ownerIds: [] };
         }
+        case 'EVIDENCE_REQUEST': {
+            const r = await db.auditEvidenceRequest.findFirst({
+                where,
+                select: {
+                    id: true,
+                    number: true,
+                    status: true,
+                    auditId: true,
+                    audit: { select: { deletedAt: true } },
+                    requesters: { select: { userId: true }, take: MAX_PEOPLE_PER_SIDE },
+                    requestees: { select: { userId: true }, take: MAX_PEOPLE_PER_SIDE },
+                },
+            });
+            // A draft is the auditor side's working copy: it reads as missing
+            // to anybody not doing fieldwork, and its requestees are not told.
+            if (!r || r.audit.deletedAt || !maySeeEvidenceRequest(ctx, r.status)) {
+                throw notFound('Evidence request not found');
+            }
+            const ownerIds = [
+                ...r.requesters.map((p) => p.userId),
+                ...(r.status === 'DRAFT' ? [] : r.requestees.map((p) => p.userId)),
+            ];
+            return { label: evidenceRequestLabel(r.number), path: `/audits?selected=${r.auditId}`, ownerIds };
+        }
     }
 }
 
@@ -131,6 +161,7 @@ const commentSelect = {
     evidenceId: true,
     findingId: true,
     auditChecklistItemId: true,
+    evidenceRequestId: true,
     author: { select: { id: true, name: true } },
 } as const satisfies Prisma.CommentSelect;
 
@@ -168,7 +199,9 @@ function toView(ctx: RequestContext, row: CommentRow): CommentView {
 }
 
 /** The kind of item a stored comment is on. */
-function targetOf(row: Pick<CommentRow, 'controlId' | 'evidenceId' | 'findingId' | 'auditChecklistItemId'>): CommentTarget {
+function targetOf(
+    row: Pick<CommentRow, 'controlId' | 'evidenceId' | 'findingId' | 'auditChecklistItemId' | 'evidenceRequestId'>,
+): CommentTarget {
     for (const type of COMMENT_TARGET_TYPES) {
         const id = row[COMMENT_TARGET_COLUMN[type]];
         if (id) return { type, id };

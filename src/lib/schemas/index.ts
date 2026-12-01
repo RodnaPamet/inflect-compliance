@@ -860,7 +860,7 @@ export const AddTaskCommentSchema = z.object({
 // ─── Comments (#6037) ───
 
 /** The kinds of item a comment is on: `COMMENT_TARGET_TYPES` in `@/lib/comments/comment-rules`. */
-const CommentTargetTypeSchema = z.enum(['CONTROL', 'EVIDENCE', 'FINDING', 'AUDIT_CHECKLIST_ITEM']);
+const CommentTargetTypeSchema = z.enum(['CONTROL', 'EVIDENCE', 'FINDING', 'AUDIT_CHECKLIST_ITEM', 'EVIDENCE_REQUEST']);
 
 export const CommentListQuerySchema = z
     .object({
@@ -886,6 +886,84 @@ export const EditCommentSchema = z
     .object({ body: z.string().min(1).max(10000) })
     .strict()
     .openapi('CommentEditRequest', { description: "The author's new text for their own comment." });
+
+// ─── Evidence requests (auditor step 9, #6038) ───
+
+const EvidenceRequestStatusSchema = z.enum(['DRAFT', 'OPEN', 'SUBMITTED', 'RETURNED', 'ACCEPTED', 'CANCELLED']);
+const EvidenceRequestPeopleSchema = z.array(z.string().min(1).max(64)).max(5);
+/** A calendar day, `YYYY-MM-DD`; the request is due by the end of it (UTC). */
+const EvidenceRequestDueSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish();
+
+export const EvidenceRequestListQuerySchema = z
+    .object({
+        auditId: z.string().min(1).max(64).optional(),
+        status: EvidenceRequestStatusSchema.optional(),
+        mine: z.enum(['REQUESTER', 'REQUESTEE']).optional(),
+        overdue: z.enum(['true', 'false']).optional(),
+    })
+    .strict();
+
+export const CreateEvidenceRequestSchema = z
+    .object({
+        auditId: z.string().min(1).max(64),
+        title: z.string().min(1).max(200),
+        description: z.string().max(5000).nullish(),
+        controlId: z.string().min(1).max(64).nullish(),
+        auditChecklistItemId: z.string().min(1).max(64).nullish(),
+        dueDate: EvidenceRequestDueSchema,
+        requesterIds: EvidenceRequestPeopleSchema.optional(),
+        requesteeIds: EvidenceRequestPeopleSchema.optional(),
+        open: z.boolean().optional(),
+        notifyByEmail: z.boolean().optional(),
+    })
+    .strict()
+    .openapi('EvidenceRequestCreateRequest', {
+        description:
+            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees.',
+    });
+
+export const UpdateEvidenceRequestSchema = z
+    .object({
+        title: z.string().min(1).max(200).optional(),
+        description: z.string().max(5000).nullish(),
+        controlId: z.string().min(1).max(64).nullish(),
+        auditChecklistItemId: z.string().min(1).max(64).nullish(),
+        dueDate: EvidenceRequestDueSchema,
+        requesterIds: EvidenceRequestPeopleSchema.min(1).optional(),
+        requesteeIds: EvidenceRequestPeopleSchema.optional(),
+    })
+    .strict()
+    .openapi('EvidenceRequestUpdateRequest', {
+        description: 'A requester changes a draft, open or returned request. Lists of people replace the stored ones.',
+    });
+
+export const OpenEvidenceRequestsSchema = z
+    .object({
+        requestIds: z.array(z.string().min(1).max(64)).min(1).max(500),
+        notifyByEmail: z.boolean(),
+    })
+    .strict()
+    .openapi('EvidenceRequestOpenRequest', {
+        description:
+            'Open drafts of one audit. With `notifyByEmail`, each requestee gets one email listing every request this act opened for them.',
+    });
+
+export const EvidenceRequestTransitionSchema = z
+    .object({
+        transition: z.enum(['SUBMIT', 'ACCEPT', 'RETURN', 'REOPEN', 'CANCEL']),
+        reason: z.string().max(5000).nullish(),
+        responseNote: z.string().max(5000).nullish(),
+    })
+    .strict()
+    .openapi('EvidenceRequestTransitionRequest', {
+        description:
+            'SUBMIT (a requestee), ACCEPT, RETURN, REOPEN or CANCEL (a requester). RETURN and REOPEN need a reason. Nobody accepts a response they submitted.',
+    });
+
+export const LinkEvidenceToRequestSchema = z
+    .object({ evidenceId: z.string().min(1).max(64) })
+    .strict()
+    .openapi('EvidenceRequestLinkRequest', { description: 'A requestee links evidence to an open or returned request.' });
 
 // ─── Task Bulk Actions ───
 

@@ -19598,7 +19598,17 @@
       "FINDING_REVIEW_PREPARE": "Констатация подготвена за преглед",
       "FINDING_REVIEW_APPROVE": "Прегледът на констатацията е одобрен",
       "FINDING_REVIEW_RETURN": "Констатация върната на автора",
-      "FINDING_CARRIED_FORWARD": "Констатация пренесена в следващия одитен цикъл"
+      "FINDING_CARRIED_FORWARD": "Констатация пренесена в следващия одитен цикъл",
+      "EVIDENCE_REQUEST_CREATED": "Създаване на искане за доказателства",
+      "EVIDENCE_REQUEST_UPDATED": "Промяна на искане за доказателства",
+      "EVIDENCE_REQUEST_OPENED": "Отваряне на искане за доказателства",
+      "EVIDENCE_REQUEST_SUBMITTED": "Изпращане на отговор по искане за доказателства",
+      "EVIDENCE_REQUEST_ACCEPTED": "Приемане на искане за доказателства",
+      "EVIDENCE_REQUEST_RETURNED": "Връщане на искане за доказателства",
+      "EVIDENCE_REQUEST_REOPENED": "Повторно отваряне на искане за доказателства",
+      "EVIDENCE_REQUEST_CANCELLED": "Отмяна на искане за доказателства",
+      "EVIDENCE_REQUEST_EVIDENCE_LINKED": "Свързване на доказателство с искане",
+      "EVIDENCE_REQUEST_EVIDENCE_UNLINKED": "Премахване на връзка на доказателство с искане"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -19656,6 +19666,11 @@
       "audit": "Одит",
       "audit_checklist_item": "Точка от одитния списък",
       "audit_cycle": "Одитен цикъл",
+      "audit_evidence_request": "Искане за доказателства",
+      "audit_evidence_request_evidence": "Доказателство по искане",
+      "audit_evidence_request_requestee": "Получател на искане за доказателства",
+      "audit_evidence_request_requester": "Заявител по искане за доказателства",
+      "audit_evidence_request_sequence": "Номерация на исканията за доказателства",
       "audit_log": "Одитна пътека",
       "audit_outbox": "Изходяща опашка на одита",
       "audit_pack": "Одитен пакет",
@@ -20104,6 +20119,16 @@
         "openButton": "Отворете изключението",
         "footerText": "Подновете изключението или приемете, че контролът отново\nвлиза в действие на датата на изтичане. Одиторите очакват\nвсяко изтекло изключение да има запис за подновяване или\nзаключителна бележка за отстраняване.",
         "footerHtml": "Подновете изключението или го оставете да изтече — одиторите очакват всяко изтекло изключение да има запис за подновяване или заключителна бележка за отстраняване."
+      },
+      "evidenceRequestsOpened": {
+        "subject": "{count, plural, one {# искане за доказателства} other {# искания за доказателства}} за {audit}",
+        "heading": "Нови искания за доказателства: {count}",
+        "body": "{requester} поиска от вас доказателства за {audit}:",
+        "bodyNoRequester": "Поискани са ви доказателства за {audit}:",
+        "line": "R-{number} — {title}",
+        "lineDue": "R-{number} — {title} (срок {date})",
+        "viewText": "Отворете одита: {link}",
+        "viewButton": "Отворете одита"
       },
       "leaver": {
         "happened": {

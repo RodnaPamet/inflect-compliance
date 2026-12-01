@@ -36,8 +36,10 @@
 --                              86 statements
 --    after #4465's vulnerability conversion pointers
 --                              90 statements
---    after #6036's finding cycle pointer (this PR)
---                              92 statements (THIS FILE'S CURRENT STATE)
+--    after #6036's finding cycle pointer
+--                              92 statements
+--    after #6038's evidence-request pointers (this PR)
+--                              96 statements (THIS FILE'S CURRENT STATE)
 --
 --  THE ROWS ABOVE WERE RE-MEASURED, not copied.  Each is the statement
 --  count of THIS FILE at that commit, counted with the same parser the
@@ -76,7 +78,7 @@
 --  proposes dropping them and we always keep them.  Verify with
 --      SELECT indexdef FROM pg_indexes WHERE indexname LIKE 'Control_%_trgm_idx';
 --
---  ── GROUP 3 — 86 statements, 43 × column-scoped SET NULL FKs.
+--  ── GROUP 3 — 90 statements, 45 × column-scoped SET NULL FKs.
 --     PERMANENT. ───────────────────────────────────────────────────────
 --  Tenant-carrying composite FKs whose referential action is
 --  `ON DELETE SET NULL (<the fk column>)` in the database, and which the
@@ -209,6 +211,12 @@ ALTER TABLE "AssetVulnerability" DROP CONSTRAINT "AssetVulnerability_remediation
 
 -- DropForeignKey
 ALTER TABLE "Audit" DROP CONSTRAINT "Audit_auditCycleId_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "AuditEvidenceRequest" DROP CONSTRAINT "AuditEvidenceRequest_auditChecklistItemId_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "AuditEvidenceRequest" DROP CONSTRAINT "AuditEvidenceRequest_controlId_tenantId_fkey";
 
 -- DropForeignKey
 ALTER TABLE "AuditPackShareComment" DROP CONSTRAINT "AuditPackShareComment_auditPackItemId_tenantId_fkey";
@@ -353,6 +361,12 @@ ALTER TABLE "AuditPackShareComment" ADD CONSTRAINT "AuditPackShareComment_auditP
 
 -- AddForeignKey
 ALTER TABLE "ReadinessSnapshot" ADD CONSTRAINT "ReadinessSnapshot_auditCycleId_tenantId_fkey" FOREIGN KEY ("auditCycleId", "tenantId") REFERENCES "AuditCycle"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "AuditEvidenceRequest" ADD CONSTRAINT "AuditEvidenceRequest_controlId_tenantId_fkey" FOREIGN KEY ("controlId", "tenantId") REFERENCES "Control"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "AuditEvidenceRequest" ADD CONSTRAINT "AuditEvidenceRequest_auditChecklistItemId_tenantId_fkey" FOREIGN KEY ("auditChecklistItemId", "tenantId") REFERENCES "AuditChecklistItem"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "AccessReviewConnectedDecision" ADD CONSTRAINT "AccessReviewConnectedDecision_connectedAccountId_tenantId_fkey" FOREIGN KEY ("connectedAccountId", "tenantId") REFERENCES "ConnectedIdentityAccount"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;

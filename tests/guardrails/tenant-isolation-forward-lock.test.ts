@@ -54,6 +54,13 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // lookup learn nothing about A's control.
     ProcessNodeControl: 'tests/integration/process-node-control-two-tenant.test.ts',
     Comment: 'tests/integration/comments.test.ts',
+    // #6038 — a request, its two sides, its evidence links and its numbering:
+    // B can neither list, read, move, edit nor link A's requests, nor number into A.
+    AuditEvidenceRequest: 'tests/integration/audit-evidence-requests.test.ts',
+    AuditEvidenceRequestRequester: 'tests/integration/audit-evidence-requests.test.ts',
+    AuditEvidenceRequestRequestee: 'tests/integration/audit-evidence-requests.test.ts',
+    AuditEvidenceRequestEvidence: 'tests/integration/audit-evidence-requests.test.ts',
+    AuditEvidenceRequestSequence: 'tests/integration/audit-evidence-requests.test.ts',
     // Risk- and asset-node links, the same four refusals, in one file.
     ProcessNodeRisk: 'tests/integration/process-node-risk-asset-two-tenant.test.ts',
     ProcessNodeAsset: 'tests/integration/process-node-risk-asset-two-tenant.test.ts',

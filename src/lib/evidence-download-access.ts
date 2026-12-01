@@ -7,8 +7,9 @@
  * The route refuses:
  *   - archived evidence, for every role ("Evidence has been archived and is
  *     no longer available for download");
- *   - evidence linked to no control, for a role without the coarse write tier
- *     (`ctx.permissions.canWrite`) — Readers, Auditors and AI admins.
+ *   - evidence linked to no control and to no evidence request (#6038), for a
+ *     role without the coarse write tier (`ctx.permissions.canWrite`) —
+ *     Readers, Auditors and AI admins.
  *
  * Both used to be offered as a plain `<a download>`, so the refusal reached
  * the browser as a failed download with no reason on the page.
@@ -23,6 +24,8 @@ export interface DownloadableEvidence {
     isArchived?: boolean | null;
     /** How many controls this record is linked to. */
     controlLinkCount: number;
+    /** How many audit evidence requests it answers (#6038). */
+    requestLinkCount?: number;
 }
 
 export function mayDownloadEvidenceFile(
@@ -30,5 +33,5 @@ export function mayDownloadEvidenceFile(
     viewer: { canWrite: boolean },
 ): boolean {
     if (ev.isArchived) return false;
-    return viewer.canWrite || ev.controlLinkCount > 0;
+    return viewer.canWrite || ev.controlLinkCount > 0 || (ev.requestLinkCount ?? 0) > 0;
 }

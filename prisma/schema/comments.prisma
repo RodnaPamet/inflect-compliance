@@ -3,7 +3,8 @@
 //  checklist items (auditor step 8, #6037; owner decisions 2026-11-30).
 // ═══════════════════════════════════════════════════════════════════
 
-/// One comment on exactly one item. A top-level comment (`parentId` NULL)
+/// One comment on exactly one item (a control, evidence, a finding, an audit
+/// checklist item or, since #6038, an evidence request). A top-level comment (`parentId` NULL)
 /// starts a discussion thread; a reply names its thread's top-level comment,
 /// one level deep.
 ///
@@ -31,6 +32,8 @@ model Comment {
   evidenceId           String?
   findingId            String?
   auditChecklistItemId String?
+  /// Auditor step 9 (#6038) — a comment on an evidence request.
+  evidenceRequestId    String?
   parentId             String?
   body                 String?
   authorUserId         String
@@ -47,6 +50,7 @@ model Comment {
   evidence           Evidence?           @relation(fields: [evidenceId, tenantId], references: [id, tenantId], onDelete: Cascade)
   finding            Finding?            @relation(fields: [findingId, tenantId], references: [id, tenantId], onDelete: Cascade)
   auditChecklistItem AuditChecklistItem? @relation(fields: [auditChecklistItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  evidenceRequest    AuditEvidenceRequest? @relation(fields: [evidenceRequestId, tenantId], references: [id, tenantId], onDelete: Cascade)
   parent             Comment?            @relation("CommentReplies", fields: [parentId, tenantId], references: [id, tenantId], onDelete: Cascade)
   replies            Comment[]           @relation("CommentReplies")
 
@@ -55,5 +59,6 @@ model Comment {
   @@index([tenantId, evidenceId, createdAt])
   @@index([tenantId, findingId, createdAt])
   @@index([tenantId, auditChecklistItemId, createdAt])
+  @@index([tenantId, evidenceRequestId, createdAt])
   @@index([tenantId, parentId])
 }

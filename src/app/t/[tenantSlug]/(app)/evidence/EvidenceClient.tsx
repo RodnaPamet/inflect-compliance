@@ -191,6 +191,8 @@ interface EvidenceRow {
     category: string | null;
     // #5018 — what the evidence shows; seeds the edit modal.
     description?: string | null;
+    /** #6038 — how many audit evidence requests it answers (download gate). */
+    _count?: { evidenceRequestLinks?: number };
     // EP-3 — many-to-many control links replaced the singular `control`.
     evidenceControlLinks: Array<{
         control: {
@@ -348,6 +350,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                 {
                     isArchived: ev.isArchived,
                     controlLinkCount: ev.evidenceControlLinks?.length ?? 0,
+                    requestLinkCount: ev._count?.evidenceRequestLinks ?? 0,
                 },
                 permissions,
             ),

@@ -341,6 +341,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // NULL once removed, so the CHECK `Comment_removed_has_no_body` tests
     // NULL-ness only, never the ciphertext.
     Comment: ['body'],
+    // Auditor step 9 (#6038) — an evidence request. What the auditor asks for,
+    // what the client says about what they gave, and why it was returned are
+    // free text about a weakness under test. Sanitised on write; titles stay
+    // plaintext because a request is named by them in emails and the bell.
+    // `returnReason` is read for NULL-ness only by the CHECK
+    // `AuditEvidenceRequest_returned_has_reason`, never for its value.
+    AuditEvidenceRequest: ['description', 'responseNote', 'returnReason'],
 
     // ─── Compliance audits (model: Audit, not AuditLog) ────
     Audit: [

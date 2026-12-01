@@ -56,11 +56,11 @@ jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn() }));
 import { downloadEvidenceFile } from '@/app-layer/usecases/evidence';
 import { makeRequestContext } from '../helpers/make-context';
 
-const holder = (id: string, o: { deleted?: boolean; archived?: boolean; controls?: number } = {}) => ({
+const holder = (id: string, o: { deleted?: boolean; archived?: boolean; controls?: number; requests?: number } = {}) => ({
     id,
     deletedAt: o.deleted ? new Date('2026-10-01') : null,
     isArchived: o.archived ?? false,
-    _count: { evidenceControlLinks: o.controls ?? 0 },
+    _count: { evidenceControlLinks: o.controls ?? 0, ...(o.requests !== undefined ? { evidenceRequestLinks: o.requests } : {}) },
 });
 
 const admin = makeRequestContext('ADMIN', { tenantId: 'tenant-1' });
@@ -85,6 +85,13 @@ describe('downloadEvidenceFile — a file held by several records', () => {
         // The reader could fetch these bytes through the linked record anyway.
         mockDb.evidence.findMany.mockResolvedValue([holder('ev-unlinked'), holder('ev-linked', { controls: 1 })]);
         await expect(downloadEvidenceFile(reader, 'fr-1')).resolves.toMatchObject({ mode: 'stream' });
+    });
+
+    it('lets a reader download evidence given in answer to an evidence request (#6038)', async () => {
+        mockDb.evidence.findMany.mockResolvedValue([holder('ev-answer', { requests: 1 })]);
+        await expect(downloadEvidenceFile(reader, 'fr-1')).resolves.toMatchObject({ mode: 'stream' });
+        mockDb.evidence.findMany.mockResolvedValue([holder('ev-none', { requests: 0 })]);
+        await expect(downloadEvidenceFile(reader, 'fr-1')).rejects.toThrow(/linked to a control or an evidence request/);
     });
 
     it('refuses a reader when no live holder is linked to a control', async () => {
