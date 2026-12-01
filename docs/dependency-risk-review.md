@@ -418,13 +418,15 @@ cross a major, so `^3.15.6` is safe by itself; the entry is what makes the
 constraint visible and what fails a deliberate bump. Full per-tag evidence on
 #2958.
 
-*The pin costs one audit exemption, and it is a false positive.* tldraw 3.x
+*The pin cost one audit exemption, and it was a false positive.* tldraw 3.x
 declares `@tiptap/* ^2.9.1`, and `npm audit` flags GHSA-cp6q-959q-f8rh
 (`mergeAttributes()` turning an own `__proto__` key into inherited executable
 DOM attributes) against the whole 2.x line. **The advisory range is
 over-broad.** tiptap fixed this in 3.30.4 on 2026-08-26 and then backported the
-identical fix to 2.x in **2.27.3 on 2026-09-04** — nine days later — and the
-advisory's upper bound was never amended.
+identical fix to 2.x in **2.27.3 on 2026-09-04** — nine days later — and for
+months the advisory's upper bound did not record it. On 2026-12-01 `npm audit`
+stopped reporting it against 2.27.3, the audit gate listed the exemption as
+stale, and it was removed from `security/audit-allowlist.json`.
 
 Verified rather than assumed: the guard is present in both the cjs and esm
 builds of 2.27.3, character-for-character the same logic as patched 3.31.3; and
@@ -435,13 +437,13 @@ mean something.
 
 That property is held by `tests/guards/tiptap-proto-merge-is-fixed.test.ts`,
 which executes the attack against **every** `@tiptap/core` in the tree on every
-CI run and fails if any copy falls below the 2.27.3 backport floor. It exists
-because the exemption is only honest while the resolved version carries the fix,
-and `^2.9.1` admits versions that do not.
+CI run and fails if any copy falls below the 2.27.3 backport floor. It was
+written because the exemption was only honest while the resolved version
+carried the fix, and it stays because `^2.9.1` still admits versions that do not.
 
 **4. Decision.** Adopt at `^3.15.6`, ship with the watermark displayed, and
-carry the tiptap exemption with its guard. Revisit if a commercial licence is
-obtained: 4.x/5.x ship tiptap 3.31.3 and would drop the exemption entirely.
+hold the 2.27.3 floor with its guard. Revisit if a commercial licence is
+obtained: 4.x/5.x ship tiptap 3.31.3.
 
 **Dependabot is held below 4.0.0** in `.github/dependabot.yml`, scoped so every
 3.x patch and minor still comes through. Not for noise: the proposal arrives
@@ -451,11 +453,11 @@ so a licence breach reads as a security fix (#2990, re-proposed as #2997, both
 closed). Two guards already refuse a 4.x tree; the hold stops the churn that
 made them fire.
 
-**THREE THINGS RETIRE TOGETHER** the day a commercial licence exists: this
-ceiling, the dependabot hold, and the `GHSA-cp6q-959q-f8rh` entry in
-`security/audit-allowlist.json`. Removing one without the others leaves either a
-constraint nobody can explain or an exemption for an advisory that no longer
-applies to anything in the tree.
+**TWO THINGS RETIRE TOGETHER** the day a commercial licence exists: this
+ceiling and the dependabot hold. Removing one without the other leaves a
+constraint nobody can explain. (The third, the `GHSA-cp6q-959q-f8rh` audit
+exemption, went on 2026-12-01, when the advisory stopped being reported
+against 2.27.3.)
 
 Rejected alternative, tested not assumed: forcing tiptap 3 under tldraw 3 via
 `overrides` clears the audit and passes a production build, then **silently

@@ -67,6 +67,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   // One of the auditor agent's workpapers (#6034). Server page delegates to
   // WorkpaperDetailClient, which mounts <EntityDetailLayout>.
   { page: "src/app/t/[tenantSlug]/(app)/audits/workpapers/[workpaperId]/WorkpaperDetailClient.tsx", entity: "Audit workpaper" },
+  // One evidence request (#6039). Server page delegates to the client.
+  { page: "src/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/RequestDetailClient.tsx", entity: "Evidence request" },
   // One agent, read-only, on the process canvas (Phase 2 of
   // docs/ai-architecture/langflow.md). Server page delegates to
   // AgentCanvasClient, which mounts <EntityDetailLayout>.

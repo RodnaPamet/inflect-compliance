@@ -151,10 +151,9 @@ const REVIEWED: Record<string, { major: number }> = {
     // deliberate bump. It also keeps tldraw in `dependencies`, which matters
     // separately: the Dockerfile's `npm prune --omit=dev` would strip it.
     //
-    // The cost of staying on 3.x is one audit exemption — see
-    // security/audit-allowlist.json (GHSA-cp6q-959q-f8rh) and
-    // tests/guards/tiptap-proto-merge-is-fixed.test.ts, which holds the
-    // property that exemption rests on.
+    // Staying on 3.x keeps tiptap on the 2.x line, held at its 2.27.3
+    // backport floor by tests/guards/tiptap-proto-merge-is-fixed.test.ts
+    // (GHSA-cp6q-959q-f8rh; its audit exemption was removed 2026-12-01).
     tldraw: { major: 3 },
     // Reviewed 2026-10-24 on adoption, for the personal MFA page's enrolment
     // QR code. Qualifies because it HANDLES A CREDENTIAL: its one input is the

@@ -497,6 +497,15 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // (`agents/reports/keys/RegisterSigningKeyModal.tsx`), so its one primary — the
 // submit `modal-action-order` requires — is the same one. The cards' Register
 // and Revoke buttons are secondary. Net change: zero.
+// 2026-12-01 — #6039 evidence request screens: 173 stays, PAID FOR. Two
+// primaries `modal-action-order` requires: the request form's last action
+// (Request when creating, Save when editing — one button) and the shared
+// `RequestDialog`'s last action, which serves both the "email the people
+// asked?" question and the return/reopen reason. The request's action bar,
+// the pane's Request button and Save as draft are secondary. Bought, by the
+// owner's choice (2026-12-01), with two inline submits: the control Mappings
+// tab's "Map" and the loss-event register's "Record", each an inline add
+// inside a section rather than a dialog or page action. Net change: zero.
 const MAX_PRIMARY_COUNT = 173;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));

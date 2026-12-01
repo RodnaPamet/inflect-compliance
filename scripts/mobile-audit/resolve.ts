@@ -119,6 +119,8 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         one('assignmentId', 'NIS2 gap assignment', (await db.nis2GapAssignment.findFirst({ where: { tenantId }, select: { id: true } }))?.id),
     [`${T}/audits/packs/[packId]`]: async ({ db, tenantId }) =>
         one('packId', 'audit pack', (await db.auditPack.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
+    [`${T}/audits/requests/[requestId]`]: async ({ db, tenantId }) =>
+        one('requestId', 'evidence request', (await db.auditEvidenceRequest.findFirst({ where: { tenantId, status: { not: 'DRAFT' } }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/workpapers/[workpaperId]`]: async ({ db, tenantId }) =>
         one('workpaperId', 'audit workpaper', (await db.auditWorkpaper.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/controls/[controlId]`]: async ({ db, tenantId }) =>

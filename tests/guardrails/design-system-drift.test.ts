@@ -95,6 +95,15 @@ const MIGRATED_PAGES = [
     'audits/workpapers/[workpaperId]/page.tsx',
     'audits/workpapers/[workpaperId]/WorkpaperDetailClient.tsx',
     'audits/workpapers/[workpaperId]/loading.tsx',
+    // #6039 — evidence requests, list and one. PROMOTED ON LANDING, as the
+    // workpaper pages were: EntityListPage / EntityDetailLayout / MetaStrip /
+    // StatusBadge / InlineNotice / EmptyState, the shared Modal, FormField and
+    // pickers, semantic tokens only.
+    'audits/requests/page.tsx',
+    'audits/requests/RequestsClient.tsx',
+    'audits/requests/[requestId]/page.tsx',
+    'audits/requests/[requestId]/RequestDetailClient.tsx',
+    'audits/requests/[requestId]/loading.tsx',
     'agents/review-quality/page.tsx',
     // Asset CSV import wizard; design-system-native from birth
     // (semantic tokens + Card/Button/DataTable/StatusBadge only).

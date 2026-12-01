@@ -92,14 +92,12 @@ const PRIMARY_BUDGET: Record<string, number> = {
     // own self-consistency test requires every entry to be >= 2, and it is right:
     // a listed 1 is indistinguishable from not being listed.
     // "src/app/t/[tenantSlug]/(app)/controls/[controlId]/page.tsx": 1,
-    // Two distinct primary regions, never on screen together: the inline
-    // map-form submit and the per-framework-applicability justify modal's
-    // confirm (PR3 item 3). 3 -> 2 (#3687): the header "map requirement"
-    // toggle was demoted to secondary — it is a disclosure toggle, and it IS on
-    // screen with the form submit whenever the form is open, so the two were
-    // one region with two primaries. It paid for one of the harness tab's
-    // primaries under the product-wide ceiling in primary-secondary-ratio.
-    "src/app/t/[tenantSlug]/(app)/controls/[controlId]/_tabs/ControlMappingsTab.tsx": 2,
+    // ControlMappingsTab.tsx — no entry since #6039: the default budget of one.
+    // It had two primary regions (the inline map-form submit and the
+    // framework-applicability justify modal's confirm); #3687 demoted the
+    // "map requirement" toggle and #6039 the inline map-form submit, an inline
+    // add inside a tab, which paid for one evidence-request dialog primary
+    // (owner decision 2026-12-01). The justify modal's confirm is the one left.
     // Epic G-3 "Send assessment" modal confirm — its own dialog region,
     // never on screen with the page-header CTAs. The legacy in-app "Start"
     // flow (a second primary) was retired when the assessments tab unified
