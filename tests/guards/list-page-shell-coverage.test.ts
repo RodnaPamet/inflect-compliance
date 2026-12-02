@@ -211,6 +211,11 @@ const EXEMPTIONS: Record<string, string> = {
     'assets/import/page.tsx':
         'import wizard flow',
 
+    // Evidence request import (#6039). The preview table sits between the
+    // format card and the result; not a primary list-page experience.
+    'audits/requests/import/ImportRequestsClient.tsx':
+        'import wizard flow',
+
     // Epic 66 — frameworks client island that owns the table/cards
     // view toggle. Cards mode is a responsive grid (no clamping
     // needed); table mode delegates fillBody to the inner

@@ -282,6 +282,7 @@ export const SUBPAGES: readonly string[] = [
     '/audits/workpapers/[workpaperId]', // #6034 — one workpaper
     '/audits/requests', // #6039 — evidence requests
     '/audits/requests/[requestId]', // #6039 — one evidence request
+    '/audits/requests/import', // #6039 — import evidence requests from a CSV
 
     // Auth (in-app)
     '/auth/mfa',

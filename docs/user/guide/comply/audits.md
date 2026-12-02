@@ -48,13 +48,14 @@ Use the page to run internal audits: plan one against a framework, work through 
 
 The four after **{{ui:audits.hub.related}}** are separate pages, linked here because their records feed the audit.
 
-**{{ui:audits.hub.lifecycleTitle}}.** A panel with four buttons:
+**{{ui:audits.hub.lifecycleTitle}}.** A panel of buttons:
 
 | Button | Opens |
 | --- | --- |
 | {{ui:audits.hub.cycles}} | The audit cycles: one per external audit against a framework, each with its evidence packs and a readiness score. See [Set up an audit cycle](../../how-to/audits/set-up-an-audit-cycle.md) and [Build an audit pack](../../how-to/audits/build-an-audit-pack.md) |
 | {{ui:audits.hub.readiness}} | The readiness overview: control coverage for each cycle, NIS2 self-assessment maturity and test readiness, side by side |
 | {{ui:audits.hub.auditorManagement}} | The list of named external auditors and the packs each is meant to see. Only Owners and Admins see the list. See [Share an audit pack](../../how-to/audits/share-an-audit-pack.md) |
+| {{ui:audits.hub.evidenceRequests}} | Every evidence request you can see, across audits: what the auditors asked for, of whom, and where each stands. See [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md) |
 | {{ui:audits.hub.workpaperReviews}} | The auditor agent's workpapers drawn for internal audit to review. It lists the reviews assigned to you; internal audit sees them all |
 
 Below them, **{{ui:audits.hub.startTitle}}** sets out six numbered steps. Steps 1 to 4, **{{ui:audits.hub.step1Title}}**, **{{ui:audits.hub.step2Title}}**, **{{ui:audits.hub.step3Title}}** and **{{ui:audits.hub.step4Title}}**, open the cycles. Step 5, **{{ui:audits.hub.step5Title}}**, opens the {{ui:findings.title}}, and step 6, **{{ui:audits.hub.step6Title}}**, opens {{ui:nav.tasks}}.
@@ -69,6 +70,7 @@ Below them, **{{ui:audits.hub.startTitle}}** sets out six numbered steps. Steps 
 - Its scope, when one was written.
 - Its **{{ui:audits.auditors}}**, when any were entered.
 - **{{ui:audits.checklist}}**, with the number of items. Each item shows its text and a badge with its result, {{ui:audits.notTested}}, {{ui:audits.pass}}, {{ui:audits.fail}} or {{ui:audits.notApplicable}}. Owners, Admins, Editors and Auditors also get a result list beside each item. An item's note, when it has one, is shown under its text.
+- **{{ui:audits.hub.evidenceRequests}}**, with the number still open and the first few requests, each opening its own page. **{{ui:audits.evidenceRequests.panel.viewAll}}** lists all of the audit's requests, and people doing audit fieldwork get **{{ui:audits.evidenceRequests.panel.new}}** to ask for evidence while the audit is not completed or cancelled. See [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md).
 - **{{ui:audits.findingsTab}}**, with the number of findings and, for Owners, Admins, Editors and Auditors, the **{{ui:audits.findingModal.trigger}}** button. A finding raised here is also reviewed by the audit team, one member preparing it and another reviewing it, from its panel in the [{{ui:findings.title}}](findings.md#review-a-finding-raised-in-an-audit). Each finding shows its title, which opens it in the [{{ui:findings.title}}](findings.md), and its severity, such as **{{ui:audits.findingModal.severityOptions.HIGH}}**, in the register's colours.
 
 Under its scope, the panel names the audit's **{{ui:audits.newModal.framework}}**, its **{{ui:audits.newModal.cycle}}** and its **{{ui:audits.editModal.labelSchedule}}**, when it has them. Its departments and criteria are in the **{{ui:audits.editModal.trigger}}** form.
@@ -154,6 +156,7 @@ A checklist item has no owner, so a new comment tells nobody; a reply tells ever
 
 - [Set up an audit cycle](../../how-to/audits/set-up-an-audit-cycle.md), which also adds a fieldwork audit to a cycle.
 - [Build an audit pack](../../how-to/audits/build-an-audit-pack.md) and [Share an audit pack](../../how-to/audits/share-an-audit-pack.md).
+- [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md), what the auditors have asked for.
 - [{{ui:findings.title}}](findings.md), the register of every finding.
 - [{{ui:frameworks.list.heading}}](../govern/frameworks.md), the standards an audit is run against.
 - [{{ui:tasks.list.srTitle}}](tasks.md), where remediation tasks are worked.

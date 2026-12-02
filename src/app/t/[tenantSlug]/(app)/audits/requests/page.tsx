@@ -35,5 +35,6 @@ export default async function EvidenceRequestsPage({
     }
 
     const namesAFilter = REQUEST_FILTER_KEYS.some((k) => sp[k] !== undefined);
-    return <RequestsClient tenantSlug={tenantSlug} startOnMine={!mayDoAuditFieldwork(ctx) && !namesAFilter} />;
+    const fieldwork = mayDoAuditFieldwork(ctx);
+    return <RequestsClient tenantSlug={tenantSlug} startOnMine={!fieldwork && !namesAFilter} mayImport={fieldwork} />;
 }

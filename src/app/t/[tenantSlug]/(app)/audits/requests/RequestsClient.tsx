@@ -12,6 +12,7 @@
  * Exporting takes one audit: choose it in the audit filter.
  */
 import { useCallback, useMemo } from 'react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
@@ -65,10 +66,13 @@ export function filterRequests(
 export function RequestsClient({
     tenantSlug,
     startOnMine,
+    mayImport = false,
 }: {
     tenantSlug: string;
     /** Open on "Asked of me": the viewer does no fieldwork and named no filter. */
     startOnMine: boolean;
+    /** The viewer does audit fieldwork, so may import requests from a CSV. */
+    mayImport?: boolean;
 }) {
     const tAudits = useTranslations('audits');
     const tGroup = useTranslations('common.filterGroups');
@@ -95,7 +99,7 @@ export function RequestsClient({
     );
     return (
         <FilterProvider value={filterCtx}>
-            <RequestsInner tenantSlug={tenantSlug} query={query} rows={rows} filters={filters} />
+            <RequestsInner tenantSlug={tenantSlug} query={query} rows={rows} filters={filters} mayImport={mayImport} />
         </FilterProvider>
     );
 }
@@ -105,8 +109,10 @@ function RequestsInner({
     query,
     rows: allRows,
     filters,
+    mayImport,
 }: {
     tenantSlug: string;
+    mayImport: boolean;
     query: ReturnType<typeof useTenantSWR<EvidenceRequestListPayload>>;
     rows: EvidenceRequestRow[];
     filters: ReturnType<typeof buildRequestFilters>;
@@ -213,16 +219,30 @@ function RequestsInner({
                 ],
                 title: t('evidenceRequests.title'),
                 count: t('evidenceRequests.count', { total: allRows.length }),
-                actions: exportAudit ? (
-                    <a
-                        href={apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/export?auditId=${encodeURIComponent(exportAudit)}`)}
-                        className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}
-                        id="evidence-requests-export"
-                        download
-                    >
-                        {t('evidenceRequests.exportCsv')}
-                    </a>
-                ) : undefined,
+                actions:
+                    exportAudit || mayImport ? (
+                        <div className="flex flex-wrap gap-tight">
+                            {mayImport && (
+                                <Link
+                                    href={`/t/${tenantSlug}/audits/requests/import${exportAudit ? `?audit=${encodeURIComponent(exportAudit)}` : ''}`}
+                                    className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}
+                                    id="evidence-requests-import"
+                                >
+                                    {t('evidenceRequests.importCsv')}
+                                </Link>
+                            )}
+                            {exportAudit && (
+                                <a
+                                    href={apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/export?auditId=${encodeURIComponent(exportAudit)}`)}
+                                    className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}
+                                    id="evidence-requests-export"
+                                    download
+                                >
+                                    {t('evidenceRequests.exportCsv')}
+                                </a>
+                            )}
+                        </div>
+                    ) : undefined,
             }}
             filters={{
                 defs: filters,

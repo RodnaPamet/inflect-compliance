@@ -180,6 +180,8 @@ const EXEMPTIONS: Record<string, string> = {
     "src/app/t/[tenantSlug]/(app)/frameworks/FrameworksClient.tsx":
         "Framework picker — small fixed catalogue of installable frameworks; tile + status surface, not a filter-driven list.",
     // ── Wizards / multi-step flows ──
+    "src/app/t/[tenantSlug]/(app)/audits/requests/import/ImportRequestsClient.tsx":
+        "Evidence request import (#6039) — choose audit, choose file, preview, import; the preview is the file's first rows, not a browse surface.",
     "src/app/t/[tenantSlug]/(app)/risks/import/page.tsx":
         "Risk import wizard — staged workflow, each step has its own controls; not an ongoing browse surface.",
     "src/app/t/[tenantSlug]/(app)/assets/import/page.tsx":
