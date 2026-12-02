@@ -23,6 +23,9 @@ import {
     checkTenantAccess,
     checkAdminAccess,
     checkOrgAccess,
+    externalAuditorRefusalSlug,
+    externalAuditHome,
+    PATHNAME_HEADER,
 } from '@/lib/auth/guard';
 import { generateNonce, buildCspHeader, CSP_NONCE_HEADER, CSP_REPORT_PATH, LEGACY_CSP_REPORT_PATH, CSP_REPORT_GROUP, getCspHeaderName, isCspReportOnly } from '@/lib/security/csp';
 import { applySecurityHeaders } from '@/lib/security/headers';
@@ -449,6 +452,22 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             }
             return NextResponse.redirect(new URL('/no-tenant', req.nextUrl.origin));
         }
+
+        // ── 5a. External auditor gate (#6041) ──
+        // An `EXTERNAL_AUDITOR` in THIS tenant reaches its own read namespace
+        // and the MFA paths, nothing else (`checkExternalAuditorAccess`). The
+        // role comes from the claim's entry for the URL's slug; a capped claim
+        // with no entry defers to the server gates (`getTenantCtx`, the
+        // `(app)` layout), which refuse the role too.
+        const refusedIn = externalAuditorRefusalSlug(pathname, req.method, memberships);
+        if (refusedIn) {
+            if (isApiRoute(pathname)) {
+                return NextResponse.json({ error: 'external_auditor_scope' }, { status: 403 });
+            }
+            // 303: the namespace is read-only, so whatever the method was, the
+            // way back is a GET of its home (a 307 would re-send a POST).
+            return NextResponse.redirect(new URL(externalAuditHome(refusedIn), req.nextUrl.origin), 303);
+        }
     }
 
     // ── 5b. Org-access gate (GAP O4-1) ──
@@ -530,6 +549,10 @@ export default async function middleware(
     const requestHeaders = new Headers(req.headers);
     requestHeaders.set(CSP_NONCE_HEADER, nonce);
     requestHeaders.set('x-request-id', requestId);
+    // The path, for a server LAYOUT that must know which page it wraps (#6041:
+    // the `(app)` layout admits an External auditor to the MFA pages only).
+    // `set`, never `append`: a value the client sent is always overwritten.
+    requestHeaders.set(PATHNAME_HEADER, pathname);
     // 2026-05-14 — Next.js 15 reads the FULL CSP policy from the
     // request headers (NOT just our `x-csp-nonce` request header)
     // to drive its internal auto-nonce-application. Specifically,

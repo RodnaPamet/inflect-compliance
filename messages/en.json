@@ -3704,7 +3704,8 @@
         "EDITOR": "Editor",
         "READER": "Reader",
         "AUDITOR": "Auditor",
-        "AI_ADMIN": "AI admin"
+        "AI_ADMIN": "AI admin",
+        "EXTERNAL_AUDITOR": "External auditor"
       },
       "audienceUsers": "Specific users",
       "usersLabel": "Users",
@@ -5985,6 +5986,7 @@
       "customRolePlaceholder": "No custom role (use base role)",
       "clickToChangeRole": "Click to change role",
       "ownerOnlyRoleChange": "Only an owner can change the {role} role",
+      "externalAuditorRoleChange": "An External auditor's role isn't changed here",
       "builtInScopeNoCustomRole": "{role} cannot carry a custom role. Remove this member's custom role and save, then change the role.",
       "legacyCustomRoleOnBuiltInScope": "{role} cannot carry a custom role. This one predates that rule: remove it to restore the built-in {role} scope.",
       "removeCustomRole": "Remove custom role",
@@ -15651,14 +15653,16 @@
       "EDITOR": "Editor",
       "READER": "Reader",
       "AUDITOR": "Auditor",
-      "AI_ADMIN": "AI admin"
+      "AI_ADMIN": "AI admin",
+      "EXTERNAL_AUDITOR": "External auditor"
     },
     "refused": {
       "CAMPAIGN_NEVER_PROMOTES_TO_OWNER": "A review never makes anyone an Owner. An Owner assigns that role on the members page.",
       "CAMPAIGN_MODIFY_SETS_NO_CUSTOM_ROLE": "A review changes a member to a built-in role only. Custom roles are assigned on the members page.",
       "OWNER_SUBJECT_NEEDS_OWNER_CLOSER": "This review revokes or changes an Owner's access, which only an Owner can do. Ask an Owner to close it.",
       "AI_ADMIN_SUBJECT_NEEDS_OWNER_CLOSER": "This review revokes or changes an AI admin's access, which only an Owner can do, as on the members page. Ask an Owner to close it.",
-      "CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS": "You can't decide on your own access. The review's reviewer, or another Owner or Admin, decides that row."
+      "CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS": "You can't decide on your own access. The review's reviewer, or another Owner or Admin, decides that row.",
+      "EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE": "An External auditor's role is never changed in a review. Revoke their access instead."
     },
     "resource": {
       "agentOne": "agent",
@@ -16664,7 +16668,8 @@
     "EDITOR": "Editor",
     "READER": "Reader",
     "AUDITOR": "Auditor",
-    "AI_ADMIN": "AI admin"
+    "AI_ADMIN": "AI admin",
+    "EXTERNAL_AUDITOR": "External auditor"
   },
   "orgRoles": {
     "ORG_ADMIN": "Org admin",
@@ -21397,5 +21402,10 @@
     "readOnly": "You can read these comments but not add to them.",
     "open": "Comments ({count})",
     "sheetTitle": "Checklist item comments"
+  },
+  "externalAudit": {
+    "title": "External audit",
+    "notYetShared": "Nothing has been shared with you here yet. When the workspace shares areas for your audit, they will appear on this page.",
+    "signOut": "Sign out"
   }
 }

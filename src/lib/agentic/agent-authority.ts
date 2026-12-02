@@ -110,6 +110,8 @@ export class PrincipalUnresolvedError extends Error {
 
 /** Role ladder, lowest first. Mirrors `ROLE_ORDER` in tenant-context. */
 const ROLE_RANK: Record<Role, number> = {
+    // #6041 — rung 0, as in `ROLE_ORDER`.
+    EXTERNAL_AUDITOR: 0,
     // #3699 — READER's rung, as in `ROLE_ORDER`. A label only: the intersected
     // permission sets below are what decide.
     AI_ADMIN: 1,

@@ -179,7 +179,7 @@ type AppPerms = React.ComponentProps<typeof ControlsClient>['appPermissions'];
 /** `computePermissions` (src/lib/tenant-context.ts), restated: that module
  *  imports the Prisma client. */
 function coarse(role: Role): Coarse {
-    const level = { OWNER: 5, ADMIN: 4, EDITOR: 3, AUDITOR: 2, READER: 1, AI_ADMIN: 1 }[role];
+    const level = { OWNER: 5, ADMIN: 4, EDITOR: 3, AUDITOR: 2, READER: 1, AI_ADMIN: 1, EXTERNAL_AUDITOR: 0 }[role];
     return {
         canRead: level >= 1,
         canWrite: level >= 3,

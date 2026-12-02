@@ -38,6 +38,12 @@ An auditor can record fieldwork, review findings, comment and request evidence i
 - **It reads the DSAR register** (`admin.compliance_dsar_view`), from a link on the Audits hub. It cannot record or move a request. The edge admits it to a GET of `/api/t/:slug/admin/dsar-requests` only (`DSAR_VIEW_READ_PATHS`).
 - **It holds no `audits.share`.** Sharing is decided by built-in role, OWNER or ADMIN (`src/lib/audit-readiness/access.ts`).
 
+**The `EXTERNAL_AUDITOR` role exists, and nobody holds it** (#6041, Step 12; deploy 1 of 2).
+
+- **What it is.** The `Role` enum's last value, on rung 0 of every coarse ladder, with an all-false permission set (`noPermissions()` in `src/lib/permissions.ts`). It never carries a custom role (`BUILT_IN_SCOPE_ROLES`, and both built-in-scope CHECKs, widened by `20261202120100_built_in_scope_roles_external_auditor`).
+- **Where it reaches.** Only its own namespace, `/t/:slug/external-audit/**` and GET `/api/t/:slug/external-audit/**`, plus the MFA challenge and enrolment paths. The edge enforces that (`checkExternalAuditorAccess` in `src/lib/auth/guard.ts`, GET and HEAD only), `getTenantCtx` and `getLegacyCtx` refuse the role (`EXTERNAL_AUDITOR_SCOPE`), and the `(app)` layout sends it to the namespace (`src/lib/server/external-auditor-frame.server.ts`). The namespace has a frame of its own beside `(app)` (owner decision 2026-12-02), and its home page says that nothing has been shared yet.
+- **Who writes it.** Nobody. Every writer refuses it: invites, the direct add, the members-page role change (in both directions), an access review's MODIFY (at submission and at close), SCIM, Entra group mappings, SSO JIT, custom-role bases and agent transfers. The census is `tests/unit/external-auditor-role-writers.test.ts`.
+
 **An external auditor never signs in.**
 
 - **What they get.** A share link (`usecases/audit-readiness/sharing.ts`) gives a bearer-token, read-only view of one frozen pack, with each control's objective and the Statement of Applicability rows. Every link expires: 30 days by default, at most 365. They can send typed messages back (comment, evidence request, finding, question).

@@ -23,7 +23,7 @@
 import { auth, signOut } from '@/auth';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { directDestination, readSignInDestinations } from '@/lib/auth/sign-in-destinations';
+import { directDestination, readSignInDestinations, workspaceHome } from '@/lib/auth/sign-in-destinations';
 import { Heading } from '@/components/ui/typography';
 
 export default async function TenantsPage() {
@@ -86,7 +86,7 @@ export default async function TenantsPage() {
                             </Heading>
                         )}
                         {workspaces.map((m) => (
-                            <a key={m.slug} href={`/t/${m.slug}/dashboard`} className={rowClass}>
+                            <a key={m.slug} href={workspaceHome(m)} className={rowClass}>
                                 <div>
                                     {/* The name a person gave it; the slug can read like `acme-corp-mf3x9p`. */}
                                     <p className="font-medium text-content-default">{m.name}</p>

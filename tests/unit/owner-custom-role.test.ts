@@ -147,9 +147,9 @@ beforeEach(() => {
 // ─── THE RULE ──────────────────────────────────────────────────────
 
 describe('the rule — which roles carry no custom role, and whose clear is OWNER-tier', () => {
-    it('OWNER and AI_ADMIN carry none; every other role may', () => {
-        expect([...BUILT_IN_SCOPE_ROLES].sort()).toEqual(['AI_ADMIN', 'OWNER']);
-        expect(TENANT_ROLES.filter((r) => !mayCarryCustomRole(r)).sort()).toEqual(['AI_ADMIN', 'OWNER']);
+    it('OWNER, AI_ADMIN and EXTERNAL_AUDITOR (#6041) carry none; every other role may', () => {
+        expect([...BUILT_IN_SCOPE_ROLES].sort()).toEqual(['AI_ADMIN', 'EXTERNAL_AUDITOR', 'OWNER']);
+        expect(TENANT_ROLES.filter((r) => !mayCarryCustomRole(r)).sort()).toEqual(['AI_ADMIN', 'EXTERNAL_AUDITOR', 'OWNER']);
         for (const r of ['ADMIN', 'EDITOR', 'AUDITOR', 'READER']) expect(mayCarryCustomRole(r)).toBe(true);
     });
 

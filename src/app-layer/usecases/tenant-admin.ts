@@ -354,6 +354,11 @@ async function findActiveMembership(
 }
 
 /** Every refusal of a role change that reads the membership or the tenant. Writes nothing. */
+/** The named reason an External auditor's role change is refused with (#6041). */
+export const EXTERNAL_AUDITOR_ROLE_CHANGE_REFUSAL = 'EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE' as const;
+const EXTERNAL_AUDITOR_ROLE_CHANGE_MESSAGE =
+    'An External auditor’s role is not changed on the members page: remove the membership to end their access.';
+
 async function assertRoleChangeAllowedInTx(
     db: PrismaTx,
     ctx: RequestContext,
@@ -362,6 +367,16 @@ async function assertRoleChangeAllowedInTx(
 ): Promise<void> {
     // Safety: prevent self-demotion
     assertNotSelfDemotion(ctx, membership.userId, role);
+
+    // An External auditor's membership is never moved into a product role
+    // (#6041): it is managed in its own pane (deploy 2), and its reach is its
+    // own grant. The way in is never this page either — the role is not in
+    // `MEMBER_ROLE_CHANGE_ROLES`, so `assertRoleChangeRequested` refused it.
+    if (membership.role === 'EXTERNAL_AUDITOR') {
+        throw new ConflictError(EXTERNAL_AUDITOR_ROLE_CHANGE_MESSAGE, {
+            reason: EXTERNAL_AUDITOR_ROLE_CHANGE_REFUSAL,
+        });
+    }
 
     // Safety: OWNER-boundary checks — only OWNERs can touch OWNER memberships
     // or promote to OWNER. The DB trigger is the backstop; these checks are

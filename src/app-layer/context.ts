@@ -18,7 +18,7 @@ import { assertSsoEnforcementAdmits } from '@/lib/auth/sso-enforcement';
 import { ENTRA_GATE_REFUSAL, isRefusedByEntraGate } from '@/lib/auth/entra-gate-scope';
 import { assertAgentKeyMayActAtRest } from '@/lib/agentic/agent-key-rest-gate';
 import { WORKSPACE_MFA_REQUIRED, workspaceStillAsksThisSession } from '@/lib/auth/workspace-mfa';
-import { isMfaAllowedPath } from '@/lib/auth/guard';
+import { externalAuditHome, isMfaAllowedPath } from '@/lib/auth/guard';
 import { assertApiKeyMayReachPath } from '@/lib/auth/api-key-path-scope';
 
 /**
@@ -68,6 +68,45 @@ async function assertWorkspaceMfaSatisfied(
     if (req) throw forbidden(WORKSPACE_MFA_REQUIRED);
     const { redirect } = await import('next/navigation');
     redirect(`/t/${tenantSlug}/auth/mfa`);
+}
+
+/** The refusal an External auditor gets from the product's own contexts (#6041). */
+export const EXTERNAL_AUDITOR_SCOPE = 'EXTERNAL_AUDITOR_SCOPE' as const;
+
+/**
+ * An External auditor never gets the product's tenant context (#6041). Its
+ * reach is its own grant, read through its own namespace's builder (Step 14);
+ * here the role holds an all-false permission set, and refusing it outright
+ * keeps a route that forgot to check a key from serving it anything.
+ *
+ * The one exception is the MFA challenge and enrolment APIs, by the request's
+ * own path (`isMfaAllowedPath`), so a workspace that requires MFA can be signed
+ * in to: the same exception the workspace-MFA check above makes. An API request
+ * gets a 403; a page is sent to the namespace's home.
+ */
+async function assertNotExternalAuditor(
+    membershipRole: string,
+    tenantSlug: string,
+    req: NextRequest | undefined,
+): Promise<void> {
+    if (membershipRole !== 'EXTERNAL_AUDITOR') return;
+    if (req && isMfaAllowedPath(new URL(req.url).pathname)) return;
+    if (req) throw forbidden(EXTERNAL_AUDITOR_SCOPE, { reason: EXTERNAL_AUDITOR_SCOPE });
+    const { redirect } = await import('next/navigation');
+    redirect(externalAuditHome(tenantSlug));
+}
+
+/**
+ * `getLegacyCtx`'s half: no exception at all. A helper taking the role as a
+ * plain value, as `assertNotExternalAuditor` does, because this is a SCOPE
+ * refusal, not an authorization of any route's action — written inline on the
+ * context it would read as one to `route-authorization-graph`, and pass every
+ * route that builds a context.
+ */
+function refuseExternalAuditorOutright(membershipRole: string): void {
+    if (membershipRole === 'EXTERNAL_AUDITOR') {
+        throw forbidden(EXTERNAL_AUDITOR_SCOPE, { reason: EXTERNAL_AUDITOR_SCOPE });
+    }
 }
 
 export async function getTenantCtx(
@@ -124,6 +163,8 @@ export async function getTenantCtx(
     // ones in the session's capped membership claim; one past the cap is asked
     // here. The MFA challenge and enrolment APIs stay reachable.
     await assertWorkspaceMfaSatisfied(session, ctx.tenant.id, ctx.tenant.slug, req);
+    // An External auditor reaches only its own namespace (#6041).
+    await assertNotExternalAuditor(ctx.membership.role, ctx.tenant.slug, req);
 
     // Enrich the observability context with tenant and user info
     // so that logs/traces emitted downstream automatically include them.
@@ -166,6 +207,9 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
         throw forbidden(ENTRA_GATE_REFUSAL);
     }
     await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role);
+    // Flat legacy routes are never an External auditor's (#6041), MFA included:
+    // those APIs are tenant-scoped.
+    refuseExternalAuditorOutright(ctx.membership.role);
 
     // Enrich the observability context with tenant and user info
     mergeRequestContext({ tenantId: ctx.tenant.id, userId: session.userId });
