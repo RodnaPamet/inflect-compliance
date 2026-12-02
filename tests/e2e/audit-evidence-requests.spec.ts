@@ -17,8 +17,7 @@
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { signInAs } from './e2e-utils';
-import { addTenantMember, created, tenantApi } from './tenant-members';
+import { addTenantMember, created, signInToWorkspace, tenantApi } from './tenant-members';
 
 test.describe('Evidence requests', () => {
     test.describe.configure({ timeout: 240_000 });
@@ -62,7 +61,7 @@ test.describe('Evidence requests', () => {
         const clientCtx = await browser.newContext({ baseURL: testInfo.project.use.baseURL, ignoreHTTPSErrors: true });
         try {
             const clientPage = await clientCtx.newPage();
-            await signInAs(clientPage, client);
+            await signInToWorkspace(clientPage, client, slug);
 
             await test.step('the client finds it under "Asked of me", uploads evidence and submits', async () => {
                 await clientPage.goto(`/t/${slug}/audits/requests`);
