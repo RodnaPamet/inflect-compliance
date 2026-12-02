@@ -20,6 +20,7 @@ import { assertAgentKeyMayActAtRest } from '@/lib/agentic/agent-key-rest-gate';
 import { WORKSPACE_MFA_REQUIRED, workspaceStillAsksThisSession } from '@/lib/auth/workspace-mfa';
 import { externalAuditHome, isMfaAllowedPath } from '@/lib/auth/guard';
 import { assertApiKeyMayReachPath } from '@/lib/auth/api-key-path-scope';
+import { resolveExternalAuditAuthority } from '@/lib/external-audit/authority';
 
 /**
  * Generates or extracts a request ID.
@@ -179,6 +180,78 @@ export async function getTenantCtx(
         membershipRole: ctx.membership.role,
         permissions: ctx.permissions,
         appPermissions: ctx.appPermissions,
+    };
+}
+
+/** The refusal `getExternalAuditCtx` gives any caller that is not an External auditor (#6042). */
+export const NOT_EXTERNAL_AUDITOR = 'NOT_EXTERNAL_AUDITOR' as const;
+
+/**
+ * `getExternalAuditCtx`'s refusal of every other role and of an API key: a
+ * helper taking the facts as values, as the scope refusals above do, so the
+ * route-authorization analyser does not read it as an action's authorization.
+ */
+function refuseUnlessExternalAuditor(membershipRole: string): void {
+    if (membershipRole !== 'EXTERNAL_AUDITOR') {
+        throw forbidden(NOT_EXTERNAL_AUDITOR, { reason: NOT_EXTERNAL_AUDITOR });
+    }
+}
+
+/** An API key never reaches the External auditor's namespace: the role is a person. */
+function refuseApiKeyForExternalAudit(req: NextRequest | undefined): void {
+    const header = req?.headers.get('authorization') ?? '';
+    if (/^Bearer\s+iflk_/i.test(header)) {
+        throw forbidden(NOT_EXTERNAL_AUDITOR, { reason: NOT_EXTERNAL_AUDITOR });
+    }
+}
+
+/**
+ * The context of the External auditor's own namespace (#6042, auditor step
+ * 13; read by Step 14's routes and pages): the tenant gates `getTenantCtx`
+ * applies — session, membership, SSO scope, the Entra gate, SSO enforcement,
+ * workspace MFA — then the membership MUST be an `EXTERNAL_AUDITOR`'s, and its
+ * grant is loaded FRESH onto `ctx.externalAudit` (no cache: a revocation or an
+ * expiry takes effect on the next request).
+ *
+ * Refuses an API key (an External auditor is a person) and every other role,
+ * `NOT_EXTERNAL_AUDITOR`. `getTenantCtx` still refuses this role, so the two
+ * builders never admit the same caller.
+ */
+export async function getExternalAuditCtx(
+    params: { tenantSlug: string },
+    req?: NextRequest,
+): Promise<RequestContext> {
+    refuseApiKeyForExternalAudit(req);
+    const session = await getSessionOrThrow();
+    const requestId = getRequestId(req);
+    const ctx = await resolveTenantContext(params, session.userId);
+    if (isOutsideSsoScope(session.ssoTenantId, ctx.tenant.id)) {
+        throw forbidden(SSO_SCOPE_REFUSAL);
+    }
+    if (isRefusedByEntraGate(session.entraGateDeniedTenantIds, ctx.tenant.id)) {
+        throw forbidden(ENTRA_GATE_REFUSAL);
+    }
+    await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role);
+    await assertWorkspaceMfaSatisfied(session, ctx.tenant.id, ctx.tenant.slug, req);
+    refuseUnlessExternalAuditor(ctx.membership.role);
+
+    const externalAudit = await resolveExternalAuditAuthority(prisma, {
+        tenantId: ctx.tenant.id,
+        membershipId: ctx.membership.id,
+        now: new Date(),
+    });
+    mergeRequestContext({ tenantId: ctx.tenant.id, userId: session.userId });
+
+    return {
+        requestId,
+        userId: session.userId,
+        tenantId: ctx.tenant.id,
+        tenantSlug: ctx.tenant.slug,
+        role: ctx.role,
+        membershipRole: ctx.membership.role,
+        permissions: ctx.permissions,
+        appPermissions: ctx.appPermissions,
+        externalAudit,
     };
 }
 

@@ -307,6 +307,10 @@ a `userId` but stores no contact PII).
 | `AuditEvidenceRequestRequestee` | Business record | No | Cascades with its request (#6038) | As its request |
 | `AuditEvidenceRequestEvidence` | Business record | No | Cascades with its request and with the evidence it links (#6038) | As its request |
 | `AuditEvidenceRequestSequence` | Operational | No | None today — cascade on parent/tenant delete only; one row per audit, the last request number issued (#6038) | No TTL today — candidate for time-boxed prune |
+| `ExternalAuditorGrant` | Security ephemeral | No | `expiresAt`-driven (required; a grant past it reads nothing); `revokedAt` ends one early; cascades with its membership or invitation and with the tenant | What one outside auditor may read, and until when (#6042): the scope mode and the expiry. Holds no name or address — the person is the membership (or invitation) it names. Security lifetime, not a retention conversation; nothing writes it before Step 15 |
+| `ExternalAuditorGrantArea` | Security ephemeral | No | Cascades with its grant | One area of a grant: view, and download (evidence files only — a CHECK) (#6042) |
+| `ExternalAuditorGrantCycle` | Security ephemeral | No | Cascades with its grant and with the audit cycle it names (a deleted cycle only narrows the grant) | One audit cycle a `CYCLES` grant reaches (#6042) |
+| `ExternalAuditorGrantTemplate` | Configuration | No | None today — one row per tenant, cascade on tenant delete | The tenant's default for a new outside auditor's grant: scope mode, expiry days (1..365) and areas (#6042). Configuration only, never read for authority |
 | `TaskKeySequence` | Operational | No | None today — cascade on parent/tenant delete only | No TTL today — candidate for time-boxed prune |
 | `TaskLink` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `TaskWatcher` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |

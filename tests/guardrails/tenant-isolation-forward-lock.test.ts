@@ -61,6 +61,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AuditEvidenceRequestRequestee: 'tests/integration/audit-evidence-requests.test.ts',
     AuditEvidenceRequestEvidence: 'tests/integration/audit-evidence-requests.test.ts',
     AuditEvidenceRequestSequence: 'tests/integration/audit-evidence-requests.test.ts',
+    ExternalAuditorGrant: 'tests/integration/external-auditor-grants.test.ts',
+    ExternalAuditorGrantArea: 'tests/integration/external-auditor-grants.test.ts',
+    ExternalAuditorGrantCycle: 'tests/integration/external-auditor-grants.test.ts',
+    ExternalAuditorGrantTemplate: 'tests/integration/external-auditor-grants.test.ts',
     // Risk- and asset-node links, the same four refusals, in one file.
     ProcessNodeRisk: 'tests/integration/process-node-risk-asset-two-tenant.test.ts',
     ProcessNodeAsset: 'tests/integration/process-node-risk-asset-two-tenant.test.ts',
