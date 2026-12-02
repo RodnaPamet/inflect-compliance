@@ -58,6 +58,10 @@ Click **{{ui:audits.evidenceRequests.transition.OPEN}}**. You are asked whether 
 
 **{{ui:audits.evidenceRequests.detail.edit}}** changes what is asked, the due date and the people, while the request is a draft, open or returned. **{{ui:audits.evidenceRequests.transition.CANCEL}}** closes it for good; it keeps its history.
 
+## What happens next
+
+Each step rings the bell for the people it concerns, never for the person who took it: the people asked when the request is sent, returned or reopened; the requesters when an answer is submitted; both sides when it is accepted or cancelled. While the request is open or returned, both sides are reminded a week before the due date, the day before and on the day. See [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md#staying-informed).
+
 ## Empty and error states
 
 | What you see | What it means | What to do |

@@ -108,6 +108,15 @@ export const OWNERSHIP_RULES: Record<MonitoredEntityType, {
         adminFallbackIntended: true,
         description: 'Finding assignee (supersedes the legacy free-text owner)',
     },
+    AUDIT_EVIDENCE_REQUEST: {
+        // No single owner column: a request names one to five requesters and
+        // one to five people asked, in two participant tables. The scanner
+        // emits one item per person, owned by that person (owner decision
+        // 2026-12-02, #6040), so no item is ever ownerless.
+        ownerField: 'requesters.userId + requestees.userId',
+        adminFallbackIntended: false,
+        description: 'Evidence request — every requester and every person asked, one item each',
+    },
 };
 
 /**

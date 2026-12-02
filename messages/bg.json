@@ -15208,7 +15208,8 @@
       "finding-due": "Предстояща констатация",
       "agent-harness-acceptance-expiry": "Изтичане на приемане на harness недостиг",
       "vulnerability-remediation-due": "Срок за отстраняване на уязвимост",
-      "audit-scheduled": "Планиран одит"
+      "audit-scheduled": "Планиран одит",
+      "evidence-request-due": "Срок на искане за доказателства"
     },
     "category": {
       "evidence": "Доказателства",
@@ -15247,7 +15248,8 @@
       "treatment-plan": "Планове за третиране",
       "agent-harness-acceptance": "Приемания на harness недостиг",
       "asset-vulnerability": "Уязвимости на активи",
-      "audit": "Одити"
+      "audit": "Одити",
+      "evidence-request": "Искания за доказателства"
     },
     "filterAria": "Филтриране на крайни срокове по категория",
     "myDeadlines": "Моите крайни срокове",
@@ -20189,7 +20191,8 @@
         "finding-due": "Предстояща констатация",
         "agent-harness-acceptance-expiry": "Изтичане на приемане на harness недостиг",
         "vulnerability-remediation-due": "Срок за отстраняване на уязвимост",
-        "audit-scheduled": "Планиран одит"
+        "audit-scheduled": "Планиран одит",
+        "evidence-request-due": "Срок на искане за доказателства"
       }
     },
     "emails": {
@@ -20407,7 +20410,8 @@
           "TREATMENT_PLAN": "План за третиране",
           "TREATMENT_MILESTONE": "Етап на третиране",
           "AUDIT_CYCLE": "Одитен цикъл",
-          "FINDING": "Констатация"
+          "FINDING": "Констатация",
+          "AUDIT_EVIDENCE_REQUEST": "Искане за доказателства"
         },
         "column": {
           "status": "Състояние",

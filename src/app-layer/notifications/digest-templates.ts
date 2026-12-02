@@ -62,6 +62,8 @@ const ENTITY_PATH: Record<MonitoredEntityType, string> = {
     // Findings have no detail route; the list page is the honest destination
     // (the calendar loader makes the same call for the same reason).
     FINDING: 'findings',
+    // Each request has its own page; the list is filtered by audit there.
+    AUDIT_EVIDENCE_REQUEST: 'audits/requests',
 };
 
 // ─── Text Rendering Helpers ─────────────────────────────────────────
