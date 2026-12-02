@@ -146,6 +146,11 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         // links and its numbering. A row names the entity, id and action only.
         'AuditEvidenceRequest', 'AuditEvidenceRequestRequester', 'AuditEvidenceRequestRequestee',
         'AuditEvidenceRequestEvidence', 'AuditEvidenceRequestSequence',
+        // External auditor grants (#6042): what an outside auditor may read,
+        // beside `AuditorAccount` / `AuditorPackAccess`. A row names the
+        // entity, id and action only.
+        'ExternalAuditorGrant', 'ExternalAuditorGrantArea', 'ExternalAuditorGrantCycle',
+        'ExternalAuditorGrantTemplate',
     ],
     // The findings register's own key (#4574), as `STATS_BY_DOMAIN` counts
     // `openFindings` under it (#5384). `AuditWorkpaperFinding` stays above: it
