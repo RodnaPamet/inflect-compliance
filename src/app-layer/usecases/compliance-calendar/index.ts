@@ -20,6 +20,7 @@
  *   - Task                (dueAt)
  *   - Risk                (nextReviewAt, targetDate)
  *   - Finding             (dueDate)
+ *   - AuditEvidenceRequest(dueDate — one event per person asked)
  *   - RiskTreatmentPlan   (targetDate) + TreatmentMilestone (dueDate)
  *
  * Deliberately OUT of scope — `ReportSchedule.nextRunAt`. It is a system
@@ -98,7 +99,7 @@ import { loadAssetVulnerabilityEvents, loadAuditEvents } from './loaders-asset-a
 import {
     loadEvidenceEvents, loadPolicyEvents, loadVendorEvents, loadVendorDocumentEvents,
     loadAuditCycleEvents, loadControlEvents, loadTestPlanEvents, loadTaskEvents,
-    loadRiskEvents, loadFindingEvents,
+    loadRiskEvents, loadFindingEvents, loadEvidenceRequestEvents,
 } from './loaders-core';
 import { loadTreatmentMilestoneEvents, loadTreatmentPlanEvents } from './loaders-risk-treatment';
 import {
@@ -183,6 +184,7 @@ const CALENDAR_SOURCES: readonly CalendarSourceDef[] = [
     { name: 'task', permission: 'tasks.view', category: 'task', types: ['task-due'], load: loadTaskEvents },
     { name: 'risk', permission: 'risks.view', category: 'risk', types: ['risk-review', 'risk-target'], load: loadRiskEvents },
     { name: 'finding', permission: 'audits.view', category: 'finding', types: ['finding-due'], load: loadFindingEvents },
+    { name: 'evidence-request', permission: 'audits.view', category: 'audit', types: ['evidence-request-due'], load: loadEvidenceRequestEvents },
     // Epic G-7 — milestones contribute one event per milestone; plans one per non-completed plan target.
     { name: 'treatment-milestone', permission: 'risks.view', category: 'risk', types: ['treatment-milestone-due'], load: loadTreatmentMilestoneEvents },
     { name: 'treatment-plan', permission: 'risks.view', category: 'risk', types: ['treatment-plan-target'], load: loadTreatmentPlanEvents },

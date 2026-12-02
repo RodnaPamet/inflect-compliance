@@ -4,7 +4,7 @@ route: /t/[tenantSlug]/calendar
 
 # {{ui:calendar.title}}
 
-The {{ui:calendar.title}} puts every dated obligation in the workspace on one calendar: evidence and policy reviews, vendor renewals, audit cycles and scheduled audits, control reviews and tests, task due dates, risk reviews, findings, asset vulnerability fix dates and more. It answers "what is due, and when".
+The {{ui:calendar.title}} puts every dated obligation in the workspace on one calendar: evidence and policy reviews, vendor renewals, audit cycles and scheduled audits, evidence request due dates, control reviews and tests, task due dates, risk reviews, findings, asset vulnerability fix dates and more. It answers "what is due, and when".
 
 ## Where to find it
 

@@ -678,6 +678,64 @@ export async function loadRiskEvents(
     return { events, capped };
 }
 
+/**
+ * Evidence request due dates (#6040). One event per person asked (owner
+ * decision 2026-12-02), each owned by that person, so the due date sits in
+ * every requestee's "My deadlines" and pushed calendar; the push keys its
+ * record per user, so the copies never collide. A draft is on nobody's
+ * calendar and a cancelled request is gone; a submitted or accepted one is
+ * done. A deleted audit takes its requests with it. The title is the number
+ * and the title, never the description.
+ */
+export async function loadEvidenceRequestEvents(
+    db: PrismaTx,
+    ctx: RequestContext,
+    range: DateRange,
+    now: Date,
+    limit: number,
+): Promise<CalendarSourceResult> {
+    const rows = await db.auditEvidenceRequest.findMany({
+        where: {
+            tenantId: ctx.tenantId,
+            dueDate: { not: null, gte: range.from, lte: range.to },
+            status: { notIn: ['DRAFT', 'CANCELLED'] },
+            // The soft-delete extension never descends into a relation.
+            audit: { deletedAt: null },
+        },
+        select: {
+            id: true,
+            number: true,
+            title: true,
+            dueDate: true,
+            status: true,
+            requestees: { select: { userId: true }, orderBy: { userId: 'asc' } },
+        },
+        orderBy: { dueDate: 'asc' },
+        take: limit,
+    });
+    const events = rows
+        .filter((r) => r.dueDate)
+        .flatMap((r): CalendarEvent[] => {
+            const date = r.dueDate as Date;
+            const isDone = r.status === 'SUBMITTED' || r.status === 'ACCEPTED';
+            const name = `R-${r.number} ${r.title}`;
+            return r.requestees.map((p) => ({
+                id: `AUDIT_EVIDENCE_REQUEST:${r.id}:evidence-request-due:${p.userId}`,
+                type: 'evidence-request-due',
+                category: 'audit',
+                title: `Evidence request due: ${name}`,
+                entityName: name,
+                date: date.toISOString(),
+                status: classifyStatus(date, now, isDone),
+                entityType: 'AUDIT_EVIDENCE_REQUEST',
+                entityId: r.id,
+                href: tenantHrefFromCtx(ctx, `/audits/requests/${r.id}`),
+                ownerUserId: p.userId,
+            }));
+        });
+    return sourceResult(events, rows.length, limit);
+}
+
 export async function loadFindingEvents(
     db: PrismaTx,
     ctx: RequestContext,

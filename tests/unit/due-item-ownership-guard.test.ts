@@ -100,6 +100,8 @@ describe('OWNERSHIP_RULES — completeness', () => {
         // cycles, 'TASK' for findings), which the digest template turned into
         // a wrong label and a wrong link.
         'AUDIT_CYCLE', 'FINDING',
+        // #6040 — owned per person through two participant tables.
+        'AUDIT_EVIDENCE_REQUEST',
     ];
 
     test('every MonitoredEntityType has an ownership rule', () => {

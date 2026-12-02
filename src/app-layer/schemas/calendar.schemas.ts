@@ -96,6 +96,8 @@ export const CALENDAR_EVENT_TYPES = [
     // The scheduled date of an individual audit, distinct from the CYCLE it
     // belongs to — a cycle spans months; this is the day fieldwork starts.
     'audit-scheduled',
+    // An evidence request's due date (#6040), one per person asked.
+    'evidence-request-due',
     // control
     'control-review',
     'control-test-due',
@@ -199,7 +201,8 @@ export interface CalendarEvent {
         | 'TREATMENT_MILESTONE'
         | 'FINDING'
         | 'ASSET_VULNERABILITY'
-        | 'AUDIT';
+        | 'AUDIT'
+        | 'AUDIT_EVIDENCE_REQUEST';
     entityId: string;
     /**
      * Tenant-relative href for click-through. The route handler builds
@@ -375,6 +378,7 @@ export const CALENDAR_SOURCE_NAMES = [
     'agent-harness-acceptance',
     'asset-vulnerability',
     'audit',
+    'evidence-request',
     'access-review',
     'training',
     'incident-notification',

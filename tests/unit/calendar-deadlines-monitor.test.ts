@@ -21,6 +21,7 @@ const NOW = new Date('2026-06-01T00:00:00Z');
 const mockAuditCycleFindMany = jest.fn().mockResolvedValue([]);
 const mockVendorDocFindMany = jest.fn().mockResolvedValue([]);
 const mockFindingFindMany = jest.fn().mockResolvedValue([]);
+const mockEvidenceRequestFindMany = jest.fn().mockResolvedValue([]);
 
 const mockLogger = {
     info: jest.fn(),
@@ -37,6 +38,7 @@ beforeEach(() => {
     mockAuditCycleFindMany.mockReset().mockResolvedValue([]);
     mockVendorDocFindMany.mockReset().mockResolvedValue([]);
     mockFindingFindMany.mockReset().mockResolvedValue([]);
+    mockEvidenceRequestFindMany.mockReset().mockResolvedValue([]);
 
     jest.mock('@/lib/observability/logger', () => ({ logger: mockLogger }));
     jest.mock('@/lib/observability/job-runner', () => ({
@@ -53,6 +55,9 @@ beforeEach(() => {
             },
             finding: {
                 findMany: (...a: unknown[]) => mockFindingFindMany(...a),
+            },
+            auditEvidenceRequest: {
+                findMany: (...a: unknown[]) => mockEvidenceRequestFindMany(...a),
             },
         },
     }));
@@ -170,6 +175,7 @@ describe('runCalendarDeadlineMonitor', () => {
             mockAuditCycleFindMany,
             mockVendorDocFindMany,
             mockFindingFindMany,
+            mockEvidenceRequestFindMany,
         ]) {
             expect(m).toHaveBeenCalled();
             const where = m.mock.calls[0][0].where;
@@ -270,5 +276,36 @@ describe('the run record reports what actually happened', () => {
         expect(result.itemsActioned).toBe(1);
         // The one the old record could never show.
         expect(result.itemsSkipped).toBe(1);
+    });
+});
+
+describe('evidence request deadlines (#6040)', () => {
+    it('one item per requester and per person asked, each theirs; OPEN or RETURNED in a live audit only', async () => {
+        mockEvidenceRequestFindMany.mockResolvedValue([
+            {
+                id: 'er-1',
+                tenantId: TENANT_ID,
+                number: 3,
+                title: 'Leaver list',
+                dueDate: new Date('2026-05-30T00:00:00Z'),
+                requesters: [{ userId: 'auditor' }],
+                requestees: [{ userId: 'client' }, { userId: 'client2' }],
+            },
+        ]);
+        const { runCalendarDeadlineMonitor } = await import('@/app-layer/jobs/calendar-deadlines');
+        const r = await runCalendarDeadlineMonitor({ now: NOW });
+
+        const where = mockEvidenceRequestFindMany.mock.calls[0][0].where;
+        expect(where.status).toEqual({ in: ['OPEN', 'RETURNED'] });
+        expect(where.audit).toEqual({ deletedAt: null });
+        expect(r.items.map((i) => [i.entityType, i.ownerUserId, i.urgency, i.name])).toEqual([
+            ['AUDIT_EVIDENCE_REQUEST', 'auditor', 'OVERDUE', 'Evidence request R-3: Leaver list'],
+            ['AUDIT_EVIDENCE_REQUEST', 'client', 'OVERDUE', 'Evidence request R-3: Leaver list'],
+            ['AUDIT_EVIDENCE_REQUEST', 'client2', 'OVERDUE', 'Evidence request R-3: Leaver list'],
+        ]);
+        expect(r.byEntity.AUDIT_EVIDENCE_REQUEST).toBe(3);
+        // One row read, one row emitted: three items are not three rows.
+        expect(r.scanned).toBe(1);
+        expect(r.skipped).toBe(0);
     });
 });

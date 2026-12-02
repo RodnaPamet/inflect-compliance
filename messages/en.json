@@ -15208,7 +15208,8 @@
       "finding-due": "Finding due",
       "agent-harness-acceptance-expiry": "Harness acceptance expires",
       "vulnerability-remediation-due": "Vulnerability fix due",
-      "audit-scheduled": "Audit scheduled"
+      "audit-scheduled": "Audit scheduled",
+      "evidence-request-due": "Evidence request due"
     },
     "category": {
       "evidence": "Evidence",
@@ -15247,7 +15248,8 @@
       "treatment-plan": "Treatment plans",
       "agent-harness-acceptance": "Harness acceptances",
       "asset-vulnerability": "Asset vulnerabilities",
-      "audit": "Audits"
+      "audit": "Audits",
+      "evidence-request": "Evidence requests"
     },
     "filterAria": "Filter deadlines by category",
     "myDeadlines": "My deadlines",
@@ -20189,7 +20191,8 @@
         "finding-due": "Finding due",
         "agent-harness-acceptance-expiry": "Harness acceptance expires",
         "vulnerability-remediation-due": "Vulnerability fix due",
-        "audit-scheduled": "Audit scheduled"
+        "audit-scheduled": "Audit scheduled",
+        "evidence-request-due": "Evidence request due"
       }
     },
     "emails": {
@@ -20407,7 +20410,8 @@
           "TREATMENT_PLAN": "Treatment Plan",
           "TREATMENT_MILESTONE": "Treatment Milestone",
           "AUDIT_CYCLE": "Audit Cycle",
-          "FINDING": "Finding"
+          "FINDING": "Finding",
+          "AUDIT_EVIDENCE_REQUEST": "Evidence Request"
         },
         "column": {
           "status": "Status",

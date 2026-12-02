@@ -51,6 +51,7 @@ beforeEach(() => {
             auditCycle: { findMany: jest.fn().mockResolvedValue([]) },
             vendorDocument: { findMany: jest.fn().mockResolvedValue([]) },
             finding: { findMany: jest.fn().mockResolvedValue([]) },
+            auditEvidenceRequest: { findMany: jest.fn().mockResolvedValue([]) },
             // Epic G-7
             riskTreatmentPlan: {
                 findMany: jest.fn().mockResolvedValue([]),
@@ -82,6 +83,7 @@ beforeEach(() => {
             auditCycle: { findMany: jest.fn().mockResolvedValue([]) },
             vendorDocument: { findMany: jest.fn().mockResolvedValue([]) },
             finding: { findMany: jest.fn().mockResolvedValue([]) },
+            auditEvidenceRequest: { findMany: jest.fn().mockResolvedValue([]) },
             // Epic G-7
             riskTreatmentPlan: {
                 findMany: jest.fn().mockResolvedValue([]),

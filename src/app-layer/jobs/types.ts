@@ -98,7 +98,10 @@ export type MonitoredEntityType =
     // AND the link href from it, so those reminders arrived labelled as the
     // wrong entity and linked to the wrong list page.
     | 'AUDIT_CYCLE'
-    | 'FINDING';
+    | 'FINDING'
+    // An evidence request's due date (#6040): one item per requester and per
+    // person asked, each owned by that person.
+    | 'AUDIT_EVIDENCE_REQUEST';
 
 /**
  * Urgency classification for due items.

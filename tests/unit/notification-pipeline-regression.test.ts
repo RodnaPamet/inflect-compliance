@@ -54,6 +54,7 @@ const spies = {
     auditCycle:      jest.fn().mockResolvedValue([]),
     vendorDocument:  jest.fn().mockResolvedValue([]),
     finding:         jest.fn().mockResolvedValue([]),
+    auditEvidenceRequest: jest.fn().mockResolvedValue([]),
     // Epic G-7 — risk-treatment-plan scanner + Phase 0 transition,
     // plus the milestone scanner. updateMany returns a row-count.
     riskTreatmentPlan:           jest.fn().mockResolvedValue([]),
@@ -82,6 +83,7 @@ beforeEach(() => {
     spies.auditCycle.mockResolvedValue([]);
     spies.vendorDocument.mockResolvedValue([]);
     spies.finding.mockResolvedValue([]);
+    spies.auditEvidenceRequest.mockResolvedValue([]);
     spies.riskTreatmentPlan.mockResolvedValue([]);
     spies.riskTreatmentPlanUpdateMany.mockResolvedValue({ count: 0 });
     spies.treatmentMilestone.mockResolvedValue([]);
@@ -107,6 +109,7 @@ beforeEach(() => {
         auditCycle:       { findMany: (...a: unknown[]) => spies.auditCycle(...a) },
         vendorDocument:   { findMany: (...a: unknown[]) => spies.vendorDocument(...a) },
         finding:          { findMany: (...a: unknown[]) => spies.finding(...a) },
+        auditEvidenceRequest: { findMany: (...a: unknown[]) => spies.auditEvidenceRequest(...a) },
         riskTreatmentPlan: {
             findMany:   (...a: unknown[]) => spies.riskTreatmentPlan(...a),
             updateMany: (...a: unknown[]) => spies.riskTreatmentPlanUpdateMany(...a),
@@ -145,6 +148,7 @@ describe('REGRESSION: query budget per notification-dispatch run', () => {
      *   - auditCycle:      1 (Epic 49 calendar-deadlines monitor — periodEndAt scan)
      *   - vendorDocument:  1 (Epic 49 calendar-deadlines monitor — validTo scan)
      *   - finding:         1 (Epic 49 calendar-deadlines monitor — dueDate scan)
+     *   - auditEvidenceRequest: 1 (calendar-deadlines monitor — evidence request dueDate scan, #6040)
      *
      * If any of these double, someone reintroduced a second scan path.
      */
@@ -161,6 +165,7 @@ describe('REGRESSION: query budget per notification-dispatch run', () => {
         auditCycle:      { spy: 'auditCycle',      maxCalls: 1, source: 'calendar-deadlines' },
         vendorDocument:  { spy: 'vendorDocument',  maxCalls: 1, source: 'calendar-deadlines' },
         finding:         { spy: 'finding',         maxCalls: 1, source: 'calendar-deadlines' },
+        auditEvidenceRequest: { spy: 'auditEvidenceRequest', maxCalls: 1, source: 'calendar-deadlines' },
     };
 
     test('full dispatch run stays within query budget for ALL entity tables', async () => {
@@ -195,6 +200,7 @@ describe('REGRESSION: query budget per notification-dispatch run', () => {
         auditCycle:      { spy: 'auditCycle' as const,      maxCalls: 1 },
         vendorDocument:  { spy: 'vendorDocument' as const,  maxCalls: 1 },
         finding:         { spy: 'finding' as const,         maxCalls: 1 },
+        auditEvidenceRequest: { spy: 'auditEvidenceRequest' as const, maxCalls: 1 },
     }))(
         '%s: at most %j queries per dispatch',
         async (table, { spy, maxCalls }) => {
