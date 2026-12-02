@@ -60,7 +60,7 @@ interface Roster {
 }
 
 // Every role the server's audience schema accepts (`z.nativeEnum(Role)`).
-const ROLE_VALUES = ['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN'] as const;
+const ROLE_VALUES = ['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR'] as const;
 
 export function PolicyAcknowledgementsPanel({
     policyId,

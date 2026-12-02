@@ -45,6 +45,18 @@ enum Role {
   /// `ASSIGNABLE_TENANT_ROLES` still excludes it, so invites, the direct add and
   /// an access review's MODIFY never write it (`ai-admin-role-writers.test.ts`).
   AI_ADMIN
+  /// EXTERNAL_AUDITOR — an outside auditor's read-only membership (#6041,
+  /// auditor programme #6029). Rung 0 with an all-false permission set: what
+  /// it may read is its own grant on the request context (`ctx.externalAudit`),
+  /// never a permission key, and it reaches only `/t/:slug/external-audit/**`
+  /// (the edge, `getTenantCtx` and the `(app)` layout refuse everything else).
+  ///
+  /// LAST on purpose, as AI_ADMIN above: job actor pickers order by `role asc`,
+  /// and this role holds no tenant authority at all.
+  ///
+  /// Added in two deploys. Deploy 1 (this value) has NO writer;
+  /// `external-auditor-role-writers.test.ts` holds the census.
+  EXTERNAL_AUDITOR
 }
 
 /// Hub-and-spoke organization roles (Epic O-1).

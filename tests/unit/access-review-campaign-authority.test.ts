@@ -81,10 +81,12 @@ describe('SubmitDecisionSchema — what a MODIFY may name', () => {
         ]);
     });
 
-    it('the roles a MODIFY may set are every built-in role except OWNER and AI_ADMIN', () => {
+    it('the roles a MODIFY may set are every built-in role except OWNER, AI_ADMIN and EXTERNAL_AUDITOR', () => {
         expect([...CAMPAIGN_MODIFY_ROLES].sort()).toEqual(
-            TENANT_ROLES.filter((r) => r !== 'OWNER' && r !== 'AI_ADMIN').sort(),
+            TENANT_ROLES.filter((r) => r !== 'OWNER' && r !== 'AI_ADMIN' && r !== 'EXTERNAL_AUDITOR').sort(),
         );
+        // EXTERNAL_AUDITOR (#6041) has no writer in deploy 1, a campaign included.
+        expect(SubmitDecisionSchema.safeParse({ decision: 'MODIFY', modifiedToRole: 'EXTERNAL_AUDITOR' }).success).toBe(false);
         // AI_ADMIN stays an enum refusal (#3699) — unchanged by #3727.
         expect(SubmitDecisionSchema.safeParse({ decision: 'MODIFY', modifiedToRole: 'AI_ADMIN' }).success).toBe(false);
     });

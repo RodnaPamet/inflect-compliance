@@ -104,7 +104,7 @@ describe('the role matrix — personnel.view and personnel.manage', () => {
         // TENANT_ROLES is compile-time exhaustive over `Role`, so a seventh
         // role lands here and has to be classified.
         expect([...TENANT_ROLES].sort()).toEqual(
-            ['ADMIN', 'AI_ADMIN', 'AUDITOR', 'EDITOR', 'OWNER', 'READER'].sort(),
+            ['ADMIN', 'AI_ADMIN', 'AUDITOR', 'EDITOR', 'EXTERNAL_AUDITOR', 'OWNER', 'READER'].sort(),
         );
         for (const role of TENANT_ROLES) {
             expect({ role, view: getPermissionsForRole(role).personnel.view }).toEqual({

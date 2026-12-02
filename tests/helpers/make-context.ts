@@ -27,12 +27,13 @@ export function makeRequestContext(
         tenantSlug: 'acme',
         role: r,
         permissions: {
-            canRead: true,
+            // EXTERNAL_AUDITOR (#6041) sits on rung 0: no coarse flag at all.
+            canRead: r !== 'EXTERNAL_AUDITOR',
             canWrite: r === 'OWNER' || r === 'ADMIN' || r === 'EDITOR',
             canAdmin: r === 'OWNER' || r === 'ADMIN',
             canAudit: r === 'OWNER' || r === 'ADMIN' || r === 'AUDITOR',
             // AI_ADMIN (#3699) sits on READER's rung of the coarse ladder.
-            canExport: r !== 'READER' && r !== 'AI_ADMIN',
+            canExport: r !== 'READER' && r !== 'AI_ADMIN' && r !== 'EXTERNAL_AUDITOR',
         },
         appPermissions: getPermissionsForRole(r),
         ...overrides,

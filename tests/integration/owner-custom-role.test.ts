@@ -167,7 +167,8 @@ describeFn('an OWNER never carries a custom role (real DB, two tenants)', () => 
         const update = (id: string, set: string, ...values: unknown[]) =>
             prisma.$executeRawUnsafe(`UPDATE "TenantMembership" SET ${set} WHERE id = $1`, id, ...values);
 
-        for (const role of ['OWNER', 'AI_ADMIN']) {
+        // EXTERNAL_AUDITOR joined in #6041 (20261202120100, the CHECK widened).
+        for (const role of ['OWNER', 'AI_ADMIN', 'EXTERNAL_AUDITOR']) {
             const tag = role.toLowerCase();
             // INSERT with a custom role: refused.
             const refusedInsert = await sqlError(async () =>

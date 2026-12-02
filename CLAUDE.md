@@ -975,7 +975,31 @@ new tenant-membership creation path).
 ### RBAC & Permissions
 
 - `src/lib/permissions.ts` — `PermissionSet` (granular UI flags) resolved from the user's role
-- Built-in roles: `OWNER`, `ADMIN`, `EDITOR`, `READER`, `AUDITOR`, `AI_ADMIN` (Prisma enum `Role`; see the Epic 1 "Role model" paragraph for `AI_ADMIN`)
+- Built-in roles: `OWNER`, `ADMIN`, `EDITOR`, `READER`, `AUDITOR`, `AI_ADMIN`, `EXTERNAL_AUDITOR` (Prisma enum `Role`; see the Epic 1 "Role model" paragraph for `AI_ADMIN`, and the next bullet for `EXTERNAL_AUDITOR`)
+- **`EXTERNAL_AUDITOR` holds nothing, reaches one namespace, and has no writer yet**
+  (#6041, auditor step 12, deploy 1 of 2; `docs/auditor-workspace-design.md`). It is
+  the enum's LAST value (job actor pickers sort `role asc`; the two that pick an
+  accountable person also exclude it), on rung 0 of every coarse ladder, with an
+  all-false permission set (`noPermissions()`): its reach is its own grant on the
+  request context (`ctx.externalAudit`, Step 14), never a permission key, so no
+  route reading a `<domain>.view` key admits it. It reaches only
+  `/t/:slug/external-audit/**` and GET `/api/t/:slug/external-audit/**` (plus the
+  MFA challenge and enrolment paths), held three times: the edge
+  (`checkExternalAuditorAccess`, GET/HEAD only), `getTenantCtx` / `getLegacyCtx`
+  (`EXTERNAL_AUDITOR_SCOPE`; Step 14's namespace gets its own builder, never this
+  one), and the `(app)` layout, which refuses it on every page but its tenant's two
+  MFA pages, read from the path the middleware stamps (`PATHNAME_HEADER`). The
+  namespace has its own frame beside `(app)` (owner decision 2026-12-02), so the
+  product's sidebar, bell and assistant are never an External auditor's. It is in
+  `BUILT_IN_SCOPE_ROLES` (both built-in-scope CHECKs widened), in
+  `NEVER_GROUP_MAPPED_ROLES`, and in no writers' list; a membership holding it is
+  never moved into a product role (members page, campaign MODIFY: 409
+  `EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE`). Deploy 2 (Step 15, #6044) adds its
+  writers: invitations and `/admin/external-auditors`.
+  `tests/unit/external-auditor-role-writers.test.ts` is the census (`WRITERS` empty).
+  Keep the scope refusals in `getTenantCtx` / `getLegacyCtx` as helpers taking the
+  role as a value: written inline on `ctx` they read as a route authorization to
+  `route-authorization-graph` and would pass every route that builds a context.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two

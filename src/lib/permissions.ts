@@ -853,8 +853,17 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 },
             };
         }
+        case 'EXTERNAL_AUDITOR':
+            // #6041 — an outside auditor holds NO permission key. What it may
+            // read is its own grant on the request context
+            // (`ctx.externalAudit`, Step 14), scoped to what the client
+            // granted; were it a `<domain>.view` key here, every route reading
+            // that key would admit it without the grant's cycle scope. The edge,
+            // `getTenantCtx` and the `(app)` layout keep it out of everything
+            // but `/t/:slug/external-audit/**` besides.
+            return noPermissions();
         default: {
-            // Exhaustive: a seventh `Role` is a type error here rather than a
+            // Exhaustive: a new `Role` is a type error here rather than a
             // silent READER. At runtime an unrecognised value (a stale claim,
             // a hand-written row) still fails CLOSED to READER.
             const unhandled: never = role;
@@ -862,6 +871,19 @@ export function getPermissionsForRole(role: Role): PermissionSet {
             return readerPermissions();
         }
     }
+}
+
+/**
+ * Every key of every domain false, built from `PERMISSION_SCHEMA` so a key
+ * added to the schema is false here without anybody remembering this function
+ * (#6041, the External auditor's set).
+ */
+export function noPermissions(): PermissionSet {
+    const set: Record<string, Record<string, boolean>> = {};
+    for (const [domain, actions] of Object.entries(PERMISSION_SCHEMA)) {
+        set[domain] = Object.fromEntries(actions.map((action) => [action, false]));
+    }
+    return set as unknown as PermissionSet;
 }
 
 /**

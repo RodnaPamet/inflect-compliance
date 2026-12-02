@@ -17,6 +17,9 @@
  *      `admin.owner_management`, as it does on the members page, where only an
  *      OWNER moves a member out of that role (#4130) or deactivates one
  *      (#4118).
+ *   6. A campaign never changes an External auditor's role (#6041): that
+ *      membership is managed in its own pane (deploy 2), never moved into a
+ *      product role. A REVOKE of one is allowed; a MODIFY is refused.
  *   5. Nobody decides the row whose subject is themselves — not the assigned
  *      reviewer, not an ADMIN, not an OWNER (#4130). A reviewer certifying
  *      their own access is the segregation-of-duties failure an access review
@@ -38,6 +41,7 @@ export const MEMBER_DECISION_REFUSAL = {
     OWNER_SUBJECT_NEEDS_OWNER_CLOSER: 'OWNER_SUBJECT_NEEDS_OWNER_CLOSER',
     AI_ADMIN_SUBJECT_NEEDS_OWNER_CLOSER: 'AI_ADMIN_SUBJECT_NEEDS_OWNER_CLOSER',
     DECIDER_IS_SUBJECT: 'CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS',
+    EXTERNAL_AUDITOR_HAS_ITS_OWN_PANE: 'EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE',
 } as const;
 
 export type MemberDecisionRefusal = (typeof MEMBER_DECISION_REFUSAL)[keyof typeof MEMBER_DECISION_REFUSAL];
@@ -51,6 +55,8 @@ export const MEMBER_DECISION_REFUSAL_MESSAGE: Readonly<Record<MemberDecisionRefu
         'Demoting or revoking an OWNER membership through a campaign is an OWNER’s change: only an OWNER can close this campaign.',
     AI_ADMIN_SUBJECT_NEEDS_OWNER_CLOSER:
         'Changing or revoking an AI admin’s access through a campaign is an OWNER’s change, as it is on the members page: only an OWNER can close this campaign.',
+    EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE:
+        'An External auditor’s role is never changed by a campaign or on the members page: revoke the access instead.',
     CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS:
         'Nobody records, changes or discards the decision on their own access: somebody else — the campaign’s reviewer, or another OWNER or ADMIN — decides that row.',
 };

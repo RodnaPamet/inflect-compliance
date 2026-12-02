@@ -47,11 +47,16 @@ export function assertCanResolveIssue(ctx: RequestContext) {
 }
 
 /**
- * ADMIN, EDITOR, and AUDITOR can add comments (broader for collaboration).
- * READER cannot comment, and nor can AI_ADMIN (#3699), which reads like one.
+ * OWNER, ADMIN, EDITOR and AUDITOR can add comments (broader for
+ * collaboration). An ALLOW-list (#6041): READER and AI_ADMIN (#3699, which
+ * reads like one) cannot, and nor can EXTERNAL_AUDITOR or any role added
+ * later — it was a deny-list, the one check that would have admitted a rung-0
+ * role holding no permission at all.
  */
+const COMMENTING_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'EDITOR', 'AUDITOR']);
+
 export function assertCanComment(ctx: RequestContext) {
-    if (ctx.role === 'READER' || ctx.role === 'AI_ADMIN') {
+    if (!COMMENTING_ROLES.has(ctx.role)) {
         throw forbidden('You do not have permission to comment on issues.');
     }
 }

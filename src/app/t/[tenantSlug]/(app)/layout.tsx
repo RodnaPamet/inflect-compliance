@@ -9,6 +9,8 @@ import { AssistantLauncher } from '@/components/assistant/AssistantLauncher';
 import { AssistantTopBarButton } from '@/components/assistant/AssistantTopBarButton';
 import { CommandPaletteTopBarButton } from '@/components/command-palette';
 import { AssistantPageContextProvider } from '@/components/assistant/assistant-page-context';
+import { appFrameRefusesViewer } from '@/lib/server/external-auditor-frame.server';
+import { externalAuditHome } from '@/lib/auth/guard';
 
 /**
  * Tenant app layout — Server Component.
@@ -27,13 +29,26 @@ import { AssistantPageContextProvider } from '@/components/assistant/assistant-p
  */
 export default async function AppLayout({
     children,
+    params,
 }: {
     children: React.ReactNode;
+    params: Promise<{ tenantSlug: string }>;
 }) {
     // Resolve session server-side — no client-side useSession() needed
     const session = await auth();
     if (!session?.user) {
         redirect('/login');
+    }
+
+    // An External auditor's screens have their own frame (#6041, owner
+    // decision 2026-12-02); this one is never theirs, MFA pages aside. Before
+    // anything renders, so no shell component calls an API it is refused.
+    const { tenantSlug } = await params;
+    if (
+        session.user.id &&
+        (await appFrameRefusesViewer({ userId: session.user.id, tenantSlug, memberships: session.user.memberships }))
+    ) {
+        redirect(externalAuditHome(tenantSlug));
     }
 
     // Resolve translations server-side — passed as plain string to AppShell

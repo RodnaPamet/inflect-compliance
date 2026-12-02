@@ -99,6 +99,10 @@ const EXEMPT_FILES = new Set<string>([
     // User-scoped, sit outside the main app navigation hierarchy.
     "src/app/t/[tenantSlug]/(app)/auth/mfa/page.tsx",
     "src/app/t/[tenantSlug]/(app)/security/mfa/page.tsx",
+    // The External auditor's home (#6041): its own frame beside `(app)`, with
+    // no product navigation for a trail to point into — the role reaches
+    // nothing above it.
+    "src/app/t/[tenantSlug]/external-audit/page.tsx",
 
     // ── Resource-scoped sub-pages ───────────────────────────────
     // The parent detail page already owns the breadcrumb context;

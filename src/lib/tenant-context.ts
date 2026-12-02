@@ -45,6 +45,10 @@ const ROLE_ORDER: Record<Role, number> = {
     // every usecase that gates on the coarse tier alone, which is most of the
     // product's writes.
     AI_ADMIN: 1,
+    // #6041 — rung 0: no coarse flag at all, `canRead` included. An External
+    // auditor's reach is its own grant on the request context
+    // (`ctx.externalAudit`), never this ladder or a permission key.
+    EXTERNAL_AUDITOR: 0,
 };
 
 /**
