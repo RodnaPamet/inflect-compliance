@@ -30,6 +30,7 @@ let auditId = '';
 
 async function clear() {
     for (const t of [A, B]) {
+        await prisma.notification.deleteMany({ where: { tenantId: t } });
         await prisma.notificationOutbox.deleteMany({ where: { tenantId: t } });
         await prisma.auditEvidenceRequest.deleteMany({ where: { tenantId: t } });
         await prisma.auditEvidenceRequestSequence.deleteMany({ where: { tenantId: t } });
