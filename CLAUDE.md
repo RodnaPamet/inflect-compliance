@@ -1015,6 +1015,23 @@ new tenant-membership creation path).
   (owner decisions 2026-12-02); packs are FROZEN or EXPORTED only.
   `ExternalAuditorGrantTemplate` is configuration and is never read for
   authority (a unit test reads both modules for it).
+  **Its reads** (#6043, Step 14): GET-only routes under
+  `/api/t/:slug/external-audit/` (`[area]`, `[area]/[id]`,
+  `files/[fileId]/download`), all through ONE module,
+  `usecases/external-audit-reads.ts`. Every read asks the area assert FIRST,
+  reads through the scope builder, is never cached (`cachedListRead` keys
+  ignore the grant), and selects a projection that names NOBODY (owner
+  decision 2026-12-02: no owner, assignee, executor, creator, user id, name or
+  address; a unit test walks every `EXTERNAL_AUDIT_*_SELECT`). A linked
+  control, audit or cycle outside the scope is left out; an out-of-scope record
+  is a 404. The download reuses every member gate (`serveEvidenceFileInTx` in
+  `usecases/evidence.ts`, with the caller's own holder rule) and records
+  `EVIDENCE_DOWNLOADED`; the pack view is the share page's
+  `buildSharedPackView` with `omitPeople`. `externalAudit` is a permission bag
+  to `route-authorization-graph`, so the assert's `throw` branches count as
+  decisions; keep them reading `ctx.externalAudit` inline.
+  `tests/unit/external-auditor-namespace-confinement.test.ts` keeps
+  `getExternalAuditCtx` inside the namespace and its routes GET-only.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two

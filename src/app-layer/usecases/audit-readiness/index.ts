@@ -44,10 +44,12 @@ export {
     listAuditors,
     listPackShares,
     getShareLinkLocale,
+    buildSharedPackView,
+    snapshotWithoutPeople,
 } from './sharing';
 export type {
     AddShareCommentInput, ShareCommentRow, AuditShareCommentKind,
-    AuditorSummary, AuditorPackAccessRef, PackShareRow,
+    AuditorSummary, AuditorPackAccessRef, PackShareRow, SharedPackView,
 } from './sharing';
 
 // Page-data orchestration (collapses 1+N waterfall on the overview page)

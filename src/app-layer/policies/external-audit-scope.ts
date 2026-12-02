@@ -48,12 +48,13 @@ export const EXTERNAL_AUDIT_REFUSAL = {
 } as const;
 export type ExternalAuditRefusal = (typeof EXTERNAL_AUDIT_REFUSAL)[keyof typeof EXTERNAL_AUDIT_REFUSAL];
 
+/** Writes the `AUTHZ_DENIED` row and returns the 403 for the caller to throw. */
 async function deny(
     ctx: RequestContext,
     area: ExternalAuditAreaName,
     mode: ExternalAuditReadMode,
     reason: ExternalAuditRefusal,
-): Promise<never> {
+): Promise<Error> {
     await appendAuditEntryOrQueue({
         tenantId: ctx.tenantId,
         userId: ctx.userId,
@@ -65,12 +66,17 @@ async function deny(
         detailsJson: { category: 'access', event: 'authz_denied', reason, area, mode },
         metadataJson: { role: ctx.role, reason },
     });
-    throw forbidden(reason, { reason });
+    return forbidden(reason, { reason });
 }
 
 /**
  * Refuse, with an `AUTHZ_DENIED` row, unless this External auditor's live
  * grant covers `area` for `mode`. Returns the authority to build the read with.
+ *
+ * Each check reads `ctx.externalAudit` in its own throwing branch, which is
+ * the shape the route-authorization analyser recognises as a decision
+ * (`tests/helpers/route-authorization-graph.ts`, `externalAudit` is one of its
+ * permission bags): the namespace's routes are then seen to authorise.
  */
 export async function assertCanReadExternalAuditArea(
     ctx: RequestContext,
@@ -78,17 +84,19 @@ export async function assertCanReadExternalAuditArea(
     mode: ExternalAuditReadMode = 'view',
     now: Date = new Date(),
 ): Promise<ExternalAuditAuthority> {
-    const authority = ctx.externalAudit;
-    if (!authority || authority.grantId === null) return deny(ctx, area, mode, EXTERNAL_AUDIT_REFUSAL.NO_GRANT);
-    if (!isExternalAuditAuthorityLive(authority, now)) {
-        return deny(ctx, area, mode, EXTERNAL_AUDIT_REFUSAL.GRANT_EXPIRED);
+    if (!ctx.externalAudit || ctx.externalAudit.grantId === null) {
+        throw await deny(ctx, area, mode, EXTERNAL_AUDIT_REFUSAL.NO_GRANT);
     }
-    const granted = authority.areas[area];
-    if (!granted || !granted.view) return deny(ctx, area, mode, EXTERNAL_AUDIT_REFUSAL.AREA_NOT_GRANTED);
-    if (mode === 'download' && !(granted.download && DOWNLOADABLE_AREAS.has(area))) {
-        return deny(ctx, area, mode, EXTERNAL_AUDIT_REFUSAL.DOWNLOAD_NOT_GRANTED);
+    if (!isExternalAuditAuthorityLive(ctx.externalAudit, now)) {
+        throw await deny(ctx, area, mode, EXTERNAL_AUDIT_REFUSAL.GRANT_EXPIRED);
     }
-    return authority;
+    if (!ctx.externalAudit.areas[area]?.view) {
+        throw await deny(ctx, area, mode, EXTERNAL_AUDIT_REFUSAL.AREA_NOT_GRANTED);
+    }
+    if (mode === 'download' && !(ctx.externalAudit.areas[area].download && DOWNLOADABLE_AREAS.has(area))) {
+        throw await deny(ctx, area, mode, EXTERNAL_AUDIT_REFUSAL.DOWNLOAD_NOT_GRANTED);
+    }
+    return ctx.externalAudit;
 }
 
 // ─── Where-builders ─────────────────────────────────────────────────────

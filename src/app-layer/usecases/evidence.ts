@@ -5,7 +5,7 @@ import { assertCanReadEvidence, assertCanEditEvidence, assertCanUploadEvidence }
 import { logEvent } from '../events/audit';
 import { assertMayChangeEvidenceControlLinks } from './evidence-control-links';
 import { notFound, badRequest, forbidden, conflict } from '@/lib/errors/types';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { cachedListRead, bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import type { EvidenceType, ReviewCadence } from '@prisma/client';
 import { z } from 'zod';
@@ -1529,16 +1529,54 @@ function linkedHolder(count: { evidenceControlLinks?: number; evidenceRequestLin
     return (count.evidenceControlLinks ?? 0) > 0 || (count.evidenceRequestLinks ?? 0) > 0;
 }
 
+/** A record holding the file, as the download gates read it. */
+export interface EvidenceFileHolder {
+    id: string;
+    deletedAt: Date | null;
+    isArchived: boolean;
+    _count: { evidenceControlLinks: number; evidenceRequestLinks: number };
+}
+
+/**
+ * The caller's own rule for whether it may read a file, asked after every
+ * shared gate passed: `chosen` is the live holder the gates were asked of, and
+ * `live` every live holder of the file. It throws to refuse.
+ */
+export type EvidenceFileHolderRule = (
+    db: PrismaTx,
+    chosen: EvidenceFileHolder,
+    live: readonly EvidenceFileHolder[],
+) => Promise<void> | void;
+
 export async function downloadEvidenceFile(
     ctx: RequestContext,
     fileId: string,
     options: { purpose?: EvidenceFilePurpose } = {},
 ) {
     assertCanRead(ctx);
-    const purpose: EvidenceFilePurpose = options.purpose ?? 'download';
-    const verb = purpose === 'preview' ? 'previewed' : 'downloaded';
+    return runInTenantContext(ctx, (db) =>
+        serveEvidenceFileInTx(db, ctx, fileId, options.purpose ?? 'download', memberHolderRule(ctx)),
+    );
+}
 
-    return runInTenantContext(ctx, async (db) => {
+/**
+ * Every gate a file read passes, the record of it, and the read itself
+ * (#6043: shared with the External auditor's download, which brings its own
+ * `holderRule`). The gates, in order: a STORED file in the tenant, the tenant
+ * key, the AV scan, the version chain walked to its head, an owning record
+ * that is neither orphaned, deleted nor archived — then the caller's rule.
+ * Only then is `EVIDENCE_DOWNLOADED` / `EVIDENCE_PREVIEWED` written and the
+ * file read.
+ */
+export async function serveEvidenceFileInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    fileId: string,
+    purpose: EvidenceFilePurpose,
+    holderRule: EvidenceFileHolderRule,
+) {
+    const verb = purpose === 'preview' ? 'previewed' : 'downloaded';
+    {
         const fileRecord = await FileRepository.getById(db, ctx, fileId);
         if (!fileRecord) throw notFound('File not found');
         if (fileRecord.status !== 'STORED') throw notFound('File is not available for download');
@@ -1631,18 +1669,7 @@ export async function downloadEvidenceFile(
             throw notFound('Evidence has been archived and is no longer available for download');
         }
 
-        if (!ctx.permissions.canWrite) {
-            // The `!evidence` half of this condition used to live here and was
-            // the ONLY thing refusing an orphaned file — which is why the hole
-            // was read-tier-shaped. It is now unreachable (the check above
-            // throws first, for every role), so this is purely the
-            // control-link rule it was always meant to be.
-            // Evidence given in answer to an audit's evidence request (#6038)
-            // is downloadable on the same terms: it is what the auditor asked for.
-            if (!linkedHolder(evidence._count)) {
-                throw forbidden('You can only download evidence that is linked to a control or an evidence request. Contact an admin to link this evidence.');
-            }
-        }
+        await holderRule(db, evidence, live);
 
         await logEvent(db, ctx, {
             action: EVIDENCE_FILE_AUDIT_ACTION[purpose],
@@ -1693,7 +1720,25 @@ export async function downloadEvidenceFile(
             sizeBytes: fileRecord.sizeBytes,
             sha256: fileRecord.sha256,
         };
-    });
+    }
+}
+
+/** The member rule: the write tier reads any file; the read tier a linked one. */
+function memberHolderRule(ctx: RequestContext): EvidenceFileHolderRule {
+    return (_db, evidence) => {
+        if (!ctx.permissions.canWrite) {
+            // The `!evidence` half of this condition used to live here and was
+            // the ONLY thing refusing an orphaned file — which is why the hole
+            // was read-tier-shaped. It is now unreachable (the shared gates
+            // throw first, for every role), so this is purely the
+            // control-link rule it was always meant to be.
+            // Evidence given in answer to an audit's evidence request (#6038)
+            // is downloadable on the same terms: it is what the auditor asked for.
+            if (!linkedHolder(evidence._count)) {
+                throw forbidden('You can only download evidence that is linked to a control or an evidence request. Contact an admin to link this evidence.');
+            }
+        }
+    };
 }
 
 // ─── Bulk actions (canonical BulkActionBar rollout — wave B) ───

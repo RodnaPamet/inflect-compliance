@@ -106,7 +106,7 @@ describe('EXTERNAL_AUDITOR_PATH_PREFIXES — the whole allowlist, pinned', () =>
         );
     });
 
-    it('no product page or route lives in the namespace yet (Step 14 builds it, outside `(app)`)', () => {
+    it('no `(app)` page lives in the namespace (its pages have their own frame, outside `(app)`)', () => {
         expect(appPages.filter((p) => p.includes('/external-audit'))).toEqual([]);
     });
 
@@ -120,7 +120,7 @@ describe('the real middleware, for an EXTERNAL_AUDITOR in the URL tenant', () =>
     // A public path (`PUBLIC_API_REGEXES`: the device agent's report) carries no
     // session at all and authenticates itself in its handler, so no role gate
     // reads it; it is outside this population by construction.
-    it('refuses every tenant API route on disk but the MFA ones (and self-authenticating public ones), by GET', async () => {
+    it('refuses every tenant API route on disk but its namespace and the MFA ones (and self-authenticating public ones), by GET', async () => {
         const admitted: string[] = [];
         for (const rel of apiRoutes) {
             const url = apiUrlOf(rel);
@@ -136,9 +136,23 @@ describe('the real middleware, for an EXTERNAL_AUDITOR in the URL tenant', () =>
             }
         }
         expect(admitted.sort()).toEqual(
-            apiRoutes.map(apiUrlOf).filter((u) => isMfaAllowedPath(u) || isPublicPath(u)).sort(),
+            apiRoutes
+                .map(apiUrlOf)
+                .filter((u) => isMfaAllowedPath(u) || isPublicPath(u) || u.startsWith('/api/t/acme/external-audit/'))
+                .sort(),
         );
         expect(admitted.length).toBeGreaterThan(0);
+    });
+
+    it('admits its namespace routes by GET only (#6043): a write to one is refused', async () => {
+        const namespace = apiRoutes.map(apiUrlOf).filter((u) => u.startsWith('/api/t/acme/external-audit/'));
+        expect(namespace.length).toBeGreaterThanOrEqual(3);
+        for (const url of namespace) {
+            expect(passedThrough(await run('EXTERNAL_AUDITOR', url))).toBe(true);
+            for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+                expect(passedThrough(await run('EXTERNAL_AUDITOR', url, method))).toBe(false);
+            }
+        }
     });
 
     it('sends every `(app)` page on disk but the two MFA pages to the namespace home', async () => {
