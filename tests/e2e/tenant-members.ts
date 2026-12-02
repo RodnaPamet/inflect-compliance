@@ -5,7 +5,7 @@
  * owner to act.
  */
 import type { APIResponse, Browser, Page, TestInfo } from '@playwright/test';
-import { createIsolatedTenant, signInAs, type IsolatedTenantCredentials } from './e2e-utils';
+import { createIsolatedTenant, safeGoto, signInAs, type IsolatedTenantCredentials } from './e2e-utils';
 
 export type TenantMemberRole = 'OWNER' | 'ADMIN' | 'EDITOR' | 'READER' | 'AUDITOR';
 
@@ -57,4 +57,43 @@ export async function addTenantMember(
         await ctx.close();
     }
     return person;
+}
+
+/**
+ * Sign a member in and land on `tenantSlug`'s dashboard. A person added with
+ * `addTenantMember` holds two memberships (their own workspace and the one they
+ * joined), so a sign-in lands on the `/tenants` picker, which `signInAs` treats
+ * as a failed login. This picks the workspace there, as the invite flow does.
+ */
+export async function signInToWorkspace(
+    page: Page,
+    credentials: { ownerEmail: string; ownerPassword: string },
+    tenantSlug: string,
+): Promise<void> {
+    await safeGoto(page, '/login', { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    const form = page.locator('#credentials-form');
+    const email = form.locator('input[type="email"][name="email"]');
+    await email.waitFor({ state: 'visible', timeout: 30_000 });
+    // Wait for hydration, or the submit is a native form POST.
+    await page.waitForFunction(() => {
+        const f = document.querySelector('form');
+        return f && Object.keys(f).some((k) => k.startsWith('__reactEvents') || k.startsWith('__reactFiber'));
+    }, { timeout: 30_000 });
+    await email.fill(credentials.ownerEmail);
+    await form.locator('input[type="password"]').fill(credentials.ownerPassword);
+    await form.locator('button[type="submit"]').click();
+
+    await page.waitForURL(/\/(tenants|t\/[^/]+\/dashboard)/, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    const dashboard = `/t/${tenantSlug}/dashboard`;
+    if (new URL(page.url()).pathname === '/tenants') {
+        // The picker names the workspace, not its slug (#4690); its link carries the slug.
+        const link = page.locator(`a[href="${dashboard}"]`).first();
+        await link.waitFor({ state: 'visible', timeout: 30_000 });
+        await link.click();
+    } else if (!new URL(page.url()).pathname.startsWith(dashboard)) {
+        await safeGoto(page, dashboard, { waitUntil: 'domcontentloaded' });
+    }
+    await page.waitForURL(`**${dashboard}`, { waitUntil: 'domcontentloaded', timeout: 30_000 }).catch(() => {
+        throw new Error(`signInToWorkspace: expected ${dashboard}, landed on ${page.url()}`);
+    });
 }
