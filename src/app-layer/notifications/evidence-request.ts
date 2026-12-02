@@ -1,0 +1,178 @@
+/**
+ * Auditor step 11 (#6040) — the bell for an evidence request.
+ *
+ * Who hears what (owner decisions 2026-12-01 and 2026-12-02, recorded on
+ * #6040). The person acting is never told of their own act, and a draft tells
+ * nobody:
+ *
+ *   OPENED, RETURNED, REOPENED  → the people asked   ("…was opened for you")
+ *   SUBMITTED                   → the requesters     ("…submitted for your review")
+ *   ACCEPTED, CANCELLED         → both sides
+ *   DUE_WEEK / DUE_DAY / TODAY  → both sides, for OPEN or RETURNED requests
+ *
+ * The audience follows the stock sentence each kind already carries
+ * (`@/lib/notifications/stock-notifications`), so nobody reads "for you" about
+ * a request that is not theirs to answer.
+ *
+ * BELL ONLY. The opening email (`EVIDENCE_REQUESTS_OPENED`) is the usecase's
+ * own, and skipping it never skips the bell.
+ *
+ * The row NEVER carries the description, the response note or a return
+ * reason: those are encrypted at rest and a notification row is not. The
+ * label is the request's number and title (`R-3 "Leaver list"`).
+ *
+ * `createMany({ skipDuplicates: true })` on a unique `dedupeKey`:
+ *   - a step's key names the act's instant, so a retry of the same act rings
+ *     nobody twice while the same step taken again later (a second return)
+ *     still rings;
+ *   - a due key names the window and the run-day, the `task-due.ts` shape, so
+ *     the daily scan rings each person at most once per window.
+ */
+import type { PrismaClient } from '@prisma/client';
+
+import { publishNotificationEvent } from '@/lib/notifications/notification-bus';
+import { STOCK_NOTIFICATIONS, recordLabel, stockNotificationText } from '@/lib/notifications/stock-notifications';
+import { evidenceRequestLabel } from '@/lib/audit-evidence-requests/rules';
+import { insertedNotificationIds } from './inserted-ids';
+import { dayKeyInTz, type TaskDueWindow } from './task-due';
+
+export type EvidenceRequestStepKind =
+    | 'EVIDENCE_REQUEST_OPENED'
+    | 'EVIDENCE_REQUEST_SUBMITTED'
+    | 'EVIDENCE_REQUEST_RETURNED'
+    | 'EVIDENCE_REQUEST_ACCEPTED'
+    | 'EVIDENCE_REQUEST_REOPENED'
+    | 'EVIDENCE_REQUEST_CANCELLED';
+
+export type EvidenceRequestDueKind =
+    | 'EVIDENCE_REQUEST_DUE_WEEK'
+    | 'EVIDENCE_REQUEST_DUE_DAY'
+    | 'EVIDENCE_REQUEST_DUE_TODAY';
+
+export type EvidenceRequestBellKind = EvidenceRequestStepKind | EvidenceRequestDueKind;
+
+/** The reminder window each due kind rings for, in `task-due.ts`'s calendar days. */
+export const EVIDENCE_REQUEST_DUE_KIND: Record<TaskDueWindow, EvidenceRequestDueKind> = {
+    week: 'EVIDENCE_REQUEST_DUE_WEEK',
+    day: 'EVIDENCE_REQUEST_DUE_DAY',
+    today: 'EVIDENCE_REQUEST_DUE_TODAY',
+};
+
+type Audience = 'REQUESTEES' | 'REQUESTERS' | 'BOTH';
+
+/** Who each kind is for. Exhaustive, so a new kind has to be placed. */
+export const EVIDENCE_REQUEST_AUDIENCE: Record<EvidenceRequestBellKind, Audience> = {
+    EVIDENCE_REQUEST_OPENED: 'REQUESTEES',
+    EVIDENCE_REQUEST_RETURNED: 'REQUESTEES',
+    EVIDENCE_REQUEST_REOPENED: 'REQUESTEES',
+    EVIDENCE_REQUEST_SUBMITTED: 'REQUESTERS',
+    EVIDENCE_REQUEST_ACCEPTED: 'BOTH',
+    EVIDENCE_REQUEST_CANCELLED: 'BOTH',
+    EVIDENCE_REQUEST_DUE_WEEK: 'BOTH',
+    EVIDENCE_REQUEST_DUE_DAY: 'BOTH',
+    EVIDENCE_REQUEST_DUE_TODAY: 'BOTH',
+};
+
+/**
+ * The people a kind rings, without the actor (a job has none), each once, in a
+ * stable order.
+ */
+export function evidenceRequestRecipients(
+    kind: EvidenceRequestBellKind,
+    requesterIds: readonly string[],
+    requesteeIds: readonly string[],
+    actorUserId: string | null,
+): string[] {
+    const audience = EVIDENCE_REQUEST_AUDIENCE[kind];
+    const people = [
+        ...(audience === 'REQUESTERS' || audience === 'BOTH' ? requesterIds : []),
+        ...(audience === 'REQUESTEES' || audience === 'BOTH' ? requesteeIds : []),
+    ];
+    return [...new Set(people)].filter((id) => id !== actorUserId).sort();
+}
+
+export interface EvidenceRequestBellTarget {
+    tenantId: string;
+    tenantSlug: string;
+    requestId: string;
+    number: number;
+    /** Plaintext title only. */
+    title: string;
+}
+
+/** `R-3 "Leaver list"`: the number and the title, nothing encrypted. */
+export function evidenceRequestBellLabel(t: Pick<EvidenceRequestBellTarget, 'number' | 'title'>): string {
+    return recordLabel(t.title, evidenceRequestLabel(t.number));
+}
+
+/** A step's key: the act's instant makes a retry dedupe and a later repeat ring. */
+export function buildEvidenceRequestStepDedupeKey(
+    tenantId: string,
+    kind: EvidenceRequestStepKind,
+    requestId: string,
+    userId: string,
+    actAt: Date,
+): string {
+    return `${tenantId}:${kind}:${requestId}:${userId}:${actAt.toISOString()}`;
+}
+
+/** A due key: one ring per window per person per run-day in `tz`. */
+export function buildEvidenceRequestDueDedupeKey(
+    tenantId: string,
+    window: TaskDueWindow,
+    requestId: string,
+    userId: string,
+    now: Date,
+    tz = 'UTC',
+): string {
+    return `${tenantId}:EVIDENCE_REQUEST_DUE:${window}:${requestId}:${userId}:${dayKeyInTz(now, tz)}`;
+}
+
+/**
+ * Write one bell per recipient and publish each row actually inserted.
+ * `dedupeKeyFor` decides the step or due key shape.
+ */
+export async function createEvidenceRequestNotifications(
+    db: Pick<PrismaClient, 'notification'>,
+    kind: EvidenceRequestBellKind,
+    target: EvidenceRequestBellTarget,
+    recipientUserIds: readonly string[],
+    dedupeKeyFor: (userId: string) => string,
+): Promise<{ created: number }> {
+    if (recipientUserIds.length === 0) return { created: 0 };
+
+    const title = STOCK_NOTIFICATIONS[kind].title;
+    const message = stockNotificationText(kind, { label: evidenceRequestBellLabel(target) });
+    const linkUrl = `/t/${target.tenantSlug}/audits/requests/${target.requestId}`;
+
+    const rows = recipientUserIds.map((userId) => ({
+        tenantId: target.tenantId,
+        userId,
+        type: 'EVIDENCE_REQUEST_UPDATE' as const,
+        title,
+        message,
+        linkUrl,
+        dedupeKey: dedupeKeyFor(userId),
+    }));
+
+    const result = await db.notification.createMany({ data: rows, skipDuplicates: true });
+
+    if (result.count > 0) {
+        const inserted = await insertedNotificationIds(db, target.tenantId, rows.map((r) => r.dedupeKey));
+        for (const row of rows) {
+            const written = inserted.get(row.dedupeKey);
+            if (!written) continue;
+            publishNotificationEvent(target.tenantId, row.userId, {
+                id: written.id,
+                type: row.type,
+                title: row.title,
+                message: row.message,
+                read: false,
+                linkUrl: row.linkUrl,
+                createdAt: written.createdAt.toISOString(),
+            });
+        }
+    }
+
+    return { created: result.count };
+}

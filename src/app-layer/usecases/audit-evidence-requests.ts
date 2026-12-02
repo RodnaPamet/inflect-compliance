@@ -19,6 +19,10 @@
  *     person per act, listing every request the act opened for them. The
  *     description, response note and return reason are encrypted at rest and
  *     never appear in an email, a notification or an audit row.
+ *   • Every step rings the bell after it commits (#6040,
+ *     `notifications/evidence-request.ts`): opened, returned and reopened for
+ *     the people asked, submitted for the requesters, accepted and cancelled
+ *     for both, never the actor. A failed bell never undoes the step.
  *   • Linking evidence never writes the evidence row.
  *   • A completed or cancelled audit's requests are read-only.
  */
@@ -55,6 +59,12 @@ import {
     assertCanTransitionEvidenceRequest,
 } from '../policies/audit-evidence-request.policies';
 import { enqueueEmail } from '../notifications/enqueue';
+import {
+    buildEvidenceRequestStepDedupeKey,
+    createEvidenceRequestNotifications,
+    evidenceRequestRecipients,
+    type EvidenceRequestStepKind,
+} from '../notifications/evidence-request';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 
@@ -506,6 +516,7 @@ export async function createEvidenceRequest(
         return viewOf(db, ctx, await loadRequest(db, ctx, id));
     });
     if (input.open && input.notifyByEmail) await emailOpenedRequests(ctx, [view.id]);
+    if (input.open) await notifyEvidenceRequestStep(ctx, [view.id], 'EVIDENCE_REQUEST_OPENED');
     return view;
 }
 
@@ -527,7 +538,8 @@ export async function updateEvidenceRequest(
     input: UpdateEvidenceRequestInput,
 ): Promise<EvidenceRequestView> {
     assertCanReadEvidenceRequests(ctx);
-    return runInTenantContext(ctx, async (db) => {
+    const editedAt = new Date();
+    const { view, added } = await runInTenantContext(ctx, async (db) => {
         const row = await loadRequest(db, ctx, requestId);
         await assertCanEditEvidenceRequest(ctx, requestId, factsOf(row));
         await assertPointers(db, ctx, row.auditId, input.controlId, input.auditChecklistItemId);
@@ -575,8 +587,18 @@ export async function updateEvidenceRequest(
                 changedFields: [...Object.keys(data), ...(peopleChanged ? ['people'] : [])].sort(),
             },
         });
-        return viewOf(db, ctx, await loadRequest(db, ctx, requestId));
+        // People newly asked on a request that is out with the client hear of it
+        // as an opening; a draft tells nobody, and removing someone tells nobody.
+        const before = new Set(row.requestees.map((p) => p.userId));
+        const asked = row.status === 'OPEN' || row.status === 'RETURNED'
+            ? requesteeIds.filter((id) => !before.has(id))
+            : [];
+        return { view: await viewOf(db, ctx, await loadRequest(db, ctx, requestId)), added: asked };
     });
+    if (added.length > 0) {
+        await notifyEvidenceRequestStep(ctx, [requestId], 'EVIDENCE_REQUEST_OPENED', { onlyUserIds: added, actAt: editedAt });
+    }
+    return view;
 }
 
 function throwChanged(): never {
@@ -647,6 +669,8 @@ export async function openEvidenceRequests(
         return after.map((r) => toView(ctx, r, names));
     });
     if (input.notifyByEmail) await emailOpenedRequests(ctx, opened.map((v) => v.id));
+    // The bell rings whatever the email choice: Skip suppresses only the email.
+    await notifyEvidenceRequestStep(ctx, opened.map((v) => v.id), 'EVIDENCE_REQUEST_OPENED');
     return { opened };
 }
 
@@ -666,7 +690,7 @@ export async function transitionEvidenceRequest(
     input: TransitionInput,
 ): Promise<EvidenceRequestView> {
     assertCanReadEvidenceRequests(ctx);
-    return runInTenantContext(ctx, async (db) => {
+    const view = await runInTenantContext(ctx, async (db) => {
         const row = await loadRequest(db, ctx, requestId);
         const reason = cleanText(input.reason);
         await assertCanTransitionEvidenceRequest(ctx, requestId, factsOf(row), input.transition, reason);
@@ -707,7 +731,18 @@ export async function transitionEvidenceRequest(
         await logTransition(db, ctx, row, input.transition, {});
         return viewOf(db, ctx, await loadRequest(db, ctx, requestId));
     });
+    await notifyEvidenceRequestStep(ctx, [requestId], TRANSITION_BELL[input.transition]);
+    return view;
 }
+
+/** The bell each step rings once it has committed. */
+const TRANSITION_BELL: Record<Exclude<EvidenceRequestTransition, 'OPEN'>, EvidenceRequestStepKind> = {
+    SUBMIT: 'EVIDENCE_REQUEST_SUBMITTED',
+    ACCEPT: 'EVIDENCE_REQUEST_ACCEPTED',
+    RETURN: 'EVIDENCE_REQUEST_RETURNED',
+    REOPEN: 'EVIDENCE_REQUEST_REOPENED',
+    CANCEL: 'EVIDENCE_REQUEST_CANCELLED',
+};
 
 const TRANSITION_ACTION: Record<EvidenceRequestTransition, string> = {
     OPEN: 'EVIDENCE_REQUEST_OPENED',
@@ -820,6 +855,100 @@ export async function unlinkEvidenceFromRequest(
 }
 
 // ─── Email on opening ───────────────────────────────────────────────
+
+/** The stamp a step wrote, which makes its bell's dedupe key. */
+function stepStamp(
+    kind: EvidenceRequestStepKind,
+    r: { openedAt: Date | null; submittedAt: Date | null; decidedAt: Date | null; cancelledAt: Date | null },
+): Date | null {
+    switch (kind) {
+        case 'EVIDENCE_REQUEST_OPENED':
+            return r.openedAt;
+        case 'EVIDENCE_REQUEST_SUBMITTED':
+            return r.submittedAt;
+        case 'EVIDENCE_REQUEST_ACCEPTED':
+        case 'EVIDENCE_REQUEST_RETURNED':
+        case 'EVIDENCE_REQUEST_REOPENED':
+            return r.decidedAt;
+        case 'EVIDENCE_REQUEST_CANCELLED':
+            return r.cancelledAt;
+    }
+}
+
+/**
+ * Ring the bell for a step that has committed (#6040). Its own transaction,
+ * after the step's, and it never throws: a bell that fails is logged and never
+ * undoes the step. The audience is the kind's (`notifications/evidence-request.ts`),
+ * without the actor, and only people still ACTIVE in this tenant. A draft rings
+ * nobody. `onlyUserIds` narrows it (people added by an edit); `actAt` names the
+ * act when the step wrote no stamp of its own.
+ */
+export async function notifyEvidenceRequestStep(
+    ctx: RequestContext,
+    requestIds: readonly string[],
+    kind: EvidenceRequestStepKind,
+    opts: { onlyUserIds?: readonly string[]; actAt?: Date } = {},
+): Promise<void> {
+    if (!ctx.tenantSlug || requestIds.length === 0) return;
+    try {
+        await runInTenantContext(ctx, async (db) => {
+            const rows = await db.auditEvidenceRequest.findMany({
+                where: { tenantId: ctx.tenantId, id: { in: [...requestIds] }, NOT: { status: 'DRAFT' } },
+                select: {
+                    id: true,
+                    number: true,
+                    title: true,
+                    openedAt: true,
+                    submittedAt: true,
+                    decidedAt: true,
+                    cancelledAt: true,
+                    requesters: { select: { userId: true } },
+                    requestees: { select: { userId: true } },
+                },
+                take: requestIds.length,
+            });
+            const only = opts.onlyUserIds ? new Set(opts.onlyUserIds) : null;
+            const wanted = rows.map((r) => ({
+                row: r,
+                people: evidenceRequestRecipients(
+                    kind,
+                    r.requesters.map((p) => p.userId),
+                    r.requestees.map((p) => p.userId),
+                    ctx.userId,
+                ).filter((id) => !only || only.has(id)),
+            }));
+            const everyone = [...new Set(wanted.flatMap((w) => w.people))];
+            if (everyone.length === 0) return;
+            const active = new Set(
+                (
+                    await db.tenantMembership.findMany({
+                        where: { tenantId: ctx.tenantId, userId: { in: everyone }, status: 'ACTIVE' },
+                        select: { userId: true },
+                        take: everyone.length,
+                    })
+                ).map((m) => m.userId),
+            );
+            for (const { row, people } of wanted) {
+                const actAt = opts.actAt ?? stepStamp(kind, row) ?? new Date();
+                // guardrail-allow: n+1 — one insert per request; an act touches one audit's requests
+                await createEvidenceRequestNotifications(
+                    db,
+                    kind,
+                    { tenantId: ctx.tenantId, tenantSlug: ctx.tenantSlug!, requestId: row.id, number: row.number, title: row.title },
+                    people.filter((id) => active.has(id)),
+                    (userId) => buildEvidenceRequestStepDedupeKey(ctx.tenantId, kind, row.id, userId, actAt),
+                );
+            }
+        });
+    } catch (err) {
+        logger.warn('failed to ring the bell for an evidence request', {
+            component: 'audit-evidence-requests',
+            kind,
+            count: requestIds.length,
+            error: err instanceof Error ? err.message : String(err),
+        });
+    }
+}
 
 /**
  * One email per requestee per act, listing every request the act opened for
@@ -1078,6 +1207,9 @@ export async function importEvidenceRequests(
 
     if (status === 'OPEN' && input.notifyByEmail && result.createdIds.length > 0) {
         await emailOpenedRequests(ctx, result.createdIds);
+    }
+    if (status === 'OPEN' && result.createdIds.length > 0) {
+        await notifyEvidenceRequestStep(ctx, result.createdIds, 'EVIDENCE_REQUEST_OPENED');
     }
     return result;
 }

@@ -678,6 +678,30 @@ executorRegistry.register('task-due-notification', async (payload) => {
     );
 });
 
+// ── evidence-request-due-notification (#6040) ────────────────────────
+
+executorRegistry.register('evidence-request-due-notification', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { processEvidenceRequestDueNotifications } = await import(
+        './evidence-request-due-notification'
+    );
+    const { prisma } = await import('@/lib/prisma');
+    const r = await processEvidenceRequestDueNotifications(prisma, {
+        tenantId: payload.tenantId,
+        tz: env.NOTIFICATIONS_TZ,
+    });
+    return makeResult(
+        'evidence-request-due-notification',
+        startedAt,
+        startMs,
+        r.scanned,
+        r.created,
+        r.skippedDuplicate,
+        { byWindow: r.byWindow },
+    );
+});
+
 // ── retention-sweep ──────────────────────────────────────────────────
 
 executorRegistry.register('retention-sweep', async (payload) => {
