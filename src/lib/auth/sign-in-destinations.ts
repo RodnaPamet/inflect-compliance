@@ -22,7 +22,7 @@
  */
 import prisma from '@/lib/prisma';
 import type { Role } from '@prisma/client';
-import { externalAuditHome } from '@/lib/auth/guard';
+import { externalAuditHome } from '@/lib/auth/external-audit-paths';
 
 export interface WorkspaceDestination {
     slug: string;

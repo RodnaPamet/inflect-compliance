@@ -664,12 +664,12 @@ function tenantPathTemplate(pathname: string): string | null {
  *
  * The edge only PRE-FILTERS. `getTenantCtx`, `getLegacyCtx` and the `(app)`
  * layout refuse the role on the server. Pinned by
- * `tests/unit/external-auditor-edge-allowlist.test.ts`.
+ * `tests/unit/external-auditor-edge-allowlist.test.ts`. The list and the home
+ * live in the dependency-free `./external-audit-paths`.
  */
-export const EXTERNAL_AUDITOR_PATH_PREFIXES: readonly string[] = [
-    '/t/[slug]/external-audit',
-    '/api/t/[slug]/external-audit',
-];
+import { EXTERNAL_AUDITOR_PATH_PREFIXES } from './external-audit-paths';
+export { EXTERNAL_AUDITOR_PATH_PREFIXES };
+export { externalAuditHome } from './external-audit-paths';
 
 /**
  * The request header the middleware stamps with the request's own path on every
@@ -677,11 +677,6 @@ export const EXTERNAL_AUDITOR_PATH_PREFIXES: readonly string[] = [
  * `(app)` layout, which is not handed the path otherwise.
  */
 export const PATHNAME_HEADER = 'x-inflect-pathname';
-
-/** The page a refused External auditor is sent to. */
-export function externalAuditHome(tenantSlug: string): string {
-    return `/t/${tenantSlug}/external-audit`;
-}
 
 /**
  * The edge's question for one request: the tenant to send a refused External
