@@ -113,6 +113,8 @@ model AuditCycle {
   // #6036 — findings carried forward into this cycle (no audit yet).
   findings           Finding[]
   readinessSnapshots ReadinessSnapshot[]
+  // #6042 — External auditor grants scoped to this cycle (cascade on delete).
+  externalAuditorGrantCycles ExternalAuditorGrantCycle[]
 
   @@index([tenantId, frameworkKey, status])
   @@index([tenantId, deletedAt])
@@ -995,4 +997,90 @@ model AuditEvidenceRequestSequence {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@id([tenantId, auditId])
+}
+
+// ─── External auditor grants (#6042, auditor step 13) ───────────────────
+//
+// What an External auditor may read: per area VIEW (and, on EVIDENCE only,
+// DOWNLOAD), over the whole workspace or what the chosen audit cycles'
+// frameworks reach. Loaded fresh on every request onto `ctx.externalAudit`
+// (`src/lib/external-audit/authority.ts`) and applied by
+// `src/app-layer/policies/external-audit-scope.ts`. Never a permission key:
+// the role itself holds none. Nothing writes these tables until Step 15.
+
+model ExternalAuditorGrant {
+  id              String                 @id @default(cuid())
+  tenantId        String
+  /// Exactly one of `membershipId` (a redeemed grant) and `inviteId` (one an
+  /// invitation still carries) — a CHECK holds it.
+  membershipId    String?
+  inviteId        String?
+  scopeMode       ExternalAuditScopeMode
+  /// Required: External auditor access always ends (default 90 days).
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  createdByUserId String
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  tenant     Tenant                      @relation(fields: [tenantId], references: [id])
+  membership TenantMembership?           @relation(fields: [membershipId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  invite     TenantInvite?               @relation(fields: [inviteId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  areas      ExternalAuditorGrantArea[]
+  cycles     ExternalAuditorGrantCycle[]
+
+  @@unique([id, tenantId])
+  /// One grant per membership and per invitation (the one-to-one sides).
+  @@unique([membershipId, tenantId])
+  @@unique([inviteId, tenantId])
+  @@index([tenantId, expiresAt])
+}
+
+model ExternalAuditorGrantArea {
+  id          String            @id @default(cuid())
+  tenantId    String
+  grantId     String
+  area        ExternalAuditArea
+  canView     Boolean           @default(true)
+  /// Download implies view, and exists only on EVIDENCE — two CHECKs.
+  canDownload Boolean           @default(false)
+
+  tenant Tenant               @relation(fields: [tenantId], references: [id])
+  grant  ExternalAuditorGrant @relation(fields: [grantId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([grantId, area])
+  @@index([tenantId, grantId])
+}
+
+model ExternalAuditorGrantCycle {
+  id           String @id @default(cuid())
+  tenantId     String
+  grantId      String
+  auditCycleId String
+
+  tenant Tenant               @relation(fields: [tenantId], references: [id])
+  grant  ExternalAuditorGrant @relation(fields: [grantId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  /// Cascade: a deleted cycle takes its row with it, and the grant only
+  /// narrows (`CYCLES` with no cycle sees nothing).
+  cycle  AuditCycle           @relation(fields: [auditCycleId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([grantId, auditCycleId])
+  @@index([tenantId, grantId])
+  @@index([tenantId, auditCycleId])
+}
+
+/// The tenant's default for a new External auditor's grant. Configuration
+/// only: copied into a grant at invitation (Step 15) and never read for
+/// authority.
+model ExternalAuditorGrantTemplate {
+  id         String                 @id @default(cuid())
+  tenantId   String                 @unique
+  scopeMode  ExternalAuditScopeMode @default(WORKSPACE)
+  /// 1..365, a CHECK.
+  expiryDays Int                    @default(90)
+  /// `{ area, canView, canDownload }[]`, read through `parseGrantTemplateAreas`.
+  areasJson  Json                   @default("[]")
+  updatedAt  DateTime               @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
 }

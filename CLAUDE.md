@@ -981,13 +981,13 @@ new tenant-membership creation path).
   the enum's LAST value (job actor pickers sort `role asc`; the two that pick an
   accountable person also exclude it), on rung 0 of every coarse ladder, with an
   all-false permission set (`noPermissions()`): its reach is its own grant on the
-  request context (`ctx.externalAudit`, Step 14), never a permission key, so no
+  request context (`ctx.externalAudit`), never a permission key, so no
   route reading a `<domain>.view` key admits it. It reaches only
   `/t/:slug/external-audit/**` and GET `/api/t/:slug/external-audit/**` (plus the
   MFA challenge and enrolment paths), held three times: the edge
   (`checkExternalAuditorAccess`, GET/HEAD only), `getTenantCtx` / `getLegacyCtx`
-  (`EXTERNAL_AUDITOR_SCOPE`; Step 14's namespace gets its own builder, never this
-  one), and the `(app)` layout, which refuses it on every page but its tenant's two
+  (`EXTERNAL_AUDITOR_SCOPE`; the namespace has its own builder, `getExternalAuditCtx`,
+  never this one), and the `(app)` layout, which refuses it on every page but its tenant's two
   MFA pages, read from the path the middleware stamps (`PATHNAME_HEADER`). The
   namespace has its own frame beside `(app)` (owner decision 2026-12-02), so the
   product's sidebar, bell and assistant are never an External auditor's. It is in
@@ -1000,6 +1000,21 @@ new tenant-membership creation path).
   Keep the scope refusals in `getTenantCtx` / `getLegacyCtx` as helpers taking the
   role as a value: written inline on `ctx` they read as a route authorization to
   `route-authorization-graph` and would pass every route that builds a context.
+  **Its grant** (#6042, Step 13): `ExternalAuditorGrant` (+ `…Area`, `…Cycle`;
+  membership or invite, CHECK exactly one; required expiry; download is EVIDENCE
+  only, two CHECKs). `getExternalAuditCtx` refuses an API key and any other role
+  (`NOT_EXTERNAL_AUDITOR`) and reads the grant FRESH onto `ctx.externalAudit`
+  (`src/lib/external-audit/authority.ts`); none, revoked or expired is the empty
+  authority. `src/app-layer/policies/external-audit-scope.ts` is the ONLY reader:
+  `assertCanReadExternalAuditArea` (an `AUTHZ_DENIED` row per refusal, expiry
+  re-checked at use) and one where-builder per area. A builder never returns
+  "everything": no live grant, or `CYCLES` with no live cycle, is
+  `{ id: { in: [] } }`, never `undefined`, and deleting a cycle only narrows.
+  `CYCLES` reaches the controls mapped to the live cycles' frameworks, applicable
+  or not, what links to them, and findings attached to a cycle or its audits
+  (owner decisions 2026-12-02); packs are FROZEN or EXPORTED only.
+  `ExternalAuditorGrantTemplate` is configuration and is never read for
+  authority (a unit test reads both modules for it).
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two

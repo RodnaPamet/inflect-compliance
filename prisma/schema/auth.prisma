@@ -376,6 +376,11 @@ model Tenant {
   identityWriteJournal              IdentityWriteJournal[]
   externalWriteJournal              ExternalWriteJournal[]
   externalToolPriorStateRead        ExternalToolPriorStateRead[]
+  // #6042 — External auditor grants and the grant template.
+  externalAuditorGrants             ExternalAuditorGrant[]
+  externalAuditorGrantAreas         ExternalAuditorGrantArea[]
+  externalAuditorGrantCycles        ExternalAuditorGrantCycle[]
+  externalAuditorGrantTemplate      ExternalAuditorGrantTemplate?
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -953,6 +958,8 @@ model TenantMembership {
   // audit trail; the decision row keeps its frozen subjectUserId +
   // snapshotRole fields and stays evidence-quality.
   accessReviewDecisions AccessReviewDecision[] @relation("AccessReviewDecisionMembership")
+  // #6042 — an External auditor's grant (at most one).
+  externalAuditorGrant ExternalAuditorGrant?
 
   @@unique([tenantId, userId])
   @@index([tenantId, status])
@@ -2292,10 +2299,16 @@ model TenantInvite {
   updatedAt   DateTime  @updatedAt
   invitedBy   User      @relation(fields: [invitedById], references: [id])
   tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  // #6042 — the grant an External auditor's invite carries to redemption.
+  externalAuditorGrant ExternalAuditorGrant?
 
   @@unique([tenantId, email])
   @@index([token])
   @@index([tenantId])
+
+  /// #6042 — the composite target of `ExternalAuditorGrant.inviteId`, so a
+  /// grant can never name another tenant's invite.
+  @@unique([id, tenantId])
 }
 
 model TenantScimToken {

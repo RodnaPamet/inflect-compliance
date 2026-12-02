@@ -1311,6 +1311,29 @@ enum AuditCycleStatus {
   COMPLETE
 }
 
+/// #6042 (auditor step 13) — how far an External auditor's grant reaches:
+/// the whole workspace, or what the chosen audit cycles' frameworks reach.
+/// `CYCLES` with no live cycle sees nothing.
+enum ExternalAuditScopeMode {
+  WORKSPACE
+  CYCLES
+}
+
+/// #6042 — the areas an External auditor's grant names, one row each. Download
+/// exists only on EVIDENCE (owner decision: DOWNLOAD means evidence files).
+enum ExternalAuditArea {
+  CONTROLS
+  EVIDENCE
+  POLICIES
+  RISKS
+  ASSETS
+  VENDORS
+  TESTS
+  FINDINGS
+  AUDITS
+  AUDIT_PACKS
+}
+
 enum AuditPackStatus {
   DRAFT
   FROZEN

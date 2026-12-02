@@ -59,6 +59,8 @@ const isDeadlineName = (n: string) =>
  * projection gap gets laundered into a documented decision.
  */
 const EXCLUSIONS: Record<string, string> = {
+    'ExternalAuditorGrant.expiresAt':
+        'The end of an outside auditor\'s read access (#6042), a credential lifetime like `TenantApiKey.expiresAt` and `PeerInvitation.expiresAt`. Lapsing IS the designed outcome: an expired grant reads nothing, and the remedy is a new grant an administrator decides on the facts of the day, not a reminder to extend it. Nothing writes a grant before Step 15, whose admin pane shows each expiry where it is set.',
     'AgentSpendingAuthority.expiresAt':
         'The end of an agent\'s declared spending envelope (Agent Pay Phase 1). Excluded for the reason `AgentProposal.expiresAt` and `LegacyIdentityAlias.expiresAt` are: lapsing IS the designed outcome. An expired envelope authorises nothing, so the agent fails closed, and the remedy is a new declaration that a second person reviews against the facts of the day. A reminder to renew before the date would turn a deliberate bound on spending authority into a prompt to re-approve it, which is the rubber-stamping the four-eyes review exists to prevent. The expiry is shown on the agent\'s register page, where the declaration is made and reviewed.',
     'AccessReviewAgentSpendingWithdrawal.expiresAt':
