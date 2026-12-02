@@ -135,7 +135,11 @@ ENV NEXT_TELEMETRY_DISABLED=1
 #   • IT FAILS THE BUILD. `apk add "openssl>=X"` exits 1 when Alpine cannot
 #     satisfy the constraint (verified), so a version pulled from the repo is
 #     loud at build time instead of quietly resolving to something older.
-RUN apk add --no-cache "openssl>=3.5.8-r0"
+#
+# 2026-12-02: raised to OpenSSL 3.5.10-r0 (CVE-2026-107494, QUIC DoS) and given
+# a busybox floor, 1.37.0-r32 with its ssl_client (CVE-2026-140044): both HIGH,
+# against the unchanged base image, and red on main's Trivy scan.
+RUN apk add --no-cache "openssl>=3.5.10-r0" "busybox>=1.37.0-r32" "ssl_client>=1.37.0-r32"
 
 # REMOVE the npm CLI from the runtime image.
 #
