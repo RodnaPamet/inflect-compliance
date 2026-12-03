@@ -552,13 +552,14 @@ services:
   # See docs/deployment.md "Background worker".
   worker:
     logging: *default-logging
-    # C1b (2026-11-14): max memory.peak 385 MiB over the same 24 hours.
-    # 1.5x is 578, so 768 would satisfy the rule; 1024 is deliberate,
-    # because that is ONE night: the Sunday 05:45 integration passport and
-    # the month-start evidence emitters are not in it, and a V8 heap abort
-    # kills a job silently (exit 134, no OOM kill). Tightened to 768 only
-    # once the recorder's history holds a Sunday and a month start.
-    mem_limit: 1024m
+    # C1b (2026-11-14) kept 1024 over one night's peak (385 MiB) until the
+    # recorder held a Sunday and a month start. Tightened 2026-12-03 (`VM
+    # capacity` history run 47096312981, 192 h from 2026-11-25T16:10Z, no
+    # gaps, the Sunday 05:45 integration passport of 2026-11-29 and the
+    # 2026-12-01 month-start emitters inside it): max memory.peak 452 MiB,
+    # set in the 2026-12-01 00:15-01:45 window; peak anon 334 MiB. 1.5x is
+    # 678, rounded up to 768.
+    mem_limit: 768m
     # Batch-shaped (the 02:00-05:30 UTC chain and every queued job), so one
     # core and half the weight under contention: a heavy pass slows itself,
     # not the request path.
@@ -594,8 +595,10 @@ services:
       - ./.env.prod
     environment:
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
-      # As `app`: the heap ceiling stated, sized below `mem_limit`.
-      NODE_OPTIONS: "--max-old-space-size=768"
+      # As `app`: the heap ceiling stated, sized below `mem_limit`. 576 under
+      # 768m keeps the abort below the limit with ~192 MiB for buffers, code
+      # and native memory; the measured peak anonymous memory is 334 MiB.
+      NODE_OPTIONS: "--max-old-space-size=576"
       # Step 6d — where the LOCAL_ONLY adjudication model lives. A
       # DEPLOYMENT value, never a tenant one: `src/env.ts` records that no
       # tenant setting reaches it, for the same SSRF reason the Jev host is

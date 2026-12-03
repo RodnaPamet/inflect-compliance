@@ -483,7 +483,9 @@ Of the residuals from the 2026-10-09 audit of Flue Phase 1 (made against
 - **Every container has a memory limit and a CPU cap** (C1, applied
   2026-11-12, #5324), set from the peaks C0 measured the same day, and `app`,
   `worker` and the harness scanner re-sized by C1b from 24 hours of measured
-  peaks, the nightly jobs included (2026-11-14): 9,216 MiB of limits across
+  peaks, the nightly jobs included (2026-11-14), and `worker` tightened to
+  768 MiB from 192 hours that hold a Sunday and a month start (2026-12-03):
+  8,960 MiB of limits across
   the stack and its overlays, against a 14.5 GB line (§ Capacity budget). The
   embedding, rerank, parsing, NeMo and PII services the 2026-11-11 wave
   prepared are each held by the capacity rule, and pgvector adds no container
@@ -832,7 +834,9 @@ C0 and C1 answered the fit on 2026-11-12: today's stack was limited to
 did not fit beside it. C1b (2026-11-14) re-sized `app` and `worker` from 24
 hours of measured peaks, the parser and nightly windows included, and cut the
 harness scanner from 512 to 256 MiB (owner-approved): today's stack and its
-overlays are now limited to 9,216 MiB.
+overlays were limited to 9,216 MiB. On 2026-12-03 `worker` was tightened
+from 1,024 to 768 MiB from 192 hours of recorder history holding a Sunday and
+a month start (max `memory.peak` 452 MiB), which brings it to 8,960 MiB.
 
 Recomputed after C1b and the decisions of 2026-11-13 (the smaller pieces below,
 D-L4-3 decided on `multilingual-e5-small` + `bge-reranker-base`, pgvector
@@ -840,23 +844,24 @@ absorbed into `postgres`'s existing limit, the parser in its nightly window):
 
 | | MiB |
 | --- | --- |
-| Today's limits (C1, re-sized by C1b) | 9,216 |
+| Today's limits (C1, re-sized by C1b, `worker` 768 since 2026-12-03) | 8,960 |
 | Embedding (the 2,560 MiB limit, from a CI-runner measurement, 2026-11-15) | 2,560 |
 | Reranking, about 1.5 GB (estimate) | 1,536 |
 | PII detection, 0.7 GB (estimate) | 717 |
 | Guard rails, 1 GB (estimate) | 1,024 |
 | Vectors (absorbed by `postgres`) and the parser (in its window) | 0 |
-| **Total** | **15,053** |
+| **Total** | **14,797** |
 
 The standing additions come to 5,837 MiB. **The embedder's measurement
 (2026-11-15) crossed the plan:** at 2,560 MiB against its 1,024 estimate, the
-planned total is about 205 MiB over the 14.5 GB line (14,848 MiB) and about
-586 MiB over the stricter reading, the measured host memory minus 1.5 GB
+planned total was about 205 MiB over the 14.5 GB line (14,848 MiB); with
+`worker` at 768 (2026-12-03) it is 51 MiB under that line and about 330 MiB
+over the stricter reading, the measured host memory minus 1.5 GB
 (16,003 − 1,536 = 14,467 MiB,
 `docs/implementation-notes/2026-11-12-capacity-c1.md`), and the reranker's
 1,536 is likely low by the same ratio. What the canonical file holds is not
 over: today's limits plus `tei-embed`, pinned in the file since 1.1b, are
-11,776 MiB, which the guard holds.
+11,520 MiB (11,776 before the `worker` change), which the guard holds.
 Under D-CAP-1 as decided (measure, take the smaller pieces the records allow,
 then resize), the first addition that would take the canonical file over the
 line carries C2 in its own pull request; the reranker (Phase 2) is the likely
@@ -940,8 +945,13 @@ needed):
       (owner-approved). Every other limit kept: clamav for its signature
       reload (peak 2,099, about 1.46 times), postgres by the owner's pgvector
       decision, redis for its AOF fork, the rest at their floors. 9,216 MiB in
-      all. Tightening the worker to 768 waits for recorder history that holds a
-      Sunday and a month start.
+      all. **`worker` 1,024 → 768 on 2026-12-03** (V8 heap 576; `VM capacity`
+      history run 47096312981, 192 hours from 2026-11-25T16:10Z, no gaps,
+      holding the Sunday 05:45 integration passport of 2026-11-29 and the
+      2026-12-01 month-start emitters): max `memory.peak` 452 MiB, set in the
+      2026-12-01 00:15-01:45 window, peak anon 334, 1.5 times is 678. For
+      comparison over the same window: `app` 842 (1.5 times 1,263, above its
+      1,024 limit; not re-sized here), harness scanner 179. 8,960 MiB in all.
 - [ ] **C2 — D-CAP-1's answer (decided 2026-11-12: measure, smaller pieces,
       then resize), applied by the first addition that crosses the line.** The resize, the second VM or the smaller pieces, in the pull
       request that would otherwise cross it.
