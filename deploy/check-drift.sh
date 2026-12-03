@@ -5,8 +5,9 @@
 #
 # "Config set", not "Compose set": it also watches host config that belongs to
 # a systemd service rather than to the compose project — today
-# /etc/google-cloud-ops-agent/config.yaml and the capacity recorder's script,
-# service and timer, which apply.sh pushes from its own HOST_CONFIG_SET. Until that file was versioned it was the last piece of
+# /etc/google-cloud-ops-agent/config.yaml, the capacity recorder's script,
+# service and timer, and the parser window's script and two service/timer
+# pairs, which apply.sh pushes from its own HOST_CONFIG_SET. Until that file was versioned it was the last piece of
 # production config living only on the VM, which is the exact class of drift
 # #2849 built these two scripts to eliminate.
 #
@@ -108,6 +109,16 @@ APPLIABLE=(
     "${SCRIPT_DIR}/capacity/recorder/inflect-capacity-record.sh:/usr/local/lib/inflect-capacity/inflect-capacity-record.sh"
     "${SCRIPT_DIR}/capacity/recorder/inflect-capacity-record.service:/etc/systemd/system/inflect-capacity-record.service"
     "${SCRIPT_DIR}/capacity/recorder/inflect-capacity-record.timer:/etc/systemd/system/inflect-capacity-record.timer"
+    # The parser window (document parsing Phase 1.3), host config too: apply.sh
+    # pushes the script and the two service/timer pairs from HOST_CONFIG_SET and
+    # enables both timers. They start the profiled `docling` service at 00:15
+    # UTC and remove it at 01:45, so the service itself is never a running
+    # container to compare here; its definition is in the compose file above.
+    "${SCRIPT_DIR}/parser/inflect-parser-window.sh:/usr/local/lib/inflect-parser/inflect-parser-window.sh"
+    "${SCRIPT_DIR}/parser/inflect-parser-start.service:/etc/systemd/system/inflect-parser-start.service"
+    "${SCRIPT_DIR}/parser/inflect-parser-start.timer:/etc/systemd/system/inflect-parser-start.timer"
+    "${SCRIPT_DIR}/parser/inflect-parser-stop.service:/etc/systemd/system/inflect-parser-stop.service"
+    "${SCRIPT_DIR}/parser/inflect-parser-stop.timer:/etc/systemd/system/inflect-parser-stop.timer"
 )
 
 # UNRECONCILED: watched, reported, NOT pushed by apply.sh. Each entry owes a

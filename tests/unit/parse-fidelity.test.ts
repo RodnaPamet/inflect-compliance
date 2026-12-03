@@ -37,6 +37,7 @@ import {
     type CaseRecord,
     type ParseFidelityRecord,
 } from '../../scripts/parse-fidelity/score';
+import { dockerRunArgs, doclingDefinition, healthCommand, resolveValue } from '../../scripts/parse-fidelity/service';
 
 const ROOT = path.resolve(__dirname, '../..');
 const FIXTURE_DIR = path.join(ROOT, 'tests/fixtures/parse');
@@ -130,6 +131,68 @@ describe('the workflow', () => {
 
     it('runs the service from a digest-pinned image', () => {
         expect(wf.env.DOCLING_IMAGE).toMatch(/^ghcr\.io\/docling-project\/docling-serve-cpu:v[\d.]+@sha256:[0-9a-f]{64}$/);
+    });
+
+    type Step = { name?: string; run?: string; env?: Record<string, string> };
+    const steps = (yaml.load(fs.readFileSync(path.join(ROOT, '.github/workflows/parse-fidelity.yml'), 'utf8')) as {
+        jobs: { docling: { steps: Step[] } };
+    }).jobs.docling.steps;
+
+    it('starts the service from the Compose definition, never from a docker run of its own (Phase 1.3)', () => {
+        const runs = steps.map((s) => s.run ?? '');
+        expect(runs.filter((r) => /\bdocker run\b/.test(r))).toEqual([]);
+        expect(runs.filter((r) => r.includes('scripts/parse-fidelity/service.ts start'))).toHaveLength(2);
+    });
+
+    it('runs the holds-nothing test against the service, and the no-network boot (Phase 1.6)', () => {
+        const holds = steps.filter((s) => (s.run ?? '').includes('scripts/parse-fidelity/holds-nothing.ts --container docling'));
+        expect(holds).toHaveLength(1);
+        expect(holds[0].env?.DOC_PARSER_BASE_URL).toBe('http://127.0.0.1:5001');
+        expect(steps.filter((s) => (s.run ?? '').includes('--offline'))).toHaveLength(1);
+    });
+});
+
+describe('the service definition the workflow starts (service.ts)', () => {
+    const def = doclingDefinition();
+
+    it('is production\'s docling service, by digest', () => {
+        expect(def.image).toMatch(/@sha256:[0-9a-f]{64}$/);
+        expect(def.read_only).toBe(true);
+    });
+
+    it('becomes a docker run with every limit and hardening flag of the Compose service', () => {
+        const args = dockerRunArgs(def, { name: 'docling', publish: '127.0.0.1:5001:5001' });
+        expect(args.slice(0, 4)).toEqual(['run', '-d', '--name', 'docling']);
+        expect(args).toContain('--read-only');
+        expect(args.join(' ')).toContain('--tmpfs /scratch:size=512m');
+        expect(args.join(' ')).toContain('--cap-drop ALL');
+        expect(args.join(' ')).toContain('--security-opt no-new-privileges:true');
+        expect(args.join(' ')).toContain(`--memory ${def.mem_limit}`);
+        expect(args.join(' ')).toContain(`--cpus ${def.cpus}`);
+        expect(args).toContain('DOCLING_SERVE_SCRATCH_PATH=/scratch');
+        // The optional key resolves to empty: the runner holds none.
+        expect(args).toContain('DOCLING_SERVE_API_KEY=');
+        expect(args.join(' ')).toContain('-p 127.0.0.1:5001:5001');
+        expect(args[args.length - 1]).toBe(def.image);
+    });
+
+    it('offline means no network at all, and no published port', () => {
+        const args = dockerRunArgs(def, { name: 'x', offline: true, publish: '127.0.0.1:5001:5001' });
+        expect(args.join(' ')).toContain('--network none');
+        expect(args).not.toContain('-p');
+    });
+
+    it('resolves a default and refuses any interpolation it cannot', () => {
+        expect(resolveValue('${A:-}')).toBe('');
+        expect(resolveValue('${A:-b}')).toBe('b');
+        expect(() => resolveValue('${A:?required}')).toThrow();
+        expect(() => resolveValue('${A}')).toThrow();
+    });
+
+    it('runs the healthcheck Docker runs, without its CMD marker', () => {
+        const cmd = healthCommand(def);
+        expect(cmd[0]).toBe('python');
+        expect(cmd.join(' ')).toContain('http://127.0.0.1:5001/health');
     });
 });
 

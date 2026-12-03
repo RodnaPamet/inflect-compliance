@@ -200,7 +200,7 @@ describe('deploy/docker-compose.prod.yml — the deployable set is complete', ()
 });
 
 describe('deploy compose — pipelock stays in the opt-in overlay', () => {
-    it('the canonical file defines exactly the nine services production runs', () => {
+    it('the canonical file defines exactly the ten services production runs', () => {
         // An EXACT list rather than a superset check, which is why adding a
         // service has to come through here: the regression this guard exists for
         // is a service that cannot start being left in the file, and `pipelock`
@@ -224,10 +224,15 @@ describe('deploy compose — pipelock stays in the opt-in overlay', () => {
         // embedding seam's backend, held by its own block below. It left the
         // file again in #5687 until its patched image had a digest (D-L4-11),
         // and returned pinned to that digest (Retriever 1.1b).
+        //
+        // `docling` was added by document parsing Phase 1.3: the parser seam's
+        // backend, a NIGHTLY batch under the `parser` profile, which a plain
+        // `up -d` never starts. Held by its own block below.
         expect(serviceNames(read(CANONICAL)).sort()).toEqual([
             'app',
             'caddy',
             'clamav',
+            'docling',
             'pgbouncer',
             'postgres',
             'redis',
@@ -463,9 +468,18 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
     /** The VM's vCPU count: a cap above it is no cap at all. */
     const HOST_CPUS = 2;
     /** Batch-shaped: capped at one core so the request path keeps the other. */
-    const BATCH_SERVICES = ['clamav', 'worker', 'harness-scanner', 'tei-embed'] as const;
+    const BATCH_SERVICES = ['clamav', 'worker', 'harness-scanner', 'tei-embed', 'docling'] as const;
+    /**
+     * The window rule (owner, 2026-11-13): a batch service that runs only
+     * inside a scheduled window, started and stopped by a host timer, is not
+     * counted against the standing line. Each is named here with its profile,
+     * and the guard below holds that it carries that profile, so a service
+     * cannot leave the standing sum by being listed: it must also be one a
+     * plain `up -d` never starts.
+     */
+    const WINDOWED_SERVICES: Readonly<Record<string, string>> = { docling: 'parser' };
 
-    type LimitedService = { mem_limit?: unknown; cpus?: unknown };
+    type LimitedService = { mem_limit?: unknown; cpus?: unknown; profiles?: unknown };
     const servicesOf = (rel: string): Record<string, LimitedService> =>
         (yaml.load(read(rel)) as { services: Record<string, LimitedService> }).services;
 
@@ -491,8 +505,8 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
         for (const rel of BUDGETED_FILES) {
             expect(Object.keys(servicesOf(rel)).length).toBeGreaterThan(0);
         }
-        // Nine canonical services, the scanner and its proxy, the proving server.
-        expect(all.length).toBe(12);
+        // Ten canonical services, the scanner and its proxy, the proving server.
+        expect(all.length).toBe(13);
     });
 
     it('the byte parser reads the units Compose accepts', () => {
@@ -521,9 +535,41 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
         expect(bad).toEqual([]);
     });
 
-    it(`the memory limits together stay within ${MEMORY_BUDGET_MIB} MiB`, () => {
-        const total = all.reduce((sum, { svc }) => sum + mib(svc.mem_limit), 0);
+    const windowed = (name: string) => Object.prototype.hasOwnProperty.call(WINDOWED_SERVICES, name);
+
+    it('every windowed service carries its profile, and only windowed services carry one', () => {
+        const profiled = all.filter(({ svc }) => svc.profiles !== undefined).map(({ name }) => name).sort();
+        expect(profiled).toEqual(Object.keys(WINDOWED_SERVICES).sort());
+        for (const [name, profile] of Object.entries(WINDOWED_SERVICES)) {
+            const found = all.filter((s) => s.name === name);
+            expect(found).toHaveLength(1);
+            expect(found[0].svc.profiles).toEqual([profile]);
+        }
+    });
+
+    it(`the STANDING memory limits together stay within ${MEMORY_BUDGET_MIB} MiB`, () => {
+        const total = all.filter(({ name }) => !windowed(name)).reduce((sum, { svc }) => sum + mib(svc.mem_limit), 0);
         expect(total).toBeLessThanOrEqual(MEMORY_BUDGET_MIB);
+    });
+
+    /**
+     * The window rule's own check, made STRICTER than the rule: the rule adds
+     * the always-on services' measured peaks over the window to the batch
+     * service's limit (3,881 MiB of peaks over 00:15-01:45, C1b); this adds
+     * their LIMITS, which no measurement can make smaller. While it passes the
+     * rule holds whatever the peaks were. When a standing addition makes it
+     * fail, the pull request replaces this sum with the measured window peaks,
+     * as the capacity budget's "window rule, checked" paragraph does, rather
+     * than shrinking a limit to make it pass. Windows never overlap, so one
+     * windowed service is counted at a time.
+     */
+    it(`inside each window, the standing limits plus that window's service stay within ${MEMORY_BUDGET_MIB} MiB`, () => {
+        const standing = all.filter(({ name }) => !windowed(name)).reduce((sum, { svc }) => sum + mib(svc.mem_limit), 0);
+        const windows = all.filter(({ name }) => windowed(name));
+        expect(windows.length).toBeGreaterThan(0);
+        for (const { svc } of windows) {
+            expect(standing + mib(svc.mem_limit)).toBeLessThanOrEqual(MEMORY_BUDGET_MIB);
+        }
     });
 
     it.each(BATCH_SERVICES)('%s is batch-shaped and capped at one core', (name) => {
@@ -673,6 +719,119 @@ describe('deploy compose — tei-embed is pinned, private and holds nothing of o
     it('no service waits for it: an embedder outage never holds another container', () => {
         const waiting = Object.entries(doc.services)
             .filter(([, s]) => JSON.stringify(s.depends_on ?? {}).includes('tei-embed'))
+            .map(([name]) => name);
+        expect(waiting).toEqual([]);
+    });
+});
+
+/**
+ * `docling` (document parsing Phase 1.3): the parser seam's backend, run as a
+ * nightly batch (owner, 2026-11-13; the capacity budget's window rule).
+ *
+ * Each assertion is one a "make it start" or "make it reachable" edit would
+ * plausibly undo, and none fails at `up`: dropping the profile (it would then
+ * run all day, against the standing line), putting it on the default network
+ * or publishing a port to debug it (every container, `app` included, could
+ * reach it; the worker is its one caller, G8), handing it `.env.prod` (every
+ * secret of the stack in a third party's process), a writable root or a volume
+ * (a parse could leave a document behind: ragflow.md 1.6), or making another
+ * service wait for it (outside its window it does not exist).
+ */
+describe('deploy compose — docling is a nightly, private parser that holds nothing', () => {
+    type DoclingService = {
+        image?: string;
+        profiles?: unknown;
+        ports?: unknown;
+        expose?: unknown;
+        env_file?: unknown;
+        environment?: Record<string, unknown>;
+        labels?: unknown;
+        volumes?: unknown;
+        networks?: unknown;
+        read_only?: unknown;
+        tmpfs?: unknown;
+        cap_drop?: unknown;
+        security_opt?: unknown;
+        pids_limit?: unknown;
+        restart?: unknown;
+        healthcheck?: { test?: unknown };
+        depends_on?: unknown;
+    };
+    const doc = yaml.load(read(CANONICAL)) as {
+        services: Record<string, DoclingService>;
+        networks?: Record<string, { internal?: boolean } | null>;
+    };
+    const svc = doc.services.docling;
+
+    it('exists (the scan is not vacuous)', () => {
+        expect(svc).toBeDefined();
+    });
+
+    it('runs docling-serve-cpu by digest, the image the Parse fidelity workflow measured', () => {
+        const parts = String(svc.image).split('@');
+        expect(parts).toHaveLength(2);
+        expect(parts[0]).toMatch(/^ghcr\.io\/docling-project\/docling-serve-cpu:v[\d.]+$/);
+        expect(parts[1]).toMatch(/^sha256:[0-9a-f]{64}$/);
+        const wf = yaml.load(read('.github/workflows/parse-fidelity.yml')) as { env: Record<string, string> };
+        expect(wf.env.DOCLING_IMAGE).toBe(svc.image);
+    });
+
+    it('sits under the parser profile, so a plain `up -d` never starts it', () => {
+        expect(svc.profiles).toEqual(['parser']);
+    });
+
+    it('is on the internal `parser` network alone, which only the worker shares', () => {
+        expect(svc.networks).toEqual(['parser']);
+        expect(doc.networks?.parser).toEqual({ internal: true });
+        const onParser = Object.entries(doc.services)
+            .filter(([, s]) => JSON.stringify(s.networks ?? []).includes('"parser"'))
+            .map(([name]) => name)
+            .sort();
+        expect(onParser).toEqual(['docling', 'worker']);
+        expect(doc.services.worker.networks).toEqual(['default', 'parser']);
+    });
+
+    it('publishes no port, and no Caddy site names it', () => {
+        expect(svc.ports).toBeUndefined();
+        expect(svc.expose).toBeUndefined();
+        expect(read('deploy/caddy/Caddyfile').split('docling').length - 1).toBe(0);
+    });
+
+    it('receives no environment file, and its one interpolation is the optional parser key', () => {
+        expect(svc.env_file).toBeUndefined();
+        const block = serviceBlock(read(CANONICAL), 'docling');
+        expect(block.length).toBeGreaterThan(10);
+        const interpolated = codeLines(block.join('\n')).flatMap((l) => [...l.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1]));
+        expect(interpolated).toEqual(['DOC_PARSER_API_KEY:-']);
+        expect(svc.environment?.DOCLING_SERVE_API_KEY).toBe('${DOC_PARSER_API_KEY:-}');
+    });
+
+    it('holds nothing: read-only root, tmpfs scratch, no volume, single-use results', () => {
+        expect(svc.read_only).toBe(true);
+        expect(svc.volumes).toBeUndefined();
+        const tmpfs = (svc.tmpfs ?? []) as string[];
+        expect(tmpfs.map((t) => t.split(':')[0]).sort()).toEqual(['/scratch', '/tmp']);
+        expect(svc.environment?.DOCLING_SERVE_SCRATCH_PATH).toBe('/scratch');
+        expect(svc.environment?.DOCLING_SERVE_SINGLE_USE_RESULTS).toBe('true');
+        expect(Number(svc.environment?.DOCLING_SERVE_RESULT_REMOVAL_DELAY)).toBeLessThanOrEqual(60);
+        expect(svc.environment?.DOCLING_SERVE_ENABLE_UI).toBe('false');
+    });
+
+    it('runs with every capability dropped, no privilege gain and a bounded restart', () => {
+        expect(svc.cap_drop).toEqual(['ALL']);
+        expect(svc.security_opt).toEqual(['no-new-privileges:true']);
+        expect(Number(svc.pids_limit)).toBeGreaterThan(0);
+        expect(svc.restart).toBe('on-failure:3');
+    });
+
+    it('carries a healthcheck on its own /health, which the window script waits for', () => {
+        expect(JSON.stringify(svc.healthcheck?.test)).toContain('http://127.0.0.1:5001/health');
+    });
+
+    it('is not auto-updated, and no service waits for it', () => {
+        expect(JSON.stringify(svc.labels ?? {})).not.toContain('watchtower');
+        const waiting = Object.entries(doc.services)
+            .filter(([, s]) => JSON.stringify(s.depends_on ?? {}).includes('docling'))
             .map(([name]) => name);
         expect(waiting).toEqual([]);
     });
