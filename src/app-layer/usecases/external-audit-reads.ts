@@ -526,7 +526,7 @@ export async function getExternalAuditTest(ctx: RequestContext, id: string) {
             where: { AND: [{ id }, externalAuditTestPlanWhere(ctx)] },
             select: { ...EXTERNAL_AUDIT_TEST_PLAN_SELECT, description: true },
         });
-        if (!plan) throw notFound('Test not found');
+        if (!plan) throw notFound('Test plan not found');
         const runs = await db.controlTestRun.findMany({
             where: { AND: [{ testPlanId: plan.id }, externalAuditTestRunWhere(ctx)] },
             select: EXTERNAL_AUDIT_TEST_RUN_SELECT,

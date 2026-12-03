@@ -30,6 +30,7 @@ import {
     listExternalAuditRisks,
 } from '@/app-layer/usecases/external-audit-reads';
 import type { RequestContext } from '@/app-layer/types';
+import { getProviderByName } from '@/lib/storage';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 const prisma: PrismaClient = prismaTestClient();
@@ -39,6 +40,8 @@ const A = `t-${TAG}-a`;
 const B = `t-${TAG}-b`;
 const LATER = new Date(Date.now() + 30 * 24 * 3600 * 1000);
 const ids: Record<string, string> = {};
+const FILE_BYTES = 'in-scope bytes';
+const writtenKeys: string[] = [];
 let ctx: RequestContext;
 
 async function seedTenant(t: string, s: string) {
@@ -84,6 +87,9 @@ async function seedTenant(t: string, s: string) {
         });
     const fIn = await file('in');
     const fOut = await file('out');
+    // The download streams real bytes, so they must exist at the key.
+    await getProviderByName('local').write(fIn.pathKey, Buffer.from(FILE_BYTES));
+    writtenKeys.push(fIn.pathKey);
     ids[`fIn-${s}`] = fIn.id;
     ids[`fOut-${s}`] = fOut.id;
     ids[`eFile-${s}`] = await evidence('file-in', ids[`cIn-${s}`], {
@@ -178,6 +184,8 @@ describeFn('External auditor reads (real DB)', () => {
     }, 120_000);
 
     afterAll(async () => {
+        const local = getProviderByName('local');
+        await Promise.all(writtenKeys.map((k) => local.delete(k).catch(() => undefined)));
         await clear();
         await prisma.$disconnect();
     }, 120_000);
@@ -210,9 +218,9 @@ describeFn('External auditor reads (real DB)', () => {
         const result = await downloadExternalAuditEvidenceFile(ctx, ids['fIn-a']);
         expect(result.mode).toBe('stream');
         if (result.mode === 'stream') {
-            const stream = result.stream as unknown as Readable;
-            stream.on('error', () => undefined);
-            stream.destroy();
+            const chunks: Buffer[] = [];
+            for await (const chunk of result.stream as unknown as Readable) chunks.push(Buffer.from(chunk));
+            expect(Buffer.concat(chunks).toString()).toBe(FILE_BYTES);
         }
         const row = await prisma.auditLog.findFirst({
             where: { tenantId: A, action: 'EVIDENCE_DOWNLOADED', entityId: ids['fIn-a'] },

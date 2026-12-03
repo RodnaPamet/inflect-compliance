@@ -15,7 +15,7 @@ export const GET = withApiErrorHandling(
     async (req: NextRequest, { params }: { params: Promise<{ tenantSlug: string; area: string; id: string }> }) => {
         const p = await params;
         const area = externalAuditAreaOfSlug(p.area);
-        if (!area) throw notFound('Not found');
+        if (!area) throw notFound('Not Found');
         const ctx = await getExternalAuditCtx(p, req);
         return jsonResponse(await readExternalAuditRecord(ctx, area, p.id));
     },
