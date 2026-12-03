@@ -56,7 +56,9 @@ in_window() {
 }
 
 # The container compose holds for the service, running or not: 0 or 1 id.
-container_id() { compose ps -a -q "$SERVICE" 2>/dev/null | head -n 1; }
+# `awk 'NR == 1'` reads to the end, so the writer never meets a closed pipe
+# (`head -n 1` would, and under pipefail that fails the call: see start).
+container_id() { compose ps -a -q "$SERVICE" 2>/dev/null | awk 'NR == 1'; }
 
 case "$ACTION" in
 start)
@@ -66,11 +68,24 @@ start)
     fi
     # The definition must be under the profile, or a plain `up -d` would run it
     # all day. Read from the live file, by service name only.
-    if compose config --services 2>/dev/null | grep -qx "$SERVICE"; then :; else
+    # Each list is read WHOLE before it is matched. `config --services |
+    # grep -q` was a race under pipefail: grep exits at its first match, the
+    # writer dies of SIGPIPE, and the pipeline reports failure whatever grep
+    # found, so a defined service could read as undefined and, worse, one
+    # defined outside the profile as not.
+    with_profile="$(compose config --services 2>/dev/null)" || {
+        say "the live compose file did not validate; nothing started"
+        exit 1
+    }
+    without_profile="$(docker compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml config --services 2>/dev/null)" || {
+        say "the live compose file did not validate; nothing started"
+        exit 1
+    }
+    if ! grep -qx "$SERVICE" <<<"$with_profile"; then
         say "the live compose file defines no ${SERVICE} service under the ${PROFILE} profile; nothing started"
         exit 1
     fi
-    if docker compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml config --services 2>/dev/null | grep -qx "$SERVICE"; then
+    if grep -qx "$SERVICE" <<<"$without_profile"; then
         say "${SERVICE} is defined OUTSIDE the ${PROFILE} profile, so it would run all day; nothing started"
         exit 1
     fi

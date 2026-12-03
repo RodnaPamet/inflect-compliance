@@ -140,6 +140,8 @@ describe('the window script, run against a fake docker', () => {
         health?: string;
         /** `rm --stop` leaves the container in place. */
         rmFails?: boolean;
+        /** Extra service names listed after the named ones, by both lists. */
+        extra?: number;
     };
 
     function run(action: string, nowHhmm: string, opts: Opts = {}) {
@@ -161,7 +163,7 @@ describe('the window script, run against a fake docker', () => {
                 'shift; profile=0; args=()',
                 'while [ $# -gt 0 ]; do case "$1" in --env-file|-f) shift ;; --profile) profile=1; shift ;; *) args+=("$1") ;; esac; shift; done',
                 'case "${args[0]}" in',
-                '  config) if [ $profile = 1 ]; then printf "%s\\n" $FAKE_WITH; else printf "%s\\n" $FAKE_WITHOUT; fi ;;',
+                '  config) if [ $profile = 1 ]; then printf "%s\\n" $FAKE_WITH; else printf "%s\\n" $FAKE_WITHOUT; fi; [ -z "${FAKE_EXTRA:-}" ] || seq -f "service-%g" 1 "$FAKE_EXTRA"; exit $? ;;',
                 '  up) echo c0ffee > "$FAKE_STATE" ;;',
                 '  ps) [ -f "$FAKE_STATE" ] && cat "$FAKE_STATE" ;;',
                 '  rm) [ -n "${FAKE_RM_FAILS:-}" ] || rm -f "$FAKE_STATE" ;;',
@@ -186,6 +188,7 @@ describe('the window script, run against a fake docker', () => {
             FAKE_WITH: (opts.withProfile ?? ['docling', 'worker']).join(' '),
             FAKE_WITHOUT: (opts.withoutProfile ?? ['worker']).join(' '),
             ...(opts.rmFails ? { FAKE_RM_FAILS: '1' } : {}),
+            ...(opts.extra ? { FAKE_EXTRA: String(opts.extra) } : {}),
         };
         const p = spawnSync('bash', [path.join(REPO_ROOT, SCRIPT), action], { env, encoding: 'utf8' });
         const made = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean) : [];
@@ -211,6 +214,20 @@ describe('the window script, run against a fake docker', () => {
         const ups = sub(r.calls, 'up');
         expect(ups).toEqual(['compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml --profile parser up -d --no-deps docling']);
         expect(r.present).toBe(true);
+    });
+
+    // `grep -q` exits at its first match; under `pipefail` the writer's
+    // SIGPIPE then failed the whole check whatever it found (this test, red
+    // in CI and once locally). A long service list makes the race certain.
+    it('reads a long service list without a SIGPIPE deciding the check, either way', () => {
+        // About 1.7 MB after the match, far past a pipe's 64 KiB buffer.
+        const extra = 120_000;
+        const r = run('start', '0015', { extra });
+        expect(r.status).toBe(0);
+        expect(sub(r.calls, 'up')).toHaveLength(1);
+        const outside = run('start', '0015', { extra, withoutProfile: ['docling', 'worker'] });
+        expect(outside.status).toBe(1);
+        expect(sub(outside.calls, 'up')).toEqual([]);
     });
 
     it('refuses to start a docling the live file does not define under the profile', () => {
