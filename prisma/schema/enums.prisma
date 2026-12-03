@@ -54,7 +54,8 @@ enum Role {
   /// LAST on purpose, as AI_ADMIN above: job actor pickers order by `role asc`,
   /// and this role holds no tenant authority at all.
   ///
-  /// Added in two deploys. Deploy 1 (this value) has NO writer;
+  /// Added in two deploys. Its one writer (deploy 2, #6044) is an invitation
+  /// from the External auditors pane, written with its grant;
   /// `external-auditor-role-writers.test.ts` holds the census.
   EXTERNAL_AUDITOR
 }

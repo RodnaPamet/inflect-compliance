@@ -19510,6 +19510,10 @@
       "EVIDENCE_UNLINKED_WARNING": "Предупреждение за несвързано доказателство",
       "EXTERNAL_AI_BUSINESS_DATA_ACKNOWLEDGED": "Потвърждение за изпращане на бизнес данни към външен ИИ",
       "EXTERNAL_AI_BUSINESS_DATA_ACKNOWLEDGEMENT_WITHDRAWN": "Оттегляне на потвърждението за бизнес данни към външен ИИ",
+      "EXTERNAL_AUDITOR_GRANT_CREATED": "Споделяне на достъп с външен одитор",
+      "EXTERNAL_AUDITOR_GRANT_REVOKED": "Оттегляне на достъпа на външен одитор",
+      "EXTERNAL_AUDITOR_GRANT_UPDATED": "Промяна на достъпа на външен одитор",
+      "EXTERNAL_AUDITOR_TEMPLATE_UPDATED": "Промяна на настройките по подразбиране за външен одитор",
       "EXTERNAL_PRIOR_STATE_READ_CLEARED": "Изчистване на четенето на предишно състояние във външна система",
       "EXTERNAL_PRIOR_STATE_READ_SET": "Задаване на четене на предишно състояние във външна система",
       "EXTERNAL_TOOL_PARAMETERS_APPROVED": "Одобрение на параметри на външен инструмент",
@@ -20530,7 +20534,8 @@
           "ADMIN": "администратор",
           "EDITOR": "редактор",
           "READER": "читател",
-          "AUDITOR": "одитор"
+          "AUDITOR": "одитор",
+          "EXTERNAL_AUDITOR": "външен одитор"
         }
       },
       "riskReport": {

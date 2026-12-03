@@ -99,6 +99,7 @@ describe('createInviteToken — RBAC + OWNER guard', () => {
                 ),
             },
             tenantInvite: {
+                findUnique: jest.fn().mockResolvedValue(null),
                 upsert: jest.fn().mockResolvedValue(
                     opts.upsertResult ?? {
                         id: 'invite-1',

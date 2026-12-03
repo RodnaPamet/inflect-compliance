@@ -2,13 +2,15 @@
  * in for a Prisma client; the file-level disable is this repo's standard for
  * the shape. */
 /**
- * Who writes the EXTERNAL_AUDITOR role (#6041, auditor step 12) — NOBODY yet.
+ * Who writes the EXTERNAL_AUDITOR role (#6041 deploy 1, #6044 deploy 2).
  *
- * `Role` is a database enum, so the value lands in two deploys, as AI_ADMIN
+ * `Role` is a database enum, so the value landed in two deploys, as AI_ADMIN
  * did: a container whose Prisma client predates a value fails every read that
- * meets it. Deploy 1 (this) ships the value, every reader and the gates, and no
- * writer. Deploy 2 (Step 15, #6044) adds invitations and the admin pane
- * `/admin/external-auditors`, and the first `WRITERS` entry with them.
+ * meets it. Deploy 1 shipped the value, every reader and the gates, and no
+ * writer. Deploy 2 (Step 15) adds the ONE writer: an invitation written in the
+ * External auditors pane with its grant (`writeExternalAuditorInviteInTx` in
+ * `tenant-invites.ts`, whose only caller is `inviteExternalAuditor` in
+ * `external-auditors.ts`), redeemed into a membership with that grant.
  *
  * Two halves:
  *
@@ -82,6 +84,9 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/server/external-auditor-frame.server.ts': 'the (app) frame refuses it',
     'src/lib/auth/sign-in-destinations.ts': 'workspaceHome: its front door is its namespace',
     'src/app-layer/usecases/tenant-admin.ts': 'updateTenantMemberRole refuses a change OUT of it',
+    'src/app-layer/usecases/tenant-invites.ts': 'THE writer: an External auditor invitation, redeemed only with its grant',
+    'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the invite email’s role label',
+    'src/lib/email/invite-email.ts': 'the invite email’s worded roles',
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
     'src/app-layer/jobs/agent-kill-switch-drill.ts': 'resolveDrillActor never picks it',
     'src/app-layer/jobs/agentic-evidence-emission.ts': 'resolveEmissionActor never picks it',
@@ -94,15 +99,19 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app/t/[tenantSlug]/(app)/tasks/_form/NewTaskFields.tsx': 'finding source option, not a role',
 };
 
-/** Files that WRITE EXTERNAL_AUDITOR to a membership. None in deploy 1. */
-const WRITERS: Readonly<Record<string, string>> = {};
+/** Files that WRITE EXTERNAL_AUDITOR to an invitation or a membership. */
+const WRITERS: Readonly<Record<string, string>> = {
+    'src/app-layer/usecases/tenant-invites.ts':
+        'writeExternalAuditorInviteInTx writes the invitation (its grant is written beside it by external-auditors.ts); ' +
+        'redemption writes the membership only while that grant stands, and moves the grant onto it',
+};
 
 const namesExternalAuditor = (code: string) =>
     /(['"`])EXTERNAL_AUDITOR\1|\.EXTERNAL_AUDITOR\b|(?<![\w.$])EXTERNAL_AUDITOR\s*:/.test(code);
 
 /** A membership-role write of the value, in any spelling this repo uses. */
 const WRITES_EXTERNAL_AUDITOR: readonly RegExp[] = [
-    /\brole\s*:\s*(?:Role\.EXTERNAL_AUDITOR|\$Enums\.Role\.EXTERNAL_AUDITOR|(['"`])EXTERNAL_AUDITOR\1)/,
+    /\brole\s*:\s*(?:Role\.EXTERNAL_AUDITOR|\$Enums\.Role\.EXTERNAL_AUDITOR|(['"`])EXTERNAL_AUDITOR\1|EXTERNAL_AUDITOR\b)/,
     /\bmodifiedToRole\s*:\s*(?:Role\.EXTERNAL_AUDITOR|(['"`])EXTERNAL_AUDITOR\1)/,
     /"role"\s*=\s*'EXTERNAL_AUDITOR'/i,
     /'EXTERNAL_AUDITOR'\s*::\s*"Role"/,
@@ -113,7 +122,7 @@ const srcFiles = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((a
     code: codeOf(readFileSync(abs, 'utf8')),
 }));
 
-describe('STRUCTURE — no writer of EXTERNAL_AUDITOR in deploy 1', () => {
+describe('STRUCTURE — one writer of EXTERNAL_AUDITOR', () => {
     it('the population is real', () => {
         expect(srcFiles.length).toBeGreaterThan(1000);
     });
@@ -129,13 +138,32 @@ describe('STRUCTURE — no writer of EXTERNAL_AUDITOR in deploy 1', () => {
             .filter((f) => WRITES_EXTERNAL_AUDITOR.some((re) => re.test(f.code)))
             .map((f) => f.rel);
         expect(writes).toEqual([]);
-        expect(Object.keys(WRITERS)).toEqual([]);
+        expect(Object.keys(WRITERS)).toEqual(['src/app-layer/usecases/tenant-invites.ts']);
+    });
+
+    it('every listed writer still writes it', () => {
+        for (const rel of Object.keys(WRITERS)) {
+            const file = srcFiles.find((f) => f.rel === rel);
+            expect({ rel, writes: Boolean(file && WRITES_EXTERNAL_AUDITOR.some((re) => re.test(file.code))) }).toEqual({
+                rel,
+                writes: true,
+            });
+        }
+    });
+
+    it('the invitation writer has exactly one caller: the pane’s inviteExternalAuditor', () => {
+        const callers = srcFiles
+            .filter((f) => f.rel !== 'src/app-layer/usecases/tenant-invites.ts')
+            .filter((f) => /\bwriteExternalAuditorInviteInTx\b/.test(f.code))
+            .map((f) => f.rel);
+        expect(callers).toEqual(['src/app-layer/usecases/external-auditors.ts']);
     });
 
     it('the write detector is not blind (each spelling is caught)', () => {
         for (const sample of [
             "data: { role: 'EXTERNAL_AUDITOR' }",
             'data: { role: Role.EXTERNAL_AUDITOR }',
+            'data: { role: EXTERNAL_AUDITOR }',
             "modifiedToRole: 'EXTERNAL_AUDITOR'",
             `UPDATE "TenantMembership" SET "role" = 'EXTERNAL_AUDITOR'`,
             `VALUES ('EXTERNAL_AUDITOR'::"Role")`,
@@ -190,7 +218,7 @@ describe('BEHAVIOUR — every writer refuses it', () => {
         expect(mockRunInTx).not.toHaveBeenCalled();
     });
 
-    it('redeemInvite materialises no membership from an EXTERNAL_AUDITOR invite row', async () => {
+    it('redeemInvite materialises no membership from an EXTERNAL_AUDITOR invite row with no grant', async () => {
         prismaMock.tenantInvite.updateMany.mockResolvedValue({ count: 1 });
         prismaMock.tenantInvite.findUnique.mockResolvedValue({
             id: 'inv-1',
@@ -200,8 +228,19 @@ describe('BEHAVIOUR — every writer refuses it', () => {
             invitedById: 'owner-1',
             createdAt: new Date(),
         });
-        await expect(redeemInvite({ token: 't', userId: 'u-1', userEmail: 'x@example.com' })).rejects.toThrow(NOT_HERE);
-        expect(prismaMock.$transaction).not.toHaveBeenCalled();
+        const tx = {
+            tenantMembership: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn() },
+            externalAuditorGrant: { findFirst: jest.fn().mockResolvedValue(null), update: jest.fn(), deleteMany: jest.fn() },
+            tenant: { findUnique: jest.fn() },
+        };
+        prismaMock.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
+        await expect(redeemInvite({ token: 't', userId: 'u-1', userEmail: 'x@example.com' })).rejects.toThrow(
+            /no longer grants access/,
+        );
+        expect(tx.externalAuditorGrant.findFirst).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { tenantId: 'tenant-1', inviteId: 'inv-1' } }),
+        );
+        expect(tx.tenantMembership.upsert).not.toHaveBeenCalled();
     });
 
     it('an access review MODIFY cannot target it', () => {

@@ -1467,6 +1467,14 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Creating, listing, and revoking pending tenant invites. ' +
             'Changes who can join the tenant — gated under admin.members.',
     },
+    // ── External auditors (#6044, auditor step 15) ───────────────────
+    {
+        path: new RegExp(`^${T}\\/admin\\/external-auditors(\\/.*)?$`),
+        permission: 'admin.members',
+        note:
+            'Inviting External auditors and changing or revoking what each may read, ' +
+            'and the default for a new one. Changes who can read the tenant — the members key.',
+    },
 
     // ── Trust Center — publish toggle (OWNER) ───────────────────────
     // MUST precede the compose rule below — first-match wins and this is the

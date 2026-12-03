@@ -1006,7 +1006,9 @@ model AuditEvidenceRequestSequence {
 // frameworks reach. Loaded fresh on every request onto `ctx.externalAudit`
 // (`src/lib/external-audit/authority.ts`) and applied by
 // `src/app-layer/policies/external-audit-scope.ts`. Never a permission key:
-// the role itself holds none. Nothing writes these tables until Step 15.
+// the role itself holds none. Written only by `usecases/external-auditors.ts`
+// (the pane) and `usecases/tenant-invites.ts` (redemption moves the grant
+// from its invitation to the membership), #6044.
 
 model ExternalAuditorGrant {
   id              String                 @id @default(cuid())
