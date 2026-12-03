@@ -364,11 +364,16 @@ deploy/capacity/recorder/inflect-capacity-record.service
                                 → /etc/systemd/system/inflect-capacity-record.service
 deploy/capacity/recorder/inflect-capacity-record.timer
                                 → /etc/systemd/system/inflect-capacity-record.timer
+deploy/parser/inflect-parser-window.sh
+                                → /usr/local/lib/inflect-parser/inflect-parser-window.sh
+deploy/parser/inflect-parser-{start,stop}.{service,timer}
+                                → /etc/systemd/system/inflect-parser-{start,stop}.{service,timer}
 ```
 
-The set has two owners, decided by each file's remote path
-(`host_config_owner` in `apply.sh`): the ops agent, and the capacity recorder
-(see "The capacity recorder" below). A path with no owner is refused in
+The set has three owners, decided by each file's remote path
+(`host_config_owner` in `apply.sh`): the ops agent, the capacity recorder
+(see "The capacity recorder" below) and the parser window (see "`docling`:
+the nightly document parser"). A path with no owner is refused in
 preflight. Each owner brings its own validation and activation, and every
 owner is activated on every host-config apply, whichever file changed.
 
@@ -385,8 +390,8 @@ array rather than a fourth row of the first:
 | | compose set | host config set |
 | --- | --- | --- |
 | remote path | basename under `/opt/inflect` | absolute, outside it |
-| activation | `docker compose up -d` | `systemctl restart <unit>` (ops agent); `daemon-reload`, `enable --now` the timer and one pass (recorder) |
-| validation | `docker compose config -q` | the service's own engine parses it (ops agent); `bash -n`, `systemd-analyze verify` and one trial pass into a throwaway directory (recorder) |
+| activation | `docker compose up -d` | `systemctl restart <unit>` (ops agent); `daemon-reload`, `enable --now` the timer and one pass (recorder); the live compose file checked for the profiled service, its image pulled, both timers enabled and, outside the window, one stop (parser window) |
+| validation | `docker compose config -q` | the service's own engine parses it (ops agent); `bash -n`, `systemd-analyze verify` and one trial pass into a throwaway directory (recorder); `bash -n` and `systemd-analyze verify` (parser window) |
 | service window | yes — a 502 on `app` | **none**; no container is touched |
 
 The last row is why `HOST_CONFIG_ONLY=1 CONFIRM=1 deploy/apply.sh` exists. Were
@@ -715,6 +720,82 @@ signed-in session, removes the weights as well.
 
 The measurements behind the limit and the record of the pins are in
 [`implementation-notes/2026-11-15-retriever-tei-embed.md`](implementation-notes/2026-11-15-retriever-tei-embed.md).
+
+### `docling`: the nightly document parser
+
+Document parsing Phase 1.3 (`docs/ai-architecture/ragflow.md`). docling-serve
+on CPU, the backend D-L4-4 chose, is the `docling` service in the canonical
+file, pinned to the digest the Parse fidelity workflow measured. It is a
+**nightly batch** (owner, 2026-11-13): it exists from 00:15 to 01:45 UTC and at
+no other time, and its 3,072 MiB is counted under the capacity budget's window
+rule rather than against the standing line.
+
+**Why a plain apply never starts it.** The service carries `profiles:
+["parser"]`, and `apply.sh` runs `docker compose up -d` with no profile, so
+Compose leaves it alone: not created, not started, not removed.
+`tests/guards/deploy-compose-canonical.test.ts` holds the profile, and holds
+that a windowed service is the only kind allowed out of the standing sum.
+
+**What starts and stops it** are two host timers in `deploy/parser/`, installed
+by the host config path:
+
+| Unit | When | What it does |
+| --- | --- | --- |
+| `inflect-parser-start.timer` → `.service` | 00:15 UTC, `Persistent=false` | `inflect-parser-window.sh start`: refuses outside 00:15–01:45 (a hand start at noon starts nothing), checks the live file defines `docling` under the profile and not outside it, `up -d --no-deps docling`, waits up to ten minutes for health, and removes a parser that never becomes healthy |
+| `inflect-parser-stop.timer` → `.service` | 01:45 UTC, and 02:45–23:45 hourly as a backstop; `Persistent=true` | `inflect-parser-window.sh stop`: `rm --stop --force docling`, so the container and its tmpfs are gone; fails if the container survives |
+
+Every compose call names `docling` and the `parser` profile; nothing in the
+script can stop or remove another service, and there is no `down`. Both
+service units read `.env` and `.env.prod` with `--env-file`, as `apply.sh`
+does, because Compose interpolates the whole file before it acts on one
+service. The window sits clear of the 01:53 job and the 02:00–05:30 nightly
+chain (`tests/guards/parser-window.test.ts` reads `schedules.ts` for it).
+
+**Where it can reach and be reached.** Its only network is `parser`, which is
+`internal: true` and shared with the worker alone: no route out (the models are
+in the image, which the Parse fidelity workflow proves by booting and parsing
+with no network), and `app` cannot reach it. No published port, no Caddy vhost.
+
+**What it holds: nothing.** A read-only root filesystem, its scratch store and
+`/tmp` on tmpfs, no volume, single-use results dropped 10 s after they are
+fetched, and the container removed every night. The Parse fidelity workflow
+starts the container from this very definition
+(`scripts/parse-fidelity/service.ts`) and fails if a parse leaves a file
+behind (`holds-nothing.ts`, ragflow.md 1.6).
+
+**Secrets.** None in the file. `DOC_PARSER_API_KEY` is interpolated from
+`.env.prod` (`${DOC_PARSER_API_KEY:-}`), and the service's command exports it
+as `DOCLING_SERVE_API_KEY` only when it is non-empty: docling-serve reads an
+empty `DOCLING_SERVE_*` value as None and fails at import, so an unconditional
+`DOCLING_SERVE_API_KEY: ""` crashed it (Parse fidelity run 47098594687).
+Unset, the service asks for no key, which is acceptable only because nothing
+but the worker can reach it.
+
+**Turning parsing on** is one line in `/opt/inflect/.env.prod`,
+`DOC_PARSER_BASE_URL=http://docling:5001`, and optionally
+`DOC_PARSER_API_KEY` (then re-apply, so both the worker and `docling` read it).
+Unset, as shipped, the parser seam uses its paragraph stub, and nothing calls
+the service: it runs its window and parses nothing. Nothing calls `parse()`
+until the knowledge index does (ragflow.md Phase 2).
+
+**Installing it** is two `VM apply` runs: `apply` (the compose file: the
+service definition and the worker joining `parser`, which recreates the worker)
+and the host config path (`host-config-preflight`, `host-config-apply`). A full
+`apply` also runs the host config set, so it installs the timers as well; the
+host config run is then a no-op re-check. The activation refuses to enable the
+timers until the live compose file defines the service under its profile, pulls
+the image so the first window does not, and, outside the window, runs the stop
+once.
+
+**Checking it** is the `VM check` action `parser-window`: both timers' enabled
+and active state, next and last run and last result, any `docling` container
+that exists now, and the window script's own journal lines. It fails when a
+`docling` container exists outside the window.
+
+**Removing it.** Disable the timers (`systemctl disable --now
+inflect-parser-start.timer inflect-parser-stop.timer`), remove any container
+with the stop service, then revert the service and its `HOST_CONFIG_SET` /
+`APPLIABLE` entries in a pull request and apply.
 
 ### `postgres`: the image carries pgvector
 
