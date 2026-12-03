@@ -771,8 +771,8 @@ model WorkflowStep {
 ///     passes when the owner is unknown. Here it is `String` with a real FK and
 ///     the null is unrepresentable.
 ///   • House precedent: discriminators sit on OPERATIONAL tables (`Asset.type`,
-///     `Task.type`); principals get their own table (`AuditorAccount`,
-///     `TenantDeviceToken`). An agent is a principal with a kill switch, and a
+///     `Task.type`); principals get their own table (`TenantDeviceToken`,
+///     `TenantApiKey`). An agent is a principal with a kill switch, and a
 ///     kill switch on a row in a regulatory register is a category error.
 ///   • `POST /api/t/:slug/ai-systems` carries no `requirePermission` (only
 ///     `assertCanWrite`), so extending that table would have made a surface any

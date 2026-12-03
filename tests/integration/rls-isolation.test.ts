@@ -69,7 +69,6 @@ const TENANT_SCOPED_TABLES_WITH_TENANT_ID: string[] = [
     'AuditPack',
     'AuditPackItem',
     'AuditPackShare',
-    'AuditorAccount',
     // Control tests
     'ControlTestPlan',
     'ControlTestRun',
@@ -105,7 +104,6 @@ const EXISTS_POLICY_TABLES: string[] = [
     'EvidenceReview',
     'FindingEvidence',
     'AuditChecklistItem',
-    'AuditorPackAccess',
 ];
 
 describeFn('Postgres RLS Tenant Isolation', () => {

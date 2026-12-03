@@ -26,6 +26,18 @@ export type ShareExpiryRefusal = 'SHARE_EXPIRY_INVALID' | 'SHARE_EXPIRY_IN_PAST'
 
 const DAY_MS = 86_400_000;
 
+/**
+ * Whether a link with this expiry no longer opens at `now`. A link with NO
+ * expiry is expired (#6046): the database refuses one since the CHECK
+ * `AuditPackShare_expiresAt_required`, so a NULL can only be a row that
+ * predates it, and a link that cannot say when it ends is never served.
+ */
+export function shareLinkExpired(expiresAt: Date | string | null | undefined, now: Date): boolean {
+    if (expiresAt === null || expiresAt === undefined) return true;
+    const at = expiresAt instanceof Date ? expiresAt : new Date(expiresAt);
+    return Number.isNaN(at.getTime()) || at < now;
+}
+
 /** The end (23:59:59.999 UTC) of the day `d` falls on. */
 export function endOfUtcDay(d: Date): Date {
     return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59, 999));

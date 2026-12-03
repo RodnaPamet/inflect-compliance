@@ -38,8 +38,10 @@
 --                              90 statements
 --    after #6036's finding cycle pointer
 --                              92 statements
---    after #6038's evidence-request pointers (this PR)
---                              96 statements (THIS FILE'S CURRENT STATE)
+--    after #6038's evidence-request pointers
+--                              96 statements
+--    after #6046's AuditorAccount drop (this PR)
+--                              95 statements (THIS FILE'S CURRENT STATE)
 --
 --  THE ROWS ABOVE WERE RE-MEASURED, not copied.  Each is the statement
 --  count of THIS FILE at that commit, counted with the same parser the
@@ -58,9 +60,8 @@
 --  update the numbers in the same commit — the test will tell you the
 --  measured value if you get them wrong.
 --
---  ── GROUP 1 — 3 statements, DROP NOT NULL.  PERMANENT. ────────────
---  User.emailHash, AuditorAccount.emailHash and
---  UserIdentityLink.emailAtLinkTimeHash are NOT NULL in the database and
+--  ── GROUP 1 — 2 statements, DROP NOT NULL.  PERMANENT. ────────────
+--  User.emailHash and UserIdentityLink.emailAtLinkTimeHash are NOT NULL in the database and
 --  optional (`String?`) in the schema, ON PURPOSE.  The reasoning is
 --  written in the GAP-21 comment on `User.emailHash` in
 --  prisma/schema/auth.prisma ("The schema-DB drift on this single field is
@@ -328,9 +329,6 @@ DROP INDEX "Control_name_trgm_idx";
 
 -- DropIndex
 DROP INDEX "Control_objective_trgm_idx";
-
--- AlterTable
-ALTER TABLE "AuditorAccount" ALTER COLUMN "emailHash" DROP NOT NULL;
 
 -- AlterTable
 ALTER TABLE "User" ALTER COLUMN "emailHash" DROP NOT NULL;

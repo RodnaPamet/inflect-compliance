@@ -62,8 +62,6 @@ const tenantDb: any = {
     // creating anything — see the claim-before-create fix. Without it here the
     // stub returns undefined and the create path throws on `.count`.
     auditPackShareComment: { create: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
-    auditorAccount: { upsert: jest.fn(), findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), update: jest.fn() },
-    auditorPackAccess: { create: jest.fn(), deleteMany: jest.fn() },
     // feat/audit-cycle-unify — materialize path reads for the finding cascade.
     finding: { findFirst: jest.fn() },
     audit: { findFirst: jest.fn() },
@@ -123,9 +121,7 @@ beforeEach(() => {
         tenantDb.auditPackShareComment.create, tenantDb.auditPackShareComment.findFirst,
         tenantDb.auditPackShareComment.findMany, tenantDb.auditPackShareComment.update,
         tenantDb.auditPackShareComment.updateMany,
-        tenantDb.auditorAccount.upsert, tenantDb.auditorAccount.findUnique, tenantDb.auditorAccount.findFirst, tenantDb.auditorAccount.findMany, tenantDb.auditorAccount.update,
         tenantDb.auditPackShare.findMany, tenantDb.auditPackShare.updateMany,
-        tenantDb.auditorPackAccess.create, tenantDb.auditorPackAccess.deleteMany,
         globalDb.auditPackShare.findFirst, tenantDb.auditPackItem.findMany,
         assertCanSharePack as jest.Mock,
     ].forEach((m: any) => m.mockReset && m.mockReset());
@@ -141,6 +137,8 @@ beforeEach(() => {
 });
 
 const ctx = makeRequestContext('ADMIN');
+/** A link that is still open: every link carries an expiry (#6046). */
+const LIVE_UNTIL = new Date(Date.now() + 86_400_000);
 
 // ──────────────────────────────────────────────────────────────────────
 // Token primitives — deterministic hash, fresh token
@@ -308,8 +306,14 @@ describe('getPackByShareToken', () => {
         await expect(getPackByShareToken('valid-but-expired')).rejects.toThrow(/expired/i);
     });
 
+    it('refuses a link with no expiry as expired (#6046): the database requires one', async () => {
+        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ id: 's-1', auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
+        await expect(getPackByShareToken('legacy-open-ended')).rejects.toThrow(/expired/i);
+        expect(tenantDb.auditPack.findFirst).not.toHaveBeenCalled();
+    });
+
     it('returns a PROJECTED { pack, cycle, items } on the happy-path (no internal fields leak)', async () => {
-        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
+        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: LIVE_UNTIL, tenantId: 't-1' });
         tenantDb.auditPack.findFirst.mockResolvedValueOnce({
             id: 'p-1', name: 'Q1 pack', status: 'FROZEN', frozenAt: new Date('2026-02-01'),
             cycle: { name: 'Cycle 1', frameworkKey: 'iso', frameworkVersion: '2022' },
@@ -340,7 +344,7 @@ describe('getPackByShareToken', () => {
     // in the quiet interval.
     describe('records the open', () => {
         const openValid = () => {
-            globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ id: 's-1', auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
+            globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ id: 's-1', auditPackId: 'p-1', expiresAt: LIVE_UNTIL, tenantId: 't-1' });
             tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1', name: 'Q1', status: 'FROZEN', frozenAt: null, cycle: {} });
             tenantDb.auditPackItem.findMany.mockResolvedValueOnce([]);
         };
@@ -392,7 +396,7 @@ describe('getPackByShareToken', () => {
 
     it("serves the snapshots as frozen, with their catalogue text translated beside them in the workspace's language (#5996)", async () => {
         const frozen = JSON.stringify({ code: 'A.5.15', title: 'Access control', description: 'Our own words' });
-        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
+        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: LIVE_UNTIL, tenantId: 't-1' });
         tenantDb.auditPack.findFirst.mockResolvedValueOnce({
             id: 'p-1', name: 'Q1 pack', status: 'FROZEN', frozenAt: null,
             cycle: { name: 'Cycle 1', frameworkKey: 'iso', frameworkVersion: '2022' },
@@ -417,7 +421,7 @@ describe('getPackByShareToken', () => {
         ['a control objective', { code: 'A.5.15', objective: 'Access control' }],
         ['a Statement of Applicability row title', { type: 'SOA_REPORT', title: 'SoA', entries: [{ code: 'A.5.15', title: 'Access control' }] }],
     ])('translates %s', async (_label, snapshot) => {
-        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
+        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: LIVE_UNTIL, tenantId: 't-1' });
         tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1', name: 'Q1', status: 'FROZEN', frozenAt: null, cycle: {} });
         tenantDb.auditPackItem.findMany.mockResolvedValueOnce([
             { id: 'i-1', entityType: 'CONTROL', entityId: 'c-1', snapshotJson: JSON.stringify(snapshot) },
@@ -429,7 +433,7 @@ describe('getPackByShareToken', () => {
 
     it('shows a link in English when its workspace is English, or its language cannot be read', async () => {
         for (const tenantRead of [() => Promise.resolve({ defaultLocale: 'en' }), () => Promise.reject(new Error('down'))]) {
-            globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
+            globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: LIVE_UNTIL, tenantId: 't-1' });
             tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1', name: 'Q1', status: 'FROZEN', frozenAt: null, cycle: {} });
             tenantDb.auditPackItem.findMany.mockResolvedValueOnce([
                 { id: 'i-1', entityType: 'CONTROL', entityId: 'c-1', snapshotJson: JSON.stringify({ title: 'Access control' }) },
@@ -443,12 +447,12 @@ describe('getPackByShareToken', () => {
 
     it('treats a soft-deleted OR DRAFT pack as a dead link (never serves it)', async () => {
         // deletedAt filter yields no row → invalid link.
-        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
+        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: LIVE_UNTIL, tenantId: 't-1' });
         tenantDb.auditPack.findFirst.mockResolvedValueOnce(null);
         await expect(getPackByShareToken('legit')).rejects.toThrow(/invalid or expired/i);
 
         // A pack that regressed to DRAFT must not be served publicly either.
-        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: null, tenantId: 't-1' });
+        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({ auditPackId: 'p-1', expiresAt: LIVE_UNTIL, tenantId: 't-1' });
         tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1', name: 'x', status: 'DRAFT', frozenAt: null, cycle: {} });
         await expect(getPackByShareToken('legit')).rejects.toThrow(/invalid or expired/i);
         expect(tenantDb.auditPackItem.findMany).not.toHaveBeenCalled();
@@ -508,7 +512,7 @@ describe('addShareComment', () => {
         ['DRAFT', { status: 'DRAFT' }],
     ])('refuses a write through a link to a %s pack, as the GET does (#5317)', async (_label, pack) => {
         globalDb.auditPackShare.findFirst.mockResolvedValueOnce({
-            id: 's-1', tenantId: 't-1', auditPackId: 'p-1', expiresAt: null,
+            id: 's-1', tenantId: 't-1', auditPackId: 'p-1', expiresAt: LIVE_UNTIL,
         });
         tenantDb.auditPack.findFirst.mockResolvedValue(pack);
         await expect(addShareComment('legit', { kind: 'FINDING', body: 'a gap' }))
@@ -534,9 +538,18 @@ describe('addShareComment', () => {
         expect(tenantDb.auditPackShareComment.create).not.toHaveBeenCalled();
     });
 
-    it('rejects an empty body (after sanitisation)', async () => {
+    it('refuses a write through a link with no expiry (#6046)', async () => {
         globalDb.auditPackShare.findFirst.mockResolvedValueOnce({
             id: 's-1', tenantId: 't-1', auditPackId: 'p-1', expiresAt: null,
+        });
+        await expect(addShareComment('legacy', { kind: 'COMMENT', body: 'hi' }))
+            .rejects.toThrow(/expired/i);
+        expect(tenantDb.auditPackShareComment.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects an empty body (after sanitisation)', async () => {
+        globalDb.auditPackShare.findFirst.mockResolvedValueOnce({
+            id: 's-1', tenantId: 't-1', auditPackId: 'p-1', expiresAt: LIVE_UNTIL,
         });
         await expect(addShareComment('ok', { kind: 'COMMENT', body: '   ' }))
             .rejects.toThrow(/body is required/i);
@@ -544,7 +557,7 @@ describe('addShareComment', () => {
 
     it('resolves the share cross-tenant, sanitises body, writes the row + audits as AUDITOR', async () => {
         globalDb.auditPackShare.findFirst.mockResolvedValueOnce({
-            id: 's-1', tenantId: 't-1', auditPackId: 'p-1', expiresAt: null,
+            id: 's-1', tenantId: 't-1', auditPackId: 'p-1', expiresAt: LIVE_UNTIL,
         });
         tenantDb.auditPackShareComment.create.mockResolvedValueOnce({
             id: 'c-1', kind: 'FINDING', status: 'OPEN', createdAt: new Date(),
@@ -580,7 +593,7 @@ describe('addShareComment', () => {
 
     it('falls back to a generic authorLabel when none is supplied', async () => {
         globalDb.auditPackShare.findFirst.mockResolvedValueOnce({
-            id: 's-1', tenantId: 't-1', auditPackId: 'p-1', expiresAt: null,
+            id: 's-1', tenantId: 't-1', auditPackId: 'p-1', expiresAt: LIVE_UNTIL,
         });
         tenantDb.auditPackShareComment.create.mockResolvedValueOnce({ id: 'c-2', kind: 'COMMENT', status: 'OPEN', createdAt: new Date() });
 
@@ -592,7 +605,7 @@ describe('addShareComment', () => {
 
     it('rejects an item that does not belong to the resolved pack', async () => {
         globalDb.auditPackShare.findFirst.mockResolvedValueOnce({
-            id: 's-1', tenantId: 't-1', auditPackId: 'p-1', expiresAt: null,
+            id: 's-1', tenantId: 't-1', auditPackId: 'p-1', expiresAt: LIVE_UNTIL,
         });
         tenantDb.auditPackItem.findFirst.mockResolvedValueOnce(null);
         await expect(addShareComment('legit', { kind: 'COMMENT', body: 'x', auditPackItemId: 'i-foreign' }))

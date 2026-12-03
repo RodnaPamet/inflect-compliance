@@ -152,7 +152,6 @@ const SIGNED_OFF: Array<{ name: string; members: readonly string[] }> = [
     {
         name: 'group 1 — GAP-21 hash columns, NOT NULL in DB / optional in schema',
         members: [
-            'ALTER TABLE "AuditorAccount" ALTER COLUMN "emailHash" DROP NOT NULL;',
             'ALTER TABLE "User" ALTER COLUMN "emailHash" DROP NOT NULL;',
             'ALTER TABLE "UserIdentityLink" ALTER COLUMN "emailAtLinkTimeHash" DROP NOT NULL;',
         ],

@@ -454,8 +454,6 @@ describe('PII_BACKFILL_MANIFEST', () => {
         // alongside the manifest update.
         expect(triples).toContain('User.email->emailEncrypted+emailHash');
         expect(triples).toContain('User.name->nameEncrypted');
-        expect(triples).toContain('AuditorAccount.email->emailEncrypted+emailHash');
-        expect(triples).toContain('AuditorAccount.name->nameEncrypted');
         expect(triples).toContain('VendorContact.email->emailEncrypted+emailHash');
         expect(triples).toContain('VendorContact.name->nameEncrypted');
         expect(triples).toContain('VendorContact.phone->phoneEncrypted');

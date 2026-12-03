@@ -5,6 +5,7 @@ import { hashPassword } from '@/lib/auth/passwords';
 import { randomUUID } from 'crypto';
 import { createTenantWithOwner } from '@/app-layer/usecases/tenant-lifecycle';
 import { hashForLookup } from '@/lib/security/encryption';
+import { defaultShareExpiry } from '@/lib/audit-share-expiry';
 import { seedDefaultOrgDashboard } from '@/app-layer/usecases/org-dashboard-presets';
 import { seedInternalControls, type PolicyFrameworkMap } from './control-template-seed';
 import { applyCatalogFile } from './catalog-applier';
@@ -1608,6 +1609,9 @@ Reviewed at least annually.` },
                 auditPackId: seedPack.id,
                 tokenHash: hash,
                 createdByUserId: admin.id,
+                // A link always expires (#6032); the database requires it
+                // (#6046, CHECK "AuditPackShare_expiresAt_required").
+                expiresAt: defaultShareExpiry(new Date()),
             },
         });
         console.log(`✅ Audit pack share token generated (raw token: ${rawToken})`);

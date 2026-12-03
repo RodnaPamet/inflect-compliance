@@ -205,8 +205,6 @@ const ISOLATION_BASELINE: readonly string[] = [
     "AuditPackItem",
     "AuditPackShare",
     "AuditPackShareComment",
-    "AuditorAccount",
-    "AuditorPackAccess",
     "AutomationExecution",
     "AutomationRule",
     "BackgroundCheck",

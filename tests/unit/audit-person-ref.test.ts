@@ -3,7 +3,7 @@
  * carries. Rows name a person by id only (owner decision 2026-11-25), and the
  * Audit log page resolves this reference to a label while the person exists.
  */
-import { auditPersonKey, auditPersonRef } from '@/lib/audit/audit-person';
+import { auditPersonDisplay, auditPersonKey, auditPersonRef } from '@/lib/audit/audit-person';
 
 const row = (action: string, entity: string, entityId: string | null, detailsJson: unknown = null) => ({
     action,
@@ -39,5 +39,23 @@ describe('auditPersonRef', () => {
 
     it('keys a reference by kind and id, so a user and an auditor with one id never collide', () => {
         expect(auditPersonKey({ kind: 'user', id: 'x' })).not.toBe(auditPersonKey({ kind: 'auditor', id: 'x' }));
+    });
+});
+
+describe('auditPersonDisplay — the Person cell (#6046)', () => {
+    const REMOVED = 'Removed auditor list entry';
+
+    it('labels an entry of the retired auditor list as removed, never by its id', () => {
+        // The list's table is gone, so no label resolves; a bare id would read
+        // like a user id (owner decision 2026-12-03).
+        expect(auditPersonDisplay({ kind: 'auditor', id: 'a-1', label: null }, REMOVED)).toBe(REMOVED);
+        expect(auditPersonDisplay({ kind: 'auditor', id: 'a-1', label: 'stale' }, REMOVED)).toBe(REMOVED);
+    });
+
+    it('shows anybody else by label, or by id once they no longer exist', () => {
+        expect(auditPersonDisplay({ kind: 'user', id: 'u-1', label: 'Ada' }, REMOVED)).toBe('Ada');
+        expect(auditPersonDisplay({ kind: 'user', id: 'u-1', label: null }, REMOVED)).toBe('u-1');
+        expect(auditPersonDisplay({ kind: 'employee', id: 'e-1', label: null }, REMOVED)).toBe('e-1');
+        expect(auditPersonDisplay(null, REMOVED)).toBeNull();
     });
 });

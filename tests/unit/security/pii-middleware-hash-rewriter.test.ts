@@ -1,8 +1,8 @@
 /**
  * GAP-21 — pii-middleware WHERE-clause hash rewriter.
  *
- * After dropping the plaintext `email`/`name` columns from User,
- * AuditorAccount, and UserIdentityLink, the schema-level field name
+ * After dropping the plaintext `email`/`name` columns from User and
+ * UserIdentityLink, the schema-level field name
  * (`email`) is `@map`'d to the encrypted DB column. A naive
  * `where: { email: 'foo@bar.com' }` would compare the plaintext
  * lookup value against the random-IV ciphertext column and never
@@ -42,15 +42,15 @@ describe('pii-middleware — WHERE rewriter (pure)', () => {
         });
     });
 
-    test('AuditorAccount.email bare equality → emailHash', () => {
+    test('a tenant-scoped model keeps its other predicates (UserIdentityLink)', () => {
         const where: Record<string, unknown> = {
             tenantId: 't-1',
-            email: 'auditor@example.com',
+            emailAtLinkTime: 'auditor@example.com',
         };
-        _rewriteWhereForHash(where, 'AuditorAccount');
+        _rewriteWhereForHash(where, 'UserIdentityLink');
         expect(where).toEqual({
             tenantId: 't-1',
-            emailHash: hashForLookup('auditor@example.com'),
+            emailAtLinkTimeHash: hashForLookup('auditor@example.com'),
         });
     });
 

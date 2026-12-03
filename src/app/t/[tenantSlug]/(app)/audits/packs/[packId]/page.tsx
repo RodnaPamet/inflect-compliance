@@ -38,7 +38,7 @@ import { AUDIT_PACK_STATUS_VARIANT, DEFAULT_STATUS_VARIANT } from '../../_lib/st
 import { humanizeSnakeCase } from '@/lib/audit/activity-humanize';
 import { apiErrorMessage } from '@/lib/api-error';
 import { auditPackRefusal } from '@/lib/audit-pack-refusals';
-import { defaultShareExpiry as defaultShareExpiryAt, latestShareExpiry } from '@/lib/audit-share-expiry';
+import { defaultShareExpiry as defaultShareExpiryAt, latestShareExpiry, shareLinkExpired } from '@/lib/audit-share-expiry';
 import { isNotFoundError, useAuditReadinessAccess } from '../../_lib/use-audit-access';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 
@@ -782,7 +782,8 @@ export default function PackDetailPage() {
                     ) : (
                         <ul className="divide-y divide-border-default/50">
                             {shares.map((s) => {
-                                const expired = !s.revokedAt && s.expiresAt && new Date(s.expiresAt) < new Date();
+                                // A link with no expiry is expired (#6046).
+                                const expired = !s.revokedAt && shareLinkExpired(s.expiresAt, new Date());
                                 const active = !s.revokedAt && !expired;
                                 return (
                                     <li key={s.id} className="py-3 flex items-center justify-between gap-compact">
@@ -793,9 +794,11 @@ export default function PackDetailPage() {
                                                 </StatusBadge>
                                                 <span className="text-xs text-content-subtle">{tx('packs.shareCreatedOn', { date: formatDateTime(s.createdAt) })}</span>
                                             </div>
-                                            <p className="text-xs text-content-subtle mt-1">
-                                                {s.expiresAt ? tx('packs.shareExpiresOn', { date: formatDateTime(s.expiresAt) }) : tx('packs.shareNoExpiry')}
-                                            </p>
+                                            {s.expiresAt && (
+                                                <p className="text-xs text-content-subtle mt-1">
+                                                    {tx('packs.shareExpiresOn', { date: formatDateTime(s.expiresAt) })}
+                                                </p>
+                                            )}
                                             <p className="text-xs text-content-subtle mt-1" id={`share-opens-${s.id}`}>
                                                 {s.lastOpenedAt
                                                     ? tx('packs.shareOpened', { count: s.openCount ?? 0, date: formatDateTime(s.lastOpenedAt) })

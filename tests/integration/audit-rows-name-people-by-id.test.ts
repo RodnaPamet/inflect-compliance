@@ -33,6 +33,7 @@ import { assignCustomRole, createCustomRole } from '@/app-layer/usecases/custom-
 import { createInviteToken, revokeInvite } from '@/app-layer/usecases/tenant-invites';
 import { scimCreateUser, scimDeleteUser, scimPatchUser } from '@/app-layer/usecases/scim-users';
 import { listAuditLogPage } from '@/app-layer/usecases/auditLog';
+import { logEvent } from '@/app-layer/events/audit';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 jest.setTimeout(120_000);
@@ -184,13 +185,30 @@ describeFn('audit rows name a person by id only (#5950)', () => {
         const roleRow = page.rows.find(
             (r) => r.action === 'MEMBER_ROLE_CHANGED' && r.person?.id === m.userId,
         );
-        expect(roleRow?.person).toEqual({ id: m.userId, label: m.name });
+        expect(roleRow?.person).toEqual({ kind: 'user', id: m.userId, label: m.name });
 
         // An invite row resolves to the invite's address, from the invite.
         const email = `ids-only-page-invitee-${stamp}@example.test`;
         const { invite } = await createInviteToken(ownerCtx, { email, role: 'READER' });
         const after = await listAuditLogPage(ownerCtx);
         const inviteRow = after.rows.find((r) => r.action === 'MEMBER_INVITED' && r.entityId === invite.id);
-        expect(inviteRow?.person).toEqual({ id: invite.id, label: email });
+        expect(inviteRow?.person).toEqual({ kind: 'invite', id: invite.id, label: email });
+    });
+
+    it('a row about an entry of the retired auditor list resolves to nobody, and is marked as such (#6046)', async () => {
+        // The list's table is gone, so this row is written as the retired
+        // usecase wrote it: the entry's id, and nothing that names a person.
+        const entryId = `retired-auditor-${stamp}`;
+        await logEvent(prisma as never, ownerCtx, {
+            action: 'AUDITOR_INVITED',
+            entityType: 'AuditorAccount',
+            entityId: entryId,
+            detailsJson: { category: 'access', targetUserId: entryId },
+        });
+        const page = await listAuditLogPage(ownerCtx);
+        const row = page.rows.find((r) => r.action === 'AUDITOR_INVITED' && r.entityId === entryId);
+        // No lookup and no label: the page shows "Removed auditor list entry"
+        // for this kind (`auditPersonDisplay`), never the bare id.
+        expect(row?.person).toEqual({ kind: 'auditor', id: entryId, label: null });
     });
 });

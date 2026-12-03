@@ -8,6 +8,7 @@ import {
     endOfUtcDay,
     latestShareExpiry,
     resolveShareExpiry,
+    shareLinkExpired,
     SHARE_EXPIRY_DEFAULT_DAYS,
     SHARE_EXPIRY_MAX_DAYS,
 } from '@/lib/audit-share-expiry';
@@ -50,5 +51,19 @@ describe('resolveShareExpiry', () => {
 
     it('ends a day at its last millisecond, in UTC', () => {
         expect(endOfUtcDay(new Date('2026-12-31T00:00:00.000Z')).toISOString()).toBe('2026-12-31T23:59:59.999Z');
+    });
+});
+
+describe('shareLinkExpired (#6046)', () => {
+    it('reads a link with no expiry as expired: the database requires one now', () => {
+        expect(shareLinkExpired(null, NOW)).toBe(true);
+        expect(shareLinkExpired(undefined, NOW)).toBe(true);
+        expect(shareLinkExpired('not a date', NOW)).toBe(true);
+    });
+
+    it('reads a past expiry as expired and a future one as open, as a Date or an ISO string', () => {
+        expect(shareLinkExpired(new Date(NOW.getTime() - 1), NOW)).toBe(true);
+        expect(shareLinkExpired(new Date(NOW.getTime() + DAY), NOW)).toBe(false);
+        expect(shareLinkExpired(new Date(NOW.getTime() + DAY).toISOString(), NOW)).toBe(false);
     });
 });

@@ -38,7 +38,7 @@ export async function listAuditLogPage(ctx: RequestContext, input: { cursor?: st
                 const ref = refs[i];
                 return {
                     ...r,
-                    person: ref === null ? null : { id: ref.id, label: labels.get(auditPersonKey(ref)) ?? null },
+                    person: ref === null ? null : { kind: ref.kind, id: ref.id, label: labels.get(auditPersonKey(ref)) ?? null },
                 };
             }),
         };
