@@ -83,6 +83,9 @@ gcloud iam service-accounts create scanner-vm-operator --project "$PROJECT" \
 for ROLE in roles/compute.osAdminLogin roles/iap.tunnelResourceAccessor roles/compute.viewer; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${SA}" --role "$ROLE" --condition=None
 done
+# The grant is on the VM's CURRENT service account: a swap of that account
+# (deploy/swap-app-service-account.sh) must grant it again on the new one, which
+# that script does, or every keyless VM workflow is refused at `gcloud compute ssh`.
 VM_SA="$(gcloud compute instances describe inflect-compliance --zone europe-west1-b --project "$PROJECT" \
   --format='value(serviceAccounts[0].email)')"
 gcloud iam service-accounts add-iam-policy-binding "$VM_SA" --project "$PROJECT" \
