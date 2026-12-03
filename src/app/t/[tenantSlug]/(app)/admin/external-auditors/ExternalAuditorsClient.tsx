@@ -47,6 +47,8 @@ interface Props {
     tenantSlug: string;
     initial: ExternalAuditorsView;
     title: string;
+    /** Arrived from the retired auditor list (`/audits/auditors`, #6045). */
+    movedFromAuditorsList?: boolean;
 }
 
 function useFilterLabels(): ExternalAuditorFilterLabels {
@@ -82,7 +84,7 @@ export function ExternalAuditorsClient(props: Props) {
     );
 }
 
-function ExternalAuditorsInner({ tenantSlug, initial, title }: Props) {
+function ExternalAuditorsInner({ tenantSlug, initial, title, movedFromAuditorsList = false }: Props) {
     const t = useTranslations('admin');
     const tAreas = useTranslations('externalAudit');
     const labels = useFilterLabels();
@@ -212,6 +214,11 @@ function ExternalAuditorsInner({ tenantSlug, initial, title }: Props) {
             }}
             banner={
                 <div className="space-y-default">
+                    {movedFromAuditorsList && (
+                        <InlineNotice variant="warning">
+                            <span data-testid="external-auditors-moved-notice">{t('externalAuditors.movedNotice')}</span>
+                        </InlineNotice>
+                    )}
                     <InlineNotice variant="info">{t('externalAuditors.intro')}</InlineNotice>
                     <Card className="space-y-tight" data-testid="external-auditor-template-card">
                         <div className="flex flex-wrap items-start justify-between gap-default">

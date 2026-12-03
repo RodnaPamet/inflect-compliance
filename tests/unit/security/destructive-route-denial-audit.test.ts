@@ -218,15 +218,6 @@ jest.mock('@/app-layer/usecases/control', () => ({
 }));
 
 // ── #2117 group A: routes an EXISTING key already gated correctly ──
-const mockRevokeAuditorAccount = jest.fn();
-const mockGrantAuditorAccess = jest.fn();
-const mockRevokeAuditorAccess = jest.fn();
-jest.mock('@/app-layer/usecases/audit-readiness', () => ({
-    revokeAuditorAccount: (...a: unknown[]) => mockRevokeAuditorAccount(...a),
-    grantAuditorAccess: (...a: unknown[]) => mockGrantAuditorAccess(...a),
-    revokeAuditorAccess: (...a: unknown[]) => mockRevokeAuditorAccess(...a),
-}));
-
 const mockArchiveAutomationRule = jest.fn();
 const mockUpdateAutomationRule = jest.fn();
 const mockToggleAutomationRule = jest.fn();
@@ -299,11 +290,6 @@ import { POST as assessmentRevoke } from '@/app/api/t/[tenantSlug]/vendor-assess
 import { DELETE as lossEventDelete } from '@/app/api/t/[tenantSlug]/loss-events/[id]/route';
 import { DELETE as processMapDelete } from '@/app/api/t/[tenantSlug]/processes/[id]/route';
 import { POST as policyArchive } from '@/app/api/t/[tenantSlug]/policies/[id]/archive/route';
-import { DELETE as auditorAccountRevoke } from '@/app/api/t/[tenantSlug]/audits/auditors/[auditorId]/route';
-import {
-    POST as auditorAccessGrant,
-    DELETE as auditorAccessRevoke,
-} from '@/app/api/t/[tenantSlug]/audits/auditors/access/route';
 import {
     PUT as automationRuleUpdate,
     PATCH as automationRulePatch,
@@ -335,7 +321,6 @@ import {
     PATCH as processMapPatch,
 } from '@/app/api/t/[tenantSlug]/processes/[id]/route';
 import { POST as processSnapshotRestore } from '@/app/api/t/[tenantSlug]/processes/[id]/snapshots/[version]/restore/route';
-import { assertCanManageAuditors } from '@/app-layer/policies/audit-readiness.policies';
 
 // ─── Fixtures ──────────────────────────────────────────────────────
 
@@ -431,7 +416,6 @@ beforeEach(() => {
         mockToggleAutomationRule,
         mockAddBundleItem,
         mockFreezeBundle,
-        mockGrantAuditorAccess,
     ].forEach((m) => m.mockReset());
     mockAppendAuditEntry.mockResolvedValue({ id: 'a1', entryHash: 'h', previousHash: null });
 });
@@ -846,51 +830,14 @@ const ROUTES: ReadonlyArray<{
 
     // ── #2117 group A: an EXISTING key already mirrored the assert ──
     //
-    // The first three run ADMIN-allowed / EDITOR-refused because their
-    // asserts sit at the coarse admin tier. The last two flip to
+    // The automation row runs ADMIN-allowed / EDITOR-refused because its
+    // assert sits at the coarse admin tier (the group's two auditor-account
+    // routes left with the list in #6045). The last two flip to
     // EDITOR-allowed / READER-refused, because `vendors.edit` and
     // `tests.execute` are the exact `appPermissions` flags their policy
     // helpers read — an EDITOR is the population that legitimately uses
     // those routes, so denying one would be a real access change rather
     // than the recording change this is.
-    {
-        name: 'DELETE /audits/auditors/[auditorId]',
-        handler: asHandler(auditorAccountRevoke),
-        path: '/api/t/acme/audits/auditors/aud-1',
-        params: { tenantSlug: 'acme', auditorId: 'aud-1' },
-        method: 'DELETE',
-        key: 'admin.manage',
-        usecase: mockRevokeAuditorAccount,
-        forwards: ['aud-1'],
-        result: { id: 'aud-1', status: 'REVOKED' },
-    },
-    {
-        name: 'DELETE /audits/auditors/access',
-        handler: asHandler(auditorAccessRevoke),
-        path: '/api/t/acme/audits/auditors/access',
-        params: { tenantSlug: 'acme' },
-        body: { auditorId: 'aud-1', packId: 'pack-1' },
-        method: 'DELETE',
-        key: 'admin.manage',
-        usecase: mockRevokeAuditorAccess,
-        forwards: ['aud-1', 'pack-1'],
-        result: { revoked: true },
-    },
-    {
-        // The grant half of the same file. Included because the gate runs
-        // BEFORE the body is parsed now — a regression that reordered them
-        // would send an unauthorized caller's payload through Zod first.
-        name: 'POST /audits/auditors/access',
-        handler: asHandler(auditorAccessGrant),
-        path: '/api/t/acme/audits/auditors/access',
-        params: { tenantSlug: 'acme' },
-        body: { auditorId: 'aud-1', packId: 'pack-1' },
-        key: 'admin.manage',
-        usecase: mockGrantAuditorAccess,
-        forwards: ['aud-1', 'pack-1'],
-        result: { granted: true },
-        successStatus: 201,
-    },
     {
         name: 'DELETE /automation/rules/[id]',
         handler: asHandler(automationRuleArchive),
@@ -1212,9 +1159,10 @@ it('the migrated population does not silently shrink', () => {
     expect(ROUTES.length).toBeGreaterThanOrEqual(40);
     // Every row must name a distinct HANDLER, so a copy-paste that leaves two
     // rows pointing at the same one reads as coverage it is not. The key is
-    // (method, path) rather than path alone: `/audits/auditors/access` carries
-    // a POST and a DELETE that gate separately, and a path-only key would have
-    // made covering both impossible while claiming to forbid duplication.
+    // (method, path) rather than path alone: one path can carry a PUT and a
+    // DELETE that gate separately (`/risks/correlations` does), and a path-only
+    // key would have made covering both impossible while claiming to forbid
+    // duplication.
     const handlers = ROUTES.map((r) => `${r.method ?? 'POST'} ${r.path}`);
     expect(new Set(handlers).size).toBe(ROUTES.length);
 });
@@ -1368,98 +1316,11 @@ describe('policies bulk verbs require BOTH halves of assertCanAdminPolicies', ()
     });
 });
 
-// ─── The auditor routes' key choice is load-bearing ────────────────
-
-describe('the auditor routes gate on admin.manage, NOT audits.manage', () => {
-    /**
-     * Both keys admit exactly {OWNER, ADMIN} among the BUILT-IN roles, so a
-     * "use the domain key, it reads better" change would look free. It is not,
-     * and this is the caller that shows why.
-     *
-     * `assertCanManageAuditors` reads `ctx.role` — the membership's base role,
-     * which a custom role does NOT change. `audits.manage` is an
-     * `appPermissions` flag, and it is precisely the flag a tenant would grant
-     * an EDITOR-based "audit coordinator" custom role. Under an audits.manage
-     * gate that caller PASSES the middleware and is then thrown out by the
-     * usecase, which writes nothing — the exact invisible denial #2117 exists
-     * to remove, reintroduced in a new place.
-     *
-     * The first assertion proves the usecase really would refuse them (so the
-     * scenario is not hypothetical); the rest prove the route refuses them at
-     * the gate instead, on the record.
-     */
-    const auditCoordinator = () =>
-        makeRequestContext('EDITOR', {
-            appPermissions: {
-                ...getPermissionsForRole('EDITOR'),
-                audits: { ...getPermissionsForRole('EDITOR').audits, manage: true },
-            },
-        });
-
-    it('the usecase assert refuses this caller and records nothing', () => {
-        expect(() => assertCanManageAuditors(auditCoordinator())).toThrow(/OWNER or ADMIN/i);
-        expect(mockAppendAuditEntry).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        [
-            'DELETE /audits/auditors/[auditorId]',
-            asHandler(auditorAccountRevoke),
-            '/api/t/acme/audits/auditors/aud-1',
-            { tenantSlug: 'acme', auditorId: 'aud-1' },
-            mockRevokeAuditorAccount,
-        ],
-        [
-            'DELETE /audits/auditors/access',
-            asHandler(auditorAccessRevoke),
-            '/api/t/acme/audits/auditors/access',
-            { tenantSlug: 'acme' },
-            mockRevokeAuditorAccess,
-        ],
-    ])('%s refuses an audits.manage-only caller, and RECORDS it', async (
-        _name,
-        handler,
-        path,
-        params,
-        usecase,
-    ) => {
-        mockGetTenantCtx.mockResolvedValue(auditCoordinator());
-
-        const res = await handler(
-            makeReq(path, { auditorId: 'aud-1', packId: 'pack-1' }, 'DELETE'),
-            { params: params as RouteParams },
-        );
-
-        expect(res.status).toBe(403);
-        expect(usecase).not.toHaveBeenCalled();
-        // Naming the key is the point: swap the gate to audits.manage and this
-        // caller sails through the middleware, so both of the assertions above
-        // flip AND no row is written.
-        expect(denialEntries()).toEqual([
-            expect.objectContaining({ entityId: 'admin.manage' }),
-        ]);
-    });
-
-    it('an ADMIN is still admitted — the gate did not narrow the population', async () => {
-        mockGetTenantCtx.mockResolvedValue(makeRequestContext('ADMIN'));
-        mockRevokeAuditorAccount.mockResolvedValue({ id: 'aud-1', status: 'REVOKED' });
-
-        const res = await asHandler(auditorAccountRevoke)(
-            makeReq('/api/t/acme/audits/auditors/aud-1', undefined, 'DELETE'),
-            { params: { tenantSlug: 'acme', auditorId: 'aud-1' } },
-        );
-
-        expect(res.status).toBe(200);
-        expect(mockRevokeAuditorAccount).toHaveBeenCalledTimes(1);
-        expect(denialEntries()).toEqual([]);
-    });
-});
-
 // ─── The parseJsonBody composition, pinned from both sides ─────────
 
 describe('the body-reading gated handlers authorize BEFORE they parse', () => {
     /**
-     * Five handlers in this diff read a JSON body inside a `requirePermission`
+     * These handlers read a JSON body inside a `requirePermission`
      * wrapper rather than composing `withValidatedBody` — the two cannot stack,
      * because both want the third handler argument (the wrapper puts the parsed
      * body there, the gate puts `ctx`).
@@ -1495,30 +1356,6 @@ describe('the body-reading gated handlers authorize BEFORE they parse', () => {
         deniedRole: string;
         allowedRole: string;
     }> = [
-        {
-            name: 'POST /audits/auditors/access',
-            handler: asHandler(auditorAccessGrant),
-            path: '/api/t/acme/audits/auditors/access',
-            params: { tenantSlug: 'acme' },
-            method: 'POST',
-            key: 'admin.manage',
-            usecase: mockGrantAuditorAccess,
-            invalidBody: { auditorId: '', packId: 42 },
-            deniedRole: 'EDITOR',
-            allowedRole: 'ADMIN',
-        },
-        {
-            name: 'DELETE /audits/auditors/access',
-            handler: asHandler(auditorAccessRevoke),
-            path: '/api/t/acme/audits/auditors/access',
-            params: { tenantSlug: 'acme' },
-            method: 'DELETE',
-            key: 'admin.manage',
-            usecase: mockRevokeAuditorAccess,
-            invalidBody: { auditorId: '', packId: 42 },
-            deniedRole: 'EDITOR',
-            allowedRole: 'ADMIN',
-        },
         {
             name: 'PATCH /automation/rules/[id]',
             handler: asHandler(automationRulePatch),

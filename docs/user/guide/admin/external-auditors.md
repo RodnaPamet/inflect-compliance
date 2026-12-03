@@ -12,6 +12,8 @@ An External auditor signs in to a separate workspace of their own. They see only
 
 Click **{{ui:nav.admin}}** at the bottom of the sidebar. Under {{ui:admin.section.people}}, click **{{ui:admin.nav.externalAuditors}}**. The breadcrumb reads **{{ui:admin.crumb.dashboard}}** › **{{ui:admin.title}}** › **{{ui:admin.externalAuditors.title}}**.
 
+The old auditor list's address under {{ui:nav.audits}} brings you here too, and the page then says: {{ui:admin.externalAuditors.movedNotice}}
+
 ## Who can use it
 
 | Action | Roles |

@@ -101,7 +101,6 @@ import { toast } from 'sonner';
 import AuditCyclesPage from '@/app/t/[tenantSlug]/(app)/audits/cycles/page';
 import CycleDetailPage from '@/app/t/[tenantSlug]/(app)/audits/cycles/[cycleId]/page';
 import PackDetailPage from '@/app/t/[tenantSlug]/(app)/audits/packs/[packId]/page';
-import AuditorsManagementPage from '@/app/t/[tenantSlug]/(app)/audits/auditors/page';
 import SharedPackPage from '@/app/audit/shared/[token]/SharedPackClient';
 import { __setConfettiForTest } from '@inflect/ui/components/ui/hooks/use-celebration';
 import { TenantProvider } from '@/lib/tenant-context-provider';
@@ -621,26 +620,6 @@ describe('Audit pack detail', () => {
         await mount(<PackDetailPage />, 'OWNER');
         await screen.findByText('Pack not found.');
         expect(screen.queryByText("Couldn't load this pack")).toBeNull();
-    });
-});
-
-// ─── Auditor management ─────────────────────────────────────────────────
-
-describe('Auditor management', () => {
-    it('a role that may not list auditors is told so, not shown "No auditors yet"', async () => {
-        await mount(<AuditorsManagementPage />, 'EDITOR');
-        await screen.findByText('Auditor management is for Owners and Admins');
-        expect(screen.queryByText('No auditors yet')).toBeNull();
-        expect(byId('invite-auditor-btn')).toBeNull();
-        expect(requested(/\/audits\/auditors$/)).toHaveLength(0);
-    });
-
-    it('a failed load shows the load error with Retry, not "No auditors yet"', async () => {
-        routes = [get(/\/audits\/auditors$/, envelope(500, 'boom'))];
-        await mount(<AuditorsManagementPage />, 'OWNER');
-        await screen.findByText('Could not load auditors. Please try again.');
-        expect(screen.queryByText('No auditors yet')).toBeNull();
-        expect(screen.getByText('Retry')).toBeTruthy();
     });
 });
 

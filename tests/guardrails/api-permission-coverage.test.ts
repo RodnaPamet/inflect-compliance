@@ -282,13 +282,10 @@ const PRIVILEGED_ROOTS: ReadonlyArray<{
     },
     // ── Destructive register verbs, third tranche (#2117) ──────────
     // The subset where an ALREADY-EXISTING key admits exactly the
-    // population the usecase assert admits. Four of the five are leaf
-    // roots, per the discipline above; the automation one is not, and
-    // says so where it sits.
-    {
-        relPath: 'src/app/api/t/[tenantSlug]/audits/auditors/access',
-        why: 'Granting / revoking one auditor\'s access to one audit pack — admin.manage, the population assertCanManageAuditors (OWNER+ADMIN by ctx.role) admits. Narrow leaf root: the auditors/ COLLECTION route one level up (list + invite) is NOT in scope and stays on usecase-layer authorization.',
-    },
+    // population the usecase assert admits. The leaf roots follow the
+    // discipline above; the automation one is not a leaf, and says so where
+    // it sits. (The two auditor-account roots left with their routes in
+    // #6045.)
     // Step 3d (#3677) — the roadmap's "Permission keys" names this directory:
     // a workpaper route under `audits/` sits under no other root, so without
     // it layer 1 would check nothing about the route.
@@ -307,11 +304,7 @@ const PRIVILEGED_ROOTS: ReadonlyArray<{
     // readiness sibling stay on usecase-layer authorization.
     {
         relPath: 'src/app/api/t/[tenantSlug]/audits/cycles/[cycleId]/reliance-pack',
-        why: 'Assembling and freezing the agent-audit reliance pack for one cycle — audits.manage (it reads workpapers, the roadmap\'s key for that) AND admin.manage, the population assertCanFreezePack (OWNER+ADMIN by ctx.role) admits, as for the auditor-access routes.',
-    },
-    {
-        relPath: 'src/app/api/t/[tenantSlug]/audits/auditors/[auditorId]',
-        why: 'Account-level auditor revoke (REVOKED + every pack grant dropped) — admin.manage, same assertCanManageAuditors as its access sibling.',
+        why: 'Assembling and freezing the agent-audit reliance pack for one cycle — audits.manage (it reads workpapers, the roadmap\'s key for that) AND admin.manage, the population assertCanFreezePack (OWNER+ADMIN by ctx.role) admits, as the retired auditor-access routes did.',
     },
     // The one root in this tranche that is NOT a leaf. `automation/rules/[id]`
     // has dry-run/, executions/ and re-trigger/ beneath it and `walkRouteFiles`

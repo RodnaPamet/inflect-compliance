@@ -54,11 +54,9 @@ If the auditor wrote about a control, the finding and its task are linked to tha
 
 The link stops working at once, and revoking cannot be undone. The link stays in the list, marked {{ui:audits.packs.shareStateRevoked}}. To give the auditor access again, create a new link.
 
-## About {{ui:audits.hub.auditorManagement}}
+## Share links or an External auditor invitation
 
-The {{ui:audits.hub.lifecycleTitle}} section of the {{ui:audits.title}} page also links to **{{ui:audits.hub.auditorManagement}}**. That page keeps a list of named external auditors and the packs each one is meant to see. Adding an auditor there sends them no invitation and gives them no way into Inflect, and neither does recording a pack against them there. To let an auditor read a pack, send them a share link.
-
-Only Owners and Admins can see the list. Anyone else reads **{{ui:audits.auditorsAdmin.restrictedTitle}}** on that page. **{{ui:audits.auditorsAdmin.revokeAccount}}** marks the auditor revoked and removes the packs recorded for them on that page. It does not revoke a share link you sent them: revoke that on the pack's page.
+A share link is one frozen pack, read without signing in. To give an auditor their own sign-in, with the areas they may see and an end date, invite them from **{{ui:admin.nav.externalAuditors}}** in the admin console instead. See [External auditors](../../guide/admin/external-auditors.md). The two do not affect each other: revoking one leaves the other as it was.
 
 ## If something goes wrong
 

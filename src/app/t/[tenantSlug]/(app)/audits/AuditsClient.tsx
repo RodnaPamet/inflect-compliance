@@ -38,6 +38,7 @@ import {
 import { useCreateQueryParam } from '@inflect/ui/components/ui/hooks/use-create-query-param';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
+import { mayOpenExternalAuditorsPane } from '@/lib/external-audit/pane-access';
 import {
     RECORDABLE_CHECKLIST_RESULTS,
     isChecklistResult,
@@ -201,6 +202,9 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
     // its read half audits.workpaper_view (OWNER, ADMIN, AUDITOR).
     const offersWorkpapers =
         tenantCtx.appPermissions?.audits?.manage === true || tenantCtx.appPermissions?.audits?.workpaper_view === true;
+    // #6045 — the External auditors pane replaced the retired auditor list.
+    // Offered on the rule its own server gate reads.
+    const offersExternalAuditors = mayOpenExternalAuditorsPane(tenantCtx);
     const tc = useContentText();
     const toast = useToast();
     const [selected, setSelected] = useState<AuditDetail | null>(null);
@@ -601,14 +605,14 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                         <Link href={`/t/${tenantSlug}/audits/readiness`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-readiness-link">
                             {tx('hub.readiness')}
                         </Link>
-                        {/* PR-O — the internal auditor PORTAL was retired (it always
-                            returned an empty state for invited auditors). External
-                            review runs through the login-less /audit/shared/[token]
-                            page; internal reviewers use the pack pages. Only auditor
-                            MANAGEMENT (invite/grant/revoke) remains. */}
-                        <Link href={`/t/${tenantSlug}/audits/auditors`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-auditors-manage-link">
-                            {tx('hub.auditorManagement')}
-                        </Link>
+                        {/* #6045 — External auditors are invited, and their access
+                            set, from Admin → External auditors; the old auditor
+                            list was retired. Share links stay on each pack. */}
+                        {offersExternalAuditors && (
+                            <Link href={`/t/${tenantSlug}/admin/external-auditors`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-external-auditors-link">
+                                {tx('hub.externalAuditors')}
+                            </Link>
+                        )}
                         {/* #3677 — internal audit's queue of the auditor agent's
                             sampled workpapers. Every role may open it; it shows
                             only the reviews assigned to the viewer. */}

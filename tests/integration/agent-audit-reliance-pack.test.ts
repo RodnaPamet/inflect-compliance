@@ -26,8 +26,6 @@ import {
     freezeAuditPack,
     generateShareLink,
     getPackByShareToken,
-    grantAuditorAccess,
-    inviteAuditor,
 } from '@/app-layer/usecases/audit-readiness';
 import { addAuditPackItems } from '@/app-layer/usecases/audit-readiness/packs';
 import {
@@ -422,12 +420,6 @@ describe('the external auditor’s access is pack-scoped', () => {
             expect(item.snapshotJson).toBe(await snapshotJsonOf(T1, item.id));
             expect(() => JSON.parse(item.snapshotJson as string)).not.toThrow();
         }
-
-        // The auditor's grant names this one pack.
-        const auditor = await inviteAuditor(fx[T1].contexts.admin, 'certification-body@example.test', 'Certification body');
-        await grantAuditorAccess(fx[T1].contexts.admin, auditor.id, reliance.packId);
-        const grants = await prisma.auditorPackAccess.findMany({ where: { tenantId: T1, auditorId: auditor.id } });
-        expect(grants.map((g) => g.auditPackId)).toEqual([reliance.packId]);
     });
 });
 

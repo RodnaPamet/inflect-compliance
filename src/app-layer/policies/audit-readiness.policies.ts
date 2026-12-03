@@ -1,6 +1,6 @@
 /**
  * Audit Readiness Policies
- * Authorization checks for audit cycles, packs, shares, and auditor access.
+ * Authorization checks for audit cycles, packs and shares.
  *
  * Epic 1 — OWNER is strictly superior to ADMIN per CLAUDE.md's RBAC
  * section, so every gate that historically read `'ADMIN'` now also
@@ -17,7 +17,7 @@ import { forbidden } from '@/lib/errors/types';
 // comparison of the role rather than a call it cannot look inside.
 import {
     AUDIT_CYCLE_WRITER_ROLES, AUDIT_PACK_WRITER_ROLES, AUDIT_PACK_FREEZER_ROLES,
-    AUDIT_PACK_SHARER_ROLES, AUDITOR_MANAGER_ROLES,
+    AUDIT_PACK_SHARER_ROLES,
 } from '@/lib/audit-readiness/access';
 
 export function assertCanManageAuditCycles(ctx: RequestContext) {
@@ -48,11 +48,5 @@ export function assertCanViewPack(ctx: RequestContext) {
     // AI_ADMIN (#3699) reads like a READER, so it views packs like one.
     if (!['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN'].includes(ctx.role)) {
         throw forbidden('Cannot view audit packs');
-    }
-}
-
-export function assertCanManageAuditors(ctx: RequestContext) {
-    if (!AUDITOR_MANAGER_ROLES.includes(ctx.role)) {
-        throw forbidden('Only OWNER or ADMIN can manage auditor accounts');
     }
 }

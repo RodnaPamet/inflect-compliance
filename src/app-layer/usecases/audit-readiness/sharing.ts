@@ -3,7 +3,7 @@
  */
 import { RequestContext } from '../../types';
 import {
-    assertCanSharePack, assertCanManageAuditors, assertCanViewPack,
+    assertCanSharePack, assertCanViewPack,
 } from '../../policies/audit-readiness.policies';
 import { logEvent } from '../../events/audit';
 import { createFinding } from '../finding';
@@ -11,8 +11,6 @@ import { createTask } from '../task';
 import { runInTenantContext, runInGlobalContext, withTenantDb, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, forbidden } from '@/lib/errors/types';
 import type { AuditPackRefusal } from '@/lib/audit-pack-refusals';
-import type { AuditorRefusal } from '@/lib/auditor-refusals';
-import { hashForLookup } from '@/lib/security/encryption';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { appendAuditEntry } from '@/lib/audit';
 import { recordAuditPackShared } from '@/lib/observability/business-metrics';
@@ -732,160 +730,14 @@ export async function materializeShareCommentFinding(ctx: RequestContext, packId
     return { findingId: finding.id, alreadyExisted: false, attachedToAudit: loaded.auditId !== null };
 }
 
-// РІвЂќР‚РІвЂќР‚РІвЂќР‚ Auditor Accounts РІвЂќР‚РІвЂќР‚РІвЂќР‚
-
-/**
- * Add an auditor to the workspace's list (#4730).
- *
- * The list is a record: adding sends nothing and gives no access, so there is
- * no "invited" step for anybody to complete. An auditor is either on the list
- * or revoked. Adding an email already on the list therefore changes NOTHING
- * and says so (`alreadyListed`): it used to flip the row to ACTIVE, which the
- * page showed as "Active" although nobody had heard from the auditor. Adding a
- * revoked auditor puts them back on the list (`reactivated`).
- *
- * The stored status of a listed auditor stays INVITED for a new row; ACTIVE is
- * kept by rows written before this change and reads the same ("Listed").
- */
-export async function inviteAuditor(ctx: RequestContext, email: string, name?: string) {
-    assertCanManageAuditors(ctx);
-    return runInTenantContext(ctx, async (tdb) => {
-        const emailHash = hashForLookup(email);
-        const where = { tenantId_emailHash: { tenantId: ctx.tenantId, emailHash } };
-        const prior = await tdb.auditorAccount.findUnique({ where });
-        if (prior && prior.status !== 'REVOKED') {
-            return { ...prior, reactivated: false, alreadyListed: true };
-        }
-        const reactivated = prior != null;
-        // `update: {}` — a concurrent first add that won the insert is left
-        // as it is, never re-stated.
-        const auditor = reactivated
-            ? await tdb.auditorAccount.update({ where, data: { name, status: 'INVITED' } })
-            : await tdb.auditorAccount.upsert({
-                where,
-                create: { tenantId: ctx.tenantId, email, emailHash, name, status: 'INVITED' },
-                update: {},
-            });
-        await logEvent(tdb, ctx, {
-            action: reactivated ? 'AUDITOR_REACTIVATED' : 'AUDITOR_INVITED',
-            // The auditor by account id only (#5950, owner decision
-            // 2026-11-25): no e-mail address or name in the row. `entityId` and
-            // `targetUserId` are the AuditorAccount, which a reader resolves
-            // while it exists.
-            entityType: 'AuditorAccount', entityId: auditor.id, details: JSON.stringify({ reactivated }),
-            detailsJson: { category: 'access', operation: 'permission_changed', targetUserId: auditor.id, detail: reactivated ? 'Auditor added back to the list' : 'Auditor added to the list' },
-        });
-        return { ...auditor, reactivated, alreadyListed: false };
-    });
-}
-
-/**
- * PR-O — account-level revoke. Moves an AuditorAccount to REVOKED (the badge
- * the management UI could render but nothing could set) AND drops all of the
- * auditor's pack access in one action. Distinct from `revokeAuditorAccess`
- * (per-pack). A revoked auditor goes back on the list only when added again
- * (which surfaces the reactivation).
- */
-export async function revokeAuditorAccount(ctx: RequestContext, auditorId: string) {
-    assertCanManageAuditors(ctx);
-    return runInTenantContext(ctx, async (tdb) => {
-        const auditor = await tdb.auditorAccount.findFirst({ where: { id: auditorId, tenantId: ctx.tenantId }, select: { id: true, status: true } });
-        if (!auditor) throw notFound('Auditor not found', { reason: 'AUDITOR_NOT_FOUND' satisfies AuditorRefusal });
-        if (auditor.status === 'REVOKED') throw badRequest('Auditor is already revoked', { reason: 'AUDITOR_ALREADY_REVOKED' satisfies AuditorRefusal });
-        await tdb.auditorAccount.update({ where: { id: auditorId }, data: { status: 'REVOKED' } });
-        await tdb.auditorPackAccess.deleteMany({ where: { auditorId, tenantId: ctx.tenantId } });
-        await logEvent(tdb, ctx, { action: 'AUDITOR_ACCOUNT_REVOKED', entityType: 'AuditorAccount', entityId: auditorId, details: 'Auditor account revoked', detailsJson: { category: 'access', operation: 'permission_changed', targetUserId: auditorId, detail: 'Auditor account revoked' } });
-        return { revoked: true };
-    });
-}
-
-export async function grantAuditorAccess(ctx: RequestContext, auditorId: string, packId: string) {
-    assertCanManageAuditors(ctx);
-    return runInTenantContext(ctx, async (tdb) => {
-        const auditor = await tdb.auditorAccount.findFirst({ where: { id: auditorId, tenantId: ctx.tenantId } });
-        if (!auditor) throw notFound('Auditor not found', { reason: 'AUDITOR_NOT_FOUND' satisfies AuditorRefusal });
-        // #4730 — the page hid the picker for a revoked auditor, and nothing
-        // behind it refused: a revoked auditor got packs recorded.
-        if (auditor.status === 'REVOKED') {
-            throw badRequest('Auditor is revoked. Add them again to record packs against them.', { reason: 'AUDITOR_REVOKED' satisfies AuditorRefusal });
-        }
-        const pack = await tdb.auditPack.findFirst({ where: { id: packId, tenantId: ctx.tenantId, deletedAt: null } });
-        if (!pack) throw notFound('Pack not found', { reason: 'AUDITOR_PACK_NOT_FOUND' satisfies AuditorRefusal });
-        // A draft cannot be shared (`generateShareLink`), so recording one
-        // records something the auditor cannot be given.
-        if (pack.status === 'DRAFT') {
-            throw badRequest('A draft pack cannot be shared, so it is not recorded. Freeze it first.', { reason: 'AUDITOR_PACK_DRAFT' satisfies AuditorRefusal });
-        }
-
-        try {
-            await tdb.auditorPackAccess.create({ data: { tenantId: ctx.tenantId, auditorId, auditPackId: packId } });
-        } catch (err) {
-            // Only the known duplicate grant — a P2002 unique-constraint
-            // violation on [auditorId, auditPackId] — means "already has
-            // access". Every other failure (FK violation, RLS denial, lost
-            // connection) must propagate: masking them all as an idempotent
-            // success is a silent fail-open that hides real infra faults.
-            if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {
-                throw badRequest('This pack is already recorded against this auditor', { reason: 'AUDITOR_PACK_ALREADY_RECORDED' satisfies AuditorRefusal });
-            }
-            throw err;
-        }
-
-        await logEvent(tdb, ctx, { action: 'AUDITOR_GRANTED', entityType: 'AuditorPackAccess', entityId: `${auditorId}_${packId}`, details: `Auditor granted access to pack ${packId}`, detailsJson: { category: 'access', operation: 'permission_changed', targetUserId: auditorId, detail: `Auditor granted access to pack ${packId}` } });
-        return { granted: true };
-    });
-}
-
-export async function revokeAuditorAccess(ctx: RequestContext, auditorId: string, packId: string) {
-    assertCanManageAuditors(ctx);
-    return runInTenantContext(ctx, async (tdb) => {
-        await tdb.auditorPackAccess.deleteMany({ where: { auditorId, auditPackId: packId, tenantId: ctx.tenantId } });
-        await logEvent(tdb, ctx, { action: 'AUDITOR_REVOKED', entityType: 'AuditorPackAccess', entityId: `${auditorId}_${packId}`, details: 'Auditor access revoked', detailsJson: { category: 'access', operation: 'permission_changed', targetUserId: auditorId, detail: `Auditor access revoked from pack ${packId}` } });
-        return { revoked: true };
-    });
-}
-
-// ─── Auditor / Share Readers (management UI) ───
-
-export interface AuditorPackAccessRef {
-    auditPackId: string;
-    grantedAt: Date;
-}
-
-export interface AuditorSummary {
-    id: string;
-    email: string;
-    name: string | null;
-    status: 'INVITED' | 'ACTIVE' | 'REVOKED';
-    createdAt: Date;
-    packAccess: AuditorPackAccessRef[];
-}
-
-/**
- * Tenant read — every named auditor account for the tenant plus the
- * packs each currently has access to. `email` / `name` decrypt
- * transparently via the Epic B middleware. Backs the auditor-management
- * admin surface (`/audits/auditors`).
- */
-export async function listAuditors(ctx: RequestContext): Promise<AuditorSummary[]> {
-    assertCanManageAuditors(ctx);
-    return runInTenantContext(ctx, async (tdb) => {
-        const rows = await tdb.auditorAccount.findMany({
-            where: { tenantId: ctx.tenantId },
-            orderBy: { createdAt: 'desc' },
-            include: { packAccess: { select: { auditPackId: true, grantedAt: true } } },
-            take: 500,
-        });
-        return rows.map((a) => ({
-            id: a.id,
-            email: a.email,
-            name: a.name ?? null,
-            status: a.status as AuditorSummary['status'],
-            createdAt: a.createdAt,
-            packAccess: a.packAccess.map((p) => ({ auditPackId: p.auditPackId, grantedAt: p.grantedAt })),
-        }));
-    });
-}
+// ─── Share Readers (management UI) ───
+//
+// The named "auditor accounts" list (inviteAuditor, revokeAuditorAccount,
+// grantAuditorAccess, revokeAuditorAccess, listAuditors) was retired in #6045
+// (auditor step 16, owner decision: keep share links, retire the list). It was
+// a record that gave nobody access; an External auditor is invited from
+// /admin/external-auditors (#6044). Its tables are kept one release, so
+// historical audit rows still resolve their `AuditorAccount` ids.
 
 export interface PackShareRow {
     id: string;

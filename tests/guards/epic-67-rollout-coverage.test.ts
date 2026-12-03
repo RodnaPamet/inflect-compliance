@@ -85,14 +85,8 @@ const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
     // ── Audits ──────────────────────────────────────────────────────
     // This surface had NO entry here at all, which meant two things went
     // unnoticed: BiaDetailClient's correct adoption was unprotected (a
-    // future edit could silently drop it), and the auditor-access revoke
-    // sat on a click-through ConfirmDialog instead of the undo toast the
-    // convention requires for a routine, reversible removal.
-    {
-        file: 'src/app/t/[tenantSlug]/(app)/audits/auditors/page.tsx',
-        name: 'Auditor pack-grant revoke (auditors admin)',
-        handlers: ['revokeAccess'],
-    },
+    // future edit could silently drop it). The auditor pack-grant revoke
+    // that sat here left with the auditor list in #6045.
     {
         // #4129 — a draft pack had no way to drop an item at all. Removing one
         // is a routine, reversible removal, so it takes the undo window: the

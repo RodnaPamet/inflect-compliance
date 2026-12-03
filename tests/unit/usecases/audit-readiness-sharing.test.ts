@@ -1,21 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test mocks + fake DB. */
 /**
  * Unit tests for `src/app-layer/usecases/audit-readiness/sharing.ts` —
- * the share-link + auditor-account access-control surface.
+ * the share-link access-control surface (the auditor-account list was
+ * retired in #6045).
  *
  * Wave-3 branch coverage. Compliance-critical: a bug here either
  *   - lets a stale token through after the pack was revoked, OR
- *   - lets a DRAFT pack leak before the freeze step ran, OR
- *   - lets an auditor keep access after `revokeAuditorAccess`.
+ *   - lets a DRAFT pack leak before the freeze step ran.
  *
  * Branch matrix covered:
  *   - generateShareLink:  pack-not-found / pack-DRAFT / happy-path
  *   - revokeShare:        share-not-found / already-revoked / happy-path
  *   - getPackByShareToken: invalid token / expired / happy-path
- *   - inviteAuditor:      new / back on the list / already listed (no write)
- *   - grantAuditorAccess: auditor-not-found / revoked auditor / pack-not-found /
- *                         draft pack / already-recorded (caught) / happy-path
- *   - revokeAuditorAccess: deleteMany + audit
  *   - hashToken / generateShareToken: deterministic / non-deterministic
  */
 
@@ -26,7 +22,6 @@ const appendCalls: any[] = [];
 
 jest.mock('@/app-layer/policies/audit-readiness.policies', () => ({
     assertCanSharePack: jest.fn(() => policyCalls.push('share')),
-    assertCanManageAuditors: jest.fn(() => policyCalls.push('manage')),
     assertCanViewPack: jest.fn(() => policyCalls.push('view')),
 }));
 
@@ -109,16 +104,10 @@ import {
     listShareComments,
     resolveShareComment,
     materializeShareCommentFinding,
-    inviteAuditor,
-    grantAuditorAccess,
-    revokeAuditorAccess,
-    revokeAuditorAccount,
-    listAuditors,
     listPackShares,
 } from '@/app-layer/usecases/audit-readiness/sharing';
 import {
     assertCanSharePack,
-    assertCanManageAuditors,
 } from '@/app-layer/policies/audit-readiness.policies';
 import { makeRequestContext } from '../../helpers/make-context';
 import { withTenantDb } from '@/lib/db-context';
@@ -139,10 +128,8 @@ beforeEach(() => {
         tenantDb.auditorPackAccess.create, tenantDb.auditorPackAccess.deleteMany,
         globalDb.auditPackShare.findFirst, tenantDb.auditPackItem.findMany,
         assertCanSharePack as jest.Mock,
-        assertCanManageAuditors as jest.Mock,
     ].forEach((m: any) => m.mockReset && m.mockReset());
     (assertCanSharePack as jest.Mock).mockImplementation(() => policyCalls.push('share'));
-    (assertCanManageAuditors as jest.Mock).mockImplementation(() => policyCalls.push('manage'));
     // materializeShareCommentFinding CLAIMS the comment before creating
     // anything and requires count === 1 to proceed. mockReset above clears the
     // resolution, so without this default the claim reads undefined.count. The
@@ -478,215 +465,9 @@ describe('getPackByShareToken', () => {
 });
 
 // ──────────────────────────────────────────────────────────────────────
-// inviteAuditor / grantAuditorAccess / revokeAuditorAccess
+// listPackShares — management reader
+// (The auditor-account usecases were retired in #6045.)
 // ──────────────────────────────────────────────────────────────────────
-describe('inviteAuditor', () => {
-    it('adds a new auditor to the list as INVITED (listed) and audits it', async () => {
-        tenantDb.auditorAccount.findUnique.mockResolvedValueOnce(null);
-        tenantDb.auditorAccount.upsert.mockResolvedValueOnce({ id: 'a-1', email: 'auditor@ex.com' });
-
-        const result = await inviteAuditor(ctx, 'auditor@ex.com', 'Audrey');
-
-        expect(result.id).toBe('a-1');
-        expect(result.reactivated).toBe(false);
-        expect(result.alreadyListed).toBe(false);
-        expect(policyCalls).toEqual(['manage']);
-        const upsertArg = tenantDb.auditorAccount.upsert.mock.calls[0][0];
-        expect(upsertArg.create.status).toBe('INVITED');
-        // A concurrent first add that won the insert is left as it is.
-        expect(upsertArg.update).toEqual({});
-        expect(auditCalls[0].action).toBe('AUDITOR_INVITED');
-    });
-
-    it('puts a REVOKED auditor back on the list and says so', async () => {
-        tenantDb.auditorAccount.findUnique.mockResolvedValueOnce({ id: 'a-1', status: 'REVOKED' });
-        tenantDb.auditorAccount.update.mockResolvedValueOnce({ id: 'a-1', email: 'auditor@ex.com', status: 'INVITED' });
-
-        const result = await inviteAuditor(ctx, 'auditor@ex.com', 'Audrey');
-
-        expect(result.reactivated).toBe(true);
-        expect(tenantDb.auditorAccount.update.mock.calls[0][0].data).toEqual({ name: 'Audrey', status: 'INVITED' });
-        expect(tenantDb.auditorAccount.upsert).not.toHaveBeenCalled();
-        expect(auditCalls[0].action).toBe('AUDITOR_REACTIVATED');
-    });
-
-    // #4730 — adding the same email again used to set ACTIVE, which the page
-    // showed as "Active" although nobody had heard from the auditor.
-    it.each(['INVITED', 'ACTIVE'])('changes nothing for an auditor already listed (%s)', async (status) => {
-        tenantDb.auditorAccount.findUnique.mockResolvedValueOnce({ id: 'a-1', email: 'auditor@ex.com', status });
-
-        const result = await inviteAuditor(ctx, 'auditor@ex.com', 'Someone else');
-
-        expect(result.alreadyListed).toBe(true);
-        expect(result.reactivated).toBe(false);
-        expect(result.status).toBe(status);
-        expect(tenantDb.auditorAccount.upsert).not.toHaveBeenCalled();
-        expect(tenantDb.auditorAccount.update).not.toHaveBeenCalled();
-        expect(auditCalls).toHaveLength(0);
-    });
-});
-
-describe('revokeAuditorAccount', () => {
-    it('throws notFound when the auditor is foreign to the tenant', async () => {
-        tenantDb.auditorAccount.findFirst.mockResolvedValueOnce(null);
-        await expect(revokeAuditorAccount(ctx, 'a-foreign')).rejects.toThrow(/auditor not found/i);
-        expect(policyCalls).toEqual(['manage']);
-    });
-
-    it('throws badRequest when the auditor is already revoked', async () => {
-        tenantDb.auditorAccount.findFirst.mockResolvedValueOnce({ id: 'a-1', email: 'a@ex.com', status: 'REVOKED' });
-        await expect(revokeAuditorAccount(ctx, 'a-1')).rejects.toMatchObject({
-            message: expect.stringMatching(/already revoked/i),
-            details: { reason: 'AUDITOR_ALREADY_REVOKED' },
-        });
-    });
-
-    it('flips the account to REVOKED, drops all pack access, and audits', async () => {
-        tenantDb.auditorAccount.findFirst.mockResolvedValueOnce({ id: 'a-1', email: 'a@ex.com', status: 'ACTIVE' });
-        tenantDb.auditorAccount.update.mockResolvedValueOnce({ id: 'a-1' });
-        tenantDb.auditorPackAccess.deleteMany.mockResolvedValueOnce({ count: 2 });
-
-        const result = await revokeAuditorAccount(ctx, 'a-1');
-
-        expect(result).toEqual({ revoked: true });
-        expect(tenantDb.auditorAccount.update.mock.calls[0][0].data.status).toBe('REVOKED');
-        expect(tenantDb.auditorPackAccess.deleteMany).toHaveBeenCalledWith({ where: { auditorId: 'a-1', tenantId: ctx.tenantId } });
-        expect(auditCalls[0].action).toBe('AUDITOR_ACCOUNT_REVOKED');
-    });
-});
-
-describe('grantAuditorAccess', () => {
-    it('throws notFound when the auditor is foreign to the tenant', async () => {
-        tenantDb.auditorAccount.findFirst.mockResolvedValueOnce(null);
-        await expect(grantAuditorAccess(ctx, 'a-foreign', 'p-1')).rejects.toThrow(/auditor not found/i);
-    });
-
-    it('throws notFound when the pack is foreign to the tenant', async () => {
-        tenantDb.auditorAccount.findFirst.mockResolvedValueOnce({ id: 'a-1', email: 'a@ex.com' });
-        tenantDb.auditPack.findFirst.mockResolvedValueOnce(null);
-        await expect(grantAuditorAccess(ctx, 'a-1', 'p-foreign')).rejects.toMatchObject({
-            message: expect.stringMatching(/pack not found/i),
-            details: { reason: 'AUDITOR_PACK_NOT_FOUND' },
-        });
-    });
-
-    it('rethrows duplicate-access (catch-block) as a badRequest (idempotent semantics)', async () => {
-        // Prisma raises P2002 on the unique tuple (tenantId,auditorId,packId).
-        // The usecase translates that to badRequest("already has access")
-        // so the API surface is one stable shape across the underlying
-        // concurrency outcomes.
-        tenantDb.auditorAccount.findFirst.mockResolvedValueOnce({ id: 'a-1', email: 'a@ex.com' });
-        tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1' });
-        tenantDb.auditorPackAccess.create.mockRejectedValueOnce(
-            Object.assign(new Error('unique constraint'), { code: 'P2002' }),
-        );
-        await expect(grantAuditorAccess(ctx, 'a-1', 'p-1')).rejects.toMatchObject({
-            message: expect.stringMatching(/already recorded/i),
-            details: { reason: 'AUDITOR_PACK_ALREADY_RECORDED' },
-        });
-        expect(auditCalls).toHaveLength(0);
-    });
-
-    // #4730 — the page hid the picker for a revoked auditor, and nothing
-    // behind it refused.
-    it('refuses to record a pack against a revoked auditor', async () => {
-        tenantDb.auditorAccount.findFirst.mockResolvedValueOnce({ id: 'a-1', email: 'a@ex.com', status: 'REVOKED' });
-        await expect(grantAuditorAccess(ctx, 'a-1', 'p-1')).rejects.toMatchObject({ details: { reason: 'AUDITOR_REVOKED' } });
-        expect(tenantDb.auditPack.findFirst).not.toHaveBeenCalled();
-        expect(tenantDb.auditorPackAccess.create).not.toHaveBeenCalled();
-    });
-
-    // A draft cannot be shared, so it is not recorded against anybody.
-    it('refuses to record a draft pack', async () => {
-        tenantDb.auditorAccount.findFirst.mockResolvedValueOnce({ id: 'a-1', email: 'a@ex.com', status: 'INVITED' });
-        tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1', status: 'DRAFT' });
-        await expect(grantAuditorAccess(ctx, 'a-1', 'p-1')).rejects.toMatchObject({ details: { reason: 'AUDITOR_PACK_DRAFT' } });
-        expect(tenantDb.auditorPackAccess.create).not.toHaveBeenCalled();
-        expect(auditCalls).toHaveLength(0);
-    });
-
-    it('does NOT mask a non-duplicate failure (FK / RLS / connection) as "already has access"', async () => {
-        // Only P2002 means "already granted". Any other error — here a
-        // dropped connection — must propagate untouched; swallowing it as an
-        // idempotent success is a fail-open that hides real infra faults.
-        tenantDb.auditorAccount.findFirst.mockResolvedValueOnce({ id: 'a-1', email: 'a@ex.com' });
-        tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1' });
-        tenantDb.auditorPackAccess.create.mockRejectedValueOnce(
-            Object.assign(new Error('connection terminated'), { code: 'P1001' }),
-        );
-        await expect(grantAuditorAccess(ctx, 'a-1', 'p-1')).rejects.toThrow(/connection terminated/i);
-        expect(auditCalls).toHaveLength(0);
-    });
-
-    it('creates the access row + audit on happy-path', async () => {
-        tenantDb.auditorAccount.findFirst.mockResolvedValueOnce({ id: 'a-1', email: 'a@ex.com' });
-        tenantDb.auditPack.findFirst.mockResolvedValueOnce({ id: 'p-1' });
-        tenantDb.auditorPackAccess.create.mockResolvedValueOnce({ id: 'ap-1' });
-
-        const result = await grantAuditorAccess(ctx, 'a-1', 'p-1');
-
-        expect(result).toEqual({ granted: true });
-        expect(auditCalls[0].action).toBe('AUDITOR_GRANTED');
-    });
-});
-
-describe('revokeAuditorAccess', () => {
-    it('deletes ALL access rows for the (auditorId, packId) pair and fires AUDITOR_REVOKED', async () => {
-        // Uses `deleteMany` instead of `delete`-by-id so a duplicate
-        // row (shouldn't exist due to the unique tuple but the
-        // resilience is cheap) gets cleaned up in the same call.
-        tenantDb.auditorPackAccess.deleteMany.mockResolvedValueOnce({ count: 1 });
-
-        const result = await revokeAuditorAccess(ctx, 'a-1', 'p-1');
-
-        expect(result).toEqual({ revoked: true });
-        expect(tenantDb.auditorPackAccess.deleteMany).toHaveBeenCalledWith({
-            where: { auditorId: 'a-1', auditPackId: 'p-1', tenantId: ctx.tenantId },
-        });
-        expect(auditCalls[0].action).toBe('AUDITOR_REVOKED');
-    });
-
-    it('still emits the audit when deleteMany matches zero rows (idempotent revoke)', async () => {
-        // Revoking an already-revoked / never-granted auditor is a
-        // no-op against the DB but still produces an audit row so
-        // the action is traceable to the principal who attempted it.
-        tenantDb.auditorPackAccess.deleteMany.mockResolvedValueOnce({ count: 0 });
-
-        await revokeAuditorAccess(ctx, 'a-1', 'p-1');
-
-        expect(auditCalls).toHaveLength(1);
-    });
-});
-
-// ──────────────────────────────────────────────────────────────────────
-// listAuditors / listPackShares — management readers
-// ──────────────────────────────────────────────────────────────────────
-describe('listAuditors', () => {
-    it('returns auditors with their pack-access refs (manage-gated)', async () => {
-        tenantDb.auditorAccount.findMany.mockResolvedValueOnce([
-            {
-                id: 'a-1', email: 'a@ex.com', name: 'Audrey', status: 'ACTIVE',
-                createdAt: new Date('2026-01-01'),
-                packAccess: [{ auditPackId: 'p-1', grantedAt: new Date('2026-02-01') }],
-            },
-            {
-                id: 'a-2', email: 'b@ex.com', name: null, status: 'INVITED',
-                createdAt: new Date('2026-01-02'), packAccess: [],
-            },
-        ]);
-
-        const result = await listAuditors(ctx);
-
-        expect(result).toHaveLength(2);
-        expect(result[0].packAccess[0].auditPackId).toBe('p-1');
-        expect(result[1].name).toBeNull();
-        expect(policyCalls).toEqual(['manage']);
-        // Scoped to the caller's tenant.
-        const where = tenantDb.auditorAccount.findMany.mock.calls[0][0].where;
-        expect(where.tenantId).toBe(ctx.tenantId);
-    });
-});
-
 describe('listPackShares', () => {
     it('throws notFound when the pack is foreign to the tenant', async () => {
         tenantDb.auditPack.findFirst.mockResolvedValueOnce(null);

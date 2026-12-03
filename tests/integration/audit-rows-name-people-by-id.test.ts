@@ -31,11 +31,6 @@ import {
 } from '@/app-layer/usecases/tenant-admin';
 import { assignCustomRole, createCustomRole } from '@/app-layer/usecases/custom-roles';
 import { createInviteToken, revokeInvite } from '@/app-layer/usecases/tenant-invites';
-import {
-    grantAuditorAccess,
-    inviteAuditor,
-    revokeAuditorAccount,
-} from '@/app-layer/usecases/audit-readiness/sharing';
 import { scimCreateUser, scimDeleteUser, scimPatchUser } from '@/app-layer/usecases/scim-users';
 import { listAuditLogPage } from '@/app-layer/usecases/auditLog';
 
@@ -157,31 +152,6 @@ describeFn('audit rows name a person by id only (#5950)', () => {
         const revoked = await rowOf('MEMBER_INVITE_REVOKED');
         expect(revoked.entityId).toBe(invite.id);
         expectIdsOnly(revoked, { email });
-    });
-
-    it('the auditor rows name the auditor by account id, never by address or name', async () => {
-        const email = `ids-only-auditor-${stamp}@example.test`;
-        const name = `Auditor ${stamp}`;
-        const auditor = await inviteAuditor(ownerCtx, email, name);
-        const invited = await rowOf('AUDITOR_INVITED');
-        expect((invited.detailsJson as { targetUserId?: string }).targetUserId).toBe(auditor.id);
-        expectIdsOnly(invited, { email, name });
-
-        const cycle = await prisma.auditCycle.create({
-            data: { tenantId, frameworkKey: 'ISO27001', frameworkVersion: '2022', name: `Cycle ${stamp}`, createdByUserId: ownerCtx.userId },
-        });
-        const pack = await prisma.auditPack.create({
-            data: { tenantId, auditCycleId: cycle.id, name: `Pack ${stamp}`, status: 'FROZEN', frozenAt: new Date() },
-        });
-        await grantAuditorAccess(ownerCtx, auditor.id, pack.id);
-        const granted = await rowOf('AUDITOR_GRANTED');
-        expect((granted.detailsJson as { targetUserId?: string }).targetUserId).toBe(auditor.id);
-        expectIdsOnly(granted, { email, name });
-
-        await revokeAuditorAccount(ownerCtx, auditor.id);
-        const revoked = await rowOf('AUDITOR_ACCOUNT_REVOKED');
-        expect((revoked.detailsJson as { targetUserId?: string }).targetUserId).toBe(auditor.id);
-        expectIdsOnly(revoked, { email, name });
     });
 
     it('the SCIM rows name the person by entityId (their user id): no address, userName or name', async () => {
