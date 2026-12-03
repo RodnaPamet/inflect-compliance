@@ -350,7 +350,13 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // (#6029), after `docs/attributions.md` and before
         // `docs/audits-surface-do-not-touch.md` ('audito' < 'audits'), +3/-0
         // against main; the previous digest matched main's file before the insert.
-        keyOrderSha: 'a859c47a3fd92de4b5dd88e76fddd2fa17343d5fc58d72de47aadd819be58e66',
+        //
+        // Moved 2026-12-03 by one sorted ADDITION,
+        // docs/post-quantum-cryptography-design.md (#6085), after
+        // `docs/plan-prisma-7-migration.md` and before
+        // `docs/primitives-api-reference.md` ('pl' < 'po' < 'pr'), +3/-0 against
+        // main; the previous digest matched main's file before the insert.
+        keyOrderSha: 'e53ecd4e5c5a79ece1d4e9233fcdd8c72eed6bf32181274af011aed774fe3235',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
