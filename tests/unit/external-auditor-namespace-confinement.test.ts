@@ -52,18 +52,29 @@ describe('the namespace reads (`usecases/external-audit-reads.ts`)', () => {
     );
     const exported = [...src.matchAll(/export async function (\w+)/g)].map((m) => m[1]);
     const dispatchers = new Set(['readExternalAuditArea', 'readExternalAuditRecord']);
+    // Reads no register: it describes the caller's own grant, from the live
+    // authority on `ctx` (the namespace's banner and navigation).
+    const describesTheGrant = new Set(['getExternalAuditOverview']);
 
     it('exports the reads it is meant to', () => {
         expect(exported.length).toBeGreaterThanOrEqual(22);
     });
 
-    it.each(exported.filter((n) => !dispatchers.has(n)))('%s asks the area assert first', (name) => {
+    it.each(exported.filter((n) => !dispatchers.has(n) && !describesTheGrant.has(n)))('%s asks the area assert first', (name) => {
         const body = functionBodyOf(src, name);
         const assertAt = body.indexOf('assertCanReadExternalAuditArea(');
         expect(assertAt).toBeGreaterThan(-1);
         // Nothing reads the database before the assert.
         const firstRead = body.search(/runInTenantContext\(|\bdb\.\w+\.\w+\(/);
         expect(firstRead === -1 || assertAt < firstRead).toBe(true);
+    });
+
+    it('the grant overview reads no register: only the tenant, the grant, the granter and the cycles', () => {
+        const body = functionBodyOf(src, 'getExternalAuditOverview');
+        const models = [...new Set([...body.matchAll(/\bdb\.(\w+)\.\w+\(/g)].map((m) => m[1]))].sort();
+        expect(models).toEqual(['auditCycle', 'externalAuditorGrant', 'tenant', 'user']);
+        // The granter by display name only.
+        expect(/db\.user\.findFirst\(\{[^}]*\}, select: \{ name: true \} \}\)/.test(body)).toBe(true);
     });
 
     it('is never cached: the list cache keys ignore the grant', () => {

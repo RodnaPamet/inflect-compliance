@@ -21,6 +21,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { resolveExternalAuditAuthority } from '@/lib/external-audit/authority';
 import {
     downloadExternalAuditEvidenceFile,
+    getExternalAuditOverview,
     getExternalAuditControl,
     getExternalAuditEvidence,
     getExternalAuditPackView,
@@ -47,7 +48,7 @@ let ctx: RequestContext;
 async function seedTenant(t: string, s: string) {
     await prisma.tenant.create({ data: { id: t, name: t, slug: `${TAG}-${s}` } });
     const email = `${TAG}-${s}@example.test`;
-    const user = await prisma.user.create({ data: { email, emailHash: hashForLookup(email) } });
+    const user = await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: `Granter ${s}` } });
     ids[`user-${s}`] = user.id;
     await prisma.tenantMembership.create({
         data: { tenantId: t, userId: user.id, role: Role.ADMIN, status: MembershipStatus.ACTIVE },
@@ -207,6 +208,13 @@ describeFn('External auditor reads (real DB)', () => {
         await expect(getExternalAuditControl(ctx, ids['cOut-a'])).rejects.toMatchObject({ status: 404 });
         await expect(getExternalAuditControl(ctx, ids['cIn-b'])).rejects.toMatchObject({ status: 404 });
         await expect(getExternalAuditEvidence(ctx, ids['eOut-a'])).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('the grant overview names the granter by display name, the cycle, and only the granted areas', async () => {
+        const out = await getExternalAuditOverview(ctx);
+        expect(out).toMatchObject({ granted: true, workspaceName: A, grantedBy: 'Granter a', cycles: ['Cycle a'] });
+        if (out.granted) expect(out.areas.map((x) => x.area)).not.toContain('RISKS');
+        expect(JSON.stringify(out)).not.toContain('@example.test');
     });
 
     it('TEXT evidence shows its body; a FILE never shows its storage key', async () => {

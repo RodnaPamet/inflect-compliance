@@ -16,6 +16,10 @@ const db = {
     evidence: { findMany: jest.fn(), findFirst: jest.fn() },
     finding: { findMany: jest.fn(), findFirst: jest.fn() },
     auditPack: { findFirst: jest.fn() },
+    tenant: { findFirst: jest.fn() },
+    externalAuditorGrant: { findFirst: jest.fn() },
+    user: { findFirst: jest.fn() },
+    auditCycle: { findMany: jest.fn() },
 };
 jest.mock('@/lib/db-context', () => ({
     ...jest.requireActual('@/lib/db-context'),
@@ -175,6 +179,63 @@ describe('audit packs', () => {
         db.auditPack.findFirst.mockResolvedValue(null);
         await expect(reads.getExternalAuditPackView(ctxWith(authority()), 'p1')).rejects.toMatchObject({ status: 404 });
         expect(db.auditPack.findFirst).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('the grant overview (the frame\'s banner and navigation)', () => {
+    beforeEach(() => {
+        db.tenant.findFirst.mockResolvedValue({ name: 'Acme' });
+        db.externalAuditorGrant.findFirst.mockResolvedValue({ createdByUserId: 'u-owner' });
+        db.user.findFirst.mockResolvedValue({ name: 'Dana Owner' });
+        db.auditCycle.findMany.mockResolvedValue([{ name: 'FY26 ISO' }]);
+    });
+
+    it('no grant says nothing is shared, and reads no grant or person', async () => {
+        await expect(reads.getExternalAuditOverview(ctxWith(undefined))).resolves.toEqual({
+            granted: false,
+            workspaceName: 'Acme',
+        });
+        expect(db.externalAuditorGrant.findFirst).not.toHaveBeenCalled();
+        expect(db.user.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('an expired grant is no grant', async () => {
+        const expired = { ...authority(), expiresAt: new Date(Date.now() - 1000) };
+        await expect(reads.getExternalAuditOverview(ctxWith(expired))).resolves.toMatchObject({ granted: false });
+    });
+
+    it('a grant naming no area shares nothing', async () => {
+        const a = authority();
+        const none = {
+            ...a,
+            areas: Object.fromEntries(EXTERNAL_AUDIT_AREAS.map((k) => [k, { view: false, download: false }])) as ExternalAuditAuthority['areas'],
+        };
+        await expect(reads.getExternalAuditOverview(ctxWith(none))).resolves.toMatchObject({ granted: false });
+    });
+
+    it('lists the opened areas, the expiry, the cycles, and the granter by display name only', async () => {
+        const scope = { mode: 'CYCLES' as const, cycleIds: ['c1'], frameworkIds: ['f1'] };
+        const out = await reads.getExternalAuditOverview(ctxWith(authority(scope)));
+        expect(out).toMatchObject({
+            granted: true,
+            workspaceName: 'Acme',
+            grantedBy: 'Dana Owner',
+            expiresAt: LATER,
+            cycles: ['FY26 ISO'],
+        });
+        if (out.granted) {
+            expect(out.areas.find((x) => x.area === 'EVIDENCE')).toEqual({ area: 'EVIDENCE', download: true });
+            expect(out.areas.find((x) => x.area === 'CONTROLS')).toEqual({ area: 'CONTROLS', download: false });
+        }
+        expect(db.user.findFirst).toHaveBeenCalledWith({ where: { id: 'u-owner' }, select: { name: true } });
+        expect(JSON.stringify(out)).not.toMatch(/u-owner|@/);
+    });
+
+    it('a WORKSPACE grant names no cycle, and a gone granter reads as unknown', async () => {
+        db.user.findFirst.mockResolvedValue(null);
+        const out = await reads.getExternalAuditOverview(ctxWith(authority()));
+        expect(out).toMatchObject({ granted: true, cycles: null, grantedBy: null });
+        expect(db.auditCycle.findMany).not.toHaveBeenCalled();
     });
 });
 
