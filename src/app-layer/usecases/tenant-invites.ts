@@ -33,9 +33,11 @@ import {
     builtInScopeRoleMessage,
     customRoleCarriageRefusal,
     isAssignableTenantRole,
+    isOwnerManagedRole,
     mayCarryCustomRole,
     unassignableRoleMessage,
 } from '@/lib/roles';
+import type { PrismaTx } from '@/lib/db-context';
 import { assertCustomRoleCarriageInTx } from './custom-roles';
 import { recordInviteSent, recordInviteRedeemed } from '@/lib/observability/business-metrics';
 import type { InviteRefusal } from '@/lib/invite-refusals';
@@ -139,6 +141,24 @@ export async function createInviteToken(
             }
         }
 
+        // An External auditor's invitation is managed in its own pane, with
+        // its grant (#6044): a member invite never replaces a live one.
+        const prior = await db.tenantInvite.findUnique({
+            where: { tenantId_email: { tenantId: ctx.tenantId, email: normalizedEmail } },
+            select: { id: true, role: true, acceptedAt: true, revokedAt: true, expiresAt: true },
+        });
+        if (prior && prior.role === EXTERNAL_AUDITOR && isPendingInvite(prior, new Date())) {
+            throw new ConflictError(
+                'A pending External auditor invitation exists for this address. Revoke it on the External auditors page first.',
+                { reason: INVITE_PENDING_FOR_ANOTHER_ROLE },
+            );
+        }
+        if (prior) {
+            // A grant left on a revoked or expired External auditor invitation
+            // must never ride along with the row this invite reuses.
+            await db.externalAuditorGrant.deleteMany({ where: { tenantId: ctx.tenantId, inviteId: prior.id } });
+        }
+
         // Upsert — the @@unique([tenantId, email]) index handles dedup.
         const inv = await db.tenantInvite.upsert({
             where: {
@@ -193,6 +213,148 @@ export async function createInviteToken(
 
     recordInviteSent();
     return { invite, url: `/invite/${invite.token}` };
+}
+
+// ─── External auditor invitations (#6044) ────────────────────────────
+
+/** The role value an External auditor's invitation carries. */
+const EXTERNAL_AUDITOR = 'EXTERNAL_AUDITOR' as const satisfies Role;
+
+/** A pending invite for this address is for a role other than the one asked. */
+export const INVITE_PENDING_FOR_ANOTHER_ROLE = 'INVITE_PENDING_FOR_ANOTHER_ROLE' as const;
+/** Redemption: the person is already an ACTIVE member of the workspace. */
+export const EXTERNAL_AUDITOR_INVITE_ACTIVE_MEMBER = 'EXTERNAL_AUDITOR_INVITE_ACTIVE_MEMBER' as const;
+/** Redemption: the invitation's grant is gone or revoked. */
+export const EXTERNAL_AUDITOR_INVITE_HAS_NO_GRANT = 'EXTERNAL_AUDITOR_INVITE_HAS_NO_GRANT' as const;
+
+function isPendingInvite(
+    invite: { acceptedAt: Date | null; revokedAt: Date | null; expiresAt: Date },
+    now: Date,
+): boolean {
+    return invite.acceptedAt === null && invite.revokedAt === null && invite.expiresAt > now;
+}
+
+/**
+ * Write the invitation of an External auditor, inside the caller's tenant
+ * transaction (#6044). Its only caller is `inviteExternalAuditor`
+ * (`usecases/external-auditors.ts`), which writes the grant in the same
+ * transaction — an External auditor's invitation never exists without one.
+ *
+ * The role never travels through `createInviteToken`, whose writers' list
+ * (`ASSIGNABLE_TENANT_ROLES`) still refuses it, so the members page cannot
+ * invite one. Refuses, before anything is written:
+ *   - an address that is already an ACTIVE member, in any role;
+ *   - an earlier membership carrying a custom role (an External auditor holds
+ *     none, a CHECK backs it);
+ *   - an earlier membership in a role only an OWNER manages, unless the caller
+ *     holds `admin.owner_management` (the members page's rule);
+ *   - a pending invitation for another role.
+ * A pending External auditor invitation for the address is re-issued: new
+ * token and expiry, and the caller writes its new grant (the old one is
+ * removed here).
+ */
+export async function writeExternalAuditorInviteInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    email: string,
+    now: Date,
+): Promise<TenantInvite> {
+    assertCanManageMembers(ctx);
+    const normalizedEmail = email.toLowerCase().trim();
+
+    const existingUser = await db.user.findUnique({
+        where: { emailHash: hashForLookup(normalizedEmail) },
+        select: { id: true },
+    });
+    if (existingUser) {
+        const existing = await db.tenantMembership.findUnique({
+            where: { tenantId_userId: { tenantId: ctx.tenantId, userId: existingUser.id } },
+            select: { status: true, role: true, customRoleId: true },
+        });
+        if (existing?.status === 'ACTIVE') {
+            throw badRequest('User is already a member of this tenant');
+        }
+        if (existing?.customRoleId) {
+            throw new ConflictError(
+                'This person’s earlier membership carries a custom role, which an External auditor cannot hold. Remove it on the Members page first.',
+                { reason: BUILT_IN_SCOPE_REFUSAL },
+            );
+        }
+        if (existing && isOwnerManagedRole(existing.role) && !ctx.appPermissions.admin.owner_management) {
+            throw forbidden(
+                'Only an OWNER may invite this person: their earlier membership holds a role only an OWNER manages.',
+            );
+        }
+    }
+
+    const prior = await db.tenantInvite.findUnique({
+        where: { tenantId_email: { tenantId: ctx.tenantId, email: normalizedEmail } },
+        select: { id: true, role: true, acceptedAt: true, revokedAt: true, expiresAt: true },
+    });
+    if (prior && prior.role !== EXTERNAL_AUDITOR && isPendingInvite(prior, now)) {
+        throw new ConflictError(
+            'A pending invitation for this address is for another role. Revoke it on the Members page first.',
+            { reason: INVITE_PENDING_FOR_ANOTHER_ROLE },
+        );
+    }
+    if (prior) {
+        // The re-issued invitation gets the grant the caller writes next.
+        await db.externalAuditorGrant.deleteMany({ where: { tenantId: ctx.tenantId, inviteId: prior.id } });
+    }
+
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(now.getTime() + INVITE_TTL_MS);
+    const inv = await db.tenantInvite.upsert({
+        where: { tenantId_email: { tenantId: ctx.tenantId, email: normalizedEmail } },
+        create: {
+            tenantId: ctx.tenantId,
+            email: normalizedEmail,
+            role: EXTERNAL_AUDITOR,
+            token,
+            invitedById: ctx.userId,
+            expiresAt,
+        },
+        update: {
+            role: EXTERNAL_AUDITOR,
+            token,
+            invitedById: ctx.userId,
+            expiresAt,
+            revokedAt: null,
+            acceptedAt: null,
+        },
+    });
+
+    await logEvent(db, ctx, {
+        action: 'MEMBER_INVITED',
+        entityType: 'TenantInvite',
+        entityId: inv.id,
+        // No address (#5950): the row names the invite.
+        details: `Invited as ${EXTERNAL_AUDITOR}`,
+        detailsJson: {
+            category: 'entity_lifecycle',
+            entityName: 'TenantInvite',
+            operation: 'created',
+            after: { inviteId: inv.id, role: EXTERNAL_AUDITOR, expiresAt: expiresAt.toISOString() },
+            summary: `Invited as ${EXTERNAL_AUDITOR}`,
+        },
+    });
+
+    recordInviteSent();
+    return inv;
+}
+
+/** Revoke a still-pending invite, inside the caller's transaction. True when one was. */
+export async function revokePendingInviteInTx(
+    db: PrismaTx,
+    tenantId: string,
+    inviteId: string,
+    now: Date,
+): Promise<boolean> {
+    const { count } = await db.tenantInvite.updateMany({
+        where: { id: inviteId, tenantId, acceptedAt: null, revokedAt: null },
+        data: { revokedAt: now },
+    });
+    return count === 1;
 }
 
 // ─── revokeInvite ────────────────────────────────────────────────────
@@ -506,6 +668,7 @@ export async function redeemInvite(input: {
  */
 async function finalizeInviteRedemption(
     invite: {
+        id: string;
         tenantId: string;
         role: Role;
         invitedById: string | null;
@@ -517,7 +680,10 @@ async function finalizeInviteRedemption(
     // carrying a role no invite may write (AI_ADMIN, #3699 — one written around
     // the usecase) materialises no membership. The caller has already claimed it, so it
     // stays burnt — the safe failure mode this tail already documents.
-    if (!isAssignableTenantRole(invite.role)) {
+    // An External auditor's invitation is the one exception (#6044): it is
+    // written only with its grant, and redeems only while that grant stands.
+    const externalAuditor = invite.role === EXTERNAL_AUDITOR;
+    if (!externalAuditor && !isAssignableTenantRole(invite.role)) {
         throw badRequest(unassignableRoleMessage(invite.role));
     }
 
@@ -534,6 +700,29 @@ async function finalizeInviteRedemption(
             where: { tenantId_userId: { tenantId: invite.tenantId, userId } },
             select: { id: true, status: true, role: true, customRoleId: true },
         });
+        // An External auditor's invitation never lands on an ACTIVE member
+        // (#6044): the person keeps the role they hold, and the invitation,
+        // already claimed, stays spent. Its grant attaches to nobody.
+        let grantId: string | null = null;
+        if (externalAuditor) {
+            if (current?.status === 'ACTIVE') {
+                throw new ConflictError(
+                    'You are already a member of this workspace, so this External auditor invitation cannot be used.',
+                    { reason: EXTERNAL_AUDITOR_INVITE_ACTIVE_MEMBER },
+                );
+            }
+            const grant = await tx.externalAuditorGrant.findFirst({
+                where: { tenantId: invite.tenantId, inviteId: invite.id },
+                select: { id: true, revokedAt: true },
+            });
+            if (!grant || grant.revokedAt) {
+                throw new ConflictError(
+                    'This invitation no longer grants access. Ask for a new invitation.',
+                    { reason: EXTERNAL_AUDITOR_INVITE_HAS_NO_GRANT },
+                );
+            }
+            grantId = grant.id;
+        }
         if (current?.status === 'ACTIVE') {
             const tenant = await tx.tenant.findUnique({
                 where: { id: invite.tenantId },
@@ -547,6 +736,7 @@ async function finalizeInviteRedemption(
                 role: current.role as Role,
                 slug: tenant.slug,
                 alreadyActive: true,
+                grantId: null,
             };
         }
 
@@ -605,6 +795,20 @@ async function finalizeInviteRedemption(
             },
         });
 
+        if (grantId) {
+            // The grant moves from the invitation to the membership in the
+            // same transaction as the membership itself (#6044). A grant left
+            // on an earlier, inactive stint of this membership is replaced:
+            // a membership holds at most one (unique).
+            await tx.externalAuditorGrant.deleteMany({
+                where: { tenantId: invite.tenantId, membershipId: membership.id },
+            });
+            await tx.externalAuditorGrant.update({
+                where: { id: grantId },
+                data: { membershipId: membership.id, inviteId: null },
+            });
+        }
+
         const tenant = await tx.tenant.findUnique({
             where: { id: invite.tenantId },
             select: { slug: true },
@@ -612,6 +816,7 @@ async function finalizeInviteRedemption(
         if (!tenant) throw internal('Invariant: tenant disappeared mid-redemption');
 
         return {
+            grantId,
             membershipId: membership.id,
             tenantId: invite.tenantId,
             userId,
@@ -632,7 +837,11 @@ async function finalizeInviteRedemption(
             category: 'entity_lifecycle',
             entityName: 'TenantMembership',
             operation: txResult.alreadyActive ? 'updated' : 'created',
-            after: { status: 'ACTIVE', role: txResult.role },
+            after: {
+                status: 'ACTIVE',
+                role: txResult.role,
+                ...(txResult.grantId ? { externalAuditorGrantId: txResult.grantId } : {}),
+            },
             summary: txResult.alreadyActive
                 ? `Invite consumed; already an active ${txResult.role}, role unchanged (invite was for ${invite.role})`
                 : `Accepted invite as ${txResult.role}`,
@@ -719,7 +928,11 @@ export async function redeemPendingInvitesByEmail(input: {
     // instead. One read for the whole batch, not one per invite. An ADMIN
     // invite is never refused for a custom role, so it reads nothing.
     const customRoleTenantIds = pending
-        .filter((invite) => isAssignableTenantRole(invite.role) && invite.role !== 'ADMIN')
+        .filter(
+            (invite) =>
+                (isAssignableTenantRole(invite.role) || invite.role === EXTERNAL_AUDITOR) &&
+                invite.role !== 'ADMIN',
+        )
         .map((invite) => invite.tenantId);
     const carriedByTenant = new Map(
         customRoleTenantIds.length === 0
@@ -741,12 +954,31 @@ export async function redeemPendingInvitesByEmail(input: {
               ).map((m) => [m.tenantId, m] as const),
     );
 
+    // An External auditor's invitation never lands on an ACTIVE member
+    // (#6044): skipped before the claim, so it stays redeemable if the person
+    // leaves, instead of being spent by a refusal that stops the loop.
+    const externalAuditorTenantIds = pending
+        .filter((invite) => invite.role === EXTERNAL_AUDITOR)
+        .map((invite) => invite.tenantId);
+    const activeIn = new Set(
+        externalAuditorTenantIds.length === 0
+            ? []
+            : (
+                  await prisma.tenantMembership.findMany({
+                      where: { userId: input.userId, tenantId: { in: externalAuditorTenantIds }, status: 'ACTIVE' },
+                      select: { tenantId: true },
+                      take: 50,
+                  })
+              ).map((m) => m.tenantId),
+    );
+
     const redeemed: RedeemResult[] = [];
     for (const invite of pending) {
+        if (invite.role === EXTERNAL_AUDITOR && activeIn.has(invite.tenantId)) continue;
         // Skipped BEFORE the claim, so it neither burns the invite nor stops
         // the loop: a role no invite may write (AI_ADMIN, #3699) materialises
         // no membership, and the invite is left unclaimed.
-        if (!isAssignableTenantRole(invite.role)) continue;
+        if (!isAssignableTenantRole(invite.role) && invite.role !== EXTERNAL_AUDITOR) continue;
         // Likewise an OWNER invite onto a membership carrying a custom role
         // (#3720), and an invite whose role may not carry the custom role
         // the membership carries when its old role could (2026-10-30): left

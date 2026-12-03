@@ -284,10 +284,10 @@ export function ownerTierClearMessage(): string {
  */
 export function unassignableRoleMessage(role: string): string {
     if (!(TENANT_ROLES as readonly string[]).includes(role)) return `Invalid role: ${role}`;
-    // #6041 — no writer assigns it yet: an External auditor's membership will
-    // come only from an invitation in its own admin pane (deploy 2).
+    // #6041, #6044 — an External auditor's membership comes only from an
+    // invitation in its own admin pane, written with its grant.
     if (role === 'EXTERNAL_AUDITOR') {
-        return 'The EXTERNAL_AUDITOR role cannot be assigned here, or anywhere yet.';
+        return 'The EXTERNAL_AUDITOR role cannot be assigned here. Invite an External auditor from the External auditors page.';
     }
     return (
         `The ${role} role cannot be assigned here. An OWNER assigns it to an existing ` +

@@ -976,7 +976,7 @@ new tenant-membership creation path).
 
 - `src/lib/permissions.ts` — `PermissionSet` (granular UI flags) resolved from the user's role
 - Built-in roles: `OWNER`, `ADMIN`, `EDITOR`, `READER`, `AUDITOR`, `AI_ADMIN`, `EXTERNAL_AUDITOR` (Prisma enum `Role`; see the Epic 1 "Role model" paragraph for `AI_ADMIN`, and the next bullet for `EXTERNAL_AUDITOR`)
-- **`EXTERNAL_AUDITOR` holds nothing, reaches one namespace, and has no writer yet**
+- **`EXTERNAL_AUDITOR` holds nothing, reaches one namespace, and has one writer**
   (#6041, auditor step 12, deploy 1 of 2; `docs/auditor-workspace-design.md`). It is
   the enum's LAST value (job actor pickers sort `role asc`; the two that pick an
   accountable person also exclude it), on rung 0 of every coarse ladder, with an
@@ -994,9 +994,19 @@ new tenant-membership creation path).
   `BUILT_IN_SCOPE_ROLES` (both built-in-scope CHECKs widened), in
   `NEVER_GROUP_MAPPED_ROLES`, and in no writers' list; a membership holding it is
   never moved into a product role (members page, campaign MODIFY: 409
-  `EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE`). Deploy 2 (Step 15, #6044) adds its
-  writers: invitations and `/admin/external-auditors`.
-  `tests/unit/external-auditor-role-writers.test.ts` is the census (`WRITERS` empty).
+  `EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE`). **Its writer** (#6044, Step 15,
+  deploy 2): an invitation from the External auditors pane, `inviteExternalAuditor`
+  (`usecases/external-auditors.ts`), which writes the invitation
+  (`writeExternalAuditorInviteInTx` in `tenant-invites.ts`, its only caller) and its
+  grant in ONE transaction; `createInviteToken` still refuses the role. Redemption
+  makes the membership only while that grant stands, and moves the grant onto it in
+  the same transaction; it refuses a person already ACTIVE in the workspace (409),
+  and the sign-in auto-redemption skips them before the claim. Revoking stamps the
+  grant and nothing else (owner decision 2026-12-03): the membership stays and reads
+  "nothing shared", and a revoked grant is final (remove the member, invite again).
+  `tests/unit/external-auditor-role-writers.test.ts` is the census (one `WRITERS`
+  entry); `tests/guards/external-auditor-grant-single-write-seam.test.ts` holds the
+  grant tables to those two files.
   Keep the scope refusals in `getTenantCtx` / `getLegacyCtx` as helpers taking the
   role as a value: written inline on `ctx` they read as a route authorization to
   `route-authorization-graph` and would pass every route that builds a context.

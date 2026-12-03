@@ -20530,7 +20530,8 @@
           "ADMIN": "Admin",
           "EDITOR": "Editor",
           "READER": "Reader",
-          "AUDITOR": "Auditor"
+          "AUDITOR": "Auditor",
+          "EXTERNAL_AUDITOR": "External auditor"
         }
       },
       "riskReport": {

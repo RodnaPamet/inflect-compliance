@@ -20530,7 +20530,8 @@
           "ADMIN": "администратор",
           "EDITOR": "редактор",
           "READER": "читател",
-          "AUDITOR": "одитор"
+          "AUDITOR": "одитор",
+          "EXTERNAL_AUDITOR": "външен одитор"
         }
       },
       "riskReport": {
