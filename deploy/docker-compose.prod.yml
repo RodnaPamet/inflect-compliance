@@ -391,12 +391,22 @@ services:
     # Bounded: an OOM kill inside the window is retried three times, and a
     # daemon restart does not bring a stopped parser back outside it.
     restart: on-failure:3
+    # The image's own command (`docling-serve run`), behind one step: the
+    # optional key becomes DOCLING_SERVE_API_KEY only when it is non-empty.
+    # docling-serve reads an EMPTY DOCLING_SERVE_* value as None
+    # (`env_parse_none_str=""`), and a None api_key fails its settings at
+    # import: the container exits before it serves (Parse fidelity run
+    # 47098594687). `$$` is Compose's escape for a `$` the shell expands.
+    command:
+      - /bin/sh
+      - -c
+      - 'if [ -n "$${DOC_PARSER_API_KEY}" ]; then export DOCLING_SERVE_API_KEY="$${DOC_PARSER_API_KEY}"; fi; unset DOC_PARSER_API_KEY; exec docling-serve run'  # pragma: allowlist secret (a reference, never a value)
     environment:
       # The one secret it holds, optional, from .env.prod by interpolation
-      # (apply.sh and the window script pass that file with --env-file). Empty
-      # means docling-serve asks for no key; the seam sends DOC_PARSER_API_KEY
-      # as X-Api-Key when it is set.
-      DOCLING_SERVE_API_KEY: "${DOC_PARSER_API_KEY:-}"
+      # (apply.sh and the window script pass that file with --env-file). Unset,
+      # docling-serve asks for no key; set, the command above hands it over
+      # and the seam sends it as X-Api-Key.
+      DOC_PARSER_API_KEY: "${DOC_PARSER_API_KEY:-}"  # pragma: allowlist secret (interpolated from .env.prod)
       DOCLING_SERVE_ENABLE_UI: "false"
       DOCLING_SERVE_SCRATCH_PATH: /scratch
       # Single-use results (the default), dropped 10 s after the fetch rather

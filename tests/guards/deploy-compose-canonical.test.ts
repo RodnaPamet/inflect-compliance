@@ -801,9 +801,21 @@ describe('deploy compose — docling is a nightly, private parser that holds not
         expect(svc.env_file).toBeUndefined();
         const block = serviceBlock(read(CANONICAL), 'docling');
         expect(block.length).toBeGreaterThan(10);
-        const interpolated = codeLines(block.join('\n')).flatMap((l) => [...l.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1]));
+        // `$$` is an escape for the container's shell, not an interpolation.
+        const interpolated = codeLines(block.join('\n')).flatMap((l) => [...l.matchAll(/(?<!\$)\$\{([^}]*)\}/g)].map((m) => m[1]));
         expect(interpolated).toEqual(['DOC_PARSER_API_KEY:-']);
-        expect(svc.environment?.DOCLING_SERVE_API_KEY).toBe('${DOC_PARSER_API_KEY:-}');
+        expect(svc.environment?.DOC_PARSER_API_KEY).toBe('${DOC_PARSER_API_KEY:-}');
+        // Never DOCLING_SERVE_API_KEY directly: docling-serve reads an empty
+        // value as None and fails at import (Parse fidelity run 47098594687).
+        expect(svc.environment?.DOCLING_SERVE_API_KEY).toBeUndefined();
+    });
+
+    it('hands the key over only when it is set, then runs the image\'s own command', () => {
+        const cmd = (svc as DoclingService & { command?: string[] }).command ?? [];
+        expect(cmd.slice(0, 2)).toEqual(['/bin/sh', '-c']);
+        expect(cmd[2]).toBe(
+            'if [ -n "$${DOC_PARSER_API_KEY}" ]; then export DOCLING_SERVE_API_KEY="$${DOC_PARSER_API_KEY}"; fi; unset DOC_PARSER_API_KEY; exec docling-serve run', // pragma: allowlist secret
+        );
     });
 
     it('holds nothing: read-only root, tmpfs scratch, no volume, single-use results', () => {

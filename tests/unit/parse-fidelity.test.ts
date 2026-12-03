@@ -171,9 +171,11 @@ describe('the service definition the workflow starts (service.ts)', () => {
         expect(args.join(' ')).toContain(`--cpus ${def.cpus}`);
         expect(args).toContain('DOCLING_SERVE_SCRATCH_PATH=/scratch');
         // The optional key resolves to empty: the runner holds none.
-        expect(args).toContain('DOCLING_SERVE_API_KEY=');
+        expect(args).toContain('DOC_PARSER_API_KEY=');
+        // The command follows the image, with Compose's `$$` unescaped.
+        expect(args.slice(args.indexOf(def.image) + 1, args.indexOf(def.image) + 3)).toEqual(['/bin/sh', '-c']);
+        expect(args[args.length - 1]).toContain('export DOCLING_SERVE_API_KEY="${DOC_PARSER_API_KEY}"'); // pragma: allowlist secret
         expect(args.join(' ')).toContain('-p 127.0.0.1:5001:5001');
-        expect(args[args.length - 1]).toBe(def.image);
     });
 
     it('offline means no network at all, and no published port', () => {
@@ -187,6 +189,7 @@ describe('the service definition the workflow starts (service.ts)', () => {
         expect(resolveValue('${A:-b}')).toBe('b');
         expect(() => resolveValue('${A:?required}')).toThrow();
         expect(() => resolveValue('${A}')).toThrow();
+        expect(resolveValue('$${A}')).toBe('$${A}');
     });
 
     it('runs the healthcheck Docker runs, without its CMD marker', () => {

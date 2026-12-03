@@ -308,9 +308,10 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     // TYPESAFE_API_KEY names a real sub-processor and is covered by the
     // docs/sub-processors.md row that Step 6a added.
     // ragflow.md Phase 1 (D-L4-4) — the Docling-class parsing service. The
-    // owner's decision is that it is a service WE run inside the deployment,
-    // and Phase 1.3 lands it as a worker-network container. Phase 1.5 adds the
-    // inventory row then, describing the shipped deployment rather than a plan.
+    // owner's decision is that it is a service WE run inside the deployment;
+    // Phase 1.3 landed it as the nightly `docling` container on the worker's
+    // internal network, and Phase 1.5 its inventory row, "Document parser
+    // (`docling`)", in the "runs inside the deployment" style.
     DOC_PARSER_BASE_URL:
         'base URL of the Docling-class parsing-only service the OPERATOR runs ' +
         'inside the deployment (D-L4-4): stateless, keeps nothing, deployment ' +

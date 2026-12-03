@@ -6,7 +6,7 @@
  *
  * The definition is read from `deploy/docker-compose.prod.yml`'s `docling`
  * service (document parsing Phase 1.3), not restated here: the image digest,
- * the read-only root, the tmpfs mounts, the dropped capabilities, the memory
+ * the command, the read-only root, the tmpfs mounts, the dropped capabilities, the memory
  * and CPU limits and the environment. So what the Parse fidelity workflow
  * measures, and what its holds-nothing step (ragflow.md 1.6) proves, is the
  * container production runs, and an edit to the Compose service changes the
@@ -43,6 +43,7 @@ export type DoclingDefinition = {
     mem_limit?: string;
     cpus?: number;
     healthcheck?: { test?: string[] };
+    command?: string[];
 };
 
 export function doclingDefinition(composeText = readFileSync(COMPOSE, 'utf8')): DoclingDefinition {
@@ -58,7 +59,7 @@ export function doclingDefinition(composeText = readFileSync(COMPOSE, 'utf8')): 
  * production's values, and a guessed one would be a different container.
  */
 export function resolveValue(value: string): string {
-    return value.replace(/\$\{([^}]*)\}/g, (whole, inner: string) => {
+    return value.replace(/(?<!\$)\$\{([^}]*)\}/g, (whole, inner: string) => {
         const m = /^[A-Z0-9_]+:-(.*)$/.exec(inner);
         if (!m) throw new Error(`cannot resolve ${whole} on a runner`);
         return m[1];
@@ -79,6 +80,8 @@ export function dockerRunArgs(def: DoclingDefinition, opts: { name: string; publ
     if (opts.offline) args.push('--network', 'none');
     else if (opts.publish) args.push('-p', opts.publish);
     args.push(def.image);
+    // Compose's `$$` is a literal `$` for the shell inside the container.
+    for (const c of def.command ?? []) args.push(c.replace(/\$\$/g, '$'));
     return args;
 }
 

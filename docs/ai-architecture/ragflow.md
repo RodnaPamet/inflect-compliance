@@ -50,7 +50,14 @@ flowchart LR
 
 ## Current state (true today)
 
-- **Uploads exist, parsing does not.** Evidence files are `FileRecord` rows
+- **The parser is a nightly service and nothing calls it yet.** The
+  `DocumentParser` seam (Phase 1) and its Docling backend exist, and the
+  production Compose file defines docling-serve as a batch its host timers run
+  from 00:15 to 01:45 UTC (on the VM once `VM apply` applies it; the
+  `VM check` `parser-window` check reports whether it has). The knowledge
+  index does not call `parse()` until Phase 2, and `DOC_PARSER_BASE_URL` is
+  unset as shipped.
+- **Uploads exist; their parsing is Phase 2.** Evidence files are `FileRecord` rows
   scanned by ClamAV before storage (`docs/cloud-storage.md`); policies carry
   `PolicyVersion.contentText` (encrypted); vendor documents have an AI feature
   of their own (`src/app-layer/ai/vendor-doc/`); PDFs are *produced* by the
@@ -201,7 +208,7 @@ runs on the VM, reachable only from `worker`.
       the stub with a WARN and a `fallbackFrom` label; every other refusal,
       `EGRESS_REFUSED` included, stands. A host that does not resolve is
       `UNREACHABLE`, not `EGRESS_REFUSED`: nothing was refused.
-- [ ] 1.3 Compose service for the backend, digest-pinned, worker-network only,
+- [x] 1.3 Compose service for the backend, digest-pinned, worker-network only,
       no published ports; secrets in `.env.prod`. **A nightly batch, not an
       always-on service** (owner, 2026-11-13, D-CAP-1's smaller pieces): the
       service sits under a Compose profile so `up -d` never starts it; a host
@@ -216,16 +223,44 @@ runs on the VM, reachable only from `worker`.
       `http://docling:5001` on the worker network is what it expects — no TLS
       terminator and no `EGRESS_PRIVATE_CIDR_ALLOWLIST` entry. A URL naming a
       host that resolves outside the deployment parses nothing and says
-      `EGRESS_REFUSED`.
+      `EGRESS_REFUSED`. Done 2026-12-03: `docling` in
+      `deploy/docker-compose.prod.yml` (docling-serve-cpu v1.38.2 by the
+      digest Phase 0 measured, 3,072 MiB and 1.0 CPU at half weight) under the
+      `parser` profile, on the internal `parser` network it shares with the
+      worker alone; read-only root, scratch on tmpfs, no volume, no published
+      port, no environment file (its one value, the optional key, is
+      interpolated from `.env.prod`). The timers are `deploy/parser/`,
+      installed by `apply.sh`'s host config set: the start refuses outside the
+      window and waits for health, the stop REMOVES the container (`rm
+      --stop`) at 01:45 and again hourly from 02:45 as a backstop. The
+      `VM check` `parser-window` check reports both timers and fails when a
+      parser container exists outside the window. `DOC_PARSER_BASE_URL` is in
+      `deploy/.env.prod.example` without a value, so the app stays on the stub
+      until the operator sets `http://docling:5001`. The "not the window"
+      versus outage distinction belongs to the indexing job and lands with it
+      in Phase 2.
 - [x] 1.4 `src/env.ts`: `DOC_PARSER_BASE_URL`, `DOC_PARSER_API_KEY` (optional,
       empty = absent; absent = nothing external is constructed and the stub
       parses).
-- [ ] 1.5 Inventory row in `docs/sub-processors.md` in the "not a sub-processor
+- [x] 1.5 Inventory row in `docs/sub-processors.md` in the "not a sub-processor
       — runs inside the deployment" style the `legacy-mcp` row uses, so the
       register is complete. Lands with 1.3, when there is a service to list.
-- [ ] 1.6 The "holds nothing" test, restated for a stateless backend: against
+      Done 2026-12-03: "Document parser (`docling`)".
+- [x] 1.6 The "holds nothing" test, restated for a stateless backend: against
       the real service in the integration project, a parse leaves no file in
-      the service's scratch volume or result store. Needs 1.3.
+      the service's scratch volume or result store. Needs 1.3. Done
+      2026-12-03, **in the Parse fidelity workflow, not the integration
+      project**: the integration shards cannot carry a 2 GiB model image and
+      its boot. `scripts/parse-fidelity/service.ts` starts the container from
+      the Compose service itself (digest, read-only root, tmpfs, limits,
+      environment), and `holds-nothing.ts` fails the job unless the root is
+      read-only, there is no mount, the production healthcheck passes, two
+      documents (a table, a scan) parse through the app's seam, and afterwards
+      no file is left in any writable path and `docker diff` is unchanged. A
+      second container with no network boots and parses a scan, which is what
+      the internal network requires. The workflow is dispatched by hand, so
+      the test runs when somebody runs it (its unreachable-before-merge entry
+      says so).
 - [x] 1.7 Parser output is untrusted (G4): `guardParsedDocument`
       (`src/app-layer/ai/parsing/`) scans the text AND every table cell through
       `guardUntrustedInput`, withholds on any review-required verdict, and is
