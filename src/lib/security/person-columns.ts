@@ -36,7 +36,6 @@
 export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // ─── Accounts (PII middleware: `@map`'d to ciphertext, decrypted on read) ───
     User: ['email', 'emailHash', 'name'],
-    AuditorAccount: ['email', 'emailHash', 'name'],
     UserIdentityLink: ['emailAtLinkTime', 'emailAtLinkTimeHash'],
 
     // ─── Invitations: the invitee, before any account exists ───

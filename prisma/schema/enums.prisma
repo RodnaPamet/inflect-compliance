@@ -1341,12 +1341,6 @@ enum AuditPackStatus {
   EXPORTED
 }
 
-enum AuditorStatus {
-  INVITED
-  ACTIVE
-  REVOKED
-}
-
 // feat/auditor-return-channel — discriminator on AuditPackShareComment.
 // A single table serves the auditor→tenant return channel; `kind`
 // distinguishes a plain comment from a request-more-evidence, a raised

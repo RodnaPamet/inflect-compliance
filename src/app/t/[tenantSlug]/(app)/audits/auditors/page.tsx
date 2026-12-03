@@ -20,8 +20,8 @@ export const dynamic = 'force-dynamic';
  *
  * Somebody who can open that pane is sent there, and it says the list moved.
  * Anybody else is told where it went rather than sent to a page the admin
- * console would refuse them. The `AuditorAccount` tables are kept one release
- * so historical audit rows still resolve their ids.
+ * console would refuse them. The list's tables were dropped in #6046; the
+ * audit log labels its historical rows as a removed list entry.
  */
 export default async function AuditorsMovedPage({
     params,

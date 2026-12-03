@@ -189,10 +189,6 @@ export const PII_BACKFILL_MANIFEST: readonly PiiBackfillTarget[] = [
     { model: 'User', plaintextColumn: 'email', encryptedColumn: 'emailEncrypted', hashColumn: 'emailHash' },
     { model: 'User', plaintextColumn: 'name', encryptedColumn: 'nameEncrypted' },
 
-    // AuditorAccount — external auditor invitations.
-    { model: 'AuditorAccount', plaintextColumn: 'email', encryptedColumn: 'emailEncrypted', hashColumn: 'emailHash' },
-    { model: 'AuditorAccount', plaintextColumn: 'name', encryptedColumn: 'nameEncrypted' },
-
     // VendorContact — third-party vendor contact records.
     { model: 'VendorContact', plaintextColumn: 'email', encryptedColumn: 'emailEncrypted', hashColumn: 'emailHash' },
     { model: 'VendorContact', plaintextColumn: 'name', encryptedColumn: 'nameEncrypted' },
@@ -421,7 +417,7 @@ export async function encryptFieldForModel(
  * Null/empty handling: rows with NULL plaintext or empty-string
  * plaintext are filtered at the SELECT — there's nothing to back
  * up. The plaintext column may be required-NOT-NULL at the schema
- * level (e.g. `User.email`, `AuditorAccount.email`) but the script
+ * level (e.g. `User.email`) but the script
  * is defensive against future nullable additions.
  *
  * The encrypted column receives the original plaintext value

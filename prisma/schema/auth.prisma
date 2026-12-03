@@ -162,7 +162,6 @@ model Tenant {
   readinessSnapshots                ReadinessSnapshot[]
   auditPackShares                   AuditPackShare[]
   auditPackShareComments            AuditPackShareComment[]
-  auditorAccounts                   AuditorAccount[]
   billingAccount                    BillingAccount?
   billingEvents                     BillingEvent[]
   clauseProgress                    ClauseProgress[]
@@ -336,7 +335,6 @@ model Tenant {
   auditChecklistItems               AuditChecklistItem[]
   findingEvidences                  FindingEvidence[]
   findingRisks                      FindingRisk[]
-  auditorPackAccesses               AuditorPackAccess[]
   // PolicyControlLink denormalisation (single-table follow-on).
   policyControlLinks                PolicyControlLink[]
   policyEvidenceItems               PolicyEvidenceItem[]

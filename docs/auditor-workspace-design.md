@@ -153,7 +153,7 @@ One pull request per step, in this order. Each is a sub-issue of #6029.
 | 14 | #6043 | The external-audit read namespace, with the evidence download as its only download |
 | 15 | #6044 | `EXTERNAL_AUDITOR`, deploy 2: invitations and the admin pane `/admin/external-auditors` |
 | 16 | #6045 | The "auditor accounts" list retired; its page redirects to the new pane |
-| 17 | #6046 | Clean-up: the `AuditorAccount` tables dropped, share-link expiry enforced in the database |
+| 17 | #6046 | Clean-up: the `AuditorAccount` tables dropped (old audit rows read "Removed auditor list entry"), share-link expiry enforced in the database |
 
 The programme is done when two walkthroughs are recorded on #6029:
 - **An Auditor:** records a Fail, raises an observation, comments, requests evidence, accepts the client's response, prepares a finding that another auditor reviews, and reads a workpaper.

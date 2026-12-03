@@ -37,7 +37,7 @@ The inventory below is the count; this table is the posture of each category.
 | Operational | Notifications, executions, snapshots, key-sequences, onboarding. No TTL today — prime candidates for time-boxed pruning. |
 | Security ephemeral | Tokens / sessions / credentials. `expiresAt`-driven; security lifetime, **not** a data-retention conversation. |
 | Regulatory artefact | Among them `AuditLog`, `OrgAuditLog`, `ReadinessSnapshot` — immutable + hash-chained; the NIS2 Article 23 incident triad (`Incident`, `IncidentNotification`, `IncidentTimelineEntry`) — incident + regulatory-notification records; `AgentActionReceipt` — externally-verifiable, mediator-signed AI-agent action evidence; and the access-review campaign tables. The inventory lists every one. Retention is a **legal** decision; we do not delete by default. |
-| PII subject | Among them `User` and `AuditorAccount` — the GDPR right-to-erasure surface. **Undefined** beyond soft-delete. |
+| PII subject | `User` — the GDPR right-to-erasure surface. **Undefined** beyond soft-delete. |
 | Financial | `BillingAccount`, `BillingEvent` — typically a 7-year regulatory floor; **needs finance input**. |
 
 ## Entity inventory
@@ -76,8 +76,6 @@ a `userId` but stores no contact PII).
 | `AuditPackItem` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `AuditPackShare` | Security ephemeral | No | `expiresAt` expiry (security) | DEFINED — expiry-driven |
 | `AuditPackShareComment` | Business record | Yes (`body`) | Cascade on pack/share/tenant delete; item set-null; status lifecycle (OPEN→RESOLVED) | Indefinite while tenant active — the auditor return-channel record (comments / evidence requests / findings) is part of the audit artefact |
-| `AuditorAccount` | PII subject | Yes | None today — cascade on parent/tenant delete only | UNDEFINED — GDPR erasure question |
-| `AuditorPackAccess` | Security ephemeral | No | None today — cascade on parent/tenant delete only | DEFINED — expiry-driven |
 | `AuditWorkpaper` | Regulatory artefact | ind. — `reviewedByUserId` names the reviewer; unit ids identify rows that may describe a person, never by name or address | ONE-WAY: every column fixed at insert apart from a review stamp set once (CHECK + trigger `audit_workpaper_one_way`, which refuses every role); `app_user` holds no DELETE; hard-delete only by `CASCADE` from the tenant, and kept by the tenant purge (`TENANT_PURGE_RETAINED`). The auditor agent, control-test run, evidence and proposal references are plain ids with no foreign key, as `AgentKillSwitch.agentId` is, so the workpaper outlives those rows and the purge of the register; the insert trigger checks the agent id names an auditor of the same tenant | The auditor agent's re-performance of one audit procedure for one period (#3675): the population's definition, count and digest, the binding sample, each sampled unit's outcome code, the exceptions, the conclusion with its basis code, and the review stamp. Codes, identifiers and counts only — no free text, so nothing to encrypt. An audit relies on it and step 3d samples it, so it is not pruned by age (decision of step 0e). Retention period is a **legal** decision — **needs legal/auditor input**. **DSAR-relevant: references a person via `reviewedByUserId` and, indirectly, via unit ids.** |
 | `AuditWorkpaperFinding` | Regulatory artefact | No | INSERT-ONLY: `app_user` holds neither UPDATE nor DELETE, and a trigger refuses an UPDATE from any role. Kept by the tenant purge (`TENANT_PURGE_RETAINED`). Its only foreign keys are to the tenant and to its workpaper, both retained; `findingId` is a plain id, bound by an insert trigger, so a finding hard-purged after its soft delete or by the tenant purge leaves the link naming it | One finding a workpaper links (#3675). Kept as long as the workpaper. A link is a reference: nothing that writes it writes the finding, so a workpaper never closes one, and it outlives the finding it names |
 | `AuditWorkpaperNarrative` | Regulatory artefact | ind. — unit ids identify rows that may describe a person; the narrative contract refuses an e-mail address, and the skill cites units by id, never by name | WRITE-ONCE: `app_user` holds neither UPDATE nor DELETE, and a trigger (`audit_workpaper_narrative_write_once`) refuses an UPDATE from every role; one per workpaper; hard-delete only by `CASCADE` from its workpaper or the tenant, both kept by the tenant purge (`TENANT_PURGE_RETAINED`). The drafting run is a plain id with no foreign key, so the narrative outlives the run | The auditor agent's narrative of one workpaper (#3749): the run that drafted it, the exception codes it discusses, and at most 400 characters of model text, encrypted at rest. Stored only after the narrative contract held it to the workpaper's own conclusion and codes, and the insert trigger re-checks the codes. Kept as long as the workpaper it describes. Retention period is a **legal** decision — **needs legal/auditor input**. **DSAR-relevant: indirectly, via unit ids.** |
@@ -438,7 +436,7 @@ regulation may force) · **Mechanism** · **Owner** · **Cleanup wiring** ·
   `PERSON_COLUMNS` in `src/lib/security/person-columns.ts`: an employee's or a
   directory account's name and work address, a pre-hire's name, a trust-center
   requester, a vendor contact, a legacy application account, an invitee, a
-  user's or auditor's address and name in any stored form — the row lists the
+  user's address and name in any stored form — the row lists the
   field in `changedFields` and `withheldFields` and records no value, old or
   new. The workspace's sender settings (`defaultFromName`, `defaultFromEmail`,
   `complianceMailbox`) are configuration and keep their values. Rows written
@@ -473,11 +471,11 @@ regulation may force) · **Mechanism** · **Owner** · **Cleanup wiring** ·
   inventory.
 - **Customer override:** not needed (operational data is not customer-meaningful).
 
-### Security ephemeral (13)
+### Security ephemeral (12)
 
 > PasswordResetToken · VerificationToken · TenantInvite · OrgInvite · UserSession ·
 > AuthSession · Account · TenantApiKey · TenantScimToken · AuditPackShare ·
-> AuditorPackAccess · UserMfaEnrollment · UserIdentityLink
+> UserMfaEnrollment · UserIdentityLink
 
 - **Default:** governed by **security**, not data-retention. Lifetimes are short
   and intentional (e.g. `PasswordResetToken` 1h single-use; `UserSession` capped
@@ -488,9 +486,9 @@ regulation may force) · **Mechanism** · **Owner** · **Cleanup wiring** ·
 - **Note:** a retention policy for an invite token is **not** the same
   conversation as a retention policy for a `Risk` — kept deliberately separate.
 
-### PII subject (2)
+### PII subject (1)
 
-> `User` · `AuditorAccount`
+> `User`
 
 - **This is the GDPR Article 17 right-to-erasure surface.** The erasure +
   export workflow is being built as the DSAR sequence — see

@@ -85,13 +85,6 @@ const TARGETS = [
         ],
     },
     {
-        model: 'auditorAccount', table: 'AuditorAccount',
-        fields: [
-            { plain: 'email', encrypted: 'emailEncrypted', hash: 'emailHash' },
-            { plain: 'name', encrypted: 'nameEncrypted' },
-        ],
-    },
-    {
         model: 'notificationOutbox', table: 'NotificationOutbox',
         fields: [{ plain: 'toEmail', encrypted: 'toEmailEncrypted' }],
     },

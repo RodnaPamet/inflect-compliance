@@ -148,12 +148,6 @@ describe('Audit Hardening', () => {
             const visible = allPacks.filter(p => assignedPackIds.has(p));
             expect(visible).toEqual(['pack1', 'pack3']);
         });
-
-        it('auditor email lookup is via userId', () => {
-            // Verify the flow: ctx.userId -> prisma.user.findUnique -> email -> auditorAccount
-            const flow = ['userId', 'user.email', 'auditorAccount'];
-            expect(flow.length).toBe(3);
-        });
     });
 
     describe('Tenant Isolation', () => {

@@ -49,7 +49,7 @@ describe('TENANT_SCOPED_MODELS catalogue', () => {
             'IntegrationConnection', 'AutomationRule', 'AutomationExecution',
             // Class A (direct tenantId — migrated from ownership-chained)
             'EvidenceReview', 'PolicyApproval', 'AuditChecklistItem',
-            'FindingEvidence', 'AuditorPackAccess', 'PolicyControlLink',
+            'FindingEvidence', 'PolicyControlLink',
             // Class E (ownership-chained — no direct tenantId column)
             'PolicyAcknowledgement',
         ];

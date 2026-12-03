@@ -6,7 +6,6 @@
 //    • AuditCycle                   — the engagement a fieldwork audit sits in
 //    • AuditPack + AuditPackItem    — the evidence bundle handed to an auditor
 //    • AuditPackShare + …Comment    — the share link and its comment thread
-//    • AuditorAccount + AuditorPackAccess — external-auditor RBAC tier
 //    • ReadinessSnapshot            — the readiness trend time-series
 //    • AuditWorkpaper + …Finding    — the auditor agent's re-performance of
 //                                     one procedure for one period (#3675)
@@ -149,7 +148,6 @@ model AuditPack {
   tenant          Tenant                  @relation(fields: [tenantId], references: [id])
   items           AuditPackItem[]
   shares          AuditPackShare[]
-  auditorAccess   AuditorPackAccess[]
   shareComments   AuditPackShareComment[]
 
   @@unique([id, tenantId])
@@ -186,10 +184,11 @@ model AuditPackShare {
   tenantId        String
   auditPackId     String
   tokenHash       String
-  /// #6032 — every link made since expires (30 days by default, at most
-  /// 365); a migration gave each open-ended link 30 days from its deploy.
-  /// The column stays nullable until #6046 enforces it, so a container of
-  /// the previous build mid-deploy can still write.
+  /// #6032 — every link expires (30 days by default, at most 365). The
+  /// database requires it since #6046: the CHECK
+  /// `AuditPackShare_expiresAt_required` refuses NULL. The Prisma type stays
+  /// optional only because Prisma does not model CHECKs; every reader treats
+  /// a NULL as expired.
   expiresAt       DateTime?
   createdByUserId String
   revokedAt       DateTime?
@@ -257,45 +256,6 @@ model AuditPackShareComment {
   @@index([auditPackId])
   @@index([auditPackShareId])
   @@index([auditPackItemId])
-}
-
-model AuditorAccount {
-  id         String              @id @default(cuid())
-  tenantId   String
-  // GAP-21: stored encrypted at rest. Lookup uniqueness is enforced
-  // on (tenantId, emailHash) — the random-IV ciphertext column
-  // cannot anchor uniqueness on its own.
-  // `emailHash` is nullable in TS (middleware populates) / NOT NULL
-  // in DB (migration enforced). Same drift pattern as User.emailHash
-  // — see that comment for rationale.
-  email      String              @map("emailEncrypted")
-  emailHash  String?
-  name       String?             @map("nameEncrypted")
-  status     AuditorStatus       @default(INVITED)
-  createdAt  DateTime            @default(now())
-  tenant     Tenant              @relation(fields: [tenantId], references: [id])
-  packAccess AuditorPackAccess[]
-
-  @@unique([id, tenantId])
-  @@unique([tenantId, emailHash])
-}
-
-model AuditorPackAccess {
-  // denorm-tenantId — Phase 2: junction with two composite parent
-  // FKs. See FindingEvidence for the rationale.
-  id          String         @id @default(cuid())
-  tenantId    String
-  auditorId   String
-  auditPackId String
-  grantedAt   DateTime       @default(now())
-  pack        AuditPack      @relation(fields: [auditPackId, tenantId], references: [id, tenantId])
-  auditor     AuditorAccount @relation(fields: [auditorId, tenantId], references: [id, tenantId])
-  tenant      Tenant         @relation(fields: [tenantId], references: [id])
-
-  @@unique([auditorId, auditPackId])
-  @@index([tenantId])
-  @@index([tenantId, auditPackId])
-  @@index([tenantId, auditorId])
 }
 
 /// Persisted time-series snapshot of a readiness computation

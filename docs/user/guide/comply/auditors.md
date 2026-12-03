@@ -16,7 +16,10 @@ External auditors are now invited from **{{ui:admin.nav.externalAuditors}}** in 
 ## What did not change
 
 - Share links still work as before. You make them on a pack's page and send them yourself; see [Share an audit pack](../../how-to/audits/share-an-audit-pack.md).
-- The audit log still names the auditors that the old list recorded.
+
+## In the audit log
+
+The old list's entries are kept in the audit log, but the list itself is gone, so their names can no longer be shown. Those entries read **{{ui:admin.auditPersonRemovedAuditor}}** in the **{{ui:admin.auditPerson}}** column.
 
 ## Related
 

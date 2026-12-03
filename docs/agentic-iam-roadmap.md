@@ -1758,8 +1758,9 @@ Planned changes that add no model:
 - Step `4a`'s scan health reads `AgentHarnessScan`, and its estates are
   `AgentHarnessEstate` and `AgentHarnessEstateSource`, both Configuration
   (above).
-- Step `4d` uses `AuditPack`, `AuditorAccount` and `AuditorPackAccess`, and
-  records the auditor's conclusion as `Evidence`.
+- Step `4d` uses `AuditPack` and records the auditor's conclusion as
+  `Evidence`. (It also used the auditor list, `AuditorAccount` and
+  `AuditorPackAccess`, which was retired in #6045 and dropped in #6046.)
 
 ### Pilot
 

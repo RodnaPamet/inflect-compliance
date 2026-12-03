@@ -553,16 +553,17 @@ describe('runKeyRotation — the PII columns (#5070)', () => {
         await runKeyRotation({ tenantId: 'tenant-A', initiatedByUserId: 'admin' });
 
         // The physical column, because the sweep is raw SQL: on the mapped
-        // models the Prisma field is `email` and the column `emailEncrypted`.
-        const auditor = selected.filter(
-            (sql) => sql.includes('"AuditorAccount"') && sql.includes('"emailEncrypted"'),
+        // models the Prisma field is `emailAtLinkTime` and the column
+        // `emailAtLinkTimeEncrypted`.
+        const linkSweep = selected.filter(
+            (sql) => sql.includes('"UserIdentityLink"') && sql.includes('"emailAtLinkTimeEncrypted"'),
         );
-        expect(auditor.length).toBeGreaterThan(0);
+        expect(linkSweep.length).toBeGreaterThan(0);
         // And it is scoped, or one tenant's rotation would rewrite another's.
         // Asserted as a derived boolean rather than `toContain` on an element
         // of a captured array: the subject is a binding the Class D ratchet
         // cannot resolve, so that form counts as an un-analysable read.
-        const scoped = auditor.every((sql) => sql.includes('"tenantId" = $1'));
+        const scoped = linkSweep.every((sql) => sql.includes('"tenantId" = $1'));
         expect({ scoped }).toEqual({ scoped: true });
     });
 

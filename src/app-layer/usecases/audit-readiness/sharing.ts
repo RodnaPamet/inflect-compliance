@@ -20,7 +20,7 @@ import { readWorkspaceLocale } from '@/lib/i18n/workspace-text';
 import { translateContentTexts } from '@/lib/content-i18n/dictionary';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/locale-constants';
 import {
-    resolveShareExpiry, SHARE_EXPIRY_MAX_DAYS, SHARE_OPEN_LOG_INTERVAL_MINUTES, type ShareExpiryRefusal,
+    resolveShareExpiry, shareLinkExpired, SHARE_EXPIRY_MAX_DAYS, SHARE_OPEN_LOG_INTERVAL_MINUTES, type ShareExpiryRefusal,
 } from '@/lib/audit-share-expiry';
 
 /** Discriminator for a return-channel row (mirrors the Prisma enum). */
@@ -113,7 +113,8 @@ export async function getPackByShareToken(token: string) {
         }),
     );
     if (!share) throw notFound('Invalid or expired share link');
-    if (share.expiresAt && share.expiresAt < new Date()) {
+    // A link with no expiry is expired (#6046): the database refuses one now.
+    if (shareLinkExpired(share.expiresAt, new Date())) {
         throw forbidden('Share link has expired');
     }
 
@@ -395,7 +396,7 @@ export async function addShareComment(token: string, input: AddShareCommentInput
             select: { id: true, tenantId: true, auditPackId: true, expiresAt: true },
         });
         if (!row) throw notFound('Invalid or expired share link');
-        if (row.expiresAt && row.expiresAt < new Date()) throw forbidden('Share link has expired');
+        if (shareLinkExpired(row.expiresAt, new Date())) throw forbidden('Share link has expired');
         return row;
     });
 
@@ -736,8 +737,8 @@ export async function materializeShareCommentFinding(ctx: RequestContext, packId
 // grantAuditorAccess, revokeAuditorAccess, listAuditors) was retired in #6045
 // (auditor step 16, owner decision: keep share links, retire the list). It was
 // a record that gave nobody access; an External auditor is invited from
-// /admin/external-auditors (#6044). Its tables are kept one release, so
-// historical audit rows still resolve their `AuditorAccount` ids.
+// /admin/external-auditors (#6044). Its tables were dropped in #6046; the
+// audit log labels its historical rows as a removed list entry.
 
 export interface PackShareRow {
     id: string;

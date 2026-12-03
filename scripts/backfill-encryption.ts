@@ -47,13 +47,6 @@ const TARGETS: BackfillTarget[] = [
         ],
     },
     {
-        model: 'AuditorAccount',
-        fields: [
-            { plain: 'email', encrypted: 'emailEncrypted', hash: 'emailHash' },
-            { plain: 'name', encrypted: 'nameEncrypted' },
-        ],
-    },
-    {
         model: 'NotificationOutbox',
         fields: [
             { plain: 'toEmail', encrypted: 'toEmailEncrypted' },

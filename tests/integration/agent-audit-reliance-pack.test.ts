@@ -73,8 +73,6 @@ let seq = 0;
 
 async function clearOwnRows(): Promise<void> {
     const t = { tenantId: { in: TENANTS } };
-    await prisma.auditorPackAccess.deleteMany({ where: t });
-    await prisma.auditorAccount.deleteMany({ where: t });
     await prisma.auditPackShare.deleteMany({ where: t });
     await prisma.auditPackItem.deleteMany({ where: t });
     await prisma.auditPack.deleteMany({ where: t });

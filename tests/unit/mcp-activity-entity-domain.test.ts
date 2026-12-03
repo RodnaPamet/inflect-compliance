@@ -27,6 +27,7 @@ import {
     ACTIVITY_DOMAIN_ENTITIES,
     ACTIVITY_ENTITY_UNGOVERNED,
     ACTIVITY_KEY_SETS,
+    ACTIVITY_RETIRED_ENTITIES,
     EXECUTIVE_DASHBOARD_REDACTION,
     TENANT_CONTEXT_REDACTION,
     TENANT_CONTEXT_ROW_REDACTION,
@@ -152,11 +153,28 @@ describe('recent-activity entity → domain view key', () => {
             ...Object.values(ACTIVITY_DOMAIN_ENTITIES).flat(),
             ...Object.keys(ACTIVITY_ENTITY_UNGOVERNED),
         ];
-        const stale = listed.filter((e) => !modelNames.has(e) && !literals.has(normaliseActivityEntity(e)));
+        const stale = listed
+            .filter((e) => !(e in ACTIVITY_RETIRED_ENTITIES))
+            .filter((e) => !modelNames.has(e) && !literals.has(normaliseActivityEntity(e)));
         expect(stale).toEqual([]);
         for (const ungoverned of Object.keys(ACTIVITY_ENTITY_UNGOVERNED)) {
             expect(population.has(ungoverned)).toBe(true);
         }
+    });
+
+    it('a retired entity is still mapped, and is retired: no model, no writer (#6046)', () => {
+        const literals = new Set([...entityTypeLiterals().keys()].map(normaliseActivityEntity));
+        const retired = Object.keys(ACTIVITY_RETIRED_ENTITIES);
+        expect(retired).toEqual(expect.arrayContaining(['AuditorAccount', 'AuditorPackAccess']));
+        for (const e of retired) {
+            // Its rows stay in the trail, so they stay behind a key.
+            expect(activityEntityKey(e)).not.toBeNull();
+            // The carve-out never hides a live model or a live writer.
+            expect(modelNames.has(e)).toBe(false);
+            expect(literals.has(normaliseActivityEntity(e))).toBe(false);
+        }
+        expect(activityEntityKey('AuditorAccount')).toBe('audits.view');
+        expect(activityEntityKey('AuditorPackAccess')).toBe('audits.view');
     });
 
     it('every logEvent entity string naming a governed root resolves to a key', () => {

@@ -97,8 +97,8 @@ describe('listAuditLogPage — the Audit log page', () => {
         (AuditLogRepository.resolvePeople as jest.Mock).mockResolvedValueOnce(new Map([['user:u-1', 'Alice Example']]));
         const page = await listAuditLogPage(adminCtx);
         expect(page.rows.map((r) => r.person)).toEqual([
-            { id: 'u-1', label: 'Alice Example' },
-            { id: 'u-gone', label: null },
+            { kind: 'user', id: 'u-1', label: 'Alice Example' },
+            { kind: 'user', id: 'u-gone', label: null },
             null,
         ]);
         expect(AuditLogRepository.resolvePeople).toHaveBeenCalledWith(mockDb, adminCtx, [
