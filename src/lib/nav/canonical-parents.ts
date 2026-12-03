@@ -195,6 +195,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/billing': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/devices': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/dsar-requests': { href: '/admin', labelKey: 'sections.admin' },
+    '/admin/external-auditors': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/entra': { href: '/admin', labelKey: 'sections.admin' },
     // Reached from the Integrations hub, where the identity connectors these
     // passes act on are configured — same structural parent as the synced

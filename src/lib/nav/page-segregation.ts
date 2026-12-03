@@ -185,6 +185,7 @@ export const SUBPAGES: readonly string[] = [
     '/admin/billing',
     '/admin/devices',
     '/admin/dsar-requests',
+    '/admin/external-auditors',
     '/admin/entra',
     '/admin/identity-joiner-passes',
     '/admin/identity-leaver-passes',

@@ -84,6 +84,12 @@ const MIGRATED_PAGES = [
     // throughout (EntityListPage, Sheet, FormField, RadioGroup, Combobox,
     // StatusBadge, InlineNotice, EmptyState) with semantic tokens only, so it
     // has nothing to migrate and does not raise the shared ceiling.
+    // #6044 — the External auditors pane. PROMOTED ON LANDING: EntityListPage,
+    // Modal, Sheet, ConfirmDialog, FormField, Checkbox, RadioGroup, Combobox,
+    // DatePicker, NumberStepper, StatusBadge, InlineNotice, Card and semantic
+    // tokens only, so it has nothing to migrate and does not raise the ceiling.
+    'admin/external-auditors/page.tsx',
+    'admin/external-auditors/ExternalAuditorsClient.tsx',
     'audits/workpaper-reviews/page.tsx',
     'audits/workpaper-reviews/WorkpaperReviewsClient.tsx',
     // #6034 — the auditor agent's workpapers, list and one. PROMOTED ON
