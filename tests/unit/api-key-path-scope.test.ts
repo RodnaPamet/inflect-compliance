@@ -139,6 +139,9 @@ describe('every tenant API segment is classified', () => {
     const UNMAPPED = new Set([
         'agent-receipts', 'agents', 'ai', 'ai-systems', 'assistant',
         'calendar', 'content-translations', 'dashboard', 'notifications', 'onboarding', 'search', 'users',
+        // The External auditor's namespace (#6043): no key reaches it at all —
+        // `getExternalAuditCtx` refuses every API key before reading anything.
+        'external-audit',
     ]);
 
     it('names each segment once, as mapped or as reachable by * keys only', () => {

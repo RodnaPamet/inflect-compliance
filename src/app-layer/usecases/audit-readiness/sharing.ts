@@ -128,54 +128,108 @@ export async function getPackByShareToken(token: string) {
     // page inside the product read fine. The share token is the authority; the
     // share row names the tenant, and RLS scopes the reads to it.
     const result = await withTenantDb(share.tenantId, async (db) => {
-        // PUBLIC projection — the token holder is UNAUTHENTICATED, so expose
-        // ONLY the fields the external share page renders. Internal columns
-        // (tenantId, notes, frozenByUserId, spExport*, deletedAt, …) must
-        // never cross the boundary. A soft-deleted pack is a dead link.
-        const pack = await db.auditPack.findFirst({
-            where: { id: share.auditPackId, tenantId: share.tenantId, deletedAt: null },
-            select: {
-                id: true,
-                name: true,
-                status: true,
-                frozenAt: true,
-                cycle: { select: { name: true, frameworkKey: true, frameworkVersion: true } },
-            },
-        });
+        const body = await buildSharedPackView(db, share.tenantId, share.auditPackId);
         // Never serve a DRAFT (sharing requires a frozen pack) or a
         // missing/soft-deleted pack; both read as an invalid link.
-        if (!pack || pack.status === 'DRAFT') throw notFound('Invalid or expired share link');
-
-        const items = await db.auditPackItem.findMany({
-            where: { auditPackId: share.auditPackId, tenantId: share.tenantId },
-            orderBy: { sortOrder: 'asc' },
-            select: { id: true, entityType: true, entityId: true, snapshotJson: true },
-            take: 2000,
-        });
-
-        // #5996 — a shared link is read by somebody outside the workspace, who
-        // has no language the product knows of: it is shown in the workspace's
-        // default language (owner decision, 2026-11-28). The frozen snapshots
-        // are served as frozen; catalogue text in them is translated beside
-        // them, source → translation, and the page shows the translation.
-        const locale = await shareLocaleOf(db, share.tenantId);
+        if (!body) throw notFound('Invalid or expired share link');
         const opening = await recordShareOpen(db, share.id);
-        return {
-            opening,
-            body: {
-                pack: { id: pack.id, name: pack.name, status: pack.status, frozenAt: pack.frozenAt },
-                cycle: pack.cycle,
-                items,
-                locale,
-                translations: locale === DEFAULT_LOCALE ? {} : translateContentTexts(locale, catalogueCandidates(items)),
-            },
-        };
+        return { opening, body };
     });
 
     if (result.opening === 'LOG') {
         await logShareOpened(share.tenantId, share.id, share.auditPackId);
     }
     return result.body;
+}
+
+/** What a pack's view shows: the share page's, and the External auditor's. */
+export interface SharedPackView {
+    pack: { id: string; name: string; status: string; frozenAt: Date | null };
+    cycle: { name: string; frameworkKey: string; frameworkVersion: string };
+    items: Array<{ id: string; entityType: string; entityId: string; snapshotJson: string | null }>;
+    locale: Locale;
+    translations: Record<string, string>;
+}
+
+/**
+ * The view of one frozen pack (#6043): the share link's and the External
+ * auditor's, built the same way. It is read as the pack's tenant's (`db` must
+ * carry that tenant: each item's `snapshotJson` is encrypted under its DEK) and
+ * refuses — `null` — a missing, soft-deleted or DRAFT pack. It knows nothing
+ * of tokens, opens or grants; its callers decide who may ask.
+ *
+ * `omitPeople` drops every person reference from the snapshots (a control's
+ * `owner` and the like) — the External auditor's view names nobody (owner
+ * decision 2026-12-02). The share link's view is unchanged.
+ */
+export async function buildSharedPackView(
+    db: PrismaTx,
+    tenantId: string,
+    packId: string,
+    options: { omitPeople?: boolean } = {},
+): Promise<SharedPackView | null> {
+    // PUBLIC projection — the token holder is UNAUTHENTICATED, so expose
+    // ONLY the fields the external share page renders. Internal columns
+    // (tenantId, notes, frozenByUserId, spExport*, deletedAt, …) must
+    // never cross the boundary. A soft-deleted pack is a dead link.
+    const pack = await db.auditPack.findFirst({
+        where: { id: packId, tenantId, deletedAt: null },
+        select: {
+            id: true,
+            name: true,
+            status: true,
+            frozenAt: true,
+            cycle: { select: { name: true, frameworkKey: true, frameworkVersion: true } },
+        },
+    });
+    if (!pack || pack.status === 'DRAFT') return null;
+
+    const read = await db.auditPackItem.findMany({
+        where: { auditPackId: packId, tenantId },
+        orderBy: { sortOrder: 'asc' },
+        select: { id: true, entityType: true, entityId: true, snapshotJson: true },
+        take: 2000,
+    });
+    const items = options.omitPeople
+        ? read.map((item) => ({ ...item, snapshotJson: snapshotWithoutPeople(item.snapshotJson) }))
+        : read;
+
+    // #5996 — a shared link is read by somebody outside the workspace, who
+    // has no language the product knows of: it is shown in the workspace's
+    // default language (owner decision, 2026-11-28). The frozen snapshots
+    // are served as frozen; catalogue text in them is translated beside
+    // them, source → translation, and the page shows the translation.
+    const locale = await shareLocaleOf(db, tenantId);
+    return {
+        pack: { id: pack.id, name: pack.name, status: pack.status, frozenAt: pack.frozenAt },
+        cycle: pack.cycle,
+        items,
+        locale,
+        translations: locale === DEFAULT_LOCALE ? {} : translateContentTexts(locale, catalogueCandidates(items)),
+    };
+}
+
+/** A snapshot key that names a person (an owner, a user, an address). */
+const PERSON_SNAPSHOT_KEY = /owner|assignee|user|email|^(created|frozen|prepared|reviewed|raised|verified|executed|decided)By/i;
+
+function stripPeople(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(stripPeople);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>)
+            .filter(([key]) => !PERSON_SNAPSHOT_KEY.test(key))
+            .map(([key, v]) => [key, stripPeople(v)]),
+    );
+}
+
+/** A snapshot with every person key removed; one that does not parse is dropped. */
+export function snapshotWithoutPeople(snapshotJson: string | null): string | null {
+    if (snapshotJson == null) return null;
+    try {
+        return JSON.stringify(stripPeople(JSON.parse(snapshotJson)));
+    } catch {
+        return null;
+    }
 }
 
 /**
