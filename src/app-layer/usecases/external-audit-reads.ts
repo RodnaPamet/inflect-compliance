@@ -22,7 +22,8 @@
 import type { Prisma } from '@prisma/client';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
-import type { ExternalAuditAreaName } from '@/lib/external-audit/areas';
+import { EXTERNAL_AUDIT_AREAS, type ExternalAuditAreaName } from '@/lib/external-audit/areas';
+import { MAX_GRANT_CYCLES, isExternalAuditAuthorityLive } from '@/lib/external-audit/authority';
 import {
     CURSOR_ORDER_BY,
     buildCursorWhere,
@@ -257,6 +258,81 @@ function linkedControls(ctx: RequestContext) {
         select: { control: { select: { code: true, name: true } } },
         take: EXTERNAL_AUDIT_NESTED_TAKE,
     } as const;
+}
+
+// ─── The grant itself (the namespace's frame reads this) ────────────────
+
+export interface ExternalAuditOverviewArea {
+    area: ExternalAuditAreaName;
+    download: boolean;
+}
+
+export type ExternalAuditOverview =
+    | { granted: false; workspaceName: string }
+    | {
+          granted: true;
+          workspaceName: string;
+          /** The display name of who granted access; null when unknown or gone. */
+          grantedBy: string | null;
+          expiresAt: Date;
+          areas: ExternalAuditOverviewArea[];
+          /** The cycles a `CYCLES` grant reaches; null for the whole workspace. */
+          cycles: string[] | null;
+      };
+
+/**
+ * What the External auditor's own grant says, for the namespace's banner and
+ * navigation: the areas it may open, until when, and who granted it.
+ *
+ * It asks no area assert, because it reads no register: it describes the
+ * caller's own grant, from the live authority already on `ctx`. With no live
+ * grant it says so (`granted: false`) rather than refusing, so the home page
+ * can say nothing has been shared. The granter is the ONE person the
+ * namespace names (the issue asks for it): display name only, never an
+ * address or an id.
+ */
+export async function getExternalAuditOverview(ctx: RequestContext): Promise<ExternalAuditOverview> {
+    const authority = ctx.externalAudit;
+    return runInTenantContext(ctx, async (db) => {
+        const tenant = await db.tenant.findFirst({ where: { id: ctx.tenantId }, select: { name: true } });
+        const workspaceName = tenant?.name ?? '';
+        if (!authority || !isExternalAuditAuthorityLive(authority, new Date()) || !authority.grantId) {
+            return { granted: false, workspaceName };
+        }
+        const areas = EXTERNAL_AUDIT_AREAS.filter((a) => authority.areas[a].view).map((a) => ({
+            area: a,
+            download: authority.areas[a].download,
+        }));
+        if (areas.length === 0) return { granted: false, workspaceName };
+
+        const grant = await db.externalAuditorGrant.findFirst({
+            where: { id: authority.grantId, tenantId: ctx.tenantId },
+            select: { createdByUserId: true },
+        });
+        const granter = grant
+            ? await db.user.findFirst({ where: { id: grant.createdByUserId }, select: { name: true } })
+            : null;
+        const scope = authority.scope;
+        const cycles =
+            scope.mode === 'WORKSPACE'
+                ? null
+                : (
+                      await db.auditCycle.findMany({
+                          where: { tenantId: ctx.tenantId, id: { in: [...scope.cycleIds] } },
+                          select: { name: true },
+                          orderBy: { name: 'asc' },
+                          take: MAX_GRANT_CYCLES,
+                      })
+                  ).map((c) => c.name);
+        return {
+            granted: true,
+            workspaceName,
+            grantedBy: granter?.name?.trim() || null,
+            expiresAt: authority.expiresAt!,
+            areas,
+            cycles,
+        };
+    });
 }
 
 // ─── Controls ───────────────────────────────────────────────────────────

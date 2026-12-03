@@ -1032,6 +1032,12 @@ new tenant-membership creation path).
   decisions; keep them reading `ctx.externalAudit` inline.
   `tests/unit/external-auditor-namespace-confinement.test.ts` keeps
   `getExternalAuditCtx` inside the namespace and its routes GET-only.
+  **Its pages** (#6043, Step 14b): the frame (`external-audit/layout.tsx`,
+  through `load.ts`) shows a banner from `getExternalAuditOverview`, which
+  describes the caller's own grant and reads no register; the granter's
+  display name is the ONE person the namespace names. Areas are read-only
+  `EntityListPage` lists (no selection) with a side sheet; a pack opens
+  `SharedPackView`, the share page's rendering, over the people-free payload.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two

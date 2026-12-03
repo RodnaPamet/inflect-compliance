@@ -81,7 +81,18 @@ const assessmentId = async (c: ResolveContext) =>
  * from this table is reported as "no resolver"; add one here when you add a
  * dynamic page.
  */
+/**
+ * The External auditor's namespace (#6043) admits that role alone, and the
+ * audit signs in as a seeded member; nothing writes the role until Step 15
+ * (#6044) adds its invitations. So its routes are reported, not dropped.
+ */
+const EXTERNAL_AUDITOR_ONLY: Resolver = async () => ({
+    uncaptured: 'an External auditor page; the audit signs in as a member, and no External auditor is seeded',
+});
+
 export const RESOLVERS: Readonly<Record<string, Resolver>> = {
+    [`${T}/external-audit/[area]`]: EXTERNAL_AUDITOR_ONLY,
+    [`${T}/external-audit/[area]/[id]`]: EXTERNAL_AUDITOR_ONLY,
     [`${T}/access-reviews/[reviewId]`]: async ({ db, tenantId }) =>
         one('reviewId', 'access review', (await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/admin/agents/[agentId]`]: async ({ db, tenantId }) =>
