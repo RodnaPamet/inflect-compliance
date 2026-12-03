@@ -506,6 +506,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // owner's choice (2026-12-01), with two inline submits: the control Mappings
 // tab's "Map" and the loss-event register's "Record", each an inline add
 // inside a section rather than a dialog or page action. Net change: zero.
+// 2026-12-03 — #6044 External auditors pane: 173 stays, PAID FOR. The
+// invitation dialog sends from its LAST action, which `modal-action-order`
+// requires to be primary. It is bought by the risk reports page's per-template
+// "Generate PDF", one per template card beside its PPTX and CSV siblings: a row
+// action (the R7-PR1 rule). The pane's header button, the grant sheet's Save
+// and the default's Save are secondary. Net change: zero.
 const MAX_PRIMARY_COUNT = 173;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));

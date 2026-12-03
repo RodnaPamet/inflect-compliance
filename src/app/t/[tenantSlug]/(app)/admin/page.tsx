@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 import { Sparkles, Shield, CreditCard, KeyRound, ShieldCheck, ShieldPlus, Users, UserCog, CloudCog, Plug, Palette, Grid3x3, Gauge, Bell, ScrollText, Globe, Laptop, GraduationCap, ClipboardList, ClipboardCheck, Lock } from 'lucide-react';
-import { Cube, Robot } from '@inflect/ui/components/ui/icons/glyphs';
+import { Cube, Robot, UserFocus } from '@inflect/ui/components/ui/icons/glyphs';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { cn } from '@inflect/ui/lib/cn';
@@ -72,6 +72,7 @@ export default async function AdminPage({
                 { href: '/admin/members', id: 'members-pill-btn', icon: <Users className={iconCls} />, label: t('nav.members') },
                 { href: '/admin/rbac', id: 'rbac-pill-btn', icon: <Shield className={iconCls} />, label: t('nav.rbac') },
                 { href: '/admin/roles', id: 'custom-roles-pill-btn', icon: <ShieldPlus className={iconCls} />, label: t('nav.roles') },
+                { href: '/admin/external-auditors', id: 'external-auditors-pill-btn', icon: <UserFocus className={iconCls} />, label: t('nav.externalAuditors') },
                 { href: '/admin/personnel', id: 'personnel-pill-btn', icon: <Users className={iconCls} />, label: t('nav.personnel') },
                 { href: '/admin/devices', id: 'devices-pill-btn', icon: <Laptop className={iconCls} />, label: t('nav.devices') },
                 { href: '/admin/training', id: 'training-pill-btn', icon: <GraduationCap className={iconCls} />, label: t('nav.training') },

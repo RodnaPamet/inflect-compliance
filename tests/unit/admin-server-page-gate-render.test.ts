@@ -88,6 +88,11 @@ const reads = {
         nextCursor: null as string | null,
     })),
     listDsarRequests: jest.fn(async () => []),
+    listExternalAuditors: jest.fn(async () => ({
+        auditors: [] as unknown[],
+        cycles: [] as unknown[],
+        template: { scopeMode: 'WORKSPACE', expiryDays: 90, areas: [] as unknown[], saved: false },
+    })),
     getTrustCenter: jest.fn(async () => null),
     listAgentCredentials: jest.fn(async () => ({ credentials: [], truncated: false })),
     getPrivacyPosture: jest.fn(async () => {
@@ -122,6 +127,10 @@ jest.mock('@/app-layer/usecases/auditLog', () => ({
 jest.mock('@/app-layer/usecases/dsar-register', () => ({
     __esModule: true,
     listDsarRequests: () => reads.listDsarRequests(),
+}));
+jest.mock('@/app-layer/usecases/external-auditors', () => ({
+    __esModule: true,
+    listExternalAuditors: () => reads.listExternalAuditors(),
 }));
 jest.mock('@/app-layer/usecases/trust-center', () => ({ __esModule: true, getTrustCenter: () => reads.getTrustCenter() }));
 jest.mock('@/app-layer/usecases/api-keys', () => ({
@@ -178,6 +187,7 @@ import { AuditLogClient } from '@/app/t/[tenantSlug]/(app)/admin/audit-log/Audit
 import BillingPage from '@/app/t/[tenantSlug]/(app)/admin/billing/page';
 import DevicesPage from '@/app/t/[tenantSlug]/(app)/admin/devices/page';
 import DsarPage from '@/app/t/[tenantSlug]/(app)/admin/dsar-requests/page';
+import ExternalAuditorsPage from '@/app/t/[tenantSlug]/(app)/admin/external-auditors/page';
 import McpPage from '@/app/t/[tenantSlug]/(app)/admin/mcp/page';
 import PersonnelPage from '@/app/t/[tenantSlug]/(app)/admin/personnel/page';
 import PrivacyPage from '@/app/t/[tenantSlug]/(app)/admin/privacy/page';
@@ -206,6 +216,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/devices': DevicesPage,
     '/admin/integrations/[connectionId]/reconciliation': ReconciliationPage,
     '/admin/dsar-requests': DsarPage,
+    '/admin/external-auditors': ExternalAuditorsPage,
     '/admin/mcp': McpPage,
     '/admin/personnel': PersonnelPage,
     '/admin/privacy': PrivacyPage,

@@ -8912,7 +8912,8 @@
       "privacy": "Privacy & data protection",
       "dsarRequests": "Data subject requests",
       "agentCredentials": "Agent credentials",
-      "sandboxRuntime": "Sandbox runtime"
+      "sandboxRuntime": "Sandbox runtime",
+      "externalAuditors": "External auditors"
     },
     "resourceLabels": {
       "controls": "Controls",
@@ -9965,6 +9966,113 @@
         "flow_invalid": "The authorisation could not be matched to this browser, or it took too long. Start it again from this page.",
         "not_permitted": "Your account no longer has permission to authorise integrations in this workspace, so nothing was recorded.",
         "consent_failed": "The authorisation could not be recorded. Try again."
+      }
+    },
+    "externalAuditors": {
+      "title": "External auditors",
+      "intro": "An External auditor signs in to a separate, read-only workspace and sees only the areas you share, until the expiry you set. They never see the rest of the product.",
+      "searchPlaceholder": "Search external auditors…",
+      "resourceSingular": "external auditor",
+      "resourcePlural": "external auditors",
+      "emptyTitle": "No External auditors yet",
+      "emptyDesc": "Invite an External auditor to share chosen areas with them for a set time.",
+      "emptyMatchingTitle": "No External auditors match",
+      "emptyMatchingDesc": "Try a different search or clear the filters.",
+      "cancel": "Cancel",
+      "areaWithDownload": "{area} (with download)",
+      "scopeCycles": "{count, plural, one {# audit cycle} other {# audit cycles}}",
+      "filters": {
+        "state": "State",
+        "stateDesc": "Where the grant stands"
+      },
+      "state": {
+        "INVITED": "Invited",
+        "INVITE_EXPIRED": "Invitation expired",
+        "ACTIVE": "Active",
+        "INACTIVE": "Member inactive",
+        "EXPIRED": "Expired",
+        "REVOKED": "Revoked",
+        "CLOSED": "Closed"
+      },
+      "col": {
+        "auditor": "External auditor",
+        "email": "Email",
+        "state": "State",
+        "areas": "Shared areas",
+        "scope": "Scope",
+        "expires": "Access ends"
+      },
+      "scope": {
+        "WORKSPACE": "Whole workspace",
+        "CYCLES": "Chosen audit cycles"
+      },
+      "scopeHint": {
+        "WORKSPACE": "Every record in the shared areas.",
+        "CYCLES": "Only the controls in the chosen cycles' frameworks and what links to them."
+      },
+      "form": {
+        "areas": "Shared areas",
+        "areasHint": "Each area is read-only. Evidence files can also be downloaded.",
+        "download": "Download files",
+        "scope": "Scope",
+        "cycles": "Audit cycles",
+        "cyclesHint": "Choose the cycles this External auditor works on.",
+        "cyclesUnavailable": "There is no open audit cycle to choose. Share the whole workspace, or open a cycle first.",
+        "cyclesPlaceholder": "Choose audit cycles",
+        "expiry": "Access ends on",
+        "expiryHint": "Access ends at the end of this day (UTC), at most a year from today.",
+        "expiryPlaceholder": "Choose a date"
+      },
+      "problem": {
+        "NO_AREA": "Share at least one area.",
+        "NO_CYCLE": "Choose at least one audit cycle, or share the whole workspace.",
+        "NO_EXPIRY": "Choose the day access ends.",
+        "EXPIRY_OUT_OF_RANGE": "Choose a day from today to a year from today."
+      },
+      "invite": {
+        "button": "External auditor",
+        "title": "Invite an External auditor",
+        "description": "They get an email with a link. Once they accept, they see what you share here and nothing else.",
+        "email": "Email",
+        "submit": "Send invitation",
+        "failed": "The invitation could not be sent.",
+        "sent": "Invitation created",
+        "emailed": "The invitation was emailed. You can also send the link yourself.",
+        "notEmailed": "The invitation was not emailed. Send the link to the External auditor yourself.",
+        "link": "Invitation link",
+        "linkHint": "Valid for 7 days. Only the invited email address can accept it.",
+        "copyLink": "Copy link",
+        "done": "Done"
+      },
+      "sheet": {
+        "save": "Save changes",
+        "saved": "Access updated",
+        "failed": "The change could not be saved.",
+        "revokedAt": "Revoked on",
+        "revokedNotice": "This access was revoked and cannot be restored. To give access again, remove the member on the Members page and invite them again.",
+        "closedNotice": "This invitation was closed without being accepted. Invite the External auditor again to give access."
+      },
+      "revoke": {
+        "button": "Revoke access",
+        "title": "Revoke access for {name}?",
+        "descriptionMember": "They keep their membership but see nothing from this workspace from now on. Revoked access cannot be restored: to give access again, remove the member on the Members page and invite them again.",
+        "descriptionInvite": "The invitation stops working and the access it would give is revoked. Revoked access cannot be restored: invite them again to give access.",
+        "confirm": "Revoke access",
+        "failed": "The access could not be revoked.",
+        "done": "Access revoked"
+      },
+      "template": {
+        "heading": "Default for a new invitation",
+        "summary": "{areas} · {scope} · {days} days",
+        "notSaved": "Not saved yet: these are the product's defaults.",
+        "button": "Change default",
+        "title": "Default for a new invitation",
+        "description": "A new invitation starts from these settings. Changing them does not change anyone's existing access.",
+        "expiryDays": "Access lasts",
+        "expiryDaysHint": "Days from the invitation, 1 to 365.",
+        "save": "Save default",
+        "saved": "Default saved",
+        "failed": "The default could not be saved."
       }
     }
   },

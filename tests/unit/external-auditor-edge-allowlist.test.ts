@@ -107,7 +107,9 @@ describe('EXTERNAL_AUDITOR_PATH_PREFIXES — the whole allowlist, pinned', () =>
     });
 
     it('no `(app)` page lives in the namespace (its pages have their own frame, outside `(app)`)', () => {
-        expect(appPages.filter((p) => p.includes('/external-audit'))).toEqual([]);
+        // A whole path segment: `/admin/external-auditors` (#6044) is an admin
+        // page about External auditors, not a page in their namespace.
+        expect(appPages.filter((p) => /\/external-audit(\/|$)/.test(p))).toEqual([]);
     });
 
     it('the population read from disk is not empty (an empty one would pass everything below)', () => {
