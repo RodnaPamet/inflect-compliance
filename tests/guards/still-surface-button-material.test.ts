@@ -306,9 +306,11 @@ describe('Still Surface — contrast floors (WCAG AA)', () => {
     const src = code(VARIANTS);
 
     it('secondary declares a solid background-color under its gradient', () => {
-        // Every gradient variant needs its own base; `bg-[image:…]` sets
-        // background-image and `bg-[var(…)]` sets background-color, so both
-        // must be present on the variant.
+        // Every gradient variant needs its own base; the `bg-[image:...]`
+        // class sets background-image and the `bg-[var(--bg-muted)]` class
+        // sets background-color, so both must be present on the variant.
+        // (Tailwind scans this file: a class-shaped `var(…)` here once
+        // generated `background-color: var(…)`, which `next dev` refused.)
         const block = src.slice(
             src.indexOf('secondary: ['),
             src.indexOf('ghost: ['),
