@@ -423,6 +423,11 @@ const ADMIN_ONLY_ROUTES = [
     // Epic 1, PR 3 — token-redemption invite flow (admin invite management)
     'admin/invites/route.ts',
     'admin/invites/[inviteId]/route.ts',
+    // #6044 — the External auditors pane (admin.members)
+    'admin/external-auditors/route.ts',
+    'admin/external-auditors/[grantId]/route.ts',
+    'admin/external-auditors/[grantId]/revoke/route.ts',
+    'admin/external-auditors/template/route.ts',
 
     // Epic 44 — risk matrix configuration
     'admin/risk-matrix-config/route.ts',

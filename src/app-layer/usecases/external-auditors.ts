@@ -44,9 +44,9 @@ import { revokePendingInviteInTx, writeExternalAuditorInviteInTx } from './tenan
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The longest a grant may run from the moment it is written. */
-export const MAX_GRANT_DAYS = 365;
+export const MAX_EXTERNAL_AUDIT_GRANT_DAYS = 365;
 /** The default expiry when the tenant has saved no template. */
-export const DEFAULT_GRANT_DAYS = 90;
+export const DEFAULT_EXTERNAL_AUDIT_GRANT_DAYS = 90;
 /** At most this many grants are listed. */
 const LIST_TAKE = 200;
 /** At most this many audit cycles are offered. */
@@ -192,7 +192,7 @@ async function readTemplate(db: PrismaTx, tenantId: string): Promise<ExternalAud
         where: { tenantId },
         select: { scopeMode: true, expiryDays: true, areasJson: true },
     });
-    if (!row) return { scopeMode: 'WORKSPACE', expiryDays: DEFAULT_GRANT_DAYS, areas: [], saved: false };
+    if (!row) return { scopeMode: 'WORKSPACE', expiryDays: DEFAULT_EXTERNAL_AUDIT_GRANT_DAYS, areas: [], saved: false };
     return {
         scopeMode: row.scopeMode,
         expiryDays: row.expiryDays,
@@ -215,7 +215,7 @@ function assertExpiryInBounds(expiresAt: Date, now: Date): void {
     if (!(expiresAt.getTime() > now.getTime())) {
         throw badRequest('The access must end in the future.');
     }
-    if (expiresAt.getTime() > now.getTime() + MAX_GRANT_DAYS * DAY_MS) {
+    if (expiresAt.getTime() > now.getTime() + MAX_EXTERNAL_AUDIT_GRANT_DAYS * DAY_MS) {
         throw badRequest('Access can be shared for at most a year.');
     }
 }

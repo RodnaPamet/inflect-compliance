@@ -539,6 +539,11 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    // #6044 — the External auditors pane lists the tenant's grants.
+    ExternalAuditorGrant:
+        'The one list read is listExternalAuditors: filter tenantId alone, ordered by ' +
+        'createdAt, take 200. A tenant holds a handful of outside auditors; @@index([tenantId, ' +
+        'expiresAt]) serves the tenant filter leading-column and the sort is over that small set.',
     // #5004 — the harness register read asks which of a page of agents has a
     // profile in force.
     AgentProfile:
