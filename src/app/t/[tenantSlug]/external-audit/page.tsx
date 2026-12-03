@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { Heading } from '@/components/ui/typography';
-import { cardVariants } from '@/components/ui/card';
+import { cardVariants } from '@/components/ui/card-variants';
 import { EXTERNAL_AUDIT_AREA_SLUG } from '@/lib/external-audit/area-slugs';
 import { loadExternalAudit } from './load';
 

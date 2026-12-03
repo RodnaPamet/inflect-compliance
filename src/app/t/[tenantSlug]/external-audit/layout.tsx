@@ -8,7 +8,7 @@
  * The granter's display name is the one person the namespace names.
  */
 import { getTranslations } from 'next-intl/server';
-import { formatDate } from '@inflect/ui/lib/format-date';
+import { getDateFormatters } from '@/lib/i18n/date-format-server';
 import { loadExternalAudit } from './load';
 import { ExternalAuditNav } from './ExternalAuditNav';
 import { SignOutButton } from './SignOutButton';
@@ -25,6 +25,8 @@ export default async function ExternalAuditLayout({
     const { tenantSlug } = await params;
     const { overview } = await loadExternalAudit(tenantSlug);
     const t = await getTranslations('externalAudit');
+    // A server component renders outside the reader's locale provider.
+    const { formatDate } = await getDateFormatters();
 
     return (
         <div className="min-h-screen bg-bg-page text-content-default">
