@@ -4,7 +4,6 @@
  * tells anybody else where it went rather than sending them to a page the
  * admin console would refuse.
  */
-import * as React from 'react';
 import { render, screen } from '@testing-library/react';
 import type { Role } from '@prisma/client';
 

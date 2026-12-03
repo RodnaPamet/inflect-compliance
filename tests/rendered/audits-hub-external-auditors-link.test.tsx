@@ -9,7 +9,7 @@
  */
 
 import * as React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 
 jest.mock('sonner', () => ({
     Toaster: () => null,
