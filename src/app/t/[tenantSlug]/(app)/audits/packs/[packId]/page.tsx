@@ -41,6 +41,7 @@ import { auditPackRefusal } from '@/lib/audit-pack-refusals';
 import { defaultShareExpiry as defaultShareExpiryAt, latestShareExpiry, shareLinkExpired } from '@/lib/audit-share-expiry';
 import { isNotFoundError, useAuditReadinessAccess } from '../../_lib/use-audit-access';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { useHydratedNow } from '@/lib/hooks/use-hydrated-now';
 
 const ENTITY_ICON: Record<string, AppIconName> = {
     CONTROL: 'controls', POLICY: 'policies', EVIDENCE: 'evidence', FILE: 'overview', ISSUE: 'warning',
@@ -231,6 +232,7 @@ export default function PackDetailPage() {
         access.sharePacks ? CACHE_KEYS.audits.packShares(packId) : null,
     );
     const shares = sharesQuery.data ?? [];
+    const now = useHydratedNow();
     const sharesFailed = Boolean(sharesQuery.error) && sharesQuery.data === undefined;
 
     const loadPack = useCallback(() => { void packQuery.mutate(); }, [packQuery]);
@@ -782,8 +784,10 @@ export default function PackDetailPage() {
                     ) : (
                         <ul className="divide-y divide-border-default/50">
                             {shares.map((s) => {
-                                // A link with no expiry is expired (#6046).
-                                const expired = !s.revokedAt && shareLinkExpired(s.expiresAt, new Date());
+                                // A link with no expiry is expired (#6046). A dated one is
+                                // judged against the hydrated clock, so the server render
+                                // and the first client render agree (#418).
+                                const expired = !s.revokedAt && (now === null ? s.expiresAt == null : shareLinkExpired(s.expiresAt, now));
                                 const active = !s.revokedAt && !expired;
                                 return (
                                     <li key={s.id} className="py-3 flex items-center justify-between gap-compact">

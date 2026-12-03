@@ -35,7 +35,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const KNOWN_CLOCK_IN_RENDER = new Set<string>([
     'src/app/t/[tenantSlug]/(app)/admin/api-keys/page.tsx',
     'src/app/t/[tenantSlug]/(app)/admin/vendor-assessment-reviews/[assessmentId]/_components/AssessmentPrefillPanel.tsx',
-    'src/app/t/[tenantSlug]/(app)/audits/packs/[packId]/page.tsx',
     'src/app/t/[tenantSlug]/(app)/policies/[policyId]/page.tsx',
     'src/app/t/[tenantSlug]/(app)/tasks/[taskId]/page.tsx',
     'src/components/test-plans/TestPlanDetailView.tsx',
