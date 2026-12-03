@@ -73,7 +73,12 @@ docling-serve (D-L4-4, kept by D-L4-12) joins the production Compose file as
   from it. Its residual is that it runs when dispatched.
 - **The workflow now measures at one core.** Starting from the Compose
   definition applies its `--cpus 1.0` and `--memory 3072m`, so later records
-  are the VM's shape rather than a 4-core runner's.
+  are the VM's shape rather than a 4-core runner's. Run 47104082950: fidelity
+  identical to the 4-core record (97.7 / 91.3 / 61.5%), idle 780 MiB, peak
+  2,188 MiB, healthy in 21.9 s. The two-page SoA took 102 s, against the
+  client's 120 s deadline: a longer document at one core will time out and
+  read as an outage. Sizing that is Phase 2's (the indexing job's deadline,
+  or splitting long documents), not 1.3's.
 - **The key reaches docling-serve through its command, never as an empty
   variable.** docling-serve sets `env_parse_none_str=""`, so an empty
   `DOCLING_SERVE_API_KEY` reads as None and its settings fail at import. The
