@@ -1977,25 +1977,12 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     // PermissionSet domain) were deliberately left in the census rather than
     // bound to an unrelated register's flag.
     //
-    // Two of the five mirror their assert EXACTLY — `vendors.edit` and
+    // Two of them mirror their assert EXACTLY — `vendors.edit` and
     // `tests.execute` are the very expressions the policy helpers read, so
-    // the caller set is unchanged for custom roles too. The other three
-    // (both auditor rules and automation) mirror a ROLE-tier predicate onto
-    // an appPermissions flag — the same coarse-to-granular swap the first
-    // tranche made for assertCanAdmin, and the key choice for the auditor
-    // pair specifically is argued in those route files.
-    {
-        path: new RegExp(`^${T}\\/audits\\/auditors\\/access$`),
-        methods: ['POST', 'DELETE'],
-        permission: 'admin.manage',
-        note:
-            'Granting / revoking one external auditor\'s access to one audit ' +
-            'pack. assertCanManageAuditors admits OWNER+ADMIN only, which is ' +
-            'the population admin.manage carries; audits.manage carries the ' +
-            'same built-in roles but is the flag a tenant would grant an ' +
-            'EDITOR-based custom role, which the ctx.role assert then refuses ' +
-            'with no row — the hole this closes.',
-    },
+    // the caller set is unchanged for custom roles too. Automation mirrors a
+    // ROLE-tier predicate onto an appPermissions flag — the same
+    // coarse-to-granular swap the first tranche made for assertCanAdmin. (The
+    // tranche's two auditor-account rules left with their routes in #6045.)
     // Step 3d (#3677) — internal audit's review of sampled workpapers. The
     // key decided in step 0e (`docs/agentic-iam-roadmap.md`, "Permission
     // keys"): audits.view, which every role holds, so an internal auditor on
@@ -2133,16 +2120,6 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'audits.manage because it reads workpapers (the roadmap\'s key for that), and ' +
             'admin.manage because it freezes the pack and assertCanFreezePack admits ' +
             'OWNER+ADMIN by ctx.role, the population this key carries.',
-    },
-    {
-        path: new RegExp(`^${T}\\/audits\\/auditors\\/[^/]+$`),
-        methods: ['DELETE'],
-        permission: 'admin.manage',
-        note:
-            'Account-level auditor revoke — REVOKED status plus every pack ' +
-            'grant dropped in one call. Same assertCanManageAuditors, same ' +
-            'admin.manage reasoning as the access sibling above. DELETE-only ' +
-            'so the collection route one level up is untouched.',
     },
     {
         path: new RegExp(`^${T}\\/automation\\/rules\\/[^/]+$`),

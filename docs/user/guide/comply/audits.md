@@ -54,7 +54,7 @@ The four after **{{ui:audits.hub.related}}** are separate pages, linked here bec
 | --- | --- |
 | {{ui:audits.hub.cycles}} | The audit cycles: one per external audit against a framework, each with its evidence packs and a readiness score. See [Set up an audit cycle](../../how-to/audits/set-up-an-audit-cycle.md) and [Build an audit pack](../../how-to/audits/build-an-audit-pack.md) |
 | {{ui:audits.hub.readiness}} | The readiness overview: control coverage for each cycle, NIS2 self-assessment maturity and test readiness, side by side |
-| {{ui:audits.hub.auditorManagement}} | The list of named external auditors and the packs each is meant to see. Only Owners and Admins see the list. See [Share an audit pack](../../how-to/audits/share-an-audit-pack.md) |
+| {{ui:audits.hub.externalAuditors}} | Admin → External auditors, where External auditors are invited and their access is set. Shown only to people who can open it. See [External auditors](../admin/external-auditors.md) |
 | {{ui:audits.hub.evidenceRequests}} | Every evidence request you can see, across audits: what the auditors asked for, of whom, and where each stands. See [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md) |
 | {{ui:audits.hub.workpaperReviews}} | The auditor agent's workpapers drawn for internal audit to review. It lists the reviews assigned to you; internal audit sees them all |
 

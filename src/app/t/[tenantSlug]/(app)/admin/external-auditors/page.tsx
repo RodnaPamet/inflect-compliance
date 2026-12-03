@@ -18,20 +18,25 @@ export const dynamic = 'force-dynamic';
  */
 export default async function AdminExternalAuditorsPage({
     params,
+    searchParams,
 }: {
     params: Promise<{ tenantSlug: string }>;
+    searchParams: Promise<{ moved?: string | string[] }>;
 }) {
     const gate = await gateAdminPage('/admin/external-auditors', params);
     if (!gate.allowed) return gate.forbidden;
     const { ctx, tenantSlug } = gate;
     const view = await listExternalAuditors(ctx);
     const t = await getTranslations('admin');
+    // `/audits/auditors` (the retired list, #6045) sends its visitors here.
+    const { moved } = await searchParams;
 
     return (
         <ExternalAuditorsClient
             tenantSlug={tenantSlug}
             initial={JSON.parse(JSON.stringify(view))}
             title={t('externalAuditors.title')}
+            movedFromAuditorsList={moved === 'auditors'}
         />
     );
 }

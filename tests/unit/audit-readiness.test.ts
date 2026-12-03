@@ -374,9 +374,10 @@ describe('Audit Readiness', () => {
             expect(typeof ar.generateShareLink).toBe('function');
             expect(typeof ar.revokeShare).toBe('function');
             expect(typeof ar.getPackByShareToken).toBe('function');
-            expect(typeof ar.inviteAuditor).toBe('function');
-            expect(typeof ar.grantAuditorAccess).toBe('function');
-            expect(typeof ar.revokeAuditorAccess).toBe('function');
+            // #6045 — the auditor-account usecases were retired.
+            expect(ar.inviteAuditor).toBeUndefined();
+            expect(ar.grantAuditorAccess).toBeUndefined();
+            expect(ar.revokeAuditorAccess).toBeUndefined();
             expect(typeof ar.previewDefaultPack).toBe('function');
             expect(typeof ar.exportAuditPack).toBe('function');
             expect(typeof ar.hashToken).toBe('function');
@@ -392,7 +393,7 @@ describe('Audit Readiness', () => {
             expect(typeof pol.assertCanFreezePack).toBe('function');
             expect(typeof pol.assertCanSharePack).toBe('function');
             expect(typeof pol.assertCanViewPack).toBe('function');
-            expect(typeof pol.assertCanManageAuditors).toBe('function');
+            expect(pol.assertCanManageAuditors).toBeUndefined(); // #6045
         });
 
         it('EDITOR can manage cycles', () => {

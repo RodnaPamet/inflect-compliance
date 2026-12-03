@@ -163,3 +163,14 @@ describe('a grant', () => {
         expect(byId('external-auditor-revoke')).toBeNull();
     });
 });
+
+describe('arriving from the retired auditor list (#6045)', () => {
+    it('says the list moved, and only then', () => {
+        stubFetch(() => ({ status: 200, body: view() }));
+        const { unmount } = render(<ExternalAuditorsClient tenantSlug="acme" initial={view()} title={ea.title} movedFromAuditorsList />);
+        expect(screen.getByTestId('external-auditors-moved-notice')).toHaveTextContent(ea.movedNotice);
+        unmount();
+        renderPane();
+        expect(screen.queryByTestId('external-auditors-moved-notice')).toBeNull();
+    });
+});

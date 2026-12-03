@@ -288,7 +288,6 @@ export const CACHE_KEYS = {
         pack: (id: string) => `/audits/packs/${id}` as const,
         packShares: (id: string) => `/audits/packs/${id}/shares` as const,
         packShareComments: (id: string) => `/audits/packs/${id}/share-comments` as const,
-        auditors: () => '/audits/auditors' as const,
         /**
          * BIA register + one analysis. These two are grouped under `audits`
          * because that is where the SCREEN lives (`/t/{slug}/audits/
