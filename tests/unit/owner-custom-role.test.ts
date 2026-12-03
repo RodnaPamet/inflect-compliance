@@ -375,6 +375,7 @@ describe('invites redeemed as OWNER onto a membership carrying a custom role', (
                 findMany: jest.fn().mockResolvedValue([{ id: 'cr-1', baseRole: 'READER', permissionsJson: {} }]),
             },
             tenantInvite: {
+                findUnique: jest.fn().mockResolvedValue(null),
                 upsert: jest.fn(async (a: any) => ({ id: 'inv-1', token: 't', ...a.create })),
             },
         };
