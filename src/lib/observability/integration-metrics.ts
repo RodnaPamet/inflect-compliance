@@ -2135,6 +2135,23 @@ export function recordKnowledgeIndexRun(attrs: {
     }
 }
 
+let _knowledgeIndexParse: Counter | null = null;
+
+/**
+ * One parse of a file by the knowledge index (document parsing Phase 2.1):
+ * which backend answered, how (`PARSED`, `PLAIN`, `FALLBACK_PLAIN`, `REFUSED`,
+ * `WITHHELD`, `UNREADABLE`) and the refusal reason when there was one. A
+ * fallback to the plain chunker is its own series, so a parser that is quietly
+ * down shows up here even though every run still indexes.
+ */
+export function recordKnowledgeIndexParse(attrs: { backend: string; result: string; reason?: string }): void {
+    _knowledgeIndexParse ??= getMeter().createCounter('knowledge_index.parse', {
+        description: 'Files parsed by the knowledge index, by backend, result and refusal reason',
+        unit: '1',
+    });
+    _knowledgeIndexParse.add(1, { backend: attrs.backend, result: attrs.result.toLowerCase(), reason: attrs.reason ?? 'none' });
+}
+
 // ── Audit-pack snapshot encryption backfill (#5455) ────────────────────────
 
 let _snapshotEncryptionPass: Counter | null = null;

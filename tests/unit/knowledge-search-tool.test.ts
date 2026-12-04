@@ -154,6 +154,7 @@ describe('3. a flagged passage halts the step', () => {
                     score: 0.9,
                     text: payload,
                     citation: { kind: 'policy', id: 'p-1', title: 'Access policy', version: 1 },
+                    location: { page: null, sectionPath: null, kind: 'text' },
                 },
             ],
         });

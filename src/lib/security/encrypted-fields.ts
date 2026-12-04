@@ -692,7 +692,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // content as sensitive as the field it was cut from, so encrypted. Read by
     // key only (tenant, source, chunk index), never filtered or sorted on —
     // which is also why there is no lexical search over it (weaviate.md § Fit).
-    KnowledgeChunk: ['text'],
+    // `sectionPath` (document parsing Phase 2.2) is the chain of headings a
+    // parsed file's chunk sits under: headings are the document's own text,
+    // so it is encrypted like the chunk. Read with the chunk, never filtered.
+    KnowledgeChunk: ['text', 'sectionPath'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

@@ -13,6 +13,7 @@
  *   PENDING → INFECTED  (file contains malware)
  *   PENDING → SKIPPED   (scan was not performed)
  */
+import { enqueueKnowledgeIndexForFiles } from '@/app-layer/jobs/knowledge-index-enqueue';
 import { NextRequest } from 'next/server';
 import crypto from 'crypto';
 import prisma from '@/lib/prisma';
@@ -271,6 +272,15 @@ export async function POST(req: NextRequest) {
             scanStatus,
             engine: payload.engine,
         });
+
+        // A verdict changes whether the file belongs in the knowledge index
+        // (document parsing Phase 2.1): CLEAN lets it in, in the parser's
+        // nightly window; any other verdict takes out whatever it had, now.
+        await enqueueKnowledgeIndexForFiles(
+            { tenantId },
+            [record.id],
+            scanStatus === 'CLEAN' ? 'parser-window' : 'now',
+        );
 
         // ─── Handle infected files ───
         //

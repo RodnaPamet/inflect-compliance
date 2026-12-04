@@ -158,7 +158,7 @@ describeFn('the Ragas answer stage asks the product, in process, through search_
             templateIds.push(t.id);
         }
         manifest = await prepareRagEvalCorpus({ set, probeTenantChunks: 20, scaleMultiple: 1, deps: embedderDeps('stub', DIMS), slugPrefix: SUITE });
-        retrieval = { kind: 'rag-retrieval-probe@1', setHash: ragSetHash(set), retrieverRevision: knowledgeRetrieverRevision({ model: STUB_EMBEDDING_MODEL, dimensions: DIMS }) };
+        retrieval = { kind: 'rag-retrieval-probe@1', setHash: ragSetHash(set), retrieverRevision: knowledgeRetrieverRevision({ model: STUB_EMBEDDING_MODEL, dimensions: DIMS }, null) };
 
         model = fakeModel();
         file = await stage.runAnswerStage({ set, manifest, retrieval, proxy: 'http://127.0.0.1:8787', meter, provider: () => model.provider });

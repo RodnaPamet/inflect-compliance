@@ -54,6 +54,25 @@ export interface DocumentCounts {
     readonly tablesReported: number;
     /** Expected headings not found, normalised. Our own fixture text, never a parser's. */
     readonly missedHeadings: readonly string[];
+    /**
+     * How each expected cell that was NOT found compares with the reported
+     * cells left over, as counts only (never a cell): what would have matched
+     * once spaces are ignored, once dashes and spaces are, or not at all. It
+     * says what kind of difference costs the rows, without carrying anything a
+     * parser wrote. Absent in records written before it.
+     */
+    readonly missedCellShapes?: MissedCellShapes;
+}
+
+export interface MissedCellShapes {
+    /** Equal once every space is removed (a wrapped line joined with a space). */
+    readonly ignoringSpaces: number;
+    /** Equal once spaces and every dash or hyphen are removed. */
+    readonly ignoringDashes: number;
+    /** Contained in a reported cell, or containing one, after spaces are removed. */
+    readonly partial: number;
+    /** Nothing near it. */
+    readonly none: number;
 }
 
 function multiset(values: readonly string[]): Map<string, number> {
@@ -103,7 +122,22 @@ export function scoreDocument(expected: FixtureExpectation, parsed: ParsedForSco
 
     const reportedCells = multiset(cellsOf(parsed.tables));
     let cellsFound = 0;
-    for (const c of expCells) if (take(reportedCells, c)) cellsFound += 1;
+    const missedCells: string[] = [];
+    for (const c of expCells) {
+        if (take(reportedCells, c)) cellsFound += 1;
+        else missedCells.push(c);
+    }
+    const leftover = [...reportedCells].flatMap(([v, n]) => Array.from({ length: n }, () => v));
+    const noSpace = (v: string) => v.replace(/\s+/g, '');
+    const noDash = (v: string) => noSpace(v).replace(/[-‐‑‒–—]/g, '');
+    const shapes = { ignoringSpaces: 0, ignoringDashes: 0, partial: 0, none: 0 };
+    for (const c of missedCells) {
+        if (leftover.some((r) => noSpace(r) === noSpace(c))) shapes.ignoringSpaces += 1;
+        else if (leftover.some((r) => noDash(r) === noDash(c))) shapes.ignoringDashes += 1;
+        else if (leftover.some((r) => noSpace(r) !== '' && (noSpace(r).includes(noSpace(c)) || noSpace(c).includes(noSpace(r))))) {
+            shapes.partial += 1;
+        } else shapes.none += 1;
+    }
 
     // A row is found when one reported row holds all of its cells. Each
     // reported row matches at most one expected row, so a header repeated on
@@ -133,6 +167,7 @@ export function scoreDocument(expected: FixtureExpectation, parsed: ParsedForSco
         tablesExpected: expected.tables.length,
         tablesReported: parsed.tables.length,
         missedHeadings,
+        missedCellShapes: shapes,
     };
 }
 
@@ -149,6 +184,38 @@ export interface CaseRecord {
     readonly outcome: string;
     readonly parseMs: number;
     readonly counts: DocumentCounts;
+    /**
+     * The shape of every table the seam reported, after stitching (Phase 2.5):
+     * pages, row and column counts and header rows. Numbers only — never a
+     * cell — so a record says WHY a table scored as it did without carrying
+     * anything a parser wrote.
+     */
+    readonly tableShapes?: readonly TableShape[];
+}
+
+export interface TableShape {
+    readonly page: number | null;
+    readonly pageEnd: number | null;
+    readonly headerRows: number | null;
+    readonly rows: number;
+    /** Columns per row, deduplicated: one value for a rectangular table. */
+    readonly cols: readonly number[];
+}
+
+/** A reported table's shape, numbers only. */
+export function tableShape(t: {
+    readonly page: number | null;
+    readonly pageEnd?: number | null;
+    readonly headerRows?: number;
+    readonly rows: readonly (readonly string[])[];
+}): TableShape {
+    return {
+        page: t.page,
+        pageEnd: t.pageEnd ?? null,
+        headerRows: t.headerRows ?? null,
+        rows: t.rows.length,
+        cols: [...new Set(t.rows.map((r) => r.length))].sort((a, b) => a - b),
+    };
 }
 
 export interface ResourceSample {
@@ -365,6 +432,36 @@ export function renderSummary(record: ParseFidelityRecord): string {
     if (missed.length > 0) {
         lines.push('', 'Headings not reported as headings (the fixture\'s own text):', '');
         for (const c of missed) lines.push(`- ${c.id}: ${c.counts.missedHeadings.map((h) => `"${h}"`).join(', ')}`);
+    }
+    const nearMisses = record.cases.filter((c) => c.counts.missedCellShapes && c.counts.cellsFound < c.counts.cellsExpected);
+    if (nearMisses.length > 0) {
+        lines.push(
+            '',
+            'Cells not found, by how close a reported cell came (counts only):',
+            '',
+            '| Document | Ignoring spaces | Ignoring dashes | Partial | None |',
+            '| --- | --- | --- | --- | --- |',
+        );
+        for (const c of nearMisses) {
+            const m = c.counts.missedCellShapes!;
+            lines.push(`| ${c.id} | ${m.ignoringSpaces} | ${m.ignoringDashes} | ${m.partial} | ${m.none} |`);
+        }
+    }
+    const shaped = record.cases.filter((c) => (c.tableShapes ?? []).length > 0);
+    if (shaped.length > 0) {
+        lines.push(
+            '',
+            'Table shapes as reported, after stitching (numbers only):',
+            '',
+            '| Document | Pages | Header rows | Rows | Columns |',
+            '| --- | --- | --- | --- | --- |',
+        );
+        for (const c of shaped) {
+            for (const t of c.tableShapes ?? []) {
+                const pages = t.pageEnd !== null && t.pageEnd !== t.page ? `${t.page}–${t.pageEnd}` : String(t.page ?? 'n/a');
+                lines.push(`| ${c.id} | ${pages} | ${t.headerRows ?? 'not said'} | ${t.rows} | ${t.cols.join(', ')} |`);
+            }
+        }
     }
     lines.push('', `Refused: ${s.refused} of ${s.cases}. A refused document counts as found nothing.`);
     return lines.join('\n');

@@ -46,6 +46,7 @@ import {
 } from '@/app-layer/repositories/VectorRepository';
 import { KnowledgeChunkRepository } from '@/app-layer/repositories/KnowledgeChunkRepository';
 import { assertCanReadPolicies } from '@/app-layer/policies/policy.policies';
+import { assertCanSearchEvidenceFileText } from '@/app-layer/policies/evidence.policies';
 import { readResidency } from '@/app-layer/services/knowledge-index';
 import { getKnowledgeSearchMount, type KnowledgeSearchMount } from '@/app-layer/services/knowledge-search-mount';
 import {
@@ -76,6 +77,7 @@ export const MAX_KNOWLEDGE_QUERY_CHARS = 1_000;
  */
 export const KNOWLEDGE_SOURCE_READ_POLICY: Readonly<Record<KnowledgeSourceModel, (ctx: RequestContext) => void>> = {
     PolicyVersion: assertCanReadPolicies,
+    FileRecord: assertCanSearchEvidenceFileText,
 };
 
 export interface KnowledgeSearchInput {
@@ -93,6 +95,13 @@ export interface KnowledgeHit {
     /** The chunk's text, decrypted. Tenant-authored: untrusted. */
     readonly text: string;
     readonly citation: KnowledgeCitation;
+    /**
+     * Where in the source the passage sits (document parsing Phase 2.2): its
+     * page, the headings above it (document text: untrusted, like `text`), and
+     * whether it is a table rendered as Markdown. Null page and section for a
+     * source with neither (policy text).
+     */
+    readonly location: { readonly page: number | null; readonly sectionPath: string | null; readonly kind: 'text' | 'table' };
 }
 
 export type KnowledgeSearchUnavailable =
@@ -223,6 +232,7 @@ export async function searchKnowledge(
                 score: Math.round(m.score * 10_000) / 10_000,
                 text: chunk.text,
                 citation,
+                location: { page: chunk.page, sectionPath: chunk.sectionPath, kind: chunk.kind === 'table' ? 'table' : 'text' },
             });
         }
         return out;
