@@ -174,6 +174,16 @@
         "reason": "Manual dispatch and a weekly schedule only, from main only. It publishes tei-embed's patched TEI image to GHCR by digest for the production VM (owner decision, 2026-11-15, option B on #5687), and publishing cannot meaningfully happen from a pull request: a PR's token must not reach `packages: write`.",
         "coveredBy": "ci.yml `TEI image` builds the same Dockerfile, runs the same deploy/tei-embed/smoke.sh and the same blocking Trivy gate on every pull request that touches deploy/tei-embed/ or the workflow. tests/guardrails/publish-scans-before-push.test.ts names this job as a push site and requires its blocking Trivy step above every step that can reach a registry, and tests/guards/tei-embed-image.test.ts holds its triggers, permissions, main-only condition and step order. RESIDUAL: the push, the digest read-back and the two report steps run only on dispatch or the schedule."
     },
+    "tls-key-exchange.yml:hybrid-group": {
+        "kind": "never",
+        "reason": "Weekly TLS handshake against the production edge (schedule + dispatch only), offering X25519MLKEM768 and no other group. It is a claim about what production negotiates over time, not about the diff, and running it per PR would fail unrelated PRs for an infrastructure fact.",
+        "coveredBy": "PARTIAL: tests/guardrails/tls-key-exchange-image-floors.test.ts runs in Ratchets on every PR and holds the Caddy and Node image floors (the cause of the hybrid group) and this workflow's shape (scheduled, offers only X25519MLKEM768, digest-pinned client image, notifier wired). RESIDUAL: whether production actually negotiates the group is known only when the job runs."
+    },
+    "tls-key-exchange.yml:notify-on-failure": {
+        "kind": "never",
+        "reason": "The notifier of the weekly TLS key-exchange check. It lives in a schedule-only workflow, so no pull_request can reach it; it fires on failure() || cancelled() of the handshake job and opens or comments on the pq-tls issue.",
+        "coveredBy": "tests/guardrails/tls-key-exchange-image-floors.test.ts runs on every PR and asserts the failure()-OR-cancelled() condition and the job-level issues: write."
+    },
     "vm-apply.yml:vm-apply": {
         "kind": "never",
         "reason": "Manual dispatch only, from main only, in the `production` environment whose reviewer approves each run. It reaches the production VM over IAP as root to make one change from a fixed list of named actions (owner decision 2026-11-12), which a pull request must never reach.",

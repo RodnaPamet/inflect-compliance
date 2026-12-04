@@ -189,7 +189,11 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // parsing Phase 0.3): `parse-fidelity.yml:docling`, dispatch only,
         // before `postgres-pgvector-image.yml` ('pa' < 'po'). One mid-file
         // insert, +5/-0.
-        keyOrderSha: 'a957a4026e3cab330cfeee0236866969f9e9e66307b26a797ef161e444b61ac0',
+        // Updated 2026-12-04 for the weekly TLS key-exchange check (#6086):
+        // `tls-key-exchange.yml:hybrid-group` and `:notify-on-failure`, after
+        // `tei-embed-image.yml` and before `vm-apply.yml` ('te' < 'tl' < 'v').
+        // Two mid-file inserts, +10/-0.
+        keyOrderSha: 'a9341d589cce449b96d2306e4388c6fdd69f4ba39e3590e054e67503dafebb27',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
