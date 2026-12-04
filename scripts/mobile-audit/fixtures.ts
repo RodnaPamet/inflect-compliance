@@ -163,6 +163,68 @@ export const FIXTURES: readonly Fixture[] = [
         },
     },
     {
+        /**
+         * The evidence-request detail page (#6038, uncaptured since #6010).
+         *
+         * The resolver takes the newest request that is NOT a draft, so
+         * `exists` asks exactly that question: a draft would satisfy a looser
+         * guard and still leave the route uncaptured. `open: true` writes it
+         * OPEN in one call rather than creating a draft and opening it in a
+         * second.
+         */
+        what: 'evidence request',
+        audience: 'tenant',
+        exists: async ({ db, tenantId }) =>
+            !!(await db.auditEvidenceRequest.findFirst({ where: { tenantId, status: { not: 'DRAFT' } }, select: { id: true } })),
+        run: async ({ api, c }) => {
+            const audit = await c.db.audit.findFirst({
+                where: { tenantId: c.tenantId, deletedAt: null },
+                orderBy: { createdAt: 'asc' },
+                select: { id: true },
+            });
+            const auditId =
+                audit?.id ?? (await api.post(`/api/t/${c.tenantSlug}/audits`, { title: 'Fieldwork for the mobile audit' })).id;
+            await api.post(`/api/t/${c.tenantSlug}/audits/evidence-requests`, {
+                auditId,
+                title: 'Export the privileged-access review for the quarter',
+                dueDate: '2027-06-30',
+                open: true,
+            });
+        },
+    },
+    {
+        /**
+         * The workpaper detail page (step 3b, uncaptured since #6010).
+         *
+         * A workpaper has exactly ONE writer — the auditor agent, through a
+         * procedure run — and no route a person may post to
+         * (`usecases/audit-workpaper.ts`: "no route: the only writer is the
+         * auditor agent"). So unlike every other fixture here it cannot create
+         * its record directly, and raw SQL is out by this module's own rule.
+         *
+         * The product's supported path is the audit pilot (#3676 step 3c,
+         * reachable in the product since #3807): as the owner it registers the
+         * auditor agent, grants `propose_finding`, activates it, and writes one
+         * INTEGRATION test plan per library-v1 procedure. Running one of those
+         * plans is what writes a workpaper, in the runner's own transaction.
+         */
+        what: 'audit workpaper',
+        audience: 'tenant',
+        exists: async ({ db, tenantId }) => !!(await db.auditWorkpaper.findFirst({ where: { tenantId }, select: { id: true } })),
+        run: async ({ api, c }) => {
+            await api.post(`/api/t/${c.tenantSlug}/admin/agents/audit-pilot`, { apply: true });
+            const plan = await c.db.controlTestPlan.findFirst({
+                where: { tenantId: c.tenantId, automationType: 'INTEGRATION' },
+                orderBy: { createdAt: 'desc' },
+                select: { id: true },
+            });
+            // Fail closed with the reason: the summary reports the route as
+            // "setup failed: …" rather than counting a page that shows nothing.
+            if (!plan) throw new Error('the audit pilot set up no procedure test plan to run');
+            await api.post(`/api/t/${c.tenantSlug}/tests/plans/${plan.id}/runs`, {});
+        },
+    },
+    {
         what: 'access review',
         audience: 'tenant',
         exists: async ({ db, tenantId }) => !!(await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } })),

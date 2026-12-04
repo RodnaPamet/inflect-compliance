@@ -115,7 +115,13 @@ DATABASE_URL=… npm run mobile:audit -- --base-url http://localhost:3006 --crea
   creates, through the product's API, the records the seed lacks: a vendor, an
   incident, a BIA, an AI system, evidence, a test plan and run, an access
   review, a registered agent, a workflow run, an A2A peer and its connection, a
-  published trust center, a NIS2 gap assignment and an org initiative. It also
+  published trust center, a NIS2 gap assignment, an org initiative, an OPENED
+    evidence request (a draft would leave its page uncaptured) and an audit
+    workpaper. The workpaper is the one record not written directly: it has a
+    single writer, the auditor agent through a procedure run, and no route a
+    person may post to, so the fixture runs the product's own audit pilot
+    (`POST /admin/agents/audit-pilot`) as the owner and then runs one of the
+    procedure plans it sets up. It also
   mints the tokens the public pages open with: an audit share link, a tenant
   invite, an org invite and a vendor questionnaire link. The product stores
   only their hashes, so each run mints its own. A record is created only when
