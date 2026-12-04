@@ -31,7 +31,7 @@ flowchart LR
   P0{{"Phase 0 · size and decide<br/>fidelity fixtures<br/>footprint on one VM<br/>D-L4-4 backend"}}:::gate
   P1["Phase 1 · DocumentParser seam<br/>parse, then delete the dataset<br/>in-deployment dial, byte cap, deadline<br/>holds-nothing test"]:::todo
   P2["Phase 2 · into the index<br/>sections bound the chunks<br/>tables become table chunks<br/>page and section citations"]:::todo
-  P3["Phase 3 · nightly parse-eval<br/>built: dated marker a guard parses<br/>then blocking; first record to commit"]:::todo
+  P3["Phase 3 · nightly parse-eval<br/>dated marker a guard parses<br/>first record committed 2026-12-04"]:::done
   WV["weaviate P2"]:::ext
   RT["nemotron-retriever P1"]:::ext
   REC["Parse-fidelity record"]:::eval
@@ -63,7 +63,10 @@ flowchart LR
   runner, holds D-L4-12's floors (a miss fails it after
   `PARSE-EVAL-NON-BLOCKING-UNTIL: 2027-01-04`), opens an issue on a miss or a
   failure, and stages an `inflect-parse-fidelity/2` record for a reviewed
-  commit under `evals/parse/records/`.
+  commit under `evals/parse/records/`. The first record is committed:
+  `evals/parse/records/2026-12-04-docling-serve-1.38.2-stitch-1.json` (run
+  47323877630 on `main`: headings 97.7%, table cells 99.2%, rows 96.6%, every
+  floor met; 2,469 MiB peak).
 - **Evidence files enter the index through the parser.** Evidence files are
   `FileRecord` rows scanned by ClamAV before storage (`docs/cloud-storage.md`);
   a CLEAN one held by a live evidence record is parsed, guarded and cut into
