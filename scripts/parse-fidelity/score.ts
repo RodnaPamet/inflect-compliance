@@ -149,6 +149,38 @@ export interface CaseRecord {
     readonly outcome: string;
     readonly parseMs: number;
     readonly counts: DocumentCounts;
+    /**
+     * The shape of every table the seam reported, after stitching (Phase 2.5):
+     * pages, row and column counts and header rows. Numbers only — never a
+     * cell — so a record says WHY a table scored as it did without carrying
+     * anything a parser wrote.
+     */
+    readonly tableShapes?: readonly TableShape[];
+}
+
+export interface TableShape {
+    readonly page: number | null;
+    readonly pageEnd: number | null;
+    readonly headerRows: number | null;
+    readonly rows: number;
+    /** Columns per row, deduplicated: one value for a rectangular table. */
+    readonly cols: readonly number[];
+}
+
+/** A reported table's shape, numbers only. */
+export function tableShape(t: {
+    readonly page: number | null;
+    readonly pageEnd?: number | null;
+    readonly headerRows?: number;
+    readonly rows: readonly (readonly string[])[];
+}): TableShape {
+    return {
+        page: t.page,
+        pageEnd: t.pageEnd ?? null,
+        headerRows: t.headerRows ?? null,
+        rows: t.rows.length,
+        cols: [...new Set(t.rows.map((r) => r.length))].sort((a, b) => a - b),
+    };
 }
 
 export interface ResourceSample {
@@ -365,6 +397,22 @@ export function renderSummary(record: ParseFidelityRecord): string {
     if (missed.length > 0) {
         lines.push('', 'Headings not reported as headings (the fixture\'s own text):', '');
         for (const c of missed) lines.push(`- ${c.id}: ${c.counts.missedHeadings.map((h) => `"${h}"`).join(', ')}`);
+    }
+    const shaped = record.cases.filter((c) => (c.tableShapes ?? []).length > 0);
+    if (shaped.length > 0) {
+        lines.push(
+            '',
+            'Table shapes as reported, after stitching (numbers only):',
+            '',
+            '| Document | Pages | Header rows | Rows | Columns |',
+            '| --- | --- | --- | --- | --- |',
+        );
+        for (const c of shaped) {
+            for (const t of c.tableShapes ?? []) {
+                const pages = t.pageEnd !== null && t.pageEnd !== t.page ? `${t.page}–${t.pageEnd}` : String(t.page ?? 'n/a');
+                lines.push(`| ${c.id} | ${pages} | ${t.headerRows ?? 'not said'} | ${t.rows} | ${t.cols.join(', ')} |`);
+            }
+        }
     }
     lines.push('', `Refused: ${s.refused} of ${s.cases}. A refused document counts as found nothing.`);
     return lines.join('\n');

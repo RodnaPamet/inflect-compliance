@@ -31,6 +31,7 @@ import {
     parseMemUsage,
     renderSummary,
     scoreDocument,
+    tableShape,
     type CaseRecord,
     type ParseFidelityRecord,
     type ResourceSample,
@@ -115,6 +116,7 @@ async function measure(): Promise<void> {
                 outcome: result.ok ? 'ok' : result.reason,
                 parseMs,
                 counts,
+                tableShapes: result.ok ? result.document.tables.map(tableShape) : [],
             });
             console.log(`${entry.id}: ${result.ok ? 'ok' : result.reason} in ${(parseMs / 1000).toFixed(1)} s`);
         }

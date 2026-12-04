@@ -59,7 +59,18 @@ export interface ParsedSection {
 
 /** A table, cell by cell. Phase 2 renders it as one Markdown chunk. */
 export interface ParsedTable {
+    /** The page the table starts on; `null` when the backend has no pages. */
     readonly page: number | null;
+    /**
+     * The page it ends on, when it was stitched from pieces on several pages
+     * (`table-stitch.ts`, Phase 2.5). Absent for a table reported whole.
+     */
+    readonly pageEnd?: number | null;
+    /**
+     * How many leading rows the backend marked as column headers. Absent when
+     * the backend does not say; `0` when it says there are none.
+     */
+    readonly headerRows?: number;
     readonly rows: readonly (readonly string[])[];
 }
 
