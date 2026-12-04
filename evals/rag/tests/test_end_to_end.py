@@ -37,11 +37,16 @@ from inflect_rag.run import EXIT_NO_ANSWER_TARGET, main_async
 
 from .conftest import FIXTURES, canned
 
-REPO = Path(__file__).resolve().parents[3]
-PROXY = REPO / "evals" / "cost-meter" / "anthropic-proxy.mjs"
+# In the repository this file is evals/rag/tests/, three levels below the
+# root. In the image's test stage it is /harness/tests/, which has no third
+# parent, so `parents[3]` raised IndexError at collection and failed the build
+# before the skip below could apply. No root means no cost meter: skip.
+_PARENTS = Path(__file__).resolve().parents
+REPO: Path | None = _PARENTS[3] if len(_PARENTS) > 3 else None
+PROXY: Path | None = REPO / "evals" / "cost-meter" / "anthropic-proxy.mjs" if REPO else None
 GOLDEN = FIXTURES / "mini-record.golden.json"
 
-pytestmark = pytest.mark.skipif(shutil.which("node") is None or not PROXY.exists(), reason="needs node and evals/cost-meter")
+pytestmark = pytest.mark.skipif(shutil.which("node") is None or PROXY is None or not PROXY.exists(), reason="needs node and evals/cost-meter")
 
 
 def free_port() -> int:
@@ -138,6 +143,7 @@ def tei(method: str, path: str, body: Any) -> tuple[int, Any]:
 
 
 def start_proxy(upstream_port: int, share_usd: float) -> tuple[subprocess.Popen, int]:
+    assert PROXY is not None  # the module-level skip guarantees it
     port = free_port()
     shares = {"nightlyCapUsd": 6.5, "shares": {"ragas": {"usd": share_usd, "models": ["claude-haiku-4-5", "claude-sonnet-5-5"]}}}
     script = (
