@@ -52,6 +52,7 @@ import {
 } from '@/lib/ai/parsing';
 import { chunkParagraphs, PARAGRAPH_CHUNKER_REVISION } from '@/lib/knowledge/paragraph-chunker';
 import { chunkSections, fileChunkerRevision, type LocatedChunk } from '@/lib/knowledge/section-chunker';
+import { isDownloadAllowed } from '@/lib/storage/av-scan';
 import { getProviderByName } from '@/lib/storage/index';
 import type { StorageProviderType } from '@/lib/storage/types';
 import type { IndexableFile } from './knowledge-sources';
@@ -64,7 +65,7 @@ export interface FileParseLabel {
     /** The backend whose answer was used, or which refused. */
     readonly backend: ParserBackend | 'none';
     /** The primary backend's refusal, when there was one (also on a fallback). */
-    readonly reason?: ParseRefusalReason | 'READ_FAILED' | 'TOO_LARGE' | 'HASH_MISMATCH';
+    readonly reason?: ParseRefusalReason | 'READ_FAILED' | 'TOO_LARGE' | 'HASH_MISMATCH' | 'SCAN_GATE';
     /** For WITHHELD: the guard's rule ids, never the text they matched. */
     readonly guardRules?: readonly string[];
 }
@@ -158,6 +159,13 @@ export async function chunkStoredFile(
     deps: FileChunkDeps = {},
 ): Promise<FileChunks> {
     // ── The bytes the scanner passed, and only those ───────────────────────
+    // The text cut from these bytes is served to whoever a search admits, so
+    // the read asks the download gate as every serving read does
+    // (tests/guards/evidence-download-authz.test.ts), on top of the reader's
+    // own stricter CLEAN-only rule.
+    if (!isDownloadAllowed(file.scanStatus)) {
+        return failed('SOURCE_UNREADABLE', { result: 'UNREADABLE', backend: 'none', reason: 'SCAN_GATE' }, { removeChunks: true });
+    }
     let bytes: Uint8Array | 'TOO_LARGE';
     try {
         bytes = await (deps.readBytes ?? readStoredBytes)(file, DEFAULT_PARSER_LIMITS.maxInputBytes);

@@ -50,22 +50,25 @@ flowchart LR
 
 ## Current state (true today)
 
-- **The parser is a nightly service and nothing calls it yet.** The
+- **The parser is a nightly service, and the knowledge index calls it.** The
   `DocumentParser` seam (Phase 1) and its Docling backend exist, and the
   production Compose file defines docling-serve as a batch its host timers run
   from 00:15 to 01:45 UTC (on the VM once `VM apply` applies it; the
-  `VM check` `parser-window` check reports whether it has). The knowledge
-  index does not call `parse()` until Phase 2, and `DOC_PARSER_BASE_URL` is
-  unset as shipped.
-- **Uploads exist; their parsing is Phase 2.** Evidence files are `FileRecord` rows
-  scanned by ClamAV before storage (`docs/cloud-storage.md`); policies carry
-  `PolicyVersion.contentText` (encrypted); vendor documents have an AI feature
-  of their own (`src/app-layer/ai/vendor-doc/`); PDFs are *produced* by the
-  product (audit packs, exports — `tests/pdf/`). No module extracts layout,
-  tables or OCR text from an uploaded document.
-- **No chunker.** [`weaviate.md`](./weaviate.md) Phase 2 introduces a plain
-  paragraph chunker as a placeholder precisely so RAGFlow is an upgrade of one
-  seam rather than a prerequisite for the index.
+  `VM check` `parser-window` check reports whether it has). Since Phase 2 the
+  `knowledge-index` job parses evidence files through it, in that window.
+  `DOC_PARSER_BASE_URL` is unset as shipped, and while it is no file is
+  indexed.
+- **Evidence files enter the index through the parser.** Evidence files are
+  `FileRecord` rows scanned by ClamAV before storage (`docs/cloud-storage.md`);
+  a CLEAN one held by a live evidence record is parsed, guarded and cut into
+  `sections@1` chunks: sections bound them, each table is one Markdown chunk,
+  and each chunk carries its page and section path. Policies carry
+  `PolicyVersion.contentText` (encrypted), cut by `paragraph@1`; vendor
+  documents have an AI feature of their own (`src/app-layer/ai/vendor-doc/`).
+- **Two chunkers.** [`weaviate.md`](./weaviate.md) Phase 2's plain paragraph
+  chunker (`paragraph@1`) cuts policy text and a text file the parser cannot
+  read; the section chunker (`sections@1`) cuts parsed files, under a revision
+  that also names the parser.
 - **Operational weight is a single VM** running eight services
   (`deploy/docker-compose.prod.yml`). RAGFlow's reference deployment is itself
   a Compose stack — the server plus Elasticsearch (or Infinity), MySQL, MinIO
@@ -311,23 +314,61 @@ property; the test for it is the one that must never be weakened.
 layout-aware chunks; tables survive as tables.
 
 **Sub-phases.**
-- [ ] 2.1 `knowledge-index` ([`weaviate.md`](./weaviate.md) Phase 2) calls
+- [x] 2.1 `knowledge-index` ([`weaviate.md`](./weaviate.md) Phase 2) calls
       `parse()` for `FileRecord` sources (after ClamAV, from storage) and uses
       the returned sections as chunk boundaries; tables become one chunk each
-      with a Markdown rendering in `KnowledgeChunk.text`.
-- [ ] 2.2 Chunk metadata: `page`, `sectionPath`, `kind: 'text' | 'table'` on
-      `KnowledgeChunk`, so a citation can say "page 4, table 2".
-- [ ] 2.3 The chunker revision (parser backend + version + chunk policy) joins
-      the mount-gate revision key.
-- [ ] 2.4 Re-index on `FileRecord` replacement; delete chunks on file purge.
-- [ ] 2.5 Stitch a table continued across a page break back into one table
+      with a Markdown rendering in `KnowledgeChunk.text`. Done 2026-12-04: an
+      evidence file is indexable while a parser is configured, the row is
+      STORED and scanned CLEAN, no newer version replaced it and a live,
+      unarchived evidence record holds it (`services/knowledge-sources.ts`).
+      The job reads the bytes outside its transaction, checks them against
+      the row's SHA-256, parses, guards (G4) and cuts `sections@1` chunks
+      (`lib/knowledge/section-chunker.ts`); it stores them only if the row
+      still names those bytes. A table larger than 16,000 characters of
+      Markdown is cut into row groups that repeat its header, and a file is
+      bounded by the index's 2,000-chunk cap. A refusal on a text file falls
+      back to the plain chunker, labelled `FALLBACK_PLAIN`; on any other file
+      it fails the run as `PARSE_FAILED` (retried on an outage, its chunks
+      kept), and every parse is counted on `knowledge_index.parse`. File runs
+      are delayed into the parser's nightly window (00:30 UTC). With
+      `DOC_PARSER_BASE_URL` unset nothing is enqueued and no file is read.
+      Searched only by a caller who may download the file (`evidence.view`
+      and `evidence.download` on the write tier; `evidence.download` per row
+      for an API key).
+- [x] 2.2 Chunk metadata: `page`, `sectionPath`, `kind: 'text' | 'table'` on
+      `KnowledgeChunk`, so a citation can say "page 4, table 2". Done
+      2026-12-04 (migration `20261204120000_knowledge_chunk_location`): two
+      nullable columns and a defaulted one with CHECKs, RLS unchanged;
+      `sectionPath` is document text and joins `text` in the encryption
+      manifest. A `search_knowledge` hit carries them as `location`.
+- [x] 2.3 The chunker revision (parser backend + version + chunk policy) joins
+      the mount-gate revision key. Done 2026-12-04: the `chunker` term is
+      `paragraph@1` while no parser is configured (every record so far keeps
+      its key) and `paragraph@1;sections@1+docling-serve@1.38.2+stitch@1`
+      once one is, so the gate refuses until a record measured under that
+      parser lands. `DOCLING_SERVE_VERSION` is held equal to the image the
+      Compose file and the workflow pin.
+- [x] 2.4 Re-index on `FileRecord` replacement; delete chunks on file purge.
+      Done 2026-12-04: a replacement enqueues the replaced file (which leaves
+      the index, `REPLACED`) and the new one; a deleted or restored evidence
+      record, and every scan verdict (upload, webhook, rescan), enqueue their
+      file. The purge that reclaims a file's bytes deletes its chunks first,
+      and their vectors go by cascade.
+- [x] 2.5 Stitch a table continued across a page break back into one table
       before it is chunked (D-L4-12, owner 2026-11-27): consecutive tables on
       consecutive pages with the same column count, the later one either
       repeating the earlier one's header row (dropped when stitched) or
       starting with no header. Docling returned the fidelity set's two-page
       SoA as three tables with 5 of 46 rows whole; this is what lifts row
       recall over D-L4-12's 80% floor, and the parse-fidelity record is the
-      test that it did.
+      test that it did. Done 2026-12-04 (`lib/ai/parsing/table-stitch.ts`,
+      applied by the Docling client, so the index and the fidelity scorer
+      read the same stitched tables). The record showed the SoA as one
+      table, pages 1–3, 46 rows, and row recall unchanged: the 41 missing
+      rows each lost one cell, `Required by risk R-1xx`, which the narrow
+      column wraps at its hyphen and the parser joins as `R- 1xx`. The same
+      module now joins a hyphen wrapped before a digit
+      (`joinWrappedCellText`). Branch run 47288182322 (docling-serve v1.38.2): row recall 96.6% (113/117), table-cell recall 99.2% (514/518), heading recall 97.7% (43/44), every D-L4-12 floor met; the SoA 46/46 rows and 230/230 cells, one table over pages 1–3.
 
 **Prompt.**
 ```text

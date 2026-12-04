@@ -22,13 +22,16 @@ import {
 } from '@/app-layer/jobs/knowledge-index-enqueue';
 import { deploymentParserRevision, DOCLING_SERVE_VERSION, TABLE_STITCH_REVISION } from '@/lib/ai/parsing';
 
-const REPO = join(__dirname, '../..');
 
 describe('the parser revision names the release the deployment runs', () => {
     it('DOCLING_SERVE_VERSION is the tag production Compose and the Parse fidelity workflow pin', () => {
-        const tag = `docling-serve-cpu:v${DOCLING_SERVE_VERSION}@sha256:`;
-        expect(readFileSync(join(REPO, 'deploy/docker-compose.prod.yml'), 'utf8')).toContain(tag);
-        expect(readFileSync(join(REPO, '.github/workflows/parse-fidelity.yml'), 'utf8')).toContain(tag);
+        // Every pinned docling-serve image names exactly this release.
+        const pinned = (text: string) => [...text.matchAll(/docling-serve-cpu:v([0-9.]+)@sha256:/g)].map((m) => m[1]);
+        const compose = pinned(readFileSync(join(__dirname, '../../deploy/docker-compose.prod.yml'), 'utf8'));
+        const workflow = pinned(readFileSync(join(__dirname, '../../.github/workflows/parse-fidelity.yml'), 'utf8'));
+        expect(compose.length).toBeGreaterThan(0);
+        expect(workflow.length).toBeGreaterThan(0);
+        expect(new Set([...compose, ...workflow])).toEqual(new Set([DOCLING_SERVE_VERSION]));
     });
 
     it('is null with no parser configured, and names backend, version and stitch rule with one', () => {

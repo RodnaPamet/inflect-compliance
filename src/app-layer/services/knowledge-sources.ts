@@ -59,6 +59,8 @@ export interface IndexableFile {
     readonly sizeBytes: number;
     /** The bytes the index parses must hash to this, or they are not this file. */
     readonly sha256: string;
+    /** The scan verdict, asked again of the download gate before the bytes are read. */
+    readonly scanStatus: string;
 }
 
 export type SourceText =
@@ -155,6 +157,7 @@ async function readFileRecord(db: PrismaTx, ctx: RequestContext, sourceId: strin
             mimeType: file.mimeType,
             sizeBytes: file.sizeBytes,
             sha256: file.sha256,
+            scanStatus: file.scanStatus,
         },
     };
 }

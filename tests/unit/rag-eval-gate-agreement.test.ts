@@ -220,8 +220,11 @@ describe('3. the probe issues the product’s own store call', () => {
         expect(annQuery(probe)).toEqual({ ...call, strategy: 'index' });
     });
 
-    it('the probe’s own context (the index job’s) gets the filter a reader gets', async () => {
-        const call = await productCall(makeRequestContext('READER'), 5);
+    it('the probe’s own context (the index job’s) gets the filter a writer gets', async () => {
+        // A writer, since evidence file text (document parsing Phase 2.1) is
+        // searched for the write tier only: the probe measures the index over
+        // every source a caller can be searched over.
+        const call = await productCall(makeRequestContext('EDITOR'), 5);
         expect(productQuery(indexContext('probe-tenant'), call.embeddingRevision, call.embedding)).toEqual(call);
     });
 
