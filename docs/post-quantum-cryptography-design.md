@@ -53,15 +53,22 @@ Somebody who records encrypted traffic today can decrypt it once a quantum
 computer exists. This is the one exposure that is already live.
 
 - **Browsers to Inflect.** Caddy terminates TLS (`deploy/caddy/Caddyfile`, no
-  `tls` block). Its image is `caddy:2-alpine`, a floating tag. Recent Caddy is
-  reported to offer the hybrid group `X25519MLKEM768` by default. Whether
-  production negotiates it has not been checked: this repository's sandbox cannot,
-  because its proxy terminates TLS.
+  `tls` block), so the key exchange is Caddy's default. Caddy 2.10.0 is the first
+  release whose default list (`defaultCurves` in its `modules/caddytls/values.go`)
+  puts the hybrid group `X25519MLKEM768` first. The image is pinned to
+  `caddy:2.11-alpine` (#6086).
 - **Inflect's outbound calls.** Webhooks, identity providers, integrations, the
   in-deployment AI service and LDAPS use Node's defaults: no cipher, curve or
-  `ecdhCurve` is set in code. The image is `node:24-alpine`, also floating. Node's
-  bundled OpenSSL 3.5 is reported to offer `X25519MLKEM768` by default from
-  24.5. The other side decides whether it is used.
+  `ecdhCurve` is set in code. Node 24.5.0 moved its bundled OpenSSL to 3.5, whose
+  default groups include `X25519MLKEM768`, and 24.7.0 added ML-KEM and ML-DSA to
+  `node:crypto`. The image is pinned to `node:24.23-alpine` (#6086). The other
+  side decides whether the hybrid group is used.
+- **What holds this.** `tests/guardrails/tls-key-exchange-image-floors.test.ts`
+  fails CI when a `caddy` or `node` image reference names no minor version, or one
+  below 2.10 or 24.7. The workflow `.github/workflows/tls-key-exchange.yml` offers
+  the edge `X25519MLKEM768` and no other group, weekly, and opens an issue when
+  the handshake fails. This repository's sandbox cannot make that check itself,
+  because its proxy terminates TLS.
 - **Inside the VM.** The app, worker, Postgres and Redis talk over the Docker
   network of one host. Nothing crosses the internet.
 

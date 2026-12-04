@@ -662,7 +662,7 @@ services:
     # Request path. One core terminates TLS for this load with headroom; a
     # cap below that would add latency to every request.
     cpus: 1.0
-    image: caddy:2-alpine
+    image: caddy:2.11-alpine
     restart: unless-stopped
     depends_on:
       - app
