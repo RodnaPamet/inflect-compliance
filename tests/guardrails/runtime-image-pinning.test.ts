@@ -81,7 +81,9 @@ const BASELINE: Readonly<Record<string, string>> = {
     redis:
         'Docker Official Image, pinned to the 7 line. Same reasoning as postgres: a digest would '
         + 'freeze the security patches the alpine tag delivers.',
-    caddy: 'Docker Official Image, pinned to the 2 line. Terminates TLS; no tenant data at rest.',
+    caddy:
+        'Docker Official Image, pinned to the 2.11 minor line, at or above the hybrid key-exchange '
+        + 'floor in tls-key-exchange-image-floors.test.ts. Terminates TLS; no tenant data at rest.',
     'node': 'Docker Official Image. Build and test stages only.',
     'clamav/clamav':
         'Cisco-maintained, the upstream for the scanner itself. Pinned to the 1.4 line.',
@@ -115,7 +117,7 @@ interface ImageRef {
  * tag moves. Shipping the pillar with that hole would have been shipping a rule
  * that half-applies.
  *
- * The three `FROM node:24-alpine` lines in the application Dockerfile are
+ * The three `FROM node:24.23-alpine` lines in the application Dockerfile are
  * covered by `node` in the baseline, so this extension adds no debt; what it
  * adds is that the NEXT base image has to be pinned or reviewed.
  */
