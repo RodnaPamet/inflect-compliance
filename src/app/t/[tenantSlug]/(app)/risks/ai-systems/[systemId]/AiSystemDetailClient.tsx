@@ -235,14 +235,22 @@ export function AiSystemDetailClient({ system, drafts: initialDrafts = [], tenan
                 ) : (
                     <ul className="space-y-tight">
                         {system.requirementLinks.map((l) => (
-                            <li key={l.id} className="flex items-start gap-tight text-sm" data-testid={`ai-system-obligation-${l.id}`}>
+                            <li key={l.id} className="flex flex-wrap items-start gap-tight text-sm" data-testid={`ai-system-obligation-${l.id}`}>
                                 {/* #4777 — the framework's name, not its key, and a way to it. */}
-                                <StatusBadge variant="info" size="sm">
+                                {/*
+                                    #6010 — the badge carries a framework NAME plus a code, and the
+                                    shared badge is `whitespace-nowrap`. In Bulgarian that one line is
+                                    wider than a 360px phone, so it pushed this link to x=402 on a
+                                    360px screen — clean off it. The row wraps and the badge's own text
+                                    may wrap; nothing here is allowed to force the row wider than the
+                                    screen. English fit, which is why only the Bulgarian runs failed.
+                                */}
+                                <StatusBadge variant="info" size="sm" className="whitespace-normal">
                                     {tc(l.requirement.framework.name)} {l.requirement.code}
                                 </StatusBadge>
                                 <Link
                                     href={`/t/${tenantSlug}/frameworks/${encodeURIComponent(l.requirement.framework.key)}`}
-                                    className="text-content-default underline-offset-2 hover:underline"
+                                    className="min-w-0 break-words text-content-default underline-offset-2 hover:underline"
                                 >
                                     {tc(l.requirement.title)}
                                 </Link>
