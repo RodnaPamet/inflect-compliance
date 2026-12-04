@@ -27,7 +27,12 @@ import {
 import {
     PARSE_FIDELITY_FLOORS,
     PARSE_RECORD_FORMAT,
+    checkParseFidelityRecord,
+    deferralLapsed,
+    floorGate,
     floorVerdicts,
+    parseEvalDeferral,
+    parseRecordFileName,
     measurementFaults,
     normalise,
     parseMemUsage,
@@ -124,9 +129,9 @@ describe('the workflow', () => {
         env: Record<string, string>;
     };
 
-    it('is dispatched by hand, reads the code and nothing else', () => {
-        expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
-        expect(wf.permissions).toEqual({ contents: 'read' });
+    it('runs nightly and by hand, reads the code and writes only its regression issue (Phase 3.1)', () => {
+        expect(Object.keys(wf.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+        expect(wf.permissions).toEqual({ contents: 'read', issues: 'write' });
     });
 
     it('runs the service from a digest-pinned image', () => {
@@ -271,8 +276,10 @@ function record(cases: CaseRecord[]): ParseFidelityRecord {
     return {
         format: PARSE_RECORD_FORMAT,
         backend: 'docling',
+        backendRevision: 'docling-serve@1.38.2+stitch@1',
         image: 'ghcr.io/x@sha256:' + '0'.repeat(64),
         setSha256: 'a'.repeat(64),
+        measuredAt: '2026-12-05T03:20:00.000Z',
         runner: { cpu: 'test', cores: 4, memMiB: 16000 },
         footprint: {
             containers: 1,
@@ -355,10 +362,89 @@ describe('the D-L4-12 floors', () => {
         expect(floorVerdicts(noHeadings)[0].met).toBe(false);
     });
 
-    it('are shown in the summary, as reported and not enforced', () => {
+    it('are shown in the summary, with the deferral that holds them', () => {
         const md = renderSummary(record([kase('a')]));
         expect(md).toContain('| Row recall | 66.7% | 80% | missed |');
-        expect(md).toContain('fails the job from Phase 3');
+        expect(md).toContain('once its `PARSE-EVAL-NON-BLOCKING-UNTIL:` date has passed');
+    });
+});
+
+describe('the nightly’s floor gate (Phase 3.4)', () => {
+    const missed = floorVerdicts(summarizeRecord(record([kase('a')])));
+    const met = floorVerdicts({
+        headings: { found: 44, expected: 44, rate: 1 },
+        cells: { found: 9, expected: 10, rate: 0.9 },
+        rows: { found: 8, expected: 10, rate: 0.8 },
+    });
+
+    it('reads one dated marker, refuses two, and reads the prose placeholder as none', () => {
+        expect(parseEvalDeferral('#   PARSE-EVAL-NON-BLOCKING-UNTIL: 2027-01-04\n')).toBe('2027-01-04');
+        expect(parseEvalDeferral('# a `PARSE-EVAL-NON-BLOCKING-UNTIL: <YYYY-MM-DD>` marker')).toBeNull();
+        expect(() => parseEvalDeferral('PARSE-EVAL-NON-BLOCKING-UNTIL: 2027-01-04\nPARSE-EVAL-NON-BLOCKING-UNTIL: 2027-02-01')).toThrow(/more than one/);
+    });
+
+    it('keeps the marker’s day deferred, lapses the next, and lapses an unreadable date', () => {
+        expect(deferralLapsed('2027-01-04', new Date('2027-01-04T23:00:00Z'))).toBe(false);
+        expect(deferralLapsed('2027-01-04', new Date('2027-01-05T00:00:01Z'))).toBe(true);
+        expect(deferralLapsed('2027-13-45', new Date('2026-01-01T00:00:00Z'))).toBe(true);
+    });
+
+    it('reports a miss before the date and fails on it after, and with no marker at all', () => {
+        const before = floorGate(missed, '2027-01-04', new Date('2026-12-05T03:00:00Z'));
+        expect(before).toMatchObject({ enforced: false, fails: false });
+        expect(before.missed.map((v) => v.figure)).toEqual(['headings', 'cells', 'rows']);
+        expect(floorGate(missed, '2027-01-04', new Date('2027-01-05T03:00:00Z'))).toMatchObject({ enforced: true, fails: true });
+        expect(floorGate(missed, null, new Date('2026-12-05T03:00:00Z'))).toMatchObject({ enforced: true, fails: true });
+    });
+
+    it('never fails when every floor is met, at the floor itself included', () => {
+        expect(floorGate(met, null, new Date())).toEqual({ missed: [], enforced: true, fails: false });
+    });
+});
+
+describe('checkParseFidelityRecord (Phase 3.2)', () => {
+    const good = () => JSON.parse(JSON.stringify(record([kase('a')]))) as Record<string, unknown>;
+
+    it('accepts a record and recomputes its figures and floors', () => {
+        const c = checkParseFidelityRecord(good());
+        expect(c.ok).toBe(true);
+        if (c.ok) {
+            expect(c.summary.rows).toEqual({ found: 2, expected: 3, rate: 2 / 3 });
+            expect(c.floors.map((v) => v.met)).toEqual([false, false, false]);
+        }
+    });
+
+    it.each([
+        ['passRate', { passRate: 1 }],
+        ['an aggregates block', { aggregates: { rows: 1 } }],
+    ])('refuses a stored figure: %s', (_name, extra) => {
+        expect(checkParseFidelityRecord({ ...good(), ...extra })).toMatchObject({ ok: false, reason: 'STORED_FIGURE' });
+    });
+
+    it('refuses a stored rate inside a case', () => {
+        const r = good() as { cases: { counts: Record<string, unknown> }[] };
+        r.cases[0].counts.recall = 0.5;
+        expect(checkParseFidelityRecord(r)).toMatchObject({ ok: false, reason: 'STORED_FIGURE' });
+    });
+
+    it('refuses an unknown key, an older format and an image without a digest', () => {
+        expect(checkParseFidelityRecord({ ...good(), note: 'x' })).toMatchObject({ ok: false, reason: 'SCHEMA' });
+        expect(checkParseFidelityRecord({ ...good(), format: 'inflect-parse-fidelity/1' })).toMatchObject({ ok: false, reason: 'SCHEMA' });
+        expect(checkParseFidelityRecord({ ...good(), image: 'ghcr.io/x:v1' })).toMatchObject({ ok: false, reason: 'SCHEMA' });
+    });
+
+    it('refuses an empty record, a repeated case and counts that contradict themselves', () => {
+        expect(checkParseFidelityRecord({ ...good(), cases: [] })).toMatchObject({ ok: false, reason: 'EMPTY' });
+        const twice = good() as { cases: unknown[] };
+        twice.cases.push(twice.cases[0]);
+        expect(checkParseFidelityRecord(twice)).toMatchObject({ ok: false, reason: 'CONTRADICTORY' });
+        const lying = good() as { cases: { counts: { missedHeadings: string[] } }[] };
+        lying.cases[0].counts.missedHeadings = [];
+        expect(checkParseFidelityRecord(lying)).toMatchObject({ ok: false, reason: 'CONTRADICTORY' });
+    });
+
+    it('names a committed record by its day and its parser revision', () => {
+        expect(parseRecordFileName(record([kase('a')]))).toBe('2026-12-05-docling-serve-1.38.2-stitch-1.json');
     });
 });
 

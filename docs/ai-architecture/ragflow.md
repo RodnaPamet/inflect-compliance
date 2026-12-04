@@ -31,7 +31,7 @@ flowchart LR
   P0{{"Phase 0 · size and decide<br/>fidelity fixtures<br/>footprint on one VM<br/>D-L4-4 backend"}}:::gate
   P1["Phase 1 · DocumentParser seam<br/>parse, then delete the dataset<br/>in-deployment dial, byte cap, deadline<br/>holds-nothing test"]:::todo
   P2["Phase 2 · into the index<br/>sections bound the chunks<br/>tables become table chunks<br/>page and section citations"]:::todo
-  P3["Phase 3 · nightly parse-eval<br/>dated marker a guard parses<br/>then blocking"]:::todo
+  P3["Phase 3 · nightly parse-eval<br/>built: dated marker a guard parses<br/>then blocking; first record to commit"]:::todo
   WV["weaviate P2"]:::ext
   RT["nemotron-retriever P1"]:::ext
   REC["Parse-fidelity record"]:::eval
@@ -58,6 +58,12 @@ flowchart LR
   `knowledge-index` job parses evidence files through it, in that window.
   `DOC_PARSER_BASE_URL` is unset as shipped, and while it is no file is
   indexed.
+- **The fidelity eval runs nightly** (Phase 3). The `Parse fidelity` workflow
+  parses the ten-document set through the seam at 03:10 UTC on a GitHub
+  runner, holds D-L4-12's floors (a miss fails it after
+  `PARSE-EVAL-NON-BLOCKING-UNTIL: 2027-01-04`), opens an issue on a miss or a
+  failure, and stages an `inflect-parse-fidelity/2` record for a reviewed
+  commit under `evals/parse/records/`.
 - **Evidence files enter the index through the parser.** Evidence files are
   `FileRecord` rows scanned by ClamAV before storage (`docs/cloud-storage.md`);
   a CLEAN one held by a live evidence record is parsed, guarded and cut into
@@ -404,20 +410,46 @@ an invisible hole in a tenant's knowledge.
 produces a record.
 
 **Sub-phases.**
-- [ ] 3.1 Nightly job `parse-fidelity` (workflow shape copied from `dast.yml`:
+- [x] 3.1 Nightly job `parse-fidelity` (workflow shape copied from `dast.yml`:
       boot the backend as a service container, run the fixture set, upload the
       report, auto-issue on regression, dated `PARSE-EVAL-NON-BLOCKING-UNTIL:`
-      marker parsed by a guard — then blocking).
-- [ ] 3.2 Record format shared with [`ragas.md`](./ragas.md): set + raw per-case
-      scores + backend version, aggregates recomputed.
-- [ ] 3.3 Table-aware answers: the assistant/agents receive table chunks as
+      marker parsed by a guard — then blocking). Done 2026-12-04 by giving the
+      existing `Parse fidelity` workflow a schedule (03:10 UTC) rather than a
+      second workflow: it already started production's own container by
+      digest and ran the set through the seam. The marker is
+      `2027-01-04`; the floors step reads it from the workflow file, and
+      `tests/guardrails/parse-eval-workflow-pinning.test.ts` fails CI the day
+      after it. A failed run or a missed floor opens or comments on one issue.
+      It is NOT on the product's evaluations switch (#5986): it makes no model
+      call and spends nothing, and joining that set needs a new switch key and
+      a migration, an owner decision. It runs no Jest, so it is outside the
+      coverage partition.
+- [x] 3.2 Record format shared with [`ragas.md`](./ragas.md): set + raw per-case
+      scores + backend version, aggregates recomputed. Done 2026-12-04:
+      `inflect-parse-fidelity/2` (`src/lib/ai/evals/parse-record.ts`) names the
+      set by hash, the parser by `backendRevision` (the revision the knowledge
+      index keys its chunker on) and image digest, and holds raw counts per
+      document; `checkParseFidelityRecord` is strict, refuses a stored rate,
+      score or verdict by name, an empty record and self-contradicting counts,
+      and recomputes every figure. The nightly stages the record under
+      `commit/evals/parse/records/<day>-<revision>.json` in its artifact;
+      a committed one is re-read on every pull request.
+- [x] 3.3 Table-aware answers: the assistant/agents receive table chunks as
       Markdown with the source reference; `guardUntrustedInput` scans them like
-      any result (G4).
-- [ ] 3.4 The nightly holds D-L4-12's floors (owner, 2026-11-27): heading
+      any result (G4). Done 2026-12-04: Phase 2 already returned each table as
+      one Markdown chunk with its `location` (page, section path, `kind:
+      'table'`) and citation through `search_knowledge`, whose results pass
+      `runGuardedTool` on every surface. `tests/unit/knowledge-search-tool.test.ts`
+      now holds it: the text the model receives carries the whole table, its
+      page, section and cited record, and an injection in a table cell trips
+      the review latch.
+- [x] 3.4 The nightly holds D-L4-12's floors (owner, 2026-11-27): heading
       recall at least 95%, table-cell recall at least 90%, row recall at least
       80%, each over the whole set. Reported from Phase 0 on
-      (`PARSE_FIDELITY_FLOORS`, `scripts/parse-fidelity/score.ts`); a miss
-      fails the job only once the `PARSE-EVAL-NON-BLOCKING-UNTIL:` date passes.
+      (`PARSE_FIDELITY_FLOORS`, now in `src/lib/ai/evals/parse-record.ts`); a
+      miss fails the job only once the `PARSE-EVAL-NON-BLOCKING-UNTIL:` date
+      passes (`floorGate`). Done 2026-12-04; run 47301098525 met all three
+      (97.7 / 99.2 / 96.6%).
 
 **Prompt.**
 ```text
