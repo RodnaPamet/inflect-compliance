@@ -49,8 +49,17 @@ model KnowledgeChunk {
   text            String
   /// Hex SHA-256 of the plaintext `text`.
   contentHash     String
-  /// Which chunker cut it, e.g. `paragraph@1`.
+  /// Which chunker cut it, e.g. `paragraph@1`, or for a parsed file
+  /// `sections@1+docling-serve@1.38.2+stitch@1` (chunk policy + parser).
   chunkerRevision String
+  /// The page the chunk starts on; NULL for a source with no pages
+  /// (document parsing Phase 2.2).
+  page            Int?
+  /// The headings above the chunk, ` > `-joined. ENCRYPTED (Epic B): it is
+  /// document text. NULL before the first heading and for `paragraph@1`.
+  sectionPath     String?
+  /// `text` or `table` (a CHECK holds it): a table chunk is one table as Markdown.
+  kind            String   @default("text")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

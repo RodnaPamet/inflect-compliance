@@ -60,6 +60,15 @@ import {
 export const DOCLING_CONVERT_PATH = '/v1/convert/source';
 
 /**
+ * The docling-serve release this client is written against, and the one the
+ * production Compose file and the Parse fidelity workflow pin by digest
+ * (`tests/unit/knowledge-file-source.test.ts` holds the three equal). It names
+ * the parser in the chunker revision the `search_knowledge` mount gate keys on
+ * (Phase 2.3): a new release is a new revision, which needs a new record.
+ */
+export const DOCLING_SERVE_VERSION = '1.38.2';
+
+/**
  * Media type → the extension Docling detects the format from. A type not here
  * is `UNSUPPORTED_MEDIA` before anything is sent. `text/plain` is absent on
  * purpose: Docling has no plain-text reader, and the stub reads it.

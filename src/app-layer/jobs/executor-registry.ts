@@ -1762,8 +1762,10 @@ executorRegistry.register('knowledge-index', async (payload) => {
             ? undefined
             : {
                   status: 'ERROR',
-                  errorMessage: `knowledge-index: ${r.outcome}${r.embedFailure ? ` (${r.embedFailure})` : ''}${r.storeRefusal ? ` (${r.storeRefusal})` : ''}`,
-                  noRetry: !(r.outcome === 'EMBED_FAILED' && r.transient),
+                  errorMessage: `knowledge-index: ${r.outcome}${r.embedFailure ? ` (${r.embedFailure})` : ''}${r.storeRefusal ? ` (${r.storeRefusal})` : ''}${r.parse?.reason ? ` (${r.parse.reason})` : ''}`,
+                  // A transient embedding failure, and a parse the parsing
+                  // service could not answer (down, timed out), are retried.
+                  noRetry: !((r.outcome === 'EMBED_FAILED' || r.outcome === 'PARSE_FAILED' || r.outcome === 'SOURCE_UNREADABLE') && r.transient),
               },
     );
 });

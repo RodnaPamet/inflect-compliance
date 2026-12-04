@@ -693,6 +693,7 @@ export async function reviewEvidence(ctx: RequestContext, id: string, data: { ac
 // ─── Soft Delete / Restore / Purge ───
 
 import { restoreEntity, purgeEntity } from './soft-delete-operations';
+import { enqueueKnowledgeIndexForFiles } from '../jobs/knowledge-index-enqueue';
 import { withDeleted } from '@/lib/soft-delete';
 
 /** Bulk soft-delete evidence selected in the table action bar. */
@@ -711,12 +712,13 @@ export async function bulkDeleteEvidence(ctx: RequestContext, evidenceIds: strin
                 detailsJson: { category: 'entity_lifecycle', entityName: 'Evidence', operation: 'deleted', summary: 'Evidence soft-deleted' },
             });
         }
-        return { deleted: rows.length };
+        return { deleted: rows.length, fileRecordIds: rows.map((r) => r.fileRecordId) };
     });
     // R5-P3 #7 — invalidate the list cache so the deleted rows disappear
     // immediately instead of lingering for up to the 60s TTL.
     await bumpEntityCacheVersion(ctx, 'evidence');
-    return result;
+    await enqueueKnowledgeIndexForFiles(ctx, result.fileRecordIds ?? [], 'now');
+    return { deleted: result.deleted };
 }
 
 export async function deleteEvidence(ctx: RequestContext, id: string) {
@@ -740,15 +742,22 @@ export async function deleteEvidence(ctx: RequestContext, id: string) {
                 summary: `Evidence soft-deleted: ${evidence.title}`,
             },
         });
-        return { success: true };
+        return { success: true, fileRecordId: evidence.fileRecordId ?? null };
     });
     await bumpEntityCacheVersion(ctx, 'evidence');
-    return result;
+    // Its file leaves the knowledge index unless another live record holds it.
+    await enqueueKnowledgeIndexForFiles(ctx, [result.fileRecordId], 'now');
+    return { success: result.success };
 }
 
 export async function restoreEvidence(ctx: RequestContext, id: string) {
     const result = await restoreEntity(ctx, 'Evidence', id);
     await bumpEntityCacheVersion(ctx, 'evidence');
+    // Its file comes back into the knowledge index, in the parser's window.
+    const restored = await runInTenantContext(ctx, (db) =>
+        db.evidence.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { fileRecordId: true } }),
+    );
+    await enqueueKnowledgeIndexForFiles(ctx, [restored?.fileRecordId], 'parser-window');
     return result;
 }
 
@@ -1225,6 +1234,11 @@ export async function uploadEvidenceFile(
     // upload-then-verify flow times out waiting for the new row.
     await bumpEntityCacheVersion(ctx, 'evidence');
     if (requestedControlIds.length > 0) await bumpEntityCacheVersion(ctx, 'control');
+    // Into the knowledge index, in the parser's nightly window (document
+    // parsing Phase 2.1). The job itself checks the scan verdict: a file the
+    // scanner has not passed is not indexable, and the verdict's own write
+    // path enqueues it again when it is.
+    await enqueueKnowledgeIndexForFiles(ctx, [result.fileRecord.id], 'parser-window');
     return result;
 }
 
@@ -1474,6 +1488,11 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
         };
     });
     await bumpEntityCacheVersion(ctx, 'evidence');
+    // Re-index on replacement (document parsing Phase 2.4): the replaced file
+    // leaves the index now (`REPLACED`), and the new one enters it in the
+    // parser's window.
+    await enqueueKnowledgeIndexForFiles(ctx, [result.fileRecord.previousFileRecordId], 'now');
+    await enqueueKnowledgeIndexForFiles(ctx, [result.fileRecord.id], 'parser-window');
     return result;
 }
 

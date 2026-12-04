@@ -59,7 +59,11 @@ import { chunkParagraphs, PARAGRAPH_CHUNKER_REVISION } from '@/lib/knowledge/par
 import type { KnowledgeIndexOutcome } from '@/lib/knowledge/index-outcome';
 import { logger } from '@/lib/observability/logger';
 import { recordKnowledgeIndexRun } from '@/lib/observability/integration-metrics';
-import { isKnowledgeSourceModel, KNOWLEDGE_SOURCES, type NotIndexableReason } from './knowledge-sources';
+import { deploymentParserRevision } from '@/lib/ai/parsing';
+import { recordKnowledgeIndexParse } from '@/lib/observability/integration-metrics';
+import type { DesiredChunk } from '@/app-layer/repositories/KnowledgeChunkRepository';
+import { chunkStoredFile, type FileChunkDeps, type FileParseLabel } from './knowledge-file-chunks';
+import { isKnowledgeSourceModel, KNOWLEDGE_SOURCES, type IndexableFile, type NotIndexableReason } from './knowledge-sources';
 
 /**
  * The most chunks one source may hold. A source that cuts into more is
@@ -96,8 +100,10 @@ export interface KnowledgeIndexResult {
     readonly embedFailure?: EmbeddingFailure | string;
     /** The vector store's reason, for `STORE_REFUSED` and `SUPERSEDED`. */
     readonly storeRefusal?: string;
-    /** For `EMBED_FAILED`: whether a later attempt could succeed (a timeout, a 5xx). */
+    /** For `EMBED_FAILED` and `PARSE_FAILED`: whether a later attempt could succeed (a timeout, a 5xx, the parser down). */
     readonly transient?: boolean;
+    /** For a `FileRecord` source that reached the parse: how it went (document parsing Phase 2.1). */
+    readonly parse?: FileParseLabel;
 }
 
 /** The two seams, injectable so a test can supply the stub embedder and a chosen backend. */
@@ -106,6 +112,8 @@ export interface KnowledgeIndexDeps {
     readonly vectors?: VectorRepository | null;
     /** `undefined` = the deployment's residency-routed factory. */
     readonly embedder?: (sel: EmbeddingSelection) => EmbeddingProviderChoice;
+    /** A file source's parse and byte read (`knowledge-file-chunks.ts`); `undefined` = the deployment's. */
+    readonly files?: FileChunkDeps;
 }
 
 /** Failures a later attempt can clear: the service was slow, down or busy. */
@@ -128,8 +136,19 @@ export function indexContext(tenantId: string): RequestContext {
     });
 }
 
+/** A file's chunks, cut outside the transaction from bytes that hashed to `sha256`. */
+interface PreparedFile {
+    readonly sha256: string;
+    readonly chunks: readonly DesiredChunk[];
+    readonly revision: string;
+}
+
 type ChunkPhase =
     | { readonly kind: 'not-indexable'; readonly reason: NotIndexableReason | 'NO_WORDS'; readonly deleted: number }
+    /** A file source, read but not yet parsed: the caller parses it outside the transaction and comes back. */
+    | { readonly kind: 'needs-file'; readonly file: IndexableFile }
+    /** The file changed between the parse and the lock: a newer run owns the write. */
+    | { readonly kind: 'file-changed' }
     | { readonly kind: 'too-large'; readonly chunks: number }
     | {
           readonly kind: 'chunked';
@@ -143,11 +162,26 @@ async function cutAndStoreChunks(
     ctx: RequestContext,
     sourceModel: keyof typeof KNOWLEDGE_SOURCES,
     sourceId: string,
+    prepared?: PreparedFile,
 ): Promise<ChunkPhase> {
     return runInTenantContext(ctx, async (db) => {
         await KnowledgeChunkRepository.lockSource(db, ctx, sourceModel, sourceId);
         const source = await KNOWLEDGE_SOURCES[sourceModel](db, ctx, sourceId);
-        const chunks = source.indexable ? chunkParagraphs(source.text) : [];
+        let chunks: readonly DesiredChunk[];
+        let revision = PARAGRAPH_CHUNKER_REVISION;
+        if (!source.indexable) {
+            chunks = [];
+        } else if ('file' in source) {
+            // A file is parsed OUTSIDE this transaction (a parse takes minutes).
+            // The first pass names the bytes; the second stores the chunks only
+            // if the row still names the bytes that were parsed.
+            if (!prepared) return { kind: 'needs-file', file: source.file } as const;
+            if (prepared.sha256 !== source.file.sha256) return { kind: 'file-changed' } as const;
+            chunks = prepared.chunks;
+            revision = prepared.revision;
+        } else {
+            chunks = chunkParagraphs(source.text);
+        }
         if (chunks.length > MAX_CHUNKS_PER_SOURCE) {
             // Its older chunks go too: they describe text the source no longer
             // holds, and keeping them would answer from a superseded version.
@@ -164,7 +198,7 @@ async function cutAndStoreChunks(
             db, ctx, sourceModel, sourceId, MAX_CHUNKS_PER_SOURCE + 1,
         );
         const outcome = await KnowledgeChunkRepository.reconcileSource(
-            db, ctx, sourceModel, sourceId, PARAGRAPH_CHUNKER_REVISION, chunks, existing,
+            db, ctx, sourceModel, sourceId, revision, chunks, existing,
         );
         const stored = await KnowledgeChunkRepository.listForSource(db, ctx, sourceModel, sourceId, MAX_CHUNKS_PER_SOURCE);
         return { kind: 'chunked', stored, written: outcome.written, deleted: outcome.deleted } as const;
@@ -254,11 +288,42 @@ export async function indexKnowledgeSource(
     const provider = choice.provider;
     const embeddingModel = provider.model;
 
-    // ── The chunks, in one transaction ──────────────────────────────────────
-    const phase = await cutAndStoreChunks(ctx, sourceModel, sourceId);
-    if (phase.kind === 'too-large') return empty('SOURCE_TOO_LARGE', { chunks: phase.chunks, embeddingModel });
+    // ── The chunks, in one transaction (a file: parsed between two) ─────────
+    let phase = await cutAndStoreChunks(ctx, sourceModel, sourceId);
+    let parse: FileParseLabel | undefined;
+    if (phase.kind === 'needs-file') {
+        const parserRevision = deploymentParserRevision();
+        // The reader refuses a file while no parser is configured; a
+        // configuration change between the two reads is caught here.
+        if (parserRevision === null) {
+            return empty('SOURCE_NOT_INDEXABLE', { notIndexable: 'PARSER_NOT_CONFIGURED', embeddingModel });
+        }
+        const cut = await chunkStoredFile(ctx, phase.file, parserRevision, deps.files);
+        parse = cut.parse;
+        recordKnowledgeIndexParse({ backend: cut.parse.backend, result: cut.parse.result, reason: cut.parse.reason });
+        if (!cut.ok) {
+            let deleted = 0;
+            if (cut.removeChunks) {
+                deleted = await runInTenantContext(ctx, async (db) => {
+                    await KnowledgeChunkRepository.lockSource(db, ctx, sourceModel, sourceId);
+                    return KnowledgeChunkRepository.deleteForSource(db, ctx, sourceModel, sourceId);
+                });
+            }
+            return empty(cut.outcome, { chunksDeleted: deleted, transient: cut.transient, parse, embeddingModel });
+        }
+        phase = await cutAndStoreChunks(ctx, sourceModel, sourceId, {
+            sha256: phase.file.sha256,
+            chunks: cut.chunks,
+            revision: cut.revision,
+        });
+        if (phase.kind === 'needs-file' || phase.kind === 'file-changed') {
+            return empty('SUPERSEDED', { storeRefusal: 'FILE_CHANGED_DURING_PARSE', parse, embeddingModel });
+        }
+    }
+    if (phase.kind === 'file-changed') return empty('SUPERSEDED', { storeRefusal: 'FILE_CHANGED_DURING_PARSE', embeddingModel });
+    if (phase.kind === 'too-large') return empty('SOURCE_TOO_LARGE', { chunks: phase.chunks, parse, embeddingModel });
     if (phase.kind === 'not-indexable') {
-        return empty('SOURCE_NOT_INDEXABLE', { chunksDeleted: phase.deleted, notIndexable: phase.reason, embeddingModel });
+        return empty('SOURCE_NOT_INDEXABLE', { chunksDeleted: phase.deleted, notIndexable: phase.reason, parse, embeddingModel });
     }
 
     // ── The vectors the chunks still need ───────────────────────────────────
@@ -287,6 +352,7 @@ export async function indexKnowledgeSource(
         embedded: run.embedded,
         embedCalls: run.calls,
         embeddingModel,
+        ...(parse ? { parse } : {}),
     };
     if (run.stop) return { ...base, ...run.stop };
     const changed = phase.written + phase.deleted + run.embedded > 0;

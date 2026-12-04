@@ -28,6 +28,10 @@
  * the last piece's page as `pageEnd`, so a stitch of three pieces is judged
  * against the page its LAST piece was on.
  *
+ * Before stitching, each cell's text has a line wrapped at a hyphen joined back
+ * (`joinWrappedCellText`): a stitched SoA whose identifiers read `R- 100` is
+ * still not the table the document holds.
+ *
  * Pure: no logging, no clock. Header rows are compared after trimming and
  * collapsing whitespace, nothing fuzzier — an OCR difference is a different row.
  *
@@ -54,6 +58,19 @@ function lastPage(t: ParsedTable): number | null {
     return t.pageEnd ?? t.page;
 }
 
+/**
+ * A cell's text with a line wrapped after a hyphen joined back up. A narrow
+ * table column wraps an identifier at its hyphen (`R-` / `100`), and the
+ * parser joins the cell's lines with a space, so `R-100` comes back as
+ * `R- 100`: a different string, which no search for `R-100` finds and no row
+ * comparison matches. Only a hyphen between a letter or digit and a DIGIT is
+ * joined — an identifier's shape. A hyphen before a word (`pre- and post-`) is
+ * left alone, because there the space may be the author's.
+ */
+export function joinWrappedCellText(text: string): string {
+    return text.replace(/([\p{L}\p{N}])-\s+(?=\p{N})/gu, '$1-');
+}
+
 /** How `b` continues `a`, or null when it does not. */
 export function continuation(a: ParsedTable, b: ParsedTable): { drop: number } | null {
     const end = lastPage(a);
@@ -71,10 +88,15 @@ export function continuation(a: ParsedTable, b: ParsedTable): { drop: number } |
     return null;
 }
 
-/** Stitch every run of continued tables into one. Tables that continue nothing pass through as they are. */
+/**
+ * Stitch every run of continued tables into one, after joining each cell's
+ * hyphen-wrapped lines (`joinWrappedCellText`). Tables that continue nothing
+ * pass through with only that repair.
+ */
 export function stitchContinuedTables(tables: readonly ParsedTable[]): ParsedTable[] {
     const out: ParsedTable[] = [];
-    for (const t of tables) {
+    for (const raw of tables) {
+        const t: ParsedTable = { ...raw, rows: raw.rows.map((r) => r.map(joinWrappedCellText)) };
         const prev = out[out.length - 1];
         const cont = prev ? continuation(prev, t) : null;
         if (prev && cont) {

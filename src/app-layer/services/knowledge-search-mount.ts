@@ -67,6 +67,7 @@ import {
 } from '@/lib/ai/evals/rag-record';
 import { readRetrievalFloors } from '@/lib/ai/evals/rag-retrieval-floors';
 
+import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { knowledgeRetrieverRevision } from './knowledge-search-revision';
 import { ragEvaluationMountInScope, type RagEvaluationMount } from './rag-evaluation-mount';
 
@@ -120,6 +121,8 @@ export interface ResolveKnowledgeSearchMountOptions {
     readonly route?: { readonly model: string; readonly dimensions: number } | null;
     /** The directory `evals/` is read under. */
     readonly root?: string;
+    /** Overrides the deployment's parser revision (`deploymentParserRevision()`); `null` = no parser. */
+    readonly parserRevision?: string | null;
 }
 
 /** Every `.json` file in a directory, parsed. Throws on an unreadable one: one is never skipped. */
@@ -154,7 +157,11 @@ export function resolveKnowledgeSearchMount(opts: ResolveKnowledgeSearchMountOpt
     const route = 'route' in opts ? opts.route : currentRoute();
     if (!route) return { state: 'ABSENT', reason: 'EMBEDDING_NOT_CONFIGURED' };
 
-    const revision = knowledgeRetrieverRevision(route);
+    // The chunker term names the parser too (document parsing Phase 2.3):
+    // configuring one, or moving it to another release, is a new revision, so
+    // the gate refuses until a record measured under it lands.
+    const parserRevision = 'parserRevision' in opts ? (opts.parserRevision ?? null) : deploymentParserRevision();
+    const revision = knowledgeRetrieverRevision(route, parserRevision);
     const key = retrieverRevisionKey(revision);
     const unmounted = (reason: KnowledgeSearchMountRefusal, detail: string): KnowledgeSearchMount => ({
         state: 'UNMOUNTED',

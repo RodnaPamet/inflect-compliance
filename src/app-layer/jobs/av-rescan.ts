@@ -154,6 +154,7 @@
  * executor registry and is not in `schedules.ts`. Re-run it until
  * `scanned` comes back zero.
  */
+import { enqueueKnowledgeIndexForFiles } from './knowledge-index-enqueue';
 import crypto from 'crypto';
 import { env } from '@/env';
 import { runJob } from '@/lib/observability/job-runner';
@@ -686,6 +687,12 @@ export async function runAvRescan(options: AvRescanOptions): Promise<AvRescanRes
                     },
                     requestId: options.requestId ?? null,
                 });
+
+                // A CLEAN verdict lets the file into the knowledge index
+                // (document parsing Phase 2.1), in the parser's nightly window.
+                if (verdict === 'CLEAN') {
+                    await enqueueKnowledgeIndexForFiles({ tenantId }, [row.id], 'parser-window');
+                }
 
                 // ── Exposure assessment ──────────────────────────────
                 //

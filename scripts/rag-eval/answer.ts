@@ -61,6 +61,7 @@
  *       --manifest rag-out/corpus.json --retrieval rag-out/retrieval.json \
  *       --proxy http://127.0.0.1:8787 --out rag-out/answers.json
  */
+import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import { z } from 'zod';
@@ -465,7 +466,7 @@ export async function runAnswerStage(opts: AnswerStageOptions): Promise<RagAnswe
 
     // The answers must be retrieved under the revision the retrieval stage
     // measured, which is the gate's key for this deployment.
-    const revision = knowledgeRetrieverRevision(opts.route ?? deploymentRoute());
+    const revision = knowledgeRetrieverRevision(opts.route ?? deploymentRoute(), deploymentParserRevision());
     if (retrieverRevisionKey(revision) !== retrieverRevisionKey(opts.retrieval.retrieverRevision)) {
         throw new AnswerStageError('REVISION_MISMATCH', 'this deployment’s retriever revision is not the one the retrieval stage measured');
     }
