@@ -661,6 +661,44 @@ describe('an upgrade fails a test rather than an audit (#3973)', () => {
         expect(endpoints).toBeGreaterThanOrEqual(6);
     });
 
+    it('the README tells the operator a bind address that admits loopback (#6080)', () => {
+        /*
+            THE SAME CLASS AS THE TEST BELOW — a release number that is stale
+            causes an ACTION rather than a misreading — applied to the one
+            instruction in this README that silently broke the product.
+
+            It read `OPENSHELL_BIND_ADDRESS=<private address>` from the day the
+            VM existed. The gateway hands every sandbox supervisor
+            `OPENSHELL_ENDPOINT=https://127.0.0.1:17670` and runs it on the host
+            network, so binding the private address alone leaves loopback
+            unlistening and the supervisor cannot fetch its startup
+            configuration: five retries, then `ControlSupervisorStartFailed`.
+            Measured 2026-12-03 — no sandbox had ever run on this gateway, on
+            any version, and `0.0.0.0` fixed it on both 0.1.6 and 0.1.10.
+
+            Nothing else catches this. The gateway reports healthy, `status`
+            says Connected, and `sandbox create` prints three successful lines
+            before the supervisor is contacted, so a broken run and a working
+            one are identical until the error. The obvious probe — a plain
+            container reaching the private address — proves the network is fine
+            and says nothing about loopback, which is how upstream #4683
+            reached "must be an upstream bug" on macOS.
+
+            The value is PARSED and compared rather than searched for, so the
+            failure names what the README actually says.
+        */
+        const md = fs.readFileSync(path.join(REPO_ROOT, 'deploy/openshell/README.md'), 'utf8');
+        const found = /^OPENSHELL_BIND_ADDRESS=(\S+)/m.exec(md);
+        const value = found === null ? null : found[1];
+        expect({
+            value,
+            // `0.0.0.0` / `::` serve loopback AND the private address. A bare
+            // `127.0.0.1` would serve the supervisor and lock out the app VM; a
+            // single private address serves the app VM and breaks every sandbox.
+            admitsLoopback: value === '0.0.0.0' || value === '::',
+        }).toEqual({ value: '0.0.0.0', admitsLoopback: true });
+    });
+
     it("the deployment README's OPERATOR instructions name the pin, not an older release", () => {
         /*
             THE GAP THIS CLOSES, found by auditing my own upgrade diff rather
