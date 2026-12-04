@@ -280,7 +280,11 @@ export function FrameworksClient({
         row.coverageError || row.inheritedReach === 0 ? null : (
             <Link
                 href={`${row.href}?tab=coverage`}
-                className="text-xs text-content-muted underline decoration-dotted hover:text-content-default"
+                // `inline-flex` because an inline <a> ignores a min-height, and
+                // `pointer-coarse:min-h-11` so the 44px hit area is added on a
+                // touch screen only: the link's own box is one 16px line, which
+                // the audit measures as its tap target (#6010).
+                className="inline-flex items-center text-xs text-content-muted underline decoration-dotted hover:text-content-default pointer-coarse:min-h-11"
                 data-testid={`fw-inherited-reach-${row.key}`}
             >
                 {t('list.inheritedReach', { count: row.inheritedReach })}
