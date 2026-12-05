@@ -52,6 +52,7 @@ import { getAgentRecertificationEvidenceTool } from './access-review-tools';
 import { listAuditWorkpapersTool } from './audit-tools';
 import { searchKnowledgeTool } from './knowledge-tools';
 import { canSee } from '../tool-visibility';
+import { READ_TOOL_ANNOTATIONS } from '../tool-annotations';
 import { readToolMounted } from '../mount-gated-tools';
 
 /**
@@ -100,10 +101,17 @@ export const READ_TOOLS = [
  * ordinary planning is a design that trains operators to ignore it.
  */
 export function listReadToolDescriptors(inv: McpInvocation): McpToolDescriptor[] {
+    // An external tool carries the hints its server declared (pinned, #2941);
+    // one of ours carries the hints of its capability class (#6115).
     return loadableReadTools(inv).map((t) => ({
         name: t.name,
         description: t.description,
         inputSchema: t.inputSchema,
+        ...(t.externalConnection
+            ? t.annotations
+                ? { annotations: t.annotations }
+                : {}
+            : { annotations: { ...READ_TOOL_ANNOTATIONS } }),
     }));
 }
 
