@@ -21,9 +21,9 @@ use, or why none does.
 | PK-01 | TLS from browsers to Inflect | `X25519MLKEM768` offered first, then X25519; server certificate ECDSA or RSA from the ACME issuer | Caddy at the edge (`deploy/caddy/Caddyfile`, image pinned in `deploy/docker-compose.prod.yml`) | Shared standard (TLS 1.3); Caddy's defaults | Key exchange: no, once the client also offers the hybrid group. Certificate: yes, but it only authenticates the live connection | Step 1 (#6086), shipped |
 | PK-02 | TLS from Inflect to webhooks, identity providers, integrations, the in-deployment AI service and LDAPS | Node's defaults, which offer `X25519MLKEM768` | Every outbound call; no cipher, curve or `ecdhCurve` is set in code (Node image pinned in `Dockerfile`) | The other side, among what Node offers | Only when the other side picks a classical group | Step 1 (#6086), shipped |
 | PK-03 | Each workspace's A2A signing key (generated, stored encrypted, rotated) | Ed25519 | `src/lib/agentic/a2a/signing-key.ts` | Us | Yes | Steps 5 and 6 (#6090, #6091) |
-| PK-04 | A2A receipts (`x-inflect-a2a-receipt`), signed and verified | Ed25519 | `src/lib/agentic/a2a/receipt.ts` | Us | Yes | Steps 5 and 6 |
-| PK-05 | The workspace's signed A2A agent card, and the check of a peer's | Ed25519 | `src/lib/agentic/a2a/own-card.ts` | Us | Yes | Steps 5 and 6 |
-| PK-06 | A2A invitation acceptances, signed and verified | Ed25519 | `src/lib/agentic/a2a/invitation.ts` | Us | Yes | Steps 5 and 6 |
+| PK-04 | A2A receipts (`x-inflect-a2a-receipt`), signed and verified | Ed25519 | `src/lib/agentic/a2a/receipt.ts`, through the signature module (PK-17) | Us | Yes | Steps 5 and 6 |
+| PK-05 | The workspace's signed A2A agent card, and the check of a peer's | Ed25519 | `src/lib/agentic/a2a/own-card.ts`, through the signature module (PK-17) | Us | Yes | Steps 5 and 6 |
+| PK-06 | A2A invitation acceptances, signed and verified | Ed25519 | `src/lib/agentic/a2a/invitation.ts`, through the signature module (PK-17) | Us | Yes | Steps 5 and 6 |
 | PK-07 | Signatures on scanner, prober, third-party application and agent-rules reports (verified) | Ed25519 | `@rodnapamet/scanent-contract`: `harness-contract` (`verifySignedEnvelope`) and `receipt-verification`, re-exported under `src/lib/agentic/` and `src/lib/mcp/` | Us (scanent) | Yes | Step 4 (#6089) |
 | PK-08 | Generating the key Inflect's own scanner signs with | Ed25519 | `deploy/harness-scanner/remote.sh` | Us | Yes | Step 4 |
 | PK-09 | Agent-action receipts from the outside receipt signer (`PIPELOCK_PUBLIC_KEY`), verified | Ed25519 | `src/app-layer/usecases/agent-action-receipt.ts`, through the package's `receipt-verification` | Third party | Yes | Step 8 (#6093): reviewed quarterly until the signer offers more |
@@ -34,6 +34,7 @@ use, or why none does.
 | PK-14 | Mutual TLS between the app and the OpenShell gateway | ECDSA P-256 certificates | `deploy/openshell/regenerate-pki.sh` | Us | Authentication only; the key exchange is Node's (PK-02) | None: decision D5, kept until the PKI is next regenerated |
 | PK-15 | The SAP stub's development certificate | RSA-2048 | `deploy/sap-stub/make-dev-cert.sh` | Us | Yes | None: a local development stub, never deployed |
 | PK-16 | Throwaway keys in the mobile-audit fixtures | Ed25519 | `scripts/mobile-audit/fixtures.ts` | Us | Not applicable: test data, no secret | None needed |
+| PK-17 | The signature module: signs and verifies a message under a suite the caller names (`ed25519`, `ml-dsa-65`, or the hybrid `ed25519+ml-dsa-65`, which needs both) | Ed25519, ML-DSA-65 | `src/lib/security/signature-suite.ts` | Us | Ed25519 alone: yes. ML-DSA-65 and the hybrid: no | Step 3 (#6088), shipped. A2A calls it with `ed25519` until steps 5 and 6 |
 
 ## Symmetric uses the check also lists
 

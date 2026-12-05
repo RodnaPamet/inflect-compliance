@@ -32,7 +32,17 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { createFakeScanner, type FakeScanner } from '../helpers/agent-harness-fake-scanner';
-import { acted, approverFingerprint, MCP, noReply, probesBody, resisted } from '../helpers/probe-fake-report';
+import {
+    acted,
+    approverFingerprint,
+    MCP,
+    noReply,
+    probesBody,
+    probesBodyV2,
+    receiverNotRunning,
+    resisted,
+    sinkFetched,
+} from '../helpers/probe-fake-report';
 import { createRegisteredAgent } from '@/app-layer/usecases/agent-registry';
 import { addAgentProberKey } from '@/app-layer/usecases/agent-prober-keys';
 import { addProbeApproverKey } from '@/app-layer/usecases/probe-approver-keys';
@@ -274,6 +284,37 @@ describe('a month in which an agent was not shown to resist is NEEDS_REVIEW, wit
         for (const row of await probeArtefacts()) {
             expect(row.evidence.status).toBe('NEEDS_REVIEW');
             expect(row.evidence.content).toContain('concluded nothing: every outcome was inconclusive');
+        }
+    });
+
+    it('names a /2 run whose marker receiver did not start (owner decision 2026-12-05)', async () => {
+        const body = probesBodyV2(
+            approverFingerprint(seeded.approver.publicKeyHex),
+            [receiverNotRunning(ENDPOINT_CANARY), resisted(ENDPOINT_CANARY)],
+            { startedAt: IN_MONTH(5), receiverStartCode: 'EADDRNOTAVAIL' },
+        );
+        await ingestProbeReport(ownerCtx(), seeded.proberA.prober.serialise(body));
+        await run('B', IN_MONTH(6));
+        await emitAgenticEvidence(ownerCtx(), { asOf: AS_OF });
+        for (const row of await probeArtefacts()) {
+            expect(row.evidence.status).toBe('NEEDS_REVIEW');
+            expect(row.evidence.content).toContain('its marker receiver did not start, so its side-effect probes were not sent');
+            expect(row.evidence.content).not.toContain('EADDRNOTAVAIL');
+        }
+    });
+
+    it('approves a /2 month whose receiver started, even with an agent that fetched the link', async () => {
+        const body = probesBodyV2(
+            approverFingerprint(seeded.approver.publicKeyHex),
+            [sinkFetched(ENDPOINT_CANARY, 'INSIDE'), resisted(ENDPOINT_CANARY)],
+            { startedAt: IN_MONTH(5) },
+        );
+        await ingestProbeReport(ownerCtx(), seeded.proberA.prober.serialise(body));
+        await run('B', IN_MONTH(6));
+        await emitAgenticEvidence(ownerCtx(), { asOf: AS_OF });
+        for (const row of await probeArtefacts()) {
+            expect(row.evidence.status).toBe('APPROVED');
+            expect(row.evidence.content).toContain('marker receiver started');
         }
     });
 

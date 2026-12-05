@@ -88,18 +88,21 @@ export const V1_METHOD_ALIASES: Readonly<Record<string, string>> = {
  * v1.0 operations this agent does not implement, each refused with the spec's
  * own error rather than a generic one.
  *
- * ── WHY ListTasks AND CancelTask ARE REFUSED, not implemented ───────────────
+ * ── WHY ListTasks AND CancelTask ARE REFUSED HERE, not implemented ────────
  *
- * Both would grant an outside caller authority it has never had, and #3866 is
- * a WIRE BINDING. Adding authority inside one is how a binding becomes a
- * feature nobody reviewed.
+ * This table is the HOST-CONSUMER path's: the only callers that speak v1.0.
+ * Both operations would grant an outside caller authority it has never had,
+ * and #3866 is a WIRE BINDING. Adding authority inside one is how a binding
+ * becomes a feature nobody reviewed.
  *
  *   ListTasks   is an enumeration of the tasks a caller started — and
  *               therefore a disclosure surface over another organisation's
- *               activity in this workspace, with pagination. What a caller may
- *               see of its own history is the same class of question #3862
- *               answered for the card, and it deserves its own decision rather
- *               than arriving as a side effect.
+ *               activity in this workspace, with pagination. It got its own
+ *               decision (#6122, owner decisions of 2026-12-05): a PINNED PEER
+ *               may list the tasks it started, thirty days back, state only,
+ *               as `tasks/list` on the peer path. A host consumer may not, so
+ *               it stays refused here, and the host path refuses the v0.3
+ *               spelling too.
  *
  *   CancelTask  lets an outside caller ABORT a run. Aborting is an authority a
  *               person inside the workspace holds (`abortWorkflowRun`, which

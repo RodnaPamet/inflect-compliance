@@ -690,7 +690,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'ingests nothing: the report must be signed by a scanner key the ' +
             'tenant registered, which takes admin.agent_registry.',
     },
-    // ── Probe runs (`scanent-probes/1`) ──────────────────────────────
+    // ── Probe runs (`scanent-probes/1` and `/2`) ─────────────────────
     //
     // A prober's report (active flavour, step 8a), its own key by owner
     // decision. Above the catch-all so a POST resolves here; the GET is the
@@ -700,7 +700,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         methods: ['POST'],
         permission: 'admin.agent_probes_ingest',
         note:
-            'Submit a signed scanent-probes/1 report: what a run of attacker ' +
+            'Submit a signed scanent-probes/1 or /2 report: what a run of attacker ' +
             'probes made agents do. The key alone ingests nothing: the report ' +
             'must be signed by a prober key the tenant registered (admin.agent_registry) ' +
             'and its scope by an approver key the owner registered.',

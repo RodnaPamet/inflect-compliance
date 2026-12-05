@@ -52,6 +52,7 @@
  *    — the streaming count below is.
  */
 import { safeFetch } from '@/app-layer/automation/webhook-safety';
+import { traceContextHeaders } from '@/lib/observability/trace-context';
 
 export type WireFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -181,7 +182,9 @@ export async function wirePost(opts: WirePostOptions): Promise<WireResponse> {
     try {
         const init: RequestInit = {
             method: 'POST',
-            headers: opts.headers,
+            // The span that sent it, so the far end's trace can join ours
+            // (#6118). Trace context only; a caller's own header wins.
+            headers: { ...traceContextHeaders(), ...opts.headers },
             body: opts.body,
             signal: controller.signal,
         };

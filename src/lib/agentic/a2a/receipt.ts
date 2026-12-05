@@ -32,12 +32,13 @@
  *
  * This module is PURE: no I/O, no Prisma.
  */
-import { createHash, sign as cryptoSign, verify as cryptoVerify, type KeyObject } from 'node:crypto';
+import { createHash, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
 
 import { canonicalJson } from '@/lib/canonical-json';
 import { harnessKeyFingerprint } from '@/lib/agentic/harness-contract';
 import { ed25519PublicKeyFromMaterial, receiptSignedMessage } from '@/lib/mcp/receipt-verification';
+import { signHexWithSuite, verifyHexWithSuite } from '@/lib/security/signature-suite';
 
 export const A2A_RECEIPT_VERSION = 'inflect-a2a-receipt/1';
 
@@ -54,7 +55,12 @@ export const A2A_RECEIPT_HEADER_MAX_BYTES = 4096;
  */
 export const A2A_RECEIPT_MAX_SKEW_MS = 5 * 60 * 1000;
 
-export const A2A_METHODS = ['message/send', 'tasks/get'] as const;
+/**
+ * The methods a receipt may name. `tasks/list` (#6122) is a pinned peer
+ * listing the tasks it started here; it was added, and no existing name moved,
+ * so a receipt a peer already signs reads as it did.
+ */
+export const A2A_METHODS = ['message/send', 'tasks/get', 'tasks/list'] as const;
 export type A2aMethod = (typeof A2A_METHODS)[number];
 
 export type A2aReceiptKind = 'TASK' | 'RESULT';
@@ -109,7 +115,7 @@ export function canonicalStatement(statement: A2aReceiptStatement): string {
 
 export function signA2aReceipt(statement: A2aReceiptStatement, privateKey: KeyObject): SignedA2aReceipt {
     const parsed = StatementSchema.parse(statement);
-    const signature = cryptoSign(null, receiptSignedMessage(parsed), privateKey).toString('hex');
+    const signature = signHexWithSuite('ed25519', receiptSignedMessage(parsed), { ed25519: privateKey });
     return { statement: parsed, signature };
 }
 
@@ -177,18 +183,9 @@ export function verifyA2aReceiptHeader(
     const key = ed25519PublicKeyFromMaterial(trustedPublicKey);
     if (!key) return { ok: false, reason: 'SIGNER_KEY_INVALID' };
 
-    let valid = false;
-    try {
-        valid = cryptoVerify(
-            null,
-            receiptSignedMessage(statement.data),
-            key,
-            Buffer.from(envelope.data.signature, 'hex'),
-        );
-    } catch {
-        valid = false;
+    if (!verifyHexWithSuite('ed25519', receiptSignedMessage(statement.data), envelope.data.signature, { ed25519: key })) {
+        return { ok: false, reason: 'SIGNATURE_INVALID' };
     }
-    if (!valid) return { ok: false, reason: 'SIGNATURE_INVALID' };
 
     const s = statement.data;
     if (s.kind !== expect.kind) return { ok: false, reason: 'KIND_MISMATCH' };
@@ -242,12 +239,8 @@ export function verifyStoredA2aReceipt(
     const parsed = StatementSchema.safeParse(statement);
     if (!parsed.success) return false;
     const key = ed25519PublicKeyFromMaterial(publicKey);
-    if (!key || !/^[0-9a-f]{128}$/.test(stored.signature)) return false;
-    try {
-        if (!cryptoVerify(null, receiptSignedMessage(parsed.data), key, Buffer.from(stored.signature, 'hex'))) {
-            return false;
-        }
-    } catch {
+    if (!key) return false;
+    if (!verifyHexWithSuite('ed25519', receiptSignedMessage(parsed.data), stored.signature, { ed25519: key })) {
         return false;
     }
     return parsed.data.bodyDigest === a2aBodyDigest(stored.body);
