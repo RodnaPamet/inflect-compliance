@@ -451,6 +451,37 @@ describe('tool calls and refusals', () => {
         expect(Array.isArray(await single.json())).toBe(false);
     });
 
+    it('speaks 2026-07-28 too: a stateless tools/list is answered, a header mismatch is refused 400 (#6119)', async () => {
+        const body = {
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/list',
+            params: {
+                _meta: {
+                    'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+                    'io.modelcontextprotocol/clientCapabilities': {},
+                },
+            },
+        };
+        const send = (method: string) =>
+            POST(
+                new NextRequest(`http://localhost${PATH}`, {
+                    method: 'POST',
+                    headers: { Authorization: TOKEN, 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': method },
+                    body: JSON.stringify(body),
+                }),
+                undefined as never,
+            );
+
+        const ok = await send('tools/list');
+        expect(ok.status).toBe(200);
+        expect((await ok.json()).result).toMatchObject({ resultType: 'complete', tools: expect.any(Array) });
+
+        const mismatched = await send('tools/call');
+        expect(mismatched.status).toBe(400);
+        expect((await mismatched.json()).error.code).toBe(-32020);
+    });
+
     it('exposes no resources, and a resources/read is refused', async () => {
         // `dispatchMcp` advertises a resources capability unconditionally, so
         // this endpoint claims one whether or not it has any. Defaulting the

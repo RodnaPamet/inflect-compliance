@@ -50,7 +50,9 @@ import {
 import { completeMcpAuthentication, verifyMcpCredential } from '@/lib/mcp/auth';
 import { assertMcpArgumentsAllowed } from '@/lib/mcp/argument-guard';
 import {
+    admitMcpPayload,
     dispatchMcp,
+    httpStatusOf,
     rpcError,
     RpcErrorCode,
     type JsonRpcRequest,
@@ -118,8 +120,17 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         );
     }
 
+    // Which protocol era the body speaks, and whether a stateless (2026-07-28)
+    // body may go on: one message, a served version, headers that mirror the
+    // body (#6119). Checked before any work, and charged one unit like any
+    // other malformed request. A handshake-era body passes through untouched.
+    const admitted = admitMcpPayload(payload, req.headers);
+    if (!admitted.ok) {
+        return charge(1) ?? jsonResponse(admitted.body, { status: admitted.status });
+    }
+
     // JSON-RPC allows a single request or a batch (array).
-    const requests = Array.isArray(payload) ? payload : [payload];
+    const requests = admitted.requests;
 
     // A batch larger than the whole budget could never fit, so it is refused
     // as a malformed request rather than told to retry. An empty batch is
@@ -205,8 +216,8 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         return new Response(null, { status: 202 });
     }
 
-    const body = Array.isArray(payload) ? responses : responses[0];
-    return jsonResponse(body);
+    if (admitted.batch) return jsonResponse(responses);
+    return jsonResponse(responses[0], { status: httpStatusOf(responses[0], admitted.modern) });
 }, {
     // The pre-authentication ceiling, in its own scope: MCP traffic no longer
     // shares the `api-mutation` bucket every other route called from the same
