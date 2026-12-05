@@ -67,15 +67,14 @@ share page render it (`RelianceSnapshotBlock`), and
 `docs/agentic-audit-reliance-memo.md` describes it to the auditor. It adds no
 read: the assembler already held every fact it points at.
 
-**Track 3 is under way** (#6017). Deploy 1 has added `SOC1_TYPE1`,
-`SOC1_TYPE2` and `BRIDGE_LETTER` to `VendorDocumentType`. Every reader labels
-and filters them, and no writer accepts them: the API schema and
-`addVendorDocument` read `RECORDABLE_VENDOR_DOCUMENT_TYPES` from
-`src/lib/vendor-document-types.ts`. That list leaves them out while
-`SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE` is false.
+**Track 3 is under way** (#6017). `VendorDocumentType` carries `SOC1_TYPE1`,
+`SOC1_TYPE2` and `BRIDGE_LETTER` (deploy 1, #6026), and a person can record them
+(deploy 2): the API schema and `addVendorDocument` read
+`RECORDABLE_VENDOR_DOCUMENT_TYPES` from `src/lib/vendor-document-types.ts`, which
+includes them while `SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE` is true.
+Setting it to false is the brake: new rows stop and stored ones still read.
 `tests/unit/vendor-document-types.test.ts` holds the classification against the
-database enum. Deploy 2 sets the brake to true. The client-side controls and the
-report-coverage posture follow it.
+database enum. The client-side controls and the report-coverage posture follow.
 
 The pieces the remaining tracks build on exist:
 

@@ -263,9 +263,10 @@ export async function addVendorDocument(ctx: RequestContext, vendorId: string, d
     folder?: string | null;
 }) {
     assertCanManageVendorDocs(ctx);
-    // A type a row may carry is not always one a person may record yet: the
-    // service-organisation report types are readable from deploy 1 and
-    // recordable from deploy 2 (#6017). The route's schema refuses them too.
+    // A type a row may carry is not always one a person may record: the
+    // service-organisation report types are recordable only while
+    // SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE is on (#6017, true since
+    // deploy 2). The route's schema reads the same list.
     if (!isRecordableVendorDocumentType(docInput.type)) {
         throw badRequest(`Document type ${docInput.type} cannot be recorded`);
     }
