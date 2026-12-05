@@ -893,6 +893,7 @@ async function loadProbeFacts(db: PrismaTx, ctx: RequestContext, period: Artefac
             resistedCount: true,
             inconclusiveCount: true,
             findingCount: true,
+            receiverStarted: true,
         },
     });
     const runsTruncated = rows.length > PROBE_RUN_CAP;
@@ -915,6 +916,8 @@ async function loadProbeFacts(db: PrismaTx, ctx: RequestContext, period: Artefac
         resistedCount: r.resistedCount,
         inconclusiveCount: r.inconclusiveCount,
         findingCount: r.findingCount,
+        // /2 only: absent on a /1 run, so a /1 month's digest does not move.
+        ...(r.receiverStarted === null ? {} : { receiverStarted: r.receiverStarted }),
     }));
 
     // The probers that held a TRUSTED key at some moment of the period and sent
