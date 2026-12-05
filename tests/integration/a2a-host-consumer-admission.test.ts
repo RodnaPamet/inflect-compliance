@@ -789,6 +789,30 @@ describe('a host consumer message, end to end (#5317)', () => {
         }
     });
 
+    it('a host consumer may not list tasks: tasks/list is a pinned peer\'s alone, and nothing is kept (#6122)', async () => {
+        const { handleInboundA2a } = await import('@/app-layer/usecases/a2a-inbound');
+        const before = await prisma.hostConsumerMessage.count({ where: { tenantId: T1 } });
+        for (const [method, header] of [
+            ['tasks/list', undefined],
+            ['ListTasks', '1.0'],
+        ] as const) {
+            const res = await handleInboundA2a({
+                tenantSlug: T1,
+                authorization: `Bearer ${tokenFor(T1)}`,
+                receiptHeader: null,
+                body: JSON.stringify({ jsonrpc: '2.0', id: `rpc-${method}`, method, params: {} }),
+                requestId: `req-list-${method}`,
+                ...(header ? { protocolVersion: header } : {}),
+            });
+            expect({ method, status: res.status, outcome: res.outcome }).toEqual({
+                method,
+                status: 400,
+                outcome: 'UnsupportedOperationError',
+            });
+        }
+        expect(await prisma.hostConsumerMessage.count({ where: { tenantId: T1 } })).toBe(before);
+    });
+
     it('the identical body under the identical token is still a REPLAY', async () => {
         const token = tokenFor(T1);
         await tasksGet(T1, 'nope', 'rpc-r', token);

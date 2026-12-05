@@ -27,8 +27,16 @@ import { z } from 'zod';
 
 import type { A2aMethod } from './receipt';
 
-/** The methods a peer may send Inflect. */
-export const A2A_INBOUND_METHODS: ReadonlySet<A2aMethod> = new Set<A2aMethod>(['message/send', 'tasks/get']);
+/**
+ * The methods a peer may send Inflect. `tasks/list` (#6122, owner decision
+ * 2026-12-05) lists the tasks THAT peer started, and is a pinned peer's only:
+ * the host-consumer path refuses it.
+ */
+export const A2A_INBOUND_METHODS: ReadonlySet<A2aMethod> = new Set<A2aMethod>([
+    'message/send',
+    'tasks/get',
+    'tasks/list',
+]);
 
 /**
  * The methods Inflect's client may send a peer. Results come back on the send,
@@ -94,12 +102,87 @@ const GetParamsSchema = z
     })
     .strict();
 
+/** How far back a peer may list its tasks: thirty days (owner decision, 2026-12-05). */
+export const A2A_TASK_LIST_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+/** The page size when a peer names none, and the most it may name (A2A v1.0 `ListTasksRequest`). */
+export const A2A_TASK_LIST_DEFAULT_PAGE = 50;
+export const A2A_TASK_LIST_MAX_PAGE = 100;
+
+/** The v0.3 task states, and their v1.0 spellings, either of which a status filter may name. */
+const TASK_STATE_FILTER: Readonly<Record<string, A2aTaskState>> = {
+    submitted: 'submitted',
+    working: 'working',
+    'input-required': 'input-required',
+    completed: 'completed',
+    canceled: 'canceled',
+    failed: 'failed',
+    rejected: 'rejected',
+    TASK_STATE_SUBMITTED: 'submitted',
+    TASK_STATE_WORKING: 'working',
+    TASK_STATE_INPUT_REQUIRED: 'input-required',
+    TASK_STATE_COMPLETED: 'completed',
+    TASK_STATE_CANCELED: 'canceled',
+    TASK_STATE_FAILED: 'failed',
+    TASK_STATE_REJECTED: 'rejected',
+};
+
+/**
+ * `tasks/list`'s params: the A2A v1.0 `ListTasksRequest` members, in its JSON
+ * spelling. `historyLength`, `includeArtifacts` and `tenant` are accepted and
+ * ignored: a listed task carries its id, context and state only (owner
+ * decision, 2026-12-05), and the answer text is `tasks/get`'s, one task at a
+ * time, through the egress guard.
+ */
+const ListParamsSchema = z
+    .object({
+        tenant: z.string().max(256).optional(),
+        contextId: z.string().min(1).max(128).optional(),
+        status: z.string().max(64).optional(),
+        pageSize: z.number().int().min(1).max(A2A_TASK_LIST_MAX_PAGE).optional(),
+        pageToken: z.string().max(512).optional(),
+        historyLength: z.number().int().min(0).max(100).optional(),
+        statusTimestampAfter: z.string().datetime({ offset: true }).optional(),
+        includeArtifacts: z.boolean().optional(),
+        metadata: z.record(z.string(), z.unknown()).optional(),
+    })
+    .strict();
+
+/** Where the next page of a task list starts: after this task, newest first. */
+export interface A2aTaskListCursor {
+    readonly startedAt: Date;
+    readonly id: string;
+}
+
+/** The opaque page token for `cursor`. */
+export function encodeTaskListCursor(cursor: A2aTaskListCursor): string {
+    return Buffer.from(JSON.stringify({ s: cursor.startedAt.toISOString(), i: cursor.id }), 'utf8').toString(
+        'base64url',
+    );
+}
+
+/** A page token this build issued, or `null` for one it could not have. */
+export function decodeTaskListCursor(token: string): A2aTaskListCursor | null {
+    try {
+        const parsed = JSON.parse(Buffer.from(token, 'base64url').toString('utf8')) as unknown;
+        if (!parsed || typeof parsed !== 'object') return null;
+        const { s, i } = parsed as { s?: unknown; i?: unknown };
+        if (typeof s !== 'string' || typeof i !== 'string' || i.length === 0 || i.length > 128) return null;
+        const startedAt = new Date(s);
+        if (Number.isNaN(startedAt.getTime()) || startedAt.toISOString() !== s) return null;
+        return { startedAt, id: i };
+    } catch {
+        return null;
+    }
+}
+
 const EnvelopeSchema = z
     .object({
         jsonrpc: z.literal('2.0'),
         id: z.union([z.string().max(128), z.number().int()]),
         method: z.string().max(64),
-        params: z.unknown(),
+        // JSON-RPC lets a request omit `params`; each method's own schema
+        // then decides whether it needed them (`tasks/list` does not).
+        params: z.unknown().optional(),
     })
     .strict();
 
@@ -131,6 +214,16 @@ export type A2aInboundRequest =
           readonly method: 'tasks/get';
           readonly rpcId: string | number;
           readonly taskId: string;
+      }
+    | {
+          readonly method: 'tasks/list';
+          readonly rpcId: string | number;
+          /** A task's context is its id here, as `tasks/get` reports it. */
+          readonly contextId: string | null;
+          readonly state: A2aTaskState | null;
+          readonly pageSize: number;
+          readonly after: A2aTaskListCursor | null;
+          readonly statusTimestampAfter: Date | null;
       };
 
 export type A2aInboundParse =
@@ -184,6 +277,33 @@ export function parseA2aInboundRequest(
         const p = GetParamsSchema.safeParse(env.data.params);
         if (!p.success) return { ok: false, reason: 'PARAMS_INVALID', rpcId };
         return { ok: true, request: { method: 'tasks/get', rpcId, taskId: p.data.id } };
+    }
+
+    if (method === 'tasks/list') {
+        const p = ListParamsSchema.safeParse(env.data.params ?? {});
+        if (!p.success) return { ok: false, reason: 'PARAMS_INVALID', rpcId };
+        const status = p.data.status;
+        // Own keys only: `constructor` is not a task state.
+        if (status !== undefined && !Object.hasOwn(TASK_STATE_FILTER, status)) {
+            return { ok: false, reason: 'PARAMS_INVALID', rpcId };
+        }
+        const state = status === undefined ? null : TASK_STATE_FILTER[status];
+        // An empty token is the first page, as the response's empty
+        // `nextPageToken` means the last.
+        const after = p.data.pageToken ? decodeTaskListCursor(p.data.pageToken) : null;
+        if (p.data.pageToken && !after) return { ok: false, reason: 'PARAMS_INVALID', rpcId };
+        return {
+            ok: true,
+            request: {
+                method: 'tasks/list',
+                rpcId,
+                contextId: p.data.contextId ?? null,
+                state,
+                pageSize: p.data.pageSize ?? A2A_TASK_LIST_DEFAULT_PAGE,
+                after,
+                statusTimestampAfter: p.data.statusTimestampAfter ? new Date(p.data.statusTimestampAfter) : null,
+            },
+        };
     }
 
     const p = SendParamsSchema.safeParse(env.data.params);
