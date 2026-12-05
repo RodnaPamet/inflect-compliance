@@ -55,6 +55,13 @@ const PUBLIC_PATH_EXACT = new Set([
     // per-IP read budget is charged in the handler. EXACT path: no other
     // `/.well-known/` path is opened by this entry.
     '/.well-known/http-message-signatures-directory',
+    // MCP's OAuth discovery documents (#6120): what `/api/mcp` accepts and
+    // where its token endpoint is. Static metadata built from APP_URL, no
+    // tenant, no row; the per-IP read budget is charged in the handler. EXACT
+    // paths, as above.
+    '/.well-known/oauth-protected-resource',
+    '/.well-known/oauth-protected-resource/api/mcp',
+    '/.well-known/oauth-authorization-server',
     // The vendor monitor's public bot page (Web Bot Auth Phase 2, D-L1-6):
     // its User-Agent links here. Reads no database row and names no tenant.
     // EXACT path: nothing else under `/bots/` is opened by this entry.

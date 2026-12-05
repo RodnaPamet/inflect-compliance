@@ -348,6 +348,15 @@ describe('every tool of ours declares the hints of its capability class (#6115)'
     });
 });
 
+describe('every tool of ours declares its outputSchema (#6116)', () => {
+    it('on every read and propose descriptor', () => {
+        const inv = invocationFor({ granted: null });
+        const all = [...listReadToolDescriptors(inv), ...listProposeToolDescriptors(inv)];
+        expect(all.length).toBeGreaterThan(5);
+        expect(all.filter((d) => d.outputSchema?.type !== 'object').map((d) => d.name)).toEqual([]);
+    });
+});
+
 describe('a tool that appears after the session began is not callable', () => {
     /** The catalogue minus one name — the tool this build has and this session did not. */
     const WITHOUT_FRAMEWORK = CATALOGUE.filter((n) => n !== 'get_framework_status');

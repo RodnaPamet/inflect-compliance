@@ -203,6 +203,9 @@
         "docs/coverage-policy.md": {
             "class": "authoritative"
         },
+        "docs/cryptography-inventory.md": {
+            "class": "authoritative"
+        },
         "docs/dast.md": {
             "class": "authoritative"
         },

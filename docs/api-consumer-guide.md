@@ -108,6 +108,18 @@ its resource. A key can be traded at `POST /api/mcp/token` for a short-lived
 token. The scope list and the exchange are described in
 [custom roles and API keys](./enterprise-identity-custom-roles-api-keys.md).
 
+An MCP client that follows the protocol's authorization specification can find
+all of this by itself. A refused credential at `/api/mcp` answers 401 with
+`WWW-Authenticate: Bearer resource_metadata="…"`, which points at the
+protected-resource metadata (RFC 9728) at
+`/.well-known/oauth-protected-resource/api/mcp`. That document names this
+deployment as the authorization server, whose metadata (RFC 8414) at
+`/.well-known/oauth-authorization-server` names `/api/mcp/token` and its one
+grant, RFC 8693 token exchange. The token endpoint takes the request
+form-encoded, as RFC 8693 sends it, or as JSON with the same field names. There
+is no authorization endpoint and no consent screen: the subject token is a
+workspace API key, created in the product.
+
 ### Session cookie — `__Secure-next-auth.session-token` (browser / dev only)
 
 When you're signed in to the app in a browser, requests carry a NextAuth
