@@ -20224,6 +20224,7 @@
       "vendor_assessment_template": "Шаблон за оценка на доставчик",
       "vendor_assessment_template_question": "Въпрос от шаблон за оценка на доставчик",
       "vendor_assessment_template_section": "Раздел от шаблон за оценка на доставчик",
+      "vendor_client_control": "Контрола от страна на клиента на доставчик",
       "vendor_contact": "Контакт при доставчик",
       "vendor_doc_extraction": "Извличане на данни от документ на доставчик",
       "vendor_document": "Документ на доставчик",
