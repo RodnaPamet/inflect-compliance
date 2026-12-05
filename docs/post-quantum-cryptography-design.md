@@ -69,6 +69,9 @@ computer exists. This is the one exposure that is already live.
   the edge `X25519MLKEM768` and no other group, weekly, and opens an issue when
   the handshake fails. This repository's sandbox cannot make that check itself,
   because its proxy terminates TLS.
+- **Observed.** The first run, on 2026-12-04, completed a TLS 1.3 handshake with
+  the production edge offering `X25519MLKEM768` alone, and OpenSSL reported that
+  group as negotiated (#6086).
 - **Inside the VM.** The app, worker, Postgres and Redis talk over the Docker
   network of one host. Nothing crosses the internet.
 
