@@ -324,6 +324,8 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     'src/lib/mcp/auth.ts — identifier bound elsewhere',
     'src/lib/mcp/authorize.ts — identifier bound elsewhere',
     'src/lib/mcp/authorize.ts — spread of an object whose keys are not in the source',
+    'src/lib/mcp/listen-response.ts — identifier bound elsewhere',
+    'src/lib/mcp/open-subscriptions.ts — identifier bound elsewhere',
     'src/lib/mcp/tools/registry.ts — identifier bound elsewhere',
     // ASI04 tool-supply-chain sinks. Both files were read line by line: neither
     // carries a prompt, a description, a payload or captured output — the
@@ -933,7 +935,12 @@ const SINK_FLOOR = 30;
 // when a read tool's result does not match its declared `outputSchema`. The
 // name is a registered read tool's, already resolved by the gate; the result
 // itself is not logged.
-const MEASURED_HOLES = 250;
+// 250 -> 252 on 2026-12-05 (#6121, MCP subscriptions). Two holes, both
+// `identifier bound elsewhere`, both an `err`: a listen stream that failed
+// (`listen-response.ts`) and a stream whose shutdown close threw
+// (`open-subscriptions.ts`). Each logs the error's message and nothing else;
+// no resource text, URI or notification reaches either.
+const MEASURED_HOLES = 252;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field

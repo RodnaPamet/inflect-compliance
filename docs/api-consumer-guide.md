@@ -135,6 +135,18 @@ what it needs through those tools, and `draft_risk_treatment`'s proposals wait
 for a person in the product. `completion/complete` offers framework keys for
 each `framework` argument.
 
+A `2026-07-28` client can open `subscriptions/listen`, answered with a
+`text/event-stream` response. The server honours `resourcesListChanged` (a
+framework installed) and `resourceSubscriptions` for URIs that `resources/list`
+names, at most ten; the first event acknowledges exactly what it honours, and
+tool or prompt list changes are left out of it. A change is seen by reading the
+resource again every 30 seconds through the same check as `resources/read`, so
+each check counts as a read, and a key that loses access gets that error as the
+stream's last message. The stream ends itself after ten minutes with the listen
+request's result; open it again. A key may hold three streams at once per
+server; a fourth is refused with HTTP 429. A handshake-era client is offered no
+notifications.
+
 An MCP client that follows the protocol's authorization specification can find
 all of this by itself. A refused credential at `/api/mcp` answers 401 with
 `WWW-Authenticate: Bearer resource_metadata="…"`, which points at the

@@ -76,6 +76,10 @@ import {
     readMcpResource,
 } from '@/lib/mcp/resources';
 import { completeMcpPromptArgument, getMcpPrompt, listMcpPrompts } from '@/lib/mcp/prompts';
+import { listenFilterOf, openListenBaseline, type SubscriptionSource } from '@/lib/mcp/subscriptions';
+import { listenResponse } from '@/lib/mcp/listen-response';
+import type { McpInvocation } from '@/lib/mcp/authorize';
+import { MAX_OPEN_LISTEN_STREAMS_PER_KEY } from '@/lib/mcp/open-subscriptions';
 
 export const runtime = 'nodejs';
 
@@ -236,10 +240,18 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         // Prompts (#6121) are offered only with their tools: the names come
         // from the SAME filtered list `tools/list` answers, so a prompt never
         // plans a call this caller would be refused.
+        listensForChanges: true,
         listPrompts: async () => listMcpPrompts(await offeredToolNames()),
         getPrompt: async (name, args) =>
             getMcpPrompt(invocation, name, args, await offeredToolNames()),
     };
+
+    // `subscriptions/listen` (#6121) is the one request answered with a stream
+    // rather than a JSON body, so it is answered here, not by the dispatch. Only
+    // a stateless body names it: a handshake client has no listen stream.
+    if (admitted.modern && (requests[0] as JsonRpcRequest)?.method === 'subscriptions/listen') {
+        return answerListen(requests[0] as JsonRpcRequest, invocation, req.signal);
+    }
 
     const responses: JsonRpcResponse[] = [];
 
@@ -269,14 +281,65 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
 });
 
 /**
- * GET /api/mcp — this server does not open a server-initiated SSE stream (read
- * tools produce no server→client notifications). Return 405 per the streamable
- * HTTP transport's optional-GET semantics.
+ * GET /api/mcp — no standalone SSE stream. The 2026-07-28 revision replaced it
+ * with `subscriptions/listen`, a POST answered with a stream (#6121), and a
+ * handshake-era client is offered no notifications. Return 405 per the
+ * streamable HTTP transport's optional-GET semantics.
  */
 export function GET() {
     return jsonResponse(
         { error: 'method_not_allowed', message: 'MCP requests use POST' },
         { status: 405 },
+    );
+}
+
+/**
+ * Open a `subscriptions/listen` stream, or answer why not as JSON.
+ *
+ * The baseline is read BEFORE the stream opens, through the same gated resource
+ * callbacks every later poll uses, so a key refused resources is refused here
+ * with the gate's own error and an audit row, and no stream is opened for it.
+ */
+async function answerListen(
+    request: JsonRpcRequest,
+    invocation: McpInvocation,
+    signal: AbortSignal,
+): Promise<Response> {
+    const id = request.id ?? null;
+    const filter = listenFilterOf(request.params);
+    if (!filter) {
+        return jsonResponse(rpcError(id, RpcErrorCode.InvalidParams, 'Invalid notification filter'), {
+            status: 400,
+        });
+    }
+    const source: SubscriptionSource = {
+        listResourceUris: async () => (await listMcpResources(invocation)).map((r) => r.uri),
+        readResourceText: async (uri) =>
+            (await readMcpResource(invocation, uri)).contents.map((c) => c.text).join('\n'),
+    };
+    let baseline;
+    try {
+        baseline = await openListenBaseline(filter, source);
+    } catch (err) {
+        const response = toRpcError(id, err);
+        return jsonResponse(response, { status: httpStatusOf(response, true) });
+    }
+    const stream = listenResponse({
+        id,
+        apiKeyId: invocation.ctx.apiKeyId ?? '',
+        baseline,
+        source,
+        requestSignal: signal,
+        toRpcError: (err) => toRpcError(id, err),
+    });
+    if (stream) return stream;
+    return jsonResponse(
+        rpcError(
+            id,
+            RpcErrorCode.InvalidRequest,
+            `This key already holds ${MAX_OPEN_LISTEN_STREAMS_PER_KEY} open subscriptions; close one first.`,
+        ),
+        { status: 429 },
     );
 }
 
