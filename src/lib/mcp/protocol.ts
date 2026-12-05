@@ -232,6 +232,25 @@ export interface McpCompletionResult {
     completion: { values: string[]; total?: number; hasMore?: boolean };
 }
 
+/**
+ * A 2026-07-28 `input_required` answer (MRTR, #6121): the server asks the
+ * client to gather input and re-send the original request with
+ * `inputResponses`. Used only where the client declared the capability the
+ * request needs; see `elicitationContextOf`.
+ */
+export interface McpInputRequiredResult {
+    resultType: 'input_required';
+    inputRequests: Record<string, { method: 'elicitation/create'; params: Record<string, unknown> }>;
+}
+
+/** What a stateless `tools/call` brought for a server that may ask the user (#6121). */
+export interface McpElicitationContext {
+    /** The client declared form elicitation in this request's `_meta`. */
+    supported: boolean;
+    /** The `inputResponses` of a re-sent request, as sent; each is validated by its consumer. */
+    responses: Readonly<Record<string, unknown>>;
+}
+
 export interface McpResourceContents {
     contents: Array<{ uri: string; mimeType?: string; text: string }>;
 }
@@ -243,7 +262,11 @@ export interface McpResourceContents {
  */
 export interface McpHandlers {
     listTools: () => McpToolDescriptor[] | Promise<McpToolDescriptor[]>;
-    callTool: (name: string, args: unknown) => Promise<McpToolResult>;
+    callTool: (
+        name: string,
+        args: unknown,
+        elicitation?: McpElicitationContext,
+    ) => Promise<McpToolResult | McpInputRequiredResult>;
     listResources: () => McpResourceDescriptor[] | Promise<McpResourceDescriptor[]>;
     readResource: (uri: string) => Promise<McpResourceContents>;
     /** `resources/templates/list` (#6121); absent: the method is not found. */
@@ -389,6 +412,7 @@ async function dispatchShared(
     method: string,
     params: unknown,
     handlers: McpHandlers,
+    modern = false,
 ): Promise<JsonRpcResponse | undefined> {
     switch (method) {
         case 'tools/list': {
@@ -403,7 +427,11 @@ async function dispatchShared(
         case 'tools/call': {
             const p = params as { name?: string; arguments?: unknown } | undefined;
             if (!p?.name) return rpcError(id, RpcErrorCode.InvalidParams, 'Missing tool name');
-            const result = await handlers.callTool(p.name, p.arguments ?? {});
+            const result = await handlers.callTool(
+                p.name,
+                p.arguments ?? {},
+                elicitationContextOf(params, modern),
+            );
             return rpcSuccess(id, result);
         }
 
@@ -466,6 +494,32 @@ async function dispatchShared(
         default:
             return undefined;
     }
+}
+
+export const META_CLIENT_CAPABILITIES = 'io.modelcontextprotocol/clientCapabilities';
+
+/**
+ * Whether this request may be answered `input_required` with a form, and what
+ * it brought back. Only a stateless request can be (the handshake era has no
+ * MRTR), and only when its `_meta` declares `elicitation` (an empty object
+ * there means form mode, as the specification reads it) or `elicitation.form`.
+ */
+export function elicitationContextOf(params: unknown, modern: boolean): McpElicitationContext {
+    const p = (params && typeof params === 'object' ? params : {}) as {
+        _meta?: Record<string, unknown>;
+        inputResponses?: unknown;
+    };
+    const caps = p._meta?.[META_CLIENT_CAPABILITIES] as { elicitation?: unknown } | undefined;
+    const elicitation = caps && typeof caps === 'object' ? caps.elicitation : undefined;
+    const declared =
+        !!elicitation &&
+        typeof elicitation === 'object' &&
+        (Object.keys(elicitation).length === 0 || 'form' in (elicitation as object));
+    const responses =
+        modern && p.inputResponses && typeof p.inputResponses === 'object' && !Array.isArray(p.inputResponses)
+            ? (p.inputResponses as Record<string, unknown>)
+            : {};
+    return { supported: modern && declared, responses };
 }
 
 /** A prompt's `arguments`: an object of string values, or absent. `null` otherwise. */
@@ -588,10 +642,13 @@ function decorateModern(method: string, response: JsonRpcResponse): JsonRpcRespo
         string,
         unknown
     >;
+    // An `input_required` answer keeps its type and is never cached: it is a
+    // question for this request, not content.
+    const inputRequired = result.resultType === 'input_required';
     return rpcSuccess(response.id, {
         ...result,
-        ...(CACHEABLE_METHODS.has(method) ? UNCACHED_PRIVATE : {}),
-        resultType: 'complete',
+        ...(CACHEABLE_METHODS.has(method) && !inputRequired ? UNCACHED_PRIVATE : {}),
+        resultType: inputRequired ? 'input_required' : 'complete',
         _meta: { ...meta, [META_SERVER_INFO]: SERVER_INFO },
     });
 }
@@ -623,7 +680,7 @@ async function dispatchModern(
 
     if (method === 'server/discover')
         return decorateModern(method, rpcSuccess(id, discoverResult(handlers)));
-    const shared = await dispatchShared(id, method, params, handlers);
+    const shared = await dispatchShared(id, method, params, handlers, true);
     if (shared) return decorateModern(method, shared);
     return rpcError(id, RpcErrorCode.MethodNotFound, `Method not found: ${method}`);
 }

@@ -64,7 +64,7 @@ jest.mock('@/lib/mcp/tools/registry', () => {
 });
 jest.mock('@/lib/mcp/tools/propose-tools', () => ({
     listProposeToolDescriptors: jest.fn(() => []),
-    runProposeTool: jest.fn(async () => ({ content: [{ type: 'text', text: '{"queued":1}' }] })),
+    runProposeToolAskingUser: jest.fn(async () => ({ content: [{ type: 'text', text: '{"queued":1}' }] })),
     isProposeTool: jest.fn((name: string) => name.startsWith('propose_')),
     McpProposeToolNotFoundError: class McpProposeToolNotFoundError extends Error {},
 }));
@@ -84,7 +84,7 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { forbidden, unauthorized } from '@/lib/errors/types';
 import { completeMcpAuthentication, verifyMcpCredential } from '@/lib/mcp/auth';
 import { runReadTool } from '@/lib/mcp/tools/registry';
-import { runProposeTool } from '@/lib/mcp/tools/propose-tools';
+import { runProposeToolAskingUser } from '@/lib/mcp/tools/propose-tools';
 import {
     clearAllRateLimits,
     MCP_IP_CEILING_LIMIT,
@@ -94,7 +94,7 @@ import {
 const mockVerify = verifyMcpCredential as jest.Mock;
 const mockComplete = completeMcpAuthentication as jest.Mock;
 const mockRead = runReadTool as jest.Mock;
-const mockPropose = runProposeTool as jest.Mock;
+const mockPropose = runProposeToolAskingUser as jest.Mock;
 const mockAudit = appendAuditEntry as jest.Mock;
 
 const HOSTED_EGRESS_IP = '203.0.113.7';

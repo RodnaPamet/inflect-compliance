@@ -15,7 +15,7 @@ jest.mock('@/lib/mcp/tools/registry', () => ({
 }));
 jest.mock('@/lib/mcp/tools/propose-tools', () => ({
     listProposeToolDescriptors: jest.fn(() => []),
-    runProposeTool: jest.fn(),
+    runProposeToolAskingUser: jest.fn(),
     isProposeTool: jest.fn(() => false),
     McpProposeToolNotFoundError: class McpProposeToolNotFoundError extends Error {},
 }));
