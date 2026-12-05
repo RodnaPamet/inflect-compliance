@@ -54,7 +54,12 @@ export const A2A_RECEIPT_HEADER_MAX_BYTES = 4096;
  */
 export const A2A_RECEIPT_MAX_SKEW_MS = 5 * 60 * 1000;
 
-export const A2A_METHODS = ['message/send', 'tasks/get'] as const;
+/**
+ * The methods a receipt may name. `tasks/list` (#6122) is a pinned peer
+ * listing the tasks it started here; it was added, and no existing name moved,
+ * so a receipt a peer already signs reads as it did.
+ */
+export const A2A_METHODS = ['message/send', 'tasks/get', 'tasks/list'] as const;
 export type A2aMethod = (typeof A2A_METHODS)[number];
 
 export type A2aReceiptKind = 'TASK' | 'RESULT';

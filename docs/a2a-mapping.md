@@ -177,6 +177,15 @@ authorization because no session stands behind the caller.
 5. **The answer.** The task's state and the run's proposals by status, after
    `guardEgress`; a pending proposal is reported as pending, never as done.
    `tasks/get` reaches only a run this peer started.
+6. **The list.** `tasks/list` (#6122, owner decisions of 2026-12-05) returns
+   the tasks this peer started in the last thirty days, newest first, paged
+   by an opaque token, and filterable by state (either spelling) and context.
+   Each task names its id, context and state only: no answer and no
+   proposals, which stay `tasks/get`'s, one task at a time. It is a pinned
+   peer's alone; a host consumer's `tasks/list` or `ListTasks` is refused
+   `UnsupportedOperationError`. `CancelTask` stays refused: cancelling a run is
+   a person's authority. A not-found task is the generic refusal, whose code
+   `-32001` is the specification's `TaskNotFoundError`.
 
 ### Outbound: a task is an external tool call
 
