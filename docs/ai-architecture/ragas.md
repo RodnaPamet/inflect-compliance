@@ -86,8 +86,9 @@ flowchart LR
   evaluation's own scoped decision (`src/app-layer/services/rag-evaluation-mount.ts`),
   which nothing under `src/` can open and a production process refuses — there
   is no route and no flag. The answers file (`rag-answers@1`,
-  `evals/rag/fixtures/answer-contract.json`) is what the judge scores. **No
-  keyed night has run**, so no record exists and the gate stays closed. See
+  `evals/rag/fixtures/answer-contract.json`) is what the judge scores. Keyed
+  runs produce records (the first COMPLETE one on 2026-12-05), but **none is
+  committed** to `evals/rag/records/`, so the gate stays closed. See
   `docs/implementation-notes/2026-11-16-ragas-phase1-harness.md`,
   `docs/implementation-notes/2026-11-16-rag-eval-gate-wiring.md`,
   `docs/implementation-notes/2026-11-16-rag-eval-answer-stage.md` and
@@ -349,8 +350,16 @@ a vendor is still text to a vendor), G1.
       4.00 share, each call at its own model's price; a 402 stops answering and
       the file says BUDGET_EXHAUSTED, which the record then says too. The
       contexts are the `search_knowledge` results as the model saw them, read
-      off the loop's next request. *Not yet true:* no keyed night has run, so
-      no record exists.
+      off the loop's next request; every other tool result the model saw (a
+      controls search, an evidence read) is kept beside them as `toolResults`
+      (2026-12-05). Faithfulness reads both, because the assistant answers from
+      its whole catalogue and a claim drawn from a controls search is grounded,
+      not invented; context precision and recall read the passages alone,
+      because they measure the retriever. The judge's per-call output bound is
+      4,096 tokens: at 1,024 the faithfulness verdict list was cut on 30 of the
+      37 task answers of the 2026-12-05 night, each read "not assessed", and the
+      table's mean covered the other 7. The table now names the scored share
+      beside any mean that does not cover every answer.
 - [x] 1.3 Output → the TS record shape; `scripts/rag-eval/check.ts` validates
       it with `checkRagEvaluationRecord` (price table and share included)
       before it is uploaded; the artifact names it
