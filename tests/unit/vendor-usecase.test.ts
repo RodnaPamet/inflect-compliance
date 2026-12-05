@@ -347,6 +347,27 @@ describe('vendor documents', () => {
         expect(VendorDocumentRepository.create).not.toHaveBeenCalled();
     });
 
+    // #6017 — a report's period feeds the ISA 402 coverage check.
+    it('addVendorDocument records a report period', async () => {
+        (VendorDocumentRepository.create as jest.Mock).mockResolvedValue({ id: 'd-1', vendorId: 'v-1', type: 'SOC1_TYPE2' });
+        await addVendorDocument(editorCtx, 'v-1', {
+            type: 'SOC1_TYPE2', title: 'FY25', validFrom: '2025-01-01', validTo: '2025-12-31',
+        });
+        const docArgs = (VendorDocumentRepository.create as jest.Mock).mock.calls[0][3];
+        expect(docArgs).toMatchObject({ validFrom: '2025-01-01', validTo: '2025-12-31' });
+    });
+
+    it.each([
+        [{ validFrom: 'not-a-date' }, /not a valid date/],
+        [{ validTo: '2025-13-45' }, /not a valid date/],
+        [{ validFrom: '2025-12-31', validTo: '2025-01-01' }, /starts after it ends/],
+    ])('addVendorDocument refuses %j, writing nothing', async (dates, message) => {
+        await expect(
+            addVendorDocument(editorCtx, 'v-1', { type: 'SOC1_TYPE2', title: 'R', ...dates }),
+        ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(message) });
+        expect(VendorDocumentRepository.create).not.toHaveBeenCalled();
+    });
+
     it('addVendorDocument passes null fields through (clear contract)', async () => {
         (VendorDocumentRepository.create as jest.Mock).mockResolvedValue({ id: 'd-1', vendorId: 'v-1', type: 'SOC2' });
         await addVendorDocument(editorCtx, 'v-1', { type: 'SOC2', title: null, notes: null });

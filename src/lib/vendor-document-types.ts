@@ -73,3 +73,20 @@ export const CLIENT_CONTROL_SOURCE_DOCUMENT_TYPES = ['SOC1_TYPE1', 'SOC1_TYPE2',
 export function isClientControlSourceDocumentType(type: string): boolean {
     return (CLIENT_CONTROL_SOURCE_DOCUMENT_TYPES as readonly string[]).includes(type);
 }
+
+/**
+ * The reports whose period matters (#6017): the add-document form asks for a
+ * period start and end for these, and the report-coverage check reads them.
+ */
+export const REPORT_PERIOD_DOCUMENT_TYPES = ['SOC1_TYPE1', 'SOC1_TYPE2', 'SOC2', 'BRIDGE_LETTER'] as const;
+
+export function asksForReportPeriod(type: string): boolean {
+    return (REPORT_PERIOD_DOCUMENT_TYPES as readonly string[]).includes(type);
+}
+
+/**
+ * The documents that make the ISA 402 report-coverage check apply to a vendor:
+ * a vendor with none of these is not relied on through a SOC 1 report, and the
+ * check says so rather than raising a gap.
+ */
+export const SOC1_COVERAGE_DOCUMENT_TYPES = ['SOC1_TYPE1', 'SOC1_TYPE2', 'BRIDGE_LETTER'] as const;

@@ -157,6 +157,11 @@ jest.mock('@/app-layer/usecases/workspace-language', () => ({
     __esModule: true,
     getWorkspaceLanguage: async () => ({ defaultLocale: 'en' }),
 }));
+// The financial year end setting beside it (#6017) likewise.
+jest.mock('@/app-layer/usecases/financial-year-end', () => ({
+    __esModule: true,
+    getFinancialYearEnd: async () => ({ financialYearEnd: null }),
+}));
 jest.mock('@/lib/prisma', () => ({
     __esModule: true,
     default: {

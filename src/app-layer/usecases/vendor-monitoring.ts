@@ -16,6 +16,12 @@
  *      timeline + (opt-in) materialises a Finding + notifies the owner.
  *   3. TLS / SECURITY-HEADER GRADE — a light public grade of the vendor's
  *      site. Records the timeline + updates rolling state; informational.
+ *   4. SOC 1 REPORT COVERAGE (#6017, ISA 402) — whether the latest SOC 1
+ *      Type 2 period, extended by bridge letters, reaches the workspace's last
+ *      completed financial year end. A gap records a MEDIUM or HIGH timeline
+ *      event and (opt-in) a Finding; it triggers no reassessment and notifies
+ *      nobody. Runs with the attestation signal. The rule is the pure
+ *      `evaluateReportCoverage`, which the posture read also shows.
  *
  * Every posture change lands one idempotent `VendorPostureEvent` (the
  * continuous-assurance timeline). Findings materialise ONLY when the tenant
@@ -48,10 +54,21 @@ import type { BreachSignal, TlsSignal } from '@/app-layer/services/vendor-monito
 import { env } from '@/env';
 import type { FindingSeverity } from '@prisma/client';
 import { ATTESTATION, stockNotificationText, stockNotificationTitle } from '@/lib/notifications/stock-notifications';
+import {
+    coverageSeverity,
+    evaluateReportCoverage,
+    type CoverageReport,
+    type CoverageVerdict,
+    type CoverageGrade,
+} from '@/app-layer/services/vendor-monitoring/report-coverage';
+import { financialYearEndOf, type FinancialYearEnd } from '@/lib/financial-year-end';
+import { SOC1_COVERAGE_DOCUMENT_TYPES } from '@/lib/vendor-document-types';
+import type { PrismaTx } from '@/lib/db-context';
 
 /** Finding provenance tags — the only linkage between a Finding and a vendor. */
 export const VENDOR_BREACH_KIND = 'VENDOR_BREACH';
 export const VENDOR_ATTESTATION_EXPIRED_KIND = 'VENDOR_ATTESTATION_EXPIRED';
+export const VENDOR_REPORT_COVERAGE_GAP_KIND = 'VENDOR_REPORT_COVERAGE_GAP';
 
 export const RunVendorMonitorSchema = z.object({
     vendorId: z.string().min(1),
@@ -68,6 +85,8 @@ export interface VendorMonitorResult {
     vendorId: string;
     ran: boolean;
     attestationStatus: 'EXPIRED' | 'EXPIRING' | 'OK';
+    /** The SOC 1 report-coverage grade; NOT_APPLICABLE when not checked. */
+    reportCoverage: CoverageGrade;
     breachDetected: boolean;
     tlsGrade: string | null;
     reassessmentTriggered: boolean;
@@ -91,6 +110,75 @@ function resolveDomain(vendor: { domain: string | null; websiteUrl: string | nul
 
 function dayStamp(d: Date): string {
     return d.toISOString().slice(0, 10);
+}
+
+/**
+ * The inputs of the report-coverage rule: the workspace's financial year end
+ * and the vendor's SOC 1 reports and bridge letters with their periods. A
+ * period typed on the document wins; otherwise the newest successful
+ * extraction's audit period is used; otherwise the report has no period.
+ */
+async function readReportCoverageInputs(
+    db: PrismaTx,
+    ctx: RequestContext,
+    vendorId: string,
+): Promise<{ fye: FinancialYearEnd | null; reports: CoverageReport[] }> {
+    const tenant = await db.tenant.findUnique({
+        where: { id: ctx.tenantId },
+        select: { financialYearEndMonth: true, financialYearEndDay: true },
+    });
+    const docs = await db.vendorDocument.findMany({
+        where: { tenantId: ctx.tenantId, vendorId, type: { in: [...SOC1_COVERAGE_DOCUMENT_TYPES] } },
+        select: {
+            id: true,
+            type: true,
+            validFrom: true,
+            validTo: true,
+            extractions: {
+                where: { status: { not: 'FAILED' }, auditPeriodEnd: { not: null } },
+                orderBy: { createdAt: 'desc' },
+                take: 1,
+                select: { auditPeriodStart: true, auditPeriodEnd: true },
+            },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+    });
+    const reports: CoverageReport[] = docs.map((d) => {
+        if (d.validFrom || d.validTo) {
+            return { documentId: d.id, type: d.type, periodStart: d.validFrom, periodEnd: d.validTo, periodSource: 'RECORDED' };
+        }
+        const e = d.extractions[0];
+        if (e) {
+            return { documentId: d.id, type: d.type, periodStart: e.auditPeriodStart, periodEnd: e.auditPeriodEnd, periodSource: 'EXTRACTED' };
+        }
+        return { documentId: d.id, type: d.type, periodStart: null, periodEnd: null, periodSource: null };
+    });
+    return {
+        fye: tenant ? financialYearEndOf(tenant.financialYearEndMonth, tenant.financialYearEndDay) : null,
+        reports,
+    };
+}
+
+/** The read model of a coverage verdict: dates as ISO days. */
+export interface ReportCoverageView {
+    grade: CoverageGrade;
+    yearStart: string | null;
+    yearEnd: string | null;
+    coveredUntil: string | null;
+    gapDays: number | null;
+    reportsWithoutPeriod: number;
+}
+
+function coverageView(v: CoverageVerdict): ReportCoverageView {
+    return {
+        grade: v.grade,
+        yearStart: v.yearStart ? dayStamp(v.yearStart) : null,
+        yearEnd: v.yearEnd ? dayStamp(v.yearEnd) : null,
+        coveredUntil: v.coveredUntil ? dayStamp(v.coveredUntil) : null,
+        gapDays: v.gapDays,
+        reportsWithoutPeriod: v.reportsWithoutPeriod,
+    };
 }
 
 interface PlannedEvent {
@@ -145,25 +233,28 @@ export async function runVendorMonitor(
         const existingFindings = await db.finding.findMany({
             where: {
                 tenantId: ctx.tenantId,
-                sourceKind: { in: [VENDOR_BREACH_KIND, VENDOR_ATTESTATION_EXPIRED_KIND] },
+                sourceKind: { in: [VENDOR_BREACH_KIND, VENDOR_ATTESTATION_EXPIRED_KIND, VENDOR_REPORT_COVERAGE_GAP_KIND] },
                 deletedAt: null,
             },
             select: { id: true, sourceRef: true },
             take: 5000,
         });
 
-        return { vendor, monitor, extractions, existingFindings };
+        const coverageInputs = await readReportCoverageInputs(db, ctx, vendor.id);
+
+        return { vendor, monitor, extractions, existingFindings, coverageInputs };
     });
 
-    const { vendor, monitor, extractions, existingFindings } = loaded;
+    const { vendor, monitor, extractions, existingFindings, coverageInputs } = loaded;
     if (!monitor.enabled) {
-        return { vendorId: vendor.id, ran: false, attestationStatus: 'OK', breachDetected: false, tlsGrade: monitor.tlsGrade, reassessmentTriggered: false, eventsCreated: 0, findingsCreated: 0, notified: 0 };
+        return { vendorId: vendor.id, ran: false, attestationStatus: 'OK', reportCoverage: 'NOT_APPLICABLE', breachDetected: false, tlsGrade: monitor.tlsGrade, reassessmentTriggered: false, eventsCreated: 0, findingsCreated: 0, notified: 0 };
     }
 
     const domain = resolveDomain(vendor);
     const planned: PlannedEvent[] = [];
     let reassessmentTriggered = false;
     let attestationStatus: VendorMonitorResult['attestationStatus'] = 'OK';
+    let reportCoverage: CoverageGrade = 'NOT_APPLICABLE';
     let breachDetected = false;
     let tlsGrade: string | null = monitor.tlsGrade;
     let newBreachAt: Date | null = null;
@@ -216,6 +307,47 @@ export async function runVendorMonitor(
                 summary: `${g.reportType ?? 'Attestation'} expires ${dayStamp(g.auditPeriodEnd!)} (within 30 days)`,
                 fingerprint: `attestation-expiring:${vendor.id}:${g.extractionId}:${dayStamp(g.auditPeriodEnd!)}`,
                 detailsJson: { extractionId: g.extractionId, reportType: g.reportType, expiresAt: g.auditPeriodEnd!.toISOString() },
+            });
+        }
+    }
+
+    // ── Signal 4: SOC 1 report coverage of the financial year (#6017). ──
+    // Rides the attestation switch: it judges the same reports' periods.
+    if (monitor.checkAttestation) {
+        const cv = evaluateReportCoverage(coverageInputs.reports, coverageInputs.fye, now);
+        reportCoverage = cv.grade;
+        const severity = coverageSeverity(cv.grade);
+        if (severity && cv.yearEnd) {
+            const yearEnd = dayStamp(cv.yearEnd);
+            const summary = cv.grade === 'NO_TYPE2'
+                ? `No SOC 1 Type 2 report covers the financial year ending ${yearEnd}`
+                : `SOC 1 report coverage ends ${dayStamp(cv.coveredUntil!)}, ${cv.gapDays} days before the financial year end ${yearEnd}`;
+            planned.push({
+                eventType: 'REPORT_COVERAGE_GAP',
+                severity,
+                source: 'internal',
+                summary,
+                // A new event when the gap changes (a new report, a bridge
+                // letter, a new year), the same one on a re-run.
+                fingerprint: `report-coverage:${vendor.id}:${yearEnd}:${cv.grade}:${cv.coveredUntil ? dayStamp(cv.coveredUntil) : 'none'}`,
+                detailsJson: {
+                    grade: cv.grade,
+                    yearStart: cv.yearStart ? dayStamp(cv.yearStart) : null,
+                    yearEnd,
+                    coveredUntil: cv.coveredUntil ? dayStamp(cv.coveredUntil) : null,
+                    gapDays: cv.gapDays,
+                    governingReportId: cv.governingReportId,
+                    bridgeLetterIds: cv.bridgeLetterIds,
+                    reportsWithoutPeriod: cv.reportsWithoutPeriod,
+                },
+                finding: {
+                    kind: VENDOR_REPORT_COVERAGE_GAP_KIND,
+                    // One finding per vendor per financial year.
+                    sourceRef: `report-coverage:${vendor.id}:${yearEnd}`,
+                    severity: severity as FindingSeverity,
+                    title: `Vendor SOC 1 report does not cover the financial year — ${vendor.name}`.slice(0, 250),
+                    description: `${summary}. Under ISA 402 the period between the report and the year end needs a bridge letter or other evidence that the vendor's controls kept operating.`,
+                },
             });
         }
     }
@@ -381,9 +513,9 @@ export async function runVendorMonitor(
             action: 'VENDOR_MONITOR_RUN',
             entityType: 'Vendor',
             entityId: vendor.id,
-            details: `Monitored ${vendor.name}: attestation=${attestationStatus}, breach=${breachDetected}, tls=${tlsGrade ?? 'n/a'} — ${evCreated} posture events, ${findingsCreated} findings`,
+            details: `Monitored ${vendor.name}: attestation=${attestationStatus}, reportCoverage=${reportCoverage}, breach=${breachDetected}, tls=${tlsGrade ?? 'n/a'} — ${evCreated} posture events, ${findingsCreated} findings`,
             detailsJson: { category: 'custom', event: 'vendor_monitor_run' },
-            metadata: { vendorId: vendor.id, attestationStatus, breachDetected, tlsGrade, tlsFetchOutcome: tlsObservation?.tlsFetchOutcome ?? null, tlsRefusalReason, reassessmentTriggered, eventsCreated: evCreated, findingsCreated },
+            metadata: { vendorId: vendor.id, attestationStatus, reportCoverage, breachDetected, tlsGrade, tlsFetchOutcome: tlsObservation?.tlsFetchOutcome ?? null, tlsRefusalReason, reassessmentTriggered, eventsCreated: evCreated, findingsCreated },
         });
 
         return { eventsCreated: evCreated, notified: notifiedCount };
@@ -393,6 +525,7 @@ export async function runVendorMonitor(
         vendorId: vendor.id,
         ran: true,
         attestationStatus,
+        reportCoverage,
         breachDetected,
         tlsGrade,
         reassessmentTriggered,
@@ -431,7 +564,11 @@ export async function getVendorPosture(ctx: RequestContext, vendorId: string) {
         // Decided here, not in the panel: the rule for "this grade is stale"
         // lives in one place, beside the writer of the outcome it reads.
         const tlsGradeStale = monitor ? isTlsGradeStale(monitor) : false;
-        return { vendor, monitor, events, providers, tlsGradeStale };
+        // The same rule the monitor run judges with, so the page and the
+        // timeline cannot disagree (#6017).
+        const coverageInputs = await readReportCoverageInputs(db, ctx, vendorId);
+        const reportCoverage = coverageView(evaluateReportCoverage(coverageInputs.reports, coverageInputs.fye, new Date()));
+        return { vendor, monitor, events, providers, tlsGradeStale, reportCoverage };
     });
 }
 
