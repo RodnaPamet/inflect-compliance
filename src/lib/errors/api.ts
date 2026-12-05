@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { toApiErrorResponse } from './types';
+import { isAppError, toApiErrorResponse } from './types';
 import { runWithRequestContext, getRequestContext } from '@/lib/observability/context';
 import { logger, extractErrorMeta } from '@/lib/observability/logger';
 import { getTracer } from '@/lib/observability/tracing';
@@ -308,6 +308,7 @@ export function withApiErrorHandling<Context = unknown>(
                         return NextResponse.json(payload, {
                             status,
                             headers: {
+                                ...(isAppError(error) ? error.responseHeaders : undefined),
                                 'x-request-id': requestId,
                                 [API_VERSION_HEADER]: API_VERSION,
                                 'Cache-Control': 'no-store, max-age=0'

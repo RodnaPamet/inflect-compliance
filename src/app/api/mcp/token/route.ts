@@ -41,11 +41,35 @@ import { API_KEY_CREATE_LIMIT } from '@/lib/security/rate-limit-middleware';
 
 export const runtime = 'nodejs';
 
+/**
+ * RFC 8693 §2.1 sends the request form-encoded, which is what a stock OAuth
+ * client does when it finds this endpoint through the authorization-server
+ * metadata (#6120). The JSON body this endpoint always took stays accepted.
+ * Same fields either way; the schema decides.
+ */
+function isFormEncoded(req: NextRequest): boolean {
+    return (req.headers.get('content-type') ?? '').toLowerCase().startsWith('application/x-www-form-urlencoded');
+}
+
+/** A form body as the schema's object: `audience` may repeat, `expires_in` is a number. */
+function formBody(text: string): Record<string, unknown> {
+    const form = new URLSearchParams(text);
+    const out: Record<string, unknown> = {};
+    for (const key of new Set(form.keys())) {
+        const values = form.getAll(key);
+        out[key] = key === 'audience' && values.length > 1 ? values : values[0];
+    }
+    if (typeof out.expires_in === 'string' && /^\d{1,9}$/.test(out.expires_in)) {
+        out.expires_in = Number(out.expires_in);
+    }
+    return out;
+}
+
 export const POST = withApiErrorHandling(
     async (req: NextRequest) => {
         let body: unknown;
         try {
-            body = await req.json();
+            body = isFormEncoded(req) ? formBody(await req.text()) : await req.json();
         } catch {
             throw badRequest('Invalid JSON body');
         }
