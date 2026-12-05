@@ -266,7 +266,7 @@ jobs:
           psql "$PG" -Atc "select count(*), count(distinct \"tenantId\") from \"KnowledgeChunkEmbedding\""
           for BUILD in "16 64" "16 200" "32 200"; do
             set -- $BUILD
-            psql "$PG" -c "DROP INDEX IF EXISTS $IDX" -c "SET maintenance_work_mem='512MB'" -c "CREATE INDEX $IDX ON \"KnowledgeChunkEmbedding\" USING hnsw ((\"embedding\"::vector(384)) vector_cosine_ops) WITH (m = $1, ef_construction = $2) WHERE \"embeddingModel\" = 'intfloat/multilingual-e5-small'"
+            psql "$PG" -c "DROP INDEX IF EXISTS $IDX" -c "SET maintenance_work_mem='512MB'" -c "SET max_parallel_maintenance_workers=0" -c "CREATE INDEX $IDX ON \"KnowledgeChunkEmbedding\" USING hnsw ((\"embedding\"::vector(384)) vector_cosine_ops) WITH (m = $1, ef_construction = $2) WHERE \"embeddingModel\" = 'intfloat/multilingual-e5-small'"
             for MST in 20000 100000; do
               sed -i -E "s/maxScanTuples: [0-9_]+,/maxScanTuples: ${MST},/" $F
               for IT in relaxed_order strict_order; do
