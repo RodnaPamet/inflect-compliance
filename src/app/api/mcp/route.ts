@@ -42,7 +42,7 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
 import { publicBaseUrl } from '@/lib/http/public-base-url';
 import { wwwAuthenticateChallenge } from '@/lib/mcp/oauth-metadata';
-import { isAppError, unauthorized } from '@/lib/errors/types';
+import { badRequest, isAppError, unauthorized } from '@/lib/errors/types';
 import {
     enforceApiKeyRateLimit,
     isRateLimitBypassed,
@@ -69,7 +69,12 @@ import {
     isProposeTool,
     McpProposeToolNotFoundError,
 } from '@/lib/mcp/tools/propose-tools';
-import { listMcpResources, readMcpResource } from '@/lib/mcp/resources';
+import {
+    completeMcpResourceArgument,
+    listMcpResourceTemplates,
+    listMcpResources,
+    readMcpResource,
+} from '@/lib/mcp/resources';
 
 export const runtime = 'nodejs';
 
@@ -213,6 +218,14 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         // enforcement only, no audit row on refusal, no audience, no ceiling.
         listResources: () => listMcpResources(invocation),
         readResource: (uri) => readMcpResource(invocation, uri),
+        // Templates and completion (#6121) take the invocation too, and the
+        // resources gate: they name only what `resources/list` already names.
+        listResourceTemplates: () => listMcpResourceTemplates(invocation),
+        complete: async (request) => {
+            const answer = await completeMcpResourceArgument(invocation, request);
+            if (!answer) throw badRequest('Unknown completion reference');
+            return answer;
+        },
     };
 
     const responses: JsonRpcResponse[] = [];

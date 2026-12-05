@@ -36,11 +36,87 @@ import { badRequest, isAppError } from '@/lib/errors/types';
 
 import { authorizeResourceRead, denyToolCall, type McpInvocation } from './authorize';
 import { MCP_RESOURCES_AUDIENCE } from './token-exchange';
-import type { McpResourceDescriptor, McpResourceContents } from './protocol';
+import {
+    MCP_COMPLETION_MAX_VALUES,
+    type McpCompletionRequest,
+    type McpCompletionResult,
+    type McpResourceContents,
+    type McpResourceDescriptor,
+    type McpResourceTemplate,
+} from './protocol';
 
 const FRAMEWORKS_URI = 'inflect://frameworks';
 const REQ_PREFIX = 'inflect://frameworks/';
 const REQ_SUFFIX = '/requirements';
+
+/**
+ * The one parameterised resource (#6121): a framework's requirement tree, by
+ * key. Every URI it expands to is one `resources/list` already names, read by
+ * the same `readMcpResource` branch, so the template opens no new read.
+ */
+export const FRAMEWORK_REQUIREMENTS_TEMPLATE = `${REQ_PREFIX}{key}${REQ_SUFFIX}`;
+
+const RESOURCE_TEMPLATES: readonly McpResourceTemplate[] = [
+    {
+        uriTemplate: FRAMEWORK_REQUIREMENTS_TEMPLATE,
+        name: 'Framework requirements',
+        description:
+            "One framework's requirement tree and this tenant's coverage of it. `key` " +
+            'is a framework key from `inflect://frameworks`; `completion/complete` offers them.',
+        mimeType: 'application/json',
+    },
+];
+
+/**
+ * `resources/templates/list`. Static, but it is still a door into the
+ * resources surface, so it passes the same gate as listing them: a credential
+ * refused resources is refused their templates, with the same audit row.
+ */
+export async function listMcpResourceTemplates(
+    inv: McpInvocation,
+): Promise<McpResourceTemplate[]> {
+    await authorizeResourceRead(inv);
+    return [...RESOURCE_TEMPLATES];
+}
+
+/**
+ * `completion/complete` for a resource template's argument (#6121). The only
+ * argument is the requirements template's `key`, and its values are the keys
+ * `resources/list` already names: the same gate, the same usecase, so a
+ * completion reveals nothing a list would not. `null` for a reference this
+ * module does not own, which the route answers `-32602`.
+ *
+ * Matching is a case-insensitive prefix, and the answer is sorted so a client
+ * paging by typing sees a stable order.
+ */
+export async function completeMcpResourceArgument(
+    inv: McpInvocation,
+    request: McpCompletionRequest,
+): Promise<McpCompletionResult | null> {
+    if (request.ref.type !== 'ref/resource') return null;
+    if (request.ref.uri !== FRAMEWORK_REQUIREMENTS_TEMPLATE) return null;
+    if (request.argument.name !== 'key') return null;
+    await authorizeResourceRead(inv);
+    const frameworks = await listInstallableFrameworks(inv.ctx);
+    return { completion: prefixCompletion(frameworks.map((f) => f.key), request.argument.value) };
+}
+
+/** Values starting with `typed`, case-insensitively, sorted and capped, with the full count. */
+export function prefixCompletion(
+    candidates: readonly string[],
+    typed: string,
+): McpCompletionResult['completion'] {
+    const needle = typed.toLowerCase();
+    const matches = [...new Set(candidates)]
+        .filter((c) => c.toLowerCase().startsWith(needle))
+        .sort((a, b) => a.localeCompare(b));
+    const values = matches.slice(0, MCP_COMPLETION_MAX_VALUES);
+    return {
+        values,
+        total: matches.length,
+        ...(matches.length > values.length ? { hasMore: true } : {}),
+    };
+}
 
 /**
  * List available resources for the tenant: the framework catalogue plus a
