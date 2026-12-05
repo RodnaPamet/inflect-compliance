@@ -2606,7 +2606,16 @@ in B, approve B's card in A. Five rules in it are easy to undo:
   inviter could refuse.
 
 **A2A messaging** (`usecases/a2a-inbound.ts`, `a2a-outbound.ts`, since #3679)
-carries tasks both ways with one pinned peer. Ten rules in it are easy to undo:
+carries tasks both ways with one pinned peer. Eleven rules in it are easy to undo:
+
+- **`tasks/list` is a pinned peer's own tasks, thirty days, state only** (#6122,
+  owner decisions 2026-12-05). `taskListFor` reads `inboundPeerId` = the peer,
+  `startedAt` within `A2A_TASK_LIST_WINDOW_MS`, keyset-paged on `(startedAt,
+  id)`. A listed task carries id, context and state, never the answer or the
+  proposals (those stay `tasks/get`'s, through `guardEgress` one at a time), and
+  `includeArtifacts` is ignored. A host consumer is refused it in both spellings
+  (`UnsupportedOperationError`), and `CancelTask` stays refused: cancelling a
+  run is a person's authority.
 
 - **The outbound rung lives on the `a2a-peer` connection, never on the peer.**
   The send is that connection's external tool, and its A2A branch in
