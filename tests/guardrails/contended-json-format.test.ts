@@ -360,7 +360,12 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `docs/plan-prisma-7-migration.md` and before
         // `docs/primitives-api-reference.md` ('pl' < 'po' < 'pr'), +3/-0 against
         // main; the previous digest matched main's file before the insert.
-        keyOrderSha: 'e53ecd4e5c5a79ece1d4e9233fcdd8c72eed6bf32181274af011aed774fe3235',
+        //
+        // Moved 2026-12-05 by one sorted ADDITION, docs/cryptography-inventory.md
+        // (#6087), after `docs/coverage-policy.md` and before `docs/dast.md`
+        // ('co' < 'cr' < 'da'), +3/-0 against main; the previous
+        // digest matched main's file before the insert.
+        keyOrderSha: '7f919f31332411202dc4c789b629658d1f803420bac922b06bb962ca2c5363a4',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

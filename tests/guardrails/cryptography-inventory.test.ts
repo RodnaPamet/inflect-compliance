@@ -27,7 +27,14 @@ import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
 import { findPublicKeyUses } from '../helpers/public-key-uses';
 
 const INVENTORY = path.join(REPO_ROOT, 'docs/cryptography-inventory.md');
-const SCANENT_DIST = 'node_modules/@rodnapamet/scanent-contract/dist';
+/** How the package's modules are named in `CLASSIFIED_SITES` and in messages. */
+const SCANENT_DIST = '@rodnapamet/scanent-contract/dist';
+/**
+ * Where Node finds the package's compiled modules. Resolved, never built from
+ * `node_modules/…`: a worktree checkout has no install of its own and finds
+ * the primary clone's by walking up (`dependency-paths-are-resolved`).
+ */
+const scanentDistDir = (): string => path.dirname(require.resolve('@rodnapamet/scanent-contract/harness-contract'));
 
 /** One file, the inventory row that classifies it. */
 const CLASSIFIED_SITES: Readonly<Record<string, string>> = {
@@ -71,7 +78,7 @@ function detectedSites(): Map<string, string[]> {
     }
     // The package's schemas name `ed25519` in every contract that only hands the
     // check on, so its literals are not counted: its calls are.
-    const dist = path.join(REPO_ROOT, SCANENT_DIST);
+    const dist = scanentDistDir();
     for (const name of fs.readdirSync(dist).filter((n) => n.endsWith('.js')).sort()) {
         const rel = `${SCANENT_DIST}/${name}`;
         const uses = findPublicKeyUses(rel, fs.readFileSync(path.join(dist, name), 'utf8'), { literals: false });
@@ -120,6 +127,6 @@ describe('the cryptography inventory (#6087)', () => {
         // Zero is never complete: a path or package move that empties the scan
         // would otherwise pass every assertion above.
         expect(found.size).toBeGreaterThanOrEqual(Object.keys(CLASSIFIED_SITES).length);
-        expect(fs.readdirSync(path.join(REPO_ROOT, SCANENT_DIST)).some((n) => n.endsWith('.js'))).toBe(true);
+        expect(fs.readdirSync(scanentDistDir()).some((n) => n.endsWith('.js'))).toBe(true);
     });
 });
