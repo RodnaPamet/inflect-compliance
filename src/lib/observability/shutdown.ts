@@ -11,6 +11,7 @@ import {
 import { pauseInFlightRuns } from '@/lib/agentic/in-flight-runs';
 import { closeOpenRunStreams } from '@/lib/agentic/open-run-streams';
 import { cutAllOpenStreams } from '@/app-layer/ai/assistant/stream-capacity';
+import { closeOpenListenStreams } from '@/lib/mcp/open-subscriptions';
 
 /**
  * One-shot SIGTERM / SIGINT handler. Drains observability surfaces
@@ -119,6 +120,23 @@ export function installShutdownHandlers(): void {
             // not trust it — same reason as the three stages above. An
             // unguarded throw here would skip OTel AND Sentry.
             logger.warn('shutdown: cutting assistant streams threw', {
+                component: 'shutdown',
+                error: err instanceof Error ? err.message : String(err),
+            });
+        }
+
+        // Stage 3c — end open MCP `subscriptions/listen` streams gracefully
+        // (#6121): each sends the listen request's own result, which tells the
+        // client the subscription closed cleanly and to re-open it against the
+        // next pod. Synchronous and never-throwing by contract, like 3 and 3b,
+        // so it needs no budget.
+        try {
+            const { closed } = closeOpenListenStreams();
+            if (closed > 0) {
+                logger.info('shutdown: closed MCP listen streams', { component: 'shutdown', count: closed });
+            }
+        } catch (err) {
+            logger.warn('shutdown: closing MCP listen streams threw', {
                 component: 'shutdown',
                 error: err instanceof Error ? err.message : String(err),
             });
