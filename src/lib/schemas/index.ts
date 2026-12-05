@@ -1257,9 +1257,9 @@ export const UpdateVendorSchema = z.object({
 });
 
 export const CreateVendorDocumentSchema = z.object({
-    // The types a person may record now (#6017): a service-organisation report
-    // type is readable before it is recordable, so it is refused here until
-    // deploy 2 sets SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE.
+    // The types a person may record now (#6017). Since deploy 2 this is every
+    // type; SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE is the brake that would
+    // take the service-organisation report types out again.
     type: z.enum(RECORDABLE_VENDOR_DOCUMENT_TYPES),
     fileId: z.string().optional().nullable(),
     externalUrl: z.string().url().max(1000).optional().nullable(),

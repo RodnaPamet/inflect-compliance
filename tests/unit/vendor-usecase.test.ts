@@ -329,19 +329,23 @@ describe('vendor documents', () => {
         expect(payload.action).toBe('VENDOR_DOCUMENT_ADDED');
     });
 
-    // #6017 deploy 1: a service-organisation report type is readable before it
-    // is recordable. The usecase refuses it before any write, so no row carrying
-    // it exists while a container whose Prisma client predates the value runs.
+    // #6017 deploy 2: the service-organisation report types are recordable.
     it.each(['SOC1_TYPE1', 'SOC1_TYPE2', 'BRIDGE_LETTER'])(
-        'addVendorDocument refuses %s until it is recordable, writing nothing',
+        'addVendorDocument records %s and audits it',
         async (type) => {
-            await expect(addVendorDocument(editorCtx, 'v-1', { type, title: 'Report' })).rejects.toMatchObject({
-                status: 400,
-            });
-            expect(VendorDocumentRepository.create).not.toHaveBeenCalled();
-            expect(logEvent).not.toHaveBeenCalled();
+            (VendorDocumentRepository.create as jest.Mock).mockResolvedValue({ id: 'd-1', vendorId: 'v-1', type });
+            await addVendorDocument(editorCtx, 'v-1', { type, title: 'Report' });
+            expect((VendorDocumentRepository.create as jest.Mock).mock.calls[0][3].type).toBe(type);
+            expect((logEvent as jest.Mock).mock.calls[0][2].action).toBe('VENDOR_DOCUMENT_ADDED');
         },
     );
+
+    it('addVendorDocument refuses a type no row can carry, writing nothing', async () => {
+        await expect(addVendorDocument(editorCtx, 'v-1', { type: 'SOC3', title: 'Report' })).rejects.toMatchObject({
+            status: 400,
+        });
+        expect(VendorDocumentRepository.create).not.toHaveBeenCalled();
+    });
 
     it('addVendorDocument passes null fields through (clear contract)', async () => {
         (VendorDocumentRepository.create as jest.Mock).mockResolvedValue({ id: 'd-1', vendorId: 'v-1', type: 'SOC2' });
