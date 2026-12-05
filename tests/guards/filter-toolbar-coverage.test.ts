@@ -110,6 +110,8 @@ const EXEMPTIONS: Record<string, string> = {
         "Members sub-table on the RBAC admin dashboard — fixed list of tenant memberships with no faceting (members admin owns the writes; RBAC is read-only matrix).",
     "src/app/t/[tenantSlug]/(app)/access-reviews/[reviewId]/AccessReviewDetailClient.tsx":
         "Detail-page roster sub-table — fixed scope (decisions in this campaign) with inline per-row decision controls; not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/vendors/[vendorId]/_components/VendorClientControlsPanel.tsx":
+        "Detail-page client-side controls sub-table (#6017) — fixed scope (the controls one vendor's SOC report relies on the client for, at most 200); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/vendors/[vendorId]/page.tsx":
         "Detail-page documents sub-table (R11-PR7) — fixed scope (documents attached to this one vendor); not a faceted-filter surface.",
     // B4 (2026-06-07): the controls DETAIL page no longer has a DataTable —

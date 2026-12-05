@@ -34,6 +34,7 @@ Keep each supplier's risk on record and up to date: what they do for you, what t
 | --- | --- |
 | **{{ui:vendors.detail.tabs.overview}}** | The vendor's details, its risk and its key dates |
 | **{{ui:vendors.detail.tabs.documents}}** | Contracts, certificates, reports and other files or links, sorted into folders |
+| **{{ui:vendors.detail.tabs.clientControls}}** | The controls the vendor's SOC 1 or SOC 2 report says you must operate, and which of your own controls meets each one |
 | **{{ui:vendors.detail.tabs.assessments}}** | Questionnaires sent to the vendor, their answers and scores |
 | **{{ui:vendors.detail.tabs.monitoring}}** | Signals collected about the vendor, such as breaches or certificate changes, and the grade of its website's encryption. When the latest check could not grade the site, the grade is marked **{{ui:vendors.monitoring.tlsStale}}** with the date of that check and why it failed, for example that the site refused the monitor or could not be reached. A failed **{{ui:vendors.monitoring.runNow}}** or settings change is shown in the panel |
 | **{{ui:vendors.detail.tabs.links}}** | The controls, risks, assets and other records the vendor is linked to |
@@ -56,6 +57,12 @@ Click **{{ui:vendors.detail.autofill}}**. The app reads the vendor's public webs
 ### Add a document
 
 On **{{ui:vendors.detail.tabs.documents}}**, click **{{ui:vendors.detail.addDocument}}**, choose a **{{ui:vendors.detail.type}}**, give a **{{ui:vendors.detail.title}}** and the document's **{{ui:vendors.detail.externalUrl}}**, and optionally a **{{ui:vendors.detail.folder}}** and **{{ui:vendors.detail.notes}}**. Removing a document gives you a few seconds to click **{{ui:vendors.detail.undo}}**.
+
+### Record the controls a vendor relies on you for
+
+A SOC 1 or SOC 2 report lists controls that you, the vendor's customer, must operate for the vendor's own controls to work, such as reviewing who can reach the service. On **{{ui:vendors.detail.tabs.clientControls}}**, click **{{ui:vendors.detail.clientControls.add}}**. Give the **{{ui:vendors.detail.clientControls.reference}}** and a short **{{ui:vendors.detail.clientControls.description}}**: put it in your own words rather than copying the report. Optionally choose the **{{ui:vendors.detail.clientControls.source}}** it comes from (only SOC 1 and SOC 2 reports recorded on **{{ui:vendors.detail.tabs.documents}}** are offered) and **{{ui:vendors.detail.clientControls.control}}**, then click **{{ui:vendors.detail.clientControls.save}}**.
+
+The tab says how many are linked to one of your controls. A row with none says **{{ui:vendors.detail.clientControls.notLinked}}**, and a row whose control was deleted says **{{ui:vendors.detail.clientControls.controlDeleted}}**: neither counts as linked. Removing a row gives you a few seconds to click **{{ui:vendors.detail.undo}}**.
 
 ### Send a questionnaire
 

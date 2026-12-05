@@ -58,6 +58,7 @@ model Vendor {
   assessments              VendorAssessment[]
   contacts                 VendorContact[]
   documents                VendorDocument[]
+  clientControls           VendorClientControl[]
   docExtractions           VendorDocExtraction[]
   monitors                 VendorMonitor[]
   postureEvents            VendorPostureEvent[]
@@ -142,6 +143,7 @@ model VendorDocument {
   uploadedBy       User                  @relation("VendorDocUploader", fields: [uploadedByUserId], references: [id])
   vendor           Vendor                @relation(fields: [vendorId, tenantId], references: [id, tenantId], onDelete: Cascade)
   extractions      VendorDocExtraction[]
+  clientControls   VendorClientControl[]
 
   @@index([tenantId, vendorId])
   @@index([tenantId, vendorId, type])
@@ -154,6 +156,41 @@ model VendorDocument {
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   @@unique([id, tenantId])
+}
+
+/// A control a vendor's service-organisation report says the CLIENT must operate
+/// for the vendor's own controls to work (a complementary user entity control,
+/// ISA 402; #6017). One row per control the report names, optionally linked to
+/// the tenant's own control that meets it, so the vendor page can answer "is
+/// everything this vendor relies on us for actually in place?".
+///
+/// Numbers and paraphrase only: `reference` is the report's own number and
+/// `description` a short paraphrase, never pasted report text. The paraphrase is
+/// encrypted at rest (Epic B) and sanitised at the usecase.
+///
+/// `documentId` and `controlId` are column-scoped SET NULL in the migration:
+/// deleting the report or the control keeps the row and leaves it unlinked.
+/// Do NOT write `onDelete: SetNull` here: on a composite FK it would also null
+/// `tenantId` and the delete would fail (see `ControlException.compensatingControl`).
+model VendorClientControl {
+  id              String          @id @default(cuid())
+  tenantId        String
+  vendorId        String
+  documentId      String?
+  controlId       String?
+  reference       String?
+  description     String
+  createdByUserId String
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  tenant          Tenant          @relation(fields: [tenantId], references: [id])
+  vendor          Vendor          @relation(fields: [vendorId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  document        VendorDocument? @relation(fields: [documentId, tenantId], references: [id, tenantId])
+  control         Control?        @relation(fields: [controlId, tenantId], references: [id, tenantId])
+
+  @@index([tenantId, vendorId, createdAt])
+  @@index([tenantId, controlId])
+  @@index([tenantId, documentId])
 }
 
 model QuestionnaireTemplate {

@@ -61,3 +61,15 @@ export const RECORDABLE_VENDOR_DOCUMENT_TYPES = VENDOR_DOCUMENT_TYPES.filter((t)
 export function isRecordableVendorDocumentType(type: string): type is VendorDocumentTypeValue {
     return (RECORDABLE_VENDOR_DOCUMENT_TYPES as readonly string[]).includes(type);
 }
+
+/**
+ * The reports that list complementary user entity controls: the controls the
+ * CLIENT must operate for the vendor's own controls to work (#6017). A
+ * client-side control may name one of these as its source. A bridge letter
+ * covers a period gap and names none, so it is not a source.
+ */
+export const CLIENT_CONTROL_SOURCE_DOCUMENT_TYPES = ['SOC1_TYPE1', 'SOC1_TYPE2', 'SOC2'] as const;
+
+export function isClientControlSourceDocumentType(type: string): boolean {
+    return (CLIENT_CONTROL_SOURCE_DOCUMENT_TYPES as readonly string[]).includes(type);
+}

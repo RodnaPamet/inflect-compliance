@@ -44,6 +44,7 @@ import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Heading } from '@/components/ui/typography';
 import { MetaStrip } from '@/components/ui/meta-strip';
 import { VendorMonitoringPanel } from './_components/VendorMonitoringPanel';
+import { VendorClientControlsPanel } from './_components/VendorClientControlsPanel';
 import {
     VENDOR_STATUS_VARIANT,
     VENDOR_CRITICALITY_VARIANT,
@@ -98,11 +99,11 @@ const LINK_ENTITY_HREF: Record<string, (id: string) => string> = {
     EVIDENCE: (id) => `/evidence/${id}`,
 };
 
-type Tab = 'overview' | 'documents' | 'assessments' | 'monitoring' | 'links' | 'bundles' | 'subprocessors' | 'tasks';
+type Tab = 'overview' | 'documents' | 'client-controls' | 'assessments' | 'monitoring' | 'links' | 'bundles' | 'subprocessors' | 'tasks';
 
 /** Runtime list of the Tab union — used to validate the `?tab=` param. */
 const VENDOR_TABS: readonly Tab[] = [
-    'overview', 'documents', 'assessments', 'monitoring',
+    'overview', 'documents', 'client-controls', 'assessments', 'monitoring',
     'links', 'bundles', 'subprocessors', 'tasks',
 ];
 
@@ -136,7 +137,7 @@ interface VendorDetail {
     privacyPolicyUrl: string | null;
     securityPageUrl: string | null;
     owner?: VendorOwner | null;
-    _count?: { documents: number; assessments: number; contacts: number; links: number };
+    _count?: { documents: number; assessments: number; contacts: number; links: number; clientControls?: number };
 }
 interface VendorEditForm {
     name: string;
@@ -853,6 +854,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
     const tabs: { key: Tab; label: string; count?: number }[] = [
         { key: 'overview', label: tx('detail.tabs.overview') },
         { key: 'documents', label: tx('detail.tabs.documents'), count: vendor._count?.documents || 0 },
+        { key: 'client-controls', label: tx('detail.tabs.clientControls'), count: vendor._count?.clientControls || 0 },
         { key: 'assessments', label: tx('detail.tabs.assessments'), count: vendor._count?.assessments || 0 },
         { key: 'monitoring', label: tx('detail.tabs.monitoring') },
         { key: 'links', label: tx('detail.tabs.links') },
@@ -1478,6 +1480,16 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                         </Modal.Footer>
                     </Modal>
                 </div>
+            )}
+
+            {/* CLIENT-SIDE CONTROLS — what this vendor's SOC report relies on us for (#6017) */}
+            {tab === 'client-controls' && (
+                <VendorClientControlsPanel
+                    tenantSlug={params.tenantSlug}
+                    vendorId={params.vendorId}
+                    canWrite={!!canWrite}
+                    onChange={fetchVendor}
+                />
             )}
 
             {/* MONITORING — continuous posture (breach / attestation / TLS) */}

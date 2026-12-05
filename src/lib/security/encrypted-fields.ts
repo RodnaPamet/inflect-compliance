@@ -326,6 +326,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // ─── Vendor ────────────────────────────────────────
     Vendor: ['description'],
     VendorDocument: ['notes'],
+    // #6017 — the paraphrase of a control a vendor's report says the client
+    // must operate. A description of the customer's own control environment.
+    VendorClientControl: ['description'],
     VendorAssessment: ['notes'],
     VendorEvidenceBundle: ['description'],
 

@@ -176,6 +176,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     LossEvent: { usecases: ['src/app-layer/usecases/loss-event.ts'], sanitizer: 'sanitizePlainText' },
     Vendor: { usecases: ['src/app-layer/usecases/vendor.ts'], sanitizer: 'sanitizePlainText' },
     VendorDocument: { usecases: ['src/app-layer/usecases/vendor.ts'], sanitizer: 'sanitizePlainText' },
+    // #6017 — the client-side control's paraphrase (and its reference).
+    VendorClientControl: { usecases: ['src/app-layer/usecases/vendor-client-controls.ts'], sanitizer: 'sanitizePlainText' },
     VendorAssessment: { usecases: ['src/app-layer/usecases/vendor.ts'], sanitizer: 'sanitizePlainText' },
     VendorEvidenceBundle: {
         usecases: ['src/app-layer/usecases/vendor-assessment-review.ts'],

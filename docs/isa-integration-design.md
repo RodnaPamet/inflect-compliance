@@ -74,7 +74,18 @@ read: the assembler already held every fact it points at.
 includes them while `SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE` is true.
 Setting it to false is the brake: new rows stop and stored ones still read.
 `tests/unit/vendor-document-types.test.ts` holds the classification against the
-database enum. The client-side controls and the report-coverage posture follow.
+database enum.
+
+The client-side controls (complementary user entity controls) are recorded per
+vendor in `VendorClientControl`: the report's own number, a short paraphrase
+(sanitised and encrypted at rest, never pasted report text), an optional source
+report of this vendor of a type in `CLIENT_CONTROL_SOURCE_DOCUMENT_TYPES` (SOC 1
+Type 1 and Type 2, SOC 2; a bridge letter names none), and an optional link to
+one of the workspace's own controls. The vendor page's Client controls tab
+reports how many are linked to a live control; a deleted control counts as not
+linked, and an empty list shows the empty state, never "covered". Writes take
+`vendors.edit` (`usecases/vendor-client-controls.ts`). Deleting the control or
+the report nulls only that pointer. The report-coverage posture follows.
 
 The pieces the remaining tracks build on exist:
 

@@ -340,6 +340,7 @@ a `userId` but stores no contact PII).
 | `VendorAssessmentTemplateQuestion` | Configuration | No | None today — cascade on parent/tenant delete only | Lives with tenant; purged on tenant deletion |
 | `VendorAssessmentTemplateSection` | Configuration | No | None today — cascade on parent/tenant delete only | Lives with tenant; purged on tenant deletion |
 | `VendorContact` | Business record | Yes | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
+| `VendorClientControl` | Business record | No | None today — cascade on vendor/tenant delete only; deleting its report or linked control nulls only that pointer | Indefinite while tenant active — review w/ compliance |
 | `VendorDocument` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `VendorEvidenceBundle` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |
 | `VendorEvidenceBundleItem` | Business record | No | None today — cascade on parent/tenant delete only | Indefinite while tenant active — review w/ compliance |

@@ -171,6 +171,9 @@ const EXEMPTIONS: Record<string, string> = {
     // documents sub-table. Detail page (EntityDetailLayout).
     'vendors/[vendorId]/page.tsx':
         'detail page — DataTable is the inner documents sub-table (R11-PR7)',
+    // #6017 — the vendor detail page's Client controls tab.
+    'vendors/[vendorId]/_components/VendorClientControlsPanel.tsx':
+        'detail page — DataTable is the inner client-side controls sub-table (#6017)',
 
     // Asset 360° detail page mounts DataTable for the Vulnerabilities
     // sub-tab. Detail page (EntityDetailLayout), not a list page.
