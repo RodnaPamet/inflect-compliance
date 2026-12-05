@@ -79,6 +79,7 @@ import {
 } from '../authorize';
 import { RpcErrorCode, type McpToolDescriptor, type McpToolResult } from '../protocol';
 import type { McpToolAuthorization } from './types';
+import { PROPOSE_TOOL_ANNOTATIONS } from '../tool-annotations';
 
 export interface McpProposeTool {
     name: string;
@@ -299,6 +300,8 @@ export function listProposeToolDescriptors(inv: McpInvocation): McpToolDescripto
         name: t.name,
         description: t.description,
         inputSchema: t.inputSchema,
+        // A propose call queues a proposal a person decides (#6115).
+        annotations: { ...PROPOSE_TOOL_ANNOTATIONS },
     }));
 }
 
