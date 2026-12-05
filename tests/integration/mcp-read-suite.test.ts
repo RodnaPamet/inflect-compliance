@@ -434,6 +434,51 @@ describeFn('MCP read suite (real route, real key, real RLS)', () => {
         expect(r.error?.message).toMatch(/permission to view frameworks/i);
     });
 
+    /**
+     * PROMPTS (#6121) are offered only with their tools. `keyEveryDomainA`
+     * reads every domain but holds no `mcp:propose`, so the one prompt that
+     * proposes (`draft_risk_treatment`) is neither listed nor served to it, and
+     * the refusal is a hash-chained row like a tool's. `keyRisksA` reaches none
+     * of the framework or control tools, so it is offered no prompt at all.
+     */
+    it('prompts/list offers the prompts whose tools the key is offered, and prompts/get serves one', async () => {
+        const listed = async (token: string) => {
+            const { json } = await rpc(token, { jsonrpc: '2.0', id: 50, method: 'prompts/list' });
+            return (json as { result: { prompts: Array<{ name: string }> } }).result.prompts.map((p) => p.name);
+        };
+        expect((await listed(keyEveryDomainA)).sort()).toEqual([
+            'draft_soa_justification',
+            'framework_gap_analysis',
+            'review_control_evidence',
+        ]);
+        expect(await listed(keyRisksA)).toEqual([]);
+
+        const { json } = await rpc(keyEveryDomainA, {
+            jsonrpc: '2.0', id: 51, method: 'prompts/get',
+            params: { name: 'framework_gap_analysis', arguments: { framework: FW_KEY } },
+        });
+        const text = (json as { result: { messages: Array<{ content: { text: string } }> } })
+            .result.messages[0].content.text;
+        expect(text).toContain(JSON.stringify(FW_KEY));
+        expect(text).toContain('find_coverage_gaps');
+    });
+
+    it('prompts/get refuses a prompt whose tools the key is not offered, and records why', async () => {
+        const before = new Date();
+        const { json } = await rpc(keyEveryDomainA, {
+            jsonrpc: '2.0', id: 52, method: 'prompts/get',
+            params: { name: 'draft_risk_treatment', arguments: { risk: 'anything' } },
+        });
+        const r = json as { result?: unknown; error?: { message: string } };
+        expect(r.result).toBeUndefined();
+        expect(r.error?.message).toMatch(/propose_controls/);
+        const rows = await prisma.auditLog.findMany({
+            where: { tenantId: TENANT_A, action: 'AUTHZ_DENIED', entityId: 'prompt:draft_risk_treatment', createdAt: { gte: before } },
+            take: 5,
+        });
+        expect(rows).toHaveLength(1);
+    });
+
     it('resources/list refuses a key without frameworks:read', async () => {
         // The behaviour change from `assertCanViewFrameworks` reading the
         // permission instead of the role. `keyRisksA` holds `mcp:read` +
