@@ -169,7 +169,7 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
     'vendors.view': [
         'Vendor', 'VendorAnswerProposal', 'VendorAssessment', 'VendorAssessmentAnswer',
         'VendorAssessmentTemplate', 'VendorAssessmentTemplateQuestion',
-        'VendorAssessmentTemplateSection', 'VendorContact', 'VendorDocExtraction',
+        'VendorAssessmentTemplateSection', 'VendorClientControl', 'VendorContact', 'VendorDocExtraction',
         'VendorDocument', 'VendorEvidenceBundle', 'VendorEvidenceBundleItem', 'VendorLink',
         'VendorMonitor', 'VendorPostureEvent', 'VendorRelationship',
         'QuestionnaireTemplate', 'QuestionnaireQuestion',

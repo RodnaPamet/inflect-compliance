@@ -1940,6 +1940,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'vendors.edit IS the predicate assertCanManageVendors reads.',
     },
     {
+        path: new RegExp(`^${T}\\/vendors\\/[^/]+\\/client-controls(\\/[^/]+)?$`),
+        methods: ['POST', 'PATCH', 'DELETE'],
+        permission: 'vendors.edit',
+        note:
+            'Recording, re-linking or removing a control a vendor\'s SOC 1 / ' +
+            'SOC 2 report says the client must operate (#6017, ISA 402). ' +
+            'vendors.edit IS the predicate assertCanManageVendors reads.',
+    },
+    {
         path: new RegExp(`^${T}\\/vendor-assessment-reviews\\/[^/]+\\/revoke$`),
         methods: ['POST'],
         permission: 'vendors.edit',

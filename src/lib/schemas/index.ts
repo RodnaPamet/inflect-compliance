@@ -1272,6 +1272,26 @@ export const CreateVendorDocumentSchema = z.object({
     folder: z.string().max(120).optional().nullable(),
 }).strip();
 
+// #6017 — a client-side control (complementary user entity control) a vendor's
+// report says the client must operate. Numbers and paraphrase only: the
+// report's own number, and a short paraphrase, never pasted report text.
+export const VENDOR_CLIENT_CONTROL_REFERENCE_MAX = 40;
+export const VENDOR_CLIENT_CONTROL_DESCRIPTION_MAX = 1000;
+
+export const CreateVendorClientControlSchema = z.object({
+    reference: z.string().max(VENDOR_CLIENT_CONTROL_REFERENCE_MAX).optional().nullable(),
+    description: z.string().trim().min(1).max(VENDOR_CLIENT_CONTROL_DESCRIPTION_MAX),
+    documentId: z.string().min(1).max(100).optional().nullable(),
+    controlId: z.string().min(1).max(100).optional().nullable(),
+}).strict();
+
+export const UpdateVendorClientControlSchema = z.object({
+    reference: z.string().max(VENDOR_CLIENT_CONTROL_REFERENCE_MAX).optional().nullable(),
+    description: z.string().trim().min(1).max(VENDOR_CLIENT_CONTROL_DESCRIPTION_MAX).optional(),
+    documentId: z.string().min(1).max(100).optional().nullable(),
+    controlId: z.string().min(1).max(100).optional().nullable(),
+}).strict();
+
 export const StartAssessmentSchema = z.object({
     templateKey: z.string().min(1).max(100),
 }).strip();

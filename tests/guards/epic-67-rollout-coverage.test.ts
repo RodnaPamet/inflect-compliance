@@ -31,6 +31,13 @@ interface SiteContract {
 
 const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
     {
+        // #6017 — removing a client-side control a vendor's SOC report lists.
+        // The DELETE is sent when the window closes; Undo restores the row.
+        file: 'src/app/t/[tenantSlug]/(app)/vendors/[vendorId]/_components/VendorClientControlsPanel.tsx',
+        name: 'Vendor client-side control removal (vendor detail, Client controls tab)',
+        handlers: ['removeClientControl'],
+    },
+    {
         // #6039 — evidence given in answer to an audit's evidence request.
         // Unlinking leaves the evidence in the library; only the link goes.
         file: 'src/app/t/[tenantSlug]/(app)/audits/requests/_components/EvidenceLinker.tsx',

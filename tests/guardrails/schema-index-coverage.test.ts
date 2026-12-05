@@ -1141,6 +1141,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'filtered only by tenantId plus leading-indexed FK / status columns — Layers A/B cover its query shapes; no curated composite index needed today.',
     VendorAssessmentTemplateQuestion:
         'fetched per template via a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed today.',
+    VendorClientControl:
+        'listed per vendor ordered by createdAt through @@index([tenantId, vendorId, createdAt]), capped at MAX_CLIENT_CONTROLS_PER_VENDOR + 1 (#6017); no curated list composite needed.',
     VendorDocument:
         'fetched per vendor via a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed today.',
     VendorEvidenceBundle:
