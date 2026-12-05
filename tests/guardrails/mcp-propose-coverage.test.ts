@@ -78,10 +78,14 @@ describe('MCP propose — scope model', () => {
         // writes exactly one audit row, in one place. The runner DECLARES the
         // capability and the gate ENFORCES it; both halves are asserted, each
         // bounded to the function that owns it, because either alone would pass
-        // while the other was gone.
-        expect(functionBodyOf(proposeTools, 'runProposeTool')).toMatch(
+        // while the other was gone. The declaration lives in
+        // `runProposeToolAskingUser` (#6121, the elicitation path), and
+        // `runProposeTool` is only its non-asking wrapper, so the wrapper is
+        // held to delegating there rather than to a path of its own.
+        expect(functionBodyOf(proposeTools, 'runProposeToolAskingUser')).toMatch(
             /capability:\s*['"]propose['"]/,
         );
+        expect(functionBodyOf(proposeTools, 'runProposeTool')).toMatch(/\brunProposeToolAskingUser\(/);
         const gate = functionBodyOf(read('src/lib/mcp/authorize.ts'), 'authorizeToolCall');
         expect(gate).toMatch(/enforceMcpCapability\(/);
     });
