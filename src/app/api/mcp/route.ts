@@ -40,6 +40,8 @@ import { NextRequest } from 'next/server';
 
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
+import { traceOperation } from '@/lib/observability/tracing';
+import { linkFromMeta } from '@/lib/observability/trace-context';
 import { isAppError, unauthorized } from '@/lib/errors/types';
 import {
     enforceApiKeyRateLimit,
@@ -75,6 +77,11 @@ export const runtime = 'nodejs';
  * Tool/resource errors surface IN-BAND as JSON-RPC errors (HTTP 200) so the
  * client's MCP session stays intact and no internal detail leaks.
  */
+/** The method as a span attribute: the caller writes it, so only a plain name is kept. */
+function spanMethodName(method: unknown): string {
+    return typeof method === 'string' && /^[A-Za-z0-9_./-]{1,64}$/.test(method) ? method : 'other';
+}
+
 export const POST = withApiErrorHandling(async (req: NextRequest) => {
     // Transport-level auth, step one — throws unauthorized/forbidden → HTTP
     // 401/403. Only the credential and its MCP scope: cheap, and enough to know
@@ -193,7 +200,15 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         const request = raw as JsonRpcRequest;
         const id = request?.id ?? null;
         try {
-            const response = await dispatchMcp(request, handlers);
+            // One span per message, LINKED to the trace its `params._meta`
+            // names, if any (#6118). The request's own parent is its header's.
+            const link = linkFromMeta(request?.params);
+            const response = await traceOperation(
+                'mcp.message',
+                { 'mcp.method.name': spanMethodName(request?.method) },
+                () => dispatchMcp(request, handlers),
+                link ? [link] : undefined,
+            );
             if (response !== null) responses.push(response);
         } catch (err) {
             responses.push(toRpcError(id, err));
