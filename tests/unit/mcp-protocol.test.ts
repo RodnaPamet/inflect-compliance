@@ -324,10 +324,12 @@ describe('dispatchMcp — tools/list and tools/call', () => {
             },
             handlers,
         );
-        expect(handlers.callTool).toHaveBeenCalledWith('ic_list_controls', {
-            limit: 5,
-            status: 'ACTIVE',
-        });
+        // A handshake-era call can never be asked a question (#6121).
+        expect(handlers.callTool).toHaveBeenCalledWith(
+            'ic_list_controls',
+            { limit: 5, status: 'ACTIVE' },
+            { supported: false, responses: {} },
+        );
     });
 
     it('does NOT swallow a handler exception — the route maps it', async () => {

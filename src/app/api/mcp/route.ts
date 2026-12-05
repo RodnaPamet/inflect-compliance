@@ -65,7 +65,7 @@ import { listReadToolDescriptors, runReadTool, McpToolNotFoundError } from '@/li
 import { approvedToolDescriptors } from '@/lib/agentic/tool-manifest-store';
 import {
     listProposeToolDescriptors,
-    runProposeTool,
+    runProposeToolAskingUser,
     isProposeTool,
     McpProposeToolNotFoundError,
 } from '@/lib/mcp/tools/propose-tools';
@@ -216,8 +216,10 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         // `authorizeToolCall` (#4205). A propose call is not scanned here: the
         // queue scans the proposed content itself and quarantines a non-clean
         // item as a row a reviewer sees (see `assertMcpArgumentsAllowed`).
-        callTool: async (name, args) => {
-            if (isProposeTool(name)) return runProposeTool(invocation, name, args);
+        callTool: async (name, args, elicitation) => {
+            if (isProposeTool(name)) {
+                return runProposeToolAskingUser(invocation, name, args, elicitation);
+            }
             return runReadTool(invocation, name, args, {
                 beforeRun: () => assertMcpArgumentsAllowed(invocation.ctx, name, args),
             });
