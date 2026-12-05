@@ -133,7 +133,7 @@ describe('OrgEvaluationsCard — who switches', () => {
         }
         expect(screen.getByTestId('org-evals-garak-toggle')).toHaveAttribute('aria-checked', 'true');
         expect(screen.getByTestId('org-evals-ragas-toggle')).toHaveAttribute('aria-checked', 'false');
-        expect(screen.getByTestId('org-evals-ragas-switch')).toHaveTextContent('While on, it may spend: USD 4 a night');
+        expect(screen.getByTestId('org-evals-ragas-switch')).toHaveTextContent('While on, it may spend: USD 10 a run, once a week');
         expect(screen.getByTestId('org-evals-garak-switch')).toHaveTextContent('USD 2.50 a night');
     });
 
@@ -222,15 +222,15 @@ describe('OrgEvaluationsCard — facts and links', () => {
     it('shows each schedule and spending cap', () => {
         renderCard(switches(false));
         const ragas = screen.getByTestId('org-evals-ragas');
-        expect(ragas).toHaveTextContent('00:40 UTC');
-        expect(ragas).toHaveTextContent('USD 4 a night');
-        expect(ragas).toHaveTextContent('USD 6.50 nightly cap shared with the garak evaluation');
+        expect(ragas).toHaveTextContent('Every Sunday at 00:40 UTC');
+        expect(ragas).toHaveTextContent('USD 10 a run, once a week');
+        expect(ragas).toHaveTextContent('USD 12.50 daily cap shared with the garak evaluation');
         expect(ragas).toHaveTextContent('D-EV-11');
         expect(ragas).toHaveTextContent('RAGAS_ANTHROPIC_API_KEY');
         const garak = screen.getByTestId('org-evals-garak');
-        expect(garak).toHaveTextContent('01:15 UTC');
+        expect(garak).toHaveTextContent('Every night at 01:15 UTC');
         expect(garak).toHaveTextContent('USD 2.50 a night');
-        expect(garak).toHaveTextContent('USD 6.50 nightly cap');
+        expect(garak).toHaveTextContent('USD 12.50 daily cap shared with the weekly Ragas evaluation');
         expect(garak).toHaveTextContent('D-EV-11');
         expect(garak).toHaveTextContent('GARAK_CI_ANTHROPIC_KEY');
         const inspect = screen.getByTestId('org-evals-inspect');

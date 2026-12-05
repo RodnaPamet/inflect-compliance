@@ -141,7 +141,7 @@ describe('search_knowledge is offered only with a passing record for the current
     });
 
     it('a record over the Ragas share, or priced under another table, is refused by the record check', () => {
-        expect(refusal(resolve({ 'r.json': record({ spendUsd: 4.01 }) }))).toBe('SPEND_OVER_SHARE');
+        expect(refusal(resolve({ 'r.json': record({ spendUsd: 10.01 }) }))).toBe('SPEND_OVER_SHARE');
         const reprice = record();
         reprice.judgeRevision.priceTableHash = `sha256:${'b'.repeat(64)}`;
         expect(refusal(resolve({ 'r.json': reprice }))).toBe('PRICE_TABLE_MISMATCH');

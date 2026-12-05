@@ -56,10 +56,11 @@ describe('1. the typed content matches the workflows it describes', () => {
 
     it.each(EVAL_NIGHTLIES.map((n) => [n.key, n] as const))('%s', (_key, n) => {
         const wf = read(`.github/workflows/${n.workflowFile}`);
-        const cron = /cron:\s*'(\d+) (\d+) \* \* \*'/.exec(wf);
+        const cron = /cron:\s*'(\d+) (\d+) \* \* (\*|[0-6])'/.exec(wf);
         expect(cron).not.toBeNull();
-        const [, minute, hour] = cron!;
+        const [, minute, hour, weekday] = cron!;
         expect(n.scheduleUtc).toBe(`${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`);
+        expect(n.scheduleWeekday).toBe(weekday === '*' ? null : Number(weekday));
         // The repository variables the workflow reads: the switch endpoint's
         // URL, and the workspace the shared (organisation-level) key needs,
         // which is read only where the dedicated key is absent. No switch

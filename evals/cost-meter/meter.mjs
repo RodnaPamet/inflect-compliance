@@ -3,9 +3,9 @@
  * The CI evaluation cost meter, shared by garak and Ragas
  * (docs/ai-architecture/ragas.md sub-phase 0.6; D-EV-1 and D-EV-2).
  *
- * One nightly cap on the dedicated CI key, USD 6.50 (D-EV-1 and D-EV-2 as
- * amended by the owner on 2026-11-17; it was USD 5), split into per-job SHARES
- * (`shares.json`): garak USD 2.50, Ragas USD 4.00 (D-EV-11, amended the same
+ * One daily cap on the dedicated CI key, USD 12.50 (D-EV-1 and D-EV-2 as
+ * amended by the owner on 2026-11-17 and 2026-12-05; it was USD 5, then 6.50), split into per-job SHARES
+ * (`shares.json`): garak USD 2.50, Ragas USD 10.00 weekly (D-EV-11, amended the same
  * day). The meter enforces whatever split the file states, under the decided
  * cap. A share lists the MODELS it may spend on (Ragas: its Haiku judge and
  * the product's answer model; garak: Haiku alone), each priced from the
@@ -41,11 +41,12 @@ import { pathToFileURL } from 'node:url';
 
 /**
  * The owner's decided ceiling (D-EV-1, D-EV-2: one shared cap a night; USD 5
- * from 2026-11-11, USD 6.50 from the owner's amendment of 2026-11-17).
+ * from 2026-11-11, USD 6.50 from the owner's amendment of 2026-11-17, USD 12.50 from
+ * the owner's decision of 2026-12-05: Ragas weekly with a USD 10 share).
  * `shares.json` may state a LOWER nightly cap; nothing in a file can raise
  * this one. How it is split between jobs is D-EV-11 (`shares.json`).
  */
-export const DECIDED_NIGHTLY_CAP_USD = 6.5;
+export const DECIDED_NIGHTLY_CAP_USD = 12.5;
 
 const MICRO = 1_000_000;
 
@@ -104,7 +105,7 @@ export function usdFor(price, inputTokens, outputTokens) {
 
 /**
  * Every reason the shares cannot be metered, or `[]`. Refuses: a cap above the
- * decided USD 6.50; a share that is not a positive whole-cent amount; shares
+ * decided USD 12.50; a share that is not a positive whole-cent amount; shares
  * that SUM above the cap (in integer cents, so 2.50 + 4.01 is caught exactly);
  * a share that lists no model, or one model twice; and a listed model the
  * price table does not price.
