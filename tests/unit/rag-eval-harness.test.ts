@@ -194,8 +194,8 @@ describe('the retrieval stage', () => {
     it('the seam pins the index path, the store’s settings and the gate’s revision', () => {
         const q = { embeddingRevision: 'm', embedding: [1, 0], k: 10 };
         expect(annQuery(q)).toEqual({ ...q, strategy: 'index' });
-        expect(searchSettings(10)).toEqual({ iterativeScan: 'relaxed_order', efSearch: 40, maxScanTuples: 20000 });
-        expect(searchSettings(64).efSearch).toBe(64);
+        expect(searchSettings(10)).toEqual({ iterativeScan: 'relaxed_order', efSearch: 400, maxScanTuples: 20000 });
+        expect(searchSettings(500).efSearch).toBe(500);
         expect(retrieverRevision({ model: 'm', dimensions: 2 })).toMatchObject({
             embeddingModel: 'm', rerankModel: null, chunker: 'paragraph@1', k: 20, dimensions: 2, indexParams: { method: 'hnsw' },
         });

@@ -177,7 +177,7 @@ describe('a filtered search over the shared per-revision index still finds the t
         expect([setIdx >= 0, searchIdx > setIdx]).toEqual([true, true]);
         expect(statements[setIdx].txn).toBe(statements[searchIdx].txn);
         expect(statements[setIdx].sql).toContain("set_config('hnsw.max_scan_tuples',");
-        expect(statements[setIdx].values).toEqual(['relaxed_order', String(HNSW_SEARCH.maxScanTuples), '50']);
+        expect(statements[setIdx].values).toEqual(['relaxed_order', String(HNSW_SEARCH.maxScanTuples), '400']);
         // `index` is the index alone: no exact fallback, however short.
         expect(statements.some(exactScan)).toBe(false);
     });
