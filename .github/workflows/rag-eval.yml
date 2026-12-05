@@ -264,17 +264,19 @@ jobs:
           IDX='"KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx"'
           psql "$PG" -Atc "select extversion from pg_extension where extname='vector'"
           psql "$PG" -Atc "select count(*), count(distinct \"tenantId\") from \"KnowledgeChunkEmbedding\""
-          for BUILD in "16 64" "16 200" "32 200"; do
+          for BUILD in "16 128" "16 256" "32 128" "32 256"; do
             set -- $BUILD
+            sed -i -E "s/HNSW_BUILD = \{ m: [0-9]+, efConstruction: [0-9]+ \}/HNSW_BUILD = { m: $1, efConstruction: $2 }/" $F
+            grep -n 'HNSW_BUILD =' $F
             psql "$PG" -c "DROP INDEX IF EXISTS $IDX" -c "SET maintenance_work_mem='512MB'" -c "SET max_parallel_maintenance_workers=0" -c "CREATE INDEX $IDX ON \"KnowledgeChunkEmbedding\" USING hnsw ((\"embedding\"::vector(384)) vector_cosine_ops) WITH (m = $1, ef_construction = $2) WHERE \"embeddingModel\" = 'intfloat/multilingual-e5-small'"
-            for MST in 20000 100000; do
+            for MST in 20000; do
               sed -i -E "s/maxScanTuples: [0-9_]+,/maxScanTuples: ${MST},/" $F
-              for IT in relaxed_order strict_order; do
+              for IT in relaxed_order; do
                 sed -i -E "s/iterativeScan: '[a-z_]+',/iterativeScan: '${IT}',/" $F
-                for EF in 100 200 400; do
+                for EF in 200 400 800; do
                   sed -i -E "s/efSearch: [0-9_]+,/efSearch: ${EF},/" $F
                   npx tsx scripts/rag-eval/probe.ts --set evals/rag/sets/seed-policies.json --manifest rag-out/corpus.json \
-                    --host github-actions-ubuntu-latest --out rag-out/retrieval.json > /dev/null 2>&1 || true
+                    --host github-actions-ubuntu-latest --out rag-out/retrieval.json > rag-out/probe.log 2>&1 || { echo "PROBE FAILED: $(grep -iE 'refus|error' rag-out/probe.log | head -2)"; rm -f rag-out/retrieval.md; }
                   npx tsx scripts/rag-eval/check.ts --probe rag-out/retrieval.json --md rag-out/retrieval.md > rag-out/retrieval-verdict.json 2>/dev/null || true
                   R=$(grep -E 'recall@10' rag-out/retrieval.md | awk -F'|' '{print $3}'); L=$(grep -E 'p95' rag-out/retrieval.md | awk -F'|' '{print $3}')
                   echo "SWEEP m=$1 efc=$2 mst=$MST it=$IT ef=$EF recall=$R p95=$L"
