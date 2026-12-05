@@ -36,7 +36,7 @@ Keep each supplier's risk on record and up to date: what they do for you, what t
 | **{{ui:vendors.detail.tabs.documents}}** | Contracts, certificates, reports and other files or links, sorted into folders |
 | **{{ui:vendors.detail.tabs.clientControls}}** | The controls the vendor's SOC 1 or SOC 2 report says you must operate, and which of your own controls meets each one |
 | **{{ui:vendors.detail.tabs.assessments}}** | Questionnaires sent to the vendor, their answers and scores |
-| **{{ui:vendors.detail.tabs.monitoring}}** | Signals collected about the vendor, such as breaches or certificate changes, and the grade of its website's encryption. When the latest check could not grade the site, the grade is marked **{{ui:vendors.monitoring.tlsStale}}** with the date of that check and why it failed, for example that the site refused the monitor or could not be reached. A failed **{{ui:vendors.monitoring.runNow}}** or settings change is shown in the panel |
+| **{{ui:vendors.detail.tabs.monitoring}}** | Signals collected about the vendor, such as breaches or certificate changes, and the grade of its website's encryption. When the latest check could not grade the site, the grade is marked **{{ui:vendors.monitoring.tlsStale}}** with the date of that check and why it failed, for example that the site refused the monitor or could not be reached. For a vendor with a SOC 1 report or bridge letter on record, **{{ui:vendors.monitoring.coverage.title}}** says whether those reports cover your last completed financial year up to its end (see below). A failed **{{ui:vendors.monitoring.runNow}}** or settings change is shown in the panel |
 | **{{ui:vendors.detail.tabs.links}}** | The controls, risks, assets and other records the vendor is linked to |
 | **{{ui:vendors.detail.tabs.bundles}}** | Evidence bundles: a set of the vendor's documents and answers, frozen at a point in time |
 | **{{ui:vendors.detail.tabs.subprocessors}}** | The vendors this vendor passes your data on to, and their own subprocessors |
@@ -57,6 +57,22 @@ Click **{{ui:vendors.detail.autofill}}**. The app reads the vendor's public webs
 ### Add a document
 
 On **{{ui:vendors.detail.tabs.documents}}**, click **{{ui:vendors.detail.addDocument}}**, choose a **{{ui:vendors.detail.type}}**, give a **{{ui:vendors.detail.title}}** and the document's **{{ui:vendors.detail.externalUrl}}**, and optionally a **{{ui:vendors.detail.folder}}** and **{{ui:vendors.detail.notes}}**. Removing a document gives you a few seconds to click **{{ui:vendors.detail.undo}}**.
+
+For a SOC 1 or SOC 2 report or a bridge letter, the form also asks for **{{ui:vendors.detail.periodStart}}** and **{{ui:vendors.detail.periodEnd}}**: the period the report covers, or the period the bridge letter vouches for. The period start cannot be after its end. Leave them empty if you do not know them: when the app has read the report's period from the file, it uses that instead. The dates you type always win.
+
+### Read whether a SOC 1 report covers your financial year
+
+For a vendor with a SOC 1 report or bridge letter on record, **{{ui:vendors.detail.tabs.monitoring}}** shows **{{ui:vendors.monitoring.coverage.title}}**. It looks at your last completed financial year and asks whether a SOC 1 Type 2 report, extended by bridge letters that follow on from it without a break, reaches the year end:
+
+| What you see | What it means |
+| --- | --- |
+| **{{ui:vendors.monitoring.coverage.grade.COVERED}}** | The reports reach the year end |
+| **{{ui:vendors.monitoring.coverage.grade.GAP}}** | They stop up to three months before it. The gap is recorded on the vendor's timeline as medium |
+| **{{ui:vendors.monitoring.coverage.grade.GAP_OVER_THREE_MONTHS}}** | They stop more than three months before it. Recorded as high |
+| **{{ui:vendors.monitoring.coverage.grade.NO_TYPE2}}** | No SOC 1 Type 2 report with a known period falls in the year. A Type 1 does not count: it describes the controls on one date. Recorded as high |
+| **{{ui:vendors.monitoring.coverage.grade.NOT_MEASURED}}** | Your workspace's financial year end is not set. An Admin or Owner sets it on the {{ui:admin.title}} page |
+
+A SOC 2 report never extends a SOC 1, and a report with no period counts for nothing: the panel says how many such reports there are. When the monitor raises findings, a gap also raises one finding per vendor per financial year. A gap does not send a notification or start a reassessment.
 
 ### Record the controls a vendor relies on you for
 

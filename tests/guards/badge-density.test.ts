@@ -97,6 +97,10 @@ const STATUS_BADGE_BUDGET: Record<string, number> = {
     // Control health card — badges across separate vital tiles (composite
     // health verdict + status + latest-test + latest-check), never stacked.
     "src/app/t/[tenantSlug]/(app)/controls/[controlId]/_tabs/ControlHealthCard.tsx": 5,
+    // Vendor monitoring panel — status, TLS grade, its stale mark, and (#6017)
+    // the SOC 1 report-coverage verdict, each in its own tile; the coverage
+    // badge is that tile's verdict, never stacked beside another.
+    "src/app/t/[tenantSlug]/(app)/vendors/[vendorId]/_components/VendorMonitoringPanel.tsx": 5,
     // Heavily-tabbed detail page — badges live across separate tabs (never
     // on screen together): MetaStrip status/criticality, overview inherent
     // risk, assessments status/rating, subprocessors + the new nth-party

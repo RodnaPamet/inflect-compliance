@@ -324,6 +324,39 @@ describe('the catalogue offers only what the policy card permits', () => {
     });
 });
 
+describe('every tool of ours declares the hints of its capability class (#6115)', () => {
+    it('a read tool is read-only, idempotent and closed-world; a propose tool is none of those and not destructive', () => {
+        const inv = invocationFor({ granted: null });
+        const reads = listReadToolDescriptors(inv);
+        const proposes = listProposeToolDescriptors(inv);
+        // A walk over nothing would pass both loops below.
+        expect(reads.length).toBeGreaterThan(5);
+        expect(proposes.length).toBeGreaterThan(0);
+
+        for (const d of reads) {
+            expect({ tool: d.name, annotations: d.annotations }).toEqual({
+                tool: d.name,
+                annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+            });
+        }
+        for (const d of proposes) {
+            expect({ tool: d.name, annotations: d.annotations }).toEqual({
+                tool: d.name,
+                annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+            });
+        }
+    });
+});
+
+describe('every tool of ours declares its outputSchema (#6116)', () => {
+    it('on every read and propose descriptor', () => {
+        const inv = invocationFor({ granted: null });
+        const all = [...listReadToolDescriptors(inv), ...listProposeToolDescriptors(inv)];
+        expect(all.length).toBeGreaterThan(5);
+        expect(all.filter((d) => d.outputSchema?.type !== 'object').map((d) => d.name)).toEqual([]);
+    });
+});
+
 describe('a tool that appears after the session began is not callable', () => {
     /** The catalogue minus one name — the tool this build has and this session did not. */
     const WITHOUT_FRAMEWORK = CATALOGUE.filter((n) => n !== 'get_framework_status');

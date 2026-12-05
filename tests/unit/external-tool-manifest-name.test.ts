@@ -34,6 +34,7 @@ import {
     type ToolDefinition,
 } from '@/lib/mcp/tool-manifest';
 import { externalToolName, parseExternalToolName } from '@/lib/mcp/external-tool-name';
+import { pinnedDefinitionOf } from '@/lib/mcp/pinned-definition';
 
 const ROOT = path.resolve(__dirname, '../..');
 const CONN = 'cmuibsj0c000001pgotomfidv';
@@ -162,31 +163,36 @@ describe('assertToolManifestPinned hashes under the server name', () => {
         expect(body).toMatch(/verifyToolManifestForTenant/);
     });
 
-    it('resolves the external name before hashing', () => {
-        expect(body).toMatch(/parseExternalToolName\(\s*tool\.name\s*\)/);
+    it('builds the definition it verifies with pinnedDefinitionOf, and keys by its keyName', () => {
+        // The definition and the key are `pinnedDefinitionOf`'s answer, shared
+        // with `tools/list` (#6126); its behaviour is tested just below.
+        expect(body).toMatch(/const (\w+) = pinnedDefinitionOf\(\s*tool\s*\)/);
+        const name = /const (\w+) = pinnedDefinitionOf/.exec(body)![1];
+        expect(body).toMatch(
+            new RegExp(`verifyToolManifestForTenant\\(\\s*inv\\.ctx\\.tenantId,\\s*${name}\\.def,\\s*${name}\\.keyName\\s*\\)`),
+        );
+    });
+});
+
+describe('pinnedDefinitionOf: the server name hashed, the qualified name kept (#6126)', () => {
+    const def = { description: 'Lists alerts.', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } };
+
+    it('hashes an external tool under the name its server advertised', () => {
+        const pinned = pinnedDefinitionOf({ ...def, name: 'mcp__conn-1__list_alerts' });
+        expect(pinned.def.name).toBe('list_alerts');
     });
 
-    it('passes the SERVER name as the hashed name, not the qualified one', () => {
-        // The shape that broke: `name: tool.name` inside the def handed to the
-        // verifier. It must be the parsed tool name when the tool is external.
-        expect(body).toMatch(/name:\s*\w+\s*\?\s*\w+\.toolName\s*:\s*tool\.name/);
-        expect(body).not.toMatch(/\{\s*name:\s*tool\.name,/);
+    it('keeps the QUALIFIED name as the key, never the server name', () => {
+        // Keying by the server name would miss the pin, read UNPINNED and fall
+        // into the baseline write, which does not refuse. That mistake ALLOWS a call.
+        expect(pinnedDefinitionOf({ ...def, name: 'mcp__conn-1__list_alerts' }).keyName).toBe('mcp__conn-1__list_alerts');
     });
 
-    it('still passes the QUALIFIED name as the lookup key', () => {
-        // The other half, and the dangerous one to lose: keying by the server
-        // name would miss the pin, report UNPINNED and fall into the baseline
-        // write — which does not refuse. That mistake ALLOWS a call.
-        //
-        // COUNTED, not matched. The first version of this asserted that
-        // `tool.name,` appeared after the call — which the broken form
-        // `externalRef ? externalRef.toolName : tool.name,` also satisfies, so
-        // it stayed green under exactly the mutation it was written to catch.
-        // The resolved name must appear ONCE: as the hashed name, never as the
-        // key.
-        const resolved = body.match(/externalRef \? externalRef\.toolName : tool\.name/g) ?? [];
-        expect(resolved).toHaveLength(1);
-        // …and the key argument is the bare qualified name on its own line.
-        expect(body).toMatch(/^\s*tool\.name,\s*$/m);
+    it('leaves a built-in tool under its own name', () => {
+        const pinned = pinnedDefinitionOf({ ...def, name: 'list_risks' });
+        expect(pinned).toEqual({
+            def: { name: 'list_risks', description: def.description, inputSchema: def.inputSchema },
+            keyName: 'list_risks',
+        });
     });
 });

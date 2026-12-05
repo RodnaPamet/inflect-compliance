@@ -82,6 +82,8 @@ export interface McpToolDescriptor {
     description: string;
     /** JSON Schema for the tool's arguments (draft-07 subset). */
     inputSchema: Record<string, unknown>;
+    /** JSON Schema of the tool's `structuredContent` (#6116); our own tools only. */
+    outputSchema?: Record<string, unknown>;
     /**
      * MCP tool annotations, as the server declared them — `readOnlyHint`,
      * `destructiveHint`, `idempotentHint`, `openWorldHint`.
@@ -110,6 +112,11 @@ export interface McpResourceDescriptor {
  *  carrying a JSON-serialised structured result the agent can reason over. */
 export interface McpToolResult {
     content: Array<{ type: 'text'; text: string }>;
+    /**
+     * The same result as an object conforming to the tool's `outputSchema`
+     * (#6116). Sent only to a direct `/api/mcp` caller; see `tool-output-schemas.ts`.
+     */
+    structuredContent?: Record<string, unknown>;
     isError?: boolean;
 }
 
@@ -127,6 +134,58 @@ export interface McpHandlers {
     callTool: (name: string, args: unknown) => Promise<McpToolResult>;
     listResources: () => McpResourceDescriptor[] | Promise<McpResourceDescriptor[]>;
     readResource: (uri: string) => Promise<McpResourceContents>;
+}
+
+// ─── Paging ───
+
+/**
+ * How many entries one `tools/list` or `resources/list` page carries (#6117).
+ *
+ * Above any catalogue this build offers today, so a client that never asks for
+ * a second page sees exactly what it saw before paging existed: the whole list
+ * and no `nextCursor`. It bounds a response once external tools grow a tenant's
+ * catalogue past it.
+ */
+export const MCP_LIST_PAGE_SIZE = 100;
+
+/**
+ * One page of an already FILTERED list.
+ *
+ * The caller filters (grants, policy card, approval pins) before this runs, so
+ * a cursor indexes only into what this caller may see, and the page count can
+ * never reveal the size of the unfiltered set.
+ *
+ * The cursor is opaque to the client: `o:<offset>`, base64url. A cursor we
+ * could not have issued (not ours, not a whole number, past the end) is
+ * `null`, which the dispatch answers `-32602 Invalid params`, as the
+ * specification asks.
+ */
+export function pageOfList<T>(
+    items: readonly T[],
+    cursor: unknown,
+    pageSize: number = MCP_LIST_PAGE_SIZE,
+): { page: T[]; nextCursor?: string } | null {
+    let offset = 0;
+    if (cursor !== undefined) {
+        if (typeof cursor !== 'string' || cursor.length > 64) return null;
+        const decoded = Buffer.from(cursor, 'base64url').toString('utf8');
+        const match = /^o:(\d{1,9})$/.exec(decoded);
+        if (!match) return null;
+        offset = Number(match[1]);
+        // A cursor names where the NEXT page starts, so it is never 0 and never
+        // at or past the end: we issue one only while entries remain.
+        if (offset === 0 || offset >= items.length) return null;
+    }
+    const end = offset + pageSize;
+    const page = items.slice(offset, end);
+    return end < items.length
+        ? { page, nextCursor: Buffer.from(`o:${end}`, 'utf8').toString('base64url') }
+        : { page };
+}
+
+/** The `cursor` of a list request's params, as sent (validated by `pageOfList`). */
+function cursorOf(params: unknown): unknown {
+    return params && typeof params === 'object' ? (params as { cursor?: unknown }).cursor : undefined;
 }
 
 // ─── Dispatch ───
@@ -174,8 +233,14 @@ export async function dispatchMcp(
         case 'ping':
             return rpcSuccess(id, {});
 
-        case 'tools/list':
-            return rpcSuccess(id, { tools: await handlers.listTools() });
+        case 'tools/list': {
+            const paged = pageOfList(await handlers.listTools(), cursorOf(params));
+            if (!paged) return rpcError(id, RpcErrorCode.InvalidParams, 'Invalid cursor');
+            return rpcSuccess(id, {
+                tools: paged.page,
+                ...(paged.nextCursor ? { nextCursor: paged.nextCursor } : {}),
+            });
+        }
 
         case 'tools/call': {
             const p = params as { name?: string; arguments?: unknown } | undefined;
@@ -184,8 +249,14 @@ export async function dispatchMcp(
             return rpcSuccess(id, result);
         }
 
-        case 'resources/list':
-            return rpcSuccess(id, { resources: await handlers.listResources() });
+        case 'resources/list': {
+            const paged = pageOfList(await handlers.listResources(), cursorOf(params));
+            if (!paged) return rpcError(id, RpcErrorCode.InvalidParams, 'Invalid cursor');
+            return rpcSuccess(id, {
+                resources: paged.page,
+                ...(paged.nextCursor ? { nextCursor: paged.nextCursor } : {}),
+            });
+        }
 
         case 'resources/read': {
             const p = params as { uri?: string } | undefined;

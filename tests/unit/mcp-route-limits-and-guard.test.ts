@@ -81,6 +81,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { POST } from '@/app/api/mcp/route';
 import { appendAuditEntry } from '@/lib/audit';
 import { withApiErrorHandling } from '@/lib/errors/api';
+import { forbidden, unauthorized } from '@/lib/errors/types';
 import { completeMcpAuthentication, verifyMcpCredential } from '@/lib/mcp/auth';
 import { runReadTool } from '@/lib/mcp/tools/registry';
 import { runProposeTool } from '@/lib/mcp/tools/propose-tools';
@@ -268,6 +269,28 @@ describe('/api/mcp — the per-key budget', () => {
         const res = await POST(post(toolCall(1)), {});
         expect(res.status).toBe(401);
         expect(mockRead).not.toHaveBeenCalled();
+    });
+
+    it('answers a refused credential with where to learn how to authenticate (RFC 9728, #6120)', async () => {
+        mockVerify.mockRejectedValueOnce(unauthorized('MCP requires a Bearer TenantApiKey'));
+        const res = await POST(post(toolCall(1)), {});
+        expect(res.status).toBe(401);
+        expect(res.headers.get('www-authenticate')).toMatch(
+            /^Bearer resource_metadata="https?:\/\/[^"]+\/\.well-known\/oauth-protected-resource\/api\/mcp"$/,
+        );
+    });
+
+    it('a 401 from the second authentication step carries it too, and a 403 does not', async () => {
+        authenticateAs('key-1');
+        mockComplete.mockRejectedValueOnce(unauthorized('MCP token does not match its issuing credential.'));
+        const refused = await POST(post(toolCall(1)), {});
+        expect(refused.status).toBe(401);
+        expect(refused.headers.get('www-authenticate')).toContain('resource_metadata=');
+
+        mockVerify.mockRejectedValueOnce(forbidden('MCP scope missing'));
+        const forbiddenRes = await POST(post(toolCall(1)), {});
+        expect(forbiddenRes.status).toBe(403);
+        expect(forbiddenRes.headers.get('www-authenticate')).toBeNull();
     });
 
     it('is switched off with the rest of the limiter by RATE_LIMIT_ENABLED=0', async () => {

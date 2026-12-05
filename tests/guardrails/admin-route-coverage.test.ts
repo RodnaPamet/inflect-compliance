@@ -439,6 +439,9 @@ const ADMIN_ONLY_ROUTES = [
     // of text the product writes into the workspace's records. `admin.manage`
     // on both verbs, like the other workspace-wide settings.
     'admin/workspace-language/route.ts',
+    // The workspace financial year end (#6017, ISA 402): the date the vendor
+    // report-coverage check measures against. `admin.manage` on both verbs.
+    'admin/financial-year-end/route.ts',
     // The agent-enforcement PRE-FLIGHT (#2443). Read-only: it lists the ACTIVE,
     // UNBOUND credentials the tool boundary would begin refusing. Route-gated on
     // `admin.manage` like its sibling; the usecase additionally requires

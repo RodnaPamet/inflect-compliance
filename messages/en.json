@@ -10636,7 +10636,10 @@
         "removed": "Client-side control removed",
         "removeFailed": "Could not remove the client-side control.",
         "loadFailed": "Could not load the client-side controls."
-      }
+      },
+      "periodStart": "Period start",
+      "periodEnd": "Period end",
+      "periodHint": "For a SOC 1 or SOC 2 report, the period it covers; for a bridge letter, the period it vouches for. Vendor monitoring checks it against your financial year end."
     },
     "monitoring": {
       "loadFailed": "Failed to load monitoring",
@@ -10679,6 +10682,22 @@
         "REFUSED": "the site refused the monitor",
         "UNREACHABLE": "the site could not be reached",
         "BLOCKED": "the vendor's domain cannot be checked; correct it on the vendor record"
+      },
+      "coverage": {
+        "title": "SOC 1 report coverage",
+        "notMeasured": "Set the financial year end on the Admin page to measure the gap to it.",
+        "noType2": "No SOC 1 Type 2 report covers the financial year ending {yearEnd}.",
+        "covered": "Covered to {coveredUntil}, through the financial year end {yearEnd}.",
+        "gap": "Covered to {coveredUntil}: {days} days short of the financial year end {yearEnd}.",
+        "withoutPeriod": "{count} SOC 1 report(s) or bridge letter(s) have no period recorded and count for nothing.",
+        "grade": {
+          "NOT_APPLICABLE": "Not applicable",
+          "NOT_MEASURED": "Not measured",
+          "COVERED": "Covered",
+          "GAP": "Gap",
+          "GAP_OVER_THREE_MONTHS": "Gap over 3 months",
+          "NO_TYPE2": "No Type 2 report"
+        }
       }
     },
     "dashboard": {
@@ -10798,7 +10817,8 @@
       "TLS_GRADE": "TLS grade",
       "REASSESSMENT_TRIGGERED": "Reassessment triggered",
       "MONITOR_RUN": "Monitor run",
-      "STATUS_CHANGED": "Status changed"
+      "STATUS_CHANGED": "Status changed",
+      "REPORT_COVERAGE_GAP": "Report coverage gap"
     },
     "docTypeLabels": {
       "CONTRACT": "Contract",
@@ -19619,6 +19639,7 @@
       "FILE_EXPOSURE_ASSESSED": "File exposure assessed",
       "FILE_QUARANTINED": "File quarantined",
       "FILE_QUARANTINE_CLEARED": "File quarantine cleared",
+      "FINANCIAL_YEAR_END_CHANGED": "Financial year end changed",
       "FINDING_AUTO_CREATED": "Finding auto created",
       "FRAMEWORK_PACK_INSTALLED": "Framework pack installed",
       "FRAMEWORK_PACK_REMOVED": "Framework pack removed",
@@ -20832,6 +20853,15 @@
         "badYear": "{mean} · bad yr {p90}"
       }
     }
+  },
+  "financialYearEnd": {
+    "title": "Financial year end",
+    "description": "The last day of this workspace's financial year. Vendor monitoring measures each vendor's SOC 1 report period against it (ISA 402). Until it is set, the gap to the year end is not measured.",
+    "notSet": "Not set",
+    "month": "Month",
+    "day": "Day",
+    "saved": "Financial year end saved",
+    "saveFailed": "Could not save the financial year end."
   },
   "workspaceLanguage": {
     "title": "Workspace language",
