@@ -23,7 +23,14 @@ algorithms after 2030 and disallows them after 2035.
 
 ## Current state (true today)
 
-No post-quantum algorithm is used anywhere in the repository. That matters in two
+Every signature Inflect makes with a key of its own goes through one module,
+`src/lib/security/signature-suite.ts` (#6088). It signs and verifies under a suite
+the caller names: `ed25519`, `ml-dsa-65` (Node's own, checked against NIST's
+published vectors), or the hybrid `ed25519+ml-dsa-65`, which verifies only when
+both signatures do. The verifier names the suite it requires and a signature is
+accepted only at that suite's exact length, so a lone Ed25519 signature never
+passes a hybrid check. Every format still signs with `ed25519` alone: no
+post-quantum signature is produced or required anywhere yet. That matters in two
 places only.
 
 `docs/cryptography-inventory.md` is the complete list of public-key uses, one
@@ -174,7 +181,7 @@ One pull request per step, in this order. Each is a sub-issue of #6085.
 | --- | --- | --- |
 | 1 | #6086 | Pin the Caddy and Node images at versions with the hybrid key exchange by default, a ratchet on the pins, and a check that production negotiates `X25519MLKEM768` |
 | 2 | #6087 | `docs/cryptography-inventory.md`, and a ratchet that fails CI on an unclassified public-key use (shipped) |
-| 3 | #6088 | One signature module (`src/lib/security/signature-suite.ts`) with Ed25519, ML-DSA-65 and the hybrid suite; the A2A code moves onto it unchanged |
+| 3 | #6088 | One signature module (`src/lib/security/signature-suite.ts`) with Ed25519, ML-DSA-65 and the hybrid suite; the A2A code moves onto it unchanged (shipped) |
 | 4 | #6089 | Hybrid signatures on scanner and prober reports: a scanent release, and both key halves in the registers |
 | 5 | #6090 | Hybrid A2A, deploy 1: the ML-DSA key, the card advertising it, receipt version 2 in the body; verifiers only |
 | 6 | #6091 | Hybrid A2A, deploy 2: workspaces sign hybrid, and refuse Ed25519-only from a hybrid peer |
