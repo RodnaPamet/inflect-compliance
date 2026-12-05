@@ -108,6 +108,16 @@ its resource. A key can be traded at `POST /api/mcp/token` for a short-lived
 token. The scope list and the exchange are described in
 [custom roles and API keys](./enterprise-identity-custom-roles-api-keys.md).
 
+The endpoint speaks protocol revisions `2026-07-28`, `2025-06-18` and
+`2024-11-05`. A `2026-07-28` client sends no `initialize`: each POST carries
+one request whose `params._meta` names the version and the client's
+capabilities, with the `MCP-Protocol-Version`, `Mcp-Method` and (for a tool
+call or resource read) `Mcp-Name` headers mirroring the body. A missing or
+disagreeing header is refused `400` with `-32020`, and a version the endpoint
+does not serve `400` with `-32022`, whose `data.supported` lists the three.
+`server/discover` answers the same list. A client of an earlier revision is
+answered as before.
+
 An MCP client that follows the protocol's authorization specification can find
 all of this by itself. A refused credential at `/api/mcp` answers 401 with
 `WWW-Authenticate: Bearer resource_metadata="…"`, which points at the

@@ -19,9 +19,51 @@
  * (`application/json`); the SSE branch of streamable HTTP is unnecessary.
  */
 
-/** The protocol revisions this server understands. Newest first. */
+/**
+ * The HANDSHAKE revisions this server understands, newest first: the ones a
+ * client reaches through `initialize`. `LATEST_PROTOCOL_VERSION` is the newest
+ * of them, which is what `initialize` answers with when the client asks for one
+ * it does not know.
+ */
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2024-11-05'] as const;
 export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+
+/**
+ * The STATELESS revisions (#6119): no handshake, no session. Every request
+ * names its version and capabilities in `params._meta`, and every POST carries
+ * one message with headers that mirror it. See `admitMcpPayload`.
+ */
+export const MODERN_PROTOCOL_VERSIONS = ['2026-07-28'] as const;
+
+/** Every revision this server serves, newest first: what `server/discover` and `-32022` list. */
+export const ALL_PROTOCOL_VERSIONS: readonly string[] = [
+    ...MODERN_PROTOCOL_VERSIONS,
+    ...SUPPORTED_PROTOCOL_VERSIONS,
+];
+
+/**
+ * Handshake revisions that exist, whether or not this server serves them. A
+ * `MCP-Protocol-Version` header naming one of these, with no `_meta` version in
+ * the body, is a handshake-era client: 2025-06-18 introduced the header, and its
+ * clients send it on every request after `initialize`.
+ */
+const HANDSHAKE_ERA_VERSIONS: readonly string[] = [
+    '2024-11-05',
+    '2025-03-26',
+    '2025-06-18',
+    '2025-11-25',
+];
+
+/** The reserved `_meta` keys of a stateless request and result. */
+export const META_PROTOCOL_VERSION = 'io.modelcontextprotocol/protocolVersion';
+export const META_SERVER_INFO = 'io.modelcontextprotocol/serverInfo';
+
+const SERVER_INSTRUCTIONS =
+    'IC compliance MCP server. Read-only tenant-inspection tools. ' +
+    'All results are scoped to the authenticated tenant. This server ' +
+    'never mutates data directly — any write capability is a human-approved proposal.';
+
+const SERVER_CAPABILITIES = { tools: {}, resources: {} } as const;
 
 export const SERVER_INFO = {
     name: 'inflect-compliance-mcp',
@@ -60,6 +102,12 @@ export const RpcErrorCode = {
     MethodNotFound: -32601,
     InvalidParams: -32602,
     InternalError: -32603,
+    /** 2026-07-28: the mirrored headers are missing, malformed or disagree with the body. */
+    HeaderMismatch: -32020,
+    /** 2026-07-28: the request needs a client capability it did not declare. */
+    MissingRequiredClientCapability: -32021,
+    /** 2026-07-28: the request's protocol version is not one this server serves. */
+    UnsupportedProtocolVersion: -32022,
 } as const;
 
 export function rpcSuccess(id: JsonRpcId, result: unknown): JsonRpcSuccess {
@@ -72,7 +120,11 @@ export function rpcError(
     message: string,
     data?: unknown,
 ): JsonRpcError {
-    return { jsonrpc: '2.0', id, error: { code, message, ...(data !== undefined ? { data } : {}) } };
+    return {
+        jsonrpc: '2.0',
+        id,
+        error: { code, message, ...(data !== undefined ? { data } : {}) },
+    };
 }
 
 // ─── MCP tool / resource shapes ───
@@ -179,13 +231,18 @@ export function pageOfList<T>(
     const end = offset + pageSize;
     const page = items.slice(offset, end);
     return end < items.length
-        ? { page, nextCursor: Buffer.from(`o:${end}`, 'utf8').toString('base64url') }
+        ? {
+              page,
+              nextCursor: Buffer.from(`o:${end}`, 'utf8').toString('base64url'),
+          }
         : { page };
 }
 
 /** The `cursor` of a list request's params, as sent (validated by `pageOfList`). */
 function cursorOf(params: unknown): unknown {
-    return params && typeof params === 'object' ? (params as { cursor?: unknown }).cursor : undefined;
+    return params && typeof params === 'object'
+        ? (params as { cursor?: unknown }).cursor
+        : undefined;
 }
 
 // ─── Dispatch ───
@@ -203,27 +260,30 @@ export async function dispatchMcp(
     request: JsonRpcRequest,
     handlers: McpHandlers,
 ): Promise<JsonRpcResponse | null> {
+    if (modernVersionOf(request) !== undefined) return dispatchModern(request, handlers);
+
     const { id = null, method, params } = request;
     const isNotification = request.id === undefined;
 
     switch (method) {
         case 'initialize': {
-            const requested =
-                (params as { protocolVersion?: string } | undefined)?.protocolVersion;
+            const requested = (params as { protocolVersion?: string } | undefined)?.protocolVersion;
             const protocolVersion =
                 requested && (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)
                     ? requested
                     : LATEST_PROTOCOL_VERSION;
             return rpcSuccess(id, {
                 protocolVersion,
-                capabilities: { tools: {}, resources: {} },
+                capabilities: SERVER_CAPABILITIES,
                 serverInfo: SERVER_INFO,
-                instructions:
-                    'IC compliance MCP server. Read-only tenant-inspection tools. ' +
-                    'All results are scoped to the authenticated tenant. This server ' +
-                    'never mutates data directly — any write capability is a human-approved proposal.',
+                instructions: SERVER_INSTRUCTIONS,
             });
         }
+
+        // A stateless method, answered on the handshake path too: a client
+        // probing which era this server speaks may send it bare.
+        case 'server/discover':
+            return rpcSuccess(id, discoverResult());
 
         case 'notifications/initialized':
         case 'notifications/cancelled':
@@ -233,6 +293,27 @@ export async function dispatchMcp(
         case 'ping':
             return rpcSuccess(id, {});
 
+        default: {
+            const shared = await dispatchShared(id, method, params, handlers);
+            if (shared) return shared;
+            if (isNotification) return null;
+            return rpcError(id, RpcErrorCode.MethodNotFound, `Method not found: ${method}`);
+        }
+    }
+}
+
+/**
+ * The methods both eras share, answered identically: the result a handshake
+ * client receives is the result a stateless client receives, before the
+ * stateless envelope (`decorateModern`). `undefined` for any other method.
+ */
+async function dispatchShared(
+    id: JsonRpcId,
+    method: string,
+    params: unknown,
+    handlers: McpHandlers,
+): Promise<JsonRpcResponse | undefined> {
+    switch (method) {
         case 'tools/list': {
             const paged = pageOfList(await handlers.listTools(), cursorOf(params));
             if (!paged) return rpcError(id, RpcErrorCode.InvalidParams, 'Invalid cursor');
@@ -265,7 +346,275 @@ export async function dispatchMcp(
         }
 
         default:
-            if (isNotification) return null;
-            return rpcError(id, RpcErrorCode.MethodNotFound, `Method not found: ${method}`);
+            return undefined;
+    }
+}
+
+// ─── The stateless era (2026-07-28, #6119) ───
+
+/** A request's `_meta` object, if it sent one. */
+function requestMetaOf(request: unknown): Record<string, unknown> | undefined {
+    if (!request || typeof request !== 'object') return undefined;
+    const params = (request as { params?: unknown }).params;
+    if (!params || typeof params !== 'object') return undefined;
+    const meta = (params as { _meta?: unknown })._meta;
+    return meta && typeof meta === 'object' && !Array.isArray(meta)
+        ? (meta as Record<string, unknown>)
+        : undefined;
+}
+
+/**
+ * The version a stateless request names in its `_meta`, as sent. `undefined`
+ * when it names none, which is a handshake-era message; a value that is not a
+ * string is still a stateless message, and answers `-32022`.
+ */
+export function modernVersionOf(request: unknown): unknown {
+    return requestMetaOf(request)?.[META_PROTOCOL_VERSION];
+}
+
+/** `server/discover`'s answer, the same for every caller. */
+function discoverResult(): Record<string, unknown> {
+    return {
+        supportedVersions: [...ALL_PROTOCOL_VERSIONS],
+        capabilities: SERVER_CAPABILITIES,
+        instructions: SERVER_INSTRUCTIONS,
+        // Nothing in it varies by caller or changes inside a build.
+        ttlMs: 3_600_000,
+        cacheScope: 'public',
+    };
+}
+
+/**
+ * How long a stateless list or read may be cached (`CacheableResult`): not at
+ * all, and only by this caller. A tool list follows the agent's grants and the
+ * tenant's approved pins, a resource reads live tenant data, and both can change
+ * at any moment. Caching would grant nothing (every call is authorized afresh),
+ * but a stale list would offer a tool that is then refused.
+ */
+const UNCACHED_PRIVATE = { ttlMs: 0, cacheScope: 'private' } as const;
+
+const CACHEABLE_METHODS: ReadonlySet<string> = new Set([
+    'tools/list',
+    'resources/list',
+    'resources/read',
+]);
+
+/** The stateless result envelope: `resultType`, the server's identity, and the cache hints. */
+function decorateModern(method: string, response: JsonRpcResponse): JsonRpcResponse {
+    if (!('result' in response)) return response;
+    const result = (response.result ?? {}) as Record<string, unknown>;
+    const meta = (result._meta && typeof result._meta === 'object' ? result._meta : {}) as Record<
+        string,
+        unknown
+    >;
+    return rpcSuccess(response.id, {
+        ...result,
+        ...(CACHEABLE_METHODS.has(method) ? UNCACHED_PRIVATE : {}),
+        resultType: 'complete',
+        _meta: { ...meta, [META_SERVER_INFO]: SERVER_INFO },
+    });
+}
+
+/**
+ * A stateless request, already admitted (`admitMcpPayload` checked its
+ * version and headers). There is no handshake: `initialize`, its notification
+ * and `ping` are not methods of this era, and answer method-not-found.
+ */
+async function dispatchModern(
+    request: JsonRpcRequest,
+    handlers: McpHandlers,
+): Promise<JsonRpcResponse | null> {
+    const { id = null, method, params } = request;
+    const version = modernVersionOf(request);
+    if (
+        typeof version !== 'string' ||
+        !(MODERN_PROTOCOL_VERSIONS as readonly string[]).includes(version)
+    ) {
+        // Reached only by a caller that skipped admission, which every route runs.
+        return unsupportedVersion(id, version);
+    }
+
+    if (request.id === undefined) {
+        // This revision defines no client notification over HTTP; one is
+        // acknowledged and ignored, as the transport asks.
+        return null;
+    }
+
+    if (method === 'server/discover')
+        return decorateModern(method, rpcSuccess(id, discoverResult()));
+    const shared = await dispatchShared(id, method, params, handlers);
+    if (shared) return decorateModern(method, shared);
+    return rpcError(id, RpcErrorCode.MethodNotFound, `Method not found: ${method}`);
+}
+
+function unsupportedVersion(id: JsonRpcId, requested: unknown): JsonRpcError {
+    return rpcError(id, RpcErrorCode.UnsupportedProtocolVersion, 'Unsupported protocol version', {
+        supported: [...ALL_PROTOCOL_VERSIONS],
+        requested: typeof requested === 'string' ? requested : String(requested),
+    });
+}
+
+// ─── Admission of a POST body ───
+
+/** What `admitMcpPayload` reads headers through: `Headers` satisfies it. */
+export interface HeaderReader {
+    get(name: string): string | null;
+}
+
+export type McpAdmission =
+    | {
+          ok: true;
+          /** The messages to dispatch, in order. */
+          requests: unknown[];
+          /** Whether the body was a JSON array, which shapes the reply. */
+          batch: boolean;
+          /** A stateless (2026-07-28) message: one per POST, HTTP status from `httpStatusOf`. */
+          modern: boolean;
+      }
+    | { ok: false; status: number; body: JsonRpcError };
+
+const MODERN_NAMED_METHODS: Readonly<Record<string, 'name' | 'uri'>> = {
+    'tools/call': 'name',
+    'prompts/get': 'name',
+    'resources/read': 'uri',
+};
+
+/** RFC 9110 field-value characters: visible ASCII, space and tab. */
+const HEADER_SAFE = /^[\x20-\x7E\t]*$/;
+const BASE64_SENTINEL = /^=\?base64\?([A-Za-z0-9+/]*={0,2})\?=$/;
+
+/** A mirrored header's value as the body would carry it, or `null` when it is malformed. */
+function decodeHeaderValue(raw: string): string | null {
+    if (!HEADER_SAFE.test(raw)) return null;
+    const sentinel = BASE64_SENTINEL.exec(raw);
+    if (!sentinel) return raw;
+    const bytes = Buffer.from(sentinel[1], 'base64');
+    const text = bytes.toString('utf8');
+    // A sentinel that does not hold UTF-8 is malformed, not a different name.
+    return Buffer.from(text, 'utf8').equals(bytes) ? text : null;
+}
+
+function headerMismatch(id: JsonRpcId, message: string): McpAdmission {
+    return {
+        ok: false,
+        status: 400,
+        body: rpcError(id, RpcErrorCode.HeaderMismatch, `Header mismatch: ${message}`),
+    };
+}
+
+/**
+ * Decide, before anything is dispatched, which era a POST speaks and whether a
+ * stateless one may go on (#6119).
+ *
+ * A body is STATELESS when a message names a version in `_meta`, or when the
+ * `MCP-Protocol-Version` header names a version that is not a handshake one (a
+ * handshake client sends the header too, from 2025-06-18 on). Everything else
+ * is the handshake era and passes through untouched, batches included.
+ *
+ * A stateless body is refused, HTTP 400, when it:
+ *   - is a batch: the transport carries one message per POST;
+ *   - names a version that is not a string, or not one this server serves
+ *     (`-32022`, listing every version it does serve);
+ *   - lacks a mirrored header, or one disagrees with the body, or holds a
+ *     character a header may not (`-32020`): `MCP-Protocol-Version` against the
+ *     `_meta` version, `Mcp-Method` against `method`, and `Mcp-Name` against
+ *     `params.name` or `params.uri` for `tools/call`, `prompts/get` and
+ *     `resources/read`, decoded from its base64 sentinel first.
+ *
+ * The header check comes first, because a header that disagrees with the body
+ * leaves the version itself in doubt. None of it authenticates anybody: it runs
+ * after the route's credential check and before any work.
+ */
+export function admitMcpPayload(payload: unknown, headers: HeaderReader): McpAdmission {
+    const batch = Array.isArray(payload);
+    const requests: unknown[] = batch ? (payload as unknown[]) : [payload];
+    const headerVersion = headers.get('mcp-protocol-version');
+    const headerIsModern =
+        headerVersion !== null && !HANDSHAKE_ERA_VERSIONS.includes(headerVersion.trim());
+    const modern = headerIsModern || requests.some((r) => modernVersionOf(r) !== undefined);
+    if (!modern) return { ok: true, requests, batch, modern: false };
+
+    if (batch) {
+        return {
+            ok: false,
+            status: 400,
+            body: rpcError(
+                null,
+                RpcErrorCode.InvalidRequest,
+                'A 2026-07-28 request is sent one message per POST, not as a batch.',
+            ),
+        };
+    }
+
+    const request = payload as Partial<JsonRpcRequest> | null;
+    const id = request && typeof request === 'object' ? (request.id ?? null) : null;
+    const bodyVersion = modernVersionOf(request);
+    const method = request && typeof request.method === 'string' ? request.method : undefined;
+
+    if (headerVersion === null) return headerMismatch(id, 'MCP-Protocol-Version header is missing');
+    const decodedVersion = decodeHeaderValue(headerVersion);
+    if (decodedVersion === null)
+        return headerMismatch(id, 'MCP-Protocol-Version header is malformed');
+    if (bodyVersion === undefined) {
+        return headerMismatch(
+            id,
+            `MCP-Protocol-Version names a version the request's _meta does not`,
+        );
+    }
+    if (decodedVersion !== bodyVersion) {
+        return headerMismatch(
+            id,
+            'MCP-Protocol-Version header does not match the version in _meta',
+        );
+    }
+
+    const methodHeader = headers.get('mcp-method');
+    if (methodHeader === null) return headerMismatch(id, 'Mcp-Method header is missing');
+    if (method === undefined || decodeHeaderValue(methodHeader) !== method) {
+        return headerMismatch(id, 'Mcp-Method header does not match the request method');
+    }
+
+    const nameField = MODERN_NAMED_METHODS[method];
+    if (nameField) {
+        const nameHeader = headers.get('mcp-name');
+        const bodyName = (request?.params as Record<string, unknown> | undefined)?.[nameField];
+        if (nameHeader === null) return headerMismatch(id, 'Mcp-Name header is missing');
+        const decodedName = decodeHeaderValue(nameHeader);
+        if (decodedName === null) return headerMismatch(id, 'Mcp-Name header is malformed');
+        if (typeof bodyName !== 'string' || decodedName !== bodyName) {
+            return headerMismatch(id, `Mcp-Name header does not match params.${nameField}`);
+        }
+    }
+
+    if (
+        typeof bodyVersion !== 'string' ||
+        !(MODERN_PROTOCOL_VERSIONS as readonly string[]).includes(bodyVersion)
+    ) {
+        return {
+            ok: false,
+            status: 400,
+            body: unsupportedVersion(id, bodyVersion),
+        };
+    }
+
+    return { ok: true, requests, batch: false, modern: true };
+}
+
+/**
+ * The HTTP status of a stateless reply: 400 for the three refusals the
+ * transport binds to it, 404 for a method this server does not implement, 200
+ * otherwise. A handshake-era reply is always 200, as it was.
+ */
+export function httpStatusOf(response: JsonRpcResponse, modern: boolean): number {
+    if (!modern || !('error' in response)) return 200;
+    switch (response.error.code) {
+        case RpcErrorCode.HeaderMismatch:
+        case RpcErrorCode.MissingRequiredClientCapability:
+        case RpcErrorCode.UnsupportedProtocolVersion:
+            return 400;
+        case RpcErrorCode.MethodNotFound:
+            return 404;
+        default:
+            return 200;
     }
 }
