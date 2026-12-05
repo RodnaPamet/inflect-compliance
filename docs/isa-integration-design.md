@@ -67,7 +67,7 @@ share page render it (`RelianceSnapshotBlock`), and
 `docs/agentic-audit-reliance-memo.md` describes it to the auditor. It adds no
 read: the assembler already held every fact it points at.
 
-**Track 3 is under way** (#6017). `VendorDocumentType` carries `SOC1_TYPE1`,
+**Track 3 has shipped** (#6017). `VendorDocumentType` carries `SOC1_TYPE1`,
 `SOC1_TYPE2` and `BRIDGE_LETTER` (deploy 1, #6026), and a person can record them
 (deploy 2): the API schema and `addVendorDocument` read
 `RECORDABLE_VENDOR_DOCUMENT_TYPES` from `src/lib/vendor-document-types.ts`, which
@@ -85,7 +85,26 @@ one of the workspace's own controls. The vendor page's Client controls tab
 reports how many are linked to a live control; a deleted control counts as not
 linked, and an empty list shows the empty state, never "covered". Writes take
 `vendors.edit` (`usecases/vendor-client-controls.ts`). Deleting the control or
-the report nulls only that pointer. The report-coverage posture follows.
+the report nulls only that pointer.
+
+The report-coverage posture is the fourth signal of the vendor monitor
+(`usecases/vendor-monitoring.ts`, under `checkAttestation`). The workspace's
+financial year end is `Tenant.financialYearEndMonth` / `financialYearEndDay`
+(both or neither, and no 29 February: CHECK `Tenant_financial_year_end_valid`),
+set on the Admin page under `admin.manage` by its one writer,
+`usecases/financial-year-end.ts`. A report's period is the dates typed on the
+document (`validFrom` / `validTo`, asked for by the add-document form for
+`REPORT_PERIOD_DOCUMENT_TYPES`), or else the latest extraction's audit period.
+The pure rule `services/vendor-monitoring/report-coverage.ts` judges the last
+completed financial year: a SOC 1 Type 2 whose period reaches into it, extended
+by a chain of bridge letters each starting no later than the day after. A gap of
+up to three months is `GAP` (MEDIUM); a longer one, or no Type 2 at all, is HIGH.
+No year end set is `NOT_MEASURED`, never an assumed 31 December; a vendor with no
+SOC 1 report or bridge letter is `NOT_APPLICABLE` and raises nothing. A gap
+records a `REPORT_COVERAGE_GAP` posture event, and with `materializeFindings` one
+finding per vendor per year (`VENDOR_REPORT_COVERAGE_GAP`); it triggers no
+reassessment and no notification. The monitoring panel shows the same verdict
+from the posture read.
 
 The pieces the remaining tracks build on exist:
 
@@ -105,9 +124,9 @@ The pieces the remaining tracks build on exist:
   (`docs/agentic-audit-reliance-memo.md`).
 - **Vendor documents** (`VendorDocument`, `VendorDocumentType` in
   `prisma/schema/enums.prisma`): `CONTRACT`, `SOC2`, `ISO_CERT`, `DPA`,
-  `SECURITY_POLICY`, `PEN_TEST`, `OTHER`, and since #6017 deploy 1 the
-  service-organisation report types, which cannot yet be recorded. Each has a
-  validity window. There is no record of client-side controls.
+  `SECURITY_POLICY`, `PEN_TEST`, `OTHER`, and since #6017 the
+  service-organisation report types. Each has a validity window, which for a
+  report is the period it covers.
 - **Audits** (`Audit`, `AuditCycle`, `AuditPack`, the auditor portal): an audit
   names the framework it assesses (`frameworkKey`); auditor accounts read packs
   shared with them. There is no engagement model for an audit firm.
@@ -158,7 +177,9 @@ The wording follows the rule above: "designed to support an auditor's
 evaluation under", never "conforms to". The pack block is data the assembler
 already holds; it adds no new read.
 
-### Track 3: service organisations (ISA 402), #6017
+### Track 3: service organisations (ISA 402), #6017 (shipped)
+
+Shipped as described below; see Current state for what is in the repository.
 
 ISA 402 covers a user auditor relying on a service organisation's report
 (SOC 1, or ISAE 3402 outside the US), and the controls that report says the

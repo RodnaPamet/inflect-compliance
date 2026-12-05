@@ -182,3 +182,27 @@ describe('vendor detail — a refused add says why and keeps what was typed', ()
         expect((document.getElementById('bundle-name-input') as HTMLInputElement).value).toBe('Q4 evidence');
     });
 });
+
+// #6017 — a report's period feeds the ISA 402 coverage check, so the
+// add-document form asks for it for a SOC 1, SOC 2 or bridge letter only.
+describe('vendor detail — the add-document form asks a report for its period', () => {
+    it('shows the period fields only once a report type is chosen', async () => {
+        mockSearch.tab = 'documents';
+        await mount();
+        const add = await waitFor(() => {
+            const el = document.getElementById('add-doc-btn');
+            expect(el).not.toBeNull();
+            return el as HTMLElement;
+        });
+        await act(async () => { fireEvent.click(add); });
+        // A contract, the form's default type, has no reporting period.
+        await waitFor(() => expect(document.getElementById('doc-title-input')).not.toBeNull());
+        expect(document.getElementById('doc-period-fields')).toBeNull();
+
+        await act(async () => { fireEvent.click(document.getElementById('doc-type-select') as HTMLElement); });
+        await act(async () => { fireEvent.click(await screen.findByText('SOC 1 Type 2 / ISAE 3402')); });
+        await waitFor(() => expect(document.getElementById('doc-period-fields')).not.toBeNull());
+        expect(document.getElementById('doc-period-start')).not.toBeNull();
+        expect(document.getElementById('doc-period-end')).not.toBeNull();
+    });
+});

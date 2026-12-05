@@ -241,6 +241,17 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Read-only sibling at /risk-matrix-config (risks.view).',
     },
 
+    // ── Workspace financial year end (#6017, ISA 402) ─────────────────
+    {
+        path: new RegExp(`^${T}\\/admin\\/financial-year-end$`),
+        permission: 'admin.manage',
+        note:
+            'Reading and setting the date the workspace\'s financial year ends, ' +
+            'which the vendor report-coverage check measures SOC 1 report ' +
+            'periods against. Workspace-wide, so on the key of the other ' +
+            'workspace settings.',
+    },
+
     // ── Workspace default language (owner decision 2026-11-24) ──────
     {
         path: new RegExp(`^${T}\\/admin\\/workspace-language$`),
