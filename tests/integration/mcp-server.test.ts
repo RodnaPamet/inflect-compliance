@@ -167,6 +167,21 @@ describeFn('MCP server (real route, real key, real RLS)', () => {
         expect(posture.stats.risks).toBe(2);
     });
 
+    it.each([
+        ['get_compliance_posture', {}],
+        ['list_risks', {}],
+        ['list_controls', {}],
+    ])('%s answers structuredContent that is its text, against a real database (#6116)', async (name, args) => {
+        const { json } = await rpc(keyFull, {
+            jsonrpc: '2.0', id: 30, method: 'tools/call',
+            params: { name, arguments: args },
+        });
+        const result = (json as { result: { content: Array<{ text: string }>; structuredContent?: unknown } }).result;
+        const fromText: unknown = JSON.parse(result.content[0].text);
+        // A list is sent as { items } (MCP's structuredContent is an object).
+        expect(result.structuredContent).toEqual(Array.isArray(fromText) ? { items: fromText } : fromText);
+    });
+
     it('a SECOND tenant key sees ONLY its own data (tenant B: 0 risks) — RLS isolation', async () => {
         const { json } = await rpc(keyB, {
             jsonrpc: '2.0', id: 4, method: 'tools/call',

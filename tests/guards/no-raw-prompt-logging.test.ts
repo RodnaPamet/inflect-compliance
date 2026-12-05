@@ -928,7 +928,12 @@ const SINK_FLOOR = 30;
 // literal so the rule reads it. No transcript, result or tool argument is in
 // scope at any of them: the checkpoint's content is only ever an opaque string
 // passed to the store.
-const MEASURED_HOLES = 249;
+// 249 -> 250 on 2026-12-05 (#6116, structured tool results). One hole, an
+// `identifier bound elsewhere`: the tool name in `registry.ts`'s error logged
+// when a read tool's result does not match its declared `outputSchema`. The
+// name is a registered read tool's, already resolved by the gate; the result
+// itself is not logged.
+const MEASURED_HOLES = 250;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field
