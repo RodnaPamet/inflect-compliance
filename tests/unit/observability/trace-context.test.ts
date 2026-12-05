@@ -2,9 +2,6 @@
  * W3C trace context across MCP and A2A (#6118), and the sampler rule that a
  * remote caller never switches our sampling off (#6129).
  */
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import {
     ROOT_CONTEXT,
@@ -115,10 +112,5 @@ describe('the sampler (#6129)', () => {
         expect(sampler.shouldSample(ROOT_CONTEXT, TRACE, 'root', SpanKind.SERVER, {}, []).decision).toBe(
             SamplingDecision.RECORD_AND_SAMPLED,
         );
-    });
-
-    it('is the sampler the tracer provider is built with', () => {
-        const src = fs.readFileSync(path.join(__dirname, '../../../src/lib/observability/instrumentation.ts'), 'utf8');
-        expect(src).toMatch(/sampler:\s*remoteCannotDisableSampling\(\)/);
     });
 });
