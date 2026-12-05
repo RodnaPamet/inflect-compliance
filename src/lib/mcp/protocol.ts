@@ -63,7 +63,18 @@ const SERVER_INSTRUCTIONS =
     'All results are scoped to the authenticated tenant. This server ' +
     'never mutates data directly — any write capability is a human-approved proposal.';
 
-const SERVER_CAPABILITIES = { tools: {}, resources: {} } as const;
+/**
+ * What this server offers, derived from the handlers the route supplies, so an
+ * endpoint advertises only the methods it answers: the Entra endpoints supply
+ * no templates or completion, and say so by omitting them.
+ */
+export function serverCapabilitiesFor(handlers: McpHandlers): Record<string, unknown> {
+    return {
+        tools: {},
+        resources: {},
+        ...(handlers.complete ? { completions: {} } : {}),
+    };
+}
 
 export const SERVER_INFO = {
     name: 'inflect-compliance-mcp',
@@ -172,6 +183,33 @@ export interface McpToolResult {
     isError?: boolean;
 }
 
+/** A parameterised resource (`resources/templates/list`, #6121): an RFC 6570 level-1 URI template. */
+export interface McpResourceTemplate {
+    uriTemplate: string;
+    name: string;
+    description?: string;
+    mimeType?: string;
+}
+
+/** What `completion/complete` is asked to complete: a template's or a prompt's argument. */
+export type McpCompletionRef =
+    | { type: 'ref/resource'; uri: string }
+    | { type: 'ref/prompt'; name: string };
+
+export interface McpCompletionRequest {
+    ref: McpCompletionRef;
+    argument: { name: string; value: string };
+    /** Arguments already chosen, for an argument whose values depend on another's. */
+    context?: { arguments?: Record<string, string> };
+}
+
+/** The most values one completion answer carries, as the specification caps it. */
+export const MCP_COMPLETION_MAX_VALUES = 100;
+
+export interface McpCompletionResult {
+    completion: { values: string[]; total?: number; hasMore?: boolean };
+}
+
 export interface McpResourceContents {
     contents: Array<{ uri: string; mimeType?: string; text: string }>;
 }
@@ -186,6 +224,13 @@ export interface McpHandlers {
     callTool: (name: string, args: unknown) => Promise<McpToolResult>;
     listResources: () => McpResourceDescriptor[] | Promise<McpResourceDescriptor[]>;
     readResource: (uri: string) => Promise<McpResourceContents>;
+    /** `resources/templates/list` (#6121); absent: the method is not found. */
+    listResourceTemplates?: () => McpResourceTemplate[] | Promise<McpResourceTemplate[]>;
+    /**
+     * `completion/complete` (#6121); absent: not advertised, and not found.
+     * Throws `badRequest` for a reference it does not know (`-32602`).
+     */
+    complete?: (request: McpCompletionRequest) => Promise<McpCompletionResult>;
 }
 
 // ─── Paging ───
@@ -274,7 +319,7 @@ export async function dispatchMcp(
                     : LATEST_PROTOCOL_VERSION;
             return rpcSuccess(id, {
                 protocolVersion,
-                capabilities: SERVER_CAPABILITIES,
+                capabilities: serverCapabilitiesFor(handlers),
                 serverInfo: SERVER_INFO,
                 instructions: SERVER_INSTRUCTIONS,
             });
@@ -283,7 +328,7 @@ export async function dispatchMcp(
         // A stateless method, answered on the handshake path too: a client
         // probing which era this server speaks may send it bare.
         case 'server/discover':
-            return rpcSuccess(id, discoverResult());
+            return rpcSuccess(id, discoverResult(handlers));
 
         case 'notifications/initialized':
         case 'notifications/cancelled':
@@ -345,9 +390,76 @@ async function dispatchShared(
             return rpcSuccess(id, await handlers.readResource(p.uri));
         }
 
+        case 'resources/templates/list': {
+            if (!handlers.listResourceTemplates) return undefined;
+            const paged = pageOfList(await handlers.listResourceTemplates(), cursorOf(params));
+            if (!paged) return rpcError(id, RpcErrorCode.InvalidParams, 'Invalid cursor');
+            return rpcSuccess(id, {
+                resourceTemplates: paged.page,
+                ...(paged.nextCursor ? { nextCursor: paged.nextCursor } : {}),
+            });
+        }
+
+        case 'completion/complete': {
+            if (!handlers.complete) return undefined;
+            const request = completionRequestOf(params);
+            if (!request) {
+                return rpcError(id, RpcErrorCode.InvalidParams, 'Invalid completion request');
+            }
+            const answer = await handlers.complete(request);
+            return rpcSuccess(id, { completion: boundedCompletion(answer.completion) });
+        }
+
         default:
             return undefined;
     }
+}
+
+/** Longest argument value a completion request may carry; a prefix, not a document. */
+const MAX_COMPLETION_VALUE = 256;
+
+/** A `completion/complete` request's params, validated in shape; `null` when malformed. */
+function completionRequestOf(params: unknown): McpCompletionRequest | null {
+    if (!params || typeof params !== 'object') return null;
+    const p = params as { ref?: unknown; argument?: unknown; context?: unknown };
+    const ref = p.ref as { type?: unknown; uri?: unknown; name?: unknown } | undefined;
+    const argument = p.argument as { name?: unknown; value?: unknown } | undefined;
+    if (!ref || typeof ref !== 'object' || !argument || typeof argument !== 'object') return null;
+    if (typeof argument.name !== 'string' || typeof argument.value !== 'string') return null;
+    if (argument.value.length > MAX_COMPLETION_VALUE) return null;
+    let parsedRef: McpCompletionRef;
+    if (ref.type === 'ref/resource' && typeof ref.uri === 'string') {
+        parsedRef = { type: 'ref/resource', uri: ref.uri };
+    } else if (ref.type === 'ref/prompt' && typeof ref.name === 'string') {
+        parsedRef = { type: 'ref/prompt', name: ref.name };
+    } else {
+        return null;
+    }
+    const contextArgs = (p.context as { arguments?: unknown } | undefined)?.arguments;
+    const chosen: Record<string, string> = {};
+    if (contextArgs && typeof contextArgs === 'object' && !Array.isArray(contextArgs)) {
+        for (const [k, v] of Object.entries(contextArgs)) {
+            if (typeof v === 'string' && v.length <= MAX_COMPLETION_VALUE) chosen[k] = v;
+        }
+    }
+    return {
+        ref: parsedRef,
+        argument: { name: argument.name, value: argument.value },
+        ...(Object.keys(chosen).length > 0 ? { context: { arguments: chosen } } : {}),
+    };
+}
+
+/** At most `MCP_COMPLETION_MAX_VALUES` values, with `hasMore` saying when some were cut. */
+function boundedCompletion(
+    completion: McpCompletionResult['completion'],
+): McpCompletionResult['completion'] {
+    const values = completion.values.slice(0, MCP_COMPLETION_MAX_VALUES);
+    const cut = completion.values.length > values.length;
+    return {
+        values,
+        ...(completion.total !== undefined ? { total: completion.total } : {}),
+        ...(cut || completion.hasMore ? { hasMore: true } : {}),
+    };
 }
 
 // ─── The stateless era (2026-07-28, #6119) ───
@@ -373,10 +485,10 @@ export function modernVersionOf(request: unknown): unknown {
 }
 
 /** `server/discover`'s answer, the same for every caller. */
-function discoverResult(): Record<string, unknown> {
+function discoverResult(handlers: McpHandlers): Record<string, unknown> {
     return {
         supportedVersions: [...ALL_PROTOCOL_VERSIONS],
-        capabilities: SERVER_CAPABILITIES,
+        capabilities: serverCapabilitiesFor(handlers),
         instructions: SERVER_INSTRUCTIONS,
         // Nothing in it varies by caller or changes inside a build.
         ttlMs: 3_600_000,
@@ -397,6 +509,8 @@ const CACHEABLE_METHODS: ReadonlySet<string> = new Set([
     'tools/list',
     'resources/list',
     'resources/read',
+    'resources/templates/list',
+    'completion/complete',
 ]);
 
 /** The stateless result envelope: `resultType`, the server's identity, and the cache hints. */
@@ -441,7 +555,7 @@ async function dispatchModern(
     }
 
     if (method === 'server/discover')
-        return decorateModern(method, rpcSuccess(id, discoverResult()));
+        return decorateModern(method, rpcSuccess(id, discoverResult(handlers)));
     const shared = await dispatchShared(id, method, params, handlers);
     if (shared) return decorateModern(method, shared);
     return rpcError(id, RpcErrorCode.MethodNotFound, `Method not found: ${method}`);

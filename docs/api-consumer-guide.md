@@ -118,6 +118,13 @@ does not serve `400` with `-32022`, whose `data.supported` lists the three.
 `server/discover` answers the same list. A client of an earlier revision is
 answered as before.
 
+Resources are the framework catalogue, `inflect://frameworks`, and one
+requirement tree per framework, `inflect://frameworks/<key>/requirements`.
+`resources/templates/list` names the second as the template
+`inflect://frameworks/{key}/requirements`, and `completion/complete` offers
+the framework keys for `key`, matching a prefix without regard to case. Both
+need `frameworks:read`, as listing the resources does.
+
 An MCP client that follows the protocol's authorization specification can find
 all of this by itself. A refused credential at `/api/mcp` answers 401 with
 `WWW-Authenticate: Bearer resource_metadata="…"`, which points at the
