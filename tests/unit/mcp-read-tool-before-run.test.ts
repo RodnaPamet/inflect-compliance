@@ -104,7 +104,7 @@ beforeEach(() => {
     });
     risksRun = jest.spyOn(listRisksTool, 'run').mockImplementation(async () => {
         calls.push('tool');
-        return { risks: [] };
+        return [];
     });
 });
 

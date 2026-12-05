@@ -40,6 +40,8 @@ import { NextRequest } from 'next/server';
 
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
+import { publicBaseUrl } from '@/lib/http/public-base-url';
+import { wwwAuthenticateChallenge } from '@/lib/mcp/oauth-metadata';
 import { isAppError, unauthorized } from '@/lib/errors/types';
 import {
     enforceApiKeyRateLimit,
@@ -72,6 +74,21 @@ import { listMcpResources, readMcpResource } from '@/lib/mcp/resources';
 export const runtime = 'nodejs';
 
 /**
+ * A refused credential answers with where to learn how to authenticate
+ * (RFC 9728 §5.1, #6120): `WWW-Authenticate: Bearer resource_metadata="…"`.
+ */
+async function challengingOn401<T>(req: NextRequest, step: () => Promise<T>): Promise<T> {
+    try {
+        return await step();
+    } catch (err) {
+        if (isAppError(err) && err.status === 401) {
+            err.responseHeaders = { 'WWW-Authenticate': wwwAuthenticateChallenge(publicBaseUrl(req)) };
+        }
+        throw err;
+    }
+}
+
+/**
  * POST /api/mcp — the single JSON-RPC endpoint. Auth failures (missing/invalid
  * key, missing `mcp:read` scope) surface as HTTP 401/403 (transport-level).
  * Tool/resource errors surface IN-BAND as JSON-RPC errors (HTTP 200) so the
@@ -82,7 +99,7 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
     // 401/403. Only the credential and its MCP scope: cheap, and enough to know
     // which key to charge. Building the invocation is step two, after the
     // charge (#4205).
-    const verified = await verifyMcpCredential(req);
+    const verified = await challengingOn401(req, () => verifyMcpCredential(req));
 
     // ── The per-key budget, charged per MESSAGE, before any work ────────────
     //
@@ -160,7 +177,7 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
     // per HTTP request and passed down, so a tool cannot construct its own —
     // which is what makes "no tool self-authorizes" a structural property
     // rather than a convention.
-    const { invocation } = await completeMcpAuthentication(verified);
+    const { invocation } = await challengingOn401(req, () => completeMcpAuthentication(verified));
 
     const handlers: McpHandlers = {
         // The catalogue is filtered TWICE and the second filter is the newer

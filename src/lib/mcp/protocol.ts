@@ -134,6 +134,8 @@ export interface McpToolDescriptor {
     description: string;
     /** JSON Schema for the tool's arguments (draft-07 subset). */
     inputSchema: Record<string, unknown>;
+    /** JSON Schema of the tool's `structuredContent` (#6116); our own tools only. */
+    outputSchema?: Record<string, unknown>;
     /**
      * MCP tool annotations, as the server declared them — `readOnlyHint`,
      * `destructiveHint`, `idempotentHint`, `openWorldHint`.
@@ -162,6 +164,11 @@ export interface McpResourceDescriptor {
  *  carrying a JSON-serialised structured result the agent can reason over. */
 export interface McpToolResult {
     content: Array<{ type: 'text'; text: string }>;
+    /**
+     * The same result as an object conforming to the tool's `outputSchema`
+     * (#6116). Sent only to a direct `/api/mcp` caller; see `tool-output-schemas.ts`.
+     */
+    structuredContent?: Record<string, unknown>;
     isError?: boolean;
 }
 
