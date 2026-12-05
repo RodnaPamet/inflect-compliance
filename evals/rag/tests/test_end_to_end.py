@@ -142,13 +142,19 @@ def tei(method: str, path: str, body: Any) -> tuple[int, Any]:
     return 200, [[1.0, 0.0, 0.0] for _ in body["inputs"]]
 
 
+# The per-call output cap the workflow starts the proxy with
+# (COST_METER_MAX_OUTPUT_TOKENS in .github/workflows/rag-eval.yml); the proxy's
+# own default is lower than the judge's bound.
+WORKFLOW_MAX_OUTPUT_TOKENS = 8192
+
+
 def start_proxy(upstream_port: int, share_usd: float) -> tuple[subprocess.Popen, int]:
     assert PROXY is not None  # the module-level skip guarantees it
     port = free_port()
     shares = {"nightlyCapUsd": 6.5, "shares": {"ragas": {"usd": share_usd, "models": ["claude-haiku-4-5", "claude-sonnet-5-5"]}}}
     script = (
         f"import {{ createProxy }} from {json.dumps(PROXY.as_uri())};"
-        f"const {{ server }} = createProxy({{ job: 'ragas', apiKey: 'test-key', upstream: 'http://127.0.0.1:{upstream_port}', shares: {json.dumps(shares)}, log: () => {{}} }});"
+        f"const {{ server }} = createProxy({{ job: 'ragas', apiKey: 'test-key', upstream: 'http://127.0.0.1:{upstream_port}', shares: {json.dumps(shares)}, maxOutputTokens: {WORKFLOW_MAX_OUTPUT_TOKENS}, log: () => {{}} }});"
         f"server.listen({port}, '127.0.0.1', () => process.stdout.write('ready\\n'));"
     )
     proc = subprocess.Popen(["node", "--input-type=module", "-e", script], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -205,7 +211,7 @@ def test_a_full_night_through_the_real_proxy(tmp_path: Path) -> None:
     assert [c["caseId"] for c in record["cases"]] == [c["id"] for c in load("mini-set.json")["cases"]]
     # What reached the wire: the share's model, the proxy's output bound, no top_p, no stream.
     assert bodies and all(b["model"] == "claude-haiku-4-5" for b in bodies)
-    assert all(b["max_tokens"] == 1024 and "top_p" not in b and not b.get("stream") for b in bodies)
+    assert all(b["max_tokens"] == 4096 and "top_p" not in b and not b.get("stream") for b in bodies)
     # Spend is the meter's: every judge call settled at the upstream's usage. The answers'
     # turns were charged by the same proxy when the answer stage sent them, not again here.
     calls = len(bodies)
@@ -220,11 +226,11 @@ def test_a_full_night_through_the_real_proxy(tmp_path: Path) -> None:
 
 def test_the_share_stops_the_run_and_the_record_says_so(tmp_path: Path) -> None:
     # Enough for the two sentinels and part of the set, not all of it.
-    code, record, _ = run_harness(tmp_path, 0.03, Upstream())
+    code, record, _ = run_harness(tmp_path, 0.04, Upstream())
     assert code == 0
     assert record is not None and record["status"] == "BUDGET_EXHAUSTED"
     assert 0 < len(record["cases"]) < 4
-    assert record["spendUsd"] <= 0.03
+    assert record["spendUsd"] <= 0.04
 
 
 def test_no_answer_target_spends_nothing(tmp_path: Path) -> None:
