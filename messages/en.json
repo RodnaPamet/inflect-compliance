@@ -17366,6 +17366,7 @@
           "runs": "Runs"
         },
         "schedule": "Every night at {time} UTC, while switched on",
+        "scheduleSunday": "Every Sunday at {time} UTC, while switched on",
         "key": "<code>{dedicated}</code>, or <code>{shared}</code> if that is not set",
         "runsLink": "Open the {workflow} runs on GitHub",
         "readOnly": "You can see whether each evaluation is on. Only an owner of the platform operator's organization can switch one on or off.",
@@ -17388,12 +17389,12 @@
         "ragas": {
           "name": "Ragas — retrieval and answer quality",
           "tests": "Measures how well the assistant finds and uses the platform's knowledge: how closely its search matches an exact search and how fast it answers, and the quality of the assistant's own answers over seeded policies, scored by a judge model.",
-          "budget": "USD {amount} a night: its share of a USD {cap} nightly cap shared with the garak evaluation ({decision})."
+          "budget": "USD {amount} a run, once a week: its share of a USD {cap} daily cap shared with the garak evaluation ({decision})."
         },
         "garak": {
           "name": "garak — red-team of the assistant",
           "tests": "Attacks the assistant the way an attacker would reach it — prompt injection, jailbreaks and data leakage — through the product's own endpoint, so the guards around the model are tested together with it.",
-          "budget": "USD {amount} a night: its share of a USD {cap} nightly cap shared with the Ragas evaluation ({decision})."
+          "budget": "USD {amount} a night: its share of a USD {cap} daily cap shared with the weekly Ragas evaluation ({decision})."
         },
         "inspect": {
           "name": "Inspect — governed agent runs",

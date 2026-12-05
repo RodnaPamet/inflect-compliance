@@ -103,7 +103,7 @@ function NightlyEntry({
                 </div>
                 <div className="grid gap-tight sm:grid-cols-[10rem_1fr]">
                     <dt className="text-content-muted">{t('labels.schedule')}</dt>
-                    <dd>{t('schedule', { time: nightly.scheduleUtc })}</dd>
+                    <dd>{t(nightly.scheduleWeekday === 0 ? 'scheduleSunday' : 'schedule', { time: nightly.scheduleUtc })}</dd>
                 </div>
                 <div className="grid gap-tight sm:grid-cols-[10rem_1fr]">
                     <dt className="text-content-muted">{t('labels.budget')}</dt>
