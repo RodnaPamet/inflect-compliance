@@ -682,6 +682,8 @@ model WorkflowRun {
   checkpoints        WorkflowRunCheckpoint[]
 
   @@index([tenantId, status, startedAt])
+  /// A pinned peer listing the tasks it started (A2A `tasks/list`, #6122).
+  @@index([tenantId, inboundPeerId, startedAt])
   @@index([tenantId, agentId])
   /// The canvas query: every run one rule firing started, for one tenant.
   @@index([tenantId, parentExecutionId])

@@ -471,6 +471,126 @@ describe('inbound: a pinned peer\'s task becomes a run for its receiving agent',
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
+// 1b. tasks/list (#6122): the tasks THIS peer started, thirty days, state only
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe('tasks/list: a pinned peer lists the tasks it started, and nothing else', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const list = (params: Record<string, unknown> = {}) => ({ jsonrpc: '2.0', id: 'l1', method: 'tasks/list', params });
+
+    /** Start from no runs of this peer's, then seed them with chosen start times. */
+    async function seedRuns(rows: Array<{ ago: number; status: 'COMPLETED' | 'FAILED' | 'RUNNING' | 'ABORTED'; peer?: string | null }>) {
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+            await tx.$executeRawUnsafe(`DELETE FROM "WorkflowRun" WHERE "tenantId" = $1`, T1);
+        });
+        const now = Date.now();
+        const ids: string[] = [];
+        for (const row of rows) {
+            const run = await prisma.workflowRun.create({
+                data: {
+                    tenantId: T1,
+                    workflowKey: 'diagnostic',
+                    status: row.status,
+                    agentId: null,
+                    // The peer and its message are written as a pair (a CHECK);
+                    // the message id is a plain id with no FK.
+                    ...(row.peer === null
+                        ? {}
+                        : { inboundPeerId: row.peer ?? world[T1].peerId, inboundMessageId: `seeded-${ids.length}` }),
+                    startedAt: new Date(now - row.ago),
+                },
+            });
+            ids.push(run.id);
+        }
+        return ids;
+    }
+
+    it('lists its own runs of the last thirty days, newest first, state only, and signs the answer', async () => {
+        const [recent, older, , stale, otherPeers, nobodys] = await seedRuns([
+            { ago: 1 * DAY, status: 'COMPLETED' },
+            { ago: 5 * DAY, status: 'FAILED' },
+            { ago: 29 * DAY, status: 'RUNNING' },
+            { ago: 31 * DAY, status: 'COMPLETED' },
+            { ago: 2 * DAY, status: 'COMPLETED', peer: 'another-peer-in-this-tenant' },
+            { ago: 3 * DAY, status: 'COMPLETED', peer: null },
+        ]);
+
+        const res = await inbound(T1, list());
+        expect(res.outcome).toBe('ANSWERED');
+        const result = JSON.parse(res.body).result as {
+            tasks: Array<Record<string, unknown>>;
+            nextPageToken: string;
+            pageSize: number;
+            totalSize: number;
+        };
+        expect(result.totalSize).toBe(3);
+        expect(result.pageSize).toBe(50);
+        expect(result.nextPageToken).toBe('');
+        expect(result.tasks.map((t) => t.id)).toEqual([recent, older, expect.any(String)]);
+        expect(result.tasks.map((t) => (t.status as { state: string }).state)).toEqual(['completed', 'failed', 'working']);
+        // Nobody else's run, nothing past the window.
+        expect(result.tasks.map((t) => t.id)).not.toContain(stale);
+        expect(result.tasks.map((t) => t.id)).not.toContain(otherPeers);
+        expect(result.tasks.map((t) => t.id)).not.toContain(nobodys);
+        // STATE ONLY: no answer, no proposals, whatever the peer asked for.
+        for (const task of result.tasks) {
+            expect(Object.keys(task).sort()).toEqual(['contextId', 'id', 'kind', 'status']);
+            expect(Object.keys(task.status as object).sort()).toEqual(['state', 'timestamp']);
+        }
+        const withArtifacts = JSON.parse((await inbound(T1, list({ includeArtifacts: true }))).body).result;
+        expect(withArtifacts.tasks[0]).not.toHaveProperty('artifacts');
+
+        // Kept like every other message, under the method the peer signed.
+        const kept = await asApp(T1, (db) =>
+            db.peerAgentMessage.findMany({
+                where: { peerId: world[T1].peerId, direction: 'INBOUND', kind: 'TASK', method: 'tasks/list' },
+                select: { id: true },
+            }),
+        );
+        expect(kept.length).toBeGreaterThanOrEqual(1);
+        expect(res.headers['x-inflect-a2a-receipt']).toEqual(expect.any(String));
+    });
+
+    it('pages newest first by token, every task once, and ends with an empty token', async () => {
+        const ids = await seedRuns([1, 2, 3, 4, 5].map((d) => ({ ago: d * DAY, status: 'COMPLETED' as const })));
+        const seen: string[] = [];
+        let token: string | undefined;
+        for (let page = 0; page < 5; page += 1) {
+            const result = JSON.parse((await inbound(T1, list({ pageSize: 2, ...(token ? { pageToken: token } : {}) }))).body)
+                .result as { tasks: Array<{ id: string }>; nextPageToken: string; totalSize: number };
+            expect(result.totalSize).toBe(5);
+            seen.push(...result.tasks.map((t) => t.id));
+            if (!result.nextPageToken) break;
+            token = result.nextPageToken;
+        }
+        expect(seen).toEqual(ids);
+    });
+
+    it('filters by state in either spelling, and by context', async () => {
+        const [done, failed] = await seedRuns([
+            { ago: DAY, status: 'COMPLETED' },
+            { ago: 2 * DAY, status: 'FAILED' },
+        ]);
+        const ids = async (params: Record<string, unknown>) =>
+            (JSON.parse((await inbound(T1, list(params))).body).result.tasks as Array<{ id: string }>).map((t) => t.id);
+        expect(await ids({ status: 'completed' })).toEqual([done]);
+        expect(await ids({ status: 'TASK_STATE_FAILED' })).toEqual([failed]);
+        expect(await ids({ contextId: failed })).toEqual([failed]);
+    });
+
+    it.each([
+        ['a page token it did not issue', { pageToken: 'bm90LW91cnM' }],
+        ['an unknown state', { status: 'constructor' }],
+        ['a page size over the maximum', { pageSize: 101 }],
+    ])('refuses %s, generically', async (_label, params) => {
+        const res = await inbound(T1, list(params));
+        expect(res.outcome).toBe('PARAMS_INVALID');
+        expect(res.body).toMatch(GENERIC);
+    });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
 // 2. INBOUND REFUSALS
 // ═════════════════════════════════════════════════════════════════════════════
 
