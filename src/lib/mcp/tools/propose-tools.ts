@@ -80,6 +80,7 @@ import {
 import { RpcErrorCode, type McpToolDescriptor, type McpToolResult } from '../protocol';
 import type { McpToolAuthorization } from './types';
 import { PROPOSE_TOOL_ANNOTATIONS } from '../tool-annotations';
+import { PROPOSE_OUTPUT_SCHEMA } from '../tool-output-schemas';
 
 export interface McpProposeTool {
     name: string;
@@ -302,6 +303,7 @@ export function listProposeToolDescriptors(inv: McpInvocation): McpToolDescripto
         inputSchema: t.inputSchema,
         // A propose call queues a proposal a person decides (#6115).
         annotations: { ...PROPOSE_TOOL_ANNOTATIONS },
+        outputSchema: { ...PROPOSE_OUTPUT_SCHEMA },
     }));
 }
 
@@ -456,7 +458,7 @@ export async function runProposeTool(
             ? `Proposed ${queued.length} ${proposalKindNoun(tool.kind)}(s), pending human approval in the tenant's agent-proposals review queue. Nothing was created.`
             : `Proposed ${queued.length} ${proposalKindNoun(tool.kind)}(s) for human approval; ${quarantined.length} were QUARANTINED by the content guard and did NOT enter the review queue. Nothing was created.`;
 
-    return {
+    const answered: McpToolResult = {
         content: [
             {
                 type: 'text',
@@ -496,4 +498,6 @@ export async function runProposeTool(
             },
         ],
     };
+    // The same body as an object, which `PROPOSE_OUTPUT_SCHEMA` describes (#6116).
+    return { ...answered, structuredContent: JSON.parse(answered.content[0].text) as Record<string, unknown> };
 }
