@@ -96,9 +96,21 @@ export async function completeMcpResourceArgument(
     if (request.ref.type !== 'ref/resource') return null;
     if (request.ref.uri !== FRAMEWORK_REQUIREMENTS_TEMPLATE) return null;
     if (request.argument.name !== 'key') return null;
+    return completeFrameworkKey(inv, request.argument.value);
+}
+
+/**
+ * Framework keys starting with `typed`, behind the resources gate. Shared by
+ * the template's `key` and every prompt's `framework` argument, so both offer
+ * exactly what `resources/list` would name.
+ */
+export async function completeFrameworkKey(
+    inv: McpInvocation,
+    typed: string,
+): Promise<McpCompletionResult> {
     await authorizeResourceRead(inv);
     const frameworks = await listInstallableFrameworks(inv.ctx);
-    return { completion: prefixCompletion(frameworks.map((f) => f.key), request.argument.value) };
+    return { completion: prefixCompletion(frameworks.map((f) => f.key), typed) };
 }
 
 /** Values starting with `typed`, case-insensitively, sorted and capped, with the full count. */

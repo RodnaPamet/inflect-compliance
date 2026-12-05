@@ -149,3 +149,47 @@ describe('prefixCompletion', () => {
         expect(answer.hasMore).toBe(true);
     });
 });
+
+describe('prompts/list and prompts/get', () => {
+    const prompt = { name: 'p', description: 'd', arguments: [{ name: 'a', required: true }] };
+    function withPrompts(getPrompt: jest.Mock = jest.fn()): McpHandlers {
+        return { ...base, listPrompts: () => [prompt], getPrompt };
+    }
+
+    it('are advertised and answered only where the route supplies them', async () => {
+        expect(serverCapabilitiesFor(withPrompts())).toHaveProperty('prompts');
+        expect(serverCapabilitiesFor(base)).not.toHaveProperty('prompts');
+        for (const method of ['prompts/list', 'prompts/get']) {
+            const r = await dispatchMcp(req(method, { name: 'p' }), base);
+            expect(r).toMatchObject({ error: { code: RpcErrorCode.MethodNotFound } });
+        }
+    });
+
+    it('lists the prompts, with the stateless envelope', async () => {
+        const r = await dispatchMcp(req('prompts/list', {}, true), withPrompts());
+        expect(r).toMatchObject({
+            result: { prompts: [prompt], resultType: 'complete', ttlMs: 0, cacheScope: 'private' },
+        });
+    });
+
+    it('hands prompts/get the name and the string arguments', async () => {
+        const getPrompt = jest.fn(async () => ({
+            messages: [{ role: 'user' as const, content: { type: 'text' as const, text: 'hi' } }],
+        }));
+        const r = await dispatchMcp(req('prompts/get', { name: 'p', arguments: { a: 'x' } }), withPrompts(getPrompt));
+        expect(getPrompt).toHaveBeenCalledWith('p', { a: 'x' });
+        expect(r).toMatchObject({ result: { messages: [{ content: { text: 'hi' } }] } });
+    });
+
+    it.each([
+        ['no name', {}],
+        ['a non-string name', { name: 3 }],
+        ['arguments that are not an object', { name: 'p', arguments: ['x'] }],
+        ['an argument that is not a string', { name: 'p', arguments: { a: 1 } }],
+    ])('refuses %s with -32602 before the handler runs', async (_label, params) => {
+        const getPrompt = jest.fn();
+        const r = await dispatchMcp(req('prompts/get', params), withPrompts(getPrompt));
+        expect(r).toMatchObject({ error: { code: RpcErrorCode.InvalidParams } });
+        expect(getPrompt).not.toHaveBeenCalled();
+    });
+});

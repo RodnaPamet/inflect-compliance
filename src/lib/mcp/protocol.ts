@@ -72,6 +72,7 @@ export function serverCapabilitiesFor(handlers: McpHandlers): Record<string, unk
     return {
         tools: {},
         resources: {},
+        ...(handlers.listPrompts ? { prompts: {} } : {}),
         ...(handlers.complete ? { completions: {} } : {}),
     };
 }
@@ -183,6 +184,20 @@ export interface McpToolResult {
     isError?: boolean;
 }
 
+/** A prompt as `prompts/list` describes it (#6121). */
+export interface McpPromptDescriptor {
+    name: string;
+    title?: string;
+    description?: string;
+    arguments?: Array<{ name: string; description?: string; required?: boolean }>;
+}
+
+/** `prompts/get`'s answer: the messages a client sends its model. */
+export interface McpPromptResult {
+    description?: string;
+    messages: Array<{ role: 'user' | 'assistant'; content: { type: 'text'; text: string } }>;
+}
+
 /** A parameterised resource (`resources/templates/list`, #6121): an RFC 6570 level-1 URI template. */
 export interface McpResourceTemplate {
     uriTemplate: string;
@@ -231,6 +246,10 @@ export interface McpHandlers {
      * Throws `badRequest` for a reference it does not know (`-32602`).
      */
     complete?: (request: McpCompletionRequest) => Promise<McpCompletionResult>;
+    /** `prompts/list` (#6121); absent: not advertised, and both prompt methods are not found. */
+    listPrompts?: () => McpPromptDescriptor[] | Promise<McpPromptDescriptor[]>;
+    /** `prompts/get`; throws `badRequest` for an unknown prompt or a bad argument (`-32602`). */
+    getPrompt?: (name: string, args: Record<string, string>) => Promise<McpPromptResult>;
 }
 
 // ─── Paging ───
@@ -400,6 +419,27 @@ async function dispatchShared(
             });
         }
 
+        case 'prompts/list': {
+            if (!handlers.listPrompts) return undefined;
+            const paged = pageOfList(await handlers.listPrompts(), cursorOf(params));
+            if (!paged) return rpcError(id, RpcErrorCode.InvalidParams, 'Invalid cursor');
+            return rpcSuccess(id, {
+                prompts: paged.page,
+                ...(paged.nextCursor ? { nextCursor: paged.nextCursor } : {}),
+            });
+        }
+
+        case 'prompts/get': {
+            if (!handlers.listPrompts || !handlers.getPrompt) return undefined;
+            const p = params as { name?: unknown; arguments?: unknown } | undefined;
+            if (typeof p?.name !== 'string' || !p.name) {
+                return rpcError(id, RpcErrorCode.InvalidParams, 'Missing prompt name');
+            }
+            const args = promptArgumentsOf(p.arguments);
+            if (!args) return rpcError(id, RpcErrorCode.InvalidParams, 'Invalid prompt arguments');
+            return rpcSuccess(id, await handlers.getPrompt(p.name, args));
+        }
+
         case 'completion/complete': {
             if (!handlers.complete) return undefined;
             const request = completionRequestOf(params);
@@ -413,6 +453,18 @@ async function dispatchShared(
         default:
             return undefined;
     }
+}
+
+/** A prompt's `arguments`: an object of string values, or absent. `null` otherwise. */
+function promptArgumentsOf(raw: unknown): Record<string, string> | null {
+    if (raw === undefined) return {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const args: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw)) {
+        if (typeof v !== 'string') return null;
+        args[k] = v;
+    }
+    return args;
 }
 
 /** Longest argument value a completion request may carry; a prefix, not a document. */
@@ -511,6 +563,8 @@ const CACHEABLE_METHODS: ReadonlySet<string> = new Set([
     'resources/read',
     'resources/templates/list',
     'completion/complete',
+    'prompts/list',
+    'prompts/get',
 ]);
 
 /** The stateless result envelope: `resultType`, the server's identity, and the cache hints. */

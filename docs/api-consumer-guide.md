@@ -125,6 +125,16 @@ requirement tree per framework, `inflect://frameworks/<key>/requirements`.
 the framework keys for `key`, matching a prefix without regard to case. Both
 need `frameworks:read`, as listing the resources does.
 
+`prompts/list` offers four prompts: `draft_soa_justification` (`framework`,
+`requirement`), `framework_gap_analysis` (`framework`), `draft_risk_treatment`
+(`risk`, a title or search text) and `review_control_evidence` (`control`, a
+code, title or search text). A prompt is offered only to a credential that is
+offered every tool it names, so a key without `mcp:propose` is not offered
+`draft_risk_treatment`. A prompt carries no workspace data; the model reads
+what it needs through those tools, and `draft_risk_treatment`'s proposals wait
+for a person in the product. `completion/complete` offers framework keys for
+each `framework` argument.
+
 An MCP client that follows the protocol's authorization specification can find
 all of this by itself. A refused credential at `/api/mcp` answers 401 with
 `WWW-Authenticate: Bearer resource_metadata="…"`, which points at the
