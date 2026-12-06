@@ -536,3 +536,67 @@ describe('a page served in the workspace language', () => {
         expect(buildRouteCatalogueMatcher({ ui: { pair: '{a} {b}' } }, ['ui']).patterns).toEqual([]);
     });
 });
+
+/**
+ * A DOTTED OR UNDERSCORED IDENTIFIER IS ONE RUN — #5993.
+ *
+ * `/privacy` names the OAuth scope `calendar.events`. Split at the dot it gave
+ * a run of `events`, which is also an English interface label, so a correct
+ * Bulgarian paragraph was reported as an English leak on both Bulgarian
+ * configurations every night from 2026-12-03.
+ *
+ * The rule is narrow on purpose: a dot or underscore counts only BETWEEN two
+ * alphanumerics, so sentence punctuation still ends a run and a real leak
+ * before a full stop is still caught.
+ */
+describe('a technical identifier inside a Bulgarian sentence', () => {
+    const root = path.resolve(__dirname, '..', '..');
+    const enJson = JSON.parse(readFileSync(path.join(root, 'messages', 'en.json'), 'utf8'));
+    const bgJson = JSON.parse(readFileSync(path.join(root, 'messages', 'bg.json'), 'utf8'));
+    const realCatalog = buildLeakCatalog(enJson, bgJson);
+    const find = (text: string) =>
+        findEnglishLeaks({ texts: [text], chromeTexts: [] }, realCatalog, new Set(), new Set(), buildWorkspaceTextMatcher(enJson));
+
+    it('does not report the privacy page for naming an OAuth scope', () => {
+        // The exact string the 2026-12-05 run reported.
+        const text =
+            'За Google Inflect иска разрешение да управлява събития във вашия календар (обхватът calendar.events). '
+            + 'За Microsoft администраторът на организацията ви разрешава достъпа на Inflect веднъж, а вие влизате.';
+        expect(find(text)).toEqual([]);
+    });
+
+    it('still reports an interface label that ends a sentence', () => {
+        // The teeth. `Agents.` keeps its run, because the dot is followed by
+        // nothing — a merged run would have hidden this.
+        expect(find('Обратно към Agents.').map((l) => l.reason)).toEqual(['EMBEDDED']);
+    });
+
+    describe('what counts as one run', () => {
+        // `access` alone is an English label here; `offline_access` is a wire value.
+        const en2 = { nav: { access: 'access' }, filters: { clear: 'Clear filters' } };
+        const bg2 = { nav: { access: 'достъп' }, filters: { clear: 'Изчисти филтрите' } };
+        const c2 = buildLeakCatalog(en2, bg2);
+        const judge = (t: string) => findEnglishLeaks({ texts: [t], chromeTexts: [] }, c2).map((l) => l.reason);
+
+        it('keeps an underscored scope whole, so its parts are not judged separately', () => {
+            expect(judge('Обхват offline_access е нужен.')).toEqual([]);
+        });
+
+        it('keeps a dotted permission whole', () => {
+            expect(judge('Нужно е Application.ReadWrite.access разрешение.')).toEqual([]);
+        });
+
+        it('still judges the same word standing on its own', () => {
+            // Proves the two cases above are not vacuous: the word IS a leak
+            // when it is not part of an identifier.
+            expect(judge('Нужен е access до системата.')).toEqual(['EMBEDDED']);
+        });
+    });
+
+    it('keeps a product name with a dotted version whole', () => {
+        // `keptInBg` is built with the same extractor, so these names used to be
+        // truncated at the dot: "SCIM 2" rather than "SCIM 2.0".
+        expect([...realCatalog.keptInBg]).toContain('SCIM 2.0');
+        expect([...realCatalog.keptInBg]).not.toContain('SCIM 2');
+    });
+});
