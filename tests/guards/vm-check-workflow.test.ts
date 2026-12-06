@@ -137,7 +137,8 @@ describe('the scripts it runs', () => {
     it('every docker inspect and docker ps names the fields it prints', () => {
         expect(remote.filter((l) => /\bdocker\s+inspect\b/.test(l) && !/docker inspect -f '\{\{\.[A-Za-z.]+\}\}'/.test(l))).toEqual([]);
         const inspected = remote.flatMap((l) => [...l.matchAll(/docker inspect -f '\{\{(\.[A-Za-z.]+)\}\}'/g)].map((m) => m[1]));
-        expect([...new Set(inspected)].sort()).toEqual(['.Image', '.State.Health.Status', '.State.StartedAt']);
+        // `.LogPath` (#6124, the disk check): a path under Docker's root, sized, never read.
+        expect([...new Set(inspected)].sort()).toEqual(['.Image', '.LogPath', '.State.Health.Status', '.State.StartedAt']);
         expect(remote.filter((l) => /\bdocker\s+ps\b/.test(l) && !/--format '|-qf /.test(l))).toEqual([]);
     });
 

@@ -45,6 +45,12 @@
 #                        container exists now, and the window script's own
 #                        journal lines; fails outside 00:15-01:45 UTC when
 #                        a docling container exists (ragflow.md 1.3)
+#   disk                 each filesystem's space and inodes (/, /tmp, Docker's
+#                        root), what /tmp is mounted as, and the size of the
+#                        directories that grow (Docker's layers, logs and
+#                        volumes, the journal, /tmp, the deploy directory):
+#                        sizes and counts only (#6124, a VM apply that failed
+#                        writing to /tmp)
 #   managed-agents-workspace-header
 #                        the Managed Agents engine's workspace-header tally
 #                        lines in the app's and the worker's logs over the last
@@ -904,6 +910,55 @@ parser-window)
         echo "OUTSIDE the window and a docling container exists: the stop did not run, or failed."
         exit 1
     fi
+    ;;
+
+disk)
+    # Why a write to /tmp failed during a VM apply while `df` showed free
+    # space: space and inodes per filesystem, whether /tmp is its own mount,
+    # and where the space went. Sizes, counts and mount points only; no file
+    # name below a fixed directory is printed.
+    echo "## Filesystems (space)"
+    echo
+    echo "| Mount | Type | Size | Used | Free | Use% |"
+    echo "| --- | --- | --- | --- | --- | --- |"
+    for mount in / /tmp /var/lib/docker /var/log; do
+        [ -d "$mount" ] || continue
+        df -h --output=target,fstype,size,used,avail,pcent "$mount" | awk -v m="$mount" 'NR == 2 { printf "| %s (on %s) | %s | %s | %s | %s | %s |\n", m, $1, $2, $3, $4, $5, $6 }'
+    done
+    echo
+    echo "## Filesystems (inodes)"
+    echo
+    echo "| Mount | Inodes | Used | Free | Use% |"
+    echo "| --- | --- | --- | --- | --- |"
+    for mount in / /tmp /var/lib/docker; do
+        [ -d "$mount" ] || continue
+        df --output=target,itotal,iused,iavail,ipcent "$mount" | awk -v m="$mount" 'NR == 2 { printf "| %s (on %s) | %s | %s | %s | %s |\n", m, $1, $2, $3, $4, $5 }'
+    done
+    echo
+    echo "/tmp is mounted as: $(findmnt -no FSTYPE,SIZE,OPTIONS --target /tmp 2>/dev/null | awk '{ print $1, $2 }' || echo unknown)"
+    echo
+    echo "## Where the space is (GiB, one filesystem each)"
+    echo
+    echo "| Directory | Size (GiB) | Entries (top level) |"
+    echo "| --- | --- | --- |"
+    for dir in /var/lib/docker/overlay2 /var/lib/docker/containers /var/lib/docker/volumes /var/lib/docker/image /var/lib/docker/buildkit /var/log/journal /var/log /tmp /var/tmp /opt/inflect /root /home; do
+        [ -d "$dir" ] || continue
+        size="$(timeout 120 du -sx --block-size=1G "$dir" 2>/dev/null | awk '{ print $1 }' || true)"
+        entries="$(find "$dir" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)"
+        echo "| $dir | ${size:-timed out} | $entries |"
+    done
+    echo
+    echo "## Container log files (MiB)"
+    echo
+    echo "| Container | Log size (MiB) |"
+    echo "| --- | --- |"
+    docker ps --format '{{.ID}} {{.Names}}' --filter label=com.docker.compose.project | while read -r id name; do
+        logp="$(docker inspect -f '{{.LogPath}}' "$id")"
+        mib="$(du -m "$logp" 2>/dev/null | awk '{ print $1 }' || true)"
+        echo "| $name | ${mib:-unknown} |"
+    done
+    echo
+    echo "Journal: $(journalctl --disk-usage 2>/dev/null | grep -oE '[0-9.]+[KMGT]' | tail -n 1 || echo unknown)"
     ;;
 
 *)
