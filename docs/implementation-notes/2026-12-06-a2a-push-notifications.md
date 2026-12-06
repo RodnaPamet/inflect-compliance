@@ -82,3 +82,12 @@ peer ── agent/getAuthenticatedExtendedCard ──► public peer card
   it may already use, and is unsigned as a card because the receipt covers it.
 - **A host consumer gets no push.** Its card says `pushNotifications: false`,
   and the spec's `PushNotificationNotSupportedError` answers its push methods.
+- **The card's JWS rides with push too** (owner decision 2026-12-06, for the
+  same reason). Every served card carries `signatures`: alg EdDSA, `kid` the
+  fingerprint, `jwk` in the protected header, over the RFC 8785 form of the
+  card without `signatures`, by the workspace key. `canonicalJson` already is
+  RFC 8785 for a card's values (a test holds it to the RFC's own examples), so
+  there is still one canonicalisation. `x-inflect-signature` leaves both
+  signature members out and the JWS covers it, so neither depends on the
+  other. The signing goes through the signature module (PK-17), so the
+  cryptography inventory gains no site; its PK-05 row names the JWS.

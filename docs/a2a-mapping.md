@@ -240,6 +240,19 @@ authorization because no session stands behind the caller.
    signature. A host consumer has none: its cards say
    `supportsAuthenticatedExtendedCard: false` (v0.3) or omit it (v1.0), and
    both spellings of the method are refused `UnsupportedOperationError`.
+10. **The card's JWS.** Every card Inflect serves (the peer card, the host
+   card and the v1.0 card) carries the spec's `signatures` (#6124, owner
+   decisions of 2026-12-06): one JWS, alg `EdDSA`, `kid` the key's
+   fingerprint, the public key in the protected header as `jwk`, over the
+   RFC 8785 form of the card without `signatures`, made with the same
+   workspace key as `x-inflect-signature`. Inflect's own signature covers
+   neither signature member, the JWS covers Inflect's, so neither depends on
+   the other. A stock client verifies the JWS; Inflect's verifier checks
+   both, and a JWS that is present must verify. A card from a deployment
+   that predates it carries none and is judged on Inflect's signature. The
+   key is trusted because a person pinned the card, never because a header
+   names it. It shipped in the same change as push, so the peer card changed
+   once. Post-quantum signatures on the card come later, with #6090/#6091.
 
 ### Outbound: a task is an external tool call
 

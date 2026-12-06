@@ -2647,7 +2647,11 @@ carries tasks both ways with one pinned peer. Twelve rules in it are easy to und
   `guardedTask`, a signed RESULT kept OUTBOUND. A host consumer gets no push.
   `agent/getAuthenticatedExtendedCard` (#6124) answers a pinned peer with its
   OWN view only (the workflows its credential admits, its quota, its push URL),
-  never another peer's or agent's; a host consumer is refused it.
+  never another peer's or agent's; a host consumer is refused it. Every served
+  card also carries the spec's JWS (`signatures`, EdDSA, `kid` = fingerprint,
+  over the RFC 8785 form without `signatures`); `x-inflect-signature` covers
+  neither signature member, and a JWS present must verify. Trust is the pin,
+  never the header's `jwk`.
 
 - **The outbound rung lives on the `a2a-peer` connection, never on the peer.**
   The send is that connection's external tool, and its A2A branch in
