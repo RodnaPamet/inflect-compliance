@@ -281,6 +281,32 @@ describe('the scripts it runs', () => {
 });
 
 /**
+ * disk (#6124): the log is public, so the check prints sizes and counts and
+ * never a name found on the VM's disk. Every directory read is reduced before it
+ * reaches stdout: `du` to its first column, `find` to a line count, `df` to the
+ * columns it names. A bare `ls`, `find` or `du` would print paths.
+ */
+describe('disk', () => {
+    const branch = (() => {
+        const lines = code('deploy/vm-check/remote.sh');
+        const start = lines.findIndex((l) => /^disk\)\s*$/.test(l));
+        const end = lines.findIndex((l, i) => i > start && /^\s*;;\s*$/.test(l));
+        return start >= 0 && end > start ? lines.slice(start, end) : [];
+    })();
+
+    it('exists', () => {
+        expect(branch.length).toBeGreaterThan(10);
+    });
+
+    it('lists no directory and prints no path it found', () => {
+        expect(branch.filter((l) => /\b(ls|tree|stat)\b/.test(l))).toEqual([]);
+        expect(branch.filter((l) => /\bfind\b/.test(l) && !/\| wc -l/.test(l))).toEqual([]);
+        expect(branch.filter((l) => /\bdu\b/.test(l) && !/\| awk '\{ print \$1 \}'/.test(l))).toEqual([]);
+        expect(branch.filter((l) => /\bdf\b/.test(l) && !/--output=/.test(l))).toEqual([]);
+    });
+});
+
+/**
  * tei-embed-timing RUN, against a fake `docker` and a fake cgroup directory.
  * The fake answers each timed request with curl's `-w` line, as the image's
  * curl would, and puts a sentinel in every body it would return, so a body that
