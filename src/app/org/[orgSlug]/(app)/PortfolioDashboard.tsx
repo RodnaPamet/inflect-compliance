@@ -98,7 +98,7 @@ const DashboardGrid = dynamic(
                 data-testid="dashboard-grid-loading"
             >
                 {[0, 1, 2].map((i) => (
-                    <div key={i} className="h-64 rounded-xl border border-border-subtle bg-bg-subtle" />
+                    <div key={i} className="h-64 rounded-lg border border-border-subtle bg-bg-subtle" />
                 ))}
             </div>
         ),
