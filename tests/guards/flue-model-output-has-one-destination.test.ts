@@ -326,8 +326,10 @@ describe('a reader that sends model prose out of the organisation scans it (#386
         const closures = each('answer');
         const streams = each('stream');
         expect({ closures: closures.length, streams: streams.length }).toEqual({ closures: 2, streams: 2 });
-        for (const body of [...closures, ...streams]) expect(body).toContain('guardedResultBody(sys, ');
-        for (const body of streams) expect(body).toContain('emit: async');
+        // Each body asked as a boolean, so the subject is never a loop binding
+        // the assertion-reach analyser cannot resolve.
+        expect([...closures, ...streams].map((body) => body.includes('guardedResultBody(sys, '))).toEqual([true, true, true, true]);
+        expect(streams.map((body) => body.includes('emit: async'))).toEqual([true, true]);
     });
 
     it('the answer text reaches the response ONLY through that closure', () => {
