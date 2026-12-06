@@ -652,7 +652,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // "in force ⇔ seed present"). Never in a WHERE/orderBy: the in-force key is
     // found by (tenantId, retiredAt). The public key and fingerprint stay
     // plaintext — a peer is handed them and receipts name the fingerprint.
-    TenantA2aSigningKey: ['privateKeySeed'],
+    // Its ML-DSA-65 seed (post-quantum step 5, #6090) is the same kind of secret
+    // under the same rules: present with its public half while the key is in
+    // force, NULLed at retirement, re-wrapped by the rotation sweeps.
+    TenantA2aSigningKey: ['privateKeySeed', 'privateKeySeedMlDsa'],
 
     // ─── Epic G-7 risk treatment plans ─────────────────
     //  Both columns can name internal systems / vendors / users:
