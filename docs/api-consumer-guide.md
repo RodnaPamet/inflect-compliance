@@ -147,6 +147,18 @@ request's result; open it again. A key may hold three streams at once per
 server; a fourth is refused with HTTP 429. A handshake-era client is offered no
 notifications.
 
+A `propose_finding` item may name its control by code or name in `controlRef`,
+instead of `controlId`. The name is looked up with `search_controls`, so the
+agent needs that tool and `controls:read`. One exact match is linked. When the
+name matches several controls, a `2026-07-28` client that declared form
+elicitation (`_meta` `io.modelcontextprotocol/clientCapabilities` with
+`elicitation`) is answered `resultType: "input_required"` with one pick-one
+form per ambiguous item, keyed `controlRef-<index>`. Re-send the same call with
+`inputResponses` holding the user's choice; it must be one of the controls
+offered. Any other client gets an error listing the candidates and their ids,
+to re-send with `controlId`. Nothing is proposed until every reference is
+settled, and the finding still waits for a person's approval.
+
 An MCP client that follows the protocol's authorization specification can find
 all of this by itself. A refused credential at `/api/mcp` answers 401 with
 `WWW-Authenticate: Bearer resource_metadata="…"`, which points at the

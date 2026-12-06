@@ -193,3 +193,36 @@ describe('prompts/list and prompts/get', () => {
         expect(getPrompt).not.toHaveBeenCalled();
     });
 });
+
+describe('tools/call answered input_required (#6121)', () => {
+    const inputRequired = {
+        resultType: 'input_required' as const,
+        inputRequests: { k: { method: 'elicitation/create' as const, params: { mode: 'form' } } },
+    };
+
+    it('keeps its type in the stateless envelope, uncached, and hands the handler the context', async () => {
+        const callTool = jest.fn(async () => inputRequired);
+        const request = {
+            jsonrpc: '2.0' as const,
+            id: 3,
+            method: 'tools/call',
+            params: {
+                name: 'propose_finding',
+                arguments: { items: [] },
+                inputResponses: { k: { action: 'accept', content: { controlId: 'c1' } } },
+                _meta: {
+                    'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+                    'io.modelcontextprotocol/clientCapabilities': { elicitation: {} },
+                },
+            },
+        };
+        const r = (await dispatchMcp(request, { ...base, callTool })) as { result: Record<string, unknown> };
+        expect(callTool).toHaveBeenCalledWith('propose_finding', { items: [] }, {
+            supported: true,
+            responses: { k: { action: 'accept', content: { controlId: 'c1' } } },
+        });
+        expect(r.result.resultType).toBe('input_required');
+        expect(r.result.inputRequests).toStrictEqual(inputRequired.inputRequests);
+        expect(r.result).not.toHaveProperty('ttlMs');
+    });
+});
