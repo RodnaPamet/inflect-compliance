@@ -2625,7 +2625,7 @@ in B, approve B's card in A. Five rules in it are easy to undo:
   inviter could refuse.
 
 **A2A messaging** (`usecases/a2a-inbound.ts`, `a2a-outbound.ts`, since #3679)
-carries tasks both ways with one pinned peer. Twelve rules in it are easy to undo:
+carries tasks both ways with one pinned peer. Thirteen rules in it are easy to undo:
 
 - **`tasks/list` is a pinned peer's own tasks, thirty days, state only** (#6122,
   owner decisions 2026-12-05). `taskListFor` reads `inboundPeerId` = the peer,
@@ -2652,6 +2652,14 @@ carries tasks both ways with one pinned peer. Twelve rules in it are easy to und
   over the RFC 8785 form without `signatures`); `x-inflect-signature` covers
   neither signature member, and a JWS present must verify. Trust is the pin,
   never the header's `jwk`.
+
+- **The HTTP+JSON binding holds no rule of its own** (#6124, owner decisions
+  2026-12-06). `api/a2a/[tenantSlug]/rest/[...path]` translates a REST call into
+  the v1.0 JSON-RPC request it means (`rest-binding.ts`) and calls
+  `handleInboundA2a` with `binding: 'HTTP+JSON'`, which admits a host consumer
+  and nothing else (`BINDING_ADMITS_HOST_CONSUMERS_ONLY`) and v1.0 only. Never
+  add a check to the route: a second door with its own rules is the thing to
+  refuse. A v1.0 host caller's shapes, both ways, are `v1-wire.ts`'s (#6149).
 
 - **The outbound rung lives on the `a2a-peer` connection, never on the peer.**
   The send is that connection's external tool, and its A2A branch in

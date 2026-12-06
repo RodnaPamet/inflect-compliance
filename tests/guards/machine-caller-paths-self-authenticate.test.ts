@@ -350,7 +350,19 @@ describe('/api/a2a: every exported method is the inbound endpoint or the publish
     it.each(HANDLERS)('%s %s is gated, or is the card', (file, method) => {
         const body = codeOnly(declarationOf(fs.readFileSync(path.join(APP, file), 'utf8'), method));
         expect(body.length).toBeGreaterThan(20);
-        if (method === 'POST' && file.endsWith('/token/route.ts')) {
+        if (file.endsWith('/rest/[...path]/route.ts')) {
+            // THE SIXTH KIND (#6124). The HTTP+JSON binding: GET, POST and
+            // DELETE each hand the request to `serve`, which calls the same
+            // `handleInboundA2a` as the JSON-RPC endpoint, naming the binding so
+            // the core admits a host consumer and nothing else. Asserted on
+            // `serve` itself, because the exports are one-line delegations.
+            const serve = codeOnly(functionBodyOf(fs.readFileSync(path.join(APP, file), 'utf8'), 'serve'));
+            expect(body).toMatch(new RegExp(`serve\\(\\s*'${method}'`));
+            expect({ core: /handleInboundA2a\s*\(/.test(serve), binding: /binding:\s*'HTTP\+JSON'/.test(serve) }).toEqual({
+                core: true,
+                binding: true,
+            });
+        } else if (method === 'POST' && file.endsWith('/token/route.ts')) {
             // THE THIRD KIND (#3861). The token endpoint is on `/api/a2a` but
             // is not the inbound call: it is the OAuth2 client-credentials
             // exchange a BTP destination performs BEFORE calling the agent, so

@@ -139,6 +139,18 @@ type UngatedRoute = {
 
 const UNGATED_DESTRUCTIVE_ROUTES: readonly UngatedRoute[] = [
     {
+        route: 'a2a/[tenantSlug]/rest/[...path]/route.ts',
+        disposition: 'exempt',
+        reason:
+            'The A2A HTTP+JSON binding (#6124). Its DELETE is the spec\'s ' +
+            'DeleteTaskPushNotificationConfig, which no caller here can perform: the ' +
+            'binding admits only host consumers, who get no push, so the core refuses ' +
+            'it with PushNotificationNotSupportedError. No session stands behind the ' +
+            'caller, so requirePermission has nothing to resolve; handleInboundA2a ' +
+            'writes the AUTHZ_DENIED row itself for every refusal it can attribute ' +
+            'to a tenant (auditRefusal).',
+    },
+    {
         route: 'account/avatar/route.ts',
         disposition: 'exempt',
         reason:
