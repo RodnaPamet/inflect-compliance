@@ -144,6 +144,7 @@ import {
     v1TaskState,
     type A2aProtocolVersion,
 } from '@/lib/agentic/a2a/version';
+import { v1SendMessageResponse, v1StreamResponse, v1WireTask } from '@/lib/agentic/a2a/v1-wire';
 
 /**
  * The default per-peer quota: inbound messages one peer may send one tenant per
@@ -631,7 +632,10 @@ async function startHostConsumerRequest(
     if (!negotiated.ok) return refuse(negotiated.error, null, 400);
     const version = negotiated.version;
 
-    const parsed = parseA2aInboundRequest(req.body, version === '1.0' ? V1_METHOD_ALIASES : {});
+    const parsed =
+        version === '1.0'
+            ? parseA2aInboundRequest(req.body, V1_METHOD_ALIASES, { tenant: tenant.slug })
+            : parseA2aInboundRequest(req.body);
     if (!parsed.ok) {
         // A v1.0 operation this build does not serve is refused with the
         // SPEC'S OWN error rather than a generic method refusal, so a
@@ -668,6 +672,13 @@ async function startHostConsumerRequest(
         return refuse('PUSH_NOTIFICATION_REFUSED', request.rpcId);
     }
 
+    // A v1.0 caller's answer in v1.0's shapes (#6149), applied after the guard:
+    // `GetTask` answers a `Task`, `SendMessage` the oneof `{ task }`, and each
+    // streamed event the oneof `StreamResponse`. A v0.3 caller's is unchanged.
+    const v1Shape =
+        version === '1.0' ? (request.method === 'tasks/get' ? v1WireTask : v1SendMessageResponse) : undefined;
+    const v1Event = version === '1.0' ? v1StreamResponse : undefined;
+
     const answer = async (result: A2aAnswerResult, runId: string | undefined, rpcId: string | number) => {
         // THE PEER PATH'S RULE, not a refusal. A flagged or blocked answer is
         // WITHHELD rather than refused: the host learns the task's state and
@@ -681,7 +692,7 @@ async function startHostConsumerRequest(
         // was invented, and refusing tells a host nothing about its own run
         // where withholding tells it the state. CI's Typecheck caught the
         // field; mirroring the peer path is what fixes the behaviour.
-        const body = await guardedResultBody(sys, result, rpcId);
+        const body = await guardedResultBody(sys, result, rpcId, v1Shape);
         // NOT signed, unlike the peer's answer: a host consumer has no key and
         // no receipt, which is the whole of R25. There is nothing to sign with
         // on its side and nothing it could verify.
@@ -747,7 +758,7 @@ async function startHostConsumerRequest(
                     return again.kind === 'ADMITTED' && again.consumer.id === consumer.id;
                 },
                 emit: async (status): Promise<A2aStreamEvent> => ({
-                    data: await guardedResultBody(sys, await hostTask(runId, status, contextId), rpcId),
+                    data: await guardedResultBody(sys, await hostTask(runId, status, contextId), rpcId, v1Event),
                 }),
             }),
     };
@@ -1224,8 +1235,11 @@ async function guardedResultBody(
     sys: RequestContext,
     result: A2aAnswerResult,
     rpcId: string | number,
+    /** A v1.0 host caller's wire shape (#6149), applied to what the guard let leave. */
+    shape?: (guarded: A2aAnswerResult) => unknown,
 ): Promise<string> {
-    return a2aResult(rpcId, await guardedTask(sys, result));
+    const guarded = await guardedTask(sys, result);
+    return a2aResult(rpcId, shape ? shape(guarded) : guarded);
 }
 
 /**

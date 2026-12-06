@@ -770,6 +770,39 @@ describe('a host consumer message, end to end (#5317)', () => {
         expect(text).not.toMatch(/still running/);
     });
 
+    it('a v1.0 GetTask is answered as v1.0\'s Task; the same task under v0.3 is unchanged (#6149)', async () => {
+        const { handleInboundA2a } = await import('@/app-layer/usecases/a2a-inbound');
+        const run = await prisma.workflowRun.create({
+            data: {
+                tenantId: T1,
+                workflowKey: 'sap-transaction-review',
+                status: 'COMPLETED',
+                inboundHostConsumerId: world[T1].consumerId,
+                inboundHostMessageId: 'hc-msg-v1-wire',
+            },
+        });
+        const v1 = await handleInboundA2a({
+            tenantSlug: T1,
+            authorization: `Bearer ${tokenFor(T1)}`,
+            receiptHeader: null,
+            protocolVersion: '1.0',
+            // `tenant` as a strict client sends it: the interface's own.
+            body: JSON.stringify({ jsonrpc: '2.0', id: 'rpc-v1-get', method: 'GetTask', params: { tenant: T1, id: run.id } }),
+            requestId: 'req-v1-get',
+        });
+        expect(v1.status).toBe(200);
+        const task = JSON.parse(v1.body).result;
+        expect({
+            kind: task.kind,
+            state: task.status.state,
+            role: task.status.message.role,
+            part: Object.keys(task.status.message.parts[0]),
+            artifactPart: Object.keys(task.artifacts[0].parts[0]),
+        }).toEqual({ kind: undefined, state: 'TASK_STATE_COMPLETED', role: 'ROLE_AGENT', part: ['text'], artifactPart: ['data'] });
+        const v03 = await tasksGet(T1, run.id, 'rpc-v03-get');
+        expect(JSON.parse(v03.body).result).toMatchObject({ kind: 'task', status: { state: 'completed', message: { role: 'agent' } } });
+    });
+
     it('a write failure that is not a unique violation is thrown, not answered REPLAY', async () => {
         // A real non-unique database failure: a trigger refusing every insert
         // into the message table, installed for this case only.
@@ -843,9 +876,12 @@ describe('a host consumer message, end to end (#5317)', () => {
         expect(text).not.toMatch(/^id:/m);
         const events = text.split('\n\n').filter((e) => e.startsWith('data: '));
         expect(events).toHaveLength(1);
+        // A v1.0 `StreamResponse` (#6149): the oneof `{ task }`, the task in v1.0's shape.
         const result = JSON.parse(events[0].slice('data: '.length)).result;
-        expect(result).toMatchObject({ id: run.id, status: { state: 'TASK_STATE_COMPLETED' } });
-        expect(typeof result.status.message.parts[0].text).toBe('string');
+        expect(Object.keys(result)).toEqual(['task']);
+        expect(result.task).toMatchObject({ id: run.id, status: { state: 'TASK_STATE_COMPLETED' } });
+        expect(result.task.kind).toBeUndefined();
+        expect(typeof result.task.status.message.parts[0].text).toBe('string');
 
         const other = await prisma.workflowRun.create({
             data: { tenantId: T1, workflowKey: 'sap-transaction-review', status: 'COMPLETED' },
