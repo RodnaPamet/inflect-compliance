@@ -11,8 +11,11 @@
  *
  *  - A FILE part. It carries bytes or a URI, and a URI is an address the peer
  *    chose for Inflect to dial (R10). Nothing here dials one.
- *  - A push-notification configuration. It is a URL the peer chose for Inflect
- *    to call back (O6 I). Results are fetched over the one wire instead.
+ *  - A push-notification URL the peer chose. Inflect dials only the ONE URL a
+ *    person in this workspace set for the peer (`PeerAgent.pushUrl`, #6123),
+ *    so a push configuration is PARSED here and the handler accepts it only
+ *    when its URL equals that one (O6 I). One that asks for authentication
+ *    credentials is refused: a push is signed instead.
  *  - Every method outside the closed set. Streaming (`message/stream`,
  *    `tasks/resubscribe`) is in it since #6123, bounded per caller and in
  *    duration by `stream.ts`.
@@ -41,6 +44,11 @@ export const A2A_INBOUND_METHODS: ReadonlySet<A2aMethod> = new Set<A2aMethod>([
     'tasks/list',
     'message/stream',
     'tasks/resubscribe',
+    'tasks/pushNotificationConfig/set',
+    'tasks/pushNotificationConfig/get',
+    'tasks/pushNotificationConfig/list',
+    'tasks/pushNotificationConfig/delete',
+    'agent/getAuthenticatedExtendedCard',
 ]);
 
 /**
@@ -80,6 +88,44 @@ const MessageSchema = z
         metadata: z.record(z.string(), z.unknown()).optional(),
         referenceTaskIds: z.array(z.string().max(128)).max(8).optional(),
         extensions: z.array(z.string().max(256)).max(8).optional(),
+    })
+    .strict();
+
+/**
+ * A push configuration as a peer sends it (A2A `PushNotificationConfig`).
+ * `authentication` is refused rather than ignored: it names credentials for
+ * Inflect to present, and a push is signed with the workspace's key instead.
+ */
+const PushConfigSchema = z
+    .object({
+        id: z.string().min(1).max(128).optional(),
+        url: z.string().min(1).max(2048),
+        token: z.string().min(1).max(512).optional(),
+        authentication: z.unknown().optional(),
+    })
+    .strict();
+
+export interface A2aPushConfig {
+    readonly id: string | null;
+    readonly url: string;
+    readonly token: string | null;
+}
+
+/** A push configuration's shape, or `null` when it is refused. */
+function pushConfigOf(raw: unknown): A2aPushConfig | null {
+    const p = PushConfigSchema.safeParse(raw);
+    if (!p.success || p.data.authentication !== undefined) return null;
+    return { id: p.data.id ?? null, url: p.data.url, token: p.data.token ?? null };
+}
+
+const SetPushParamsSchema = z
+    .object({ taskId: z.string().min(1).max(128), pushNotificationConfig: z.unknown() })
+    .strict();
+const PushConfigRefParamsSchema = z
+    .object({
+        id: z.string().min(1).max(128),
+        pushNotificationConfigId: z.string().min(1).max(128).optional(),
+        metadata: z.record(z.string(), z.unknown()).optional(),
     })
     .strict();
 
@@ -206,6 +252,8 @@ export type A2aInboundRefusal =
 /** A task to start: `message/send`, or the same answered as a stream (`message/stream`, #6123). */
 interface A2aInboundTaskFields {
     readonly rpcId: string | number;
+    /** A push configuration sent with the task (#6123), for the handler to accept or refuse. */
+    readonly pushConfig: A2aPushConfig | null;
     readonly messageId: string;
     readonly contextId: string | null;
     readonly workflowKey: string;
@@ -221,6 +269,14 @@ interface A2aInboundTaskRefFields {
     readonly taskId: string;
 }
 
+/** Which task's push configuration to read or remove (#6123). */
+interface A2aPushConfigRefFields {
+    readonly rpcId: string | number;
+    readonly taskId: string;
+    /** `delete` always names one; `get` may; `list` never does. */
+    readonly configId: string | null;
+}
+
 /**
  * One member per method, each with a single-literal `method`: TypeScript drops
  * a member from a union only where its discriminant is one literal, so a
@@ -232,6 +288,17 @@ export type A2aInboundRequest =
     | ({ readonly method: 'message/stream' } & A2aInboundTaskFields)
     | ({ readonly method: 'tasks/get' } & A2aInboundTaskRefFields)
     | ({ readonly method: 'tasks/resubscribe' } & A2aInboundTaskRefFields)
+    | {
+          readonly method: 'tasks/pushNotificationConfig/set';
+          readonly rpcId: string | number;
+          readonly taskId: string;
+          readonly pushConfig: A2aPushConfig;
+      }
+    | ({ readonly method: 'tasks/pushNotificationConfig/get' } & A2aPushConfigRefFields)
+    | ({ readonly method: 'tasks/pushNotificationConfig/list' } & A2aPushConfigRefFields)
+    | ({ readonly method: 'tasks/pushNotificationConfig/delete' } & A2aPushConfigRefFields & { readonly configId: string })
+    /** #6124: the caller's own view of this workspace. Takes no parameters. */
+    | { readonly method: 'agent/getAuthenticatedExtendedCard'; readonly rpcId: string | number }
     | {
           readonly method: 'tasks/list';
           readonly rpcId: string | number;
@@ -290,6 +357,16 @@ export function parseA2aInboundRequest(
         return { ok: false, reason: 'METHOD_REFUSED', rpcId, method: env.data.method };
     }
 
+    if (method === 'agent/getAuthenticatedExtendedCard') {
+        // The spec's request has no `params`; an empty object is tolerated,
+        // anything in it is not.
+        const params = env.data.params;
+        if (params !== undefined && !(typeof params === 'object' && params !== null && Object.keys(params).length === 0)) {
+            return { ok: false, reason: 'PARAMS_INVALID', rpcId };
+        }
+        return { ok: true, request: { method, rpcId } };
+    }
+
     if (method === 'tasks/get' || method === 'tasks/resubscribe') {
         // `tasks/resubscribe` takes TaskIdParams, a subset of `tasks/get`'s.
         const p = GetParamsSchema.safeParse(env.data.params);
@@ -302,6 +379,29 @@ export function parseA2aInboundRequest(
                     ? { method: 'tasks/resubscribe', rpcId, taskId }
                     : { method: 'tasks/get', rpcId, taskId },
         };
+    }
+
+    if (method === 'tasks/pushNotificationConfig/set') {
+        const p = SetPushParamsSchema.safeParse(env.data.params);
+        if (!p.success) return { ok: false, reason: 'PARAMS_INVALID', rpcId };
+        const pushConfig = pushConfigOf(p.data.pushNotificationConfig);
+        if (!pushConfig) return { ok: false, reason: 'PUSH_NOTIFICATION_REFUSED', rpcId };
+        return { ok: true, request: { method, rpcId, taskId: p.data.taskId, pushConfig } };
+    }
+    if (
+        method === 'tasks/pushNotificationConfig/get'
+        || method === 'tasks/pushNotificationConfig/list'
+        || method === 'tasks/pushNotificationConfig/delete'
+    ) {
+        const p = PushConfigRefParamsSchema.safeParse(env.data.params);
+        if (!p.success) return { ok: false, reason: 'PARAMS_INVALID', rpcId };
+        const ref: A2aPushConfigRefFields = { rpcId, taskId: p.data.id, configId: p.data.pushNotificationConfigId ?? null };
+        if (method === 'tasks/pushNotificationConfig/get') return { ok: true, request: { method, ...ref } };
+        if (method === 'tasks/pushNotificationConfig/list') return { ok: true, request: { method, ...ref, configId: null } };
+        // `delete` names the config it removes; the spec requires it.
+        const configId = p.data.pushNotificationConfigId;
+        if (configId === undefined) return { ok: false, reason: 'PARAMS_INVALID', rpcId };
+        return { ok: true, request: { method, ...ref, configId } };
     }
 
     if (method === 'tasks/list') {
@@ -333,8 +433,10 @@ export function parseA2aInboundRequest(
 
     const p = SendParamsSchema.safeParse(env.data.params);
     if (!p.success) return { ok: false, reason: 'PARAMS_INVALID', rpcId };
+    let pushConfig: A2aPushConfig | null = null;
     if (p.data.configuration?.pushNotificationConfig !== undefined) {
-        return { ok: false, reason: 'PUSH_NOTIFICATION_REFUSED', rpcId };
+        pushConfig = pushConfigOf(p.data.configuration.pushNotificationConfig);
+        if (!pushConfig) return { ok: false, reason: 'PUSH_NOTIFICATION_REFUSED', rpcId };
     }
 
     const texts: string[] = [];
@@ -371,6 +473,7 @@ export function parseA2aInboundRequest(
 
     const task: A2aInboundTaskFields = {
         rpcId,
+        pushConfig,
         messageId: p.data.message.messageId,
         contextId: p.data.message.contextId ?? null,
         workflowKey,

@@ -853,6 +853,47 @@ describe('a host consumer message, end to end (#5317)', () => {
         expect((await subscribe(other.id, 'rpc-sub-other')).outcome).toBe('TASK_NOT_FOUND');
     });
 
+    it('gets no push: the push methods and a push configuration are refused, recording nothing (#6123)', async () => {
+        const { handleInboundA2a } = await import('@/app-layer/usecases/a2a-inbound');
+        const call = (body: Record<string, unknown>, protocolVersion: string | null, rpcId: string) =>
+            handleInboundA2a({
+                tenantSlug: T1,
+                authorization: `Bearer ${tokenFor(T1)}`,
+                receiptHeader: null,
+                protocolVersion,
+                body: JSON.stringify({ jsonrpc: '2.0', id: rpcId, ...body }),
+                requestId: `req-${rpcId}`,
+            });
+        const before = await prisma.hostConsumerMessage.count({ where: { tenantId: T1 } });
+        const v1 = await call({ method: 'CreateTaskPushNotificationConfig', params: {} }, '1.0', 'rpc-push-v1');
+        expect(v1).toMatchObject({ status: 400, outcome: 'PushNotificationNotSupportedError' });
+        const v03 = await call(
+            { method: 'tasks/pushNotificationConfig/get', params: { id: 'any-task' } },
+            null,
+            'rpc-push-v03',
+        );
+        expect(v03).toMatchObject({ status: 400, outcome: 'PushNotificationNotSupportedError' });
+        const withConfig = await call(
+            {
+                method: 'message/send',
+                params: {
+                    message: {
+                        kind: 'message',
+                        messageId: 'm-push',
+                        role: 'user',
+                        parts: [{ kind: 'text', text: 'review' }],
+                        metadata: { workflowKey: 'sap-transaction-review' },
+                    },
+                    configuration: { pushNotificationConfig: { url: 'https://host.example/push' } },
+                },
+            },
+            null,
+            'rpc-push-send',
+        );
+        expect(withConfig.outcome).toBe('PUSH_NOTIFICATION_REFUSED');
+        expect(await prisma.hostConsumerMessage.count({ where: { tenantId: T1 } })).toBe(before);
+    });
+
     it('the identical body under the identical token is still a REPLAY', async () => {
         const token = tokenFor(T1);
         await tasksGet(T1, 'nope', 'rpc-r', token);

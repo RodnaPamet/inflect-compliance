@@ -65,6 +65,10 @@ describe('the card names the endpoint, the identity and the key in force', () =>
         expect(card['x-inflect-signature']).toMatchObject({ alg: 'Ed25519', keyFingerprint: current.fingerprint });
     });
 
+    it('declares streaming and push together, so a peer re-approves the card once (#6123)', () => {
+        expect(cardFor('acme').card.capabilities).toEqual({ streaming: true, pushNotifications: true });
+    });
+
     it('is the same bytes each time it is built, so a peer\'s pin holds until a key changes', () => {
         const k = key();
         expect(JSON.stringify(cardFor('acme', k).card)).toBe(JSON.stringify(cardFor('acme', k).card));
@@ -218,6 +222,10 @@ describe('the card names nothing beyond the pinning fields', () => {
             card['x-inflect'].signingKeys.flatMap((k) => [k.publicKey, k.fingerprint, k.validUntil ?? '']),
         );
         keyMaterial.add(card['x-inflect-signature'].value);
+        // The spec's JWS (#6124): its header and signature are encodings of
+        // fixed words and key material, checked below by decoding the header.
+        keyMaterial.add(card.signatures[0].protected);
+        keyMaterial.add(card.signatures[0].signature);
         const addresses = new Set([card.url, card['x-inflect'].identity]);
         const FIXED = new Set<string>([
             ...CARD_MEMBERS,
@@ -250,9 +258,26 @@ describe('the card names nothing beyond the pinning fields', () => {
             'Ed25519',
             'keyFingerprint',
             'value',
+            'protected',
+            'signature',
         ]);
         const unexplained = everyString(card).filter((s) => !FIXED.has(s) && !keyMaterial.has(s) && !addresses.has(s));
         expect(unexplained).toEqual([]);
+        const header = JSON.parse(Buffer.from(card.signatures[0].protected, 'base64url').toString('utf8')) as Record<
+            string,
+            unknown
+        >;
+        const headerStrings = everyString(header).filter(
+            (s) => !['alg', 'EdDSA', 'typ', 'JOSE', 'kid', 'jwk', 'kty', 'OKP', 'crv', 'Ed25519', 'x'].includes(s),
+        );
+        // What is left is the current key's public half (32 bytes, base64url)
+        // and its fingerprint, nothing else.
+        const currentKey = card['x-inflect'].signingKeys.find((k) => k.status === 'CURRENT');
+        expect({ x: /^[A-Za-z0-9_-]{43}$/.test(headerStrings[0] ?? ''), kid: headerStrings[1], count: headerStrings.length }).toEqual({
+            x: true,
+            kid: currentKey?.fingerprint,
+            count: 2,
+        });
         // The description is a fixed sentence: it names no tenant.
         expect(card.description).not.toMatch(/acme/i);
     });

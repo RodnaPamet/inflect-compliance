@@ -111,6 +111,15 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        name: 'a2a-push-delivery',
+        // Every minute (owner decision, 2026-12-06): a push is how a peer learns
+        // its task moved without polling, so a minute is the latency it is
+        // promised. A run with nothing due reads one indexed page and stops.
+        pattern: '* * * * *',
+        description: 'Send the A2A push notifications that are due: each task status change on a run a pinned peer subscribed to, signed with the workspace A2A key, to the push URL saved for that peer. Three attempts, then given up; tasks/get still answers.',
+        defaultPayload: {},
+    },
+    {
         name: 'sharepoint-delta-sync-dispatch',
         pattern: '0 */4 * * *',   // every 4 hours
         description: 'Fan out a SharePoint delta sync per enabled connection (auto-import changed evidence files)',

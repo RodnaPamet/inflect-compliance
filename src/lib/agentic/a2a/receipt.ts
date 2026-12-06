@@ -57,11 +57,26 @@ export const A2A_RECEIPT_MAX_SKEW_MS = 5 * 60 * 1000;
 
 /**
  * The methods a receipt may name. `tasks/list` (#6122) is a pinned peer
- * listing the tasks it started here, and `message/stream` and
- * `tasks/resubscribe` (#6123) open a stream; each was added, and no existing
- * name moved, so a receipt a peer already signs reads as it did.
+ * listing the tasks it started here, `message/stream` and
+ * `tasks/resubscribe` (#6123) open a stream, and the four
+ * `tasks/pushNotificationConfig/*` (#6123) set, read and remove a task's push
+ * configuration; each was added, and no existing name moved, so a receipt a
+ * peer already signs reads as it did.
  */
-export const A2A_METHODS = ['message/send', 'tasks/get', 'tasks/list', 'message/stream', 'tasks/resubscribe'] as const;
+export const A2A_METHODS = [
+    'message/send',
+    'tasks/get',
+    'tasks/list',
+    'message/stream',
+    'tasks/resubscribe',
+    // #6123 PR 2: a pinned peer's push configuration for a task it started.
+    'tasks/pushNotificationConfig/set',
+    'tasks/pushNotificationConfig/get',
+    'tasks/pushNotificationConfig/list',
+    'tasks/pushNotificationConfig/delete',
+    // #6124 (owner decision 2026-12-06): a pinned peer's own view of this workspace.
+    'agent/getAuthenticatedExtendedCard',
+] as const;
 export type A2aMethod = (typeof A2A_METHODS)[number];
 
 export type A2aReceiptKind = 'TASK' | 'RESULT';

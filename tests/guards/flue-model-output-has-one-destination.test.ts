@@ -309,15 +309,16 @@ describe('a reader that sends model prose out of the organisation scans it (#386
 
     it('the one that leaves the organisation is answered through a scan', () => {
         const inbound = read(A2A_INBOUND);
-        // ONE scan, in `guardedResultBody` (#6123 moved it there from each
-        // closure), and every way out goes through it: both `answer` closures
-        // — the peer's and the host's — and both streams' `emit`. Counted,
-        // because the host ones were added later and a third principal would
-        // arrive the same way.
+        // ONE scan, in `guardedTask` (#6123 moved it there from each closure),
+        // and every way out goes through it: `guardedResultBody` for both
+        // `answer` closures — the peer's and the host's — and both streams'
+        // `emit`, and the push sender directly. Counted, because the host ones
+        // were added later and a third principal would arrive the same way.
         expect(inbound.split('guardEgress(').length - 1).toBe(1);
-        expect(functionBodyOf(inbound, 'guardedResultBody')).toContain(
+        expect(functionBodyOf(inbound, 'guardedTask')).toContain(
             "guardEgress(sys, result, { source: 'a2a-inbound-answer' })",
         );
+        expect(functionBodyOf(inbound, 'guardedResultBody')).toContain('await guardedTask(sys, result)');
         const each = (name: string) =>
             inbound
                 .split(`const ${name} = `)
@@ -330,6 +331,17 @@ describe('a reader that sends model prose out of the organisation scans it (#386
         // the assertion-reach analyser cannot resolve.
         expect([...closures, ...streams].map((body) => body.includes('guardedResultBody(sys, '))).toEqual([true, true, true, true]);
         expect(streams.map((body) => body.includes('emit: async'))).toEqual([true, true]);
+    });
+
+    it('a push carries only a task that went through the same scan (#6123)', () => {
+        const push = read('src/app-layer/usecases/a2a-push.ts');
+        // The push sender builds no task of its own and scans nothing of its
+        // own: every `taskFor` it calls is the argument of `guardedTask`, and
+        // the body it signs and sends is that call's result.
+        expect(push).not.toContain('guardEgress(');
+        const taskForCalls = push.split('taskFor(').length - 1;
+        expect(taskForCalls).toBe(1);
+        expect(push).toContain('await guardedTask(sys, await taskFor(sys, ');
     });
 
     it('the answer text reaches the response ONLY through that closure', () => {

@@ -804,6 +804,19 @@ export interface AgentRunReaperPayload {
 }
 
 /**
+ * `a2a-push-delivery` — send the A2A push notifications that are due (#6123).
+ *
+ * Cross-tenant by default, like the reaper: every row carries its own tenant
+ * and every write is made in that tenant's context. `tenantId` narrows it for
+ * an operator re-run.
+ */
+export interface A2aPushDeliveryPayload {
+    /** Narrow the sweep to one tenant. Absent ⇒ every tenant. */
+    tenantId?: string;
+    requestId?: string;
+}
+
+/**
  * Execute an agent run that has already been CREATED and enqueued.
  *
  * ── WHY THE PAYLOAD IS THIS SMALL ───────────────────────────────────────────
@@ -935,6 +948,7 @@ export interface JobPayloadMap {
     'compliance-snapshot': ComplianceSnapshotPayload;
     'sla-monitor': SlaMonitorPayload;
     'agent-run-reaper': AgentRunReaperPayload;
+    'a2a-push-delivery': A2aPushDeliveryPayload;
     'rule-chain-dispatch': RuleChainDispatchPayload;
     'subflow-dispatch': SubflowDispatchPayload;
     'agent-invoke-dispatch': AgentInvokeDispatchPayload;
@@ -1681,6 +1695,15 @@ export const JOB_DEFAULTS: Record<JobName, {
         attempts: 2,
         backoff: { type: 'exponential', delay: 5000 },
         removeOnComplete: 200,
+        removeOnFail: 500,
+    },
+    // One attempt. Each push keeps its own attempt count and back-off in its
+    // row, so a queue retry would only send the same batch again a few seconds
+    // early; the next minute's run is the retry.
+    'a2a-push-delivery': {
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
         removeOnFail: 500,
     },
     'rule-chain-dispatch': {

@@ -680,6 +680,9 @@ model WorkflowRun {
   /// Where this run continues from when a retry or a lease takeover picks it
   /// up (#5854 item 3): at most one row, by `@@unique([tenantId, runId])`.
   checkpoints        WorkflowRunCheckpoint[]
+  /// The A2A push subscription a pinned peer set on this task (#6123): at most
+  /// one, by `@@unique([tenantId, runId])`.
+  a2aPushSubscriptions A2aPushSubscription[]
 
   @@index([tenantId, status, startedAt])
   /// A pinned peer listing the tasks it started (A2A `tasks/list`, #6122).
@@ -3549,14 +3552,96 @@ model PeerAgent {
   /// kill's job) nor lift the bound.
   inboundMessagesPerHour Int @default(60)
 
+  /// Where this peer receives push notifications about the tasks it starts
+  /// here (#6123, owner decisions 2026-12-06). ONE URL per peer, set with the
+  /// register key, https only: `checkWebhookUrl` at save, `safeFetch` at every
+  /// send. A peer's push request is accepted only when its URL equals this one
+  /// exactly, so a peer can never name where Inflect dials. NULL: no push.
+  pushUrl String?
+
   /// The per-peer inbound credentials (#3679). At most one is live.
   inboundCredentials PeerAgentInboundCredential[]
+  /// This peer's push subscriptions, one per task (#6123).
+  pushSubscriptions  A2aPushSubscription[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, cardUrl])
   @@index([tenantId, status])
   @@index([tenantId, ownerUserId])
   @@index([tenantId, vendorId])
+}
+
+/// A PINNED PEER'S PUSH SUBSCRIPTION FOR ONE TASK IT STARTED HERE (#6123, owner
+/// decisions 2026-12-06).
+///
+/// Written only by `usecases/a2a-push.ts`, when the peer sends a
+/// `pushNotificationConfig` whose URL equals `PeerAgent.pushUrl`. One per task:
+/// a second `set` replaces it. Its pushes are `A2aPushDelivery` rows, which a
+/// database trigger writes whenever the run's status changes, so no writer of a
+/// run's status can miss one.
+model A2aPushSubscription {
+  id       String @id @default(cuid())
+  tenantId String
+  peerId   String
+  runId    String
+
+  /// The A2A push-config id: the peer's, or the subscription's own id when the
+  /// peer named none.
+  configId       String
+  /// The URL the peer asked for, which equalled `PeerAgent.pushUrl` when it was
+  /// set. A push is sent only while it still does.
+  url            String
+  /// The peer's own token, echoed in `X-A2A-Notification-Token` so the peer can
+  /// tell our pushes from anyone else's. Encrypted (Epic B manifest). NOT named
+  /// `token`: the manifest encrypts a field NAME on every model outside it, and
+  /// `VerificationToken`, `TenantInvite` and `OrgInvite` are looked up by
+  /// their `token` column.
+  notificationToken String?
+  /// The id of the peer's TASK message that set it. Every push's RESULT
+  /// receipt answers that message.
+  setByMessageId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  peer       PeerAgent         @relation(fields: [peerId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  run        WorkflowRun       @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  deliveries A2aPushDelivery[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, runId])
+  @@index([tenantId, peerId])
+}
+
+/// ONE PUSH TO SEND: the status a run moved to, for one subscription (#6123).
+///
+/// Written by the trigger `a2a_push_enqueue` on every status change of a run
+/// with a subscription, and by `usecases/a2a-push.ts` once when a subscription
+/// is set (the run's status at that moment). Sent by the `a2a-push-delivery`
+/// job every minute: 3 attempts, then FAILED; `tasks/get` still answers.
+model A2aPushDelivery {
+  id             String @id @default(cuid())
+  tenantId       String
+  subscriptionId String
+
+  /// The run's status at the change, as the push reports it.
+  runStatus     String
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  deliveredAt   DateTime?
+  /// Set when the push was given up: out of attempts, or no longer allowed
+  /// (the peer killed, unpinned, or its push URL changed). `failReason` says which.
+  failedAt      DateTime?
+  failReason    String?
+  createdAt     DateTime  @default(now())
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscription A2aPushSubscription @relation(fields: [subscriptionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// The sweep: what is due, oldest first, across every tenant.
+  @@index([deliveredAt, failedAt, nextAttemptAt])
+  @@index([tenantId, subscriptionId, createdAt])
 }
 
 /// A SKILL AUTHORED BY A TENANT (#3680, step 4c; UC6, settled decision Q5).
