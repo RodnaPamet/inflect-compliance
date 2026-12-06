@@ -22,10 +22,43 @@
  * counting it as a hit would hide exactly what the scans are there to measure.
  *
  * A record stores the raw counts per document and never a rate:
- * `summarizeRecords` recomputes every aggregate from the counts (G11), and a
+ * `summarizeRecord` (`src/lib/ai/evals/parse-record.ts`) recomputes every aggregate from the counts (G11), and a
  * document the parser refused counts as found nothing, never as left out.
  */
+import {
+    PARSE_FIDELITY_FLOORS,
+    floorVerdicts,
+    summarizeRecord,
+    type DocumentCounts,
+    type FloorVerdict,
+    type ParseFidelityRecord,
+    type Ratio,
+    type TableShape,
+} from '@/lib/ai/evals/parse-record';
+
 import type { FixtureExpectation, FixtureTable } from './fixtures';
+
+// The record, its recompute and the floors live in the app's evals module
+// (Phase 3.2), beside the RAG record whose shape they share; re-exported so
+// the scripts and their tests keep one import.
+export {
+    PARSE_FIDELITY_FLOORS,
+    PARSE_RECORD_FORMAT,
+    PARSE_RECORDS_DIR,
+    checkParseFidelityRecord,
+    floorVerdicts,
+    parseRecordFileName,
+    summarizeRecord,
+    type CaseRecord,
+    type DocumentCounts,
+    type FloorVerdict,
+    type MissedCellShapes,
+    type ParseFidelityRecord,
+    type Ratio,
+    type ResourceSample,
+    type Summary,
+    type TableShape,
+} from '@/lib/ai/evals/parse-record';
 
 export function normalise(s: string): string {
     return s
@@ -41,19 +74,6 @@ export function normalise(s: string): string {
 export interface ParsedForScoring {
     readonly headings: readonly string[];
     readonly tables: readonly { readonly rows: readonly (readonly string[])[] }[];
-}
-
-export interface DocumentCounts {
-    readonly headingsExpected: number;
-    readonly headingsFound: number;
-    readonly cellsExpected: number;
-    readonly cellsFound: number;
-    readonly rowsExpected: number;
-    readonly rowsFound: number;
-    readonly tablesExpected: number;
-    readonly tablesReported: number;
-    /** Expected headings not found, normalised. Our own fixture text, never a parser's. */
-    readonly missedHeadings: readonly string[];
 }
 
 function multiset(values: readonly string[]): Map<string, number> {
@@ -103,7 +123,22 @@ export function scoreDocument(expected: FixtureExpectation, parsed: ParsedForSco
 
     const reportedCells = multiset(cellsOf(parsed.tables));
     let cellsFound = 0;
-    for (const c of expCells) if (take(reportedCells, c)) cellsFound += 1;
+    const missedCells: string[] = [];
+    for (const c of expCells) {
+        if (take(reportedCells, c)) cellsFound += 1;
+        else missedCells.push(c);
+    }
+    const leftover = [...reportedCells].flatMap(([v, n]) => Array.from({ length: n }, () => v));
+    const noSpace = (v: string) => v.replace(/\s+/g, '');
+    const noDash = (v: string) => noSpace(v).replace(/[-‐‑‒–—]/g, '');
+    const shapes = { ignoringSpaces: 0, ignoringDashes: 0, partial: 0, none: 0 };
+    for (const c of missedCells) {
+        if (leftover.some((r) => noSpace(r) === noSpace(c))) shapes.ignoringSpaces += 1;
+        else if (leftover.some((r) => noDash(r) === noDash(c))) shapes.ignoringDashes += 1;
+        else if (leftover.some((r) => noSpace(r) !== '' && (noSpace(r).includes(noSpace(c)) || noSpace(c).includes(noSpace(r))))) {
+            shapes.partial += 1;
+        } else shapes.none += 1;
+    }
 
     // A row is found when one reported row holds all of its cells. Each
     // reported row matches at most one expected row, so a header repeated on
@@ -133,114 +168,68 @@ export function scoreDocument(expected: FixtureExpectation, parsed: ParsedForSco
         tablesExpected: expected.tables.length,
         tablesReported: parsed.tables.length,
         missedHeadings,
+        missedCellShapes: shapes,
     };
 }
 
-// ── The record and its summary ───────────────────────────────────────────────
-
-export const PARSE_RECORD_FORMAT = 'inflect-parse-fidelity/1';
-
-export interface CaseRecord {
-    readonly id: string;
-    readonly kind: string;
-    readonly lang: 'en' | 'bg';
-    readonly ocr: boolean;
-    /** The seam's verdict: 'ok', or the refusal reason. */
-    readonly outcome: string;
-    readonly parseMs: number;
-    readonly counts: DocumentCounts;
-}
-
-export interface ResourceSample {
-    /** Container memory in MiB, as `docker stats` reports it. */
-    readonly memMiB: number;
-    /** CPU in percent of one core, as `docker stats` reports it. */
-    readonly cpuPct: number;
-}
-
-export interface ParseFidelityRecord {
-    readonly format: typeof PARSE_RECORD_FORMAT;
-    readonly backend: string;
-    /** The image reference the service ran from, digest included. */
-    readonly image: string;
-    /** sha256 of manifest.json: the fixture set the counts are about. */
-    readonly setSha256: string;
-    readonly runner: { readonly cpu: string; readonly cores: number; readonly memMiB: number };
-    readonly footprint: {
-        readonly containers: number;
-        readonly imageBytes: number;
-        readonly startupMs: number;
-        readonly idle: ResourceSample;
-        /** The highest memory and CPU seen while the set was parsed. */
-        readonly peak: ResourceSample;
-        readonly samples: number;
-    };
-    readonly cases: readonly CaseRecord[];
-}
-
-export interface Ratio {
-    readonly found: number;
-    readonly expected: number;
-    /** found / expected, or null when nothing was expected. Never stored. */
-    readonly rate: number | null;
-}
-
-function ratio(found: number, expected: number): Ratio {
-    return { found, expected, rate: expected > 0 ? found / expected : null };
-}
-
-export interface Summary {
-    readonly cases: number;
-    readonly refused: number;
-    readonly headings: Ratio;
-    readonly cells: Ratio;
-    readonly rows: Ratio;
-    readonly bySlice: Record<'born-digital' | 'ocr' | 'bulgarian' | 'spreadsheet' | 'word', { headings: Ratio; cells: Ratio; rows: Ratio }>;
-}
-
-const SLICES: Record<keyof Summary['bySlice'], (c: CaseRecord) => boolean> = {
-    'born-digital': (c) => !c.ocr && c.kind.includes('PDF'),
-    ocr: (c) => c.ocr,
-    bulgarian: (c) => c.lang === 'bg',
-    spreadsheet: (c) => c.kind.includes('spreadsheet'),
-    word: (c) => c.kind.includes('Word'),
-};
-
-function totals(cases: readonly CaseRecord[]) {
-    const sum = (k: keyof DocumentCounts) => cases.reduce((n, c) => n + (c.counts[k] as number), 0);
+/** A reported table's shape, numbers only. */
+export function tableShape(t: {
+    readonly page: number | null;
+    readonly pageEnd?: number | null;
+    readonly headerRows?: number;
+    readonly rows: readonly (readonly string[])[];
+}): TableShape {
     return {
-        headings: ratio(sum('headingsFound'), sum('headingsExpected')),
-        cells: ratio(sum('cellsFound'), sum('cellsExpected')),
-        rows: ratio(sum('rowsFound'), sum('rowsExpected')),
+        page: t.page,
+        pageEnd: t.pageEnd ?? null,
+        headerRows: t.headerRows ?? null,
+        rows: t.rows.length,
+        cols: [...new Set(t.rows.map((r) => r.length))].sort((a, b) => a - b),
     };
+}
+
+// ── The dated deferral (Phase 3.1, 3.4) ──────────────────────────────────────
+
+/**
+ * The nightly's deferral marker, in the workflow file's header. A REAL date is
+ * required: the placeholder `PARSE-EVAL-NON-BLOCKING-UNTIL: <YYYY-MM-DD>` in
+ * prose documents the mechanism and does not match.
+ */
+export const PARSE_EVAL_DEFERRAL_RE = /PARSE-EVAL-NON-BLOCKING-UNTIL:\s*(\d{4}-\d{2}-\d{2})/g;
+
+/** The one marker's date, or null when the file declares none. More than one is refused. */
+export function parseEvalDeferral(workflowText: string): string | null {
+    const dates = [...workflowText.matchAll(PARSE_EVAL_DEFERRAL_RE)].map((m) => m[1]);
+    if (dates.length > 1) throw new Error('more than one PARSE-EVAL-NON-BLOCKING-UNTIL marker');
+    return dates[0] ?? null;
 }
 
 /**
- * Every aggregate, recomputed from the counts. Refuses a record that carries a
- * stored rate anywhere, or whose counts contradict themselves, rather than
- * summarising it: a figure nobody can re-derive is not evidence.
+ * Whether a deferral dated `until` has lapsed at `now`. The day itself is still
+ * deferred (end of day, UTC); an unreadable date has lapsed, because a date
+ * nobody can read defers nothing.
  */
-export function summarizeRecord(record: ParseFidelityRecord): Summary {
-    if (record.format !== PARSE_RECORD_FORMAT) throw new Error(`unknown record format: ${String(record.format)}`);
-    if (/"(rate|recall|passRate|score)"\s*:/.test(JSON.stringify(record))) {
-        throw new Error('a record stores counts, never a rate: refusing a record that carries one');
-    }
-    if (record.cases.length === 0) throw new Error('a record with no cases evidences nothing');
-    for (const c of record.cases) {
-        const k = c.counts;
-        if (k.headingsFound > k.headingsExpected || k.cellsFound > k.cellsExpected || k.rowsFound > k.rowsExpected) {
-            throw new Error(`case ${c.id}: found exceeds expected`);
-        }
-    }
-    const bySlice = Object.fromEntries(
-        Object.entries(SLICES).map(([name, pick]) => [name, totals(record.cases.filter(pick))]),
-    ) as Summary['bySlice'];
-    return {
-        cases: record.cases.length,
-        refused: record.cases.filter((c) => c.outcome !== 'ok').length,
-        ...totals(record.cases),
-        bySlice,
-    };
+export function deferralLapsed(until: string, now: Date): boolean {
+    const deadline = Date.parse(`${until}T23:59:59Z`);
+    return Number.isNaN(deadline) || now.getTime() > deadline;
+}
+
+export interface FloorGate {
+    readonly missed: readonly FloorVerdict[];
+    /** True when a miss fails the job: no marker, or its date has passed. */
+    readonly enforced: boolean;
+    readonly fails: boolean;
+}
+
+/**
+ * The nightly's verdict on the D-L4-12 floors. Before the marker's date a miss
+ * is reported and the job stays green; from the day after, and with no marker
+ * at all, a miss fails it.
+ */
+export function floorGate(verdicts: readonly FloorVerdict[], until: string | null, now: Date): FloorGate {
+    const missed = verdicts.filter((v) => !v.met);
+    const enforced = until === null || deferralLapsed(until, now);
+    return { missed, enforced, fails: enforced && missed.length > 0 };
 }
 
 /** `docker stats`' memory column, `1.234GiB / 15.6GiB` → MiB. */
@@ -253,31 +242,6 @@ export function parseMemUsage(s: string): number {
     if (unit.startsWith('M')) return n;
     if (unit.startsWith('K')) return n / 1024;
     return n / 1024 / 1024;
-}
-
-/**
- * D-L4-12 (owner, 2026-11-27): the floors a parser is held to, each over the
- * whole set. Reported on every run from Phase 0; a miss fails the job only from
- * Phase 3, after the dated non-blocking period (ragflow.md 3.4). Docling
- * v1.38.2 measured 0.977 / 0.913 / 0.615: rows miss, almost entirely on one
- * table across a page break, which Phase 2.5 stitches.
- */
-export const PARSE_FIDELITY_FLOORS = { headings: 0.95, cells: 0.9, rows: 0.8 } as const;
-
-export interface FloorVerdict {
-    readonly figure: keyof typeof PARSE_FIDELITY_FLOORS;
-    readonly floor: number;
-    readonly rate: number | null;
-    /** A figure with nothing expected has no rate, and never meets a floor. */
-    readonly met: boolean;
-}
-
-export function floorVerdicts(summary: Summary): FloorVerdict[] {
-    return (Object.keys(PARSE_FIDELITY_FLOORS) as (keyof typeof PARSE_FIDELITY_FLOORS)[]).map((figure) => {
-        const rate = summary[figure].rate;
-        const floor = PARSE_FIDELITY_FLOORS[figure];
-        return { figure, floor, rate, met: rate !== null && rate >= floor };
-    });
 }
 
 /**
@@ -347,7 +311,7 @@ export function renderSummary(record: ParseFidelityRecord): string {
                 `| ${FLOOR_LABEL[v.figure]} | ${v.rate === null ? 'n/a' : `${(v.rate * 100).toFixed(1)}%`} | ${(v.floor * 100).toFixed(0)}% | ${v.met ? 'met' : 'missed'} |`,
         ),
         '',
-        'Reported only: a missed floor fails the job from Phase 3 (ragflow.md 3.4).',
+        'A missed floor fails the nightly once its `PARSE-EVAL-NON-BLOCKING-UNTIL:` date has passed (ragflow.md 3.4).',
         '',
         '| Slice | Heading recall | Table-cell recall | Row recall |',
         '| --- | --- | --- | --- |',
@@ -365,6 +329,36 @@ export function renderSummary(record: ParseFidelityRecord): string {
     if (missed.length > 0) {
         lines.push('', 'Headings not reported as headings (the fixture\'s own text):', '');
         for (const c of missed) lines.push(`- ${c.id}: ${c.counts.missedHeadings.map((h) => `"${h}"`).join(', ')}`);
+    }
+    const nearMisses = record.cases.filter((c) => c.counts.missedCellShapes && c.counts.cellsFound < c.counts.cellsExpected);
+    if (nearMisses.length > 0) {
+        lines.push(
+            '',
+            'Cells not found, by how close a reported cell came (counts only):',
+            '',
+            '| Document | Ignoring spaces | Ignoring dashes | Partial | None |',
+            '| --- | --- | --- | --- | --- |',
+        );
+        for (const c of nearMisses) {
+            const m = c.counts.missedCellShapes!;
+            lines.push(`| ${c.id} | ${m.ignoringSpaces} | ${m.ignoringDashes} | ${m.partial} | ${m.none} |`);
+        }
+    }
+    const shaped = record.cases.filter((c) => (c.tableShapes ?? []).length > 0);
+    if (shaped.length > 0) {
+        lines.push(
+            '',
+            'Table shapes as reported, after stitching (numbers only):',
+            '',
+            '| Document | Pages | Header rows | Rows | Columns |',
+            '| --- | --- | --- | --- | --- |',
+        );
+        for (const c of shaped) {
+            for (const t of c.tableShapes ?? []) {
+                const pages = t.pageEnd !== null && t.pageEnd !== t.page ? `${t.page}–${t.pageEnd}` : String(t.page ?? 'n/a');
+                lines.push(`| ${c.id} | ${pages} | ${t.headerRows ?? 'not said'} | ${t.rows} | ${t.cols.join(', ')} |`);
+            }
+        }
     }
     lines.push('', `Refused: ${s.refused} of ${s.cases}. A refused document counts as found nothing.`);
     return lines.join('\n');

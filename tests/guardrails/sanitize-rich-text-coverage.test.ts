@@ -80,6 +80,10 @@ const RICH_TEXT_COVERAGE: Readonly<
         usecases: ['src/app-layer/usecases/comments.ts'],
         sanitizer: 'sanitizePlainText',
     },
+    AuditEvidenceRequest: {
+        usecases: ['src/app-layer/usecases/audit-evidence-requests.ts'],
+        sanitizer: 'sanitizePlainText',
+    },
     // `protectionReason` is wholly operator-authored: a note saying why an
     // account must never be offboarded. It is read back by the roster page and
     // will be read by anything that later renders the protected set, so it is
@@ -172,6 +176,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     LossEvent: { usecases: ['src/app-layer/usecases/loss-event.ts'], sanitizer: 'sanitizePlainText' },
     Vendor: { usecases: ['src/app-layer/usecases/vendor.ts'], sanitizer: 'sanitizePlainText' },
     VendorDocument: { usecases: ['src/app-layer/usecases/vendor.ts'], sanitizer: 'sanitizePlainText' },
+    // #6017 — the client-side control's paraphrase (and its reference).
+    VendorClientControl: { usecases: ['src/app-layer/usecases/vendor-client-controls.ts'], sanitizer: 'sanitizePlainText' },
     VendorAssessment: { usecases: ['src/app-layer/usecases/vendor.ts'], sanitizer: 'sanitizePlainText' },
     VendorEvidenceBundle: {
         usecases: ['src/app-layer/usecases/vendor-assessment-review.ts'],

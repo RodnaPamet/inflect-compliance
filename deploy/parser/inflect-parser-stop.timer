@@ -1,0 +1,20 @@
+#
+# 01:45 UTC: the parser's window closes, and the container is removed.
+#
+# THE BACKSTOP. The same stop runs at :45 every hour from 02:45 to 23:45, so a
+# 01:45 stop that failed (docker busy, the VM rebooting) leaves the parser up
+# for at most an hour, never all day. 00:45 is left out because it is inside
+# the window. Persistent=true: a 01:45 missed while the VM was down runs at boot.
+#
+[Unit]
+Description=Close the document parser's nightly window (01:45 UTC, hourly backstop)
+
+[Timer]
+OnCalendar=*-*-* 01:45:00 UTC
+OnCalendar=*-*-* 02..23:45:00 UTC
+AccuracySec=10s
+Persistent=true
+Unit=inflect-parser-stop.service
+
+[Install]
+WantedBy=timers.target

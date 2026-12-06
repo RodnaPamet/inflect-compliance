@@ -3,8 +3,10 @@
  *
  * ═══ WHY THIS GUARD EXISTS ═══
  *
- * `security/audit-allowlist.json` exempts GHSA-cp6q-959q-f8rh. That exemption
- * is legitimate for exactly one reason — the advisory's affected range is
+ * `security/audit-allowlist.json` exempted GHSA-cp6q-959q-f8rh until
+ * 2026-12-01, when `npm audit` stopped reporting it against 2.27.3 and the gate
+ * forced the entry out. This guard stays: the advisory database is not what
+ * keeps a vulnerable copy out of the tree. The exemption was legitimate for exactly one reason — the advisory's affected range is
  * `>=2.0.0-alpha.0 <3.30.4`, and tiptap BACKPORTED the fix to the 2.x line in
  * **2.27.3** (published 2026-09-04, nine days AFTER 3.30.4 landed on
  * 2026-08-26). The advisory range was never amended to record it, so `npm
@@ -35,11 +37,10 @@
  *
  * A `@tiptap/core` below 2.27.3 has entered the tree. Do not weaken this file.
  * Either raise the resolved version (an `overrides` entry pinning
- * `@tiptap/core` to `^2.27.3` under tldraw is the smallest fix), or remove the
- * allowlist exemption and let the audit gate block the merge — which is the
- * correct outcome if the code really is vulnerable.
+ * `@tiptap/core` to `^2.27.3` under tldraw is the smallest fix). Never add an
+ * audit exemption to get past it: the code would really be vulnerable.
  *
- * @see security/audit-allowlist.json — the exemption this protects.
+ * @see security/audit-allowlist.json — its $comment records the exemption's removal.
  * @see docs/dependency-risk-review.md — the verdict and its evidence.
  */
 import * as fs from 'node:fs';
@@ -131,12 +132,12 @@ describe('every @tiptap/core resists the mergeAttributes prototype attack', () =
     it('the sweep reaches what tldraw resolves, not just the hoisted copy', () => {
         // The population control, and `length > 0` is NOT enough for it — the
         // root's hoisted @tiptap/core alone satisfies that while the copy
-        // tldraw actually loads goes unchecked, and that copy is the only one
-        // the allowlist entry is about.
+        // tldraw actually loads goes unchecked, and that copy is the one the
+        // 2.x backport floor is about.
         //
         // So the claim is specific: while tldraw is installed, its OWN
         // resolution must be among the copies swept. If tldraw ever stops
-        // pulling a tiptap of its own, this fails and the exemption should be
+        // pulling a tiptap of its own, this fails and the guard should be
         // re-examined rather than silently kept.
         expect(copies.length).toBeGreaterThan(0);
 
@@ -154,9 +155,8 @@ describe('every @tiptap/core resists the mergeAttributes prototype attack', () =
     });
 
     it('every resolved copy is at or above the 2.27.3 backport floor', () => {
-        // The allowlist exemption rests on the resolved version carrying the
-        // backport. Below 2.27.3 the advisory is REAL and the exemption is a
-        // hole — this is the assertion that keeps those two cases apart.
+        // Below 2.27.3 the advisory is REAL: the backport is what makes a 2.x
+        // copy safe, and this is the assertion that holds the floor.
         const stale = copies.filter((c) => below(c.version, '2.27.3'));
         expect(stale.map((c) => `${c.version} via ${c.from}`)).toEqual([]);
     });

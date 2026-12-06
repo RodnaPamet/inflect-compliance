@@ -1,8 +1,8 @@
 /**
  * GAP-21 — Structural ratchet for the schema/DB drift on emailHash.
  *
- * The Prisma schema declares `User.emailHash`,
- * `AuditorAccount.emailHash`, and `UserIdentityLink.emailAtLinkTimeHash`
+ * The Prisma schema declares `User.emailHash` and
+ * `UserIdentityLink.emailAtLinkTimeHash`
  * as NULLABLE (`String?`). This is a deliberate, narrow lie at the
  * TS level so callers don't have to thread `emailHash:
  * hashForLookup(email)` through every `prisma.user.create({...})`
@@ -44,7 +44,6 @@ const HASH_FIELDS_EXPECTED_NULLABLE: Array<{
     field: string;
 }> = [
     { file: 'auth.prisma', model: 'User', field: 'emailHash' },
-    { file: 'audit-workflow.prisma', model: 'AuditorAccount', field: 'emailHash' },
     { file: 'auth.prisma', model: 'UserIdentityLink', field: 'emailAtLinkTimeHash' },
 ];
 
@@ -57,8 +56,6 @@ const HASH_FIELDS_EXPECTED_NULLABLE: Array<{
 const NOT_NULL_DB_COLUMNS = [
     { table: 'User', column: 'emailHash' },
     { table: 'User', column: 'emailEncrypted' },
-    { table: 'AuditorAccount', column: 'emailHash' },
-    { table: 'AuditorAccount', column: 'emailEncrypted' },
     { table: 'UserIdentityLink', column: 'emailAtLinkTimeHash' },
     { table: 'UserIdentityLink', column: 'emailAtLinkTimeEncrypted' },
 ];
@@ -135,7 +132,7 @@ describe('GAP-21 — schema/DB nullability ratchet', () => {
 describe('GAP-21 — runtime callers MUST not query plaintext columns on managed models', () => {
     /**
      * Walks the production source tree and refuses to find any
-     * `where: { email:` clause whose model is User / AuditorAccount /
+     * `where: { email:` clause whose model is User /
      * UserIdentityLink. The middleware would silently rewrite such a
      * query to the hash variant at runtime — but having the rewrite
      * present at the call site is a smell: it tells us the developer
@@ -168,7 +165,7 @@ describe('GAP-21 — runtime callers MUST not query plaintext columns on managed
         }
     }
 
-    test('no production code path queries plaintext email on User/AuditorAccount', () => {
+    test('no production code path queries plaintext email on User/UserIdentityLink', () => {
         const offenders: string[] = [];
         const FORBIDDEN = /where:\s*\{\s*[^}]*\bemail:\s*['"]/;
         for (const file of walk(SRC)) {
@@ -187,11 +184,11 @@ describe('GAP-21 — runtime callers MUST not query plaintext columns on managed
                 // Confirm the file is talking to a PII-managed model.
                 // We don't try to parse the AST; instead we check
                 // whether the same file references prisma.user,
-                // prisma.auditorAccount, or prisma.userIdentityLink.
+                // or prisma.userIdentityLink.
                 // False positives are fine — they signal a write that
                 // probably also needs migrating.
                 if (
-                    /\bprisma\.user\b|\bprisma\.auditorAccount\b|\bprisma\.userIdentityLink\b|\.user\.|\.auditorAccount\.|\.userIdentityLink\./.test(text)
+                    /\bprisma\.user\b|\bprisma\.userIdentityLink\b|\.user\.|\.userIdentityLink\./.test(text)
                 ) {
                     offenders.push(`${rel}:${i + 1}: ${line.trim()}`);
                 }

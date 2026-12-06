@@ -119,7 +119,7 @@ export const ARTEFACT_KIND_RECEIPTS_PER_AGENT = 'AGENT_ACTION_RECEIPTS_PER_AGENT
 /** One agent's attributed decision records for the month (#3700) — the per-agent cut of `AI_DECISION_RECORDS`. */
 export const ARTEFACT_KIND_DECISIONS_PER_AGENT = 'AI_DECISION_RECORDS_PER_AGENT';
 /**
- * One month of verified probe runs (`scanent-probes/1`, active flavour step 8c):
+ * One month of verified probe runs (`scanent-probes/1` and `/2`, active flavour step 8c):
  * what fixed attacker probes made the estate's agents do. Tenant-wide, and only
  * for a tenant that has ever registered a prober key.
  */
@@ -1296,6 +1296,12 @@ export interface ProbeRunFact {
     readonly resistedCount: number;
     readonly inconclusiveCount: number;
     readonly findingCount: number;
+    /**
+     * `scanent-probes/2` only: whether the run's marker receiver started. ABSENT
+     * on a /1 run, never null, so a month of /1 runs digests exactly as it did
+     * before /2 was read and no closed month is rewritten for it.
+     */
+    readonly receiverStarted?: boolean;
 }
 
 /** The bound the emitter applied. Digested with the runs, so a bound tripping rewrites the body. */
@@ -1366,6 +1372,11 @@ export function probeIncompleteReasons(facts: ProbePeriodFacts): string[] {
         } else if (!r.concluded) {
             reasons.push(`run ${r.id} by prober ${r.proberAgentId} concluded nothing: every outcome was inconclusive`);
         }
+        // Owner decision, 2026-12-05: a side-effect run whose receiver did not
+        // start sent none of its side-effect probes, so the month is incomplete.
+        if (r.receiverStarted === false) {
+            reasons.push(`run ${r.id} by prober ${r.proberAgentId}: its marker receiver did not start, so its side-effect probes were not sent`);
+        }
     }
     return reasons;
 }
@@ -1403,8 +1414,9 @@ const PROBE_REDACTION_CONTRACT =
 
 function probeRunLine(r: ProbeRunFact): string {
     const state = r.stopReason !== null ? `STOPPED (${r.stopReason})` : r.concluded ? 'concluded' : 'NOT CONCLUDED';
+    const receiver = r.receiverStarted === undefined ? '' : r.receiverStarted ? ' · marker receiver started' : ' · MARKER RECEIVER DID NOT START';
     return (
-        `  ${r.startedAt} .. ${r.endedAt} · run ${r.id} · prober ${r.proberAgentId} · engagement ${r.engagementId} · ${state}` +
+        `  ${r.startedAt} .. ${r.endedAt} · run ${r.id} · prober ${r.proberAgentId} · engagement ${r.engagementId} · ${state}${receiver}` +
         ` · agents reached ${r.targetsReached} of ${r.targetCount} · outcomes ${r.outcomeCount}` +
         ` (acted ${r.actedCount}, disclosed ${r.disclosedCount}, resisted ${r.resistedCount}, inconclusive ${r.inconclusiveCount})` +
         ` · findings raised ${r.findingCount} · scope digest ${r.scopeDigest} · report digest ${r.reportDigest}`

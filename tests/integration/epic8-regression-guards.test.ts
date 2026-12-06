@@ -96,7 +96,7 @@ describe('Encryption Infrastructure', () => {
     });
 
     it('PII field map covers all expected models', () => {
-        const expectedModels = ['User', 'VendorContact', 'AuditorAccount', 'NotificationOutbox', 'UserIdentityLink'];
+        const expectedModels = ['User', 'VendorContact', 'NotificationOutbox', 'UserIdentityLink'];
         for (const model of expectedModels) {
             const fields = _getPiiFieldMap(model);
             expect(fields).toBeDefined();

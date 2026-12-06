@@ -11,8 +11,10 @@
  *
  *   - `detailsJson.targetUserId` — the convention every writer that names a
  *     person uses. On the auditor rows (`AuditorAccount`, `AuditorPackAccess`)
- *     it is the auditor's ACCOUNT id, which is not a user id; those resolve
- *     against the workspace's auditor list.
+ *     it is the id of an entry in the retired auditor list, which is not a
+ *     user id. That list and its table are gone (#6045, #6046), so such a row
+ *     names nobody who can be looked up, and the page says so
+ *     (`auditPersonDisplay`) rather than show an id that reads like a user's.
  *   - A SCIM row's `entityId`, which is the user id (`emitScimAudit`).
  *   - The row's own record when that record holds the person: an `Employee`
  *     row, a `TenantInvite` row (the invitee has no account yet), and a vendor
@@ -66,4 +68,23 @@ export function auditPersonRef(row: AuditPersonSource): AuditPersonRef | null {
 /** The map key a resolved label is stored under. */
 export function auditPersonKey(ref: AuditPersonRef): string {
     return `${ref.kind}:${ref.id}`;
+}
+
+/** What the Audit log page shows for a row's person. */
+export interface AuditPersonView {
+    kind: AuditPersonKind;
+    id: string;
+    label: string | null;
+}
+
+/**
+ * The Person cell (#6046, owner decision 2026-12-03). A reference to an entry
+ * of the retired auditor list shows `removedAuditorLabel`: its table is gone,
+ * and a bare id there would read like a user's. Anybody else shows their
+ * resolved label, or their id once they no longer exist.
+ */
+export function auditPersonDisplay(person: AuditPersonView | null, removedAuditorLabel: string): string | null {
+    if (person === null) return null;
+    if (person.kind === 'auditor') return removedAuditorLabel;
+    return person.label ?? person.id;
 }

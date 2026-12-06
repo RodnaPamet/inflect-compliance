@@ -32,7 +32,7 @@ jest.mock('@/app-layer/integrations/mcp/client', () => {
     }
     return {
         McpClientError,
-        initialize: (...a: unknown[]) => initializeMock(...a),
+        negotiateProtocol: (...a: unknown[]) => initializeMock(...a),
         listTools: (...a: unknown[]) => listToolsMock(...a),
     };
 });

@@ -24,7 +24,6 @@ import { auth } from '@/auth';
 //
 // `src/auth.ts:466` and `src/lib/security/session-tracker.ts:88` already do it
 // this way. This file was the one that did not.
-import jwt from 'jsonwebtoken';
 import prisma from './prisma';
 import type { Role, User } from '@prisma/client';
 import { env } from '@/env';
@@ -142,6 +141,8 @@ const ROLE_HIERARCHY: Record<Role, number> = {
     // #3699 — a sidecar like AUDITOR: READER's rung in the linear chain. Its
     // agent authority lives in its PermissionSet, not here.
     AI_ADMIN: 1,
+    // #6041 — below the chain: `hasMinRole(x, 'READER')` is false.
+    EXTERNAL_AUDITOR: 0,
 };
 
 export function hasMinRole(userRole: Role, minRole: Role): boolean {

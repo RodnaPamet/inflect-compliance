@@ -43,6 +43,14 @@
  *       `startWorkflowRun` scans the whole input before the run row exists
  *       (`assertNoReviewRequired`): a flag or a block refuses, with no run.
  *       `tasks/get`: only a run THIS peer started.
+ *       `message/stream` and `tasks/resubscribe` (#6123) are `message/send` and
+ *       `tasks/get` answered as a stream (`a2a/stream.ts`): only what
+ *       `tasks/get` would say, each time the run's status moves, every event
+ *       through the egress guard. A peer's events each carry their own signed
+ *       RESULT receipt in the SSE `id:` field, kept as every answer's is; a
+ *       host consumer's carry none. A stream slot is reserved BEFORE a run
+ *       starts, so a refused stream starts nothing, and the caller is
+ *       re-admitted before every event.
  *   12. The answer passes `guardEgress`; a flag or a block withholds its artefact. It
  *       reports proposals by status and says plainly none is committed by the
  *       report. It is signed, kept, and returned with its receipt.
@@ -66,6 +74,8 @@
  */
 import { randomUUID } from 'node:crypto';
 
+import { Prisma, WorkflowRunStatus } from '@prisma/client';
+
 import type { RequestContext } from '../types';
 import { runInGlobalContext } from '@/lib/db/rls-middleware';
 import { runInTenantContext } from '@/lib/db-context';
@@ -84,6 +94,13 @@ import { getWorkflowDefinition } from '@/lib/agentic/workflow-registry';
 import { mayCarryInstruction, resolveContentProvenance } from '@/lib/agentic/content-provenance';
 import { peerBearerFrom } from '@/lib/agentic/a2a/credential';
 import {
+    A2A_SSE_HEADERS,
+    a2aStreamResponseBody,
+    reserveA2aStream,
+    type A2aStreamEvent,
+    type A2aStreamSlot,
+} from '@/lib/agentic/a2a/stream';
+import {
     A2A_RECEIPT_HEADER,
     a2aBodyDigest,
     encodeA2aReceiptHeader,
@@ -92,8 +109,10 @@ import {
     type SignedA2aReceipt,
 } from '@/lib/agentic/a2a/receipt';
 import {
+    A2A_TASK_LIST_WINDOW_MS,
     a2aRefusal,
     a2aResult,
+    encodeTaskListCursor,
     parseA2aInboundRequest,
     taskStateForRunStatus,
 } from '@/lib/agentic/a2a/protocol';
@@ -152,6 +171,8 @@ export type A2aInboundRefusalReason =
     | 'TASK_NOT_FOUND'
     /** #3864 — the host consumer's receiving agent holds an external tool grant. */
     | 'RECEIVING_AGENT_HOLDS_EXTERNAL_TOOL'
+    /** #6123 — the caller already holds the most open streams a process allows. */
+    | 'STREAM_LIMIT'
     | string;
 
 export interface InboundA2aRequest {
@@ -179,6 +200,8 @@ export interface InboundA2aRequest {
     /** Test seam for the card fetch. No file under src/ passes one. */
     readonly card?: RecentCardOptions;
     readonly now?: Date;
+    /** The request's abort signal: a stream ends when the caller goes (#6123). */
+    readonly signal?: AbortSignal;
 }
 
 export interface InboundA2aResponse {
@@ -186,8 +209,13 @@ export interface InboundA2aResponse {
     readonly body: string;
     readonly headers: Record<string, string>;
     /** For the caller's logs and the tests. Never sent to the peer. */
-    readonly outcome: 'ANSWERED' | A2aInboundRefusalReason;
+    readonly outcome: 'ANSWERED' | 'STREAMING' | A2aInboundRefusalReason;
     readonly runId?: string;
+    /**
+     * A stream's body (#6123). When set, it IS the response body and `body` is
+     * empty; the route sends it as `text/event-stream`.
+     */
+    readonly stream?: ReadableStream<Uint8Array>;
 }
 
 const JSON_HEADERS = { 'content-type': 'application/json' } as const;
@@ -369,17 +397,60 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
     if (verdict.receipt.statement.method !== request.method) return refuse('METHOD_MISMATCH', request.rpcId);
 
     const answer = async (result: Record<string, unknown>, runId: string | undefined, rpcId: string | number) => {
-        const outcome = await guardEgress(sys, result, { source: 'a2a-inbound-answer' });
-        // A flagged or blocked answer is withheld, not trimmed: the peer learns
-        // the task's state and nothing the guard would not let leave (I5 I).
-        // `reviewRequired`, not `blocked`: under the default balanced mode a
-        // secret in the payload resolves to `flag`, and no person reviews this
-        // answer before it crosses into another organisation.
-        const body = a2aResult(rpcId, outcome.reviewRequired ? { ...result, artifacts: [] } : result);
+        const body = await guardedResultBody(sys, result, rpcId);
         return sign(sys, key, peer.id, inflect, peer.cardUrl, verdict.receipt, body, credential.receivingAgentId, runId);
     };
 
-    if (request.method === 'tasks/get') {
+    // ── A stream of this task (#6123) ───────────────────────────────────────
+    //
+    // Each event is what `tasks/get` would answer, guarded, signed with its
+    // own RESULT receipt over its exact bytes and kept like every answer. The
+    // peer is re-admitted before every event: a kill or a revoked credential
+    // ends the stream with nothing more sent, as `tasks/get` would then be
+    // refused.
+    const stream = {
+        reserve: () => reserveA2aStream(`peer:${peer.id}`),
+        open: (slot: A2aStreamSlot, runId: string, contextId: string | null, rpcId: string | number) =>
+            streamResponse({
+                sys,
+                slot,
+                runId,
+                signal: req.signal,
+                stillAdmitted: async () =>
+                    !(await resolvePeerKill(sys, peer.id))
+                    && token !== null
+                    && (await matchPeerInboundCredential(sys, peer.id, token)) !== null,
+                emit: async (status): Promise<A2aStreamEvent> => {
+                    const data = await guardedResultBody(sys, await taskFor(sys, runId, status, contextId), rpcId);
+                    const receipt = await keepResultReceipt(
+                        sys,
+                        key,
+                        peer.id,
+                        inflect,
+                        peer.cardUrl,
+                        verdict.receipt,
+                        data,
+                        credential.receivingAgentId,
+                        runId,
+                    );
+                    return { data, id: encodeA2aReceiptHeader(receipt) };
+                },
+            }),
+    };
+
+    // ── tasks/list: the tasks THIS peer started, in the last thirty days ────
+    //
+    // #6122, owner decisions of 2026-12-05: a pinned peer's own tasks and
+    // nobody else's, at most thirty days back, paged, and STATE ONLY — no
+    // answer text and no proposals, which stay `tasks/get`'s, one task at a
+    // time. The list still passes the egress guard and is signed like every
+    // other answer.
+    if (request.method === 'tasks/list') {
+        return answer(await taskListFor(sys, peer.id, request, req.now ?? new Date()), undefined, request.rpcId);
+    }
+
+    // `tasks/get`, or the same task followed as a stream (`tasks/resubscribe`).
+    if (request.method === 'tasks/get' || request.method === 'tasks/resubscribe') {
         const run = await runInTenantContext(sys, (db) =>
             db.workflowRun.findFirst({
                 where: { id: request.taskId, tenantId: tenant.id, inboundPeerId: peer.id },
@@ -387,6 +458,11 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
             }),
         );
         if (!run) return refuse('TASK_NOT_FOUND', request.rpcId);
+        if (request.method === 'tasks/resubscribe') {
+            const slot = stream.reserve();
+            if (!slot) return refuse('STREAM_LIMIT', request.rpcId, 429);
+            return stream.open(slot, run.id, null, request.rpcId);
+        }
         return answer(await taskFor(sys, run.id, run.status, null), run.id, request.rpcId);
     }
 
@@ -402,6 +478,7 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
         request,
         refuse,
         answer,
+        stream,
         grants: {
             kind: 'PEER',
             id: peer.id,
@@ -469,9 +546,12 @@ async function startHostConsumerRequest(
         return refuse(parsed.reason, parsed.rpcId);
     }
     const request = parsed.request;
+    // A pinned peer's alone (#6122, owner decision 2026-12-05). A v1.0 host
+    // caller's `ListTasks` was refused above, by `V1_REFUSED_METHODS`; this is
+    // the same refusal for the v0.3 spelling, before anything is recorded.
+    if (request.method === 'tasks/list') return refuse('UnsupportedOperationError', request.rpcId, 400);
 
     const answer = async (result: Record<string, unknown>, runId: string | undefined, rpcId: string | number) => {
-        const outcome = await guardEgress(sys, result, { source: 'a2a-inbound-answer' });
         // THE PEER PATH'S RULE, not a refusal. A flagged or blocked answer is
         // WITHHELD rather than refused: the host learns the task's state and
         // nothing the guard would not let leave. `reviewRequired` and not
@@ -484,7 +564,7 @@ async function startHostConsumerRequest(
         // was invented, and refusing tells a host nothing about its own run
         // where withholding tells it the state. CI's Typecheck caught the
         // field; mirroring the peer path is what fixes the behaviour.
-        const body = a2aResult(rpcId, outcome.reviewRequired ? { ...result, artifacts: [] } : result);
+        const body = await guardedResultBody(sys, result, rpcId);
         // NOT signed, unlike the peer's answer: a host consumer has no key and
         // no receipt, which is the whole of R25. There is nothing to sign with
         // on its side and nothing it could verify.
@@ -524,7 +604,38 @@ async function startHostConsumerRequest(
         throw err;
     }
 
-    if (request.method === 'tasks/get') {
+    // What a host consumer's `tasks/get` answers about a run, in words once it
+    // has settled (#3863). The stream's events are this, too (#6123).
+    const hostTask = async (runId: string, status: string, contextId: string | null) => {
+        const { settled, parked } = runStateOf(status);
+        const text = settled ? await settledRunAnswerText(sys, runId) : null;
+        return taskFor(sys, runId, status, contextId, hostConsumerAnswerText({ status, settled, parked }, text, runId), version);
+    };
+
+    // ── A stream of this task (#6123) ───────────────────────────────────────
+    //
+    // No receipt: a host consumer has no key (R25). Re-admitted before every
+    // event through the admission itself, token expiry included, without the
+    // hourly quota the stream's own request already counted against.
+    const stream = {
+        reserve: () => reserveA2aStream(`host:${consumer.id}`),
+        open: (slot: A2aStreamSlot, runId: string, contextId: string | null, rpcId: string | number) =>
+            streamResponse({
+                sys,
+                slot,
+                runId,
+                signal: req.signal,
+                stillAdmitted: async () => {
+                    const again = await tryAdmitHostConsumer(sys, { authorization: req.authorization, skipQuota: true });
+                    return again.kind === 'ADMITTED' && again.consumer.id === consumer.id;
+                },
+                emit: async (status): Promise<A2aStreamEvent> => ({
+                    data: await guardedResultBody(sys, await hostTask(runId, status, contextId), rpcId),
+                }),
+            }),
+    };
+
+    if (request.method === 'tasks/get' || request.method === 'tasks/resubscribe') {
         const run = await runInTenantContext(sys, (db) =>
             db.workflowRun.findFirst({
                 where: { id: request.taskId, tenantId: tenant.id, inboundHostConsumerId: consumer.id },
@@ -532,6 +643,11 @@ async function startHostConsumerRequest(
             }),
         );
         if (!run) return refuse('TASK_NOT_FOUND', request.rpcId);
+        if (request.method === 'tasks/resubscribe') {
+            const slot = stream.reserve();
+            if (!slot) return refuse('STREAM_LIMIT', request.rpcId, 429);
+            return stream.open(slot, run.id, null, request.rpcId);
+        }
         // THE FOLLOW-UP TURN, answered the same way as the first (#3863). Joule
         // passes the task id back when a call returned `working`, and it reads
         // its answer from the same place either time — so a follow-up that
@@ -544,20 +660,7 @@ async function startHostConsumerRequest(
         // which is the part that matters.
         // The wait's own disposition table, never a second allowlist: one that
         // left out EMPTY_CATALOGUE answered "still running" for ever (#5317).
-        const { settled, parked } = runStateOf(run.status);
-        const followUpText = settled ? await settledRunAnswerText(sys, run.id) : null;
-        return answer(
-            await taskFor(
-                sys,
-                run.id,
-                run.status,
-                null,
-                hostConsumerAnswerText({ status: run.status, settled, parked }, followUpText, run.id),
-                version,
-            ),
-            run.id,
-            request.rpcId,
-        );
+        return answer(await hostTask(run.id, run.status, null), run.id, request.rpcId);
     }
 
     // ── THE POLICY LINE, enforced before any work (#3864) ────────────────────
@@ -588,6 +691,7 @@ async function startHostConsumerRequest(
         request,
         refuse,
         answer,
+        stream,
         // The negotiated version travels with the request (#3866). The peer's
         // call deliberately omits it and takes the 0.3 default.
         version,
@@ -629,7 +733,18 @@ interface InboundPrincipal {
  * directly above it, and extracting the tail moved the field accesses out from
  * under that narrowing.
  */
-type ParsedInboundRequest = Extract<ParsedA2aRequest, { method: 'message/send' }>;
+type ParsedInboundRequest = Extract<ParsedA2aRequest, { method: 'message/send' | 'message/stream' }>;
+
+/** How a principal's `message/stream` is answered (#6123): reserve first, open after the run starts. */
+interface InboundStreamOpener {
+    readonly reserve: () => A2aStreamSlot | null;
+    readonly open: (
+        slot: A2aStreamSlot,
+        runId: string,
+        contextId: string | null,
+        rpcId: string | number,
+    ) => InboundA2aResponse;
+}
 
 /**
  * Everything after admission: the allowlist, the agent, the run, the audit row
@@ -658,6 +773,7 @@ async function startInboundRun(args: {
         rpcId: string | number,
     ) => Promise<InboundA2aResponse>;
     readonly grants: InboundPrincipal;
+    readonly stream: InboundStreamOpener;
     /**
      * The negotiated protocol version (#3866). ABSENT for a peer, and the
      * default is 0.3 — a peer's response bytes are covered by a receipt it
@@ -733,11 +849,20 @@ async function startInboundRun(args: {
         },
     };
 
+    // A stream's slot is RESERVED before the run starts (#6123), so a caller
+    // at its limit is refused having started nothing.
+    let slot: A2aStreamSlot | null = null;
+    if (request.method === 'message/stream') {
+        slot = args.stream.reserve();
+        if (!slot) return refuse('STREAM_LIMIT', request.rpcId, 429);
+    }
+
     let started;
     try {
         const { startWorkflowRun } = await import('./workflow-runs');
         started = await startWorkflowRun(ctx, request.workflowKey, input);
     } catch (err) {
+        slot?.release();
         const message = err instanceof Error ? err.message : '';
         // The guard's own audit row names the rules; this one names the door.
         return refuse(message.startsWith('ai_guard_') ? 'GUARD_REFUSED' : 'RUN_REFUSED', request.rpcId);
@@ -762,6 +887,10 @@ async function startInboundRun(args: {
             agentId: agent.id,
         },
     }).catch(() => undefined);
+
+    // A stream reports the run as it goes, so it waits for nothing here: the
+    // first event is the run as it stands, the last is how it ended.
+    if (slot) return args.stream.open(slot, started.runId, request.contextId, request.rpcId);
 
     // ── THE SYNCHRONOUS ANSWER, HOST CONSUMERS ONLY (#3863) ─────────────────
     //
@@ -798,6 +927,80 @@ async function startInboundRun(args: {
     }
 
     return answer(await taskFor(sys, started.runId, started.status, request.contextId), started.runId, request.rpcId);
+}
+
+/**
+ * One page of the tasks a peer started here (#6122): newest first, within
+ * `A2A_TASK_LIST_WINDOW_MS`, filtered as the peer asked, and STATE ONLY.
+ *
+ * A listed task names its id, its context (its id, as `tasks/get` reports it)
+ * and its state, with the time the run last changed. Never the answer, never
+ * the proposals: those are `tasks/get`'s, and pass the egress guard one task
+ * at a time (owner decision, 2026-12-05). `totalSize` counts the same filtered
+ * set, which is the peer's own activity and nobody else's.
+ *
+ * Paged by keyset on `(startedAt, id)`, not by offset, so a task the peer
+ * starts while it pages does not shift the pages it has not read yet.
+ */
+async function taskListFor(
+    sys: RequestContext,
+    peerId: string,
+    request: Extract<ParsedA2aRequest, { method: 'tasks/list' }>,
+    now: Date,
+) {
+    const statuses =
+        request.state === null
+            ? null
+            : Object.values(WorkflowRunStatus).filter((s) => taskStateForRunStatus(s) === request.state);
+    const where: Prisma.WorkflowRunWhereInput = {
+        tenantId: sys.tenantId,
+        inboundPeerId: peerId,
+        startedAt: { gte: new Date(now.getTime() - A2A_TASK_LIST_WINDOW_MS) },
+        ...(request.contextId ? { id: request.contextId } : {}),
+        ...(statuses ? { status: { in: statuses } } : {}),
+        ...(request.statusTimestampAfter ? { updatedAt: { gte: request.statusTimestampAfter } } : {}),
+    };
+    const after = request.after;
+    const [totalSize, rows] = await runInTenantContext(sys, (db) =>
+        Promise.all([
+            db.workflowRun.count({ where }),
+            db.workflowRun.findMany({
+                where: after
+                    ? {
+                          AND: [
+                              where,
+                              {
+                                  OR: [
+                                      { startedAt: { lt: after.startedAt } },
+                                      { startedAt: after.startedAt, id: { lt: after.id } },
+                                  ],
+                              },
+                          ],
+                      }
+                    : where,
+                orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+                // One past the page, so "is there more" is a fact we hold.
+                take: request.pageSize + 1,
+                select: { id: true, status: true, startedAt: true, updatedAt: true },
+            }),
+        ]),
+    );
+    const page = rows.slice(0, request.pageSize);
+    const last = page[page.length - 1];
+    return {
+        tasks: page.map((run) => ({
+            kind: 'task',
+            id: run.id,
+            contextId: run.id,
+            status: { state: taskStateForRunStatus(run.status), timestamp: run.updatedAt.toISOString() },
+        })),
+        nextPageToken:
+            rows.length > request.pageSize && last
+                ? encodeTaskListCursor({ startedAt: last.startedAt, id: last.id })
+                : '',
+        pageSize: request.pageSize,
+        totalSize,
+    };
 }
 
 /**
@@ -880,6 +1083,57 @@ async function taskFor(
     };
 }
 
+/**
+ * The JSON-RPC result for `result`, through the egress guard. A flagged or
+ * blocked answer is WITHHELD, not trimmed: the caller learns the task's state
+ * and nothing the guard would not let leave (I5 I). `reviewRequired`, not
+ * `blocked`: under the default balanced mode a secret in the payload resolves
+ * to `flag`, and no person reviews this answer before it crosses into another
+ * organisation. One function for every answer and every streamed event, so
+ * they cannot come to guard differently.
+ */
+async function guardedResultBody(
+    sys: RequestContext,
+    result: Record<string, unknown>,
+    rpcId: string | number,
+): Promise<string> {
+    const outcome = await guardEgress(sys, result, { source: 'a2a-inbound-answer' });
+    return a2aResult(rpcId, outcome.reviewRequired ? { ...result, artifacts: [] } : result);
+}
+
+/** A stream response over `runId` (#6123). The slot is the stream's from here on. */
+function streamResponse(args: {
+    readonly sys: RequestContext;
+    readonly slot: A2aStreamSlot;
+    readonly runId: string;
+    readonly signal?: AbortSignal;
+    readonly stillAdmitted: () => Promise<boolean>;
+    readonly emit: (status: string) => Promise<A2aStreamEvent>;
+}): InboundA2aResponse {
+    const { sys, runId } = args;
+    recordA2aMetric({ direction: 'INBOUND', outcome: 'STREAM_OPENED' });
+    const body = a2aStreamResponseBody({
+        slot: args.slot,
+        requestSignal: args.signal,
+        source: {
+            readStatus: async () =>
+                (
+                    await runInTenantContext(sys, (db) =>
+                        db.workflowRun.findFirst({
+                            where: { id: runId, tenantId: sys.tenantId },
+                            select: { status: true },
+                        }),
+                    )
+                )?.status ?? null,
+            isTerminal: (status) => runStateOf(status).settled,
+            stillAdmitted: args.stillAdmitted,
+            emit: args.emit,
+        },
+        onEnd: (outcome) => recordA2aMetric({ direction: 'INBOUND', outcome: `STREAM_${outcome}` }),
+    });
+    return { status: 200, body: '', headers: { ...A2A_SSE_HEADERS }, outcome: 'STREAMING', runId, stream: body };
+}
+
 /** Sign the answer, keep it, and return it with its receipt. */
 async function sign(
     sys: RequestContext,
@@ -892,6 +1146,33 @@ async function sign(
     agentId: string,
     runId: string | undefined,
 ): Promise<InboundA2aResponse> {
+    const result = await keepResultReceipt(sys, key, peerId, inflect, peerIdentity, task, body, agentId, runId);
+    recordA2aMetric({ direction: 'INBOUND', outcome: 'ANSWERED' });
+    return {
+        status: 200,
+        body,
+        headers: { ...JSON_HEADERS, [A2A_RECEIPT_HEADER]: encodeA2aReceiptHeader(result) },
+        outcome: 'ANSWERED',
+        runId,
+    };
+}
+
+/**
+ * Sign a RESULT receipt over `body`'s exact bytes and keep it write-once as an
+ * OUTBOUND `PeerAgentMessage`. Every answer and every streamed event (#6123)
+ * goes through here, so each one a peer receives is evidence here too.
+ */
+async function keepResultReceipt(
+    sys: RequestContext,
+    key: TenantA2aSigningKeyInForce,
+    peerId: string,
+    inflect: string,
+    peerIdentity: string,
+    task: SignedA2aReceipt,
+    body: string,
+    agentId: string,
+    runId: string | undefined,
+): Promise<SignedA2aReceipt> {
     const result = signA2aReceipt(
         {
             v: 'inflect-a2a-receipt/1',
@@ -916,12 +1197,5 @@ async function sign(
         agentId,
         runId: runId ?? null,
     });
-    recordA2aMetric({ direction: 'INBOUND', outcome: 'ANSWERED' });
-    return {
-        status: 200,
-        body,
-        headers: { ...JSON_HEADERS, [A2A_RECEIPT_HEADER]: encodeA2aReceiptHeader(result) },
-        outcome: 'ANSWERED',
-        runId,
-    };
+    return result;
 }

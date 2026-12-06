@@ -67,6 +67,12 @@ ZONE="${ZONE:-europe-west1-b}"
 VM="${VM:-inflect-compliance}"
 GATEWAY="${GATEWAY:-openshell-gateway}"
 SA="inflect-app@${PROJECT}.iam.gserviceaccount.com"
+# The keyless identity the `Scanner VM`, `VM check`, `VM apply` and `VM capacity`
+# workflows reach the VM as. `gcloud compute ssh` needs it to act as the VM's
+# service account, so a swap that does not re-grant that on the NEW account
+# refuses every one of those workflows (iam.serviceAccounts.actAs). That is what
+# the swap of 2026-12-03 did.
+OPERATOR="scanner-vm-operator@${PROJECT}.iam.gserviceaccount.com"
 
 # monitoring.write and logging.write are LOAD BEARING — see the header. `compute`
 # is what the start call needs; IAM is what keeps it narrow.
@@ -107,12 +113,19 @@ say "  SA and custom role present"
 if [[ "$MODE" != "--apply" ]]; then
     say ""
     say "DRY RUN — nothing changed. Would run:"
+    say "  gcloud iam service-accounts add-iam-policy-binding $SA --member=serviceAccount:$OPERATOR --role=roles/iam.serviceAccountUser"
     say "  gcloud compute instances stop $VM"
     say "  gcloud compute instances set-service-account $VM --service-account=$SA --scopes=<9 scopes>"
     say "  gcloud compute instances start $VM"
     say "then verify the app, the metric reporters, and the gateway start."
     exit 0
 fi
+
+# Before the stop, so a refusal here leaves production untouched. Adding a
+# binding that exists already changes nothing.
+say "letting the VM workflows' operator act as $SA"
+gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$PROJECT" \
+    --member "serviceAccount:$OPERATOR" --role roles/iam.serviceAccountUser >/dev/null
 
 say "STOPPING $VM — production is down from here"
 gcloud compute instances stop "$VM" --project "$PROJECT" --zone "$ZONE"

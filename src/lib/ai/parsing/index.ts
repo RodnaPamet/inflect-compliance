@@ -30,7 +30,8 @@
 import { env } from '@/env';
 import { logger } from '@/lib/observability/logger';
 
-import { createDoclingParser } from './docling-provider';
+import { createDoclingParser, DOCLING_SERVE_VERSION } from './docling-provider';
+import { TABLE_STITCH_REVISION } from './table-stitch';
 import { createStubParser } from './stub-provider';
 import {
     OUTAGE_REASONS,
@@ -42,6 +43,21 @@ import {
 
 export * from './types';
 export { createStubParser, chunkParagraphs, STUB_TEXT_MIMES } from './stub-provider';
+export { stitchContinuedTables, TABLE_STITCH_REVISION } from './table-stitch';
+export { DOCLING_SERVE_VERSION };
+
+/**
+ * The parser this deployment runs, as a revision: the backend, its version and
+ * the table-stitch rule its output passes through — or `null` when no parsing
+ * service is configured (G9: the stub then parses text only, and the index
+ * reads no file). Part of the chunker revision the `search_knowledge` mount
+ * gate keys on (document parsing Phase 2.3), so turning the parser on, or
+ * moving it to another release, is a new revision that needs its own record.
+ */
+export function deploymentParserRevision(): string | null {
+    if (!env.DOC_PARSER_BASE_URL) return null;
+    return `docling-serve@${DOCLING_SERVE_VERSION}+${TABLE_STITCH_REVISION}`;
+}
 
 /**
  * The parser this deployment runs. Docling only when the operator names a base

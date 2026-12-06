@@ -67,8 +67,11 @@ export async function initTelemetry(): Promise<void> {
         url: `${otlpEndpoint}/v1/traces`,
     });
 
+    const { remoteCannotDisableSampling } = await import('./sampler');
     const tracerProvider = new TracerProvider({
         resource,
+        // A caller's `traceparent` never switches our sampling off (#6129).
+        sampler: remoteCannotDisableSampling(),
         // 3.0.0 takes an OPTIONS BAG, not the exporter positionally.
         spanProcessors: [new BatchSpanProcessor({ exporter: traceExporter })],
     });

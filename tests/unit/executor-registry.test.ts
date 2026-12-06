@@ -163,6 +163,11 @@ jest.mock('@/app-layer/jobs/task-due-notification', () => ({
         scanned: 0, created: 0, skippedDuplicate: 0, byWindow: {},
     })),
 }));
+jest.mock('@/app-layer/jobs/evidence-request-due-notification', () => ({
+    processEvidenceRequestDueNotifications: jest.fn(async () => ({
+        scanned: 0, created: 0, skippedDuplicate: 0, byWindow: {},
+    })),
+}));
 jest.mock('@/app-layer/jobs/retention', () => ({
     runEvidenceRetentionSweep: jest.fn(async () => ({
         scanned: 0, archived: 0, expired: 0, dryRun: false,
@@ -488,6 +493,7 @@ describe('executorRegistry.execute — result-passthrough executors (mocked deps
         'access-review-overdue-escalation',
         'exception-expiry-monitor',
         'task-due-notification',
+        'evidence-request-due-notification',
         'retention-sweep',
         'sync-pull',
         'key-rotation',

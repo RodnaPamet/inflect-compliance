@@ -305,7 +305,7 @@ export async function clonePackForRetest(
 //
 // PR-O — `getAuditorAssignedPacks` (the internal /audits/auditor portal's
 // data source) was removed. The portal required an AUDITOR-role platform
-// User whose email matched an ACTIVE AuditorAccount, but `inviteAuditor`
+// User whose email matched an ACTIVE AuditorAccount, but `inviteAuditor` (itself retired in #6045)
 // only ever creates an AuditorAccount (never a User), so for a normally-
 // invited auditor the portal always returned []. Real external review runs
 // through the login-less /audit/shared/[token] page; internal reviewers use

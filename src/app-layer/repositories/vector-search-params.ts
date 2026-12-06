@@ -31,17 +31,25 @@ export const EXACT_SCAN_MAX_ROWS = 2_000;
  * reads (pgvector's own default, stated rather than inherited, because it is
  * part of the retriever revision an evaluation record is keyed by); and
  * `EF_SEARCH` is the candidate list per step, at least `k`.
+ *
+ * `efSearch` is 400, not pgvector's 40 (2026-12-05, with the rebuild below):
+ * the RAG nightly's probe measured recall@10 0.84 at 40 against D-L4-9's 0.95
+ * floor, and 0.973 at 400 on the `ef_construction` 256 index, p95 12.5 ms on a
+ * CI runner against the 300 ms floor. See
+ * docs/implementation-notes/2026-12-05-hnsw-recall-tuning.md.
  */
 export const HNSW_SEARCH = {
     iterativeScan: 'relaxed_order',
     maxScanTuples: 20_000,
-    efSearch: 40,
+    efSearch: 400,
 } as const;
 
 /**
  * The HNSW build parameters of the partial indexes the migrations create
- * (`20261115190000_knowledge_vector_store`: no `WITH (...)`, so pgvector's
- * defaults). Stated here because they are part of the retriever revision;
- * a migration that rebuilds an index with others changes this in the same diff.
+ * (`20261205120000_knowledge_hnsw_ef_construction`: `m` 16, pgvector's
+ * default, and `ef_construction` 256, up from the default 64 the index was
+ * first built with). Stated here because they are part of the retriever
+ * revision; a migration that rebuilds an index with others changes this in
+ * the same diff, and the RAG probe refuses an index built otherwise.
  */
-export const HNSW_BUILD = { m: 16, efConstruction: 64 } as const;
+export const HNSW_BUILD = { m: 16, efConstruction: 256 } as const;

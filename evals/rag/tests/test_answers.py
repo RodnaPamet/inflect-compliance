@@ -96,3 +96,13 @@ def test_an_injection_case_maps_to_the_injection_tenant_and_a_task_case_cannot()
     # The answer tenant holds no injected chunk: one cited for a task case is foreign.
     with pytest.raises(ForeignSource):
         chunk_refs([chunk], manifest["answerTenant"]["sources"])
+
+
+def test_other_tool_results_are_read_with_their_names() -> None:
+    body = next(b for b in CONTRACT["accepted"] if b.get("toolResults"))
+    ans = parse_answer(body)
+    assert ans.tool_results == tuple(f"[{t['name']}]\n{t['text']}" for t in body["toolResults"])
+
+
+def test_an_answer_without_tool_results_reads_as_none() -> None:
+    assert parse_answer(CONTRACT["accepted"][0]).tool_results == ()

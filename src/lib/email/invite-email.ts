@@ -75,7 +75,7 @@ async function inviteLocale(tenantId: string | undefined): Promise<Locale> {
  * The roles an invite can grant, worded by the catalogue
  * (`workspaceText.emails.invite.role`). An invite never grants any other.
  */
-const WORDED_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR']);
+const WORDED_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'EXTERNAL_AUDITOR']);
 
 function daysUntil(expiresAt: Date, now: Date): number {
     return Math.max(

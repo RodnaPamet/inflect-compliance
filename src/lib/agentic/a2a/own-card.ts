@@ -71,11 +71,12 @@
  *
  * This module is PURE: no I/O, no Prisma, no environment.
  */
-import { sign as cryptoSign, verify as cryptoVerify, type KeyObject } from 'node:crypto';
+import type { KeyObject } from 'node:crypto';
 
 import { canonicalJson } from '@/lib/canonical-json';
 import { harnessKeyFingerprint } from '@/lib/agentic/harness-contract';
 import { ed25519PublicKeyFromMaterial } from '@/lib/mcp/receipt-verification';
+import { signHexWithSuite, verifyHexWithSuite } from '@/lib/security/signature-suite';
 // Type-only, so this module stays free of the workflow engine at runtime and
 // the published skill shape has ONE definition rather than two that can drift.
 import type { A2aPublicSkill } from '@/lib/agentic/workflow-types';
@@ -227,8 +228,16 @@ export type InflectAgentCard = UnsignedInflectAgentCard & InflectCardSignature;
  */
 export type UnsignedInflectHostConsumerCard = Omit<
     UnsignedInflectAgentCard,
-    'skills' | 'securitySchemes' | 'security'
+    'skills' | 'securitySchemes' | 'security' | 'capabilities'
 > & {
+    /**
+     * Streaming is declared here and not yet on the peer card (#6123, owner
+     * decision 2026-12-06): a pinned peer compares the whole card, so the peer
+     * card's capabilities move once, together with push, and every Inflect peer
+     * connection is re-approved once rather than twice. A host consumer pins
+     * nothing.
+     */
+    readonly capabilities: { readonly streaming: true; readonly pushNotifications: false };
     readonly skills: readonly A2aPublicSkill[];
     readonly securitySchemes: {
         readonly hostConsumerOAuth2: {
@@ -332,7 +341,7 @@ export type InflectV1CardOver<P> = {
     readonly version: string;
     readonly supportedInterfaces: readonly InflectV1AgentInterface[];
     readonly capabilities: {
-        readonly streaming: false;
+        readonly streaming: true;
         readonly pushNotifications: false;
         readonly extensions: readonly [
             {
@@ -375,7 +384,7 @@ export function buildInflectV1Card(
             { url: endpoint, protocolBinding: 'JSONRPC', protocolVersion: '1.0.1', tenant: input.tenantSlug },
         ],
         capabilities: {
-            streaming: false,
+            streaming: true,
             pushNotifications: false,
             extensions: [
                 {
@@ -421,9 +430,9 @@ export function signInflectV1Card(
     if (!current || current.fingerprint !== key.fingerprint) {
         throw new Error('An Inflect agent card is signed only by the key it names as current');
     }
-    const value = cryptoSign(null, signedBytes(card as unknown as Record<string, unknown>), key.privateKey).toString(
-        'hex',
-    );
+    const value = signHexWithSuite('ed25519', signedBytes(card as unknown as Record<string, unknown>), {
+        ed25519: key.privateKey,
+    });
     const ext = card.capabilities.extensions[0];
     return {
         ...card,
@@ -513,6 +522,7 @@ export function buildInflectHostConsumerCard(
             'client. Authenticate with the OAuth2 client credentials the workspace issued, then ' +
             'send a task naming one of the skills below. Which skills a given client may invoke is ' +
             'set by the workspace, so a skill listed here can still be refused.',
+        capabilities: { streaming: true, pushNotifications: false },
         skills,
         securitySchemes: {
             hostConsumerOAuth2: {
@@ -545,9 +555,9 @@ export function signInflectAgentCard<T extends UnsignedInflectCardVariant>(
     if (!current || current.fingerprint !== key.fingerprint) {
         throw new Error('An Inflect agent card is signed only by the key it names as current');
     }
-    const value = cryptoSign(null, signedBytes(card as unknown as Record<string, unknown>), key.privateKey).toString(
-        'hex',
-    );
+    const value = signHexWithSuite('ed25519', signedBytes(card as unknown as Record<string, unknown>), {
+        ed25519: key.privateKey,
+    });
     // The computed member name defeats inference, so the shape is asserted
     // rather than inferred. `InflectCardSignature` is what makes it true.
     return {
@@ -596,13 +606,9 @@ export function verifyInflectAgentCard(card: unknown, trustedPublicKey: string):
     }
     const unsigned = { ...record };
     delete unsigned[SIGNATURE_MEMBER];
-    let valid = false;
-    try {
-        valid = cryptoVerify(null, signedBytes(unsigned), key, Buffer.from(sig.value, 'hex'));
-    } catch {
-        valid = false;
-    }
-    return valid ? { ok: true } : { ok: false, reason: 'SIGNATURE_INVALID' };
+    return verifyHexWithSuite('ed25519', signedBytes(unsigned), sig.value, { ed25519: key })
+        ? { ok: true }
+        : { ok: false, reason: 'SIGNATURE_INVALID' };
 }
 
 /**

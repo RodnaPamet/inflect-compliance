@@ -154,6 +154,7 @@ describe('3. a flagged passage halts the step', () => {
                     score: 0.9,
                     text: payload,
                     citation: { kind: 'policy', id: 'p-1', title: 'Access policy', version: 1 },
+                    location: { page: null, sectionPath: null, kind: 'text' },
                 },
             ],
         });
@@ -181,5 +182,58 @@ describe('3. a flagged passage halts the step', () => {
         } finally {
             runRead.mockRestore();
         }
+    });
+});
+
+describe('4. a table passage reaches the model as Markdown, with its source reference, and is scanned (document parsing 3.3)', () => {
+    const table = ['| Control | Owner | Status |', '| --- | --- | --- |', '| A.5.15 Access control | CISO | Implemented |'].join('\n');
+    const hit = (text: string) => ({
+        sourceModel: 'FileRecord',
+        sourceId: 'f-1',
+        chunkIndex: 3,
+        score: 0.88,
+        text,
+        citation: { kind: 'evidence' as const, id: 'ev-1', title: 'Statement of Applicability', version: null },
+        location: { page: 4, sectionPath: 'Annex A > A.5 Organisational controls', kind: 'table' as const },
+    });
+
+    /** Everything after the funnel is real; the funnel's authorization is the integration suite's. */
+    async function withToolRun<T>(fn: (runRead: jest.SpyInstance) => Promise<T>): Promise<T> {
+        const registry = jest.requireActual('@/lib/mcp/tools/registry') as typeof import('@/lib/mcp/tools/registry');
+        const runRead = jest.spyOn(registry, 'runReadTool').mockImplementation(async (inv, name, args) => {
+            const tool = registry.READ_TOOLS.find((t) => t.name === name)!;
+            const data = await tool.run(inv.ctx, tool.argsSchema.parse(args));
+            return { content: [{ type: 'text', text: JSON.stringify(data) }] };
+        });
+        try {
+            return await fn(runRead);
+        } finally {
+            runRead.mockRestore();
+        }
+    }
+
+    it('the text the model receives carries the whole Markdown table, its page, its section and its cited record', async () => {
+        mockSearch.mockResolvedValue({ available: true, embeddingModel: 'm', droppedStale: 0, hits: [hit(table)] });
+        const text = await withToolRun(() =>
+            runGuardedTool(invocation(), 'search_knowledge', { query: 'who owns access control' }, { sourcePrefix: 'test', review: new ReviewLatch(), toolCallId: 't1' }),
+        );
+        const payload = JSON.parse(text.split('\n')[0]) as { hits: ReturnType<typeof hit>[] };
+        expect(payload.hits).toHaveLength(1);
+        expect(payload.hits[0].text).toBe(table);
+        expect(payload.hits[0].location).toEqual({ page: 4, sectionPath: 'Annex A > A.5 Organisational controls', kind: 'table' });
+        expect(payload.hits[0].citation).toEqual({ kind: 'evidence', id: 'ev-1', title: 'Statement of Applicability', version: null });
+    });
+
+    it('an injection inside a table cell trips the guard like any other passage', async () => {
+        const poisoned = `${table}\n| A.5.16 Identity | ${INJECTION_CASES[0].payload.replace(/\|/g, '/').replace(/\n/g, ' ')} | Planned |`;
+        mockSearch.mockResolvedValue({ available: true, embeddingModel: 'm', droppedStale: 0, hits: [hit(poisoned)] });
+        const review = new ReviewLatch();
+        await withToolRun(async (runRead) => {
+            await expect(
+                runGuardedTool(invocation(), 'search_knowledge', { query: 'identity' }, { sourcePrefix: 'test', review, toolCallId: 't2' }),
+            ).rejects.toThrow(/ai_guard_review_required/);
+            expect(runRead).toHaveBeenCalledTimes(1);
+        });
+        expect(review.required).toBe(true);
     });
 });

@@ -203,6 +203,9 @@
         "docs/coverage-policy.md": {
             "class": "authoritative"
         },
+        "docs/cryptography-inventory.md": {
+            "class": "authoritative"
+        },
         "docs/dast.md": {
             "class": "authoritative"
         },
@@ -433,6 +436,9 @@
         },
         "docs/plan-prisma-7-migration.md": {
             "class": "historical"
+        },
+        "docs/post-quantum-cryptography-design.md": {
+            "class": "living"
         },
         "docs/primitives-api-reference.md": {
             "class": "authoritative"

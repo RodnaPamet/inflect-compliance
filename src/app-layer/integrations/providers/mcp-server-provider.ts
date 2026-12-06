@@ -27,7 +27,8 @@
  *
  * ── WHAT `validateConnection` DOES AND DELIBERATELY DOES NOT DO ─────────────
  *
- * It performs a REAL handshake — `initialize` then `tools/list` — so
+ * It performs a REAL exchange — the protocol negotiation (`server/discover`
+ * for a 2026-07-28 server, `initialize` for an older one) then `tools/list` — so
  * `liveValidation: true` is honest. A green test here means the endpoint
  * answered MCP over a connection `safeFetch` was willing to make, which is
  * the thing an administrator wants to know.
@@ -39,7 +40,7 @@
  * that quietly conferred reach would be the widening term this subsystem
  * forbids — the count below is information, not permission.
  */
-import { initialize, listTools, McpClientError } from '../mcp/client';
+import { listTools, McpClientError, negotiateProtocol } from '../mcp/client';
 import { mintToken, resolveMcpCredentials, McpTokenError } from '../mcp/token';
 import type {
     ConnectionConfigSchema,
@@ -112,7 +113,7 @@ export class McpServerProvider implements IntegrationProvider {
      */
     readonly supportedChecks: string[] = [];
 
-    /** A real `initialize` + `tools/list` happens below, so this is true honestly. */
+    /** A real negotiation + `tools/list` happens below, so this is true honestly. */
     readonly liveValidation = true;
     // #3431 — nothing in this repo records a live mapping run for this
     // provider. A claim about the record, not about the vendor.
@@ -320,11 +321,11 @@ export class McpServerProvider implements IntegrationProvider {
         }
 
         try {
-            // BOTH calls, not just the handshake. A server that answers
-            // `initialize` and then refuses `tools/list` is a connection an
+            // BOTH calls, not just the negotiation. A server that answers
+            // it and then refuses `tools/list` is a connection an
             // administrator would be told was fine and would then find empty,
             // and the catalogue read is the thing this connection exists for.
-            await initialize({ url, authorization });
+            await negotiateProtocol({ url, authorization });
             await listTools({ url, authorization });
 
             // `ConnectionValidationResult` is `{ valid, error? }` — it carries

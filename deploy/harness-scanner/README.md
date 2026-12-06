@@ -17,7 +17,7 @@ scanner and its egress proxy, run one image pinned by its multi-arch index
 digest:
 
 ```
-ghcr.io/rodnapamet/scanent@sha256:90e5d89f8b67fd9b096447babce9bafee020c50cae5c51a3fb2d418725e8bc44   # 0.18.1
+ghcr.io/rodnapamet/scanent@sha256:ab240f711135d39dc534cc58ca00ce169158c9d7d0936896182647300584603d   # 0.19.0
 ```
 
 The image is public, so the VM pulls it with no registry login. Before a
@@ -83,6 +83,9 @@ gcloud iam service-accounts create scanner-vm-operator --project "$PROJECT" \
 for ROLE in roles/compute.osAdminLogin roles/iap.tunnelResourceAccessor roles/compute.viewer; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${SA}" --role "$ROLE" --condition=None
 done
+# The grant is on the VM's CURRENT service account: a swap of that account
+# (deploy/swap-app-service-account.sh) must grant it again on the new one, which
+# that script does, or every keyless VM workflow is refused at `gcloud compute ssh`.
 VM_SA="$(gcloud compute instances describe inflect-compliance --zone europe-west1-b --project "$PROJECT" \
   --format='value(serviceAccounts[0].email)')"
 gcloud iam service-accounts add-iam-policy-binding "$VM_SA" --project "$PROJECT" \

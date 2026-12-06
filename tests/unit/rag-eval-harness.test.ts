@@ -41,7 +41,7 @@ import {
     librarySentences,
     slugOf,
 } from '../../scripts/rag-eval/corpus';
-import { checkProbeFile, checkRecordFile, meterFacts } from '../../scripts/rag-eval/check';
+import { checkProbeFile, checkRecordFile, meterFacts, metricCell } from '../../scripts/rag-eval/check';
 import { chunkParagraphs } from '@/lib/knowledge/paragraph-chunker';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -76,6 +76,14 @@ describe('the Python harness writes records the TypeScript schema accepts', () =
         // Key order does not move it: canonical JSON.
         const reordered = Object.fromEntries(Object.entries(GOLDEN.retrieverRevision).reverse());
         expect(ragRetrieverRevisionId(reordered as typeof GOLDEN.retrieverRevision)).toBe(id);
+    });
+});
+
+describe('a metric the judge could not score for every answer says how many it covers', () => {
+    it('names the scored share beside the mean, and stays bare when every answer, or none, was scored', () => {
+        expect(metricCell({ mean: 0.494, scored: 7, unscored: 30 })).toBe('0.494 (7 of 37 scored)');
+        expect(metricCell({ mean: 0.9, scored: 37, unscored: 0 })).toBe('0.900');
+        expect(metricCell({ mean: null, scored: 0, unscored: 5 })).toBe('not assessed');
     });
 });
 
@@ -194,8 +202,8 @@ describe('the retrieval stage', () => {
     it('the seam pins the index path, the store’s settings and the gate’s revision', () => {
         const q = { embeddingRevision: 'm', embedding: [1, 0], k: 10 };
         expect(annQuery(q)).toEqual({ ...q, strategy: 'index' });
-        expect(searchSettings(10)).toEqual({ iterativeScan: 'relaxed_order', efSearch: 40, maxScanTuples: 20000 });
-        expect(searchSettings(64).efSearch).toBe(64);
+        expect(searchSettings(10)).toEqual({ iterativeScan: 'relaxed_order', efSearch: 400, maxScanTuples: 20000 });
+        expect(searchSettings(500).efSearch).toBe(500);
         expect(retrieverRevision({ model: 'm', dimensions: 2 })).toMatchObject({
             embeddingModel: 'm', rerankModel: null, chunker: 'paragraph@1', k: 20, dimensions: 2, indexParams: { method: 'hnsw' },
         });

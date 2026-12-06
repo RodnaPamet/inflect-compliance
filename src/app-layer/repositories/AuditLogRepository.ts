@@ -51,11 +51,15 @@ export class AuditLogRepository {
     }
 
     /**
-     * A label for each person a page's rows name by id (#5950): a user's or
-     * an auditor's name, else their address; an employee's name; an invite's
-     * or a vendor assessment's address. Resolved at READ time because the rows
-     * hold ids only (owner decision 2026-11-25). A person who no longer exists
-     * (erased, purged, deleted) gets no label, and the page shows the id.
+     * A label for each person a page's rows name by id (#5950): a user's
+     * name, else their address; an employee's name; an invite's or a vendor
+     * assessment's address. Resolved at READ time because the rows hold ids
+     * only (owner decision 2026-11-25). A person who no longer exists (erased,
+     * purged, deleted) gets no label, and the page shows the id.
+     *
+     * An `auditor` reference is never looked up: it names an entry of the
+     * retired auditor list, whose table was dropped in #6046. The page labels
+     * it as such (`auditPersonDisplay`).
      *
      * One bounded `findMany` per kind present, never one per row. Every
      * tenant-scoped kind is read inside the caller's tenant; `User` is global,
@@ -68,25 +72,17 @@ export class AuditLogRepository {
     ): Promise<Map<string, string>> {
         const idsOf = (kind: AuditPersonKind) => [...new Set(refs.filter((r) => r.kind === kind).map((r) => r.id))];
         const users = idsOf('user');
-        const auditors = idsOf('auditor');
         const employees = idsOf('employee');
         const invites = idsOf('invite');
         const respondents = idsOf('respondent');
 
-        const [userRows, auditorRows, employeeRows, inviteRows, assessmentRows] = await Promise.all([
+        const [userRows, employeeRows, inviteRows, assessmentRows] = await Promise.all([
             users.length === 0
                 ? []
                 : db.user.findMany({
                       where: { id: { in: users } },
                       select: { id: true, name: true, email: true },
                       take: users.length,
-                  }),
-            auditors.length === 0
-                ? []
-                : db.auditorAccount.findMany({
-                      where: { tenantId: ctx.tenantId, id: { in: auditors } },
-                      select: { id: true, name: true, email: true },
-                      take: auditors.length,
                   }),
             employees.length === 0
                 ? []
@@ -116,7 +112,6 @@ export class AuditLogRepository {
             if (typeof label === 'string' && label.trim() !== '') labels.set(auditPersonKey({ kind, id }), label);
         };
         for (const u of userRows) put('user', u.id, u.name || u.email);
-        for (const a of auditorRows) put('auditor', a.id, a.name || a.email);
         for (const e of employeeRows) put('employee', e.id, e.fullName);
         for (const i of inviteRows) put('invite', i.id, i.email);
         for (const v of assessmentRows) put('respondent', v.id, v.respondentEmail);

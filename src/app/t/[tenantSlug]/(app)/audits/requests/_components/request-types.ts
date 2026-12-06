@@ -1,0 +1,91 @@
+/**
+ * Evidence requests as the API returns them (#6038), for the screens (#6039).
+ *
+ * The shapes mirror `EvidenceRequestView` in
+ * `src/app-layer/usecases/audit-evidence-requests.ts`; the page reads only
+ * what the API sends. `actions` is the server's own answer to what this viewer
+ * may do on this request, so a page offers exactly those and computes none.
+ */
+import { useTranslations } from 'next-intl';
+import { useCallback } from 'react';
+
+import type { StatusBadgeVariant } from '@/components/ui/status-badge';
+
+/** The tenant-relative endpoint. One data path; the pages have no SSR twin. */
+export const EVIDENCE_REQUESTS_ENDPOINT = '/audits/evidence-requests';
+
+export type RequestStatus = 'DRAFT' | 'OPEN' | 'SUBMITTED' | 'RETURNED' | 'ACCEPTED' | 'CANCELLED';
+export type RequestTransition = 'OPEN' | 'SUBMIT' | 'ACCEPT' | 'RETURN' | 'REOPEN' | 'CANCEL';
+
+export const REQUEST_STATUSES: readonly RequestStatus[] = ['DRAFT', 'OPEN', 'SUBMITTED', 'RETURNED', 'ACCEPTED', 'CANCELLED'];
+
+/** At most this many people on each side of a request (owner decision 10.4/10.5). */
+export const MAX_PEOPLE_PER_SIDE = 5;
+
+export interface PersonRef {
+    id: string;
+    name: string | null;
+}
+
+export interface EvidenceRequestRow {
+    id: string;
+    auditId: string;
+    auditTitle: string;
+    number: number;
+    label: string;
+    title: string;
+    description: string | null;
+    control: { id: string; code: string | null; name: string } | null;
+    checklistItem: { id: string; prompt: string } | null;
+    dueDate: string | null;
+    overdue: boolean;
+    status: RequestStatus;
+    requesters: PersonRef[];
+    requestees: PersonRef[];
+    evidence: Array<{ id: string; title: string }>;
+    createdByUserId: string;
+    createdAt: string;
+    openedAt: string | null;
+    submittedAt: string | null;
+    submittedByUserId: string | null;
+    responseNote: string | null;
+    decidedAt: string | null;
+    decidedByUserId: string | null;
+    returnReason: string | null;
+    cancelledAt: string | null;
+    actions: { edit: boolean; link: boolean; transitions: RequestTransition[] };
+}
+
+export interface EvidenceRequestListPayload {
+    requests: EvidenceRequestRow[];
+    truncated: boolean;
+}
+
+/** A status's badge tone. */
+export const STATUS_VARIANT: Readonly<Record<RequestStatus, StatusBadgeVariant>> = {
+    DRAFT: 'neutral',
+    OPEN: 'info',
+    SUBMITTED: 'warning',
+    RETURNED: 'warning',
+    ACCEPTED: 'success',
+    CANCELLED: 'neutral',
+};
+
+/** A status's label, in the viewer's language. Never the stored value. */
+export function useRequestStatusLabel(): (status: RequestStatus) => string {
+    const t = useTranslations('audits');
+    return useCallback((status: RequestStatus) => t(`evidenceRequests.status.${status}`), [t]);
+}
+
+/** A person's name, or a neutral word when the account has none. */
+export function personName(person: PersonRef | undefined, fallback: string): string {
+    return person?.name?.trim() || fallback;
+}
+
+/** Read the API's error message off a failed response. */
+export async function refusalMessage(res: Response, fallback: string): Promise<string> {
+    const body = (await res.json().catch(() => null)) as { error?: { message?: string } | string; message?: string } | null;
+    if (!body) return fallback;
+    if (typeof body.error === 'string') return body.error;
+    return body.error?.message ?? body.message ?? fallback;
+}

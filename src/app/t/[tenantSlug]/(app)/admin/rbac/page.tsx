@@ -78,8 +78,9 @@ export default async function RbacPage({
     }));
 
     // A READER of roles, so every built-in role has a column — AI_ADMIN
-    // (#3699) included: the matrix documents what a role grants.
-    const roles: Role[] = ['OWNER', 'ADMIN', 'EDITOR', 'AUDITOR', 'READER', 'AI_ADMIN'];
+    // (#3699) included: the matrix documents what a role grants. EXTERNAL_AUDITOR
+    // (#6041) is an all-false column: its reach is its own grant, not a key.
+    const roles: Role[] = ['OWNER', 'ADMIN', 'EDITOR', 'AUDITOR', 'READER', 'AI_ADMIN', 'EXTERNAL_AUDITOR'];
     const permissionMatrix: Record<Role, PermissionSet> = {
         OWNER: getPermissionsForRole('OWNER'),
         ADMIN: getPermissionsForRole('ADMIN'),
@@ -87,6 +88,7 @@ export default async function RbacPage({
         AUDITOR: getPermissionsForRole('AUDITOR'),
         READER: getPermissionsForRole('READER'),
         AI_ADMIN: getPermissionsForRole('AI_ADMIN'),
+        EXTERNAL_AUDITOR: getPermissionsForRole('EXTERNAL_AUDITOR'),
     };
 
     // Flatten permission keys for the matrix table

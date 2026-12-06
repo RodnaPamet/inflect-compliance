@@ -40,6 +40,11 @@
 #                        provider, operation, status, code and date shape: what
 #                        Graph, Entra and Google answered the calendar push
 #                        (#5957, docs/runbooks/calendar-vendor-verification.md)
+#   parser-window        the document parser's two host timers (enabled,
+#                        active, next and last run), whether a docling
+#                        container exists now, and the window script's own
+#                        journal lines; fails outside 00:15-01:45 UTC when
+#                        a docling container exists (ragflow.md 1.3)
 #   managed-agents-workspace-header
 #                        the Managed Agents engine's workspace-header tally
 #                        lines in the app's and the worker's logs over the last
@@ -848,6 +853,57 @@ managed-agents-workspace-header)
         [ -z "$tally" ] || all="$all$tally"$'\n'
     done
     printf '%s' "$all" | awk "$MANAGED_AGENTS_TALLY_SUMMER"
+    ;;
+
+parser-window)
+    # Document parsing Phase 1.3: the parser runs only from 00:15 to 01:45 UTC,
+    # started and removed by two host timers. This reports whether both timers
+    # are installed and live, what their last runs said, and whether a docling
+    # container exists now. Outside the window there must be none, and the
+    # check fails if there is. The window script's journal lines are its own
+    # fixed `parser-window: ` sentences (names, states, seconds).
+    echo "## Parser window (00:15-01:45 UTC)"
+    echo
+    hhmm="$(date -u +%H%M)"
+    if [ "$((10#$hhmm))" -ge 15 ] && [ "$((10#$hhmm))" -lt 145 ]; then inwin=yes; else inwin=no; fi
+    echo "Now: $(date -u +%Y-%m-%dT%H:%M)Z. Inside the window: $inwin."
+    echo
+    echo "| Timer | Enabled | Active | Next elapse | Last trigger | Last result |"
+    echo "| --- | --- | --- | --- | --- | --- |"
+    for unit in inflect-parser-start inflect-parser-stop; do
+        en="$(systemctl is-enabled "$unit.timer" 2>/dev/null || true)"
+        ac="$(systemctl is-active "$unit.timer" 2>/dev/null || true)"
+        next="$(systemctl show -p NextElapseUSecRealtime --value "$unit.timer" 2>/dev/null || true)"
+        last="$(systemctl show -p LastTriggerUSec --value "$unit.timer" 2>/dev/null || true)"
+        result="$(systemctl show -p Result --value "$unit.service" 2>/dev/null || true)"
+        echo "| $unit.timer | ${en:-absent} | ${ac:-absent} | ${next:-none} | ${last:-never} | ${result:-unknown} |"
+    done
+    echo
+    echo "## docling containers now"
+    echo
+    rows="$(docker ps -a --filter 'label=com.docker.compose.service=docling' --format '{{.Names}}|{{.State}}|{{.Status}}' 2>/dev/null || true)"
+    if [ -z "$rows" ]; then
+        echo "None."
+    else
+        echo "| Name | State | Status |"
+        echo "| --- | --- | --- |"
+        printf '%s\n' "$rows" | awk -F'|' '{ printf "| %s | %s | %s |\n", $1, $2, $3 }'
+    fi
+    echo
+    echo "## The window script's last lines (48 hours)"
+    echo
+    lines="$(journalctl -u inflect-parser-start.service -u inflect-parser-stop.service --since -48h -o short-iso --no-pager 2>/dev/null | grep -E ' parser-window: ' | tail -n 12 || true)"
+    if [ -z "$lines" ]; then
+        echo "None in the journal."
+    else
+        printf '%s\n' "$lines" | awk '{ t = $1; sub(/^.* parser-window: /, ""); printf "- %s %s\n", t, $0 }'
+    fi
+    count="$(printf '%s' "$rows" | grep -c . || true)"
+    if [ "$inwin" = no ] && [ "${count:-0}" -gt 0 ]; then
+        echo
+        echo "OUTSIDE the window and a docling container exists: the stop did not run, or failed."
+        exit 1
+    fi
     ;;
 
 *)

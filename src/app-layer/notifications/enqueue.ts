@@ -28,6 +28,7 @@ import {
     buildAccessReviewReminderEmail,
     buildAccessReviewOverdueEscalationEmail,
     buildExceptionExpiringEmail,
+    buildEvidenceRequestsOpenedEmail,
     TASK_ASSIGNED_EMAIL_NAMESPACE,
     type TaskAssignedPayload,
     type TaskAssignedDigestPayload,
@@ -41,6 +42,7 @@ import {
     type AccessReviewReminderPayload,
     type AccessReviewOverdueEscalationPayload,
     type ExceptionExpiringPayload,
+    type EvidenceRequestsOpenedPayload,
 } from './templates';
 import {
     buildIdentityLeaverDisabledEmail,
@@ -69,6 +71,7 @@ export interface EnqueueEmailInput {
         | AccessReviewReminderPayload
         | AccessReviewOverdueEscalationPayload
         | ExceptionExpiringPayload
+        | EvidenceRequestsOpenedPayload
         | IdentityLeaverDisabledPayload
         | IdentityLeaverUnconfirmedPayload
         | IdentityLeaverNeedsActionPayload;
@@ -271,6 +274,8 @@ async function buildEmailContent(
                 payload as ExceptionExpiringPayload,
                 w,
             );
+        case 'EVIDENCE_REQUESTS_OPENED':
+            return buildEvidenceRequestsOpenedEmail(payload as EvidenceRequestsOpenedPayload, w);
         // JML leaver offboarding. Three types rather than one because the
         // outbox dedupe key includes the type, and the "we could not confirm
         // it" mail and the later "we have now confirmed it" mail address the

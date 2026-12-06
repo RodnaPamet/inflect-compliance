@@ -17,8 +17,8 @@
  */
 import type { PermissionSet } from '@/lib/permissions';
 
-/** The four kinds of item a comment is on. */
-export const COMMENT_TARGET_TYPES = ['CONTROL', 'EVIDENCE', 'FINDING', 'AUDIT_CHECKLIST_ITEM'] as const;
+/** The kinds of item a comment is on. */
+export const COMMENT_TARGET_TYPES = ['CONTROL', 'EVIDENCE', 'FINDING', 'AUDIT_CHECKLIST_ITEM', 'EVIDENCE_REQUEST'] as const;
 export type CommentTargetType = (typeof COMMENT_TARGET_TYPES)[number];
 
 /** The `Comment` column that holds each kind of item. */
@@ -27,6 +27,7 @@ export const COMMENT_TARGET_COLUMN = {
     EVIDENCE: 'evidenceId',
     FINDING: 'findingId',
     AUDIT_CHECKLIST_ITEM: 'auditChecklistItemId',
+    EVIDENCE_REQUEST: 'evidenceRequestId',
 } as const satisfies Record<CommentTargetType, string>;
 
 /** A comment's text is at most this long. */
@@ -46,6 +47,8 @@ const VIEW_KEY = {
     EVIDENCE: (p: NonNullable<CommentViewer['appPermissions']>) => p.evidence?.view === true,
     FINDING: (p: NonNullable<CommentViewer['appPermissions']>) => p.findings?.view === true,
     AUDIT_CHECKLIST_ITEM: (p: NonNullable<CommentViewer['appPermissions']>) => p.audits?.view === true,
+    // An evidence request (#6038); a draft is narrowed further by the usecase.
+    EVIDENCE_REQUEST: (p: NonNullable<CommentViewer['appPermissions']>) => p.audits?.view === true,
 } as const satisfies Record<CommentTargetType, unknown>;
 
 /** May the viewer read the item, and so its comments? */

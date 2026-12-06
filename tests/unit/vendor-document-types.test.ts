@@ -5,14 +5,14 @@
  * `VendorDocumentType` is a database enum, and a Prisma client that meets a
  * value it was not generated with fails the whole read. So the three
  * service-organisation report types land in two deploys: this one teaches every
- * reader and lets no writer accept them; deploy 2 sets
+ * reader and lets no writer accept them; deploy 2 set
  * `SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE`. What is worth guarding:
  *
  *   · THE CLASSIFICATION IS COMPLETE. The client-safe list equals the database
  *     enum, so a value added to one without the other fails here.
- *   · NO WRITER ACCEPTS THEM YET. The API schema refuses each while the brake
- *     is off, and accepts every other type. (The usecase's own refusal is in
- *     vendor-usecase.test.ts.)
+ *   · THE BRAKE IS ON, AND IT IS THE ONLY GATE. Since deploy 2 the API schema
+ *     accepts every type, the three report types included. (The usecase's own
+ *     acceptance is in vendor-usecase.test.ts.)
  *   · EVERY STORED TYPE READS. Each has a label in both catalogs, so a row
  *     written after deploy 2 never shows as a raw code.
  */
@@ -36,20 +36,18 @@ describe('vendor document types', () => {
         expect([...VENDOR_DOCUMENT_TYPES].sort()).toEqual(Object.values(VendorDocumentType).sort());
     });
 
-    it('holds the service-organisation report types back from every writer in deploy 1', () => {
-        expect(SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE).toBe(false);
+    it('lets a person record the service-organisation report types since deploy 2', () => {
+        expect(SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE).toBe(true);
         for (const type of SERVICE_ORGANISATION_REPORT_TYPES) {
-            expect(isRecordableVendorDocumentType(type)).toBe(false);
-            expect(CreateVendorDocumentSchema.safeParse({ type }).success).toBe(false);
+            expect(isRecordableVendorDocumentType(type)).toBe(true);
+            expect(CreateVendorDocumentSchema.safeParse({ type }).success).toBe(true);
         }
     });
 
-    it('still accepts every other type, so deploy 1 takes nothing away', () => {
-        const others = VENDOR_DOCUMENT_TYPES.filter(
-            (t) => !(SERVICE_ORGANISATION_REPORT_TYPES as readonly string[]).includes(t),
-        );
-        expect([...RECORDABLE_VENDOR_DOCUMENT_TYPES]).toEqual(others);
-        for (const type of others) expect(CreateVendorDocumentSchema.safeParse({ type }).success).toBe(true);
+    it('accepts every type a row can carry, and nothing else', () => {
+        expect([...RECORDABLE_VENDOR_DOCUMENT_TYPES]).toEqual([...VENDOR_DOCUMENT_TYPES]);
+        for (const type of VENDOR_DOCUMENT_TYPES) expect(CreateVendorDocumentSchema.safeParse({ type }).success).toBe(true);
+        expect(CreateVendorDocumentSchema.safeParse({ type: 'SOC3' }).success).toBe(false);
     });
 
     it('labels every type a row can carry, in both catalogs', () => {

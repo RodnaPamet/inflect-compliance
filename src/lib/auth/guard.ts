@@ -55,6 +55,13 @@ const PUBLIC_PATH_EXACT = new Set([
     // per-IP read budget is charged in the handler. EXACT path: no other
     // `/.well-known/` path is opened by this entry.
     '/.well-known/http-message-signatures-directory',
+    // MCP's OAuth discovery documents (#6120): what `/api/mcp` accepts and
+    // where its token endpoint is. Static metadata built from APP_URL, no
+    // tenant, no row; the per-IP read budget is charged in the handler. EXACT
+    // paths, as above.
+    '/.well-known/oauth-protected-resource',
+    '/.well-known/oauth-protected-resource/api/mcp',
+    '/.well-known/oauth-authorization-server',
     // The vendor monitor's public bot page (Web Bot Auth Phase 2, D-L1-6):
     // its User-Agent links here. Reads no database row and names no tenant.
     // EXACT path: nothing else under `/bots/` is opened by this entry.
@@ -638,6 +645,78 @@ function tenantPathTemplate(pathname: string): string | null {
     const inner = segments.length > 0 && segments[segments.length - 1] === '' ? segments.slice(0, -1) : segments;
     if ([match[2], ...inner].some((s) => s === '' || s === '.' || s === '..')) return null;
     return `${match[1] ?? ''}/t/[slug]${rest}`;
+}
+
+// ── External auditor gate (#6041) ────────────────────────────────────
+
+/**
+ * The only tenant paths the edge admits an `EXTERNAL_AUDITOR` to — tenant
+ * templates, each matched as the path itself or a sub-path on a SEGMENT
+ * boundary, GET or HEAD only:
+ *
+ *   - `/t/[slug]/external-audit`      the external-audit screens, in their own
+ *     frame beside `(app)` (owner decision 2026-12-02; built in Step 14);
+ *   - `/api/t/[slug]/external-audit`  their read API.
+ *
+ * Plus the MFA challenge and enrolment paths (`isMfaAllowedPath`), any method,
+ * so a workspace that requires MFA can be signed in to at all: the edge sends a
+ * pending session to `/t/<slug>/auth/mfa` first, and refusing that page would
+ * bounce the two redirects off each other for ever.
+ *
+ * The role is rung 0 with an all-false permission set, so every other route
+ * refuses it anyway; this list is what keeps a route added later from leaking
+ * to it by accident. Read-only on purpose: the namespace never writes, and a
+ * POST to a page path is a server action. A non-canonical path (`%`, `\`, an
+ * empty or dot segment) is refused, as for `AI_ADMIN`.
+ *
+ * The edge only PRE-FILTERS. `getTenantCtx`, `getLegacyCtx` and the `(app)`
+ * layout refuse the role on the server. Pinned by
+ * `tests/unit/external-auditor-edge-allowlist.test.ts`. The list and the home
+ * live in the dependency-free `./external-audit-paths`.
+ */
+import { EXTERNAL_AUDITOR_PATH_PREFIXES } from './external-audit-paths';
+export { EXTERNAL_AUDITOR_PATH_PREFIXES };
+export { externalAuditHome } from './external-audit-paths';
+
+/**
+ * The request header the middleware stamps with the request's own path on every
+ * pass-through request, overwriting whatever the client sent. Read by the
+ * `(app)` layout, which is not handed the path otherwise.
+ */
+export const PATHNAME_HEADER = 'x-inflect-pathname';
+
+/**
+ * The edge's question for one request: the tenant to send a refused External
+ * auditor home to, or `null` when this gate has nothing to say — not a tenant
+ * path, no claim entry for its tenant (a capped claim defers to the server
+ * gates), another role there, or a path the role may reach.
+ */
+export function externalAuditorRefusalSlug(
+    pathname: string,
+    method: string | null | undefined,
+    memberships: ReadonlyArray<{ slug: string; role: string }> | null | undefined,
+): string | null {
+    const urlSlug = extractTenantSlugFromPath(pathname);
+    if (!urlSlug) return null;
+    const here = memberships?.find((m) => m.slug === urlSlug);
+    if (here?.role !== 'EXTERNAL_AUDITOR') return null;
+    return checkExternalAuditorAccess(pathname, method) === 'deny' ? urlSlug : null;
+}
+
+export function checkExternalAuditorAccess(
+    pathname: string,
+    method: string | null | undefined,
+): 'allow' | 'deny' {
+    if (isMfaAllowedPath(pathname)) return 'allow';
+    const m = (method ?? '').toUpperCase();
+    if (m !== 'GET' && m !== 'HEAD') return 'deny';
+    const template = tenantPathTemplate(pathname);
+    if (!template) return 'deny';
+    return EXTERNAL_AUDITOR_PATH_PREFIXES.some(
+        (prefix) => template === prefix || template.startsWith(`${prefix}/`),
+    )
+        ? 'allow'
+        : 'deny';
 }
 
 /**

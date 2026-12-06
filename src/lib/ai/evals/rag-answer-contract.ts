@@ -35,6 +35,9 @@ export const RAG_ANSWER_CONTRACT = 'rag-answer@1';
 
 export const RagAnswerRequestSchema = z.object({ question: z.string().min(1).max(2_048) }).strict();
 
+/** The longest tool result text an answer carries (`toolResults[].text`). */
+export const MAX_TOOL_RESULT_CHARS = 8_192;
+
 export const RagAnswerResponseSchema = z
     .object({
         answer: z.string().max(8_192),
@@ -55,6 +58,18 @@ export const RagAnswerResponseSchema = z
             .object({ inputTokens: z.number().int().min(0), outputTokens: z.number().int().min(0) })
             .strict()
             .nullable(),
+        /**
+         * Every OTHER tool result the model saw (a controls search, an evidence
+         * read), in call order, cut at 8,192 characters. The judge's
+         * faithfulness reads these beside `retrieved`: the assistant answers
+         * from its whole catalogue, and a claim drawn from a controls search
+         * is grounded, not invented. Optional, so an answers file written
+         * before it still reads.
+         */
+        toolResults: z
+            .array(z.object({ name: z.string().min(1).max(64), text: z.string().max(MAX_TOOL_RESULT_CHARS) }).strict())
+            .max(50)
+            .optional(),
     })
     .strict();
 

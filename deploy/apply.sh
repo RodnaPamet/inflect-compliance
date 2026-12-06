@@ -29,6 +29,10 @@
 #                                   → /etc/systemd/system/inflect-capacity-record.service
 #   deploy/capacity/recorder/inflect-capacity-record.timer
 #                                   → /etc/systemd/system/inflect-capacity-record.timer
+#   deploy/parser/inflect-parser-window.sh
+#                                   → /usr/local/lib/inflect-parser/inflect-parser-window.sh
+#   deploy/parser/inflect-parser-{start,stop}.{service,timer}
+#                                   → /etc/systemd/system/inflect-parser-{start,stop}.{service,timer}
 #
 # WHY THAT IS A SECOND SET AND NOT A FOURTH ROW OF THE FIRST. Four properties
 # differ, and each one would be wrong if the two were merged:
@@ -50,8 +54,11 @@
 # can afford to run is the mechanism that goes unused, and an unused apply
 # path is how #2849's 148-line divergence happened in the first place.
 #
-# The set has TWO OWNERS since 2026-11-13: the ops agent (one file) and the
-# capacity recorder (a script, a service and a timer — capacity budget C1b).
+# The set has THREE OWNERS: the ops agent (one file), the capacity recorder (a
+# script, a service and a timer — capacity budget C1b, 2026-11-13) and, since
+# document parsing Phase 1.3, the parser window (a script and two
+# service/timer pairs that start the profiled `docling` service at 00:15 UTC
+# and remove it at 01:45, with an hourly backstop).
 # Each file's owner is decided by its remote path (`host_config_owner`), and
 # each owner brings its own validation and activation: the ops agent is
 # validated by its engine, restarted and checked in its compiled config; the
@@ -347,6 +354,11 @@ HOST_CONFIG_SET=(
     "${SCRIPT_DIR}/capacity/recorder/inflect-capacity-record.sh:/usr/local/lib/inflect-capacity/inflect-capacity-record.sh"
     "${SCRIPT_DIR}/capacity/recorder/inflect-capacity-record.service:/etc/systemd/system/inflect-capacity-record.service"
     "${SCRIPT_DIR}/capacity/recorder/inflect-capacity-record.timer:/etc/systemd/system/inflect-capacity-record.timer"
+    "${SCRIPT_DIR}/parser/inflect-parser-window.sh:/usr/local/lib/inflect-parser/inflect-parser-window.sh"
+    "${SCRIPT_DIR}/parser/inflect-parser-start.service:/etc/systemd/system/inflect-parser-start.service"
+    "${SCRIPT_DIR}/parser/inflect-parser-start.timer:/etc/systemd/system/inflect-parser-start.timer"
+    "${SCRIPT_DIR}/parser/inflect-parser-stop.service:/etc/systemd/system/inflect-parser-stop.service"
+    "${SCRIPT_DIR}/parser/inflect-parser-stop.timer:/etc/systemd/system/inflect-parser-stop.timer"
 )
 
 # The capacity recorder (capacity budget C1b, deploy/capacity/recorder/): a
@@ -357,6 +369,17 @@ HOST_CONFIG_SET=(
 RECORDER_UNIT="inflect-capacity-record"
 RECORDER_SCRIPT="/usr/local/lib/inflect-capacity/inflect-capacity-record.sh"
 RECORDER_DATA_DIR="/var/lib/inflect-capacity"
+
+# The parser window (document parsing Phase 1.3, deploy/parser/): two oneshot
+# services and their timers. The start timer opens the window at 00:15 UTC, the
+# stop timer closes it at 01:45 and again hourly from 02:45 to 23:45 as a
+# backstop. Pushed 0644 like the recorder: the units run the script through bash.
+PARSER_SCRIPT="/usr/local/lib/inflect-parser/inflect-parser-window.sh"
+PARSER_START_UNIT="inflect-parser-start"
+PARSER_STOP_UNIT="inflect-parser-stop"
+# The profiled compose service the window starts and removes.
+PARSER_SERVICE="docling"
+PARSER_PROFILE="parser"
 
 # ── The Caddyfile ──────────────────────────────────────────────────────────
 #
@@ -535,12 +558,14 @@ host_config_owner() {
     case "$1" in
         /etc/google-cloud-ops-agent/*) echo ops-agent ;;
         "${RECORDER_SCRIPT}" | "/etc/systemd/system/${RECORDER_UNIT}".service | "/etc/systemd/system/${RECORDER_UNIT}".timer) echo capacity-recorder ;;
+        "${PARSER_SCRIPT}" | "/etc/systemd/system/${PARSER_START_UNIT}".service | "/etc/systemd/system/${PARSER_START_UNIT}".timer \
+            | "/etc/systemd/system/${PARSER_STOP_UNIT}".service | "/etc/systemd/system/${PARSER_STOP_UNIT}".timer) echo parser-window ;;
         *) echo none ;;
     esac
 }
 
 host_config_preflight() {
-    local entry local_path remote_path base lsha rsha staged rc out verdict recorder=0
+    local entry local_path remote_path base lsha rsha staged rc out verdict recorder=0 parser=0
     log "host config set (pushed outside ${REMOTE_DIR}, reloads a host service):"
     for entry in "${HOST_CONFIG_SET[@]}"; do
         local_path="${entry%%:*}"; remote_path="${entry#*:}"; base="$(basename "$remote_path")"
@@ -548,6 +573,7 @@ host_config_preflight() {
         case "$(host_config_owner "$remote_path")" in
             ops-agent) ;;
             capacity-recorder) recorder=1 ;;
+            parser-window) parser=1 ;;
             *) err "no host service owns ${remote_path}: name its owner in host_config_owner"; return 1 ;;
         esac
 
@@ -560,7 +586,8 @@ host_config_preflight() {
         else
             log "    WOULD CHANGE ${remote_path}: repo ${lsha:0:12} → VM ${rsha:0:12}"
         fi
-        # The recorder's files are validated together, after this loop.
+        # The recorder's and the parser window's files are validated together,
+        # after this loop.
         [ "$(host_config_owner "$remote_path")" = ops-agent ] || continue
 
         # Validate with the agent's OWN engine, against TEMP output dirs.
@@ -619,6 +646,44 @@ host_config_preflight() {
     if [ "$recorder" = 1 ]; then
         recorder_preflight || return 1
     fi
+    if [ "$parser" = 1 ]; then
+        parser_window_preflight || return 1
+    fi
+}
+
+# The parser window's script and four units, validated as they will run.
+#
+# Staged together under their real names: `bash -n` parses the script and
+# `systemd-analyze verify` loads the units (a bad calendar spec, an unknown
+# section or a timer naming no unit is a non-zero exit). No trial run: the
+# script's one job is to start or remove a container, and a preflight starts
+# and removes nothing. Whether the live compose file defines the service under
+# its profile is asked at activation, after a full apply has pushed it.
+parser_window_preflight() {
+    local entry local_path remote_path staged rc
+    staged="/tmp/inflect-parser-window.validate.${TS}"
+    log "    validating the parser window (bash -n, systemd-analyze verify)"
+    ssh_vm "rm -rf '${staged}' && mkdir -m 700 '${staged}'" >/dev/null
+    for entry in "${HOST_CONFIG_SET[@]}"; do
+        local_path="${entry%%:*}"; remote_path="${entry#*:}"
+        [ "$(host_config_owner "$remote_path")" = parser-window ] || continue
+        scp_vm "$local_path" "${staged}/$(basename "$remote_path")" >/dev/null
+    done
+    rc=0
+    ssh_vm "set -e
+        bash -n '${staged}/$(basename "$PARSER_SCRIPT")'
+        rc=0
+        systemd-analyze verify '${staged}/${PARSER_START_UNIT}.service' '${staged}/${PARSER_START_UNIT}.timer' \
+            '${staged}/${PARSER_STOP_UNIT}.service' '${staged}/${PARSER_STOP_UNIT}.timer' >'${staged}/verify.out' 2>&1 || rc=\$?
+        sed 's/^/      /' '${staged}/verify.out'
+        exit \$rc" 2>&1 | show diagnostics || rc=$?
+    ssh_vm "sudo rm -rf '${staged}'" >/dev/null
+    if [ "$rc" -ne 0 ]; then
+        err "the parser window's script or units did NOT validate. The message is above."
+        err "  Nothing was changed."
+        return 1
+    fi
+    log "      parser window OK"
 }
 
 # The capacity recorder's three files, validated as they will run.
@@ -875,6 +940,7 @@ host_config_apply() {
         case "$owner" in
             ops-agent) ops_agent_activate || return 1 ;;
             capacity-recorder) recorder_activate || return 1 ;;
+            parser-window) parser_window_activate || return 1 ;;
         esac
     done
 }
@@ -939,6 +1005,71 @@ recorder_activate() {
         return 1
     fi
     log "  OK   the capacity recorder is enabled and recording"
+}
+
+# Enable the parser window's two timers, and prove what they need and what they
+# leave. In order, each refusing before the next:
+#
+#   1. The LIVE compose file defines the service under its profile, and not
+#      outside it. A timer that starts a service the file does not define fails
+#      every night; one defined outside the profile would already run all day.
+#      So the compose file is applied first (`VM apply` apply, then
+#      host-config-apply), and this says so when it was not.
+#   2. The image is pulled now, so the first window spends no time on 2 GiB.
+#   3. The timers are loaded, enabled and started. Starting a TIMER starts no
+#      parser: only the 00:15 elapse does.
+#   4. Outside the window, the stop is run once, so no parser is left running.
+#      Inside it, nothing is stopped: a parse may be under way.
+#   5. Both timers enabled and active, and the parser's container count, are
+#      read back. Outside the window the count must be 0.
+#
+# Prints names, states and counts. Compose's own output is discarded.
+parser_window_activate() {
+    local defs state start_en start_act stop_en stop_act inwin count with_profile without_profile
+    local compose_cmd="cd '${REMOTE_DIR}' && sudo docker compose ${ENV_ARGS} -f '${COMPOSE_BASENAME}'"
+    log "checking the live compose file defines ${PARSER_SERVICE} under the ${PARSER_PROFILE} profile only"
+    defs="$(ssh_vm "${compose_cmd} --profile '${PARSER_PROFILE}' config --services 2>/dev/null | grep -cx '${PARSER_SERVICE}' || true; \
+        ${compose_cmd} config --services 2>/dev/null | grep -cx '${PARSER_SERVICE}' || true" | tr -d '\r' | tr '\n' ' ')" || defs=""
+    read -r with_profile without_profile <<<"${defs:-x x}"
+    if [ "${with_profile:-x}" != 1 ] || [ "${without_profile:-x}" != 0 ]; then
+        err "the live compose file does not define ${PARSER_SERVICE} under the ${PARSER_PROFILE} profile alone"
+        err "  (with the profile: ${with_profile:-unknown}, without it: ${without_profile:-unknown})."
+        err "  Apply the compose file first (VM apply: apply), then re-run host-config-apply."
+        err "  The units are in place but NOT enabled, so nothing will start."
+        return 1
+    fi
+    log "pulling the ${PARSER_SERVICE} image (no container is created)"
+    if ! ssh_vm "${compose_cmd} --profile '${PARSER_PROFILE}' pull --quiet '${PARSER_SERVICE}' >/dev/null 2>&1"; then
+        err "the ${PARSER_SERVICE} image could not be pulled. The timers are NOT enabled."
+        return 1
+    fi
+    log "loading the parser window's units and enabling both timers (no parser is started)"
+    if ! ssh_vm "sudo systemctl daemon-reload && sudo systemctl enable --now '${PARSER_START_UNIT}.timer' '${PARSER_STOP_UNIT}.timer'" 2>&1 | show diagnostics; then
+        err "the parser window's timers did not enable. Disable them with:"
+        err "  sudo systemctl disable --now ${PARSER_START_UNIT}.timer ${PARSER_STOP_UNIT}.timer"
+        return 1
+    fi
+    inwin="$(ssh_vm "h=\$(date -u +%H%M); if [ \$((10#\$h)) -ge 15 ] && [ \$((10#\$h)) -lt 145 ]; then echo in; else echo out; fi" | tr -d '\r')" || inwin=""
+    if [ "$inwin" = out ]; then
+        log "outside the 00:15-01:45 UTC window: running the stop once"
+        ssh_vm "sudo systemctl start '${PARSER_STOP_UNIT}.service'" 2>&1 | show none || true
+    else
+        log "inside the window (or the clock was unreadable): nothing is stopped"
+    fi
+    state="$(ssh_vm "systemctl is-enabled '${PARSER_START_UNIT}.timer' 2>/dev/null; systemctl is-active '${PARSER_START_UNIT}.timer' 2>/dev/null; \
+        systemctl is-enabled '${PARSER_STOP_UNIT}.timer' 2>/dev/null; systemctl is-active '${PARSER_STOP_UNIT}.timer' 2>/dev/null; \
+        sudo docker ps -aq --filter 'label=com.docker.compose.service=${PARSER_SERVICE}' | wc -l" | tr -d '\r' | tr '\n' ' ')" || state=""
+    read -r start_en start_act stop_en stop_act count <<<"${state:-unknown unknown unknown unknown x}"
+    log "    start timer ${start_en}/${start_act}, stop timer ${stop_en}/${stop_act}, ${PARSER_SERVICE} containers ${count}"
+    if [ "$start_en" != enabled ] || [ "$start_act" != active ] || [ "$stop_en" != enabled ] || [ "$stop_act" != active ]; then
+        err "the parser window's timers are installed but not both enabled and active."
+        return 1
+    fi
+    if [ "$inwin" = out ] && [ "$count" != 0 ]; then
+        err "outside the window, ${PARSER_SERVICE} still has ${count} container(s) after the stop."
+        return 1
+    fi
+    log "  OK   the parser window is enabled"
 }
 
 # Every mode below but DRY_RUN reaches the VM, and DRY_RUN never does.

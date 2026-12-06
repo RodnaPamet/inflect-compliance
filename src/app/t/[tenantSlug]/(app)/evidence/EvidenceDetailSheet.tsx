@@ -173,6 +173,8 @@ interface EvidenceDetailPayload {
         assetId: string;
         asset: { id: string; key: string | null; name: string };
     }>;
+    /** #6038 — how many audit evidence requests it answers (download gate). */
+    _count?: { evidenceRequestLinks?: number };
     /** EP-3 — the controls this evidence satisfies (many-to-many). */
     evidenceControlLinks: Array<{
         id: string;
@@ -241,6 +243,7 @@ export function EvidenceDetailSheet({
               {
                   isArchived: evidence.isArchived,
                   controlLinkCount: (evidence.evidenceControlLinks ?? []).length,
+                  requestLinkCount: evidence._count?.evidenceRequestLinks ?? 0,
               },
               { canWrite },
           )

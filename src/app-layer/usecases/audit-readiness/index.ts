@@ -37,17 +37,14 @@ export {
     listShareComments,
     resolveShareComment,
     materializeShareCommentFinding,
-    inviteAuditor,
-    grantAuditorAccess,
-    revokeAuditorAccess,
-    revokeAuditorAccount,
-    listAuditors,
     listPackShares,
     getShareLinkLocale,
+    buildSharedPackView,
+    snapshotWithoutPeople,
 } from './sharing';
 export type {
     AddShareCommentInput, ShareCommentRow, AuditShareCommentKind,
-    AuditorSummary, AuditorPackAccessRef, PackShareRow,
+    PackShareRow, SharedPackView,
 } from './sharing';
 
 // Page-data orchestration (collapses 1+N waterfall on the overview page)

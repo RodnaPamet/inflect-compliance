@@ -23,6 +23,7 @@
  * `authorize` block.
  */
 import { appendAuditEntry } from '@/lib/audit';
+import { logger } from '@/lib/observability/logger';
 import { badRequest } from '@/lib/errors/types';
 import type { RequestContext } from '@/app-layer/types';
 
@@ -52,6 +53,8 @@ import { getAgentRecertificationEvidenceTool } from './access-review-tools';
 import { listAuditWorkpapersTool } from './audit-tools';
 import { searchKnowledgeTool } from './knowledge-tools';
 import { canSee } from '../tool-visibility';
+import { READ_TOOL_ANNOTATIONS } from '../tool-annotations';
+import { conformsToOutputSchema, READ_TOOL_OUTPUT_SCHEMAS, structuredResultOf } from '../tool-output-schemas';
 import { readToolMounted } from '../mount-gated-tools';
 
 /**
@@ -100,10 +103,21 @@ export const READ_TOOLS = [
  * ordinary planning is a design that trains operators to ignore it.
  */
 export function listReadToolDescriptors(inv: McpInvocation): McpToolDescriptor[] {
+    // An external tool carries the hints its server declared (pinned, #2941);
+    // one of ours carries the hints of its capability class (#6115).
     return loadableReadTools(inv).map((t) => ({
         name: t.name,
         description: t.description,
         inputSchema: t.inputSchema,
+        ...(t.externalConnection
+            ? t.annotations
+                ? { annotations: t.annotations }
+                : {}
+            : { annotations: { ...READ_TOOL_ANNOTATIONS } }),
+        // Ours only: an external tool's result is its server's (#6116).
+        ...(!t.externalConnection && READ_TOOL_OUTPUT_SCHEMAS[t.name]
+            ? { outputSchema: { ...READ_TOOL_OUTPUT_SCHEMAS[t.name] } }
+            : {}),
     }));
 }
 
@@ -252,12 +266,29 @@ export async function runReadTool(
     //    spelling. IC's own workflow engine reads it back with that module's
     //    `provenanceOfToolResult` — a label only external clients could see was
     //    a label absent from the surface the product actually runs.
+    const structuredContent = tool.externalConnection ? undefined : structuredFor(name, visible);
     return {
         content: [
             { type: 'text', text: JSON.stringify(visible, null, 2) },
             provenanceContentBlock(name),
         ],
+        ...(structuredContent ? { structuredContent } : {}),
     };
+}
+
+/**
+ * The result as `structuredContent`, when it matches the schema the tool
+ * declares (#6116). A mismatch is a bug, logged, and the call still answers
+ * with its text: the specification never wants a structured result that does
+ * not conform to the declared schema.
+ */
+function structuredFor(name: string, visible: unknown): Record<string, unknown> | undefined {
+    const schema = READ_TOOL_OUTPUT_SCHEMAS[name];
+    if (!schema) return undefined;
+    const structured = structuredResultOf(visible);
+    if (structured && conformsToOutputSchema(structured, schema)) return structured;
+    logger.error('mcp: tool result does not match its declared outputSchema; sent as text only', { tool: name });
+    return undefined;
 }
 
 /**

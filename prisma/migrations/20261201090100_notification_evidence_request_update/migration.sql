@@ -1,0 +1,14 @@
+-- Auditor step 9 (#6038) — the bell for an evidence request a person is named
+-- on (opened, submitted, returned, accepted, reopened, cancelled, coming due).
+-- The reasoning lives beside the member in prisma/schema/enums.prisma.
+--
+-- ITS OWN MIGRATION, a release before its first writer (step 11): an enum
+-- addition commits outside the surrounding transaction, and `IF NOT EXISTS`
+-- keeps a re-run a no-op (tests/guardrails/migration-enum-isolation).
+--
+-- ROLLING-DEPLOY SAFETY. `ADD VALUE` only, and nothing writes it yet.
+--
+-- ORDINAL. `BEFORE 'GENERAL'` places the member where prisma/schema/enums.prisma
+-- declares it; both pinned NotificationType sequences in
+-- tests/guardrails/enum-member-order-matches-migrations.test.ts carry it there.
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'EVIDENCE_REQUEST_UPDATE' BEFORE 'GENERAL';

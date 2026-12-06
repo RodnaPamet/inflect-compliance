@@ -556,7 +556,9 @@ function describeDrill(
  */
 async function resolveDrillActor(tenantId: string): Promise<string | null> {
     const member = await prisma.tenantMembership.findFirst({
-        where: { tenantId, status: 'ACTIVE' },
+        // Never an outside party (#6041): an External auditor is not the
+        // tenant's accountable person, even in a tenant with nobody else.
+        where: { tenantId, status: 'ACTIVE', role: { not: 'EXTERNAL_AUDITOR' } },
         orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
         select: { userId: true },
     });

@@ -326,6 +326,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // ─── Vendor ────────────────────────────────────────
     Vendor: ['description'],
     VendorDocument: ['notes'],
+    // #6017 — the paraphrase of a control a vendor's report says the client
+    // must operate. A description of the customer's own control environment.
+    VendorClientControl: ['description'],
     VendorAssessment: ['notes'],
     VendorEvidenceBundle: ['description'],
 
@@ -341,6 +344,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // NULL once removed, so the CHECK `Comment_removed_has_no_body` tests
     // NULL-ness only, never the ciphertext.
     Comment: ['body'],
+    // Auditor step 9 (#6038) — an evidence request. What the auditor asks for,
+    // what the client says about what they gave, and why it was returned are
+    // free text about a weakness under test. Sanitised on write; titles stay
+    // plaintext because a request is named by them in emails and the bell.
+    // `returnReason` is read for NULL-ness only by the CHECK
+    // `AuditEvidenceRequest_returned_has_reason`, never for its value.
+    AuditEvidenceRequest: ['description', 'responseNote', 'returnReason'],
 
     // ─── Compliance audits (model: Audit, not AuditLog) ────
     Audit: [
@@ -685,7 +695,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // content as sensitive as the field it was cut from, so encrypted. Read by
     // key only (tenant, source, chunk index), never filtered or sorted on —
     // which is also why there is no lexical search over it (weaviate.md § Fit).
-    KnowledgeChunk: ['text'],
+    // `sectionPath` (document parsing Phase 2.2) is the chain of headings a
+    // parsed file's chunk sits under: headings are the document's own text,
+    // so it is encrypted like the chunk. Read with the chunk, never filtered.
+    KnowledgeChunk: ['text', 'sectionPath'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

@@ -47,6 +47,7 @@ export const TENANT_ROLES = [
     'READER',
     'AUDITOR',
     'AI_ADMIN',
+    'EXTERNAL_AUDITOR',
 ] as const satisfies readonly Role[];
 
 /**
@@ -218,8 +219,12 @@ export function ownerManagedSessionRevokeMessage(role: string): string {
  * `TenantMembership_built_in_scope_role_no_custom_role`
  * (`prisma/migrations/20261018180000_built_in_scope_role_no_custom_role`). A
  * role added here needs that CHECK widened in a migration in the same change.
+ *
+ * EXTERNAL_AUDITOR (#6041): its reach is its own grant, never a permission set,
+ * and a custom role would hand an outside party the role's base. Both CHECKs
+ * were widened by `20261202120100_built_in_scope_roles_external_auditor`.
  */
-export const BUILT_IN_SCOPE_ROLES = ['OWNER', 'AI_ADMIN'] as const satisfies readonly Role[];
+export const BUILT_IN_SCOPE_ROLES = ['OWNER', 'AI_ADMIN', 'EXTERNAL_AUDITOR'] as const satisfies readonly Role[];
 
 export function mayCarryCustomRole(role: string): boolean {
     return !(BUILT_IN_SCOPE_ROLES as readonly string[]).includes(role);
@@ -279,6 +284,11 @@ export function ownerTierClearMessage(): string {
  */
 export function unassignableRoleMessage(role: string): string {
     if (!(TENANT_ROLES as readonly string[]).includes(role)) return `Invalid role: ${role}`;
+    // #6041, #6044 — an External auditor's membership comes only from an
+    // invitation in its own admin pane, written with its grant.
+    if (role === 'EXTERNAL_AUDITOR') {
+        return 'The EXTERNAL_AUDITOR role cannot be assigned here. Invite an External auditor from the External auditors page.';
+    }
     return (
         `The ${role} role cannot be assigned here. An OWNER assigns it to an existing ` +
         'member on the members page, or an Entra group mapping does; invite the person ' +

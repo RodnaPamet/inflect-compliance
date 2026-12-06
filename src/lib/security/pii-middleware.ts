@@ -76,7 +76,7 @@ interface PiiFieldSpec {
     hash?: string;
     /**
      * When true, the schema field name `plain` maps to the encrypted
-     * DB column (post-GAP-21 for User, AuditorAccount,
+     * DB column (post-GAP-21 for User and
      * UserIdentityLink). When false, the plaintext column is its own
      * column and the middleware dual-writes (legacy models).
      */
@@ -109,7 +109,6 @@ interface PiiFieldSpec {
  */
 export const PII_ENCRYPTED_COLUMNS: Record<string, readonly string[]> = {};
 export const PII_TENANT_SCOPED_MODELS: readonly string[] = [
-    'AuditorAccount',
     'UserIdentityLink',
     'VendorContact',
     'NotificationOutbox',
@@ -118,10 +117,6 @@ export const PII_GLOBAL_MODELS: readonly string[] = ['User', 'Account'];
 
 const PII_FIELD_MAP: Record<string, PiiFieldSpec[]> = {
     User: [
-        { plain: 'email', encrypted: 'emailEncrypted', hash: 'emailHash', mapped: true },
-        { plain: 'name', encrypted: 'nameEncrypted', mapped: true },
-    ],
-    AuditorAccount: [
         { plain: 'email', encrypted: 'emailEncrypted', hash: 'emailHash', mapped: true },
         { plain: 'name', encrypted: 'nameEncrypted', mapped: true },
     ],

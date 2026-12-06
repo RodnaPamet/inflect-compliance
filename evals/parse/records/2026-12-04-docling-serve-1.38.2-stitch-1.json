@@ -1,0 +1,391 @@
+{
+  "format": "inflect-parse-fidelity/2",
+  "backend": "docling",
+  "backendRevision": "docling-serve@1.38.2+stitch@1",
+  "image": "ghcr.io/docling-project/docling-serve-cpu:v1.38.2@sha256:7a480a1604fa3b42efeddc7db9527690d9f9bc903226136013e2bfe6b1a4dfb0",
+  "setSha256": "35dcdd95fa177ab95c8e840025543f4130e4ea15dc9614d4c044d14e2d987499",
+  "measuredAt": "2026-12-04T11:19:32.943Z",
+  "runner": {
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "memMiB": 15983
+  },
+  "footprint": {
+    "containers": 1,
+    "imageBytes": 2217563919,
+    "startupMs": 19483,
+    "idle": {
+      "memMiB": 780,
+      "cpuPct": 0.12
+    },
+    "peak": {
+      "memMiB": 2468.864,
+      "cpuPct": 101.83
+    },
+    "samples": 61
+  },
+  "cases": [
+    {
+      "id": "01-policy-infosec",
+      "kind": "policy PDF (born digital)",
+      "lang": "en",
+      "ocr": false,
+      "outcome": "ok",
+      "parseMs": 8060,
+      "counts": {
+        "headingsExpected": 10,
+        "headingsFound": 10,
+        "cellsExpected": 18,
+        "cellsFound": 18,
+        "rowsExpected": 6,
+        "rowsFound": 6,
+        "tablesExpected": 1,
+        "tablesReported": 1,
+        "missedHeadings": [],
+        "missedCellShapes": {
+          "ignoringSpaces": 0,
+          "ignoringDashes": 0,
+          "partial": 0,
+          "none": 0
+        }
+      },
+      "tableShapes": [
+        {
+          "page": 1,
+          "pageEnd": null,
+          "headerRows": 1,
+          "rows": 6,
+          "cols": [
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "id": "02-policy-bg",
+      "kind": "policy PDF in Bulgarian (Cyrillic)",
+      "lang": "bg",
+      "ocr": false,
+      "outcome": "ok",
+      "parseMs": 6009,
+      "counts": {
+        "headingsExpected": 6,
+        "headingsFound": 6,
+        "cellsExpected": 15,
+        "cellsFound": 15,
+        "rowsExpected": 5,
+        "rowsFound": 5,
+        "tablesExpected": 1,
+        "tablesReported": 1,
+        "missedHeadings": [],
+        "missedCellShapes": {
+          "ignoringSpaces": 0,
+          "ignoringDashes": 0,
+          "partial": 0,
+          "none": 0
+        }
+      },
+      "tableShapes": [
+        {
+          "page": 1,
+          "pageEnd": null,
+          "headerRows": 1,
+          "rows": 5,
+          "cols": [
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "id": "03-soa-export",
+      "kind": "Statement of Applicability export (spreadsheet)",
+      "lang": "en",
+      "ocr": false,
+      "outcome": "ok",
+      "parseMs": 2008,
+      "counts": {
+        "headingsExpected": 0,
+        "headingsFound": 0,
+        "cellsExpected": 105,
+        "cellsFound": 103,
+        "rowsExpected": 21,
+        "rowsFound": 19,
+        "tablesExpected": 1,
+        "tablesReported": 1,
+        "missedHeadings": [],
+        "missedCellShapes": {
+          "ignoringSpaces": 0,
+          "ignoringDashes": 0,
+          "partial": 2,
+          "none": 0
+        }
+      },
+      "tableShapes": [
+        {
+          "page": 1,
+          "pageEnd": null,
+          "headerRows": 1,
+          "rows": 21,
+          "cols": [
+            5
+          ]
+        }
+      ]
+    },
+    {
+      "id": "04-soa-two-page",
+      "kind": "Statement of Applicability PDF (a table across a page break)",
+      "lang": "en",
+      "ocr": false,
+      "outcome": "ok",
+      "parseMs": 58092,
+      "counts": {
+        "headingsExpected": 2,
+        "headingsFound": 2,
+        "cellsExpected": 230,
+        "cellsFound": 230,
+        "rowsExpected": 46,
+        "rowsFound": 46,
+        "tablesExpected": 1,
+        "tablesReported": 1,
+        "missedHeadings": [],
+        "missedCellShapes": {
+          "ignoringSpaces": 0,
+          "ignoringDashes": 0,
+          "partial": 0,
+          "none": 0
+        }
+      },
+      "tableShapes": [
+        {
+          "page": 1,
+          "pageEnd": 3,
+          "headerRows": 1,
+          "rows": 46,
+          "cols": [
+            5
+          ]
+        }
+      ]
+    },
+    {
+      "id": "05-soc2-excerpt",
+      "kind": "vendor SOC 2 Type II report excerpt (synthetic)",
+      "lang": "en",
+      "ocr": false,
+      "outcome": "ok",
+      "parseMs": 6012,
+      "counts": {
+        "headingsExpected": 3,
+        "headingsFound": 3,
+        "cellsExpected": 28,
+        "cellsFound": 27,
+        "rowsExpected": 7,
+        "rowsFound": 6,
+        "tablesExpected": 1,
+        "tablesReported": 1,
+        "missedHeadings": [],
+        "missedCellShapes": {
+          "ignoringSpaces": 1,
+          "ignoringDashes": 0,
+          "partial": 0,
+          "none": 0
+        }
+      },
+      "tableShapes": [
+        {
+          "page": 1,
+          "pageEnd": null,
+          "headerRows": 1,
+          "rows": 7,
+          "cols": [
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "id": "06-iso27001-clauses",
+      "kind": "ISO 27001 clause list",
+      "lang": "en",
+      "ocr": false,
+      "outcome": "ok",
+      "parseMs": 8066,
+      "counts": {
+        "headingsExpected": 10,
+        "headingsFound": 10,
+        "cellsExpected": 15,
+        "cellsFound": 15,
+        "rowsExpected": 5,
+        "rowsFound": 5,
+        "tablesExpected": 1,
+        "tablesReported": 1,
+        "missedHeadings": [],
+        "missedCellShapes": {
+          "ignoringSpaces": 0,
+          "ignoringDashes": 0,
+          "partial": 0,
+          "none": 0
+        }
+      },
+      "tableShapes": [
+        {
+          "page": 1,
+          "pageEnd": null,
+          "headerRows": 1,
+          "rows": 5,
+          "cols": [
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "id": "07-scanned-access-review",
+      "kind": "scanned access review sign-off (image, OCR)",
+      "lang": "en",
+      "ocr": true,
+      "outcome": "ok",
+      "parseMs": 14011,
+      "counts": {
+        "headingsExpected": 3,
+        "headingsFound": 3,
+        "cellsExpected": 18,
+        "cellsFound": 18,
+        "rowsExpected": 6,
+        "rowsFound": 6,
+        "tablesExpected": 1,
+        "tablesReported": 1,
+        "missedHeadings": [],
+        "missedCellShapes": {
+          "ignoringSpaces": 0,
+          "ignoringDashes": 0,
+          "partial": 0,
+          "none": 0
+        }
+      },
+      "tableShapes": [
+        {
+          "page": 1,
+          "pageEnd": null,
+          "headerRows": 1,
+          "rows": 6,
+          "cols": [
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "id": "08-scanned-bcp-test",
+      "kind": "scanned evidence PDF with no text layer (OCR)",
+      "lang": "en",
+      "ocr": true,
+      "outcome": "ok",
+      "parseMs": 8088,
+      "counts": {
+        "headingsExpected": 4,
+        "headingsFound": 3,
+        "cellsExpected": 12,
+        "cellsFound": 11,
+        "rowsExpected": 4,
+        "rowsFound": 3,
+        "tablesExpected": 1,
+        "tablesReported": 1,
+        "missedHeadings": [
+          "business continuity test summary"
+        ],
+        "missedCellShapes": {
+          "ignoringSpaces": 1,
+          "ignoringDashes": 0,
+          "partial": 0,
+          "none": 0
+        }
+      },
+      "tableShapes": [
+        {
+          "page": 1,
+          "pageEnd": null,
+          "headerRows": 1,
+          "rows": 4,
+          "cols": [
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "id": "09-vendor-questionnaire",
+      "kind": "vendor security questionnaire export (spreadsheet)",
+      "lang": "en",
+      "ocr": false,
+      "outcome": "ok",
+      "parseMs": 2008,
+      "counts": {
+        "headingsExpected": 0,
+        "headingsFound": 0,
+        "cellsExpected": 65,
+        "cellsFound": 65,
+        "rowsExpected": 13,
+        "rowsFound": 13,
+        "tablesExpected": 1,
+        "tablesReported": 1,
+        "missedHeadings": [],
+        "missedCellShapes": {
+          "ignoringSpaces": 0,
+          "ignoringDashes": 0,
+          "partial": 0,
+          "none": 0
+        }
+      },
+      "tableShapes": [
+        {
+          "page": 1,
+          "pageEnd": null,
+          "headerRows": 1,
+          "rows": 13,
+          "cols": [
+            5
+          ]
+        }
+      ]
+    },
+    {
+      "id": "10-incident-procedure",
+      "kind": "incident response procedure (Word)",
+      "lang": "en",
+      "ocr": false,
+      "outcome": "ok",
+      "parseMs": 2007,
+      "counts": {
+        "headingsExpected": 6,
+        "headingsFound": 6,
+        "cellsExpected": 12,
+        "cellsFound": 12,
+        "rowsExpected": 4,
+        "rowsFound": 4,
+        "tablesExpected": 1,
+        "tablesReported": 1,
+        "missedHeadings": [],
+        "missedCellShapes": {
+          "ignoringSpaces": 0,
+          "ignoringDashes": 0,
+          "partial": 0,
+          "none": 0
+        }
+      },
+      "tableShapes": [
+        {
+          "page": null,
+          "pageEnd": null,
+          "headerRows": 1,
+          "rows": 4,
+          "cols": [
+            3
+          ]
+        }
+      ]
+    }
+  ]
+}

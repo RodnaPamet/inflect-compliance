@@ -42,6 +42,18 @@
  * non-`@import` at-rule in this file. */
 @source "../../packages/ui/src";
 
+/* Prose is not a source of classes. Auto-detection reads every file git
+ * tracks, so a doc that NAMES a class family generates it: a `text-` class
+ * whose arbitrary value is `var(--brand-*)`, written in
+ * docs/shared-ui-package-design.md, became `color: var(--brand-*)`, which
+ * the strict CSS parser in `next dev`
+ * (Turbopack) refuses, and every page 500'd in development. Markdown also
+ * contributed ~10 KB of rules that no page uses. The lenient postcss chain
+ * behind `next build --webpack` emits the same rule without complaint, so
+ * production never showed it; `tests/guards/globals-css-parses-strictly.test.ts`
+ * runs the compiled sheet through that strict parser so CI does. */
+@source not "../../**/*.md";
+
 /* ──────────────────────────────────────────────────────────────────
  * Legacy Inflect color aliases.
  *

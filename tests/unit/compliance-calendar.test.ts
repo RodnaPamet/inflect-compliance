@@ -52,6 +52,9 @@ const mockAuditFindMany = jest.fn();
 // #3687 — an agent's harness-shortfall acceptance lapsing.
 const mockAgentHarnessAcceptanceFindMany = jest.fn();
 
+// #6040 — an evidence request's due date, one event per person asked.
+const mockEvidenceRequestFindMany = jest.fn();
+
 /** Every per-source `findMany` the aggregation fans out to. */
 const ALL_SOURCE_MOCKS = [
         mockEvidenceFindMany,
@@ -64,6 +67,7 @@ const ALL_SOURCE_MOCKS = [
         mockTaskFindMany,
         mockRiskFindMany,
         mockFindingFindMany,
+        mockEvidenceRequestFindMany,
         mockTreatmentMilestoneFindMany,
         mockTreatmentPlanFindMany,
         mockAccessReviewFindMany,
@@ -145,6 +149,9 @@ beforeEach(() => {
         },
         finding: {
             findMany: (...a: unknown[]) => mockFindingFindMany(...a),
+        },
+        auditEvidenceRequest: {
+            findMany: (...a: unknown[]) => mockEvidenceRequestFindMany(...a),
         },
         // Epic G-7
         treatmentMilestone: {
@@ -567,6 +574,7 @@ describe('per-source truncation keeps the NEAREST deadlines', () => {
         ['controlTestPlan', () => mockTestPlanFindMany, 'nextDueAt'],
         ['task', () => mockTaskFindMany, 'dueAt'],
         ['finding', () => mockFindingFindMany, 'dueDate'],
+        ['auditEvidenceRequest', () => mockEvidenceRequestFindMany, 'dueDate'],
         ['accessReview', () => mockAccessReviewFindMany, 'dueAt'],
         ['trainingAssignment', () => mockTrainingFindMany, 'dueAt'],
         ['incidentNotification', () => mockIncidentNotificationFindMany, 'dueAt'],
@@ -1388,5 +1396,50 @@ describe('a cancelled audit is never overdue (#5317)', () => {
         );
         const byId = Object.fromEntries(res.events.map((e) => [e.entityId, e.status]));
         expect(byId).toEqual({ 'a-c': 'done', 'a-p': 'overdue' });
+    });
+});
+
+describe('evidence request due dates (#6040)', () => {
+    it('one event per person asked, each theirs; drafts, cancelled and deleted audits left out; submitted is done', async () => {
+        const { loadEvidenceRequestEvents } = await import('@/app-layer/usecases/compliance-calendar/loaders-core');
+        const findMany = jest.fn(async () => [
+            {
+                id: 'r-1',
+                number: 3,
+                title: 'Leaver list',
+                dueDate: new Date('2026-01-05T00:00:00Z'),
+                status: 'OPEN',
+                requestees: [{ userId: 'u-a' }, { userId: 'u-b' }],
+            },
+            {
+                id: 'r-2',
+                number: 4,
+                title: 'Backups',
+                dueDate: new Date('2026-01-05T00:00:00Z'),
+                status: 'SUBMITTED',
+                requestees: [{ userId: 'u-a' }],
+            },
+        ]);
+        const db = { auditEvidenceRequest: { findMany } } as unknown as Parameters<typeof loadEvidenceRequestEvents>[0];
+        const res = await loadEvidenceRequestEvents(
+            db,
+            makeCtx() as never,
+            { from: new Date('2026-01-01T00:00:00Z'), to: new Date('2026-02-01T00:00:00Z') },
+            new Date('2026-01-20T00:00:00Z'),
+            50,
+        );
+
+        const where = (findMany.mock.calls[0] as unknown as [{ where: Record<string, unknown> }])[0].where;
+        expect(where.status).toEqual({ notIn: ['DRAFT', 'CANCELLED'] });
+        expect(where.audit).toEqual({ deletedAt: null });
+        expect(res.capped).toBe(false);
+        expect(
+            res.events.map((e) => [e.id, e.ownerUserId, e.status, e.entityName, e.category, e.type]),
+        ).toEqual([
+            ['AUDIT_EVIDENCE_REQUEST:r-1:evidence-request-due:u-a', 'u-a', 'overdue', 'R-3 Leaver list', 'audit', 'evidence-request-due'],
+            ['AUDIT_EVIDENCE_REQUEST:r-1:evidence-request-due:u-b', 'u-b', 'overdue', 'R-3 Leaver list', 'audit', 'evidence-request-due'],
+            ['AUDIT_EVIDENCE_REQUEST:r-2:evidence-request-due:u-a', 'u-a', 'done', 'R-4 Backups', 'audit', 'evidence-request-due'],
+        ]);
+        expect(res.events[0].href).toContain('/audits/requests/r-1');
     });
 });

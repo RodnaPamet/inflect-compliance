@@ -278,11 +278,13 @@ describe('isEncryptedValue', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 describe('Data Classification', () => {
-    it('has at least 9 APP_ENCRYPTED fields', () => {
+    // 9 → 7 and 4 → 3 in #6046: `AuditorAccount.email` (hashed) and `.name`
+    // left with the table they classified.
+    it('has at least 7 APP_ENCRYPTED fields', () => {
         const appEncrypted = DATA_CLASSIFICATION.filter(
             (c) => c.tier === 'APP_ENCRYPTED',
         );
-        expect(appEncrypted.length).toBeGreaterThanOrEqual(9);
+        expect(appEncrypted.length).toBeGreaterThanOrEqual(7);
     });
 
     it('User.email is classified as APP_ENCRYPTED with search hash', () => {
@@ -312,7 +314,7 @@ describe('Data Classification', () => {
 
     it('getFieldsNeedingSearchHash returns only hash-needed fields', () => {
         const fields = getFieldsNeedingSearchHash();
-        expect(fields.length).toBeGreaterThanOrEqual(4);
+        expect(fields.length).toBeGreaterThanOrEqual(3);
         expect(fields.every((f) => f.needsSearchHash === true)).toBe(true);
     });
 

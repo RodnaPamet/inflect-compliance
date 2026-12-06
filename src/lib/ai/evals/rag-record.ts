@@ -101,8 +101,8 @@ const SHA256 = /^sha256:[0-9a-f]{64}$/;
 export const RAG_RECORD_STATUSES = ['COMPLETE', 'BUDGET_EXHAUSTED'] as const;
 export type RagRecordStatus = (typeof RAG_RECORD_STATUSES)[number];
 
-/** The decided nightly CI cap (D-EV-1, D-EV-2; USD 6.50 as amended 2026-11-17): no record can have cost more. */
-const MAX_SPEND_USD = 6.5;
+/** The decided nightly CI cap (D-EV-1, D-EV-2; USD 12.50 as amended 2026-12-05): no record can have cost more. */
+const MAX_SPEND_USD = 12.5;
 export const MAX_RAG_CASES = 200;
 const MAX_TEXT = 8_192;
 const MAX_K = 50;

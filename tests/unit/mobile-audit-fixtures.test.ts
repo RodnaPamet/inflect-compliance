@@ -27,6 +27,8 @@ const SETUP_ROUTES = [
     '/t/[tenantSlug]/agents/peers/[peerId]',
     '/trust/[slug]',
     '/t/[tenantSlug]/audits/nis2-gap/respond/[assignmentId]',
+    '/t/[tenantSlug]/audits/requests/[requestId]',
+    '/t/[tenantSlug]/audits/workpapers/[workpaperId]',
     '/audit/shared/[token]',
     '/invite/[token]',
     '/invite/org/[token]',
@@ -84,6 +86,7 @@ const EVERYTHING = {
     workflowRun: { id: 'wr1' }, peerAgent: { id: 'p1' }, integrationConnection: { id: 'c1' }, trustCenter: { id: 'tc1', slug: 'acme-corp' },
     nis2GapAssignment: { id: 'n1' }, orgSecurityInitiative: { id: 'oi1' }, auditPack: { id: 'pk1' },
     vendorAssessmentTemplate: { id: 'tpl1' },
+    auditEvidenceRequest: { id: 'er1' }, auditWorkpaper: { id: 'wp1' },
 };
 
 describe('fixture setup', () => {

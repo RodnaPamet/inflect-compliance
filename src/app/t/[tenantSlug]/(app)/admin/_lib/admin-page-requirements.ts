@@ -134,6 +134,8 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     '/admin/privacy': { keys: ['admin.view'], tier: 'canAdmin' },
     // Every membership with its email and role; `GET /admin/members` is `admin.members`.
     '/admin/rbac': { keys: ['admin.view', 'admin.members'] },
+    // #6044: every External auditors API verb asks admin.members.
+    '/admin/external-auditors': { keys: ['admin.view', 'admin.members'] },
     // The matrix config is read under `risks.view` (`GET /risk-matrix-config`).
     '/admin/risk-matrix': { keys: ['admin.view', 'risks.view'] },
     // The deploy's sandbox declaration; read-only, no narrower key exists.

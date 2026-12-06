@@ -55,6 +55,8 @@ export interface EvalNightly {
     readonly roadmapDoc: string;
     /** The scheduled time, UTC, `HH:MM`. */
     readonly scheduleUtc: string;
+    /** The one weekday it runs on (cron day-of-week, 0 = Sunday), or null for every night. */
+    readonly scheduleWeekday: number | null;
     /** The nightly spend cap this workflow is held to, in USD. */
     readonly budgetUsd: number;
     /** The cap that budget is a share of, when it is a share. */
@@ -71,9 +73,11 @@ export const EVAL_NIGHTLIES: readonly EvalNightly[] = [
         workflowFile: 'rag-eval.yml',
         roadmapDoc: 'docs/ai-architecture/ragas.md',
         scheduleUtc: '00:40',
-        budgetUsd: 4,
-        sharedCapUsd: 6.5,
-        // The split of the shared cap, as the owner amended it on 2026-11-17.
+        // Weekly, Sunday, with a USD 10 share (owner decision 2026-12-05).
+        scheduleWeekday: 0,
+        budgetUsd: 10,
+        sharedCapUsd: 12.5,
+        // The split of the shared cap, as the owner amended it on 2026-12-05.
         budgetDecision: 'D-EV-11',
         dedicatedKeySecret: 'RAGAS_ANTHROPIC_API_KEY', // pragma: allowlist secret -- a GitHub secret's NAME shown on the card, never a value
     },
@@ -82,8 +86,9 @@ export const EVAL_NIGHTLIES: readonly EvalNightly[] = [
         workflowFile: 'garak.yml',
         roadmapDoc: 'docs/ai-architecture/garak.md',
         scheduleUtc: '01:15',
+        scheduleWeekday: null,
         budgetUsd: 2.5,
-        sharedCapUsd: 6.5,
+        sharedCapUsd: 12.5,
         budgetDecision: 'D-EV-11',
         dedicatedKeySecret: 'GARAK_CI_ANTHROPIC_KEY', // pragma: allowlist secret -- a GitHub secret's NAME shown on the card, never a value
     },
@@ -92,6 +97,7 @@ export const EVAL_NIGHTLIES: readonly EvalNightly[] = [
         workflowFile: 'agent-evals.yml',
         roadmapDoc: 'docs/ai-architecture/inspect.md',
         scheduleUtc: '02:20',
+        scheduleWeekday: null,
         budgetUsd: 10,
         sharedCapUsd: null,
         budgetDecision: 'D-EV-6',

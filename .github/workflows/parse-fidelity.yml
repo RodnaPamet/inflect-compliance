@@ -17,27 +17,72 @@
 #  runner's, not a promise about the VM. Memory is the figure the capacity
 #  budget reads (its parser row is a 3 GB estimate until this replaces it).
 #
-#  MANUAL ONLY, no secret, no input. The image digest is reviewed here, like
-#  code. Phase 3 adds a schedule and a dated non-blocking marker; until then a
-#  person dispatches it.
+#  NIGHTLY SINCE PHASE 3.1 (ragflow.md Phase 3), and by hand. No secret, no
+#  input. The image digest is reviewed here, like code.
 #
-#  THE RECORD IS AN ARTIFACT, NOT A COMMIT (G11). It holds counts only; every
-#  rate is recomputed from it by scripts/parse-fidelity/score.ts. A record is
-#  committed through a pull request, whose CI re-reads it. This job holds
-#  `contents: read` and never pushes.
+#  NOT ON THE PRODUCT'S EVALUATIONS SWITCH, on purpose. garak, Ragas and
+#  Inspect ask production whether they are switched on (#5986:
+#  EvalNightlySwitch, GET /api/evals/nightly-switches, fail closed) because
+#  each spends a model budget. This job makes no model call, spends nothing
+#  and reads no secret. Joining that set needs a new switch key, a migration
+#  widening the EvalNightlySwitch_nightly_known CHECK and a card entry, which
+#  is an owner decision, not this job's; until one is taken it runs ungated.
+#
+#  THE D-L4-12 FLOORS (owner, 2026-11-27): heading recall 95%, table-cell
+#  recall 90%, row recall 80%, each over the whole set (Phase 3.4). A miss is
+#  reported, and an issue opened, while the dated deferral below stands; from
+#  the day after it, a miss FAILS the job. The date is read by the floors step
+#  itself (scripts/parse-fidelity/run.ts floors) and by
+#  tests/guardrails/parse-eval-workflow-pinning.test.ts, which fails CI once it
+#  has passed, so the marker is removed rather than left to rot. The floors
+#  already passed when it was set (run 47301098525: 97.7 / 99.2 / 96.6%), so
+#  the window is short.
+#    PARSE-EVAL-NON-BLOCKING-UNTIL: 2027-01-04
+#
+#  THE RECORD IS AN ARTIFACT, NOT A COMMIT (G11). It holds counts only, in the
+#  format src/lib/ai/evals/parse-record.ts checks (set hash, parser revision,
+#  raw per-case counts; every rate recomputed, a stored one refused). The
+#  artifact carries it under commit/evals/parse/records/<day>-<revision>.json;
+#  a person commits it through a reviewed pull request, whose CI re-reads it.
+#  This job holds `contents: read` and never pushes. `issues: write` is for
+#  the one regression issue, opened or updated when a floor is missed or the
+#  run failed.
+#
+#  THE CONTAINER IS PRODUCTION'S (document parsing Phase 1.3). It is started
+#  by scripts/parse-fidelity/service.ts from the `docling` service in
+#  deploy/docker-compose.prod.yml: the same digest, read-only root, tmpfs
+#  scratch, dropped capabilities, environment, and the 3,072 MiB / 1.0 CPU
+#  limits. Only the network differs: a loopback port here, the internal
+#  `parser` network there. Since 1.3 the footprint is therefore a one-core
+#  figure, as on the VM; the 2026-11-27 measurement ran on all four cores.
+#
+#  HOLDS NOTHING (ragflow.md 1.6). After the set is measured, two more parses
+#  run and scripts/parse-fidelity/holds-nothing.ts fails the job if either
+#  leaves a file in the scratch store, /tmp or anywhere else the container can
+#  write. The integration project's shards cannot run a 2 GiB model image, so
+#  the test lives here. Then a second container with NO network boots and
+#  parses a scan, which is what the internal network requires of the image.
 #
 #  The documents sent to the service are the fixture set's synthetic files,
 #  to a container on 127.0.0.1. The only outbound traffic is the image pull.
 #  This job runs no Jest, so it uploads no coverage-shard artifact and sits
 #  outside the coverage partition (tests/guardrails/coverage-gate-population.test.ts).
+#  Unreachable from a pull request by design (schedule + dispatch only);
+#  registered in tests/guardrails/ci-checks-unreachable-before-merge.json.
 # ───────────────────────────────────────────────────────────────
 name: Parse fidelity
 
 on:
   workflow_dispatch:
+  schedule:
+    # 03:10 UTC daily: after the evaluation nightlies (Ragas 00:40, garak
+    # 01:15, Inspect 02:20), clear of the 03:30 load test and the 04:00 DAST
+    # baseline. On a runner, so the VM's parser window does not apply.
+    - cron: '10 3 * * *'
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: parse-fidelity
@@ -62,26 +107,31 @@ jobs:
       - name: Pull the image
         run: docker pull "$DOCLING_IMAGE"
 
+      # The definition is production's: the image it names must be this
+      # workflow's, which tests/guards/deploy-compose-canonical.test.ts holds.
+      - name: The Compose service runs this image
+        run: |
+          set -euo pipefail
+          test "$(npx tsx scripts/parse-fidelity/service.ts image)" = "$DOCLING_IMAGE"
+
       # Start to healthy is measured from `docker run` to the first 200 on
-      # /health. The synchronous convert endpoint waits up to five minutes, so
-      # a slow OCR page on a runner CPU is a long parse, not a refusal by the
-      # service; the client's own 120 s ceiling still applies.
-      - name: Start the service and wait for it
+      # /health. The synchronous convert endpoint waits up to five minutes
+      # (DOCLING_SERVE_MAX_SYNC_WAIT in the Compose service), so a slow OCR page
+      # is a long parse, not a refusal by the service; the client's own 120 s
+      # ceiling still applies.
+      - name: Start the service as production defines it, and wait for it
         run: |
           set -euo pipefail
           start=$(date +%s%3N)
-          docker run -d --name docling -p 127.0.0.1:5001:5001 \
-            -e DOCLING_SERVE_ENABLE_UI=false \
-            -e DOCLING_SERVE_MAX_SYNC_WAIT=300 \
-            "$DOCLING_IMAGE" >/dev/null
-          for _ in $(seq 1 180); do
+          npx tsx scripts/parse-fidelity/service.ts start --name docling --publish 127.0.0.1:5001:5001
+          for _ in $(seq 1 300); do
             if curl -fsS -o /dev/null http://127.0.0.1:5001/health; then
               echo "STARTUP_MS=$(( $(date +%s%3N) - start ))" >> "$GITHUB_ENV"
               exit 0
             fi
             sleep 1
           done
-          echo "::error::docling-serve did not become healthy within three minutes"
+          echo "::error::docling-serve did not become healthy within five minutes"
           docker logs --tail 40 docling || true
           exit 1
 
@@ -99,15 +149,82 @@ jobs:
       - name: Summarise (recomputed from the record)
         run: npx tsx scripts/parse-fidelity/run.ts summarize --record parse-fidelity-docling.json
 
+      # D-L4-12 (Phase 3.4). Reads this file's PARSE-EVAL-NON-BLOCKING-UNTIL
+      # date: a miss is a warning until then, and fails the job after it. The
+      # `missed` output feeds the regression issue below.
+      - name: Hold the D-L4-12 floors
+        id: floors
+        run: |
+          npx tsx scripts/parse-fidelity/run.ts floors \
+            --record parse-fidelity-docling.json \
+            --workflow .github/workflows/parse-fidelity.yml
+
+      - name: Stage the record for a reviewed commit
+        run: npx tsx scripts/parse-fidelity/run.ts stage --record parse-fidelity-docling.json --dir commit
+
       - name: Upload the record
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: parse-fidelity-docling
-          path: parse-fidelity-docling.json
+          path: |
+            parse-fidelity-docling.json
+            commit/
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Holds nothing (ragflow.md 1.6)
+        env:
+          SKIP_ENV_VALIDATION: '1'
+          DOC_PARSER_BASE_URL: http://127.0.0.1:5001
+        run: npx tsx scripts/parse-fidelity/holds-nothing.ts --container docling
+
+      # Production's `parser` network is internal: no route out. A container
+      # with no network at all must still boot (models load at boot) and parse
+      # a scan (the OCR models), or the nightly window would parse nothing.
+      - name: Boots and parses with no network
+        run: |
+          set -euo pipefail
+          docker rm -f docling >/dev/null
+          npx tsx scripts/parse-fidelity/service.ts start --name docling-offline --offline
+          mapfile -t health < <(npx tsx scripts/parse-fidelity/service.ts health-cmd | jq -r '.[]')
+          for _ in $(seq 1 60); do
+            if docker exec docling-offline "${health[@]}" >/dev/null 2>&1; then
+              docker exec -i docling-offline python -c "$(cat scripts/parse-fidelity/offline-parse.py)" \
+                < tests/fixtures/parse/07-scanned-access-review.png
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::docling-serve with no network did not become healthy within five minutes"
+          docker logs --tail 40 docling-offline || true
+          exit 1
+
       - name: Service log tail, on failure
         if: failure()
-        run: docker logs --tail 40 docling || true
+        run: |
+          docker logs --tail 40 docling || true
+          docker logs --tail 40 docling-offline || true
+
+      # ── Auto-issue on a regression (rag-eval.yml's pattern) ──
+      # One open issue, commented on each night a floor is missed or the run
+      # fails (a parse, the holds-nothing test or the offline boot). A green
+      # night with every floor met writes nothing.
+      - name: Open or update the parse fidelity issue
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITLE: 'Parse fidelity nightly findings (D-L4-12 floors)'
+          MISSED: ${{ steps.floors.outputs.missed }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          if [ "$JOB_STATUS" = "success" ] && [ "$MISSED" = "false" ]; then echo "Nothing to report tonight."; exit 0; fi
+          summary="$(npx tsx scripts/parse-fidelity/run.ts summarize --record parse-fidelity-docling.json 2>/dev/null || echo 'No record was written, or it was refused.')"
+          body="Job: ${JOB_STATUS}; a D-L4-12 floor missed: ${MISSED:-unknown}."$'\n\n'"${summary}"$'\n\n'"Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          existing="$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number,title --jq ".[] | select(.title == \"${TITLE}\") | .number" | head -n 1)"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi

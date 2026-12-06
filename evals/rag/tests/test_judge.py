@@ -40,6 +40,31 @@ def test_no_retrieval_is_not_assessed_never_zero() -> None:
     assert "not assessed: ValueError" in notes["faithfulness"]
 
 
+def test_other_tool_results_ground_faithfulness_and_never_the_retriever_metrics() -> None:
+    from inflect_rag.judge import _current_metric
+
+    class Recording(FakeLLM):
+        def __init__(self) -> None:
+            super().__init__()
+            self.prompts: list[tuple[str, str]] = []
+
+        async def agenerate(self, prompt, response_model):  # type: ignore[override]
+            self.prompts.append((_current_metric.get(), str(prompt)))
+            return await super().agenerate(prompt, response_model)
+
+    llm = Recording()
+    j = Judge(llm, FakeEmbeddings(), lambda: False)
+    tool = "[list_controls]\nTOOLMARK: control AC-7 implements multi-factor authentication."
+    s = asyncio.run(j.score("Is MFA implemented?", "Yes, control AC-7 implements it.", [], "Yes.", [tool]))
+    # Faithfulness reads what the model was given, a controls search included.
+    assert s.metrics["faithfulness"] is not None
+    # The retriever's metrics read the passages alone: none here, so not assessed.
+    assert s.metrics["contextPrecision"] is None
+    assert s.metrics["contextRecall"] is None
+    seen = {metric for metric, prompt in llm.prompts if "TOOLMARK" in prompt}
+    assert seen == {"faithfulness"}
+
+
 def test_an_answer_with_no_statements_is_nan_and_so_none() -> None:
     j, _ = judge()
     s = asyncio.run(j.score("Q?", "The documents do not contain this.", ["context"], "ref"))

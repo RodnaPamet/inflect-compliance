@@ -7,6 +7,7 @@
  *   - AuditCycle (periodEndAt)        — close-out date
  *   - VendorDocument (validTo)        — document expiry
  *   - Finding (dueDate)               — remediation deadline
+ *   - AuditEvidenceRequest (dueDate)  — evidence due from the client (#6040)
  *
  * The existing `deadline-monitor` already handles Control/Policy/Task/
  * Risk/TestPlan; `evidence-expiry-monitor` handles Evidence retention;
@@ -58,6 +59,11 @@ interface ScanOutcome {
     items: DueItem[];
     scanned: number;
     capped: boolean;
+    /**
+     * Rows that produced at least one item, when a row can produce several
+     * (an evidence request is one item per person). Absent: one item per row.
+     */
+    rowsEmitted?: number;
 }
 
 export interface CalendarDeadlineMonitorResult {
@@ -71,6 +77,7 @@ export interface CalendarDeadlineMonitorResult {
         AUDIT_CYCLE: number;
         VENDOR_DOCUMENT: number;
         FINDING: number;
+        AUDIT_EVIDENCE_REQUEST: number;
     };
     /** Rows READ across all scanners. */
     scanned: number;
@@ -280,6 +287,72 @@ async function scanFindings(
     return { items, scanned: rows.length, capped: rows.length === SCAN_CAP };
 }
 
+/**
+ * Evidence requests (#6040): OPEN or RETURNED, the states the list calls
+ * overdue, in an audit that is not deleted. One item per requester and per
+ * person asked (owner decision 2026-12-02): the dispatcher groups by owner,
+ * so each of them finds it in their own digest. Number and title only.
+ */
+async function scanEvidenceRequests(
+    now: Date,
+    maxWindow: number,
+    windows: number[],
+    tenantId?: string,
+): Promise<ScanOutcome> {
+    const horizon = new Date(now.getTime() + maxWindow * 86_400_000);
+    const rows = await prisma.auditEvidenceRequest.findMany({
+        where: {
+            ...(tenantId && { tenantId }),
+            status: { in: ['OPEN', 'RETURNED'] },
+            audit: { deletedAt: null },
+            dueDate: { not: null, lte: horizon },
+        },
+        select: {
+            id: true,
+            tenantId: true,
+            number: true,
+            title: true,
+            dueDate: true,
+            requesters: { select: { userId: true } },
+            requestees: { select: { userId: true } },
+        },
+        orderBy: { dueDate: 'asc' },
+        take: SCAN_CAP,
+    });
+    if (rows.length === SCAN_CAP) {
+        logger.warn('calendar-deadlines: evidence request scan hit cap — later deadlines dropped this tick', {
+            component: 'calendar-deadlines',
+            source: 'AUDIT_EVIDENCE_REQUEST',
+            cap: SCAN_CAP,
+            tenantId: tenantId ?? 'all',
+        });
+    }
+
+    const items: DueItem[] = [];
+    let rowsEmitted = 0;
+    for (const r of rows) {
+        if (!r.dueDate) continue;
+        const classified = classifyUrgency(r.dueDate, now, windows);
+        if (!classified) continue;
+        rowsEmitted++;
+        const people = [...new Set([...r.requesters, ...r.requestees].map((p) => p.userId))].sort();
+        for (const ownerUserId of people) {
+            items.push({
+                entityType: 'AUDIT_EVIDENCE_REQUEST',
+                entityId: r.id,
+                tenantId: r.tenantId,
+                name: `Evidence request R-${r.number}: ${r.title}`,
+                reason: classified.urgency === 'OVERDUE' ? 'Evidence request overdue' : 'Evidence request due',
+                urgency: classified.urgency,
+                dueDate: r.dueDate.toISOString(),
+                daysRemaining: classified.daysRemaining,
+                ownerUserId,
+            });
+        }
+    }
+    return { items, scanned: rows.length, capped: rows.length === SCAN_CAP, rowsEmitted };
+}
+
 // ─── Public entry point ──────────────────────────────────────────────
 
 /**
@@ -294,19 +367,23 @@ export async function runCalendarDeadlineMonitor(
     const windows = options.windows ?? [...DEFAULT_REMINDER_WINDOWS];
     const maxWindow = Math.max(...windows);
 
-    const [auditCycles, vendorDocs, findings] = await Promise.all([
+    const [auditCycles, vendorDocs, findings, evidenceRequests] = await Promise.all([
         scanAuditCycles(now, maxWindow, windows, options.tenantId),
         scanVendorDocuments(now, maxWindow, windows, options.tenantId),
         scanFindings(now, maxWindow, windows, options.tenantId),
+        scanEvidenceRequests(now, maxWindow, windows, options.tenantId),
     ]);
+    const outcomes = [auditCycles, vendorDocs, findings, evidenceRequests];
 
-    const items = [...auditCycles.items, ...vendorDocs.items, ...findings.items];
-    const scanned = auditCycles.scanned + vendorDocs.scanned + findings.scanned;
+    const items = outcomes.flatMap((o) => o.items);
+    const scanned = outcomes.reduce((n, o) => n + o.scanned, 0);
+    const emitted = outcomes.reduce((n, o) => n + (o.rowsEmitted ?? o.items.length), 0);
     const cappedSources = (
         [
             ['AUDIT_CYCLE', auditCycles],
             ['VENDOR_DOCUMENT', vendorDocs],
             ['FINDING', findings],
+            ['AUDIT_EVIDENCE_REQUEST', evidenceRequests],
         ] as const
     )
         .filter(([, o]) => o.capped)
@@ -320,6 +397,7 @@ export async function runCalendarDeadlineMonitor(
         AUDIT_CYCLE: auditCycles.items.length,
         VENDOR_DOCUMENT: vendorDocs.items.length,
         FINDING: findings.items.length,
+        AUDIT_EVIDENCE_REQUEST: evidenceRequests.items.length,
     };
 
     logger.info('calendar deadline monitor scan complete', {
@@ -334,8 +412,8 @@ export async function runCalendarDeadlineMonitor(
         counts,
         byEntity,
         scanned,
-        // Read but not emitted: outside every reminder window, or a null date.
-        skipped: scanned - items.length,
+        // Rows read but not emitted: outside every reminder window, or a null date.
+        skipped: scanned - emitted,
         cappedSources,
     };
 }

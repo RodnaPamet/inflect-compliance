@@ -44,6 +44,7 @@ import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Heading } from '@/components/ui/typography';
 import { MetaStrip } from '@/components/ui/meta-strip';
 import { VendorMonitoringPanel } from './_components/VendorMonitoringPanel';
+import { VendorClientControlsPanel } from './_components/VendorClientControlsPanel';
 import {
     VENDOR_STATUS_VARIANT,
     VENDOR_CRITICALITY_VARIANT,
@@ -56,7 +57,9 @@ import LinkedTasksPanel from '@/components/LinkedTasksPanel';
 import { cn } from '@inflect/ui/lib/cn';
 import { ContentText } from '@/components/ContentText';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
-import { RECORDABLE_VENDOR_DOCUMENT_TYPES, VENDOR_DOCUMENT_TYPES } from '@/lib/vendor-document-types';
+import { RECORDABLE_VENDOR_DOCUMENT_TYPES, VENDOR_DOCUMENT_TYPES, asksForReportPeriod } from '@/lib/vendor-document-types';
+import { DatePicker } from '@/components/ui/date-picker/date-picker';
+import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 
 // Polish PR-1 — STATUS_BADGE / CRIT_BADGE moved to shared domain
 // mapping. Local aliases preserved so the dozens of inline-table
@@ -98,11 +101,11 @@ const LINK_ENTITY_HREF: Record<string, (id: string) => string> = {
     EVIDENCE: (id) => `/evidence/${id}`,
 };
 
-type Tab = 'overview' | 'documents' | 'assessments' | 'monitoring' | 'links' | 'bundles' | 'subprocessors' | 'tasks';
+type Tab = 'overview' | 'documents' | 'client-controls' | 'assessments' | 'monitoring' | 'links' | 'bundles' | 'subprocessors' | 'tasks';
 
 /** Runtime list of the Tab union — used to validate the `?tab=` param. */
 const VENDOR_TABS: readonly Tab[] = [
-    'overview', 'documents', 'assessments', 'monitoring',
+    'overview', 'documents', 'client-controls', 'assessments', 'monitoring',
     'links', 'bundles', 'subprocessors', 'tasks',
 ];
 
@@ -136,7 +139,7 @@ interface VendorDetail {
     privacyPolicyUrl: string | null;
     securityPageUrl: string | null;
     owner?: VendorOwner | null;
-    _count?: { documents: number; assessments: number; contacts: number; links: number };
+    _count?: { documents: number; assessments: number; contacts: number; links: number; clientControls?: number };
 }
 interface VendorEditForm {
     name: string;
@@ -288,7 +291,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
 
     // Doc form
     const [showDocForm, setShowDocForm] = useState(false);
-    const [docForm, setDocForm] = useState({ type: 'CONTRACT', title: '', externalUrl: '', notes: '', folder: '' });
+    const [docForm, setDocForm] = useState({ type: 'CONTRACT', title: '', externalUrl: '', notes: '', folder: '', validFrom: '', validTo: '' });
     // B4 — Documents filter state.
     const [docSearch, setDocSearch] = useState('');
     const [docTypeFilter, setDocTypeFilter] = useState('');
@@ -618,6 +621,12 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
         if (docForm.externalUrl) body.externalUrl = docForm.externalUrl;
         if (docForm.notes) body.notes = docForm.notes;
         if (docForm.folder) body.folder = docForm.folder.trim();
+        // #6017 — a report's period, for the types that have one. A period
+        // typed for another type and then left behind is not sent.
+        if (asksForReportPeriod(docForm.type)) {
+            if (docForm.validFrom) body.validFrom = docForm.validFrom;
+            if (docForm.validTo) body.validTo = docForm.validTo;
+        }
         const res = await fetch(apiUrl(`/vendors/${params.vendorId}/documents`), {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         });
@@ -625,7 +634,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
             const newDoc = await res.json();
             setDocs(prev => [newDoc, ...prev]);
             setShowDocForm(false);
-            setDocForm({ type: 'CONTRACT', title: '', externalUrl: '', notes: '', folder: '' });
+            setDocForm({ type: 'CONTRACT', title: '', externalUrl: '', notes: '', folder: '', validFrom: '', validTo: '' });
             // Also call fetchDocs just in case we need uploadedBy info, but state already has the doc
             void fetchDocs();
             return;
@@ -853,6 +862,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
     const tabs: { key: Tab; label: string; count?: number }[] = [
         { key: 'overview', label: tx('detail.tabs.overview') },
         { key: 'documents', label: tx('detail.tabs.documents'), count: vendor._count?.documents || 0 },
+        { key: 'client-controls', label: tx('detail.tabs.clientControls'), count: vendor._count?.clientControls || 0 },
         { key: 'assessments', label: tx('detail.tabs.assessments'), count: vendor._count?.assessments || 0 },
         { key: 'monitoring', label: tx('detail.tabs.monitoring') },
         { key: 'links', label: tx('detail.tabs.links') },
@@ -1156,6 +1166,32 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                             <FormField label={tx('detail.externalUrl')}>
                                 <Input type="url" value={docForm.externalUrl} onChange={e => setDocForm(p => ({ ...p, externalUrl: e.target.value }))} placeholder="https://..." id="doc-url-input" />
                             </FormField>
+                            {asksForReportPeriod(docForm.type) && (
+                                <div className="grid grid-cols-1 gap-compact sm:grid-cols-2" id="doc-period-fields">
+                                    <FormField label={tx('detail.periodStart')}>
+                                        <DatePicker
+                                            id="doc-period-start"
+                                            className="w-full"
+                                            clearable
+                                            align="start"
+                                            value={parseYMD(docForm.validFrom)}
+                                            onChange={(next) => setDocForm((p) => ({ ...p, validFrom: toYMD(next) ?? '' }))}
+                                            aria-label={tx('detail.periodStart')}
+                                        />
+                                    </FormField>
+                                    <FormField label={tx('detail.periodEnd')} description={tx('detail.periodHint')}>
+                                        <DatePicker
+                                            id="doc-period-end"
+                                            className="w-full"
+                                            clearable
+                                            align="start"
+                                            value={parseYMD(docForm.validTo)}
+                                            onChange={(next) => setDocForm((p) => ({ ...p, validTo: toYMD(next) ?? '' }))}
+                                            aria-label={tx('detail.periodEnd')}
+                                        />
+                                    </FormField>
+                                </div>
+                            )}
                             <FormField label={tx('detail.notes')}>
                                 <Input value={docForm.notes} onChange={e => setDocForm(p => ({ ...p, notes: e.target.value }))} id="doc-notes-input" />
                             </FormField>
@@ -1478,6 +1514,16 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                         </Modal.Footer>
                     </Modal>
                 </div>
+            )}
+
+            {/* CLIENT-SIDE CONTROLS — what this vendor's SOC report relies on us for (#6017) */}
+            {tab === 'client-controls' && (
+                <VendorClientControlsPanel
+                    tenantSlug={params.tenantSlug}
+                    vendorId={params.vendorId}
+                    canWrite={!!canWrite}
+                    onChange={fetchVendor}
+                />
             )}
 
             {/* MONITORING — continuous posture (breach / attestation / TLS) */}

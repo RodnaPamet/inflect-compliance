@@ -797,6 +797,68 @@ export function buildExceptionExpiringEmail(
     };
 }
 
+// ─── Evidence requests opened (#6038) ───
+
+/**
+ * One email per requestee per opening act, listing every request that act
+ * opened for them (owner decision 7, 2026-12-01). It names each request by
+ * its number and title and the audit by its title; never a description,
+ * which is encrypted at rest and may carry what the auditor is looking for.
+ */
+export interface EvidenceRequestsOpenedPayload {
+    recipientName: string;
+    /** Empty when the person opening it has no name on record. */
+    requesterName: string;
+    auditTitle: string;
+    auditId: string;
+    tenantSlug: string;
+    requests: Array<{ number: number; title: string; dueDate?: string | null }>;
+}
+
+export function buildEvidenceRequestsOpenedEmail(
+    payload: EvidenceRequestsOpenedPayload,
+    w: EmailWording,
+): EmailTemplateResult {
+    const { recipientName, requesterName, auditTitle, auditId, tenantSlug, requests } = payload;
+    const { t } = w;
+    const count = requests.length;
+    const link = appLink(`/t/${tenantSlug}/audits?selected=${encodeURIComponent(auditId)}`);
+    const bodyKey = requesterName ? 'evidenceRequestsOpened.body' : 'evidenceRequestsOpened.bodyNoRequester';
+    const line = (r: EvidenceRequestsOpenedPayload['requests'][number]) =>
+        r.dueDate
+            ? t('evidenceRequestsOpened.lineDue', { number: r.number, title: r.title, date: emailDate(w.locale, r.dueDate) })
+            : t('evidenceRequestsOpened.line', { number: r.number, title: r.title });
+
+    return {
+        subject: t('evidenceRequestsOpened.subject', { count, audit: auditTitle }),
+        bodyText: [
+            t('common.greeting', { name: recipientName }),
+            '',
+            t(bodyKey, { requester: requesterName, audit: auditTitle }),
+            '',
+            ...requests.map((r) => `  ${line(r)}`),
+            '',
+            t('evidenceRequestsOpened.viewText', { link }),
+            '',
+            t('common.signOff'),
+        ].join('\n'),
+        bodyHtml: `
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('evidenceRequestsOpened.heading', { count }))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, bodyKey, {
+      requester: `<strong>${escapeHtml(requesterName)}</strong>`,
+      audit: `<strong>${escapeHtml(auditTitle)}</strong>`,
+  }, escapeHtml)}</p>
+  <div style="background: #f4f6fa; border-left: 4px solid #4f46e5; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">
+    ${requests.map((r) => `<div style="padding: 2px 0;">${escapeHtml(line(r))}</div>`).join('\n    ')}
+  </div>
+  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('evidenceRequestsOpened.viewButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
+</div>`.trim(),
+    };
+}
+
 // ─── Helpers ───
 
 function escapeHtml(str: string): string {

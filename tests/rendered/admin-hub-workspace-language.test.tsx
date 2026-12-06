@@ -41,6 +41,12 @@ jest.mock('@inflect/ui/components/ui/hooks/use-toast', () => ({
 }));
 
 const getWorkspaceLanguage = jest.fn(async () => ({ defaultLocale: 'bg' }));
+// The financial year end setting (#6017) reads the stored value the same
+// way; it has its own tests.
+jest.mock('@/app-layer/usecases/financial-year-end', () => ({
+    __esModule: true,
+    getFinancialYearEnd: async () => ({ financialYearEnd: null }),
+}));
 jest.mock('@/app-layer/usecases/workspace-language', () => ({
     __esModule: true,
     getWorkspaceLanguage: () => getWorkspaceLanguage(),

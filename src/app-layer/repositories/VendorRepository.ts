@@ -31,7 +31,7 @@ export interface VendorListParams {
 
 const vendorIncludes = {
     owner: { select: { id: true, name: true, email: true } },
-    _count: { select: { documents: true, assessments: true, contacts: true, links: true } },
+    _count: { select: { documents: true, assessments: true, contacts: true, links: true, clientControls: true } },
 };
 
 // PR-3 — tight SELECT shape for the Vendors list page. The previous
@@ -482,6 +482,80 @@ export class VendorDocumentRepository {
         const existing = await db.vendorDocument.findFirst({ where: { id: docId, tenantId: ctx.tenantId } });
         if (!existing) return null;
         return db.vendorDocument.delete({ where: { id: docId } });
+    }
+}
+
+/**
+ * The cap on a vendor's client-side controls (#6017). A SOC 1 report lists a
+ * handful to a few dozen; 200 is a ceiling against runaway input, not a
+ * product limit anybody should meet. The list reads one past it so a list
+ * at the cap can say so rather than look complete.
+ */
+export const MAX_CLIENT_CONTROLS_PER_VENDOR = 200;
+
+const clientControlInclude = {
+    control: { select: { id: true, code: true, name: true, status: true, deletedAt: true } },
+    document: { select: { id: true, title: true, type: true } },
+} satisfies Prisma.VendorClientControlInclude;
+
+export class VendorClientControlRepository {
+    /** At most MAX + 1 rows, oldest first, so a list over the cap is detectable. */
+    static async listByVendor(db: PrismaTx, ctx: RequestContext, vendorId: string) {
+        return db.vendorClientControl.findMany({
+            where: { tenantId: ctx.tenantId, vendorId },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: MAX_CLIENT_CONTROLS_PER_VENDOR + 1,
+            include: clientControlInclude,
+        });
+    }
+
+    static async countByVendor(db: PrismaTx, ctx: RequestContext, vendorId: string) {
+        return db.vendorClientControl.count({ where: { tenantId: ctx.tenantId, vendorId } });
+    }
+
+    static async findOwned(db: PrismaTx, ctx: RequestContext, vendorId: string, id: string) {
+        return db.vendorClientControl.findFirst({
+            where: { id, vendorId, tenantId: ctx.tenantId },
+            include: clientControlInclude,
+        });
+    }
+
+    static async create(db: PrismaTx, ctx: RequestContext, vendorId: string, data: {
+        reference: string | null;
+        description: string;
+        documentId: string | null;
+        controlId: string | null;
+    }) {
+        return db.vendorClientControl.create({
+            data: {
+                tenantId: ctx.tenantId,
+                vendorId,
+                reference: data.reference,
+                description: data.description,
+                documentId: data.documentId,
+                controlId: data.controlId,
+                createdByUserId: ctx.userId,
+            },
+            include: clientControlInclude,
+        });
+    }
+
+    static async update(db: PrismaTx, ctx: RequestContext, id: string, data: {
+        reference?: string | null;
+        description?: string;
+        documentId?: string | null;
+        controlId?: string | null;
+    }) {
+        return db.vendorClientControl.update({
+            where: { id, tenantId: ctx.tenantId },
+            data,
+            include: clientControlInclude,
+        });
+    }
+
+    static async deleteOwned(db: PrismaTx, ctx: RequestContext, vendorId: string, id: string) {
+        const deleted = await db.vendorClientControl.deleteMany({ where: { id, vendorId, tenantId: ctx.tenantId } });
+        return deleted.count;
     }
 }
 

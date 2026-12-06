@@ -138,10 +138,22 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
     'audits.view': [
         'Audit', 'AuditChecklistItem', 'AuditCycle', 'AuditPack', 'AuditPackItem',
         'AuditPackShare', 'AuditPackShareComment', 'AuditWorkpaper', 'AuditWorkpaperFinding',
-        'AuditWorkpaperNarrative', 'AuditWorkpaperSampleReview', 'AuditorAccount',
-        'AuditorPackAccess', 'ReadinessSnapshot',
+        'AuditWorkpaperNarrative', 'AuditWorkpaperSampleReview', 'ReadinessSnapshot',
+        // The retired auditor list (#6045; tables dropped in #6046). No model
+        // and no writer remain, but its rows stay in the immutable trail, and
+        // an unlisted entity is shown to every principal. See
+        // `ACTIVITY_RETIRED_ENTITIES`.
+        'AuditorAccount', 'AuditorPackAccess',
         // `logEvent` spelling of a readiness report.
         'ReadinessReport',
+        // Evidence requests (#6038): a request, its two sides, its evidence
+        // links and its numbering. A row names the entity, id and action only.
+        'AuditEvidenceRequest', 'AuditEvidenceRequestRequester', 'AuditEvidenceRequestRequestee',
+        'AuditEvidenceRequestEvidence', 'AuditEvidenceRequestSequence',
+        // External auditor grants (#6042): what an outside auditor may read.
+        // A row names the entity, id and action only.
+        'ExternalAuditorGrant', 'ExternalAuditorGrantArea', 'ExternalAuditorGrantCycle',
+        'ExternalAuditorGrantTemplate',
     ],
     // The findings register's own key (#4574), as `STATS_BY_DOMAIN` counts
     // `openFindings` under it (#5384). `AuditWorkpaperFinding` stays above: it
@@ -157,7 +169,7 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
     'vendors.view': [
         'Vendor', 'VendorAnswerProposal', 'VendorAssessment', 'VendorAssessmentAnswer',
         'VendorAssessmentTemplate', 'VendorAssessmentTemplateQuestion',
-        'VendorAssessmentTemplateSection', 'VendorContact', 'VendorDocExtraction',
+        'VendorAssessmentTemplateSection', 'VendorClientControl', 'VendorContact', 'VendorDocExtraction',
         'VendorDocument', 'VendorEvidenceBundle', 'VendorEvidenceBundleItem', 'VendorLink',
         'VendorMonitor', 'VendorPostureEvent', 'VendorRelationship',
         'QuestionnaireTemplate', 'QuestionnaireQuestion',
@@ -239,6 +251,24 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
     // AUDITOR, which holds neither skill key, does not.
     'admin.agent_registry': ['AgentProposalSampleAudit', 'TenantSkill', 'TenantSkillVersion'],
 } satisfies Partial<Record<PermissionKey | ActivityKeySetName, readonly string[]>>;
+
+/**
+ * Entities listed above whose model no longer exists and that no code writes
+ * any more, each with the reason it is still listed. The audit trail is
+ * immutable, so their rows stay in the activity feed, and an entity missing
+ * from the lists above is shown to every principal; keeping the name keeps
+ * those rows behind their domain's key. The "no stale entries" check in
+ * `tests/unit/mcp-activity-entity-domain.test.ts` accepts these names, and
+ * only while they are NOT a current model.
+ */
+export const ACTIVITY_RETIRED_ENTITIES: Readonly<Record<string, string>> = {
+    AuditorAccount:
+        'The retired auditor list (#6045); its table was dropped in #6046. Its '
+        + 'AUDITOR_* rows remain in the trail and stay behind audits.view.',
+    AuditorPackAccess:
+        'The retired auditor list\'s pack grants (#6045); dropped in #6046. Its '
+        + 'rows remain in the trail and stay behind audits.view.',
+};
 
 /**
  * Models of a governed domain's schema file, or named like one, that are

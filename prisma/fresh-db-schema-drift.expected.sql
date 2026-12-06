@@ -36,8 +36,14 @@
 --                              86 statements
 --    after #4465's vulnerability conversion pointers
 --                              90 statements
---    after #6036's finding cycle pointer (this PR)
---                              92 statements (THIS FILE'S CURRENT STATE)
+--    after #6036's finding cycle pointer
+--                              92 statements
+--    after #6038's evidence-request pointers
+--                              96 statements
+--    after #6046's AuditorAccount drop
+--                              95 statements
+--    after #6017's client-side control pointers (this PR)
+--                              99 statements (THIS FILE'S CURRENT STATE)
 --
 --  THE ROWS ABOVE WERE RE-MEASURED, not copied.  Each is the statement
 --  count of THIS FILE at that commit, counted with the same parser the
@@ -56,9 +62,8 @@
 --  update the numbers in the same commit — the test will tell you the
 --  measured value if you get them wrong.
 --
---  ── GROUP 1 — 3 statements, DROP NOT NULL.  PERMANENT. ────────────
---  User.emailHash, AuditorAccount.emailHash and
---  UserIdentityLink.emailAtLinkTimeHash are NOT NULL in the database and
+--  ── GROUP 1 — 2 statements, DROP NOT NULL.  PERMANENT. ────────────
+--  User.emailHash and UserIdentityLink.emailAtLinkTimeHash are NOT NULL in the database and
 --  optional (`String?`) in the schema, ON PURPOSE.  The reasoning is
 --  written in the GAP-21 comment on `User.emailHash` in
 --  prisma/schema/auth.prisma ("The schema-DB drift on this single field is
@@ -76,7 +81,7 @@
 --  proposes dropping them and we always keep them.  Verify with
 --      SELECT indexdef FROM pg_indexes WHERE indexname LIKE 'Control_%_trgm_idx';
 --
---  ── GROUP 3 — 86 statements, 43 × column-scoped SET NULL FKs.
+--  ── GROUP 3 — 94 statements, 47 × column-scoped SET NULL FKs.
 --     PERMANENT. ───────────────────────────────────────────────────────
 --  Tenant-carrying composite FKs whose referential action is
 --  `ON DELETE SET NULL (<the fk column>)` in the database, and which the
@@ -168,6 +173,14 @@
 --  then purged row by row, so `SET NULL ("<column>")`.  Migration
 --  20261029213500_vulnerability_conversion_pointers.
 --
+--  #6017 ADDED two members, both on the new `VendorClientControl`:
+--  `documentId` -> VendorDocument and `controlId` -> Control, a client-side
+--  control's optional pointers to the report that names it and the tenant's
+--  control that meets it. Same shape and reason as `AuditEvidenceRequest`'s
+--  pointers: composite so a cross-tenant link is unrepresentable, and
+--  `SET NULL ("<column>")` so deleting the report or the control keeps the
+--  row. Migration 20261205120000_vendor_client_controls.
+--
 --  ── What is NOT in this file, because it was fixed in prisma/schema ──
 --  PR1 (#2410): 7 @default clauses (5 statements), 2 plain-btree @@index
 --  declarations, 1 ALTER INDEX … RENAME TO (`map:`), and 6 referential-
@@ -209,6 +222,12 @@ ALTER TABLE "AssetVulnerability" DROP CONSTRAINT "AssetVulnerability_remediation
 
 -- DropForeignKey
 ALTER TABLE "Audit" DROP CONSTRAINT "Audit_auditCycleId_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "AuditEvidenceRequest" DROP CONSTRAINT "AuditEvidenceRequest_auditChecklistItemId_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "AuditEvidenceRequest" DROP CONSTRAINT "AuditEvidenceRequest_controlId_tenantId_fkey";
 
 -- DropForeignKey
 ALTER TABLE "AuditPackShareComment" DROP CONSTRAINT "AuditPackShareComment_auditPackItemId_tenantId_fkey";
@@ -312,6 +331,12 @@ ALTER TABLE "VendorAssessmentAnswer" DROP CONSTRAINT "VendorAssessmentAnswer_evi
 -- DropForeignKey
 ALTER TABLE "VendorAssessmentAnswer" DROP CONSTRAINT "VendorAssessmentAnswer_templateQuestionId_tenantId_fkey";
 
+-- DropForeignKey
+ALTER TABLE "VendorClientControl" DROP CONSTRAINT "VendorClientControl_controlId_tenantId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "VendorClientControl" DROP CONSTRAINT "VendorClientControl_documentId_tenantId_fkey";
+
 -- DropIndex
 DROP INDEX "Control_code_trgm_idx";
 
@@ -320,9 +345,6 @@ DROP INDEX "Control_name_trgm_idx";
 
 -- DropIndex
 DROP INDEX "Control_objective_trgm_idx";
-
--- AlterTable
-ALTER TABLE "AuditorAccount" ALTER COLUMN "emailHash" DROP NOT NULL;
 
 -- AlterTable
 ALTER TABLE "User" ALTER COLUMN "emailHash" DROP NOT NULL;
@@ -353,6 +375,12 @@ ALTER TABLE "AuditPackShareComment" ADD CONSTRAINT "AuditPackShareComment_auditP
 
 -- AddForeignKey
 ALTER TABLE "ReadinessSnapshot" ADD CONSTRAINT "ReadinessSnapshot_auditCycleId_tenantId_fkey" FOREIGN KEY ("auditCycleId", "tenantId") REFERENCES "AuditCycle"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "AuditEvidenceRequest" ADD CONSTRAINT "AuditEvidenceRequest_controlId_tenantId_fkey" FOREIGN KEY ("controlId", "tenantId") REFERENCES "Control"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "AuditEvidenceRequest" ADD CONSTRAINT "AuditEvidenceRequest_auditChecklistItemId_tenantId_fkey" FOREIGN KEY ("auditChecklistItemId", "tenantId") REFERENCES "AuditChecklistItem"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "AccessReviewConnectedDecision" ADD CONSTRAINT "AccessReviewConnectedDecision_connectedAccountId_tenantId_fkey" FOREIGN KEY ("connectedAccountId", "tenantId") REFERENCES "ConnectedIdentityAccount"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -449,6 +477,12 @@ ALTER TABLE "RiskSuggestionItem" ADD CONSTRAINT "RiskSuggestionItem_assetId_tena
 
 -- AddForeignKey
 ALTER TABLE "Task" ADD CONSTRAINT "Task_findingId_tenantId_fkey" FOREIGN KEY ("findingId", "tenantId") REFERENCES "Finding"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "VendorClientControl" ADD CONSTRAINT "VendorClientControl_documentId_tenantId_fkey" FOREIGN KEY ("documentId", "tenantId") REFERENCES "VendorDocument"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "VendorClientControl" ADD CONSTRAINT "VendorClientControl_controlId_tenantId_fkey" FOREIGN KEY ("controlId", "tenantId") REFERENCES "Control"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "VendorAssessment" ADD CONSTRAINT "VendorAssessment_templateVersionId_tenantId_fkey" FOREIGN KEY ("templateVersionId", "tenantId") REFERENCES "VendorAssessmentTemplate"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;

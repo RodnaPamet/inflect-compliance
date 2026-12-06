@@ -205,10 +205,10 @@ describe('resolveRoleFromGroups — AI_ADMIN (#3699 deploy 2)', () => {
 });
 
 describe('NEVER_GROUP_MAPPED_ROLES — the read-side half of the schema', () => {
-    it('is exactly the roles the mapping schema refuses (OWNER), so a stored row cannot do what the API cannot', () => {
+    it('is exactly the roles the mapping schema refuses (OWNER, EXTERNAL_AUDITOR), so a stored row cannot do what the API cannot', () => {
         const refusedBySchema = TENANT_ROLES.filter((r) => !(ENTRA_MAPPABLE_ROLES as readonly string[]).includes(r));
         expect([...NEVER_GROUP_MAPPED_ROLES].sort()).toEqual([...refusedBySchema].sort());
-        expect(NEVER_GROUP_MAPPED_ROLES).toEqual(['OWNER']);
+        expect(NEVER_GROUP_MAPPED_ROLES).toEqual(['OWNER', 'EXTERNAL_AUDITOR']);
     });
 
     it('a STORED OWNER mapping never wins, even at the top priority and with no ceiling', () => {

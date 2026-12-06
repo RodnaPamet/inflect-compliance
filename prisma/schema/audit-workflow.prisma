@@ -6,10 +6,11 @@
 //    • AuditCycle                   — the engagement a fieldwork audit sits in
 //    • AuditPack + AuditPackItem    — the evidence bundle handed to an auditor
 //    • AuditPackShare + …Comment    — the share link and its comment thread
-//    • AuditorAccount + AuditorPackAccess — external-auditor RBAC tier
 //    • ReadinessSnapshot            — the readiness trend time-series
 //    • AuditWorkpaper + …Finding    — the auditor agent's re-performance of
 //                                     one procedure for one period (#3675)
+//    • AuditEvidenceRequest + its requesters, requestees, linked evidence
+//      and per-audit number sequence — evidence "provided by client" (#6038)
 //
 //  THIS IS NOT THE PLATFORM AUDIT TRAIL. The hash-chained immutable
 //  event log (AuditLog / OrgAuditLog) lives in `audit-trail.prisma`.
@@ -53,6 +54,8 @@ model Audit {
   auditCycle      AuditCycle?          @relation(fields: [auditCycleId, tenantId], references: [id, tenantId])
   checklist       AuditChecklistItem[]
   findings        Finding[]
+  // Auditor step 9 (#6038) — the audit's evidence requests. Cascade with it.
+  evidenceRequests AuditEvidenceRequest[]
 
   @@unique([id, tenantId])
   @@index([tenantId])
@@ -77,6 +80,8 @@ model AuditChecklistItem {
   tenant      Tenant          @relation(fields: [tenantId], references: [id])
   // Auditor step 8 (#6037) — discussion on the checklist item. Cascades with it.
   comments    Comment[]
+  // Auditor step 9 (#6038) — requests that name this item. SET NULL ("auditChecklistItemId").
+  evidenceRequests AuditEvidenceRequest[]
 
   /// Composite parent key for `Comment.(auditChecklistItemId, tenantId)`
   /// (#6037), so a comment can never name another tenant's checklist item.
@@ -107,6 +112,8 @@ model AuditCycle {
   // #6036 — findings carried forward into this cycle (no audit yet).
   findings           Finding[]
   readinessSnapshots ReadinessSnapshot[]
+  // #6042 — External auditor grants scoped to this cycle (cascade on delete).
+  externalAuditorGrantCycles ExternalAuditorGrantCycle[]
 
   @@index([tenantId, frameworkKey, status])
   @@index([tenantId, deletedAt])
@@ -141,7 +148,6 @@ model AuditPack {
   tenant          Tenant                  @relation(fields: [tenantId], references: [id])
   items           AuditPackItem[]
   shares          AuditPackShare[]
-  auditorAccess   AuditorPackAccess[]
   shareComments   AuditPackShareComment[]
 
   @@unique([id, tenantId])
@@ -178,10 +184,11 @@ model AuditPackShare {
   tenantId        String
   auditPackId     String
   tokenHash       String
-  /// #6032 — every link made since expires (30 days by default, at most
-  /// 365); a migration gave each open-ended link 30 days from its deploy.
-  /// The column stays nullable until #6046 enforces it, so a container of
-  /// the previous build mid-deploy can still write.
+  /// #6032 — every link expires (30 days by default, at most 365). The
+  /// database requires it since #6046: the CHECK
+  /// `AuditPackShare_expiresAt_required` refuses NULL. The Prisma type stays
+  /// optional only because Prisma does not model CHECKs; every reader treats
+  /// a NULL as expired.
   expiresAt       DateTime?
   createdByUserId String
   revokedAt       DateTime?
@@ -249,45 +256,6 @@ model AuditPackShareComment {
   @@index([auditPackId])
   @@index([auditPackShareId])
   @@index([auditPackItemId])
-}
-
-model AuditorAccount {
-  id         String              @id @default(cuid())
-  tenantId   String
-  // GAP-21: stored encrypted at rest. Lookup uniqueness is enforced
-  // on (tenantId, emailHash) — the random-IV ciphertext column
-  // cannot anchor uniqueness on its own.
-  // `emailHash` is nullable in TS (middleware populates) / NOT NULL
-  // in DB (migration enforced). Same drift pattern as User.emailHash
-  // — see that comment for rationale.
-  email      String              @map("emailEncrypted")
-  emailHash  String?
-  name       String?             @map("nameEncrypted")
-  status     AuditorStatus       @default(INVITED)
-  createdAt  DateTime            @default(now())
-  tenant     Tenant              @relation(fields: [tenantId], references: [id])
-  packAccess AuditorPackAccess[]
-
-  @@unique([id, tenantId])
-  @@unique([tenantId, emailHash])
-}
-
-model AuditorPackAccess {
-  // denorm-tenantId — Phase 2: junction with two composite parent
-  // FKs. See FindingEvidence for the rationale.
-  id          String         @id @default(cuid())
-  tenantId    String
-  auditorId   String
-  auditPackId String
-  grantedAt   DateTime       @default(now())
-  pack        AuditPack      @relation(fields: [auditPackId, tenantId], references: [id, tenantId])
-  auditor     AuditorAccount @relation(fields: [auditorId, tenantId], references: [id, tenantId])
-  tenant      Tenant         @relation(fields: [tenantId], references: [id])
-
-  @@unique([auditorId, auditPackId])
-  @@index([tenantId])
-  @@index([tenantId, auditPackId])
-  @@index([tenantId, auditorId])
 }
 
 /// Persisted time-series snapshot of a readiness computation
@@ -864,4 +832,217 @@ model AuditWorkpaperNarrative {
   /// One narrative per workpaper, ever — the capture's idempotency key, and
   /// the tenant-leading construct that indexes the `workpaperId` FK.
   @@unique([tenantId, workpaperId])
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  EVIDENCE REQUESTS ("provided by client") — auditor step 9 (#6038,
+//  owner decisions 2026-12-01).
+// ═══════════════════════════════════════════════════════════════════
+
+/// One request for evidence in one audit, numbered per audit (R-1, R-2 …).
+///
+/// The auditor side (its requesters, at most five, each holding audit
+/// fieldwork) opens, edits, accepts, returns, reopens and cancels it; the
+/// client side (its requestees, one to five members who can upload evidence)
+/// links evidence and submits. Nobody is on both sides, and nobody accepts a
+/// response they submitted. The only writer is
+/// `src/app-layer/usecases/audit-evidence-requests.ts`; the rules are
+/// `src/lib/audit-evidence-requests/rules.ts`.
+///
+/// `description`, `responseNote` and `returnReason` are encrypted at rest
+/// (Epic B manifest) and sanitised on write; no audit row, notification or
+/// email carries them.
+model AuditEvidenceRequest {
+  id                   String                     @id @default(cuid())
+  tenantId             String
+  auditId              String
+  /// Per audit, from `AuditEvidenceRequestSequence`; never changes.
+  number               Int
+  title                String
+  description          String?
+  /// Optional pointers to what the request is about. Column-scoped SET NULL in
+  /// the migration, so deleting a control or checklist item keeps the request.
+  controlId            String?
+  auditChecklistItemId String?
+  dueDate              DateTime?
+  status               AuditEvidenceRequestStatus @default(DRAFT)
+  createdByUserId      String
+  openedAt             DateTime?
+  openedByUserId       String?
+  submittedAt          DateTime?
+  submittedByUserId    String?
+  responseNote         String?
+  decidedAt            DateTime?
+  decidedByUserId      String?
+  returnReason         String?
+  cancelledAt          DateTime?
+  cancelledByUserId    String?
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+
+  tenant             Tenant                          @relation(fields: [tenantId], references: [id])
+  audit              Audit                           @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  control            Control?                        @relation(fields: [controlId, tenantId], references: [id, tenantId])
+  auditChecklistItem AuditChecklistItem?             @relation(fields: [auditChecklistItemId, tenantId], references: [id, tenantId])
+  requesters         AuditEvidenceRequestRequester[]
+  requestees         AuditEvidenceRequestRequestee[]
+  evidenceLinks      AuditEvidenceRequestEvidence[]
+  comments           Comment[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, auditId, number])
+  @@index([tenantId, status, dueDate])
+  @@index([tenantId, controlId])
+  @@index([tenantId, auditChecklistItemId])
+}
+
+/// A member on the auditor side of a request: the one who created it plus up
+/// to four more, all notified, any of whom decides it. At most five and never a
+/// requestee of the same request (trigger `audit_evidence_request_people`).
+model AuditEvidenceRequestRequester {
+  id        String   @id @default(cuid())
+  tenantId  String
+  requestId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id])
+  request AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, requestId, userId])
+  @@index([tenantId, userId])
+}
+
+/// A member on the client side of a request: one to five, any of whom links
+/// evidence and submits. Never a requester of the same request (same trigger).
+model AuditEvidenceRequestRequestee {
+  id        String   @id @default(cuid())
+  tenantId  String
+  requestId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id])
+  request AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, requestId, userId])
+  @@index([tenantId, userId])
+}
+
+/// Evidence a requestee linked to answer a request. Linking never changes the
+/// evidence row; the link goes with either side.
+model AuditEvidenceRequestEvidence {
+  id             String   @id @default(cuid())
+  tenantId       String
+  requestId      String
+  evidenceId     String
+  linkedByUserId String
+  createdAt      DateTime @default(now())
+
+  tenant   Tenant               @relation(fields: [tenantId], references: [id])
+  request  AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  evidence Evidence             @relation(fields: [evidenceId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, requestId, evidenceId])
+  @@index([tenantId, evidenceId])
+}
+
+/// The next request number of one audit: an upsert-increment, the
+/// `TaskKeySequence` pattern keyed per audit.
+model AuditEvidenceRequestSequence {
+  tenantId  String
+  auditId   String
+  lastValue Int    @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@id([tenantId, auditId])
+}
+
+// ─── External auditor grants (#6042, auditor step 13) ───────────────────
+//
+// What an External auditor may read: per area VIEW (and, on EVIDENCE only,
+// DOWNLOAD), over the whole workspace or what the chosen audit cycles'
+// frameworks reach. Loaded fresh on every request onto `ctx.externalAudit`
+// (`src/lib/external-audit/authority.ts`) and applied by
+// `src/app-layer/policies/external-audit-scope.ts`. Never a permission key:
+// the role itself holds none. Written only by `usecases/external-auditors.ts`
+// (the pane) and `usecases/tenant-invites.ts` (redemption moves the grant
+// from its invitation to the membership), #6044.
+
+model ExternalAuditorGrant {
+  id              String                 @id @default(cuid())
+  tenantId        String
+  /// Exactly one of `membershipId` (a redeemed grant) and `inviteId` (one an
+  /// invitation still carries) — a CHECK holds it.
+  membershipId    String?
+  inviteId        String?
+  scopeMode       ExternalAuditScopeMode
+  /// Required: External auditor access always ends (default 90 days).
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  createdByUserId String
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  tenant     Tenant                      @relation(fields: [tenantId], references: [id])
+  membership TenantMembership?           @relation(fields: [membershipId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  invite     TenantInvite?               @relation(fields: [inviteId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  areas      ExternalAuditorGrantArea[]
+  cycles     ExternalAuditorGrantCycle[]
+
+  @@unique([id, tenantId])
+  /// One grant per membership and per invitation (the one-to-one sides).
+  @@unique([membershipId, tenantId])
+  @@unique([inviteId, tenantId])
+  @@index([tenantId, expiresAt])
+}
+
+model ExternalAuditorGrantArea {
+  id          String            @id @default(cuid())
+  tenantId    String
+  grantId     String
+  area        ExternalAuditArea
+  canView     Boolean           @default(true)
+  /// Download implies view, and exists only on EVIDENCE — two CHECKs.
+  canDownload Boolean           @default(false)
+
+  tenant Tenant               @relation(fields: [tenantId], references: [id])
+  grant  ExternalAuditorGrant @relation(fields: [grantId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([grantId, area])
+  @@index([tenantId, grantId])
+}
+
+model ExternalAuditorGrantCycle {
+  id           String @id @default(cuid())
+  tenantId     String
+  grantId      String
+  auditCycleId String
+
+  tenant Tenant               @relation(fields: [tenantId], references: [id])
+  grant  ExternalAuditorGrant @relation(fields: [grantId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  /// Cascade: a deleted cycle takes its row with it, and the grant only
+  /// narrows (`CYCLES` with no cycle sees nothing).
+  cycle  AuditCycle           @relation(fields: [auditCycleId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([grantId, auditCycleId])
+  @@index([tenantId, grantId])
+  @@index([tenantId, auditCycleId])
+}
+
+/// The tenant's default for a new External auditor's grant. Configuration
+/// only: copied into a grant at invitation (Step 15) and never read for
+/// authority.
+model ExternalAuditorGrantTemplate {
+  id         String                 @id @default(cuid())
+  tenantId   String                 @unique
+  scopeMode  ExternalAuditScopeMode @default(WORKSPACE)
+  /// 1..365, a CHECK.
+  expiryDays Int                    @default(90)
+  /// `{ area, canView, canDownload }[]`, read through `parseGrantTemplateAreas`.
+  areasJson  Json                   @default("[]")
+  updatedAt  DateTime               @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
 }

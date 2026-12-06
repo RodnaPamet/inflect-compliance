@@ -98,7 +98,10 @@ export type MonitoredEntityType =
     // AND the link href from it, so those reminders arrived labelled as the
     // wrong entity and linked to the wrong list page.
     | 'AUDIT_CYCLE'
-    | 'FINDING';
+    | 'FINDING'
+    // An evidence request's due date (#6040): one item per requester and per
+    // person asked, each owned by that person.
+    | 'AUDIT_EVIDENCE_REQUEST';
 
 /**
  * Urgency classification for due items.
@@ -199,6 +202,13 @@ export interface AccessReviewOverdueEscalationPayload {
 export interface TaskDueNotificationPayload {
     /** Optional: scope the scan to a single tenant. Omit for the
      *  system-wide nightly scan. */
+    tenantId?: string;
+}
+
+/** Evidence request due reminders — in-app 7d / 1d / due-day bells (#6040) */
+export interface EvidenceRequestDueNotificationPayload {
+    /** Optional: scope the scan to a single tenant. Omit for the
+     *  system-wide daily scan. */
     tenantId?: string;
 }
 
@@ -939,6 +949,7 @@ export interface JobPayloadMap {
     'access-review-reminder': AccessReviewReminderPayload;
     'access-review-overdue-escalation': AccessReviewOverdueEscalationPayload;
     'task-due-notification': TaskDueNotificationPayload;
+    'evidence-request-due-notification': EvidenceRequestDueNotificationPayload;
     'sharepoint-delta-sync': SharePointDeltaSyncPayload;
     'sharepoint-delta-sync-dispatch': SharePointDeltaSyncDispatchPayload;
     'sharepoint-policy-pull': SharePointPolicyPullPayload;
@@ -1730,6 +1741,12 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnFail: 500,
     },
     'task-due-notification': {
+        attempts: 2,
+        backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: 200,
+        removeOnFail: 500,
+    },
+    'evidence-request-due-notification': {
         attempts: 2,
         backoff: { type: 'exponential', delay: 5000 },
         removeOnComplete: 200,

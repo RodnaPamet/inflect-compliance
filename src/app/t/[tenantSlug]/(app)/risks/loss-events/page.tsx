@@ -433,7 +433,7 @@ export default function LossEventsPage() {
                             selectAction={(v) => setSource(v as Source)}
                         />
                     </div>
-                    <Button variant="primary" onClick={record} disabled={busy || !amount.trim()}>
+                    <Button variant="secondary" onClick={record} disabled={busy || !amount.trim()}>
                         {busy ? t('lossEvents.recording') : t('lossEvents.record')}
                     </Button>
                 </div>

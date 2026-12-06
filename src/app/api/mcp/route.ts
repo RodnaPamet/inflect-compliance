@@ -40,7 +40,11 @@ import { NextRequest } from 'next/server';
 
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
-import { isAppError, unauthorized } from '@/lib/errors/types';
+import { traceOperation } from '@/lib/observability/tracing';
+import { linkFromMeta } from '@/lib/observability/trace-context';
+import { publicBaseUrl } from '@/lib/http/public-base-url';
+import { wwwAuthenticateChallenge } from '@/lib/mcp/oauth-metadata';
+import { badRequest, isAppError, unauthorized } from '@/lib/errors/types';
 import {
     enforceApiKeyRateLimit,
     isRateLimitBypassed,
@@ -50,7 +54,9 @@ import {
 import { completeMcpAuthentication, verifyMcpCredential } from '@/lib/mcp/auth';
 import { assertMcpArgumentsAllowed } from '@/lib/mcp/argument-guard';
 import {
+    admitMcpPayload,
     dispatchMcp,
+    httpStatusOf,
     rpcError,
     RpcErrorCode,
     type JsonRpcRequest,
@@ -61,13 +67,38 @@ import { listReadToolDescriptors, runReadTool, McpToolNotFoundError } from '@/li
 import { approvedToolDescriptors } from '@/lib/agentic/tool-manifest-store';
 import {
     listProposeToolDescriptors,
-    runProposeTool,
+    runProposeToolAskingUser,
     isProposeTool,
     McpProposeToolNotFoundError,
 } from '@/lib/mcp/tools/propose-tools';
-import { listMcpResources, readMcpResource } from '@/lib/mcp/resources';
+import {
+    completeMcpResourceArgument,
+    listMcpResourceTemplates,
+    listMcpResources,
+    readMcpResource,
+} from '@/lib/mcp/resources';
+import { completeMcpPromptArgument, getMcpPrompt, listMcpPrompts } from '@/lib/mcp/prompts';
+import { listenFilterOf, openListenBaseline, type SubscriptionSource } from '@/lib/mcp/subscriptions';
+import { listenResponse } from '@/lib/mcp/listen-response';
+import type { McpInvocation } from '@/lib/mcp/authorize';
+import { MAX_OPEN_LISTEN_STREAMS_PER_KEY } from '@/lib/mcp/open-subscriptions';
 
 export const runtime = 'nodejs';
+
+/**
+ * A refused credential answers with where to learn how to authenticate
+ * (RFC 9728 §5.1, #6120): `WWW-Authenticate: Bearer resource_metadata="…"`.
+ */
+async function challengingOn401<T>(req: NextRequest, step: () => Promise<T>): Promise<T> {
+    try {
+        return await step();
+    } catch (err) {
+        if (isAppError(err) && err.status === 401) {
+            err.responseHeaders = { 'WWW-Authenticate': wwwAuthenticateChallenge(publicBaseUrl(req)) };
+        }
+        throw err;
+    }
+}
 
 /**
  * POST /api/mcp — the single JSON-RPC endpoint. Auth failures (missing/invalid
@@ -75,12 +106,17 @@ export const runtime = 'nodejs';
  * Tool/resource errors surface IN-BAND as JSON-RPC errors (HTTP 200) so the
  * client's MCP session stays intact and no internal detail leaks.
  */
+/** The method as a span attribute: the caller writes it, so only a plain name is kept. */
+function spanMethodName(method: unknown): string {
+    return typeof method === 'string' && /^[A-Za-z0-9_./-]{1,64}$/.test(method) ? method : 'other';
+}
+
 export const POST = withApiErrorHandling(async (req: NextRequest) => {
     // Transport-level auth, step one — throws unauthorized/forbidden → HTTP
     // 401/403. Only the credential and its MCP scope: cheap, and enough to know
     // which key to charge. Building the invocation is step two, after the
     // charge (#4205).
-    const verified = await verifyMcpCredential(req);
+    const verified = await challengingOn401(req, () => verifyMcpCredential(req));
 
     // ── The per-key budget, charged per MESSAGE, before any work ────────────
     //
@@ -118,8 +154,17 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         );
     }
 
+    // Which protocol era the body speaks, and whether a stateless (2026-07-28)
+    // body may go on: one message, a served version, headers that mirror the
+    // body (#6119). Checked before any work, and charged one unit like any
+    // other malformed request. A handshake-era body passes through untouched.
+    const admitted = admitMcpPayload(payload, req.headers);
+    if (!admitted.ok) {
+        return charge(1) ?? jsonResponse(admitted.body, { status: admitted.status });
+    }
+
     // JSON-RPC allows a single request or a batch (array).
-    const requests = Array.isArray(payload) ? payload : [payload];
+    const requests = admitted.requests;
 
     // A batch larger than the whole budget could never fit, so it is refused
     // as a malformed request rather than told to retry. An empty batch is
@@ -149,7 +194,15 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
     // per HTTP request and passed down, so a tool cannot construct its own —
     // which is what makes "no tool self-authorizes" a structural property
     // rather than a convention.
-    const { invocation } = await completeMcpAuthentication(verified);
+    const { invocation } = await challengingOn401(req, () => completeMcpAuthentication(verified));
+
+    const listOfferedTools = () =>
+        approvedToolDescriptors(invocation.ctx.tenantId, [
+            ...listReadToolDescriptors(invocation),
+            ...listProposeToolDescriptors(invocation),
+        ]);
+    const offeredToolNames = async () =>
+        new Set((await listOfferedTools()).map((t) => t.name));
 
     const handlers: McpHandlers = {
         // The catalogue is filtered TWICE and the second filter is the newer
@@ -159,11 +212,7 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         // where a description is delivered into the model's context — it does
         // its work there whether or not that tool is ever called. See
         // `approvedToolDescriptors`.
-        listTools: () =>
-            approvedToolDescriptors(invocation.ctx.tenantId, [
-                ...listReadToolDescriptors(invocation),
-                ...listProposeToolDescriptors(invocation),
-            ]),
+        listTools: listOfferedTools,
         // Read tools and propose (write-proposal) tools share the endpoint. Read
         // tools require the resource scope; propose tools additionally require
         // the mcp:propose capability. A propose tool NEVER creates a record — it
@@ -174,8 +223,10 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         // `authorizeToolCall` (#4205). A propose call is not scanned here: the
         // queue scans the proposed content itself and quarantines a non-clean
         // item as a row a reviewer sees (see `assertMcpArgumentsAllowed`).
-        callTool: async (name, args) => {
-            if (isProposeTool(name)) return runProposeTool(invocation, name, args);
+        callTool: async (name, args, elicitation) => {
+            if (isProposeTool(name)) {
+                return runProposeToolAskingUser(invocation, name, args, elicitation);
+            }
             return runReadTool(invocation, name, args, {
                 beforeRun: () => assertMcpArgumentsAllowed(invocation.ctx, name, args),
             });
@@ -185,7 +236,31 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         // enforcement only, no audit row on refusal, no audience, no ceiling.
         listResources: () => listMcpResources(invocation),
         readResource: (uri) => readMcpResource(invocation, uri),
+        // Templates and completion (#6121) take the invocation too, and the
+        // resources gate: they name only what `resources/list` already names.
+        listResourceTemplates: () => listMcpResourceTemplates(invocation),
+        complete: async (request) => {
+            const answer =
+                (await completeMcpResourceArgument(invocation, request)) ??
+                (await completeMcpPromptArgument(invocation, request));
+            if (!answer) throw badRequest('Unknown completion reference');
+            return answer;
+        },
+        // Prompts (#6121) are offered only with their tools: the names come
+        // from the SAME filtered list `tools/list` answers, so a prompt never
+        // plans a call this caller would be refused.
+        listensForChanges: true,
+        listPrompts: async () => listMcpPrompts(await offeredToolNames()),
+        getPrompt: async (name, args) =>
+            getMcpPrompt(invocation, name, args, await offeredToolNames()),
     };
+
+    // `subscriptions/listen` (#6121) is the one request answered with a stream
+    // rather than a JSON body, so it is answered here, not by the dispatch. Only
+    // a stateless body names it: a handshake client has no listen stream.
+    if (admitted.modern && (requests[0] as JsonRpcRequest)?.method === 'subscriptions/listen') {
+        return answerListen(requests[0] as JsonRpcRequest, invocation, req.signal);
+    }
 
     const responses: JsonRpcResponse[] = [];
 
@@ -193,7 +268,15 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         const request = raw as JsonRpcRequest;
         const id = request?.id ?? null;
         try {
-            const response = await dispatchMcp(request, handlers);
+            // One span per message, LINKED to the trace its `params._meta`
+            // names, if any (#6118). The request's own parent is its header's.
+            const link = linkFromMeta(request?.params);
+            const response = await traceOperation(
+                'mcp.message',
+                { 'mcp.method.name': spanMethodName(request?.method) },
+                () => dispatchMcp(request, handlers),
+                link ? [link] : undefined,
+            );
             if (response !== null) responses.push(response);
         } catch (err) {
             responses.push(toRpcError(id, err));
@@ -205,8 +288,8 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         return new Response(null, { status: 202 });
     }
 
-    const body = Array.isArray(payload) ? responses : responses[0];
-    return jsonResponse(body);
+    if (admitted.batch) return jsonResponse(responses);
+    return jsonResponse(responses[0], { status: httpStatusOf(responses[0], admitted.modern) });
 }, {
     // The pre-authentication ceiling, in its own scope: MCP traffic no longer
     // shares the `api-mutation` bucket every other route called from the same
@@ -215,14 +298,65 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
 });
 
 /**
- * GET /api/mcp — this server does not open a server-initiated SSE stream (read
- * tools produce no server→client notifications). Return 405 per the streamable
- * HTTP transport's optional-GET semantics.
+ * GET /api/mcp — no standalone SSE stream. The 2026-07-28 revision replaced it
+ * with `subscriptions/listen`, a POST answered with a stream (#6121), and a
+ * handshake-era client is offered no notifications. Return 405 per the
+ * streamable HTTP transport's optional-GET semantics.
  */
 export function GET() {
     return jsonResponse(
         { error: 'method_not_allowed', message: 'MCP requests use POST' },
         { status: 405 },
+    );
+}
+
+/**
+ * Open a `subscriptions/listen` stream, or answer why not as JSON.
+ *
+ * The baseline is read BEFORE the stream opens, through the same gated resource
+ * callbacks every later poll uses, so a key refused resources is refused here
+ * with the gate's own error and an audit row, and no stream is opened for it.
+ */
+async function answerListen(
+    request: JsonRpcRequest,
+    invocation: McpInvocation,
+    signal: AbortSignal,
+): Promise<Response> {
+    const id = request.id ?? null;
+    const filter = listenFilterOf(request.params);
+    if (!filter) {
+        return jsonResponse(rpcError(id, RpcErrorCode.InvalidParams, 'Invalid notification filter'), {
+            status: 400,
+        });
+    }
+    const source: SubscriptionSource = {
+        listResourceUris: async () => (await listMcpResources(invocation)).map((r) => r.uri),
+        readResourceText: async (uri) =>
+            (await readMcpResource(invocation, uri)).contents.map((c) => c.text).join('\n'),
+    };
+    let baseline;
+    try {
+        baseline = await openListenBaseline(filter, source);
+    } catch (err) {
+        const response = toRpcError(id, err);
+        return jsonResponse(response, { status: httpStatusOf(response, true) });
+    }
+    const stream = listenResponse({
+        id,
+        apiKeyId: invocation.ctx.apiKeyId ?? '',
+        baseline,
+        source,
+        requestSignal: signal,
+        toRpcError: (err) => toRpcError(id, err),
+    });
+    if (stream) return stream;
+    return jsonResponse(
+        rpcError(
+            id,
+            RpcErrorCode.InvalidRequest,
+            `This key already holds ${MAX_OPEN_LISTEN_STREAMS_PER_KEY} open subscriptions; close one first.`,
+        ),
+        { status: 429 },
     );
 }
 

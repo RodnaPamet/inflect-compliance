@@ -31,7 +31,7 @@ flowchart LR
   P0{{"Phase 0 · size and decide<br/>fidelity fixtures<br/>footprint on one VM<br/>D-L4-4 backend"}}:::gate
   P1["Phase 1 · DocumentParser seam<br/>parse, then delete the dataset<br/>in-deployment dial, byte cap, deadline<br/>holds-nothing test"]:::todo
   P2["Phase 2 · into the index<br/>sections bound the chunks<br/>tables become table chunks<br/>page and section citations"]:::todo
-  P3["Phase 3 · nightly parse-eval<br/>dated marker a guard parses<br/>then blocking"]:::todo
+  P3["Phase 3 · nightly parse-eval<br/>dated marker a guard parses<br/>first record committed 2026-12-04"]:::done
   WV["weaviate P2"]:::ext
   RT["nemotron-retriever P1"]:::ext
   REC["Parse-fidelity record"]:::eval
@@ -50,15 +50,34 @@ flowchart LR
 
 ## Current state (true today)
 
-- **Uploads exist, parsing does not.** Evidence files are `FileRecord` rows
-  scanned by ClamAV before storage (`docs/cloud-storage.md`); policies carry
-  `PolicyVersion.contentText` (encrypted); vendor documents have an AI feature
-  of their own (`src/app-layer/ai/vendor-doc/`); PDFs are *produced* by the
-  product (audit packs, exports — `tests/pdf/`). No module extracts layout,
-  tables or OCR text from an uploaded document.
-- **No chunker.** [`weaviate.md`](./weaviate.md) Phase 2 introduces a plain
-  paragraph chunker as a placeholder precisely so RAGFlow is an upgrade of one
-  seam rather than a prerequisite for the index.
+- **The parser is a nightly service, and the knowledge index calls it.** The
+  `DocumentParser` seam (Phase 1) and its Docling backend exist, and the
+  production Compose file defines docling-serve as a batch its host timers run
+  from 00:15 to 01:45 UTC (on the VM once `VM apply` applies it; the
+  `VM check` `parser-window` check reports whether it has). Since Phase 2 the
+  `knowledge-index` job parses evidence files through it, in that window.
+  `DOC_PARSER_BASE_URL` is unset as shipped, and while it is no file is
+  indexed.
+- **The fidelity eval runs nightly** (Phase 3). The `Parse fidelity` workflow
+  parses the ten-document set through the seam at 03:10 UTC on a GitHub
+  runner, holds D-L4-12's floors (a miss fails it after
+  `PARSE-EVAL-NON-BLOCKING-UNTIL: 2027-01-04`), opens an issue on a miss or a
+  failure, and stages an `inflect-parse-fidelity/2` record for a reviewed
+  commit under `evals/parse/records/`. The first record is committed:
+  `evals/parse/records/2026-12-04-docling-serve-1.38.2-stitch-1.json` (run
+  47323877630 on `main`: headings 97.7%, table cells 99.2%, rows 96.6%, every
+  floor met; 2,469 MiB peak).
+- **Evidence files enter the index through the parser.** Evidence files are
+  `FileRecord` rows scanned by ClamAV before storage (`docs/cloud-storage.md`);
+  a CLEAN one held by a live evidence record is parsed, guarded and cut into
+  `sections@1` chunks: sections bound them, each table is one Markdown chunk,
+  and each chunk carries its page and section path. Policies carry
+  `PolicyVersion.contentText` (encrypted), cut by `paragraph@1`; vendor
+  documents have an AI feature of their own (`src/app-layer/ai/vendor-doc/`).
+- **Two chunkers.** [`weaviate.md`](./weaviate.md) Phase 2's plain paragraph
+  chunker (`paragraph@1`) cuts policy text and a text file the parser cannot
+  read; the section chunker (`sections@1`) cuts parsed files, under a revision
+  that also names the parser.
 - **Operational weight is a single VM** running eight services
   (`deploy/docker-compose.prod.yml`). RAGFlow's reference deployment is itself
   a Compose stack — the server plus Elasticsearch (or Infinity), MySQL, MinIO
@@ -201,7 +220,7 @@ runs on the VM, reachable only from `worker`.
       the stub with a WARN and a `fallbackFrom` label; every other refusal,
       `EGRESS_REFUSED` included, stands. A host that does not resolve is
       `UNREACHABLE`, not `EGRESS_REFUSED`: nothing was refused.
-- [ ] 1.3 Compose service for the backend, digest-pinned, worker-network only,
+- [x] 1.3 Compose service for the backend, digest-pinned, worker-network only,
       no published ports; secrets in `.env.prod`. **A nightly batch, not an
       always-on service** (owner, 2026-11-13, D-CAP-1's smaller pieces): the
       service sits under a Compose profile so `up -d` never starts it; a host
@@ -216,16 +235,44 @@ runs on the VM, reachable only from `worker`.
       `http://docling:5001` on the worker network is what it expects — no TLS
       terminator and no `EGRESS_PRIVATE_CIDR_ALLOWLIST` entry. A URL naming a
       host that resolves outside the deployment parses nothing and says
-      `EGRESS_REFUSED`.
+      `EGRESS_REFUSED`. Done 2026-12-03: `docling` in
+      `deploy/docker-compose.prod.yml` (docling-serve-cpu v1.38.2 by the
+      digest Phase 0 measured, 3,072 MiB and 1.0 CPU at half weight) under the
+      `parser` profile, on the internal `parser` network it shares with the
+      worker alone; read-only root, scratch on tmpfs, no volume, no published
+      port, no environment file (its one value, the optional key, is
+      interpolated from `.env.prod`). The timers are `deploy/parser/`,
+      installed by `apply.sh`'s host config set: the start refuses outside the
+      window and waits for health, the stop REMOVES the container (`rm
+      --stop`) at 01:45 and again hourly from 02:45 as a backstop. The
+      `VM check` `parser-window` check reports both timers and fails when a
+      parser container exists outside the window. `DOC_PARSER_BASE_URL` is in
+      `deploy/.env.prod.example` without a value, so the app stays on the stub
+      until the operator sets `http://docling:5001`. The "not the window"
+      versus outage distinction belongs to the indexing job and lands with it
+      in Phase 2.
 - [x] 1.4 `src/env.ts`: `DOC_PARSER_BASE_URL`, `DOC_PARSER_API_KEY` (optional,
       empty = absent; absent = nothing external is constructed and the stub
       parses).
-- [ ] 1.5 Inventory row in `docs/sub-processors.md` in the "not a sub-processor
+- [x] 1.5 Inventory row in `docs/sub-processors.md` in the "not a sub-processor
       — runs inside the deployment" style the `legacy-mcp` row uses, so the
       register is complete. Lands with 1.3, when there is a service to list.
-- [ ] 1.6 The "holds nothing" test, restated for a stateless backend: against
+      Done 2026-12-03: "Document parser (`docling`)".
+- [x] 1.6 The "holds nothing" test, restated for a stateless backend: against
       the real service in the integration project, a parse leaves no file in
-      the service's scratch volume or result store. Needs 1.3.
+      the service's scratch volume or result store. Needs 1.3. Done
+      2026-12-03, **in the Parse fidelity workflow, not the integration
+      project**: the integration shards cannot carry a 2 GiB model image and
+      its boot. `scripts/parse-fidelity/service.ts` starts the container from
+      the Compose service itself (digest, read-only root, tmpfs, limits,
+      environment), and `holds-nothing.ts` fails the job unless the root is
+      read-only, there is no mount, the production healthcheck passes, two
+      documents (a table, a scan) parse through the app's seam, and afterwards
+      no file is left in any writable path and `docker diff` is unchanged. A
+      second container with no network boots and parses a scan, which is what
+      the internal network requires. The workflow is dispatched by hand, so
+      the test runs when somebody runs it (its unreachable-before-merge entry
+      says so).
 - [x] 1.7 Parser output is untrusted (G4): `guardParsedDocument`
       (`src/app-layer/ai/parsing/`) scans the text AND every table cell through
       `guardUntrustedInput`, withholds on any review-required verdict, and is
@@ -276,23 +323,61 @@ property; the test for it is the one that must never be weakened.
 layout-aware chunks; tables survive as tables.
 
 **Sub-phases.**
-- [ ] 2.1 `knowledge-index` ([`weaviate.md`](./weaviate.md) Phase 2) calls
+- [x] 2.1 `knowledge-index` ([`weaviate.md`](./weaviate.md) Phase 2) calls
       `parse()` for `FileRecord` sources (after ClamAV, from storage) and uses
       the returned sections as chunk boundaries; tables become one chunk each
-      with a Markdown rendering in `KnowledgeChunk.text`.
-- [ ] 2.2 Chunk metadata: `page`, `sectionPath`, `kind: 'text' | 'table'` on
-      `KnowledgeChunk`, so a citation can say "page 4, table 2".
-- [ ] 2.3 The chunker revision (parser backend + version + chunk policy) joins
-      the mount-gate revision key.
-- [ ] 2.4 Re-index on `FileRecord` replacement; delete chunks on file purge.
-- [ ] 2.5 Stitch a table continued across a page break back into one table
+      with a Markdown rendering in `KnowledgeChunk.text`. Done 2026-12-04: an
+      evidence file is indexable while a parser is configured, the row is
+      STORED and scanned CLEAN, no newer version replaced it and a live,
+      unarchived evidence record holds it (`services/knowledge-sources.ts`).
+      The job reads the bytes outside its transaction, checks them against
+      the row's SHA-256, parses, guards (G4) and cuts `sections@1` chunks
+      (`lib/knowledge/section-chunker.ts`); it stores them only if the row
+      still names those bytes. A table larger than 16,000 characters of
+      Markdown is cut into row groups that repeat its header, and a file is
+      bounded by the index's 2,000-chunk cap. A refusal on a text file falls
+      back to the plain chunker, labelled `FALLBACK_PLAIN`; on any other file
+      it fails the run as `PARSE_FAILED` (retried on an outage, its chunks
+      kept), and every parse is counted on `knowledge_index.parse`. File runs
+      are delayed into the parser's nightly window (00:30 UTC). With
+      `DOC_PARSER_BASE_URL` unset nothing is enqueued and no file is read.
+      Searched only by a caller who may download the file (`evidence.view`
+      and `evidence.download` on the write tier; `evidence.download` per row
+      for an API key).
+- [x] 2.2 Chunk metadata: `page`, `sectionPath`, `kind: 'text' | 'table'` on
+      `KnowledgeChunk`, so a citation can say "page 4, table 2". Done
+      2026-12-04 (migration `20261204120000_knowledge_chunk_location`): two
+      nullable columns and a defaulted one with CHECKs, RLS unchanged;
+      `sectionPath` is document text and joins `text` in the encryption
+      manifest. A `search_knowledge` hit carries them as `location`.
+- [x] 2.3 The chunker revision (parser backend + version + chunk policy) joins
+      the mount-gate revision key. Done 2026-12-04: the `chunker` term is
+      `paragraph@1` while no parser is configured (every record so far keeps
+      its key) and `paragraph@1;sections@1+docling-serve@1.38.2+stitch@1`
+      once one is, so the gate refuses until a record measured under that
+      parser lands. `DOCLING_SERVE_VERSION` is held equal to the image the
+      Compose file and the workflow pin.
+- [x] 2.4 Re-index on `FileRecord` replacement; delete chunks on file purge.
+      Done 2026-12-04: a replacement enqueues the replaced file (which leaves
+      the index, `REPLACED`) and the new one; a deleted or restored evidence
+      record, and every scan verdict (upload, webhook, rescan), enqueue their
+      file. The purge that reclaims a file's bytes deletes its chunks first,
+      and their vectors go by cascade.
+- [x] 2.5 Stitch a table continued across a page break back into one table
       before it is chunked (D-L4-12, owner 2026-11-27): consecutive tables on
       consecutive pages with the same column count, the later one either
       repeating the earlier one's header row (dropped when stitched) or
       starting with no header. Docling returned the fidelity set's two-page
       SoA as three tables with 5 of 46 rows whole; this is what lifts row
       recall over D-L4-12's 80% floor, and the parse-fidelity record is the
-      test that it did.
+      test that it did. Done 2026-12-04 (`lib/ai/parsing/table-stitch.ts`,
+      applied by the Docling client, so the index and the fidelity scorer
+      read the same stitched tables). The record showed the SoA as one
+      table, pages 1–3, 46 rows, and row recall unchanged: the 41 missing
+      rows each lost one cell, `Required by risk R-1xx`, which the narrow
+      column wraps at its hyphen and the parser joins as `R- 1xx`. The same
+      module now joins a hyphen wrapped before a digit
+      (`joinWrappedCellText`). Branch run 47288182322 (docling-serve v1.38.2): row recall 96.6% (113/117), table-cell recall 99.2% (514/518), heading recall 97.7% (43/44), every D-L4-12 floor met; the SoA 46/46 rows and 230/230 cells, one table over pages 1–3.
 
 **Prompt.**
 ```text
@@ -328,20 +413,46 @@ an invisible hole in a tenant's knowledge.
 produces a record.
 
 **Sub-phases.**
-- [ ] 3.1 Nightly job `parse-fidelity` (workflow shape copied from `dast.yml`:
+- [x] 3.1 Nightly job `parse-fidelity` (workflow shape copied from `dast.yml`:
       boot the backend as a service container, run the fixture set, upload the
       report, auto-issue on regression, dated `PARSE-EVAL-NON-BLOCKING-UNTIL:`
-      marker parsed by a guard — then blocking).
-- [ ] 3.2 Record format shared with [`ragas.md`](./ragas.md): set + raw per-case
-      scores + backend version, aggregates recomputed.
-- [ ] 3.3 Table-aware answers: the assistant/agents receive table chunks as
+      marker parsed by a guard — then blocking). Done 2026-12-04 by giving the
+      existing `Parse fidelity` workflow a schedule (03:10 UTC) rather than a
+      second workflow: it already started production's own container by
+      digest and ran the set through the seam. The marker is
+      `2027-01-04`; the floors step reads it from the workflow file, and
+      `tests/guardrails/parse-eval-workflow-pinning.test.ts` fails CI the day
+      after it. A failed run or a missed floor opens or comments on one issue.
+      It is NOT on the product's evaluations switch (#5986): it makes no model
+      call and spends nothing, and joining that set needs a new switch key and
+      a migration, an owner decision. It runs no Jest, so it is outside the
+      coverage partition.
+- [x] 3.2 Record format shared with [`ragas.md`](./ragas.md): set + raw per-case
+      scores + backend version, aggregates recomputed. Done 2026-12-04:
+      `inflect-parse-fidelity/2` (`src/lib/ai/evals/parse-record.ts`) names the
+      set by hash, the parser by `backendRevision` (the revision the knowledge
+      index keys its chunker on) and image digest, and holds raw counts per
+      document; `checkParseFidelityRecord` is strict, refuses a stored rate,
+      score or verdict by name, an empty record and self-contradicting counts,
+      and recomputes every figure. The nightly stages the record under
+      `commit/evals/parse/records/<day>-<revision>.json` in its artifact;
+      a committed one is re-read on every pull request.
+- [x] 3.3 Table-aware answers: the assistant/agents receive table chunks as
       Markdown with the source reference; `guardUntrustedInput` scans them like
-      any result (G4).
-- [ ] 3.4 The nightly holds D-L4-12's floors (owner, 2026-11-27): heading
+      any result (G4). Done 2026-12-04: Phase 2 already returned each table as
+      one Markdown chunk with its `location` (page, section path, `kind:
+      'table'`) and citation through `search_knowledge`, whose results pass
+      `runGuardedTool` on every surface. `tests/unit/knowledge-search-tool.test.ts`
+      now holds it: the text the model receives carries the whole table, its
+      page, section and cited record, and an injection in a table cell trips
+      the review latch.
+- [x] 3.4 The nightly holds D-L4-12's floors (owner, 2026-11-27): heading
       recall at least 95%, table-cell recall at least 90%, row recall at least
       80%, each over the whole set. Reported from Phase 0 on
-      (`PARSE_FIDELITY_FLOORS`, `scripts/parse-fidelity/score.ts`); a miss
-      fails the job only once the `PARSE-EVAL-NON-BLOCKING-UNTIL:` date passes.
+      (`PARSE_FIDELITY_FLOORS`, now in `src/lib/ai/evals/parse-record.ts`); a
+      miss fails the job only once the `PARSE-EVAL-NON-BLOCKING-UNTIL:` date
+      passes (`floorGate`). Done 2026-12-04; run 47301098525 met all three
+      (97.7 / 99.2 / 96.6%).
 
 **Prompt.**
 ```text

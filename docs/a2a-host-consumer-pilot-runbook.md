@@ -107,11 +107,11 @@ not the same as having been called by a real v1.0 client. So record:
 
 - whether the consumer sent `A2A-Version` at all, and with what value;
 - which credential carriage form the token request used;
-- whether it called `SendMessage`/`GetTask`, or something refused —
-  `SendStreamingMessage` and the push-notification operations are refused with
-  the spec's own capability errors, because the card declares
-  `streaming: false` and `pushNotifications: false`. A refusal there is a
-  finding about the client, not a defect;
+- whether it called `SendMessage`/`GetTask`, the streaming
+  `SendStreamingMessage`/`SubscribeToTask` (served since #6123), or something
+  refused — the push-notification operations are refused with the spec's own
+  capability error, because the card declares `pushNotifications: false`. A
+  refusal there is a finding about the client, not a defect;
 - whether it parsed the card's `supportedInterfaces`, and which interface it
   chose.
 

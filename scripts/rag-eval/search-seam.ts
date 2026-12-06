@@ -44,6 +44,7 @@
  * the way the revision states (`assertPlansMatchRevision`), so a revision that
  * says `hnsw` can never be carried by exact plans.
  */
+import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { HNSW_SEARCH } from '@/app-layer/repositories/vector-search-params';
 import type { VectorSearchQuery } from '@/app-layer/repositories/VectorRepository';
 import { knowledgeRetrieverRevision, type EmbeddingRouteFacts } from '@/app-layer/services/knowledge-search-revision';
@@ -81,5 +82,5 @@ export function searchSettings(k: number): SearchSettings {
 
 /** The revision a record is keyed by: the one the mount gate compares, for the embedding route the probe ran. */
 export function retrieverRevision(route: EmbeddingRouteFacts): RetrieverRevision {
-    return knowledgeRetrieverRevision(route);
+    return knowledgeRetrieverRevision(route, deploymentParserRevision());
 }

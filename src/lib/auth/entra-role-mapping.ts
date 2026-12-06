@@ -72,6 +72,8 @@ const ROLE_SENIORITY: Record<Role, number> = {
     AI_ADMIN: 2,
     READER: 1,
     AUDITOR: 0,
+    // #6041 — never mappable (`NEVER_GROUP_MAPPED_ROLES`), so never consulted.
+    EXTERNAL_AUDITOR: -1,
 };
 
 /**
@@ -109,8 +111,11 @@ const TIE_DECIDABLE_AGAINST: Partial<Record<Role, readonly Role[]>> = {
  * excludes rather than going empty — the resolver used to promote a stored
  * OWNER row, and it is the same defence. `tests/unit/entra-role-mapping.test.ts`
  * asserts it is exactly the complement of the schema's list.
+ *
+ * EXTERNAL_AUDITOR (#6041): an outside party's membership is granted only by
+ * an invitation in its own admin pane (deploy 2), never by a directory group.
  */
-export const NEVER_GROUP_MAPPED_ROLES: readonly Role[] = ['OWNER'];
+export const NEVER_GROUP_MAPPED_ROLES: readonly Role[] = ['OWNER', 'EXTERNAL_AUDITOR'];
 
 /**
  * Resolve the IC role a user earns from their AAD security-group membership.

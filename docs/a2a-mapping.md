@@ -177,6 +177,34 @@ authorization because no session stands behind the caller.
 5. **The answer.** The task's state and the run's proposals by status, after
    `guardEgress`; a pending proposal is reported as pending, never as done.
    `tasks/get` reaches only a run this peer started.
+6. **The list.** `tasks/list` (#6122, owner decisions of 2026-12-05) returns
+   the tasks this peer started in the last thirty days, newest first, paged
+   by an opaque token, and filterable by state (either spelling) and context.
+   Each task names its id, context and state only: no answer and no
+   proposals, which stay `tasks/get`'s, one task at a time. It is a pinned
+   peer's alone; a host consumer's `tasks/list` or `ListTasks` is refused
+   `UnsupportedOperationError`. `CancelTask` stays refused: cancelling a run is
+   a person's authority. A not-found task is the generic refusal, whose code
+   `-32001` is the specification's `TaskNotFoundError`.
+7. **The stream.** `message/stream` and `tasks/resubscribe` (#6123, owner
+   decisions of 2026-12-06; v1.0 `SendStreamingMessage` and `SubscribeToTask`
+   for a host consumer) are `message/send` and `tasks/get` answered as
+   `text/event-stream` (`src/lib/agentic/a2a/stream.ts`). A stream reports
+   only what `tasks/get` would: the run's status is read every two seconds,
+   and each time it moves one event carries the task as `tasks/get` answers
+   it, after `guardEgress`. A run that ends sends its final state and closes
+   the stream; a stream closes after ten minutes in any case, and on shutdown,
+   and the caller resubscribes. A pinned peer's every event carries its own
+   RESULT receipt over that event's exact bytes in the SSE `id:` field, kept as
+   an OUTBOUND `PeerAgentMessage` like every answer; a host consumer's events
+   carry none. Each principal may hold two open streams per process, and the
+   slot is reserved before a run starts, so `STREAM_LIMIT` (429) starts
+   nothing. The caller is re-admitted before every event (a peer's kill and
+   credential; a host consumer's whole admission but the hourly quota), and a
+   refusal ends the stream with nothing more sent. Streaming is declared on
+   the host-consumer cards; the peer card's capabilities change once, together
+   with push notifications, so every Inflect peer connection is re-approved
+   once rather than twice.
 
 ### Outbound: a task is an external tool call
 

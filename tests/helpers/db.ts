@@ -919,7 +919,7 @@ export function prismaTestClient(): any {
         const base = new PrismaClient({ adapter, transactionOptions: TENANT_TX_OPTIONS });
         // GAP-21: wire the same PII middleware production uses so
         // integration tests that write to encrypted-only models
-        // (User, AuditorAccount, UserIdentityLink) auto-populate the
+        // (User, UserIdentityLink) auto-populate the
         // *Hash columns. Tests that need to bypass the middleware
         // (e.g. rls-isolation.test.ts) construct their own raw
         // PrismaClient and provide emailHash explicitly.

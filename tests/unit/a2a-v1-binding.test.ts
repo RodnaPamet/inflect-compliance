@@ -235,6 +235,11 @@ describe('v1.0 method names', () => {
         expect(resolveV1Method('GetTask')).toEqual({ kind: 'ALIASED', v03Method: 'tasks/get' });
     });
 
+    it('aliases the streaming operations onto their v0.3 names (#6123)', () => {
+        expect(resolveV1Method('SendStreamingMessage')).toEqual({ kind: 'ALIASED', v03Method: 'message/stream' });
+        expect(resolveV1Method('SubscribeToTask')).toEqual({ kind: 'ALIASED', v03Method: 'tasks/resubscribe' });
+    });
+
     it('refuses ListTasks and CancelTask with UnsupportedOperationError', () => {
         // Decided, not overlooked: both would grant an outside caller new
         // authority — enumerating another organisation's activity, and

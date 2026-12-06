@@ -263,11 +263,23 @@ export async function addVendorDocument(ctx: RequestContext, vendorId: string, d
     folder?: string | null;
 }) {
     assertCanManageVendorDocs(ctx);
-    // A type a row may carry is not always one a person may record yet: the
-    // service-organisation report types are readable from deploy 1 and
-    // recordable from deploy 2 (#6017). The route's schema refuses them too.
+    // A type a row may carry is not always one a person may record: the
+    // service-organisation report types are recordable only while
+    // SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE is on (#6017, true since
+    // deploy 2). The route's schema reads the same list.
     if (!isRecordableVendorDocumentType(docInput.type)) {
         throw badRequest(`Document type ${docInput.type} cannot be recorded`);
+    }
+    // #6017 — a report's period feeds the ISA 402 coverage check, so a date
+    // that does not parse, or a period that ends before it starts, is refused
+    // here rather than stored and silently misread.
+    const validFrom = docInput.validFrom ? new Date(docInput.validFrom) : null;
+    const validTo = docInput.validTo ? new Date(docInput.validTo) : null;
+    if ((validFrom && Number.isNaN(validFrom.getTime())) || (validTo && Number.isNaN(validTo.getTime()))) {
+        throw badRequest('A document date is not a valid date.');
+    }
+    if (validFrom && validTo && validFrom.getTime() > validTo.getTime()) {
+        throw badRequest('The period starts after it ends.');
     }
     // Epic D.2 — sanitise the free-text columns before persistence.
     // `notes` is encrypted at rest (manifest); sanitisation closes the
