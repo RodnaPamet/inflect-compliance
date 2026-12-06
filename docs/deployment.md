@@ -661,8 +661,9 @@ never the upstream image itself** (owner decision, 2026-11-15; D-L4-11 in
 `docs/ai-architecture-roadmap.md`).
 
 **The image.** `deploy/tei-embed/Dockerfile` is the upstream CPU release by tag
-and digest (`text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c…c78d`, the one
-the D-L4-3 benchmark ran) plus `apt-get update && apt-get -y upgrade` and a
+and digest (`text-embeddings-inference:cpu-1.10.0@sha256:f0a4bb20…2d86`; the
+D-L4-3 benchmark ran `cpu-1.9.4`, and 1.10.0 returns bit-identical embeddings
+for the chosen model, recorded on #5977) plus `apt-get update && apt-get -y upgrade` and a
 cleaned apt cache, and nothing else: no entrypoint, environment or file of
 ours. Two workflows build it, with the same smoke test
 (`deploy/tei-embed/smoke.sh`: the production limits and hardening, the pinned
@@ -1141,7 +1142,7 @@ runs in the `production` GitHub environment, whose reviewer approves every run.
 | --- | --- |
 | `Scanner VM` (`scanner-vm.yml`) | Configures, checks and starts the harness scanner (`deploy/harness-scanner/README.md`). |
 | `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
-| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers`, `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851). |
+| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers`, `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124). |
 
 `VM check` is how a Claude Code session looks at production without holding a
 credential: the session dispatches it, the reviewer approves, and the session
