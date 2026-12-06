@@ -27,6 +27,10 @@ const ADMISSION_FACTS = [
     'pinRevision', 'pinnedByUserId', 'pinnedAt', 'previousCardHash',
     // how much it may send: a LIMIT that only narrows (#3679), never a grant
     'inboundMessagesPerHour',
+    // where its push notifications go (#6123): a DESTINATION an administrator
+    // saved, which a peer's own push configuration may only match, never set
+    // — it lets the peer reach nothing here — and its subscriptions
+    'pushUrl', 'pushSubscriptions',
     // relations to the rows above, and the credentials it presents inbound —
     // which narrow to one receiving agent and a workflow allowlist (#3679)
     'tenant', 'owner', 'vendor', 'inboundCredentials',

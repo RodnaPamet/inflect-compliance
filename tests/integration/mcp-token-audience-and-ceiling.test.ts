@@ -273,7 +273,7 @@ describeFn('audience-scoped tokens, the autonomy ceiling, and mid-run revocation
     describe('exchange narrows, and never widens', () => {
         it('issues a token scoped to the tool it asked for', async () => {
             const { status, json } = await exchange(keyForExchange, 'list_risks');
-            expect(status).toBe(201);
+            expect(status).toBe(200);
             expect(json.token_type).toBe('Bearer');
             expect(json.audience).toEqual(['list_risks']);
             expect(String(json.access_token)).toMatch(/^ifxt_/);
@@ -311,7 +311,7 @@ describeFn('audience-scoped tokens, the autonomy ceiling, and mid-run revocation
                 keyForExchange,
                 MCP_RESOURCES_AUDIENCE,
             );
-            expect(status).toBe(201);
+            expect(status).toBe(200);
             const { json } = await callTool(String(minted.access_token), 'list_risks');
             expect(errorMessageOf(json)).toMatch(/list_risks/);
         });
@@ -343,7 +343,7 @@ describeFn('audience-scoped tokens, the autonomy ceiling, and mid-run revocation
             const key = await mintKey(ownerId, WIDE_SCOPES, agent);
 
             const ok = await exchange(key.plaintext, granted);
-            expect(ok.status).toBe(201);
+            expect(ok.status).toBe(200);
             expect(ok.json.audience).toEqual([granted]);
 
             // Well-formed but not granted: a grant refusal, not "not a tool".

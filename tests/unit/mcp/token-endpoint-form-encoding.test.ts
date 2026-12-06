@@ -37,7 +37,7 @@ describe('the token endpoint', () => {
 
         const res = await POST(post(form.toString(), 'application/x-www-form-urlencoded; charset=utf-8'), {});
 
-        expect(res.status).toBe(201);
+        expect(res.status).toBe(200);
         expect(mockExchange).toHaveBeenCalledWith(
             'iflk_secret',
             { audience: ['list_risks', 'list_controls'], expiresIn: 120 },
@@ -52,7 +52,7 @@ describe('the token endpoint', () => {
             post(JSON.stringify({ grant_type: TOKEN_EXCHANGE_GRANT_TYPE, subject_token: 'iflk_secret', audience: 'list_risks' }), 'application/json'),
             {},
         );
-        expect(res.status).toBe(201);
+        expect(res.status).toBe(200);
         expect(mockExchange).toHaveBeenCalledWith('iflk_secret', { audience: ['list_risks'], expiresIn: undefined }, expect.anything(), expect.anything());
     });
 

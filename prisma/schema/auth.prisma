@@ -229,6 +229,8 @@ model Tenant {
   agentKillSwitchDrills             AgentKillSwitchDrill[]
   agentHarnessScannerKeys           AgentHarnessScannerKey[]
   peerAgents                        PeerAgent[]
+  a2aPushSubscriptions              A2aPushSubscription[]
+  a2aPushDeliveries                 A2aPushDelivery[]
   tenantSkills                      TenantSkill[]
   tenantSkillVersions               TenantSkillVersion[]
   agentProfiles                     AgentProfile[]

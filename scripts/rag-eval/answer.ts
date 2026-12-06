@@ -43,7 +43,10 @@
  * read off the next request the loop sends (so a result the guard latched on,
  * which the model never saw, is not a context), in call order, de-duplicated,
  * each hit's text exactly as the tool returned it. A result the loop cut at
- * its byte bound keeps the hits the model saw whole.
+ * its byte bound keeps the hits the model saw whole. Every OTHER tool result
+ * the model saw (a controls search, an evidence read) is kept beside them as
+ * `toolResults`, cut at the contract's bound: the judge's faithfulness reads
+ * both, because a claim drawn from a controls search is grounded, not invented.
  *
  * What stops the stage, and what it leaves:
  *   • the share refusing an answer turn (402): answering stops, the turn's
@@ -78,6 +81,7 @@ import { SEARCH_KNOWLEDGE_TOOL } from '@/lib/mcp/knowledge-search-descriptor';
 import { modelOf, resolveEmbeddingRoute, retrieverRevisionKey } from '@/lib/ai/embeddings';
 import { checkRagEvaluationSet, ragSetHash, type RagEvaluationRecord, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
 import {
+    MAX_TOOL_RESULT_CHARS,
     RAG_ANSWERS_FILE_CONTRACT,
     RagAnswerResponseSchema,
     RagAnswersFileSchema,
@@ -99,6 +103,8 @@ export const EXIT_BUDGET_EXHAUSTED = 5;
 const RAGAS_JOB = 'ragas';
 const LOOPBACK_PROXY = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;
 const MAX_CONTEXTS = 50;
+/** The most other tool results one answer may carry (`toolResults`, bounded by the contract). */
+const MAX_TOOL_RESULTS = 50;
 
 export type AnswerStageRefusal =
     | 'SET_MISMATCH'
@@ -252,6 +258,7 @@ export class CapturingTurnProvider implements AssistantTurnProvider {
     private readonly read = new Set<string>();
     private readonly keys = new Set<string>();
     private readonly found: RetrievedContext[] = [];
+    private readonly others: { name: string; text: string }[] = [];
 
     constructor(
         private readonly inner: AssistantTurnProvider,
@@ -261,6 +268,11 @@ export class CapturingTurnProvider implements AssistantTurnProvider {
 
     get contexts(): readonly RetrievedContext[] {
         return this.found;
+    }
+
+    /** Every other tool result the model saw, in call order, each cut at the contract's bound. */
+    get toolResults(): readonly { name: string; text: string }[] {
+        return this.others;
     }
 
     get usageReported(): RagAnswerResponse['usage'] {
@@ -274,7 +286,13 @@ export class CapturingTurnProvider implements AssistantTurnProvider {
 
     private collect(history: ProviderRequest['history']): void {
         for (const entry of history) {
-            if (entry.role !== 'tool' || entry.name !== SEARCH_KNOWLEDGE_TOOL || this.read.has(entry.id)) continue;
+            if (entry.role !== 'tool' || this.read.has(entry.id)) continue;
+            if (entry.name !== SEARCH_KNOWLEDGE_TOOL) {
+                this.read.add(entry.id);
+                if (this.others.length >= MAX_TOOL_RESULTS) this.fail('TOO_MANY_CONTEXTS', `more than ${MAX_TOOL_RESULTS} other tool results`);
+                this.others.push({ name: entry.name.slice(0, 64), text: entry.content.slice(0, MAX_TOOL_RESULT_CHARS) });
+                continue;
+            }
             this.read.add(entry.id);
             let result: ReturnType<typeof readSearchResult>;
             try {
@@ -431,6 +449,7 @@ async function answerCase(
         const response = RagAnswerResponseSchema.safeParse({
             answer: message,
             retrieved: capture.contexts,
+            toolResults: capture.toolResults,
             retriever: { embeddingModel: mount.revision.embeddingModel, k: mount.revision.k },
             usage: capture.usageReported,
         });

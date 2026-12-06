@@ -30,7 +30,7 @@ describe('inbound parsing', () => {
         const r = parseA2aInboundRequest(send({ parts: [{ kind: 'text', text: 'please' }] }));
         expect(r).toEqual({
             ok: true,
-            request: { method: 'message/send', rpcId: 'r1', messageId: 'm1', contextId: null, workflowKey: 'diagnostic', text: 'please', data: {} },
+            request: { method: 'message/send', rpcId: 'r1', messageId: 'm1', contextId: null, workflowKey: 'diagnostic', text: 'please', data: {}, pushConfig: null },
         });
     });
 
@@ -39,18 +39,86 @@ describe('inbound parsing', () => {
         expect(r).toMatchObject({ ok: false, reason: 'FILE_PART_REFUSED' });
     });
 
-    it('refuses a push-notification URL — results go back over the one wire (O6 I)', () => {
+    it('reads a push configuration as data; whether its URL is dialled is the handler\'s, against the saved one (#6123)', () => {
         const r = parseA2aInboundRequest(
-            send({ parts: [{ kind: 'text', text: 'x' }] }, { configuration: { pushNotificationConfig: { url: 'https://evil.example' } } }),
+            send(
+                { parts: [{ kind: 'text', text: 'x' }] },
+                { configuration: { pushNotificationConfig: { id: 'c1', url: 'https://push.example/n', token: 'tk' } } },
+            ),
         );
-        expect(r).toMatchObject({ ok: false, reason: 'PUSH_NOTIFICATION_REFUSED' });
+        expect(r).toMatchObject({ ok: true, request: { pushConfig: { id: 'c1', url: 'https://push.example/n', token: 'tk' } } });
+        // Inflect authenticates to no receiver, so a configuration asking it to is refused.
+        const auth = parseA2aInboundRequest(
+            send(
+                { parts: [{ kind: 'text', text: 'x' }] },
+                { configuration: { pushNotificationConfig: { url: 'https://push.example/n', authentication: { schemes: ['Bearer'] } } } },
+            ),
+        );
+        expect(auth).toMatchObject({ ok: false, reason: 'PUSH_NOTIFICATION_REFUSED' });
     });
 
-    it('refuses every method outside the closed set, streaming included', () => {
-        for (const method of ['message/stream', 'tools/call', 'tasks/cancel', 'tasks/pushNotificationConfig/set']) {
+    it('reads message/stream as the same task, answered as a stream (#6123)', () => {
+        const body = send({ parts: [{ kind: 'text', text: 'please' }] }).replace('"message/send"', '"message/stream"');
+        expect(parseA2aInboundRequest(body)).toEqual({
+            ok: true,
+            request: { method: 'message/stream', rpcId: 'r1', messageId: 'm1', contextId: null, workflowKey: 'diagnostic', text: 'please', data: {}, pushConfig: null },
+        });
+    });
+
+    it('reads tasks/resubscribe as a task id, and a push configuration on a stream too', () => {
+        expect(
+            parseA2aInboundRequest(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tasks/resubscribe', params: { id: 't1' } })),
+        ).toEqual({ ok: true, request: { method: 'tasks/resubscribe', rpcId: 2, taskId: 't1' } });
+        expect(
+            parseA2aInboundRequest(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tasks/resubscribe', params: {} })),
+        ).toMatchObject({ ok: false, reason: 'PARAMS_INVALID' });
+        const pushed = send(
+            { parts: [{ kind: 'text', text: 'x' }] },
+            { configuration: { pushNotificationConfig: { url: 'https://evil.example' } } },
+        ).replace('"message/send"', '"message/stream"');
+        expect(parseA2aInboundRequest(pushed)).toMatchObject({ ok: true, request: { pushConfig: { url: 'https://evil.example' } } });
+    });
+
+    it('refuses every method outside the closed set', () => {
+        for (const method of ['tools/call', 'tasks/cancel', 'tasks/pushNotificationConfig/update']) {
             const r = parseA2aInboundRequest(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: {} }));
             expect({ method, r }).toMatchObject({ method, r: { ok: false, reason: 'METHOD_REFUSED' } });
         }
+    });
+
+    it('reads the four push-configuration methods (#6123)', () => {
+        const rpc = (method: string, params: unknown) => JSON.stringify({ jsonrpc: '2.0', id: 3, method, params });
+        expect(
+            parseA2aInboundRequest(rpc('tasks/pushNotificationConfig/set', { taskId: 't1', pushNotificationConfig: { url: 'https://p.example/' } })),
+        ).toEqual({
+            ok: true,
+            request: { method: 'tasks/pushNotificationConfig/set', rpcId: 3, taskId: 't1', pushConfig: { id: null, url: 'https://p.example/', token: null } },
+        });
+        expect(parseA2aInboundRequest(rpc('tasks/pushNotificationConfig/get', { id: 't1' }))).toEqual({
+            ok: true,
+            request: { method: 'tasks/pushNotificationConfig/get', rpcId: 3, taskId: 't1', configId: null },
+        });
+        expect(parseA2aInboundRequest(rpc('tasks/pushNotificationConfig/list', { id: 't1', pushNotificationConfigId: 'c' }))).toEqual({
+            ok: true,
+            request: { method: 'tasks/pushNotificationConfig/list', rpcId: 3, taskId: 't1', configId: null },
+        });
+        expect(parseA2aInboundRequest(rpc('tasks/pushNotificationConfig/delete', { id: 't1', pushNotificationConfigId: 'c' }))).toEqual({
+            ok: true,
+            request: { method: 'tasks/pushNotificationConfig/delete', rpcId: 3, taskId: 't1', configId: 'c' },
+        });
+        // `delete` must name the configuration it removes.
+        expect(parseA2aInboundRequest(rpc('tasks/pushNotificationConfig/delete', { id: 't1' }))).toMatchObject({
+            ok: false,
+            reason: 'PARAMS_INVALID',
+        });
+    });
+
+    it('reads agent/getAuthenticatedExtendedCard, which takes no parameters (#6124)', () => {
+        const rpc = (params?: unknown) =>
+            JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'agent/getAuthenticatedExtendedCard', ...(params === undefined ? {} : { params }) });
+        expect(parseA2aInboundRequest(rpc())).toEqual({ ok: true, request: { method: 'agent/getAuthenticatedExtendedCard', rpcId: 9 } });
+        expect(parseA2aInboundRequest(rpc({}))).toMatchObject({ ok: true });
+        expect(parseA2aInboundRequest(rpc({ peer: 'other' }))).toMatchObject({ ok: false, reason: 'PARAMS_INVALID' });
     });
 
     it('refuses an oversized task and a data part that is not a flat map of short strings (R20)', () => {
@@ -160,6 +228,7 @@ describe('outbound', () => {
                 workflowKey: 'diagnostic',
                 text: 'please summarise',
                 data: {},
+                pushConfig: null,
             },
         });
     });

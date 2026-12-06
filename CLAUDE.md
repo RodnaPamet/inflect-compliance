@@ -2643,7 +2643,7 @@ in B, approve B's card in A. Five rules in it are easy to undo:
   inviter could refuse.
 
 **A2A messaging** (`usecases/a2a-inbound.ts`, `a2a-outbound.ts`, since #3679)
-carries tasks both ways with one pinned peer. Eleven rules in it are easy to undo:
+carries tasks both ways with one pinned peer. Twelve rules in it are easy to undo:
 
 - **`tasks/list` is a pinned peer's own tasks, thirty days, state only** (#6122,
   owner decisions 2026-12-05). `taskListFor` reads `inboundPeerId` = the peer,
@@ -2653,6 +2653,23 @@ carries tasks both ways with one pinned peer. Eleven rules in it are easy to und
   `includeArtifacts` is ignored. A host consumer is refused it in both spellings
   (`UnsupportedOperationError`), and `CancelTask` stays refused: cancelling a
   run is a person's authority.
+
+- **A push goes only to the URL a person saved for the peer** (#6123, owner
+  decisions 2026-12-06). `PeerAgent.pushUrl` is set with the register key
+  (`checkWebhookUrl` at save); a peer's push configuration must name exactly it
+  (`PUSH_URL_NOT_ON_FILE` otherwise, before a run starts), and the sweep gives a
+  push up unsent if the URL has changed since. Never dial a URL a request named.
+  The outbox (`A2aPushDelivery`) is written by the `workflow_run_a2a_push`
+  trigger, so no status writer can miss one; `a2a-push.ts` is the only code
+  writer of both push tables. A push is `tasks/get`'s task through
+  `guardedTask`, a signed RESULT kept OUTBOUND. A host consumer gets no push.
+  `agent/getAuthenticatedExtendedCard` (#6124) answers a pinned peer with its
+  OWN view only (the workflows its credential admits, its quota, its push URL),
+  never another peer's or agent's; a host consumer is refused it. Every served
+  card also carries the spec's JWS (`signatures`, EdDSA, `kid` = fingerprint,
+  over the RFC 8785 form without `signatures`); `x-inflect-signature` covers
+  neither signature member, and a JWS present must verify. Trust is the pin,
+  never the header's `jwk`.
 
 - **The outbound rung lives on the `a2a-peer` connection, never on the peer.**
   The send is that connection's external tool, and its A2A branch in

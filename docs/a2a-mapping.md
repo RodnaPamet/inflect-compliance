@@ -186,6 +186,73 @@ authorization because no session stands behind the caller.
    `UnsupportedOperationError`. `CancelTask` stays refused: cancelling a run is
    a person's authority. A not-found task is the generic refusal, whose code
    `-32001` is the specification's `TaskNotFoundError`.
+7. **The stream.** `message/stream` and `tasks/resubscribe` (#6123, owner
+   decisions of 2026-12-06; v1.0 `SendStreamingMessage` and `SubscribeToTask`
+   for a host consumer) are `message/send` and `tasks/get` answered as
+   `text/event-stream` (`src/lib/agentic/a2a/stream.ts`). A stream reports
+   only what `tasks/get` would: the run's status is read every two seconds,
+   and each time it moves one event carries the task as `tasks/get` answers
+   it, after `guardEgress`. A run that ends sends its final state and closes
+   the stream; a stream closes after ten minutes in any case, and on shutdown,
+   and the caller resubscribes. A pinned peer's every event carries its own
+   RESULT receipt over that event's exact bytes in the SSE `id:` field, kept as
+   an OUTBOUND `PeerAgentMessage` like every answer; a host consumer's events
+   carry none. Each principal may hold two open streams per process, and the
+   slot is reserved before a run starts, so `STREAM_LIMIT` (429) starts
+   nothing. The caller is re-admitted before every event (a peer's kill and
+   credential; a host consumer's whole admission but the hourly quota), and a
+   refusal ends the stream with nothing more sent. The peer card and the
+   host-consumer cards declare streaming.
+8. **Push notifications.** A pinned peer may ask to be told when its task
+   moves (#6123, owner decisions of 2026-12-06): `tasks/pushNotificationConfig/set`,
+   `get`, `list` and `delete` on a task it started, or a
+   `pushNotificationConfig` on `message/send` and `message/stream`. A push goes
+   only to the ONE URL saved for the peer (`PeerAgent.pushUrl`, set on the
+   peer's page by someone holding the register key, https only, checked by
+   `checkWebhookUrl` when saved): a configuration naming any other URL is
+   refused `PUSH_URL_NOT_ON_FILE` before a run starts, so a peer never chooses
+   where Inflect dials. A configuration asking Inflect to authenticate to the
+   receiver is refused. The peer's optional `token` is kept encrypted
+   (`A2aPushSubscription.notificationToken`) and echoed in `X-A2A-Notification-Token`; an
+   answer never repeats it. A trigger on `WorkflowRun` writes an
+   `A2aPushDelivery` row each time a subscribed run's status changes, and
+   setting a subscription queues one for the status the run is in, so a run
+   that already ended still reports how. The every-minute `a2a-push-delivery`
+   job sends each as the task `tasks/get` would answer at that status, after
+   `guardEgress`, through `wirePost` (`safeFetch`, the secret scan), signed by
+   the workspace's key: a RESULT receipt over the exact bytes, answering the
+   task that set the subscription, in `x-inflect-a2a-receipt`, and kept as an
+   OUTBOUND `PeerAgentMessage`. Before each send the peer is checked again: its
+   push URL unchanged, not killed, still admitted. Three attempts (a minute,
+   then five minutes apart), then the push is given up; `tasks/get` still
+   answers. The peer card declares `pushNotifications: true`. A host consumer
+   gets no push: its push methods answer `PushNotificationNotSupportedError` and
+   a push configuration on its task is refused.
+9. **The extended card.** A pinned peer may read its own view with
+   `agent/getAuthenticatedExtendedCard` (#6124, owner decisions of
+   2026-12-06), which the peer card declares with
+   `supportsAuthenticatedExtendedCard: true`. The answer is the public peer
+   card plus what concerns that peer alone: as `skills`, the workflows its
+   credential admits (each with its reviewed public copy where it has one),
+   and under `x-inflect-peer` its inbound quota and the push URL on file for
+   it. Nothing about any other peer or agent. It is an answer, signed with a
+   RESULT receipt like every other, and never pinned, so it carries no card
+   signature. A host consumer has none: its cards say
+   `supportsAuthenticatedExtendedCard: false` (v0.3) or omit it (v1.0), and
+   both spellings of the method are refused `UnsupportedOperationError`.
+10. **The card's JWS.** Every card Inflect serves (the peer card, the host
+   card and the v1.0 card) carries the spec's `signatures` (#6124, owner
+   decisions of 2026-12-06): one JWS, alg `EdDSA`, `kid` the key's
+   fingerprint, the public key in the protected header as `jwk`, over the
+   RFC 8785 form of the card without `signatures`, made with the same
+   workspace key as `x-inflect-signature`. Inflect's own signature covers
+   neither signature member, the JWS covers Inflect's, so neither depends on
+   the other. A stock client verifies the JWS; Inflect's verifier checks
+   both, and a JWS that is present must verify. A card from a deployment
+   that predates it carries none and is judged on Inflect's signature. The
+   key is trusted because a person pinned the card, never because a header
+   names it. It shipped in the same change as push, so the peer card changed
+   once. Post-quantum signatures on the card come later, with #6090/#6091.
 
 ### Outbound: a task is an external tool call
 
@@ -290,6 +357,8 @@ SUSPENDED refuses admission as before.
 | `PeerAgentInboundCredential` | `src/app-layer/usecases/a2a-peer-credentials.ts` |
 | `TenantA2aSigningKey` | `src/app-layer/usecases/a2a-signing-key.ts` |
 | `PeerInvitation` | `src/app-layer/usecases/peer-invitations.ts` |
+| `A2aPushSubscription` | `src/app-layer/usecases/a2a-push.ts` |
+| `A2aPushDelivery` | the `workflow_run_a2a_push` trigger (insert) and `src/app-layer/usecases/a2a-push.ts` |
 
 Held by `tests/guards/agent-harness-single-write-seam.test.ts`.
 

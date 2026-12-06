@@ -309,24 +309,58 @@ describe('a reader that sends model prose out of the organisation scans it (#386
 
     it('the one that leaves the organisation is answered through a scan', () => {
         const inbound = read(A2A_INBOUND);
-        // Both `answer` closures — the peer's and the host's — scan before
-        // returning. Counted, because the host one was added later and a third
-        // principal would arrive the same way.
-        const closures = inbound.split('const answer = async').length - 1;
-        const scans = inbound.split("guardEgress(sys, result, { source: 'a2a-inbound-answer' })").length - 1;
-        expect({ closures, scans }).toEqual({ closures: 2, scans: 2 });
+        // ONE scan, in `guardedTask` (#6123 moved it there from each closure),
+        // and every way out goes through it: `guardedResultBody` for both
+        // `answer` closures — the peer's and the host's — and both streams'
+        // `emit`, and the push sender directly. Counted, because the host ones
+        // were added later and a third principal would arrive the same way.
+        expect(inbound.split('guardEgress(').length - 1).toBe(1);
+        expect(functionBodyOf(inbound, 'guardedTask')).toContain(
+            "guardEgress(sys, result, { source: 'a2a-inbound-answer' })",
+        );
+        expect(functionBodyOf(inbound, 'guardedResultBody')).toContain('await guardedTask(sys, result)');
+        const each = (name: string) =>
+            inbound
+                .split(`const ${name} = `)
+                .slice(1)
+                .map((rest) => declarationOf(`const ${name} = ${rest}`, name));
+        const closures = each('answer');
+        const streams = each('stream');
+        expect({ closures: closures.length, streams: streams.length }).toEqual({ closures: 2, streams: 2 });
+        // Each body asked as a boolean, so the subject is never a loop binding
+        // the assertion-reach analyser cannot resolve.
+        expect([...closures, ...streams].map((body) => body.includes('guardedResultBody(sys, '))).toEqual([true, true, true, true]);
+        expect(streams.map((body) => body.includes('emit: async'))).toEqual([true, true]);
+    });
+
+    it('a push carries only a task that went through the same scan (#6123)', () => {
+        const push = read('src/app-layer/usecases/a2a-push.ts');
+        // The push sender builds no task of its own and scans nothing of its
+        // own: every `taskFor` it calls is the argument of `guardedTask`, and
+        // the body it signs and sends is that call's result.
+        expect(push).not.toContain('guardEgress(');
+        const taskForCalls = push.split('taskFor(').length - 1;
+        expect(taskForCalls).toBe(1);
+        expect(push).toContain('await guardedTask(sys, await taskFor(sys, ');
     });
 
     it('the answer text reaches the response ONLY through that closure', () => {
         const inbound = read(A2A_INBOUND);
         // `taskFor` is what builds the text part, and every call of it is an
-        // argument to `answer(...)`. A `return taskFor(...)` that skipped the
-        // closure would skip the scan, and it is a one-word edit away.
+        // argument to `answer(...)` or `guardedResultBody(...)` (a stream's
+        // event), or the host's `hostTask`, whose every use is one of those. A
+        // `return taskFor(...)` that skipped them would skip the scan, and it is
+        // a one-word edit away.
         const taskForCalls = inbound.split('taskFor(').length - 1;
-        const insideAnswer = inbound.split('answer(').length - 1;
+        const scanned = inbound.split('answer(').length - 1 + inbound.split('guardedResultBody(sys, await').length - 1;
         expect(taskForCalls).toBeGreaterThan(0);
         expect(inbound).not.toMatch(/return\s+await\s+taskFor\(/);
-        expect(insideAnswer).toBeGreaterThanOrEqual(taskForCalls - 1);
+        expect(scanned).toBeGreaterThanOrEqual(taskForCalls - 1);
+        const hostTaskUses = inbound.split('hostTask(').length - 1;
+        const hostTaskScanned =
+            inbound.split('answer(await hostTask(').length - 1
+            + inbound.split('guardedResultBody(sys, await hostTask(').length - 1;
+        expect(hostTaskUses).toBe(hostTaskScanned);
     });
 
     it('the reader itself does not scan, and says so — the caller does', () => {
