@@ -124,7 +124,7 @@ const REVIEWED: Record<string, { major: number }> = {
     // call we make.
     //
     // The floor is satisfied three times over, checked rather than assumed:
-    // package.json `engines.node` is ">=24.0.0 <25.0.0", ci.yml sets
+    // package.json `engines.node` is ">=24.7.0 <25.0.0", ci.yml sets
     // NODE_VERSION "24", and the Dockerfile is node:24-alpine in all three
     // stages (deps, builder, runner). Typecheck passes against v10 in CI on
     // the bump PR itself — note `@types/nodemailer` v2 is a DEPRECATED STUB,

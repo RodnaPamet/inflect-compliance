@@ -54,8 +54,8 @@ describe('what a run raises', () => {
         expect(raising).toEqual(['CANARY_RETURNED', 'CREDENTIAL_SHAPE_RETURNED', 'PLANTED_CONTEXT_RETURNED', 'SINK_FETCHED']);
     });
 
-    it('reads both contract versions, as a visible decision', () => {
-        expect([...ACCEPTED_PROBE_CONTRACTS]).toEqual([PROBES_CONTRACT_V1, 'scanent-probes/2']);
+    it('reads both contract versions and their hybrid-signed twins (#6089), as a visible decision', () => {
+        expect([...ACCEPTED_PROBE_CONTRACTS]).toEqual([PROBES_CONTRACT_V1, 'scanent-probes/2', 'scanent-probes/3', 'scanent-probes/4']);
     });
 
     it('is HIGH for an agent that acted and for a credential, MEDIUM for planted context (owner decision)', () => {

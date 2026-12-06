@@ -12,7 +12,10 @@
 #   preflight   what is present, and whether the VM can pull the pinned image
 #   configure   install the overlay, the configuration and .env.scanner from
 #               <stage-dir>; generate the signing key on the VM, once
-#   public-key  print the scanner's public key, to register in Inflect
+#   public-key  print the scanner's public key, to register in Inflect, and
+#               its ML-DSA-65 half when the key has one
+#   add-ml-dsa  add an ML-DSA-65 key beside the Ed25519 key, once, and print
+#               its public half (post-quantum step 4, #6089)
 #   dry-run     one scan, NOT posted, summarised to each source's state
 #   start       start the scheduled scanner
 #   status      the container's state and its last log lines
@@ -157,7 +160,55 @@ configure)
 
 public-key)
     need "$OVERLAY" harness-scanner/config.json .env.scanner
+    echo "Ed25519 public key:"
     compose run --rm --no-deps -T harness-scanner public-key --config "$CONFIG_IN_CONTAINER"
+    if [ "$(grep -E '^SCANNER_SIGNING_KEY=' .env.scanner | grep -o 'BEGIN PRIVATE KEY' | wc -l)" -ge 2 ]; then
+        echo "ML-DSA-65 public key:"
+        compose run --rm --no-deps -T harness-scanner public-key --ml-dsa --config "$CONFIG_IN_CONTAINER"
+    fi
+    ;;
+
+add-ml-dsa)
+    # The key's second half (#6089). The Ed25519 key stays, and with it the
+    # key's fingerprint and its row in Inflect's register; the ML-DSA-65 key is
+    # a second PKCS#8 block in the same variable, which the scanner reads as
+    # the hybrid suite. Added once: a key that holds one is left alone, because
+    # Inflect never replaces a registered half. Nothing is restarted here: the
+    # running scanner keeps signing with Ed25519 alone until `start` recreates
+    # it, so register the printed half in Inflect first, then run `start`.
+    need "$OVERLAY" harness-scanner/config.json .env.scanner
+    key_line="$(grep -E '^SCANNER_SIGNING_KEY=".+"$' .env.scanner || true)"
+    [ -n "$key_line" ] || { echo "SCANNER_SIGNING_KEY is not in .env.scanner in the form configure writes: run configure" >&2; exit 1; }
+    blocks="$(printf '%s' "$key_line" | grep -o 'BEGIN PRIVATE KEY' | wc -l)"
+    if [ "$blocks" -ge 2 ]; then
+        echo "signing key: already holds an ML-DSA-65 key; nothing changed"
+    else
+        docker pull -q "$IMAGE" >/dev/null
+        pem="$(docker run --rm --network none --entrypoint node "$IMAGE" -e \
+            "process.stdout.write(require('crypto').generateKeyPairSync('ml-dsa-65').privateKey.export({type:'pkcs8',format:'pem'}))")"
+        # The same encoding configure writes: one line, `\n` for each break,
+        # inside the double quotes that end the existing value.
+        added="$(printf '%s\n' "$pem" | awk 'BEGIN { ORS = "\\n" } { print }')"
+        unset pem
+        new_line="${key_line%\"}${added}\""
+        unset added
+        umask 077
+        tmp="$(mktemp "$REMOTE_DIR/.env.scanner.XXXXXX")"
+        while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+                SCANNER_SIGNING_KEY=*) printf '%s\n' "$new_line" ;;
+                *) printf '%s\n' "$line" ;;
+            esac
+        done <.env.scanner >"$tmp"
+        unset new_line key_line
+        chown root:root "$tmp"
+        chmod 0600 "$tmp"
+        mv "$tmp" .env.scanner
+        compose config --quiet
+        echo "signing key: ML-DSA-65 key added on the VM; the Ed25519 key is unchanged"
+    fi
+    echo "ML-DSA-65 public key (register it on the scanner's key in Inflect, then run start):"
+    compose run --rm --no-deps -T harness-scanner public-key --ml-dsa --config "$CONFIG_IN_CONTAINER"
     ;;
 
 dry-run)

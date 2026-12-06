@@ -28,6 +28,8 @@ import {
     HARNESS_CONTRACT_V3,
     HARNESS_CONTRACT_V4,
     MAX_REPORT_BYTES,
+    rawPublicKeyHexOf,
+    signReportEnvelope,
     harnessSignedMessage,
     type HarnessRefusal,
     type HarnessReportBodyV2,
@@ -56,6 +58,45 @@ export function createFakeScanner(): FakeScanner {
         signBody,
         serialise: (body) => JSON.stringify({ ...(body as object), signature: signBody(body) }),
     };
+}
+
+/**
+ * A scanner whose key file holds an ML-DSA-65 key beside its Ed25519 key
+ * (post-quantum step 4, #6089), as scanent 0.20.0 writes one. `serialise`
+ * signs with BOTH halves through the contract's own `signReportEnvelope`, and
+ * the body must already name its hybrid id (`/5`, `scanent-probes/3`…): the
+ * verifier refuses a suite its id does not name. `serialiseEd25519Only` signs
+ * the same key's Ed25519 half alone, the downgrade a key held with both
+ * halves must refuse.
+ */
+export interface HybridFakeScanner extends FakeScanner {
+    /** The raw 1,952-byte ML-DSA-65 public key, lowercase hex: what a tenant adds as the key's second half. */
+    readonly mlDsaPublicKeyHex: string;
+    serialiseEd25519Only(body: unknown): string;
+}
+
+export function createHybridFakeScanner(): HybridFakeScanner {
+    const ed = generateKeyPairSync('ed25519');
+    const ml = generateKeyPairSync('ml-dsa-65');
+    const publicKeyHex = rawPublicKeyHex(ed.publicKey);
+    const edOnly = createFakeScannerFrom(ed.privateKey, publicKeyHex);
+    return {
+        publicKeyHex,
+        mlDsaPublicKeyHex: rawPublicKeyHexOf(ml.publicKey),
+        signBody: edOnly.signBody,
+        serialise: (body) =>
+            JSON.stringify({ ...(body as object), signature: signReportEnvelope(body, { ed25519: ed.privateKey, mlDsa65: ml.privateKey }) }),
+        serialiseEd25519Only: edOnly.serialise,
+    };
+}
+
+function createFakeScannerFrom(privateKey: KeyObject, publicKeyHex: string): FakeScanner {
+    const signBody = (body: unknown) => ({
+        alg: 'ed25519' as const,
+        signerKey: publicKeyHex,
+        sig: sign(null, harnessSignedMessage(body), privateKey).toString('hex'),
+    });
+    return { publicKeyHex, signBody, serialise: (body) => JSON.stringify({ ...(body as object), signature: signBody(body) }) };
 }
 
 function rawPublicKeyHex(key: KeyObject): string {

@@ -17,7 +17,7 @@ scanner and its egress proxy, run one image pinned by its multi-arch index
 digest:
 
 ```
-ghcr.io/rodnapamet/scanent@sha256:ab240f711135d39dc534cc58ca00ce169158c9d7d0936896182647300584603d   # 0.19.0
+ghcr.io/rodnapamet/scanent@sha256:f1903ba47f3cc44b669709f70b9cb3985f1dc6a3146deb62f29c3358e1dd66b7   # 0.20.0
 ```
 
 The image is public, so the VM pulls it with no registry login. Before a
@@ -189,7 +189,8 @@ the overlay's `EGRESS_ALLOW`.
 | --- | --- | --- |
 | `preflight` | Lists what is on the VM, by name, and pulls the pinned image | `image pull: ok` |
 | `configure` | Checks the configuration with the pinned image, then installs the overlay, the configuration and `.env.scanner` (root, 0600). Generates the signing key on the VM the first time and keeps it after | `configuration: accepted …` and `configured: …` |
-| `public-key` | Prints the scanner's public key | Register it against the scanner agent in Inflect |
+| `public-key` | Prints the scanner's public key, and its ML-DSA-65 half when the key has one | Register it against the scanner agent in Inflect |
+| `add-ml-dsa` | Adds an ML-DSA-65 key beside the Ed25519 key in `.env.scanner`, once, and prints its public half. Restarts nothing | `signing key: ML-DSA-65 key added …` (or `already holds …`) |
 | `dry-run` | Starts the egress proxy, then one scan, not posted, summarised per source and with the egress proof | `every source COMPLETE` and `egress: enforced` |
 | `start` | `up -d harness-scanner`. It scans at once, then every 24 hours | `status` shows it running |
 | `status` | The container's state and its last 30 log lines | |
@@ -197,6 +198,22 @@ the overlay's `EGRESS_ALLOW`.
 
 `configure` can be re-run at any time, to rotate a credential or change an id.
 It keeps the signing key, so the registered public key stays valid.
+
+## Giving the key its ML-DSA-65 half
+
+Post-quantum step 4 (#6089). It needs a pinned scanent image of 0.20.0 or
+later. Three actions, kept close together:
+
+1. `add-ml-dsa`: adds the key and prints its public half. The Ed25519 key, and
+   so the key's fingerprint and its row in Inflect, stay the same.
+2. In Inflect, on the scanner's key (Agents → Reports → Harness → Scanner
+   keys), **Add ML-DSA-65 half**, and paste the printed half. From then on that
+   key accepts only reports signed with both halves.
+3. `start`: re-creates the scanner, which now signs with both.
+
+A scan that runs between 2 and 3 is refused as `DOWNGRADED_SIGNATURE`; the
+scanner scans every 24 hours, so doing the three in one sitting loses none.
+The half is never removed, here or in Inflect.
 
 ## Moving a running scanner to a new image
 

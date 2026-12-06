@@ -15193,6 +15193,24 @@
     "oversightAccess": {
       "title": "You can’t open this page",
       "message": "Owners, Admins and AI admins can open it. An owner can also let Auditors open it, under Admin → AI features."
+    },
+    "signingKeys": {
+      "colSuite": "Signature",
+      "suiteEd25519": "Ed25519",
+      "suiteHybrid": "Ed25519 + ML-DSA-65",
+      "addHalf": "Add ML-DSA-65 half",
+      "registerFieldLabel": "ML-DSA-65 public key (optional)",
+      "registerFieldHint": "The raw 1,952-byte key as hex (3,904 characters); `scanent public-key --ml-dsa` prints it. With it, this key accepts only reports signed with both keys.",
+      "addTitle": "Add the ML-DSA-65 half",
+      "addDescription": "Give {owner}'s key its post-quantum half, so its reports are signed with both Ed25519 and ML-DSA-65.",
+      "addWarningTitle": "This cannot be undone",
+      "addWarning": "From now on this key accepts only reports signed with both keys. Add the ML-DSA-65 key to the signing key file first (`scanent keygen --add-ml-dsa`): a report signed with Ed25519 alone after this is refused. The half is never replaced or removed.",
+      "addFieldLabel": "ML-DSA-65 public key",
+      "addFieldHint": "The raw 1,952-byte key as hex (3,904 characters); `scanent public-key --ml-dsa` prints it. Line breaks are ignored.",
+      "addSubmit": "Add half",
+      "adding": "Adding…",
+      "added": "ML-DSA-65 half added",
+      "addFailed": "The ML-DSA-65 half could not be added."
     }
   },
   "securityTesting": {
@@ -19430,6 +19448,7 @@
       "AGENT_HARNESS_ESTATE_REMOVED": "Agent harness estate removed",
       "AGENT_HARNESS_ESTATE_UPDATED": "Agent harness estate updated",
       "AGENT_HARNESS_SCANNER_KEY_ADDED": "Agent harness scanner key added",
+      "AGENT_HARNESS_SCANNER_KEY_ML_DSA_ADDED": "Agent harness scanner key given its ML-DSA-65 half",
       "AGENT_HARNESS_SCANNER_KEY_REVOKED": "Agent harness scanner key revoked",
       "AGENT_HARNESS_SCAN_INGESTED": "Agent harness scan ingested",
       "AGENT_HARNESS_SHORTFALL_ACCEPTED": "Agent harness shortfall accepted",
@@ -19447,6 +19466,7 @@
       "AGENT_POLICY_CARD_CREATED": "Agent policy card created",
       "AGENT_POLICY_CARD_UPDATED": "Agent policy card updated",
       "AGENT_PROBER_KEY_ADDED": "Agent prober key added",
+      "AGENT_PROBER_KEY_ML_DSA_ADDED": "Agent prober key given its ML-DSA-65 half",
       "AGENT_PROBER_KEY_REVOKED": "Agent prober key revoked",
       "AGENT_PROFILE_APPROVED": "Agent profile approved",
       "AGENT_PROFILE_CREATED": "Agent profile created",

@@ -29,9 +29,16 @@ the caller names: `ed25519`, `ml-dsa-65` (Node's own, checked against NIST's
 published vectors), or the hybrid `ed25519+ml-dsa-65`, which verifies only when
 both signatures do. The verifier names the suite it requires and a signature is
 accepted only at that suite's exact length, so a lone Ed25519 signature never
-passes a hybrid check. Every format still signs with `ed25519` alone: no
-post-quantum signature is produced or required anywhere yet. That matters in two
-places only.
+passes a hybrid check. Every format Inflect signs itself still signs with
+`ed25519` alone. That matters in two places only.
+
+Scanner and prober reports, which scanent signs and Inflect verifies, may be
+hybrid since step 4 (#6089). scanent 0.20.0 signs every report kind with both
+Ed25519 and ML-DSA-65 under its own contract id when the scanner's key file
+holds both keys. A key in the scanner or prober register may then be given its
+ML-DSA-65 half (`publicKeyMlDsa`), once and never removed. With both halves the
+key accepts only reports signed with both, and refuses one signed with the
+Ed25519 half alone (`DOWNGRADED_SIGNATURE`).
 
 `docs/cryptography-inventory.md` is the complete list of public-key uses, one
 row each with the step that covers it. `tests/guardrails/cryptography-inventory.test.ts`
@@ -99,7 +106,7 @@ Ed25519:
 | A2A receipt (`x-inflect-a2a-receipt`) | `src/lib/agentic/a2a/receipt.ts` | No. Version `inflect-a2a-receipt/1`; signature fixed at 128 hex characters; header capped at 4096 bytes (`A2A_RECEIPT_HEADER_MAX_BYTES`) |
 | A2A agent card | `src/lib/agentic/a2a/own-card.ts` | Yes, `x-inflect-signature.alg`, accepted only as `Ed25519` |
 | A2A invitation acceptance | `src/lib/agentic/a2a/invitation.ts` | No. 128 hex characters |
-| Scanner and prober reports | `@rodnapamet/scanent-contract` (`verifySignedEnvelope`) | Yes, `signature.alg`, accepted only as `ed25519` |
+| Scanner and prober reports | `@rodnapamet/scanent-contract` (`verifySignedEnvelope`) | Yes, `signature.alg`: `ed25519`, or `ed25519+ml-dsa-65` under the hybrid contract ids (step 4) |
 | Web Bot Auth request signatures | `src/lib/web-bot-auth/` | Yes, RFC 9421 `alg="ed25519"`, as the IETF draft defines |
 
 Scanner and agent-action receipts are verified here but signed elsewhere: by
@@ -182,7 +189,7 @@ One pull request per step, in this order. Each is a sub-issue of #6085.
 | 1 | #6086 | Pin the Caddy and Node images at versions with the hybrid key exchange by default, a ratchet on the pins, and a check that production negotiates `X25519MLKEM768` |
 | 2 | #6087 | `docs/cryptography-inventory.md`, and a ratchet that fails CI on an unclassified public-key use (shipped) |
 | 3 | #6088 | One signature module (`src/lib/security/signature-suite.ts`) with Ed25519, ML-DSA-65 and the hybrid suite; the A2A code moves onto it unchanged (shipped) |
-| 4 | #6089 | Hybrid signatures on scanner and prober reports: a scanent release, and both key halves in the registers |
+| 4 | #6089 | Hybrid signatures on scanner and prober reports: a scanent release, and both key halves in the registers (shipped) |
 | 5 | #6090 | Hybrid A2A, deploy 1: the ML-DSA key, the card advertising it, receipt version 2 in the body; verifiers only |
 | 6 | #6091 | Hybrid A2A, deploy 2: workspaces sign hybrid, and refuse Ed25519-only from a hybrid peer |
 | 7 | #6092 | ML-DSA-65 seals on evidence artefacts, frozen packs and access-review evidence, with a verify action |

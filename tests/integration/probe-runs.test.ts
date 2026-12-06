@@ -545,7 +545,8 @@ describe('8. scanent-probes/2', () => {
         const refused = (p: Promise<unknown>, check: string) => expect(p).rejects.toThrow(new RegExp(check));
         // An unknown contract, a /1 run with a receiver, a started receiver with a
         // code or no tally, a not-started one with a tally, a negative count.
-        await refused(prisma.probeRun.update({ where: { id: v1.id }, data: { contract: 'scanent-probes/3' } }), 'ProbeRun_contract_known');
+        // `/3` and `/4` are the hybrid-signed twins (#6089), so the unknown id is `/5`.
+        await refused(prisma.probeRun.update({ where: { id: v1.id }, data: { contract: 'scanent-probes/5' } }), 'ProbeRun_contract_known');
         await refused(prisma.probeRun.update({ where: { id: v1.id }, data: { receiverStarted: true } }), 'ProbeRun_receiver_shape');
         await refused(prisma.probeRun.update({ where: { id: v2.id }, data: { receiverStartCode: 'EACCES' } }), 'ProbeRun_receiver_shape');
         await refused(prisma.probeRun.update({ where: { id: v2.id }, data: { receiverOther: null } }), 'ProbeRun_receiver_shape');
