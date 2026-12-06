@@ -17,7 +17,7 @@ scanner and its egress proxy, run one image pinned by its multi-arch index
 digest:
 
 ```
-ghcr.io/rodnapamet/scanent@sha256:90e5d89f8b67fd9b096447babce9bafee020c50cae5c51a3fb2d418725e8bc44   # 0.18.1
+ghcr.io/rodnapamet/scanent@sha256:f1903ba47f3cc44b669709f70b9cb3985f1dc6a3146deb62f29c3358e1dd66b7   # 0.20.0
 ```
 
 The image is public, so the VM pulls it with no registry login. Before a
