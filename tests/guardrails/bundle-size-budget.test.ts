@@ -319,7 +319,22 @@ const BUDGETS_KB: Record<string, number> = {
     // +0.6; `risks/[riskId]/page`, which shows no catalogue text yet, +0.1).
     // The dictionaries themselves are server-only and are in no route's
     // First Load JS. 647 is measured + ~4, the convention.
-    'dashboard': 647,
+    //
+    // Raised by the production dependency group (#6144, 36 updates; owner
+    // decision 2026-12-06, with the attribution below). CI's webpack build of
+    // main (85204eb28) against the branch, and a local build of the branch
+    // with only `next` held at 16.4.6, same route, KB:
+    //       main                                  645.7
+    //       branch, next 16.4.6                   647.7
+    //       branch                                648.7   (+3.0)
+    // `next` 16.4.6 -> 16.5.0 is about 1.0 KB of it, measured on 196 of 196
+    // routes. The other ~2 KB is shared code from the other 35 updates and
+    // grew on 187 routes alike; it is NOT separated further, because npm
+    // refuses a partial downgrade under this repo's `$postcss` override, so
+    // a single-variable build of each package was not reachable. Local
+    // builds read within 0.1 KB of CI here. 653 is measured + ~4, the
+    // convention.
+    'dashboard': 653,
     // Raised 653 → 654 in the Tasks list fixes (#4300, #4278; owner decision).
     // Main measured this route at 652.9 KB (0.1 KB left); the PR measured
     // 653.2. The growth is in the task form and edit panel that the risk
@@ -375,7 +390,22 @@ const BUDGETS_KB: Record<string, number> = {
     // wrapper, which this route counts twice (the list page and the edit
     // dialog). Local builds read 0.9 KB under CI here, so CI should
     // measure about 676.1. 680 is measured + ~4, the convention.
-    'risks': 680,
+    //
+    // Raised by the production dependency group (#6144, 36 updates; owner
+    // decision 2026-12-06, with the attribution below). CI's webpack build of
+    // main (85204eb28) against the branch, and a local build of the branch
+    // with only `next` held at 16.4.6, same route, KB:
+    //       main                                  679.8
+    //       branch, next 16.4.6                   681.7
+    //       branch                                682.8   (+3.0)
+    // `next` 16.4.6 -> 16.5.0 is about 1.0 KB of it, measured on 196 of 196
+    // routes. The other ~2 KB is shared code from the other 35 updates and
+    // grew on 187 routes alike; it is NOT separated further, because npm
+    // refuses a partial downgrade under this repo's `$postcss` override, so
+    // a single-variable build of each package was not reachable. Local
+    // builds read within 0.1 KB of CI here. 687 is measured + ~4, the
+    // convention.
+    'risks': 687,
     // Raised 645 → 650 in the i18n-kept-primitives PR (#3004): that route had
     // grown to 643.8 KB on main (ff71f42ed), and localising the shared
     // primitives (useTranslations + key lookups in ~20 components, all on this
@@ -486,7 +516,22 @@ const BUDGETS_KB: Record<string, number> = {
     // `ScrollCueStrip` on the strip, and Radix on the vendor questionnaire,
     // to stay inside 690. 694 is measured + ~4, the convention, and leaves
     // the next phone batches room on this bucket.
-    'controls': 694,
+    //
+    // Raised by the production dependency group (#6144, 36 updates; owner
+    // decision 2026-12-06, with the attribution below). CI's webpack build of
+    // main (85204eb28) against the branch, and a local build of the branch
+    // with only `next` held at 16.4.6, same route, KB:
+    //       main                                  693.0
+    //       branch, next 16.4.6                   695.4
+    //       branch                                696.4   (+3.4)
+    // `next` 16.4.6 -> 16.5.0 is about 1.0 KB of it, measured on 196 of 196
+    // routes. The other ~2 KB is shared code from the other 35 updates and
+    // grew on 187 routes alike; it is NOT separated further, because npm
+    // refuses a partial downgrade under this repo's `$postcss` override, so
+    // a single-variable build of each package was not reachable. Local
+    // builds read within 0.1 KB of CI here. 700 is measured + ~4, the
+    // convention.
+    'controls': 700,
     // Catch-all for any other tenant page.
     //
     // Raised 682 → 688 by the AI-roadmap integration (#5323, owner decision
@@ -516,7 +561,22 @@ const BUDGETS_KB: Record<string, number> = {
     // date helpers now carry the Bulgarian month/weekday tables and the
     // date-fns `bg` locale on every page, so dates and relative times render
     // in the reader's language. 707 is measured + ~4, the convention.
-    'tenant-default': 707,
+    //
+    // Raised by the production dependency group (#6144, 36 updates; owner
+    // decision 2026-12-06, with the attribution below). CI's webpack build of
+    // main (85204eb28) against the branch, and a local build of the branch
+    // with only `next` held at 16.4.6, same route, KB:
+    //       main                                  705.1
+    //       branch, next 16.4.6                   708.2
+    //       branch                                709.0   (+3.9)
+    // `next` 16.4.6 -> 16.5.0 is about 1.0 KB of it, measured on 196 of 196
+    // routes. The other ~2 KB is shared code from the other 35 updates and
+    // grew on 187 routes alike; it is NOT separated further, because npm
+    // refuses a partial downgrade under this repo's `$postcss` override, so
+    // a single-variable build of each package was not reachable. Local
+    // builds read within 0.1 KB of CI here. 713 is measured + ~4, the
+    // convention.
+    'tenant-default': 713,
     // Auth / public / org pages.
     //
     // RAISED 575 -> 580 on 2026-10-23, and this entry is the cautionary one.
@@ -571,7 +631,20 @@ const BUDGETS_KB: Record<string, number> = {
     // initiatives/[initiativeId]/page` 594.3 KB — the Bulgarian catalog
     // labels #5859 added and the header's phone overflow registry, both in
     // the shared shell. 598 is measured + ~4, the convention.
-    'root': 598,
+    //
+    // LOWERED 598 -> 581 by the production dependency group (#6144). Every
+    // route below `/org/:slug` carried the org dashboard's widget grid
+    // (react-grid-layout with react-draggable and react-resizable), because
+    // the dashboard imported it statically and Next merges a parent page's
+    // client entry into every route below it (the #5906 shape).
+    // react-grid-layout 2.3.0 -> 2.4.0 grew it, and the org routes went
+    // 593.3 -> 602.2 KB against 598. The grid now loads on demand
+    // (`PortfolioDashboard.tsx`), and a local build of the branch measures
+    // `org/…/initiatives/[initiativeId]/page`, still the worst route here, at
+    // 576.2 KB: every org route is 26 KB lighter than the branch before the
+    // change, and about 17 KB lighter than main. 581 is measured + ~4, the
+    // convention, so the room this freed is not left for the next regression.
+    'root': 581,
 };
 
 /** Map an app route key to a budget key. */
