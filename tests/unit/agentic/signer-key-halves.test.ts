@@ -21,7 +21,6 @@ import {
     ML_DSA_65_PUBLIC_KEY_HEX_CHARS,
     ML_DSA_65_PUBLIC_KEY_INPUT_MAX_CHARS,
     mlDsaHalfDbRefusal,
-    mlDsaHalfFingerprint,
     normaliseMlDsaPublicKey,
     trustedSignerKeyOf,
 } from '@/lib/agentic/signer-key-halves';
@@ -69,14 +68,6 @@ describe('trustedSignerKeyOf', () => {
         const signedEd = JSON.stringify({ ...plain, signature: signReportEnvelope(plain, { ed25519: ed.privateKey }) });
         expect(verifySignedEnvelope(signedEd, [trusted])).toMatchObject({ ok: false, reason: 'DOWNGRADED_SIGNATURE' });
         expect(verifySignedEnvelope(signedEd, [ED_HEX])).toMatchObject({ ok: true });
-    });
-});
-
-describe('mlDsaHalfFingerprint', () => {
-    it('is the SHA-256 of the raw bytes, so the audit row names the half without carrying it', () => {
-        const fp = mlDsaHalfFingerprint(ML_HEX);
-        expect(fp).toMatch(/^[0-9a-f]{64}$/);
-        expect(fp).not.toBe(mlDsaHalfFingerprint(rawPublicKeyHexOf(generateKeyPairSync('ml-dsa-65').publicKey)));
     });
 });
 

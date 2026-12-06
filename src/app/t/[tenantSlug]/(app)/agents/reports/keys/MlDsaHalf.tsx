@@ -33,10 +33,10 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 export const ML_DSA_PUBLIC_KEY_INPUT_MAX_CHARS = 4200;
 
 export function SigningKeySuiteBadge({ mlDsa, testId }: { mlDsa: boolean; testId?: string }) {
-    const t = useTranslations('agents.signingKeys');
+    const tSuite = useTranslations('agents.signingKeys');
     return (
         <StatusBadge variant={mlDsa ? 'info' : 'neutral'} size="sm" data-testid={testId}>
-            {mlDsa ? t('suiteHybrid') : t('suiteEd25519')}
+            {mlDsa ? tSuite('suiteHybrid') : tSuite('suiteEd25519')}
         </StatusBadge>
     );
 }
@@ -53,9 +53,9 @@ export function MlDsaPublicKeyField({
     onChange: (v: string) => void;
     disabled: boolean;
 }) {
-    const t = useTranslations('agents.signingKeys');
+    const tField = useTranslations('agents.signingKeys');
     return (
-        <FormField label={t('registerFieldLabel')} description={t('registerFieldHint')}>
+        <FormField label={tField('registerFieldLabel')} description={tField('registerFieldHint')}>
             <Textarea
                 id={id}
                 className="font-mono text-xs"

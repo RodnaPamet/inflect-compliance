@@ -186,7 +186,7 @@ describe('adding the half to an Ed25519 key', () => {
         const audit = await prisma.auditLog.findFirst({
             where: { tenantId: T2, action: 'AGENT_HARNESS_SCANNER_KEY_ML_DSA_ADDED', entityId: key.id },
         });
-        expect(audit).not.toBeNull();
+        expect(audit?.detailsJson).toMatchObject({ after: { keyFingerprint: key.keyFingerprint, mlDsa: true } });
         expect(JSON.stringify(audit?.detailsJson)).not.toContain(scanner.mlDsaPublicKeyHex);
 
         // After: both halves, and only both.

@@ -12,7 +12,6 @@
  * Server only: it parses the key with Node's `crypto`, through the contract.
  * The pages read the plain `mlDsa` flag from their read models.
  */
-import { createHash } from 'crypto';
 import { z } from 'zod';
 
 import {
@@ -50,15 +49,6 @@ export function normaliseMlDsaPublicKey(text: string): string | null {
 /** The key as the contract's verifiers take it: the Ed25519 half alone, or both halves. */
 export function trustedSignerKeyOf(row: { readonly publicKey: string; readonly publicKeyMlDsa: string | null }): TrustedSignerKey {
     return row.publicKeyMlDsa ? { ed25519: row.publicKey, mlDsa65: row.publicKeyMlDsa } : row.publicKey;
-}
-
-/**
- * A short reference to the ML-DSA-65 half for an audit row: the SHA-256 of its
- * raw bytes, hex. The half itself is 3,904 characters and is never written to
- * the trail; this names which half was added.
- */
-export function mlDsaHalfFingerprint(storedHex: string): string {
-    return createHash('sha256').update(Buffer.from(storedHex, 'hex')).digest('hex');
 }
 
 /** The body of the add-a-half request, for both registers. */

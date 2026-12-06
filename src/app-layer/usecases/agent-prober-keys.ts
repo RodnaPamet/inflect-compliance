@@ -35,7 +35,6 @@ import {
     HALF_ON_REVOKED_MESSAGE,
     ML_DSA_65_PUBLIC_KEY_INPUT_MAX_CHARS,
     mlDsaHalfDbRefusal,
-    mlDsaHalfFingerprint,
     normaliseMlDsaPublicKey,
     NOT_AN_ML_DSA_KEY_MESSAGE,
 } from '@/lib/agentic/signer-key-halves';
@@ -112,7 +111,7 @@ export async function addAgentProberKey(ctx: RequestContext, input: z.infer<type
                     keyFingerprint: fingerprint,
                     createdByUserId: ctx.userId,
                 },
-                select: { id: true, agentId: true, keyFingerprint: true, createdAt: true },
+                select: { id: true, agentId: true, keyFingerprint: true, publicKeyMlDsa: true, createdAt: true },
             });
         } catch (err) {
             if (isAgentRetiredDbRefusal(err)) throw badRequest(RETIRED_PROBER_MESSAGE);
@@ -128,14 +127,11 @@ export async function addAgentProberKey(ctx: RequestContext, input: z.infer<type
                 category: 'access',
                 entityName: 'AgentProberKey',
                 operation: 'created',
-                after: {
-                    agentId: agent.id,
-                    keyFingerprint: key.keyFingerprint,
-                    mlDsaFingerprint: mlDsaHalf ? mlDsaHalfFingerprint(mlDsaHalf) : null,
-                },
+                after: { agentId: agent.id, keyFingerprint: key.keyFingerprint, mlDsa: key.publicKeyMlDsa !== null },
             },
         });
-        return { ...key, mlDsa: mlDsaHalf !== null };
+        const { publicKeyMlDsa, ...created } = key;
+        return { ...created, mlDsa: publicKeyMlDsa !== null };
     });
 }
 
@@ -174,7 +170,6 @@ export async function addAgentProberKeyMlDsaHalf(
             throw err;
         }
         if (updated.count === 0) throw conflict('The key was revoked or given a half meanwhile; read it again');
-        const mlDsaFingerprint = mlDsaHalfFingerprint(half);
         await logEvent(db, ctx, {
             action: 'AGENT_PROBER_KEY_ML_DSA_ADDED',
             entityType: 'AgentProberKey',
@@ -185,7 +180,7 @@ export async function addAgentProberKeyMlDsaHalf(
                 entityName: 'AgentProberKey',
                 operation: 'updated',
                 changedFields: ['publicKeyMlDsa'],
-                after: { agentId: row.agentId, keyFingerprint: row.keyFingerprint, mlDsaFingerprint },
+                after: { agentId: row.agentId, keyFingerprint: row.keyFingerprint, mlDsa: true },
             },
         });
         return { id: row.id, agentId: row.agentId, keyFingerprint: row.keyFingerprint, mlDsa: true };
