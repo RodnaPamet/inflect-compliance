@@ -85,6 +85,12 @@ export const UpdatePeerAgentSchema = z
          * stopped.
          */
         inboundMessagesPerHour: z.number().int().min(PEER_INBOUND_QUOTA_MIN).max(PEER_INBOUND_QUOTA_MAX).optional(),
+        /**
+         * The ONE URL this peer's push notifications go to (#6123, owner
+         * decision 2026-12-06). `null` clears it, and the peer gets no push. A
+         * peer's push configuration is accepted only when it names exactly this.
+         */
+        pushUrl: z.string().max(2048).nullable().optional(),
     })
     .strict()
     .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
@@ -115,6 +121,7 @@ const PEER_SELECT = {
     pinnedAt: true,
     previousCardHash: true,
     inboundMessagesPerHour: true,
+    pushUrl: true,
     createdByUserId: true,
     createdAt: true,
     updatedAt: true,
@@ -136,13 +143,21 @@ function assertMayManagePeers(ctx: RequestContext): void {
  * which is the half that closes DNS rebinding. Userinfo is refused outright: a
  * credential in a URL would be stored, shown and copied wherever the URL is.
  */
-function normaliseCardUrl(raw: string): string {
+function normaliseCardUrl(raw: string, what = 'card'): string {
     const verdict = checkWebhookUrl(raw.trim());
-    if (!verdict.ok) throw badRequest('The card URL must be a public https address');
+    if (!verdict.ok) throw badRequest(`The ${what} URL must be a public https address`);
     const url = new URL(raw.trim());
-    if (url.username || url.password) throw badRequest('The card URL must not carry credentials');
+    if (url.username || url.password) throw badRequest(`The ${what} URL must not carry credentials`);
     url.hash = '';
     return url.href;
+}
+
+/**
+ * What the audit row says about a push URL: whether one is set and its origin.
+ * Never the path or query, which a receiver may use to carry a secret.
+ */
+function pushUrlFacts(url: string | null): { pushUrlSet: boolean; pushUrlOrigin: string | null } {
+    return { pushUrlSet: url !== null, pushUrlOrigin: url === null ? null : new URL(url).origin };
 }
 
 async function assertVendorInTenant(db: PrismaTx, ctx: RequestContext, vendorId: string): Promise<void> {
@@ -302,7 +317,15 @@ export async function updatePeerAgent(ctx: RequestContext, peerId: string, input
     return runInTenantContext(ctx, async (db) => {
         const before = await db.peerAgent.findFirst({
             where: { id: peerId, tenantId: ctx.tenantId },
-            select: { id: true, name: true, ownerUserId: true, riskTier: true, status: true, inboundMessagesPerHour: true },
+            select: {
+                id: true,
+                name: true,
+                ownerUserId: true,
+                riskTier: true,
+                status: true,
+                inboundMessagesPerHour: true,
+                pushUrl: true,
+            },
         });
         if (!before) throw notFound('Peer agent not found');
         // One-way, here and in the database trigger behind it.
@@ -324,6 +347,9 @@ export async function updatePeerAgent(ctx: RequestContext, peerId: string, input
         }
         if (parsed.status !== undefined) data.status = parsed.status;
         if (parsed.inboundMessagesPerHour !== undefined) data.inboundMessagesPerHour = parsed.inboundMessagesPerHour;
+        if (parsed.pushUrl !== undefined) {
+            data.pushUrl = parsed.pushUrl === null || parsed.pushUrl.trim() === '' ? null : normaliseCardUrl(parsed.pushUrl, 'push');
+        }
 
         const after = await db.peerAgent.update({
             where: { id_tenantId: { id: before.id, tenantId: ctx.tenantId } },
@@ -344,12 +370,14 @@ export async function updatePeerAgent(ctx: RequestContext, peerId: string, input
                     riskTier: before.riskTier,
                     status: before.status,
                     inboundMessagesPerHour: before.inboundMessagesPerHour,
+                    ...pushUrlFacts(before.pushUrl),
                 },
                 after: {
                     ownerUserId: after.ownerUserId,
                     riskTier: after.riskTier,
                     status: after.status,
                     inboundMessagesPerHour: after.inboundMessagesPerHour,
+                    ...pushUrlFacts(after.pushUrl),
                 },
             },
         });

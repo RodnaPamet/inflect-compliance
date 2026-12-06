@@ -201,10 +201,33 @@ authorization because no session stands behind the caller.
    slot is reserved before a run starts, so `STREAM_LIMIT` (429) starts
    nothing. The caller is re-admitted before every event (a peer's kill and
    credential; a host consumer's whole admission but the hourly quota), and a
-   refusal ends the stream with nothing more sent. Streaming is declared on
-   the host-consumer cards; the peer card's capabilities change once, together
-   with push notifications, so every Inflect peer connection is re-approved
-   once rather than twice.
+   refusal ends the stream with nothing more sent. The peer card and the
+   host-consumer cards declare streaming.
+8. **Push notifications.** A pinned peer may ask to be told when its task
+   moves (#6123, owner decisions of 2026-12-06): `tasks/pushNotificationConfig/set`,
+   `get`, `list` and `delete` on a task it started, or a
+   `pushNotificationConfig` on `message/send` and `message/stream`. A push goes
+   only to the ONE URL saved for the peer (`PeerAgent.pushUrl`, set on the
+   peer's page by someone holding the register key, https only, checked by
+   `checkWebhookUrl` when saved): a configuration naming any other URL is
+   refused `PUSH_URL_NOT_ON_FILE` before a run starts, so a peer never chooses
+   where Inflect dials. A configuration asking Inflect to authenticate to the
+   receiver is refused. The peer's optional `token` is kept encrypted
+   (`A2aPushSubscription.token`) and echoed in `X-A2A-Notification-Token`; an
+   answer never repeats it. A trigger on `WorkflowRun` writes an
+   `A2aPushDelivery` row each time a subscribed run's status changes, and
+   setting a subscription queues one for the status the run is in, so a run
+   that already ended still reports how. The every-minute `a2a-push-delivery`
+   job sends each as the task `tasks/get` would answer at that status, after
+   `guardEgress`, through `wirePost` (`safeFetch`, the secret scan), signed by
+   the workspace's key: a RESULT receipt over the exact bytes, answering the
+   task that set the subscription, in `x-inflect-a2a-receipt`, and kept as an
+   OUTBOUND `PeerAgentMessage`. Before each send the peer is checked again: its
+   push URL unchanged, not killed, still admitted. Three attempts (a minute,
+   then five minutes apart), then the push is given up; `tasks/get` still
+   answers. The peer card declares `pushNotifications: true`. A host consumer
+   gets no push: its push methods answer `PushNotificationNotSupportedError` and
+   a push configuration on its task is refused.
 
 ### Outbound: a task is an external tool call
 
@@ -309,6 +332,8 @@ SUSPENDED refuses admission as before.
 | `PeerAgentInboundCredential` | `src/app-layer/usecases/a2a-peer-credentials.ts` |
 | `TenantA2aSigningKey` | `src/app-layer/usecases/a2a-signing-key.ts` |
 | `PeerInvitation` | `src/app-layer/usecases/peer-invitations.ts` |
+| `A2aPushSubscription` | `src/app-layer/usecases/a2a-push.ts` |
+| `A2aPushDelivery` | the `workflow_run_a2a_push` trigger (insert) and `src/app-layer/usecases/a2a-push.ts` |
 
 Held by `tests/guards/agent-harness-single-write-seam.test.ts`.
 

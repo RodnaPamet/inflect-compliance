@@ -301,6 +301,11 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         '(step 8a). Sanitising it would change the bytes the report signed; the ' +
         'contract already refuses a secret shape in it, it never reaches a finding, ' +
         'an audit row or evidence, and its one reader renders it as React text.',
+    A2aPushSubscription:
+        'token is an opaque value a pinned peer chose for Inflect to echo in the '
+        + 'X-A2A-Notification-Token header of each push (#6123). It is a credential, '
+        + 'not text: it is never rendered, and sanitising it would change the value '
+        + 'the peer compares.',
     PeerAgentMessage:
         'body is the EXACT signed bytes of an A2A task or result (#3679), kept so ' +
         'the receipt\'s digest re-verifies. Sanitising it would change bytes and ' +

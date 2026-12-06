@@ -190,7 +190,13 @@ export type UnsignedInflectAgentCard = {
     readonly version: string;
     readonly protocolVersion: string;
     readonly preferredTransport: 'JSONRPC';
-    readonly capabilities: { readonly streaming: false; readonly pushNotifications: false };
+    /**
+     * Both declared together (#6123, owner decision 2026-12-06): a pinned peer
+     * compares the whole card, so its capabilities moved once and every Inflect
+     * peer connection is re-approved once. Push goes only to the URL a person
+     * saved for the peer, never one a request names.
+     */
+    readonly capabilities: { readonly streaming: true; readonly pushNotifications: true };
     readonly defaultInputModes: readonly string[];
     readonly defaultOutputModes: readonly string[];
     readonly skills: readonly never[];
@@ -231,11 +237,10 @@ export type UnsignedInflectHostConsumerCard = Omit<
     'skills' | 'securitySchemes' | 'security' | 'capabilities'
 > & {
     /**
-     * Streaming is declared here and not yet on the peer card (#6123, owner
-     * decision 2026-12-06): a pinned peer compares the whole card, so the peer
-     * card's capabilities move once, together with push, and every Inflect peer
-     * connection is re-approved once rather than twice. A host consumer pins
-     * nothing.
+     * Streaming, and no push (#6123, owner decision 2026-12-06): a host
+     * consumer streams under its own quota and gets no push, so its card says
+     * `pushNotifications: false` and the push methods answer the spec's
+     * `PushNotificationNotSupportedError`.
      */
     readonly capabilities: { readonly streaming: true; readonly pushNotifications: false };
     readonly skills: readonly A2aPublicSkill[];
@@ -480,7 +485,7 @@ export function buildInflectAgentCard(input: InflectAgentCardInput): UnsignedInf
         version: INFLECT_AGENT_CARD_VERSION,
         protocolVersion: '0.3.0',
         preferredTransport: 'JSONRPC',
-        capabilities: { streaming: false, pushNotifications: false },
+        capabilities: { streaming: true, pushNotifications: true },
         defaultInputModes: ['text/plain', 'application/json'],
         defaultOutputModes: ['application/json'],
         skills: [],

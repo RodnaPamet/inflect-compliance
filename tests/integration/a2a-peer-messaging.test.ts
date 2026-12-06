@@ -106,6 +106,8 @@ import {
     reserveA2aStream,
 } from '@/lib/agentic/a2a/stream';
 import { dispatchA2aSend } from '@/app-layer/usecases/a2a-outbound';
+import { A2A_PUSH_MAX_ATTEMPTS, deliverDueA2aPushes } from '@/app-layer/usecases/a2a-push';
+import { A2A_PUSH_TOKEN_HEADER } from '@/lib/agentic/a2a/client';
 import { runExternalWriteDispatch } from '@/app-layer/usecases/external-write-dispatch';
 import { reconcileAcceptedExternalWrites } from '@/app-layer/usecases/external-write-reconcile';
 import { approveAgentProposal } from '@/app-layer/usecases/agent-proposals';
@@ -570,6 +572,231 @@ describe('streaming: a pinned peer follows its task as a stream (#6123)', () => 
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
+// 1c. push notifications (#6123): to the one URL saved for the peer, signed
+// ═════════════════════════════════════════════════════════════════════════════
+
+const PUSH_URL = 'https://push.peer.one.example/a2a/notify';
+
+/** A push receiver behind the wire's test seam: records what it was sent, answers `status`. */
+function pushReceiver(status = 200) {
+    const got: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
+    const fetchImpl = async (url: string, init: RequestInit) => {
+        got.push({ url, headers: Object.fromEntries(new Headers(init.headers).entries()), body: String(init.body) });
+        return new Response(null, { status });
+    };
+    return { got, fetchImpl };
+}
+
+const withPush = (text: string, config: Record<string, unknown>) => {
+    const body = FakeA2aPeer.sendBody('diagnostic', text) as { params: Record<string, unknown> };
+    return { ...body, params: { ...body.params, configuration: { pushNotificationConfig: config } } };
+};
+
+describe('push notifications: a pinned peer is told when its task moves (#6123)', () => {
+    afterEach(async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: null });
+        await prisma.a2aPushDelivery.deleteMany({ where: { tenantId: { in: TENANTS } } });
+        await prisma.a2aPushSubscription.deleteMany({ where: { tenantId: { in: TENANTS } } });
+    });
+
+    it('with no push URL saved, a push configuration is refused and starts nothing', async () => {
+        const before = await prisma.workflowRun.count({ where: { tenantId: T1 } });
+        const res = await inbound(T1, withPush('Push me', { url: PUSH_URL }));
+        expect(res.outcome).toBe('PUSH_URL_NOT_ON_FILE');
+        expect(res.body).toMatch(GENERIC);
+        expect(await prisma.workflowRun.count({ where: { tenantId: T1 } })).toBe(before);
+    });
+
+    it('the push URL is a public https address, saved only by the register key', async () => {
+        await expect(updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: 'http://push.peer.one.example/' })).rejects.toThrow(/https/);
+        await expect(updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: 'https://u:p@push.peer.one.example/' })).rejects.toThrow(
+            /credentials|https/,
+        );
+        const reader = makeRequestContext('READER', { tenantId: T1, tenantSlug: T1, userId: world[T1].ownerUserId });
+        await expect(updatePeerAgent(reader, world[T1].peerId, { pushUrl: PUSH_URL })).rejects.toThrow(/agent_registry/);
+        const saved = await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        expect(saved.pushUrl).toBe(PUSH_URL);
+    });
+
+    it('a configuration naming any other URL is refused, whatever the peer says', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const res = await inbound(T1, withPush('Elsewhere', { url: 'https://attacker.example/collect' }));
+        expect(res.outcome).toBe('PUSH_URL_NOT_ON_FILE');
+        expect(await deniedReasons(T1)).toContain('PUSH_URL_NOT_ON_FILE');
+    });
+
+    it('message/send with the saved URL subscribes; the push is the task as tasks/get says it, signed, with the token', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const res = await inbound(T1, withPush('Push the posture', { url: PUSH_URL, token: 'peer-own-token' }));
+        expect(res.status).toBe(200);
+        const runId = res.runId!;
+
+        const sub = await asApp(T1, (db) => db.a2aPushSubscription.findFirstOrThrow({ where: { tenantId: T1, runId } }));
+        expect(sub).toMatchObject({ peerId: world[T1].peerId, url: PUSH_URL, token: 'peer-own-token' });
+        // The token is encrypted at rest.
+        const raw = await prisma.$queryRawUnsafe<{ token: string }[]>(
+            `SELECT "token" FROM "A2aPushSubscription" WHERE "id" = $1`,
+            sub.id,
+        );
+        expect(raw[0].token).not.toBe('peer-own-token');
+
+        // The run ran inline and had ended before the subscription existed: the
+        // subscription itself queued one push for the status it found.
+        const due = await prisma.a2aPushDelivery.findMany({ where: { tenantId: T1, subscriptionId: sub.id } });
+        expect(due.map((d) => d.runStatus)).toEqual(['COMPLETED']);
+
+        const receiver = pushReceiver();
+        const swept = await deliverDueA2aPushes({ tenantId: T1, fetchImpl: receiver.fetchImpl, card: seam(T1) });
+        expect(swept).toMatchObject({ due: 1, delivered: 1, failed: 0 });
+        expect(receiver.got).toHaveLength(1);
+        const [push] = receiver.got;
+        expect(push.url).toBe(PUSH_URL);
+        expect(push.headers[A2A_PUSH_TOKEN_HEADER]).toBe('peer-own-token');
+        expect(JSON.parse(push.body)).toMatchObject({ kind: 'task', id: runId, status: { state: 'completed' } });
+
+        // A RESULT receipt over the exact bytes, answering the TASK that subscribed.
+        const { inboundMessageId } = await prisma.workflowRun.findUniqueOrThrow({
+            where: { id: runId },
+            select: { inboundMessageId: true },
+        });
+        const task = await prisma.peerAgentMessage.findUniqueOrThrow({ where: { id: inboundMessageId! } });
+        const verdict = verifyA2aReceiptHeader(push.headers[A2A_RECEIPT_HEADER] ?? null, world[T1].inflectPublicKey, {
+            kind: 'RESULT',
+            sender: inflectA2aIdentity(ORIGIN, T1),
+            recipient: world[T1].peer.cardUrl,
+            bodyDigest: a2aBodyDigest(push.body),
+            relatesTo: JSON.parse(task.receiptJson).messageId,
+        });
+        expect(verdict.ok).toBe(true);
+        const settled = await prisma.a2aPushDelivery.findFirstOrThrow({ where: { tenantId: T1, subscriptionId: sub.id } });
+        expect(settled.deliveredAt).not.toBeNull();
+
+        // Delivered once: a second sweep sends nothing.
+        const again = pushReceiver();
+        expect((await deliverDueA2aPushes({ tenantId: T1, fetchImpl: again.fetchImpl, card: seam(T1) })).due).toBe(0);
+        expect(again.got).toHaveLength(0);
+    });
+
+    it('the trigger queues a push for every status change of a subscribed run, under app_user too', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const res = await inbound(T1, withPush('Trigger', { url: PUSH_URL }));
+        const runId = res.runId!;
+        await asApp(T1, (db) => db.workflowRun.update({ where: { id: runId }, data: { status: 'FAILED' } }));
+        await asApp(T1, (db) => db.workflowRun.update({ where: { id: runId }, data: { status: 'FAILED' } }));
+        const rows = await prisma.a2aPushDelivery.findMany({
+            where: { tenantId: T1, subscription: { runId } },
+            orderBy: { createdAt: 'asc' },
+        });
+        // One for the status found at subscription, one for the change; the
+        // write that changed nothing queued nothing.
+        expect(rows.map((r) => r.runStatus)).toEqual(['COMPLETED', 'FAILED']);
+    });
+
+    it('set, get, list and delete on the peer\'s own task; another task is not found', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const started = await inbound(T1, FakeA2aPeer.sendBody('diagnostic', 'No push yet'));
+        const runId = started.runId!;
+        const rpc = (method: string, params: Record<string, unknown>) => ({ jsonrpc: '2.0', id: 'p1', method, params });
+        const result = (r: { body: string }) => JSON.parse(r.body).result;
+
+        const set = await inbound(
+            T1,
+            rpc('tasks/pushNotificationConfig/set', { taskId: runId, pushNotificationConfig: { id: 'cfg-1', url: PUSH_URL, token: 'tk' } }),
+        );
+        expect(result(set)).toEqual({ taskId: runId, pushNotificationConfig: { id: 'cfg-1', url: PUSH_URL } });
+        expect(set.body).not.toContain('tk');
+
+        const got = await inbound(T1, rpc('tasks/pushNotificationConfig/get', { id: runId, pushNotificationConfigId: 'cfg-1' }));
+        expect(result(got)).toEqual({ taskId: runId, pushNotificationConfig: { id: 'cfg-1', url: PUSH_URL } });
+        const listed = await inbound(T1, rpc('tasks/pushNotificationConfig/list', { id: runId }));
+        expect(result(listed)).toEqual([{ taskId: runId, pushNotificationConfig: { id: 'cfg-1', url: PUSH_URL } }]);
+
+        const wrongUrl = await inbound(
+            T1,
+            rpc('tasks/pushNotificationConfig/set', { taskId: runId, pushNotificationConfig: { url: 'https://elsewhere.example/' } }),
+        );
+        expect(wrongUrl.outcome).toBe('PUSH_URL_NOT_ON_FILE');
+
+        const deleted = await inbound(T1, rpc('tasks/pushNotificationConfig/delete', { id: runId, pushNotificationConfigId: 'cfg-1' }));
+        expect(result(deleted)).toBeNull();
+        expect(await prisma.a2aPushSubscription.count({ where: { tenantId: T1, runId } })).toBe(0);
+        const gone = await inbound(T1, rpc('tasks/pushNotificationConfig/get', { id: runId }));
+        expect(gone.outcome).toBe('TASK_NOT_FOUND');
+
+        const other = await prisma.workflowRun.create({
+            data: { tenantId: T1, workflowKey: 'diagnostic', status: 'COMPLETED', agentId: null },
+        });
+        const foreign = await inbound(
+            T1,
+            rpc('tasks/pushNotificationConfig/set', { taskId: other.id, pushNotificationConfig: { url: PUSH_URL } }),
+        );
+        expect(foreign.outcome).toBe('TASK_NOT_FOUND');
+    });
+
+    it('a failing receiver is retried with back-off, then given up; tasks/get still answers', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const res = await inbound(T1, withPush('Flaky receiver', { url: PUSH_URL }));
+        const runId = res.runId!;
+        const down = pushReceiver(503);
+        let now = new Date();
+        for (let attempt = 1; attempt <= A2A_PUSH_MAX_ATTEMPTS; attempt++) {
+            await deliverDueA2aPushes({ tenantId: T1, fetchImpl: down.fetchImpl, card: seam(T1), now });
+            // Not due again until its back-off has passed.
+            expect((await deliverDueA2aPushes({ tenantId: T1, fetchImpl: down.fetchImpl, card: seam(T1), now })).due).toBe(0);
+            now = new Date(now.getTime() + 10 * 60_000);
+        }
+        expect(down.got).toHaveLength(A2A_PUSH_MAX_ATTEMPTS);
+        const row = await prisma.a2aPushDelivery.findFirstOrThrow({ where: { tenantId: T1, subscription: { runId } } });
+        expect(row).toMatchObject({ attempts: A2A_PUSH_MAX_ATTEMPTS, failReason: 'DELIVERY_FAILED', deliveredAt: null });
+        expect(row.failedAt).not.toBeNull();
+
+        const get = await inbound(T1, { jsonrpc: '2.0', id: 'g', method: 'tasks/get', params: { id: runId } });
+        expect(JSON.parse(get.body).result).toMatchObject({ id: runId, status: { state: 'completed' } });
+    });
+
+    it('a push whose URL was changed since, or whose peer is killed, is given up unsent', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const first = await inbound(T1, withPush('Moved', { url: PUSH_URL }));
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: 'https://push.peer.one.example/elsewhere' });
+        const receiver = pushReceiver();
+        await deliverDueA2aPushes({ tenantId: T1, fetchImpl: receiver.fetchImpl, card: seam(T1) });
+        expect(receiver.got).toHaveLength(0);
+        const moved = await prisma.a2aPushDelivery.findFirstOrThrow({ where: { tenantId: T1, subscription: { runId: first.runId! } } });
+        expect(moved.failReason).toBe('PUSH_URL_CHANGED');
+
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const second = await inbound(T1, withPush('Killed', { url: PUSH_URL }));
+        await engagePeerKill(ownerCtx(T1), world[T1].peerId, { reason: 'push test' });
+        try {
+            await deliverDueA2aPushes({ tenantId: T1, fetchImpl: receiver.fetchImpl, card: seam(T1) });
+        } finally {
+            await liftPeerKill(ownerCtx(T1), world[T1].peerId, { liftReason: 'push test done' });
+        }
+        expect(receiver.got).toHaveLength(0);
+        const killed = await prisma.a2aPushDelivery.findFirstOrThrow({ where: { tenantId: T1, subscription: { runId: second.runId! } } });
+        expect(killed.failReason).toBe('PEER_KILLED');
+    });
+
+    it('under app_user, a tenant sees only its own subscriptions and pushes', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        await inbound(T1, withPush('Tenant one', { url: PUSH_URL }));
+        const t2Url = 'https://push.peer.two.example/notify';
+        await updatePeerAgent(ownerCtx(T2), world[T2].peerId, { pushUrl: t2Url });
+        try {
+            await inbound(T2, withPush('Tenant two', { url: t2Url }));
+            const seen = await asTenant(T2, async (tx) => ({
+                subs: await tx.a2aPushSubscription.findMany({ select: { tenantId: true } }),
+                pushes: await tx.a2aPushDelivery.findMany({ select: { tenantId: true } }),
+            }));
+            expect(seen.subs.length).toBeGreaterThan(0);
+            for (const rows of Object.values(seen)) expect(new Set(rows.map((r) => r.tenantId))).toEqual(new Set([T2]));
+        } finally {
+            await updatePeerAgent(ownerCtx(T2), world[T2].peerId, { pushUrl: null });
+        }
+    });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
 // 1b. tasks/list (#6122): the tasks THIS peer started, thirty days, state only
 // ═════════════════════════════════════════════════════════════════════════════
 
@@ -808,7 +1035,14 @@ describe('inbound refusals: generic to the peer, named in the audit row', () => 
         const file = FakeA2aPeer.sendBody('diagnostic', '', { parts: [{ kind: 'file', file: { uri: 'https://169.254.169.254/' } }] });
         expect((await inbound(T1, file)).outcome).toBe('FILE_PART_REFUSED');
         const push = FakeA2aPeer.sendBody('diagnostic', 'hi') as { params: Record<string, unknown> };
+        // A push configuration is accepted only for the URL an administrator
+        // saved for the peer (#6123), so an address the peer chose is refused.
         push.params.configuration = { pushNotificationConfig: { url: 'https://callback.evil.example' } };
+        expect((await inbound(T1, push)).outcome).toBe('PUSH_URL_NOT_ON_FILE');
+        // And one asking Inflect to authenticate to the receiver is malformed for us.
+        push.params.configuration = {
+            pushNotificationConfig: { url: 'https://callback.evil.example', authentication: { schemes: ['Bearer'] } },
+        };
         expect((await inbound(T1, push)).outcome).toBe('PUSH_NOTIFICATION_REFUSED');
     });
 

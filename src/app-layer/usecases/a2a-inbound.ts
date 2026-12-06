@@ -131,6 +131,7 @@ import { A2aReplayError, countInboundTasksSince, recordA2aMessage } from './a2a-
 import { resolveTenantA2aSigningKey, type TenantA2aSigningKeyInForce } from './a2a-signing-key';
 import { agentHoldsExternalToolGrant } from './a2a-host-consumer-policy';
 import { hostConsumerAnswerText, settledRunAnswerText } from './a2a-run-answer';
+import { deleteA2aPushConfig, listA2aPushConfigs, setA2aPushSubscription } from './a2a-push';
 import { awaitRunSettled, runStateOf } from './a2a-synchronous-wait';
 import {
     V1_METHOD_ALIASES,
@@ -173,6 +174,10 @@ export type A2aInboundRefusalReason =
     | 'RECEIVING_AGENT_HOLDS_EXTERNAL_TOOL'
     /** #6123 — the caller already holds the most open streams a process allows. */
     | 'STREAM_LIMIT'
+    /** #6123 — a push configuration whose URL is not the one saved for this peer. */
+    | 'PUSH_URL_NOT_ON_FILE'
+    /** #6123 — a push configuration from a caller that gets no push (a host consumer). */
+    | 'PUSH_NOTIFICATION_REFUSED'
     | string;
 
 export interface InboundA2aRequest {
@@ -324,6 +329,7 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
                 signingKeyFingerprint: true,
                 ownerUserId: true,
                 inboundMessagesPerHour: true,
+                pushUrl: true,
             },
         }),
     );
@@ -396,7 +402,7 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
     const request = parsed.request;
     if (verdict.receipt.statement.method !== request.method) return refuse('METHOD_MISMATCH', request.rpcId);
 
-    const answer = async (result: Record<string, unknown>, runId: string | undefined, rpcId: string | number) => {
+    const answer = async (result: A2aAnswerResult, runId: string | undefined, rpcId: string | number) => {
         const body = await guardedResultBody(sys, result, rpcId);
         return sign(sys, key, peer.id, inflect, peer.cardUrl, verdict.receipt, body, credential.receivingAgentId, runId);
     };
@@ -428,7 +434,7 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
                         peer.id,
                         inflect,
                         peer.cardUrl,
-                        verdict.receipt,
+                        verdict.receipt.statement.messageId,
                         data,
                         credential.receivingAgentId,
                         runId,
@@ -437,6 +443,57 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
                 },
             }),
     };
+
+    // ── Push notifications (#6123, owner decisions 2026-12-06) ─────────────
+    //
+    // On the peer's own tasks only, and only to the ONE URL a person with the
+    // register key saved for this peer: a configuration naming any other URL
+    // is refused, so a peer never chooses where Inflect dials. The token is
+    // kept (encrypted) and echoed on each push, never in an answer.
+    const pushTo = (url: string) => peer.pushUrl !== null && url === peer.pushUrl;
+    if (
+        request.method === 'tasks/pushNotificationConfig/set'
+        || request.method === 'tasks/pushNotificationConfig/get'
+        || request.method === 'tasks/pushNotificationConfig/list'
+        || request.method === 'tasks/pushNotificationConfig/delete'
+    ) {
+        const run = await runInTenantContext(sys, (db) =>
+            db.workflowRun.findFirst({
+                where: { id: request.taskId, tenantId: tenant.id, inboundPeerId: peer.id },
+                select: { id: true },
+            }),
+        );
+        if (!run) return refuse('TASK_NOT_FOUND', request.rpcId);
+        if (request.method === 'tasks/pushNotificationConfig/set') {
+            if (!pushTo(request.pushConfig.url)) return refuse('PUSH_URL_NOT_ON_FILE', request.rpcId);
+            const view = await setA2aPushSubscription(sys, {
+                peerId: peer.id,
+                runId: run.id,
+                config: request.pushConfig,
+                setByMessageId: verdict.receipt.statement.messageId,
+            });
+            return answer({ ...view }, run.id, request.rpcId);
+        }
+        const configs = await listA2aPushConfigs(sys, peer.id, run.id);
+        if (request.method === 'tasks/pushNotificationConfig/list') {
+            return answer(configs.map((c) => ({ ...c })), run.id, request.rpcId);
+        }
+        if (request.method === 'tasks/pushNotificationConfig/get') {
+            const found = request.configId === null ? configs[0] : configs.find((c) => c.pushNotificationConfig.id === request.configId);
+            if (!found) return refuse('TASK_NOT_FOUND', request.rpcId);
+            return answer({ ...found }, run.id, request.rpcId);
+        }
+        if (!(await deleteA2aPushConfig(sys, peer.id, run.id, request.configId))) {
+            return refuse('TASK_NOT_FOUND', request.rpcId);
+        }
+        return answer(null, run.id, request.rpcId);
+    }
+
+    // A `message/send` or `message/stream` that asks to be pushed to: checked
+    // here, before a run starts, so a wrong URL starts nothing.
+    if ((request.method === 'message/send' || request.method === 'message/stream') && request.pushConfig) {
+        if (!pushTo(request.pushConfig.url)) return refuse('PUSH_URL_NOT_ON_FILE', request.rpcId);
+    }
 
     // ── tasks/list: the tasks THIS peer started, in the last thirty days ────
     //
@@ -479,6 +536,16 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
         refuse,
         answer,
         stream,
+        onStarted: async (runId) => {
+            if (request.pushConfig) {
+                await setA2aPushSubscription(sys, {
+                    peerId: peer.id,
+                    runId,
+                    config: request.pushConfig,
+                    setByMessageId: verdict.receipt.statement.messageId,
+                });
+            }
+        },
         grants: {
             kind: 'PEER',
             id: peer.id,
@@ -550,8 +617,22 @@ async function startHostConsumerRequest(
     // caller's `ListTasks` was refused above, by `V1_REFUSED_METHODS`; this is
     // the same refusal for the v0.3 spelling, before anything is recorded.
     if (request.method === 'tasks/list') return refuse('UnsupportedOperationError', request.rpcId, 400);
+    // A host consumer gets no push (#6123, owner decision 2026-12-06): its card
+    // declares `pushNotifications: false`, and the spec's error for using an
+    // undeclared capability is this one. The v1.0 spellings were refused above.
+    if (
+        request.method === 'tasks/pushNotificationConfig/set'
+        || request.method === 'tasks/pushNotificationConfig/get'
+        || request.method === 'tasks/pushNotificationConfig/list'
+        || request.method === 'tasks/pushNotificationConfig/delete'
+    ) {
+        return refuse('PushNotificationNotSupportedError', request.rpcId, 400);
+    }
+    if ((request.method === 'message/send' || request.method === 'message/stream') && request.pushConfig) {
+        return refuse('PUSH_NOTIFICATION_REFUSED', request.rpcId);
+    }
 
-    const answer = async (result: Record<string, unknown>, runId: string | undefined, rpcId: string | number) => {
+    const answer = async (result: A2aAnswerResult, runId: string | undefined, rpcId: string | number) => {
         // THE PEER PATH'S RULE, not a refusal. A flagged or blocked answer is
         // WITHHELD rather than refused: the host learns the task's state and
         // nothing the guard would not let leave. `reviewRequired` and not
@@ -768,12 +849,14 @@ async function startInboundRun(args: {
         status?: number,
     ) => Promise<InboundA2aResponse>;
     readonly answer: (
-        result: Record<string, unknown>,
+        result: A2aAnswerResult,
         runId: string | undefined,
         rpcId: string | number,
     ) => Promise<InboundA2aResponse>;
     readonly grants: InboundPrincipal;
     readonly stream: InboundStreamOpener;
+    /** Called once the run exists, before it is answered: a peer's push subscription (#6123). */
+    readonly onStarted?: (runId: string) => Promise<void>;
     /**
      * The negotiated protocol version (#3866). ABSENT for a peer, and the
      * default is 0.3 — a peer's response bytes are covered by a receipt it
@@ -887,6 +970,15 @@ async function startInboundRun(args: {
             agentId: agent.id,
         },
     }).catch(() => undefined);
+
+    if (args.onStarted) {
+        try {
+            await args.onStarted(started.runId);
+        } catch (err) {
+            slot?.release();
+            throw err;
+        }
+    }
 
     // A stream reports the run as it goes, so it waits for nothing here: the
     // first event is the run as it stands, the last is how it ended.
@@ -1008,7 +1100,7 @@ async function taskListFor(
  * the run has made with their statuses. It reports what EXISTS here and claims
  * nothing about effect: a pending proposal is pending, and the note says so.
  */
-async function taskFor(
+export async function taskFor(
     sys: RequestContext,
     runId: string,
     status: string,
@@ -1094,12 +1186,29 @@ async function taskFor(
  */
 async function guardedResultBody(
     sys: RequestContext,
-    result: Record<string, unknown>,
+    result: A2aAnswerResult,
     rpcId: string | number,
 ): Promise<string> {
-    const outcome = await guardEgress(sys, result, { source: 'a2a-inbound-answer' });
-    return a2aResult(rpcId, outcome.reviewRequired ? { ...result, artifacts: [] } : result);
+    return a2aResult(rpcId, await guardedTask(sys, result));
 }
+
+/**
+ * `result` as it may leave: whole, or with its artefacts withheld when the
+ * egress guard asks for review. The ONE egress scan of everything this module
+ * and the push sender (`a2a-push.ts`, #6123) send a peer.
+ */
+export async function guardedTask<T extends A2aAnswerResult>(sys: RequestContext, result: T): Promise<T> {
+    const outcome = await guardEgress(sys, result, { source: 'a2a-inbound-answer' });
+    if (!outcome.reviewRequired) return result;
+    // Withheld, never refused: a task keeps its state and loses its artefacts;
+    // a list of push configurations is withheld whole.
+    if (result === null) return result;
+    if (Array.isArray(result)) return [] as unknown as T;
+    return { ...result, artifacts: [] } as T;
+}
+
+/** What a JSON-RPC answer carries: a task or an object, a list (push configurations), or null (a delete). */
+export type A2aAnswerResult = Record<string, unknown> | readonly Record<string, unknown>[] | null;
 
 /** A stream response over `runId` (#6123). The slot is the stream's from here on. */
 function streamResponse(args: {
@@ -1146,7 +1255,17 @@ async function sign(
     agentId: string,
     runId: string | undefined,
 ): Promise<InboundA2aResponse> {
-    const result = await keepResultReceipt(sys, key, peerId, inflect, peerIdentity, task, body, agentId, runId);
+    const result = await keepResultReceipt(
+        sys,
+        key,
+        peerId,
+        inflect,
+        peerIdentity,
+        task.statement.messageId,
+        body,
+        agentId,
+        runId,
+    );
     recordA2aMetric({ direction: 'INBOUND', outcome: 'ANSWERED' });
     return {
         status: 200,
@@ -1162,15 +1281,16 @@ async function sign(
  * OUTBOUND `PeerAgentMessage`. Every answer and every streamed event (#6123)
  * goes through here, so each one a peer receives is evidence here too.
  */
-async function keepResultReceipt(
+export async function keepResultReceipt(
     sys: RequestContext,
     key: TenantA2aSigningKeyInForce,
     peerId: string,
     inflect: string,
     peerIdentity: string,
-    task: SignedA2aReceipt,
+    /** The peer's TASK message this RESULT answers. */
+    relatesTo: string,
     body: string,
-    agentId: string,
+    agentId: string | null,
     runId: string | undefined,
 ): Promise<SignedA2aReceipt> {
     const result = signA2aReceipt(
@@ -1178,7 +1298,7 @@ async function keepResultReceipt(
             v: 'inflect-a2a-receipt/1',
             kind: 'RESULT',
             messageId: randomUUID(),
-            relatesTo: task.statement.messageId,
+            relatesTo,
             method: null,
             sender: inflect,
             recipient: peerIdentity,

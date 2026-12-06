@@ -618,6 +618,12 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // ids, a digest, timestamps and the two parties, so a receipt can be listed
     // and its signature checked without the key.
     PeerAgentMessage: ['body'],
+    // A pinned peer's push token (#6123): the value the peer asked Inflect to
+    // echo in `X-A2A-Notification-Token`, so it can tell our pushes from
+    // anyone else's. A credential the peer chose, so not plaintext at rest.
+    // Never rendered, never in a WHERE/orderBy; reads are by (tenantId, runId)
+    // or the subscription id.
+    A2aPushSubscription: ['token'],
     // A host consumer's request record (#3861) — the same bytes problem as
     // `PeerAgentMessage.body` and encrypted for the same reason: the request a
     // third-party host sent, carrying whatever the customer's own SAP data

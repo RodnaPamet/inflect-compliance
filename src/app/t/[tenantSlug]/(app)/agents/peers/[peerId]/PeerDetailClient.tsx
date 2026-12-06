@@ -78,6 +78,8 @@ export interface PeerDetail {
         observedCardHash: string | null;
         observedAt: string | null;
         inboundMessagesPerHour: number;
+        /** Where this peer's push notifications go (#6123); `null` is no push. Optional for a caller that predates it. */
+        pushUrl?: string | null;
         /** `null` is unscored, which admission refuses. Optional for a caller that predates it. */
         riskTier?: PeerRiskTier | null;
         /** Who answers for the peer, and its supplier (#4902). Optional for a caller that predates them. */
@@ -237,6 +239,8 @@ function OverviewTab({ detail, canManage, tenantSlug }: { detail: PeerDetail; ca
     const toast = useToast();
     const { peer } = detail;
     const [quota, setQuota] = useState(peer.inboundMessagesPerHour);
+    const storedPushUrl = peer.pushUrl ?? '';
+    const [pushUrl, setPushUrl] = useState(storedPushUrl);
     const storedTier = peer.riskTier ?? UNSCORED;
     const [tier, setTier] = useState<string>(storedTier);
     const [busy, setBusy] = useState(false);
@@ -271,6 +275,12 @@ function OverviewTab({ detail, canManage, tenantSlug }: { detail: PeerDetail; ca
 
     const saveQuota = () =>
         patch({ inboundMessagesPerHour: quota }, t('peers.detail.quotaSaved'), t('peers.detail.quotaFailed'));
+    const savePushUrl = () =>
+        patch(
+            { pushUrl: pushUrl.trim() === '' ? null : pushUrl.trim() },
+            t('peers.detail.pushUrlSaved'),
+            t('peers.detail.pushUrlFailed'),
+        );
     const saveTier = () =>
         patch(
             { riskTier: tier === UNSCORED ? null : tier },
@@ -381,6 +391,34 @@ function OverviewTab({ detail, canManage, tenantSlug }: { detail: PeerDetail; ca
                     </Button>
                 ) : (
                     <p className="text-xs text-content-muted">{t('peers.detail.quotaReadOnly')}</p>
+                )}
+            </Card>
+            <Card className="space-y-default" data-testid="peer-push-url">
+                <FormField label={t('peers.detail.pushUrlLabel')} description={t('peers.detail.pushUrlHint')}>
+                    <Input
+                        id="peer-push-url-input"
+                        type="url"
+                        inputMode="url"
+                        value={pushUrl}
+                        maxLength={2048}
+                        placeholder="https://"
+                        onChange={(e) => setPushUrl(e.target.value)}
+                        disabled={!canManage || busy}
+                    />
+                </FormField>
+                {canManage ? (
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void savePushUrl()}
+                        disabled={busy || pushUrl.trim() === storedPushUrl}
+                        data-testid="peer-push-url-save"
+                    >
+                        {t('peers.detail.pushUrlSave')}
+                    </Button>
+                ) : (
+                    <p className="text-xs text-content-muted">{t('peers.detail.pushUrlReadOnly')}</p>
                 )}
             </Card>
         </div>

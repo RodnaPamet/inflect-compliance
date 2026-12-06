@@ -65,6 +65,10 @@ describe('the card names the endpoint, the identity and the key in force', () =>
         expect(card['x-inflect-signature']).toMatchObject({ alg: 'Ed25519', keyFingerprint: current.fingerprint });
     });
 
+    it('declares streaming and push together, so a peer re-approves the card once (#6123)', () => {
+        expect(cardFor('acme').card.capabilities).toEqual({ streaming: true, pushNotifications: true });
+    });
+
     it('is the same bytes each time it is built, so a peer\'s pin holds until a key changes', () => {
         const k = key();
         expect(JSON.stringify(cardFor('acme', k).card)).toBe(JSON.stringify(cardFor('acme', k).card));

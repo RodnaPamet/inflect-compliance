@@ -145,3 +145,59 @@ export async function sendA2aMessage(req: A2aSendRequest): Promise<A2aSendResult
     }
     return { ok: true, body, receiptHeader: res.headers.get(A2A_RECEIPT_HEADER) };
 }
+
+/** The header a peer's own push token is echoed in (A2A `PushNotificationConfig.token`). */
+export const A2A_PUSH_TOKEN_HEADER = 'x-a2a-notification-token';
+/** One push, head and body together. */
+export const A2A_PUSH_TIMEOUT_MS = 10_000;
+
+export interface A2aPushSendRequest {
+    /** The peer's push URL as an administrator saved it, never one the peer named. */
+    readonly url: string;
+    /** The exact Task JSON; the receipt's digest covers these bytes. */
+    readonly body: string;
+    readonly receiptHeader: string;
+    /** The peer's own token, echoed so it can tell the push is for it. */
+    readonly token?: string | null;
+    /** Test seam, forwarded to `wirePost`; nothing under src/ originates one. */
+    readonly fetchImpl?: WireFetch;
+}
+
+export type A2aPushSendResult =
+    | { readonly ok: true }
+    | { readonly ok: false; readonly reason: 'SECRET_IN_BODY' | 'SCHEME_REFUSED' | 'EGRESS_FAILED' | 'TIMEOUT' | 'HTTP_ERROR' };
+
+/**
+ * Deliver one push notification (#6123). The same wire and the same secret
+ * scan as a message; the answer's body is never read, only its status.
+ */
+export async function sendA2aPushNotification(req: A2aPushSendRequest): Promise<A2aPushSendResult> {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(req.body);
+    } catch {
+        return { ok: false, reason: 'SECRET_IN_BODY' };
+    }
+    if (findInternalSecret(parsed)) return { ok: false, reason: 'SECRET_IN_BODY' };
+    const headers: Record<string, string> = {
+        'content-type': 'application/json',
+        [A2A_RECEIPT_HEADER]: req.receiptHeader,
+    };
+    if (req.token) headers[A2A_PUSH_TOKEN_HEADER] = req.token;
+    let res;
+    try {
+        res = await wirePost({
+            url: req.url,
+            headers,
+            body: req.body,
+            timeoutMs: A2A_PUSH_TIMEOUT_MS,
+            fetchImpl: req.fetchImpl,
+        });
+    } catch (e) {
+        if (e instanceof WireSchemeRefusedError) return { ok: false, reason: 'SCHEME_REFUSED' };
+        if (e instanceof WireTimeoutError) return { ok: false, reason: 'TIMEOUT' };
+        return { ok: false, reason: 'EGRESS_FAILED' };
+    }
+    res.discard();
+    return res.ok ? { ok: true } : { ok: false, reason: 'HTTP_ERROR' };
+}
