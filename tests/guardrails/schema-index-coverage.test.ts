@@ -180,6 +180,7 @@ const FK_INDEX_EXEMPT: Record<string, string> = {
     'Task.createdByUserId': R_ACTOR,
     'Task.reviewerUserId': R_ACTOR,
     'TaskComment.createdByUserId': R_ACTOR,
+    'Comment.authorUserId': R_ACTOR,
     'TaskWatcher.userId': R_ACTOR,
     'Asset.ownerUserId': R_ACTOR,
     'RiskSuggestionSession.createdByUserId': R_ACTOR,
@@ -538,6 +539,11 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    // #6044 — the External auditors pane lists the tenant's grants.
+    ExternalAuditorGrant:
+        'The one list read is listExternalAuditors: filter tenantId alone, ordered by ' +
+        'createdAt, take 200. A tenant holds a handful of outside auditors; @@index([tenantId, ' +
+        'expiresAt]) serves the tenant filter leading-column and the sort is over that small set.',
     // #5004 — the harness register read asks which of a page of agents has a
     // profile in force.
     AgentProfile:
@@ -733,7 +739,6 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'One row per agent, so the population is the register\u2019s size.',
     AgentKillSwitchDrill: 'The drill sweep and the evidence surface both read (tenantId, startedAt desc) \u2014 covered by @@index([tenantId, startedAt]), with @@index([tenantId, outcome]) for the "has any drill failed" alert query; one row per tenant per day, bounded take.',
     McpToolManifestPin: 'listToolManifests filters by tenantId alone and the row count is bounded by this build s tool catalogue (a dozen) — covered by the tenant-leading @@unique([tenantId, toolName]); bounded take ≤200. The boundary s own reads are point lookups on that same unique.',
-    AuditorAccount: 'listAuditors filters by tenantId, orders by createdAt desc — covered by @@unique([tenantId, emailHash]) tenantId-leading composite; bounded take ≤500.',
     IdentityWriteJournal: 'listUnsettledWrites filters (tenantId, outcome PENDING, attemptedAt < cutoff) and orders by attemptedAt asc \u2014 covered by @@index([tenantId, outcome]) with @@index([tenantId, attemptedAt]) for the ordering; findRestorableState reads (tenantId, provider, externalUserId) via its own composite; bounded take \u2264 200.',
     IdentityAccountLink: 'reconcileIdentityAccountLinks reads existing links by (tenantId, connectedAccountId IN [...]) to tell a re-verify from a new link — served by the field-level @unique on connectedAccountId, with @@index([tenantId, employeeId]) covering the leaver-path lookup by worker; bounded take \u2264 10000 (MAX_EMPLOYEES). The #3051 step-5c target population terminated_employee_entra_account_ids adds a third shape \u2014 (tenantId, lastVerifiedAt >= cutoff, contradictedAt IS NULL) with relation predicates on the employee and the account \u2014 which the tenantId-leading @@index([tenantId, employeeId]) serves as a tenant scan over a table bounded by one tenant\u2019s linked accounts; bounded take = MAX_POPULATION_ROWS + 1.',
     TenantCalendarConsent: 'getConsentStates filters by tenantId alone and is bounded by the provider count (1) — covered by the tenantId-leading @@unique([tenantId, provider]).',
@@ -789,6 +794,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     // A2A messaging (#3679). Both read per (tenant, peer) with a bounded take.
     PeerAgentMessage:
         'listPeerMessages reads by (tenantId, peerId) ordered by createdAt desc — the tenantId-leading prefix of @@index([tenantId, peerId, direction, createdAt]); the quota count adds direction and createdAt to the same index; run and journal reads use @@index([tenantId, runId]) / @@index([tenantId, journalId]); bounded take ≤200.',
+    // A2A push notifications (#6123). The subscription is read per run; the
+    // outbox is swept across tenants by what is due.
+    A2aPushSubscription:
+        'listA2aPushConfigs reads one run\'s subscription by (tenantId, peerId, runId) — the tenantId-leading @@unique([tenantId, runId]) is exact on the run, and a run has at most one; take 1. The peer-retirement read uses @@index([tenantId, peerId]).',
+    A2aPushDelivery:
+        'deliverDueA2aPushes reads the due rows ACROSS tenants (the system sweep) by deliveredAt IS NULL, failedAt IS NULL, nextAttemptAt <= now ordered by nextAttemptAt — @@index([deliveredAt, failedAt, nextAttemptAt]); the prune reads settled rows older than a week, bounded take 1000; a subscription\'s deliveries by @@index([tenantId, subscriptionId, createdAt]); bounded take ≤200.',
     PeerAgentKillSwitch:
         'listPeerKills reads by (tenantId, peerId) ordered by engagedAt desc, and the per-message boundary read adds liftedAt IS NULL — both the tenantId-leading prefix of @@index([tenantId, peerId, liftedAt]); a peer is killed a handful of times, bounded take ≤100.',
     PeerAgentInboundCredential:
@@ -1102,6 +1113,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'fetched per risk via a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed today.',
     TaskComment:
         'fetched per task via a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed today.',
+    AuditEvidenceRequest:
+        'listed by (tenantId, auditId) ordered by number through @@unique([tenantId, auditId, number]), ' +
+        'and by (tenantId, status) with the overdue due-date range through @@index([tenantId, status, dueDate]); ' +
+        'the email read is by id. No curated list composite needed (#6038).',
+    Comment:
+        'read per item through a tenant-leading composite on each target column ([tenantId, <target>Id, createdAt]) and per thread through [tenantId, parentId]; no curated list composite needed.',
     TaskWatcher:
         'join table — fetched by tenantId plus a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed.',
     TenantApiKey:
@@ -1130,6 +1147,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'filtered only by tenantId plus leading-indexed FK / status columns — Layers A/B cover its query shapes; no curated composite index needed today.',
     VendorAssessmentTemplateQuestion:
         'fetched per template via a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed today.',
+    VendorClientControl:
+        'listed per vendor ordered by createdAt through @@index([tenantId, vendorId, createdAt]), capped at MAX_CLIENT_CONTROLS_PER_VENDOR + 1 (#6017); no curated list composite needed.',
     VendorDocument:
         'fetched per vendor via a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed today.',
     VendorEvidenceBundle:

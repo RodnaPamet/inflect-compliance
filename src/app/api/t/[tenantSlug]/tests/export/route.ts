@@ -9,6 +9,8 @@ import { exportTestEvidenceBundle } from '@/app-layer/usecases/test-hardening';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
 import { contentDispositionHeader } from '@/lib/http/content-disposition';
+import { csvForLocale } from '@/lib/csv/format-csv';
+import { exporterLocale } from '@/lib/pdf/wording';
 
 const QuerySchema = z.object({
     controlId: z.string().optional(),
@@ -32,7 +34,9 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: param
     }
     const { controlId, format, period: periodDays } = parsed.data;
 
-    const result = await exportTestEvidenceBundle(ctx, { controlId, format, periodDays });
+    // #5996 — catalogue names in the exporter's language.
+    const locale = exporterLocale(req);
+    const result = await exportTestEvidenceBundle(ctx, { controlId, format, periodDays, locale });
 
     if (format === 'csv') {
         // R4-P3 #8 — the bundle is CONTROL-scoped (every run of the control),
@@ -41,7 +45,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: param
         const filename = controlId
             ? `control-${controlId}-test-evidence.csv`
             : 'test-evidence-export.csv';
-        return new NextResponse(result as string, {
+        return new NextResponse(csvForLocale(result as string, locale), {
             status: 200,
             headers: {
                 'Content-Type': 'text/csv; charset=utf-8',

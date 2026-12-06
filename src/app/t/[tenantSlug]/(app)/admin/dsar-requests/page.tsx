@@ -18,10 +18,11 @@ export const dynamic = 'force-dynamic';
  * `compliance_dsar_view` but not `_manage` — an auditor reads the register as
  * compliance evidence and never advances a request through it.
  *
- * Gated here, before the read (`admin.view` + `admin.compliance_dsar_view`):
- * the admin layout is a client component and cannot keep the register out of
- * the payload. An AUDITOR, who lacks `admin.view`, is therefore refused here as
- * the layout refuses them on screen. See `../_lib/admin-page-requirements.ts`.
+ * Gated here, before the read (`admin.compliance_dsar_view`, on an OWNER, ADMIN
+ * or AUDITOR membership): the admin layout is a client component and cannot
+ * keep the register out of the payload. An AUDITOR opens it (#6033, owner
+ * decision 2026-11-29) and reads it without the Manage actions. See
+ * `../_lib/admin-page-requirements.ts`.
  */
 export default async function AdminDsarRequestsPage({
     params,

@@ -1,13 +1,14 @@
 /**
- * Who may do what with audit cycles, packs, share links and auditors — the ONE
+ * Who may do what with audit cycles, packs and share links — the ONE
  * place both sides read.
  *
  * The audit-readiness policies (`src/app-layer/policies/audit-readiness.policies.ts`)
  * gate on the BUILT-IN role (`ctx.role`), not on a permission key. The pages
  * used to gate on `audits.manage` / `audits.share`, which hold different
  * populations: `audits.manage` is OWNER + ADMIN, so an Editor could not see
- * controls the server allowed them, and `audits.share` is held by AUDITOR, so
- * an Auditor saw share, resolve and create-finding buttons that always failed.
+ * controls the server allowed them, and `audits.share` was held by AUDITOR
+ * (until #6033 removed it), so an Auditor saw share, resolve and
+ * create-finding buttons that always failed.
  * The policies now read these predicates, and the pages read them through
  * `auditReadinessAccess`, so the two cannot drift apart again.
  *
@@ -24,8 +25,6 @@ export const AUDIT_PACK_WRITER_ROLES: readonly Role[] = ['OWNER', 'ADMIN', 'EDIT
 export const AUDIT_PACK_FREEZER_ROLES: readonly Role[] = ['OWNER', 'ADMIN'];
 /** Create, list and revoke share links; act on an auditor's messages. */
 export const AUDIT_PACK_SHARER_ROLES: readonly Role[] = ['OWNER', 'ADMIN'];
-/** List, invite and revoke named auditors and their pack grants. */
-export const AUDITOR_MANAGER_ROLES: readonly Role[] = ['OWNER', 'ADMIN'];
 
 const holds = (roles: readonly Role[], role: string): boolean => (roles as readonly string[]).includes(role);
 
@@ -33,7 +32,6 @@ export const mayManageAuditCycles = (role: string): boolean => holds(AUDIT_CYCLE
 export const mayManageAuditPacks = (role: string): boolean => holds(AUDIT_PACK_WRITER_ROLES, role);
 export const mayFreezeAuditPacks = (role: string): boolean => holds(AUDIT_PACK_FREEZER_ROLES, role);
 export const mayShareAuditPacks = (role: string): boolean => holds(AUDIT_PACK_SHARER_ROLES, role);
-export const mayManageAuditors = (role: string): boolean => holds(AUDITOR_MANAGER_ROLES, role);
 
 /** What the audits pages may offer this viewer. Every flag is something the server allows. */
 export interface AuditReadinessAccess {
@@ -45,13 +43,6 @@ export interface AuditReadinessAccess {
     readonly freezePacks: boolean;
     /** Generate share link, the share-link list, Revoke link, Resolve, Create finding. */
     readonly sharePacks: boolean;
-    /** The auditor list and Invite auditor. */
-    readonly manageAuditors: boolean;
-    /**
-     * Grant and revoke an auditor's pack access, revoke an auditor's account.
-     * Those routes also take `admin.manage` (`route-permissions.ts`).
-     */
-    readonly changeAuditorAccess: boolean;
     /**
      * The reliance pack. Its route takes `audits.manage` AND `admin.manage`,
      * and the usecase then asks the freeze role.
@@ -70,8 +61,6 @@ export function auditReadinessAccess(viewer: {
         managePacks: mayManageAuditPacks(role),
         freezePacks: mayFreezeAuditPacks(role),
         sharePacks: mayShareAuditPacks(role),
-        manageAuditors: mayManageAuditors(role),
-        changeAuditorAccess: mayManageAuditors(role) && adminManage,
         assembleReliancePack:
             mayFreezeAuditPacks(role) && appPermissions.audits.manage === true && adminManage,
     };

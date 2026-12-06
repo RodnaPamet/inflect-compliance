@@ -1,0 +1,135 @@
+# Cross-Framework Mapping Set: ISA 315 IT risk areas → COSO ICF 2013
+#
+# A readiness crosswalk (#6014, docs/isa-integration-design.md Track 1). The
+# source is NOT a standard the organisation complies with: it lists what a
+# financial-statement auditor examines under ISA 315 (Revised 2019). Each row
+# says which COSO requirement a tenant's existing controls answer that area
+# through, graded conservatively. Only factual identifiers appear; every
+# rationale is our own wording, and no IAASB or COSO text is reproduced.
+#
+# COSO's general IT control CONTENT lives in its control templates
+# (COSO-CA-05..08), which are not requirements; the requirement a general IT
+# control answers is principle 11, so the GITC rows land there. A row targets an
+# area of P11 as a SUBSET: each audit area is one part of what P11 covers.
+
+urn: urn:inflect:mappingset:isa315-to-coso
+name: "ISA 315 IT risk areas → COSO ICF 2013"
+description: >
+  Readiness traceability from the areas of IT a financial-statement auditor
+  examines under ISA 315 (Revised 2019) to COSO ICF 2013 principles. Structural
+  guidance showing where an organisation's existing controls answer an audit
+  area, not a guarantee that the auditor will rely on them.
+version: 1
+source_framework_ref: ISA315-IT-2019
+target_framework_ref: COSO-ICF-2013
+
+mapping_entries:
+  - source_ref: ISA315-ENV-1
+    target_ref: P11
+    strength: RELATED
+    rationale: Knowing which systems the financial statements depend on is where governing that technology starts.
+
+  - source_ref: ISA315-ENV-2
+    target_ref: P10
+    strength: RELATED
+    rationale: Defined IT responsibilities show where duties are divided, which control selection relies on.
+
+  - source_ref: ISA315-ENV-3
+    target_ref: P7
+    strength: INTERSECT
+    rationale: Risks arising from the use of IT are one part of identifying and analysing the risks to reliable reporting.
+
+  - source_ref: ISA315-ENV-4
+    target_ref: P10
+    strength: RELATED
+    rationale: Automated controls are control activities, selected like any other to answer an identified risk.
+
+  - source_ref: ISA315-ENV-4
+    target_ref: P11
+    strength: RELATED
+    rationale: An automated control is only as reliable as the general controls over the system that runs it.
+
+  - source_ref: ISA315-INFO-1
+    target_ref: P13
+    strength: INTERSECT
+    rationale: Showing a report is complete and accurate is part of using relevant, quality information.
+
+  - source_ref: ISA315-INFO-2
+    target_ref: P13
+    strength: RELATED
+    rationale: Interfaces that deliver data whole and unchanged support the quality of the information used.
+
+  - source_ref: ISA315-INFO-3
+    target_ref: P13
+    strength: RELATED
+    rationale: Controlled spreadsheets keep the information they feed into reporting reliable.
+
+  - source_ref: ISA315-GITC-AC-1
+    target_ref: P11
+    strength: SUBSET
+    rationale: Granting and removing access is one of the general controls over technology the principle covers.
+
+  - source_ref: ISA315-GITC-AC-2
+    target_ref: P11
+    strength: SUBSET
+    rationale: Restricting privileged access is one of the general controls over technology the principle covers.
+
+  - source_ref: ISA315-GITC-AC-3
+    target_ref: P11
+    strength: SUBSET
+    rationale: Periodic access review is one of the general controls over technology the principle covers.
+
+  - source_ref: ISA315-GITC-AC-3
+    target_ref: P16
+    strength: RELATED
+    rationale: A periodic access review is also an ongoing evaluation of whether access controls still work.
+
+  - source_ref: ISA315-GITC-AC-4
+    target_ref: P11
+    strength: SUBSET
+    rationale: Authentication settings are one of the general controls over technology the principle covers.
+
+  - source_ref: ISA315-GITC-CH-1
+    target_ref: P11
+    strength: SUBSET
+    rationale: Authorising, testing and approving changes is one of the general controls over technology the principle covers.
+
+  - source_ref: ISA315-GITC-CH-2
+    target_ref: P11
+    strength: SUBSET
+    rationale: Separating development from production is one of the general controls over technology the principle covers.
+
+  - source_ref: ISA315-GITC-CH-3
+    target_ref: P11
+    strength: SUBSET
+    rationale: Controlling direct data changes is one of the general controls over technology the principle covers.
+
+  - source_ref: ISA315-GITC-OP-1
+    target_ref: P11
+    strength: SUBSET
+    rationale: Monitoring scheduled processing is one of the general controls over technology the principle covers.
+
+  - source_ref: ISA315-GITC-OP-2
+    target_ref: P11
+    strength: SUBSET
+    rationale: Backup and tested recovery are among the general controls over technology the principle covers.
+
+  - source_ref: ISA315-GITC-OP-3
+    target_ref: P11
+    strength: SUBSET
+    rationale: Handling operational incidents is one of the general controls over technology the principle covers.
+
+  - source_ref: ISA315-GITC-DEV-1
+    target_ref: P11
+    strength: SUBSET
+    rationale: Controlled acquisition and implementation is one of the general controls over technology the principle covers.
+
+  - source_ref: ISA315-GITC-DEV-1
+    target_ref: P9
+    strength: RELATED
+    rationale: A new system or major upgrade is a significant change whose effect on internal control has to be assessed.
+
+  - source_ref: ISA315-SVC-1
+    target_ref: P16
+    strength: RELATED
+    rationale: Reviewing a provider's assurance report is a separate evaluation of controls the organisation does not operate itself.

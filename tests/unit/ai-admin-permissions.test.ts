@@ -39,6 +39,8 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     vendors: { view: true, create: false, edit: false },
     // READER's coarse tier reads findings and writes none (#4535).
     findings: { view: true, create: false, edit: false },
+    // Comments (#6037): AI_ADMIN is READER's set here — it neither posts nor moderates.
+    comments: { create: false, moderate: false },
     tests: { view: true, create: false, execute: false },
     incidents: { view: true, manage: false },
     // The people layer is OWNER/ADMIN only (owner decision, 2026-10-29).
@@ -52,7 +54,7 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     continuity: { edit: false },
     processes: { edit: false },
     frameworks: { view: true, install: false },
-    audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false },
+    audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false, fieldwork: false },
     reports: { view: true, export: false, schedule_external: false },
     admin: {
         // ── tenant-wide: NONE ──
@@ -153,6 +155,7 @@ describe('admin.agent_ownership — who holds it by default', () => {
         ['READER', false],
         ['AUDITOR', false],
         ['AI_ADMIN', true],
+        ['EXTERNAL_AUDITOR', false],
     ] as const)('%s → %s', (role, expected) => {
         expect(getPermissionsForRole(role).admin.agent_ownership).toBe(expected);
     });
@@ -160,7 +163,7 @@ describe('admin.agent_ownership — who holds it by default', () => {
     it('the table above covers every built-in role', () => {
         // TENANT_ROLES is compile-time exhaustive over `Role`.
         expect([...TENANT_ROLES].sort()).toEqual(
-            ['ADMIN', 'AI_ADMIN', 'AUDITOR', 'EDITOR', 'OWNER', 'READER'].sort(),
+            ['ADMIN', 'AI_ADMIN', 'AUDITOR', 'EDITOR', 'EXTERNAL_AUDITOR', 'OWNER', 'READER'].sort(),
         );
     });
 
@@ -204,19 +207,20 @@ describe('a custom role can express admin.agent_ownership', () => {
     });
 });
 
-describe('AI_ADMIN sorts LAST — never as more senior than ADMIN', () => {
+describe('AI_ADMIN sorts after every role with tenant authority — never as more senior than ADMIN', () => {
     // Three job actor pickers order `TenantMembership.role` ascending to find
     // the most senior member (`resolveEmissionActor`, `resolveDrillActor`,
     // the posture-summary cron). Postgres sorts an enum by ordinal, so the
     // value's position is the seniority those pickers see.
-    it('is the last Role member in prisma/schema AND in a freshly-migrated database', () => {
+    // EXTERNAL_AUDITOR (#6041) follows it: rung 0, no tenant authority at all.
+    it('is the last Role member with tenant authority, in prisma/schema AND in a freshly-migrated database', () => {
         const r = enumOrderReport();
         const declared = r.declared.find((e) => e.prismaName === 'Role');
-        expect(declared?.members).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN']);
+        expect(declared?.members).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR']);
         expect(r.reconstructed.get(declared?.physicalName ?? 'Role')).toEqual(declared?.members);
     });
 
     it('TENANT_ROLES is in that same declaration order', () => {
-        expect([...TENANT_ROLES]).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN']);
+        expect([...TENANT_ROLES]).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR']);
     });
 });

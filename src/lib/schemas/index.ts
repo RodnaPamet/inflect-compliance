@@ -13,8 +13,10 @@
  * `.openapi(...)` to every NEW request schema when you add it.
  */
 import { EVIDENCE_DESCRIPTION_MAX } from '@/lib/evidence-description';
+import { RECORDABLE_CHECKLIST_RESULTS } from '@/lib/audit-checklist-results';
 import { RISK_IMPORT_MAX_ROWS } from '@/lib/risk-import-limits';
 import { z } from '@/lib/openapi/zod';
+import { RECORDABLE_VENDOR_DOCUMENT_TYPES } from '@/lib/vendor-document-types';
 // `AssetType` is a Prisma enum on a NOT NULL column. Declaring it as
 // `z.string()` let any value through Zod and fail at the driver, which
 // `withApiErrorHandling` could only render as a 500 — a validation error
@@ -601,11 +603,39 @@ export const UpdateFindingSchema = z.object({
     description: 'Partial update for a finding — including lifecycle transitions and verification notes. Relation fields (assignee/control/compensating/risks) are validated against the tenant; riskIds is a full replace.',
 });
 
+// ─── Finding review track (#6036) ───
+
+export const ReviewFindingSchema = z
+    .object({
+        decision: z.enum(['APPROVE', 'RETURN']),
+        notes: z.string().max(10_000).optional().nullable(),
+    })
+    .strict()
+    .openapi('FindingReviewRequest', {
+        description:
+            "The audit team's review of a prepared finding: APPROVE marks it Reviewed; RETURN sends it back to Draft and needs notes. The reviewer is never the preparer or the assignee.",
+    });
+
+export const FindingTextSchema = z
+    .object({
+        title: z.string().min(1).max(500).optional(),
+        description: z.string().max(20_000).optional(),
+        type: z.nativeEnum(FindingType).optional(),
+        severity: z.nativeEnum(FindingSeverity).optional(),
+    })
+    .strict()
+    .openapi('FindingTextUpdateRequest', {
+        description:
+            "A finding's text and nothing else. The Auditor changes only findings it raised; nobody changes a prepared or reviewed finding's text.",
+    });
+
 // ─── Audits ───
 
 const ChecklistUpdateSchema = z.object({
     id: z.string().min(1),
-    result: z.string().optional().nullable(),
+    // Only a recordable result (#6035). A stored value nothing may yet write
+    // (`NOT_APPLICABLE`, deploy 1 of 2) is refused here with a 400.
+    result: z.enum(RECORDABLE_CHECKLIST_RESULTS).optional().nullable(),
     notes: z.string().optional().nullable(),
 }).strip();
 
@@ -826,6 +856,145 @@ export const AddTaskCommentSchema = z.object({
 }).strip().openapi('TaskCommentAddRequest', {
     description: 'Append a comment to a task. body is sanitized server-side (rich-text allowlist) and encrypted at rest (Epic B field-encryption manifest).',
 });
+
+// ─── Comments (#6037) ───
+
+/** The kinds of item a comment is on: `COMMENT_TARGET_TYPES` in `@/lib/comments/comment-rules`. */
+const CommentTargetTypeSchema = z.enum(['CONTROL', 'EVIDENCE', 'FINDING', 'AUDIT_CHECKLIST_ITEM', 'EVIDENCE_REQUEST']);
+
+export const CommentListQuerySchema = z
+    .object({
+        targetType: CommentTargetTypeSchema,
+        targetId: z.string().min(1).max(64),
+    })
+    .strict();
+
+export const AddCommentSchema = z
+    .object({
+        targetType: CommentTargetTypeSchema,
+        targetId: z.string().min(1).max(64),
+        body: z.string().min(1).max(10000),
+        parentId: z.string().min(1).max(64).nullish(),
+    })
+    .strict()
+    .openapi('CommentAddRequest', {
+        description:
+            'Comment on a control, evidence, a finding or an audit checklist item, or reply in a thread (parentId). The body is sanitised server-side and encrypted at rest; it is never written to an audit row or a notification.',
+    });
+
+export const EditCommentSchema = z
+    .object({ body: z.string().min(1).max(10000) })
+    .strict()
+    .openapi('CommentEditRequest', { description: "The author's new text for their own comment." });
+
+// ─── Evidence requests (auditor step 9, #6038) ───
+
+const EvidenceRequestStatusSchema = z.enum(['DRAFT', 'OPEN', 'SUBMITTED', 'RETURNED', 'ACCEPTED', 'CANCELLED']);
+const EvidenceRequestPeopleSchema = z.array(z.string().min(1).max(64)).max(5);
+/** A calendar day, `YYYY-MM-DD`; the request is due by the end of it (UTC). */
+const EvidenceRequestDueSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish();
+
+export const EvidenceRequestListQuerySchema = z
+    .object({
+        auditId: z.string().min(1).max(64).optional(),
+        status: EvidenceRequestStatusSchema.optional(),
+        mine: z.enum(['REQUESTER', 'REQUESTEE']).optional(),
+        overdue: z.enum(['true', 'false']).optional(),
+    })
+    .strict();
+
+export const CreateEvidenceRequestSchema = z
+    .object({
+        auditId: z.string().min(1).max(64),
+        title: z.string().min(1).max(200),
+        description: z.string().max(5000).nullish(),
+        controlId: z.string().min(1).max(64).nullish(),
+        auditChecklistItemId: z.string().min(1).max(64).nullish(),
+        dueDate: EvidenceRequestDueSchema,
+        requesterIds: EvidenceRequestPeopleSchema.optional(),
+        requesteeIds: EvidenceRequestPeopleSchema.optional(),
+        open: z.boolean().optional(),
+        notifyByEmail: z.boolean().optional(),
+    })
+    .strict()
+    .openapi('EvidenceRequestCreateRequest', {
+        description:
+            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees.',
+    });
+
+export const UpdateEvidenceRequestSchema = z
+    .object({
+        title: z.string().min(1).max(200).optional(),
+        description: z.string().max(5000).nullish(),
+        controlId: z.string().min(1).max(64).nullish(),
+        auditChecklistItemId: z.string().min(1).max(64).nullish(),
+        dueDate: EvidenceRequestDueSchema,
+        requesterIds: EvidenceRequestPeopleSchema.min(1).optional(),
+        requesteeIds: EvidenceRequestPeopleSchema.optional(),
+    })
+    .strict()
+    .openapi('EvidenceRequestUpdateRequest', {
+        description: 'A requester changes a draft, open or returned request. Lists of people replace the stored ones.',
+    });
+
+export const OpenEvidenceRequestsSchema = z
+    .object({
+        requestIds: z.array(z.string().min(1).max(64)).min(1).max(500),
+        notifyByEmail: z.boolean(),
+    })
+    .strict()
+    .openapi('EvidenceRequestOpenRequest', {
+        description:
+            'Open drafts of one audit. With `notifyByEmail`, each requestee gets one email listing every request this act opened for them.',
+    });
+
+export const EvidenceRequestTransitionSchema = z
+    .object({
+        transition: z.enum(['SUBMIT', 'ACCEPT', 'RETURN', 'REOPEN', 'CANCEL']),
+        reason: z.string().max(5000).nullish(),
+        responseNote: z.string().max(5000).nullish(),
+    })
+    .strict()
+    .openapi('EvidenceRequestTransitionRequest', {
+        description:
+            'SUBMIT (a requestee), ACCEPT, RETURN, REOPEN or CANCEL (a requester). RETURN and REOPEN need a reason. Nobody accepts a response they submitted.',
+    });
+
+export const ImportEvidenceRequestsSchema = z
+    .object({
+        auditId: z.string().min(1).max(64),
+        mode: z.enum(['DRAFT', 'OPEN']),
+        notifyByEmail: z.boolean().default(false),
+        rows: z
+            .array(
+                z
+                    .object({
+                        // Lengths are checked per row by the usecase, so one long
+                        // title refuses its row, not the whole file.
+                        title: z.string().max(2000),
+                        description: z.string().max(20000).nullish(),
+                        dueDate: z.string().max(32).nullish(),
+                        controlCode: z.string().max(200).nullish(),
+                        requesterEmails: z.array(z.string().max(320)).max(10).optional(),
+                        requesteeEmails: z.array(z.string().max(320)).max(10).optional(),
+                    })
+                    .strict(),
+            )
+            .min(1)
+            .max(500),
+    })
+    .strict()
+    .openapi('EvidenceRequestImportRequest', {
+        description:
+            'Import evidence requests for one audit from parsed CSV rows, as drafts or opened. People are named by email; a control by its code. A title already in the audit is skipped. Each refused row is reported with a code; it never stops the others.',
+    });
+
+export const EvidenceRequestExportQuerySchema = z.object({ auditId: z.string().min(1).max(64) }).strict();
+
+export const LinkEvidenceToRequestSchema = z
+    .object({ evidenceId: z.string().min(1).max(64) })
+    .strict()
+    .openapi('EvidenceRequestLinkRequest', { description: 'A requestee links evidence to an open or returned request.' });
 
 // ─── Task Bulk Actions ───
 
@@ -1088,7 +1257,10 @@ export const UpdateVendorSchema = z.object({
 });
 
 export const CreateVendorDocumentSchema = z.object({
-    type: z.enum(['CONTRACT', 'SOC2', 'ISO_CERT', 'DPA', 'SECURITY_POLICY', 'PEN_TEST', 'OTHER']),
+    // The types a person may record now (#6017). Since deploy 2 this is every
+    // type; SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE is the brake that would
+    // take the service-organisation report types out again.
+    type: z.enum(RECORDABLE_VENDOR_DOCUMENT_TYPES),
     fileId: z.string().optional().nullable(),
     externalUrl: z.string().url().max(1000).optional().nullable(),
     title: z.string().max(300).optional().nullable(),
@@ -1099,6 +1271,26 @@ export const CreateVendorDocumentSchema = z.object({
     // + trimmed at the usecase boundary; null/empty maps to "no folder".
     folder: z.string().max(120).optional().nullable(),
 }).strip();
+
+// #6017 — a client-side control (complementary user entity control) a vendor's
+// report says the client must operate. Numbers and paraphrase only: the
+// report's own number, and a short paraphrase, never pasted report text.
+export const VENDOR_CLIENT_CONTROL_REFERENCE_MAX = 40;
+export const VENDOR_CLIENT_CONTROL_DESCRIPTION_MAX = 1000;
+
+export const CreateVendorClientControlSchema = z.object({
+    reference: z.string().max(VENDOR_CLIENT_CONTROL_REFERENCE_MAX).optional().nullable(),
+    description: z.string().trim().min(1).max(VENDOR_CLIENT_CONTROL_DESCRIPTION_MAX),
+    documentId: z.string().min(1).max(100).optional().nullable(),
+    controlId: z.string().min(1).max(100).optional().nullable(),
+}).strict();
+
+export const UpdateVendorClientControlSchema = z.object({
+    reference: z.string().max(VENDOR_CLIENT_CONTROL_REFERENCE_MAX).optional().nullable(),
+    description: z.string().trim().min(1).max(VENDOR_CLIENT_CONTROL_DESCRIPTION_MAX).optional(),
+    documentId: z.string().min(1).max(100).optional().nullable(),
+    controlId: z.string().min(1).max(100).optional().nullable(),
+}).strict();
 
 export const StartAssessmentSchema = z.object({
     templateKey: z.string().min(1).max(100),

@@ -14,6 +14,7 @@ import {
     HARNESS_CONTRACT_V2,
     HARNESS_CONTRACT_V3,
     HARNESS_CONTRACT_V4,
+    HARNESS_CONTRACT_V5,
     INCOMPLETE_REASONS,
     INCOMPLETE_REASONS_V2,
     SOURCE_KINDS,
@@ -473,8 +474,8 @@ describe('inflect-agent-harness/2 (#3754)', () => {
         });
     });
 
-    it('/2, /3 and /4 are the accepted ids, and stored rows, a /1 scan\'s included, are read against /3\'s lists', () => {
-        expect(HARNESS_CONTRACT_IDS).toEqual([HARNESS_CONTRACT_V2, HARNESS_CONTRACT_V3, HARNESS_CONTRACT_V4]);
+    it('/2 to /5 are the accepted ids (/5 is /4 signed with both key halves, #6089), and stored rows, a /1 scan\'s included, are read against /3\'s lists', () => {
+        expect(HARNESS_CONTRACT_IDS).toEqual([HARNESS_CONTRACT_V2, HARNESS_CONTRACT_V3, HARNESS_CONTRACT_V4, HARNESS_CONTRACT_V5]);
         expect(SOURCE_KINDS).toEqual(SOURCE_KINDS_V3);
         expect(INCOMPLETE_REASONS).toEqual(INCOMPLETE_REASONS_V2);
         const v1Sources = JSON.parse(JSON.stringify(retiredV1ReportBody().population.sources)) as unknown;

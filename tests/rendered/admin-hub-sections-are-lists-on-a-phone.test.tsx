@@ -22,6 +22,12 @@ jest.mock('@/components/theme/ThemeToggle', () => ({ ThemeToggle: () => null }))
 
 // The workspace-language toggle the hub's header shows an `admin.manage`
 // holder reads the stored language from the database; it has its own tests.
+// The financial year end setting (#6017) reads the stored value the same
+// way; it has its own tests.
+jest.mock('@/app-layer/usecases/financial-year-end', () => ({
+    __esModule: true,
+    getFinancialYearEnd: async () => ({ financialYearEnd: null }),
+}));
 jest.mock('@/app-layer/usecases/workspace-language', () => ({
     __esModule: true,
     getWorkspaceLanguage: async () => ({ defaultLocale: 'en' }),
@@ -29,6 +35,10 @@ jest.mock('@/app-layer/usecases/workspace-language', () => ({
 jest.mock('@/app/t/[tenantSlug]/(app)/admin/WorkspaceLanguageToggle', () => ({
     __esModule: true,
     WorkspaceLanguageToggle: () => null,
+}));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/FinancialYearEndSetting', () => ({
+    __esModule: true,
+    FinancialYearEndSetting: () => null,
 }));
 
 jest.mock('next-intl/server', () => {

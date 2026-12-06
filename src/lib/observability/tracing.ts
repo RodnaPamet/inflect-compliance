@@ -8,7 +8,7 @@
  * SAFETY: Never attach secrets, tokens, or raw payloads as span attributes.
  */
 
-import { trace, SpanStatusCode, type Span, type Tracer } from '@opentelemetry/api';
+import { trace, SpanStatusCode, type Link, type Span, type Tracer } from '@opentelemetry/api';
 import type { RequestContext } from '@/app-layer/types';
 import { getRequestContext } from './context';
 
@@ -83,6 +83,11 @@ export async function traceOperation<T>(
     name: string,
     attributes: Record<string, string | number | boolean>,
     fn: () => Promise<T>,
+    /**
+     * Spans this one is LINKED to, not parented on: another trace that caused
+     * it, such as the one an MCP message names in `params._meta` (#6118).
+     */
+    links?: readonly Link[],
 ): Promise<T> {
     const tracer = getTracer();
 
@@ -93,7 +98,7 @@ export async function traceOperation<T>(
         ...attributes,
     };
 
-    return tracer.startActiveSpan(name, async (span: Span) => {
+    return tracer.startActiveSpan(name, { links: links ? [...links] : undefined }, async (span: Span) => {
         try {
             span.setAttributes(enriched);
             const result = await fn();

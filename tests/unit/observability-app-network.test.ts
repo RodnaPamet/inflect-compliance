@@ -6,8 +6,9 @@
  * network as `external`, so Compose refuses to start the stack when that
  * network does not exist. Its default, and its `.env.example`, named
  * `inflect_internal` — the network the LOCAL root `docker-compose.prod.yml`
- * declares. Production runs `deploy/docker-compose.prod.yml`, which declares
- * no networks, so its services sit on the Compose project's default network:
+ * declares. Production runs `deploy/docker-compose.prod.yml`, whose `app` sits on
+ * the Compose project's default network (declared with no settings since the
+ * `parser` network was added):
  * `<project>_default`, the project being the directory apply.sh deploys to.
  * Following the README on the VM therefore failed with "network
  * inflect_internal declared as external, but could not be found".
@@ -24,10 +25,18 @@ function productionAppNetwork(): string {
     const deployed = yaml.load(read('deploy/docker-compose.prod.yml')) as {
         name?: string;
         networks?: Record<string, unknown>;
+        services: Record<string, { networks?: unknown }>;
     };
-    // If the deployed file ever declares its own networks, this derivation no
-    // longer holds and must be rewritten rather than trusted.
-    expect(deployed.networks).toBeUndefined();
+    // The file declares networks since document parsing 1.3 (`parser`, the
+    // worker's internal network with the nightly parser). The derivation below
+    // still holds only while `default` is declared with NO settings, so Compose
+    // names it `<project>_default`, and `app` is on it. A `name:` or
+    // `external:` on `default`, or `app` leaving it, breaks the derivation and
+    // must rewrite it rather than be trusted.
+    const def = deployed.networks?.default;
+    expect(def === undefined || def === null).toBe(true);
+    const appNetworks = deployed.services.app.networks;
+    expect(appNetworks === undefined || (Array.isArray(appNetworks) && appNetworks.includes('default'))).toBe(true);
     const remoteDir = /^REMOTE_DIR="\$\{REMOTE_DIR:-([^}]+)\}"$/m.exec(read('deploy/apply.sh'));
     if (!remoteDir) throw new Error('REMOTE_DIR default not found in deploy/apply.sh');
     const project = deployed.name ?? path.posix.basename(remoteDir[1]);

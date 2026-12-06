@@ -44,7 +44,11 @@
 
 # Everything both hostnames serve. Imported, never copied.
 (app_site) {
-    encode gzip zstd
+    # Not on the A2A gRPC paths: gRPC frames its own messages and negotiates
+    # its own compression (`grpc-encoding`), and an HTTP body encoding under it
+    # is not something a gRPC client undoes.
+    @notA2aGrpc not path /lf.a2a.v1.A2AService/*
+    encode @notA2aGrpc gzip zstd
 
     # Client-body limit roughly matches FILE_MAX_SIZE_BYTES above.
     request_body {
@@ -74,6 +78,25 @@
     # cache it at the edge or in shared caches.
     @dynamic not path /_next/static/* /static/* /_next/image*
     header @dynamic Cache-Control "no-store"
+
+    # The A2A gRPC binding (#6124): its own container, `a2a-grpc`, plaintext
+    # HTTP/2 on the compose network. Caddy terminates TLS here and speaks h2c
+    # to it, so the public origin is one host for all three A2A doors and the
+    # card names it. A path-matched `reverse_proxy` sorts before the bare one
+    # below. `flush_interval -1` passes each streamed message as it is written
+    # (SendStreamingMessage, SubscribeToTask); trailers, where gRPC puts its
+    # status, pass through the h2c transport unchanged.
+    @a2aGrpc path /lf.a2a.v1.A2AService/*
+    reverse_proxy @a2aGrpc h2c://a2a-grpc:50051 {
+        # The listener restarts with every image Watchtower pulls; its start is
+        # seconds (no migration runs in it), so a short retry covers the swap.
+        lb_try_duration 30s
+        lb_try_interval 250ms
+        flush_interval -1
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
 
     reverse_proxy app:3000 {
         # Ride out the unavailability window during a Watchtower image swap

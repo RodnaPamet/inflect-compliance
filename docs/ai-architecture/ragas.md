@@ -19,7 +19,7 @@ inflect · ai architecture · ragas · roadmap v1 · 2026-10-29
 | Wave | 1, alongside the first RAG wave — the mount gate in [`weaviate.md`](./weaviate.md) Phase 3 consumes its record |
 | Depends on | [`weaviate.md`](./weaviate.md) Phases 1–2 (the index to evaluate — **D-L4-1**, owner 2026-11-11: pgvector first, Weaviate only on a measured floor), [`nemotron-retriever.md`](./nemotron-retriever.md) Phase 1 |
 | Unblocks | `search_knowledge` being offered at all; [`ares.md`](./ares.md) (needs Ragas's cases to calibrate against) |
-| Owner decisions | **D-EV-2** — decided, initialled by the owner 2026-11-11: a Haiku-class judge on an external provider through a dedicated CI key, under the USD 5/night CI cap shared with garak (D-EV-1), seed data only; **amended 2026-11-16**: the judge prefers a dedicated key, `RAGAS_ANTHROPIC_API_KEY`, over the repository's `ANTHROPIC_API_KEY` (an owner action to create); **amended 2026-11-17**: the judge stays Haiku 4.5, the product's answers are written by the assistant's own production model (`AGENT_FLUE_MODEL`, default `claude-sonnet-5-5`) and every record names it, the nightly cap is USD 6.50 with Ragas holding USD 4.00 and garak USD 2.50 (D-EV-1 and D-EV-11 amended), and the injection cases are asked in a tenant of their own. **D-L4-9's floors gate the tool** — decided 2026-11-16: recall@10 at least 0.95 of exact and p95 at most 300 ms at k = 10 (D-L4-9, adopted 2026-11-12 as the Weaviate trigger) also decide whether `search_knowledge` is offered; Phase 2's answer-quality floors join the gate when Phase 2 defines them. **The probe corpus** — decided 2026-11-16: 5,000 chunks in the probe tenant and 4 times that in the shared index, re-sized once production's largest tenant is indexed |
+| Owner decisions | **D-EV-2** — decided, initialled by the owner 2026-11-11: a Haiku-class judge on an external provider through a dedicated CI key, under the USD 5/night CI cap shared with garak (D-EV-1), seed data only; **amended 2026-11-16**: the judge prefers a dedicated key, `RAGAS_ANTHROPIC_API_KEY`, over the repository's `ANTHROPIC_API_KEY` (an owner action to create); **amended 2026-11-17**: the judge stays Haiku 4.5, the product's answers are written by the assistant's own production model (`AGENT_FLUE_MODEL`, default `claude-sonnet-5-5`) and every record names it, the nightly cap is USD 6.50 with Ragas holding USD 4.00 and garak USD 2.50 (D-EV-1 and D-EV-11 amended), and the injection cases are asked in a tenant of their own; **amended 2026-12-05** (owner): Ragas runs **weekly** (Sunday 00:40 UTC) with a **USD 10.00** share, so every case of the set is answered and judged in one run (the USD 4.00 nightly share stopped after 34 of 52); the shared daily cap is **USD 12.50**, reached only on Ragas's day; garak keeps USD 2.50 nightly. **D-L4-9's floors gate the tool** — decided 2026-11-16: recall@10 at least 0.95 of exact and p95 at most 300 ms at k = 10 (D-L4-9, adopted 2026-11-12 as the Weaviate trigger) also decide whether `search_knowledge` is offered; Phase 2's answer-quality floors join the gate when Phase 2 defines them. **The probe corpus** — decided 2026-11-16: 5,000 chunks in the probe tenant and 4 times that in the shared index, re-sized once production's largest tenant is indexed |
 | Complete at | Phase 3 |
 
 ## At a glance
@@ -53,8 +53,9 @@ flowchart LR
 ## Current state (true today)
 
 - **The harness and the nightly are built; no record exists yet** (Phase
-  1, 2026-11-16). `.github/workflows/rag-eval.yml` (off unless the repository
-  variable `RAG_EVAL_ENABLED` is `true`, non-blocking until 2027-02-28) builds
+  1, 2026-11-16). `.github/workflows/rag-eval.yml` (off unless its "ragas"
+  switch on the org settings page's Evaluations card is on — owner decision
+  2026-11-27, see "The nightly's switch" below — non-blocking until 2027-02-28) builds
   a corpus through the product's own usecases and index job against the
   deployment's TEI (`scripts/rag-eval/corpus.ts`), measures D-L4-9's two
   retrieval figures over `VectorRepository.search` against an exact scan of
@@ -85,8 +86,9 @@ flowchart LR
   evaluation's own scoped decision (`src/app-layer/services/rag-evaluation-mount.ts`),
   which nothing under `src/` can open and a production process refuses — there
   is no route and no flag. The answers file (`rag-answers@1`,
-  `evals/rag/fixtures/answer-contract.json`) is what the judge scores. **No
-  keyed night has run**, so no record exists and the gate stays closed. See
+  `evals/rag/fixtures/answer-contract.json`) is what the judge scores. Keyed
+  runs produce records (the first COMPLETE one on 2026-12-05), but **none is
+  committed** to `evals/rag/records/`, so the gate stays closed. See
   `docs/implementation-notes/2026-11-16-ragas-phase1-harness.md`,
   `docs/implementation-notes/2026-11-16-rag-eval-gate-wiring.md`,
   `docs/implementation-notes/2026-11-16-rag-eval-answer-stage.md` and
@@ -132,6 +134,27 @@ flowchart LR
   cap, a cap above USD 6.50 and an unpriced model.
 - **Python runs nowhere in the app image** (G5). An eval harness in Python is
   a CI image, like the garak and ZAP containers.
+
+### The nightly's switch
+
+Owner decision 2026-11-27: the nightly is switched **in the product**, not by
+a GitHub repository variable. The state is the `ragas` row of the
+platform-level `EvalNightlySwitch` table (an absent row is off), shown as an
+On/Off badge on the **Evaluations** card of `/org/<slug>/settings`. Only an
+org owner of an operator organization (named in `EVALS_SWITCH_ORG_SLUGS`)
+gets the switch; every change is audited `ORG_EVAL_NIGHTLY_SWITCHED` on that
+organization's chain.
+
+On each scheduled run, the first step of `rag-eval.yml` asks production,
+`GET` on the repository variable `EVALS_SWITCH_URL` with
+`Authorization: Bearer` the secret `EVALS_SWITCH_READ_TOKEN`, and runs only
+when the answer's `ragas` is `true`. It fails closed: an unset URL or token, a
+failed request, a status other than 200, or an answer that is not a boolean
+for `ragas` leaves the nightly off, with a warning naming the reason class and
+never the token or the body. A manual dispatch runs once whatever the switch
+says, and asks nothing. Production holds no GitHub credential. The operator
+setup (the two env vars in `.env.prod`, the secret and the variable on GitHub)
+is in `docs/deployment.md`; the repository variable this replaced is retired.
 
 ## Fit, and what is deliberately not adopted
 
@@ -327,15 +350,24 @@ a vendor is still text to a vendor), G1.
       4.00 share, each call at its own model's price; a 402 stops answering and
       the file says BUDGET_EXHAUSTED, which the record then says too. The
       contexts are the `search_knowledge` results as the model saw them, read
-      off the loop's next request. *Not yet true:* no keyed night has run, so
-      no record exists.
+      off the loop's next request; every other tool result the model saw (a
+      controls search, an evidence read) is kept beside them as `toolResults`
+      (2026-12-05). Faithfulness reads both, because the assistant answers from
+      its whole catalogue and a claim drawn from a controls search is grounded,
+      not invented; context precision and recall read the passages alone,
+      because they measure the retriever. The judge's per-call output bound is
+      4,096 tokens: at 1,024 the faithfulness verdict list was cut on 30 of the
+      37 task answers of the 2026-12-05 night, each read "not assessed", and the
+      table's mean covered the other 7. The table now names the scored share
+      beside any mean that does not cover every answer.
 - [x] 1.3 Output → the TS record shape; `scripts/rag-eval/check.ts` validates
       it with `checkRagEvaluationRecord` (price table and share included)
       before it is uploaded; the artifact names it
       `evals/rag/records/<ragRetrieverRevisionId>.json` and a person commits
       it by PR, as Inspect's records are.
 - [x] 1.4 `.github/workflows/rag-eval.yml`: nightly at 00:40 UTC, off unless
-      `RAG_EVAL_ENABLED` is `true`; Postgres with pgvector, Redis and the
+      the product's "ragas" switch is on (a repository variable until the
+      owner's decision of 2026-11-27); Postgres with pgvector, Redis and the
       deployment's TEI image by digest; corpus, retrieval figures, judge,
       validate, upload, auto-issue on a D-L4-9 miss or a failed judge;
       `RAG-EVAL-NON-BLOCKING-UNTIL: 2027-02-28` parsed by

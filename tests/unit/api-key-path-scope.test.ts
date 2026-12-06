@@ -124,6 +124,8 @@ describe('the rule', () => {
         [['tasks:write'], 'GET', '/api/t/a/risks', 'no_scope_on_resource'],
         [['tasks:write'], 'GET', '/api/t/a/search', 'unmapped_path'],
         [['tasks:write'], 'GET', '/api/findings', 'unmapped_path'],
+        [['comments:write'], 'POST', '/api/t/a/comments', null],
+        [['controls:read'], 'GET', '/api/t/a/comments', 'no_scope_on_resource'],
     ])('%j %s %s → %s', (scopes, method, pathname, expected) => {
         const refusal = apiKeyPathRefusal(scopes as string[], method as string, pathname as string);
         expect(refusal?.reason ?? null).toBe(expected);
@@ -136,7 +138,10 @@ describe('every tenant API segment is classified', () => {
     // until it is mapped or listed below.
     const UNMAPPED = new Set([
         'agent-receipts', 'agents', 'ai', 'ai-systems', 'assistant',
-        'calendar', 'dashboard', 'notifications', 'onboarding', 'search', 'users',
+        'calendar', 'content-translations', 'dashboard', 'notifications', 'onboarding', 'search', 'users',
+        // The External auditor's namespace (#6043): no key reaches it at all —
+        // `getExternalAuditCtx` refuses every API key before reading anything.
+        'external-audit',
     ]);
 
     it('names each segment once, as mapped or as reachable by * keys only', () => {

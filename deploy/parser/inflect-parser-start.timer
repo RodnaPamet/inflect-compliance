@@ -1,0 +1,19 @@
+#
+# 00:15 UTC every day: the parser's window opens. The window rule (capacity
+# budget) counts the parser's 3,072 MiB only between 00:15 and 01:45, clear of
+# the 01:53 job and the 02:00-05:30 nightly chain.
+#
+# Persistent=false on purpose: a start missed while the VM was down must not
+# run late, outside the window. The script refuses outside it anyway.
+#
+[Unit]
+Description=Open the document parser's nightly window (00:15 UTC)
+
+[Timer]
+OnCalendar=*-*-* 00:15:00 UTC
+AccuracySec=10s
+Persistent=false
+Unit=inflect-parser-start.service
+
+[Install]
+WantedBy=timers.target

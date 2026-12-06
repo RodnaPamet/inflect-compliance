@@ -7,7 +7,9 @@
  * request, task due, watched-task activity, the NIS2 gap-assessment
  * assignment, evidence review, vendor review and posture alerts, incident
  * reporting deadlines, an automation SLA breach, a SCIM AI-admin
- * deactivation, a framework update and an accepted A2A invitation.
+ * deactivation, a framework update, an accepted A2A invitation, a comment
+ * or reply on a control, evidence, a finding or an audit checklist item, and
+ * an evidence request's events.
  *
  * A row is written once, at emit time, for a recipient whose language the
  * server does not know (the UI locale is a per-browser cookie), so it carries
@@ -132,6 +134,23 @@ export const STOCK_NOTIFICATIONS = sentences({
         title: FRAMEWORK_UPDATED,
         body: '{added} new requirement(s) affect you, {flagged} control(s) need re-review.',
     },
+    // A comment on a control, evidence, a finding or a checklist item (#6037).
+    // Never the comment's text: it is encrypted at rest and a notification row
+    // is not. The label is the item's name as the record holds it.
+    COMMENT_ADDED: { type: 'COMMENT_ADDED', title: 'New comment', body: '{label}: new comment' },
+    COMMENT_REPLY: { type: 'COMMENT_ADDED', title: 'New reply', body: '{label}: new reply' },
+    // An evidence request a person is named on (#6038). The label is the
+    // request's number and title (`R-3 "Leaver list"`); never its description
+    // or a response note, which are encrypted at rest.
+    EVIDENCE_REQUEST_OPENED: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence requested', body: '{label} was opened for you.' },
+    EVIDENCE_REQUEST_SUBMITTED: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence submitted', body: '{label} was submitted for your review.' },
+    EVIDENCE_REQUEST_RETURNED: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request returned', body: '{label} was returned to you for more.' },
+    EVIDENCE_REQUEST_ACCEPTED: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence accepted', body: '{label} was accepted.' },
+    EVIDENCE_REQUEST_REOPENED: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request reopened', body: '{label} was reopened and returned to you.' },
+    EVIDENCE_REQUEST_CANCELLED: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request cancelled', body: '{label} was cancelled.' },
+    EVIDENCE_REQUEST_DUE_WEEK: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request due in one week', body: '{label} is due in one week.' },
+    EVIDENCE_REQUEST_DUE_DAY: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request due tomorrow', body: '{label} is due tomorrow.' },
+    EVIDENCE_REQUEST_DUE_TODAY: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request due today', body: '{label} is due today.' },
     A2A_INVITATION_ACCEPTED: {
         type: 'GENERAL',
         title: '{name} accepted your A2A invitation',

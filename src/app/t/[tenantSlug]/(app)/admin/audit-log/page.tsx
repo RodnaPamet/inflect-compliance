@@ -3,6 +3,7 @@ import { listAuditLogPage } from '@/app-layer/usecases/auditLog';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ListPageShell } from '@/components/layout/ListPageShell';
 import { auditLogDetailsText } from '@/lib/audit/audit-log-display';
+import { auditPersonDisplay } from '@/lib/audit/audit-person';
 import { gateAdminPage } from '../_lib/admin-page-gate';
 import { ADMIN_PAGE_REQUIREMENTS, admitsAdminPage } from '../_lib/admin-page-requirements';
 import { AuditLogClient } from './AuditLogClient';
@@ -66,7 +67,8 @@ export default async function AuditLogPage({
         userName: r.user?.name ?? null,
         // The person the row is about. Rows name them by id only (#5950), so
         // the read resolved it; once they no longer exist only the id is left.
-        person: r.person === null ? null : (r.person.label ?? r.person.id),
+        // An entry of the retired auditor list reads as such (#6046).
+        person: auditPersonDisplay(r.person, t('auditPersonRemovedAuditor')),
     }));
     // An AUDITOR reaches this page without `admin.view` (owner decision
     // 2026-10-29), so the Admin crumb would lead them to the forbidden page.

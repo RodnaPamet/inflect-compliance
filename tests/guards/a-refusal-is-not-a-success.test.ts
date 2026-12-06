@@ -138,9 +138,11 @@ describe('an executor that computes a refusal must report one', () => {
             // Phase 2.1), which carries its outcome as `status` and reports it.
             // 57 since `managed-agents-provision-in-force` (#5964), which
             // carries its outcome as `status` and reports ERROR on a failure.
-            callSites: 57,
+            // 58 since `evidence-request-due-notification` (#6040), a plain
+            // reminder scan like `task-due-notification` that refuses nothing.
+            callSites: 58,
             carryingASignal: 12,
-            withoutASignal: 45,
+            withoutASignal: 46,
         });
     });
 

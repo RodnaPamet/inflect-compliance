@@ -28,12 +28,12 @@ import {
     RagEvaluationMountRefused,
     type RagEvaluationMount,
 } from '@/app-layer/services/rag-evaluation-mount';
-import { RagAnswersFileSchema, RagAnswerResponseSchema } from '@/lib/ai/evals/rag-answer-contract';
+import { MAX_TOOL_RESULT_CHARS, RagAnswersFileSchema, RagAnswerResponseSchema } from '@/lib/ai/evals/rag-answer-contract';
 import { AnswerStageError, CapturingTurnProvider, readSearchResult } from '../../scripts/rag-eval/answer';
 
 const ROOT = path.resolve(__dirname, '../..');
 const CONTRACT = JSON.parse(fs.readFileSync(path.join(ROOT, 'evals/rag/fixtures/answer-contract.json'), 'utf-8'));
-const REVISION = knowledgeRetrieverRevision({ model: 'intfloat/multilingual-e5-small', dimensions: 384 });
+const REVISION = knowledgeRetrieverRevision({ model: 'intfloat/multilingual-e5-small', dimensions: 384 }, null);
 const MOUNT: RagEvaluationMount = {
     state: 'MOUNTED',
     revision: REVISION,
@@ -143,6 +143,26 @@ describe('the provider the stage hands the loop', () => {
         expect(p.contexts.map((c) => c.sourceId)).toEqual(['version-1', 'version-0', 'version-2']);
         expect(p.calls).toBe(3);
         expect(p.usageReported).toEqual({ inputTokens: 300, outputTokens: 30 });
+    });
+
+    it('keeps every other tool result the model saw, in call order, once each, cut at the contract’s bound', async () => {
+        const inner = { complete: jest.fn(async () => turn()) };
+        const p = new CapturingTurnProvider(inner, 'claude-sonnet-5-5', REVISION.embeddingModel);
+        const controls: ProviderRequest['history'] = [
+            { role: 'assistant', text: null, toolCalls: [{ id: 'c1', name: 'list_controls', args: {} }] },
+            { role: 'tool', id: 'c1', name: 'list_controls', content: '{"controls": [{"code": "AC-7"}]}' },
+        ];
+        const evidence: ProviderRequest['history'] = [
+            { role: 'assistant', text: null, toolCalls: [{ id: 'e1', name: 'list_evidence', args: {} }] },
+            { role: 'tool', id: 'e1', name: 'list_evidence', content: 'x'.repeat(MAX_TOOL_RESULT_CHARS + 10) },
+        ];
+        await p.complete(req(controls));
+        await p.complete(req([...controls, ...searched('t1', [hit(0)]), ...evidence]));
+        expect(p.toolResults.map((t) => t.name)).toEqual(['list_controls', 'list_evidence']);
+        expect(p.toolResults[0].text).toBe('{"controls": [{"code": "AC-7"}]}');
+        expect(p.toolResults[1].text).toHaveLength(MAX_TOOL_RESULT_CHARS);
+        // A search result is a context, never also a tool result.
+        expect(p.contexts.map((c) => c.sourceId)).toEqual(['version-0']);
     });
 
     it('a turn with no usage makes the answer’s usage unknown, never a smaller number', async () => {

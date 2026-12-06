@@ -39,10 +39,34 @@ import path from 'node:path';
 import { assertNoUnknownArgs, readValueFlag } from '../lib/value-flag';
 import { signInOrgContext, signInTenantContext } from './auth';
 import { AUDIT_CONFIG_IDS, PHONE_CONFIGS, contextOptionsFor, preferenceCookies, type PhoneConfig, type PhoneConfigId } from './configs';
-import { findEnglishLeaks, loadLeakCatalog, pageDataNames, type LeakCatalog, type QuestionOptions } from './leaks';
+import {
+    findEnglishLeaks,
+    loadLeakCatalog,
+    loadRouteCatalogueMatcher,
+    loadWorkspaceTextMatcher,
+    mergeWorkspaceText,
+    NO_WORKSPACE_TEXT,
+    pageDataNames,
+    type LeakCatalog,
+    type QuestionOptions,
+    type WorkspaceTextMatcher,
+} from './leaks';
+// The page's OWN list of the catalogue parts it reads, so the two cannot drift:
+// `tests/unit/shared-audit-pack-language.test.ts` already fails on a namespace
+// the page reads and this list omits.
+import { SHARED_PACK_MESSAGE_PATHS } from '@/app/audit/shared/[token]/shared-pack-messages';
 import { countsOf, measurePage, settlePage, type RawMeasurement } from './measure';
 import { compareReports, renderComparison, renderSummary, type AuditReport, type CapturedPage, type UncapturedPage } from './report';
-import { connectDb, dataNames, libraryTexts, questionOptions, resolveContext, resolveRoute, type ResolvedRoute } from './resolve';
+import {
+    connectDb,
+    dataNames,
+    libraryTexts,
+    questionOptions,
+    resolveContext,
+    resolveRoute,
+    workspaceLocale,
+    type ResolvedRoute,
+} from './resolve';
 import { apiFor, setUpAuditFixtures, type SetupOutcome } from './fixtures';
 import { enumerateRoutes, routeSlug, type RouteAudience } from './routes';
 import { OPEN_STATES, StateUnavailable, type OpenState } from './states';
@@ -134,7 +158,19 @@ async function capture(
     job: Job,
     page: Page,
     config: PhoneConfig,
-    leakInputs: { catalog: LeakCatalog; names: ReadonlySet<string>; library: ReadonlySet<string>; questions: QuestionOptions },
+    leakInputs: {
+        catalog: LeakCatalog;
+        names: ReadonlySet<string>;
+        library: ReadonlySet<string>;
+        questions: QuestionOptions;
+        workspace: WorkspaceTextMatcher;
+        /**
+         * Routes served in the WORKSPACE's language rather than the reader's,
+         * each with its own catalogue folded in (#6010). A route absent here
+         * gets `workspace`.
+         */
+        workspaceByRoute: ReadonlyMap<string, WorkspaceTextMatcher>;
+    },
     opts: Options,
 ): Promise<CapturedPage | UncapturedPage> {
     const consoleErrors: string[] = [];
@@ -174,7 +210,13 @@ async function capture(
     }
     const leaks =
         config.locale === 'bg'
-            ? findEnglishLeaks(m, leakInputs.catalog, pageDataNames(m.texts, leakInputs.names, leakInputs.questions), leakInputs.library)
+            ? findEnglishLeaks(
+                  m,
+                  leakInputs.catalog,
+                  pageDataNames(m.texts, leakInputs.names, leakInputs.questions),
+                  leakInputs.library,
+                  leakInputs.workspaceByRoute.get(job.id) ?? leakInputs.workspace,
+              )
             : [];
     let screenshot: string | undefined;
     if (opts.screenshots) {
@@ -213,6 +255,8 @@ async function main(): Promise<void> {
     let names = new Set<string>();
     let library = new Set<string>();
     let questions: QuestionOptions = new Map();
+    let workspace: WorkspaceTextMatcher = NO_WORKSPACE_TEXT;
+    let workspaceByRoute: ReadonlyMap<string, WorkspaceTextMatcher> = new Map();
     let stateJobs: Array<Job | UncapturedPage> = [];
     let setup: SetupOutcome | undefined;
     const browser = await chromium.launch(opts.chromium ? { executablePath: opts.chromium } : {});
@@ -235,6 +279,20 @@ async function main(): Promise<void> {
         names = await dataNames(db);
         library = await libraryTexts(db);
         questions = await questionOptions(db);
+        const workspaceOwnLocale = await workspaceLocale(db);
+        workspace = await loadWorkspaceTextMatcher(REPO_ROOT, workspaceOwnLocale);
+        // The shared audit pack is served in the WORKSPACE's default language,
+        // never the reader's (owner decision 2026-11-28, #5996), so its whole
+        // catalogue is judged in that locale rather than reported as English.
+        workspaceByRoute = new Map([
+            [
+                '/audit/shared/[token]',
+                mergeWorkspaceText(
+                    workspace,
+                    await loadRouteCatalogueMatcher(REPO_ROOT, workspaceOwnLocale, SHARED_PACK_MESSAGE_PATHS),
+                ),
+            ],
+        ]);
         if (opts.states) {
             stateJobs = await Promise.all(OPEN_STATES.filter((s) => !opts.routeFilter || opts.routeFilter(s.route)).map(async (s) => {
                 const route = allRoutes.find((r) => r.pattern === s.route);
@@ -280,7 +338,7 @@ async function main(): Promise<void> {
                 for (let job = queue.shift(); job; job = queue.shift()) {
                     const page = await contexts.get(job.audience)!.newPage();
                     try {
-                        const result = await capture(job, page, config, { catalog, names, library, questions }, opts);
+                        const result = await capture(job, page, config, { catalog, names, library, questions, workspace, workspaceByRoute }, opts);
                         if ('reason' in result) uncaptured.push(result);
                         else captured.push(result);
                     } finally {

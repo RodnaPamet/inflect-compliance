@@ -185,7 +185,15 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // Updated 2026-11-24 for the nightly whole-product mobile audit (#5899):
         // `mobile-audit.yml:audit` and `mobile-audit.yml:notify`, before
         // `override-freshness.yml` ('m' < 'o'). Two mid-file inserts, +10/-0.
-        keyOrderSha: 'fe8ed3630c59942fe12f978d097e6ecc6448ae5e0870e6d61d195e81cc06aacc',
+        // Updated 2026-11-27 for the parse-fidelity measurement (document
+        // parsing Phase 0.3): `parse-fidelity.yml:docling`, dispatch only,
+        // before `postgres-pgvector-image.yml` ('pa' < 'po'). One mid-file
+        // insert, +5/-0.
+        // Updated 2026-12-04 for the weekly TLS key-exchange check (#6086):
+        // `tls-key-exchange.yml:hybrid-group` and `:notify-on-failure`, after
+        // `tei-embed-image.yml` and before `vm-apply.yml` ('te' < 'tl' < 'v').
+        // Two mid-file inserts, +10/-0.
+        keyOrderSha: 'a9341d589cce449b96d2306e4388c6fdd69f4ba39e3590e054e67503dafebb27',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
@@ -335,7 +343,29 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // after `failed-migration-recovery.md` and before `joule-byoa.md`
         // ('f' < 'g' < 'j'). Two textual inserts, +6/-0 against main; the
         // previous digest matched main's file before the inserts.
-        keyOrderSha: '43ca7a1c08df5630f736b09cd2fd7480b64eea70c43fd596d8a1e14e5fffaf1b',
+        //
+        // Moved 2026-11-28 by one sorted ADDITION, docs/isa-integration-design.md
+        // (#6013), after `docs/integration-registry-sync-architecture.md`
+        // ('integ' < 'isa') and before `docs/jml-hris-write-back-design.md`,
+        // +3/-0 against main; the previous digest matched main's file before
+        // the insert, and this one is the guard's own reading of the merged file.
+        //
+        // Moved 2026-11-29 by one sorted ADDITION, docs/auditor-workspace-design.md
+        // (#6029), after `docs/attributions.md` and before
+        // `docs/audits-surface-do-not-touch.md` ('audito' < 'audits'), +3/-0
+        // against main; the previous digest matched main's file before the insert.
+        //
+        // Moved 2026-12-03 by one sorted ADDITION,
+        // docs/post-quantum-cryptography-design.md (#6085), after
+        // `docs/plan-prisma-7-migration.md` and before
+        // `docs/primitives-api-reference.md` ('pl' < 'po' < 'pr'), +3/-0 against
+        // main; the previous digest matched main's file before the insert.
+        //
+        // Moved 2026-12-05 by one sorted ADDITION, docs/cryptography-inventory.md
+        // (#6087), after `docs/coverage-policy.md` and before `docs/dast.md`
+        // ('co' < 'cr' < 'da'), +3/-0 against main; the previous
+        // digest matched main's file before the insert.
+        keyOrderSha: '7f919f31332411202dc4c789b629658d1f803420bac922b06bb962ca2c5363a4',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

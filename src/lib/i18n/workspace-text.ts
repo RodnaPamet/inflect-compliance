@@ -50,3 +50,28 @@ export async function readWorkspaceLocale(db: PrismaTx, tenantId: string): Promi
     const row = await db.tenant.findUnique({ where: { id: tenantId }, select: { defaultLocale: true } });
     return resolveLocale(row?.defaultLocale);
 }
+
+/**
+ * The parts of a catalogue a page outside any workspace member's language
+ * needs (#5996: a shared audit pack link, shown in its workspace's language),
+ * picked by dotted path and nested as the catalogue nests them. A path the
+ * catalogue lacks is left out, so the page's own missing-message handling
+ * applies to it rather than a crash.
+ */
+export async function workspaceMessages(locale: unknown, paths: readonly string[]): Promise<Messages> {
+    const messages = await CATALOGUES[resolveLocale(locale)]();
+    const out: Messages = {};
+    for (const path of paths) {
+        const keys = path.split('.');
+        let value: unknown = messages;
+        for (const key of keys) value = (value as Messages | undefined)?.[key];
+        if (value === undefined) continue;
+        let target = out;
+        for (const key of keys.slice(0, -1)) {
+            target[key] = (target[key] as Messages | undefined) ?? {};
+            target = target[key] as Messages;
+        }
+        target[keys[keys.length - 1]] = value;
+    }
+    return out;
+}

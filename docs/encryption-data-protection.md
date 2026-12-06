@@ -35,7 +35,6 @@
 |---|---|---|
 | User | email, name | AES-256-GCM + HMAC-SHA256 hash |
 | VendorContact | name, email, phone | AES-256-GCM + HMAC-SHA256 hash |
-| AuditorAccount | email, name | AES-256-GCM + HMAC-SHA256 hash |
 | NotificationOutbox | toEmail | AES-256-GCM |
 | UserIdentityLink | emailAtLinkTime | AES-256-GCM + HMAC-SHA256 hash |
 
@@ -383,7 +382,7 @@ section is the account of what it does not cover.
 
 ### Non-protected entities (intentional hard-delete)
 
-Junction/link tables (e.g., `riskControl`, `controlAsset`, `taskLink`, `vendorDocument`, `auditorPackAccess`) use hard-delete by design — they represent relationships, not business entities.
+Junction/link tables (e.g., `riskControl`, `controlAsset`, `taskLink`, `vendorDocument`) use hard-delete by design — they represent relationships, not business entities.
 
 ---
 
@@ -421,8 +420,6 @@ The PII middleware maintains **dual-write**: both the original plaintext column 
 |---|---|---|
 | `auth.ts` | OAuth sign-in callback, JWT enrichment | Low — dual-write ensures plaintext column is populated |
 | `sso.ts` | Identity linking, SSO enforcement check | Low — same dual-write guarantee |
-| `audit-readiness.ts` | Auditor invitation (compound unique) | Low — compound key `tenantId_email` |
-| `audit-hardening.ts` | Auditor account lookup by email | Low — dual-write |
 | `seed/route.ts` | Dev seed script lookup | None — dev-only path |
 
 > [!NOTE]

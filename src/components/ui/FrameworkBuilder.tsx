@@ -48,6 +48,9 @@ import {
 import type { FrameworkTreePayload } from '@/lib/framework-tree/types';
 import { Heading } from '@/components/ui/typography';
 import { cardVariants } from '@/components/ui/card';
+import { useTranslations } from 'next-intl';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { frameworkSectionLabel } from '@/lib/framework-tree/section-label';
 
 // ─── Drag payload encoding ─────────────────────────────────────────────
 
@@ -83,6 +86,13 @@ export function FrameworkBuilder({
     // know if there are unsaved changes. Frozen via useMemo on
     // the tree's framework id — refreshes when the parent
     // refetches.
+    // Section and requirement names in the reader's language (#5996). Display
+    // only: the model, the drag ids and the saved order stay on the stored text.
+    const tThemes = useTranslations('frameworkThemes');
+    const tBuilder = useTranslations('frameworks.builder');
+    const tc = useContentText();
+    const sectionLabel = (label: string) =>
+        tc(frameworkSectionLabel(label, (key) => tThemes(key.slice('frameworkThemes.'.length))));
     const originalModel = useMemo(() => deriveBuilderModel(tree), [tree]);
     const [model, setModel] = useState<BuilderSection[]>(originalModel);
     const [saving, setSaving] = useState(false);
@@ -201,11 +211,10 @@ export function FrameworkBuilder({
             <div className="flex items-center justify-between flex-wrap gap-tight">
                 <div>
                     <Heading level={3}>
-                        Builder — reorder mode
+                        {tBuilder('title')}
                     </Heading>
                     <p className="text-xs text-content-muted">
-                        Drag the handle on any row to reorder. Changes are saved per-tenant — the
-                        framework stays unchanged for everyone else.
+                        {tBuilder('hint')}
                     </p>
                 </div>
                 <div className="flex items-center gap-tight">
@@ -217,7 +226,7 @@ export function FrameworkBuilder({
                         id="framework-builder-discard"
                     >
                         <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        Discard
+                        {tBuilder('discard')}
                     </Button>
                     <Button
                         variant="primary"
@@ -231,7 +240,7 @@ export function FrameworkBuilder({
                         ) : (
                             <Save className="w-3.5 h-3.5" aria-hidden="true" />
                         )}
-                        Save reorder
+                        {tBuilder('save')}
                     </Button>
                 </div>
             </div>
@@ -263,7 +272,7 @@ export function FrameworkBuilder({
                                     aria-hidden="true"
                                 />
                                 <Heading level={3} className="flex-1">
-                                    {section.label}
+                                    {sectionLabel(section.label)}
                                 </Heading>
                                 <span className="text-xs text-content-subtle">
                                     {section.requirements.length}
@@ -301,7 +310,7 @@ export function FrameworkBuilder({
                                                 {req.code}
                                             </code>
                                             <span className="truncate flex-1 min-w-0 text-content-default">
-                                                {req.title}
+                                                {tc(req.title)}
                                             </span>
                                         </div>
                                     </div>

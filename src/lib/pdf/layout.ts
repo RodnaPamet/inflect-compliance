@@ -4,8 +4,8 @@
  * Cover page, page header/footer, watermark, and metadata page.
  */
 import type { ReportMeta, DataSourceNote } from './types';
-import { BRAND, MARGINS, PAGE_WIDTH, PAGE_HEIGHT, CONTENT_WIDTH } from './pdfKitFactory';
-import { formatDateTime, formatDateTimeLong, formatDateShort } from '@inflect/ui/lib/format-date';
+import { BRAND, MARGINS, PAGE_WIDTH, PAGE_HEIGHT, CONTENT_WIDTH, FONT } from './pdfKitFactory';
+import { reportDates } from './wording';
 
 // ─── Cover Page ───
 
@@ -32,11 +32,12 @@ export function addCoverPage(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     // `toLocaleDateString` that followed the server's host timezone —
     // an evidence PDF could show "10:00" while the app UI of the
     // same moment showed "12:00" if the server ran in CET.
+    const { t } = meta.wording;
     doc.fontSize(10).fillColor(BRAND.slateLight)
-        .text(`Generated: ${formatDateTime(meta.generatedAt)}`, MARGINS.left, 200);
+        .text(t('layout.generated', { date: reportDates(meta.wording).dateTime(meta.generatedAt) }), MARGINS.left, 200);
 
     if (meta.framework) {
-        doc.text(`Framework: ${meta.framework}`, MARGINS.left, 216);
+        doc.text(t('layout.framework', { framework: meta.framework }), MARGINS.left, 216);
     }
 
     // Decorative purple line
@@ -44,17 +45,17 @@ export function addCoverPage(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
 
     // "CONFIDENTIAL" label
     doc.fontSize(9).fillColor(BRAND.slate)
-        .text('CONFIDENTIAL', MARGINS.left, 310);
+        .text(t('layout.confidential'), MARGINS.left, 310);
 
     doc.fontSize(9).fillColor(BRAND.slate)
-        .text('This document contains sensitive compliance information and is intended for authorized personnel only.', MARGINS.left, 326, { width: CONTENT_WIDTH });
+        .text(t('layout.confidentialNote'), MARGINS.left, 326, { width: CONTENT_WIDTH });
 
     // Watermark badge on cover
     if (meta.watermark && meta.watermark !== 'NONE') {
         const badgeColor = meta.watermark === 'DRAFT' ? '#ef4444' : '#22c55e';
-        doc.fontSize(12).fillColor(badgeColor).font('Helvetica-Bold')
-            .text(meta.watermark, PAGE_WIDTH - MARGINS.right - 80, 40, { width: 80, align: 'right' });
-        doc.font('Helvetica');
+        doc.fontSize(12).fillColor(badgeColor).font(FONT.bold)
+            .text(t(`layout.watermark.${meta.watermark}`), PAGE_WIDTH - MARGINS.right - 80, 40, { width: 80, align: 'right' });
+        doc.font(FONT.regular);
     }
 
     // Move cursor past cover
@@ -65,16 +66,17 @@ export function addCoverPage(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
 
 export function addMetadataPage(doc: PDFKit.PDFDocument, meta: ReportMeta, dataSources?: DataSourceNote[]): void {
     doc.addPage();
+    const { t } = meta.wording;
 
     // Title
-    doc.fontSize(16).fillColor(BRAND.navy).font('Helvetica-Bold')
-        .text('Report Information', MARGINS.left, MARGINS.top + 20);
+    doc.fontSize(16).fillColor(BRAND.navy).font(FONT.bold)
+        .text(t('layout.reportInformation'), MARGINS.left, MARGINS.top + 20);
 
     const lineY = doc.y + 4;
     doc.moveTo(MARGINS.left, lineY).lineTo(MARGINS.left + 60, lineY)
         .strokeColor(BRAND.purple).lineWidth(2).stroke();
 
-    doc.font('Helvetica');
+    doc.font(FONT.regular);
     doc.y = lineY + 16;
 
     // Key-value pairs. Epic 58 — audit-quality timestamp through the
@@ -83,18 +85,18 @@ export function addMetadataPage(doc: PDFKit.PDFDocument, meta: ReportMeta, dataS
     // timezone, which meant the same PDF could produce different
     // audit timestamps depending on which region the build ran in.
     const kvPairs: [string, string][] = [
-        ['Organization', meta.tenantName],
-        ['Report Title', meta.reportTitle],
-        ['Generated At', formatDateTimeLong(meta.generatedAt)],
+        [t('layout.organization'), meta.tenantName],
+        [t('layout.reportTitle'), meta.reportTitle],
+        [t('layout.generatedAt'), reportDates(meta.wording).dateTimeLong(meta.generatedAt)],
     ];
-    if (meta.framework) kvPairs.push(['Framework', meta.framework]);
-    if (meta.watermark && meta.watermark !== 'NONE') kvPairs.push(['Status', meta.watermark]);
-    if (meta.contentHash) kvPairs.push(['Content Hash (SHA-256)', meta.contentHash]);
+    if (meta.framework) kvPairs.push([t('layout.frameworkLabel'), meta.framework]);
+    if (meta.watermark && meta.watermark !== 'NONE') kvPairs.push([t('layout.status'), t(`layout.watermark.${meta.watermark}`)]);
+    if (meta.contentHash) kvPairs.push([t('layout.contentHash'), meta.contentHash]);
 
     for (const [key, value] of kvPairs) {
-        doc.fontSize(9).fillColor(BRAND.slate).font('Helvetica-Bold')
+        doc.fontSize(9).fillColor(BRAND.slate).font(FONT.bold)
             .text(`${key}: `, MARGINS.left, doc.y, { continued: true });
-        doc.font('Helvetica').fillColor(BRAND.navy)
+        doc.font(FONT.regular).fillColor(BRAND.navy)
             .text(value);
     }
 
@@ -102,15 +104,15 @@ export function addMetadataPage(doc: PDFKit.PDFDocument, meta: ReportMeta, dataS
 
     // Data Sources
     if (dataSources && dataSources.length > 0) {
-        doc.fontSize(12).fillColor(BRAND.navy).font('Helvetica-Bold')
-            .text('Data Sources', MARGINS.left, doc.y);
-        doc.font('Helvetica');
+        doc.fontSize(12).fillColor(BRAND.navy).font(FONT.bold)
+            .text(t('layout.dataSources'), MARGINS.left, doc.y);
+        doc.font(FONT.regular);
         doc.y += 8;
 
         for (const ds of dataSources) {
-            doc.fontSize(9).fillColor(BRAND.navy).font('Helvetica-Bold')
+            doc.fontSize(9).fillColor(BRAND.navy).font(FONT.bold)
                 .text(`• ${ds.source}`, MARGINS.left + 8, doc.y);
-            doc.font('Helvetica').fillColor(BRAND.slate)
+            doc.font(FONT.regular).fillColor(BRAND.slate)
                 .text(ds.description, MARGINS.left + 16, doc.y, { width: CONTENT_WIDTH - 16 });
             doc.y += 4;
         }
@@ -120,7 +122,7 @@ export function addMetadataPage(doc: PDFKit.PDFDocument, meta: ReportMeta, dataS
 
     // Disclaimer
     doc.fontSize(8).fillColor(BRAND.slate)
-        .text('This report reflects the state of the system at the time of generation. Data may have changed since this report was produced. This document is generated automatically and should be reviewed by authorized personnel before use in formal audit proceedings.', MARGINS.left, doc.y, { width: CONTENT_WIDTH, lineGap: 2 });
+        .text(t('layout.disclaimer'), MARGINS.left, doc.y, { width: CONTENT_WIDTH, lineGap: 2 });
 }
 
 // ─── Page Header ───
@@ -172,7 +174,7 @@ export function addHeader(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     // same "DD/MM/YYYY" the inline call produced, but locked to UTC
     // so the header is stable across server regions and matches the
     // cover/metadata timestamps that Epic 58 also canonicalised.
-    const dateStr = formatDateShort(meta.generatedAt);
+    const dateStr = reportDates(meta.wording).dateShort(meta.generatedAt);
     doc.text(dateStr, PAGE_WIDTH - MARGINS.right - 100, y, { width: 100, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
     // Bottom line
@@ -194,14 +196,15 @@ export function addFooter(doc: PDFKit.PDFDocument, meta: ReportMeta, pageNum: nu
 
     // Left: confidential + hash. `height` short-circuits pdfkit's
     // auto-pagination (see STAMP_TEXT_HEIGHT comment above).
-    const hashSuffix = meta.contentHash ? ` | Hash: ${meta.contentHash.slice(0, 12)}…` : '';
+    const { t } = meta.wording;
+    const hashSuffix = meta.contentHash ? t('layout.footerHash', { hash: meta.contentHash.slice(0, 12) }) : '';
     doc.fontSize(7).fillColor(BRAND.slate)
-        .text(`CONFIDENTIAL — Inflect Compliance${hashSuffix}`, MARGINS.left, y, { lineBreak: false, height: STAMP_TEXT_HEIGHT });
+        .text(`${t('layout.footer')}${hashSuffix}`, MARGINS.left, y, { lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
     // Right: page number — second write on the same line; without
     // `height` this is the call that historically triggered the
     // trailing-blank-page cascade.
-    doc.text(`Page ${pageNum} of ${totalPages}`, PAGE_WIDTH - MARGINS.right - 80, y, { width: 80, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
+    doc.text(t('layout.page', { page: pageNum, total: totalPages }), PAGE_WIDTH - MARGINS.right - 80, y, { width: 80, align: 'right', lineBreak: false, height: STAMP_TEXT_HEIGHT });
 
     doc.restore();
 }
@@ -256,7 +259,9 @@ export function addWatermark(doc: PDFKit.PDFDocument, text: string): void {
  */
 export function applyHeadersAndFooters(doc: PDFKit.PDFDocument, meta: ReportMeta): void {
     const pages = doc.bufferedPageRange();
-    const watermarkText = meta.watermark && meta.watermark !== 'NONE' ? meta.watermark : null;
+    const watermarkText = meta.watermark && meta.watermark !== 'NONE'
+        ? meta.wording.t(`layout.watermark.${meta.watermark}`)
+        : null;
 
     // Page index 0 is the cover. Numbered pages start at index 1.
     // The "X of N" label uses N = numbered-page count = total - 1

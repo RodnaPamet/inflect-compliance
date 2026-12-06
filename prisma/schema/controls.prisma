@@ -104,6 +104,10 @@ model Control {
   createdBy                    User?                    @relation("ControlCreator", fields: [createdByUserId], references: [id])
   owner                        User?                    @relation("ControlOwner", fields: [ownerUserId], references: [id])
   tenant                       Tenant?                  @relation(fields: [tenantId], references: [id])
+  // Auditor step 8 (#6037) — discussion on the control. Cascades with it.
+  comments                     Comment[]
+  // Auditor step 9 (#6038) — evidence requests about this control. SET NULL ("controlId").
+  evidenceRequests             AuditEvidenceRequest[]
   assets                       ControlAsset[]
   contributors                 ControlContributor[]
   evidenceLinks                ControlEvidenceLink[]
@@ -120,6 +124,7 @@ model Control {
   policyLinks                  PolicyControlLink[]
   processEdgeControls          ProcessEdgeControl[]
   processNodeControls          ProcessNodeControl[]
+  vendorClientControls         VendorClientControl[]
   risks                        RiskControl[]
   tasks                        Task[]
   // Epic G-5 — control exception register. Two reverse relations:

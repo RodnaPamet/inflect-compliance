@@ -45,6 +45,19 @@ enum Role {
   /// `ASSIGNABLE_TENANT_ROLES` still excludes it, so invites, the direct add and
   /// an access review's MODIFY never write it (`ai-admin-role-writers.test.ts`).
   AI_ADMIN
+  /// EXTERNAL_AUDITOR — an outside auditor's read-only membership (#6041,
+  /// auditor programme #6029). Rung 0 with an all-false permission set: what
+  /// it may read is its own grant on the request context (`ctx.externalAudit`),
+  /// never a permission key, and it reaches only `/t/:slug/external-audit/**`
+  /// (the edge, `getTenantCtx` and the `(app)` layout refuse everything else).
+  ///
+  /// LAST on purpose, as AI_ADMIN above: job actor pickers order by `role asc`,
+  /// and this role holds no tenant authority at all.
+  ///
+  /// Added in two deploys. Its one writer (deploy 2, #6044) is an invitation
+  /// from the External auditors pane, written with its grant;
+  /// `external-auditor-role-writers.test.ts` holds the census.
+  EXTERNAL_AUDITOR
 }
 
 /// Hub-and-spoke organization roles (Epic O-1).
@@ -132,6 +145,10 @@ enum OrgAuditAction {
   /// turn may start, for the organization's workspaces (#4594). Carries the
   /// before and after of each cap that moved.
   ORG_AGENT_TURN_CAPS_CHANGED
+  /// An org owner of an operator organization (`EVALS_SWITCH_ORG_SLUGS`)
+  /// turned an LLM evaluation nightly on or off (owner decision 2026-11-27).
+  /// Carries the nightly and its before and after values.
+  ORG_EVAL_NIGHTLY_SWITCHED
 }
 
 enum MembershipStatus {
@@ -555,10 +572,34 @@ enum AuditStatus {
   CANCELLED
 }
 
+/// Auditor step 9 (#6038) — an evidence request's status. DRAFT is the auditor
+/// side's working copy; OPEN is requested of the client; SUBMITTED awaits the
+/// auditor; RETURNED is back with the client (also where a reopened ACCEPTED
+/// request goes); ACCEPTED and CANCELLED close it. The transitions are
+/// `src/lib/audit-evidence-requests/rules.ts`.
+enum AuditEvidenceRequestStatus {
+  DRAFT
+  OPEN
+  SUBMITTED
+  RETURNED
+  ACCEPTED
+  CANCELLED
+}
+
+/// The audit team's review of a finding raised in an audit (#6036): one
+/// auditor prepares it, another reviews it. Separate from the remediation
+/// `FindingStatus`.
+enum FindingReviewState {
+  DRAFT
+  PREPARED
+  REVIEWED
+}
+
 enum ChecklistResult {
   NOT_TESTED
   PASS
   FAIL
+  NOT_APPLICABLE
 }
 
 /// Risk lifecycle status.
@@ -761,6 +802,35 @@ enum NotificationType {
   // moves ownership — minus the departed owner, and deduped per (agent,
   // recipient, day).
   AGENT_OWNER_DEPARTED
+  // Auditor step 8 (#6037) — somebody commented on a control, a piece of
+  // evidence, a finding or an audit checklist item.
+  //
+  // Routed to the item's owner or assignee (a control's and evidence's owner,
+  // a finding's assignee and the person who raised it; a checklist item has
+  // none) and, for a reply, to everyone who already commented in that thread —
+  // minus the commenter, and only members who can read the item. Bell only,
+  // like watched-task activity: an e-mail per comment is the notification
+  // fatigue that makes people stop reading the bell.
+  //
+  // The bell NEVER carries the comment's text. The body is encrypted at rest
+  // and a notification row is not, so the message names the item and says
+  // there is a new comment or reply, nothing more (`COMMENT_ADDED` /
+  // `COMMENT_REPLY` in `src/lib/notifications/stock-notifications.ts`).
+  //
+  // Added one release before its first writer (owner decision 2026-11-29: a
+  // new value of an existing enum lands a pull request ahead of the code that
+  // writes it), so a container that has not heard of it never reads one.
+  COMMENT_ADDED
+  // Auditor step 9 (#6038) — something happened to an evidence request a person
+  // is named on: opened for them, submitted, returned, accepted, reopened,
+  // cancelled, or coming due. Requesters hear the client's moves and requestees
+  // the auditor's; the actor is never told of their own. Bell only here: the
+  // opening email is its own type (`EVIDENCE_REQUESTS_OPENED`), chosen by the
+  // auditor. One type with stock templates per event, so a new event is a
+  // template, not another migration. Never carries the request's description or
+  // a response note, which are encrypted at rest. Added a release before its
+  // first writer (step 11).
+  EVIDENCE_REQUEST_UPDATE
   GENERAL
 }
 
@@ -824,6 +894,13 @@ enum EmailNotificationType {
   /// Connect topology, and mail they cannot act on is what teaches an audience
   /// to stop reading the channel the UNCONFIRMED mail also arrives on.
   IDENTITY_LEAVER_NEEDS_ACTION
+  /// Auditor step 9 (#6038) — evidence requests were opened for a client-side
+  /// requestee, and the auditor chose to email them. ONE email per requestee per
+  /// opening act, listing every request opened for them in it, so a batch of
+  /// forty requests is one message, not forty. It names each request's number,
+  /// title and audit, never its description, which is encrypted at rest while an
+  /// outbox body is not. Added one release before its writer.
+  EVIDENCE_REQUESTS_OPENED
 }
 
 enum EmailOutboxStatus {
@@ -1163,6 +1240,13 @@ enum VendorDocumentType {
   SECURITY_POLICY
   PEN_TEST
   OTHER
+  // Service-organisation reports (ISA 402, #6017). SOC 1 Type 1 / Type 2 also
+  // stand for ISAE 3402 outside the US. Deploy 1 of 2: readers only. No writer
+  // accepts them until SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE
+  // (src/lib/vendor-document-types.ts) is true.
+  SOC1_TYPE1
+  SOC1_TYPE2
+  BRIDGE_LETTER
 }
 
 enum AnswerType {
@@ -1228,16 +1312,33 @@ enum AuditCycleStatus {
   COMPLETE
 }
 
+/// #6042 (auditor step 13) — how far an External auditor's grant reaches:
+/// the whole workspace, or what the chosen audit cycles' frameworks reach.
+/// `CYCLES` with no live cycle sees nothing.
+enum ExternalAuditScopeMode {
+  WORKSPACE
+  CYCLES
+}
+
+/// #6042 — the areas an External auditor's grant names, one row each. Download
+/// exists only on EVIDENCE (owner decision: DOWNLOAD means evidence files).
+enum ExternalAuditArea {
+  CONTROLS
+  EVIDENCE
+  POLICIES
+  RISKS
+  ASSETS
+  VENDORS
+  TESTS
+  FINDINGS
+  AUDITS
+  AUDIT_PACKS
+}
+
 enum AuditPackStatus {
   DRAFT
   FROZEN
   EXPORTED
-}
-
-enum AuditorStatus {
-  INVITED
-  ACTIVE
-  REVOKED
 }
 
 // feat/auditor-return-channel — discriminator on AuditPackShareComment.

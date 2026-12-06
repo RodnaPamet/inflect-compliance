@@ -29,6 +29,9 @@ jest.mock('@/lib/agentic/in-flight-runs', () => ({
 jest.mock('@/lib/agentic/open-run-streams', () => ({
     closeOpenRunStreams: jest.fn(),
 }));
+jest.mock('@/lib/mcp/open-subscriptions', () => ({
+    closeOpenListenStreams: jest.fn(() => ({ closed: 0, failed: 0 })),
+}));
 // Silence logger output in tests
 jest.mock('@/lib/observability/logger', () => ({
     logger: {
@@ -42,6 +45,7 @@ import { shutdownTelemetry } from '@/lib/observability/instrumentation';
 import { shutdownSentry } from '@/lib/observability/sentry';
 import { pauseInFlightRuns } from '@/lib/agentic/in-flight-runs';
 import { closeOpenRunStreams } from '@/lib/agentic/open-run-streams';
+import { closeOpenListenStreams } from '@/lib/mcp/open-subscriptions';
 import {
     installShutdownHandlers,
     _resetShutdownInstalledForTesting,
@@ -53,6 +57,7 @@ const mockOtel = shutdownTelemetry as jest.MockedFunction<typeof shutdownTelemet
 const mockSentry = shutdownSentry as jest.MockedFunction<typeof shutdownSentry>;
 const mockPauseRuns = pauseInFlightRuns as jest.MockedFunction<typeof pauseInFlightRuns>;
 const mockCloseStreams = closeOpenRunStreams as jest.MockedFunction<typeof closeOpenRunStreams>;
+const mockCloseListen = closeOpenListenStreams as jest.MockedFunction<typeof closeOpenListenStreams>;
 
 /** Let the microtask queue + any pending timers settle. */
 async function settle(): Promise<void> {
@@ -201,6 +206,27 @@ describe('installShutdownHandlers', () => {
         process.emit('SIGTERM');
         await settle();
 
+        expect(mockOtel).toHaveBeenCalledTimes(1);
+        expect(mockSentry).toHaveBeenCalledTimes(1);
+    });
+
+    it('ends open MCP listen streams before OTel, and a throw there skips nothing after it', async () => {
+        mockFlush.mockResolvedValue(undefined);
+        mockPauseRuns.mockResolvedValue({ attempted: 0, paused: 0, timedOut: false });
+        mockOtel.mockResolvedValue(undefined);
+        mockSentry.mockResolvedValue(undefined);
+        mockCloseListen.mockImplementation(() => {
+            throw new Error('stream already detached');
+        });
+
+        installShutdownHandlers();
+        process.emit('SIGTERM');
+        await settle();
+
+        expect(mockCloseListen).toHaveBeenCalledTimes(1);
+        expect(mockCloseListen.mock.invocationCallOrder[0]).toBeLessThan(
+            mockOtel.mock.invocationCallOrder[0],
+        );
         expect(mockOtel).toHaveBeenCalledTimes(1);
         expect(mockSentry).toHaveBeenCalledTimes(1);
     });

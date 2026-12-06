@@ -31,6 +31,20 @@ interface SiteContract {
 
 const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
     {
+        // #6017 — removing a client-side control a vendor's SOC report lists.
+        // The DELETE is sent when the window closes; Undo restores the row.
+        file: 'src/app/t/[tenantSlug]/(app)/vendors/[vendorId]/_components/VendorClientControlsPanel.tsx',
+        name: 'Vendor client-side control removal (vendor detail, Client controls tab)',
+        handlers: ['removeClientControl'],
+    },
+    {
+        // #6039 — evidence given in answer to an audit's evidence request.
+        // Unlinking leaves the evidence in the library; only the link goes.
+        file: 'src/app/t/[tenantSlug]/(app)/audits/requests/_components/EvidenceLinker.tsx',
+        name: 'evidence request: unlink evidence',
+        handlers: ['unlinkEvidence'],
+    },
+    {
         // AGENTIC UI 3/4 (#2453). `AgentToolGrant` has NO soft-delete rail: a
         // revoke deletes the row, and re-granting is a new grant by a new actor
         // at a new time. The undo window is the only thing that preserves the
@@ -60,6 +74,14 @@ const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
         handlers: ['handleUnlink'],
     },
     {
+        // #6037 — removing a comment on a control, evidence, a finding or a
+        // checklist item. It shows as removed at once; the DELETE is sent when
+        // the window closes, and Undo puts the comment back as it was.
+        file: 'src/components/comments/CommentThread.tsx',
+        name: 'Comment removal (CommentThread)',
+        handlers: ['removeComment'],
+    },
+    {
         // #4842 — removing a widget from the organization dashboard. The
         // tile leaves the grid at once; the DELETE is sent when the window
         // closes, and Undo or a refusal puts the tile back where it was.
@@ -70,14 +92,8 @@ const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
     // ── Audits ──────────────────────────────────────────────────────
     // This surface had NO entry here at all, which meant two things went
     // unnoticed: BiaDetailClient's correct adoption was unprotected (a
-    // future edit could silently drop it), and the auditor-access revoke
-    // sat on a click-through ConfirmDialog instead of the undo toast the
-    // convention requires for a routine, reversible removal.
-    {
-        file: 'src/app/t/[tenantSlug]/(app)/audits/auditors/page.tsx',
-        name: 'Auditor pack-grant revoke (auditors admin)',
-        handlers: ['revokeAccess'],
-    },
+    // future edit could silently drop it). The auditor pack-grant revoke
+    // that sat here left with the auditor list in #6045.
     {
         // #4129 — a draft pack had no way to drop an item at all. Removing one
         // is a routine, reversible removal, so it takes the undo window: the

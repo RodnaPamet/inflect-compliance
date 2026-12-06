@@ -10,6 +10,13 @@ import { renderTable, autoColumnWidths } from '@/lib/pdf/table';
 import { addSectionTitle, addSummaryMetrics, addSpacer } from '@/lib/pdf/sections';
 import type { ReportMeta, DataSourceNote } from '@/lib/pdf/types';
 
+import { reportWording, type ReportWording } from '@/lib/pdf/wording';
+// Reports take an explicit language (#5996); these tests read the English.
+let en: ReportWording;
+beforeAll(async () => {
+    en = await reportWording('en');
+});
+
 describe('ReportType enum', () => {
     it('has the three expected report types', () => {
         expect(ReportType.AUDIT_READINESS).toBe('AUDIT_READINESS');
@@ -22,6 +29,7 @@ describe('PDF document factory', () => {
     it('creates a document that emits valid PDF bytes', (done) => {
         const meta: ReportMeta = {
             tenantName: 'Test Corp',
+            wording: en,
             reportTitle: 'Test Report',
             generatedAt: new Date().toISOString(),
         };
@@ -43,6 +51,7 @@ describe('PDF document factory', () => {
     it('renders cover + metadata + table + totals without errors', (done) => {
         const meta: ReportMeta = {
             tenantName: 'Test Corp',
+            wording: en,
             reportTitle: 'Full Test',
             reportSubtitle: 'With all sections',
             generatedAt: new Date().toISOString(),
@@ -106,6 +115,7 @@ describe('PDF document factory', () => {
     it('generates FINAL watermark without errors', (done) => {
         const meta: ReportMeta = {
             tenantName: 'Audit Corp',
+            wording: en,
             reportTitle: 'Final Report',
             generatedAt: new Date().toISOString(),
             watermark: 'FINAL',
@@ -181,6 +191,7 @@ describe('Large dataset rendering', () => {
     it('measures each cell exactly once across a 1000-row, many-page table', (done) => {
         const meta: ReportMeta = {
             tenantName: 'Perf Corp',
+            wording: en,
             reportTitle: 'Performance Test',
             generatedAt: new Date().toISOString(),
             watermark: 'DRAFT',

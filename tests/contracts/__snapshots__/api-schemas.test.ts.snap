@@ -1050,6 +1050,13 @@ exports[`API contract — per-schema snapshots schema: AuditUpdateRequest 1`] = 
             "type": [
               "string",
               "null"
+            ],
+            "enum": [
+              "NOT_TESTED",
+              "PASS",
+              "FAIL",
+              "NOT_APPLICABLE",
+              null
             ]
           },
           "notes": {
@@ -1301,6 +1308,67 @@ exports[`API contract — per-schema snapshots schema: AuthResetPasswordRequest 
     "newPassword"
   ],
   "description": "Consume a single-use reset token and set a new password (HIBP-screened). Consuming the token revokes every session for the account."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: CommentAddRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "targetType": {
+      "type": "string",
+      "enum": [
+        "CONTROL",
+        "EVIDENCE",
+        "FINDING",
+        "AUDIT_CHECKLIST_ITEM",
+        "EVIDENCE_REQUEST"
+      ]
+    },
+    "targetId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "parentId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+    }
+  },
+  "required": [
+    "targetType",
+    "targetId",
+    "body"
+  ],
+  "additionalProperties": false,
+  "description": "Comment on a control, evidence, a finding or an audit checklist item, or reply in a thread (parentId). The body is sanitised server-side and encrypted at rest; it is never written to an audit row or a notification."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: CommentEditRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    }
+  },
+  "required": [
+    "body"
+  ],
+  "additionalProperties": false,
+  "description": "The author's new text for their own comment."
 }"
 `;
 
@@ -2839,6 +2907,316 @@ exports[`API contract — per-schema snapshots schema: EvidenceListItem 1`] = `
 }"
 `;
 
+exports[`API contract — per-schema snapshots schema: EvidenceRequestCreateRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "auditId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 5000
+    },
+    "controlId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "auditChecklistItemId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "dueDate": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\\\d{4}-\\\\d{2}-\\\\d{2}$"
+    },
+    "requesterIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "maxItems": 5
+    },
+    "requesteeIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "maxItems": 5
+    },
+    "open": {
+      "type": "boolean"
+    },
+    "notifyByEmail": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "auditId",
+    "title"
+  ],
+  "additionalProperties": false,
+  "description": "Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless \`open\` is true; when opening, \`notifyByEmail\` emails the requestees."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: EvidenceRequestImportRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "auditId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "OPEN"
+      ]
+    },
+    "notifyByEmail": {
+      "type": "boolean",
+      "default": false
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20000
+          },
+          "dueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32
+          },
+          "controlCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "requesterEmails": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 320
+            },
+            "maxItems": 10
+          },
+          "requesteeEmails": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 320
+            },
+            "maxItems": 10
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 500
+    }
+  },
+  "required": [
+    "auditId",
+    "mode",
+    "rows"
+  ],
+  "additionalProperties": false,
+  "description": "Import evidence requests for one audit from parsed CSV rows, as drafts or opened. People are named by email; a control by its code. A title already in the audit is skipped. Each refused row is reported with a code; it never stops the others."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: EvidenceRequestLinkRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "evidenceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    }
+  },
+  "required": [
+    "evidenceId"
+  ],
+  "additionalProperties": false,
+  "description": "A requestee links evidence to an open or returned request."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: EvidenceRequestOpenRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "requestIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "minItems": 1,
+      "maxItems": 500
+    },
+    "notifyByEmail": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "requestIds",
+    "notifyByEmail"
+  ],
+  "additionalProperties": false,
+  "description": "Open drafts of one audit. With \`notifyByEmail\`, each requestee gets one email listing every request this act opened for them."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: EvidenceRequestTransitionRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "transition": {
+      "type": "string",
+      "enum": [
+        "SUBMIT",
+        "ACCEPT",
+        "RETURN",
+        "REOPEN",
+        "CANCEL"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 5000
+    },
+    "responseNote": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 5000
+    }
+  },
+  "required": [
+    "transition"
+  ],
+  "additionalProperties": false,
+  "description": "SUBMIT (a requestee), ACCEPT, RETURN, REOPEN or CANCEL (a requester). RETURN and REOPEN need a reason. Nobody accepts a response they submitted."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: EvidenceRequestUpdateRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 5000
+    },
+    "controlId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "auditChecklistItemId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "dueDate": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\\\d{4}-\\\\d{2}-\\\\d{2}$"
+    },
+    "requesterIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "minItems": 1,
+      "maxItems": 5
+    },
+    "requesteeIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "maxItems": 5
+    }
+  },
+  "additionalProperties": false,
+  "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones."
+}"
+`;
+
 exports[`API contract — per-schema snapshots schema: EvidenceReview 1`] = `
 "{
   "type": "object",
@@ -3093,6 +3471,69 @@ exports[`API contract — per-schema snapshots schema: FindingCreateRequest 1`] 
     "title"
   ],
   "description": "Create an audit finding. auditId is optional — findings can be raised independently of an audit cycle. description, rootCause + analysis are encrypted at rest. assigneeUserId / controlId / compensatingControlId / riskIds are validated against the tenant."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: FindingReviewRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "decision": {
+      "type": "string",
+      "enum": [
+        "APPROVE",
+        "RETURN"
+      ]
+    },
+    "notes": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 10000
+    }
+  },
+  "required": [
+    "decision"
+  ],
+  "additionalProperties": false,
+  "description": "The audit team's review of a prepared finding: APPROVE marks it Reviewed; RETURN sends it back to Draft and needs notes. The reviewer is never the preparer or the assignee."
+}"
+`;
+
+exports[`API contract — per-schema snapshots schema: FindingTextUpdateRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 20000
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "NONCONFORMITY",
+        "OBSERVATION",
+        "OPPORTUNITY"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH",
+        "CRITICAL"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "description": "A finding's text and nothing else. The Auditor changes only findings it raised; nobody changes a prepared or reviewed finding's text."
 }"
 `;
 

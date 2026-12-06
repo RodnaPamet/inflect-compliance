@@ -205,6 +205,11 @@ describe('SoA gate is declared, not inferred (#2617)', () => {
             'IMDA-MGF',
             'IMDA-MGF-2026',
             'INTERNAL_CONTROLS',
+            // The ISA 315 readiness view gets NO Statement of Applicability. It
+            // shows what a financial-statement auditor examines, and the ISAs
+            // bind the auditor, not the organisation: there is no annex of
+            // controls for a tenant to accept or exclude (#6014).
+            'ISA315-IT-2019',
             'ISO27001',
             'ISO27001-2022',
             'ISO27701',

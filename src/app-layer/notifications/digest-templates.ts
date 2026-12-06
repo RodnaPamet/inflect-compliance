@@ -14,7 +14,9 @@
  */
 
 import type { DueItem, DueItemUrgency, MonitoredEntityType } from '../jobs/types';
+import { DEFAULT_LOCALE } from '@/lib/locale-constants';
 import { appLink } from './app-link';
+import { catalogueText, htmlMessage, type EmailWording } from './email-wording';
 
 export interface EmailTemplateResult {
     subject: string;
@@ -44,26 +46,6 @@ const URGENCY_COLOR: Record<DueItemUrgency, string> = {
     UPCOMING: '#10b981',
 };
 
-const URGENCY_LABEL: Record<DueItemUrgency, string> = {
-    OVERDUE: 'Overdue',
-    URGENT: 'Due Soon',
-    UPCOMING: 'Upcoming',
-};
-
-const ENTITY_LABEL: Record<MonitoredEntityType, string> = {
-    CONTROL: 'Control',
-    EVIDENCE: 'Evidence',
-    POLICY: 'Policy',
-    VENDOR: 'Vendor',
-    TASK: 'Task',
-    RISK: 'Risk',
-    TEST_PLAN: 'Test Plan',
-    TREATMENT_PLAN: 'Treatment Plan',
-    TREATMENT_MILESTONE: 'Treatment Milestone',
-    AUDIT_CYCLE: 'Audit Cycle',
-    FINDING: 'Finding',
-};
-
 const ENTITY_PATH: Record<MonitoredEntityType, string> = {
     CONTROL: 'controls',
     EVIDENCE: 'evidence',
@@ -80,46 +62,64 @@ const ENTITY_PATH: Record<MonitoredEntityType, string> = {
     // Findings have no detail route; the list page is the honest destination
     // (the calendar loader makes the same call for the same reason).
     FINDING: 'findings',
+    // Each request has its own page; the list is filtered by audit there.
+    AUDIT_EVIDENCE_REQUEST: 'audits/requests',
 };
 
 // ─── Text Rendering Helpers ─────────────────────────────────────────
 
-function renderItemText(item: DueItem): string {
-    const emoji = URGENCY_EMOJI[item.urgency];
-    return `  ${emoji} ${item.name} — ${item.reason}`;
+/**
+ * Why an item is listed. English keeps the sentence the monitor wrote
+ * ("Policy review overdue by 3 day(s)"); the type column already names the
+ * kind of item, so another language says only how late or how soon, from the
+ * same structured fields, in its own words.
+ */
+function reasonOf(w: EmailWording, item: DueItem): string {
+    if (w.locale === DEFAULT_LOCALE) return item.reason;
+    const days = Math.abs(item.daysRemaining);
+    const overdue = item.urgency === 'OVERDUE';
+    if (item.entityType === 'EVIDENCE') return w.t(overdue ? 'digest.reason.expired' : 'digest.reason.expires', { days });
+    return w.t(overdue ? 'digest.reason.overdue' : 'digest.reason.due', { days });
 }
 
-function renderItemHtml(item: DueItem, tenantSlug: string): string {
+function renderItemText(w: EmailWording, item: DueItem): string {
+    const emoji = URGENCY_EMOJI[item.urgency];
+    return `  ${emoji} ${catalogueText(w, item.name)} — ${reasonOf(w, item)}`;
+}
+
+function renderItemHtml(w: EmailWording, item: DueItem, tenantSlug: string): string {
     const color = URGENCY_COLOR[item.urgency];
-    const label = URGENCY_LABEL[item.urgency];
+    const label = w.t(`digest.urgency.${item.urgency}`);
     const path = ENTITY_PATH[item.entityType];
-    const entityLabel = ENTITY_LABEL[item.entityType];
+    const entityLabel = w.t(`digest.entity.${item.entityType}`);
 
     return `
 <tr>
   <td style="padding: 8px 12px; border-bottom: 1px solid #eee;">
-    <span style="display: inline-block; background: ${color}; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 600;">${label}</span>
+    <span style="display: inline-block; background: ${color}; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 600;">${escapeHtml(label)}</span>
   </td>
   <td style="padding: 8px 12px; border-bottom: 1px solid #eee; color: #666; font-size: 13px;">${escapeHtml(entityLabel)}</td>
   <td style="padding: 8px 12px; border-bottom: 1px solid #eee;">
-    <a href="${escapeHtml(appLink(`/t/${tenantSlug}/${path}`))}" style="color: #4f46e5; text-decoration: none; font-weight: 500;">${escapeHtml(item.name)}</a>
+    <a href="${escapeHtml(appLink(`/t/${tenantSlug}/${path}`))}" style="color: #4f46e5; text-decoration: none; font-weight: 500;">${escapeHtml(catalogueText(w, item.name))}</a>
   </td>
-  <td style="padding: 8px 12px; border-bottom: 1px solid #eee; color: #666; font-size: 13px;">${escapeHtml(item.reason)}</td>
+  <td style="padding: 8px 12px; border-bottom: 1px solid #eee; color: #666; font-size: 13px;">${escapeHtml(reasonOf(w, item))}</td>
 </tr>`.trim();
 }
 
 // ─── Digest Table Builder ───────────────────────────────────────────
 
-function buildDigestTable(items: DueItem[], tenantSlug: string): string {
-    const rows = items.map(i => renderItemHtml(i, tenantSlug)).join('\n');
+function buildDigestTable(w: EmailWording, items: DueItem[], tenantSlug: string): string {
+    const rows = items.map(i => renderItemHtml(w, i, tenantSlug)).join('\n');
+    const th = (key: string) =>
+        `<th style="text-align: left; padding: 8px 12px; border-bottom: 2px solid #e2e8f0; font-size: 12px; color: #64748b; text-transform: uppercase;">${escapeHtml(w.t(`digest.column.${key}`))}</th>`;
     return `
 <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
   <thead>
     <tr style="background: #f8fafc;">
-      <th style="text-align: left; padding: 8px 12px; border-bottom: 2px solid #e2e8f0; font-size: 12px; color: #64748b; text-transform: uppercase;">Status</th>
-      <th style="text-align: left; padding: 8px 12px; border-bottom: 2px solid #e2e8f0; font-size: 12px; color: #64748b; text-transform: uppercase;">Type</th>
-      <th style="text-align: left; padding: 8px 12px; border-bottom: 2px solid #e2e8f0; font-size: 12px; color: #64748b; text-transform: uppercase;">Name</th>
-      <th style="text-align: left; padding: 8px 12px; border-bottom: 2px solid #e2e8f0; font-size: 12px; color: #64748b; text-transform: uppercase;">Details</th>
+      ${th('status')}
+      ${th('type')}
+      ${th('name')}
+      ${th('details')}
     </tr>
   </thead>
   <tbody>
@@ -128,14 +128,14 @@ function buildDigestTable(items: DueItem[], tenantSlug: string): string {
 </table>`.trim();
 }
 
-function summaryLine(items: DueItem[]): string {
+function summaryLine(w: EmailWording, items: DueItem[]): string {
     const overdue = items.filter(i => i.urgency === 'OVERDUE').length;
     const urgent = items.filter(i => i.urgency === 'URGENT').length;
     const upcoming = items.filter(i => i.urgency === 'UPCOMING').length;
     const parts: string[] = [];
-    if (overdue > 0) parts.push(`🔴 ${overdue} overdue`);
-    if (urgent > 0) parts.push(`🟡 ${urgent} due soon`);
-    if (upcoming > 0) parts.push(`🟢 ${upcoming} upcoming`);
+    if (overdue > 0) parts.push(`${URGENCY_EMOJI.OVERDUE} ${w.t('digest.summary.overdue', { count: overdue })}`);
+    if (urgent > 0) parts.push(`${URGENCY_EMOJI.URGENT} ${w.t('digest.summary.urgent', { count: urgent })}`);
+    if (upcoming > 0) parts.push(`${URGENCY_EMOJI.UPCOMING} ${w.t('digest.summary.upcoming', { count: upcoming })}`);
     return parts.join(', ');
 }
 
@@ -166,46 +166,44 @@ export type DigestAudience = 'OWNER' | 'TENANT_ADMIN';
 
 interface Lede {
     subject: string;
-    /** The <h2>. A literal in every branch, so it is interpolated unescaped, as before. */
     heading: string;
     text: string;
     html: string;
 }
 
 interface LedeInput {
+    w: EmailWording;
     audience: DigestAudience;
+    /** The items, counted and named: "3 item(s)", „3 елемента“. */
+    items: string;
+    /** How many, for the sentence's own plural forms. */
     count: number;
-    /** What the items are called in prose: 'item(s)', 'evidence item(s)', 'vendor(s)'. */
-    noun: string;
     urgencyMarker: string;
-    /** The existing per-category copy, kept verbatim for the OWNER path. */
+    /** The per-category copy for the OWNER path. */
     owner: { subject: string; heading: string; text: string; html: string };
 }
 
 /**
  * The subject, heading and opening line for an audience.
  *
- * OWNER returns the caller's existing copy untouched, so a reader's filters and
+ * OWNER returns the caller's copy untouched, so a reader's filters and
  * mail threading do not move. TENANT_ADMIN leads with the absence of an owner,
  * because that is the actionable fact — the fix is to assign one, and that is
  * also what removes the item from this digest.
  */
-function buildLede({ audience, count, noun, urgencyMarker, owner }: LedeInput): Lede {
+function buildLede({ w, audience, items, count, urgencyMarker, owner }: LedeInput): Lede {
     if (audience === 'TENANT_ADMIN') {
-        const why =
-            'You are receiving this as an admin of this workspace — not because '
-            + 'these items are assigned to you. Assigning an owner moves an item '
-            + 'out of this list and into theirs.';
+        const why = w.t('digest.adminWhy');
         return {
-            subject: `${urgencyMarker}Unassigned: ${count} ${noun} need an owner`,
-            heading: 'Unassigned Compliance Items',
-            text: `${count} ${noun} in this workspace have no owner assigned. ${why}`,
-            html: `<strong>${count} ${noun}</strong> in this workspace have no owner assigned. ${why}`,
+            subject: w.t('digest.adminSubject', { urgency: urgencyMarker, items, count }),
+            heading: escapeHtml(w.t('digest.adminHeading')),
+            text: w.t('digest.adminLead', { items, why, count }),
+            html: htmlMessage(w.t, 'digest.adminLead', { items: `<strong>${escapeHtml(items)}</strong>` }, escapeHtml, { why, count }),
         };
     }
     return {
         subject: `${urgencyMarker}${owner.subject}`,
-        heading: `${urgencyMarker}${owner.heading}`,
+        heading: `${urgencyMarker}${escapeHtml(owner.heading)}`,
         text: owner.text,
         html: owner.html,
     };
@@ -221,47 +219,51 @@ export interface DeadlineDigestPayload {
     audience: DigestAudience;
 }
 
-export function buildDeadlineDigestEmail(payload: DeadlineDigestPayload): EmailTemplateResult {
+export function buildDeadlineDigestEmail(payload: DeadlineDigestPayload, w: EmailWording): EmailTemplateResult {
     const { recipientName, tenantSlug, items, audience } = payload;
-    const summary = summaryLine(items);
+    const { t } = w;
+    const summary = summaryLine(w, items);
     const overdue = items.filter(i => i.urgency === 'OVERDUE').length;
     const urgencyMarker = overdue > 0 ? '🔴 ' : '';
+    const counted = t('digest.deadlineItems', { count: items.length });
     const lede = buildLede({
+        w,
         audience,
+        items: counted,
         count: items.length,
-        noun: 'item(s)',
         urgencyMarker,
         owner: {
-            subject: `Compliance Deadline Digest: ${items.length} item(s) need attention`,
-            heading: 'Compliance Deadline Digest',
-            text: `You have ${items.length} item(s) that need attention:`,
-            html: `You have <strong>${items.length} item(s)</strong> that need your attention:`,
+            subject: t('digest.deadlineSubject', { items: counted, count: items.length }),
+            heading: t('digest.deadlineHeading'),
+            text: t('digest.deadlineText', { items: counted, count: items.length }),
+            html: htmlMessage(t, 'digest.deadlineHtml', { items: `<strong>${escapeHtml(counted)}</strong>` }, escapeHtml, { count: items.length }),
         },
     });
+    const link = appLink(`/t/${tenantSlug}/dashboard`);
 
     return {
         subject: lede.subject,
         bodyText: [
-            `Hi ${recipientName},`,
+            t('common.greeting', { name: recipientName }),
             '',
             lede.text,
             summary,
             '',
-            ...items.map(renderItemText),
+            ...items.map((i) => renderItemText(w, i)),
             '',
-            `View your dashboard: ${appLink(`/t/${tenantSlug}/dashboard`)}`,
+            t('digest.deadlineViewText', { link }),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px;">
   <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 8px;">${lede.heading}</h2>
   <p style="color: #666; font-size: 14px; margin-bottom: 16px;">${escapeHtml(summary)}</p>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
   <p style="color: #444; line-height: 1.5;">${lede.html}</p>
-  ${buildDigestTable(items, tenantSlug)}
-  <a href="${escapeHtml(appLink(`/t/${tenantSlug}/dashboard`))}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500; margin-top: 8px;">View Dashboard</a>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  ${buildDigestTable(w, items, tenantSlug)}
+  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500; margin-top: 8px;">${escapeHtml(t('digest.deadlineViewButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
@@ -276,47 +278,51 @@ export interface EvidenceExpiryDigestPayload {
     audience: DigestAudience;
 }
 
-export function buildEvidenceExpiryDigestEmail(payload: EvidenceExpiryDigestPayload): EmailTemplateResult {
+export function buildEvidenceExpiryDigestEmail(payload: EvidenceExpiryDigestPayload, w: EmailWording): EmailTemplateResult {
     const { recipientName, tenantSlug, items, audience } = payload;
+    const { t } = w;
     const expired = items.filter(i => i.urgency === 'OVERDUE').length;
     const urgencyMarker = expired > 0 ? '⚠️ ' : '';
+    const counted = t('digest.evidenceItems', { count: items.length });
     const lede = buildLede({
+        w,
         audience,
+        items: counted,
         count: items.length,
-        noun: 'evidence item(s)',
         urgencyMarker,
         owner: {
-            subject: `Evidence Expiry Alert: ${items.length} item(s) expiring`,
-            heading: 'Evidence Expiry Alert',
-            text: `${items.length} evidence item(s) are expiring or have expired:`,
-            html: `<strong>${items.length} evidence item(s)</strong> are expiring or have expired:`,
+            subject: t('digest.evidenceSubject', { count: items.length }),
+            heading: t('digest.evidenceHeading'),
+            text: t('digest.evidenceLead', { items: counted, count: items.length }),
+            html: htmlMessage(t, 'digest.evidenceLead', { items: `<strong>${escapeHtml(counted)}</strong>` }, escapeHtml, { count: items.length }),
         },
     });
+    const link = appLink(`/t/${tenantSlug}/evidence`);
 
     return {
         subject: lede.subject,
         bodyText: [
-            `Hi ${recipientName},`,
+            t('common.greeting', { name: recipientName }),
             '',
             lede.text,
             '',
-            ...items.map(renderItemText),
+            ...items.map((i) => renderItemText(w, i)),
             '',
-            'Please upload refreshed evidence or extend retention dates.',
+            t('digest.evidenceAction'),
             '',
-            `View evidence: ${appLink(`/t/${tenantSlug}/evidence`)}`,
+            t('digest.evidenceViewText', { link }),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px;">
   <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 8px;">${lede.heading}</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
   <p style="color: #444; line-height: 1.5;">${lede.html}</p>
-  ${buildDigestTable(items, tenantSlug)}
-  <p style="color: #444; line-height: 1.5;">Please upload refreshed evidence or extend retention dates.</p>
-  <a href="${escapeHtml(appLink(`/t/${tenantSlug}/evidence`))}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500; margin-top: 8px;">View Evidence</a>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  ${buildDigestTable(w, items, tenantSlug)}
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('digest.evidenceAction'))}</p>
+  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500; margin-top: 8px;">${escapeHtml(t('digest.evidenceViewButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
@@ -331,44 +337,49 @@ export interface VendorRenewalDigestPayload {
     audience: DigestAudience;
 }
 
-export function buildVendorRenewalDigestEmail(payload: VendorRenewalDigestPayload): EmailTemplateResult {
+export function buildVendorRenewalDigestEmail(payload: VendorRenewalDigestPayload, w: EmailWording): EmailTemplateResult {
     const { recipientName, tenantSlug, items, audience } = payload;
+    const { t } = w;
     const overdue = items.filter(i => i.urgency === 'OVERDUE').length;
     const urgencyMarker = overdue > 0 ? '🔴 ' : '';
+    const counted = t('digest.vendorItems', { count: items.length });
     const lede = buildLede({
+        w,
         audience,
+        items: counted,
         count: items.length,
-        noun: 'vendor(s)',
         urgencyMarker,
         owner: {
-            subject: `Vendor Renewal Alert: ${items.length} vendor(s) need attention`,
-            heading: 'Vendor Renewal Alert',
-            text: `${items.length} vendor(s) have upcoming or overdue reviews/renewals:`,
-            html: `<strong>${items.length} vendor(s)</strong> have upcoming or overdue reviews/renewals:`,
+            subject: t('digest.vendorSubject', { items: counted, count: items.length }),
+            heading: t('digest.vendorHeading'),
+            text: t('digest.vendorLead', { items: counted, count: items.length }),
+            html: htmlMessage(t, 'digest.vendorLead', { items: `<strong>${escapeHtml(counted)}</strong>` }, escapeHtml, { count: items.length }),
         },
     });
+    const link = appLink(`/t/${tenantSlug}/vendors`);
 
     return {
         subject: lede.subject,
         bodyText: [
-            `Hi ${recipientName},`,
+            t('common.greeting', { name: recipientName }),
             '',
             lede.text,
             '',
-            ...items.map(renderItemText),
+            ...items.map((i) => renderItemText(w, i)),
             '',
-            `View vendors: ${appLink(`/t/${tenantSlug}/vendors`)}`,
+            t('digest.vendorViewText', { link }),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px;">
   <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 8px;">${lede.heading}</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
   <p style="color: #444; line-height: 1.5;">${lede.html}</p>
-  ${buildDigestTable(items, tenantSlug)}
-  <a href="${escapeHtml(appLink(`/t/${tenantSlug}/vendors`))}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500; margin-top: 8px;">View Vendors</a>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  ${buildDigestTable(w, items, tenantSlug)}
+  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500; margin-top: 8px;">${escapeHtml(t('digest.vendorViewButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
+

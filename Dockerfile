@@ -1,5 +1,5 @@
 # ─── Stage 1: Dependencies ─────────────────────────────────
-FROM node:24-alpine AS deps
+FROM node:24.23-alpine AS deps
 WORKDIR /app
 
 # `npm ci` — strict, deterministic install: installs exactly the
@@ -30,7 +30,7 @@ COPY packages/ui/package.json ./packages/ui/
 RUN npm ci
 
 # ─── Stage 2: Builder ──────────────────────────────────────
-FROM node:24-alpine AS builder
+FROM node:24.23-alpine AS builder
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
@@ -107,7 +107,7 @@ RUN npm prune --omit=dev
 RUN rm -f node_modules/@inflect/ui && rmdir node_modules/@inflect 2>/dev/null || true
 
 # ─── Stage 3: Runner ──────────────────────────────────────
-FROM node:24-alpine AS runner
+FROM node:24.23-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -135,7 +135,11 @@ ENV NEXT_TELEMETRY_DISABLED=1
 #   • IT FAILS THE BUILD. `apk add "openssl>=X"` exits 1 when Alpine cannot
 #     satisfy the constraint (verified), so a version pulled from the repo is
 #     loud at build time instead of quietly resolving to something older.
-RUN apk add --no-cache "openssl>=3.5.8-r0"
+#
+# 2026-12-02: raised to OpenSSL 3.5.10-r0 (CVE-2026-107494, QUIC DoS) and given
+# a busybox floor, 1.37.0-r32 with its ssl_client (CVE-2026-140044): both HIGH,
+# against the unchanged base image, and red on main's Trivy scan.
+RUN apk add --no-cache "openssl>=3.5.10-r0" "busybox>=1.37.0-r32" "ssl_client>=1.37.0-r32"
 
 # REMOVE the npm CLI from the runtime image.
 #
@@ -195,6 +199,17 @@ COPY --from=builder /app/prisma ./prisma
 # dist/sync-framework-libraries.mjs at container start (the entrypoint's
 # step 1f). Without them the sync finds no libraries and imports nothing.
 COPY --from=builder /app/src/data/libraries ./src/data/libraries
+# The Bulgarian catalogue-content dictionaries (#5996), read from disk by
+# `bgDictionaries` in src/data/content-i18n/bg/index.ts at `process.cwd()` on
+# the first lookup. They are not imported, because 20 MB of JSON compiled into
+# the server bundle took the build past its memory ceiling. Without them every
+# catalogue text shows in English.
+COPY --from=builder /app/src/data/content-i18n ./src/data/content-i18n
+# The report fonts (#5996), read from disk by `createPdfDocument` in
+# src/lib/pdf/pdfKitFactory.ts at `process.cwd()`. Without them no PDF can be
+# generated at all; with PDFKit's built-in Helvetica, Cyrillic printed as
+# garbage.
+COPY --from=builder /app/src/data/fonts ./src/data/fonts
 # The agent skills, read from disk by `loadSkillCorpus` in
 # src/lib/agentic/flue/skills/index.ts at `process.cwd()` on every Flue run
 # start, in the web tier and the worker alike. Without them every start fails
@@ -210,6 +225,11 @@ COPY --from=builder /app/src/lib/agentic/flue/skills ./src/lib/agentic/flue/skil
 # tests/guardrails/catalogue-reaches-production.test.ts derives this directory
 # from that read and fails until this line exists.
 COPY --from=builder /app/vendor/openshell-proto ./vendor/openshell-proto
+# The vendored A2A v1.0.1 contract, read from disk by `grpc-codec.ts` the first
+# time the `a2a-grpc` listener (`node dist/a2a-grpc.mjs`) builds its service
+# (#6124). Without it the listener fails to start; the catalogue guardrail
+# derives this directory from that read, as for the OpenShell one.
+COPY --from=builder /app/vendor/a2a-proto ./vendor/a2a-proto
 # The PII detector's evaluation records, read from disk by `resolvePiiDetector`
 # in src/lib/ai/pii/mount.ts at `process.cwd()` whenever AI_PII_BASE_URL is set.
 # The record is the mount condition (Presidio Phase 1.4): without this copy the

@@ -26,7 +26,9 @@ import { toApiSearchParams } from '@/lib/filters/url-sync';
 import { useSsrFallback } from '@inflect/ui/components/ui/hooks/use-ssr-fallback';
 import { CreateFindingModal } from './CreateFindingModal';
 import { FindingDetailSheet } from './FindingDetailSheet';
+import type { FindingReviewViewer } from './FindingReviewPanel';
 import { buildFindingFilters, FINDING_FILTER_KEYS, FINDING_STATUSES } from './filter-defs';
+import { ContentText } from '@/components/ContentText';
 
 /**
  * The register's address for one finding: `?finding=<id>` opens its panel.
@@ -37,6 +39,7 @@ export const FINDING_PARAM = 'finding';
 
 const SEV_BADGE: Record<string, StatusBadgeVariant> = { LOW: 'info', MEDIUM: 'warning', HIGH: 'error', CRITICAL: 'error' };
 const STATUS_BADGE: Record<string, StatusBadgeVariant> = { OPEN: 'error', IN_PROGRESS: 'info', READY_FOR_VERIFICATION: 'warning', CLOSED: 'success' };
+const REVIEW_BADGE: Record<string, StatusBadgeVariant> = { DRAFT: 'neutral', PREPARED: 'info', REVIEWED: 'success' };
 
 // listFindings → FindingRepository.list (findingListSelect). Cell/accessor
 // callbacks stay explicitly-untyped (the file-level disable above covers them
@@ -47,6 +50,8 @@ interface FindingRow {
     severity: string;
     type: string;
     status: string;
+    /** #6036 — the audit team's review state; null off the track. */
+    reviewState?: string | null;
     owner: string | null;
     assignee: { id: string; name: string | null; email: string | null } | null;
     control: { id: string; code: string | null; name: string } | null;
@@ -57,6 +62,8 @@ interface FindingRow {
         auditCycleId: string | null;
         auditCycle: { id: string; name: string } | null;
     } | null;
+    /** #6036 — the cycle a carried-forward finding belongs to directly. */
+    auditCycle?: { id: string; name: string } | null;
     _count: { riskLinks: number };
 }
 
@@ -73,12 +80,20 @@ interface FindingsClientProps {
      */
     canCreate: boolean;
     /**
+     * Whether the creator sets a finding's client fields (assignee, due date):
+     * the write half of the create floor (#6035). An auditor raising findings
+     * through audit fieldwork alone gets the form without them.
+     */
+    setsClientFields?: boolean;
+    /**
      * May change a finding: `findings.edit`, the key `PUT /findings/{id}`
      * asks, AND the coarse write tier `updateFinding` asserts. Decides the
      * status actions and the detail sheet's Edit. Without these two, Readers,
      * Auditors and AI admins were shown writes the server refused.
      */
     canEdit: boolean;
+    /** Who is looking, for the audit team's review in the panel (#6036). */
+    reviewViewer?: FindingReviewViewer;
     translations: {
         title: string;
         listDescription: string;
@@ -142,7 +157,9 @@ function FindingsPageInner({
     initialFilters,
     tenantSlug,
     canCreate,
+    setsClientFields = true,
     canEdit,
+    reviewViewer,
     translations: t,
     filterDefs,
 }: FindingsClientProps & { filterDefs: ReturnType<typeof buildFindingFilters> }) {
@@ -312,6 +329,7 @@ function FindingsPageInner({
             { id: 'source', label: tx('colVis.source') },
             { id: 'owner', label: tx('colVis.owner') },
             { id: 'status', label: tx('colVis.status') },
+            { id: 'review', label: tx('review.colReview') },
         ],
         [tx],
     );
@@ -331,7 +349,7 @@ function FindingsPageInner({
             accessorKey: 'title',
             header: t.findingTitle,
 
-            cell: ({ getValue }) => <TableTitleCell>{getValue()}</TableTitleCell>,
+            cell: ({ row }) => <TableTitleCell><ContentText text={row.original.title} /></TableTitleCell>,
         },
         {
             accessorKey: 'severity',
@@ -356,7 +374,7 @@ function FindingsPageInner({
                 if (!c) return <span className="text-xs text-content-subtle">—</span>;
                 return (
                     <Link href={`/t/${tenantSlug}/controls/${c.id}`} className="text-xs text-content-default underline underline-offset-2" onClick={(e) => e.stopPropagation()}>
-                        {c.code ?? c.name}
+                        {c.code ?? <ContentText text={c.name} />}
                     </Link>
                 );
             },
@@ -366,9 +384,18 @@ function FindingsPageInner({
             // the finding was raised under, or "Ad-hoc" for register-created.
             id: 'source',
             header: tx('colHeaders.source'),
-            accessorFn: (f) => f.audit?.auditCycle?.name ?? f.audit?.title ?? tx('adHoc'),
+            accessorFn: (f) => f.audit?.auditCycle?.name ?? f.audit?.title ?? f.auditCycle?.name ?? tx('adHoc'),
             cell: ({ row }) => {
                 const a = row.original.audit;
+                const ownCycle = row.original.auditCycle;
+                if (!a && ownCycle) {
+                    // #6036 — carried forward into a cycle, before any audit.
+                    return (
+                        <Link href={`/t/${tenantSlug}/audits/cycles/${ownCycle.id}`} className="text-xs text-content-default underline underline-offset-2" onClick={(e) => e.stopPropagation()}>
+                            {ownCycle.name}
+                        </Link>
+                    );
+                }
                 if (!a) return <span className="text-xs text-content-subtle">{tx('adHoc')}</span>;
                 if (a.auditCycle) {
                     return (
@@ -408,6 +435,21 @@ function FindingsPageInner({
             // primary state signal. Keeps the workflow tone visible without
             // creating a two-loud-badge wall per row.
             cell: ({ row }) => <StatusBadge tone="subtle" variant={STATUS_BADGE[row.original.status]}>{statusLabel(row.original.status)}</StatusBadge>,
+        },
+        {
+            // #6036 — the audit team's review, beside the remediation status.
+            id: 'review',
+            header: tx('review.colReview'),
+            accessorFn: (f) => f.reviewState ?? '',
+            cell: ({ row }) => {
+                const state = row.original.reviewState;
+                if (!state) return <span className="text-xs text-content-subtle">—</span>;
+                return (
+                    <StatusBadge tone="subtle" variant={REVIEW_BADGE[state] ?? 'neutral'}>
+                        {tx(`review.state.${state}`)}
+                    </StatusBadge>
+                );
+            },
         },
     ]),
     // The status actions only for a role the server lets edit; for any
@@ -470,6 +512,7 @@ function FindingsPageInner({
                     setOpen={setShowForm}
                     tenantSlug={tenantSlug}
                     apiUrl={apiUrl}
+                    setsClientFields={setsClientFields}
                 />
             )}
 
@@ -513,7 +556,7 @@ function FindingsPageInner({
                             />
                         )
                     }
-                    resourceName={(p) => p ? 'findings' : 'finding'}
+                    resourceName={(p) => p ? tx('resourceMany') : tx('resourceOne')}
                     data-testid="findings-table"
                 />
             </ListPageShell.Body>
@@ -524,6 +567,7 @@ function FindingsPageInner({
                 canWrite={canEdit}
                 tenantSlug={tenantSlug}
                 onSaved={revalidateFindingLists}
+                reviewViewer={reviewViewer}
             />
         </ListPageShell>
     );

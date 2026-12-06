@@ -13,6 +13,12 @@ jest.mock('@/lib/mailer', () => ({
     sendEmail: (...a: unknown[]) => sendEmailMock(...a),
 }));
 
+const readWorkspaceLocaleMock = jest.fn(async () => 'en');
+jest.mock('@/lib/i18n/workspace-text', () => ({
+    ...jest.requireActual('@/lib/i18n/workspace-text'),
+    readWorkspaceLocale: (...a: unknown[]) => readWorkspaceLocaleMock(...(a as [])),
+}));
+
 import { sendInviteEmail } from '@/lib/email/invite-email';
 
 const baseParams = {
@@ -62,5 +68,41 @@ describe('sendInviteEmail', () => {
         await sendInviteEmail({ ...baseParams, invitedByName: null });
         const msg = sendEmailMock.mock.calls[0][0];
         expect(msg.text).toContain("You've been invited");
+    });
+
+    // #5996, owner decision 2026-11-28: every email in the workspace's language.
+    describe('language', () => {
+        beforeEach(() => sendEmailMock.mockResolvedValue({ delivered: true }));
+
+        it('a workspace invite is written in the workspace\'s default language, role included', async () => {
+            readWorkspaceLocaleMock.mockResolvedValueOnce('bg');
+            await sendInviteEmail({ ...baseParams, kind: 'workspace', spaceName: 'acme', roleLabel: 'Editor', role: 'EDITOR', tenantId: 't-1' });
+            const msg = sendEmailMock.mock.calls[0][0];
+            expect(msg.subject).toBe('Покана за присъединяване към acme в Inflect');
+            expect(msg.text).toContain('Dana Admin ви покани да се присъедините към работното пространство „acme“ в Inflect като редактор.');
+            expect(msg.text).toContain('Връзката изтича след 7 дни.');
+        });
+
+        it('an organization invite reads no workspace and stays English', async () => {
+            readWorkspaceLocaleMock.mockClear();
+            await sendInviteEmail(baseParams);
+            expect(readWorkspaceLocaleMock).not.toHaveBeenCalled();
+            expect(sendEmailMock.mock.calls[0][0].text).toContain('Dana Admin invited you to join the organization "acme-org" on Inflect as Org admin.');
+        });
+
+        it('escapes the names people chose in the HTML', async () => {
+            await sendInviteEmail({ ...baseParams, spaceName: '<b>acme</b>', invitedByName: 'Dana <script>' });
+            const html = sendEmailMock.mock.calls[0][0].html as string;
+            expect(html).not.toContain('<b>acme</b>');
+            expect(html).not.toContain('<script>');
+            expect(html).toContain('&lt;b&gt;acme&lt;/b&gt;');
+        });
+
+        it('falls back to English when the workspace\'s language cannot be read, and still sends', async () => {
+            readWorkspaceLocaleMock.mockRejectedValueOnce(new Error('db down'));
+            const res = await sendInviteEmail({ ...baseParams, kind: 'workspace', role: 'EDITOR', tenantId: 't-1' });
+            expect(res).toEqual({ sent: true });
+            expect(sendEmailMock.mock.calls[0][0].subject).toBe('Invitation to join acme-org on Inflect');
+        });
     });
 });

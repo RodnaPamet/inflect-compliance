@@ -35,6 +35,13 @@ import {
     type AccessReviewPdfInput,
 } from '@/app-layer/reports/pdf/accessReview';
 
+import { reportWording, type ReportWording } from '@/lib/pdf/wording';
+// Reports take an explicit language (#5996); these tests read the English.
+let en: ReportWording;
+beforeAll(async () => {
+    en = await reportWording('en');
+});
+
 /** A LEGACY_APP subject's frozen snapshot, with the provenance `createLegacyAccessReview` writes. */
 const subject = (populationCoverage?: unknown) => ({
     accountKey: 'jsmith',
@@ -122,7 +129,7 @@ function pdfInput(over: Partial<AccessReviewPdfInput> = {}): AccessReviewPdfInpu
 /** Render, drain, and return what reached `addParagraph`. */
 async function renderedParagraphs(input: AccessReviewPdfInput): Promise<string[]> {
     mockParagraphs.length = 0;
-    const doc = generateAccessReviewPdf(input);
+    const doc = generateAccessReviewPdf(input, en);
     await new Promise<void>((resolve, reject) => {
         doc.on('data', () => undefined);
         doc.on('end', () => resolve());
@@ -132,8 +139,13 @@ async function renderedParagraphs(input: AccessReviewPdfInput): Promise<string[]
     return [...mockParagraphs];
 }
 
-const UNVERIFIED = populationCoverageStatement('UNKNOWN');
-const VERIFIED = populationCoverageStatement('VERIFIED');
+let UNVERIFIED = '';
+let VERIFIED = '';
+beforeAll(async () => {
+    const english = await reportWording('en');
+    UNVERIFIED = populationCoverageStatement('UNKNOWN', english);
+    VERIFIED = populationCoverageStatement('VERIFIED', english);
+});
 
 describe('the evidence PDF states the coverage of what was certified', () => {
     it('the UNKNOWN sentence says the artefact does not attest a whole population', () => {

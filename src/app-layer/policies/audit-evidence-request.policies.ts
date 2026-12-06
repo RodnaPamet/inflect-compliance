@@ -1,0 +1,100 @@
+/**
+ * The evidence-request policies (auditor step 9, #6038). The rules are the
+ * pure functions in `src/lib/audit-evidence-requests/rules.ts`, which a page
+ * reads too; these throw on them.
+ *
+ * A refusal about WHO acts writes a hash-chained `AUTHZ_DENIED` row before it
+ * throws; a refusal about WHEN (status, read-only audit) does not, because the
+ * person may act once the request moves. Each error is built where it is
+ * thrown, with its sentence written out, so the error dictionary sees every one.
+ */
+import { appendAuditEntry } from '@/lib/audit';
+import { ConflictError, badRequest, forbidden } from '@/lib/errors/types';
+import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
+import {
+    editRefusal,
+    linkRefusal,
+    transitionRefusal,
+    type EvidenceRequestFacts,
+    type EvidenceRequestRefusal,
+    type EvidenceRequestTransition,
+} from '@/lib/audit-evidence-requests/rules';
+import type { RequestContext } from '../types';
+
+async function recordDenial(ctx: RequestContext, entityId: string, reason: string): Promise<void> {
+    await appendAuditEntry({
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        actorType: ctx.actorType ?? 'USER',
+        entity: 'AuditEvidenceRequest',
+        entityId,
+        action: 'AUTHZ_DENIED',
+        requestId: ctx.requestId,
+        detailsJson: { category: 'access', event: 'authz_denied', reason },
+        metadataJson: { role: ctx.role, reason },
+    }).catch(() => undefined);
+}
+
+/** Reading any request takes `audits.view`. */
+export function assertCanReadEvidenceRequests(ctx: RequestContext): void {
+    if (ctx.appPermissions?.audits?.view !== true) {
+        throw forbidden('You do not have permission to view audits.', { reason: 'NO_AUDIT_VIEW' });
+    }
+}
+
+/** Creating a request, or importing them, is fieldwork. */
+export async function assertCanCreateEvidenceRequest(ctx: RequestContext, auditId: string): Promise<void> {
+    assertCanReadEvidenceRequests(ctx);
+    if (!mayDoAuditFieldwork(ctx)) {
+        await recordDenial(ctx, auditId, 'NOT_FIELDWORK');
+        throw forbidden('Only someone doing fieldwork on audits can request evidence.', { reason: 'NOT_FIELDWORK' });
+    }
+}
+
+async function throwRefusal(ctx: RequestContext, requestId: string, refusal: EvidenceRequestRefusal): Promise<never> {
+    switch (refusal) {
+        case 'AUDIT_READ_ONLY':
+            throw new ConflictError('This audit is completed or cancelled, so its evidence requests can no longer change.', { reason: refusal });
+        case 'WRONG_STATUS':
+            throw new ConflictError('This evidence request is not in a state that allows that.', { reason: refusal });
+        case 'REASON_REQUIRED':
+            throw badRequest('Give a reason when returning or reopening an evidence request.', { reason: refusal });
+        case 'NOT_A_REQUESTER':
+            await recordDenial(ctx, requestId, refusal);
+            throw forbidden('Only a requester on this evidence request can do that.', { reason: refusal });
+        case 'NOT_A_REQUESTEE':
+            await recordDenial(ctx, requestId, refusal);
+            throw forbidden('Only someone this evidence request was sent to can do that.', { reason: refusal });
+        case 'ACCEPTOR_IS_SUBMITTER':
+            await recordDenial(ctx, requestId, refusal);
+            throw forbidden('A response cannot be accepted by the person who submitted it.', { reason: refusal });
+    }
+    // Every refusal is handled above; `tsc` fails here if one is added and not.
+    const unhandled: never = refusal;
+    return unhandled;
+}
+
+function viewerOf(ctx: RequestContext) {
+    return { userId: ctx.userId, permissions: ctx.permissions, appPermissions: ctx.appPermissions };
+}
+
+export async function assertCanTransitionEvidenceRequest(
+    ctx: RequestContext,
+    requestId: string,
+    facts: EvidenceRequestFacts,
+    transition: EvidenceRequestTransition,
+    reason?: string | null,
+): Promise<void> {
+    const refusal = transitionRefusal(viewerOf(ctx), facts, transition, reason);
+    if (refusal) await throwRefusal(ctx, requestId, refusal);
+}
+
+export async function assertCanEditEvidenceRequest(ctx: RequestContext, requestId: string, facts: EvidenceRequestFacts): Promise<void> {
+    const refusal = editRefusal(viewerOf(ctx), facts);
+    if (refusal) await throwRefusal(ctx, requestId, refusal);
+}
+
+export async function assertCanLinkEvidence(ctx: RequestContext, requestId: string, facts: EvidenceRequestFacts): Promise<void> {
+    const refusal = linkRefusal(viewerOf(ctx), facts);
+    if (refusal) await throwRefusal(ctx, requestId, refusal);
+}

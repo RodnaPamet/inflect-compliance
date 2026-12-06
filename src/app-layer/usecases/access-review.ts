@@ -47,6 +47,7 @@
  *     a CLOSED member campaign whose PDF failed at close, rebuilt from the
  *     stored decisions with the close's own builder (#4130).
  */
+import { workspaceReportWording } from '@/lib/pdf/wording';
 import { latestSignInByUser } from '@/lib/security/session-tracker';
 import { RequestContext } from '../types';
 import { AccessReviewRepository } from '../repositories/AccessReviewRepository';
@@ -414,6 +415,18 @@ function assertNotDecidingOwnAccess(ctx: RequestContext, subjectUserId: string):
     throw forbidden(`${reason}: ${MEMBER_DECISION_REFUSAL_MESSAGE[reason]}`, { reason });
 }
 
+/**
+ * A campaign never changes an External auditor's role (#6041): that membership
+ * is managed in its own pane, and a MODIFY would move an outside party into a
+ * product role. Refused at submission on the snapshot role, and again at close
+ * on the live one. A REVOKE stays allowed.
+ */
+function assertModifyLeavesExternalAuditorsAlone(subjectRole: Role): void {
+    if (subjectRole !== 'EXTERNAL_AUDITOR') return;
+    const reason = MEMBER_DECISION_REFUSAL.EXTERNAL_AUDITOR_HAS_ITS_OWN_PANE;
+    throw new ConflictError(`${reason}: ${MEMBER_DECISION_REFUSAL_MESSAGE[reason]}`, { reason });
+}
+
 /** A close refusal naming its reason and the decisions that carry it. */
 function closeRefusal(
     kind: 'conflict' | 'forbidden',
@@ -503,6 +516,7 @@ export async function submitDecision(
             );
         }
         assertNotDecidingOwnAccess(ctx, decision.subjectUserId);
+        if (parsed.decision === 'MODIFY') assertModifyLeavesExternalAuditorsAlone(decision.snapshotRole);
 
         if (decision.decision !== null) {
             throw badRequest(
@@ -903,6 +917,19 @@ export async function closeAccessReview(
                 MEMBER_DECISION_REFUSAL.MODIFY_SETS_NO_CUSTOM_ROLE,
                 MEMBER_DECISION_REFUSAL_MESSAGE.CAMPAIGN_MODIFY_SETS_NO_CUSTOM_ROLE,
                 withCustomRole.map((d) => d.id),
+                RE_RECORD,
+            );
+        }
+
+        // 2b. A campaign never changes an External auditor's role (#6041),
+        //     judged on the LIVE role, as rule 3 is.
+        const modifiesAnExternalAuditor = modifies.filter((d) => d.membership?.role === 'EXTERNAL_AUDITOR');
+        if (modifiesAnExternalAuditor.length > 0) {
+            throw closeRefusal(
+                'conflict',
+                MEMBER_DECISION_REFUSAL.EXTERNAL_AUDITOR_HAS_ITS_OWN_PANE,
+                MEMBER_DECISION_REFUSAL_MESSAGE.EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE,
+                modifiesAnExternalAuditor.map((d) => d.id),
                 RE_RECORD,
             );
         }
@@ -1341,7 +1368,8 @@ async function storeMemberEvidencePdf(
         summary: string;
     },
 ): Promise<string> {
-    const pdfDoc = generateAccessReviewPdf(memberEvidencePdfInput(src));
+    // The closeout evidence is in the workspace's default language (#5996).
+    const pdfDoc = generateAccessReviewPdf(memberEvidencePdfInput(src), await runInTenantContext(ctx, (db) => workspaceReportWording(db, ctx.tenantId)));
     const pdfBuffer = await collectPdfBuffer(pdfDoc);
     const fileName = `access_review_${src.review.name.replace(/[^a-z0-9]+/gi, '_')}_${src.closedAt.toISOString().slice(0, 10)}.pdf`;
     const storage = getStorageProvider();

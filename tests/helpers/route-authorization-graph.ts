@@ -163,6 +163,9 @@ const GATE_CALLS: ReadonlySet<string> = new Set([
 const PERMISSION_BAGS: ReadonlySet<string> = new Set([
     'permissions',
     'appPermissions',
+    // The External auditor's grant (#6042, #6043): its reach is never a
+    // permission key, and `assertCanReadExternalAuditArea` decides on it.
+    'externalAudit',
 ]);
 const DISCRIMINATING_CALLS: ReadonlySet<string> = new Set([
     'includes',

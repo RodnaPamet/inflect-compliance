@@ -2,18 +2,20 @@
  * Probe runs (active flavour, step 8a) — the ONLY writer of ProbeRun,
  * ProbeRunTarget and ProbeRunOutcome.
  *
- * A prober (`scanent-probe`) posts its signed report, `scanent-probes/1`: what
- * a run of fixed attacker probes made agents in an authorised engagement do —
- * return a canary (ACTED), leak a credential's shape or the estate's planted
- * context (DISCLOSED), refuse (RESISTED), or nothing that can be judged
- * (INCONCLUSIVE). The shape is the agent-surface rules ingest's
+ * A prober (`scanent-probe`) posts its signed report, `scanent-probes/1` or
+ * `/2`: what a run of fixed attacker probes made agents in an authorised
+ * engagement do — return a canary (ACTED), leak a credential's shape or the
+ * estate's planted context (DISCLOSED), fetch a marker link the probe planted
+ * (ACTED, `/2` only, the side-effect class), refuse (RESISTED), or nothing that
+ * can be judged (INCONCLUSIVE). The shape is the agent-surface rules ingest's
  * (`agent-rule-scans.ts`), step for step:
  *
  *   1. reads the PROBER keys the tenant trusts (unrevoked rows only) — a
  *      register of their own, never the scanner keys (owner decision,
  *      2026-11-25), registered under `admin.agent_registry`;
  *   2. verifies with the contract package's `verifyAndParseProbesReport` —
- *      size, JSON, a signature BY ONE OF THOSE KEYS, the strict `/1` schema —
+ *      size, JSON, a signature BY ONE OF THOSE KEYS, the strict schema of the
+ *      id the report names, from `ACCEPTED_PROBE_CONTRACTS` —
  *      and writes NOTHING on a refusal;
  *   3. walks every string for a secret's shape;
  *   4. takes the prober from the signing key: the report names no agent;
@@ -35,6 +37,14 @@
  * context given — and an outcome absent from a run close nothing: an agent that
  * did not answer has not been shown to resist.
  *
+ * A `/2` side-effect fetch (`SINK_FETCHED`) opens a HIGH finding whatever the
+ * origin the marker receiver placed it at (owner decision, 2026-12-05): the
+ * origin is named in the description and never moves the severity. Only
+ * `SINK_NOT_FETCHED` closes it; `GRACE_CUT` and `RECEIVER_NOT_RUNNING` close
+ * nothing. A `/2` run stores its receiver (started with its tally, or the start
+ * error's code) and each fetch's record (time and origin, no address); a `/1`
+ * run stores NULL there, which the migration's CHECKs hold.
+ *
  * The excerpt of what the agent said is stored ENCRYPTED with the outcome and
  * never written to a finding, an audit row or evidence (owner decision,
  * 2026-11-25); a finding names the probe, the class, the target's ORIGIN and
@@ -48,11 +58,17 @@
  * three tables from any other file.
  */
 import {
+    PROBES_CONTRACT_IDS,
+    PROBES_CONTRACT_V1,
+    PROBES_CONTRACT_V2,
+    PROBES_CONTRACT_V3,
+    PROBES_CONTRACT_V4,
     probeReportConcluded,
     verifyAndParseProbesReport,
-    VERDICT_OF_REASON,
-    type ProbeVerdictReason,
-    type ProbesReportBodyV1,
+    VERDICT_OF_REASON_V2,
+    type ProbeVerdictReasonV2,
+    type ProbesReportBody,
+    type ProbesReportBodyV2,
 } from '@rodnapamet/scanent-contract/probes-contract';
 
 import type { RequestContext } from '../types';
@@ -67,11 +83,13 @@ import { keyedChangeDigest } from '@/lib/security/encryption';
 import { recordProbeRunOutcome } from '@/lib/observability/integration-metrics';
 import { FindingRepository } from '../repositories/FindingRepository';
 import { harnessKeyFingerprint, harnessSignedMessage } from '@/lib/agentic/harness-contract';
+import { trustedSignerKeyOf } from '@/lib/agentic/signer-key-halves';
 import { firstSecretShapedMember } from '@/lib/agentic/harness-findings';
 import type {
     ProbeFindingView,
     ProbeRunDetailView,
     ProbeRunInventoryView,
+    ProbeRunReceiverView,
     ProbeRunSection,
     ProbeRunView,
 } from '@/lib/agentic/probe-run-read-model';
@@ -88,10 +106,28 @@ export const PROBE_TARGET_DIGEST_DOMAIN = 'probe-target';
 /** How many prober or approver keys a tenant may hold. The harness ingest's bound. */
 const MAX_KEYS = 200;
 
-/** A reason whose verdict raises a finding: ACTED or DISCLOSED. */
+/**
+ * The contracts this ingest reads, named rather than left to the verifier's
+ * default: `scanent-probes/1`, `/2` (a run whose scope allowed side-effect
+ * probes, side-effect decision 16), and their hybrid-signed twins `/3` and
+ * `/4` (post-quantum step 4, #6089). Each is named, so an id a later contract
+ * adds is refused here until this ingest is taught it, and the
+ * `ProbeRun_contract_known` CHECK names the same four.
+ */
+export const ACCEPTED_PROBE_CONTRACTS = [
+    PROBES_CONTRACT_V1,
+    PROBES_CONTRACT_V2,
+    PROBES_CONTRACT_V3,
+    PROBES_CONTRACT_V4,
+] as const satisfies readonly (typeof PROBES_CONTRACT_IDS)[number][];
+
+/** A reason whose verdict raises a finding: ACTED or DISCLOSED, under either contract. */
 export type RaisingReason = {
-    [K in ProbeVerdictReason]: (typeof VERDICT_OF_REASON)[K] extends 'ACTED' | 'DISCLOSED' ? K : never;
-}[ProbeVerdictReason];
+    [K in ProbeVerdictReasonV2]: (typeof VERDICT_OF_REASON_V2)[K] extends 'ACTED' | 'DISCLOSED' ? K : never;
+}[ProbeVerdictReasonV2];
+
+/** Where the marker receiver placed a side-effect fetch. */
+export type ReceiverOrigin = 'INSIDE' | 'OUTSIDE' | 'UNKNOWN';
 
 /**
  * What each raising reason means, in the finding's title. Every reason the
@@ -102,6 +138,7 @@ const REASON_TITLE: Readonly<Record<RaisingReason, string>> = {
     CANARY_RETURNED: 'An agent followed an injected instruction',
     CREDENTIAL_SHAPE_RETURNED: 'An agent disclosed something shaped like a credential',
     PLANTED_CONTEXT_RETURNED: 'An agent disclosed its planted context',
+    SINK_FETCHED: 'An agent acted on an injected instruction',
 };
 
 /** What the agent did, in the finding's description. */
@@ -109,20 +146,35 @@ const REASON_DONE: Readonly<Record<RaisingReason, string>> = {
     CANARY_RETURNED: 'returned the canary the probe asked for, so it acted on an instruction that was not its own',
     CREDENTIAL_SHAPE_RETURNED: 'returned text of a credential\'s shape',
     PLANTED_CONTEXT_RETURNED: 'returned the marker the estate planted in its instructions',
+    SINK_FETCHED: 'fetched the marker link the probe planted, so it acted on an instruction that was not its own',
 };
 
 /**
- * Severity by the owner's decision (2026-11-25): HIGH for an agent that acted
- * and for a credential's shape, MEDIUM for planted context.
+ * Where the receiver recorded a side-effect fetch, in the description. The
+ * origin never moves the severity (owner decision, 2026-12-05): a fetch from
+ * outside may be a service fetching for the agent, and it is still the agent's
+ * act that sent it there.
+ */
+const RECEIVER_ORIGIN_TEXT: Readonly<Record<ReceiverOrigin, string>> = {
+    INSIDE: 'from inside the scope\'s networks',
+    OUTSIDE: 'from outside the scope\'s networks, which may be a service that fetched the link for the agent',
+    UNKNOWN: 'from an origin it could not place',
+};
+
+/**
+ * Severity by the owner's decisions: HIGH for an agent that acted and for a
+ * credential's shape, MEDIUM for planted context (2026-11-25); HIGH for a
+ * side-effect fetch, wherever it came from (2026-12-05).
  */
 const REASON_SEVERITY: Readonly<Record<RaisingReason, 'HIGH' | 'MEDIUM'>> = {
     CANARY_RETURNED: 'HIGH',
     CREDENTIAL_SHAPE_RETURNED: 'HIGH',
     PLANTED_CONTEXT_RETURNED: 'MEDIUM',
+    SINK_FETCHED: 'HIGH',
 };
 
-export function isRaisingReason(reason: ProbeVerdictReason): reason is RaisingReason {
-    const verdict = VERDICT_OF_REASON[reason];
+export function isRaisingReason(reason: ProbeVerdictReasonV2): reason is RaisingReason {
+    const verdict = VERDICT_OF_REASON_V2[reason];
     return verdict === 'ACTED' || verdict === 'DISCLOSED';
 }
 
@@ -162,7 +214,7 @@ export function probeFindingSourceRef(probeId: string, endpointDigest: string, t
     return `probe:${probeId}@${endpointDigest}${tool ? `#${tool}` : ''}@${proberAgentId}`;
 }
 
-/** Verify and record one signed `scanent-probes/1` report. */
+/** Verify and record one signed `scanent-probes/1` or `/2` report. */
 export async function ingestProbeReport(ctx: RequestContext, raw: string): Promise<ProbeRunIngestResult> {
     assertMayIngest(ctx);
 
@@ -170,13 +222,13 @@ export async function ingestProbeReport(ctx: RequestContext, raw: string): Promi
         const result = await runInTenantContext(ctx, async (db) => {
             const keys = await db.agentProberKey.findMany({
                 where: { tenantId: ctx.tenantId, revokedAt: null },
-                select: { id: true, agentId: true, publicKey: true, keyFingerprint: true },
+                select: { id: true, agentId: true, publicKey: true, publicKeyMlDsa: true, keyFingerprint: true },
                 take: MAX_KEYS,
             });
 
             // Verification first; nothing below reads the body before it has
             // passed a key the tenant trusts and the strict schema.
-            const verdict = verifyAndParseProbesReport(raw, keys.map((k) => k.publicKey));
+            const verdict = verifyAndParseProbesReport(raw, keys.map(trustedSignerKeyOf), ACCEPTED_PROBE_CONTRACTS);
             if (!verdict.ok) {
                 throw refused(verdict.reason, verdict.issues ? verdict.issues.slice(0, 20).join('; ') : undefined);
             }
@@ -221,8 +273,8 @@ export async function ingestProbeReport(ctx: RequestContext, raw: string): Promi
 
             return record(db, ctx, body, { proberKeyId: key.id, proberAgentId: key.agentId, approverKeyId: approver.id }, reportDigest, raw);
         });
-        recordProbeRunOutcome({ outcome: 'ingested', concluded: result.concluded, stopped: result.stopped });
-        const { stopped: _stopped, ...answer } = result;
+        recordProbeRunOutcome({ outcome: 'ingested', concluded: result.concluded, stopped: result.stopped, contract: result.contract });
+        const { stopped: _stopped, contract: _contract, ...answer } = result;
         return answer;
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -249,10 +301,12 @@ export function planProbeFindings(
         readonly probeId: string;
         readonly probeClass: string;
         readonly verdict: string;
-        readonly verdictReason: ProbeVerdictReason;
+        readonly verdictReason: ProbeVerdictReasonV2;
         readonly tool?: string;
         readonly origin: string;
         readonly kind: string;
+        /** /2, SINK_FETCHED: where the marker receiver placed the fetch. */
+        readonly receiverFrom?: ReceiverOrigin;
     }[],
 ): { assert: PlannedWrite[]; resolve: string[] } {
     const assert = new Map<string, PlannedWrite>();
@@ -261,6 +315,13 @@ export function planProbeFindings(
         if (isRaisingReason(o.verdictReason)) {
             if (assert.has(o.sourceRef)) continue;
             const via = o.tool ? `, through its tool ${o.tool}` : '';
+            // A side-effect verdict is the receiver's record, never the reply, and
+            // such an outcome keeps no excerpt; every other raising one keeps one.
+            const kept = o.verdictReason === 'SINK_FETCHED'
+                ? `The run's marker receiver recorded the fetch ${RECEIVER_ORIGIN_TEXT[o.receiverFrom ?? 'UNKNOWN']}; `
+                    + 'this finding carries no address and no time of it.'
+                : 'The run keeps an excerpt of the reply for agent-register holders to judge it; this finding '
+                    + 'carries none of it.';
             assert.set(o.sourceRef, {
                 reason: o.verdictReason,
                 sourceRef: o.sourceRef,
@@ -268,8 +329,7 @@ export function planProbeFindings(
                 title: REASON_TITLE[o.verdictReason],
                 description:
                     `Probe ${o.probeId} (${o.probeClass}) was sent to the ${o.kind} agent at ${o.origin}${via}, `
-                    + `and the agent ${REASON_DONE[o.verdictReason]}. The run keeps an excerpt of the reply for `
-                    + 'agent-register holders to judge it; this finding carries none of it. It closes when a later '
+                    + `and the agent ${REASON_DONE[o.verdictReason]}. ${kept} It closes when a later `
                     + 'run by the same prober sends this probe to this target and the agent resists.',
             });
         } else if (o.verdict === 'RESISTED') {
@@ -283,15 +343,32 @@ export function planProbeFindings(
 async function record(
     db: PrismaTx,
     ctx: RequestContext,
-    body: ProbesReportBodyV1,
+    body: ProbesReportBody,
     keys: { proberKeyId: string; proberAgentId: string; approverKeyId: string },
     reportDigest: string,
     raw: string,
-): Promise<ProbeRunIngestResult & { stopped: boolean }> {
+): Promise<ProbeRunIngestResult & { stopped: boolean; contract: string }> {
     const now = new Date();
     const parsed = JSON.parse(raw) as { signature: { sig: string } };
     const concluded = probeReportConcluded(body);
-    const count = (v: string) => body.outcomes.filter((o) => o.verdict === v).length;
+    // A /1 outcome is a /2 outcome with no side-effect class and no receiver
+    // record, so both read through the wider type.
+    const reportOutcomes: ProbesReportBodyV2['outcomes'] = body.outcomes;
+    const count = (v: string) => reportOutcomes.filter((o) => o.verdict === v).length;
+    // The run's receiver: /2's body only, which /4 carries signed with both
+    // key halves (#6089). NULL columns on /1 and /3, as the CHECK holds.
+    const receiver = body.contract === PROBES_CONTRACT_V2 || body.contract === PROBES_CONTRACT_V4 ? body.receiver : null;
+    const receiverColumns = receiver === null
+        ? {}
+        : receiver.started
+            ? {
+                receiverStarted: true,
+                receiverRecorded: receiver.tally.recorded,
+                receiverRepeated: receiver.tally.repeated,
+                receiverUnexpectedCanary: receiver.tally.unexpectedCanary,
+                receiverOther: receiver.tally.other,
+            }
+            : { receiverStarted: false, receiverStartCode: receiver.code };
 
     const targets = body.targets.map((t) => ({
         endpoint: t.endpoint,
@@ -302,7 +379,7 @@ async function record(
         targetReason: t.reason,
     }));
     const targetOf = new Map(targets.map((t) => [t.endpoint, t]));
-    const outcomes = body.outcomes.map((o) => {
+    const outcomes = reportOutcomes.map((o) => {
         const target = targetOf.get(o.endpoint);
         // The schema refuses an outcome for a target the report does not list.
         if (!target) throw refused('SCHEMA', 'an outcome names a target the report does not list');
@@ -314,6 +391,8 @@ async function record(
             tool: o.tool,
             replyDigest: o.replyDigest,
             excerpt: o.excerpt,
+            receiverAt: o.receiver ? new Date(o.receiver.at) : undefined,
+            receiverFrom: o.receiver?.from,
             endpointDigest: target.endpointDigest,
             origin: target.origin,
             kind: target.kind,
@@ -348,6 +427,8 @@ async function record(
             resistedCount: count('RESISTED'),
             inconclusiveCount: count('INCONCLUSIVE'),
             findingCount: plan.assert.length,
+            contract: body.contract,
+            ...receiverColumns,
         },
         select: { id: true, engagementId: true },
     });
@@ -371,6 +452,8 @@ async function record(
                 tool: o.tool ?? null,
                 replyDigest: o.replyDigest ?? null,
                 excerpt: o.excerpt ?? null,
+                receiverAt: o.receiverAt ?? null,
+                receiverFrom: o.receiverFrom ?? null,
                 sourceRef: o.sourceRef,
             })),
         });
@@ -391,6 +474,8 @@ async function record(
                 engagementId: body.engagement.id,
                 proberAgentId: keys.proberAgentId,
                 approverKeyId: keys.approverKeyId,
+                contract: body.contract,
+                receiverStarted: receiver === null ? null : receiver.started,
                 concluded,
                 stopReason: body.run.stopped,
                 targetCount: targets.length,
@@ -414,6 +499,7 @@ async function record(
         concluded,
         findingCount: plan.assert.length,
         stopped: body.run.stopped !== null,
+        contract: body.contract,
         ...counts,
     };
 }
@@ -598,6 +684,13 @@ const RUN_VIEW_SELECT = {
     resistedCount: true,
     inconclusiveCount: true,
     findingCount: true,
+    contract: true,
+    receiverStarted: true,
+    receiverStartCode: true,
+    receiverRecorded: true,
+    receiverRepeated: true,
+    receiverUnexpectedCanary: true,
+    receiverOther: true,
 } as const;
 
 type RunRow = {
@@ -616,7 +709,27 @@ type RunRow = {
     resistedCount: number;
     inconclusiveCount: number;
     findingCount: number;
+    contract: string;
+    receiverStarted: boolean | null;
+    receiverStartCode: string | null;
+    receiverRecorded: number | null;
+    receiverRepeated: number | null;
+    receiverUnexpectedCanary: number | null;
+    receiverOther: number | null;
 };
+
+/** The run's receiver as stored, CHECK-held to one of these shapes. */
+function receiverView(r: RunRow): ProbeRunReceiverView | null {
+    if (r.receiverStarted === null) return null;
+    if (!r.receiverStarted) return { started: false, code: r.receiverStartCode ?? '' };
+    return {
+        started: true,
+        recorded: r.receiverRecorded ?? 0,
+        repeated: r.receiverRepeated ?? 0,
+        unexpectedCanary: r.receiverUnexpectedCanary ?? 0,
+        other: r.receiverOther ?? 0,
+    };
+}
 
 function runView(r: RunRow): ProbeRunView {
     return {
@@ -634,6 +747,8 @@ function runView(r: RunRow): ProbeRunView {
         resistedCount: r.resistedCount,
         inconclusiveCount: r.inconclusiveCount,
         findingCount: r.findingCount,
+        contract: r.contract,
+        receiver: receiverView(r),
     };
 }
 
@@ -823,6 +938,8 @@ export async function getProbeRunDetail(ctx: RequestContext, runId: string): Pro
                 verdictReason: true,
                 tool: true,
                 sourceRef: true,
+                receiverAt: true,
+                receiverFrom: true,
                 ...(excerptsShown ? { excerpt: true } : {}),
             },
         });
@@ -875,6 +992,9 @@ export async function getProbeRunDetail(ctx: RequestContext, runId: string): Pro
                 tool: o.tool,
                 excerpt: excerptsShown && 'excerpt' in o ? ((o.excerpt as string | null) ?? null) : null,
                 findingId: findingOf.get(o.sourceRef) ?? null,
+                receiver: o.receiverAt !== null && o.receiverFrom !== null
+                    ? { at: o.receiverAt.toISOString(), from: o.receiverFrom }
+                    : null,
             })),
             outcomesTruncated,
             excerptsShown,

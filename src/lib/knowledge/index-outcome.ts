@@ -44,6 +44,16 @@ export const KNOWLEDGE_INDEX_FAILED_OUTCOMES = [
     'EMBED_FAILED',
     /** The vector store refused (not installed, a dimension clash). */
     'STORE_REFUSED',
+    /**
+     * A file the parser refused (or that it could not reach), which is not text
+     * the plain chunker could read instead (document parsing Phase 2.1). The
+     * file's existing chunks, of the same bytes, are kept; an outage is retried.
+     */
+    'PARSE_FAILED',
+    /** The guard held a file's parsed text for review (G4). Its chunks were removed. */
+    'PARSE_WITHHELD',
+    /** A file's stored bytes could not be read, were over the cap, or did not hash to the row. */
+    'SOURCE_UNREADABLE',
 ] as const;
 
 export type KnowledgeIndexOkOutcome = (typeof KNOWLEDGE_INDEX_OK_OUTCOMES)[number];

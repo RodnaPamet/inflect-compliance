@@ -38,6 +38,7 @@ import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-bad
 import { Heading } from '@/components/ui/typography';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
+import { useContentText, useContentTextsReady } from '@/lib/content-i18n/use-content-text';
 
 import { AgentsViewsMenu, type AgentsViewsMenuProps } from '../AgentsViewsMenu';
 
@@ -123,6 +124,8 @@ export function AuditPilotClient({
     menu?: Omit<AgentsViewsMenuProps, 'current'>;
 }) {
     const t = useTranslations('agents');
+    const tc = useContentText();
+    const namesTranslated = useContentTextsReady();
     const localizedProcedure = useLocalizedProcedureName();
     const procedureName = (p: AuditPilotProcedure) => localizedProcedure(p.id, p.title);
     const apiUrl = useTenantApiUrl();
@@ -206,12 +209,17 @@ export function AuditPilotClient({
             const json = (await res.json().catch(() => null)) as {
                 items?: { id: string; name: string; code: string | null; annexId: string | null }[];
             } | null;
-            return (json?.items ?? []).map((c) => ({
+            const items = json?.items ?? [];
+            // The options are built once per search, so wait for the names'
+            // translations rather than show the stored English until the next search.
+            await namesTranslated(items.map((c) => c.name));
+            return items.map((c) => ({
                 value: c.id,
-                label: `${c.code ?? c.annexId ?? ''} ${c.name}`.trim(),
+                label: `${c.code ?? c.annexId ?? ''} ${tc(c.name)}`.trim(),
+                keywords: [c.name],
             }));
         },
-        [apiUrl],
+        [apiUrl, tc, namesTranslated],
     );
 
     const apply = async () => {

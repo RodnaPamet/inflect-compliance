@@ -63,7 +63,9 @@
  * ## The signature
  *
  * Ed25519 by the key in force, over a domain-separated canonical form of every
- * other member. Signing is deterministic, so the card a peer fetches twice is
+ * other member, and, since #6124, the A2A spec's JWS (`signatures`, alg EdDSA)
+ * over the RFC 8785 form of the card, made with the same key. Signing is
+ * deterministic, so the card a peer fetches twice is
  * the same bytes, and its pin holds until a key changes. A rotation changes the
  * card, and so does the end of the grace period: each is a change the PEER
  * re-approves, by the rule that a changed card refuses traffic until a person
@@ -71,11 +73,12 @@
  *
  * This module is PURE: no I/O, no Prisma, no environment.
  */
-import { sign as cryptoSign, verify as cryptoVerify, type KeyObject } from 'node:crypto';
+import type { KeyObject } from 'node:crypto';
 
 import { canonicalJson } from '@/lib/canonical-json';
 import { harnessKeyFingerprint } from '@/lib/agentic/harness-contract';
 import { ed25519PublicKeyFromMaterial } from '@/lib/mcp/receipt-verification';
+import { signHexWithSuite, verifyHexWithSuite } from '@/lib/security/signature-suite';
 // Type-only, so this module stays free of the workflow engine at runtime and
 // the published skill shape has ONE definition rather than two that can drift.
 import type { A2aPublicSkill } from '@/lib/agentic/workflow-types';
@@ -120,6 +123,11 @@ export function inflectA2aEndpointPath(tenantSlug: string): string {
 export const HOST_CONSUMER_CARD_FILENAMES = ['agent.json', 'agent-card.json'] as const;
 
 /** The well-known paths the host card is served at, in a fixed order. */
+/** The HTTP+JSON interface's URL path (#6124): its operations are resources under it. */
+export function inflectA2aRestPath(tenantSlug: string): string {
+    return `${inflectA2aEndpointPath(tenantSlug)}/rest`;
+}
+
 export function inflectA2aHostCardPaths(tenantSlug: string): readonly string[] {
     return HOST_CONSUMER_CARD_FILENAMES.map((f) => `/api/a2a/${tenantSlug}/.well-known/${f}`);
 }
@@ -163,6 +171,7 @@ export const CARD_MEMBERS = [
     'protocolVersion',
     'preferredTransport',
     'capabilities',
+    'supportsAuthenticatedExtendedCard',
     'defaultInputModes',
     'defaultOutputModes',
     'skills',
@@ -170,9 +179,12 @@ export const CARD_MEMBERS = [
     'security',
     'x-inflect',
     'x-inflect-signature',
+    'signatures',
 ] as const;
 
 const SIGNATURE_MEMBER = 'x-inflect-signature';
+/** The A2A spec's own member: JWS over the RFC 8785 form of the card (#6124). */
+const JWS_MEMBER = 'signatures';
 
 export interface InflectCardKey {
     readonly publicKey: string;
@@ -189,7 +201,19 @@ export type UnsignedInflectAgentCard = {
     readonly version: string;
     readonly protocolVersion: string;
     readonly preferredTransport: 'JSONRPC';
-    readonly capabilities: { readonly streaming: false; readonly pushNotifications: false };
+    /**
+     * Both declared together (#6123, owner decision 2026-12-06): a pinned peer
+     * compares the whole card, so its capabilities moved once and every Inflect
+     * peer connection is re-approved once. Push goes only to the URL a person
+     * saved for the peer, never one a request names.
+     */
+    readonly capabilities: { readonly streaming: true; readonly pushNotifications: true };
+    /**
+     * A pinned peer may ask `agent/getAuthenticatedExtendedCard` for its own
+     * view (#6124, owner decision 2026-12-06): declared with push, so the card
+     * changes once.
+     */
+    readonly supportsAuthenticatedExtendedCard: true;
     readonly defaultInputModes: readonly string[];
     readonly defaultOutputModes: readonly string[];
     readonly skills: readonly never[];
@@ -203,7 +227,24 @@ export type UnsignedInflectAgentCard = {
     };
 };
 
-/** The signature member, the one thing added by signing. */
+/**
+ * One A2A `AgentCardSignature`: a JWS (RFC 7515) with a detached payload, the
+ * card's RFC 8785 form without `signatures`. Both members are base64url.
+ */
+export interface A2aCardJws {
+    readonly protected: string;
+    readonly signature: string;
+}
+
+/** The protected header of the card's JWS. `kid` is the key's fingerprint. */
+export interface A2aCardJwsHeader {
+    readonly alg: 'EdDSA';
+    readonly typ: 'JOSE';
+    readonly kid: string;
+    readonly jwk: { readonly kty: 'OKP'; readonly crv: 'Ed25519'; readonly x: string };
+}
+
+/** What signing adds: Inflect's own signature, then the spec's JWS over the result. */
 export type InflectCardSignature = {
     readonly 'x-inflect-signature': {
         readonly alg: 'Ed25519';
@@ -211,6 +252,7 @@ export type InflectCardSignature = {
         /** Ed25519, hex (64 bytes). */
         readonly value: string;
     };
+    readonly signatures: readonly [A2aCardJws];
 };
 
 export type InflectAgentCard = UnsignedInflectAgentCard & InflectCardSignature;
@@ -227,8 +269,17 @@ export type InflectAgentCard = UnsignedInflectAgentCard & InflectCardSignature;
  */
 export type UnsignedInflectHostConsumerCard = Omit<
     UnsignedInflectAgentCard,
-    'skills' | 'securitySchemes' | 'security'
+    'skills' | 'securitySchemes' | 'security' | 'capabilities' | 'supportsAuthenticatedExtendedCard'
 > & {
+    /** A host consumer has no extended card; the v1.0 `GetExtendedAgentCard` is refused. */
+    readonly supportsAuthenticatedExtendedCard: false;
+    /**
+     * Streaming, and no push (#6123, owner decision 2026-12-06): a host
+     * consumer streams under its own quota and gets no push, so its card says
+     * `pushNotifications: false` and the push methods answer the spec's
+     * `PushNotificationNotSupportedError`.
+     */
+    readonly capabilities: { readonly streaming: true; readonly pushNotifications: false };
     readonly skills: readonly A2aPublicSkill[];
     readonly securitySchemes: {
         readonly hostConsumerOAuth2: {
@@ -264,8 +315,12 @@ export const INFLECT_V1_CARD_EXTENSION_URI = 'urn:inflect:a2a:card-extension:1';
 /** One entry of a v1.0 card's `supportedInterfaces`. */
 export interface InflectV1AgentInterface {
     readonly url: string;
-    /** `protocol_binding` in the proto; JSONRPC is what this endpoint speaks. */
-    readonly protocolBinding: 'JSONRPC';
+    /**
+     * `protocol_binding` in the proto. JSONRPC at the endpoint, and since #6124
+     * HTTP+JSON at its `/rest` interface and GRPC at the origin (the gRPC
+     * listener), both of which admit host consumers only.
+     */
+    readonly protocolBinding: 'JSONRPC' | 'HTTP+JSON' | 'GRPC';
     readonly protocolVersion: string;
     /** v1.0's native tenant scoping, which the per-tenant URL already encodes. */
     readonly tenant: string;
@@ -296,15 +351,16 @@ export interface InflectV1AgentInterface {
  * which is every v1.0 client. The extension is additive information, so it
  * says so.
  *
- * ## The signature is ours, inside the extension
+ * ## Two signatures: ours inside the extension, and the spec's JWS
  *
- * v1.0 defines its own `signatures` field expecting JWS over RFC 8785
- * canonicalisation. We do not produce one: it is a second crypto surface and a
- * second canonicalisation that would have to agree byte-for-byte with the first
- * or every signature is silently wrong. Keeping the existing
- * Ed25519-over-`canonicalJson` signature means ONE signing path for both card
- * versions. An Inflect-aware client verifies it; a generic v1.0 client ignores
- * an extension it does not know, which is what extensions are for.
+ * Inflect's Ed25519 signature stays in the extension's params, made by the
+ * same `signedBytes()` as every other variant. Since #6124 (owner decision
+ * 2026-12-06) the card ALSO carries the spec's own `signatures`: a JWS, alg
+ * EdDSA, `kid` the key's fingerprint, over the RFC 8785 form of the card
+ * without `signatures`, made with the same workspace key. A stock client
+ * verifies that; an Inflect-aware one verifies both. The two cannot disagree
+ * about the key: the signing function makes both, with the key the card names
+ * as CURRENT, and refuses any other.
  */
 /** The Inflect extension's params BEFORE signing. */
 export interface InflectV1ExtensionParams {
@@ -332,7 +388,7 @@ export type InflectV1CardOver<P> = {
     readonly version: string;
     readonly supportedInterfaces: readonly InflectV1AgentInterface[];
     readonly capabilities: {
-        readonly streaming: false;
+        readonly streaming: true;
         readonly pushNotifications: false;
         readonly extensions: readonly [
             {
@@ -351,18 +407,31 @@ export type InflectV1CardOver<P> = {
 };
 
 export type UnsignedInflectV1Card = InflectV1CardOver<InflectV1ExtensionParams>;
-export type InflectV1Card = InflectV1CardOver<InflectV1ExtensionParamsSigned>;
+export type InflectV1Card = InflectV1CardOver<InflectV1ExtensionParamsSigned> & {
+    readonly signatures: readonly [A2aCardJws];
+};
 
 /**
  * Build the v1.0 card.
  *
- * `supportedInterfaces` lists BOTH bindings at the same URL, because they are
- * the same endpoint: the version is chosen per request by the `A2A-Version`
- * header, not by the address. A v1.0 client reading this learns it may speak
+ * `supportedInterfaces` lists BOTH JSON-RPC versions at the same URL, because
+ * they are the same endpoint: the version is chosen per request by the
+ * `A2A-Version` header, not by the address. The HTTP+JSON interface (#6124) is
+ * v1.0 only and has its own URL. A v1.0 client reading this learns it may speak
  * either, which is the whole point of the field.
  */
 export function buildInflectV1Card(
-    input: InflectAgentCardInput & { readonly skills: readonly A2aPublicSkill[] },
+    input: InflectAgentCardInput & {
+        readonly skills: readonly A2aPublicSkill[];
+        /**
+         * Whether this deployment runs the gRPC listener (#6124,
+         * `A2A_GRPC_INTERFACE`). A card names only an interface something
+         * answers at; the gRPC service is reached at the ORIGIN, where the
+         * proxy routes `/lf.a2a.v1.A2AService/*` to it, and the workspace is
+         * the request's `tenant`.
+         */
+        readonly grpc?: boolean;
+    },
 ): UnsignedInflectV1Card {
     const host = buildInflectHostConsumerCard(input);
     const endpoint = `${input.origin}${inflectA2aEndpointPath(input.tenantSlug)}`;
@@ -373,9 +442,20 @@ export function buildInflectV1Card(
         supportedInterfaces: [
             { url: endpoint, protocolBinding: 'JSONRPC', protocolVersion: '0.3.0', tenant: input.tenantSlug },
             { url: endpoint, protocolBinding: 'JSONRPC', protocolVersion: '1.0.1', tenant: input.tenantSlug },
+            // The REST binding (#6124): v1.0 only, at its own URL, because its
+            // paths are resources under that URL rather than one endpoint.
+            {
+                url: `${input.origin}${inflectA2aRestPath(input.tenantSlug)}`,
+                protocolBinding: 'HTTP+JSON',
+                protocolVersion: '1.0.1',
+                tenant: input.tenantSlug,
+            },
+            ...(input.grpc
+                ? [{ url: input.origin, protocolBinding: 'GRPC' as const, protocolVersion: '1.0.1', tenant: input.tenantSlug }]
+                : []),
         ],
         capabilities: {
-            streaming: false,
+            streaming: true,
             pushNotifications: false,
             extensions: [
                 {
@@ -421,11 +501,11 @@ export function signInflectV1Card(
     if (!current || current.fingerprint !== key.fingerprint) {
         throw new Error('An Inflect agent card is signed only by the key it names as current');
     }
-    const value = cryptoSign(null, signedBytes(card as unknown as Record<string, unknown>), key.privateKey).toString(
-        'hex',
-    );
+    const value = signHexWithSuite('ed25519', signedBytes(card as unknown as Record<string, unknown>), {
+        ed25519: key.privateKey,
+    });
     const ext = card.capabilities.extensions[0];
-    return {
+    const signed: InflectV1CardOver<InflectV1ExtensionParamsSigned> = {
         ...card,
         capabilities: {
             ...card.capabilities,
@@ -440,6 +520,7 @@ export function signInflectV1Card(
             ],
         },
     };
+    return { ...signed, signatures: [cardJws(signed as unknown as Record<string, unknown>, current, key)] };
 }
 
 /** Whether a retired key is still within the grace period at `now`. */
@@ -471,7 +552,8 @@ export function buildInflectAgentCard(input: InflectAgentCardInput): UnsignedInf
         version: INFLECT_AGENT_CARD_VERSION,
         protocolVersion: '0.3.0',
         preferredTransport: 'JSONRPC',
-        capabilities: { streaming: false, pushNotifications: false },
+        capabilities: { streaming: true, pushNotifications: true },
+        supportsAuthenticatedExtendedCard: true,
         defaultInputModes: ['text/plain', 'application/json'],
         defaultOutputModes: ['application/json'],
         skills: [],
@@ -486,9 +568,94 @@ export function buildInflectAgentCard(input: InflectAgentCardInput): UnsignedInf
     };
 }
 
-/** The bytes the signature covers: the version, a newline, the canonical card without its signature. */
-function signedBytes(unsigned: Record<string, unknown>): Buffer {
+/**
+ * The bytes Inflect's signature covers: the version, a newline, the canonical
+ * card without either signature. `signatures` is left out because the JWS is
+ * made over the card that already carries `x-inflect-signature`; including it
+ * here would make each signature depend on the other.
+ */
+function signedBytes(card: Record<string, unknown>): Buffer {
+    const unsigned = { ...card };
+    delete unsigned[SIGNATURE_MEMBER];
+    delete unsigned[JWS_MEMBER];
     return Buffer.from(`${INFLECT_AGENT_CARD_VERSION}\n${canonicalJson(unsigned)}`, 'utf8');
+}
+
+/**
+ * RFC 8785 (JCS) for a card. `canonicalJson` sorts keys by UTF-16 code unit
+ * and writes strings and numbers as ECMAScript's `JSON.stringify` does, which
+ * is what JCS specifies; a card holds only strings, booleans, arrays and plain
+ * objects, so the one place they could differ (`undefined`, which JCS has no
+ * form for) never arises. `tests/unit/a2a-card-jws.test.ts` holds the
+ * equivalence on the RFC's own examples.
+ */
+function cardJwsPayload(card: Record<string, unknown>): string {
+    const body = { ...card };
+    delete body[JWS_MEMBER];
+    return canonicalJson(body);
+}
+
+const base64url = (b: Buffer): string => b.toString('base64url');
+
+/** The JWS signing input: `BASE64URL(header) '.' BASE64URL(payload)` (RFC 7515 §5.1). */
+function jwsSigningInput(protectedHeader: string, payload: string): Buffer {
+    return Buffer.from(`${protectedHeader}.${base64url(Buffer.from(payload, 'utf8'))}`, 'ascii');
+}
+
+/**
+ * The spec's JWS over a card that already carries Inflect's signature. The
+ * header embeds the public key (`jwk`) so a stock client can check the bytes;
+ * whether that key is the workspace's is decided where every Inflect key is,
+ * by the person who pins the card.
+ */
+function cardJws(
+    card: Record<string, unknown>,
+    current: InflectCardKey,
+    key: { readonly privateKey: KeyObject; readonly fingerprint: string },
+): A2aCardJws {
+    const publicKey = ed25519PublicKeyFromMaterial(current.publicKey);
+    if (!publicKey) throw new Error('An Inflect agent card names a current key that is not Ed25519');
+    const { x } = publicKey.export({ format: 'jwk' }) as { x?: string };
+    if (typeof x !== 'string') throw new Error('An Inflect agent card names a current key that is not Ed25519');
+    const header: A2aCardJwsHeader = { alg: 'EdDSA', typ: 'JOSE', kid: key.fingerprint, jwk: { kty: 'OKP', crv: 'Ed25519', x } };
+    const protectedHeader = base64url(Buffer.from(canonicalJson(header), 'utf8'));
+    const hex = signHexWithSuite('ed25519', jwsSigningInput(protectedHeader, cardJwsPayload(card)), {
+        ed25519: key.privateKey,
+    });
+    return { protected: protectedHeader, signature: base64url(Buffer.from(hex, 'hex')) };
+}
+
+/**
+ * Whether a card's JWS verifies under the key the verifier trusts: the entry
+ * whose `kid` is that key's fingerprint, alg EdDSA, over the card's RFC 8785
+ * form without `signatures`. The key the header embeds is never used.
+ */
+export function verifyInflectCardJws(card: unknown, trustedPublicKey: string): boolean {
+    if (typeof card !== 'object' || card === null || Array.isArray(card)) return false;
+    const record = card as Record<string, unknown>;
+    const list = record[JWS_MEMBER];
+    if (!Array.isArray(list)) return false;
+    const key = ed25519PublicKeyFromMaterial(trustedPublicKey);
+    if (!key) return false;
+    const fingerprint = harnessKeyFingerprint(trustedPublicKey);
+    for (const entry of list as unknown[]) {
+        if (typeof entry !== 'object' || entry === null) continue;
+        const { protected: protectedHeader, signature } = entry as { protected?: unknown; signature?: unknown };
+        if (typeof protectedHeader !== 'string' || typeof signature !== 'string') continue;
+        let header: { alg?: unknown; kid?: unknown };
+        try {
+            header = JSON.parse(Buffer.from(protectedHeader, 'base64url').toString('utf8')) as typeof header;
+        } catch {
+            continue;
+        }
+        if (header?.alg !== 'EdDSA' || header.kid !== fingerprint) continue;
+        const raw = Buffer.from(signature, 'base64url');
+        if (raw.length !== 64) return false;
+        return verifyHexWithSuite('ed25519', jwsSigningInput(protectedHeader, cardJwsPayload(record)), raw.toString('hex'), {
+            ed25519: key,
+        });
+    }
+    return false;
 }
 
 /**
@@ -513,6 +680,8 @@ export function buildInflectHostConsumerCard(
             'client. Authenticate with the OAuth2 client credentials the workspace issued, then ' +
             'send a task naming one of the skills below. Which skills a given client may invoke is ' +
             'set by the workspace, so a skill listed here can still be refused.',
+        capabilities: { streaming: true, pushNotifications: false },
+        supportsAuthenticatedExtendedCard: false,
         skills,
         securitySchemes: {
             hostConsumerOAuth2: {
@@ -545,15 +714,16 @@ export function signInflectAgentCard<T extends UnsignedInflectCardVariant>(
     if (!current || current.fingerprint !== key.fingerprint) {
         throw new Error('An Inflect agent card is signed only by the key it names as current');
     }
-    const value = cryptoSign(null, signedBytes(card as unknown as Record<string, unknown>), key.privateKey).toString(
-        'hex',
-    );
+    const value = signHexWithSuite('ed25519', signedBytes(card as unknown as Record<string, unknown>), {
+        ed25519: key.privateKey,
+    });
     // The computed member name defeats inference, so the shape is asserted
     // rather than inferred. `InflectCardSignature` is what makes it true.
-    return {
+    const signed: Record<string, unknown> = {
         ...card,
         [SIGNATURE_MEMBER]: { alg: 'Ed25519', keyFingerprint: key.fingerprint, value },
-    } as T & InflectCardSignature;
+    };
+    return { ...signed, [JWS_MEMBER]: [cardJws(signed, current, key)] } as unknown as T & InflectCardSignature;
 }
 
 export type InflectCardVerdict =
@@ -594,15 +764,16 @@ export function verifyInflectAgentCard(card: unknown, trustedPublicKey: string):
     if (!current || current.fingerprint !== fingerprint || sig.keyFingerprint !== fingerprint) {
         return { ok: false, reason: 'KEY_NOT_NAMED' };
     }
-    const unsigned = { ...record };
-    delete unsigned[SIGNATURE_MEMBER];
-    let valid = false;
-    try {
-        valid = cryptoVerify(null, signedBytes(unsigned), key, Buffer.from(sig.value, 'hex'));
-    } catch {
-        valid = false;
+    if (!verifyHexWithSuite('ed25519', signedBytes(record), sig.value, { ed25519: key })) {
+        return { ok: false, reason: 'SIGNATURE_INVALID' };
     }
-    return valid ? { ok: true } : { ok: false, reason: 'SIGNATURE_INVALID' };
+    // A card from a deployment that predates #6124 carries no JWS and is
+    // judged on Inflect's signature alone; a JWS that IS there must verify,
+    // or a card could carry a stock-client signature over other bytes.
+    if (record[JWS_MEMBER] !== undefined && !verifyInflectCardJws(record, trustedPublicKey)) {
+        return { ok: false, reason: 'SIGNATURE_INVALID' };
+    }
+    return { ok: true };
 }
 
 /**
@@ -644,4 +815,47 @@ export function a2aOriginFrom(configured: string | undefined | null): string | n
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return null;
     if (url.pathname !== '/' && url.pathname !== '') return null;
     return url.origin;
+}
+
+/** What a pinned peer's extended card adds about that peer alone (#6124). */
+export interface InflectPeerOwnView {
+    /** The workflows its credential admits, each as the skill a caller names. */
+    readonly skills: readonly A2aPublicSkill[];
+    readonly inboundMessagesPerHour: number;
+    /** The push URL on file for it; `null` when none is saved, and the peer gets no push. */
+    readonly pushUrl: string | null;
+}
+
+export type InflectExtendedPeerCard = Omit<UnsignedInflectAgentCard, 'skills'> & {
+    readonly skills: readonly A2aPublicSkill[];
+    readonly 'x-inflect-peer': {
+        readonly inboundMessagesPerHour: number;
+        readonly pushUrl: string | null;
+    };
+};
+
+/**
+ * THE EXTENDED CARD a pinned peer reads with `agent/getAuthenticatedExtendedCard`
+ * (#6124, owner decision 2026-12-06): the public peer card, plus that peer's
+ * OWN view and nothing about any other peer or agent: the workflows its
+ * credential admits, its inbound quota and the push URL on file for it.
+ *
+ * Unsigned on purpose: it is an ANSWER, and the RESULT receipt over its exact
+ * bytes is what a peer verifies. The public card's `x-inflect-signature` covers
+ * the public card only, and the pin is on that; this document is never pinned.
+ * Skills are sorted by id, so the bytes do not depend on credential order.
+ */
+export function buildInflectExtendedPeerCard(
+    input: InflectAgentCardInput & { readonly view: InflectPeerOwnView },
+): InflectExtendedPeerCard {
+    const base = buildInflectAgentCard(input);
+    const skills = [...input.view.skills].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return {
+        ...base,
+        skills,
+        'x-inflect-peer': {
+            inboundMessagesPerHour: input.view.inboundMessagesPerHour,
+            pushUrl: input.view.pushUrl,
+        },
+    };
 }

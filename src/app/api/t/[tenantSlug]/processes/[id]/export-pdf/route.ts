@@ -15,6 +15,7 @@
  *     looks like every other compliance export.
  *   - Avoids a ~200KB client-bundle hit from adding jsPDF.
  */
+import { exporterLocale } from '@/lib/pdf/wording';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getTenantCtx } from '@/app-layer/context';
@@ -94,6 +95,8 @@ export const POST = withApiErrorHandling(
         // orchestration shell — the `no-prisma-in-routes`
         // structural guardrail enforces it.
         const pdfDoc = await generateProcessMapPdf(ctx, {
+            // In the exporter's language (#5996, owner decision 2026-11-28).
+            locale: exporterLocale(req),
             mapName: map.name,
             version: map.version,
             pngBytes,

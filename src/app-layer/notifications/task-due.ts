@@ -78,7 +78,7 @@ export function startOfUtcDay(d: Date): Date {
 }
 
 /** The YYYY-MM-DD calendar date of `d` as seen in IANA zone `tz`. */
-function dayKeyInTz(d: Date, tz: string): string {
+export function dayKeyInTz(d: Date, tz: string): string {
     // en-CA renders YYYY-MM-DD.
     return new Intl.DateTimeFormat('en-CA', {
         timeZone: tz,

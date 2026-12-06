@@ -313,11 +313,36 @@ describe('no ISO SoA literal leaks into a non-ISO gap analysis', () => {
             // matches /\bSoA\b/i, which is a property of the import graph
             // rather than anything a reader of the PDF ever sees.
             .filter((l) => !/^[@.]?[\w@/.-]+$/.test(l) || /\s/.test(l));
+        // The prose itself lives in the message catalogues since the report
+        // follows the exporter's language (#5996): every sentence a non-ISO
+        // gap analysis can print, in every language, is read from there. The
+        // ISO-only keys (the SoA and Annex A wording) are the gated branch and
+        // are left out by name.
+        // Exactly the keys this report prints: the ones its source names, and
+        // the non-ISO half of `gapAnalysisLabels`. The ISO branch (SoA, Annex A)
+        // is the gated one and is left out by construction.
+        const keys = new Set([
+            ...[...code.matchAll(/t\('((?:readiness|framework|layout)\.\w+)'/g)].map((m) => m[1]),
+            'framework.frameworkRequirements',
+            'framework.gapSubtitle',
+            'framework.gapDataSource',
+            'framework.frameworkNoGaps',
+        ]);
+        const catalogueProse = (['en', 'bg'] as const).flatMap((lang) => {
+            const messages = JSON.parse(
+                fs.readFileSync(path.join(process.cwd(), `messages/${lang}.json`), 'utf-8'),
+            ) as { workspaceText: { reports: Record<string, Record<string, unknown>> } };
+            return [...keys].map((key) => {
+                const [group, name] = key.split('.');
+                return messages.workspaceText.reports[group]?.[name];
+            }).filter((v): v is string => typeof v === 'string');
+        });
         // Positive control: the scan found the prose, not an empty list.
-        expect(literals.some((l) => l.includes('gap(s) to close before audit'))).toBe(true);
+        expect(catalogueProse.some((l) => l.includes('gap(s) to close before audit'))).toBe(true);
+        expect(catalogueProse.some((l) => l.includes('преди одита: '))).toBe(true);
 
-        const leaks = literals.filter((l) =>
-            /Annex\s*A|Statement of Applicability|\bSoA\b|Applicable/i.test(l),
+        const leaks = [...literals, ...catalogueProse].filter((l) =>
+            /Annex\s*A|Statement of Applicability|\bSoA\b|Applicable|приложение\s*A|приложимост/i.test(l),
         );
         expect(leaks).toEqual([]);
     });

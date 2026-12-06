@@ -23,6 +23,9 @@ Click **{{ui:nav.evidence}}** under {{ui:nav.comply}} in the sidebar. The breadc
 | Approve or reject, one record at a time or in bulk | Owner, Admin |
 | Assign an owner in bulk | Owner, Admin, Editor |
 | Delete in bulk | Owner, Admin |
+| Comment, and reply in a discussion | Owner, Admin, Editor, Auditor |
+| Edit or remove your own comment | Owner, Admin, Editor, Auditor |
+| Remove anybody's comment | Owner, Admin |
 
 Readers, Auditors and AI admins see no **{{ui:evidence.addEvidence}}** button and no edit, archive or review buttons, and they cannot tick rows or cards. **{{ui:evidence.list.bulkDelete}}** is for Owners and Admins. Readers, Auditors and AI admins get a download button only on evidence linked to a control; on other evidence the details panel reads **{{ui:evidence.detail.downloadNeedsControl}}**.
 
@@ -134,6 +137,14 @@ In the list view, tick up to 100 rows, choose an action from **{{ui:common.table
 ### Download a file
 
 Click **{{ui:evidence.list.downloadFile}}** on a row, the download button on a gallery card, or **{{ui:evidence.detail.download}}** in the details panel. When the same file is uploaded to several records, Inflect keeps one copy that they share, and it downloads through a record that is still live. Archiving or deleting one of those records does not block the others.
+
+### Discuss the evidence
+
+Open a record's details: its comments are at the bottom of the panel. Each comment starts a discussion, and the **{{ui:comments.reply}}** button under it adds a reply to that discussion. Anyone who can open the evidence reads the comments; Owners, Admins, Editors and Auditors write them. Commenting never lets you edit the evidence itself.
+
+You can **{{ui:comments.edit}}** your own comment, which then shows **{{ui:comments.edited}}**, and **{{ui:comments.remove}}** it. Owners and Admins can remove anybody's. A removed comment reads **{{ui:comments.removed}}**, and its replies stay. You have a few seconds to **{{ui:comments.undo}}** a removal.
+
+A new comment tells the evidence's owner in the notification bell; a reply also tells everyone who has already commented in that discussion. The notification names the item, never what was written.
 
 ## What happens next
 

@@ -107,6 +107,8 @@ type MultipleProps = BaseUserComboboxProps & {
     multiple: true;
     selectedIds: string[];
     onChange: (userIds: string[], members: Member[]) => void;
+    /** At most this many people can be picked; further picks are refused. */
+    maxSelected?: number;
 };
 
 export type UserComboboxProps = SingleProps | MultipleProps;
@@ -282,6 +284,7 @@ export function UserCombobox(props: UserComboboxProps) {
                 aria-describedby={ariaDescribedBy}
                 options={options}
                 selected={selectedOptions}
+                maxSelected={props.maxSelected}
                 setSelected={(opts) =>
                     props.onChange(
                         opts.map((o) => o.value),

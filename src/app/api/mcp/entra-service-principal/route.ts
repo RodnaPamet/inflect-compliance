@@ -61,7 +61,9 @@ import { logger } from '@/lib/observability/logger';
 import { appendAuditEntryOrQueue } from '@/lib/audit';
 import { buildSystemContext } from '@/app-layer/context-system';
 import {
+    admitMcpPayload,
     dispatchMcp,
+    httpStatusOf,
     rpcError,
     RpcErrorCode,
     type JsonRpcRequest,
@@ -267,7 +269,11 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         },
     };
 
-    const requests = Array.isArray(payload) ? payload : [payload];
+    // Which protocol era the body speaks, and whether a stateless (2026-07-28)
+    // body may go on (#6119). A handshake-era body passes through untouched.
+    const admitted = admitMcpPayload(payload, req.headers);
+    if (!admitted.ok) return jsonResponse(admitted.body, { status: admitted.status });
+    const requests = admitted.requests;
     const responses: JsonRpcResponse[] = [];
     for (const raw of requests) {
         const response = await dispatchMcp(raw as JsonRpcRequest, handlers);
@@ -276,5 +282,6 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
 
     if (responses.length === 0) return new Response(null, { status: 202 });
 
-    return jsonResponse(Array.isArray(payload) ? responses : responses[0]);
+    if (admitted.batch) return jsonResponse(responses);
+    return jsonResponse(responses[0], { status: httpStatusOf(responses[0], admitted.modern) });
 });

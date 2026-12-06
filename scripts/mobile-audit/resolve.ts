@@ -81,7 +81,18 @@ const assessmentId = async (c: ResolveContext) =>
  * from this table is reported as "no resolver"; add one here when you add a
  * dynamic page.
  */
+/**
+ * The External auditor's namespace (#6043) admits that role alone, and the
+ * audit signs in as a seeded member; nothing writes the role until Step 15
+ * (#6044) adds its invitations. So its routes are reported, not dropped.
+ */
+const EXTERNAL_AUDITOR_ONLY: Resolver = async () => ({
+    uncaptured: 'an External auditor page; the audit signs in as a member, and no External auditor is seeded',
+});
+
 export const RESOLVERS: Readonly<Record<string, Resolver>> = {
+    [`${T}/external-audit/[area]`]: EXTERNAL_AUDITOR_ONLY,
+    [`${T}/external-audit/[area]/[id]`]: EXTERNAL_AUDITOR_ONLY,
     [`${T}/access-reviews/[reviewId]`]: async ({ db, tenantId }) =>
         one('reviewId', 'access review', (await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/admin/agents/[agentId]`]: async ({ db, tenantId }) =>
@@ -119,6 +130,10 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         one('assignmentId', 'NIS2 gap assignment', (await db.nis2GapAssignment.findFirst({ where: { tenantId }, select: { id: true } }))?.id),
     [`${T}/audits/packs/[packId]`]: async ({ db, tenantId }) =>
         one('packId', 'audit pack', (await db.auditPack.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
+    [`${T}/audits/requests/[requestId]`]: async ({ db, tenantId }) =>
+        one('requestId', 'evidence request', (await db.auditEvidenceRequest.findFirst({ where: { tenantId, status: { not: 'DRAFT' } }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
+    [`${T}/audits/workpapers/[workpaperId]`]: async ({ db, tenantId }) =>
+        one('workpaperId', 'audit workpaper', (await db.auditWorkpaper.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/controls/[controlId]`]: async ({ db, tenantId }) =>
         one('controlId', 'control', (await db.control.findFirst({ where: { tenantId, deletedAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id),
     [`${T}/controls/[controlId]/tests/[planId]`]: async ({ db, tenantId }): Promise<ResolverResult> => {
@@ -245,6 +260,21 @@ export async function dataNames(db: PrismaClient): Promise<Set<string>> {
  * not library content: tenant data is `dataNames`' business, and a tenant's
  * own questionnaire (not `isGlobal`) is judged like any other text.
  */
+/**
+ * The audited workspace's OWN default language (`Tenant.defaultLocale`, #5932).
+ *
+ * Text the server writes into a record — a NIS2 gap task title, a
+ * task-assigned e-mail, a calendar event — is written in this language and is
+ * never re-worded on read, so it decides which locale's `workspaceText.*`
+ * renderings are the record's correct text rather than an interface leak
+ * (#5972, `buildWorkspaceTextMatcher`). No workspace row falls back to the
+ * column's own default rather than guessing the reader's language.
+ */
+export async function workspaceLocale(db: PrismaClient): Promise<string> {
+    const tenant = await db.tenant.findFirst({ where: { slug: SEED_TENANT_SLUG }, select: { defaultLocale: true } });
+    return tenant?.defaultLocale ?? 'en';
+}
+
 export async function libraryTexts(db: PrismaClient): Promise<Set<string>> {
     const [frameworks, requirements, clauses, controlTemplates, templateTasks, policyTemplates, questionnaires, questions, vendorTemplates, vendorSections, vendorQuestions] =
         await Promise.all([

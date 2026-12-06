@@ -6,7 +6,10 @@
  * against `APP_URL` (#4130): a relative href does not open from a mail client.
  */
 import type { WorkspaceTranslator } from '@/lib/i18n/workspace-text';
+import { localizeContentText } from '@/lib/content-i18n/dictionary';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/locale-constants';
 import { appLink } from './app-link';
+import { catalogueText, emailDate, htmlMessage, type EmailWording } from './email-wording';
 
 export interface EmailTemplateResult {
     subject: string;
@@ -50,8 +53,15 @@ const WORDED_TASK_TYPES: ReadonlySet<string> = new Set([
  * translated: the task key and title and the people's names are data and go
  * out as written.
  */
-export function buildTaskAssignedEmail(payload: TaskAssignedPayload, t: WorkspaceTranslator): EmailTemplateResult {
-    const { taskTitle, taskKey, taskType, assigneeName, assignerName, tenantSlug } = payload;
+export function buildTaskAssignedEmail(
+    payload: TaskAssignedPayload,
+    t: WorkspaceTranslator,
+    locale: Locale = DEFAULT_LOCALE,
+): EmailTemplateResult {
+    const { taskKey, taskType, assigneeName, assignerName, tenantSlug } = payload;
+    // A task installed from a catalogue keeps its English title until somebody
+    // renames it; it reads in the workspace's language like the rest (#5996).
+    const taskTitle = localizeContentText(locale, payload.taskTitle);
     const keyLabel = taskKey ? `[${taskKey}] ` : '';
     const link = appLink(`/t/${tenantSlug}/tasks`);
     const type = WORDED_TASK_TYPES.has(taskType) ? t(`type.${taskType}`) : taskType.toLowerCase();
@@ -73,11 +83,11 @@ export function buildTaskAssignedEmail(payload: TaskAssignedPayload, t: Workspac
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
   <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('heading'))}</h2>
-  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'greeting', { name: escapeHtml(assigneeName) })}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'greeting', { name: escapeHtml(assigneeName) }, escapeHtml)}</p>
   <p style="color: #444; line-height: 1.5;">${htmlMessage(t, assignedKey, {
       type: `<strong>${escapeHtml(type)}</strong>`,
       assigner: `<strong>${escapeHtml(assignerName ?? '')}</strong>`,
-  })}</p>
+  }, escapeHtml)}</p>
   <div style="background: #f4f6fa; border-left: 4px solid #4f46e5; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">
     <strong>${escapeHtml(keyLabel)}${escapeHtml(taskTitle)}</strong>
   </div>
@@ -85,22 +95,6 @@ export function buildTaskAssignedEmail(payload: TaskAssignedPayload, t: Workspac
   <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('signOff'))}</p>
 </div>`.trim(),
     };
-}
-
-/**
- * A catalogue message as HTML. The message's own text is escaped; each value
- * is a ready-made HTML fragment the caller built (and escaped). The values go
- * through the translator as opaque tokens, so escaping the text never touches
- * a fragment, and a fragment never passes through the escape twice.
- */
-function htmlMessage(t: WorkspaceTranslator, key: string, html: Record<string, string>): string {
-    const names = Object.keys(html);
-    const token = (i: number) => `\u0000${i}\u0000`;
-    let out = escapeHtml(t(key, Object.fromEntries(names.map((name, i) => [name, token(i)]))));
-    names.forEach((name, i) => {
-        out = out.split(token(i)).join(html[name]);
-    });
-    return out;
 }
 
 // ─── Task Assigned — bulk digest ───
@@ -126,13 +120,17 @@ export interface TaskAssignedDigestPayload {
  * same translator over `TASK_ASSIGNED_EMAIL_NAMESPACE`. A digest always names
  * two or more tasks, so its sentences carry no plural forms.
  */
-export function buildTaskAssignedDigestEmail(payload: TaskAssignedDigestPayload, t: WorkspaceTranslator): EmailTemplateResult {
+export function buildTaskAssignedDigestEmail(
+    payload: TaskAssignedDigestPayload,
+    t: WorkspaceTranslator,
+    locale: Locale = DEFAULT_LOCALE,
+): EmailTemplateResult {
     const { tasks, assigneeName, assignerName, tenantSlug } = payload;
     const count = tasks.length;
     const link = appLink(`/t/${tenantSlug}/tasks`);
     const assignedKey = assignerName ? 'digestAssignedBy' : 'digestAssigned';
     const line = (task: TaskAssignedDigestPayload['tasks'][number]) =>
-        `${task.taskKey ? `[${task.taskKey}] ` : ''}${task.taskTitle}`;
+        `${task.taskKey ? `[${task.taskKey}] ` : ''}${localizeContentText(locale, task.taskTitle)}`;
 
     return {
         subject: t('digestSubject', { count }),
@@ -150,11 +148,11 @@ export function buildTaskAssignedDigestEmail(payload: TaskAssignedDigestPayload,
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
   <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('digestSubject', { count }))}</h2>
-  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'greeting', { name: escapeHtml(assigneeName) })}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'greeting', { name: escapeHtml(assigneeName) }, escapeHtml)}</p>
   <p style="color: #444; line-height: 1.5;">${htmlMessage(t, assignedKey, {
       count: `<strong>${count}</strong>`,
       assigner: `<strong>${escapeHtml(assignerName ?? '')}</strong>`,
-  })}</p>
+  }, escapeHtml)}</p>
   <div style="background: #f4f6fa; border-left: 4px solid #4f46e5; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">
     ${tasks.map((task) => `<div style="padding: 2px 0;"><strong>${escapeHtml(line(task))}</strong></div>`).join('\n    ')}
   </div>
@@ -175,34 +173,43 @@ export interface EvidenceExpiringPayload {
     tenantSlug: string;
 }
 
-export function buildEvidenceExpiringEmail(payload: EvidenceExpiringPayload): EmailTemplateResult {
-    const { evidenceTitle, daysRemaining, retentionUntil, controlName, recipientName, tenantSlug } = payload;
+export function buildEvidenceExpiringEmail(payload: EvidenceExpiringPayload, w: EmailWording): EmailTemplateResult {
+    const { daysRemaining, retentionUntil, recipientName, tenantSlug } = payload;
+    const { t } = w;
+    const evidenceTitle = payload.evidenceTitle;
+    const controlName = catalogueText(w, payload.controlName);
     const urgency = daysRemaining <= 7 ? '⚠️ ' : '';
     const link = appLink(`/t/${tenantSlug}/evidence`);
+    const days = t('common.dayCount', { count: daysRemaining });
+    const quotedTitle = t('common.quoted', { text: evidenceTitle });
 
     return {
-        subject: `${urgency}Evidence expiring in ${daysRemaining} day(s): ${evidenceTitle}`,
+        subject: t('evidenceExpiring.subject', { urgency, days, title: evidenceTitle }),
         bodyText: [
-            `Hi ${recipientName},`,
+            t('common.greeting', { name: recipientName }),
             '',
-            `Evidence "${evidenceTitle}" is expiring in ${daysRemaining} day(s) (${retentionUntil}).`,
-            ...(controlName ? [`Control: ${controlName}`] : []),
+            t('evidenceExpiring.body', { title: quotedTitle, days, until: retentionUntil }),
+            ...(controlName ? [t('evidenceExpiring.control', { control: controlName })] : []),
             '',
-            'Please upload refreshed evidence or extend the retention date.',
+            t('evidenceExpiring.action'),
             '',
-            `View evidence: ${link}`,
+            t('evidenceExpiring.viewText', { link }),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${urgency}Evidence expiring soon</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
-  <p style="color: #444; line-height: 1.5;">Evidence <strong>"${escapeHtml(evidenceTitle)}"</strong> is expiring in <strong>${daysRemaining} day(s)</strong> (${escapeHtml(retentionUntil)}).</p>
-  ${controlName ? `<p style="color: #666; line-height: 1.5;">Control: <strong>${escapeHtml(controlName)}</strong></p>` : ''}
-  <p style="color: #444; line-height: 1.5;">Please upload refreshed evidence or extend the retention date.</p>
-  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">View Evidence</a>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('evidenceExpiring.heading', { urgency }))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'evidenceExpiring.body', {
+      title: `<strong>${escapeHtml(quotedTitle)}</strong>`,
+      days: `<strong>${escapeHtml(days)}</strong>`,
+      until: escapeHtml(retentionUntil),
+  }, escapeHtml)}</p>
+  ${controlName ? `<p style="color: #666; line-height: 1.5;">${htmlMessage(t, 'evidenceExpiring.control', { control: `<strong>${escapeHtml(controlName)}</strong>` }, escapeHtml)}</p>` : ''}
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('evidenceExpiring.action'))}</p>
+  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('evidenceExpiring.viewButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
@@ -217,36 +224,38 @@ export interface PolicyApprovalRequestedPayload {
     tenantSlug: string;
 }
 
-export function buildPolicyApprovalRequestedEmail(payload: PolicyApprovalRequestedPayload): EmailTemplateResult {
-    const { policyTitle, requesterName, approverName, versionNumber, tenantSlug } = payload;
-    const versionLabel = versionNumber ? ` (v${versionNumber})` : '';
+export function buildPolicyApprovalRequestedEmail(payload: PolicyApprovalRequestedPayload, w: EmailWording): EmailTemplateResult {
+    const { requesterName, approverName, versionNumber, tenantSlug } = payload;
+    const { t } = w;
+    const policyTitle = catalogueText(w, payload.policyTitle);
+    const versionLabel = versionNumber ? t('common.version', { number: versionNumber }) : '';
     const link = appLink(`/t/${tenantSlug}/policies`);
 
     return {
-        subject: `Policy approval requested: ${policyTitle}${versionLabel}`,
+        subject: t('policyApprovalRequested.subject', { policy: `${policyTitle}${versionLabel}` }),
         bodyText: [
-            `Hi ${approverName},`,
+            t('common.greeting', { name: approverName }),
             '',
-            `${requesterName} has requested your approval for:`,
+            t('policyApprovalRequested.requested', { requester: requesterName }),
             '',
             `  ${policyTitle}${versionLabel}`,
             '',
-            `Please review and approve or reject the policy.`,
+            t('policyApprovalRequested.action'),
             '',
-            `View policies: ${link}`,
+            t('policyApprovalRequested.viewText', { link }),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">Policy approval requested</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(approverName)},</p>
-  <p style="color: #444; line-height: 1.5;"><strong>${escapeHtml(requesterName)}</strong> has requested your approval for:</p>
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('policyApprovalRequested.heading'))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: approverName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'policyApprovalRequested.requested', { requester: `<strong>${escapeHtml(requesterName)}</strong>` }, escapeHtml)}</p>
   <div style="background: #f4f6fa; border-left: 4px solid #f59e0b; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">
     <strong>${escapeHtml(policyTitle)}${escapeHtml(versionLabel)}</strong>
   </div>
-  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">Review Policy</a>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('policyApprovalRequested.viewButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
@@ -262,33 +271,40 @@ export interface PolicyDecisionPayload {
     tenantSlug: string;
 }
 
-export function buildPolicyDecisionEmail(payload: PolicyDecisionPayload): EmailTemplateResult {
-    const { policyTitle, decision, deciderName, requesterName, comment, tenantSlug } = payload;
+export function buildPolicyDecisionEmail(payload: PolicyDecisionPayload, w: EmailWording): EmailTemplateResult {
+    const { decision, deciderName, requesterName, comment, tenantSlug } = payload;
+    const { t } = w;
+    const policyTitle = catalogueText(w, payload.policyTitle);
     const isApproved = decision === 'APPROVED';
     const emoji = isApproved ? '✅' : '❌';
-    const word = isApproved ? 'approved' : 'rejected';
+    const word = t(`policyDecision.decision.${decision}`);
+    const quotedPolicy = t('common.quoted', { text: policyTitle });
     const link = appLink(`/t/${tenantSlug}/policies`);
 
     return {
-        subject: `${emoji} Policy ${word}: ${policyTitle}`,
+        subject: `${emoji} ${t(`policyDecision.subject.${decision}`, { policy: policyTitle })}`,
         bodyText: [
-            `Hi ${requesterName},`,
+            t('common.greeting', { name: requesterName }),
             '',
-            `Your policy "${policyTitle}" has been ${word} by ${deciderName}.`,
-            ...(comment ? [``, `Comment: ${comment}`] : []),
+            t('policyDecision.body', { policy: quotedPolicy, decision: word, decider: deciderName }),
+            ...(comment ? [``, t('policyDecision.comment', { comment })] : []),
             '',
-            `View policies: ${link}`,
+            t('policyDecision.viewText', { link }),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${emoji} Policy ${word}</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(requesterName)},</p>
-  <p style="color: #444; line-height: 1.5;">Your policy <strong>"${escapeHtml(policyTitle)}"</strong> has been <strong>${word}</strong> by ${escapeHtml(deciderName)}.</p>
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${emoji} ${escapeHtml(t(`policyDecision.heading.${decision}`))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: requesterName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'policyDecision.body', {
+      policy: `<strong>${escapeHtml(quotedPolicy)}</strong>`,
+      decision: `<strong>${escapeHtml(word)}</strong>`,
+      decider: escapeHtml(deciderName),
+  }, escapeHtml)}</p>
   ${comment ? `<div style="background: #f4f6fa; border-left: 4px solid ${isApproved ? '#10b981' : '#ef4444'}; padding: 12px 16px; margin: 16px 0; border-radius: 4px;"><em>${escapeHtml(comment)}</em></div>` : ''}
-  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">View Policies</a>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('policyDecision.viewButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
@@ -315,51 +331,62 @@ export interface VendorAssessmentInvitationPayload {
 
 export function buildVendorAssessmentInvitationEmail(
     payload: VendorAssessmentInvitationPayload,
+    w: EmailWording,
 ): EmailTemplateResult {
-    const {
-        recipientName,
-        vendorName,
-        templateName,
-        responseUrl,
-        expiresAtIso,
-        inviterName,
-    } = payload;
-    const expiresFormatted = formatIsoDate(expiresAtIso);
-    const byLine = inviterName ? ` from ${inviterName}` : '';
+    const { recipientName, vendorName, responseUrl, expiresAtIso, inviterName } = payload;
+    const { t } = w;
+    const templateName = catalogueText(w, payload.templateName);
+    const expiresFormatted = emailDate(w.locale, expiresAtIso);
+    const received = inviterName
+        ? t('vendorAssessment.receivedFrom', { inviter: inviterName })
+        : t('vendorAssessment.received');
 
     return {
-        subject: `Action required: ${templateName} questionnaire`,
+        subject: t('vendorAssessment.invitationSubject', { template: templateName }),
         bodyText: [
-            `Hi ${recipientName},`,
+            t('common.greeting', { name: recipientName }),
             '',
-            `You've received a vendor assessment questionnaire${byLine}.`,
+            received,
             '',
-            `  Vendor:    ${vendorName}`,
-            `  Template:  ${templateName}`,
-            `  Expires:   ${expiresFormatted}`,
+            ...vendorAssessmentLines(w, vendorName, templateName, expiresFormatted),
             '',
-            `Open the questionnaire: ${responseUrl}`,
+            t('vendorAssessment.openText', { link: responseUrl }),
             '',
-            'This link is single-use and tied to your assessment. Please do',
-            'not forward it.',
+            t('vendorAssessment.singleUseText'),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">📋 Vendor assessment requested</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
-  <p style="color: #444; line-height: 1.5;">You've received a vendor assessment questionnaire${byLine ? ` from <strong>${escapeHtml(inviterName!)}</strong>` : ''}.</p>
-  <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
-    <tr><td style="color: #888; padding: 4px 0; width: 100px;">Vendor</td><td style="color: #444;"><strong>${escapeHtml(vendorName)}</strong></td></tr>
-    <tr><td style="color: #888; padding: 4px 0;">Template</td><td style="color: #444;">${escapeHtml(templateName)}</td></tr>
-    <tr><td style="color: #888; padding: 4px 0;">Expires</td><td style="color: #444;">${escapeHtml(expiresFormatted)}</td></tr>
-  </table>
-  <a href="${escapeHtml(responseUrl)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">Open questionnaire</a>
-  <p style="color: #888; font-size: 12px; line-height: 1.5; margin-top: 16px;">This link is single-use and tied to your assessment. Please do not forward it.</p>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">📋 ${escapeHtml(t('vendorAssessment.invitationHeading'))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${inviterName
+      ? htmlMessage(t, 'vendorAssessment.receivedFrom', { inviter: `<strong>${escapeHtml(inviterName)}</strong>` }, escapeHtml)
+      : escapeHtml(received)}</p>
+  ${vendorAssessmentTable(w, vendorName, templateName, expiresFormatted)}
+  <a href="${escapeHtml(responseUrl)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('vendorAssessment.openButton'))}</a>
+  <p style="color: #888; font-size: 12px; line-height: 1.5; margin-top: 16px;">${escapeHtml(t('vendorAssessment.singleUseHtml'))}</p>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
+}
+
+/** The vendor / template / expiry lines both questionnaire emails carry. */
+function vendorAssessmentLines(w: EmailWording, vendorName: string, templateName: string, expires: string): string[] {
+    return [
+        w.t('vendorAssessment.vendorLine', { value: vendorName }),
+        w.t('vendorAssessment.templateLine', { value: templateName }),
+        w.t('vendorAssessment.expiresLine', { value: expires }),
+    ];
+}
+
+function vendorAssessmentTable(w: EmailWording, vendorName: string, templateName: string, expires: string): string {
+    const { t } = w;
+    return `<table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
+    <tr><td style="color: #888; padding: 4px 0; width: 100px;">${escapeHtml(t('vendorAssessment.vendorLabel'))}</td><td style="color: #444;"><strong>${escapeHtml(vendorName)}</strong></td></tr>
+    <tr><td style="color: #888; padding: 4px 0;">${escapeHtml(t('vendorAssessment.templateLabel'))}</td><td style="color: #444;">${escapeHtml(templateName)}</td></tr>
+    <tr><td style="color: #888; padding: 4px 0;">${escapeHtml(t('vendorAssessment.expiresLabel'))}</td><td style="color: #444;">${escapeHtml(expires)}</td></tr>
+  </table>`;
 }
 
 // ─── Vendor assessment reminder (Epic G-3 prompt 8) ───
@@ -375,45 +402,39 @@ export interface VendorAssessmentReminderPayload {
 
 export function buildVendorAssessmentReminderEmail(
     payload: VendorAssessmentReminderPayload,
+    w: EmailWording,
 ): EmailTemplateResult {
-    const {
-        recipientName,
-        vendorName,
-        templateName,
-        responseUrl,
-        expiresAtIso,
-        inviterName,
-    } = payload;
-    const expiresFormatted = formatIsoDate(expiresAtIso);
-    const byLine = inviterName ? ` from ${inviterName}` : '';
+    const { recipientName, vendorName, responseUrl, expiresAtIso, inviterName } = payload;
+    const { t } = w;
+    const templateName = catalogueText(w, payload.templateName);
+    const expiresFormatted = emailDate(w.locale, expiresAtIso);
+    const reminder = inviterName
+        ? t('vendorAssessment.reminderFrom', { inviter: inviterName })
+        : t('vendorAssessment.reminder');
 
     return {
-        subject: `Reminder: ${templateName} questionnaire`,
+        subject: t('vendorAssessment.reminderSubject', { template: templateName }),
         bodyText: [
-            `Hi ${recipientName},`,
+            t('common.greeting', { name: recipientName }),
             '',
-            `Just a reminder${byLine} — the vendor assessment questionnaire is still awaiting your response.`,
+            reminder,
             '',
-            `  Vendor:    ${vendorName}`,
-            `  Template:  ${templateName}`,
-            `  Expires:   ${expiresFormatted}`,
+            ...vendorAssessmentLines(w, vendorName, templateName, expiresFormatted),
             '',
-            `Open the questionnaire: ${responseUrl}`,
+            t('vendorAssessment.openText', { link: responseUrl }),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">Reminder: questionnaire response needed</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
-  <p style="color: #444; line-height: 1.5;">Just a reminder${byLine ? ` from <strong>${escapeHtml(inviterName!)}</strong>` : ''} — the vendor assessment questionnaire is still awaiting your response.</p>
-  <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
-    <tr><td style="color: #888; padding: 4px 0; width: 100px;">Vendor</td><td style="color: #444;"><strong>${escapeHtml(vendorName)}</strong></td></tr>
-    <tr><td style="color: #888; padding: 4px 0;">Template</td><td style="color: #444;">${escapeHtml(templateName)}</td></tr>
-    <tr><td style="color: #888; padding: 4px 0;">Expires</td><td style="color: #444;">${escapeHtml(expiresFormatted)}</td></tr>
-  </table>
-  <a href="${escapeHtml(responseUrl)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">Open questionnaire</a>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('vendorAssessment.reminderHeading'))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${inviterName
+      ? htmlMessage(t, 'vendorAssessment.reminderFrom', { inviter: `<strong>${escapeHtml(inviterName)}</strong>` }, escapeHtml)
+      : escapeHtml(reminder)}</p>
+  ${vendorAssessmentTable(w, vendorName, templateName, expiresFormatted)}
+  <a href="${escapeHtml(responseUrl)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('vendorAssessment.openButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
@@ -434,42 +455,42 @@ export interface VendorAssessmentSubmittedPayload {
 
 export function buildVendorAssessmentSubmittedEmail(
     payload: VendorAssessmentSubmittedPayload,
+    w: EmailWording,
 ): EmailTemplateResult {
-    const {
-        requesterName,
-        vendorName,
-        templateName,
-        submittedAtIso,
-        reviewUrl,
-        submittedScore,
-    } = payload;
-    const ts = formatIsoDate(submittedAtIso);
+    const { requesterName, vendorName, submittedAtIso, reviewUrl, submittedScore } = payload;
+    const { t } = w;
+    const templateName = catalogueText(w, payload.templateName);
+    const quotedTemplate = t('common.quoted', { text: templateName });
+    const ts = emailDate(w.locale, submittedAtIso);
 
     return {
-        subject: `Vendor questionnaire submitted: ${vendorName}`,
+        subject: t('vendorAssessment.submittedSubject', { vendor: vendorName }),
         bodyText: [
-            `Hi ${requesterName},`,
+            t('common.greeting', { name: requesterName }),
             '',
-            `${vendorName} just submitted "${templateName}" for review.`,
+            t('vendorAssessment.submitted', { vendor: vendorName, template: quotedTemplate }),
             '',
-            `  Submitted: ${ts}`,
-            `  Auto-score: ${submittedScore}`,
+            t('vendorAssessment.submittedLine', { value: ts }),
+            t('vendorAssessment.autoScoreLine', { value: String(submittedScore) }),
             '',
-            `Review the response: ${reviewUrl}`,
+            t('vendorAssessment.reviewText', { link: reviewUrl }),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">Vendor questionnaire submitted</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(requesterName)},</p>
-  <p style="color: #444; line-height: 1.5;"><strong>${escapeHtml(vendorName)}</strong> just submitted <strong>"${escapeHtml(templateName)}"</strong> for review.</p>
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('vendorAssessment.submittedHeading'))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: requesterName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'vendorAssessment.submitted', {
+      vendor: `<strong>${escapeHtml(vendorName)}</strong>`,
+      template: `<strong>${escapeHtml(quotedTemplate)}</strong>`,
+  }, escapeHtml)}</p>
   <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
-    <tr><td style="color: #888; padding: 4px 0; width: 120px;">Submitted</td><td style="color: #444;">${escapeHtml(ts)}</td></tr>
-    <tr><td style="color: #888; padding: 4px 0;">Auto-score</td><td style="color: #444;"><strong>${submittedScore}</strong></td></tr>
+    <tr><td style="color: #888; padding: 4px 0; width: 120px;">${escapeHtml(t('vendorAssessment.submittedLabel'))}</td><td style="color: #444;">${escapeHtml(ts)}</td></tr>
+    <tr><td style="color: #888; padding: 4px 0;">${escapeHtml(t('vendorAssessment.autoScoreLabel'))}</td><td style="color: #444;"><strong>${submittedScore}</strong></td></tr>
   </table>
-  <a href="${escapeHtml(reviewUrl)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">Review response</a>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  <a href="${escapeHtml(reviewUrl)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('vendorAssessment.reviewButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
@@ -489,49 +510,51 @@ export interface VendorAssessmentReviewedPayload {
 
 export function buildVendorAssessmentReviewedEmail(
     payload: VendorAssessmentReviewedPayload,
+    w: EmailWording,
 ): EmailTemplateResult {
-    const {
-        recipientName,
-        vendorName,
-        templateName,
-        reviewedAtIso,
-        finalScore,
-        finalRating,
-        reviewUrl,
-    } = payload;
-    const ts = formatIsoDate(reviewedAtIso);
-    const ratingLine = finalRating ? `Risk rating: ${finalRating}` : '';
+    const { recipientName, vendorName, reviewedAtIso, finalScore, finalRating, reviewUrl } = payload;
+    const { t } = w;
+    const templateName = catalogueText(w, payload.templateName);
+    const quotedTemplate = t('common.quoted', { text: templateName });
+    const ts = emailDate(w.locale, reviewedAtIso);
+    const rating = finalRating && RATINGS.has(finalRating) ? t(`vendorAssessment.rating.${finalRating}`) : finalRating;
 
     return {
-        subject: `Vendor assessment reviewed: ${vendorName}`,
+        subject: t('vendorAssessment.reviewedSubject', { vendor: vendorName }),
         bodyText: [
-            `Hi ${recipientName},`,
+            t('common.greeting', { name: recipientName }),
             '',
-            `The "${templateName}" questionnaire for ${vendorName} has been reviewed.`,
+            t('vendorAssessment.reviewed', { template: quotedTemplate, vendor: vendorName }),
             '',
-            `  Reviewed:   ${ts}`,
-            `  Final score: ${finalScore}`,
-            ...(ratingLine ? [`  ${ratingLine}`] : []),
+            t('vendorAssessment.reviewedLine', { value: ts }),
+            t('vendorAssessment.finalScoreLine', { value: String(finalScore) }),
+            ...(rating ? [t('vendorAssessment.ratingLine', { value: rating })] : []),
             '',
-            `Open the review: ${reviewUrl}`,
+            t('vendorAssessment.openReviewText', { link: reviewUrl }),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">Vendor assessment reviewed</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
-  <p style="color: #444; line-height: 1.5;">The <strong>"${escapeHtml(templateName)}"</strong> questionnaire for <strong>${escapeHtml(vendorName)}</strong> has been reviewed.</p>
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('vendorAssessment.reviewedHeading'))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'vendorAssessment.reviewed', {
+      template: `<strong>${escapeHtml(quotedTemplate)}</strong>`,
+      vendor: `<strong>${escapeHtml(vendorName)}</strong>`,
+  }, escapeHtml)}</p>
   <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
-    <tr><td style="color: #888; padding: 4px 0; width: 120px;">Reviewed</td><td style="color: #444;">${escapeHtml(ts)}</td></tr>
-    <tr><td style="color: #888; padding: 4px 0;">Final score</td><td style="color: #444;"><strong>${finalScore}</strong></td></tr>
-    ${finalRating ? `<tr><td style="color: #888; padding: 4px 0;">Risk rating</td><td style="color: #444;"><strong>${escapeHtml(finalRating)}</strong></td></tr>` : ''}
+    <tr><td style="color: #888; padding: 4px 0; width: 120px;">${escapeHtml(t('vendorAssessment.reviewedLabel'))}</td><td style="color: #444;">${escapeHtml(ts)}</td></tr>
+    <tr><td style="color: #888; padding: 4px 0;">${escapeHtml(t('vendorAssessment.finalScoreLabel'))}</td><td style="color: #444;"><strong>${finalScore}</strong></td></tr>
+    ${rating ? `<tr><td style="color: #888; padding: 4px 0;">${escapeHtml(t('vendorAssessment.ratingLabel'))}</td><td style="color: #444;"><strong>${escapeHtml(rating)}</strong></td></tr>` : ''}
   </table>
-  <a href="${escapeHtml(reviewUrl)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">Open review</a>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">— Inflect Compliance</p>
+  <a href="${escapeHtml(reviewUrl)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('vendorAssessment.openReviewButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
+
+/** The ratings the catalogue words; any other value is shown as stored. */
+const RATINGS: ReadonlySet<string> = new Set(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
 
 // ─── Access Review Reminder (Epic G-4) ───
 
@@ -548,6 +571,7 @@ export interface AccessReviewReminderPayload {
 
 export function buildAccessReviewReminderEmail(
     payload: AccessReviewReminderPayload,
+    w: EmailWording,
 ): EmailTemplateResult {
     const {
         reviewerName,
@@ -558,46 +582,47 @@ export function buildAccessReviewReminderEmail(
         tenantSlug,
         accessReviewId,
     } = payload;
+    const { t } = w;
 
     const link = appLink(`/t/${tenantSlug}/access-reviews/${accessReviewId}`);
     const dueLabel =
         daysUntilDue < 0
-            ? `overdue by ${Math.abs(daysUntilDue)} day${Math.abs(daysUntilDue) === 1 ? '' : 's'}`
+            ? t('accessReview.overdueBy', { days: Math.abs(daysUntilDue) })
             : daysUntilDue === 0
-                ? 'due today'
+                ? t('accessReview.dueToday')
                 : daysUntilDue === 1
-                    ? 'due tomorrow'
-                    : `due in ${daysUntilDue} days`;
-    const urgencyTag = daysUntilDue <= 1 ? '⏰ ' : '';
+                    ? t('accessReview.dueTomorrow')
+                    : t('accessReview.dueIn', { days: daysUntilDue });
+    const urgency = daysUntilDue <= 1 ? '⏰ ' : '';
 
     return {
-        subject: `${urgencyTag}Access review ${dueLabel}: ${campaignName}`,
+        subject: t('accessReview.reminderSubject', { urgency, due: dueLabel, campaign: campaignName }),
         bodyText: [
-            `Hi ${reviewerName},`,
+            t('common.greeting', { name: reviewerName }),
             '',
-            `You have an access review campaign that is ${dueLabel}.`,
+            t('accessReview.reminder', { due: dueLabel }),
             '',
-            `  Campaign: ${campaignName}`,
-            `  Pending decisions: ${pendingDecisions} of ${totalDecisions}`,
+            t('accessReview.campaignLine', { value: campaignName }),
+            t('accessReview.pendingLine', { pending: pendingDecisions, total: totalDecisions }),
             '',
-            `Open the campaign: ${link}`,
+            t('accessReview.openText', { link }),
             '',
-            'Until every subject has a CONFIRM, REVOKE, or MODIFY verdict the campaign cannot be closed and the closeout PDF cannot be generated. Auditors will look for this artifact in the next SOC 2 cycle.',
+            t('accessReview.reminderFooterText'),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">Access review ${escapeHtml(dueLabel)}</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(reviewerName)},</p>
-  <p style="color: #444; line-height: 1.5;">You have an access review campaign that is <strong>${escapeHtml(dueLabel)}</strong>.</p>
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('accessReview.reminderHeading', { due: dueLabel }))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: reviewerName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'accessReview.reminder', { due: `<strong>${escapeHtml(dueLabel)}</strong>` }, escapeHtml)}</p>
   <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
-    <tr><td style="color: #888; padding: 4px 0; width: 160px;">Campaign</td><td style="color: #444;"><strong>${escapeHtml(campaignName)}</strong></td></tr>
-    <tr><td style="color: #888; padding: 4px 0;">Pending decisions</td><td style="color: #444;"><strong>${pendingDecisions}</strong> of ${totalDecisions}</td></tr>
+    <tr><td style="color: #888; padding: 4px 0; width: 160px;">${escapeHtml(t('accessReview.campaignLabel'))}</td><td style="color: #444;"><strong>${escapeHtml(campaignName)}</strong></td></tr>
+    <tr><td style="color: #888; padding: 4px 0;">${escapeHtml(t('accessReview.pendingLabel'))}</td><td style="color: #444;">${htmlMessage(t, 'accessReview.pendingValue', { pending: `<strong>${pendingDecisions}</strong>` }, escapeHtml, { total: totalDecisions })}</td></tr>
   </table>
-  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">Open campaign</a>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">Auditors will look for the closeout PDF in the next SOC 2 cycle. Closing the campaign requires every subject to have a CONFIRM, REVOKE, or MODIFY verdict.</p>
-  <p style="color: #999; font-size: 12px; margin-top: 8px;">— Inflect Compliance</p>
+  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('accessReview.openButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('accessReview.reminderFooterHtml'))}</p>
+  <p style="color: #999; font-size: 12px; margin-top: 8px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
@@ -628,6 +653,7 @@ export interface AccessReviewOverdueEscalationPayload {
 
 export function buildAccessReviewOverdueEscalationEmail(
     payload: AccessReviewOverdueEscalationPayload,
+    w: EmailWording,
 ): EmailTemplateResult {
     const {
         adminName,
@@ -641,6 +667,7 @@ export function buildAccessReviewOverdueEscalationEmail(
         reviewerEmail,
         canReassign = true,
     } = payload;
+    const { t } = w;
 
     const link = appLink(`/t/${tenantSlug}/access-reviews/${accessReviewId}`);
     const reviewerLine = reviewerEmail
@@ -651,50 +678,49 @@ export function buildAccessReviewOverdueEscalationEmail(
     // only when every subject has a verdict — and a reassignment, which did
     // not exist either until the campaign page could change the reviewer.
     const options = [
-        ...(canReassign
-            ? ['Change the reviewer, or the due date, on the campaign page.']
-            : []),
-        "Record the pending decisions yourself: an admin may decide on the reviewer's behalf, though never on their own access.",
-        'Chase the reviewer through other channels.',
+        ...(canReassign ? [t('accessReview.optionReassign')] : []),
+        t('accessReview.optionDecide'),
+        t('accessReview.optionChase'),
     ];
+    const pastDeadline = t('accessReview.pastDeadline', { days: daysOverdue });
 
     return {
-        subject: `⚠️ Access review ${daysOverdue} days overdue: ${campaignName}`,
+        subject: `⚠️ ${t('accessReview.escalationSubject', { days: daysOverdue, campaign: campaignName })}`,
         bodyText: [
-            `Hi ${adminName},`,
+            t('common.greeting', { name: adminName }),
             '',
-            `An access review campaign in your tenant is now ${daysOverdue} days past its deadline and still has pending decisions. The assigned reviewer has been receiving daily reminders.`,
+            t('accessReview.escalation', { overdue: pastDeadline }),
             '',
-            `  Campaign: ${campaignName}`,
-            `  Reviewer: ${reviewerLine}`,
-            `  Pending decisions: ${pendingDecisions} of ${totalDecisions}`,
-            `  Days overdue: ${daysOverdue}`,
+            t('accessReview.campaignLine', { value: campaignName }),
+            t('accessReview.reviewerLine', { value: reviewerLine }),
+            t('accessReview.pendingLine', { pending: pendingDecisions, total: totalDecisions }),
+            t('accessReview.daysOverdueLine', { value: String(daysOverdue) }),
             '',
-            'As a tenant admin you can:',
+            t('accessReview.adminCan'),
             ...options.map((o) => `  - ${o}`),
             '',
-            `Open the campaign: ${link}`,
+            t('accessReview.openText', { link }),
             '',
-            'Severely overdue campaigns appear in SOC 2 evidence reviews as control failures — closing this out is high-priority.',
+            t('accessReview.escalationFooterText'),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #b91c1c; font-size: 18px; margin-bottom: 16px;">Access review ${daysOverdue} days overdue</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(adminName)},</p>
-  <p style="color: #444; line-height: 1.5;">An access review campaign in your tenant is now <strong>${daysOverdue} days past its deadline</strong> and still has pending decisions. The assigned reviewer has been receiving daily reminders.</p>
+  <h2 style="color: #b91c1c; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('accessReview.escalationHeading', { days: daysOverdue }))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: adminName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, 'accessReview.escalation', { overdue: `<strong>${escapeHtml(pastDeadline)}</strong>` }, escapeHtml)}</p>
   <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
-    <tr><td style="color: #888; padding: 4px 0; width: 160px;">Campaign</td><td style="color: #444;"><strong>${escapeHtml(campaignName)}</strong></td></tr>
-    <tr><td style="color: #888; padding: 4px 0;">Reviewer</td><td style="color: #444;">${escapeHtml(reviewerLine)}</td></tr>
-    <tr><td style="color: #888; padding: 4px 0;">Pending decisions</td><td style="color: #444;"><strong>${pendingDecisions}</strong> of ${totalDecisions}</td></tr>
-    <tr><td style="color: #888; padding: 4px 0;">Days overdue</td><td style="color: #b91c1c;"><strong>${daysOverdue}</strong></td></tr>
+    <tr><td style="color: #888; padding: 4px 0; width: 160px;">${escapeHtml(t('accessReview.campaignLabel'))}</td><td style="color: #444;"><strong>${escapeHtml(campaignName)}</strong></td></tr>
+    <tr><td style="color: #888; padding: 4px 0;">${escapeHtml(t('accessReview.reviewerLabel'))}</td><td style="color: #444;">${escapeHtml(reviewerLine)}</td></tr>
+    <tr><td style="color: #888; padding: 4px 0;">${escapeHtml(t('accessReview.pendingLabel'))}</td><td style="color: #444;">${htmlMessage(t, 'accessReview.pendingValue', { pending: `<strong>${pendingDecisions}</strong>` }, escapeHtml, { total: totalDecisions })}</td></tr>
+    <tr><td style="color: #888; padding: 4px 0;">${escapeHtml(t('accessReview.daysOverdueLabel'))}</td><td style="color: #b91c1c;"><strong>${daysOverdue}</strong></td></tr>
   </table>
-  <p style="color: #444; line-height: 1.5;">As a tenant admin you can:</p>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('accessReview.adminCan'))}</p>
   <ul style="color: #444; line-height: 1.5; padding-left: 20px;">${options.map((o) => `<li>${escapeHtml(o)}</li>`).join('')}</ul>
-  <a href="${escapeHtml(link)}" style="display: inline-block; background: #b91c1c; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">Open campaign</a>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">Severely overdue campaigns appear in SOC 2 evidence reviews as control failures.</p>
-  <p style="color: #999; font-size: 12px; margin-top: 8px;">— Inflect Compliance</p>
+  <a href="${escapeHtml(link)}" style="display: inline-block; background: #b91c1c; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('accessReview.openButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('accessReview.escalationFooterHtml'))}</p>
+  <p style="color: #999; font-size: 12px; margin-top: 8px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
@@ -718,10 +744,10 @@ export interface ExceptionExpiringPayload {
 
 export function buildExceptionExpiringEmail(
     payload: ExceptionExpiringPayload,
+    w: EmailWording,
 ): EmailTemplateResult {
     const {
         recipientName,
-        controlName,
         controlCode,
         daysRemaining,
         expiresAtIso,
@@ -729,58 +755,111 @@ export function buildExceptionExpiringEmail(
         exceptionId,
         controlId,
     } = payload;
+    const { t } = w;
+    const controlName = catalogueText(w, payload.controlName);
     const link = appLink(`/t/${tenantSlug}/controls/${controlId}#exceptions`);
     const controlLabel = controlCode
         ? `${controlCode} — ${controlName}`
         : controlName;
-    const dueLabel = formatIsoDate(expiresAtIso);
-    const urgencyTag = daysRemaining <= 7 ? '⏰ ' : '';
+    const dueLabel = emailDate(w.locale, expiresAtIso);
+    const urgency = daysRemaining <= 7 ? '⏰ ' : '';
 
     return {
-        subject: `${urgencyTag}Control exception expires in ${daysRemaining} days: ${controlLabel}`,
+        subject: t('exceptionExpiring.subject', { urgency, days: daysRemaining, control: controlLabel }),
         bodyText: [
-            `Hi ${recipientName},`,
+            t('common.greeting', { name: recipientName }),
             '',
-            `A control exception is approaching its review deadline.`,
+            t('exceptionExpiring.body'),
             '',
-            `  Control: ${controlLabel}`,
-            `  Expires: ${dueLabel} (${daysRemaining} days)`,
+            t('exceptionExpiring.controlLine', { value: controlLabel }),
+            t('exceptionExpiring.expiresLine', { date: dueLabel, days: daysRemaining }),
             '',
-            `Open the exception: ${link}`,
+            t('exceptionExpiring.openText', { link }),
             '',
-            'Renew the exception or accept that the control becomes',
-            'in-effect again on the expiry date. Auditors expect every',
-            'expired exception to either have a renewal record or a',
-            'closing remediation note.',
+            t('exceptionExpiring.footerText'),
             '',
-            '— Inflect Compliance',
+            t('common.signOff'),
         ].join('\n'),
         bodyHtml: `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">Control exception expires in ${daysRemaining} days</h2>
-  <p style="color: #444; line-height: 1.5;">Hi ${escapeHtml(recipientName)},</p>
-  <p style="color: #444; line-height: 1.5;">A control exception is approaching its review deadline.</p>
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('exceptionExpiring.heading', { days: daysRemaining }))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('exceptionExpiring.body'))}</p>
   <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
-    <tr><td style="color: #888; padding: 4px 0; width: 100px;">Control</td><td style="color: #444;"><strong>${escapeHtml(controlLabel)}</strong></td></tr>
-    <tr><td style="color: #888; padding: 4px 0;">Expires</td><td style="color: #444;"><strong>${escapeHtml(dueLabel)}</strong> (${daysRemaining} days)</td></tr>
-    <tr><td style="color: #888; padding: 4px 0;">Exception</td><td style="color: #444;">${escapeHtml(exceptionId)}</td></tr>
+    <tr><td style="color: #888; padding: 4px 0; width: 100px;">${escapeHtml(t('exceptionExpiring.controlLabel'))}</td><td style="color: #444;"><strong>${escapeHtml(controlLabel)}</strong></td></tr>
+    <tr><td style="color: #888; padding: 4px 0;">${escapeHtml(t('exceptionExpiring.expiresLabel'))}</td><td style="color: #444;">${htmlMessage(t, 'exceptionExpiring.expiresValue', { date: `<strong>${escapeHtml(dueLabel)}</strong>` }, escapeHtml, { days: daysRemaining })}</td></tr>
+    <tr><td style="color: #888; padding: 4px 0;">${escapeHtml(t('exceptionExpiring.exceptionLabel'))}</td><td style="color: #444;">${escapeHtml(exceptionId)}</td></tr>
   </table>
-  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">Open exception</a>
-  <p style="color: #999; font-size: 12px; margin-top: 24px;">Renew the exception or let it lapse — auditors expect every expired exception to have a renewal record or a closing remediation note.</p>
-  <p style="color: #999; font-size: 12px; margin-top: 8px;">— Inflect Compliance</p>
+  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('exceptionExpiring.openButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('exceptionExpiring.footerHtml'))}</p>
+  <p style="color: #999; font-size: 12px; margin-top: 8px;">${escapeHtml(t('common.signOff'))}</p>
+</div>`.trim(),
+    };
+}
+
+// ─── Evidence requests opened (#6038) ───
+
+/**
+ * One email per requestee per opening act, listing every request that act
+ * opened for them (owner decision 7, 2026-12-01). It names each request by
+ * its number and title and the audit by its title; never a description,
+ * which is encrypted at rest and may carry what the auditor is looking for.
+ */
+export interface EvidenceRequestsOpenedPayload {
+    recipientName: string;
+    /** Empty when the person opening it has no name on record. */
+    requesterName: string;
+    auditTitle: string;
+    auditId: string;
+    tenantSlug: string;
+    requests: Array<{ number: number; title: string; dueDate?: string | null }>;
+}
+
+export function buildEvidenceRequestsOpenedEmail(
+    payload: EvidenceRequestsOpenedPayload,
+    w: EmailWording,
+): EmailTemplateResult {
+    const { recipientName, requesterName, auditTitle, auditId, tenantSlug, requests } = payload;
+    const { t } = w;
+    const count = requests.length;
+    const link = appLink(`/t/${tenantSlug}/audits?selected=${encodeURIComponent(auditId)}`);
+    const bodyKey = requesterName ? 'evidenceRequestsOpened.body' : 'evidenceRequestsOpened.bodyNoRequester';
+    const line = (r: EvidenceRequestsOpenedPayload['requests'][number]) =>
+        r.dueDate
+            ? t('evidenceRequestsOpened.lineDue', { number: r.number, title: r.title, date: emailDate(w.locale, r.dueDate) })
+            : t('evidenceRequestsOpened.line', { number: r.number, title: r.title });
+
+    return {
+        subject: t('evidenceRequestsOpened.subject', { count, audit: auditTitle }),
+        bodyText: [
+            t('common.greeting', { name: recipientName }),
+            '',
+            t(bodyKey, { requester: requesterName, audit: auditTitle }),
+            '',
+            ...requests.map((r) => `  ${line(r)}`),
+            '',
+            t('evidenceRequestsOpened.viewText', { link }),
+            '',
+            t('common.signOff'),
+        ].join('\n'),
+        bodyHtml: `
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(t('evidenceRequestsOpened.heading', { count }))}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(t('common.greeting', { name: recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${htmlMessage(t, bodyKey, {
+      requester: `<strong>${escapeHtml(requesterName)}</strong>`,
+      audit: `<strong>${escapeHtml(auditTitle)}</strong>`,
+  }, escapeHtml)}</p>
+  <div style="background: #f4f6fa; border-left: 4px solid #4f46e5; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">
+    ${requests.map((r) => `<div style="padding: 2px 0;">${escapeHtml(line(r))}</div>`).join('\n    ')}
+  </div>
+  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('evidenceRequestsOpened.viewButton'))}</a>
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
     };
 }
 
 // ─── Helpers ───
-
-function formatIsoDate(iso: string): string {
-    try {
-        return new Date(iso).toUTCString();
-    } catch {
-        return iso;
-    }
-}
 
 function escapeHtml(str: string): string {
     return str

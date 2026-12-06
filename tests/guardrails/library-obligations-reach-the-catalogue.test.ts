@@ -190,8 +190,10 @@ describe('every library obligation reaches the catalogue that ships it', () => {
             .filter((f) => f.endsWith('.yaml'))
             .filter((f) => !declaredLibs.has(f))
             // gdpr and nist-csf ship no catalogue of their own; they are
-            // crosswalk targets. If either gains a fixture, declare it here.
-            .filter((f) => !['gdpr.yaml', 'nist-csf-2.0.yaml'].includes(f));
+            // crosswalk targets. The ISA 315 readiness view ships none either:
+            // a tenant answers it with controls it already runs, through its
+            // crosswalks (#6014). If any gains a fixture, declare it here.
+            .filter((f) => !['gdpr.yaml', 'nist-csf-2.0.yaml', 'isa-315-it-risk-areas.yaml'].includes(f));
         expect(undeclared).toEqual([]);
     });
 

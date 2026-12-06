@@ -49,6 +49,8 @@ import { mayDownloadEvidenceFile } from '@/lib/evidence-download-access';
 import { apiErrorMessage } from '@/lib/api-error';
 import { extractMutationError } from '@/lib/mutations';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { LazyCommentThread } from '@/components/comments/LazyCommentThread';
 
 // formatBytes now comes from @/lib/evidence-upload-limits. Its comment used
 // to say it mirrored FileDropzone's local helper — which it did, and a third
@@ -171,6 +173,8 @@ interface EvidenceDetailPayload {
         assetId: string;
         asset: { id: string; key: string | null; name: string };
     }>;
+    /** #6038 — how many audit evidence requests it answers (download gate). */
+    _count?: { evidenceRequestLinks?: number };
     /** EP-3 — the controls this evidence satisfies (many-to-many). */
     evidenceControlLinks: Array<{
         id: string;
@@ -214,6 +218,7 @@ export function EvidenceDetailSheet({
     onReview,
 }: EvidenceDetailSheetProps) {
     const t = useTranslations('evidence');
+    const tc = useContentText();
     const toast = useToast();
     const tenantHref = useTenantHref();
     const tenantApiUrl = useTenantApiUrl();
@@ -238,6 +243,7 @@ export function EvidenceDetailSheet({
               {
                   isArchived: evidence.isArchived,
                   controlLinkCount: (evidence.evidenceControlLinks ?? []).length,
+                  requestLinkCount: evidence._count?.evidenceRequestLinks ?? 0,
               },
               { canWrite },
           )
@@ -352,7 +358,7 @@ export function EvidenceDetailSheet({
                         className={textLinkVariants({ tone: 'link' })}
                     >
                         {evidence.task.key ? `${evidence.task.key} — ` : ''}
-                        {evidence.task.title}
+                        {tc(evidence.task.title)}
                     </Link>
                 ),
             });
@@ -366,7 +372,7 @@ export function EvidenceDetailSheet({
                         className={textLinkVariants({ tone: 'link' })}
                     >
                         {evidence.risk.key ? `${evidence.risk.key} — ` : ''}
-                        {evidence.risk.title}
+                        {tc(evidence.risk.title)}
                     </Link>
                 ),
             });
@@ -411,7 +417,7 @@ export function EvidenceDetailSheet({
             });
         }
         return rows;
-    }, [evidence, tenantHref, t]);
+    }, [evidence, tenantHref, t, tc]);
 
     return (
         <Sheet
@@ -579,8 +585,8 @@ export function EvidenceDetailSheet({
                                                         })}
                                                     >
                                                         {prefix
-                                                            ? `${prefix}: ${l.control.name}`
-                                                            : l.control.name}
+                                                            ? `${prefix}: ${tc(l.control.name)}`
+                                                            : tc(l.control.name)}
                                                     </Link>
                                                     {canEditControlLinks && (
                                                         <button
@@ -775,6 +781,12 @@ export function EvidenceDetailSheet({
                                     canCreateTasks={canCreateTasks}
                                     canEditTasks={canEditTasks}
                                 />
+                            )}
+
+                            {/* #6037 — discussion on the evidence. Commenting
+                                never grants editing it. */}
+                            {evidenceId && (
+                                <LazyCommentThread targetType="EVIDENCE" targetId={evidenceId} idPrefix="evidence-comments" />
                             )}
                         </div>
                     </Sheet.Body>

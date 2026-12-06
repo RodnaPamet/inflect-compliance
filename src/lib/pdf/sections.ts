@@ -5,7 +5,7 @@
  * key-value pairs, and paragraph text.
  */
 import type { SummaryMetric } from './types';
-import { BRAND, MARGINS, CONTENT_WIDTH } from './pdfKitFactory';
+import { BRAND, MARGINS, CONTENT_WIDTH, FONT } from './pdfKitFactory';
 import { SAFE_BOTTOM_Y } from './layout';
 
 /**
@@ -15,14 +15,14 @@ export function addSectionTitle(doc: PDFKit.PDFDocument, title: string): void {
     ensureSpace(doc, 40);
     const y = doc.y;
 
-    doc.fontSize(14).fillColor(BRAND.navy).font('Helvetica-Bold')
+    doc.fontSize(14).fillColor(BRAND.navy).font(FONT.bold)
         .text(title, MARGINS.left, y);
 
     const lineY = doc.y + 4;
     doc.moveTo(MARGINS.left, lineY).lineTo(MARGINS.left + 60, lineY)
         .strokeColor(BRAND.purple).lineWidth(2).stroke();
 
-    doc.font('Helvetica');
+    doc.font(FONT.regular);
     doc.y = lineY + 12;
 }
 
@@ -45,15 +45,15 @@ export function addSummaryMetrics(doc: PDFKit.PDFDocument, metrics: SummaryMetri
         doc.roundedRect(x, y, boxWidth, 44, 4).fill(BRAND.lightGray);
 
         // Value
-        doc.fontSize(16).fillColor(BRAND.navy).font('Helvetica-Bold')
+        doc.fontSize(16).fillColor(BRAND.navy).font(FONT.bold)
             .text(String(m.value), x + 8, y + 6, { width: boxWidth - 16, align: 'center' });
 
         // Label
-        doc.fontSize(7).fillColor(BRAND.slate).font('Helvetica')
+        doc.fontSize(7).fillColor(BRAND.slate).font(FONT.regular)
             .text(m.label, x + 4, y + 28, { width: boxWidth - 8, align: 'center' });
     }
 
-    doc.font('Helvetica');
+    doc.font(FONT.regular);
     doc.y = y + 56;
 }
 
@@ -64,9 +64,9 @@ export function addKeyValueBlock(doc: PDFKit.PDFDocument, pairs: [string, string
     ensureSpace(doc, pairs.length * 16 + 10);
 
     for (const [key, value] of pairs) {
-        doc.fontSize(9).fillColor(BRAND.slate).font('Helvetica-Bold')
+        doc.fontSize(9).fillColor(BRAND.slate).font(FONT.bold)
             .text(`${key}: `, MARGINS.left, doc.y, { continued: true });
-        doc.font('Helvetica').fillColor(BRAND.navy)
+        doc.font(FONT.regular).fillColor(BRAND.navy)
             .text(value);
     }
 
@@ -78,7 +78,7 @@ export function addKeyValueBlock(doc: PDFKit.PDFDocument, pairs: [string, string
  */
 export function addParagraph(doc: PDFKit.PDFDocument, text: string): void {
     ensureSpace(doc, 30);
-    doc.fontSize(9).fillColor(BRAND.navy).font('Helvetica')
+    doc.fontSize(9).fillColor(BRAND.navy).font(FONT.regular)
         .text(text, MARGINS.left, doc.y, { width: CONTENT_WIDTH, lineGap: 3 });
     doc.y += 8;
 }

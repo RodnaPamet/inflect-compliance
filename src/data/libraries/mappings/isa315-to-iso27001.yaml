@@ -1,0 +1,130 @@
+# Cross-Framework Mapping Set: ISA 315 IT risk areas → ISO/IEC 27001:2022
+#
+# A readiness crosswalk (#6014, docs/isa-integration-design.md Track 1). The
+# source is NOT a standard the organisation complies with: it lists what a
+# financial-statement auditor examines under ISA 315 (Revised 2019). Each row
+# says which ISO/IEC 27001 requirement a tenant's existing controls answer that area
+# through, graded conservatively. Only factual identifiers appear; every
+# rationale is our own wording, and no IAASB or ISO text is reproduced.
+
+urn: urn:inflect:mappingset:isa315-to-iso27001
+name: "ISA 315 IT risk areas → ISO/IEC 27001:2022"
+description: >
+  Readiness traceability from the areas of IT a financial-statement auditor
+  examines under ISA 315 (Revised 2019) to ISO/IEC 27001:2022 Annex A controls. Structural
+  guidance showing where an organisation's existing controls answer an audit
+  area, not a guarantee that the auditor will rely on them.
+version: 1
+source_framework_ref: ISA315-IT-2019
+target_framework_ref: ISO27001-2022
+
+mapping_entries:
+  - source_ref: ISA315-ENV-1
+    target_ref: A.5.9
+    strength: INTERSECT
+    rationale: An inventory of information assets includes the systems in scope for financial reporting.
+
+  - source_ref: ISA315-ENV-2
+    target_ref: A.5.2
+    strength: RELATED
+    rationale: Defined security roles cover part of who runs, changes and secures in-scope systems.
+
+  - source_ref: ISA315-ENV-2
+    target_ref: A.5.3
+    strength: RELATED
+    rationale: Segregation of duties addresses where incompatible IT duties sit with one person.
+
+  - source_ref: ISA315-INFO-2
+    target_ref: A.5.14
+    strength: RELATED
+    rationale: Information transfer controls address part of how data moves between systems intact.
+
+  - source_ref: ISA315-GITC-AC-1
+    target_ref: A.5.18
+    strength: INTERSECT
+    rationale: Provisioning, review and removal of access rights is the core of granting and removing access.
+
+  - source_ref: ISA315-GITC-AC-1
+    target_ref: A.5.15
+    strength: RELATED
+    rationale: The access control policy sets the rules that provisioning follows.
+
+  - source_ref: ISA315-GITC-AC-2
+    target_ref: A.8.2
+    strength: INTERSECT
+    rationale: Privileged access rights are restricted and managed under this control.
+
+  - source_ref: ISA315-GITC-AC-3
+    target_ref: A.5.18
+    strength: INTERSECT
+    rationale: Access rights are reviewed at regular intervals under this control.
+
+  - source_ref: ISA315-GITC-AC-4
+    target_ref: A.8.5
+    strength: INTERSECT
+    rationale: Secure authentication covers how one person is prevented from acting as another.
+
+  - source_ref: ISA315-GITC-AC-4
+    target_ref: A.5.17
+    strength: RELATED
+    rationale: Managing authentication information supports unique and protected credentials.
+
+  - source_ref: ISA315-GITC-CH-1
+    target_ref: A.8.32
+    strength: INTERSECT
+    rationale: Change management covers requesting, testing and approving changes to systems.
+
+  - source_ref: ISA315-GITC-CH-2
+    target_ref: A.8.32
+    strength: RELATED
+    rationale: Change management includes controlling how changes reach production.
+
+  - source_ref: ISA315-GITC-CH-2
+    target_ref: A.5.3
+    strength: RELATED
+    rationale: Segregation of duties addresses developers moving their own changes to production.
+
+  - source_ref: ISA315-GITC-CH-3
+    target_ref: A.8.32
+    strength: RELATED
+    rationale: Direct data changes are a kind of change the change process should cover.
+
+  - source_ref: ISA315-GITC-OP-1
+    target_ref: A.8.16
+    strength: RELATED
+    rationale: Monitoring activities can detect failed scheduled processing.
+
+  - source_ref: ISA315-GITC-OP-2
+    target_ref: A.8.13
+    strength: INTERSECT
+    rationale: Information backup covers backing up and testing restores of data.
+
+  - source_ref: ISA315-GITC-OP-2
+    target_ref: A.5.30
+    strength: RELATED
+    rationale: ICT readiness for continuity covers recovering the systems the data runs on.
+
+  - source_ref: ISA315-GITC-OP-3
+    target_ref: A.5.24
+    strength: RELATED
+    rationale: Incident management planning covers part of how operational incidents are handled.
+
+  - source_ref: ISA315-GITC-OP-3
+    target_ref: A.5.26
+    strength: RELATED
+    rationale: Responding to incidents covers part of how operational incidents are resolved.
+
+  - source_ref: ISA315-GITC-DEV-1
+    target_ref: A.8.25
+    strength: RELATED
+    rationale: A secure development life cycle covers part of acquiring and implementing systems.
+
+  - source_ref: ISA315-SVC-1
+    target_ref: A.5.19
+    strength: RELATED
+    rationale: Supplier relationship security covers part of relying on a provider's controls.
+
+  - source_ref: ISA315-SVC-1
+    target_ref: A.5.23
+    strength: RELATED
+    rationale: Cloud service security covers part of relying on a cloud provider's controls.

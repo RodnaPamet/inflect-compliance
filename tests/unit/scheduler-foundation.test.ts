@@ -444,7 +444,7 @@ describe('Scheduler', () => {
         expect(executed).not.toContain('policy-review-reminder'); // 08:00
     });
 
-    test('tick at a time matching no jobs executes nothing', async () => {
+    test('tick at a time matching no fixed-time job runs only the every-minute jobs', async () => {
         const { executorRegistry } = await import('../../src/app-layer/jobs/executor-registry');
         executorRegistry._reset();
 
@@ -465,13 +465,16 @@ describe('Scheduler', () => {
 
         const { scheduler } = await import('../../src/app-layer/jobs/scheduler');
 
-        // 02:33 UTC — no scheduled job runs at this time
+        // 02:33 UTC — no job with a fixed time runs then. A job on `* * * * *`
+        // runs at every minute (the A2A push sweep, #6123), so it is what is
+        // left: read off the schedule, so a second one is counted too.
+        const everyMinute = SCHEDULED_JOBS.filter((j) => j.pattern === '* * * * *').map((j) => j.name);
+        expect(everyMinute).toEqual(['a2a-push-delivery']);
         const at0233 = new Date('2026-04-17T02:33:00Z');
         const summary = await scheduler.tick(at0233);
 
         expect(summary.jobsEvaluated).toBe(SCHEDULED_JOBS.length);
-        expect(summary.jobsExecuted).toBe(0);
-        expect(summary.results).toEqual([]);
+        expect(summary.jobsExecuted).toBe(everyMinute.length);
     });
 
     test('validateRegistrations reports missing executors', async () => {

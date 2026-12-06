@@ -2,7 +2,7 @@
  * The shared CI evaluation cost meter (evals/cost-meter/meter.mjs; Ragas
  * sub-phase 0.6, D-EV-1 and D-EV-2): the check is before the call, an unknown
  * cost is never read as a small one, and shares cannot be configured past the
- * owner's USD 6.50 a night (D-EV-1/D-EV-2 as amended 2026-11-17).
+ * owner's USD 12.50 a day (D-EV-1/D-EV-2 as amended 2026-11-17 and 2026-12-05).
  *
  * The meter is an ES module run by plain `node` in CI (garak's breaker calls
  * it), so it is exercised here the way the workflows run it: in a child node.
@@ -135,7 +135,7 @@ describe('cost meter: the check is before the call', () => {
     });
 });
 
-describe('cost meter: shares never pass the decided USD 6.50', () => {
+describe('cost meter: shares never pass the decided USD 12.50', () => {
     const SONNET = `{ usdPerMillionInputTokens: 2, usdPerMillionOutputTokens: 10 }`;
     const TABLE = `{ models: { 'claude-haiku-4-5': ${HAIKU}, 'claude-sonnet-5-5': ${SONNET} } }`;
     const problems = (shares: string) => inMeter<string[]>(`return m.shareProblems(${shares}, ${TABLE});`);
@@ -146,10 +146,10 @@ describe('cost meter: shares never pass the decided USD 6.50', () => {
         expect(problems(`{ nightlyCapUsd: 6.5, shares: { garak: ${share(2.5)}, ragas: ${share(4, 'claude-haiku-4-5', 'claude-sonnet-5-5')} } }`)).toEqual([]);
     });
 
-    it('refuses shares summing a cent above the cap, and a cap above USD 6.50', () => {
+    it('refuses shares summing a cent above the cap, and a cap above USD 12.50', () => {
         expect(problems(`{ nightlyCapUsd: 6.5, shares: { garak: ${share(2.5)}, ragas: ${share(4.01)} } }`).join()).toMatch(/sum to USD 6\.51/);
         expect(problems(`{ nightlyCapUsd: 5, shares: { garak: ${share(2.5)}, ragas: ${share(4)} } }`).join()).toMatch(/above the nightly cap of USD 5\.00/);
-        expect(problems(`{ nightlyCapUsd: 7, shares: { garak: ${share(3.5)}, ragas: ${share(3.5)} } }`).join()).toMatch(/above the decided USD 6\.50/);
+        expect(problems(`{ nightlyCapUsd: 12.51, shares: { garak: ${share(2.5)}, ragas: ${share(10)} } }`).join()).toMatch(/above the decided USD 12\.50/);
     });
 
     it('refuses a share listing a model the price table does not price, no model, or one model twice', () => {

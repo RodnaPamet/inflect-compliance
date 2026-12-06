@@ -70,6 +70,10 @@ model Evidence {
   fileRecord           FileRecord?               @relation(fields: [fileRecordId, tenantId], references: [id, tenantId])
   ownerUser            User?                     @relation("EvidenceOwner", fields: [ownerUserId], references: [id])
   tenant               Tenant                    @relation(fields: [tenantId], references: [id])
+  // Auditor step 8 (#6037) — discussion on the evidence. Cascades with it.
+  comments             Comment[]
+  // Auditor step 9 (#6038) — evidence requests this evidence answers.
+  evidenceRequestLinks AuditEvidenceRequestEvidence[]
   reviews              EvidenceReview[]
   findingLinks         FindingEvidence[]
   incidentLinks        IncidentEvidence[]

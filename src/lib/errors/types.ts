@@ -23,6 +23,12 @@ export class AppError extends Error {
     public readonly status: number;
     public readonly expose: boolean;
     public readonly details?: unknown;
+    /**
+     * Headers the error response carries, set by the route that knows them:
+     * `/api/mcp` names its protected-resource metadata in `WWW-Authenticate`
+     * on a 401 (RFC 9728, #6120).
+     */
+    public responseHeaders?: Readonly<Record<string, string>>;
 
     constructor(
         message: string,

@@ -304,6 +304,16 @@ test.describe('key phone journeys: a shared audit link', () => {
         const controlName = 'Access review of privileged production accounts';
 
         const { token, controlId } = await test.step('a frozen pack, shared with an auditor', async () => {
+            // A shared link is shown in its WORKSPACE's language, not the
+            // auditor's browser's (#5996, owner decision 2026-11-28): the
+            // auditor is outside the workspace. This journey reads a Bulgarian
+            // page, so the workspace is Bulgarian.
+            const language = await page.request.put(`/api/t/${tenantSlug}/admin/workspace-language`, {
+                headers: { 'Content-Type': 'application/json' },
+                data: { defaultLocale: 'bg' },
+                failOnStatusCode: false,
+            });
+            expect(language.status(), 'the workspace language is set').toBeLessThan(300);
             await installFramework(page, tenantSlug, 'ISO27001', 'ISO27001_2022_BASE');
             const control = await created(await api('/controls', {
                 name: controlName, code: 'MOB-AUD-1', status: 'IMPLEMENTED', isCustom: true,
@@ -345,6 +355,14 @@ test.describe('key phone journeys: a shared audit link', () => {
                 await submit.click();
                 await expect(channel).toContainText(question, { timeout: 30_000 });
                 await expect(phone.locator('#return-channel-error')).toHaveCount(0);
+            });
+
+            await test.step("an auditor whose browser is in English still reads the workspace's language", async () => {
+                await auditor.addCookies([{ name: 'inflect_locale', value: 'en', url: baseURL }]);
+                await safeGoto(phone, `/audit/shared/${token}`, { waitUntil: 'domcontentloaded' });
+                await expect(phone.locator('#shared-pack-name')).toContainText(packName, { timeout: 60_000 });
+                await expect(phone.getByText(bg.external.auditShare.sharedAuditPack)).toBeVisible();
+                await expect(phone.locator('#return-channel')).toContainText(bg.external.auditShare.returnChannel.title);
             });
         } finally {
             await auditor.close();

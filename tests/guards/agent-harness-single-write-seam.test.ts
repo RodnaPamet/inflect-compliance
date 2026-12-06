@@ -95,6 +95,12 @@ const SEAMS = {
     // A2A peer invitations (#3752, owner decisions 2026-11-11): created,
     // revoked and claimed in one file, so the single-use rule has one writer.
     peerInvitation: { table: 'PeerInvitation', seam: 'src/app-layer/usecases/peer-invitations.ts' },
+    // A2A push notifications (#6123). The subscription decides where a push
+    // goes and the outbox what is sent, so one file writes both, the one that
+    // checks the URL against the peer's saved one and re-admits the peer
+    // before every send. The trigger's INSERT is the database's, not code.
+    a2aPushSubscription: { table: 'A2aPushSubscription', seam: 'src/app-layer/usecases/a2a-push.ts' },
+    a2aPushDelivery: { table: 'A2aPushDelivery', seam: 'src/app-layer/usecases/a2a-push.ts' },
     // The tenant's own A2A signing key (owner decision 2026-10-19). One writer,
     // because it is the only place the seed is decrypted and the only place a
     // rotation can be refused to anybody but an OWNER.
@@ -162,6 +168,7 @@ describe('the harness tables have one write seam each', () => {
             'src/app-layer/usecases/a2a-messages.ts',
             'src/app-layer/usecases/a2a-peer-credentials.ts',
             'src/app-layer/usecases/a2a-peer-kill.ts',
+            'src/app-layer/usecases/a2a-push.ts',
             'src/app-layer/usecases/a2a-signing-key.ts',
             'src/app-layer/usecases/agent-harness-acceptance.ts',
             'src/app-layer/usecases/agent-harness-attribution.ts',

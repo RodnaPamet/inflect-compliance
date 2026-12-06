@@ -36,11 +36,13 @@ import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { ProberKeyRow, ProberKeysView } from '@/lib/agentic/probe-run-read-model';
 
+import { AddMlDsaHalfModal, SigningKeySuiteBadge } from '../keys/MlDsaHalf';
 import { RegisterSigningKeyModal } from '../keys/RegisterSigningKeyModal';
 
 export function ProberKeysCard({ view }: { view: ProberKeysView }) {
     const t = useTranslations('agents');
     const tCommon = useTranslations('common');
+    const tKeys = useTranslations('agents.signingKeys');
     const apiUrl = useTenantApiUrl();
     const router = useRouter();
     const toast = useToast();
@@ -48,6 +50,7 @@ export function ProberKeysCard({ view }: { view: ProberKeysView }) {
     const [registering, setRegistering] = useState(false);
     const [revoking, setRevoking] = useState<ProberKeyRow | null>(null);
     const [revokeError, setRevokeError] = useState<string | null>(null);
+    const [addingHalf, setAddingHalf] = useState<ProberKeyRow | null>(null);
 
     const columns = useMemo(
         () =>
@@ -77,6 +80,14 @@ export function ProberKeysCard({ view }: { view: ProberKeysView }) {
                     cell: ({ row }) => <span className="text-xs">{formatDateTime(row.original.createdAt)}</span>,
                 },
                 {
+                    id: 'suite',
+                    header: tKeys('colSuite'),
+                    enableSorting: false,
+                    cell: ({ row }) => (
+                        <SigningKeySuiteBadge mlDsa={row.original.mlDsa} testId={`prober-key-suite-${row.original.id}`} />
+                    ),
+                },
+                {
                     id: 'status',
                     header: t('reports.probes.keys.colStatus'),
                     enableSorting: false,
@@ -95,22 +106,35 @@ export function ProberKeysCard({ view }: { view: ProberKeysView }) {
                     enableSorting: false,
                     cell: ({ row }) =>
                         row.original.revokedAt === null ? (
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => {
-                                    setRevokeError(null);
-                                    setRevoking(row.original);
-                                }}
-                                data-testid={`prober-key-revoke-${row.original.id}`}
-                            >
-                                {t('reports.probes.keys.revoke')}
-                            </Button>
+                            <div className="flex flex-wrap gap-tight">
+                                {!row.original.mlDsa && (
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => setAddingHalf(row.original)}
+                                        data-testid={`prober-key-add-ml-dsa-${row.original.id}`}
+                                    >
+                                        {tKeys('addHalf')}
+                                    </Button>
+                                )}
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => {
+                                        setRevokeError(null);
+                                        setRevoking(row.original);
+                                    }}
+                                    data-testid={`prober-key-revoke-${row.original.id}`}
+                                >
+                                    {t('reports.probes.keys.revoke')}
+                                </Button>
+                            </div>
                         ) : null,
                 },
             ]),
-        [t],
+        [t, tKeys],
     );
 
     const revoke = async () => {
@@ -171,6 +195,15 @@ export function ProberKeysCard({ view }: { view: ProberKeysView }) {
             )}
             {registering && (
                 <RegisterSigningKeyModal register="prober" candidates={view.candidates} onClose={() => setRegistering(false)} />
+            )}
+            {addingHalf && (
+                <AddMlDsaHalfModal
+                    endpoint="/admin/agents/prober-keys"
+                    keyId={addingHalf.id}
+                    owner={addingHalf.agentName ?? addingHalf.agentId}
+                    prefix="prober-key"
+                    onClose={() => setAddingHalf(null)}
+                />
             )}
             <ConfirmDialog
                 showModal={revoking !== null}

@@ -279,6 +279,14 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     // pure move looks like here.
     'src/lib/agentic/flue/model-decision.ts — identifier bound elsewhere',
     'src/lib/agentic/flue/runtime-start.ts — call to a helper this rule cannot open',
+    // A2A streaming (#6123): two `err.message` lines, a failed stream and a
+    // shutdown close that threw. No event, task text or receipt is logged.
+    'src/lib/agentic/a2a/stream.ts — identifier bound elsewhere',
+    // The A2A gRPC listener (#6124): its three error logs (an answer that did
+    // not encode, a unary call and a stream that failed) carry the RPC name and
+    // the error's message. The message is protobufjs's or the core's, never the
+    // request or the answer, which neither log line receives.
+    'src/lib/agentic/a2a/grpc-server.ts — identifier bound elsewhere',
     'src/lib/agentic/agent-authority.ts — identifier bound elsewhere',
     // The REST gate for an agent-bound key (#4481): one denial row and one
     // audit-failure warn. Every value is an id, a closed reason, a kill scope,
@@ -324,6 +332,8 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     'src/lib/mcp/auth.ts — identifier bound elsewhere',
     'src/lib/mcp/authorize.ts — identifier bound elsewhere',
     'src/lib/mcp/authorize.ts — spread of an object whose keys are not in the source',
+    'src/lib/mcp/listen-response.ts — identifier bound elsewhere',
+    'src/lib/mcp/open-subscriptions.ts — identifier bound elsewhere',
     'src/lib/mcp/tools/registry.ts — identifier bound elsewhere',
     // ASI04 tool-supply-chain sinks. Both files were read line by line: neither
     // carries a prompt, a description, a payload or captured output — the
@@ -928,7 +938,25 @@ const SINK_FLOOR = 30;
 // literal so the rule reads it. No transcript, result or tool argument is in
 // scope at any of them: the checkpoint's content is only ever an opaque string
 // passed to the store.
-const MEASURED_HOLES = 249;
+// 249 -> 250 on 2026-12-05 (#6116, structured tool results). One hole, an
+// `identifier bound elsewhere`: the tool name in `registry.ts`'s error logged
+// when a read tool's result does not match its declared `outputSchema`. The
+// name is a registered read tool's, already resolved by the gate; the result
+// itself is not logged.
+// 250 -> 252 on 2026-12-05 (#6121, MCP subscriptions). Two holes, both
+// `identifier bound elsewhere`, both an `err`: a listen stream that failed
+// (`listen-response.ts`) and a stream whose shutdown close threw
+// (`open-subscriptions.ts`). Each logs the error's message and nothing else;
+// no resource text, URI or notification reaches either.
+// 252 -> 254 on 2026-12-06 (#6123, A2A streaming). Two holes, both
+// `identifier bound elsewhere`, both an `err`, in `a2a/stream.ts`: a stream
+// that failed and a stream whose shutdown close threw. Each logs the error's
+// message and nothing else; no event, task text or receipt reaches either.
+// 254 -> 257 on 2026-12-06 (#6124, the A2A gRPC listener). Three holes, all
+// `identifier bound elsewhere`, each an `err`, in `a2a/grpc-server.ts`'s three
+// error logs. Each logs the RPC name and the error's message; the request and
+// the answer are not in scope at any of them.
+const MEASURED_HOLES = 257;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field

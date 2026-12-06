@@ -34,7 +34,7 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { useWorkpaperLabels } from './workpaper-labels';
+import { useWorkpaperLabels } from '@/components/audits/workpaper-labels';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';

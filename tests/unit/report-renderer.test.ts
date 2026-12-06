@@ -2,6 +2,7 @@
  * RQ-10 — report renderers + schedule cadence (pure). No DB.
  */
 import { renderCsv, renderPptx, type ReportData } from '@/app-layer/reports/risk-report-render';
+import { reportWording, type ReportWording } from '@/lib/pdf/wording';
 import { computeNextRun, FORMAT_META } from '@/app-layer/usecases/risk-report';
 
 const data: ReportData = {
@@ -20,8 +21,13 @@ const data: ReportData = {
 };
 
 describe('renderCsv', () => {
-    const csv = renderCsv(data).toString('utf8');
-    it('produces a non-empty buffer', () => expect(renderCsv(data).length).toBeGreaterThan(0));
+    let en: ReportWording;
+    let csv = '';
+    beforeAll(async () => {
+        en = await reportWording('en');
+        csv = renderCsv(data, en).toString('utf8');
+    });
+    it('produces a non-empty buffer', () => expect(renderCsv(data, en).length).toBeGreaterThan(0));
     it('includes the KPI + top-risk headers', () => {
         expect(csv).toContain('Metric,Value');
         expect(csv).toContain('Total ALE,1500000');
@@ -34,7 +40,7 @@ describe('renderCsv', () => {
     });
     it('quotes a value containing a comma', () => {
         const d = { ...data, topRisks: [{ title: 'Breach, major', category: 'X', ale: 1, aleP90: null }] };
-        expect(renderCsv(d).toString('utf8')).toContain('"Breach, major",X,1');
+        expect(renderCsv(d, en).toString('utf8')).toContain('"Breach, major",X,1');
     });
 });
 

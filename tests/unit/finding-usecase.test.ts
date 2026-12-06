@@ -90,7 +90,11 @@ describe('listFindings', () => {
 describe('getFinding', () => {
     it('returns the row on hit', async () => {
         (FindingRepository.getById as jest.Mock).mockResolvedValue({ id: 'f-1' });
-        await expect(getFinding(readerCtx, 'f-1')).resolves.toEqual({ id: 'f-1' });
+        // #6036 — with the review track's people beside it (none on this row).
+        await expect(getFinding(readerCtx, 'f-1')).resolves.toEqual({
+            id: 'f-1',
+            reviewPeople: { raisedBy: null, preparedBy: null, reviewedBy: null },
+        });
     });
 
     it('throws notFound on miss', async () => {

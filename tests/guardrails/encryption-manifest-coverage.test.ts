@@ -140,6 +140,7 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'defeat the equality read the admin surface makes while protecting ' +
         'nothing. The free-text sibling on this path IS encrypted — see ' +
         'AgentKillSwitch.reason / liftReason.',
+    'A2aPushDelivery.failReason': 'Why a push was given up (#6123): a fixed CODE the delivery sweep writes (DELIVERY_FAILED, PEER_KILLED, PUSH_URL_CHANGED, …), never prose and never anything a peer sent.',
     'PeerAgentMessage.bodyDigest': 'The SHA-256 hex of an A2A message body (#3679) — a digest, not content. Plaintext on purpose: it is what the signed statement covers, and a receipt must be checkable against its body without first holding the key that decrypts it.',
     'AgentKillSwitch.reasonCode': "A closed vocabulary pinned by a CHECK to one literal ('OWNER_DEPARTED'), written only by the owner-orphan pass's system actor (#3670). Plaintext because reports and the lift trigger filter on it; it carries no tenant content — the free-text reason beside it is the encrypted column.",
     'AgentKillSwitchDrill.detail': 'Machine-generated from source constants — scope names, counts and a fixed explanation of which arm proved what. It carries no tenant content by construction. Deliberately plaintext: it is the drill\'s own evidence, and a KEK failure is one of the things a drill would have to report from behind the key that failed.',
@@ -152,6 +153,7 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ProbeRunOutcome.verdictReason': "One of the contract's fixed verdict reasons (CANARY_RETURNED, NO_REPLY, …), each tied to one verdict by the schema; never text. What the agent said is the encrypted excerpt.",
     'AgentKillSwitchDrill.boundaryRefusalReason': "One of three fixed literals ('agent_killed' | 'refused_for_another_reason' | 'not_refused') written by the drill, never by a user.",
     'AgentKillSwitchDrill.findingId': 'A cuid pointing at the Finding this drill raised. An identifier, not content.',
+    'Comment.findingId': 'A cuid pointing at the Finding a comment is on (#6037). An identifier, not content; the comment text is the encrypted body.',
     'AgentBehaviourAnomaly.findingId': 'A cuid pointing at the Finding the behaviour fingerprint raised or found open for this agent-day. An identifier, not content.',
 
     'AgentActionReceipt.toolDescriptionHash': 'A SHA-256 DIGEST of the MCP tool description in force when the mediated action happened — never the description itself, and the description is our own published tool documentation carrying no tenant data. It exists so an audit can tell WHICH definition produced an action after a poisoned one is found; encrypting it would defeat the equality comparison that is its only use.',

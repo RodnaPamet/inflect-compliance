@@ -45,6 +45,7 @@ import {
 } from '@/components/ui/date-picker/date-utils';
 import { useFormTelemetry } from '@/lib/telemetry/form-telemetry';
 import { apiErrorMessage } from '@/lib/api-error';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 interface ControlOption {
     id: string;
@@ -88,6 +89,13 @@ export interface CreateFindingModalProps {
     setOpen: Dispatch<SetStateAction<boolean>>;
     tenantSlug: string;
     apiUrl: (path: string) => string;
+    /**
+     * Whether the creator sets the client's fields — the assignee and the due
+     * date (#6035). False for an auditor raising a finding through audit
+     * fieldwork alone: the server refuses those fields from them
+     * (`FIELDWORK_FINDING_SETS_CLIENT_FIELDS`), so the form does not offer them.
+     */
+    setsClientFields?: boolean;
 }
 
 export function CreateFindingModal({
@@ -95,8 +103,10 @@ export function CreateFindingModal({
     setOpen,
     tenantSlug,
     apiUrl,
+    setsClientFields = true,
 }: CreateFindingModalProps) {
     const tx = useTranslations('findings');
+    const tc = useContentText();
     const SEVERITY_OPTIONS = useMemo(() => buildSeverityOptions(tx), [tx]);
     const TYPE_OPTIONS = useMemo(() => buildTypeOptions(tx), [tx]);
     const close = useCallback(() => setOpen(false), [setOpen]);
@@ -146,9 +156,10 @@ export function CreateFindingModal({
         () =>
             controls.map((c) => ({
                 value: c.id,
-                label: c.annexId ? `${c.annexId} · ${c.name}` : c.name,
+                label: c.annexId ? `${c.annexId} · ${tc(c.name)}` : tc(c.name),
+                keywords: [c.name],
             })),
-        [controls],
+        [controls, tc],
     );
 
     // Optional audit provenance picker — a register-created finding can be
@@ -169,9 +180,10 @@ export function CreateFindingModal({
         return risks.filter(
             (r) =>
                 r.title.toLowerCase().includes(q) ||
+                tc(r.title).toLowerCase().includes(q) ||
                 (r.key ?? '').toLowerCase().includes(q),
         );
-    }, [risks, riskFilter]);
+    }, [risks, riskFilter, tc]);
 
     const toggleRisk = (id: string) =>
         setSelectedRiskIds((prev) => {
@@ -330,6 +342,7 @@ export function CreateFindingModal({
                                 </FormField>
                             </div>
 
+                            {setsClientFields && (
                             <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
                                 <FormField label={tx('create.labelAssignee')}>
                                     <UserCombobox
@@ -355,6 +368,7 @@ export function CreateFindingModal({
                                     />
                                 </FormField>
                             </div>
+                            )}
 
                             <FormField
                                 label={tx('create.labelOriginatingAudit')}
@@ -475,7 +489,7 @@ export function CreateFindingModal({
                                                     <span className="w-16 shrink-0 text-xs text-content-muted">
                                                         {r.key || 'RISK'}
                                                     </span>
-                                                    <span className="truncate text-content-emphasis">{r.title}</span>
+                                                    <span className="truncate text-content-emphasis">{tc(r.title)}</span>
                                                 </label>
                                             ))
                                         )}

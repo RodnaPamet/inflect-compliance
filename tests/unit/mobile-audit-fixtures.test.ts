@@ -27,6 +27,8 @@ const SETUP_ROUTES = [
     '/t/[tenantSlug]/agents/peers/[peerId]',
     '/trust/[slug]',
     '/t/[tenantSlug]/audits/nis2-gap/respond/[assignmentId]',
+    '/t/[tenantSlug]/audits/requests/[requestId]',
+    '/t/[tenantSlug]/audits/workpapers/[workpaperId]',
     '/audit/shared/[token]',
     '/invite/[token]',
     '/invite/org/[token]',
@@ -53,9 +55,10 @@ function ctx(rows: Record<string, unknown> = {}, setup?: SetupOutcome): ResolveC
 }
 
 /** An API that answers each call from `answers` by the first matching path fragment, and records every call. */
-function fakeApi(answers: Array<[RegExp, unknown]>, calls: string[]): FixtureApi {
-    const answer = async (method: string, path: string) => {
+function fakeApi(answers: Array<[RegExp, unknown]>, calls: string[], bodies: Array<[string, unknown]> = []): FixtureApi {
+    const answer = async (method: string, path: string, body?: unknown) => {
         calls.push(`${method} ${path}`);
+        bodies.push([`${method} ${path}`, body]);
         if (path === '/api/auth/session') return { user: { id: 'owner-1' } };
         const hit = answers.find(([re]) => re.test(path));
         if (!hit) throw new Error(`${method} ${path} → 500 unexpected`);
@@ -64,8 +67,8 @@ function fakeApi(answers: Array<[RegExp, unknown]>, calls: string[]): FixtureApi
     };
     return {
         get: async <T>(path: string) => (await answer('GET', path)) as T,
-        post: async <T>(path: string) => (await answer('POST', path)) as T,
-        put: async <T>(path: string) => (await answer('PUT', path)) as T,
+        post: async <T>(path: string, data?: unknown) => (await answer('POST', path, data)) as T,
+        put: async <T>(path: string, data: unknown) => (await answer('PUT', path, data)) as T,
     };
 }
 
@@ -84,6 +87,7 @@ const EVERYTHING = {
     workflowRun: { id: 'wr1' }, peerAgent: { id: 'p1' }, integrationConnection: { id: 'c1' }, trustCenter: { id: 'tc1', slug: 'acme-corp' },
     nis2GapAssignment: { id: 'n1' }, orgSecurityInitiative: { id: 'oi1' }, auditPack: { id: 'pk1' },
     vendorAssessmentTemplate: { id: 'tpl1' },
+    auditEvidenceRequest: { id: 'er1' }, auditWorkpaper: { id: 'wp1' },
 };
 
 describe('fixture setup', () => {
@@ -134,6 +138,65 @@ describe('fixture setup', () => {
             'POST /api/t/acme-corp/admin/trust-center/enable',
             'POST /api/t/acme-corp/gap-assessments/nis2-run/assignments',
         ]));
+    });
+
+    it('opens the evidence request WITH a requestee, and makes the owner second line before the pilot', async () => {
+        /*
+            These two fixtures are in `EVERYTHING`, so every case above skips
+            them — which is how both of them shipped broken and failed on the
+            real product for two nights. Nulling them here is what exercises
+            them, and the BODY assertions are what the earlier harness could
+            not make: the evidence request failed on a missing body field
+            (`400 NO_REQUESTEES`), invisible to a method-and-path recorder.
+        */
+        const calls: string[] = [];
+        const bodies: Array<[string, unknown]> = [];
+        const api = fakeApi([
+            ...TOKEN_ANSWERS,
+            [/\/audits\/evidence-requests$/, { id: 'er-1' }],
+            [/\/line-of-defence$/, {}],
+            [/\/audit-pilot$/, { ok: true, applied: true, agentId: 'ag-1', steps: [{ kind: 'PLAN', outcome: 'CHANGED', detail: '' }] }],
+            [/\/runs$/, { id: 'run-1' }],
+        ], calls, bodies);
+        const missing = {
+            ...EVERYTHING,
+            auditEvidenceRequest: null,
+            auditWorkpaper: null,
+            audit: { id: 'a1' },
+            tenantMembership: { id: 'm1', userId: 'u-other' },
+            controlTestPlan: { id: 'ctp1' },
+        };
+        const out = await setUpAuditFixtures(api, api, ctx(missing));
+        expect(out.failed).toEqual(new Map());
+        expect(out.created).toEqual(expect.arrayContaining(['evidence request', 'audit workpaper']));
+        expect(calls).toEqual(expect.arrayContaining([
+            'POST /api/t/acme-corp/audits/evidence-requests',
+            'PUT /api/t/acme-corp/admin/members/m1/line-of-defence',
+            'POST /api/t/acme-corp/admin/agents/audit-pilot',
+            'POST /api/t/acme-corp/tests/plans/ctp1/runs',
+        ]));
+        // A requestee who is not the caller, and opened rather than drafted:
+        // the resolver takes the newest NON-draft request.
+        const request = bodies.find(([k]) => k.endsWith('/audits/evidence-requests'))?.[1] as Record<string, unknown>;
+        expect(request).toMatchObject({ auditId: 'a1', open: true, requesteeIds: ['u-other'] });
+        // Second line, because the pilot refuses any other owner and the seed
+        // declares no line at all.
+        expect(bodies.find(([k]) => k.endsWith('/line-of-defence'))?.[1]).toEqual({ lineOfDefence: 'SECOND' });
+    });
+
+    it("reports the pilot's OWN refusal, not a sentence of its own", async () => {
+        // The first version ignored the response and reported "set up no
+        // procedure test plan to run", which named nothing anybody could act
+        // on. The pilot returns a refusal rather than throwing.
+        const api = fakeApi([
+            ...TOKEN_ANSWERS,
+            [/\/audits\/evidence-requests$/, { id: 'er-1' }],
+            [/\/line-of-defence$/, {}],
+            [/\/audit-pilot$/, { ok: false, refusal: 'OWNER_NOT_INDEPENDENT', detail: 'owner-1 cannot own an auditor: owns a scanned agent.' }],
+        ], []);
+        const out = await setUpAuditFixtures(api, api, ctx({ ...EVERYTHING, auditEvidenceRequest: null, auditWorkpaper: null, audit: { id: 'a1' }, tenantMembership: { id: 'm1', userId: 'u-other' } }));
+        expect(out.failed.get('audit workpaper')).toContain('OWNER_NOT_INDEPENDENT');
+        expect(out.failed.get('audit workpaper')).toContain('owns a scanned agent');
     });
 
     it('records a failure with its reason, never throws, and runs the fixtures after it', async () => {

@@ -123,8 +123,6 @@ const TENANT_CHILD_TABLES: readonly string[] = [
     'AuditPackShare',
     'AuditPack',
     'AuditCycle',
-    'AuditorPackAccess',
-    'AuditorAccount',
     'Audit',
     // Vendor + assessments
     'VendorEvidenceBundleItem',

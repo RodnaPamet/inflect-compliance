@@ -152,7 +152,6 @@ const SIGNED_OFF: Array<{ name: string; members: readonly string[] }> = [
     {
         name: 'group 1 — GAP-21 hash columns, NOT NULL in DB / optional in schema',
         members: [
-            'ALTER TABLE "AuditorAccount" ALTER COLUMN "emailHash" DROP NOT NULL;',
             'ALTER TABLE "User" ALTER COLUMN "emailHash" DROP NOT NULL;',
             'ALTER TABLE "UserIdentityLink" ALTER COLUMN "emailAtLinkTimeHash" DROP NOT NULL;',
         ],
@@ -312,6 +311,53 @@ const SIGNED_OFF: Array<{ name: string; members: readonly string[] }> = [
             'ALTER TABLE "AssetVulnerability" DROP CONSTRAINT "AssetVulnerability_convertedRiskId_tenantId_fkey";',
             'ALTER TABLE "AssetVulnerability" ADD CONSTRAINT "AssetVulnerability_convertedRiskId_tenantId_fkey" FOREIGN KEY ("convertedRiskId", "tenantId") REFERENCES "Risk"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
             'ALTER TABLE "AssetVulnerability" ADD CONSTRAINT "AssetVulnerability_convertedFindingId_tenantId_fkey" FOREIGN KEY ("convertedFindingId", "tenantId") REFERENCES "Finding"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
+        ],
+    },
+    {
+        name: 'group 7 — #6036, a finding\'s own cycle pointer',
+        // Same permanent divergence as group 6, for one NEW column:
+        // `Finding.auditCycleId` -> AuditCycle (migration
+        // 20261130090000_finding_audit_review_track), the pointer a finding
+        // carried forward into a new cycle has before it has an audit. It is
+        // the exact shape of `Audit.auditCycleId` (group 3): composite so a
+        // cross-tenant pointer is unrepresentable, `ON DELETE SET NULL
+        // ("auditCycleId")` so purging a cycle nulls only the pointer. Prisma
+        // renders RESTRICT; we refuse.
+        members: [
+            'ALTER TABLE "Finding" DROP CONSTRAINT "Finding_auditCycleId_tenantId_fkey";',
+            'ALTER TABLE "Finding" ADD CONSTRAINT "Finding_auditCycleId_tenantId_fkey" FOREIGN KEY ("auditCycleId", "tenantId") REFERENCES "AuditCycle"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
+        ],
+    },
+    {
+        name: 'group 8 — #6038, an evidence request\'s control and checklist pointers',
+        // Same permanent divergence as groups 6 and 7, for two NEW columns:
+        // `AuditEvidenceRequest.controlId` -> Control and
+        // `.auditChecklistItemId` -> AuditChecklistItem (migration
+        // 20261201100000_audit_evidence_requests). Composite so a cross-tenant
+        // pointer is unrepresentable; `ON DELETE SET NULL ("<column>")` so
+        // deleting the control or the checklist item keeps the request and
+        // nulls only the pointer. Prisma renders RESTRICT; we refuse.
+        members: [
+            'ALTER TABLE "AuditEvidenceRequest" DROP CONSTRAINT "AuditEvidenceRequest_auditChecklistItemId_tenantId_fkey";',
+            'ALTER TABLE "AuditEvidenceRequest" DROP CONSTRAINT "AuditEvidenceRequest_controlId_tenantId_fkey";',
+            'ALTER TABLE "AuditEvidenceRequest" ADD CONSTRAINT "AuditEvidenceRequest_controlId_tenantId_fkey" FOREIGN KEY ("controlId", "tenantId") REFERENCES "Control"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
+            'ALTER TABLE "AuditEvidenceRequest" ADD CONSTRAINT "AuditEvidenceRequest_auditChecklistItemId_tenantId_fkey" FOREIGN KEY ("auditChecklistItemId", "tenantId") REFERENCES "AuditChecklistItem"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
+        ],
+    },
+    {
+        name: 'group 9 — #6017, a client-side control\'s report and control pointers',
+        // Same permanent divergence as group 8, for the two optional pointers
+        // of a NEW table: `VendorClientControl.documentId` -> VendorDocument
+        // and `.controlId` -> Control (migration
+        // 20261205120000_vendor_client_controls). Composite so a cross-tenant
+        // pointer is unrepresentable; `ON DELETE SET NULL ("<column>")` so
+        // deleting the report or the control keeps the row and nulls only the
+        // pointer. Prisma renders RESTRICT; we refuse.
+        members: [
+            'ALTER TABLE "VendorClientControl" DROP CONSTRAINT "VendorClientControl_controlId_tenantId_fkey";',
+            'ALTER TABLE "VendorClientControl" DROP CONSTRAINT "VendorClientControl_documentId_tenantId_fkey";',
+            'ALTER TABLE "VendorClientControl" ADD CONSTRAINT "VendorClientControl_documentId_tenantId_fkey" FOREIGN KEY ("documentId", "tenantId") REFERENCES "VendorDocument"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
+            'ALTER TABLE "VendorClientControl" ADD CONSTRAINT "VendorClientControl_controlId_tenantId_fkey" FOREIGN KEY ("controlId", "tenantId") REFERENCES "Control"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
         ],
     },
 ];

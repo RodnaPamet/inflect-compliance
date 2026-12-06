@@ -60,6 +60,15 @@ export async function getReports(ctx: RequestContext) {
             owner: r.treatmentOwner || assignedName(r.ownerUserId) || 'Unassigned',
             targetDate: r.targetDate,
             controls: r.controls.map((rc) => controlLabel(rc.control)).join(', '),
+            // The same facts, unworded, for a report in another language
+            // (#5996): the decision's code (null = untreated), whether anybody
+            // owns it, and each control's code and catalogue name.
+            treatmentDecision: r.treatment ?? null,
+            hasOwner: Boolean(r.treatmentOwner || assignedName(r.ownerUserId)),
+            controlRefs: r.controls.map((rc) => ({
+                code: rc.control.annexId || rc.control.code,
+                name: rc.control.name,
+            })),
         }));
 
         logger.info('report generation completed', {

@@ -66,10 +66,19 @@ const SET: RagEvaluationSet = RagEvaluationSetSchema.parse(SET_RAW);
 const PRICE_HASH = `sha256:${createHash('sha256').update(fs.readFileSync(path.join(REPO, 'evals/cost-meter/prices.json'))).digest('hex')}`;
 
 /** The deployment's HNSW index as its migration creates it: what the probe reads the build parameters from. */
+// The index as the LAST migration to create it builds it: a later migration
+// that rebuilds it with other parameters (20261205120000_knowledge_hnsw_ef_construction)
+// is the definition a deployed database holds.
 const MIGRATION_INDEX = (() => {
-    const sql = fs.readFileSync(path.join(REPO, 'prisma/migrations/20261115190000_knowledge_vector_store/migration.sql'), 'utf-8');
-    const stmt = /CREATE INDEX "KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx"[^;]*;/.exec(sql)?.[0];
-    if (!stmt) throw new Error('the knowledge store migration no longer creates the e5-small HNSW index');
+    const dir = path.join(REPO, 'prisma/migrations');
+    let stmt: string | undefined;
+    for (const m of fs.readdirSync(dir).filter((d) => /^\d{14}_/.test(d)).sort()) {
+        const file = path.join(dir, m, 'migration.sql');
+        if (!fs.existsSync(file)) continue;
+        const found = /CREATE INDEX "KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx"[^;]*;/.exec(fs.readFileSync(file, 'utf-8'))?.[0];
+        if (found) stmt = found;
+    }
+    if (!stmt) throw new Error('no migration creates the e5-small HNSW index');
     return { indexname: 'KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx', indexdef: stmt };
 })();
 
@@ -220,8 +229,11 @@ describe('3. the probe issues the product’s own store call', () => {
         expect(annQuery(probe)).toEqual({ ...call, strategy: 'index' });
     });
 
-    it('the probe’s own context (the index job’s) gets the filter a reader gets', async () => {
-        const call = await productCall(makeRequestContext('READER'), 5);
+    it('the probe’s own context (the index job’s) gets the filter a writer gets', async () => {
+        // A writer, since evidence file text (document parsing Phase 2.1) is
+        // searched for the write tier only: the probe measures the index over
+        // every source a caller can be searched over.
+        const call = await productCall(makeRequestContext('EDITOR'), 5);
         expect(productQuery(indexContext('probe-tenant'), call.embeddingRevision, call.embedding)).toEqual(call);
     });
 

@@ -81,19 +81,89 @@ const NextIntlClientProvider = ({ children }) =>
 const IntlProvider = NextIntlClientProvider;
 
 /**
+ * The ICU `plural` and `select` arguments, enough for a server module's own
+ * catalogue: `{n, plural, =0 {…} one {# day} other {# days}}` and
+ * `{kind, select, a {…} other {…}}`, nested, with `#` as the number. Plural
+ * categories come from `Intl.PluralRules` for the translator's locale, so a
+ * test sees the form a Bulgarian or English reader is sent. Anything else in
+ * braces is a plain `{param}`, interpolated as before.
+ */
+function formatIcu(message, params, locale) {
+    let out = '';
+    let i = 0;
+    while (i < message.length) {
+        const ch = message[i];
+        if (ch !== '{') {
+            out += ch;
+            i += 1;
+            continue;
+        }
+        const end = matchingBrace(message, i);
+        if (end === -1) {
+            out += message.slice(i);
+            break;
+        }
+        out += formatArgument(message.slice(i + 1, end), params, locale, message.slice(i, end + 1));
+        i = end + 1;
+    }
+    return out;
+}
+
+function matchingBrace(text, open) {
+    let depth = 0;
+    for (let j = open; j < text.length; j += 1) {
+        if (text[j] === '{') depth += 1;
+        else if (text[j] === '}') {
+            depth -= 1;
+            if (depth === 0) return j;
+        }
+    }
+    return -1;
+}
+
+function formatArgument(body, params, locale, raw) {
+    const m = /^\s*(\w+)\s*,\s*(plural|select)\s*,([\s\S]*)$/.exec(body);
+    if (!m) {
+        const name = body.trim();
+        return params && Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : raw;
+    }
+    const [, name, kind, rest] = m;
+    const options = {};
+    let j = 0;
+    while (j < rest.length) {
+        const sel = /^\s*(=?[\w]+)\s*\{/.exec(rest.slice(j));
+        if (!sel) break;
+        const open = j + sel[0].length - 1;
+        const close = matchingBrace(rest, open);
+        if (close === -1) break;
+        options[sel[1]] = rest.slice(open + 1, close);
+        j = close + 1;
+    }
+    const value = params ? params[name] : undefined;
+    if (kind === 'select') {
+        const chosen = options[String(value)] ?? options.other ?? raw;
+        return formatIcu(chosen, params, locale);
+    }
+    const n = Number(value);
+    const chosen = options[`=${n}`] ?? options[new Intl.PluralRules(locale).select(n)] ?? options.other;
+    if (chosen === undefined) return raw;
+    return formatIcu(chosen, params, locale).split('#').join(String(n));
+}
+
+/**
  * `createTranslator` over the catalogue the CALLER passes (a server module
  * wording a record in a workspace's language loads `messages/<locale>.json`
  * itself), so a test of such a module sees the real language it chose, not
- * this mock's English. `{param}` interpolation only, like the rest of this
- * mock: no ICU plural or select syntax.
+ * this mock's English. `{param}` interpolation plus `plural` and `select`
+ * (`formatIcu` above), so a count reads as the real translator renders it.
  */
-function createTranslator({ messages, namespace }) {
+function createTranslator({ locale, messages, namespace }) {
     return (key, params) => {
         const path = namespace ? `${namespace}.${key}` : key;
         const val = path
             .split('.')
             .reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), messages);
-        return interpolate(typeof val === 'string' ? val : path, params);
+        return typeof val === 'string' ? formatIcu(val, params, locale || 'en') : path;
     };
 }
 

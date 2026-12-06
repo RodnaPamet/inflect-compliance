@@ -1,0 +1,76 @@
+---
+route: /t/[tenantSlug]/audits/requests/[requestId]
+---
+
+# An evidence request
+
+An evidence request is the auditors' ask for one piece of evidence: what they need, by when, and from whom. Its page is where the people asked answer it and where the requesters decide whether the answer is enough.
+
+## Where to find it
+
+Click a request on [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md), or on the [{{ui:nav.audits}}](audits.md) page under the audit's checklist. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.crumb.audits}}** › **{{ui:audits.evidenceRequests.crumb}}** › the request's number.
+
+## Who can use it
+
+| Action | Who |
+| --- | --- |
+| See the request | Everyone who can see audits; a draft, only people doing audit fieldwork |
+| Link or upload evidence, and submit | The people the request asks, while it is open or returned |
+| Edit, send, accept, return, reopen or cancel | The requesters |
+| Discuss it | Everyone who can see it |
+
+The buttons on the page are exactly what you can do now. A button you do not see is something the request's status, or your part in it, does not allow. Nobody accepts their own answer: if a requester also submitted it, another requester accepts it.
+
+## What you see
+
+**The header.** The request's title and number, and **{{ui:audits.evidenceRequests.detail.metaStatus}}**, **{{ui:audits.evidenceRequests.detail.metaAudit}}**, **{{ui:audits.evidenceRequests.detail.metaDue}}** and, when it has one, the **{{ui:audits.evidenceRequests.detail.metaChecklistItem}}**.
+
+**{{ui:audits.evidenceRequests.detail.sectionDetails}}.** The details the requesters gave.
+
+**{{ui:audits.evidenceRequests.detail.sectionPeople}}.** The **{{ui:audits.evidenceRequests.detail.requesters}}** and the people it is **{{ui:audits.evidenceRequests.detail.requestees}}**.
+
+**{{ui:audits.evidenceRequests.detail.sectionEvidence}}.** The evidence linked to it, and the note given with the answer under **{{ui:audits.evidenceRequests.detail.sectionResponse}}**. Linking evidence to a request lets the people who can see the request download it.
+
+**{{ui:audits.evidenceRequests.detail.sectionTimeline}}.** When it was created, sent, submitted and decided, and by whom, with the **{{ui:audits.evidenceRequests.detail.returnReason}}** when it was returned.
+
+**{{ui:audits.evidenceRequests.detail.sectionComments}}.** A thread for questions about the request.
+
+## What you can do
+
+### Answer it
+
+1. Click **{{ui:audits.evidenceRequests.evidence.upload}}** to add a file, which becomes evidence and is linked at once, or choose existing evidence under **{{ui:audits.evidenceRequests.evidence.pick}}** and click **{{ui:audits.evidenceRequests.evidence.link}}**.
+2. Click **{{ui:audits.evidenceRequests.transition.SUBMIT}}**. Add a **{{ui:audits.evidenceRequests.act.noteLabel}}** to explain what you provided, or why there is none, and click **{{ui:audits.evidenceRequests.transition.SUBMIT}}** again.
+
+To take back a link, click **{{ui:audits.evidenceRequests.evidence.unlink}}**. You have a few seconds to click **{{ui:audits.evidenceRequests.evidence.undo}}**. The evidence itself stays in the library.
+
+### Decide on an answer
+
+- **{{ui:audits.evidenceRequests.transition.ACCEPT}}** closes the request as accepted.
+- **{{ui:audits.evidenceRequests.transition.RETURN}}** sends it back to the people asked. Give a **{{ui:audits.evidenceRequests.act.reasonLabel}}**; they see it.
+- **{{ui:audits.evidenceRequests.transition.REOPEN}}** sends an accepted request back, also with a reason.
+
+### Send a draft
+
+Click **{{ui:audits.evidenceRequests.transition.OPEN}}**. You are asked whether to email the people asked: **{{ui:audits.evidenceRequests.email.send}}** or **{{ui:audits.evidenceRequests.email.skip}}**.
+
+### Change or cancel it
+
+**{{ui:audits.evidenceRequests.detail.edit}}** changes what is asked, the due date and the people, while the request is a draft, open or returned. **{{ui:audits.evidenceRequests.transition.CANCEL}}** closes it for good; it keeps its history.
+
+## What happens next
+
+Each step rings the bell for the people it concerns, never for the person who took it: the people asked when the request is sent, returned or reopened; the requesters when an answer is submitted; both sides when it is accepted or cancelled. While the request is open or returned, both sides are reminded a week before the due date, the day before and on the day. See [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md#staying-informed).
+
+## Empty and error states
+
+| What you see | What it means | What to do |
+| --- | --- | --- |
+| **{{ui:audits.evidenceRequests.detail.notFound}}** | The request does not exist, is in another workspace, or is a draft you cannot see | Go back to the list |
+| **{{ui:audits.evidenceRequests.detail.noEvidence}}** | Nothing is linked yet | Link or upload evidence |
+| **{{ui:audits.evidenceRequests.act.failed}}**, or a reason | The step was refused | Follow the reason, then try again |
+
+## Related
+
+- [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md), every request, and importing and exporting them.
+- [{{ui:nav.evidence}}](evidence.md), the evidence library.

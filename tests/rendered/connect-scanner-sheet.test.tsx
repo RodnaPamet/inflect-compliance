@@ -66,7 +66,7 @@ const PLAINTEXT = 'iflk_live_secret_value';
 const view = (connect: HarnessScannerKeysView['connect'], withLiveKey = false): HarnessScannerKeysView => ({
     keys: {
         rows: withLiveKey
-            ? [{ id: 'key_1', agentId: 'agt_active', agentName: 'Estate scanner', keyFingerprint: 'a'.repeat(64), createdAt: '2026-11-01T00:00:00.000Z', revokedAt: null }]
+            ? [{ id: 'key_1', agentId: 'agt_active', agentName: 'Estate scanner', keyFingerprint: 'a'.repeat(64), mlDsa: false, createdAt: '2026-11-01T00:00:00.000Z', revokedAt: null }]
             : [],
         truncated: false,
     },

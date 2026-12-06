@@ -41,10 +41,17 @@ describe('deleteKnowledgeOfPurgedRow', () => {
         expect(calls[0].values).toEqual(['tenant-1', 'pv-1']);
     });
 
+    it('a purged evidence file takes its own parsed chunks (document parsing Phase 2.4)', async () => {
+        const { db, calls } = recorder();
+        await deleteKnowledgeOfPurgedRow(db, 'FileRecord', 'tenant-1', 'f-1');
+        expect(calls[0].sql).toMatch(/"sourceModel" = 'FileRecord' AND "sourceId" = \$2$/);
+        expect(calls[0].values).toEqual(['tenant-1', 'f-1']);
+    });
+
     it('every other soft-delete model, and a row with no tenant, sends no statement', async () => {
         const { db, calls } = recorder();
         for (const model of SOFT_DELETE_MODELS) {
-            if (model === 'Policy') continue;
+            if (model === 'Policy' || model === 'FileRecord') continue;
             await expect(deleteKnowledgeOfPurgedRow(db, model, 'tenant-1', 'x')).resolves.toBe(0);
         }
         await expect(deleteKnowledgeOfPurgedRow(db, 'Policy', null, 'x')).resolves.toBe(0);

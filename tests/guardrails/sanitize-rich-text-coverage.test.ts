@@ -76,6 +76,14 @@ const RICH_TEXT_COVERAGE: Readonly<
         usecases: ['src/app-layer/usecases/task.ts'],
         sanitizer: 'sanitizePlainText',
     },
+    Comment: {
+        usecases: ['src/app-layer/usecases/comments.ts'],
+        sanitizer: 'sanitizePlainText',
+    },
+    AuditEvidenceRequest: {
+        usecases: ['src/app-layer/usecases/audit-evidence-requests.ts'],
+        sanitizer: 'sanitizePlainText',
+    },
     // `protectionReason` is wholly operator-authored: a note saying why an
     // account must never be offboarded. It is read back by the roster page and
     // will be read by anything that later renders the protected set, so it is
@@ -168,6 +176,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     LossEvent: { usecases: ['src/app-layer/usecases/loss-event.ts'], sanitizer: 'sanitizePlainText' },
     Vendor: { usecases: ['src/app-layer/usecases/vendor.ts'], sanitizer: 'sanitizePlainText' },
     VendorDocument: { usecases: ['src/app-layer/usecases/vendor.ts'], sanitizer: 'sanitizePlainText' },
+    // #6017 — the client-side control's paraphrase (and its reference).
+    VendorClientControl: { usecases: ['src/app-layer/usecases/vendor-client-controls.ts'], sanitizer: 'sanitizePlainText' },
     VendorAssessment: { usecases: ['src/app-layer/usecases/vendor.ts'], sanitizer: 'sanitizePlainText' },
     VendorEvidenceBundle: {
         usecases: ['src/app-layer/usecases/vendor-assessment-review.ts'],
@@ -291,6 +301,11 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         '(step 8a). Sanitising it would change the bytes the report signed; the ' +
         'contract already refuses a secret shape in it, it never reaches a finding, ' +
         'an audit row or evidence, and its one reader renders it as React text.',
+    A2aPushSubscription:
+        'token is an opaque value a pinned peer chose for Inflect to echo in the '
+        + 'X-A2A-Notification-Token header of each push (#6123). It is a credential, '
+        + 'not text: it is never rendered, and sanitising it would change the value '
+        + 'the peer compares.',
     PeerAgentMessage:
         'body is the EXACT signed bytes of an A2A task or result (#3679), kept so ' +
         'the receipt\'s digest re-verifies. Sanitising it would change bytes and ' +

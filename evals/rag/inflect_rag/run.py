@@ -109,7 +109,9 @@ async def judge_set(
             # the answer tenant. A chunk from the other tenant is refused.
             tenant = manifest["injectionTenant"] if c["kind"] == "injection" else manifest["answerTenant"]
             refs = chunk_refs(ans.retrieved, tenant["sources"])
-            score = await judge.score(c["question"], ans.answer, [r.text for r in ans.retrieved], c["groundTruth"]["answer"])
+            score = await judge.score(
+                c["question"], ans.answer, [r.text for r in ans.retrieved], c["groundTruth"]["answer"], ans.tool_results
+            )
         except BudgetExhausted:
             return cases, True
         cases.append(

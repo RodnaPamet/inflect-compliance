@@ -60,7 +60,7 @@ jest.mock('@/app-layer/usecases/finding', () => ({
     createFinding: jest.fn().mockResolvedValue({ id: 'f1' }),
 }));
 jest.mock('@/app-layer/usecases/task', () => ({
-    createTask: jest.fn().mockResolvedValue({ id: 't1', key: 'TASK-1' }),
+    createChecklistFailureTask: jest.fn().mockResolvedValue({ id: 't1', key: 'TASK-1' }),
 }));
 
 import {
@@ -70,7 +70,7 @@ import {
 import { runInTenantContext } from '@/lib/db-context';
 import { AuditRepository } from '@/app-layer/repositories/AuditRepository';
 import { createFinding } from '@/app-layer/usecases/finding';
-import { createTask } from '@/app-layer/usecases/task';
+import { createChecklistFailureTask } from '@/app-layer/usecases/task';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { logEvent } from '@/app-layer/events/audit';
 import { makeRequestContext } from '../../helpers/make-context';
@@ -83,7 +83,7 @@ const mockUpdate = AuditRepository.update as jest.MockedFunction<typeof AuditRep
 const mockCreateItem = AuditRepository.createChecklistItem as jest.MockedFunction<typeof AuditRepository.createChecklistItem>;
 const mockUpdateItem = AuditRepository.updateChecklistItem as jest.MockedFunction<typeof AuditRepository.updateChecklistItem>;
 const mockCreateFinding = createFinding as jest.MockedFunction<typeof createFinding>;
-const mockCreateTask = createTask as jest.MockedFunction<typeof createTask>;
+const mockCreateTask = createChecklistFailureTask as jest.MockedFunction<typeof createChecklistFailureTask>;
 const mockSanitize = sanitizePlainText as jest.MockedFunction<typeof sanitizePlainText>;
 const mockLog = logEvent as jest.MockedFunction<typeof logEvent>;
 const mockLockStatus = AuditRepository.lockStatus as jest.MockedFunction<typeof AuditRepository.lockStatus>;
@@ -350,7 +350,9 @@ describe('updateAudit', () => {
 
             expect(mockCreateTask).toHaveBeenCalledTimes(1);
             const taskArg = mockCreateTask.mock.calls[0][1];
-            expect(taskArg).toMatchObject({ type: 'AUDIT_FINDING' });
+            // The type, source and (absent) assignee are fixed inside
+            // `createChecklistFailureTask`; the cascade names the finding.
+            expect(taskArg).toMatchObject({ findingId: 'f1' });
             expect((taskArg.metadataJson as Record<string, unknown>).findingId).toBe('f1');
         });
 
@@ -385,6 +387,77 @@ describe('updateAudit', () => {
             expect(mockCreateFinding).not.toHaveBeenCalled();
             expect(mockCreateTask).not.toHaveBeenCalled();
         });
+    });
+});
+
+// ── #6035 — the Auditor's fieldwork: checklist results, through audits.fieldwork ──
+describe('updateAudit — audit fieldwork (#6035)', () => {
+    function priorDb(result = 'NOT_TESTED') {
+        return fakeUpdateDb({ priorItems: [{ id: 'i1', prompt: 'P1', result, auditId: 'a1' }] });
+    }
+
+    it.each(['PASS', 'NOT_TESTED', 'NOT_APPLICABLE'] as const)('an AUDITOR records %s, and nothing cascades', async (result) => {
+        mockRunInTx.mockImplementationOnce(async (_ctx, fn) => fn(priorDb() as never));
+
+        await updateAudit(makeRequestContext('AUDITOR'), 'a1', {
+            checklistUpdates: [{ id: 'i1', result: result as never, notes: 'sampled 5' }],
+        });
+
+        expect(mockUpdateItem).toHaveBeenCalledTimes(1);
+        expect((mockUpdateItem.mock.calls[0] as any[])[4].result).toBe(result);
+        expect(mockCreateFinding).not.toHaveBeenCalled();
+        expect(mockCreateTask).not.toHaveBeenCalled();
+    });
+
+    it('an AUDITOR’s FAIL opens the finding and its remediation task, once', async () => {
+        mockRunInTx.mockImplementationOnce(async (_ctx, fn) => fn(priorDb() as never));
+
+        await updateAudit(makeRequestContext('AUDITOR'), 'a1', {
+            checklistUpdates: [{ id: 'i1', result: 'FAIL', notes: 'no evidence of review' }],
+        });
+
+        expect(mockCreateFinding).toHaveBeenCalledTimes(1);
+        expect(mockCreateTask).toHaveBeenCalledTimes(1);
+        const taskArg = mockCreateTask.mock.calls[0][1] as Record<string, unknown>;
+        expect(taskArg).not.toHaveProperty('assigneeUserId');
+    });
+
+    it('moving away from Not applicable opens nothing', async () => {
+        mockRunInTx.mockImplementationOnce(async (_ctx, fn) => fn(priorDb('NOT_APPLICABLE') as never));
+
+        await updateAudit(makeRequestContext('AUDITOR'), 'a1', { checklistUpdates: [{ id: 'i1', result: 'PASS' }] });
+
+        expect(mockCreateFinding).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['the title', { title: 'Renamed' }],
+        ['the status', { status: 'COMPLETED' as const }],
+        ['a cleared field', { auditors: null }],
+    ])('an AUDITOR changing %s alongside a result is refused before anything is read', async (_label, extra) => {
+        await expect(
+            updateAudit(makeRequestContext('AUDITOR'), 'a1', {
+                ...extra,
+                checklistUpdates: [{ id: 'i1', result: 'PASS' }],
+            }),
+        ).rejects.toThrow();
+        expect(mockRunInTx).not.toHaveBeenCalled();
+        expect(mockUpdateItem).not.toHaveBeenCalled();
+    });
+
+    it('a READER recording a result is refused', async () => {
+        await expect(
+            updateAudit(makeRequestContext('READER'), 'a1', { checklistUpdates: [{ id: 'i1', result: 'PASS' }] }),
+        ).rejects.toThrow(/permission to record audit fieldwork/);
+        expect(mockRunInTx).not.toHaveBeenCalled();
+    });
+
+    it('a custom role on an AUDITOR base without audits.fieldwork is refused', async () => {
+        const ctx = makeRequestContext('AUDITOR');
+        ctx.appPermissions = { ...ctx.appPermissions!, audits: { ...ctx.appPermissions!.audits, fieldwork: false } };
+        await expect(
+            updateAudit(ctx, 'a1', { checklistUpdates: [{ id: 'i1', result: 'PASS' }] }),
+        ).rejects.toThrow(/permission to record audit fieldwork/);
     });
 });
 

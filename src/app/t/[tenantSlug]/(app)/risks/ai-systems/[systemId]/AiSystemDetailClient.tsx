@@ -33,6 +33,7 @@ import { CACHE_KEYS } from '@/lib/swr-keys';
 import { aiActTierTone, isKnownAiActTier } from '@/lib/eu-ai-act/tier-display';
 import { apiErrorMessage } from '@/lib/api-error';
 import { formatDate } from '@inflect/ui/lib/format-date';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 const ClassifyAiSystemModal = dynamic(() => import('./ClassifyAiSystemModal').then((m) => m.ClassifyAiSystemModal));
 
@@ -97,6 +98,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 export function AiSystemDetailClient({ system, drafts: initialDrafts = [], tenantSlug, canWrite, canOpenApprovalQueue }: Props) {
     const tx = useTranslations('risks');
+    const tc = useContentText();
     const tierLabel = isKnownAiActTier(system.riskTier)
         ? tx(`aiSystems.filterEnums.riskTier.${system.riskTier}`)
         : system.riskTier;
@@ -233,16 +235,28 @@ export function AiSystemDetailClient({ system, drafts: initialDrafts = [], tenan
                 ) : (
                     <ul className="space-y-tight">
                         {system.requirementLinks.map((l) => (
-                            <li key={l.id} className="flex items-start gap-tight text-sm" data-testid={`ai-system-obligation-${l.id}`}>
+                            <li key={l.id} className="flex flex-wrap items-start gap-tight text-sm" data-testid={`ai-system-obligation-${l.id}`}>
                                 {/* #4777 — the framework's name, not its key, and a way to it. */}
-                                <StatusBadge variant="info" size="sm">
-                                    {l.requirement.framework.name} {l.requirement.code}
+                                {/*
+                                    #6010 — the badge carries a framework NAME plus a code, and the
+                                    shared badge is `whitespace-nowrap`. In Bulgarian that one line is
+                                    wider than a 360px phone, so it pushed this link to x=402 on a
+                                    360px screen — clean off it. The row wraps and the badge's own text
+                                    may wrap; nothing here is allowed to force the row wider than the
+                                    screen. English fit, which is why only the Bulgarian runs failed.
+                                */}
+                                <StatusBadge variant="info" size="sm" className="whitespace-normal">
+                                    {tc(l.requirement.framework.name)} {l.requirement.code}
                                 </StatusBadge>
                                 <Link
                                     href={`/t/${tenantSlug}/frameworks/${encodeURIComponent(l.requirement.framework.key)}`}
-                                    className="text-content-default underline-offset-2 hover:underline"
+                                    // #6010 again: giving this link its own line (above) made it one
+                                    // line TALL — 20px, under the 24px floor — on all three
+                                    // configurations. `inline-flex` so a min-height applies at all,
+                                    // and the 44px floor on touch only, as `/frameworks` does.
+                                    className="inline-flex min-w-0 items-center break-words text-content-default underline-offset-2 hover:underline pointer-coarse:min-h-11"
                                 >
-                                    {l.requirement.title}
+                                    {tc(l.requirement.title)}
                                 </Link>
                             </li>
                         ))}

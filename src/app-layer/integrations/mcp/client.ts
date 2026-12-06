@@ -51,6 +51,9 @@ import { findInternalSecret } from './egress-scan';
 import { MCP_TOOL_NAME_MAX_LENGTH } from '@/lib/mcp/external-tool-name';
 import {
     LATEST_PROTOCOL_VERSION,
+    META_PROTOCOL_VERSION,
+    MODERN_PROTOCOL_VERSIONS,
+    SUPPORTED_PROTOCOL_VERSIONS,
     type JsonRpcResponse,
     type McpToolDescriptor,
     type McpToolResult,
@@ -129,8 +132,97 @@ const CLIENT_INFO = { name: 'inflect-compliance', version: '1.0.0' } as const;
 
 let nextId = 0;
 
+// ─── Which protocol era a server speaks (#6119) ─────────────────────────────
+//
+// A 2026-07-28 server is STATELESS: each request names its version and
+// capabilities in `params._meta`, and the HTTP headers mirror the body. A
+// handshake-era server (2025-06-18 and earlier) knows nothing of that. This
+// client speaks both, and finds out which a server is the way the transport
+// specification describes for HTTP: send the stateless form first, then
+//
+//   - a 200 whose result carries `resultType` is a stateless server, and one
+//     whose result does not is a handshake server (a stateless server MUST send
+//     it). Either way the answer stands: a handshake server that ignored our
+//     `_meta` still answered the request;
+//   - a 400, 404 or 405 carrying a stateless error (-32020, -32021, -32022, or
+//     -32601 on a 404) is a stateless server refusing, and is reported as such,
+//     EXCEPT a -32022 that lists a handshake version we speak, which is a
+//     dual-era server telling us to use it;
+//   - a 400, 404 or 405 with any other body is a handshake server that refused
+//     the unfamiliar shape, and the request is sent ONCE more in the old form.
+//     A refusal executed nothing, so the second send cannot repeat an effect.
+//
+// The answer is remembered per endpoint for `ERA_TTL_MS`, as the specification
+// suggests, so the detection costs at most one extra request an hour. Any
+// other failure (401, 403, 5xx, a timeout) says nothing about the era and
+// changes nothing.
+//
+// The legacy-access client (`src/lib/mcp/client/`) keeps the handshake alone:
+// its servers implement our own contract (owner decision, 2026-12-05).
+
+/** The stateless revision this client speaks. */
+const MODERN_VERSION = MODERN_PROTOCOL_VERSIONS[0];
+
+type Era = 'modern' | 'legacy';
+
+/** How long an endpoint's era is remembered. */
+const ERA_TTL_MS = 60 * 60 * 1000;
+/** How many endpoints are remembered at once; the oldest is forgotten first. */
+const ERA_CACHE_MAX = 1000;
+
+const eraByEndpoint = new Map<string, { era: Era; at: number }>();
+
+function rememberedEra(url: string): Era | undefined {
+    const entry = eraByEndpoint.get(url);
+    if (!entry) return undefined;
+    if (Date.now() - entry.at > ERA_TTL_MS) {
+        eraByEndpoint.delete(url);
+        return undefined;
+    }
+    return entry.era;
+}
+
+function rememberEra(url: string, era: Era): void {
+    eraByEndpoint.delete(url);
+    eraByEndpoint.set(url, { era, at: Date.now() });
+    if (eraByEndpoint.size > ERA_CACHE_MAX) {
+        const oldest = eraByEndpoint.keys().next().value;
+        if (oldest !== undefined) eraByEndpoint.delete(oldest);
+    }
+}
+
+/** Forget every endpoint's era. For tests, which share one module across cases. */
+export function forgetMcpProtocolEras(): void {
+    eraByEndpoint.clear();
+}
+
+/** The era this client would speak to `url` next, if it has learned it. For tests and diagnostics. */
+export function knownMcpProtocolEra(url: string): Era | undefined {
+    return rememberedEra(url);
+}
+
+/** The stateless refusals the transport binds to a 400. */
+const MODERN_REFUSAL_CODES: ReadonlySet<number> = new Set([-32020, -32021, -32022]);
+
 /**
- * One JSON-RPC round trip.
+ * A header value as the 2026-07-28 transport carries it: as-is when it is plain
+ * visible ASCII, otherwise (or when it looks like the sentinel itself) as
+ * `=?base64?…?=` over its UTF-8.
+ */
+function headerValue(value: string): string {
+    const plain = /^[\x21-\x7E](?:[\x20-\x7E]*[\x21-\x7E])?$/.test(value);
+    const looksLikeSentinel = value.startsWith('=?base64?') && value.endsWith('?=');
+    return plain && !looksLikeSentinel ? value : `=?base64?${Buffer.from(value, 'utf8').toString('base64')}?=`;
+}
+
+/** What one POST came back as, before the era decides what it means. */
+type Exchange =
+    | { kind: 'reply'; reply: JsonRpcResponse }
+    | { kind: 'refused'; status: number; reply: JsonRpcResponse | null; challenge: string | null };
+
+/**
+ * One JSON-RPC round trip, retried once in the handshake form when a server
+ * refuses the stateless one (see the era notes above).
  *
  * Notifications are not supported and that is deliberate: every call this
  * client makes is on behalf of an agent step that has to be recorded, and a
@@ -158,10 +250,124 @@ async function rpc(
         );
     }
 
+    if (rememberedEra(opts.url) !== 'legacy') {
+        const exchange = await post(opts, method, params, 'modern');
+        if (exchange.kind === 'reply') {
+            const reply = exchange.reply;
+            if ('result' in reply) {
+                const result = reply.result as Record<string, unknown> | undefined;
+                rememberEra(opts.url, result && typeof result === 'object' && 'resultType' in result ? 'modern' : 'legacy');
+                return modernResult(result, method);
+            }
+            if (!fallsBackToHandshake(reply)) {
+                if (MODERN_REFUSAL_CODES.has(reply.error.code)) rememberEra(opts.url, 'modern');
+                throw refusal(reply, method);
+            }
+        } else if (exchange.reply && isModernRefusal(exchange.status, exchange.reply)) {
+            rememberEra(opts.url, 'modern');
+            if (!fallsBackToHandshake(exchange.reply)) throw refusal(exchange.reply, method);
+        } else if (![400, 404, 405].includes(exchange.status)) {
+            throw httpRefusal(exchange, method);
+        }
+        // A handshake server, or a dual-era one that named a handshake version.
+        rememberEra(opts.url, 'legacy');
+    }
+
+    const exchange = await post(opts, method, params, 'legacy');
+    if (exchange.kind === 'refused') throw httpRefusal(exchange, method);
+    if ('error' in exchange.reply && exchange.reply.error) throw refusal(exchange.reply, method);
+    return (exchange.reply as { result?: unknown }).result;
+}
+
+/** A stateless refusal carried on a 400, or a method-not-found on a 404. */
+function isModernRefusal(status: number, reply: JsonRpcResponse): boolean {
+    if (!('error' in reply) || !reply.error) return false;
+    if (status === 400 && MODERN_REFUSAL_CODES.has(reply.error.code)) return true;
+    return status === 404 && reply.error.code === -32601;
+}
+
+/** A -32022 that lists a handshake version this client speaks, and not ours. */
+function fallsBackToHandshake(reply: JsonRpcResponse): boolean {
+    if (!('error' in reply) || !reply.error || reply.error.code !== -32022) return false;
+    const supported = (reply.error.data as { supported?: unknown } | undefined)?.supported;
+    if (!Array.isArray(supported) || supported.includes(MODERN_VERSION)) return false;
+    return supported.some((v) => (SUPPORTED_PROTOCOL_VERSIONS as readonly unknown[]).includes(v));
+}
+
+/**
+ * A stateless result, as a caller reads it: the `resultType` framing removed,
+ * so a result reads the same whichever era answered. A result asking for more
+ * input (`input_required`) is a request this client cannot answer.
+ */
+function modernResult(result: Record<string, unknown> | undefined, method: string): unknown {
+    if (!result || typeof result !== 'object' || !('resultType' in result)) return result;
+    const { resultType, ...rest } = result;
+    if (resultType !== 'complete') {
+        throw new McpClientError(
+            `MCP server answered ${method} with a result this client cannot act on (${boundedServerText(String(resultType))})`,
+        );
+    }
+    return rest;
+}
+
+function refusal(reply: JsonRpcResponse, method: string): McpClientError {
+    const error = (reply as { error: { code: number; message?: unknown } }).error;
+    // BOUNDED and control-character-stripped: this is attacker-influenced text
+    // of unknown shape, and an error string is one of the few places in this
+    // codebase that reliably reaches a log.
+    //
+    // It used to be interpolated verbatim. The body cap is the only limit a
+    // JSON-RPC `error.message` had, so a hostile or merely broken server could
+    // put most of a megabyte of arbitrary text into the thrown error — and from
+    // there into the API error response, the logs, and any run step or audit
+    // text built from it. Control characters could break the line structure of
+    // whatever read it.
+    //
+    // The same call `describeAuthChallenge` makes, and for the same stated
+    // reason. The CODE is passed through untouched — it is a number, and it is
+    // the part worth acting on.
+    return new McpClientError(`MCP server refused ${method}: ${boundedServerText(error.message)}`, error.code);
+}
+
+function httpRefusal(exchange: { status: number; challenge: string | null }, method: string): McpClientError {
+    return new McpClientError(
+        `MCP server answered HTTP ${exchange.status} to ${method}${exchange.challenge ? ` (${exchange.challenge})` : ''}`,
+    );
+}
+
+/** One POST, in the era given. */
+async function post(
+    opts: McpClientOptions,
+    method: string,
+    params: Record<string, unknown> | undefined,
+    era: Era,
+): Promise<Exchange> {
     const timeoutMs = opts.timeoutMs ?? MCP_CALL_TIMEOUT_MS;
     const maxBytes = opts.maxResponseBytes ?? MCP_MAX_RESPONSE_BYTES;
 
     const requestId = `ic-${++nextId}`;
+
+    const sentParams =
+        era === 'modern'
+            ? {
+                  ...(params ?? {}),
+                  _meta: {
+                      [META_PROTOCOL_VERSION]: MODERN_VERSION,
+                      'io.modelcontextprotocol/clientCapabilities': {},
+                      'io.modelcontextprotocol/clientInfo': CLIENT_INFO,
+                  },
+              }
+            : params;
+    const name = params?.name ?? params?.uri;
+    const mirrored: Record<string, string> =
+        era === 'modern'
+            ? {
+                  'Mcp-Method': method,
+                  ...(typeof name === 'string' && (method === 'tools/call' || method === 'resources/read' || method === 'prompts/get')
+                      ? { 'Mcp-Name': headerValue(name) }
+                      : {}),
+              }
+            : {};
 
     // EGRESS lives in `wire-transport.ts` (#3303): one `safeFetch` branch, one
     // byte cap, one timer. Two behaviours arrive with the move and are NOT
@@ -179,16 +385,17 @@ async function rpc(
             url: opts.url,
             headers: {
                 'Content-Type': 'application/json',
-                // Both, because the 2025-06-18 transport may answer either.
+                // Both, because either revision's transport may answer either.
                 Accept: 'application/json, text/event-stream',
-                'MCP-Protocol-Version': LATEST_PROTOCOL_VERSION,
+                'MCP-Protocol-Version': era === 'modern' ? MODERN_VERSION : LATEST_PROTOCOL_VERSION,
+                ...mirrored,
                 ...(opts.authorization ? { Authorization: opts.authorization } : {}),
             },
             body: JSON.stringify({
                 jsonrpc: '2.0',
                 id: requestId,
                 method,
-                ...(params ? { params } : {}),
+                ...(sentParams ? { params: sentParams } : {}),
             }),
             timeoutMs,
         });
@@ -198,11 +405,20 @@ async function rpc(
 
     if (!res.ok) {
         const challenge = describeAuthChallenge(res.headers.get('www-authenticate'));
-        // No body will be read on this path, so release the transport's timer.
-        res.discard();
-        throw new McpClientError(
-            `MCP server answered HTTP ${res.status} to ${method}${challenge ? ` (${challenge})` : ''}`,
-        );
+        // A stateless server says why it refused in the body of a 400 or 404,
+        // and only those can tell the eras apart; every other failure is
+        // reported by its status, and no body is read on that path.
+        if (era !== 'modern' || ![400, 404, 405].includes(res.status)) {
+            res.discard();
+            return { kind: 'refused', status: res.status, reply: null, challenge };
+        }
+        let reply: JsonRpcResponse | null = null;
+        try {
+            reply = parseReply(await res.readBody(maxBytes), res.headers.get('content-type') ?? '', requestId);
+        } catch {
+            reply = null;
+        }
+        return { kind: 'refused', status: res.status, reply, challenge };
     }
 
     let text: string;
@@ -218,9 +434,7 @@ async function rpc(
     // client did not keep — Microsoft's Entra MCP server answers every call in
     // SSE, and the whole transport failed against it with "non-JSON body".
     const contentType = res.headers.get('content-type') ?? '';
-    const payload = contentType.includes('text/event-stream')
-        ? sseReplyTo(text, requestId)
-        : text;
+    const payload = contentType.includes('text/event-stream') ? sseReplyTo(text, requestId) : text;
 
     if (payload === null) {
         // The stream parsed but carried no reply to THIS call. Distinguished
@@ -229,39 +443,22 @@ async function rpc(
         throw new McpClientError(`MCP server sent no reply to ${method} in its event stream`);
     }
 
-    let parsed: JsonRpcResponse;
     try {
-        parsed = JSON.parse(payload) as JsonRpcResponse;
+        return { kind: 'reply', reply: JSON.parse(payload) as JsonRpcResponse };
     } catch {
         // The body is NOT included in the message. It is attacker-influenced
         // text of unknown shape, and an error string is one of the few places
         // in this codebase that reliably reaches a log.
         throw new McpClientError(`MCP server returned a non-JSON body for ${method}`);
     }
+}
 
-    if ('error' in parsed && parsed.error) {
-        // BOUNDED and control-character-stripped, for the reason the catch four
-        // lines up already gives about the raw body: this is attacker-influenced
-        // text of unknown shape, and an error string is one of the few places in
-        // this codebase that reliably reaches a log.
-        //
-        // It used to be interpolated verbatim. The body cap is the only limit a
-        // JSON-RPC `error.message` had, so a hostile or merely broken server
-        // could put most of a megabyte of arbitrary text into the thrown error
-        // — and from there into the API error response, the logs, and any run
-        // step or audit text built from it. Control characters could break the
-        // line structure of whatever read it.
-        //
-        // The same call `describeAuthChallenge` makes below, and for the same
-        // stated reason: "a hostile server could otherwise put a megabyte into a
-        // header and have us paste it into every log line." The CODE is passed
-        // through untouched — it is a number, and it is the part worth acting on.
-        throw new McpClientError(
-            `MCP server refused ${method}: ${boundedServerText(parsed.error.message)}`,
-            parsed.error.code,
-        );
-    }
-    return (parsed as { result?: unknown }).result;
+/** A refusal body read for its JSON-RPC error, or `null` when it holds none. */
+function parseReply(text: string, contentType: string, requestId: string): JsonRpcResponse | null {
+    const payload = contentType.includes('text/event-stream') ? sseReplyTo(text, requestId) : text;
+    if (payload === null) return null;
+    const parsed = JSON.parse(payload) as unknown;
+    return parsed && typeof parsed === 'object' && 'error' in parsed ? (parsed as JsonRpcResponse) : null;
 }
 
 /**
@@ -360,7 +557,31 @@ export function describeAuthChallenge(header: string | null | undefined): string
     return parts.length > 0 ? parts.join(' ') : null;
 }
 
-export async function initialize(opts: McpClientOptions): Promise<{ protocolVersion: string }> {
+/**
+ * Which protocol a server speaks, for a connection test (#6119).
+ *
+ * `server/discover` first, the stateless revision's own question. A server
+ * that answers it naming 2026-07-28 is stateless and needs no handshake. A
+ * handshake-era server does not know the method (or answers in the old shape),
+ * and is then asked `initialize`, as before. Either way the endpoint's era is
+ * remembered for the calls that follow.
+ */
+export async function negotiateProtocol(opts: McpClientOptions): Promise<{ protocolVersion: string }> {
+    if (rememberedEra(opts.url) !== 'legacy') {
+        try {
+            const discovered = (await rpc(opts, 'server/discover', {})) as { supportedVersions?: unknown } | undefined;
+            const versions = discovered?.supportedVersions;
+            if (rememberedEra(opts.url) === 'modern' && Array.isArray(versions) && versions.includes(MODERN_VERSION)) {
+                return { protocolVersion: MODERN_VERSION };
+            }
+        } catch (e) {
+            // Method-not-found is a handshake server that has never heard of
+            // the stateless revision. Anything else is a real failure.
+            if (!(e instanceof McpClientError) || e.code !== -32601) throw e;
+        }
+        rememberEra(opts.url, 'legacy');
+    }
+
     const result = (await rpc(opts, 'initialize', {
         protocolVersion: LATEST_PROTOCOL_VERSION,
         capabilities: {},

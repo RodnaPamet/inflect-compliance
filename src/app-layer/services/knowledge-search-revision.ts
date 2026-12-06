@@ -16,7 +16,12 @@
  *   rerankModel     null — the query path has no reranker yet
  *                   (`nemotron-retriever.md` Phase 2 changes this, and with it
  *                   the key, which forces a new record)
- *   chunker         `paragraph@1`, the index job's chunker
+ *   chunker         the index job's chunkers: `paragraph@1` while no parser
+ *                   is configured, and with one also `sections@1` under the
+ *                   parser's backend, version and table-stitch rule
+ *                   (document parsing Phase 2.3, `knowledgeIndexChunkerRevision`).
+ *                   The parser term is an ARGUMENT (`deploymentParserRevision()`
+ *                   in production), never read here
  *   k               `KNOWLEDGE_RETRIEVAL_K`: every search retrieves this many
  *                   and returns the first `k` the caller asked for, so any
  *                   smaller `k` is a prefix of exactly what the record measured
@@ -34,7 +39,7 @@
  */
 import { HNSW_BUILD, HNSW_SEARCH } from '@/app-layer/repositories/vector-search-params';
 import type { RetrieverRevision } from '@/lib/ai/embeddings/revision';
-import { PARAGRAPH_CHUNKER_REVISION } from '@/lib/knowledge/paragraph-chunker';
+import { knowledgeIndexChunkerRevision } from '@/lib/knowledge/section-chunker';
 
 /** The most hits `search_knowledge` returns in one call, and the bound on its `k` argument. */
 export const KNOWLEDGE_SEARCH_MAX_K = 20;
@@ -55,12 +60,17 @@ export interface EmbeddingRouteFacts {
     readonly dimensions: number;
 }
 
-export function knowledgeRetrieverRevision(route: EmbeddingRouteFacts): RetrieverRevision {
+/**
+ * The revision for an embedding route and a parser revision (`null` = no parser
+ * configured). Both are required: the mount gate, the query path and the Ragas
+ * harness must each say which parser they mean.
+ */
+export function knowledgeRetrieverRevision(route: EmbeddingRouteFacts, parserRevision: string | null): RetrieverRevision {
     return {
         embeddingModel: route.model,
         dimensions: route.dimensions,
         rerankModel: null,
-        chunker: PARAGRAPH_CHUNKER_REVISION,
+        chunker: knowledgeIndexChunkerRevision(parserRevision),
         k: KNOWLEDGE_RETRIEVAL_K,
         indexParams: {
             method: 'hnsw',

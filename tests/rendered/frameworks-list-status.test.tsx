@@ -322,3 +322,94 @@ describe('the table view has no row selection (#4459)', () => {
         expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     });
 });
+
+// #6030 — a framework the tenant answers through the crosswalks reads 0%
+// "Available" by its own count. The hint says how many requirements the
+// tenant's other frameworks reach, links to the Coverage tab, and leaves the
+// percentage exactly as it was.
+describe('the crosswalk hint (#6030)', () => {
+    const coverages = { NIS2: { coveragePercent: 0, mapped: 0, total: 20 } };
+
+    it('shows beside an untouched 0%, linking to the Coverage tab', () => {
+        render(
+            <FrameworksClient frameworks={FRAMEWORKS} coverages={coverages} inheritedReach={{ NIS2: 12 }} tenantSlug="acme" />,
+        );
+        const card = screen.getByTestId('fw-card-NIS2');
+        const hint = within(card).getByTestId('fw-inherited-reach-NIS2');
+        expect(hint.getAttribute('href')).toBe('/t/acme/frameworks/NIS2?tab=coverage');
+        expect(hint.textContent).toContain('partly covered from your other frameworks');
+        expect(card.textContent).toContain('0%');
+        expect(within(card).getByText(en.frameworks.list.available)).toBeTruthy();
+    });
+
+    it('shows nothing without reach, and nothing over a failed coverage calculation', () => {
+        render(
+            <FrameworksClient
+                frameworks={FRAMEWORKS}
+                coverages={coverages}
+                coverageErrors={['ISO27001']}
+                inheritedReach={{ ISO27001: 5 }}
+                tenantSlug="acme"
+            />,
+        );
+        expect(screen.queryByTestId('fw-inherited-reach-NIS2')).toBeNull();
+        expect(screen.queryByTestId('fw-inherited-reach-ISO27001')).toBeNull();
+    });
+
+    it('appears in the table view under the coverage figure too', async () => {
+        await renderTable(
+            <FrameworksClient frameworks={FRAMEWORKS} coverages={coverages} inheritedReach={{ NIS2: 3 }} tenantSlug="acme" />,
+        );
+        expect(screen.getByTestId('fw-inherited-reach-NIS2')).toBeTruthy();
+    });
+
+    it('has its words in both catalogs', () => {
+        expect(en.frameworks.list.inheritedReach).toContain('{count, plural');
+        expect(bg.frameworks.list.inheritedReach).toContain('{count, plural');
+    });
+});
+
+/**
+ * THE CROSSWALK HINT IS TAPPABLE ON A PHONE — #6010.
+ *
+ * The nightly mobile audit measured this link at 324×16 CSS px on a 390 phone
+ * and 294×32 on a 360 one, under both the 24px and the 44px floors, because an
+ * inline <a> is exactly as tall as its one `text-xs` line. The audit takes
+ * `min(width, height)` of what a tap lands on, so the HEIGHT is what binds.
+ *
+ * Asserted on the RENDERED element rather than the source: the className
+ * carries a comment naming the very class, and a source scan would be satisfied
+ * by that comment instead of the code it names — which is why the touch-target
+ * guard masks comments at its read seam.
+ */
+describe('the crosswalk hint on a touch screen', () => {
+    const withReach = () =>
+        render(
+            <FrameworksClient
+                frameworks={FRAMEWORKS}
+                coverages={{ ISO27001: { coveragePercent: 10, mapped: 9, total: 93 } }}
+                inheritedReach={{ ISO27001: 1 }}
+                tenantSlug="acme"
+            />,
+        );
+
+    it('presents a 44px hit area on a coarse pointer', () => {
+        withReach();
+        const link = screen.getByTestId('fw-inherited-reach-ISO27001');
+        expect(link.className).toContain('pointer-coarse:min-h-11');
+    });
+
+    it('is laid out so a min-height applies to it at all', () => {
+        // An inline element ignores `min-height`, so the floor above would be
+        // decoration without this: the class pair is the fix, not either half.
+        withReach();
+        expect(screen.getByTestId('fw-inherited-reach-ISO27001').className).toMatch(/\binline-flex\b/);
+    });
+
+    it('still goes to the Coverage tab, where the crosswalk names the requirements', () => {
+        withReach();
+        expect(screen.getByTestId('fw-inherited-reach-ISO27001').getAttribute('href')).toBe(
+            '/t/acme/frameworks/ISO27001?tab=coverage',
+        );
+    });
+});

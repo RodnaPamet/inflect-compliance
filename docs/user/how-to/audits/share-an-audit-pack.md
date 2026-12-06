@@ -7,7 +7,7 @@ To give an external auditor your audit pack, send them a share link. The auditor
 - You need the Owner or Admin role. The share buttons, the list of links and the actions on an auditor's messages appear for those roles only.
 - The pack must be frozen. A draft pack cannot be shared. See [Build an audit pack](build-an-audit-pack.md).
 - If your workspace has a billing plan, it must include audit pack sharing. If it does not, **{{ui:audits.packs.generateShareLink}}** is greyed out, with a padlock and the name of the plan you need beside it. Clicking the plan name opens the billing page.
-- Anyone who has the link can open the pack, without signing in. Send it only to the auditor, and give it an expiry.
+- Anyone who has the link can open the pack, without signing in. Send it only to the auditor. Every link expires, at most a year after you make it.
 - Have a way to send the link, such as email. You can copy the link only once, right after you create it.
 
 ## Steps
@@ -16,15 +16,15 @@ To give an external auditor your audit pack, send them a share link. The auditor
 2. On the cycle's card, click **{{ui:audits.cycles.openCycle}}**. Under **{{ui:audits.cycleDetail.packs}}**, click the pack. Its status must read {{ui:audits.packStatus.FROZEN}}.
 3. Click **{{ui:audits.packs.generateShareLink}}**, the share icon at the top of the page. The {{ui:audits.packs.shareModal.title}} dialog opens.
 4. Choose when the link stops working. It starts at 30 days from today.
-    - Click **7 days**, **30 days** or **90 days**, or pick a date in **{{ui:audits.packs.shareModal.expiryLabel}}**. A link set to a date works until the end of that day, in UTC, so you can pick today.
-    - Click **{{ui:audits.packs.shareModal.noExpiry}}** only if the link must keep working until you revoke it.
+    - Click **7 days**, **30 days**, **90 days** or **365 days**, or pick a date in **{{ui:audits.packs.shareModal.expiryLabel}}**. A link set to a date works until the end of that day, in UTC, so you can pick today.
+    - If you choose nothing, the link expires after 30 days. No link lasts longer than a year: to keep an auditor's access beyond that, send a new link.
 5. Click **{{ui:audits.packs.shareModal.submit}}**. A message reads {{ui:audits.packs.shareCreated}}.
 6. The **{{ui:audits.packs.shareLinkGenerated}}** box shows the link. Click **{{ui:audits.packs.copyShareLink}}**. A message reads {{ui:audits.packs.shareLinkCopied}}.
 7. Send the link to the auditor. Do it before you leave or reload the page: the link is never shown again.
 
 ## What happens next
 
-- The link appears under **{{ui:audits.packs.sharesTitle}}** on the pack's page, marked {{ui:audits.packs.shareStateActive}}, with the date it was created and when it expires. When the expiry passes, it is marked {{ui:audits.packs.shareStateExpired}}. Only Owners and Admins see the links in this list. Anyone else reads {{ui:audits.packs.sharesRestricted}} in its place.
+- The link appears under **{{ui:audits.packs.sharesTitle}}** on the pack's page, marked {{ui:audits.packs.shareStateActive}}, with the date it was created, when it expires, and how many times it has been opened and when last ({{ui:audits.packs.shareNeverOpened}} until the auditor first opens it). When the expiry passes, it is marked {{ui:audits.packs.shareStateExpired}}. Only Owners and Admins see the links in this list. Anyone else reads {{ui:audits.packs.sharesRestricted}} in its place.
 - You can create several links for one pack, for example one per auditor. Each can be revoked on its own.
 - The auditor's page reads **{{ui:external.auditShare.sharedAuditPack}}** above the pack's name, with its cycle, its framework and when it was frozen. Below that are the items, grouped by type, as they were when the pack was frozen. The auditor cannot change anything in the pack.
 - At the bottom, under **{{ui:external.auditShare.returnChannel.title}}**, the auditor can send you a message. They choose a **{{ui:external.auditShare.returnChannel.kindLabel}}**: {{ui:external.auditShare.returnChannel.kind.COMMENT}}, {{ui:external.auditShare.returnChannel.kind.EVIDENCE_REQUEST}}, {{ui:external.auditShare.returnChannel.kind.FINDING}} or {{ui:external.auditShare.returnChannel.kind.QUESTION}}. They can say which item the message is **{{ui:external.auditShare.returnChannel.attachLabel}}**, and give their name or email address.
@@ -54,11 +54,9 @@ If the auditor wrote about a control, the finding and its task are linked to tha
 
 The link stops working at once, and revoking cannot be undone. The link stays in the list, marked {{ui:audits.packs.shareStateRevoked}}. To give the auditor access again, create a new link.
 
-## About {{ui:audits.hub.auditorManagement}}
+## Share links or an External auditor invitation
 
-The {{ui:audits.hub.lifecycleTitle}} section of the {{ui:audits.title}} page also links to **{{ui:audits.hub.auditorManagement}}**. That page keeps a list of named external auditors and the packs each one is meant to see. Adding an auditor there sends them no invitation and gives them no way into Inflect, and neither does recording a pack against them there. To let an auditor read a pack, send them a share link.
-
-Only Owners and Admins can see the list. Anyone else reads **{{ui:audits.auditorsAdmin.restrictedTitle}}** on that page. **{{ui:audits.auditorsAdmin.revokeAccount}}** marks the auditor revoked and removes the packs recorded for them on that page. It does not revoke a share link you sent them: revoke that on the pack's page.
+A share link is one frozen pack, read without signing in. To give an auditor their own sign-in, with the areas they may see and an end date, invite them from **{{ui:admin.nav.externalAuditors}}** in the admin console instead. See [External auditors](../../guide/admin/external-auditors.md). The two do not affect each other: revoking one leaves the other as it was.
 
 ## If something goes wrong
 

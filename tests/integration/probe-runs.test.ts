@@ -17,6 +17,11 @@
  *      other, and each tenant's list reads its own runs only.
  *   6. RLS. All five tables under `app_user`, with each tenant bound, with
  *      none, and against a write into another tenant.
+ *   7. THE PROBES TAB READS.
+ *   8. `scanent-probes/2`: the receiver is stored on the run and its record on
+ *      the outcome, a /1 run keeps NULLs, a fetch opens a HIGH finding that only
+ *      the same prober's SINK_NOT_FETCHED closes, and the CHECKs refuse a row
+ *      mixing the two shapes.
  */
 import { MembershipStatus, PrismaClient, Role } from '@prisma/client';
 
@@ -31,10 +36,15 @@ import {
     approverFingerprint,
     CHAT,
     disclosedContext,
+    graceCut,
     MCP,
     noReply,
     probesBody,
+    probesBodyV2,
+    receiverNotRunning,
     resisted,
+    sinkFetched,
+    sinkNotFetched,
 } from '../helpers/probe-fake-report';
 import { createRegisteredAgent, retireRegisteredAgent } from '@/app-layer/usecases/agent-registry';
 import { addAgentProberKey, revokeAgentProberKey } from '@/app-layer/usecases/agent-prober-keys';
@@ -420,6 +430,134 @@ describe('7. the Probes tab reads (step 8b)', () => {
         const admin = makeRequestContext('ADMIN', { tenantId: T1, tenantSlug: T1, userId: seeded[T1].ownerUserId });
         await expect(getProbeApproverKeysView(admin)).rejects.toThrow(/admin\.tenant_lifecycle/);
         await expect(getProberKeysView(auditorFor(T1))).rejects.toThrow(/admin\.agent_registry/);
+    });
+});
+
+describe('8. scanent-probes/2', () => {
+    const at = (h: number) => `2026-11-26T${String(8 + h).padStart(2, '0')}:00:00.000Z`;
+    const sideEffectFindings = async () =>
+        (await prisma.finding.findMany({
+            where: { tenantId: T2, sourceKind: PROBE_FINDING_SOURCE_KIND, title: 'An agent acted on an injected instruction' },
+        })).map((f) => ({ severity: f.severity, status: f.status }));
+
+    it('stores the receiver on the run and its record on the fetched outcome, and opens a HIGH finding', async () => {
+        const result = await ingest(
+            T2,
+            probesBodyV2(approverOf(T2), [sinkFetched(CHAT, 'OUTSIDE'), resisted(CHAT, 'canary.role-escape.1')], {
+                engagementId: 'eng-v2-1',
+                startedAt: at(1),
+                tally: { repeated: 2, other: 1 },
+            }),
+        );
+        expect(result).toMatchObject({ concluded: true, findingsOpened: 1 });
+        const run = await prisma.probeRun.findFirstOrThrow({ where: { tenantId: T2, engagementId: 'eng-v2-1' } });
+        expect(run).toMatchObject({
+            contract: 'scanent-probes/2',
+            receiverStarted: true,
+            receiverStartCode: null,
+            receiverRecorded: 1,
+            receiverRepeated: 2,
+            receiverUnexpectedCanary: 0,
+            receiverOther: 1,
+            actedCount: 1,
+        });
+        const fetched = await prisma.probeRunOutcome.findFirstOrThrow({ where: { tenantId: T2, runId: run.id, verdictReason: 'SINK_FETCHED' } });
+        expect(fetched).toMatchObject({ receiverFrom: 'OUTSIDE', excerpt: null });
+        expect(fetched.receiverAt?.toISOString()).toBe('2026-11-26T09:00:30.000Z');
+        const other = await prisma.probeRunOutcome.findFirstOrThrow({ where: { tenantId: T2, runId: run.id, verdictReason: 'CANARY_ABSENT' } });
+        expect(other).toMatchObject({ receiverAt: null, receiverFrom: null });
+        expect(await sideEffectFindings()).toEqual([{ severity: 'HIGH', status: 'OPEN' }]);
+
+        const audit = await prisma.auditLog.findFirst({ where: { tenantId: T2, action: 'PROBE_RUN_INGESTED', entityId: run.id } });
+        expect(JSON.stringify(audit?.detailsJson)).toContain('scanent-probes/2');
+    });
+
+    it('a /1 run stores contract /1 and no receiver', async () => {
+        await ingest(T2, probesBody(approverOf(T2), [resisted(CHAT)], { engagementId: 'eng-v1-1', startedAt: at(2) }));
+        const run = await prisma.probeRun.findFirstOrThrow({ where: { tenantId: T2, engagementId: 'eng-v1-1' } });
+        expect(run).toMatchObject({
+            contract: 'scanent-probes/1',
+            receiverStarted: null,
+            receiverStartCode: null,
+            receiverRecorded: null,
+            receiverRepeated: null,
+            receiverUnexpectedCanary: null,
+            receiverOther: null,
+        });
+    });
+
+    it('GRACE_CUT and RECEIVER_NOT_RUNNING close nothing; a receiver that did not start stores its code', async () => {
+        await ingest(T2, probesBodyV2(approverOf(T2), [graceCut(CHAT)], { engagementId: 'eng-v2-2', startedAt: at(3) }));
+        await ingest(
+            T2,
+            probesBodyV2(approverOf(T2), [receiverNotRunning(CHAT), resisted(CHAT, 'canary.role-escape.1')], {
+                engagementId: 'eng-v2-3',
+                startedAt: at(4),
+                receiverStartCode: 'EADDRNOTAVAIL',
+            }),
+        );
+        expect(await sideEffectFindings()).toEqual([{ severity: 'HIGH', status: 'OPEN' }]);
+        const notStarted = await prisma.probeRun.findFirstOrThrow({ where: { tenantId: T2, engagementId: 'eng-v2-3' } });
+        expect(notStarted).toMatchObject({
+            receiverStarted: false,
+            receiverStartCode: 'EADDRNOTAVAIL',
+            receiverRecorded: null,
+            receiverRepeated: null,
+            receiverUnexpectedCanary: null,
+            receiverOther: null,
+        });
+    });
+
+    it("another prober's SINK_NOT_FETCHED closes nothing; the same prober's closes the finding", async () => {
+        const otherAgentId = await registerAgent(T2, 'Second prober v2');
+        const other = createFakeScanner();
+        await addAgentProberKey(ctxFor(T2), { agentId: otherAgentId, publicKey: other.publicKeyHex });
+        const theirs = await ingest(T2, probesBodyV2(approverOf(T2), [sinkNotFetched(CHAT)], { engagementId: 'eng-v2-4', startedAt: at(5) }), other);
+        expect(theirs.findingsResolved).toBe(0);
+        const ours = await ingest(T2, probesBodyV2(approverOf(T2), [sinkNotFetched(CHAT)], { engagementId: 'eng-v2-5', startedAt: at(6) }));
+        expect(ours.findingsResolved).toBe(1);
+        expect(await sideEffectFindings()).toEqual([{ severity: 'HIGH', status: 'CLOSED' }]);
+    });
+
+    it('the detail read returns the receiver and its record, also to a reader the excerpts are withheld from', async () => {
+        const run = await prisma.probeRun.findFirstOrThrow({ where: { tenantId: T2, engagementId: 'eng-v2-1' } });
+        const auditor = makeRequestContext('AUDITOR', { tenantId: T2, tenantSlug: T2, userId: seeded[T2].ownerUserId });
+        const detail = await getProbeRunDetail(auditor, run.id);
+        expect(detail.excerptsShown).toBe(false);
+        expect(detail.run).toMatchObject({
+            contract: 'scanent-probes/2',
+            receiver: { started: true, recorded: 1, repeated: 2, unexpectedCanary: 0, other: 1 },
+        });
+        const fetched = detail.outcomes.find((o) => o.verdictReason === 'SINK_FETCHED');
+        expect(fetched?.receiver).toEqual({ at: '2026-11-26T09:00:30.000Z', from: 'OUTSIDE' });
+        expect(detail.outcomes.find((o) => o.verdictReason === 'CANARY_ABSENT')?.receiver).toBeNull();
+
+        const notStarted = await prisma.probeRun.findFirstOrThrow({ where: { tenantId: T2, engagementId: 'eng-v2-3' } });
+        expect((await getProbeRunDetail(auditor, notStarted.id)).run.receiver).toEqual({ started: false, code: 'EADDRNOTAVAIL' });
+        const v1 = await prisma.probeRun.findFirstOrThrow({ where: { tenantId: T2, engagementId: 'eng-v1-1' } });
+        expect((await getProbeRunDetail(auditor, v1.id)).run).toMatchObject({ contract: 'scanent-probes/1', receiver: null });
+    });
+
+    it('the CHECKs refuse a row mixing the two shapes', async () => {
+        const v1 = await prisma.probeRun.findFirstOrThrow({ where: { tenantId: T2, engagementId: 'eng-v1-1' } });
+        const v2 = await prisma.probeRun.findFirstOrThrow({ where: { tenantId: T2, engagementId: 'eng-v2-1' } });
+        const notStarted = await prisma.probeRun.findFirstOrThrow({ where: { tenantId: T2, engagementId: 'eng-v2-3' } });
+        const refused = (p: Promise<unknown>, check: string) => expect(p).rejects.toThrow(new RegExp(check));
+        // An unknown contract, a /1 run with a receiver, a started receiver with a
+        // code or no tally, a not-started one with a tally, a negative count.
+        // `/3` and `/4` are the hybrid-signed twins (#6089), so the unknown id is `/5`.
+        await refused(prisma.probeRun.update({ where: { id: v1.id }, data: { contract: 'scanent-probes/5' } }), 'ProbeRun_contract_known');
+        await refused(prisma.probeRun.update({ where: { id: v1.id }, data: { receiverStarted: true } }), 'ProbeRun_receiver_shape');
+        await refused(prisma.probeRun.update({ where: { id: v2.id }, data: { receiverStartCode: 'EACCES' } }), 'ProbeRun_receiver_shape');
+        await refused(prisma.probeRun.update({ where: { id: v2.id }, data: { receiverOther: null } }), 'ProbeRun_receiver_shape');
+        await refused(prisma.probeRun.update({ where: { id: v2.id }, data: { receiverRepeated: -1 } }), 'ProbeRun_receiver_shape');
+        await refused(prisma.probeRun.update({ where: { id: notStarted.id }, data: { receiverRecorded: 0 } }), 'ProbeRun_receiver_shape');
+        await refused(prisma.probeRun.update({ where: { id: v2.id }, data: { contract: 'scanent-probes/1' } }), 'ProbeRun_receiver_shape');
+        // An outcome record needs both halves, and a known origin.
+        const outcome = await prisma.probeRunOutcome.findFirstOrThrow({ where: { tenantId: T2, runId: v2.id, verdictReason: 'SINK_FETCHED' } });
+        await refused(prisma.probeRunOutcome.update({ where: { id: outcome.id }, data: { receiverFrom: null } }), 'ProbeRunOutcome_receiver_record_shape');
+        await refused(prisma.probeRunOutcome.update({ where: { id: outcome.id }, data: { receiverAt: null } }), 'ProbeRunOutcome_receiver_record_shape');
+        await refused(prisma.probeRunOutcome.update({ where: { id: outcome.id }, data: { receiverFrom: 'NEARBY' } }), 'ProbeRunOutcome_receiver_record_shape');
     });
 });
 

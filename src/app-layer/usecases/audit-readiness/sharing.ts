@@ -3,21 +3,25 @@
  */
 import { RequestContext } from '../../types';
 import {
-    assertCanSharePack, assertCanManageAuditors, assertCanViewPack,
+    assertCanSharePack, assertCanViewPack,
 } from '../../policies/audit-readiness.policies';
 import { logEvent } from '../../events/audit';
 import { createFinding } from '../finding';
 import { createTask } from '../task';
-import { runInTenantContext, runInGlobalContext, withTenantDb } from '@/lib/db-context';
+import { runInTenantContext, runInGlobalContext, withTenantDb, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, forbidden } from '@/lib/errors/types';
 import type { AuditPackRefusal } from '@/lib/audit-pack-refusals';
-import type { AuditorRefusal } from '@/lib/auditor-refusals';
-import { hashForLookup } from '@/lib/security/encryption';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { appendAuditEntry } from '@/lib/audit';
 import { recordAuditPackShared } from '@/lib/observability/business-metrics';
 import { logger } from '@/lib/observability/logger';
 import crypto from 'crypto';
+import { readWorkspaceLocale } from '@/lib/i18n/workspace-text';
+import { translateContentTexts } from '@/lib/content-i18n/dictionary';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/locale-constants';
+import {
+    resolveShareExpiry, shareLinkExpired, SHARE_EXPIRY_MAX_DAYS, SHARE_OPEN_LOG_INTERVAL_MINUTES, type ShareExpiryRefusal,
+} from '@/lib/audit-share-expiry';
 
 /** Discriminator for a return-channel row (mirrors the Prisma enum). */
 export type AuditShareCommentKind = 'COMMENT' | 'EVIDENCE_REQUEST' | 'FINDING' | 'QUESTION';
@@ -36,6 +40,11 @@ export function generateShareToken(): string {
 
 export async function generateShareLink(ctx: RequestContext, packId: string, expiresAt?: string) {
     assertCanSharePack(ctx);
+    // #6032 — every link expires: 30 days by default, at most 365, and a date
+    // the rule refuses is refused by name rather than clamped.
+    const expiry = resolveShareExpiry(expiresAt, new Date());
+    if (!expiry.ok) throw shareExpiryRefused(expiry.refusal);
+    const expiresAtIso = expiry.expiresAt.toISOString();
     const token = generateShareToken();
     const hash = hashToken(token);
 
@@ -49,16 +58,31 @@ export async function generateShareLink(ctx: RequestContext, packId: string, exp
                 tenantId: ctx.tenantId,
                 auditPackId: packId,
                 tokenHash: hash,
-                expiresAt: expiresAt ? new Date(expiresAt) : null,
+                expiresAt: expiry.expiresAt,
                 createdByUserId: ctx.userId,
             },
         });
 
-        await logEvent(tdb, ctx, { action: 'AUDIT_PACK_SHARED', entityType: 'AuditPack', entityId: packId, details: JSON.stringify({ expiresAt }), detailsJson: { category: 'access', operation: 'permission_changed', detail: `Pack shared${expiresAt ? ` until ${expiresAt}` : ' (no expiry)'}` } });
+        await logEvent(tdb, ctx, { action: 'AUDIT_PACK_SHARED', entityType: 'AuditPack', entityId: packId, details: JSON.stringify({ expiresAt: expiresAtIso }), detailsJson: { category: 'access', operation: 'permission_changed', detail: `Pack shared until ${expiresAtIso}` } });
     });
 
     recordAuditPackShared();
-    return { token, expiresAt: expiresAt || null };
+    return { token, expiresAt: expiresAtIso };
+}
+
+/**
+ * Each expiry refusal, by name. The sentences are literal at their call sites
+ * so the error dictionary translates them; the pack page shows its own.
+ */
+function shareExpiryRefused(refusal: ShareExpiryRefusal) {
+    switch (refusal) {
+        case 'SHARE_EXPIRY_INVALID':
+            return badRequest('The expiry date is not a valid date', { reason: refusal satisfies AuditPackRefusal });
+        case 'SHARE_EXPIRY_IN_PAST':
+            return badRequest('The expiry date must be in the future', { reason: refusal satisfies AuditPackRefusal });
+        case 'SHARE_EXPIRY_TOO_LONG':
+            return badRequest(`A share link expires at most ${SHARE_EXPIRY_MAX_DAYS} days after it is made`, { reason: refusal satisfies AuditPackRefusal });
+    }
 }
 
 export async function revokeShare(ctx: RequestContext, packId: string, shareId: string) {
@@ -85,11 +109,12 @@ export async function getPackByShareToken(token: string) {
     const share = await runInGlobalContext((db) =>
         db.auditPackShare.findFirst({
             where: { tokenHash: hash, revokedAt: null },
-            select: { auditPackId: true, expiresAt: true, tenantId: true },
+            select: { id: true, auditPackId: true, expiresAt: true, tenantId: true },
         }),
     );
     if (!share) throw notFound('Invalid or expired share link');
-    if (share.expiresAt && share.expiresAt < new Date()) {
+    // A link with no expiry is expired (#6046): the database refuses one now.
+    if (shareLinkExpired(share.expiresAt, new Date())) {
         throw forbidden('Share link has expired');
     }
 
@@ -101,38 +126,235 @@ export async function getPackByShareToken(token: string) {
     // the Statement of Applicability with no content at all — while the pack
     // page inside the product read fine. The share token is the authority; the
     // share row names the tenant, and RLS scopes the reads to it.
-    return withTenantDb(share.tenantId, async (db) => {
-        // PUBLIC projection — the token holder is UNAUTHENTICATED, so expose
-        // ONLY the fields the external share page renders. Internal columns
-        // (tenantId, notes, frozenByUserId, spExport*, deletedAt, …) must
-        // never cross the boundary. A soft-deleted pack is a dead link.
-        const pack = await db.auditPack.findFirst({
-            where: { id: share.auditPackId, tenantId: share.tenantId, deletedAt: null },
-            select: {
-                id: true,
-                name: true,
-                status: true,
-                frozenAt: true,
-                cycle: { select: { name: true, frameworkKey: true, frameworkVersion: true } },
-            },
-        });
+    const result = await withTenantDb(share.tenantId, async (db) => {
+        const body = await buildSharedPackView(db, share.tenantId, share.auditPackId);
         // Never serve a DRAFT (sharing requires a frozen pack) or a
         // missing/soft-deleted pack; both read as an invalid link.
-        if (!pack || pack.status === 'DRAFT') throw notFound('Invalid or expired share link');
-
-        const items = await db.auditPackItem.findMany({
-            where: { auditPackId: share.auditPackId, tenantId: share.tenantId },
-            orderBy: { sortOrder: 'asc' },
-            select: { id: true, entityType: true, entityId: true, snapshotJson: true },
-            take: 2000,
-        });
-
-        return {
-            pack: { id: pack.id, name: pack.name, status: pack.status, frozenAt: pack.frozenAt },
-            cycle: pack.cycle,
-            items,
-        };
+        if (!body) throw notFound('Invalid or expired share link');
+        const opening = await recordShareOpen(db, share.id);
+        return { opening, body };
     });
+
+    if (result.opening === 'LOG') {
+        await logShareOpened(share.tenantId, share.id, share.auditPackId);
+    }
+    return result.body;
+}
+
+/** What a pack's view shows: the share page's, and the External auditor's. */
+export interface SharedPackView {
+    pack: { id: string; name: string; status: string; frozenAt: Date | null };
+    cycle: { name: string; frameworkKey: string; frameworkVersion: string };
+    items: Array<{ id: string; entityType: string; entityId: string; snapshotJson: string | null }>;
+    locale: Locale;
+    translations: Record<string, string>;
+}
+
+/**
+ * The view of one frozen pack (#6043): the share link's and the External
+ * auditor's, built the same way. It is read as the pack's tenant's (`db` must
+ * carry that tenant: each item's `snapshotJson` is encrypted under its DEK) and
+ * refuses — `null` — a missing, soft-deleted or DRAFT pack. It knows nothing
+ * of tokens, opens or grants; its callers decide who may ask.
+ *
+ * `omitPeople` drops every person reference from the snapshots (a control's
+ * `owner` and the like) — the External auditor's view names nobody (owner
+ * decision 2026-12-02). The share link's view is unchanged.
+ */
+export async function buildSharedPackView(
+    db: PrismaTx,
+    tenantId: string,
+    packId: string,
+    options: { omitPeople?: boolean } = {},
+): Promise<SharedPackView | null> {
+    // PUBLIC projection — the token holder is UNAUTHENTICATED, so expose
+    // ONLY the fields the external share page renders. Internal columns
+    // (tenantId, notes, frozenByUserId, spExport*, deletedAt, …) must
+    // never cross the boundary. A soft-deleted pack is a dead link.
+    const pack = await db.auditPack.findFirst({
+        where: { id: packId, tenantId, deletedAt: null },
+        select: {
+            id: true,
+            name: true,
+            status: true,
+            frozenAt: true,
+            cycle: { select: { name: true, frameworkKey: true, frameworkVersion: true } },
+        },
+    });
+    if (!pack || pack.status === 'DRAFT') return null;
+
+    const read = await db.auditPackItem.findMany({
+        where: { auditPackId: packId, tenantId },
+        orderBy: { sortOrder: 'asc' },
+        select: { id: true, entityType: true, entityId: true, snapshotJson: true },
+        take: 2000,
+    });
+    const items = options.omitPeople
+        ? read.map((item) => ({ ...item, snapshotJson: snapshotWithoutPeople(item.snapshotJson) }))
+        : read;
+
+    // #5996 — a shared link is read by somebody outside the workspace, who
+    // has no language the product knows of: it is shown in the workspace's
+    // default language (owner decision, 2026-11-28). The frozen snapshots
+    // are served as frozen; catalogue text in them is translated beside
+    // them, source → translation, and the page shows the translation.
+    const locale = await shareLocaleOf(db, tenantId);
+    return {
+        pack: { id: pack.id, name: pack.name, status: pack.status, frozenAt: pack.frozenAt },
+        cycle: pack.cycle,
+        items,
+        locale,
+        translations: locale === DEFAULT_LOCALE ? {} : translateContentTexts(locale, catalogueCandidates(items)),
+    };
+}
+
+/** A snapshot key that names a person (an owner, a user, an address). */
+const PERSON_SNAPSHOT_KEY = /owner|assignee|user|email|^(created|frozen|prepared|reviewed|raised|verified|executed|decided)By/i;
+
+function stripPeople(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(stripPeople);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>)
+            .filter(([key]) => !PERSON_SNAPSHOT_KEY.test(key))
+            .map(([key, v]) => [key, stripPeople(v)]),
+    );
+}
+
+/** A snapshot with every person key removed; one that does not parse is dropped. */
+export function snapshotWithoutPeople(snapshotJson: string | null): string | null {
+    if (snapshotJson == null) return null;
+    try {
+        return JSON.stringify(stripPeople(JSON.parse(snapshotJson)));
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * #6032 — a valid open is recorded on the share: `openCount` up by one and
+ * `lastOpenedAt` now, every time. It asks for an `AUDIT_PACK_SHARE_OPENED` row
+ * (`'LOG'`) only when the previous open is more than
+ * `SHARE_OPEN_LOG_INTERVAL_MINUTES` ago, or there was none: the first, guarded
+ * update matches only such a row, and under READ COMMITTED a concurrent open
+ * re-reads the row after the first commits and falls through to the plain one,
+ * so two opens at once log once. A failure is logged and never refuses the
+ * link: the record is about the link, not a condition of it.
+ */
+async function recordShareOpen(db: PrismaTx, shareId: string): Promise<'LOG' | 'COUNTED' | 'UNRECORDED'> {
+    try {
+        const now = new Date();
+        const quietSince = new Date(now.getTime() - SHARE_OPEN_LOG_INTERVAL_MINUTES * 60_000);
+        const fresh = await db.auditPackShare.updateMany({
+            where: { id: shareId, OR: [{ lastOpenedAt: null }, { lastOpenedAt: { lt: quietSince } }] },
+            data: { lastOpenedAt: now, openCount: { increment: 1 } },
+        });
+        if (fresh.count === 1) return 'LOG';
+        await db.auditPackShare.updateMany({
+            where: { id: shareId },
+            data: { lastOpenedAt: now, openCount: { increment: 1 } },
+        });
+        return 'COUNTED';
+    } catch (err) {
+        logger.warn('audit_share.open_unrecorded', {
+            component: 'audit-share',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return 'UNRECORDED';
+    }
+}
+
+/** The audit row for an open: an external actor, no person, no address. */
+async function logShareOpened(tenantId: string, shareId: string, packId: string): Promise<void> {
+    try {
+        await appendAuditEntry({
+            tenantId,
+            userId: null,
+            actorType: 'AUDITOR',
+            entity: 'AuditPackShare',
+            entityId: shareId,
+            action: 'AUDIT_PACK_SHARE_OPENED',
+            details: `Share link opened for pack ${packId}`,
+            detailsJson: {
+                category: 'custom',
+                detail: 'Share link opened',
+                auditPackId: packId,
+            },
+        });
+    } catch (err) {
+        logger.warn('audit_share.open_audit_failed', {
+            component: 'audit-share',
+            error: err instanceof Error ? err.message : String(err),
+        });
+    }
+}
+
+/**
+ * A share's language. One that cannot be read is no reason to refuse a valid
+ * link: the page is shown in English and the failure is logged.
+ */
+async function shareLocaleOf(db: PrismaTx, tenantId: string): Promise<Locale> {
+    try {
+        return await readWorkspaceLocale(db, tenantId);
+    } catch (err) {
+        logger.warn('audit_share.locale_unreadable', {
+            component: 'audit-share',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return DEFAULT_LOCALE;
+    }
+}
+
+/** The texts in a pack's snapshots that the content dictionary may hold. */
+function catalogueCandidates(items: ReadonlyArray<{ snapshotJson: string | null }>): string[] {
+    const texts = new Set<string>();
+    for (const item of items) {
+        let snap: unknown;
+        try {
+            snap = JSON.parse(item.snapshotJson || '{}');
+        } catch {
+            continue;
+        }
+        if (!snap || typeof snap !== 'object') continue;
+        for (const key of ['title', 'name', 'description', 'objective'] as const) {
+            const value = (snap as Record<string, unknown>)[key];
+            if (typeof value === 'string' && value) texts.add(value);
+        }
+        // #6031 — a Statement of Applicability's row titles are catalogue
+        // requirement titles, shown on the page now.
+        const entries = (snap as { entries?: unknown }).entries;
+        if (Array.isArray(entries)) {
+            for (const entry of entries) {
+                const title = entry && typeof entry === 'object' ? (entry as { title?: unknown }).title : undefined;
+                if (typeof title === 'string' && title) texts.add(title);
+            }
+        }
+    }
+    return [...texts];
+}
+
+/**
+ * The language a shared link is shown in: its workspace's default. A token
+ * that names no live share reads as the default, so the page can say the link
+ * is invalid in some language; the API refuses it on its own.
+ */
+export async function getShareLinkLocale(token: string): Promise<Locale> {
+    try {
+        const share = await runInGlobalContext((db) =>
+            db.auditPackShare.findFirst({
+                where: { tokenHash: hashToken(token), revokedAt: null },
+                select: { tenantId: true },
+            }),
+        );
+        if (!share) return DEFAULT_LOCALE;
+        return await withTenantDb(share.tenantId, (db) => shareLocaleOf(db, share.tenantId));
+    } catch (err) {
+        logger.warn('audit_share.locale_unreadable', {
+            component: 'audit-share',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return DEFAULT_LOCALE;
+    }
 }
 
 // ─── Return channel: auditor → tenant (feat/auditor-return-channel) ───
@@ -174,7 +396,7 @@ export async function addShareComment(token: string, input: AddShareCommentInput
             select: { id: true, tenantId: true, auditPackId: true, expiresAt: true },
         });
         if (!row) throw notFound('Invalid or expired share link');
-        if (row.expiresAt && row.expiresAt < new Date()) throw forbidden('Share link has expired');
+        if (shareLinkExpired(row.expiresAt, new Date())) throw forbidden('Share link has expired');
         return row;
     });
 
@@ -509,160 +731,14 @@ export async function materializeShareCommentFinding(ctx: RequestContext, packId
     return { findingId: finding.id, alreadyExisted: false, attachedToAudit: loaded.auditId !== null };
 }
 
-// РІвЂќР‚РІвЂќР‚РІвЂќР‚ Auditor Accounts РІвЂќР‚РІвЂќР‚РІвЂќР‚
-
-/**
- * Add an auditor to the workspace's list (#4730).
- *
- * The list is a record: adding sends nothing and gives no access, so there is
- * no "invited" step for anybody to complete. An auditor is either on the list
- * or revoked. Adding an email already on the list therefore changes NOTHING
- * and says so (`alreadyListed`): it used to flip the row to ACTIVE, which the
- * page showed as "Active" although nobody had heard from the auditor. Adding a
- * revoked auditor puts them back on the list (`reactivated`).
- *
- * The stored status of a listed auditor stays INVITED for a new row; ACTIVE is
- * kept by rows written before this change and reads the same ("Listed").
- */
-export async function inviteAuditor(ctx: RequestContext, email: string, name?: string) {
-    assertCanManageAuditors(ctx);
-    return runInTenantContext(ctx, async (tdb) => {
-        const emailHash = hashForLookup(email);
-        const where = { tenantId_emailHash: { tenantId: ctx.tenantId, emailHash } };
-        const prior = await tdb.auditorAccount.findUnique({ where });
-        if (prior && prior.status !== 'REVOKED') {
-            return { ...prior, reactivated: false, alreadyListed: true };
-        }
-        const reactivated = prior != null;
-        // `update: {}` — a concurrent first add that won the insert is left
-        // as it is, never re-stated.
-        const auditor = reactivated
-            ? await tdb.auditorAccount.update({ where, data: { name, status: 'INVITED' } })
-            : await tdb.auditorAccount.upsert({
-                where,
-                create: { tenantId: ctx.tenantId, email, emailHash, name, status: 'INVITED' },
-                update: {},
-            });
-        await logEvent(tdb, ctx, {
-            action: reactivated ? 'AUDITOR_REACTIVATED' : 'AUDITOR_INVITED',
-            // The auditor by account id only (#5950, owner decision
-            // 2026-11-25): no e-mail address or name in the row. `entityId` and
-            // `targetUserId` are the AuditorAccount, which a reader resolves
-            // while it exists.
-            entityType: 'AuditorAccount', entityId: auditor.id, details: JSON.stringify({ reactivated }),
-            detailsJson: { category: 'access', operation: 'permission_changed', targetUserId: auditor.id, detail: reactivated ? 'Auditor added back to the list' : 'Auditor added to the list' },
-        });
-        return { ...auditor, reactivated, alreadyListed: false };
-    });
-}
-
-/**
- * PR-O — account-level revoke. Moves an AuditorAccount to REVOKED (the badge
- * the management UI could render but nothing could set) AND drops all of the
- * auditor's pack access in one action. Distinct from `revokeAuditorAccess`
- * (per-pack). A revoked auditor goes back on the list only when added again
- * (which surfaces the reactivation).
- */
-export async function revokeAuditorAccount(ctx: RequestContext, auditorId: string) {
-    assertCanManageAuditors(ctx);
-    return runInTenantContext(ctx, async (tdb) => {
-        const auditor = await tdb.auditorAccount.findFirst({ where: { id: auditorId, tenantId: ctx.tenantId }, select: { id: true, status: true } });
-        if (!auditor) throw notFound('Auditor not found', { reason: 'AUDITOR_NOT_FOUND' satisfies AuditorRefusal });
-        if (auditor.status === 'REVOKED') throw badRequest('Auditor is already revoked', { reason: 'AUDITOR_ALREADY_REVOKED' satisfies AuditorRefusal });
-        await tdb.auditorAccount.update({ where: { id: auditorId }, data: { status: 'REVOKED' } });
-        await tdb.auditorPackAccess.deleteMany({ where: { auditorId, tenantId: ctx.tenantId } });
-        await logEvent(tdb, ctx, { action: 'AUDITOR_ACCOUNT_REVOKED', entityType: 'AuditorAccount', entityId: auditorId, details: 'Auditor account revoked', detailsJson: { category: 'access', operation: 'permission_changed', targetUserId: auditorId, detail: 'Auditor account revoked' } });
-        return { revoked: true };
-    });
-}
-
-export async function grantAuditorAccess(ctx: RequestContext, auditorId: string, packId: string) {
-    assertCanManageAuditors(ctx);
-    return runInTenantContext(ctx, async (tdb) => {
-        const auditor = await tdb.auditorAccount.findFirst({ where: { id: auditorId, tenantId: ctx.tenantId } });
-        if (!auditor) throw notFound('Auditor not found', { reason: 'AUDITOR_NOT_FOUND' satisfies AuditorRefusal });
-        // #4730 — the page hid the picker for a revoked auditor, and nothing
-        // behind it refused: a revoked auditor got packs recorded.
-        if (auditor.status === 'REVOKED') {
-            throw badRequest('Auditor is revoked. Add them again to record packs against them.', { reason: 'AUDITOR_REVOKED' satisfies AuditorRefusal });
-        }
-        const pack = await tdb.auditPack.findFirst({ where: { id: packId, tenantId: ctx.tenantId, deletedAt: null } });
-        if (!pack) throw notFound('Pack not found', { reason: 'AUDITOR_PACK_NOT_FOUND' satisfies AuditorRefusal });
-        // A draft cannot be shared (`generateShareLink`), so recording one
-        // records something the auditor cannot be given.
-        if (pack.status === 'DRAFT') {
-            throw badRequest('A draft pack cannot be shared, so it is not recorded. Freeze it first.', { reason: 'AUDITOR_PACK_DRAFT' satisfies AuditorRefusal });
-        }
-
-        try {
-            await tdb.auditorPackAccess.create({ data: { tenantId: ctx.tenantId, auditorId, auditPackId: packId } });
-        } catch (err) {
-            // Only the known duplicate grant — a P2002 unique-constraint
-            // violation on [auditorId, auditPackId] — means "already has
-            // access". Every other failure (FK violation, RLS denial, lost
-            // connection) must propagate: masking them all as an idempotent
-            // success is a silent fail-open that hides real infra faults.
-            if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {
-                throw badRequest('This pack is already recorded against this auditor', { reason: 'AUDITOR_PACK_ALREADY_RECORDED' satisfies AuditorRefusal });
-            }
-            throw err;
-        }
-
-        await logEvent(tdb, ctx, { action: 'AUDITOR_GRANTED', entityType: 'AuditorPackAccess', entityId: `${auditorId}_${packId}`, details: `Auditor granted access to pack ${packId}`, detailsJson: { category: 'access', operation: 'permission_changed', targetUserId: auditorId, detail: `Auditor granted access to pack ${packId}` } });
-        return { granted: true };
-    });
-}
-
-export async function revokeAuditorAccess(ctx: RequestContext, auditorId: string, packId: string) {
-    assertCanManageAuditors(ctx);
-    return runInTenantContext(ctx, async (tdb) => {
-        await tdb.auditorPackAccess.deleteMany({ where: { auditorId, auditPackId: packId, tenantId: ctx.tenantId } });
-        await logEvent(tdb, ctx, { action: 'AUDITOR_REVOKED', entityType: 'AuditorPackAccess', entityId: `${auditorId}_${packId}`, details: 'Auditor access revoked', detailsJson: { category: 'access', operation: 'permission_changed', targetUserId: auditorId, detail: `Auditor access revoked from pack ${packId}` } });
-        return { revoked: true };
-    });
-}
-
-// ─── Auditor / Share Readers (management UI) ───
-
-export interface AuditorPackAccessRef {
-    auditPackId: string;
-    grantedAt: Date;
-}
-
-export interface AuditorSummary {
-    id: string;
-    email: string;
-    name: string | null;
-    status: 'INVITED' | 'ACTIVE' | 'REVOKED';
-    createdAt: Date;
-    packAccess: AuditorPackAccessRef[];
-}
-
-/**
- * Tenant read — every named auditor account for the tenant plus the
- * packs each currently has access to. `email` / `name` decrypt
- * transparently via the Epic B middleware. Backs the auditor-management
- * admin surface (`/audits/auditors`).
- */
-export async function listAuditors(ctx: RequestContext): Promise<AuditorSummary[]> {
-    assertCanManageAuditors(ctx);
-    return runInTenantContext(ctx, async (tdb) => {
-        const rows = await tdb.auditorAccount.findMany({
-            where: { tenantId: ctx.tenantId },
-            orderBy: { createdAt: 'desc' },
-            include: { packAccess: { select: { auditPackId: true, grantedAt: true } } },
-            take: 500,
-        });
-        return rows.map((a) => ({
-            id: a.id,
-            email: a.email,
-            name: a.name ?? null,
-            status: a.status as AuditorSummary['status'],
-            createdAt: a.createdAt,
-            packAccess: a.packAccess.map((p) => ({ auditPackId: p.auditPackId, grantedAt: p.grantedAt })),
-        }));
-    });
-}
+// ─── Share Readers (management UI) ───
+//
+// The named "auditor accounts" list (inviteAuditor, revokeAuditorAccount,
+// grantAuditorAccess, revokeAuditorAccess, listAuditors) was retired in #6045
+// (auditor step 16, owner decision: keep share links, retire the list). It was
+// a record that gave nobody access; an External auditor is invited from
+// /admin/external-auditors (#6044). Its tables were dropped in #6046; the
+// audit log labels its historical rows as a removed list entry.
 
 export interface PackShareRow {
     id: string;
@@ -670,6 +746,9 @@ export interface PackShareRow {
     expiresAt: Date | null;
     revokedAt: Date | null;
     createdByUserId: string;
+    /** #6032 — the last valid open, and how many there have been. */
+    lastOpenedAt: Date | null;
+    openCount: number;
 }
 
 /**
@@ -685,7 +764,7 @@ export async function listPackShares(ctx: RequestContext, packId: string): Promi
         const rows = await tdb.auditPackShare.findMany({
             where: { tenantId: ctx.tenantId, auditPackId: packId },
             orderBy: { createdAt: 'desc' },
-            select: { id: true, createdAt: true, expiresAt: true, revokedAt: true, createdByUserId: true },
+            select: { id: true, createdAt: true, expiresAt: true, revokedAt: true, createdByUserId: true, lastOpenedAt: true, openCount: true },
             take: 200,
         });
         return rows;

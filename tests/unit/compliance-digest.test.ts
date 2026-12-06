@@ -20,6 +20,8 @@ import * as path from 'path';
 // still see them. Every path this file reads is a TypeScript-alike, re-derived
 // per file rather than assumed from the directory.
 import { codeOf } from '../helpers/source-blocks';
+import { _renderDigestEmail, type DigestData } from '@/app-layer/jobs/compliance-digest';
+import { emailWording } from '@/app-layer/notifications/email-wording';
 
 const DIGEST_FILE = path.resolve(__dirname, '../../src/app-layer/jobs/compliance-digest.ts');
 const TYPES_FILE = path.resolve(__dirname, '../../src/app-layer/jobs/types.ts');
@@ -134,58 +136,68 @@ describe('Compliance Digest — Recipient Targeting', () => {
 // ─── Email Rendering ────────────────────────────────────────────────
 
 describe('Compliance Digest — Email Content', () => {
-    const content = readFile(DIGEST_FILE);
-
-    test('renders both text and HTML versions', () => {
-        expect(content).toContain('text: string; html: string');
+    // Rendered, not read as source: the wording lives in the message files
+    // since every email follows the workspace's language (#5996).
+    let rendered: { subject: string; text: string; html: string };
+    let quiet: { subject: string; text: string; html: string };
+    beforeAll(async () => {
+        const en = await emailWording('en');
+        const data: DigestData = {
+            tenantName: 'Acme', snapshotDate: '2026-06-01', controlCoveragePercent: 75.3,
+            controlsImplemented: 30, controlsApplicable: 40, risksTotal: 10, risksOpen: 6,
+            risksCritical: 2, risksHigh: 3, evidenceOverdue: 4, evidenceDueSoon7d: 1,
+            policiesOverdueReview: 2, tasksOpen: 9, tasksOverdue: 1, findingsOpen: 3,
+            coverageDelta: 1.5, risksOpenDelta: -1, evidenceOverdueDelta: 0, findingsOpenDelta: 2,
+        };
+        rendered = _renderDigestEmail(data, 7, en);
+        quiet = _renderDigestEmail(
+            { ...data, risksCritical: 0, evidenceOverdue: 0, tasksOverdue: 0, policiesOverdueReview: 0, coverageDelta: null },
+            7,
+            en,
+        );
     });
 
     test('includes subject with tenant name and date', () => {
-        expect(content).toContain('Weekly Compliance Digest');
-        expect(content).toContain('data.tenantName');
-        expect(content).toContain('data.snapshotDate');
+        expect(rendered.subject).toBe('[Acme] Weekly Compliance Digest — 2026-06-01');
     });
 
     test('email covers control coverage', () => {
-        expect(content).toContain('Control Coverage');
-        expect(content).toContain('controlCoveragePercent');
+        expect(rendered.text).toContain('  Coverage: 75.3% (30/40)');
+        expect(rendered.html).toContain('Control Coverage');
     });
 
     test('email covers risk posture', () => {
-        expect(content).toContain('Risks');
-        expect(content).toContain('risksOpen');
-        expect(content).toContain('risksCritical');
+        expect(rendered.text).toContain('  Total: 10 | Open: 6');
+        expect(rendered.text).toContain('  Critical: 2 | High: 3');
     });
 
     test('email covers evidence status', () => {
-        expect(content).toContain('Evidence');
-        expect(content).toContain('evidenceOverdue');
+        expect(rendered.text).toContain('  Overdue: 4 | Due ≤7d: 1');
     });
 
     test('email covers tasks and findings', () => {
-        expect(content).toContain('Tasks');
-        expect(content).toContain('Findings');
-        expect(content).toContain('tasksOpen');
-        expect(content).toContain('findingsOpen');
+        expect(rendered.text).toContain('  Open tasks: 9 (1 overdue)');
+        expect(rendered.text).toContain('  Open findings: 3');
     });
 
     test('email has attention required section', () => {
-        expect(content).toContain('Attention Required');
+        expect(rendered.text).toContain('── Attention Required ──');
+        expect(rendered.text).toContain('  2 critical risks');
     });
 
     test('email shows trend deltas', () => {
-        expect(content).toContain('coverageDelta');
-        expect(content).toContain('risksOpenDelta');
-        expect(content).toContain('evidenceOverdueDelta');
-        expect(content).toContain('findingsOpenDelta');
+        expect(rendered.text).toContain('  7d change: +1.5pp');
+        expect(rendered.text).toContain('  7d open change: -1.0');
+        expect(rendered.text).toContain('  7d findings change: +2.0');
     });
 
     test('delta formatting handles null (no prior data)', () => {
-        expect(content).toContain("if (val === null) return 'N/A'");
+        expect(quiet.text).toContain('  7d change: N/A');
     });
 
     test('email handles "no urgent items" state', () => {
-        expect(content).toContain('No urgent items');
+        expect(quiet.text).toContain('  ✓ No urgent items.');
+        expect(quiet.html).toContain('✓ No urgent items');
     });
 });
 

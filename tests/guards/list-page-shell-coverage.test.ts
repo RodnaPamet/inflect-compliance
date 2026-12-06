@@ -171,6 +171,9 @@ const EXEMPTIONS: Record<string, string> = {
     // documents sub-table. Detail page (EntityDetailLayout).
     'vendors/[vendorId]/page.tsx':
         'detail page — DataTable is the inner documents sub-table (R11-PR7)',
+    // #6017 — the vendor detail page's Client controls tab.
+    'vendors/[vendorId]/_components/VendorClientControlsPanel.tsx':
+        'detail page — DataTable is the inner client-side controls sub-table (#6017)',
 
     // Asset 360° detail page mounts DataTable for the Vulnerabilities
     // sub-tab. Detail page (EntityDetailLayout), not a list page.
@@ -209,6 +212,11 @@ const EXEMPTIONS: Record<string, string> = {
     // Asset import wizard. Result table appears mid-flow inside a
     // wizard step; not a primary list-page experience.
     'assets/import/page.tsx':
+        'import wizard flow',
+
+    // Evidence request import (#6039). The preview table sits between the
+    // format card and the result; not a primary list-page experience.
+    'audits/requests/import/ImportRequestsClient.tsx':
         'import wizard flow',
 
     // Epic 66 — frameworks client island that owns the table/cards

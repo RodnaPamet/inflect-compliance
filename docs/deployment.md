@@ -65,7 +65,9 @@ curl http://localhost:3000/api/health | jq .
 | `AGENT_FLUE_MODEL` | Optional (default `claude-sonnet-5-5`) | The model the Flue agent runtime's external provider names, and the default model `npm run skills:evaluate` records skill evaluations against. Its own variable on purpose: the compliance-posture summary and the AI risk suggestions keep `ANTHROPIC_MODEL` (default `claude-haiku-4-5`), and setting one never moves the other. The credential and workspace are still the shared `ANTHROPIC_API_KEY` and `ANTHROPIC_WORKSPACE_ID`. A `LOCAL_ONLY` tenant's run never reads it; its model is `AI_LOCAL_MODEL`. It reaches the `app` and `worker` containers through the service's `env_file:`, like `ANTHROPIC_API_KEY`. |
 | `AGENT_FLUE_WORKER_MODEL` | Optional (unset) | The WORKER role's model (D-L3-1): the model a Flue run's subagents run on, on the same external provider, key and workspace as `AGENT_FLUE_MODEL`. Registered beside it at boot, never instead of it. Unset, blank or equal to `AGENT_FLUE_MODEL`, subagents run on the run's own model, which is the behaviour before the variable existed; each run's opening audit entry records both models and whether the worker's was configured or a fallback. A `LOCAL_ONLY` tenant's run never reads it; both its roles use `AI_LOCAL_MODEL` or are refused. |
 | `AUTOMATION_WEB_EVENTS_ENABLED` | Optional (unset = off) | Whether automation events emitted in the **web** process (a task, risk or control created through the UI or the API) reach the job queue and fire automation rules. Off by default; see "Automation rules from web events" below before turning it on. `1` or `true` turns it on; any other value is off. **On in production** since 2026-11-14 (owner decision): `deploy/docker-compose.prod.yml` sets it to `"1"` in the `app` service's `environment:`, which overrides any value in `.env.prod`. |
-| `EVALS_CARD_HIDDEN_ORG_SLUGS` | Optional (unset) | The opt-out list for the read-only **Evaluations** card on `/org/<slug>/settings`. Every organization's admins (owner or admin) see the card by default, a newly created organization included; comma-separated organization slugs listed here do not. Unset or empty hides it nowhere. The card describes the garak and Inspect CI nightlies (`garak.yml`, `agent-evals.yml`) and where their repository variables `GARAK_ENABLED` / `AGENT_EVALS_ENABLED` are set; it is static content, reads no live state and calls nothing, so this opt-out list is all there is to configure. Not a sub-processor. |
+| `EVALS_CARD_HIDDEN_ORG_SLUGS` | Optional (unset) | The opt-out list for the **Evaluations** card on `/org/<slug>/settings`. Every organization's admins (owner or admin) see the card by default, a newly created organization included; comma-separated organization slugs listed here do not. Unset or empty hides it nowhere. The card shows the three LLM evaluation nightlies (`rag-eval.yml`, `garak.yml`, `agent-evals.yml`) and whether each is switched on; who may switch them is `EVALS_SWITCH_ORG_SLUGS`, not this list. Not a sub-processor. |
+| `EVALS_SWITCH_ORG_SLUGS` | Optional (unset = nobody) | The **operator** organizations, comma-separated slugs, whose org owners may switch the LLM evaluation nightlies on and off on the Evaluations card (owner decision 2026-11-27). An allowlist: unset or empty names none, so nobody can switch and every nightly stays as it is (off unless switched on). Everybody else who sees the card reads the state. See [The evaluation nightlies' switches](#the-evaluation-nightlies-switches-evals_switch_read_token). Not a sub-processor. |
+| `EVALS_SWITCH_READ_TOKEN` | Optional (unset = every nightly off) | The bearer token the three nightly workflows present to `GET /api/evals/nightly-switches`; the same value is the GitHub secret `EVALS_SWITCH_READ_TOKEN`. At least 32 characters (`openssl rand -base64 48`); unset or shorter, the endpoint answers 503 and every scheduled nightly stays off. A real secret: never echo it. Not a sub-processor. |
 
 ## Docker Compose (Self-hosted / VPS)
 
@@ -180,6 +182,33 @@ How it is wired:
 > swaps the *image* only; it never applies Compose structure changes. Structure
 > reaches the VM through `deploy/apply.sh` — see the next section.
 
+### The A2A gRPC listener (`a2a-grpc`)
+
+The A2A v1.0 gRPC binding (#6124) runs in **its own container**, `a2a-grpc`
+in `deploy/docker-compose.prod.yml` (owner decision, 2026-12-06), the same
+image as `app` with the ENTRYPOINT overridden to `node dist/a2a-grpc.mjs`. It
+serves `lf.a2a.v1.A2AService` in plaintext HTTP/2 on port 50051 inside the
+compose network only. Caddy terminates TLS at the public origin and routes
+`/lf.a2a.v1.A2AService/*` to it over h2c (`deploy/caddy/Caddyfile`), so a
+host consumer dials the same host as the web tier.
+
+- `scripts/build-worker.mjs` bundles `dist/a2a-grpc.mjs` and its healthcheck
+  `dist/a2a-grpc-healthcheck.mjs`; the Dockerfile copies the vendored proto
+  (`vendor/a2a-proto`), which the listener reads at start.
+- The healthcheck is one real call, `GetTask` naming no tenant, which the
+  listener refuses INVALID_ARGUMENT before the inbound core is asked. A pass
+  proves the socket, the HTTP/2 framing, the contract and the handler, and
+  writes nothing.
+- `A2A_GRPC_INTERFACE: "1"` on `app` puts the gRPC interface on the A2A card.
+  It is set only beside the service: a card naming an interface nothing serves
+  sends host consumers to a 502. Remove both together.
+- Limits: 384m and half a core (the heap at 288), sized without a measurement;
+  re-measure from the capacity recorder after a week and tighten as the
+  worker's limit was.
+- Watchtower updates it with `app` and `worker`. Adding or removing it is a
+  structure change: `CONFIRM=1 deploy/apply.sh` (or the `VM apply` workflow's
+  `apply` action) for the Compose file, and `CADDY_ONLY=1` for the route.
+
 ### Automation rules from web events (`AUTOMATION_WEB_EVENTS_ENABLED`)
 
 An automation rule fires when an event it is triggered by is emitted and
@@ -231,6 +260,40 @@ other deployment:
 To turn it off again, remove the line from the compose file in a pull request,
 merge, and apply (`preflight`, then `apply`); the next web event is held again. The switch takes effect at the
 next event; executions that have already been queued run to completion.
+
+### The evaluation nightlies' switches (`EVALS_SWITCH_READ_TOKEN`)
+
+The three LLM evaluation nightlies (Ragas `rag-eval.yml`, garak `garak.yml`,
+Inspect `agent-evals.yml`) run on GitHub's runners against a throwaway copy of
+the app, never against production. Since 2026-11-27 (owner decision) each is
+switched **in the product**: an org owner of an operator organization turns it
+on or off on the Evaluations card of `/org/<slug>/settings`, the state is a row
+of `EvalNightlySwitch` (absent is off), and every change is audited
+`ORG_EVAL_NIGHTLY_SWITCHED`. Each scheduled run asks production
+`GET /api/evals/nightly-switches` with `Authorization: Bearer <token>`, which
+answers `{ "garak": bool, "ragas": bool, "inspect": bool }`, and runs only on
+`true` for its own key. Any failure (unset URL or token, network error, a
+status other than 200, an answer that is not a boolean) leaves the nightly off
+with a warning. A manual dispatch runs once and asks nothing. Production holds
+no GitHub credential.
+
+Setup, once, by the operator:
+
+1. **`.env.prod` on the VM:** `EVALS_SWITCH_READ_TOKEN=<a fresh random value,
+   at least 32 characters>` and `EVALS_SWITCH_ORG_SLUGS=<the operator
+   organization's slug>`. The app reads `.env.prod` through `env_file:`, so no
+   Compose change is needed; recreate the `app` container for it to read them.
+2. **GitHub → Settings → Secrets and variables → Actions:** the repository
+   **secret** `EVALS_SWITCH_READ_TOKEN`, the same value as in `.env.prod`, and
+   the repository **variable** `EVALS_SWITCH_URL`, the full https URL of
+   `/api/evals/nightly-switches` on the production host (a URL, not a secret).
+   The workflow refuses a plain-http URL.
+3. **Delete** the retired repository variables `GARAK_ENABLED`,
+   `RAG_EVAL_ENABLED` and `AGENT_EVALS_ENABLED`; nothing reads them.
+
+Until all of step 1 and step 2 are done every scheduled nightly is off and its
+run says why in a warning; that is the fail-closed direction, not a fault.
+Rotating the token is the same two edits, `.env.prod` first.
 
 ### The Managed Agents engine (`AGENT_MANAGED_AGENTS`), an operator override
 
@@ -328,11 +391,16 @@ deploy/capacity/recorder/inflect-capacity-record.service
                                 → /etc/systemd/system/inflect-capacity-record.service
 deploy/capacity/recorder/inflect-capacity-record.timer
                                 → /etc/systemd/system/inflect-capacity-record.timer
+deploy/parser/inflect-parser-window.sh
+                                → /usr/local/lib/inflect-parser/inflect-parser-window.sh
+deploy/parser/inflect-parser-{start,stop}.{service,timer}
+                                → /etc/systemd/system/inflect-parser-{start,stop}.{service,timer}
 ```
 
-The set has two owners, decided by each file's remote path
-(`host_config_owner` in `apply.sh`): the ops agent, and the capacity recorder
-(see "The capacity recorder" below). A path with no owner is refused in
+The set has three owners, decided by each file's remote path
+(`host_config_owner` in `apply.sh`): the ops agent, the capacity recorder
+(see "The capacity recorder" below) and the parser window (see "`docling`:
+the nightly document parser"). A path with no owner is refused in
 preflight. Each owner brings its own validation and activation, and every
 owner is activated on every host-config apply, whichever file changed.
 
@@ -349,8 +417,8 @@ array rather than a fourth row of the first:
 | | compose set | host config set |
 | --- | --- | --- |
 | remote path | basename under `/opt/inflect` | absolute, outside it |
-| activation | `docker compose up -d` | `systemctl restart <unit>` (ops agent); `daemon-reload`, `enable --now` the timer and one pass (recorder) |
-| validation | `docker compose config -q` | the service's own engine parses it (ops agent); `bash -n`, `systemd-analyze verify` and one trial pass into a throwaway directory (recorder) |
+| activation | `docker compose up -d` | `systemctl restart <unit>` (ops agent); `daemon-reload`, `enable --now` the timer and one pass (recorder); the live compose file checked for the profiled service, its image pulled, both timers enabled and, outside the window, one stop (parser window) |
+| validation | `docker compose config -q` | the service's own engine parses it (ops agent); `bash -n`, `systemd-analyze verify` and one trial pass into a throwaway directory (recorder); `bash -n` and `systemd-analyze verify` (parser window) |
 | service window | yes — a 502 on `app` | **none**; no container is touched |
 
 The last row is why `HOST_CONFIG_ONLY=1 CONFIRM=1 deploy/apply.sh` exists. Were
@@ -561,7 +629,9 @@ Every service in the canonical file and in the two overlays above declares
 not `deploy.resources`, which is for swarm. The memory limits together stay at
 or under 14.5 GB (host memory minus 1.5 GB), and the batch-shaped services
 (`clamav`, `worker`, `harness-scanner`) are capped at one CPU with half the CPU
-weight, so the request path keeps a core. `tests/guards/deploy-compose-canonical.test.ts`
+weight, so the request path keeps a core. Inside the nightly parser window the
+guard counts each always-on service at its measured peak over the window where
+the recorder has read one, and at its limit where it has not (#6124). `tests/guards/deploy-compose-canonical.test.ts`
 holds all of it. The figures, their basis and the risk of an out-of-memory kill
 are in [`implementation-notes/2026-11-12-capacity-c1.md`](implementation-notes/2026-11-12-capacity-c1.md);
 the `app`, `worker` and scanner limits were re-sized from 24 hours of the
@@ -679,6 +749,82 @@ signed-in session, removes the weights as well.
 
 The measurements behind the limit and the record of the pins are in
 [`implementation-notes/2026-11-15-retriever-tei-embed.md`](implementation-notes/2026-11-15-retriever-tei-embed.md).
+
+### `docling`: the nightly document parser
+
+Document parsing Phase 1.3 (`docs/ai-architecture/ragflow.md`). docling-serve
+on CPU, the backend D-L4-4 chose, is the `docling` service in the canonical
+file, pinned to the digest the Parse fidelity workflow measured. It is a
+**nightly batch** (owner, 2026-11-13): it exists from 00:15 to 01:45 UTC and at
+no other time, and its 3,072 MiB is counted under the capacity budget's window
+rule rather than against the standing line.
+
+**Why a plain apply never starts it.** The service carries `profiles:
+["parser"]`, and `apply.sh` runs `docker compose up -d` with no profile, so
+Compose leaves it alone: not created, not started, not removed.
+`tests/guards/deploy-compose-canonical.test.ts` holds the profile, and holds
+that a windowed service is the only kind allowed out of the standing sum.
+
+**What starts and stops it** are two host timers in `deploy/parser/`, installed
+by the host config path:
+
+| Unit | When | What it does |
+| --- | --- | --- |
+| `inflect-parser-start.timer` → `.service` | 00:15 UTC, `Persistent=false` | `inflect-parser-window.sh start`: refuses outside 00:15–01:45 (a hand start at noon starts nothing), checks the live file defines `docling` under the profile and not outside it, `up -d --no-deps docling`, waits up to ten minutes for health, and removes a parser that never becomes healthy |
+| `inflect-parser-stop.timer` → `.service` | 01:45 UTC, and 02:45–23:45 hourly as a backstop; `Persistent=true` | `inflect-parser-window.sh stop`: `rm --stop --force docling`, so the container and its tmpfs are gone; fails if the container survives |
+
+Every compose call names `docling` and the `parser` profile; nothing in the
+script can stop or remove another service, and there is no `down`. Both
+service units read `.env` and `.env.prod` with `--env-file`, as `apply.sh`
+does, because Compose interpolates the whole file before it acts on one
+service. The window sits clear of the 01:53 job and the 02:00–05:30 nightly
+chain (`tests/guards/parser-window.test.ts` reads `schedules.ts` for it).
+
+**Where it can reach and be reached.** Its only network is `parser`, which is
+`internal: true` and shared with the worker alone: no route out (the models are
+in the image, which the Parse fidelity workflow proves by booting and parsing
+with no network), and `app` cannot reach it. No published port, no Caddy vhost.
+
+**What it holds: nothing.** A read-only root filesystem, its scratch store and
+`/tmp` on tmpfs, no volume, single-use results dropped 10 s after they are
+fetched, and the container removed every night. The Parse fidelity workflow
+starts the container from this very definition
+(`scripts/parse-fidelity/service.ts`) and fails if a parse leaves a file
+behind (`holds-nothing.ts`, ragflow.md 1.6).
+
+**Secrets.** None in the file. `DOC_PARSER_API_KEY` is interpolated from
+`.env.prod` (`${DOC_PARSER_API_KEY:-}`), and the service's command exports it
+as `DOCLING_SERVE_API_KEY` only when it is non-empty: docling-serve reads an
+empty `DOCLING_SERVE_*` value as None and fails at import, so an unconditional
+`DOCLING_SERVE_API_KEY: ""` crashed it (Parse fidelity run 47098594687).
+Unset, the service asks for no key, which is acceptable only because nothing
+but the worker can reach it.
+
+**Turning parsing on** is one line in `/opt/inflect/.env.prod`,
+`DOC_PARSER_BASE_URL=http://docling:5001`, and optionally
+`DOC_PARSER_API_KEY` (then re-apply, so both the worker and `docling` read it).
+Unset, as shipped, the parser seam uses its paragraph stub, and nothing calls
+the service: it runs its window and parses nothing. Nothing calls `parse()`
+until the knowledge index does (ragflow.md Phase 2).
+
+**Installing it** is two `VM apply` runs: `apply` (the compose file: the
+service definition and the worker joining `parser`, which recreates the worker)
+and the host config path (`host-config-preflight`, `host-config-apply`). A full
+`apply` also runs the host config set, so it installs the timers as well; the
+host config run is then a no-op re-check. The activation refuses to enable the
+timers until the live compose file defines the service under its profile, pulls
+the image so the first window does not, and, outside the window, runs the stop
+once.
+
+**Checking it** is the `VM check` action `parser-window`: both timers' enabled
+and active state, next and last run and last result, any `docling` container
+that exists now, and the window script's own journal lines. It fails when a
+`docling` container exists outside the window.
+
+**Removing it.** Disable the timers (`systemctl disable --now
+inflect-parser-start.timer inflect-parser-stop.timer`), remove any container
+with the stop service, then revert the service and its `HOST_CONFIG_SET` /
+`APPLIABLE` entries in a pull request and apply.
 
 ### `postgres`: the image carries pgvector
 
@@ -995,7 +1141,7 @@ runs in the `production` GitHub environment, whose reviewer approves every run.
 | --- | --- |
 | `Scanner VM` (`scanner-vm.yml`) | Configures, checks and starts the harness scanner (`deploy/harness-scanner/README.md`). |
 | `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
-| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers`, `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`). |
+| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers`, `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851). |
 
 `VM check` is how a Claude Code session looks at production without holding a
 credential: the session dispatches it, the reviewer approves, and the session
@@ -1025,6 +1171,35 @@ starts after 480 s, and a run normally takes a few minutes. The container is
 capped at one core at half CPU weight (`cpus: 1.0`, `cpu_shares: 512`), so while
 the batches run they compete with the app and worker for that core: run it at a
 quiet hour, and not twice in a row.
+
+`audit-job-writes` answers whether a scheduled job's audit row is landing
+(#2851: jobs were losing roughly 71 audit events a day, because a job's row
+carried `userId: 'system'` against a nullable FK with no such `User`). It takes
+**two measurements, because they answer different questions and neither
+substitutes for the other.**
+
+An FK violation REJECTS the insert, so the row never lands and no table query can
+ever see one: the postgres log is the only witness, and its horizon is the
+container's lifetime, which a deploy resets. The table is the opposite half — it
+is the durable record that the rows which were being lost now land, and it spans
+every week there has been a `JOB` row.
+
+The log count is printed **with its denominator**, and that is deliberate.
+Stderr is merged into the read (the read-only-log rule), so a failed read and a
+clean log cannot be told apart by exit status: under `pipefail`, `docker logs`
+failing is masked by `grep` exiting 1 for no match. Counting every line does not
+fix it either, because a failed read emits its own error text as a line and would
+read as "1 line, 0 violations". So the denominator counts only lines SHAPED like a
+postgres log line — docker's error text is not — and goes to zero exactly when
+there was nothing to measure, at which point the check says the count measures
+nothing rather than guessing why. `0 of 90` is a result; `0 of 0` is not.
+
+The table half prints one row per week: `JOB` rows, those with `userId IS NULL`,
+and those with a named user. Rows with a named user are expected — four jobs act
+for an accountable member and their rows should carry that person. A week with no
+row at all is the outage shape (`JOB` rows stopped entirely on 2026-09-12 and
+resumed across the fix's deploy on 2026-09-24). Counts and dates only; no tenant,
+user or entity identifier is printed.
 
 `migrate-role` says which database role `prisma migrate deploy` runs as, and
 whether that role is a superuser, which a migration running `CREATE EXTENSION`

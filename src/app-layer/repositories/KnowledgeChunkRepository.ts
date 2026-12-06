@@ -27,6 +27,10 @@ export interface DesiredChunk {
     readonly chunkIndex: number;
     readonly text: string;
     readonly contentHash: string;
+    /** Where in the source (document parsing Phase 2.2). Absent = a text chunk with no page or section. */
+    readonly kind?: 'text' | 'table';
+    readonly page?: number | null;
+    readonly sectionPath?: string | null;
 }
 
 /** A stored chunk, text decrypted. */
@@ -118,6 +122,9 @@ export class KnowledgeChunkRepository {
                     text: c.text,
                     contentHash: c.contentHash,
                     chunkerRevision,
+                    kind: c.kind ?? 'text',
+                    page: c.page ?? null,
+                    sectionPath: c.sectionPath ?? null,
                 })),
             });
         }
@@ -164,7 +171,18 @@ export class KnowledgeChunkRepository {
         db: PrismaTx,
         ctx: RequestContext,
         keys: ReadonlyArray<{ sourceModel: string; sourceId: string; chunkIndex: number }>,
-    ): Promise<Array<{ sourceModel: string; sourceId: string; chunkIndex: number; text: string; contentHash: string }>> {
+    ): Promise<
+        Array<{
+            sourceModel: string;
+            sourceId: string;
+            chunkIndex: number;
+            text: string;
+            contentHash: string;
+            kind: string;
+            page: number | null;
+            sectionPath: string | null;
+        }>
+    > {
         if (keys.length === 0) return [];
         if (keys.length > MAX_HYDRATE_KEYS) throw new RangeError(`at most ${MAX_HYDRATE_KEYS} chunks per hydration`);
         return db.knowledgeChunk.findMany({
@@ -172,7 +190,16 @@ export class KnowledgeChunkRepository {
                 tenantId: ctx.tenantId,
                 OR: keys.map((k) => ({ sourceModel: k.sourceModel, sourceId: k.sourceId, chunkIndex: k.chunkIndex })),
             },
-            select: { sourceModel: true, sourceId: true, chunkIndex: true, text: true, contentHash: true },
+            select: {
+                sourceModel: true,
+                sourceId: true,
+                chunkIndex: true,
+                text: true,
+                contentHash: true,
+                kind: true,
+                page: true,
+                sectionPath: true,
+            },
             take: keys.length,
         });
     }

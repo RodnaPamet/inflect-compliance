@@ -140,7 +140,7 @@ describe('who holds admin.agent_registry_view', () => {
     });
 
     it('the table covers every built-in role', () => {
-        expect([...TENANT_ROLES].sort()).toEqual(['ADMIN', 'AI_ADMIN', 'AUDITOR', 'EDITOR', 'OWNER', 'READER']);
+        expect([...TENANT_ROLES].sort()).toEqual(['ADMIN', 'AI_ADMIN', 'AUDITOR', 'EDITOR', 'EXTERNAL_AUDITOR', 'OWNER', 'READER']);
     });
 
     it('is a real admin key and an AGENT key (so AI_ADMIN holds it by construction)', () => {
@@ -532,7 +532,10 @@ describe('the edge: an AUDITOR reaches the inventory GETs and nothing else under
             '/api/t/acme/admin/agents/agent-1/tools',
             '/api/t/acme/admin/agents/reports/export',
             '/api/t/acme/admin/members',
-            '/api/t/acme/admin/dsar-requests',
+            // The DSAR register's GET is AUDITOR's by its own allowance
+            // (`DSAR_VIEW_READ_PATHS`, #6033, pinned in dsar-view-key-edge);
+            // a path beneath it is not.
+            '/api/t/acme/admin/dsar-requests/r-1',
             '/t/acme/admin/agents',
         ];
         expect(refused.filter((p) => checkAdminAccess(p, 'AUDITOR', memberships, 'GET') !== 'deny')).toEqual([]);

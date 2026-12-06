@@ -120,6 +120,15 @@ model Tenant {
   /// `en`, which is what every workspace wrote before the column existed.
   /// One writer: `usecases/workspace-language.ts`.
   defaultLocale                     String                             @default("en")
+  /// The workspace's financial year end (#6017, ISA 402): the month (1-12)
+  /// and day of the last day of its financial year. Both NULL until an admin
+  /// sets it, and the vendor report-coverage check then says it cannot
+  /// measure the gap rather than assuming a date. Both or neither, and a day
+  /// that exists in every year (no 29 February), by the CHECK
+  /// `Tenant_financial_year_end_valid`. One writer:
+  /// `usecases/financial-year-end.ts`.
+  financialYearEndMonth             Int?
+  financialYearEndDay               Int?
   createdAt                         DateTime                           @default(now())
   updatedAt                         DateTime                           @updatedAt
   assets                            Asset[]
@@ -162,7 +171,6 @@ model Tenant {
   readinessSnapshots                ReadinessSnapshot[]
   auditPackShares                   AuditPackShare[]
   auditPackShareComments            AuditPackShareComment[]
-  auditorAccounts                   AuditorAccount[]
   billingAccount                    BillingAccount?
   billingEvents                     BillingEvent[]
   clauseProgress                    ClauseProgress[]
@@ -221,6 +229,8 @@ model Tenant {
   agentKillSwitchDrills             AgentKillSwitchDrill[]
   agentHarnessScannerKeys           AgentHarnessScannerKey[]
   peerAgents                        PeerAgent[]
+  a2aPushSubscriptions              A2aPushSubscription[]
+  a2aPushDeliveries                 A2aPushDelivery[]
   tenantSkills                      TenantSkill[]
   tenantSkillVersions               TenantSkillVersion[]
   agentProfiles                     AgentProfile[]
@@ -290,6 +300,12 @@ model Tenant {
   reportSchedules                   ReportSchedule[]
   tasks                             Task[]
   taskComments                      TaskComment[]
+  comments                          Comment[]
+  auditEvidenceRequests             AuditEvidenceRequest[]
+  auditEvidenceRequestRequesters    AuditEvidenceRequestRequester[]
+  auditEvidenceRequestRequestees    AuditEvidenceRequestRequestee[]
+  auditEvidenceRequestEvidence      AuditEvidenceRequestEvidence[]
+  auditEvidenceRequestSequences     AuditEvidenceRequestSequence[]
   taskLinks                         TaskLink[]
   taskWatchers                      TaskWatcher[]
   identityProviders                 TenantIdentityProvider[]
@@ -315,6 +331,7 @@ model Tenant {
   vendorAssessmentTemplateQuestions VendorAssessmentTemplateQuestion[]
   vendorContacts                    VendorContact[]
   vendorDocuments                   VendorDocument[]
+  vendorClientControls              VendorClientControl[]
   vendorEvidenceBundles             VendorEvidenceBundle[]
   vendorEvidenceBundleItems         VendorEvidenceBundleItem[]
   vendorLinks                       VendorLink[]
@@ -330,7 +347,6 @@ model Tenant {
   auditChecklistItems               AuditChecklistItem[]
   findingEvidences                  FindingEvidence[]
   findingRisks                      FindingRisk[]
-  auditorPackAccesses               AuditorPackAccess[]
   // PolicyControlLink denormalisation (single-table follow-on).
   policyControlLinks                PolicyControlLink[]
   policyEvidenceItems               PolicyEvidenceItem[]
@@ -370,6 +386,11 @@ model Tenant {
   identityWriteJournal              IdentityWriteJournal[]
   externalWriteJournal              ExternalWriteJournal[]
   externalToolPriorStateRead        ExternalToolPriorStateRead[]
+  // #6042 — External auditor grants and the grant template.
+  externalAuditorGrants             ExternalAuditorGrant[]
+  externalAuditorGrantAreas         ExternalAuditorGrantArea[]
+  externalAuditorGrantCycles        ExternalAuditorGrantCycle[]
+  externalAuditorGrantTemplate      ExternalAuditorGrantTemplate?
 
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
@@ -434,6 +455,9 @@ model Organization {
   maturityRatings              OrgMaturityRating[]
   securityInitiatives          OrgSecurityInitiative[]
   initiativeLinks              OrgInitiativeLink[]
+  /// The evaluation nightlies last switched from this (operator)
+  /// organization (owner decision 2026-11-27). `SET NULL` on the switch side.
+  evalNightlySwitchesChanged   EvalNightlySwitch[]
 }
 
 // Per-user, per-org role assignment.
@@ -944,6 +968,8 @@ model TenantMembership {
   // audit trail; the decision row keeps its frozen subjectUserId +
   // snapshotRole fields and stays evidence-quality.
   accessReviewDecisions AccessReviewDecision[] @relation("AccessReviewDecisionMembership")
+  // #6042 — an External auditor's grant (at most one).
+  externalAuditorGrant ExternalAuditorGrant?
 
   @@unique([tenantId, userId])
   @@index([tenantId, status])
@@ -1224,6 +1250,7 @@ model User {
   createdTasks                  Task[]                          @relation("TaskCreator")
   reviewingTasks                Task[]                          @relation("TaskReviewer")
   taskCommentsCreated           TaskComment[]                   @relation("TaskCommentCreator")
+  commentsAuthored              Comment[]                       @relation("CommentAuthor")
   taskWatches                   TaskWatcher[]
   invitesSent                   TenantInvite[]
   invitedMemberships            TenantMembership[]              @relation("MembershipInviter")
@@ -1301,6 +1328,9 @@ model User {
   /// #3672 — external agent connections this user is the accountable owner of
   /// (integration passport P11). `SET NULL` on the connection side.
   integrationConnectionsOwned   IntegrationConnection[]         @relation("IntegrationConnectionOwner")
+  /// The evaluation nightlies this user last switched (owner decision
+  /// 2026-11-27). `SET NULL` on the switch side.
+  evalNightlySwitchesChanged    EvalNightlySwitch[]             @relation("EvalNightlySwitchChangedBy")
 }
 
 model Account {
@@ -2279,10 +2309,16 @@ model TenantInvite {
   updatedAt   DateTime  @updatedAt
   invitedBy   User      @relation(fields: [invitedById], references: [id])
   tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  // #6042 — the grant an External auditor's invite carries to redemption.
+  externalAuditorGrant ExternalAuditorGrant?
 
   @@unique([tenantId, email])
   @@index([token])
   @@index([tenantId])
+
+  /// #6042 — the composite target of `ExternalAuditorGrant.inviteId`, so a
+  /// grant can never name another tenant's invite.
+  @@unique([id, tenantId])
 }
 
 model TenantScimToken {

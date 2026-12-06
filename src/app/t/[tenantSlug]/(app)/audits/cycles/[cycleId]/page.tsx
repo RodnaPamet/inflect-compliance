@@ -20,6 +20,7 @@ import {
     usePublishDisplayedOrder,
 } from '@/lib/hooks/use-entity-list-ids';
 import { MetaStrip } from '@/components/ui/meta-strip';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
@@ -40,6 +41,7 @@ import { DateRangePicker } from '@/components/ui/date-picker/date-range-picker';
 import type { DateRangeValue } from '@/components/ui/date-picker/types';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { AUDIT_PERIOD_PRESETS } from '../../_lib/audit-period-presets';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
 
 // The icon only. The framework's name comes from the catalogue
 // (`frameworkName`): this table used to carry English labels for two
@@ -71,6 +73,12 @@ interface AuditCycleDetail {
     status: string;
     packs: AuditCyclePack[];
     audits: AuditCycleAudit[];
+    /** #6036 — what this cycle inherited from the previous cycle of its framework. */
+    carryForward?: {
+        previousCycle: { id: string; name: string } | null;
+        carried: number;
+        leftUnreviewed: number;
+    };
 }
 
 const CYCLE_STATUSES = ['PLANNING', 'IN_PROGRESS', 'READY', 'COMPLETE'] as const;
@@ -91,6 +99,7 @@ interface DefaultPackPreview {
 
 export default function CycleDetailPage() {
     const tx = useTranslations('audits');
+    const tc = useContentText();
     const params = useParams();
     const router = useRouter();
     const tenantSlug = params.tenantSlug as string;
@@ -371,7 +380,7 @@ export default function CycleDetailPage() {
         );
     }
 
-    const fw = { icon: FW_ICON[cycle.frameworkKey] ?? ('shield' as AppIconName), label: cycle.frameworkName ?? cycle.frameworkKey };
+    const fw = { icon: FW_ICON[cycle.frameworkKey] ?? ('shield' as AppIconName), label: tc(cycle.frameworkName) ?? cycle.frameworkKey };
     const periodText = cycle.periodStartAt || cycle.periodEndAt
         ? `${cycle.periodStartAt ? formatDate(cycle.periodStartAt) : '…'} – ${cycle.periodEndAt ? formatDate(cycle.periodEndAt) : '…'}`
         : tx('cycleDetail.periodNotSet');
@@ -443,6 +452,30 @@ export default function CycleDetailPage() {
                 </>
             }
         >
+            {/* #6036 — reviewed findings of the previous cycle start this one;
+                unreviewed ones stay behind, and the page says how many. */}
+            {cycle.carryForward?.previousCycle && (cycle.carryForward.carried > 0 || cycle.carryForward.leftUnreviewed > 0) && (
+                <div className="space-y-tight" id="cycle-carry-forward">
+                    {cycle.carryForward.carried > 0 && (
+                        <InlineNotice variant="info" data-testid="cycle-carried-forward">
+                            {tx('cycleDetail.carriedForward', {
+                                count: cycle.carryForward.carried,
+                                cycle: cycle.carryForward.previousCycle.name,
+                            })}{' '}
+                            <TextLink href={`/t/${tenantSlug}/findings`}>{tx('cycleDetail.carriedForwardLink')}</TextLink>
+                        </InlineNotice>
+                    )}
+                    {cycle.carryForward.leftUnreviewed > 0 && (
+                        <InlineNotice variant="warning" data-testid="cycle-left-unreviewed">
+                            {tx('cycleDetail.leftUnreviewed', {
+                                count: cycle.carryForward.leftUnreviewed,
+                                cycle: cycle.carryForward.previousCycle.name,
+                            })}
+                        </InlineNotice>
+                    )}
+                </div>
+            )}
+
             {/* Default Pack Preview */}
             <div className={cn(cardVariants(), 'space-y-default')}>
                 <div className="flex items-center justify-between">

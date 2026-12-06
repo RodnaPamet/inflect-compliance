@@ -16,6 +16,8 @@ import { assertCanReadTests, assertCanExportTests } from '../policies/test.polic
 import { assertCanManageAuditPacks } from '../policies/audit-readiness.policies';
 import { logEvent } from '../events/audit';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { localizeContentText } from '@/lib/content-i18n/dictionary';
+import type { Locale } from '@/lib/locale-constants';
 import { notFound, badRequest } from '@/lib/errors/types';
 import { verifyFileIntegrity } from './audit-hardening';
 import { neutralizeCsvCell } from '@/lib/csv/format-csv';
@@ -259,6 +261,11 @@ interface ExportOptions {
     controlId?: string;
     format?: 'csv' | 'json';
     periodDays?: number;
+    /**
+     * The exporter's language (#5996): a catalogue control or test plan name
+     * is written in it. Column names and codes stay as they are.
+     */
+    locale?: Locale;
 }
 
 /**
@@ -302,11 +309,13 @@ export async function exportTestEvidenceBundle(ctx: RequestContext, options: Exp
         const truncated = fetched.length > EXPORT_RUN_LIMIT;
         const runs = fetched.slice(0, EXPORT_RUN_LIMIT);
 
+        const inLocale = (text: string) =>
+            options.locale ? localizeContentText(options.locale, text) : text;
         const rows = runs.map((run) => ({
             runId: run.id,
             controlCode: run.control?.code || '',
-            controlName: run.control?.name || '',
-            planName: run.testPlan?.name || '',
+            controlName: inLocale(run.control?.name || ''),
+            planName: inLocale(run.testPlan?.name || ''),
             method: run.testPlan?.method || '',
             frequency: run.testPlan?.frequency || '',
             status: run.status,

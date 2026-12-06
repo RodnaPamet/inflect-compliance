@@ -24,7 +24,7 @@ import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
 
 // GAP-21: route writes through the PII-encryption-enabled client
-// (`emailHash` on User/AuditorAccount/UserIdentityLink is NOT NULL
+// (`emailHash` on User/UserIdentityLink is NOT NULL
 // at the DB but populated by middleware). A bare `new PrismaClient`
 // here would skip the middleware and trip `Null constraint violation`.
 const prisma = prismaTestClient();

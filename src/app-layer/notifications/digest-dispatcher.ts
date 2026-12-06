@@ -25,6 +25,7 @@ import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/observability/logger';
 import type { DueItem } from '../jobs/types';
 import { isNotificationsEnabled } from './settings';
+import { workspaceEmailWording, type EmailWording } from './email-wording';
 import {
     buildDeadlineDigestEmail,
     buildEvidenceExpiryDigestEmail,
@@ -262,14 +263,15 @@ function buildDigestEmail(
     tenantSlug: string,
     items: DueItem[],
     audience: DigestAudience,
+    w: EmailWording,
 ): { subject: string; bodyText: string; bodyHtml: string } {
     switch (category) {
         case 'DEADLINE_DIGEST':
-            return buildDeadlineDigestEmail({ recipientName, tenantSlug, items, audience });
+            return buildDeadlineDigestEmail({ recipientName, tenantSlug, items, audience }, w);
         case 'EVIDENCE_EXPIRY_DIGEST':
-            return buildEvidenceExpiryDigestEmail({ recipientName, tenantSlug, items, audience });
+            return buildEvidenceExpiryDigestEmail({ recipientName, tenantSlug, items, audience }, w);
         case 'VENDOR_RENEWAL_DIGEST':
-            return buildVendorRenewalDigestEmail({ recipientName, tenantSlug, items, audience });
+            return buildVendorRenewalDigestEmail({ recipientName, tenantSlug, items, audience }, w);
         default: {
             const _exhaustive: never = category;
             throw new Error(`Unknown digest category: ${_exhaustive}`);
@@ -521,8 +523,10 @@ async function enqueueDigest(
     // on the `:digest:` key would still collide with the reader's own digest.
     const scope: DigestScope = audience === 'TENANT_ADMIN' ? 'unowned' : 'digest';
     const dedupeKey = buildDigestDedupeKey(tenantId, category, recipient.email, now, scope);
+    // In the workspace's default language, as every email is (#5996).
+    const w = await workspaceEmailWording(prisma, tenantId);
     const { subject, bodyText, bodyHtml } = buildDigestEmail(
-        category, recipient.name, tenantSlug, items, audience,
+        category, recipient.name, tenantSlug, items, audience, w,
     );
 
     try {

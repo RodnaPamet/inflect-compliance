@@ -23,6 +23,14 @@
  *   4. AUDIT_CYCLE_CREATED / UPDATED audit emit.
  */
 
+// #6036 — the roll-forward of reviewed findings has its own integration test
+// (tests/integration/finding-carry-forward.test.ts); here the previous cycle
+// is absent, so nothing is carried and the cycle reads as inheriting nothing.
+jest.mock('@/app-layer/usecases/audit-readiness/carry-forward', () => ({
+    carryReviewedFindingsForwardInTx: jest.fn().mockResolvedValue({ fromCycle: null, carried: 0, truncated: false, leftUnreviewed: 0 }),
+    previousCycleOf: jest.fn().mockResolvedValue(null),
+    countUnreviewedFindings: jest.fn().mockResolvedValue(0),
+}));
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(),
 }));
@@ -191,6 +199,8 @@ describe('getAuditCycle', () => {
             fn({
                 auditCycle: { findFirst: jest.fn().mockResolvedValue(cycle) },
                 framework: { findFirst: frameworkFindFirst },
+                // #6036 — the cycle's carried-forward count.
+                finding: { count: jest.fn().mockResolvedValue(0) },
             } as never),
         );
 

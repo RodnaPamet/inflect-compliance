@@ -17,7 +17,7 @@ set -euo pipefail
 
 ACTION="${1:?action}"
 case "$ACTION" in
-    preflight | configure | public-key | dry-run | start | status | stop) ;;
+    preflight | configure | public-key | add-ml-dsa | dry-run | start | status | stop) ;;
     *) echo "unknown action: $ACTION" >&2; exit 2 ;;
 esac
 

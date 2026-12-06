@@ -68,7 +68,7 @@ const TENANTS = [A, B];
 
 const MOUNTED: KnowledgeSearchMount = {
     state: 'MOUNTED',
-    revision: knowledgeRetrieverRevision({ model: STUB_EMBEDDING_MODEL, dimensions: DIMS }),
+    revision: knowledgeRetrieverRevision({ model: STUB_EMBEDDING_MODEL, dimensions: DIMS }, null),
     record: { file: 'fixture.json', ranAt: '2026-11-16T00:00:00.000Z' },
     figures: { recallAt10VsExact: 1, recallScored: 1, p95LatencyMs: 10, latencySamples: 1 },
 };

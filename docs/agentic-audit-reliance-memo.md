@@ -98,6 +98,24 @@ quarter is in it only if it lies wholly inside the cycle.
   workpapers were written under and the standing of each, the agreement rate
   over the whole pack with both definitions, and the pack's limits.
 
+**How the pack maps to the auditing standards.** The summary item carries a
+`standards` block (snapshot schema version 3, #6016). For each of ISA 610
+(using the work of internal auditors), ISA 500 (audit evidence), ISA 530
+(audit sampling) and ISA 230 (audit documentation), it names what you evaluate
+under it, in our own words, and the fields of the pack designed to support
+that evaluation, as `summary.…` and `control.…` paths. It also names the pack
+limits that bear on that standard. It cites the standards by number and short
+title only and reproduces none of their text. It says the pack is designed to
+support your evaluation, never that the pack, the tenant or Inflect meets a
+standard. A pack frozen before the block existed does not carry it.
+
+| Standard | What the pack offers |
+|---|---|
+| ISA 610 | The auditor agent's independence rule, review by an independent third-line member, the re-performance agreement rate with its definition, and the standing of each catalogue version |
+| ISA 500 | The population count and digest, the conclusion with its coded basis and exceptions, and how each workpaper is attributed to its control |
+| ISA 530 | The keyed sample and its size rule, internal audit's re-derivable draw, and deviations counted, never netted |
+| ISA 230 | The write-once workpaper, the write-once review answer with its dates, and the catalogue version each workpaper was written under |
+
 **What you can verify yourself.** A workpaper's population digest is the SHA-256
 over the procedure id, the period label and the sorted unit ids. Its sample
 re-derives from its epoch (`<procedure>@<period>`) and the seed that produced

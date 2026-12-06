@@ -262,7 +262,7 @@ export default function RiskReportsPage() {
                                 claim an entitlement the product does not sell. */}
                             <RequirePermission resource="reports" action="export">
                                 <UpgradeGate feature="PDF_EXPORTS">
-                                    <Button size="sm" variant="primary" onClick={() => generate(tpl, 'PDF')} disabled={generatingId === tpl.id}>{t('reports.generatePdf')}</Button>
+                                    <Button size="sm" variant="secondary" onClick={() => generate(tpl, 'PDF')} disabled={generatingId === tpl.id}>{t('reports.generatePdf')}</Button>
                                 </UpgradeGate>
                                 <UpgradeGate feature="PDF_EXPORTS">
                                     <Button size="sm" variant="secondary" onClick={() => generate(tpl, 'PPTX')} disabled={generatingId === tpl.id}>PPTX</Button>

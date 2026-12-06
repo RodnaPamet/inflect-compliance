@@ -76,20 +76,6 @@ export const DATA_CLASSIFICATION: readonly FieldClassification[] = [
         needsSearchHash: false,
     },
     {
-        model: 'AuditorAccount',
-        field: 'email',
-        tier: 'APP_ENCRYPTED',
-        reason: 'External auditor email is PII',
-        needsSearchHash: true,
-    },
-    {
-        model: 'AuditorAccount',
-        field: 'name',
-        tier: 'APP_ENCRYPTED',
-        reason: 'External auditor name is PII',
-        needsSearchHash: false,
-    },
-    {
         model: 'NotificationOutbox',
         field: 'toEmail',
         tier: 'APP_ENCRYPTED',

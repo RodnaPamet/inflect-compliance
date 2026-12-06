@@ -53,6 +53,21 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // RLS-bound read sees none of A's rows, and the facts read and the reverse
     // lookup learn nothing about A's control.
     ProcessNodeControl: 'tests/integration/process-node-control-two-tenant.test.ts',
+    // #6017 — a vendor's client-side controls: B cannot attach one to A's
+    // vendor, A's control or A's report, list A's, or change or remove A's.
+    VendorClientControl: 'tests/integration/vendor-client-control-two-tenant.test.ts',
+    Comment: 'tests/integration/comments.test.ts',
+    // #6038 — a request, its two sides, its evidence links and its numbering:
+    // B can neither list, read, move, edit nor link A's requests, nor number into A.
+    AuditEvidenceRequest: 'tests/integration/audit-evidence-requests.test.ts',
+    AuditEvidenceRequestRequester: 'tests/integration/audit-evidence-requests.test.ts',
+    AuditEvidenceRequestRequestee: 'tests/integration/audit-evidence-requests.test.ts',
+    AuditEvidenceRequestEvidence: 'tests/integration/audit-evidence-requests.test.ts',
+    AuditEvidenceRequestSequence: 'tests/integration/audit-evidence-requests.test.ts',
+    ExternalAuditorGrant: 'tests/integration/external-auditor-grants.test.ts',
+    ExternalAuditorGrantArea: 'tests/integration/external-auditor-grants.test.ts',
+    ExternalAuditorGrantCycle: 'tests/integration/external-auditor-grants.test.ts',
+    ExternalAuditorGrantTemplate: 'tests/integration/external-auditor-grants.test.ts',
     // Risk- and asset-node links, the same four refusals, in one file.
     ProcessNodeRisk: 'tests/integration/process-node-risk-asset-two-tenant.test.ts',
     ProcessNodeAsset: 'tests/integration/process-node-risk-asset-two-tenant.test.ts',
@@ -152,6 +167,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AgentProfile: "tests/integration/agent-profiles.test.ts",
     AgentProfileVersion: "tests/integration/agent-profiles.test.ts",
     PeerAgentMessage: "tests/integration/a2a-peer-messaging.test.ts",
+    A2aPushSubscription: "tests/integration/a2a-peer-messaging.test.ts",
+    A2aPushDelivery: "tests/integration/a2a-peer-messaging.test.ts",
     PeerAgentKillSwitch: "tests/integration/a2a-peer-messaging.test.ts",
     TenantA2aSigningKey: "tests/integration/a2a-peer-messaging.test.ts",
     PeerAgentInboundCredential: "tests/integration/a2a-peer-messaging.test.ts",
@@ -193,8 +210,6 @@ const ISOLATION_BASELINE: readonly string[] = [
     "AuditPackItem",
     "AuditPackShare",
     "AuditPackShareComment",
-    "AuditorAccount",
-    "AuditorPackAccess",
     "AutomationExecution",
     "AutomationRule",
     "BackgroundCheck",

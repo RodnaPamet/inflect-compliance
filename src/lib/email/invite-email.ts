@@ -17,6 +17,10 @@
  */
 import { sendEmail } from '@/lib/mailer';
 import { logger } from '@/lib/observability/logger';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/locale-constants';
+import { readWorkspaceLocale } from '@/lib/i18n/workspace-text';
+import { prisma } from '@/lib/prisma';
+import { emailWording, htmlMessage } from '@/app-layer/notifications/email-wording';
 
 export interface InviteEmailParams {
     /** Recipient address (the invited email). */
@@ -27,8 +31,20 @@ export interface InviteEmailParams {
     kind: 'organization' | 'workspace';
     /** Human-facing name of the org / tenant (slug or display name). */
     spaceName: string;
-    /** Human-facing role label, e.g. "Org admin", "Editor". */
+    /** Human-facing role label, e.g. "Org admin", "Editor", in `locale`. */
     roleLabel: string;
+    /**
+     * The workspace being joined. Its default language is the email's
+     * (#5996, owner decision 2026-11-28), as for every email. An organization
+     * has no language of its own, so an organization invite passes none and
+     * stays English.
+     */
+    tenantId?: string;
+    /**
+     * The role's code (`EDITOR`), worded in the email's language; a code the
+     * catalogue does not word falls back to `roleLabel`.
+     */
+    role?: string;
     /** Display name of the inviting admin, if known. */
     invitedByName?: string | null;
     /** Invite expiry, for the "expires in N days" line. */
@@ -36,6 +52,30 @@ export interface InviteEmailParams {
     /** Stamped at the send site (Date.now() is unavailable in some sandboxes). */
     now?: Date;
 }
+
+/**
+ * The workspace's default language, or English when there is no workspace
+ * (an organization invite) or it cannot be read: the invite is already
+ * committed, and a language is no reason to send nothing.
+ */
+async function inviteLocale(tenantId: string | undefined): Promise<Locale> {
+    if (!tenantId) return DEFAULT_LOCALE;
+    try {
+        return await readWorkspaceLocale(prisma, tenantId);
+    } catch (err) {
+        logger.warn('invite.email_locale_unreadable', {
+            component: 'invite-email',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return DEFAULT_LOCALE;
+    }
+}
+
+/**
+ * The roles an invite can grant, worded by the catalogue
+ * (`workspaceText.emails.invite.role`). An invite never grants any other.
+ */
+const WORDED_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'EXTERNAL_AUDITOR']);
 
 function daysUntil(expiresAt: Date, now: Date): number {
     return Math.max(
@@ -62,28 +102,39 @@ export async function sendInviteEmail(
         invitedByName,
         expiresAt,
         now = new Date(),
+        tenantId,
+        role,
     } = params;
 
-    const inviter = invitedByName?.trim()
-        ? `${invitedByName.trim()} invited you`
-        : `You've been invited`;
+    const locale = await inviteLocale(tenantId);
+    const { t } = await emailWording(locale);
+    const roleText = role && WORDED_ROLES.has(role) ? t(`invite.role.${role}`) : roleLabel;
+    const inviter = invitedByName?.trim();
     const days = daysUntil(expiresAt, now);
-    const subject = `Invitation to join ${spaceName} on Inflect`;
+    const subject = t('invite.subject', { space: spaceName });
+    const sentenceKey = inviter ? `invite.invitedBy.${kind}` : `invite.invited.${kind}`;
+    const quoted = t('common.quoted', { text: spaceName });
 
     const text = [
-        `${inviter} to join the ${kind} "${spaceName}" on Inflect as ${roleLabel}.`,
+        t(sentenceKey, { inviter: inviter ?? '', space: quoted, role: roleText }),
         '',
-        `Accept your invitation:`,
+        t('invite.accept'),
         acceptUrl,
         '',
-        `This link expires in ${days} day${days === 1 ? '' : 's'}.`,
-        `If you weren't expecting this, you can ignore this email.`,
+        t('invite.expires', { days }),
+        t('invite.ignore'),
     ].join('\n');
 
+    // Every value is escaped: the workspace's name and the inviter's are
+    // chosen by people, and this mail leaves from the deployment's own sender.
     const html = [
-        `<p>${inviter} to join the ${kind} <strong>${spaceName}</strong> on Inflect as <strong>${roleLabel}</strong>.</p>`,
-        `<p><a href="${acceptUrl}">Accept your invitation</a></p>`,
-        `<p style="color:#667085;font-size:13px">This link expires in ${days} day${days === 1 ? '' : 's'}. If you weren't expecting this, you can ignore this email.</p>`,
+        `<p>${htmlMessage(t, sentenceKey, {
+            inviter: escapeHtml(inviter ?? ''),
+            space: `<strong>${escapeHtml(spaceName)}</strong>`,
+            role: `<strong>${escapeHtml(roleText)}</strong>`,
+        }, escapeHtml)}</p>`,
+        `<p><a href="${escapeHtml(acceptUrl)}">${escapeHtml(t('invite.acceptLink'))}</a></p>`,
+        `<p style="color:#667085;font-size:13px">${escapeHtml(`${t('invite.expires', { days })} ${t('invite.ignore')}`)}</p>`,
     ].join('');
 
     try {
@@ -100,4 +151,12 @@ export async function sendInviteEmail(
         });
         return { sent: false };
     }
+}
+
+function escapeHtml(str: string): string {
+    return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
 }

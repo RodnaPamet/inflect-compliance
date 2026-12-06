@@ -89,6 +89,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { recordThirdPartyAppScanOutcome } from '@/lib/observability/integration-metrics';
 import { FindingRepository } from '../repositories/FindingRepository';
 import { harnessKeyFingerprint, harnessSignedMessage } from '@/lib/agentic/harness-contract';
+import { trustedSignerKeyOf } from '@/lib/agentic/signer-key-halves';
 import { firstSecretShapedMember } from '@/lib/agentic/harness-findings';
 import { thirdPartyAppLinks } from '@/lib/agentic/third-party-app-links';
 import {
@@ -160,13 +161,13 @@ export async function ingestThirdPartyAppReport(ctx: RequestContext, raw: string
         const result = await runInTenantContext(ctx, async (db) => {
             const keys = await db.agentHarnessScannerKey.findMany({
                 where: { tenantId: ctx.tenantId, revokedAt: null },
-                select: { id: true, agentId: true, publicKey: true, keyFingerprint: true },
+                select: { id: true, agentId: true, publicKey: true, publicKeyMlDsa: true, keyFingerprint: true },
                 take: MAX_SCANNER_KEYS,
             });
 
             // Verification first; nothing below reads the body before it has
             // passed a key the tenant trusts and the strict schema.
-            const verdict = verifyAndParseIntegrationsReport(raw, keys.map((k) => k.publicKey));
+            const verdict = verifyAndParseIntegrationsReport(raw, keys.map(trustedSignerKeyOf));
             if (!verdict.ok) {
                 throw refused(verdict.reason, verdict.issues ? verdict.issues.slice(0, 20).join('; ') : undefined);
             }

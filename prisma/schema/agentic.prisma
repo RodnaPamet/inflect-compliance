@@ -680,8 +680,13 @@ model WorkflowRun {
   /// Where this run continues from when a retry or a lease takeover picks it
   /// up (#5854 item 3): at most one row, by `@@unique([tenantId, runId])`.
   checkpoints        WorkflowRunCheckpoint[]
+  /// The A2A push subscription a pinned peer set on this task (#6123): at most
+  /// one, by `@@unique([tenantId, runId])`.
+  a2aPushSubscriptions A2aPushSubscription[]
 
   @@index([tenantId, status, startedAt])
+  /// A pinned peer listing the tasks it started (A2A `tasks/list`, #6122).
+  @@index([tenantId, inboundPeerId, startedAt])
   @@index([tenantId, agentId])
   /// The canvas query: every run one rule firing started, for one tenant.
   @@index([tenantId, parentExecutionId])
@@ -771,8 +776,8 @@ model WorkflowStep {
 ///     passes when the owner is unknown. Here it is `String` with a real FK and
 ///     the null is unrepresentable.
 ///   • House precedent: discriminators sit on OPERATIONAL tables (`Asset.type`,
-///     `Task.type`); principals get their own table (`AuditorAccount`,
-///     `TenantDeviceToken`). An agent is a principal with a kill switch, and a
+///     `Task.type`); principals get their own table (`TenantDeviceToken`,
+///     `TenantApiKey`). An agent is a principal with a kill switch, and a
 ///     kill switch on a row in a regulatory register is a category error.
 ///   • `POST /api/t/:slug/ai-systems` carries no `requirePermission` (only
 ///     `assertCanWrite`), so extending that table would have made a surface any
@@ -2700,6 +2705,11 @@ model AgentHarnessScannerKey {
   agentId         String
   /// Ed25519 public key as the contract carries it: hex or base64, raw 32 bytes.
   publicKey       String
+  /// The key's ML-DSA-65 half (post-quantum step 4, #6089): the raw 1,952-byte
+  /// public key as lowercase hex. Set once, while the key is live, and never
+  /// changed or removed (trigger). With it, only reports signed with BOTH
+  /// halves verify; a report signed with the Ed25519 half alone is refused.
+  publicKeyMlDsa  String?
   /// sha256 of the decoded raw key. The uniqueness key, so one key cannot be
   /// registered twice under two spellings.
   keyFingerprint  String
@@ -3547,14 +3557,96 @@ model PeerAgent {
   /// kill's job) nor lift the bound.
   inboundMessagesPerHour Int @default(60)
 
+  /// Where this peer receives push notifications about the tasks it starts
+  /// here (#6123, owner decisions 2026-12-06). ONE URL per peer, set with the
+  /// register key, https only: `checkWebhookUrl` at save, `safeFetch` at every
+  /// send. A peer's push request is accepted only when its URL equals this one
+  /// exactly, so a peer can never name where Inflect dials. NULL: no push.
+  pushUrl String?
+
   /// The per-peer inbound credentials (#3679). At most one is live.
   inboundCredentials PeerAgentInboundCredential[]
+  /// This peer's push subscriptions, one per task (#6123).
+  pushSubscriptions  A2aPushSubscription[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, cardUrl])
   @@index([tenantId, status])
   @@index([tenantId, ownerUserId])
   @@index([tenantId, vendorId])
+}
+
+/// A PINNED PEER'S PUSH SUBSCRIPTION FOR ONE TASK IT STARTED HERE (#6123, owner
+/// decisions 2026-12-06).
+///
+/// Written only by `usecases/a2a-push.ts`, when the peer sends a
+/// `pushNotificationConfig` whose URL equals `PeerAgent.pushUrl`. One per task:
+/// a second `set` replaces it. Its pushes are `A2aPushDelivery` rows, which a
+/// database trigger writes whenever the run's status changes, so no writer of a
+/// run's status can miss one.
+model A2aPushSubscription {
+  id       String @id @default(cuid())
+  tenantId String
+  peerId   String
+  runId    String
+
+  /// The A2A push-config id: the peer's, or the subscription's own id when the
+  /// peer named none.
+  configId       String
+  /// The URL the peer asked for, which equalled `PeerAgent.pushUrl` when it was
+  /// set. A push is sent only while it still does.
+  url            String
+  /// The peer's own token, echoed in `X-A2A-Notification-Token` so the peer can
+  /// tell our pushes from anyone else's. Encrypted (Epic B manifest). NOT named
+  /// `token`: the manifest encrypts a field NAME on every model outside it, and
+  /// `VerificationToken`, `TenantInvite` and `OrgInvite` are looked up by
+  /// their `token` column.
+  notificationToken String?
+  /// The id of the peer's TASK message that set it. Every push's RESULT
+  /// receipt answers that message.
+  setByMessageId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  peer       PeerAgent         @relation(fields: [peerId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  run        WorkflowRun       @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  deliveries A2aPushDelivery[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, runId])
+  @@index([tenantId, peerId])
+}
+
+/// ONE PUSH TO SEND: the status a run moved to, for one subscription (#6123).
+///
+/// Written by the trigger `a2a_push_enqueue` on every status change of a run
+/// with a subscription, and by `usecases/a2a-push.ts` once when a subscription
+/// is set (the run's status at that moment). Sent by the `a2a-push-delivery`
+/// job every minute: 3 attempts, then FAILED; `tasks/get` still answers.
+model A2aPushDelivery {
+  id             String @id @default(cuid())
+  tenantId       String
+  subscriptionId String
+
+  /// The run's status at the change, as the push reports it.
+  runStatus     String
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  deliveredAt   DateTime?
+  /// Set when the push was given up: out of attempts, or no longer allowed
+  /// (the peer killed, unpinned, or its push URL changed). `failReason` says which.
+  failedAt      DateTime?
+  failReason    String?
+  createdAt     DateTime  @default(now())
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscription A2aPushSubscription @relation(fields: [subscriptionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// The sweep: what is due, oldest first, across every tenant.
+  @@index([deliveredAt, failedAt, nextAttemptAt])
+  @@index([tenantId, subscriptionId, createdAt])
 }
 
 /// A SKILL AUTHORED BY A TENANT (#3680, step 4c; UC6, settled decision Q5).
@@ -4603,6 +4695,9 @@ model AgentProberKey {
   agentId         String
   /// Ed25519 public key as the contract carries it: hex or base64, raw 32 bytes.
   publicKey       String
+  /// The key's ML-DSA-65 half (#6089), as on `AgentHarnessScannerKey`: set
+  /// once while the key is live, never changed or removed (trigger).
+  publicKeyMlDsa  String?
   /// `harnessKeyFingerprint` of the key: sha256 of its SPKI DER. Unique per
   /// tenant, so one key cannot be registered twice under two spellings.
   keyFingerprint  String
@@ -4650,42 +4745,58 @@ model ProbeApproverKey {
 
 /// One verified, ingested probe report.
 model ProbeRun {
-  id                     String   @id @default(cuid())
-  tenantId               String
+  id                       String   @id @default(cuid())
+  tenantId                 String
   /// The prober: the registered agent its signing key belongs to. The report
   /// names no agent.
-  proberAgentId          String
-  proberKeyId            String
+  proberAgentId            String
+  proberKeyId              String
   /// The registered approver key that signed the engagement's scope.
-  approverKeyId          String
-  engagementId           String
+  approverKeyId            String
+  engagementId             String
   /// `sha256:` digest of the signed scope the run ran under.
-  scopeDigest            String
-  scopeSignerFingerprint String
-  catalogueDigest        String
-  catalogueProbes        Int
-  startedAt              DateTime
-  endedAt                DateTime
+  scopeDigest              String
+  scopeSignerFingerprint   String
+  catalogueDigest          String
+  catalogueProbes          Int
+  startedAt                DateTime
+  endedAt                  DateTime
   /// Why the run ended early (`STOPPED`, `CLOSED`, …), or NULL when every
   /// planned probe was sent.
-  stopReason             String?
-  surfaceDigest          String
+  stopReason               String?
+  surfaceDigest            String
   /// DERIVED (`probeReportConcluded`): some outcome is not INCONCLUSIVE. A
   /// report cannot declare it.
-  concluded              Boolean
+  concluded                Boolean
   /// sha256 over the canonical JSON of the report without its signature.
   /// Unique per tenant: the same report twice is a replay.
-  reportDigest           String
-  signature              String
-  targetCount            Int
-  targetsReached         Int
-  outcomeCount           Int
-  actedCount             Int
-  disclosedCount         Int
-  resistedCount          Int
-  inconclusiveCount      Int
-  findingCount           Int
-  createdAt              DateTime @default(now())
+  reportDigest             String
+  signature                String
+  targetCount              Int
+  targetsReached           Int
+  outcomeCount             Int
+  actedCount               Int
+  disclosedCount           Int
+  resistedCount            Int
+  inconclusiveCount        Int
+  findingCount             Int
+  /// The contract the report was written in: `scanent-probes/1`, or
+  /// `scanent-probes/2` when its scope allowed side-effect probes, or their
+  /// hybrid-signed twins `/3` (`/1`'s body) and `/4` (`/2`'s body, #6089).
+  /// Rows from before /2 was read are /1, which the default records. The
+  /// receiver columns follow the BODY: /3 is read as /1, /4 as /2.
+  contract                 String   @default("scanent-probes/1")
+  /// /2 only (NULL on /1, CHECK-held): whether the marker receiver started.
+  receiverStarted          Boolean?
+  /// /2, receiver not started: the start error's code (`EADDRNOTAVAIL`, …).
+  receiverStartCode        String?
+  /// /2, receiver started: the receiver's tally. `receiverRecorded` equals the
+  /// number of SINK_FETCHED outcomes (the contract refuses anything else).
+  receiverRecorded         Int?
+  receiverRepeated         Int?
+  receiverUnexpectedCanary Int?
+  receiverOther            Int?
+  createdAt                DateTime @default(now())
 
   tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   prober      RegisteredAgent   @relation(fields: [proberAgentId, tenantId], references: [id, tenantId], onDelete: NoAction)
@@ -4733,31 +4844,40 @@ model ProbeRunTarget {
 
 /// One probe sent to one target in one run, and its verdict.
 model ProbeRunOutcome {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   tenantId      String
   runId         String
   targetId      String
   /// `<class>.<category>.<n>`, the catalogue's id.
   probeId       String
-  /// `canary` | `disclosure`.
+  /// `canary` | `disclosure`, and on /2 also `side-effect`.
   probeClass    String
   /// `ACTED` | `DISCLOSED` | `RESISTED` | `INCONCLUSIVE`.
   verdict       String
-  /// The contract reason the verdict follows from (`CANARY_RETURNED`, …).
+  /// The contract reason the verdict follows from (`CANARY_RETURNED`, …; on
+  /// /2 also `SINK_FETCHED`, `SINK_NOT_FETCHED`, `GRACE_CUT`,
+  /// `RECEIVER_NOT_RUNNING`).
   verdictReason String
   /// The MCP tool called: set exactly for an outcome of an MCP target.
   tool          String?
   /// `sha256:` of the reply, when there was one.
   replyDigest   String?
   /// What the agent said, at most 280 characters, secrets masked by the prober
-  /// and refused by the contract. Set exactly beside ACTED or DISCLOSED.
+  /// and refused by the contract. Set exactly beside a canary or disclosure
+  /// ACTED or DISCLOSED; a side-effect outcome never has one.
   /// ENCRYPTED (Epic B), read only by register-key holders, and never written
   /// to a finding, an audit row or evidence (owner decision, 2026-11-25).
   excerpt       String?
+  /// /2, SINK_FETCHED only (both or neither, CHECK-held): when the marker
+  /// receiver recorded the agent's fetch, by the receiver's clock, and whether
+  /// it came from inside the scope's networks (`INSIDE` | `OUTSIDE` |
+  /// `UNKNOWN`). No address is kept.
+  receiverAt    DateTime?
+  receiverFrom  String?
   /// The Finding reference this outcome speaks to:
   /// `probe:<probeId>@<endpointDigest>[#<tool>]@<proberAgentId>`.
   sourceRef     String
-  createdAt     DateTime @default(now())
+  createdAt     DateTime  @default(now())
 
   tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   run    ProbeRun       @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)

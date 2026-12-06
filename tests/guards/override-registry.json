@@ -46,7 +46,7 @@
     "kind": "security",
     "advisory": "GHSA-j3f2-48v5-ccww",
     "patchedFrom": "8.6.6",
-    "reason": "DoS via an infinite loop in .proto parsing, affecting >=8.0.0 <=8.6.5. Pulled by the OpenTelemetry OTLP exporter, which sits in the production tree. Floor raised 8.2.0 → 8.6.6 on 2026-07-25: the old floor targeted GHSA-jggg-4jg4-v7c6 (fixed 8.2.0) and had been superseded, so it admitted the still-vulnerable 8.6.5. The previously recorded GHSA-h755-8qp9-cq85 is real but patched at 6.11.4 / 7.2.5 — it never justified an 8.x floor."
+    "reason": "DoS via an infinite loop in .proto parsing, affecting >=8.0.0 <=8.6.5. Pulled by the OpenTelemetry OTLP exporter, which sits in the production tree. Floor raised 8.2.0 → 8.6.6 on 2026-07-25: the old floor targeted GHSA-jggg-4jg4-v7c6 (fixed 8.2.0) and had been superseded, so it admitted the still-vulnerable 8.6.5. The previously recorded GHSA-h755-8qp9-cq85 is real but patched at 6.11.4 / 7.2.5 — it never justified an 8.x floor. A DIRECT production dependency since #6124 (the A2A gRPC listener's codec reads the vendored proto with it), so the override is written `$protobufjs`, as undici's is, and the dependency carries the floor."
   },
   "@hono/node-server": {
     "kind": "security",
@@ -164,5 +164,11 @@
     "advisory": "GHSA-7589-6fvf-x4pw",
     "patchedFrom": "3.22.1",
     "reason": "ReDoS in Schema.TemplateLiteral's compiled regex (high), effect <=3.22.0. prisma@7.10.1 pulls it through @prisma/config@7.10.1, which depends on effect@3.20.0, and the moderate+ npm-audit gate turned main red on 2026-11-19 (CI on 5deaa0d). Forcing the patched 3.22.x line is the fix: the same major, and @prisma/config uses it only to load prisma.config.ts. Not exemptible: a released version resolves it. Drop this entry once @prisma/config depends on effect >=3.22.1 (npm ls effect then shows no rewrite)."
+  },
+  "cross-spawn": {
+    "kind": "security",
+    "advisory": "GHSA-ghv9-86vm-4v8m",
+    "patchedFrom": "7.1.0",
+    "reason": "Command injection on Windows when spawning batch files (critical), cross-spawn >=7.0.0 <7.1.0. It turned the npm-audit gate red on every open PR on 2026-12-01. The production copy comes through @flue/runtime -> @modelcontextprotocol/client (its stdio transport); the rest of the tree (eslint, jest, execa, cross-env, dotenv-cli, patch-package, prisma's foreground-child) is dev. Every dependent requests ^7.0.x, so the patched 7.1 line is a same-major move with the same three dependencies; 8.0.0 is not taken. The lockfile delta is that one package, 7.0.6 -> 7.1.2. Not exemptible: a released version resolves it. Drop this entry once every dependent resolves cross-spawn >=7.1.0 without it (npm ls cross-spawn then shows no rewrite)."
   }
 }

@@ -33,7 +33,7 @@ Give the auditor one fixed set of records to work from. Once frozen, a pack keep
 
 **The header.** The pack's name, its **{{ui:audits.packs.framework}}**, how many **{{ui:audits.packs.items}}** it holds, its **{{ui:audits.packs.status}}**: **{{ui:audits.packStatus.DRAFT}}**, **{{ui:audits.packStatus.FROZEN}}** or **{{ui:audits.packStatus.EXPORTED}}**, and once frozen, when and by whom under **{{ui:audits.packs.frozen}}**. The framework is shown by its name, or by its short code when it is no longer in the framework catalogue.
 
-**{{ui:audits.packs.sharesTitle}}.** On a frozen pack, the links you have given auditors, each **{{ui:audits.packs.shareStateActive}}**, **{{ui:audits.packs.shareStateExpired}}** or **{{ui:audits.packs.shareStateRevoked}}**, with the date it was created and when it expires. {{ui:audits.packs.sharesOnceNote}}
+**{{ui:audits.packs.sharesTitle}}.** On a frozen pack, the links you have given auditors, each **{{ui:audits.packs.shareStateActive}}**, **{{ui:audits.packs.shareStateExpired}}** or **{{ui:audits.packs.shareStateRevoked}}**, with the date it was created, when it expires, and how many times it has been opened and when last. {{ui:audits.packs.sharesOnceNote}}
 
 **The items.** The pack's records, grouped into **{{ui:audits.packs.entityType.CONTROL}}**, **{{ui:audits.packs.entityType.POLICY}}**, **{{ui:audits.packs.entityType.EVIDENCE}}** and the other kinds. Each shows its name, its status, and for a control how many of its tasks are done and how much evidence it has. A group of more than 50 items shows the first 50, with a button below them to show the rest.
 
@@ -56,7 +56,7 @@ Click **{{ui:audits.packs.freezePack}}** and confirm. {{ui:audits.packs.freezeCo
 ### Share it with the auditor
 
 1. On a frozen pack, click **{{ui:audits.packs.generateShareLink}}**.
-2. Choose how long the link lasts, or **{{ui:audits.packs.shareModal.noExpiry}}**, and click **{{ui:audits.packs.shareModal.submit}}**. A link set to expire on a day works until the end of that day (UTC), so you can pick today.
+2. Choose how long the link lasts, and click **{{ui:audits.packs.shareModal.submit}}**. Every link expires: after 30 days unless you pick another date, and at most a year from today. A link set to expire on a day works until the end of that day (UTC), so you can pick today.
 3. Copy the link from **{{ui:audits.packs.shareLinkGenerated}}** and send it to the auditor. {{ui:audits.packs.shareLinkOnceWarning}}
 
 The auditor opens the pack without an account. To end their access, click **{{ui:audits.packs.revokeShare}}** beside the link and confirm: {{ui:audits.packs.revokeShareModal.desc}}

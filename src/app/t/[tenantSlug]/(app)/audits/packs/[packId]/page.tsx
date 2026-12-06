@@ -38,18 +38,21 @@ import { AUDIT_PACK_STATUS_VARIANT, DEFAULT_STATUS_VARIANT } from '../../_lib/st
 import { humanizeSnakeCase } from '@/lib/audit/activity-humanize';
 import { apiErrorMessage } from '@/lib/api-error';
 import { auditPackRefusal } from '@/lib/audit-pack-refusals';
+import { defaultShareExpiry as defaultShareExpiryAt, latestShareExpiry, shareLinkExpired } from '@/lib/audit-share-expiry';
 import { isNotFoundError, useAuditReadinessAccess } from '../../_lib/use-audit-access';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { useHydratedNow } from '@/lib/hooks/use-hydrated-now';
 
 const ENTITY_ICON: Record<string, AppIconName> = {
     CONTROL: 'controls', POLICY: 'policies', EVIDENCE: 'evidence', FILE: 'overview', ISSUE: 'warning',
     READINESS_REPORT: 'dashboard', FRAMEWORK_COVERAGE: 'frameworks',
 };
 
-// #3 — a generated share link is an UNAUTHENTICATED URL to a full evidence
-// pack. Default the expiry to a bounded window so the modal never pre-selects
-// a permanent link; the user can still opt into a longer/no expiry explicitly.
-const SHARE_EXPIRY_DEFAULT_DAYS = 30;
-const defaultShareExpiry = () => new Date(Date.now() + SHARE_EXPIRY_DEFAULT_DAYS * 86_400_000);
+// #6032 — a generated share link is an UNAUTHENTICATED URL to a full evidence
+// pack, so it always expires: 30 days unless another date is picked, and never
+// later than the server's ceiling (`latestShareExpiry`), which the picker
+// offers no day past.
+const defaultShareExpiry = () => defaultShareExpiryAt(new Date());
 
 // getAuditPack (audit-readiness/packs.ts) — fields this page reads.
 interface PackItem {
@@ -102,6 +105,9 @@ interface PackShare {
     createdAt: string;
     expiresAt: string | null;
     revokedAt: string | null;
+    /** #6032 — the last valid open, and how many there have been. */
+    lastOpenedAt?: string | null;
+    openCount?: number;
 }
 
 /** How many items of one kind are listed before "Show all" (#4700). */
@@ -128,6 +134,7 @@ export default function PackDetailPage() {
     const packId = params.packId as string;
     const apiUrl = useCallback((path: string) => `/api/t/${tenantSlug}${path}`, [tenantSlug]);
     const tx = useTranslations('audits');
+    const tc = useContentText();
     const toast = useToast();
     const triggerUndoToast = useToastWithUndo();
     // #4129 — every control below is gated on what the SERVER allows this role
@@ -159,13 +166,13 @@ export default function PackDetailPage() {
 
     // Part B — share lifecycle: shares list, expiry-picker modal, revoke.
     const [shareModalOpen, setShareModalOpen] = useState(false);
-    const [shareExpiry, setShareExpiry] = useState<Date | null>(() => defaultShareExpiry());
+    const [shareExpiry, setShareExpiry] = useState<Date>(() => defaultShareExpiry());
     const [revokeShareTarget, setRevokeShareTarget] = useState<string | null>(null);
 
     // Part C — add-to-pack picker.
     const [addModalOpen, setAddModalOpen] = useState(false);
     const [addType, setAddType] = useState<AddableType>('CONTROL');
-    const [addOptions, setAddOptions] = useState<Array<{ id: string; label: string }>>([]);
+    const [addOptions, setAddOptions] = useState<Array<{ id: string; label: string; fromCatalogue: boolean }>>([]);
     const [addOptionsLoading, setAddOptionsLoading] = useState(false);
     // #4700 — a refused or failed list read is said in the picker; it used
     // to arrive as an empty list, which read as "nothing to add".
@@ -225,6 +232,7 @@ export default function PackDetailPage() {
         access.sharePacks ? CACHE_KEYS.audits.packShares(packId) : null,
     );
     const shares = sharesQuery.data ?? [];
+    const now = useHydratedNow();
     const sharesFailed = Boolean(sharesQuery.error) && sharesQuery.data === undefined;
 
     const loadPack = useCallback(() => { void packQuery.mutate(); }, [packQuery]);
@@ -354,7 +362,7 @@ export default function PackDetailPage() {
         }
     };
 
-    const shareMutation = useTenantMutation<PackShare[], { expiresAt?: string }, { token: string }>({
+    const shareMutation = useTenantMutation<PackShare[], { expiresAt: string }, { token: string }>({
         key: CACHE_KEYS.audits.packShares(packId),
         // The share row's id and token are server-minted, so there is nothing
         // to predict — the list refreshes when the response lands.
@@ -366,7 +374,7 @@ export default function PackDetailPage() {
     const submitShare = async () => {
         try {
             const data = await shareMutation.trigger({
-                expiresAt: shareExpiry ? shareExpiry.toISOString() : undefined,
+                expiresAt: shareExpiry.toISOString(),
             });
             setShareLink(`${window.location.origin}/audit/shared/${data.token}`);
             setShareModalOpen(false);
@@ -440,6 +448,9 @@ export default function PackDetailPage() {
                 setAddOptions(rows.map((row) => ({
                     id: String(row.id),
                     label: String(row.code || row.title || row.name || row.id),
+                    // A control's name or a policy's title can be its template's;
+                    // a code and an evidence title never are.
+                    fromCatalogue: type !== 'EVIDENCE' && !row.code && Boolean(row.title || row.name),
                 })));
             })
             .catch(() => setAddOptionsFailed(true))
@@ -530,9 +541,13 @@ export default function PackDetailPage() {
      */
     const itemName = (item: PackItem, snap: PackItemSnapshot): string => {
         if (snap.type === 'SOA_REPORT') {
-            return tx('packs.soaItemName', { framework: snap.frameworkName || snap.framework || '' });
+            return tx('packs.soaItemName', { framework: tc(snap.frameworkName) || snap.framework || '' });
         }
-        return snap.code || snap.title || snap.name || item.displayName || item.entityId;
+        // A control, policy or task can still carry its template's name; an
+        // evidence title, a file's name and a report's are not catalogue text.
+        const named = snap.title || snap.name || item.displayName;
+        const fromCatalogue = item.entityType === 'CONTROL' || item.entityType === 'POLICY' || item.entityType === 'ISSUE';
+        return snap.code || (fromCatalogue ? tc(named) : named) || item.entityId;
     };
 
     // Epic 62 — celebrate when the pack reaches its "complete" state
@@ -637,7 +652,7 @@ export default function PackDetailPage() {
                             ? [
                                   {
                                       label: tx('packs.framework'),
-                                      value: pack.cycle.frameworkName || pack.cycle.frameworkKey,
+                                      value: tc(pack.cycle.frameworkName) || pack.cycle.frameworkKey,
                                   } as const,
                               ]
                             : []),
@@ -690,8 +705,8 @@ export default function PackDetailPage() {
                             />
                         </>
                     )}
-                    {/* Owner and Admin only: an Auditor holds `audits.share`
-                        but the server refuses every share action to that role. */}
+                    {/* Owner and Admin only: the server refuses every share
+                        action to any other role. */}
                     {isFrozen && access.sharePacks && (
                         <UpgradeGate feature="AUDIT_PACK_SHARING">
                             <IconAction variant="primary" onClick={() => { setShareExpiry(defaultShareExpiry()); setShareModalOpen(true); }} loading={sharing} id="share-pack-btn" icon={<AppIcon name="share" size={16} />} label={tx('packs.generateShareLink')} />
@@ -769,7 +784,10 @@ export default function PackDetailPage() {
                     ) : (
                         <ul className="divide-y divide-border-default/50">
                             {shares.map((s) => {
-                                const expired = !s.revokedAt && s.expiresAt && new Date(s.expiresAt) < new Date();
+                                // A link with no expiry is expired (#6046). A dated one is
+                                // judged against the hydrated clock, so the server render
+                                // and the first client render agree (#418).
+                                const expired = !s.revokedAt && (now === null ? s.expiresAt == null : shareLinkExpired(s.expiresAt, now));
                                 const active = !s.revokedAt && !expired;
                                 return (
                                     <li key={s.id} className="py-3 flex items-center justify-between gap-compact">
@@ -780,8 +798,15 @@ export default function PackDetailPage() {
                                                 </StatusBadge>
                                                 <span className="text-xs text-content-subtle">{tx('packs.shareCreatedOn', { date: formatDateTime(s.createdAt) })}</span>
                                             </div>
-                                            <p className="text-xs text-content-subtle mt-1">
-                                                {s.expiresAt ? tx('packs.shareExpiresOn', { date: formatDateTime(s.expiresAt) }) : tx('packs.shareNoExpiry')}
+                                            {s.expiresAt && (
+                                                <p className="text-xs text-content-subtle mt-1">
+                                                    {tx('packs.shareExpiresOn', { date: formatDateTime(s.expiresAt) })}
+                                                </p>
+                                            )}
+                                            <p className="text-xs text-content-subtle mt-1" id={`share-opens-${s.id}`}>
+                                                {s.lastOpenedAt
+                                                    ? tx('packs.shareOpened', { count: s.openCount ?? 0, date: formatDateTime(s.lastOpenedAt) })
+                                                    : tx('packs.shareNeverOpened')}
                                             </p>
                                         </div>
                                         {active && (
@@ -989,7 +1014,7 @@ export default function PackDetailPage() {
                 <Modal.Body>
                     <div className="space-y-default">
                         <div className="flex flex-wrap gap-tight">
-                            {[7, 30, 90].map((days) => (
+                            {[7, 30, 90, 365].map((days) => (
                                 <Button
                                     key={days}
                                     variant="secondary"
@@ -1000,23 +1025,19 @@ export default function PackDetailPage() {
                                     {tx('packs.shareModal.presetDays', { days })}
                                 </Button>
                             ))}
-                            <Button variant="secondary" size="sm" onClick={() => setShareExpiry(null)} id="share-preset-none">
-                                {tx('packs.shareModal.noExpiry')}
-                            </Button>
                         </div>
                         <FormField label={tx('packs.shareModal.expiryLabel')}>
                             <DatePicker
                                 id="share-expiry-date"
                                 placeholder={tx('packs.shareModal.expiryPlaceholder')}
-                                clearable
                                 align="start"
                                 value={shareExpiry}
                                 // The picker answers with the picked DAY at 00:00 UTC.
                                 // A link chosen to expire "on" a day expires at the END
                                 // of it: at its start, picking today made a link that
                                 // was already expired.
-                                onChange={(next) => setShareExpiry(next ? endOfUtcDay(next) : null)}
-                                disabledDays={{ before: new Date() }}
+                                onChange={(next) => { if (next) setShareExpiry(endOfUtcDay(next)); }}
+                                disabledDays={[{ before: new Date() }, { after: latestShareExpiry(new Date()) }]}
                                 aria-label={tx('packs.shareModal.expiryLabel')}
                             />
                         </FormField>
@@ -1061,8 +1082,8 @@ export default function PackDetailPage() {
                             }
                         >
                             <Combobox
-                                options={addOptions.map((o): ComboboxOption => ({ value: o.id, label: o.label }))}
-                                selected={addOptions.filter((o) => o.id === addSelected).map((o) => ({ value: o.id, label: o.label }))[0] ?? null}
+                                options={addOptions.map((o): ComboboxOption => ({ value: o.id, label: o.fromCatalogue ? tc(o.label) : o.label, keywords: [o.label] }))}
+                                selected={addOptions.filter((o) => o.id === addSelected).map((o) => ({ value: o.id, label: o.fromCatalogue ? tc(o.label) : o.label, keywords: [o.label] }))[0] ?? null}
                                 setSelected={(opt) => setAddSelected(opt?.value ?? '')}
                                 placeholder={addOptionsLoading ? tx('packs.addPicker.loading') : tx('packs.addPicker.itemPlaceholder')}
                                 disabled={addOptionsLoading || addOptions.length === 0}

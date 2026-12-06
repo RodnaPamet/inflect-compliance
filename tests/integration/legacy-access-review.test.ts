@@ -35,6 +35,7 @@ import {
 } from '@/app-layer/usecases/access-review-legacy';
 import { closeConnectedAccessReview } from '@/app-layer/usecases/access-review-connected';
 import { populationCoverageStatement } from '@/app-layer/reports/pdf/accessReview';
+import { reportWording } from '@/lib/pdf/wording';
 import { verifySnapshotPayloadHash } from '@/app-layer/usecases/legacy-access-verify';
 import { computePayloadHash } from '@/lib/legacy-access/canonical';
 
@@ -600,8 +601,8 @@ describe('#3325 — a campaign does not read as a review of the whole applicatio
         expect(row.summary).toContain('POPULATION COVERAGE UNVERIFIED');
 
         // The artefact an auditor is handed, as rendered by the real generator.
-        expect(mockParagraphs).toContain(populationCoverageStatement('UNKNOWN'));
-        expect(mockParagraphs).not.toContain(populationCoverageStatement('VERIFIED'));
+        expect(mockParagraphs).toContain(populationCoverageStatement('UNKNOWN', await reportWording('en')));
+        expect(mockParagraphs).not.toContain(populationCoverageStatement('VERIFIED', await reportWording('en')));
 
         const generated = await prisma.auditLog.findFirstOrThrow({
             where: { tenantId: T, action: 'ACCESS_REVIEW_EVIDENCE_GENERATED', entityId: r.accessReviewId },
@@ -640,7 +641,7 @@ describe('#3325 — a campaign does not read as a review of the whole applicatio
         const row = await closeRow(r.accessReviewId);
         expect(row.after.populationCoverage).toBe('VERIFIED');
         expect(row.summary).not.toContain('POPULATION COVERAGE UNVERIFIED');
-        expect(mockParagraphs).toContain(populationCoverageStatement('VERIFIED'));
-        expect(mockParagraphs).not.toContain(populationCoverageStatement('UNKNOWN'));
+        expect(mockParagraphs).toContain(populationCoverageStatement('VERIFIED', await reportWording('en')));
+        expect(mockParagraphs).not.toContain(populationCoverageStatement('UNKNOWN', await reportWording('en')));
     });
 });

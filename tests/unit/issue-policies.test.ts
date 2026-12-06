@@ -13,7 +13,7 @@ import {
 import type { RequestContext } from '@/app-layer/types';
 import { getPermissionsForRole } from '@/lib/permissions';
 
-function makeCtx(role: 'ADMIN' | 'EDITOR' | 'READER' | 'AUDITOR'): RequestContext {
+function makeCtx(role: 'OWNER' | 'ADMIN' | 'EDITOR' | 'READER' | 'AUDITOR'): RequestContext {
     const canWrite = role === 'ADMIN' || role === 'EDITOR';
     const canAdmin = role === 'ADMIN';
     const canAudit = role === 'AUDITOR' || role === 'ADMIN';
@@ -77,11 +77,12 @@ describe('Issue Policies', () => {
     });
 
     describe('assertCanComment', () => {
-        it.each(['ADMIN', 'EDITOR', 'AUDITOR'] as const)('%s can comment', (role) => {
+        it.each(['OWNER', 'ADMIN', 'EDITOR', 'AUDITOR'] as const)('%s can comment', (role) => {
             expect(() => assertCanComment(makeCtx(role))).not.toThrow();
         });
-        it('READER cannot comment', () => {
-            expect(() => assertCanComment(makeCtx('READER'))).toThrow();
+        // An allow-list since #6041: every other role, and any added later, is refused.
+        it.each(['READER', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'SOME_FUTURE_ROLE'] as const)('%s cannot comment', (role) => {
+            expect(() => assertCanComment(makeCtx(role as never))).toThrow();
         });
     });
 

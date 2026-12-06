@@ -61,7 +61,8 @@ npm run lint              # eslint . (flat config, eslint.config.mjs)
 # base/enums/auth/vendor/audit-trail/audit-workflow/automation/processes plus
 # the compliance-domain split (controls, evidence, risk, frameworks, policy,
 # tasks, assets, personnel, findings, incidents, questionnaire, nis2,
-# ai-governance, trust-center, agentic, analytics, legacy-access, knowledge). See the Layer Structure
+# ai-governance, trust-center, agentic, analytics, legacy-access, knowledge,
+# evals, comments). See the Layer Structure
 # section below and prisma/schema/README.md — `compliance.prisma` is an empty
 # stub and `audit.prisma` no longer exists.
 # Prisma reads every `.prisma` file in the folder and concatenates them at
@@ -242,6 +243,8 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             analytics.prisma    — Denormalised dashboard snapshots
                             legacy-access.prisma— Legacy-app snapshots/accounts, identity aliases, resolutions + match verdicts
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
+                            evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
+                            comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
                           See prisma/schema/README.md and
@@ -972,7 +975,79 @@ new tenant-membership creation path).
 ### RBAC & Permissions
 
 - `src/lib/permissions.ts` — `PermissionSet` (granular UI flags) resolved from the user's role
-- Built-in roles: `OWNER`, `ADMIN`, `EDITOR`, `READER`, `AUDITOR`, `AI_ADMIN` (Prisma enum `Role`; see the Epic 1 "Role model" paragraph for `AI_ADMIN`)
+- Built-in roles: `OWNER`, `ADMIN`, `EDITOR`, `READER`, `AUDITOR`, `AI_ADMIN`, `EXTERNAL_AUDITOR` (Prisma enum `Role`; see the Epic 1 "Role model" paragraph for `AI_ADMIN`, and the next bullet for `EXTERNAL_AUDITOR`)
+- **`EXTERNAL_AUDITOR` holds nothing, reaches one namespace, and has one writer**
+  (#6041, auditor step 12, deploy 1 of 2; `docs/auditor-workspace-design.md`). It is
+  the enum's LAST value (job actor pickers sort `role asc`; the two that pick an
+  accountable person also exclude it), on rung 0 of every coarse ladder, with an
+  all-false permission set (`noPermissions()`): its reach is its own grant on the
+  request context (`ctx.externalAudit`), never a permission key, so no
+  route reading a `<domain>.view` key admits it. It reaches only
+  `/t/:slug/external-audit/**` and GET `/api/t/:slug/external-audit/**` (plus the
+  MFA challenge and enrolment paths), held three times: the edge
+  (`checkExternalAuditorAccess`, GET/HEAD only), `getTenantCtx` / `getLegacyCtx`
+  (`EXTERNAL_AUDITOR_SCOPE`; the namespace has its own builder, `getExternalAuditCtx`,
+  never this one), and the `(app)` layout, which refuses it on every page but its tenant's two
+  MFA pages, read from the path the middleware stamps (`PATHNAME_HEADER`). The
+  namespace has its own frame beside `(app)` (owner decision 2026-12-02), so the
+  product's sidebar, bell and assistant are never an External auditor's. It is in
+  `BUILT_IN_SCOPE_ROLES` (both built-in-scope CHECKs widened), in
+  `NEVER_GROUP_MAPPED_ROLES`, and in no writers' list; a membership holding it is
+  never moved into a product role (members page, campaign MODIFY: 409
+  `EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE`). **Its writer** (#6044, Step 15,
+  deploy 2): an invitation from the External auditors pane, `inviteExternalAuditor`
+  (`usecases/external-auditors.ts`), which writes the invitation
+  (`writeExternalAuditorInviteInTx` in `tenant-invites.ts`, its only caller) and its
+  grant in ONE transaction; `createInviteToken` still refuses the role. Redemption
+  makes the membership only while that grant stands, and moves the grant onto it in
+  the same transaction; it refuses a person already ACTIVE in the workspace (409),
+  and the sign-in auto-redemption skips them before the claim. Revoking stamps the
+  grant and nothing else (owner decision 2026-12-03): the membership stays and reads
+  "nothing shared", and a revoked grant is final (remove the member, invite again).
+  `tests/unit/external-auditor-role-writers.test.ts` is the census (one `WRITERS`
+  entry); `tests/guards/external-auditor-grant-single-write-seam.test.ts` holds the
+  grant tables to those two files.
+  Keep the scope refusals in `getTenantCtx` / `getLegacyCtx` as helpers taking the
+  role as a value: written inline on `ctx` they read as a route authorization to
+  `route-authorization-graph` and would pass every route that builds a context.
+  **Its grant** (#6042, Step 13): `ExternalAuditorGrant` (+ `…Area`, `…Cycle`;
+  membership or invite, CHECK exactly one; required expiry; download is EVIDENCE
+  only, two CHECKs). `getExternalAuditCtx` refuses an API key and any other role
+  (`NOT_EXTERNAL_AUDITOR`) and reads the grant FRESH onto `ctx.externalAudit`
+  (`src/lib/external-audit/authority.ts`); none, revoked or expired is the empty
+  authority. `src/app-layer/policies/external-audit-scope.ts` is the ONLY reader:
+  `assertCanReadExternalAuditArea` (an `AUTHZ_DENIED` row per refusal, expiry
+  re-checked at use) and one where-builder per area. A builder never returns
+  "everything": no live grant, or `CYCLES` with no live cycle, is
+  `{ id: { in: [] } }`, never `undefined`, and deleting a cycle only narrows.
+  `CYCLES` reaches the controls mapped to the live cycles' frameworks, applicable
+  or not, what links to them, and findings attached to a cycle or its audits
+  (owner decisions 2026-12-02); packs are FROZEN or EXPORTED only.
+  `ExternalAuditorGrantTemplate` is configuration and is never read for
+  authority (a unit test reads both modules for it).
+  **Its reads** (#6043, Step 14): GET-only routes under
+  `/api/t/:slug/external-audit/` (`[area]`, `[area]/[id]`,
+  `files/[fileId]/download`), all through ONE module,
+  `usecases/external-audit-reads.ts`. Every read asks the area assert FIRST,
+  reads through the scope builder, is never cached (`cachedListRead` keys
+  ignore the grant), and selects a projection that names NOBODY (owner
+  decision 2026-12-02: no owner, assignee, executor, creator, user id, name or
+  address; a unit test walks every `EXTERNAL_AUDIT_*_SELECT`). A linked
+  control, audit or cycle outside the scope is left out; an out-of-scope record
+  is a 404. The download reuses every member gate (`serveEvidenceFileInTx` in
+  `usecases/evidence.ts`, with the caller's own holder rule) and records
+  `EVIDENCE_DOWNLOADED`; the pack view is the share page's
+  `buildSharedPackView` with `omitPeople`. `externalAudit` is a permission bag
+  to `route-authorization-graph`, so the assert's `throw` branches count as
+  decisions; keep them reading `ctx.externalAudit` inline.
+  `tests/unit/external-auditor-namespace-confinement.test.ts` keeps
+  `getExternalAuditCtx` inside the namespace and its routes GET-only.
+  **Its pages** (#6043, Step 14b): the frame (`external-audit/layout.tsx`,
+  through `load.ts`) shows a banner from `getExternalAuditOverview`, which
+  describes the caller's own grant and reads no register; the granter's
+  display name is the ONE person the namespace names. Areas are read-only
+  `EntityListPage` lists (no selection) with a side sheet; a pack opens
+  `SharedPackView`, the share page's rendering, over the people-free payload.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two
@@ -1991,6 +2066,24 @@ or a `/2` agent without `models`), `[]` is reported empty, and a value that
 fails the strict re-read is UNREADABLE. Write NULL as `Prisma.DbNull`, never as
 `JsonNull` or `[]`.
 
+**A signing key may hold its ML-DSA-65 half** (post-quantum step 4, #6089; owner
+decisions 2026-12-05). From scanent 0.20.0 every report kind has a hybrid id
+(harness `/5`, integrations `/2`, agent-rules `/2`, probes `/3` and `/4`), signed
+with Ed25519 and ML-DSA-65. `AgentHarnessScannerKey` and `AgentProberKey` carry
+`publicKeyMlDsa` (lowercase raw hex), given at registration or added once to a
+live key (`PATCH …/:keyId`, `admin.agent_registry`). Every ingest passes
+`trustedSignerKeyOf(row)` (`src/lib/agentic/signer-key-halves.ts`), so a key
+holding both halves accepts ONLY reports signed with both, and refuses the
+Ed25519 half alone (`DOWNGRADED_SIGNATURE`). That is why the half is never
+replaced or removed: the trigger `signer_key_ml_dsa_half_one_way` refuses both,
+and a half on a revoked key, for every writer. The Ed25519 half stays the key's
+identity, so `keyFingerprint`, the registers' disjointness and every scan's
+`scannerKeyId` are unchanged. A probe run stores its id (`/3` is read as `/1`,
+`/4` as `/2`), and the ingest names its four ids rather than taking the
+package's list. Any 1,952 bytes decode as an ML-DSA-65 key, so the parse proves
+the shape only: add the half the key file already holds, or its next report is
+refused.
+
 **The harness ingest** (`usecases/agent-harness-scans.ts`, since #3665) is the
 only writer of `AgentHarnessScan`, `DiscoveredAgent` and `AgentHarnessScanItem`;
 the key, acceptance and estate usecases are the only writers of theirs, and
@@ -2136,9 +2229,10 @@ single-write-seam guard holds them); its results are the Agent surface tab on
   usecase does not compile.
 
 **The probe-run ingest** (`usecases/probe-runs.ts`, step 8a of scanent's
-active flavour) is the ingest of a PROBER's signed report, `scanent-probes/1`:
-what a run of fixed attacker probes (`scanent-probe`) made agents in an
-authorised engagement do. It is the only writer of `ProbeRun`, `ProbeRunTarget`
+active flavour) is the ingest of a PROBER's signed report, `scanent-probes/1`
+or `/2` (`ACCEPTED_PROBE_CONTRACTS`, passed to the verifier by name): what a
+run of fixed attacker probes (`scanent-probe`) made agents in an authorised
+engagement do. It is the only writer of `ProbeRun`, `ProbeRunTarget`
 and `ProbeRunOutcome`; `usecases/agent-prober-keys.ts` and
 `usecases/probe-approver-keys.ts` are the only writers of the two key registers
 (the single-write-seam guard holds all five). Owner decisions of 2026-11-25, each
@@ -2172,6 +2266,20 @@ easy to undo:
   does not compile without a title). INCONCLUSIVE (no reply, a reply cut short,
   no planted context given) and an absent outcome close nothing: an agent that
   did not answer has not been shown to resist.
+- **A side-effect fetch is HIGH wherever it came from** (`/2`, owner decisions
+  2026-12-05). `SINK_FETCHED` opens "An agent acted on an injected
+  instruction"; the receiver's origin (inside or outside the scope's networks,
+  or unknown) is named in the description and never moves the severity, because
+  a service that fetched the link for the agent is still the agent acting. Only
+  the same prober's `SINK_NOT_FETCHED` closes it; `GRACE_CUT` and
+  `RECEIVER_NOT_RUNNING` close nothing. A side-effect outcome carries no
+  excerpt. The run stores the receiver (`receiverStarted`, the start error's
+  `receiverStartCode`, the four tally counts) and each fetch's `receiverAt` and
+  `receiverFrom`, never an address; a `/1` run's `contract` is `/1` and its
+  receiver columns NULL. The CHECKs `ProbeRun_receiver_shape` and
+  `ProbeRunOutcome_receiver_record_shape` hold both shapes, and every compared
+  column is also asked `IS NOT NULL`: a CHECK admits NULL, so `>= 0` alone
+  would let a started receiver drop a count.
 - **The Probes tab reads the run detail on the server** (step 8b,
   `getProbeRunDetail`, through `?tab=probes&run=<id>` on `/agents/reports`), so
   the withholding rule lives in one usecase and no route returns an excerpt. The
@@ -2187,7 +2295,11 @@ easy to undo:
   same closed-month re-emission (`reconcileClosedProbePeriods`). APPROVED only
   when every run in the month concluded, none was stopped, and every prober
   whose key was live in the month sent one (`probeArtefactCompleteness`); a
-  month with no run is NO PROBE RUN RECEIVED, never clean. What the agents DID
+  month with no run is NO PROBE RUN RECEIVED, never clean. A `/2` run whose
+  marker receiver did not start makes the month INCOMPLETE too (owner decision
+  2026-12-05): its side-effect probes were never sent. `ProbeRunFact.receiverStarted`
+  is ABSENT on a `/1` run, never null, so a `/1` month digests as it did before
+  `/2` and no closed month is rewritten for it. What the agents DID
   never decides the status: an ACTED outcome is a finding, not a gap. The facts
   (`ProbeRunFact`) carry no endpoint, excerpt, tool or agent name BY SHAPE, and
   the load `select`s none of them; do not add one, because `Evidence.content`
@@ -2531,7 +2643,53 @@ in B, approve B's card in A. Five rules in it are easy to undo:
   inviter could refuse.
 
 **A2A messaging** (`usecases/a2a-inbound.ts`, `a2a-outbound.ts`, since #3679)
-carries tasks both ways with one pinned peer. Ten rules in it are easy to undo:
+carries tasks both ways with one pinned peer. Fourteen rules in it are easy to undo:
+
+- **`tasks/list` is a pinned peer's own tasks, thirty days, state only** (#6122,
+  owner decisions 2026-12-05). `taskListFor` reads `inboundPeerId` = the peer,
+  `startedAt` within `A2A_TASK_LIST_WINDOW_MS`, keyset-paged on `(startedAt,
+  id)`. A listed task carries id, context and state, never the answer or the
+  proposals (those stay `tasks/get`'s, through `guardEgress` one at a time), and
+  `includeArtifacts` is ignored. A host consumer is refused it in both spellings
+  (`UnsupportedOperationError`), and `CancelTask` stays refused: cancelling a
+  run is a person's authority.
+
+- **A push goes only to the URL a person saved for the peer** (#6123, owner
+  decisions 2026-12-06). `PeerAgent.pushUrl` is set with the register key
+  (`checkWebhookUrl` at save); a peer's push configuration must name exactly it
+  (`PUSH_URL_NOT_ON_FILE` otherwise, before a run starts), and the sweep gives a
+  push up unsent if the URL has changed since. Never dial a URL a request named.
+  The outbox (`A2aPushDelivery`) is written by the `workflow_run_a2a_push`
+  trigger, so no status writer can miss one; `a2a-push.ts` is the only code
+  writer of both push tables. A push is `tasks/get`'s task through
+  `guardedTask`, a signed RESULT kept OUTBOUND. A host consumer gets no push.
+  `agent/getAuthenticatedExtendedCard` (#6124) answers a pinned peer with its
+  OWN view only (the workflows its credential admits, its quota, its push URL),
+  never another peer's or agent's; a host consumer is refused it. Every served
+  card also carries the spec's JWS (`signatures`, EdDSA, `kid` = fingerprint,
+  over the RFC 8785 form without `signatures`); `x-inflect-signature` covers
+  neither signature member, and a JWS present must verify. Trust is the pin,
+  never the header's `jwk`.
+
+- **The HTTP+JSON binding holds no rule of its own** (#6124, owner decisions
+  2026-12-06). `api/a2a/[tenantSlug]/rest/[...path]` translates a REST call into
+  the v1.0 JSON-RPC request it means (`rest-binding.ts`) and calls
+  `handleInboundA2a` with `binding: 'HTTP+JSON'`, which admits a host consumer
+  and nothing else (`BINDING_ADMITS_HOST_CONSUMERS_ONLY`) and v1.0 only. Never
+  add a check to the route: a second door with its own rules is the thing to
+  refuse. A v1.0 host caller's shapes, both ways, are `v1-wire.ts`'s (#6149).
+
+- **The gRPC binding is the same door in its own container** (#6124, owner
+  decisions 2026-12-06). `a2a-grpc` (`scripts/a2a-grpc.ts`, the app image with
+  its entrypoint overridden, `deploy/docker-compose.prod.yml`) serves
+  `lf.a2a.v1.A2AService` from `vendor/a2a-proto/v1.0.1`, byte-identical to the
+  spec (`a2a-proto-matches-its-provenance` holds the blob shas). It decodes each
+  call to proto3 JSON, makes it the JSON-RPC request it means
+  (`grpc-binding.ts`) and calls `handleInboundA2a` with `binding: 'GRPC'`: host
+  consumers only, v1.0 only, and no rule in the listener. Encoding is strict (an
+  undefined member fails INTERNAL, never dropped). Caddy routes
+  `/lf.a2a.v1.A2AService/*` to it over h2c; `A2A_GRPC_INTERFACE` on `app` lists
+  it on the card, and is set only beside the service.
 
 - **The outbound rung lives on the `a2a-peer` connection, never on the peer.**
   The send is that connection's external tool, and its A2A branch in

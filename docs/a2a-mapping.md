@@ -132,6 +132,59 @@ flag `A2A_HOST_CONSUMERS` and the per-tenant `a2aHostConsumersEnabled`, both
 default off. The tenant's is the decision that carries the weaker guarantee, so
 a deployment-wide flag alone does not make it.
 
+**A host consumer that negotiates v1.0 speaks v1.0's shapes both ways** (#6149).
+`A2A-Version: 1.0` selects v1.0's method names, and since #6149 also its
+protobuf-JSON shapes (`src/lib/agentic/a2a/v1-wire.ts`). A request's message
+may use roles `ROLE_USER` / `ROLE_AGENT` and parts `{ text }` / `{ data }`
+(`{ url }` and `{ raw }` are files, refused by name), and its configuration
+`returnImmediately`. A `tenant` parameter must name this workspace. A message
+still in the v0.3 shape is read as before. Answers leave in v1.0's shapes, after
+the egress guard: `GetTask` a `Task` with no `kind`, `SendMessage` the oneof
+`{ task }`, and each streamed event the oneof `StreamResponse`. A v0.3 caller,
+and every pinned peer, is unchanged: a peer's answers are signed over their
+exact bytes.
+
+**The HTTP+JSON binding is a translation, for host consumers only** (#6124,
+owner decisions of 2026-12-06). The v1.0 card lists a second interface,
+`<origin>/api/a2a/:tenantSlug/rest`, with v1.0's REST paths (`POST
+/message:send`, `GET /tasks/{id}`, `POST /tasks/{id}:subscribe`, … and the
+proto's `/{tenant}/…` forms). The route
+(`src/app/api/a2a/[tenantSlug]/rest/[...path]/route.ts`) turns each request
+into the v1.0 JSON-RPC request it means (`rest-binding.ts`), calls
+`handleInboundA2a` with `binding: 'HTTP+JSON'`, and turns the answer back: a
+result alone, SSE events carrying the result alone, and refusals as
+`google.rpc.Status` with the spec's `ErrorInfo` where the refusal is one of the
+spec's errors. It decides nothing itself. The core admits a host consumer
+there and refuses every other credential before the peer path reads anything
+(`BINDING_ADMITS_HOST_CONSUMERS_ONLY`, with an `AUTHZ_DENIED` row): a peer's
+receipt covers a JSON-RPC body, and a REST read has none. It speaks v1.0 only,
+reading an absent `A2A-Version` as 1.0. A POST body is placed into the
+request as received, after it parses as one JSON value, so the stored
+evidence holds the caller's bytes; a send under a fixed id keeps the
+same-body replay refusal, while each read takes a fresh id so polling is not a
+replay.
+
+**The gRPC binding is the same translation, in its own container, for host
+consumers only** (#6124, owner decisions of 2026-12-06). The `a2a-grpc` service
+(`scripts/a2a-grpc.ts`, the app image with its entrypoint overridden) serves
+`lf.a2a.v1.A2AService` from the normative proto, vendored byte for byte at
+`vendor/a2a-proto/v1.0.1` with its provenance. Caddy terminates TLS at the
+public origin and routes `/lf.a2a.v1.A2AService/*` to it over h2c, so the card
+names the interface at that origin (`protocolBinding: 'GRPC'`, listed only
+while `A2A_GRPC_INTERFACE` is on, which the canonical Compose file sets beside
+the service). Each call is decoded into canonical proto3 JSON, which is v1.0's
+JSON, made the JSON-RPC request it means (`grpc-binding.ts`: the RPC name is
+the method, the message is `params`, its `tenant` names the workspace), and
+handed to `handleInboundA2a` with `binding: 'GRPC'`; the core refuses every
+credential but a host consumer's, as it does for REST. Answers are encoded
+strictly: a member the proto does not define fails the call INTERNAL rather
+than being dropped. A refusal is a gRPC status (§5.4) with a
+`google.rpc.Status` in `grpc-status-details-bin`, whose `ErrorInfo` names the
+`a2a-protocol.org` domain for the spec's own errors only. Server streams
+(`SendStreamingMessage`, `SubscribeToTask`) carry one `StreamResponse` per
+event. The listener's healthcheck is one real call, `GetTask` with no tenant,
+which it refuses before the core is asked.
+
 ### Inbound: a task becomes a run input
 
 There are two ways in, and one admission. `POST /api/a2a/:tenantSlug` is the
@@ -177,6 +230,82 @@ authorization because no session stands behind the caller.
 5. **The answer.** The task's state and the run's proposals by status, after
    `guardEgress`; a pending proposal is reported as pending, never as done.
    `tasks/get` reaches only a run this peer started.
+6. **The list.** `tasks/list` (#6122, owner decisions of 2026-12-05) returns
+   the tasks this peer started in the last thirty days, newest first, paged
+   by an opaque token, and filterable by state (either spelling) and context.
+   Each task names its id, context and state only: no answer and no
+   proposals, which stay `tasks/get`'s, one task at a time. It is a pinned
+   peer's alone; a host consumer's `tasks/list` or `ListTasks` is refused
+   `UnsupportedOperationError`. `CancelTask` stays refused: cancelling a run is
+   a person's authority. A not-found task is the generic refusal, whose code
+   `-32001` is the specification's `TaskNotFoundError`.
+7. **The stream.** `message/stream` and `tasks/resubscribe` (#6123, owner
+   decisions of 2026-12-06; v1.0 `SendStreamingMessage` and `SubscribeToTask`
+   for a host consumer) are `message/send` and `tasks/get` answered as
+   `text/event-stream` (`src/lib/agentic/a2a/stream.ts`). A stream reports
+   only what `tasks/get` would: the run's status is read every two seconds,
+   and each time it moves one event carries the task as `tasks/get` answers
+   it, after `guardEgress`. A run that ends sends its final state and closes
+   the stream; a stream closes after ten minutes in any case, and on shutdown,
+   and the caller resubscribes. A pinned peer's every event carries its own
+   RESULT receipt over that event's exact bytes in the SSE `id:` field, kept as
+   an OUTBOUND `PeerAgentMessage` like every answer; a host consumer's events
+   carry none. Each principal may hold two open streams per process, and the
+   slot is reserved before a run starts, so `STREAM_LIMIT` (429) starts
+   nothing. The caller is re-admitted before every event (a peer's kill and
+   credential; a host consumer's whole admission but the hourly quota), and a
+   refusal ends the stream with nothing more sent. The peer card and the
+   host-consumer cards declare streaming.
+8. **Push notifications.** A pinned peer may ask to be told when its task
+   moves (#6123, owner decisions of 2026-12-06): `tasks/pushNotificationConfig/set`,
+   `get`, `list` and `delete` on a task it started, or a
+   `pushNotificationConfig` on `message/send` and `message/stream`. A push goes
+   only to the ONE URL saved for the peer (`PeerAgent.pushUrl`, set on the
+   peer's page by someone holding the register key, https only, checked by
+   `checkWebhookUrl` when saved): a configuration naming any other URL is
+   refused `PUSH_URL_NOT_ON_FILE` before a run starts, so a peer never chooses
+   where Inflect dials. A configuration asking Inflect to authenticate to the
+   receiver is refused. The peer's optional `token` is kept encrypted
+   (`A2aPushSubscription.notificationToken`) and echoed in `X-A2A-Notification-Token`; an
+   answer never repeats it. A trigger on `WorkflowRun` writes an
+   `A2aPushDelivery` row each time a subscribed run's status changes, and
+   setting a subscription queues one for the status the run is in, so a run
+   that already ended still reports how. The every-minute `a2a-push-delivery`
+   job sends each as the task `tasks/get` would answer at that status, after
+   `guardEgress`, through `wirePost` (`safeFetch`, the secret scan), signed by
+   the workspace's key: a RESULT receipt over the exact bytes, answering the
+   task that set the subscription, in `x-inflect-a2a-receipt`, and kept as an
+   OUTBOUND `PeerAgentMessage`. Before each send the peer is checked again: its
+   push URL unchanged, not killed, still admitted. Three attempts (a minute,
+   then five minutes apart), then the push is given up; `tasks/get` still
+   answers. The peer card declares `pushNotifications: true`. A host consumer
+   gets no push: its push methods answer `PushNotificationNotSupportedError` and
+   a push configuration on its task is refused.
+9. **The extended card.** A pinned peer may read its own view with
+   `agent/getAuthenticatedExtendedCard` (#6124, owner decisions of
+   2026-12-06), which the peer card declares with
+   `supportsAuthenticatedExtendedCard: true`. The answer is the public peer
+   card plus what concerns that peer alone: as `skills`, the workflows its
+   credential admits (each with its reviewed public copy where it has one),
+   and under `x-inflect-peer` its inbound quota and the push URL on file for
+   it. Nothing about any other peer or agent. It is an answer, signed with a
+   RESULT receipt like every other, and never pinned, so it carries no card
+   signature. A host consumer has none: its cards say
+   `supportsAuthenticatedExtendedCard: false` (v0.3) or omit it (v1.0), and
+   both spellings of the method are refused `UnsupportedOperationError`.
+10. **The card's JWS.** Every card Inflect serves (the peer card, the host
+   card and the v1.0 card) carries the spec's `signatures` (#6124, owner
+   decisions of 2026-12-06): one JWS, alg `EdDSA`, `kid` the key's
+   fingerprint, the public key in the protected header as `jwk`, over the
+   RFC 8785 form of the card without `signatures`, made with the same
+   workspace key as `x-inflect-signature`. Inflect's own signature covers
+   neither signature member, the JWS covers Inflect's, so neither depends on
+   the other. A stock client verifies the JWS; Inflect's verifier checks
+   both, and a JWS that is present must verify. A card from a deployment
+   that predates it carries none and is judged on Inflect's signature. The
+   key is trusted because a person pinned the card, never because a header
+   names it. It shipped in the same change as push, so the peer card changed
+   once. Post-quantum signatures on the card come later, with #6090/#6091.
 
 ### Outbound: a task is an external tool call
 
@@ -281,6 +410,8 @@ SUSPENDED refuses admission as before.
 | `PeerAgentInboundCredential` | `src/app-layer/usecases/a2a-peer-credentials.ts` |
 | `TenantA2aSigningKey` | `src/app-layer/usecases/a2a-signing-key.ts` |
 | `PeerInvitation` | `src/app-layer/usecases/peer-invitations.ts` |
+| `A2aPushSubscription` | `src/app-layer/usecases/a2a-push.ts` |
+| `A2aPushDelivery` | the `workflow_run_a2a_push` trigger (insert) and `src/app-layer/usecases/a2a-push.ts` |
 
 Held by `tests/guards/agent-harness-single-write-seam.test.ts`.
 

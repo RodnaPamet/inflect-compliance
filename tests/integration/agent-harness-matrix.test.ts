@@ -682,7 +682,7 @@ describe('the scanner-key register the tab lists (#3687)', () => {
 
         // The row's whole shape — nothing about WHO, nothing of the key itself.
         for (const r of view.keys.rows) {
-            expect(Object.keys(r).sort()).toEqual(['agentId', 'agentName', 'createdAt', 'id', 'keyFingerprint', 'revokedAt']);
+            expect(Object.keys(r).sort()).toEqual(['agentId', 'agentName', 'createdAt', 'id', 'keyFingerprint', 'mlDsa', 'revokedAt']);
         }
         const payload = JSON.stringify(view);
         expect(stored.every((k) => k.createdByUserId === seeded[T2].ownerUserId)).toBe(true);

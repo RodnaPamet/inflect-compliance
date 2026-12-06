@@ -227,6 +227,9 @@ const evidenceListSelect = {
         select: { control: { select: { id: true, name: true, annexId: true, code: true } } },
     },
     fileRecord: { select: { id: true, mimeType: true, scanStatus: true } },
+    // #6038 — evidence given in answer to an evidence request downloads on
+    // the same terms as evidence linked to a control; the row needs the count.
+    _count: { select: { evidenceRequestLinks: true } },
     // Seeds the row's Edit modal so a save reconciles against the real tag set.
     //
     // The comment here used to claim these powered "tag chips on the list row +
@@ -396,6 +399,8 @@ export class EvidenceRepository {
                         },
                         orderBy: { createdAt: 'asc' },
                     },
+                    // #6038 — for the download gate's client half.
+                    _count: { select: { evidenceRequestLinks: true } },
                     // The where-used footprint: one artifact can now be
                     // reused across many controls, risks AND assets, so the
                     // sheet reports all three rather than a single source.

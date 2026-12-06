@@ -17,7 +17,6 @@ import {
     assertCanManageAuditPacks,
     assertCanFreezePack,
     assertCanSharePack,
-    assertCanManageAuditors,
 } from '@/app-layer/policies/audit-readiness.policies';
 import { auditReadinessAccess } from '@/lib/audit-readiness/access';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -53,16 +52,6 @@ describe.each(ROLES)('%s — the page offers what the server allows', (role) => 
         expect(access.sharePacks).toBe(passes(assertCanSharePack, role));
     });
 
-    it('the auditor list', () => {
-        expect(access.manageAuditors).toBe(passes(assertCanManageAuditors, role));
-    });
-
-    it('auditor grants: the policy AND the routes’ admin.manage', () => {
-        expect(access.changeAuditorAccess).toBe(
-            passes(assertCanManageAuditors, role) && getPermissionsForRole(role).admin.manage,
-        );
-    });
-
     it('the reliance pack: audits.manage AND admin.manage at the route, then the freeze role', () => {
         const perms = getPermissionsForRole(role);
         expect(access.assembleReliancePack).toBe(
@@ -79,8 +68,8 @@ describe('the populations the issue named', () => {
         expect(of('EDITOR')).toMatchObject({ manageCycles: true, managePacks: true, freezePacks: false, sharePacks: false });
     });
 
-    it('an Auditor holds audits.share but may not share', () => {
-        expect(getPermissionsForRole('AUDITOR').audits.share).toBe(true);
+    it('an Auditor may not share, and holds no audits.share key (#6033)', () => {
+        expect(getPermissionsForRole('AUDITOR').audits.share).toBe(false);
         expect(of('AUDITOR')).toMatchObject({ sharePacks: false, managePacks: false, manageCycles: false });
     });
 
@@ -88,12 +77,10 @@ describe('the populations the issue named', () => {
         expect(Object.values(of('READER')).every((v) => v === false)).toBe(true);
     });
 
-    it('a custom role without admin.manage on an ADMIN base is offered no grant or reliance pack', () => {
+    it('a custom role without admin.manage on an ADMIN base is offered no reliance pack', () => {
         const perms = getPermissionsForRole('ADMIN');
         const narrowed = { ...perms, admin: { ...perms.admin, manage: false } };
         expect(auditReadinessAccess({ role: 'ADMIN', appPermissions: narrowed })).toMatchObject({
-            manageAuditors: true,
-            changeAuditorAccess: false,
             assembleReliancePack: false,
         });
     });

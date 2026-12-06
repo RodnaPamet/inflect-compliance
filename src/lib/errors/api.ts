@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { toApiErrorResponse } from './types';
+import { isAppError, toApiErrorResponse } from './types';
 import { runWithRequestContext, getRequestContext } from '@/lib/observability/context';
 import { logger, extractErrorMeta } from '@/lib/observability/logger';
 import { getTracer } from '@/lib/observability/tracing';
@@ -14,6 +14,8 @@ import {
 } from '@/lib/security/rate-limit-middleware';
 import type { RateLimitConfig } from '@/lib/security/rate-limit';
 import { API_VERSION, API_VERSION_HEADER } from '@/lib/api-version';
+import { translateErrorMessage } from '@/lib/error-i18n/translate';
+import { LOCALE_COOKIE, resolveLocale } from '@/lib/locale-constants';
 
 // Depending on the Node.js / Edge runtime version, crypto.randomUUID() is natively available globally.
 // If it fails (e.g. extremely old runtimes), fallback to a simple Math.random() based ID.
@@ -150,12 +152,15 @@ export function withApiErrorHandling<Context = unknown>(
         const route = req.nextUrl.pathname;
         const method = req.method;
         const startTime = performance.now();
+        // #5996 — the reader's language, read once: error messages are worded
+        // in it, here and by `jsonResponse` through the request context.
+        const locale = resolveLocale(req.cookies?.get(LOCALE_COOKIE)?.value);
 
         // Run the entire request inside an observability context so that
         // any downstream code can access requestId/route via getRequestContext().
         // tenantId and userId are enriched later by getTenantCtx/getLegacyCtx.
         return runWithRequestContext(
-            { requestId, route, startTime },
+            { requestId, route, startTime, locale },
             async () => {
                 // ── OTel root span ──
                 const tracer = getTracer();
@@ -294,9 +299,16 @@ export function withApiErrorHandling<Context = unknown>(
                             error: extractErrorMeta(error),
                         });
 
+                        // #5996 — the message in the reader's language, by
+                        // the same cookie the pages read. A caller with no
+                        // cookie (an API key, an agent) keeps the English, and
+                        // the log line above keeps it for everyone.
+                        payload.error.message = translateErrorMessage(locale, payload.error.message);
+
                         return NextResponse.json(payload, {
                             status,
                             headers: {
+                                ...(isAppError(error) ? error.responseHeaders : undefined),
                                 'x-request-id': requestId,
                                 [API_VERSION_HEADER]: API_VERSION,
                                 'Cache-Control': 'no-store, max-age=0'

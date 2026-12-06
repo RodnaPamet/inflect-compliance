@@ -145,6 +145,13 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
         'OUR OWN HS256 signing secret for the access token we mint and then ' +
         'verify ourselves (#3861). It is never sent to anyone; a third party ' +
         'only ever presents a token signed with it back to us.',
+    // #6124 — the A2A gRPC listener. Inbound only, like the two above.
+    A2A_GRPC_PORT:
+        'The port our own A2A gRPC listener binds inside the compose network ' +
+        '(#6124). Inbound only; it names no external service.',
+    A2A_GRPC_INTERFACE:
+        'Deployment switch listing our own gRPC interface on our A2A card ' +
+        '(#6124). Inbound only; no data leaves, so there is no processor.',
     // #1309 NVD CVE feed — NIST's PUBLIC vulnerability database. We PULL
     // CVE data from it; no customer/personal data is ever sent to NVD, so
     // it is not a sub-processor. NVD_API_KEY is an optional rate-limit key;
@@ -200,6 +207,8 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     AGENT_MANAGED_AGENTS: 'operator override of the per-workspace Managed Agents switch (#5964; unset leaves it to each workspace\'s owner) — a switch in this deployment, not an endpoint; the endpoint it opens is the customer\'s OWN Anthropic workspace, listed in the inventory as the opt-in per-tenant row `anthropic-workspace`',
     AGENT_PROFILES_TENANTS: 'operator allowlist of tenant slugs that opens the same agent profile surface to named tenants only — a list of this deployment\'s own tenants, not an external endpoint, and not a sub-processor',
     EVALS_CARD_HIDDEN_ORG_SLUGS: 'operator opt-out list of organization slugs whose org admins do not see the static Evaluations card on the org settings page — this deployment\'s own organizations, read by no request to anywhere, not an external endpoint, and not a sub-processor',
+    EVALS_SWITCH_ORG_SLUGS: 'operator list of organization slugs whose org owners may switch the LLM evaluation nightlies on the org settings page — this deployment\'s own organizations, read by no request to anywhere, not an external endpoint, and not a sub-processor',
+    EVALS_SWITCH_READ_TOKEN: 'inbound bearer token the GitHub Actions nightlies present to this deployment\'s read-only switch endpoint — compared on arrival, never sent anywhere; GitHub is the CALLER here, and the nightlies\' own model spend is a CI concern outside this deployment, so it names no endpoint and no sub-processor',
     // Step 2a (#4148). The Tool Runner engine's two model pins and the SDK's
     // ambient-headers variable. The models are ids at the EXISTING Anthropic
     // row, the same kind of value as AGENT_FLUE_MODEL, named in that row's (d)
@@ -306,9 +315,10 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     // TYPESAFE_API_KEY names a real sub-processor and is covered by the
     // docs/sub-processors.md row that Step 6a added.
     // ragflow.md Phase 1 (D-L4-4) — the Docling-class parsing service. The
-    // owner's decision is that it is a service WE run inside the deployment,
-    // and Phase 1.3 lands it as a worker-network container. Phase 1.5 adds the
-    // inventory row then, describing the shipped deployment rather than a plan.
+    // owner's decision is that it is a service WE run inside the deployment;
+    // Phase 1.3 landed it as the nightly `docling` container on the worker's
+    // internal network, and Phase 1.5 its inventory row, "Document parser
+    // (`docling`)", in the "runs inside the deployment" style.
     DOC_PARSER_BASE_URL:
         'base URL of the Docling-class parsing-only service the OPERATOR runs ' +
         'inside the deployment (D-L4-4): stateless, keeps nothing, deployment ' +

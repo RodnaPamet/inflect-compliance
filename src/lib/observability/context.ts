@@ -14,6 +14,7 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Locale } from '@/lib/locale-constants';
 
 export interface RequestContextData {
     /** Unique request identifier for correlation */
@@ -26,6 +27,13 @@ export interface RequestContextData {
     route?: string;
     /** High-resolution start time for duration calculation */
     startTime: number;
+    /**
+     * The reader's language, from the cookie the pages read (#5996). It words
+     * an error response (`jsonResponse`, `withApiErrorHandling`) and nothing
+     * else: never authorization, never what is stored. Absent outside an API
+     * request, and for a caller with no cookie it is the default language.
+     */
+    locale?: Locale;
 }
 
 const asyncLocalStorage = new AsyncLocalStorage<RequestContextData>();

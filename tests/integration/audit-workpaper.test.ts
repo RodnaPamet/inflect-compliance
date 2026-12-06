@@ -25,6 +25,8 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import {
     getAuditWorkpaper,
+    getAuditWorkpaperDetail,
+    listAuditWorkpaperPage,
     getBindingWorkpaperSample,
     linkFindingsToAuditWorkpaper,
     listAuditWorkpapers,
@@ -697,15 +699,32 @@ describe('a workpaper links findings and has no path that closes one', () => {
 
 // ─── Reading, and two tenants ───────────────────────────────────────
 
-describe('reading takes audits.manage', () => {
-    it('an ADMIN lists and reads; a READER and an AUDITOR are refused', async () => {
+describe('reading takes audits.manage or audits.workpaper_view', () => {
+    it('an ADMIN and an AUDITOR list and read; a READER is refused', async () => {
         const stored = await recordAuditWorkpaper(fx[T1].job, workpaperFor(T1, freshPeriod()));
-        const list = await listAuditWorkpapers(fx[T1].contexts.admin);
-        expect(list.map((w) => w.id)).toContain(stored.id);
-        for (const who of ['reader', 'third'] as const) {
-            await expect(listAuditWorkpapers(fx[T1].contexts[who])).rejects.toBeInstanceOf(ForbiddenError);
-            await expect(getAuditWorkpaper(fx[T1].contexts[who], stored.id)).rejects.toBeInstanceOf(ForbiddenError);
+        // #6034, owner decision 2026-11-29: an AUDITOR reads workpapers.
+        for (const who of ['admin', 'third'] as const) {
+            const list = await listAuditWorkpapers(fx[T1].contexts[who]);
+            expect({ who, listed: list.map((w) => w.id).includes(stored.id) }).toEqual({ who, listed: true });
+            expect((await getAuditWorkpaper(fx[T1].contexts[who], stored.id)).id).toBe(stored.id);
         }
+        await expect(listAuditWorkpapers(fx[T1].contexts.reader)).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(getAuditWorkpaper(fx[T1].contexts.reader, stored.id)).rejects.toBeInstanceOf(ForbiddenError);
+    });
+
+    it('the page reads: a capped list with its flag, and one workpaper with its narrative and agent (#6034)', async () => {
+        const stored = await recordAuditWorkpaper(fx[T1].job, workpaperFor(T1, freshPeriod()));
+        const page = await listAuditWorkpaperPage(fx[T1].contexts.third);
+        expect(page.rows.map((w) => w.id)).toContain(stored.id);
+        // The fixture holds far fewer than the cap, so nothing is cut off.
+        expect(page.truncated).toBe(false);
+        expect(page.cap).toBe(200);
+        const detail = await getAuditWorkpaperDetail(fx[T1].contexts.third, stored.id);
+        expect(detail.workpaper.id).toBe(stored.id);
+        expect(detail).toHaveProperty('narrative');
+        expect(detail.auditorAgent?.id).toBe(detail.workpaper.auditorAgentId);
+        await expect(getAuditWorkpaperDetail(fx[T2].contexts.admin, stored.id)).rejects.toBeInstanceOf(NotFoundError);
+        await expect(listAuditWorkpaperPage(fx[T1].contexts.reader)).rejects.toBeInstanceOf(ForbiddenError);
     });
 });
 

@@ -1,4 +1,5 @@
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
+import type { ChecklistResultValue } from '@/lib/audit-checklist-results';
 
 /**
  * Canonical status → StatusBadge variant maps for the audits surface.
@@ -39,11 +40,12 @@ export const AUDIT_STATUS_VARIANT: Record<string, StatusBadgeVariant> = {
     CANCELLED: 'neutral',
 };
 
-/** ChecklistResult: NOT_TESTED / PASS / FAIL (these already agreed everywhere) */
-export const CHECKLIST_RESULT_VARIANT: Record<string, StatusBadgeVariant> = {
+/** ChecklistResult: every stored value has a tone, or `tsc` fails (#6035). */
+export const CHECKLIST_RESULT_VARIANT: Record<ChecklistResultValue, StatusBadgeVariant> = {
     NOT_TESTED: 'neutral',
     PASS: 'success',
     FAIL: 'error',
+    NOT_APPLICABLE: 'neutral',
 };
 
 /** Fallback for an unrecognised status value. */

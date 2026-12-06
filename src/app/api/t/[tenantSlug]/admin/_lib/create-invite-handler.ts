@@ -1,5 +1,5 @@
 /**
- * Shared body of the two tenant invite-creation routes.
+ * Shared body of the tenant invite-creation routes.
  *
  * `POST /admin/members` (the members page's "Invite Member" form) and
  * `POST /admin/invites` both mint a TenantInvite. They used to be two
@@ -17,6 +17,7 @@
  * directory as a routable segment.
  */
 import { NextRequest, NextResponse } from 'next/server';
+import type { Role } from '@prisma/client';
 import { createInviteToken } from '@/app-layer/usecases/tenant-invites';
 import type { RequestContext } from '@/app-layer/types';
 import { TENANT_INVITE_CREATE_LIMIT } from '@/lib/security/rate-limit';
@@ -33,7 +34,57 @@ const TENANT_ROLE_LABEL: Record<string, string> = {
     EDITOR: 'Editor',
     AUDITOR: 'Auditor',
     READER: 'Reader',
+    EXTERNAL_AUDITOR: 'External auditor',
 };
+
+/**
+ * Charge the per-tenant invite budget: 20/hr per (tenantId, IP). Keyed on
+ * tenant so a multi-IP attacker with one compromised ADMIN session still
+ * burns the shared tenant budget — and shared by every invite route
+ * (members, invites, External auditors), since each sends an email.
+ *
+ * @returns the 429 response to answer with, or null when within budget.
+ */
+export function chargeInviteBudget(req: NextRequest, ctx: RequestContext): NextResponse | null {
+    if (isRateLimitBypassed()) return null;
+    const enforcement = enforceRateLimit(req, {
+        scope: `invite-create:${ctx.tenantId}`,
+        config: TENANT_INVITE_CREATE_LIMIT,
+        ip: getClientIp(req),
+        userId: ctx.userId,
+    });
+    return enforcement.response ?? null;
+}
+
+/**
+ * Email an invite's acceptance link. Best-effort: the invite is already
+ * committed, so a mailer failure never fails creation — `url` is the
+ * copy-paste fallback and the result tells the admin whether it went out.
+ */
+export async function emailInviteLink(
+    req: NextRequest,
+    ctx: RequestContext,
+    invite: { email: string; expiresAt: Date },
+    url: string,
+    role: Role,
+): Promise<boolean> {
+    const { sent } = await sendInviteEmail({
+        to: invite.email,
+        // The link leaves this request in an email from our own sender,
+        // so its host is the configured one, never X-Forwarded-Host
+        // (#5316): a caller who reaches the app without the proxy
+        // controls that header.
+        acceptUrl: publicBaseUrl(req) + url,
+        kind: 'workspace',
+        spaceName: ctx.tenantSlug ?? 'your workspace',
+        roleLabel: TENANT_ROLE_LABEL[role] ?? role,
+        // Written in the workspace's default language (#5996).
+        role,
+        tenantId: ctx.tenantId,
+        expiresAt: invite.expiresAt,
+    });
+    return sent;
+}
 
 /**
  * Create the invite, email the acceptance link, and answer
@@ -49,39 +100,12 @@ export async function createInvitePostHandler(
     ctx: RequestContext,
     parse: (body: unknown) => CreateInviteInput,
 ): Promise<NextResponse> {
-    // Rate-limit: 20/hr per (tenantId, IP). Keyed on tenant so a
-    // multi-IP attacker with one compromised ADMIN session still burns
-    // the shared tenant budget — and shared by both routes, since each
-    // invite now sends an email.
-    if (!isRateLimitBypassed()) {
-        const enforcement = enforceRateLimit(req, {
-            scope: `invite-create:${ctx.tenantId}`,
-            config: TENANT_INVITE_CREATE_LIMIT,
-            ip: getClientIp(req),
-            userId: ctx.userId,
-        });
-        if (enforcement.response) return enforcement.response;
-    }
+    const limited = chargeInviteBudget(req, ctx);
+    if (limited) return limited;
 
     const input = parse(await req.json());
     const result = await createInviteToken(ctx, input);
-
-    // Email the acceptance link to the recipient. Best-effort: the
-    // invite is already committed, so a mailer failure never fails
-    // creation — `url` is the copy-paste fallback and `emailSent`
-    // tells the admin whether it went out.
-    const { sent } = await sendInviteEmail({
-        to: result.invite.email,
-        // The link leaves this request in an email from our own sender,
-        // so its host is the configured one, never X-Forwarded-Host
-        // (#5316): a caller who reaches the app without the proxy
-        // controls that header.
-        acceptUrl: publicBaseUrl(req) + result.url,
-        kind: 'workspace',
-        spaceName: ctx.tenantSlug ?? 'your workspace',
-        roleLabel: TENANT_ROLE_LABEL[input.role] ?? input.role,
-        expiresAt: result.invite.expiresAt,
-    });
+    const sent = await emailInviteLink(req, ctx, result.invite, result.url, input.role);
 
     return jsonResponse(
         { invite: result.invite, url: result.url, emailSent: sent },

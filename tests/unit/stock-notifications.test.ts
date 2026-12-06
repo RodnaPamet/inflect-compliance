@@ -31,6 +31,11 @@ import {
 import { createAssignmentNotification, type AssignmentNotificationKind } from '@/app-layer/notifications/assignment';
 import { createTaskDueNotification, TASK_DUE_WINDOWS } from '@/app-layer/notifications/task-due';
 import { createWatcherNotifications } from '@/app-layer/notifications/watcher';
+import {
+    EVIDENCE_REQUEST_AUDIENCE,
+    createEvidenceRequestNotifications,
+    type EvidenceRequestBellKind,
+} from '@/app-layer/notifications/evidence-request';
 
 const root = path.resolve(__dirname, '..', '..');
 const catalogue = (locale: 'en' | 'bg') =>
@@ -138,6 +143,22 @@ describe('what the emitters store reads back in Bulgarian', () => {
         expect(inBulgarian(rows[0])).toEqual({
             title: BG.notificationTitles.stock[kind],
             message: bgBodies(`stock.${kind}`, { label: '"Rotate keys"' }),
+        });
+    });
+
+    // The evidence request bell (#6040): every kind, one emitter.
+    it.each(Object.keys(EVIDENCE_REQUEST_AUDIENCE) as EvidenceRequestBellKind[])('%s', async (kind) => {
+        const { db, rows } = captureDb();
+        await createEvidenceRequestNotifications(
+            db as never,
+            kind,
+            { tenantId: 'ten1', tenantSlug: 'acme', requestId: 'r1', number: 3, title: 'Leaver list' },
+            ['u1'],
+            (userId) => `k:${userId}`,
+        );
+        expect(inBulgarian(rows[0])).toEqual({
+            title: BG.notificationTitles.stock[kind],
+            message: bgBodies(`stock.${kind}`, { label: 'R-3 "Leaver list"' }),
         });
     });
 

@@ -11,6 +11,10 @@
  *   3. REVOKING is confirmed with the canonical verb, sends DELETE to that
  *      key's own path and refreshes; a refusal keeps the confirmation open
  *      over the server's sentence.
+ *   4. THE ML-DSA-65 HALF (#6089): each row says which signatures it accepts;
+ *      a live Ed25519 key offers to add its half, which warns that it cannot
+ *      be undone and PATCHes that key's own path; a key holding both halves
+ *      offers nothing; registering may carry the half.
  */
 import * as React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -81,6 +85,7 @@ const K = (
         agents: { harness: { keys: Record<string, string>; keysModal: Record<string, string> } };
     }
 ).agents.harness;
+const S = (jest.requireActual('../../messages/en.json') as { agents: { signingKeys: Record<string, string> } }).agents.signingKeys;
 
 const NO_SCANS: HarnessMatrixView = {
     generatedAt: '2026-10-17T09:00:00.000Z',
@@ -99,6 +104,7 @@ const ACTIVE = {
     agentId: 'agt_scanner',
     agentName: 'Estate scanner',
     keyFingerprint: 'a'.repeat(64),
+    mlDsa: false,
     createdAt: '2026-10-01T10:00:00.000Z',
     revokedAt: null,
 };
@@ -107,6 +113,7 @@ const REVOKED = {
     agentId: 'agt_scanner',
     agentName: 'Estate scanner',
     keyFingerprint: 'b'.repeat(64),
+    mlDsa: false,
     createdAt: '2026-09-01T10:00:00.000Z',
     revokedAt: '2026-09-20T10:00:00.000Z',
 };
@@ -290,5 +297,81 @@ describe('revoking a key', () => {
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(mockRefresh).not.toHaveBeenCalled();
         expect(mockToast.error).toHaveBeenCalledWith('Active scanner key not found', expect.anything());
+    });
+});
+
+// ─── 4. The ML-DSA-65 half ──────────────────────────────────────────────────
+
+describe('the ML-DSA-65 half', () => {
+    const HALF = 'd'.repeat(3904);
+
+    it('each row says which signatures it accepts; only a live Ed25519 key offers to add the half', () => {
+        renderTab(keysView({ keys: { rows: [ACTIVE, { ...ACTIVE, id: 'key_hybrid', mlDsa: true }, REVOKED], truncated: false } }));
+        const table = screen.getByTestId('harness-scanner-keys-table');
+        expect(within(table).getByTestId('harness-key-suite-key_active').textContent).toBe(S.suiteEd25519);
+        expect(within(table).getByTestId('harness-key-suite-key_hybrid').textContent).toBe(S.suiteHybrid);
+        expect(within(table).getByTestId('harness-key-add-ml-dsa-key_active')).toBeInTheDocument();
+        expect(within(table).queryByTestId('harness-key-add-ml-dsa-key_hybrid')).not.toBeInTheDocument();
+        expect(within(table).queryByTestId('harness-key-add-ml-dsa-key_old')).not.toBeInTheDocument();
+    });
+
+    it('adding warns that it cannot be undone, then PATCHes that key\'s own path with the trimmed half', async () => {
+        fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: 'key_active', mlDsa: true }) });
+        const user = userEvent.setup();
+        renderTab();
+        await user.click(screen.getByTestId('harness-key-add-ml-dsa-key_active'));
+        const dialog = screen.getByTestId('harness-key-ml-dsa-modal');
+        expect(dialog).toHaveTextContent(S.addWarningTitle);
+        expect(screen.getByTestId('harness-key-ml-dsa-submit')).toBeDisabled();
+        fireEvent.change(document.getElementById('harness-key-ml-dsa-public-key') as HTMLTextAreaElement, {
+            target: { value: `  ${HALF}\n` },
+        });
+        await user.click(screen.getByTestId('harness-key-ml-dsa-submit'));
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('/api/t/acme/admin/agents/harness-scanner-keys/key_active');
+        expect(init.method).toBe('PATCH');
+        expect(JSON.parse(init.body)).toEqual({ publicKeyMlDsa: HALF });
+        await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+        expect(screen.queryByTestId('harness-key-ml-dsa-modal')).not.toBeInTheDocument();
+    });
+
+    it('a refused half is the server\'s sentence, inline, with the dialog still open', async () => {
+        fetchMock.mockResolvedValue({
+            ok: false,
+            status: 409,
+            json: async () => ({ error: { code: 'CONFLICT', message: 'This key already has an ML-DSA-65 half; it is never replaced or removed' } }),
+        });
+        const user = userEvent.setup();
+        renderTab();
+        await user.click(screen.getByTestId('harness-key-add-ml-dsa-key_active'));
+        fireEvent.change(document.getElementById('harness-key-ml-dsa-public-key') as HTMLTextAreaElement, { target: { value: HALF } });
+        await user.click(screen.getByTestId('harness-key-ml-dsa-submit'));
+        const error = await screen.findByTestId('harness-key-ml-dsa-error');
+        expect(error.textContent).toContain('never replaced or removed');
+        expect(screen.getByTestId('harness-key-ml-dsa-modal')).toBeInTheDocument();
+        expect(mockRefresh).not.toHaveBeenCalled();
+    });
+
+    it('registering may carry the half; left empty, the body is exactly as before', async () => {
+        fetchMock.mockResolvedValue({ ok: true, status: 201, json: async () => ({ id: 'key_new' }) });
+        const user = userEvent.setup();
+        renderTab();
+        await user.click(screen.getByTestId('harness-key-register-button'));
+        const dialog = screen.getByTestId('harness-key-register-modal');
+        await user.click(within(dialog).getByRole('combobox'));
+        await user.click(await screen.findByRole('option', { name: /Second scanner/ }));
+        fireEvent.change(document.getElementById('harness-key-public-key') as HTMLInputElement, { target: { value: 'c'.repeat(64) } });
+        fireEvent.change(document.getElementById('harness-key-public-key-ml-dsa') as HTMLTextAreaElement, {
+            target: { value: ` ${HALF} ` },
+        });
+        await user.click(screen.getByTestId('harness-key-register-submit'));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+            agentId: 'agt_second',
+            publicKey: 'c'.repeat(64),
+            publicKeyMlDsa: HALF,
+        });
     });
 });

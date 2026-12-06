@@ -63,6 +63,7 @@ import { logEvent } from '../events/audit';
 import { AuditWorkpaperRepository } from '../repositories/AuditWorkpaperRepository';
 import type { RequestContext } from '../types';
 import { evaluateOwnerIndependenceInTx, lockAuditorIndependence } from './auditor-independence';
+import { narrativeOfWorkpaper } from './audit-workpaper-narrative';
 
 const LIST_CAP = 200;
 
@@ -524,6 +525,43 @@ export async function listAuditWorkpapersForPeriod(
         workpapers: rows.slice(0, limit).map((r) => toWorkpaperView(r, narrated.has(r.id))),
         truncated: rows.length > limit,
     };
+}
+
+/**
+ * #6034 — the workpapers page's list: the newest `LIST_CAP`, read one past the
+ * cap so a page of exactly `LIST_CAP` is told from the first `LIST_CAP` of more
+ * (invariant 5 of the recertification section). Same gate as every workpaper
+ * read: `audits.manage` or `audits.workpaper_view`.
+ */
+export async function listAuditWorkpaperPage(
+    ctx: RequestContext,
+    filters: { procedureId?: string; periodLabel?: string; auditorAgentId?: string } = {},
+) {
+    assertCanReadWorkpapers(ctx);
+    const rows = await runInTenantContext(ctx, (db) => AuditWorkpaperRepository.list(db, ctx, filters, LIST_CAP + 1));
+    return { rows: rows.slice(0, LIST_CAP), truncated: rows.length > LIST_CAP, cap: LIST_CAP };
+}
+
+/**
+ * #6034 — one workpaper for its page: the record, its stored narrative
+ * (#3749), and the auditor agent that wrote it, named (null when the register
+ * no longer holds it). The shape internal audit's review sheet reads, without
+ * the review. Same gate as every workpaper read.
+ */
+export async function getAuditWorkpaperDetail(ctx: RequestContext, id: string) {
+    assertCanReadWorkpapers(ctx);
+    const found = await runInTenantContext(ctx, async (db) => {
+        const workpaper = await AuditWorkpaperRepository.getById(db, ctx, id);
+        if (!workpaper) return null;
+        const narrative = await narrativeOfWorkpaper(db, ctx, id);
+        const auditorAgent = await db.registeredAgent.findFirst({
+            where: { id: workpaper.auditorAgentId, tenantId: ctx.tenantId },
+            select: { id: true, name: true },
+        });
+        return { workpaper, narrative, auditorAgent };
+    });
+    if (!found) throw notFound('Workpaper not found');
+    return found;
 }
 
 export async function getAuditWorkpaper(ctx: RequestContext, id: string) {

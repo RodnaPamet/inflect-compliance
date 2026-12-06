@@ -128,6 +128,9 @@
         "docs/attributions.md": {
             "class": "authoritative"
         },
+        "docs/auditor-workspace-design.md": {
+            "class": "living"
+        },
         "docs/audits-surface-do-not-touch.md": {
             "class": "authoritative"
         },
@@ -198,6 +201,9 @@
             "class": "authoritative"
         },
         "docs/coverage-policy.md": {
+            "class": "authoritative"
+        },
+        "docs/cryptography-inventory.md": {
             "class": "authoritative"
         },
         "docs/dast.md": {
@@ -329,6 +335,9 @@
         "docs/integration-registry-sync-architecture.md": {
             "class": "authoritative"
         },
+        "docs/isa-integration-design.md": {
+            "class": "living"
+        },
         "docs/jml-hris-write-back-design.md": {
             "class": "living"
         },
@@ -427,6 +436,9 @@
         },
         "docs/plan-prisma-7-migration.md": {
             "class": "historical"
+        },
+        "docs/post-quantum-cryptography-design.md": {
+            "class": "living"
         },
         "docs/primitives-api-reference.md": {
             "class": "authoritative"

@@ -477,7 +477,10 @@ describe('BEHAVIOUR — invites', () => {
             user: { findUnique: jest.fn().mockResolvedValue({ id: 'u-1' }) },
             tenantMembership: { findUnique: jest.fn().mockResolvedValue(existing) },
             tenantCustomRole: customRoleTable(),
-            tenantInvite: { upsert: jest.fn(async (a: any) => ({ id: 'inv-1', token: 't', ...a.create })) },
+            tenantInvite: {
+                findUnique: jest.fn().mockResolvedValue(null),
+                upsert: jest.fn(async (a: any) => ({ id: 'inv-1', token: 't', ...a.create })),
+            },
         };
         mockRunInTx.mockImplementation(async (_c: unknown, fn: (tx: unknown) => unknown) => fn(db));
         return db;

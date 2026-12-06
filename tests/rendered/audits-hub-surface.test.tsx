@@ -4,9 +4,12 @@
  * The Internal Audit hub (`AuditsClient`) — what it offers, and what it says.
  *
  * Every write on this page goes to `POST /audits` or `PUT /audits/{id}`, whose
- * usecases assert the coarse write tier (`assertCanWrite`) and nothing else.
- * So the page's write controls follow `canWrite`, the same value: a Reader, an
- * Auditor or an AI admin is shown the audit, not buttons the server refuses.
+ * usecase asserts the coarse write tier (`assertCanWrite`) for the audit's own
+ * fields, and the audit fieldwork floor for checklist results (#6035). So the
+ * audit's controls follow `canWrite`, and the result picker and Finding follow
+ * the fieldwork floor: a Reader or an AI admin is shown the audit read-only, and
+ * an Auditor records results and raises findings, never a button the server
+ * refuses.
  *
  * Each case drives the rendered component and reads what is on screen or what
  * reached the wire — not the source.
@@ -86,8 +89,9 @@ import { toast } from 'sonner';
 import { AuditsClient } from '@/app/t/[tenantSlug]/(app)/audits/AuditsClient';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 import { getPermissionsForRole } from '@/lib/permissions';
+import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 
-type Role = 'EDITOR' | 'READER';
+type Role = 'EDITOR' | 'READER' | 'AUDITOR';
 
 function tenantCtx(role: Role) {
     const canWrite = role === 'EDITOR';
@@ -130,7 +134,7 @@ const TRANSLATIONS = {
     title: 'Audits', listDescription: '', newAudit: 'Audit', auditTitle: 'Title',
     auditors: 'Auditors', scope: 'Scope', createAudit: 'Create audit', cancel: 'Cancel',
     planned: 'Planned', inProgress: 'In progress', completed: 'Completed', cancelled: 'Cancelled',
-    notTested: 'Not tested', pass: 'Pass', fail: 'Fail', checklist: 'Checklist',
+    notTested: 'Not tested', pass: 'Pass', fail: 'Fail', notApplicable: 'Not applicable', checklist: 'Checklist',
     findingsTab: 'Findings', selectAudit: 'Select an audit',
 };
 
@@ -188,6 +192,10 @@ async function renderHub(role: Role, initialAudits: unknown[] = [LIST_ROW], cycl
                     hasNis2={false}
                     cycleId={cycleId}
                     canWrite={role === 'EDITOR'}
+                    // As the page computes them (#6035): the fieldwork floor,
+                    // and for the Finding button `findings.create` too.
+                    mayDoFieldwork={mayDoAuditFieldwork(tenantCtx(role))}
+                    mayRaiseFindings={getPermissionsForRole(role).findings.create && mayDoAuditFieldwork(tenantCtx(role))}
                     translations={TRANSLATIONS}
                 />
             </TenantProvider>
@@ -236,6 +244,31 @@ describe('write controls follow the write tier the server asserts', () => {
         // The result is still stated — by the row's badge.
         expect(p.getByText('Not tested')).toBeTruthy();
         expect(p.getByText('Verify A.5.1 — policies exist')).toBeTruthy();
+    });
+
+    // #6035, owner decision 2026-11-29: the Auditor does fieldwork — it
+    // records checklist results and raises findings — and sees the rest of the
+    // audit read-only, because it stays on rung 2.
+    it('an auditor is offered the result picker and Finding, and nothing else that writes', async () => {
+        await openAudit('AUDITOR');
+        const p = within(pane());
+        expect(p.getAllByRole('combobox')).toHaveLength(1);
+        expect(document.querySelector('#new-audit-finding-btn')).not.toBeNull();
+        expect(document.querySelector('#new-audit-btn')).toBeNull();
+        expect(p.queryByRole('button', { name: 'In progress' })).toBeNull();
+        expect(document.querySelector('#cancel-audit-btn')).toBeNull();
+        expect(document.querySelector('#edit-audit-btn')).toBeNull();
+    });
+
+    it('an auditor’s result picker sends the result it picked', async () => {
+        await openAudit('AUDITOR');
+        const trigger = within(pane()).getByRole('combobox');
+        await act(async () => { fireEvent.click(trigger); });
+        await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Pass' })); });
+        await flush();
+        const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+        expect(put).toBeTruthy();
+        expect(JSON.parse(String(put![1].body))).toEqual({ checklistUpdates: [{ id: 'item-1', result: 'PASS' }] });
     });
 
     it('the empty state offers a reader no create action, and says who can create', async () => {
@@ -427,5 +460,72 @@ describe('what the page says', () => {
         expect(dialog.textContent).toContain(en.audits.newModal.description);
         expect(en.audits.newModal.description).not.toMatch(/edit it after creation/i);
         expect(bg.audits.newModal.description).not.toMatch(/можете да го редактирате/);
+    });
+});
+
+// #6033, owner decision 2026-11-29: the Auditor's DSAR view key opens the
+// register, and an Auditor has no admin console to reach it from, so the hub
+// links it. The link is asked with the page's own row, so it is offered exactly
+// where the page opens, and not to an Owner or Admin, who reach it from the
+// admin console.
+describe('the DSAR register link', () => {
+    async function renderAs(role: 'AUDITOR' | 'OWNER' | 'READER', appPermissions = getPermissionsForRole(role)) {
+        render(
+            <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+                <TenantProvider
+                    value={{
+                        ...tenantCtx('READER'),
+                        role,
+                        membershipRole: role,
+                        permissions: { canRead: true, canWrite: role === 'OWNER', canAdmin: role === 'OWNER', canAudit: role !== 'READER', canExport: true },
+                        appPermissions,
+                    } as never}
+                >
+                    <AuditsClient
+                        initialAudits={[LIST_ROW] as never}
+                        tenantSlug="acme"
+                        hasNis2={false}
+                        canWrite={role === 'OWNER'}
+                        translations={TRANSLATIONS}
+                    />
+                </TenantProvider>
+            </SWRConfig>,
+        );
+        await flush();
+    }
+
+    // #6034 — the workpapers page, on its route's gate: audits.manage or
+    // audits.workpaper_view (OWNER, ADMIN, AUDITOR).
+    it.each(['AUDITOR', 'OWNER'] as const)('the Workpapers link is offered to an %s', async (role) => {
+        await renderAs(role);
+        expect(document.getElementById('audits-workpapers-link')?.getAttribute('href')).toBe('/t/acme/audits/workpapers');
+    });
+
+    it('the Workpapers link is not offered to a Reader', async () => {
+        await renderAs('READER');
+        expect(document.getElementById('audits-workpapers-link')).toBeNull();
+    });
+
+    it('is offered to an Auditor, and opens the register', async () => {
+        await renderAs('AUDITOR');
+        const link = document.getElementById('audits-dsar-register-link');
+        expect(link?.getAttribute('href')).toBe('/t/acme/admin/dsar-requests');
+        expect(link?.textContent).toBe('Data subject requests');
+    });
+
+    it('is not offered to an Owner, who has the admin console', async () => {
+        await renderAs('OWNER');
+        expect(document.getElementById('audits-dsar-register-link')).toBeNull();
+    });
+
+    it('is not offered to a Reader', async () => {
+        await renderAs('READER');
+        expect(document.getElementById('audits-dsar-register-link')).toBeNull();
+    });
+
+    it('is not offered to an Auditor membership whose custom role withholds the view key', async () => {
+        const withheld = getPermissionsForRole('AUDITOR');
+        await renderAs('AUDITOR', { ...withheld, admin: { ...withheld.admin, compliance_dsar_view: false } });
+        expect(document.getElementById('audits-dsar-register-link')).toBeNull();
     });
 });

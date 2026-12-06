@@ -24,6 +24,13 @@ import {
 import { createPdfDocument } from '@/lib/pdf/pdfKitFactory';
 import { applyHeadersAndFooters } from '@/lib/pdf/layout';
 
+import { reportWording, type ReportWording } from '@/lib/pdf/wording';
+// Reports take an explicit language (#5996); these tests read the English.
+let en: ReportWording;
+beforeAll(async () => {
+    en = await reportWording('en');
+});
+
 function collectPdfBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {
     return new Promise((resolve, reject) => {
         const chunks: Buffer[] = [];
@@ -37,6 +44,7 @@ function collectPdfBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {
 describe('B9 — policy PDF smoke', () => {
     it('emits a valid PDF with cover + TOC + body sections', async () => {
         const policyMeta: PolicyPdfMeta = {
+            wording: en,
             tenantName: 'Acme Corp',
             policyTitle: 'Information Security Policy',
             category: 'Core',
@@ -62,7 +70,7 @@ describe('B9 — policy PDF smoke', () => {
             { title: 'Scope', destName: 's1' },
             { title: 'Policy Statements', destName: 's2' },
         ];
-        addPolicyToc(doc, toc);
+        addPolicyToc(doc, toc, 'Table of Contents');
 
         for (let i = 0; i < toc.length; i++) {
             if (i > 0) doc.addPage();
@@ -75,6 +83,7 @@ describe('B9 — policy PDF smoke', () => {
 
         applyHeadersAndFooters(doc, {
             tenantName: policyMeta.tenantName,
+            wording: en,
             reportTitle: policyMeta.policyTitle,
             generatedAt: policyMeta.generatedAt,
         });

@@ -590,10 +590,10 @@ describe('vendor.updateVendor sanitises known free-text patch keys', () => {
 describe('vendor.addVendorDocument sanitises title, externalUrl, notes', () => {
     it('strips <script> from notes (encrypted) and title', async () => {
         mockVendorDocCreate.mockResolvedValue({
-            id: 'd1', vendorId: 'v1', type: 'POLICY', title: 'X',
+            id: 'd1', vendorId: 'v1', type: 'SECURITY_POLICY', title: 'X',
         });
         await addVendorDocument(ctx, 'v1', {
-            type: 'POLICY',
+            type: 'SECURITY_POLICY',
             title: `T ${XSS}`,
             notes: `Notes ${XSS}`,
             externalUrl: 'https://example.com',

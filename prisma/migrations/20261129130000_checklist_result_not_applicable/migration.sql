@@ -1,0 +1,29 @@
+-- "Not applicable" as an audit checklist result (#6035), deploy 1 of 2.
+--
+-- The owner decided on 2026-11-29 that an auditor may record a checklist item
+-- as not applicable, beside "Not tested", "Pass" and "Fail". It counts as a
+-- recorded result and, unlike a Fail, opens no finding or task.
+--
+-- ─── Rolling-deploy safety ──────────────────────────────────────────
+--
+-- `ALTER TYPE ... ADD VALUE` is the additive, safe half of the enum hazard: a
+-- RENAME makes still-running old containers fail with SQLSTATE 42704, whereas an
+-- added value only affects readers that ENCOUNTER it. A Prisma client meeting a
+-- stored value it was not generated with fails the WHOLE read, which on an
+-- audit is its whole checklist. So this release stores and reads the value and
+-- NOTHING WRITES IT: the checklist update schema accepts only
+-- `RECORDABLE_CHECKLIST_RESULTS` (`src/lib/audit-checklist-results.ts`), which
+-- leaves it out. The writer ships in deploy 2, once every running container can
+-- read the value.
+--
+-- Appended last, so the declaration order in `enums.prisma` matches the
+-- migration order. The value is deliberately NOT used anywhere in this
+-- transaction; PostgreSQL forbids that, not the ADD itself. `IF NOT EXISTS`
+-- makes it idempotent.
+--
+-- ─── Rollback ───────────────────────────────────────────────────────
+--
+-- PostgreSQL cannot drop an enum value without recreating the type, so the value
+-- outlives a rollback of the application. That is harmless: an older container
+-- never meets it, because nothing in this release writes it.
+ALTER TYPE "ChecklistResult" ADD VALUE IF NOT EXISTS 'NOT_APPLICABLE';

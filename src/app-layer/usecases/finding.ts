@@ -1,7 +1,7 @@
 import { RequestContext } from '../types';
 import { FindingRepository } from '../repositories/FindingRepository';
 import { assertCanRead } from '../policies/common';
-import { assertCanCreateFinding, assertCanUpdateFinding } from '../policies/finding.policies';
+import { assertCanCreateFinding, assertCanUpdateFinding, assertFieldworkFindingLeavesClientFields } from '../policies/finding.policies';
 import { logEvent } from '../events/audit';
 import { notFound, badRequest, ConflictError } from '@/lib/errors/types';
 import {
@@ -15,6 +15,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import type { FindingSeverity, FindingType, FindingStatus } from '@prisma/client';
 import { z } from 'zod';
 import { UpdateFindingSchema, type CreateFindingInput } from '@/lib/schemas';
+import { FINDING_TEXT_FIELDS, isFindingTextFrozen, type FindingTextField } from '@/lib/finding-review';
 
 /**
  * Validate that every referenced entity (assignee, control, compensating
@@ -104,12 +105,33 @@ export async function getFinding(ctx: RequestContext, id: string) {
     return runInTenantContext(ctx, async (db) => {
         const finding = await FindingRepository.getById(db, ctx, id);
         if (!finding) throw notFound('Finding not found');
-        return finding;
+        // #6036 — the review track names people by plain id; the panel shows
+        // their names. One bounded read, and a departed person reads as null.
+        const personIds = [finding.raisedByUserId, finding.preparedByUserId, finding.reviewedByUserId].filter(
+            (v): v is string => typeof v === 'string' && v.length > 0,
+        );
+        const people = personIds.length
+            ? await db.user.findMany({
+                  where: { id: { in: [...new Set(personIds)] } },
+                  select: { id: true, name: true, email: true },
+                  take: 3,
+              })
+            : [];
+        const person = (userId: string | null) => people.find((p) => p.id === userId) ?? null;
+        return {
+            ...finding,
+            reviewPeople: {
+                raisedBy: person(finding.raisedByUserId),
+                preparedBy: person(finding.preparedByUserId),
+                reviewedBy: person(finding.reviewedByUserId),
+            },
+        };
     });
 }
 
 export async function createFinding(ctx: RequestContext, data: CreateFindingInput) {
     assertCanCreateFinding(ctx);
+    assertFieldworkFindingLeavesClientFields(ctx, data);
 
     return runInTenantContext(ctx, async (db) => {
         const riskIds = await validateFindingRefs(db, ctx, {
@@ -142,6 +164,10 @@ export async function createFinding(ctx: RequestContext, data: CreateFindingInpu
             status: 'OPEN',
             sourceKind: data.sourceKind ?? null,
             sourceRef: data.sourceRef ?? null,
+            // #6036 — who raised it, and, for a finding raised in an audit,
+            // the audit team's review track, which starts at DRAFT.
+            raisedByUserId: ctx.userId,
+            reviewState: data.auditId ? 'DRAFT' : null,
         });
 
         if (riskIds.length > 0) {
@@ -212,12 +238,33 @@ export async function createFindingFromRequest(ctx: RequestContext, data: Create
     return createFinding(ctx, data);
 }
 
+/**
+ * A prepared finding is reviewed as written, and a reviewed one is its cycle's
+ * record (#6036): changing its text (title, description, type, severity) is a
+ * 409, `FINDING_TEXT_FROZEN`, naming the fields, for every caller. Its
+ * remediation fields stay editable.
+ */
+export function assertTextNotFrozen(
+    reviewState: string | null | undefined,
+    data: Partial<Record<FindingTextField, unknown>>,
+): void {
+    if (!isFindingTextFrozen(reviewState)) return;
+    const fields = FINDING_TEXT_FIELDS.filter((f) => data[f] !== undefined);
+    if (fields.length > 0) {
+        throw new ConflictError(
+            'This finding has been prepared for review, so its title, description, type and severity can no longer be changed.',
+            { reason: 'FINDING_TEXT_FROZEN', fields },
+        );
+    }
+}
+
 export async function updateFinding(ctx: RequestContext, id: string, data: z.infer<typeof UpdateFindingSchema>) {
     assertCanUpdateFinding(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const oldFinding = await FindingRepository.getById(db, ctx, id);
         if (!oldFinding) throw notFound('Finding not found');
+        assertTextNotFrozen(oldFinding.reviewState, data);
 
         const riskIds = await validateFindingRefs(db, ctx, {
             assigneeUserId: data.assigneeUserId,

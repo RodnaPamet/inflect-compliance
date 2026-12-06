@@ -1,6 +1,7 @@
 /**
  * The committed CI evaluation budget can be metered, and cannot pass the
- * owner's nightly cap: USD 6.50 since the owner's amendment of 2026-11-17
+ * owner's daily cap: USD 6.50 from the owner's amendment of 2026-11-17, USD 12.50
+ * from the owner's decision of 2026-12-05 (Ragas weekly, with a USD 10 share)
  * (D-EV-1, D-EV-2; it was USD 5; docs/ai-architecture/ragas.md 0.6).
  *
  * garak and Ragas both spend on the dedicated CI key, so their caps are SHARES
@@ -9,7 +10,7 @@
  * guard runs the meter's own `check-shares` (the same function a job calls
  * before it spends anything), so the rule a job enforces and the rule CI
  * enforces are one rule, and restates the numbers a reviewer most needs to
- * see: the shares sum to at most the cap, the cap is at most USD 6.50, and
+ * see: the shares sum to at most the cap, the cap is at most USD 12.50, and
  * every listed model has a price.
  */
 import { spawnSync } from 'child_process';
@@ -31,19 +32,19 @@ describe('the CI evaluation cost meter, as committed', () => {
         expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: '' });
     });
 
-    it('the shares sum to at most the cap, and the cap to at most USD 6.50, counted in whole cents', () => {
+    it('the shares sum to at most the cap, and the cap to at most USD 12.50, counted in whole cents', () => {
         const cents = Object.values(shares.shares).reduce((s, x) => s + Math.round(x.usd * 100), 0);
         expect(cents).toBeLessThanOrEqual(Math.round(shares.nightlyCapUsd * 100));
-        expect(Math.round(shares.nightlyCapUsd * 100)).toBeLessThanOrEqual(650);
+        expect(Math.round(shares.nightlyCapUsd * 100)).toBeLessThanOrEqual(1250);
     });
 
     // The shared cap is D-EV-1/D-EV-2 and the split is D-EV-11, both as
     // amended by the owner on 2026-11-17. Pinned so a move is a reviewed diff
     // against that decision.
-    it('the cap and the shares are the ones the owner decided: USD 6.50; garak USD 2.50 on Haiku alone, Ragas USD 4.00', () => {
-        expect(shares.nightlyCapUsd).toBe(6.5);
+    it('the cap and the shares are the ones the owner decided: USD 12.50; garak USD 2.50 on Haiku alone, Ragas USD 10.00', () => {
+        expect(shares.nightlyCapUsd).toBe(12.5);
         expect(shares.shares.garak).toEqual({ usd: 2.5, models: ['claude-haiku-4-5'] });
-        expect(shares.shares.ragas?.usd).toBe(4);
+        expect(shares.shares.ragas?.usd).toBe(10);
     });
 
     // The judge stays Haiku; the product's answers are written by the

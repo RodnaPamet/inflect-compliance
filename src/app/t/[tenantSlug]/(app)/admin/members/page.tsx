@@ -164,6 +164,7 @@ const ROLE_VARIANT: Record<string, 'error' | 'info' | 'warning' | 'neutral'> = {
     AUDITOR: 'warning',
     READER: 'neutral',
     AI_ADMIN: 'info',
+    EXTERNAL_AUDITOR: 'warning',
 };
 const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'error' | 'neutral'> = {
     ACTIVE: 'success',
@@ -761,8 +762,12 @@ export default function MembersAdminPage() {
     // (#3720, #3699), so for anyone else there is nothing to edit on the row.
     // One rule for both ways into the editor — the role badge and the row
     // menu's "Change role" — so neither offers what the other refuses.
+    // An External auditor's role is never changed here (#6041): the server
+    // refuses it (`EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE`).
     const mayChangeRole = (m: Member) =>
-        m.status === 'ACTIVE' && (canManageOwnerRoles || !isOwnerManagedRole(m.role));
+        m.status === 'ACTIVE' &&
+        m.role !== 'EXTERNAL_AUDITOR' &&
+        (canManageOwnerRoles || !isOwnerManagedRole(m.role));
 
     // Seed the editor from the member's CURRENT role and custom role. A
     // leftover pending custom role is either another member's or null, and
@@ -927,7 +932,9 @@ export default function MembersAdminPage() {
                             <Tooltip
                                 content={
                                     m.status === 'ACTIVE' && !editable
-                                        ? t('members.ownerOnlyRoleChange', { role: roleLabel(m.role) })
+                                        ? m.role === 'EXTERNAL_AUDITOR'
+                                            ? t('members.externalAuditorRoleChange')
+                                            : t('members.ownerOnlyRoleChange', { role: roleLabel(m.role) })
                                         : t('members.clickToChangeRole')
                                 }
                                 disabled={m.status !== 'ACTIVE'}

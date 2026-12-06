@@ -54,6 +54,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.aiSystems',
     'parentLabels.auditCycle',
     'parentLabels.auditCycles',
+    'parentLabels.auditWorkpapers',
+    'parentLabels.auditEvidenceRequests',
     'parentLabels.businessContinuity',
     'parentLabels.externalTools',
     'parentLabels.framework',
@@ -193,6 +195,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/billing': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/devices': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/dsar-requests': { href: '/admin', labelKey: 'sections.admin' },
+    '/admin/external-auditors': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/entra': { href: '/admin', labelKey: 'sections.admin' },
     // Reached from the Integrations hub, where the identity connectors these
     // passes act on are configured — same structural parent as the synced
@@ -253,6 +256,11 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/audits/packs/[packId]': { href: '/audits', labelKey: 'sections.audits' },
     '/audits/readiness': { href: '/audits', labelKey: 'sections.audits' },
     '/audits/workpaper-reviews': { href: '/audits', labelKey: 'sections.audits' },
+    '/audits/workpapers': { href: '/audits', labelKey: 'sections.audits' }, // #6034
+    '/audits/workpapers/[workpaperId]': { href: '/audits/workpapers', labelKey: 'parentLabels.auditWorkpapers' }, // #6034
+    '/audits/requests': { href: '/audits', labelKey: 'sections.audits' }, // #6039
+    '/audits/requests/[requestId]': { href: '/audits/requests', labelKey: 'parentLabels.auditEvidenceRequests' }, // #6039
+    '/audits/requests/import': { href: '/audits/requests', labelKey: 'parentLabels.auditEvidenceRequests' }, // #6039
 
     // Auth
     '/auth/mfa': { href: '/dashboard', labelKey: 'sections.dashboard' },

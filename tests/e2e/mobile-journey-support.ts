@@ -11,13 +11,14 @@
  * isolated tenant, so the counts cannot move with another spec's data.
  */
 import { createHmac } from 'node:crypto';
-import { expect, test, type APIResponse, type Browser, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
 import { PHONE_CONFIGS, preferenceCookies } from '../../scripts/mobile-audit/configs';
 import { findEnglishLeaks } from '../../scripts/mobile-audit/leaks';
 import { measurePage, settlePage, ZERO_TOLERANCE_INVARIANTS } from '../../scripts/mobile-audit/measure';
-import { createIsolatedTenant, signInAs, type IsolatedTenantCredentials } from './e2e-utils';
+import type { IsolatedTenantCredentials } from './e2e-utils';
 import { leakCatalog } from './mobile-support';
 import type { MobileE2eConfig } from './mobile-ratchet';
+import { addTenantMember, type TenantMemberRole } from './tenant-members';
 
 /** Resize the page to `config` and set its theme and language. */
 export async function onPhone(page: Page, config: MobileE2eConfig, testInfo: TestInfo): Promise<void> {
@@ -28,53 +29,17 @@ export async function onPhone(page: Page, config: MobileE2eConfig, testInfo: Tes
     await page.context().addCookies(preferenceCookies(phone, baseURL));
 }
 
-/** The JSON body of a create call, or a failure naming what could not be made. */
-export async function created<T = { id: string }>(res: APIResponse, what: string): Promise<T> {
-    if (!res.ok()) throw new Error(`creating ${what} failed: ${res.status()} ${(await res.text()).slice(0, 400)}`);
-    return (await res.json()) as T;
-}
+export { created, tenantApi } from './tenant-members';
 
-/** A POST to the tenant API as the signed-in page. */
-export function tenantApi(page: Page, tenantSlug: string) {
-    return (path: string, data?: unknown) =>
-        page.request.post(`/api/t/${tenantSlug}${path}`, {
-            headers: { 'Content-Type': 'application/json' },
-            data: data === undefined ? undefined : (data as Record<string, unknown>),
-            failOnStatusCode: false,
-        });
-}
-
-/**
- * A second person in the journey's tenant: registered on their own (which
- * gives them a tenant of their own, tracked for teardown like every isolated
- * tenant), invited by the signed-in owner with `role`, and redeeming the
- * invite from their own browser session — the product's own path, never a
- * database write.
- */
-export async function addMember(
+/** A second person in the journey's tenant (`addTenantMember`), named for the journey in the tenant tracker. */
+export function addMember(
     page: Page,
     browser: Browser,
     tenantSlug: string,
-    role: 'OWNER' | 'ADMIN' | 'EDITOR' | 'READER' | 'AUDITOR',
+    role: TenantMemberRole,
     testInfo: TestInfo,
 ): Promise<IsolatedTenantCredentials> {
-    const baseURL = testInfo.project.use.baseURL;
-    if (!baseURL) throw new Error('the mobile project needs a baseURL');
-    // Its own request context: registering through the page's would replace the owner's session.
-    const person = await createIsolatedTenant({ baseURL, namePrefix: 'mobile-journey-member' });
-    const invite = await created<{ invite: { token: string } }>(
-        await tenantApi(page, tenantSlug)('/admin/invites', { email: person.ownerEmail, role }),
-        'an invite',
-    );
-    const ctx = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
-    try {
-        const theirs = await ctx.newPage();
-        await signInAs(theirs, person);
-        await created(await theirs.request.post(`/api/invites/${invite.invite.token}`, { failOnStatusCode: false }), 'the redeemed invite');
-    } finally {
-        await ctx.close();
-    }
-    return person;
+    return addTenantMember(page, browser, tenantSlug, role, testInfo, 'mobile-journey-member');
 }
 
 /**

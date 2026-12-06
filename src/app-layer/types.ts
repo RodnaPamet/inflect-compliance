@@ -1,3 +1,4 @@
+import type { ExternalAuditAuthority } from '@/lib/external-audit/authority';
 import type { Role, OrgRole } from '@prisma/client';
 import type { PermissionSet, OrgPermissionSet } from '@/lib/permissions';
 import type { ActorType } from '@/lib/audit/types';
@@ -184,6 +185,17 @@ export interface RequestContext {
      * `runSegmentFromSeq`, only then. It grants nothing.
      */
     runSegmentContinuesPause?: 'IN_TIME' | 'TOO_LATE';
+
+    /**
+     * An External auditor's reach (#6042, auditor step 13): the areas, the
+     * scope and the expiry of the membership's `ExternalAuditorGrant`, loaded
+     * FRESH by `getExternalAuditCtx` on every request and set on no other
+     * context. The role holds no permission key, so this is the whole of what
+     * it may read, applied by `src/app-layer/policies/external-audit-scope.ts`.
+     * ABSENCE IS NOT PERMISSION: a context without it reads nothing through
+     * that module. It grants nothing beyond itself; it only ever narrows.
+     */
+    externalAudit?: ExternalAuditAuthority;
 }
 
 /**

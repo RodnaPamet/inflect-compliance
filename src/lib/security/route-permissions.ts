@@ -241,6 +241,17 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Read-only sibling at /risk-matrix-config (risks.view).',
     },
 
+    // ── Workspace financial year end (#6017, ISA 402) ─────────────────
+    {
+        path: new RegExp(`^${T}\\/admin\\/financial-year-end$`),
+        permission: 'admin.manage',
+        note:
+            'Reading and setting the date the workspace\'s financial year ends, ' +
+            'which the vendor report-coverage check measures SOC 1 report ' +
+            'periods against. Workspace-wide, so on the key of the other ' +
+            'workspace settings.',
+    },
+
     // ── Workspace default language (owner decision 2026-11-24) ──────
     {
         path: new RegExp(`^${T}\\/admin\\/workspace-language$`),
@@ -679,7 +690,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'ingests nothing: the report must be signed by a scanner key the ' +
             'tenant registered, which takes admin.agent_registry.',
     },
-    // ── Probe runs (`scanent-probes/1`) ──────────────────────────────
+    // ── Probe runs (`scanent-probes/1` and `/2`) ─────────────────────
     //
     // A prober's report (active flavour, step 8a), its own key by owner
     // decision. Above the catch-all so a POST resolves here; the GET is the
@@ -689,7 +700,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         methods: ['POST'],
         permission: 'admin.agent_probes_ingest',
         note:
-            'Submit a signed scanent-probes/1 report: what a run of attacker ' +
+            'Submit a signed scanent-probes/1 or /2 report: what a run of attacker ' +
             'probes made agents do. The key alone ingests nothing: the report ' +
             'must be signed by a prober key the tenant registered (admin.agent_registry) ' +
             'and its scope by an approver key the owner registered.',
@@ -1467,6 +1478,14 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Creating, listing, and revoking pending tenant invites. ' +
             'Changes who can join the tenant — gated under admin.members.',
     },
+    // ── External auditors (#6044, auditor step 15) ───────────────────
+    {
+        path: new RegExp(`^${T}\\/admin\\/external-auditors(\\/.*)?$`),
+        permission: 'admin.members',
+        note:
+            'Inviting External auditors and changing or revoking what each may read, ' +
+            'and the default for a new one. Changes who can read the tenant — the members key.',
+    },
 
     // ── Trust Center — publish toggle (OWNER) ───────────────────────
     // MUST precede the compose rule below — first-match wins and this is the
@@ -1543,6 +1562,51 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         methods: ['PUT'],
         permission: 'findings.edit',
         note: 'Edit a finding, its status included — OWNER, ADMIN and EDITOR by default.',
+    },
+    // #6036 — the audit team's review track, and the Auditor's text edits.
+    {
+        path: new RegExp(`^${T}\\/findings\\/[^/]+\\/(?:prepare|review)$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Prepare or review a finding raised in an audit: audit fieldwork. The usecase refuses the preparer and the assignee as reviewer.',
+    },
+    {
+        path: new RegExp(`^${T}\\/findings\\/[^/]+\\/text$`),
+        methods: ['PUT'],
+        permission: 'audits.fieldwork',
+        note: "A finding's text: the Auditor only for findings it raised, and nobody once it is prepared.",
+    },
+
+    // ── Comments (#6037) ────────────────────────────────────────────
+    // Discussion on controls, evidence, findings and audit checklist items.
+    // Reading a thread takes the item's own view key, which the usecase asks
+    // for the named item; posting adds `comments.create`. Nothing here grants
+    // editing the item commented on.
+    {
+        path: new RegExp(`^${T}\\/comments$`),
+        methods: ['GET'],
+        permission: ['controls.view', 'evidence.view', 'findings.view', 'audits.view'],
+        mode: 'any',
+        note: "An item's comment threads. Here, one of the four items' view keys; in the usecase, the named item's own.",
+    },
+    {
+        path: new RegExp(`^${T}\\/comments$`),
+        methods: ['POST'],
+        permission: 'comments.create',
+        note: 'Post a comment or a reply — OWNER, ADMIN, EDITOR and AUDITOR by default; the usecase also asks the item’s view key.',
+    },
+    {
+        path: new RegExp(`^${T}\\/comments\\/[^/]+$`),
+        methods: ['PATCH'],
+        permission: 'comments.create',
+        note: 'Edit a comment: the usecase admits its author alone.',
+    },
+    {
+        path: new RegExp(`^${T}\\/comments\\/[^/]+$`),
+        methods: ['DELETE'],
+        permission: ['comments.create', 'comments.moderate'],
+        mode: 'any',
+        note: 'Remove a comment: its author, or a holder of comments.moderate for anybody’s.',
     },
 
     // ── Report export surface (reports.export) ──────────────────────
@@ -1887,6 +1951,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'vendors.edit IS the predicate assertCanManageVendors reads.',
     },
     {
+        path: new RegExp(`^${T}\\/vendors\\/[^/]+\\/client-controls(\\/[^/]+)?$`),
+        methods: ['POST', 'PATCH', 'DELETE'],
+        permission: 'vendors.edit',
+        note:
+            'Recording, re-linking or removing a control a vendor\'s SOC 1 / ' +
+            'SOC 2 report says the client must operate (#6017, ISA 402). ' +
+            'vendors.edit IS the predicate assertCanManageVendors reads.',
+    },
+    {
         path: new RegExp(`^${T}\\/vendor-assessment-reviews\\/[^/]+\\/revoke$`),
         methods: ['POST'],
         permission: 'vendors.edit',
@@ -1924,25 +1997,12 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     // PermissionSet domain) were deliberately left in the census rather than
     // bound to an unrelated register's flag.
     //
-    // Two of the five mirror their assert EXACTLY — `vendors.edit` and
+    // Two of them mirror their assert EXACTLY — `vendors.edit` and
     // `tests.execute` are the very expressions the policy helpers read, so
-    // the caller set is unchanged for custom roles too. The other three
-    // (both auditor rules and automation) mirror a ROLE-tier predicate onto
-    // an appPermissions flag — the same coarse-to-granular swap the first
-    // tranche made for assertCanAdmin, and the key choice for the auditor
-    // pair specifically is argued in those route files.
-    {
-        path: new RegExp(`^${T}\\/audits\\/auditors\\/access$`),
-        methods: ['POST', 'DELETE'],
-        permission: 'admin.manage',
-        note:
-            'Granting / revoking one external auditor\'s access to one audit ' +
-            'pack. assertCanManageAuditors admits OWNER+ADMIN only, which is ' +
-            'the population admin.manage carries; audits.manage carries the ' +
-            'same built-in roles but is the flag a tenant would grant an ' +
-            'EDITOR-based custom role, which the ctx.role assert then refuses ' +
-            'with no row — the hole this closes.',
-    },
+    // the caller set is unchanged for custom roles too. Automation mirrors a
+    // ROLE-tier predicate onto an appPermissions flag — the same
+    // coarse-to-granular swap the first tranche made for assertCanAdmin. (The
+    // tranche's two auditor-account rules left with their routes in #6045.)
     // Step 3d (#3677) — internal audit's review of sampled workpapers. The
     // key decided in step 0e (`docs/agentic-iam-roadmap.md`, "Permission
     // keys"): audits.view, which every role holds, so an internal auditor on
@@ -1983,6 +2043,89 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'ACTIVE and third-line, never the auditor agent\'s owner (403 + ' +
             'AUTHZ_DENIED with a named reason), and the answer is write-once.',
     },
+    // #6034 — the workpapers page. Every workpaper read asserts audits.manage
+    // OR audits.workpaper_view; AUDITOR holds the second (owner decision
+    // 2026-11-29: an auditor reads workpapers for reliance review).
+    {
+        path: new RegExp(`^${T}\\/audits\\/workpapers$`),
+        methods: ['GET'],
+        permission: ['audits.manage', 'audits.workpaper_view'],
+        mode: 'any',
+        note:
+            'The auditor agent\'s workpapers, newest first and capped with a truncation ' +
+            'flag (#6034). audits.manage or its read half audits.workpaper_view, the gate ' +
+            'listAuditWorkpaperPage asserts; OWNER, ADMIN and AUDITOR hold one. Read-only.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/workpapers\\/[^/]+$`),
+        methods: ['GET'],
+        permission: ['audits.manage', 'audits.workpaper_view'],
+        mode: 'any',
+        note:
+            'One workpaper with its stored narrative and the auditor agent that wrote it ' +
+            '(#6034). Same keys as the list; getAuditWorkpaperDetail asserts them. Read-only.',
+    },
+    // #6038 — evidence requests. Reading takes audits.view (drafts only for
+    // fieldwork); the auditor side writes under audits.fieldwork, the client
+    // side under evidence.upload. The usecase asks which side the caller is
+    // on for each request, and refuses who-acts with an AUTHZ_DENIED row.
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'List evidence requests; a draft is listed only for someone doing audit fieldwork.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Create an evidence request, as a draft or opened; the caller becomes a requester.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/open$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Open drafts of one audit, all or none; the caller must be a requester on each.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/import$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Import evidence requests for one audit from parsed CSV rows, as drafts or opened (9c).',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/export$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: "An audit's evidence requests as CSV; drafts only for someone doing fieldwork (9c).",
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/[^/]+$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'One evidence request; a draft reads as missing to someone not doing fieldwork.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/[^/]+$`),
+        methods: ['PATCH'],
+        permission: 'audits.fieldwork',
+        note: 'A requester edits a draft, open or returned request and its people.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/[^/]+\\/transition$`),
+        methods: ['POST'],
+        permission: ['audits.fieldwork', 'evidence.upload'],
+        mode: 'any',
+        note:
+            'Move an evidence request: a requestee (evidence.upload) submits, a requester ' +
+            '(audits.fieldwork) accepts, returns, reopens or cancels; the usecase asks the side.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/[^/]+\\/evidence(\\/[^/]+)?$`),
+        methods: ['POST', 'DELETE'],
+        permission: 'evidence.upload',
+        note: 'A requestee links or unlinks evidence while the request is open or returned.',
+    },
     // Step 4d (#3681) — the agent-audit reliance pack. Assembling it freezes
     // it, so the key is the freeze population's, as for the auditor routes.
     {
@@ -1997,16 +2140,6 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'audits.manage because it reads workpapers (the roadmap\'s key for that), and ' +
             'admin.manage because it freezes the pack and assertCanFreezePack admits ' +
             'OWNER+ADMIN by ctx.role, the population this key carries.',
-    },
-    {
-        path: new RegExp(`^${T}\\/audits\\/auditors\\/[^/]+$`),
-        methods: ['DELETE'],
-        permission: 'admin.manage',
-        note:
-            'Account-level auditor revoke — REVOKED status plus every pack ' +
-            'grant dropped in one call. Same assertCanManageAuditors, same ' +
-            'admin.manage reasoning as the access sibling above. DELETE-only ' +
-            'so the collection route one level up is untouched.',
     },
     {
         path: new RegExp(`^${T}\\/automation\\/rules\\/[^/]+$`),

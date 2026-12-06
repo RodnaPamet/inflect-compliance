@@ -55,10 +55,22 @@ const PUBLIC_PATH_EXACT = new Set([
     // per-IP read budget is charged in the handler. EXACT path: no other
     // `/.well-known/` path is opened by this entry.
     '/.well-known/http-message-signatures-directory',
+    // MCP's OAuth discovery documents (#6120): what `/api/mcp` accepts and
+    // where its token endpoint is. Static metadata built from APP_URL, no
+    // tenant, no row; the per-IP read budget is charged in the handler. EXACT
+    // paths, as above.
+    '/.well-known/oauth-protected-resource',
+    '/.well-known/oauth-protected-resource/api/mcp',
+    '/.well-known/oauth-authorization-server',
     // The vendor monitor's public bot page (Web Bot Auth Phase 2, D-L1-6):
     // its User-Agent links here. Reads no database row and names no tenant.
     // EXACT path: nothing else under `/bots/` is opened by this entry.
     '/bots/vendor-monitor',
+    // The public home page and privacy policy (#5957): Google's OAuth
+    // verification needs both reachable without signing in. Static copy only:
+    // no database row, no tenant. EXACT paths: nothing under them is opened.
+    '/about',
+    '/privacy',
 ]);
 
 const STATIC_EXTENSIONS = /\.(ico|png|jpg|jpeg|gif|svg|webp|css|js|woff|woff2|ttf|eot|map|json)$/;
@@ -173,6 +185,14 @@ export const MACHINE_CALLER_PREFIXES = [
         above is exact-or-subpath, never a bare `startsWith`.
     */
     '/api/admin',
+    // The LLM evaluation nightlies' switch read (owner decision 2026-11-27).
+    // A GitHub Actions runner, which has no cookie by construction, asks on
+    // each scheduled run whether its nightly is on. GET only, and it gates
+    // itself: `Authorization: Bearer <EVALS_SWITCH_READ_TOKEN>` compared in
+    // constant time by `verifyEvalsSwitchReadToken`, 503 while no token is
+    // configured. It answers three booleans and nothing else. EXACT-or-subpath
+    // like every entry, so `/api/evals` and its other children stay closed.
+    '/api/evals/nightly-switches',
 ];
 
 /**
@@ -627,6 +647,78 @@ function tenantPathTemplate(pathname: string): string | null {
     return `${match[1] ?? ''}/t/[slug]${rest}`;
 }
 
+// ── External auditor gate (#6041) ────────────────────────────────────
+
+/**
+ * The only tenant paths the edge admits an `EXTERNAL_AUDITOR` to — tenant
+ * templates, each matched as the path itself or a sub-path on a SEGMENT
+ * boundary, GET or HEAD only:
+ *
+ *   - `/t/[slug]/external-audit`      the external-audit screens, in their own
+ *     frame beside `(app)` (owner decision 2026-12-02; built in Step 14);
+ *   - `/api/t/[slug]/external-audit`  their read API.
+ *
+ * Plus the MFA challenge and enrolment paths (`isMfaAllowedPath`), any method,
+ * so a workspace that requires MFA can be signed in to at all: the edge sends a
+ * pending session to `/t/<slug>/auth/mfa` first, and refusing that page would
+ * bounce the two redirects off each other for ever.
+ *
+ * The role is rung 0 with an all-false permission set, so every other route
+ * refuses it anyway; this list is what keeps a route added later from leaking
+ * to it by accident. Read-only on purpose: the namespace never writes, and a
+ * POST to a page path is a server action. A non-canonical path (`%`, `\`, an
+ * empty or dot segment) is refused, as for `AI_ADMIN`.
+ *
+ * The edge only PRE-FILTERS. `getTenantCtx`, `getLegacyCtx` and the `(app)`
+ * layout refuse the role on the server. Pinned by
+ * `tests/unit/external-auditor-edge-allowlist.test.ts`. The list and the home
+ * live in the dependency-free `./external-audit-paths`.
+ */
+import { EXTERNAL_AUDITOR_PATH_PREFIXES } from './external-audit-paths';
+export { EXTERNAL_AUDITOR_PATH_PREFIXES };
+export { externalAuditHome } from './external-audit-paths';
+
+/**
+ * The request header the middleware stamps with the request's own path on every
+ * pass-through request, overwriting whatever the client sent. Read by the
+ * `(app)` layout, which is not handed the path otherwise.
+ */
+export const PATHNAME_HEADER = 'x-inflect-pathname';
+
+/**
+ * The edge's question for one request: the tenant to send a refused External
+ * auditor home to, or `null` when this gate has nothing to say — not a tenant
+ * path, no claim entry for its tenant (a capped claim defers to the server
+ * gates), another role there, or a path the role may reach.
+ */
+export function externalAuditorRefusalSlug(
+    pathname: string,
+    method: string | null | undefined,
+    memberships: ReadonlyArray<{ slug: string; role: string }> | null | undefined,
+): string | null {
+    const urlSlug = extractTenantSlugFromPath(pathname);
+    if (!urlSlug) return null;
+    const here = memberships?.find((m) => m.slug === urlSlug);
+    if (here?.role !== 'EXTERNAL_AUDITOR') return null;
+    return checkExternalAuditorAccess(pathname, method) === 'deny' ? urlSlug : null;
+}
+
+export function checkExternalAuditorAccess(
+    pathname: string,
+    method: string | null | undefined,
+): 'allow' | 'deny' {
+    if (isMfaAllowedPath(pathname)) return 'allow';
+    const m = (method ?? '').toUpperCase();
+    if (m !== 'GET' && m !== 'HEAD') return 'deny';
+    const template = tenantPathTemplate(pathname);
+    if (!template) return 'deny';
+    return EXTERNAL_AUDITOR_PATH_PREFIXES.some(
+        (prefix) => template === prefix || template.startsWith(`${prefix}/`),
+    )
+        ? 'allow'
+        : 'deny';
+}
+
 /**
  * The static directories beside `[agentId]` under
  * `src/app/api/t/[tenantSlug]/admin/agents/`. A single segment after
@@ -694,9 +786,10 @@ export const AGENT_ADMIN_API_STATIC_SEGMENTS: readonly string[] = [
  *     admitting it decides nothing by itself
  *
  * Nothing under those paths, no other method, and no other admin path: AUDITOR
- * holds no key that writes, and the only other admin key it holds
- * (`compliance_dsar_view`) is not widened here. The handler's literal
- * `requirePermission` stays the authority, as for every role.
+ * holds no key that writes. Its other admin read, the DSAR register
+ * (`compliance_dsar_view`), has its own allowance below
+ * (`DSAR_VIEW_READ_PATHS`, #6033). The handler's literal `requirePermission`
+ * stays the authority, as for every role.
  */
 export const AUDITOR_ADMIN_READ_PATHS: readonly string[] = [
     '/api/t/[slug]/admin/agents',
@@ -785,6 +878,43 @@ export function isReconciliationViewReadPath(pathname: string, method: string | 
 }
 
 /**
+ * The DSAR register's admin API READ the edge admits an AUDITOR to (#6033,
+ * owner decision 2026-11-29: the Auditor's `admin.compliance_dsar_view` is made
+ * to work, so an auditor reads the register as compliance evidence). One exact
+ * template, GET or HEAD only:
+ *
+ *   - `/api/t/[slug]/admin/dsar-requests`  the register's rows
+ *
+ * The same route's POST and PATCH are `admin.compliance_dsar_manage`, which
+ * AUDITOR does not hold, and stay refused here because only a read is
+ * admitted. The handler's literal `requirePermission` on the view key stays
+ * the authority. The edge reads the MEMBERSHIP role, so a custom role granting
+ * the key on a READER, EDITOR or AI_ADMIN membership is still refused.
+ * `tests/unit/dsar-view-key-edge.test.ts` pins the list, the roles and the
+ * refusals with the real middleware.
+ */
+export const DSAR_VIEW_READ_PATHS: readonly string[] = ['/api/t/[slug]/admin/dsar-requests'];
+
+/**
+ * The built-in roles below `EDGE_ADMIN_ROLES` whose permission set holds
+ * `admin.compliance_dsar_view`: AUDITOR alone. Spelled out, as
+ * `RECONCILIATION_VIEW_EDGE_ROLES` is, because this module runs at the edge
+ * and stays free of the permission tables; the test above holds it equal to
+ * `getPermissionsForRole`.
+ */
+export const DSAR_VIEW_EDGE_ROLES: ReadonlySet<string> = new Set(['AUDITOR']);
+
+/** Whether this request is a GET/HEAD of one of `DSAR_VIEW_READ_PATHS`. */
+export function isDsarViewReadPath(pathname: string, method: string | null | undefined): boolean {
+    const verb = (method ?? '').toUpperCase();
+    if (verb !== 'GET' && verb !== 'HEAD') return false;
+    const raw = tenantPathTemplate(pathname);
+    if (raw === null) return false;
+    const template = raw.endsWith('/') ? raw.slice(0, -1) : raw;
+    return DSAR_VIEW_READ_PATHS.includes(template);
+}
+
+/**
  * Pure gate function: may this session reach an admin path, judged by the
  * role it holds IN THE TENANT THE PATH NAMES (#3701)?
  *
@@ -802,6 +932,7 @@ export function isReconciliationViewReadPath(pathname: string, method: string | 
  *             #3699), or is AUDITOR and the request is a GET of the agent
  *             inventory (`AUDITOR_ADMIN_READ_PATHS`, #3710) or of the
  *             reconciliation queue (`RECONCILIATION_VIEW_READ_PATHS`, #5695)
+ *             or of the DSAR register (`DSAR_VIEW_READ_PATHS`, #6033)
  *   'deny'  — the role here is not
  *   'defer' — the URL's tenant is not in the claim. This gate does not own
  *             that answer: the tenant-access gate does, and it refuses
@@ -841,6 +972,9 @@ export function checkAdminAccess(
     // #5695 — AUDITOR (the one view-key holder below the admin roles) in THIS
     // tenant, reading the reconciliation queue only.
     if (RECONCILIATION_VIEW_EDGE_ROLES.has(here.role) && isReconciliationViewReadPath(pathname, method)) return 'allow';
+    // #6033 — AUDITOR (the one DSAR view-key holder below the admin roles) in
+    // THIS tenant, reading the DSAR register only.
+    if (DSAR_VIEW_EDGE_ROLES.has(here.role) && isDsarViewReadPath(pathname, method)) return 'allow';
     return 'deny';
 }
 

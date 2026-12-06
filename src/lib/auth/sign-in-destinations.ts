@@ -22,6 +22,7 @@
  */
 import prisma from '@/lib/prisma';
 import type { Role } from '@prisma/client';
+import { externalAuditHome } from '@/lib/auth/external-audit-paths';
 
 export interface WorkspaceDestination {
     slug: string;
@@ -83,6 +84,15 @@ export async function readSignInDestinations(
 }
 
 /**
+ * A workspace's front door for the role held there: the dashboard, except for
+ * an External auditor, whose screens are its own namespace (#6041) — the edge
+ * would refuse the dashboard and redirect anyway.
+ */
+export function workspaceHome(w: Pick<WorkspaceDestination, 'slug' | 'role'>): string {
+    return w.role === 'EXTERNAL_AUDITOR' ? externalAuditHome(w.slug) : `/t/${w.slug}/dashboard`;
+}
+
+/**
  * Where to send the person without showing the picker, or null to show it.
  *
  * One workspace goes straight to it, as it always has, organisations or not:
@@ -92,7 +102,7 @@ export async function readSignInDestinations(
  * `/no-tenant`.
  */
 export function directDestination(d: Pick<SignInDestinations, 'workspaces' | 'organizations'>): string | null {
-    if (d.workspaces.length === 1) return `/t/${d.workspaces[0].slug}/dashboard`;
+    if (d.workspaces.length === 1) return workspaceHome(d.workspaces[0]);
     if (d.workspaces.length > 1) return null;
     if (d.organizations.length === 1) return `/org/${d.organizations[0].slug}`;
     if (d.organizations.length === 0) return '/no-tenant';

@@ -23,13 +23,18 @@ The breadcrumb reads **{{ui:findings.list.crumbDashboard}}** › **{{ui:findings
 | --- | --- |
 | View the register | Every role: Owner, Admin, Editor, Reader, Auditor and AI admin |
 | Open a finding's panel and read every field | Every role |
-| Create a finding | Owner, Admin, Editor |
+| Create a finding | Owner, Admin, Editor, Auditor |
 | Edit a finding | Owner, Admin, Editor |
 | Move a finding to its next status | Owner, Admin, Editor |
+| Prepare a finding raised in an audit for review, or review one somebody else prepared | Owner, Admin, Editor, Auditor |
+| Change the text of a finding you raised, before it is prepared | Auditor (Owners, Admins and Editors use **{{ui:findings.detail.edit}}**) |
+| Comment, and reply in a discussion | Owner, Admin, Editor, Auditor |
+| Edit or remove your own comment | Owner, Admin, Editor, Auditor |
+| Remove anybody's comment | Owner, Admin |
 
-Readers, Auditors and AI admins see no **{{ui:findings.newFinding}}** button, no {{ui:common.actions}} column and no **{{ui:findings.detail.edit}}** button.
+Readers and AI admins see no **{{ui:findings.newFinding}}** button, no {{ui:common.actions}} column and no **{{ui:findings.detail.edit}}** button. Auditors see **{{ui:findings.newFinding}}** but not the other two: an Auditor describes a finding and leaves its assignee and due date to the workspace, so its form has neither field.
 
-If your workspace uses custom roles, the role's own **{{ui:admin.resourceLabels.findings}}** permissions decide: **{{ui:admin.roles.actions.view}}** to open the register, **{{ui:admin.roles.actions.create}}** to create a finding, and **{{ui:admin.roles.actions.edit}}** to edit one or move its status. Creating and changing also need a base role that can make changes: Owner, Admin or Editor. A role without view sees **{{ui:findings.accessTitle}}** instead of the register.
+If your workspace uses custom roles, the role's own **{{ui:admin.resourceLabels.findings}}** permissions decide: **{{ui:admin.roles.actions.view}}** to open the register, **{{ui:admin.roles.actions.create}}** to create a finding, and **{{ui:admin.roles.actions.edit}}** to edit one or move its status. Changing also needs a base role that can make changes: Owner, Admin or Editor. Creating needs that, or the role's **{{ui:admin.roles.actions.fieldwork}}** permission, which is how an Auditor-based role creates findings; such a role cannot set a finding's assignee or due date. A role without view sees **{{ui:findings.accessTitle}}** instead of the register.
 
 ## What it is for
 
@@ -52,6 +57,7 @@ Use the register to follow every finding to closure, whichever audit raised it: 
 | {{ui:findings.colHeaders.source}} | Where the finding came from: the audit cycle, which opens the cycle; the audit, which opens it on the {{ui:audits.title}} page; or **{{ui:findings.adHoc}}** for a finding raised on this page with no audit |
 | {{ui:findings.owner}} | The member it is assigned to. An older finding may show a name typed in by hand. A dash means nobody |
 | {{ui:findings.status}} | {{ui:findings.open}}, {{ui:findings.inProgress}}, {{ui:findings.readyForVerification}} or {{ui:findings.closed}} |
+| {{ui:findings.review.colReview}} | For a finding raised in an audit, where its audit review stands: {{ui:findings.review.state.DRAFT}}, {{ui:findings.review.state.PREPARED}} or {{ui:findings.review.state.REVIEWED}}. A dash means the finding is not reviewed this way |
 | {{ui:common.actions}} | The button that moves the finding to its next status. Shown only to roles that can change findings |
 
 **The finding's panel.** Click a row to open the finding in a panel at the side, over the register. The page's address then names the finding, so you can share a link to it. The panel shows the finding's severity and status, then its {{ui:findings.create.labelType}}, {{ui:findings.create.labelAssignee}}, {{ui:findings.create.labelDueDate}}, {{ui:findings.create.labelOriginatingAudit}}, {{ui:findings.create.labelDescription}}, {{ui:findings.create.labelLinkedControl}}, {{ui:findings.create.labelCompensatingControl}}, {{ui:findings.detail.labelRisks}} and {{ui:findings.create.labelAnalysis}}. Close the panel to return to the register as you left it.
@@ -81,6 +87,26 @@ Each finding that is not closed has one button in the {{ui:common.actions}} colu
 3. A finding that is {{ui:findings.readyForVerification}} shows **{{ui:findings.closed}}**.
 
 Click it, and the status changes at once. If the change is refused, the status flips back and a message gives the reason. The register cannot move a finding back a step or reopen a closed one.
+
+### Review a finding raised in an audit
+
+A finding raised in an audit, by hand or by a failed checklist item, is also reviewed by the audit team, separately from its status. Its panel shows **{{ui:findings.review.heading}}**, with where the review stands, who prepared and who reviewed it, and the reviewer's notes.
+
+1. The finding starts as **{{ui:findings.review.state.DRAFT}}**. Whoever raised it can still change its title, description, type and severity: an Auditor with **{{ui:findings.review.editText}}**, others with **{{ui:findings.detail.edit}}**.
+2. When it is ready, click **{{ui:findings.review.prepare}}**. It becomes **{{ui:findings.review.state.PREPARED}}**, and its title, description, type and severity can no longer be changed, by anyone.
+3. Another member reviews it. The person who prepared it, and the person it is assigned to, cannot. Click **{{ui:findings.review.approve}}** to mark it **{{ui:findings.review.state.REVIEWED}}**, or **{{ui:findings.review.return}}** to send it back to Draft. Returning needs notes saying what to change, and the preparer sees them.
+
+The review never changes the finding's status, and the status never changes the review.
+
+When the next audit cycle is created for the same framework, every **{{ui:findings.review.state.REVIEWED}}** finding is copied into it as an open finding at **{{ui:findings.review.state.DRAFT}}**, so the next audit starts from it. The copy's panel shows **{{ui:findings.review.carriedForwardFrom}}**, linking to the original, which stays in its cycle as reviewed. The copy takes the title, description, type, severity, control and risks, but not the assignee, due date, root cause or corrective action.
+
+### Discuss the finding
+
+Open a finding's panel: its comments are at the bottom. Each comment starts a discussion, and the **{{ui:comments.reply}}** button under it adds a reply to that discussion. Anyone who can open the finding reads the comments; Owners, Admins, Editors and Auditors write them. Commenting never lets you edit the finding itself.
+
+You can **{{ui:comments.edit}}** your own comment, which then shows **{{ui:comments.edited}}**, and **{{ui:comments.remove}}** it. Owners and Admins can remove anybody's. A removed comment reads **{{ui:comments.removed}}**, and its replies stay. You have a few seconds to **{{ui:comments.undo}}** a removal.
+
+A new comment tells the finding's assignee and the person who raised it in the notification bell; a reply also tells everyone who has already commented in that discussion. The notification names the item, never what was written.
 
 ## What happens next
 

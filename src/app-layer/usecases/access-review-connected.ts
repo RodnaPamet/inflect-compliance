@@ -11,6 +11,7 @@
  * On close, a REVOKE/MODIFY emits a remediation Task (we do not write back to
  * the IdP automatically — deprovisioning is a gated, out-of-band action).
  */
+import { workspaceReportWording } from '@/lib/pdf/wording';
 import { z } from 'zod';
 import { RequestContext } from '../types';
 import { DateField, refinePeriodOrder } from '../schemas/access-review.schemas';
@@ -560,6 +561,8 @@ export async function closeConnectedAccessReview(
 
     // ─── Phase 2 — the evidence artefact, outside the transaction ───
     try {
+        // The closeout evidence is in the workspace's default language (#5996).
+        const wording = await runInTenantContext(ctx, (db) => workspaceReportWording(db, ctx.tenantId));
         const pdfDoc = generateAccessReviewPdf({
             tenantName: phase1.review.tenant.name,
             campaignName: phase1.review.name,
@@ -620,7 +623,7 @@ export async function closeConnectedAccessReview(
             // artefact ever generated, invalidating exactly the verification it
             // exists to support.
             watermark: 'FINAL',
-        });
+        }, wording);
 
         const pdfBuffer = await collectPdfBuffer(pdfDoc);
         const fileName = `access_review_${phase1.review.name.replace(/[^a-z0-9]+/gi, '_')}_${now.toISOString().slice(0, 10)}.pdf`;

@@ -5,6 +5,7 @@ import { FindingsClient } from './FindingsClient';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { FINDING_STATUSES } from './filter-defs';
+import { holdsAuditFieldworkKey, mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,8 +68,20 @@ export default async function FindingsPage({
                 // route asks AND the coarse tier the usecase asserts (#4535).
                 // Built-in roles hold both or neither; a custom role is offered
                 // only the writes its keys allow.
-                canCreate={ctx.permissions.canWrite && ctx.appPermissions.findings.create}
+                // #6035 — creating also admits the audit fieldwork floor, through
+                // which the Auditor (rung 2) raises findings; it then leaves the
+                // client's fields (assignee, due date) alone.
+                canCreate={ctx.appPermissions.findings.create && mayDoAuditFieldwork(ctx)}
+                setsClientFields={ctx.permissions.canWrite}
                 canEdit={ctx.permissions.canWrite && ctx.appPermissions.findings.edit}
+                // #6036 — the audit team's review: the panel offers exactly the
+                // steps `usecases/finding-review.ts` takes for this viewer.
+                reviewViewer={{
+                    userId: ctx.userId,
+                    mayDoFieldwork: mayDoAuditFieldwork(ctx),
+                    holdsFieldworkKey: holdsAuditFieldworkKey(ctx),
+                    editsFindings: ctx.permissions.canWrite && ctx.appPermissions.findings.edit,
+                }}
                 translations={{
                     title: t('title'),
                 listDescription: t('listDescription'),

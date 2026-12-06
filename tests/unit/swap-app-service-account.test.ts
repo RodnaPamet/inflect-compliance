@@ -24,18 +24,20 @@ interface Run {
     status: number | null;
     out: string;
     curlCalls: string[];
+    gcloudCalls: string[];
 }
 
 function run(appReady: boolean): Run {
     const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'swap-sa-'));
     const curlLog = path.join(bin, 'curl.log');
+    const gcloudLog = path.join(bin, 'gcloud.log');
     try {
         const write = (name: string, body: string) => {
             const f = path.join(bin, name);
             fs.writeFileSync(f, `#!/bin/sh\n${body}\n`);
             fs.chmodSync(f, 0o755);
         };
-        write('gcloud', 'case "$*" in *127.0.0.1:3000*) exit 7 ;; esac\nexit 0');
+        write('gcloud', `echo "$*" >> ${JSON.stringify(gcloudLog)}\ncase "$*" in *127.0.0.1:3000*) exit 7 ;; esac\nexit 0`);
         write('curl', `echo "$*" >> ${JSON.stringify(curlLog)}\n[ "$APP_READY" = 1 ] && exit 0\nexit 22`);
         write('sleep', 'exit 0');
         const res = spawnSync('bash', [SCRIPT, '--apply'], {
@@ -49,7 +51,10 @@ function run(appReady: boolean): Run {
         const curlCalls = fs.existsSync(curlLog)
             ? fs.readFileSync(curlLog, 'utf8').split('\n').filter(Boolean)
             : [];
-        return { status: res.status, out: `${res.stdout}${res.stderr}`, curlCalls };
+        const gcloudCalls = fs.existsSync(gcloudLog)
+            ? fs.readFileSync(gcloudLog, 'utf8').split('\n').filter(Boolean)
+            : [];
+        return { status: res.status, out: `${res.stdout}${res.stderr}`, curlCalls, gcloudCalls };
     } finally {
         fs.rmSync(bin, { recursive: true, force: true });
     }
@@ -70,5 +75,23 @@ describe('swap-app-service-account.sh readiness', () => {
         expect(r.out).toContain('readyz answers');
         expect(r.curlCalls.length).toBeGreaterThan(0);
         expect(r.curlCalls[0]).toContain('https://app.inflect.bg/api/readyz');
+    });
+});
+
+describe('swap-app-service-account.sh keeps the VM workflows working', () => {
+    // The 2026-12-03 swap left scanner-vm-operator unable to act as the new
+    // account, and every keyless VM workflow was refused at `gcloud compute ssh`.
+    it('grants the operator serviceAccountUser on the new account, before the VM stops', () => {
+        const r = run(true);
+        expect(r.status).toBe(0);
+        const grant = r.gcloudCalls.findIndex(
+            (c) =>
+                c.startsWith('iam service-accounts add-iam-policy-binding inflect-app@') &&
+                c.includes('serviceAccount:scanner-vm-operator@') &&
+                c.includes('roles/iam.serviceAccountUser'),
+        );
+        const stop = r.gcloudCalls.findIndex((c) => c.startsWith('compute instances stop '));
+        expect(grant).toBeGreaterThanOrEqual(0);
+        expect(stop).toBeGreaterThan(grant);
     });
 });

@@ -84,8 +84,34 @@ const MIGRATED_PAGES = [
     // throughout (EntityListPage, Sheet, FormField, RadioGroup, Combobox,
     // StatusBadge, InlineNotice, EmptyState) with semantic tokens only, so it
     // has nothing to migrate and does not raise the shared ceiling.
+    // #6044 — the External auditors pane. PROMOTED ON LANDING: EntityListPage,
+    // Modal, Sheet, ConfirmDialog, FormField, Checkbox, RadioGroup, Combobox,
+    // DatePicker, NumberStepper, StatusBadge, InlineNotice, Card and semantic
+    // tokens only, so it has nothing to migrate and does not raise the ceiling.
+    'admin/external-auditors/page.tsx',
+    'admin/external-auditors/ExternalAuditorsClient.tsx',
     'audits/workpaper-reviews/page.tsx',
     'audits/workpaper-reviews/WorkpaperReviewsClient.tsx',
+    // #6034 — the auditor agent's workpapers, list and one. PROMOTED ON
+    // LANDING, as the review queue above was: EntityListPage /
+    // EntityDetailLayout / MetaStrip / StatusBadge / InlineNotice /
+    // EmptyState and the shared WorkpaperRecord, semantic tokens only.
+    'audits/workpapers/page.tsx',
+    'audits/workpapers/WorkpapersClient.tsx',
+    'audits/workpapers/[workpaperId]/page.tsx',
+    'audits/workpapers/[workpaperId]/WorkpaperDetailClient.tsx',
+    'audits/workpapers/[workpaperId]/loading.tsx',
+    // #6039 — evidence requests, list and one. PROMOTED ON LANDING, as the
+    // workpaper pages were: EntityListPage / EntityDetailLayout / MetaStrip /
+    // StatusBadge / InlineNotice / EmptyState, the shared Modal, FormField and
+    // pickers, semantic tokens only.
+    'audits/requests/page.tsx',
+    'audits/requests/RequestsClient.tsx',
+    'audits/requests/[requestId]/page.tsx',
+    'audits/requests/[requestId]/RequestDetailClient.tsx',
+    'audits/requests/[requestId]/loading.tsx',
+    'audits/requests/import/page.tsx',
+    'audits/requests/import/ImportRequestsClient.tsx',
     'agents/review-quality/page.tsx',
     // Asset CSV import wizard; design-system-native from birth
     // (semantic tokens + Card/Button/DataTable/StatusBadge only).

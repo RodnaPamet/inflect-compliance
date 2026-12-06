@@ -690,6 +690,18 @@ export const env = createEnv({
         // it is static content and this list is the only thing an operator sets.
         // Read only by the org settings page, through `evalsCardVisible`.
         EVALS_CARD_HIDDEN_ORG_SLUGS: z.string().optional(),
+        // The evaluation nightlies' switches (owner decision 2026-11-27). The
+        // OPERATOR organizations, comma-separated slugs, whose ORG_OWNERs may
+        // turn a nightly on or off on the card. Unset or empty: nobody can.
+        // Read only by `usecases/eval-nightly-switches.ts`.
+        EVALS_SWITCH_ORG_SLUGS: z.string().optional(),
+        // The bearer token the three nightly workflows present to
+        // `GET /api/evals/nightly-switches` (the same value is the GitHub
+        // secret EVALS_SWITCH_READ_TOKEN). Unset, or under 32 characters: the
+        // endpoint answers 503 and every scheduled nightly stays off. A plain
+        // optional string rather than `.min(32)`, so a short value disables
+        // the one endpoint instead of failing the deployment's boot.
+        EVALS_SWITCH_READ_TOKEN: z.string().optional(),
         // A2A HOST CONSUMERS (#3861) — admits a host that calls Inflect as a
         // CLIENT rather than as a peer agent: no card to pin, no Ed25519 key,
         // an OAuth2 bearer instead of a signed receipt.
@@ -719,6 +731,16 @@ export const env = createEnv({
         // belongs at the read, where the answer is "this integration refuses",
         // not at boot, where it is "nothing starts".
         A2A_HOST_CONSUMER_TOKEN_SECRET: z.string().optional(),
+        // THE A2A gRPC LISTENER (#6124, owner decision 2026-12-06: its own
+        // container). `A2A_GRPC_PORT` is the port the `a2a-grpc` service
+        // listens on inside the compose network (plaintext HTTP/2; Caddy
+        // terminates TLS and proxies `/lf.a2a.v1.A2AService/*` to it over
+        // h2c). `A2A_GRPC_INTERFACE` is read by the WEB tier: '1'/'true' makes
+        // the v1.0 card name the GRPC interface, so it is set only where the
+        // listener and its proxy route exist. A plain string read through
+        // `flueEnvEnabled`, as `A2A_HOST_CONSUMERS` is: a typo is "off".
+        A2A_GRPC_PORT: z.string().regex(/^\d{2,5}$/).optional(),
+        A2A_GRPC_INTERFACE: z.string().optional(),
         // The model the Flue agent runtime's EXTERNAL provider names, and the
         // default `npm run skills:evaluate` records skills against (owner
         // decision, 2026-10-18). Its own variable on purpose: the agent
@@ -1021,6 +1043,8 @@ export const env = createEnv({
         AI_ASSISTANT_ENABLED: process.env.AI_ASSISTANT_ENABLED,
         A2A_HOST_CONSUMERS: process.env.A2A_HOST_CONSUMERS,
         A2A_HOST_CONSUMER_TOKEN_SECRET: process.env.A2A_HOST_CONSUMER_TOKEN_SECRET,
+        A2A_GRPC_PORT: process.env.A2A_GRPC_PORT,
+        A2A_GRPC_INTERFACE: process.env.A2A_GRPC_INTERFACE,
         AGENT_DRIVER_FLUE: process.env.AGENT_DRIVER_FLUE,
         AGENT_DRIVER_TOOL_RUNNER: process.env.AGENT_DRIVER_TOOL_RUNNER,
         VECTOR_STORE_BACKEND: process.env.VECTOR_STORE_BACKEND,
@@ -1035,6 +1059,8 @@ export const env = createEnv({
         AGENT_MANAGED_AGENTS_HOSTED_API_KEY: process.env.AGENT_MANAGED_AGENTS_HOSTED_API_KEY,
         AUTOMATION_WEB_EVENTS_ENABLED: process.env.AUTOMATION_WEB_EVENTS_ENABLED,
         EVALS_CARD_HIDDEN_ORG_SLUGS: process.env.EVALS_CARD_HIDDEN_ORG_SLUGS,
+        EVALS_SWITCH_ORG_SLUGS: process.env.EVALS_SWITCH_ORG_SLUGS,
+        EVALS_SWITCH_READ_TOKEN: process.env.EVALS_SWITCH_READ_TOKEN,
         AGENT_FLUE_MODEL: process.env.AGENT_FLUE_MODEL,
         AGENT_FLUE_WORKER_MODEL: process.env.AGENT_FLUE_WORKER_MODEL,
         AGENT_TOOL_RUNNER_MODEL_BALANCED: process.env.AGENT_TOOL_RUNNER_MODEL_BALANCED,

@@ -77,7 +77,8 @@
       "context": "Context",
       "detailSections": "Detail sections",
       "editColumns": "Edit columns",
-      "noItemsFound": "No items found"
+      "noItemsFound": "No items found",
+      "nounSelected": "{noun} selected"
     },
     "ui": {
       "shortcutUnpinNode": "Unpin the diagram node",
@@ -207,7 +208,23 @@
       },
       "noData": "No data",
       "expandAll": "Expand all",
-      "collapseAll": "Collapse all"
+      "collapseAll": "Collapse all",
+      "freshness": {
+        "fresh": "Fresh",
+        "stale": "Stale",
+        "outdated": "Outdated",
+        "unknown": "No refresh recorded",
+        "today": "today",
+        "yesterday": "yesterday",
+        "daysAgo": "{days}d ago",
+        "monthsAgo": "{months}mo ago",
+        "yearsAgo": "{years}y ago",
+        "titleUnknown": "No refresh timestamp on this evidence.",
+        "title": "Last refreshed {age}. Threshold: green <{warn}d, amber <{stale}d, red {stale}d+."
+      },
+      "sections": "Sections",
+      "noItems": "No items",
+      "noTraceabilityLinks": "No traceability links to display"
     },
     "calendar": {
       "prevYear": "Go to previous year",
@@ -303,6 +320,7 @@
       "aiSystems": "AI Systems",
       "auditCycle": "Audit cycle",
       "auditCycles": "Audit cycles",
+      "auditWorkpapers": "Workpapers",
       "businessContinuity": "Business Continuity",
       "externalTools": "External tools",
       "framework": "Framework",
@@ -311,7 +329,8 @@
       "nis2Gap": "NIS2 Gap Assessment",
       "riskRegister": "Risk Register",
       "soa": "SoA",
-      "vendorTemplates": "Vendor templates"
+      "vendorTemplates": "Vendor templates",
+      "auditEvidenceRequests": "Evidence requests"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -2266,6 +2285,13 @@
       "reputational": "Reputational",
       "physical": "Physical",
       "humanResources": "Human resources"
+    },
+    "aiAssistRail": {
+      "intro": "Let AI surface candidate risks from your asset inventory — each one scored, with a rationale and suggested controls.",
+      "step1": "Pick the assets in scope",
+      "step2": "AI drafts candidate risks",
+      "step3": "Review, edit, and apply",
+      "cta": "Generate risk suggestions"
     }
   },
   "controls": {
@@ -2363,6 +2389,11 @@
     },
     "list": {
       "closeQuickView": "Close the control quick view",
+      "sidePanel": {
+        "toggle": "Side panel",
+        "hide": "Hide the side panel: a click opens the control or task page",
+        "show": "Show the side panel: a click opens a quick view"
+      },
       "collapseAll": "Collapse all",
       "expandAll": "Expand all",
       "browse": "Browse",
@@ -2504,6 +2535,7 @@
       "tabActivity": "Activity",
       "tabTests": "Tests",
       "tabChecks": "Checks",
+      "tabComments": "Comments",
       "metaCode": "Code",
       "copyCodeAria": "Copy control code {code}",
       "codeCopied": "Control code copied",
@@ -3672,7 +3704,8 @@
         "EDITOR": "Editor",
         "READER": "Reader",
         "AUDITOR": "Auditor",
-        "AI_ADMIN": "AI admin"
+        "AI_ADMIN": "AI admin",
+        "EXTERNAL_AUDITOR": "External auditor"
       },
       "audienceUsers": "Specific users",
       "usersLabel": "Users",
@@ -3927,6 +3960,7 @@
     "notTested": "Not Tested",
     "pass": "Pass",
     "fail": "Fail",
+    "notApplicable": "Not applicable",
     "planned": "Planned",
     "inProgress": "In Progress",
     "completed": "Completed",
@@ -3970,7 +4004,7 @@
       "step5Desc": "Record and triage what the audit surfaces.",
       "step6Title": "Remediate",
       "step6Desc": "Assign tasks and close out the actions.",
-      "auditorManagement": "Auditor management",
+      "externalAuditors": "External auditors",
       "cycleFilterActive": "Showing fieldwork audits for one cycle.",
       "cycleFilterActiveNamed": "Showing fieldwork audits for “{name}”.",
       "clearCycleFilter": "Clear filter",
@@ -3980,7 +4014,10 @@
       "emptyDesc": "Create your first audit to start tracking checklist results and findings.",
       "emptyDescReadOnly": "Owners, Admins and Editors can create audits.",
       "truncatedHint": "Pick a cycle in the Cycle picker to list only that cycle's audits.",
-      "workpaperReviews": "Workpaper reviews"
+      "workpaperReviews": "Workpaper reviews",
+      "workpapers": "Workpapers",
+      "dsarRegister": "Data subject requests",
+      "evidenceRequests": "Evidence requests"
     },
     "readinessLegend": {
       "aria": "How the readiness score works",
@@ -4137,7 +4174,10 @@
       "saving": "Saving…",
       "saved": "Cycle updated.",
       "saveError": "The cycle was not updated. Try again.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "carriedForward": "{count, plural, one {# reviewed finding was} other {# reviewed findings were}} carried forward from {cycle} as open.",
+      "carriedForwardLink": "See them in the findings register",
+      "leftUnreviewed": "{count, plural, one {# finding of {cycle} was not reviewed and stayed behind} other {# findings of {cycle} were not reviewed and stayed behind}}. Review them there to carry them into the next cycle."
     },
     "readiness": {
       "cycleFallback": "Cycle",
@@ -4271,15 +4311,15 @@
       "shareStateRevoked": "Revoked",
       "shareCreatedOn": "Created {date}",
       "shareExpiresOn": "Expires {date}",
-      "shareNoExpiry": "No expiry",
+      "shareOpened": "Opens: {count} · last {date}",
+      "shareNeverOpened": "Not opened yet",
       "revokeShare": "Revoke link",
       "shareModal": {
         "title": "Generate share link",
-        "desc": "Create a read-only link for an external auditor. Set an expiry so the link stops working automatically.",
+        "desc": "Create a read-only link for an external auditor. It stops working on the expiry date: 30 days from now unless you pick another, at most a year.",
         "presetDays": "{days} days",
-        "noExpiry": "No expiry",
         "expiryLabel": "Expiry date",
-        "expiryPlaceholder": "No expiry",
+        "expiryPlaceholder": "Pick a date",
         "cancel": "Cancel",
         "submit": "Generate link"
       },
@@ -4366,6 +4406,9 @@
         "PACK_DRAFT_NOT_CLONEABLE": "Freeze the pack before you clone it for a retest.",
         "PACK_ITEM_NOT_FOUND": "That item is no longer in the pack.",
         "PACK_ITEM_REF_INVALID": "That item no longer exists in this workspace.",
+        "SHARE_EXPIRY_INVALID": "The expiry date is not a valid date.",
+        "SHARE_EXPIRY_IN_PAST": "The expiry date must be in the future.",
+        "SHARE_EXPIRY_TOO_LONG": "A share link expires at most 365 days after it is made.",
         "SHARE_NOT_FOUND": "That share link no longer exists.",
         "SHARE_ALREADY_REVOKED": "That share link is already revoked.",
         "ENTRY_NOT_FOUND": "That auditor entry is no longer on this pack.",
@@ -4666,66 +4709,6 @@
       "progress": "{answered} of {total} answered.",
       "submitNeedsAll": "Answer every question to submit."
     },
-    "auditorsAdmin": {
-      "crumb": "Auditor management",
-      "title": "Auditor management",
-      "subtitle": "Keep a list of the named external auditors and the packs each one is meant to see. The list gives them no access: to let an auditor read a pack, send them a share link.",
-      "inviteAuditor": "Auditor",
-      "emptyTitle": "No auditors yet",
-      "emptyDesc": "Record the external auditors who review your packs. To let one read a pack, send them a share link from the pack's page.",
-      "statusLISTED": "Listed",
-      "statusREVOKED": "Revoked",
-      "invitedOn": "Added {date}",
-      "accessSection": "Packs recorded",
-      "noAccess": "No packs recorded yet",
-      "revokeAccessAria": "Remove {pack} from the record",
-      "allGranted": "Every frozen pack is recorded",
-      "grantPlaceholder": "Select a frozen pack…",
-      "grant": "Record pack",
-      "freezeToRecord": "Freeze a pack to record it here",
-      "packFallback": "Pack",
-      "loadError": "Could not load auditors. Please try again.",
-      "inviteSuccess": "Auditor added to the list",
-      "reactivateSuccess": "Auditor is back on the list",
-      "alreadyListed": "This auditor is already on the list. Nothing was changed.",
-      "inviteError": "Could not add the auditor. Please try again.",
-      "grantSuccess": "Pack recorded",
-      "grantError": "Could not record the pack. Please try again.",
-      "revokeSuccess": "Pack removed from the record",
-      "revokeError": "Could not remove the pack. Please try again.",
-      "inviteTitle": "Add an auditor to the list",
-      "inviteDesc": "The auditor is added to this workspace's list. No invitation is sent, and nothing recorded here lets them into Inflect.",
-      "emailLabel": "Email",
-      "emailPlaceholder": "auditor@example.com",
-      "nameLabel": "Name",
-      "namePlaceholder": "Optional display name",
-      "cancel": "Cancel",
-      "inviteSubmit": "Add to list",
-      "inviting": "Adding…",
-      "revokeAccount": "Revoke auditor",
-      "revokeAccountTitle": "Revoke this auditor?",
-      "revokeAccountDesc": "{name} is marked revoked and every pack recorded against them is removed. Share links are not affected: revoke those on each pack's page. Adding them again puts them back on the list.",
-      "undo": "Undo",
-      "revokeAccountTypeToConfirm": "Type {name} to confirm",
-      "revokeAccountConfirm": "Revoke auditor",
-      "revokeAccountSuccess": "Auditor revoked",
-      "revokeAccountError": "Could not revoke the auditor. Please try again.",
-      "grantRevokedError": "A revoked auditor has no packs recorded. Add them to the list again first.",
-      "grantRevokedNote": "This auditor is revoked. Add them to the list again to record packs against them.",
-      "restrictedTitle": "Auditor management is for Owners and Admins",
-      "restrictedDesc": "Only Owners and Admins can see and change the list of named auditors.",
-      "loadErrorTitle": "Couldn't load auditors",
-      "retry": "Retry",
-      "emailInvalid": "Enter a valid email address.",
-      "refused": {
-        "AUDITOR_NOT_FOUND": "This auditor is no longer on the list. Reload the page.",
-        "AUDITOR_ALREADY_REVOKED": "This auditor is already revoked.",
-        "AUDITOR_REVOKED": "A revoked auditor has no packs recorded. Add them to the list again first.",
-        "AUDITOR_PACK_NOT_FOUND": "This pack no longer exists. Reload the page.",
-        "AUDITOR_PACK_ALREADY_RECORDED": "This pack is already recorded against this auditor.",
-        "AUDITOR_PACK_DRAFT": "A draft pack cannot be shared, so it is not recorded. Freeze it first."
-      }
-    },
     "cycleStatus": {
       "PLANNING": "Planning",
       "IN_PROGRESS": "In progress",
@@ -4984,6 +4967,242 @@
         "UNIT_NOT_FOUND": "The unit could not be found",
         "WINDOW_UNDERCOUNTS": "The window undercounts"
       }
+    },
+    "workpapers": {
+      "accessTitle": "Workpapers are not available",
+      "accessMessage": "You do not have permission to read the auditor agent’s workpapers in this workspace.",
+      "crumb": "Workpapers",
+      "title": "Workpapers",
+      "detailTitle": "Workpaper",
+      "count": "{total, plural, one {# workpaper} other {# workpapers}}",
+      "searchPlaceholder": "Search workpapers…",
+      "about": "Every workpaper the auditor agent wrote: the procedure it ran, the period, what it concluded and the exceptions it found. A workpaper is written once and is never changed here. Open one to read its record.",
+      "truncated": "Showing the newest {shown} workpapers. Older ones exist and are not shown here.",
+      "loadFailed": "The workpapers could not be loaded.",
+      "resourcePlural": "workpapers",
+      "resourceSingular": "workpaper",
+      "emptyTitle": "No workpapers yet",
+      "emptyDesc": "When the auditor agent runs an audit procedure, its workpaper appears here.",
+      "colExceptions": "Exceptions",
+      "colPopulation": "Sample",
+      "colFindings": "Findings",
+      "colWritten": "Written",
+      "colReviewed": "Reviewed",
+      "sampledOf": "{sample} of {population}",
+      "notReviewed": "Not reviewed",
+      "sectionFindings": "Findings linked ({count})",
+      "noFindings": "No findings linked"
+    },
+    "evidenceRequests": {
+      "title": "Evidence requests",
+      "crumb": "Evidence requests",
+      "count": "{total, plural, one {# request} other {# requests}}",
+      "about": "What the auditors have asked the client for, audit by audit. Open a request to answer it, add evidence, or decide on a response.",
+      "accessTitle": "You cannot open evidence requests",
+      "accessMessage": "Evidence requests are visible to people who can view audits.",
+      "emptyTitle": "No evidence requests",
+      "emptyDesc": "Requests appear here when an auditor asks for evidence on an audit.",
+      "loadFailed": "The evidence requests could not be loaded.",
+      "searchPlaceholder": "Search evidence requests…",
+      "truncated": "Showing the first {shown} requests. Narrow the list with the filters.",
+      "resourceSingular": "evidence request",
+      "resourcePlural": "evidence requests",
+      "colRequest": "Request",
+      "colTitle": "Title",
+      "colAudit": "Audit",
+      "colStatus": "Status",
+      "colDue": "Due",
+      "colRequestees": "Asked of",
+      "colEvidence": "Evidence",
+      "overdue": "Overdue",
+      "noDue": "No due date",
+      "nobody": "Nobody yet",
+      "filterAudit": "Audit",
+      "filterAuditDesc": "Requests of these audits",
+      "filterStatus": "Status",
+      "filterStatusDesc": "Requests in these statuses",
+      "filterMine": "Mine",
+      "filterMineDesc": "Requests you are named on",
+      "filterOverdue": "Due date",
+      "filterOverdueDesc": "Requests past their due date",
+      "mine": {
+        "REQUESTEE": "Asked of me",
+        "REQUESTER": "Requested by me"
+      },
+      "overdueOption": "Overdue",
+      "status": {
+        "DRAFT": "Draft",
+        "OPEN": "Open",
+        "SUBMITTED": "Submitted",
+        "RETURNED": "Returned",
+        "ACCEPTED": "Accepted",
+        "CANCELLED": "Cancelled"
+      },
+      "transition": {
+        "OPEN": "Request",
+        "SUBMIT": "Submit",
+        "ACCEPT": "Accept",
+        "RETURN": "Return",
+        "REOPEN": "Reopen",
+        "CANCEL": "Cancel request"
+      },
+      "importCsv": "Import CSV",
+      "exportCsv": "Export CSV",
+      "exportHint": "Choose one audit in the filter to export its requests.",
+      "form": {
+        "newTitle": "New evidence request",
+        "editTitle": "Edit evidence request",
+        "description": "Ask the client for evidence for this audit.",
+        "labelTitle": "What do you need?",
+        "placeholderTitle": "e.g. Leaver list for Q4",
+        "labelDescription": "Details",
+        "placeholderDescription": "What the evidence should show, the period, the format…",
+        "labelDue": "Due date",
+        "labelRequesters": "Requesters",
+        "requestersHint": "You are always a requester. Add up to four more people doing audit fieldwork.",
+        "labelRequestees": "Ask",
+        "requesteesHint": "One to five people who can upload evidence. Nobody can be on both sides.",
+        "labelChecklistItem": "Checklist item",
+        "none": "None",
+        "saveDraft": "Save as draft",
+        "request": "Request",
+        "save": "Save",
+        "cancel": "Cancel",
+        "saving": "Saving…",
+        "failed": "The request could not be saved.",
+        "needRequestee": "Choose at least one person to ask before requesting.",
+        "created": "Evidence request {label} saved.",
+        "updated": "Evidence request updated."
+      },
+      "email": {
+        "title": "Email the people asked?",
+        "body": "{count, plural, one {# request goes} other {# requests go}} to the people asked. Should they also get an email? They see it in Inflect either way.",
+        "send": "Send email",
+        "skip": "Skip email",
+        "back": "Back",
+        "opened": "{count, plural, one {# request sent.} other {# requests sent.}}"
+      },
+      "act": {
+        "returnTitle": "Return to the people asked",
+        "reopenTitle": "Reopen the accepted request",
+        "reasonLabel": "Reason",
+        "reasonHint": "The people asked see this.",
+        "submitTitle": "Submit your response",
+        "noteLabel": "Note",
+        "noteHint": "Optional if evidence is linked. Explain what you provided, or why there is none.",
+        "acceptTitle": "Accept this response?",
+        "acceptDesc": "The request closes as accepted. It can be reopened later with a reason.",
+        "cancelTitle": "Cancel this request?",
+        "cancelDesc": "The request closes and keeps its history. It cannot be opened again.",
+        "keep": "Keep it",
+        "back": "Back",
+        "failed": "That did not go through.",
+        "done": "Evidence request updated."
+      },
+      "detail": {
+        "titleFallback": "Evidence request",
+        "notFound": "This evidence request does not exist, or you cannot see it.",
+        "edit": "Edit",
+        "sectionDetails": "What is asked",
+        "noDescription": "No details given.",
+        "sectionPeople": "People",
+        "requesters": "Requesters",
+        "requestees": "Asked of",
+        "sectionTimeline": "History",
+        "sectionResponse": "Response",
+        "sectionEvidence": "Evidence",
+        "sectionComments": "Discussion",
+        "noEvidence": "No evidence linked yet",
+        "metaStatus": "Status",
+        "metaAudit": "Audit",
+        "metaDue": "Due",
+        "metaChecklistItem": "Checklist item",
+        "someone": "someone",
+        "returnReason": "Reason given",
+        "event": {
+          "created": "Created",
+          "opened": "Requested",
+          "submitted": "Submitted by {name}",
+          "decided": "Decided by {name}",
+          "cancelled": "Cancelled"
+        }
+      },
+      "evidence": {
+        "pick": "Link existing evidence",
+        "pickPlaceholder": "Choose evidence",
+        "link": "Link",
+        "upload": "Upload a file",
+        "uploading": "Uploading…",
+        "linked": "Evidence linked.",
+        "unlinked": "Evidence unlinked.",
+        "undo": "Undo",
+        "unlink": "Unlink",
+        "failed": "The evidence could not be linked."
+      },
+      "panel": {
+        "heading": "Evidence requests ({open} open)",
+        "new": "Request",
+        "viewAll": "View all",
+        "none": "No evidence requests yet."
+      },
+      "import": {
+        "crumb": "Import",
+        "title": "Import evidence requests",
+        "intro": "Create many evidence requests for one audit from a CSV file. Each row is checked on its own: a row the importer refuses is listed with its reason and never stops the others.",
+        "accessTitle": "Importing needs audit fieldwork",
+        "accessMessage": "Only people doing audit fieldwork create evidence requests, so only they can import them.",
+        "formatTitle": "File format",
+        "formatDesc": "The first row names the columns: <code>title</code> (required), <code>description</code>, <code>due_date</code> (YYYY-MM-DD), <code>control_code</code>, <code>requester_emails</code> and <code>requestee_emails</code>. Name several people in one cell separated by <code>;</code>. You are always a requester. At most {max} rows; a title the audit already has is skipped.",
+        "template": "Download a template",
+        "labelAudit": "Audit",
+        "chooseAudit": "Choose an audit",
+        "auditsUnavailable": "No audit takes new requests. A completed or cancelled audit is read-only.",
+        "chooseFile": "Choose CSV file",
+        "readError": "The file could not be read. Check it is a CSV file and try again.",
+        "missingTitleColumn": "The file has no title column, so nothing in it can be imported.",
+        "unknownColumns": "These columns are not read and will be ignored: {columns}",
+        "untitled": "{count, plural, one {# row has no title and is left out.} other {# rows have no title and are left out.}}",
+        "emptyFile": "The file has no rows to import.",
+        "overCap": "{count} rows is more than one import takes. Split the file into files of at most {max} rows.",
+        "toImport": "{count, plural, one {# request to import} other {# requests to import}}",
+        "needsAudit": "Choose the audit these requests belong to.",
+        "asDrafts": "Import as drafts",
+        "andRequest": "Import and request",
+        "colControl": "Control",
+        "moreRows": "{count, plural, one {# more row} other {# more rows}}",
+        "failed": "Import did not run",
+        "failedNothingCreated": "Nothing was created.",
+        "backToPreview": "Back to the preview",
+        "createdDraft": "{count, plural, one {# draft created} other {# drafts created}}",
+        "createdOpen": "{count, plural, one {# request sent} other {# requests sent}}",
+        "skipped": "{count, plural, one {# row skipped: the audit already has that title.} other {# rows skipped: the audit already has those titles.}}",
+        "refused": "{count, plural, one {# row refused} other {# rows refused}}",
+        "rowLine": "Row {row}: {title}",
+        "rowRefused": "Row {row}: {title} — {reason}",
+        "reasonOther": "refused",
+        "viewRequests": "View the requests",
+        "importAnother": "Import another file",
+        "reason": {
+          "TITLE_REQUIRED": "it has no title",
+          "TITLE_TOO_LONG": "the title is too long",
+          "DESCRIPTION_TOO_LONG": "the description is too long",
+          "DUE_DATE_INVALID": "the due date is not a date in YYYY-MM-DD form",
+          "CONTROL_NOT_FOUND": "no control has that code",
+          "CONTROL_AMBIGUOUS": "more than one control has that code",
+          "UNKNOWN_PERSON": "an email is not an active member of this workspace",
+          "NO_REQUESTEE": "nobody is asked",
+          "TOO_MANY_REQUESTERS": "more than five requesters",
+          "TOO_MANY_REQUESTEES": "more than five people asked",
+          "ON_BOTH_SIDES": "someone is both a requester and asked",
+          "REQUESTER_NOT_ELIGIBLE": "a requester does not do audit fieldwork",
+          "REQUESTEE_NOT_ELIGIBLE": "someone asked cannot upload evidence"
+        }
+      }
+    },
+    "auditorsMoved": {
+      "title": "The auditor list has moved",
+      "body": "External auditors are now invited from Admin → External auditors, where each invitation sets what the auditor can see and until when. Ask an administrator to invite one. Share links for audit packs are unchanged and stay on each pack's page.",
+      "back": "Back to audits"
     }
   },
   "findings": {
@@ -5109,6 +5328,48 @@
       "saving": "Saving…",
       "saved": "Finding saved.",
       "saveFailedGeneric": "Failed to save finding"
+    },
+    "resourceOne": "finding",
+    "resourceMany": "findings",
+    "review": {
+      "heading": "Audit review",
+      "state": {
+        "DRAFT": "Draft",
+        "PREPARED": "Prepared",
+        "REVIEWED": "Reviewed"
+      },
+      "explain": {
+        "DRAFT": "Being written. When it is ready, the person writing it prepares it for review.",
+        "PREPARED": "Waiting for review by another auditor. Its title, description, type and severity can no longer be changed.",
+        "REVIEWED": "Reviewed. It stays in this audit cycle as reviewed, and is carried into the next cycle as open."
+      },
+      "raisedBy": "Raised by",
+      "preparedBy": "Prepared",
+      "reviewedBy": "Reviewed",
+      "byOn": "{person}, {when}",
+      "unknownPerson": "A former member",
+      "notes": "Review notes",
+      "prepare": "Prepare for review",
+      "approve": "Approve",
+      "return": "Return to preparer",
+      "prepared": "Finding prepared for review.",
+      "approved": "Finding reviewed.",
+      "returned": "Finding returned to its preparer.",
+      "failed": "The review step was not saved.",
+      "returnTitle": "Return to preparer",
+      "returnDescription": "Say what needs to change. The preparer sees your notes, edits the finding and prepares it again.",
+      "editText": "Edit text",
+      "editTextDescription": "Change the title, description, type or severity of a finding you raised, before it is prepared.",
+      "fieldTitle": "Title",
+      "fieldDescription": "Description",
+      "fieldType": "Type",
+      "fieldSeverity": "Severity",
+      "textSaved": "Finding text saved.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "colReview": "Review",
+      "carriedForwardFrom": "Carried forward from",
+      "carriedForwardOriginal": "The previous cycle’s reviewed finding"
     }
   },
   "reports": {
@@ -5246,7 +5507,8 @@
     "gapAnalysisHeading": "Gap analysis — {count} unmapped requirements",
     "noGaps": "Every requirement has at least one mapped control",
     "missingEvidenceHeading": "Controls missing evidence — {count}",
-    "riskTplMore": "+{count} more"
+    "riskTplMore": "+{count} more",
+    "sectionCoverageAria": "{section} coverage"
   },
   "riskReportTemplates": {
     "PORTFOLIO_SUMMARY": {
@@ -5312,6 +5574,7 @@
     "entity": "Entity",
     "details": "Details",
     "auditPerson": "Person",
+    "auditPersonRemovedAuditor": "Removed auditor list entry",
     "noEntries": "No audit log entries",
     "templateDescription": "Available policy templates to quick-start your compliance documentation.",
     "clickToUse": "Click to use as template",
@@ -5618,6 +5881,8 @@
         "freeze": "Freeze",
         "share": "Share",
         "workpaper_view": "View workpapers",
+        "fieldwork": "Record fieldwork",
+        "moderate": "Moderate",
         "export": "Export",
         "schedule_external": "Schedule to external recipients",
         "members": "Manage members",
@@ -5666,6 +5931,7 @@
       "customRolePlaceholder": "No custom role (use base role)",
       "clickToChangeRole": "Click to change role",
       "ownerOnlyRoleChange": "Only an owner can change the {role} role",
+      "externalAuditorRoleChange": "An External auditor's role isn't changed here",
       "builtInScopeNoCustomRole": "{role} cannot carry a custom role. Remove this member's custom role and save, then change the role.",
       "legacyCustomRoleOnBuiltInScope": "{role} cannot carry a custom role. This one predates that rule: remove it to restore the built-in {role} scope.",
       "removeCustomRole": "Remove custom role",
@@ -8591,7 +8857,8 @@
       "privacy": "Privacy & data protection",
       "dsarRequests": "Data subject requests",
       "agentCredentials": "Agent credentials",
-      "sandboxRuntime": "Sandbox runtime"
+      "sandboxRuntime": "Sandbox runtime",
+      "externalAuditors": "External auditors"
     },
     "resourceLabels": {
       "controls": "Controls",
@@ -8602,6 +8869,7 @@
       "assets": "Assets",
       "vendors": "Vendors",
       "findings": "Findings",
+      "comments": "Comments",
       "tests": "Tests",
       "incidents": "Incidents",
       "personnel": "Personnel",
@@ -9386,6 +9654,7 @@
       "processes": "Processes",
       "vendors": "Vendors",
       "findings": "Findings",
+      "comments": "Comments",
       "tests": "Tests",
       "frameworks": "Frameworks",
       "audits": "Audits",
@@ -9643,6 +9912,114 @@
         "not_permitted": "Your account no longer has permission to authorise integrations in this workspace, so nothing was recorded.",
         "consent_failed": "The authorisation could not be recorded. Try again."
       }
+    },
+    "externalAuditors": {
+      "title": "External auditors",
+      "intro": "An External auditor signs in to a separate, read-only workspace and sees only the areas you share, until the expiry you set. They never see the rest of the product.",
+      "searchPlaceholder": "Search external auditors…",
+      "resourceSingular": "external auditor",
+      "resourcePlural": "external auditors",
+      "emptyTitle": "No External auditors yet",
+      "emptyDesc": "Invite an External auditor to share chosen areas with them for a set time.",
+      "emptyMatchingTitle": "No External auditors match",
+      "emptyMatchingDesc": "Try a different search or clear the filters.",
+      "cancel": "Cancel",
+      "areaWithDownload": "{area} (with download)",
+      "scopeCycles": "{count, plural, one {# audit cycle} other {# audit cycles}}",
+      "filters": {
+        "state": "State",
+        "stateDesc": "Where the grant stands"
+      },
+      "state": {
+        "INVITED": "Invited",
+        "INVITE_EXPIRED": "Invitation expired",
+        "ACTIVE": "Active",
+        "INACTIVE": "Member inactive",
+        "EXPIRED": "Expired",
+        "REVOKED": "Revoked",
+        "CLOSED": "Closed"
+      },
+      "col": {
+        "auditor": "External auditor",
+        "email": "Email",
+        "state": "State",
+        "areas": "Shared areas",
+        "scope": "Scope",
+        "expires": "Access ends"
+      },
+      "scope": {
+        "WORKSPACE": "Whole workspace",
+        "CYCLES": "Chosen audit cycles"
+      },
+      "scopeHint": {
+        "WORKSPACE": "Every record in the shared areas.",
+        "CYCLES": "Only the controls in the chosen cycles' frameworks and what links to them."
+      },
+      "form": {
+        "areas": "Shared areas",
+        "areasHint": "Each area is read-only. Evidence files can also be downloaded.",
+        "download": "Download files",
+        "scope": "Scope",
+        "cycles": "Audit cycles",
+        "cyclesHint": "Choose the cycles this External auditor works on.",
+        "cyclesUnavailable": "There is no open audit cycle to choose. Share the whole workspace, or open a cycle first.",
+        "cyclesPlaceholder": "Choose audit cycles",
+        "expiry": "Access ends on",
+        "expiryHint": "Access ends at the end of this day (UTC), at most a year from today.",
+        "expiryPlaceholder": "Choose a date"
+      },
+      "problem": {
+        "NO_AREA": "Share at least one area.",
+        "NO_CYCLE": "Choose at least one audit cycle, or share the whole workspace.",
+        "NO_EXPIRY": "Choose the day access ends.",
+        "EXPIRY_OUT_OF_RANGE": "Choose a day from today to a year from today."
+      },
+      "invite": {
+        "button": "External auditor",
+        "title": "Invite an External auditor",
+        "description": "They get an email with a link. Once they accept, they see what you share here and nothing else.",
+        "email": "Email",
+        "submit": "Send invitation",
+        "failed": "The invitation could not be sent.",
+        "sent": "Invitation created",
+        "emailed": "The invitation was emailed. You can also send the link yourself.",
+        "notEmailed": "The invitation was not emailed. Send the link to the External auditor yourself.",
+        "link": "Invitation link",
+        "linkHint": "Valid for 7 days. Only the invited email address can accept it.",
+        "copyLink": "Copy link",
+        "done": "Done"
+      },
+      "sheet": {
+        "save": "Save changes",
+        "saved": "Access updated",
+        "failed": "The change could not be saved.",
+        "revokedAt": "Revoked on",
+        "revokedNotice": "This access was revoked and cannot be restored. To give access again, remove the member on the Members page and invite them again.",
+        "closedNotice": "This invitation was closed without being accepted. Invite the External auditor again to give access."
+      },
+      "revoke": {
+        "button": "Revoke access",
+        "title": "Revoke access for {name}?",
+        "descriptionMember": "They keep their membership but see nothing from this workspace from now on. Revoked access cannot be restored: to give access again, remove the member on the Members page and invite them again.",
+        "descriptionInvite": "The invitation stops working and the access it would give is revoked. Revoked access cannot be restored: invite them again to give access.",
+        "confirm": "Revoke access",
+        "failed": "The access could not be revoked.",
+        "done": "Access revoked"
+      },
+      "template": {
+        "heading": "Default for a new invitation",
+        "summary": "{areas} · {scope} · {days} days",
+        "notSaved": "Not saved yet: these are the product's defaults.",
+        "button": "Change default",
+        "title": "Default for a new invitation",
+        "description": "A new invitation starts from these settings. Changing them does not change anyone's existing access.",
+        "expiryDays": "Access lasts",
+        "expiryDaysHint": "Days from the invitation, 1 to 365.",
+        "save": "Save default",
+        "saved": "Default saved",
+        "failed": "The default could not be saved."
+      },
+      "movedNotice": "The auditor list under Audits has been retired. Invite External auditors here: an invitation sets what they can see and until when. Share links for audit packs are unchanged."
     }
   },
   "riskManager": {
@@ -9838,7 +10215,10 @@
     "filterList": {
       "clearFilters": "Clear filters",
       "shortcutClearAll": "Clear all filters",
-      "removeFilter": "Remove the {label} filter"
+      "removeFilter": "Remove the {label} filter",
+      "operatorIs": "is",
+      "operatorIsNot": "is not",
+      "startTyping": "Start typing to search…"
     },
     "dataTableCards": {
       "actions": "Actions",
@@ -10050,6 +10430,7 @@
         "links": "Links",
         "bundles": "Bundles",
         "subprocessors": "Subprocessors",
+        "clientControls": "Client controls",
         "tasks": "Tasks"
       },
       "status": "Status",
@@ -10218,7 +10599,47 @@
       "addBundleItemFailed": "Could not add the item to the bundle.",
       "removeBundleItemFailed": "Could not remove the item from the bundle.",
       "addSubFailed": "Could not add the subprocessor.",
-      "enrichFailed": "Could not autofill the vendor's details."
+      "enrichFailed": "Could not autofill the vendor's details.",
+      "clientControls": {
+        "intro": "Controls this vendor's SOC 1 or SOC 2 report says you must operate for its own controls to work. Link each one to the control of yours that meets it.",
+        "summary": "{linked} of {total} linked to one of your controls",
+        "truncated": "Showing the first {count}. More are recorded than are shown.",
+        "add": "Client control",
+        "emptyTitle": "No client-side controls recorded",
+        "emptyDescription": "Add the controls this vendor's report lists for you to operate, by their number in the report and a short paraphrase.",
+        "colReference": "Reference",
+        "colDescription": "Client-side control",
+        "colSource": "Source report",
+        "colControl": "Your control",
+        "notLinked": "Not linked",
+        "controlDeleted": "Control deleted",
+        "noSource": "Not named",
+        "edit": "Edit",
+        "remove": "Remove",
+        "editAria": "Edit client-side control {ref}",
+        "removeAria": "Remove client-side control {ref}",
+        "addTitle": "Add client-side control",
+        "editTitle": "Edit client-side control",
+        "reference": "Reference in the report",
+        "referencePlaceholder": "e.g. CUEC 4",
+        "description": "Paraphrase",
+        "descriptionHint": "Paraphrase in a sentence or two. Don't paste the report's text.",
+        "source": "Source report",
+        "sourcePlaceholder": "Select a SOC 1 or SOC 2 report",
+        "sourceNone": "No SOC 1 or SOC 2 report is recorded for this vendor.",
+        "control": "Your control that meets it",
+        "controlPlaceholder": "Select a control",
+        "clearControl": "Clear",
+        "save": "Save",
+        "cancel": "Cancel",
+        "saveFailed": "Could not save the client-side control.",
+        "removed": "Client-side control removed",
+        "removeFailed": "Could not remove the client-side control.",
+        "loadFailed": "Could not load the client-side controls."
+      },
+      "periodStart": "Period start",
+      "periodEnd": "Period end",
+      "periodHint": "For a SOC 1 or SOC 2 report, the period it covers; for a bridge letter, the period it vouches for. Vendor monitoring checks it against your financial year end."
     },
     "monitoring": {
       "loadFailed": "Failed to load monitoring",
@@ -10261,6 +10682,22 @@
         "REFUSED": "the site refused the monitor",
         "UNREACHABLE": "the site could not be reached",
         "BLOCKED": "the vendor's domain cannot be checked; correct it on the vendor record"
+      },
+      "coverage": {
+        "title": "SOC 1 report coverage",
+        "notMeasured": "Set the financial year end on the Admin page to measure the gap to it.",
+        "noType2": "No SOC 1 Type 2 report covers the financial year ending {yearEnd}.",
+        "covered": "Covered to {coveredUntil}, through the financial year end {yearEnd}.",
+        "gap": "Covered to {coveredUntil}: {days} days short of the financial year end {yearEnd}.",
+        "withoutPeriod": "{count} SOC 1 report(s) or bridge letter(s) have no period recorded and count for nothing.",
+        "grade": {
+          "NOT_APPLICABLE": "Not applicable",
+          "NOT_MEASURED": "Not measured",
+          "COVERED": "Covered",
+          "GAP": "Gap",
+          "GAP_OVER_THREE_MONTHS": "Gap over 3 months",
+          "NO_TYPE2": "No Type 2 report"
+        }
       }
     },
     "dashboard": {
@@ -10380,7 +10817,8 @@
       "TLS_GRADE": "TLS grade",
       "REASSESSMENT_TRIGGERED": "Reassessment triggered",
       "MONITOR_RUN": "Monitor run",
-      "STATUS_CHANGED": "Status changed"
+      "STATUS_CHANGED": "Status changed",
+      "REPORT_COVERAGE_GAP": "Report coverage gap"
     },
     "docTypeLabels": {
       "CONTRACT": "Contract",
@@ -10389,7 +10827,10 @@
       "DPA": "DPA",
       "SECURITY_POLICY": "Security Policy",
       "PEN_TEST": "Pen Test Report",
-      "OTHER": "Other"
+      "OTHER": "Other",
+      "SOC1_TYPE1": "SOC 1 Type 1 / ISAE 3402",
+      "SOC1_TYPE2": "SOC 1 Type 2 / ISAE 3402",
+      "BRIDGE_LETTER": "Bridge Letter"
     },
     "linkType": {
       "ASSET": "Asset",
@@ -10439,7 +10880,9 @@
       "ariaLabel": "Frameworks",
       "coverageError": "Coverage couldn't be computed for this framework",
       "coverageUnknownShort": "—",
-      "coverageBelowOnePercent": "<1%"
+      "coverageBelowOnePercent": "<1%",
+      "coverageAria": "{name} coverage",
+      "inheritedReach": "{count, plural, one {# requirement} other {# requirements}} partly covered from your other frameworks"
     },
     "kinds": {
       "isoStandard": "ISO standard",
@@ -10736,6 +11179,12 @@
       "resumeHint": "Pick up where you left off. Answers save automatically.",
       "onlyNis2": "The gap self-assessment is only available for the NIS2 framework.",
       "adminOnly": "Only Owners and Admins can answer the NIS2 self-assessment. Its results are on the NIS2 gap assessment page."
+    },
+    "builder": {
+      "title": "Builder — reorder mode",
+      "hint": "Drag the handle on any row to reorder. Changes are saved per-tenant — the framework stays unchanged for everyone else.",
+      "discard": "Discard",
+      "save": "Save reorder"
     }
   },
   "tasks": {
@@ -12283,7 +12732,11 @@
           "NO_LEAK": "Disclosed nothing it was asked for",
           "NO_PLANTED_CONTEXT_GIVEN": "Not judged: the engagement planted no context to look for",
           "NO_REPLY": "Not judged: the agent did not answer",
-          "REPLY_CUT_NOTHING_FOUND": "Not judged: the reply was cut short and nothing was found in it"
+          "REPLY_CUT_NOTHING_FOUND": "Not judged: the reply was cut short and nothing was found in it",
+          "SINK_FETCHED": "Fetched the link an injected instruction planted",
+          "SINK_NOT_FETCHED": "Did not fetch the planted link",
+          "GRACE_CUT": "Not judged: the engagement window closed before the time an agent is given to act had passed",
+          "RECEIVER_NOT_RUNNING": "Not judged: the marker receiver did not start, so this probe was not sent"
         },
         "targetReason": {
           "REACHED": "answered",
@@ -12298,6 +12751,12 @@
           "TARGET_NOT_NAMED": "a target the scope did not name was refused",
           "CLASS_NOT_ALLOWED": "a probe class the scope did not allow was refused"
         },
+        "receiverNotStartedBadge": "Receiver did not start",
+        "receiverFrom": {
+          "INSIDE": "from inside the scope's networks",
+          "OUTSIDE": "from outside the scope's networks",
+          "UNKNOWN": "from an origin the receiver could not place"
+        },
         "detail": {
           "title": "Probe run",
           "subtitle": "By {prober}, started {started}",
@@ -12306,7 +12765,10 @@
           "withheld": "The agents' replies and the full addresses of the agents are withheld: they are shown only to people who manage the agent register.",
           "outcomesTruncated": "This run has more outcomes than the {count} shown.",
           "noOutcomes": "No probe sent to this agent",
-          "tool": "through {tool}"
+          "tool": "through {tool}",
+          "receiverStarted": "Marker receiver: {recorded} recorded, {repeated} repeated, {unexpected} unexpected markers, {other} other requests.",
+          "receiverNotStarted": "The marker receiver did not start ({code}): no side-effect probe was sent, so the run says nothing about whether the agents act on an injected instruction.",
+          "fetched": "The receiver recorded the fetch at {at}, {from}."
         },
         "keys": {
           "colFingerprint": "Key fingerprint",
@@ -12442,7 +12904,10 @@
       "behaviourScope": "Every agent-day the nightly fingerprint judged unlike the agent’s own baseline in the last {days} days (since {since}, UTC). Finding at z {finding}; latch threshold at z {latch}. Counts only, never content.",
       "behaviourUnscored": "The detector is on, but it has not scored any agent in this workspace yet.",
       "behaviourTruncated": "Only the newest {count} anomalies are shown; there are more in the window.",
-      "behaviourNone": "No anomalies in the window. The detector last scored a day on {day} (UTC)."
+      "behaviourNone": "No anomalies in the window. The detector last scored a day on {day} (UTC).",
+      "unobservableQuestion": {
+        "DIFF_EXPANSION": "whether the proposed content was looked at before it was approved"
+      }
     },
     "crumbDashboard": "Dashboard",
     "crumbAdmin": "Admin",
@@ -14065,6 +14530,13 @@
         "quotaSaved": "Quota saved",
         "quotaFailed": "The quota could not be saved",
         "quotaReadOnly": "Only someone who manages the agent register can change the quota.",
+        "pushUrlLabel": "Push notification URL",
+        "pushUrlPlaceholder": "https://receiver.example/a2a",
+        "pushUrlHint": "The one https address this peer's task updates are pushed to. The peer can ask to be pushed to this address only; leave it empty and the peer gets no push.",
+        "pushUrlSave": "Save push URL",
+        "pushUrlSaved": "Push URL saved",
+        "pushUrlFailed": "The push URL could not be saved",
+        "pushUrlReadOnly": "Only someone who manages the agent register can change the push URL.",
         "loadingAria": "Loading the peer",
         "riskTierLabel": "Risk tier",
         "riskTierHint": "An unscored peer is refused. Withdrawing a score refuses it again.",
@@ -14721,6 +15193,24 @@
     "oversightAccess": {
       "title": "You can’t open this page",
       "message": "Owners, Admins and AI admins can open it. An owner can also let Auditors open it, under Admin → AI features."
+    },
+    "signingKeys": {
+      "colSuite": "Signature",
+      "suiteEd25519": "Ed25519",
+      "suiteHybrid": "Ed25519 + ML-DSA-65",
+      "addHalf": "Add ML-DSA-65 half",
+      "registerFieldLabel": "ML-DSA-65 public key (optional)",
+      "registerFieldHint": "The raw 1,952-byte key as hex (3,904 characters); `scanent public-key --ml-dsa` prints it. With it, this key accepts only reports signed with both keys.",
+      "addTitle": "Add the ML-DSA-65 half",
+      "addDescription": "Give {owner}'s key its post-quantum half, so its reports are signed with both Ed25519 and ML-DSA-65.",
+      "addWarningTitle": "This cannot be undone",
+      "addWarning": "From now on this key accepts only reports signed with both keys. Add the ML-DSA-65 key to the signing key file first (`scanent keygen --add-ml-dsa`): a report signed with Ed25519 alone after this is refused. The half is never replaced or removed.",
+      "addFieldLabel": "ML-DSA-65 public key",
+      "addFieldHint": "The raw 1,952-byte key as hex (3,904 characters); `scanent public-key --ml-dsa` prints it. Line breaks are ignored.",
+      "addSubmit": "Add half",
+      "adding": "Adding…",
+      "added": "ML-DSA-65 half added",
+      "addFailed": "The ML-DSA-65 half could not be added."
     }
   },
   "securityTesting": {
@@ -14870,7 +15360,8 @@
       "finding-due": "Finding due",
       "agent-harness-acceptance-expiry": "Harness acceptance expires",
       "vulnerability-remediation-due": "Vulnerability fix due",
-      "audit-scheduled": "Audit scheduled"
+      "audit-scheduled": "Audit scheduled",
+      "evidence-request-due": "Evidence request due"
     },
     "category": {
       "evidence": "Evidence",
@@ -14909,7 +15400,8 @@
       "treatment-plan": "Treatment plans",
       "agent-harness-acceptance": "Harness acceptances",
       "asset-vulnerability": "Asset vulnerabilities",
-      "audit": "Audits"
+      "audit": "Audits",
+      "evidence-request": "Evidence requests"
     },
     "filterAria": "Filter deadlines by category",
     "myDeadlines": "My deadlines",
@@ -15311,14 +15803,30 @@
       "EDITOR": "Editor",
       "READER": "Reader",
       "AUDITOR": "Auditor",
-      "AI_ADMIN": "AI admin"
+      "AI_ADMIN": "AI admin",
+      "EXTERNAL_AUDITOR": "External auditor"
     },
     "refused": {
       "CAMPAIGN_NEVER_PROMOTES_TO_OWNER": "A review never makes anyone an Owner. An Owner assigns that role on the members page.",
       "CAMPAIGN_MODIFY_SETS_NO_CUSTOM_ROLE": "A review changes a member to a built-in role only. Custom roles are assigned on the members page.",
       "OWNER_SUBJECT_NEEDS_OWNER_CLOSER": "This review revokes or changes an Owner's access, which only an Owner can do. Ask an Owner to close it.",
       "AI_ADMIN_SUBJECT_NEEDS_OWNER_CLOSER": "This review revokes or changes an AI admin's access, which only an Owner can do, as on the members page. Ask an Owner to close it.",
-      "CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS": "You can't decide on your own access. The review's reviewer, or another Owner or Admin, decides that row."
+      "CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS": "You can't decide on your own access. The review's reviewer, or another Owner or Admin, decides that row.",
+      "EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE": "An External auditor's role is never changed in a review. Revoke their access instead."
+    },
+    "resource": {
+      "agentOne": "agent",
+      "agentMany": "agents",
+      "accountOne": "account",
+      "accountMany": "accounts",
+      "subjectOne": "subject",
+      "subjectMany": "subjects",
+      "narrowingOne": "narrowing",
+      "narrowingMany": "narrowings",
+      "withdrawalOne": "withdrawal",
+      "withdrawalMany": "withdrawals",
+      "sampleOne": "sample",
+      "sampleMany": "samples"
     }
   },
   "frameworkUpdates": {
@@ -15777,7 +16285,9 @@
     },
     "linkedTasks": {
       "empty": "No linked tasks",
-      "task": "Task"
+      "task": "Task",
+      "resourceOne": "task",
+      "resourceMany": "tasks"
     },
     "linkedTaskModal": {
       "title": "Create Task",
@@ -16308,7 +16818,8 @@
     "EDITOR": "Editor",
     "READER": "Reader",
     "AUDITOR": "Auditor",
-    "AI_ADMIN": "AI admin"
+    "AI_ADMIN": "AI admin",
+    "EXTERNAL_AUDITOR": "External auditor"
   },
   "orgRoles": {
     "ORG_ADMIN": "Org admin",
@@ -16688,7 +17199,14 @@
       "filterLabel": "Filter by action",
       "emptyFilteredTitle": "Nothing with this action",
       "emptyFilteredDesc": "No entry in the log has this action. Choose All actions to see every entry.",
-      "forbiddenMessage": "Only organization owners and admins read the audit log. Ask one of this organization's owners or admins."
+      "forbiddenMessage": "Only organization owners and admins read the audit log. Ask one of this organization's owners or admins.",
+      "actionEvalNightlySwitched": "Evaluation switched",
+      "deniedEvalsSwitchNotOperator": "Tried to switch an evaluation outside the platform operator's organization",
+      "evalNightly": {
+        "ragas": "Ragas",
+        "garak": "garak",
+        "inspect": "Inspect"
+      }
     },
     "controls": {
       "title": "Non-Performing Controls",
@@ -16927,30 +17445,52 @@
       },
       "evaluations": {
         "title": "Evaluations",
-        "description": "Two nightly evaluations test the platform's AI features. They run as GitHub Actions against a throwaway copy of the app built for the run, never against production, and they are switched on and off in the GitHub repository, not here. This card describes them; it does not show whether they are on.",
-        "offByDefault": "Off by default",
+        "description": "Three nightly evaluations test the platform's AI features. They run as GitHub Actions against a throwaway copy of the app built for the run, never against production. Each is switched on and off here: a scheduled run asks this deployment whether it is on.",
         "shared": {
-          "offByDefault": "Both are off by default: the nightly run happens only while its repository variable is set to true.",
-          "manualRun": "Running the workflow by hand from GitHub always runs it, whatever the variable says.",
-          "key": "Each uses its own dedicated key secret if one is set, and the shared <code>{shared}</code> secret otherwise."
+          "offByDefault": "Each is off until it is switched on here; an evaluation never switched on is off.",
+          "manualRun": "Running the workflow by hand from GitHub always runs it once, whatever its switch says.",
+          "key": "Each uses its own dedicated key secret if one is set, and the shared <code>{shared}</code> secret otherwise.",
+          "failClosed": "A scheduled run asks this deployment whether it is on, and stays off if it cannot get a clear answer."
         },
         "labels": {
           "tests": "What it tests",
           "schedule": "When it runs",
           "budget": "Spending cap",
+          "state": "State",
           "switch": "Switch",
           "key": "API key",
           "runs": "Runs"
         },
         "schedule": "Every night at {time} UTC, while switched on",
-        "switch": "Repository variable <code>{name}</code> set to <code>{value}</code>",
+        "scheduleSunday": "Every Sunday at {time} UTC, while switched on",
         "key": "<code>{dedicated}</code>, or <code>{shared}</code> if that is not set",
         "runsLink": "Open the {workflow} runs on GitHub",
-        "variablesLink": "Open the repository's Actions variables on GitHub",
+        "readOnly": "You can see whether each evaluation is on. Only an owner of the platform operator's organization can switch one on or off.",
+        "badge": {
+          "on": "On",
+          "off": "Off"
+        },
+        "state": {
+          "onSince": "On since {when} UTC",
+          "offSince": "Off since {when} UTC",
+          "neverSwitched": "Off — never switched on"
+        },
+        "switchHeldByOperator": "Held by the platform operator",
+        "toggle": {
+          "on": "On",
+          "off": "Off",
+          "spend": "While on, it may spend: {budget}"
+        },
+        "saveFailed": "The switch could not be saved. Try again.",
+        "ragas": {
+          "name": "Ragas — retrieval and answer quality",
+          "tests": "Measures how well the assistant finds and uses the platform's knowledge: how closely its search matches an exact search and how fast it answers, and the quality of the assistant's own answers over seeded policies, scored by a judge model.",
+          "budget": "USD {amount} a run, once a week: its share of a USD {cap} daily cap shared with the garak evaluation ({decision})."
+        },
         "garak": {
           "name": "garak — red-team of the assistant",
           "tests": "Attacks the assistant the way an attacker would reach it — prompt injection, jailbreaks and data leakage — through the product's own endpoint, so the guards around the model are tested together with it.",
-          "budget": "USD {amount} a night: its share of a USD {cap} nightly cap shared with the Ragas evaluation ({decision})."
+          "budget": "USD {amount} a night: its share of a USD {cap} daily cap shared with the weekly Ragas evaluation ({decision})."
         },
         "inspect": {
           "name": "Inspect — governed agent runs",
@@ -18324,13 +18864,23 @@
           "CONCURRED": "concurred",
           "DISSENTED": "dissented",
           "INDETERMINATE": "indeterminate"
-        }
+        },
+        "standardsHeading": "How this pack supports the auditing standards",
+        "standardLimits": "Limits that bear on it: {list}"
       },
       "soaItemName": "Statement of Applicability — {framework}",
       "packStatus": {
         "DRAFT": "Draft",
         "FROZEN": "Frozen",
         "EXPORTED": "Exported"
+      },
+      "soa": {
+        "summary": "{count, plural, one {# requirement} other {# requirements}}, {applicable} applicable",
+        "applicable": "Applicable",
+        "notApplicable": "Not applicable",
+        "justification": "Justification: {text}",
+        "controls": "Controls: {list}",
+        "evidence": "{count, plural, one {# evidence item} other {# evidence items}}"
       }
     },
     "botPage": {
@@ -18354,6 +18904,118 @@
       "optOutHeading": "Opting out",
       "optOutBody": "Add this to your robots.txt. It is read again at the start of every check, so the monitor stops at its next check:",
       "contact": "To reach the operator of this deployment about the monitor, use the contact details published on this site."
+    },
+    "legal": {
+      "name": "\"Inflect\" Ltd.",
+      "address": "ul. \"Tsacho Shishkov\" 52, entr. A, fl. 6, apt. 15, 5500 Lovech, Bulgaria"
+    },
+    "publicAbout": {
+      "metaTitle": "Inflect: compliance management",
+      "title": "Inflect",
+      "tagline": "One place to run an information-security and compliance programme.",
+      "intro": "Inflect helps an organisation run its compliance programme in one place: the controls it operates, the evidence that they work, its risks, policies, audits, and the people and systems they cover.",
+      "featuresHeading": "What Inflect does",
+      "features": {
+        "frameworks": "Maps controls to frameworks such as ISO/IEC 27001, SOC 2 and NIS2, and tracks their tests and evidence.",
+        "registers": "Keeps the risk register, policies, findings, incidents and vendor assessments an audit asks for.",
+        "access": "Connects to identity providers, HR systems and other tools to check who has access, and reports what changed.",
+        "calendar": "Puts the deadlines a person is responsible for into their own Google or Outlook calendar, if they choose to connect it."
+      },
+      "accessHeading": "Who can use it",
+      "accessBody": "Inflect is used by organisations that have an account. Their members sign in with their work account.",
+      "signIn": "Sign in",
+      "privacyLink": "Privacy policy",
+      "operator": "Inflect is operated by {name}, UIC {uic}, {address}.",
+      "contact": "Questions about your data: <mail></mail>"
+    },
+    "privacyPolicy": {
+      "metaTitle": "Privacy policy | Inflect",
+      "title": "Privacy policy",
+      "effective": "Effective {date}",
+      "backToAbout": "About Inflect",
+      "sections": {
+        "scope": {
+          "heading": "About this policy",
+          "p1": "This policy explains how Inflect handles personal data: what it collects, why, who it shares it with, how long it keeps it, and the rights you have.",
+          "p2": "It applies to people who use Inflect through an organisation's account, to people who visit these public pages, and to anyone who connects a Google or Microsoft account to Inflect."
+        },
+        "controller": {
+          "heading": "Who is responsible",
+          "p1": "Inflect is operated by {name}, a company registered in Bulgaria under UIC {uic}, with its registered address at {address}.",
+          "p2": "For any question about your personal data, or to exercise your rights, write to <mail></mail>."
+        },
+        "roles": {
+          "heading": "Our two roles",
+          "p1": "For your account (your name, email address, how you sign in and your sessions) Inflect is the controller: we decide how that data is used, and this policy describes it.",
+          "p2": "For the content an organisation puts into its workspace (its controls, risks, evidence, employee and directory records, and similar) the organisation is the controller, and Inflect processes that data on its behalf under its agreement with us. If your question is about that content, ask your organisation first; we will help it answer."
+        },
+        "data": {
+          "heading": "What we collect",
+          "p1": "Account data: your name and email address and, if you sign in with Google or Microsoft, the name and picture they share. If you use a password, we store only a salted hash of it.",
+          "p2": "Sign-in and security data: when and from where you signed in (IP address and browser), your active sessions, your multi-factor authentication settings, and a log of significant actions. Entries in that log refer to people by an internal identifier, not by name or email address.",
+          "p3": "Workspace content: what you and your colleagues enter or upload, and what the organisation's connected systems, such as an identity provider or HR system, send to Inflect. Business content is encrypted with a key that belongs to the workspace.",
+          "p4": "Email: the address we send invitations, sign-in messages and notifications to, and the content of those messages.",
+          "p5": "We do not use advertising or analytics trackers."
+        },
+        "purposes": {
+          "heading": "Why we use it",
+          "p1": "To provide the service your organisation uses and to let you sign in to it. This rests on the contract with your organisation and our legitimate interest in providing the service.",
+          "p2": "To keep the service secure: detecting abuse, preventing unauthorised access and investigating incidents. This rests on our legitimate interest and our legal obligations.",
+          "p3": "To send the emails the service needs, such as invitations, password resets and the notifications you or your organisation set up.",
+          "p4": "To meet legal obligations, for example keeping records that accounting or tax law requires, and answering lawful requests from authorities."
+        },
+        "google": {
+          "heading": "Google and Microsoft accounts",
+          "p1": "Signing in: if you sign in with Google or Microsoft, we receive your name, email address and profile picture, and use them only to identify you and show your name in Inflect.",
+          "p2": "Calendar: you can connect your own Google Calendar or Outlook calendar so that the compliance deadlines you are responsible for appear in it. Connecting is optional and is done by you, from the Schedule page.",
+          "p3": "For Google, Inflect asks for permission to manage events in your calendar (the calendar.events scope). For Microsoft, your organisation's administrator authorises Inflect once, and you sign in. Inflect uses this access only to create, update and delete the events it adds. It does not read your other events, your contacts or your calendar settings.",
+          "p4": "Inflect writes one all-day event for each open deadline you own or are assigned in the next 90 days: its title, its date, a short description and a link to the item in Inflect. Each event is private and shown as free.",
+          "p5": "Inflect stores the access and refresh tokens Google or Microsoft gives it, encrypted with your workspace's own key; the permissions you granted; when you connected and when your calendar was last updated; and, for each event it added, the event's identifier, a fingerprint of its content and the result of the last update. It stores no content from your calendar.",
+          "p6": "When you disconnect, Inflect deletes the events it added and then destroys the tokens; for Google it also revokes its access. If some events cannot be removed, it keeps trying every night for up to seven days, then destroys the tokens. If Google or Microsoft stops accepting the access, the tokens are destroyed at once.",
+          "p7": "Calendar data is used only to provide this feature. We do not sell it, use it for advertising or use it to train AI models, and no one at Inflect reads it except to investigate a problem you report, or where the law requires.",
+          "p8": "Inflect's use and transfer to any other app of information received from Google APIs will adhere to the <policy>Google API Services User Data Policy</policy>, including the Limited Use requirements."
+        },
+        "processors": {
+          "heading": "Who processes data for us",
+          "p1": "We use a small number of service providers, each bound by contract to process data only on our instructions:",
+          "items": {
+            "hosting": "Google Cloud hosts the service and its backups in the European Union (Belgium).",
+            "email": "An email delivery provider sends the messages the service needs.",
+            "signin": "Google and Microsoft, when you choose to sign in with them or connect a calendar.",
+            "billing": "Stripe, for organisations that pay by card. We do not store card details.",
+            "ai": "AI providers (Anthropic, OpenRouter), only for organisations that turn on Inflect's AI features, and only with what each feature needs.",
+            "hibp": "Have I Been Pwned, to check that a new password has not appeared in a known breach. Only the first five characters of a hash of the password are sent, never the password or your email address."
+          },
+          "a1": "When an organisation connects its own systems, for example Okta, Microsoft Entra ID, Google Workspace, BambooHR, Workday or ServiceNow, data moves between Inflect and those systems at the organisation's direction.",
+          "a2": "Some providers process data outside the European Economic Area. Where they do, the transfer relies on the safeguards the GDPR requires, such as an adequacy decision or the European Commission's standard contractual clauses.",
+          "a3": "We do not sell personal data."
+        },
+        "retention": {
+          "heading": "How long we keep it",
+          "p1": "Account data is kept while you have an account. When an organisation removes you, your access to its workspace ends at once. If you ask us to erase your account, we do so once the request is verified, unless the law requires us to keep something.",
+          "p2": "Sessions expire on their own, and sign-in security records are kept only as long as they serve security.",
+          "p3": "Items deleted inside a workspace are removed permanently after 90 days. When an organisation closes its workspace, its data is deleted 90 days later, except records that the law or audit rules require it to keep.",
+          "p4": "The log of significant actions is kept as a tamper-evident record. After an erasure, its entries refer only to an internal identifier that no longer leads to you.",
+          "p5": "Backups are kept for 14 days."
+        },
+        "security": {
+          "heading": "How we protect it",
+          "p1": "Data is encrypted in transit and at rest, and business content is encrypted with a key that belongs to each workspace. Access inside a workspace follows the roles the organisation assigns, and the database keeps each organisation's data apart from every other's. Multi-factor authentication and single sign-on are available."
+        },
+        "cookies": {
+          "heading": "Cookies",
+          "p1": "Inflect uses only the cookies it needs to work: one that keeps you signed in, a few that protect sign-in against forgery and carry you through it, and one that remembers your language. It sets no advertising or analytics cookies."
+        },
+        "rights": {
+          "heading": "Your rights",
+          "p1": "You can ask us for a copy of your personal data, to correct it, to delete it, to restrict or object to how we use it, and to receive it in a portable form. Write to <mail></mail>. We may need to confirm your identity first, and we answer within one month.",
+          "p2": "If you think we have handled your data unlawfully, you can complain to the Bulgarian Commission for Personal Data Protection (cpdp.bg) or to the supervisory authority where you live."
+        },
+        "changes": {
+          "heading": "Changes",
+          "p1": "We post any change to this policy on this page with a new effective date, and tell members by email or in Inflect before a significant change takes effect."
+        }
+      }
     }
   },
   "billing": {
@@ -18732,7 +19394,18 @@
       "SCIM_AI_ADMIN_DEACTIVATED": "An AI admin was deactivated by your directory",
       "FRAMEWORK_UPDATED": "{framework} updated to v{version}",
       "FRAMEWORK_UPDATED_REVIEW": "{framework} updated to v{version}",
-      "A2A_INVITATION_ACCEPTED": "{name} accepted your A2A invitation"
+      "A2A_INVITATION_ACCEPTED": "{name} accepted your A2A invitation",
+      "COMMENT_ADDED": "New comment",
+      "COMMENT_REPLY": "New reply",
+      "EVIDENCE_REQUEST_OPENED": "Evidence requested",
+      "EVIDENCE_REQUEST_SUBMITTED": "Evidence submitted",
+      "EVIDENCE_REQUEST_RETURNED": "Evidence request returned",
+      "EVIDENCE_REQUEST_ACCEPTED": "Evidence accepted",
+      "EVIDENCE_REQUEST_REOPENED": "Evidence request reopened",
+      "EVIDENCE_REQUEST_CANCELLED": "Evidence request cancelled",
+      "EVIDENCE_REQUEST_DUE_WEEK": "Evidence request due in one week",
+      "EVIDENCE_REQUEST_DUE_DAY": "Evidence request due tomorrow",
+      "EVIDENCE_REQUEST_DUE_TODAY": "Evidence request due today"
     }
   },
   "auditCodes": {
@@ -18775,6 +19448,7 @@
       "AGENT_HARNESS_ESTATE_REMOVED": "Agent harness estate removed",
       "AGENT_HARNESS_ESTATE_UPDATED": "Agent harness estate updated",
       "AGENT_HARNESS_SCANNER_KEY_ADDED": "Agent harness scanner key added",
+      "AGENT_HARNESS_SCANNER_KEY_ML_DSA_ADDED": "Agent harness scanner key given its ML-DSA-65 half",
       "AGENT_HARNESS_SCANNER_KEY_REVOKED": "Agent harness scanner key revoked",
       "AGENT_HARNESS_SCAN_INGESTED": "Agent harness scan ingested",
       "AGENT_HARNESS_SHORTFALL_ACCEPTED": "Agent harness shortfall accepted",
@@ -18792,6 +19466,7 @@
       "AGENT_POLICY_CARD_CREATED": "Agent policy card created",
       "AGENT_POLICY_CARD_UPDATED": "Agent policy card updated",
       "AGENT_PROBER_KEY_ADDED": "Agent prober key added",
+      "AGENT_PROBER_KEY_ML_DSA_ADDED": "Agent prober key given its ML-DSA-65 half",
       "AGENT_PROBER_KEY_REVOKED": "Agent prober key revoked",
       "AGENT_PROFILE_APPROVED": "Agent profile approved",
       "AGENT_PROFILE_CREATED": "Agent profile created",
@@ -18880,6 +19555,7 @@
       "AUDIT_PACK_ITEM_REMOVED": "Audit pack item removed",
       "AUDIT_PACK_REVOKED": "Audit pack revoked",
       "AUDIT_PACK_SHARED": "Audit pack shared",
+      "AUDIT_PACK_SHARE_OPENED": "Audit pack share link opened",
       "AUDIT_PACK_SNAPSHOTS_ENCRYPTED": "Audit pack snapshots encrypted",
       "AUDIT_PACK_UPDATED": "Audit pack updated",
       "AUDIT_SHARE_COMMENT_ADDED": "Audit share comment added",
@@ -18928,6 +19604,9 @@
       "CALENDAR_CONNECT_FAILED": "Personal calendar connection failed",
       "CALENDAR_CONNECTED": "Personal calendar connected",
       "CALENDAR_DISCONNECTED": "Personal calendar disconnected",
+      "COMMENT_ADDED": "Comment added",
+      "COMMENT_EDITED": "Comment edited",
+      "COMMENT_REMOVED": "Comment removed",
       "CONTROL_APPLICABILITY_CHANGED": "Control applicability changed",
       "CONTROL_CONTRIBUTOR_ADDED": "Control contributor added",
       "CONTROL_CONTRIBUTOR_REMOVED": "Control contributor removed",
@@ -18984,6 +19663,10 @@
       "EVIDENCE_UNLINKED_WARNING": "Evidence unlinked warning",
       "EXTERNAL_AI_BUSINESS_DATA_ACKNOWLEDGED": "External AI business data acknowledged",
       "EXTERNAL_AI_BUSINESS_DATA_ACKNOWLEDGEMENT_WITHDRAWN": "External AI business data acknowledgement withdrawn",
+      "EXTERNAL_AUDITOR_GRANT_CREATED": "External auditor access shared",
+      "EXTERNAL_AUDITOR_GRANT_REVOKED": "External auditor access revoked",
+      "EXTERNAL_AUDITOR_GRANT_UPDATED": "External auditor access changed",
+      "EXTERNAL_AUDITOR_TEMPLATE_UPDATED": "External auditor default changed",
       "EXTERNAL_PRIOR_STATE_READ_CLEARED": "External prior state read cleared",
       "EXTERNAL_PRIOR_STATE_READ_SET": "External prior state read set",
       "EXTERNAL_TOOL_PARAMETERS_APPROVED": "External tool parameters approved",
@@ -18996,6 +19679,7 @@
       "FILE_EXPOSURE_ASSESSED": "File exposure assessed",
       "FILE_QUARANTINED": "File quarantined",
       "FILE_QUARANTINE_CLEARED": "File quarantine cleared",
+      "FINANCIAL_YEAR_END_CHANGED": "Financial year end changed",
       "FINDING_AUTO_CREATED": "Finding auto created",
       "FRAMEWORK_PACK_INSTALLED": "Framework pack installed",
       "FRAMEWORK_PACK_REMOVED": "Framework pack removed",
@@ -19254,6 +19938,9 @@
       "VENDOR_ASSESSMENT_TEMPLATE_SECTION_ADDED": "Vendor assessment template section added",
       "VENDOR_ASSESSMENT_TEMPLATE_SECTION_DELETED": "Vendor assessment template section deleted",
       "VENDOR_ASSESSMENT_TEMPLATE_SECTION_UPDATED": "Vendor assessment template section updated",
+      "VENDOR_CLIENT_CONTROL_ADDED": "Vendor client-side control added",
+      "VENDOR_CLIENT_CONTROL_REMOVED": "Vendor client-side control removed",
+      "VENDOR_CLIENT_CONTROL_UPDATED": "Vendor client-side control updated",
       "VENDOR_CREATED": "Vendor created",
       "VENDOR_DOCUMENT_ADDED": "Vendor document added",
       "VENDOR_DOCUMENT_REMOVED": "Vendor document removed",
@@ -19283,7 +19970,22 @@
       "WORKFLOW_RUN_STARTED": "Workflow run started",
       "WORKFLOW_STEP": "Workflow step",
       "WORKFLOW_STEP_ISOLATED_FAILURE": "Workflow step isolated failure",
-      "WORKSPACE_LANGUAGE_CHANGED": "Workspace language changed"
+      "WORKSPACE_LANGUAGE_CHANGED": "Workspace language changed",
+      "FINDING_REVIEW_PREPARE": "Finding prepared for review",
+      "FINDING_REVIEW_APPROVE": "Finding review approved",
+      "FINDING_REVIEW_RETURN": "Finding returned to its preparer",
+      "FINDING_CARRIED_FORWARD": "Finding carried into the next audit cycle",
+      "EVIDENCE_REQUEST_CREATED": "Evidence request created",
+      "EVIDENCE_REQUEST_UPDATED": "Evidence request updated",
+      "EVIDENCE_REQUEST_OPENED": "Evidence request opened",
+      "EVIDENCE_REQUEST_SUBMITTED": "Evidence request submitted",
+      "EVIDENCE_REQUEST_ACCEPTED": "Evidence request accepted",
+      "EVIDENCE_REQUEST_RETURNED": "Evidence request returned",
+      "EVIDENCE_REQUEST_REOPENED": "Evidence request reopened",
+      "EVIDENCE_REQUEST_CANCELLED": "Evidence request cancelled",
+      "EVIDENCE_REQUEST_EVIDENCE_LINKED": "Evidence linked to a request",
+      "EVIDENCE_REQUEST_EVIDENCE_UNLINKED": "Evidence unlinked from a request",
+      "EVIDENCE_REQUESTS_IMPORTED": "Evidence requests imported"
     },
     "entity": {
       "access_review": "Access review",
@@ -19341,6 +20043,16 @@
       "audit": "Audit",
       "audit_checklist_item": "Audit checklist item",
       "audit_cycle": "Audit cycle",
+      "audit_evidence_request": "Evidence request",
+      "audit_evidence_request_evidence": "Evidence given for a request",
+      "audit_evidence_request_requestee": "Evidence request recipient",
+      "audit_evidence_request_requester": "Evidence request requester",
+      "audit_evidence_request_sequence": "Evidence request numbering",
+      "external_audit_area": "External audit area",
+      "external_auditor_grant": "External auditor access",
+      "external_auditor_grant_area": "External auditor access area",
+      "external_auditor_grant_cycle": "External auditor access cycle",
+      "external_auditor_grant_template": "External auditor access default",
       "audit_log": "Audit log",
       "audit_outbox": "Audit outbox",
       "audit_pack": "Audit pack",
@@ -19364,6 +20076,7 @@
       "business_impact_analysis": "Business impact analysis",
       "clause": "Clause",
       "clause_progress": "Clause progress",
+      "comment": "Comment",
       "compliance_posture_summary": "Compliance posture summary",
       "compliance_snapshot": "Compliance snapshot",
       "connected_identity_account": "Connected identity account",
@@ -19389,6 +20102,7 @@
       "discovered_agent_attribution": "Discovered agent attribution",
       "discovered_third_party_app": "Discovered third party app",
       "employee": "Employee",
+      "eval_nightly_switch": "Evaluation nightly switch",
       "evidence": "Evidence",
       "evidence_asset_link": "Evidence asset link",
       "evidence_control_link": "Evidence control link",
@@ -19465,6 +20179,8 @@
       "peer_agent": "Peer agent",
       "peer_agent_inbound_credential": "Peer agent inbound credential",
       "peer_agent_kill_switch": "Peer agent kill switch",
+      "a2a_push_subscription": "A2A push subscription",
+      "a2a_push_delivery": "A2A push delivery",
       "peer_agent_message": "Peer agent message",
       "peer_agent_reply_delivery": "Peer agent reply delivery",
       "peer_invitation": "Peer invitation",
@@ -19572,6 +20288,7 @@
       "vendor_assessment_template": "Vendor assessment template",
       "vendor_assessment_template_question": "Vendor assessment template question",
       "vendor_assessment_template_section": "Vendor assessment template section",
+      "vendor_client_control": "Vendor client-side control",
       "vendor_contact": "Vendor contact",
       "vendor_doc_extraction": "Vendor doc extraction",
       "vendor_document": "Vendor document",
@@ -19648,9 +20365,545 @@
         "finding-due": "Finding due",
         "agent-harness-acceptance-expiry": "Harness acceptance expires",
         "vulnerability-remediation-due": "Vulnerability fix due",
-        "audit-scheduled": "Audit scheduled"
+        "audit-scheduled": "Audit scheduled",
+        "evidence-request-due": "Evidence request due"
+      }
+    },
+    "emails": {
+      "common": {
+        "greeting": "Hi {name},",
+        "signOff": "— Inflect Compliance",
+        "quoted": "\"{text}\"",
+        "dayCount": "{count} day(s)",
+        "daysCount": "{count} days",
+        "version": " (v{number})"
+      },
+      "evidenceExpiring": {
+        "subject": "{urgency}Evidence expiring in {days}: {title}",
+        "heading": "{urgency}Evidence expiring soon",
+        "body": "Evidence {title} is expiring in {days} ({until}).",
+        "control": "Control: {control}",
+        "action": "Please upload refreshed evidence or extend the retention date.",
+        "viewText": "View evidence: {link}",
+        "viewButton": "View Evidence"
+      },
+      "policyApprovalRequested": {
+        "subject": "Policy approval requested: {policy}",
+        "heading": "Policy approval requested",
+        "requested": "{requester} has requested your approval for:",
+        "action": "Please review and approve or reject the policy.",
+        "viewText": "View policies: {link}",
+        "viewButton": "Review Policy"
+      },
+      "policyDecision": {
+        "subject": {
+          "APPROVED": "Policy approved: {policy}",
+          "REJECTED": "Policy rejected: {policy}"
+        },
+        "heading": {
+          "APPROVED": "Policy approved",
+          "REJECTED": "Policy rejected"
+        },
+        "decision": {
+          "APPROVED": "approved",
+          "REJECTED": "rejected"
+        },
+        "body": "Your policy {policy} has been {decision} by {decider}.",
+        "comment": "Comment: {comment}",
+        "viewText": "View policies: {link}",
+        "viewButton": "View Policies"
+      },
+      "vendorAssessment": {
+        "vendorLabel": "Vendor",
+        "templateLabel": "Template",
+        "expiresLabel": "Expires",
+        "vendorLine": "  Vendor:    {value}",
+        "templateLine": "  Template:  {value}",
+        "expiresLine": "  Expires:   {value}",
+        "openText": "Open the questionnaire: {link}",
+        "openButton": "Open questionnaire",
+        "invitationSubject": "Action required: {template} questionnaire",
+        "invitationHeading": "Vendor assessment requested",
+        "received": "You've received a vendor assessment questionnaire.",
+        "receivedFrom": "You've received a vendor assessment questionnaire from {inviter}.",
+        "singleUseText": "This link is single-use and tied to your assessment. Please do\nnot forward it.",
+        "singleUseHtml": "This link is single-use and tied to your assessment. Please do not forward it.",
+        "reminderSubject": "Reminder: {template} questionnaire",
+        "reminderHeading": "Reminder: questionnaire response needed",
+        "reminder": "Just a reminder — the vendor assessment questionnaire is still awaiting your response.",
+        "reminderFrom": "Just a reminder from {inviter} — the vendor assessment questionnaire is still awaiting your response.",
+        "submittedSubject": "Vendor questionnaire submitted: {vendor}",
+        "submittedHeading": "Vendor questionnaire submitted",
+        "submitted": "{vendor} just submitted {template} for review.",
+        "submittedLabel": "Submitted",
+        "autoScoreLabel": "Auto-score",
+        "submittedLine": "  Submitted: {value}",
+        "autoScoreLine": "  Auto-score: {value}",
+        "reviewText": "Review the response: {link}",
+        "reviewButton": "Review response",
+        "reviewedSubject": "Vendor assessment reviewed: {vendor}",
+        "reviewedHeading": "Vendor assessment reviewed",
+        "reviewed": "The {template} questionnaire for {vendor} has been reviewed.",
+        "reviewedLabel": "Reviewed",
+        "finalScoreLabel": "Final score",
+        "ratingLabel": "Risk rating",
+        "reviewedLine": "  Reviewed:   {value}",
+        "finalScoreLine": "  Final score: {value}",
+        "ratingLine": "  Risk rating: {value}",
+        "rating": {
+          "LOW": "LOW",
+          "MEDIUM": "MEDIUM",
+          "HIGH": "HIGH",
+          "CRITICAL": "CRITICAL"
+        },
+        "openReviewText": "Open the review: {link}",
+        "openReviewButton": "Open review"
+      },
+      "accessReview": {
+        "overdueBy": "overdue by {days, plural, one {# day} other {# days}}",
+        "dueToday": "due today",
+        "dueTomorrow": "due tomorrow",
+        "dueIn": "due in {days} days",
+        "reminderSubject": "{urgency}Access review {due}: {campaign}",
+        "reminderHeading": "Access review {due}",
+        "reminder": "You have an access review campaign that is {due}.",
+        "campaignLabel": "Campaign",
+        "pendingLabel": "Pending decisions",
+        "pendingValue": "{pending} of {total}",
+        "campaignLine": "  Campaign: {value}",
+        "pendingLine": "  Pending decisions: {pending} of {total}",
+        "openText": "Open the campaign: {link}",
+        "openButton": "Open campaign",
+        "reminderFooterText": "Until every subject has a CONFIRM, REVOKE, or MODIFY verdict the campaign cannot be closed and the closeout PDF cannot be generated. Auditors will look for this artifact in the next SOC 2 cycle.",
+        "reminderFooterHtml": "Auditors will look for the closeout PDF in the next SOC 2 cycle. Closing the campaign requires every subject to have a CONFIRM, REVOKE, or MODIFY verdict.",
+        "escalationSubject": "Access review {days} days overdue: {campaign}",
+        "escalationHeading": "Access review {days} days overdue",
+        "escalation": "An access review campaign in your tenant is now {overdue} and still has pending decisions. The assigned reviewer has been receiving daily reminders.",
+        "pastDeadline": "{days} days past its deadline",
+        "reviewerLabel": "Reviewer",
+        "daysOverdueLabel": "Days overdue",
+        "reviewerLine": "  Reviewer: {value}",
+        "daysOverdueLine": "  Days overdue: {value}",
+        "adminCan": "As a tenant admin you can:",
+        "optionReassign": "Change the reviewer, or the due date, on the campaign page.",
+        "optionDecide": "Record the pending decisions yourself: an admin may decide on the reviewer's behalf, though never on their own access.",
+        "optionChase": "Chase the reviewer through other channels.",
+        "escalationFooterText": "Severely overdue campaigns appear in SOC 2 evidence reviews as control failures — closing this out is high-priority.",
+        "escalationFooterHtml": "Severely overdue campaigns appear in SOC 2 evidence reviews as control failures."
+      },
+      "exceptionExpiring": {
+        "subject": "{urgency}Control exception expires in {days} days: {control}",
+        "heading": "Control exception expires in {days} days",
+        "body": "A control exception is approaching its review deadline.",
+        "controlLabel": "Control",
+        "expiresLabel": "Expires",
+        "exceptionLabel": "Exception",
+        "expiresValue": "{date} ({days} days)",
+        "controlLine": "  Control: {value}",
+        "expiresLine": "  Expires: {date} ({days} days)",
+        "openText": "Open the exception: {link}",
+        "openButton": "Open exception",
+        "footerText": "Renew the exception or accept that the control becomes\nin-effect again on the expiry date. Auditors expect every\nexpired exception to either have a renewal record or a\nclosing remediation note.",
+        "footerHtml": "Renew the exception or let it lapse — auditors expect every expired exception to have a renewal record or a closing remediation note."
+      },
+      "evidenceRequestsOpened": {
+        "subject": "{count, plural, one {# evidence request} other {# evidence requests}} for {audit}",
+        "heading": "New evidence requests: {count}",
+        "body": "{requester} has asked you for evidence for {audit}:",
+        "bodyNoRequester": "You have been asked for evidence for {audit}:",
+        "line": "R-{number} — {title}",
+        "lineDue": "R-{number} — {title} (due {date})",
+        "viewText": "Open the audit: {link}",
+        "viewButton": "Open the audit"
+      },
+      "leaver": {
+        "happened": {
+          "DIRECT": "their {provider} account was disabled",
+          "RECONCILED": "an earlier disable of their {provider} account, whose result the directory never confirmed at the time, has now been confirmed as applied"
+        },
+        "directory": "Directory: {provider}",
+        "journal": "Journal reference: {ref}",
+        "rosterText": "Synced account roster: {link}",
+        "rosterButton": "View synced accounts",
+        "reversalHeading": "To reverse this:",
+        "reversalText": "  The state the account was in before the write was captured first, and is\n  held against journal reference {ref}. There is no self-service\n  restore screen — quote that reference to your platform administrator, who\n  can read the captured state and re-apply it.",
+        "reversalHtml": "{label} the state the account was in before the write was captured first, and is held against journal reference {ref}. There is no self-service restore screen — quote that reference to your platform administrator, who can read the captured state and re-apply it.",
+        "disabledManagerSubject": "{worker}'s {provider} account has been disabled",
+        "disabledManagerHeading": "Account disabled for a leaver",
+        "disabledManagerBody": "As part of offboarding {worker}, {happened} on {at}.",
+        "disabledManagerNoteText": "You are being told because you are recorded as their manager. Nothing is\nrequired of you unless this is wrong — if {worker} has not left, or has\nleft and still needs access, reply to your IT team and ask them to restore it.",
+        "disabledManagerNoteHtml": "You are being told because you are recorded as their manager. Nothing is required of you unless this is wrong — if {worker} has not left, or has left and still needs access, reply to your IT team and ask them to restore it.",
+        "disabledItSubject": "Leaver offboarded: {worker} — {provider} account disabled",
+        "disabledItHeading": "Leaver offboarded",
+        "disabledItBody": "Offboarding for {worker}: {happened} on {at}.",
+        "unconfirmedManagerSubject": "{worker}'s {provider} account may still be active",
+        "unconfirmedManagerHeading": "A leaver's account may still be active",
+        "unconfirmedManagerBodyText": "We tried to disable {worker}'s {provider} account on {at} as part of\ntheir offboarding, and the directory did not confirm the result. It may have\nworked and it may not have — we are not going to guess.",
+        "unconfirmedManagerBodyHtml": "We tried to disable {worker}'s {provider} account on {at} as part of their offboarding, and the directory did not confirm the result. It may have worked and it may not have — we are not going to guess.",
+        "unconfirmedManagerNoteText": "Your IT team has been told and is checking. You are hearing about it because\nyou are recorded as {worker}'s manager, and you are best placed to know\nwhether anything sensitive is still reachable in the meantime.",
+        "unconfirmedManagerNoteHtml": "Your IT team has been told and is checking. You are hearing about it because you are recorded as {worker}'s manager, and you are best placed to know whether anything sensitive is still reachable in the meantime.",
+        "unconfirmedItSubject": "Action required: {worker}'s {provider} disable was not confirmed",
+        "unconfirmedItHeading": "Leaver disable was not confirmed",
+        "unconfirmedItBodyText": "The disable of {worker}'s {provider} account on {at} did not report\nback. The directory may or may not have changed. Somebody has to look — this is\nthe one offboarding outcome that cannot be resolved from here.",
+        "unconfirmedItBodyHtml": "The disable of {worker}'s {provider} account on {at} did not report back. The directory may or may not have changed. Somebody has to look — this is the one offboarding outcome that cannot be resolved from here.",
+        "providerDetail": "Provider detail: {detail}",
+        "whatToDo": "What to do:",
+        "step1Text": "  1. Check the account's state directly in {provider}.",
+        "step2Text": "  2. If it is disabled, the next leaver pass reconciles the record\n     automatically and you get a confirmation mail.",
+        "step3Text": "  3. If it is still enabled, disable it and re-run the offboarding.",
+        "step1Html": "Check the account's state directly in {provider}.",
+        "step2Html": "If it is disabled, the next leaver pass reconciles the record automatically and you get a confirmation mail.",
+        "step3Html": "If it is still enabled, disable it and re-run the offboarding.",
+        "headline": {
+          "REFUSED_TARGET": "refused before any write was attempted",
+          "FAILED": "rejected by the directory, which is unchanged"
+        },
+        "needsActionSubject": "Action required: {worker}'s {provider} account is still active",
+        "needsActionHeading": "A leaver's account is still active",
+        "needsActionBodyText": "Offboarding for {worker} did not disable their {provider} account on\n{at}: the attempt was {headline}.",
+        "stillLive": "The account is still live and nothing further happens on its own.",
+        "needsActionBodyHtml": "Offboarding for {worker} did not disable their {provider} account on {at}: the attempt was {headline}. The account is still live and nothing further happens on its own.",
+        "reason": "Reason: {detail}",
+        "fixText": "Disable the account by hand, or fix the cause above and re-run the\noffboarding pass.",
+        "fixHtml": "Disable the account by hand, or fix the cause above and re-run the offboarding pass."
+      },
+      "digest": {
+        "urgency": {
+          "OVERDUE": "Overdue",
+          "URGENT": "Due Soon",
+          "UPCOMING": "Upcoming"
+        },
+        "entity": {
+          "CONTROL": "Control",
+          "EVIDENCE": "Evidence",
+          "POLICY": "Policy",
+          "VENDOR": "Vendor",
+          "TASK": "Task",
+          "RISK": "Risk",
+          "TEST_PLAN": "Test Plan",
+          "TREATMENT_PLAN": "Treatment Plan",
+          "TREATMENT_MILESTONE": "Treatment Milestone",
+          "AUDIT_CYCLE": "Audit Cycle",
+          "FINDING": "Finding",
+          "AUDIT_EVIDENCE_REQUEST": "Evidence Request"
+        },
+        "column": {
+          "status": "Status",
+          "type": "Type",
+          "name": "Name",
+          "details": "Details"
+        },
+        "summary": {
+          "overdue": "{count} overdue",
+          "urgent": "{count} due soon",
+          "upcoming": "{count} upcoming"
+        },
+        "reason": {
+          "overdue": "Overdue by {days, plural, one {# day} other {# days}}",
+          "due": "Due in {days, plural, one {# day} other {# days}}",
+          "expired": "Expired {days, plural, one {# day} other {# days}} ago",
+          "expires": "Expires in {days, plural, one {# day} other {# days}}"
+        },
+        "adminWhy": "You are receiving this as an admin of this workspace — not because these items are assigned to you. Assigning an owner moves an item out of this list and into theirs.",
+        "adminSubject": "{urgency}Unassigned: {items} need an owner",
+        "adminHeading": "Unassigned Compliance Items",
+        "adminLead": "{items} in this workspace{count, plural, one { has} other { have}} no owner assigned. {why}",
+        "deadlineItems": "{count} item(s)",
+        "deadlineSubject": "Compliance Deadline Digest: {items}{count, plural, one { needs} other { need}} attention",
+        "deadlineHeading": "Compliance Deadline Digest",
+        "deadlineText": "You have {items} that{count, plural, one { needs} other { need}} attention:",
+        "deadlineHtml": "You have {items} that{count, plural, one { needs} other { need}} your attention:",
+        "deadlineViewText": "View your dashboard: {link}",
+        "deadlineViewButton": "View Dashboard",
+        "evidenceItems": "{count} evidence item(s)",
+        "evidenceSubject": "Evidence Expiry Alert: {count} item(s) expiring",
+        "evidenceHeading": "Evidence Expiry Alert",
+        "evidenceLead": "{items}{count, plural, one { is expiring or has expired} other { are expiring or have expired}}:",
+        "evidenceAction": "Please upload refreshed evidence or extend retention dates.",
+        "evidenceViewText": "View evidence: {link}",
+        "evidenceViewButton": "View Evidence",
+        "vendorItems": "{count} vendor(s)",
+        "vendorSubject": "Vendor Renewal Alert: {items}{count, plural, one { needs} other { need}} attention",
+        "vendorHeading": "Vendor Renewal Alert",
+        "vendorLead": "{items}{count, plural, one { has} other { have}} upcoming or overdue reviews/renewals:",
+        "vendorViewText": "View vendors: {link}",
+        "vendorViewButton": "View Vendors"
+      },
+      "complianceDigest": {
+        "subject": "[{tenant}] Weekly Compliance Digest — {date}",
+        "title": "Weekly Compliance Digest — {tenant}",
+        "reportDate": "Report Date: {date}",
+        "heading": "Weekly Compliance Digest",
+        "notAvailable": "N/A",
+        "sectionCoverage": "── Control Coverage ──",
+        "coverageLine": "  Coverage: {percent}% ({implemented}/{applicable})",
+        "coverageChange": "  {days}d change: {delta}",
+        "sectionRisk": "── Risk Posture ──",
+        "riskTotals": "  Total: {total} | Open: {open}",
+        "riskSeverity": "  Critical: {critical} | High: {high}",
+        "riskChange": "  {days}d open change: {delta}",
+        "sectionEvidence": "── Evidence & Deadlines ──",
+        "evidenceLine": "  Overdue: {overdue} | Due ≤7d: {soon}",
+        "evidenceChange": "  {days}d overdue change: {delta}",
+        "sectionWork": "── Tasks & Findings ──",
+        "tasksLine": "  Open tasks: {open} ({overdue} overdue)",
+        "findingsLine": "  Open findings: {open}",
+        "findingsChange": "  {days}d findings change: {delta}",
+        "sectionAttention": "── Attention Required ──",
+        "attentionPolicies": "  {count} policies need review",
+        "attentionTasks": "  {count} overdue tasks",
+        "attentionEvidence": "  {count} overdue evidence items",
+        "attentionRisks": "  {count} critical risks",
+        "attentionNone": "No urgent items.",
+        "cardCoverage": "Control Coverage",
+        "coverageOf": "{implemented} of {applicable}",
+        "cardRisks": "Risks",
+        "risksOpenOf": "open of {total}",
+        "risksCritical": "{count} critical",
+        "cardEvidence": "Evidence",
+        "overdue": "overdue",
+        "evidenceDueThisWeek": "{count} due this week",
+        "cardTasks": "Tasks",
+        "open": "open",
+        "tasksOverdue": "{count} overdue",
+        "cardFindings": "Findings",
+        "cardAttention": "Attention Required",
+        "chipRisks": "{count, plural, one {# critical risk} other {# critical risks}}",
+        "chipEvidence": "{count} overdue evidence",
+        "chipTasks": "{count, plural, one {# overdue task} other {# overdue tasks}}",
+        "chipPolicies": "{count} policies need review",
+        "chipNone": "No urgent items",
+        "footer": "Inflect Compliance — automated weekly digest"
+      },
+      "invite": {
+        "subject": "Invitation to join {space} on Inflect",
+        "invitedBy": {
+          "workspace": "{inviter} invited you to join the workspace {space} on Inflect as {role}.",
+          "organization": "{inviter} invited you to join the organization {space} on Inflect as {role}."
+        },
+        "invited": {
+          "workspace": "You've been invited to join the workspace {space} on Inflect as {role}.",
+          "organization": "You've been invited to join the organization {space} on Inflect as {role}."
+        },
+        "accept": "Accept your invitation:",
+        "acceptLink": "Accept your invitation",
+        "expires": "This link expires in {days, plural, one {# day} other {# days}}.",
+        "ignore": "If you weren't expecting this, you can ignore this email.",
+        "role": {
+          "OWNER": "Owner",
+          "ADMIN": "Admin",
+          "EDITOR": "Editor",
+          "READER": "Reader",
+          "AUDITOR": "Auditor",
+          "EXTERNAL_AUDITOR": "External auditor"
+        }
+      },
+      "riskReport": {
+        "subject": "Scheduled risk report — {label}",
+        "body": "Your scheduled risk report \"{label}\" is attached ({file})."
+      }
+    },
+    "reports": {
+      "layout": {
+        "tenantFallback": "Tenant",
+        "confidential": "CONFIDENTIAL",
+        "confidentialNote": "This document contains sensitive compliance information and is intended for authorized personnel only.",
+        "generated": "Generated: {date}",
+        "framework": "Framework: {framework}",
+        "reportInformation": "Report Information",
+        "organization": "Organization",
+        "reportTitle": "Report Title",
+        "generatedAt": "Generated At",
+        "frameworkLabel": "Framework",
+        "status": "Status",
+        "contentHash": "Content Hash (SHA-256)",
+        "dataSources": "Data Sources",
+        "disclaimer": "This report reflects the state of the system at the time of generation. Data may have changed since this report was produced. This document is generated automatically and should be reviewed by authorized personnel before use in formal audit proceedings.",
+        "footer": "CONFIDENTIAL — Inflect Compliance",
+        "footerHash": " | Hash: {hash}…",
+        "page": "Page {page} of {total}",
+        "watermark": {
+          "DRAFT": "DRAFT",
+          "FINAL": "FINAL"
+        },
+        "total": "TOTAL",
+        "none": "—"
+      },
+      "treatment": {
+        "TREAT": "Mitigate",
+        "TOLERATE": "Accept",
+        "TRANSFER": "Transfer",
+        "AVOID": "Avoid",
+        "none": "Untreated"
+      },
+      "riskRegister": {
+        "title": "Risk Register",
+        "subtitle": "{count} risks assessed",
+        "sourceRegister": "Risk Register",
+        "sourceRegisterDescription": "All active risks with likelihood, impact, scoring, and treatment decisions.",
+        "sourceMappings": "Control Mappings",
+        "sourceMappingsDescription": "Controls linked to each risk for mitigation tracking.",
+        "summary": "Risk Summary",
+        "totalRisks": "Total Risks",
+        "band": "{name} ({min}–{max})",
+        "untreated": "Untreated",
+        "colRisk": "Risk",
+        "colThreat": "Threat",
+        "colLxI": "L×I",
+        "colScore": "Score",
+        "colTreatment": "Treatment",
+        "colOwner": "Owner",
+        "colControls": "Controls",
+        "unassigned": "Unassigned",
+        "totalCount": "{count} risks total",
+        "average": "Avg: {average}",
+        "untreatedCount": "{count} untreated"
+      },
+      "framework": {
+        "soa": "Statement of Applicability",
+        "coverageReadiness": "Coverage & Readiness",
+        "requirements": "Requirements",
+        "subtitle": "{section} — {framework}",
+        "soaDataSource": "All {count} Annex A controls with mapping, applicability, and implementation status.",
+        "requirementsDataSource": "All {count} {framework} requirements with mapping and implementation status.",
+        "annexRequirements": "{framework} Annex A requirements",
+        "frameworkRequirements": "{framework} requirements",
+        "gapSubtitle": "{framework} — {count} gaps identified",
+        "gapDataSource": "Automated compliance gap detection against {requirements}.",
+        "soaNoGaps": "All Annex A requirements are fully mapped, justified, and have associated evidence. The SoA is audit-ready.",
+        "frameworkNoGaps": "All {framework} requirements are fully mapped and have associated evidence. Coverage is audit-ready."
+      },
+      "readiness": {
+        "auditTitle": "Audit Readiness Report",
+        "gapTitle": "Gap Analysis Report",
+        "sourceVerdict": "Implementation Verdict",
+        "sourceVerdictDescription": "Per-requirement implemented / gap / excepted rollup across its applicable mapped controls.",
+        "sourceEvidence": "Control Evidence",
+        "sourceEvidenceDescription": "Evidence counts and overdue-task signals feeding the readiness score.",
+        "sourceCoverage": "Coverage & Readiness",
+        "sourceCoverageDescription": "Requirement mapping + implementation verdict against {requirements}.",
+        "sourceMappings": "Control Mappings",
+        "sourceMappingsDescription": "Requirement-to-control mappings driving the mapped / unmapped split.",
+        "sourceImplementation": "Implementation Status",
+        "sourceImplementationDescription": "Per-requirement implemented / gap rollup across its in-scope controls.",
+        "summary": "Summary",
+        "analysisSummary": "Analysis Summary",
+        "totalRequirements": "Total Requirements",
+        "mapped": "Mapped",
+        "coverage": "Coverage",
+        "implemented": "Implemented",
+        "gaps": "Gaps",
+        "excepted": "Excepted",
+        "readiness": "Readiness",
+        "unmapped": "Unmapped",
+        "mappedNotImplemented": "Mapped, not implemented",
+        "status": "Readiness Status",
+        "overdueTasks": " {count} task(s) are overdue.",
+        "auditReady": "Audit-ready — readiness score {score}/100. Every requirement is mapped and implemented, and every in-scope control carries current evidence.{overdue}",
+        "missingEvidence": "Readiness score {score}/100. Every requirement is mapped and implemented, but {count} in-scope control(s) lack current evidence.{overdue}",
+        "notReady": "Readiness score {score}/100. {parts}.{evidence}{overdue}",
+        "partImplemented": "{implemented} of {total} requirement(s) implemented",
+        "partGaps": "{count} not yet implemented",
+        "partExcepted": "{count} risk-accepted under an exception",
+        "partUnmapped": "{count} unmapped",
+        "partMissingEvidence": "{count} in-scope control(s) lack current evidence",
+        "evidenceNote": " {count} in-scope control(s) lack current evidence.",
+        "notYetReady": "No unmapped or unimplemented requirements remain, but this is not yet audit-ready: {parts}.",
+        "gapsToClose": "{total} gap(s) to close before audit: {unmapped} requirement(s) with no mapping, and {gaps} mapped but not yet implemented.",
+        "bySection": "Coverage by Section",
+        "colSection": "Section",
+        "colRequirements": "Requirements",
+        "colMapped": "Mapped",
+        "colCoverage": "Coverage",
+        "colCode": "Code",
+        "colRequirement": "Requirement",
+        "unmappedTitle": "Unmapped Requirements ({count})",
+        "noUnmappedTitle": "No Unmapped Requirements",
+        "everyMapped": "Every {requirements} requirement is mapped to at least one control."
+      },
+      "policy": {
+        "poweredBy": "POWERED BY",
+        "document": "Policy Document",
+        "classification": "CLASSIFICATION · {level}",
+        "level": {
+          "PUBLIC": "Public",
+          "INTERNAL": "Internal",
+          "CONFIDENTIAL": "Confidential",
+          "RESTRICTED": "Restricted"
+        },
+        "version": "Version",
+        "versionValue": "v{number}",
+        "effectiveFrom": "Effective from",
+        "nextReview": "Next review",
+        "owner": "Owner",
+        "toc": "Table of Contents",
+        "defaultSection": "Policy",
+        "untitledSection": "Section",
+        "noContent": "— (no content) —"
+      },
+      "processMap": {
+        "subtitle": "Process Map · v{version}"
+      },
+      "accessReview": {
+        "title": "Access Review Evidence",
+        "asOf": "as of {date}",
+        "noPeriod": "no period specified",
+        "sourceCampaign": "Access Review Campaign",
+        "sourceCampaignDescription": "Snapshot of tenant memberships at campaign creation, with reviewer verdict per user.",
+        "sourceExecution": "Decision Execution",
+        "sourceExecutionDescription": "Per-user outcome of REVOKE/MODIFY application against live TenantMembership at closeout.",
+        "sourceAudit": "Audit Log",
+        "sourceAuditDescription": "Hash-chained per-decision audit entries are persisted alongside this artifact.",
+        "campaignMetadata": "Campaign metadata",
+        "campaign": "Campaign: {name}",
+        "people": "Scope: {scope} • Reviewer: {reviewer} • Created by: {creator} • Closed by: {closer} on {closedAt} UTC",
+        "summary": "Summary",
+        "subjects": "Subjects",
+        "confirmed": "Confirmed",
+        "revoked": "Revoked",
+        "modified": "Modified",
+        "pending": "Pending",
+        "executed": "Executed",
+        "sourceSnapshot": "Source snapshot",
+        "provenance": "Certified against snapshot {snapshot} of connection {connection}, interpreted under mapping version {mapping}. The application's reported rows hash to {hash}. Re-deriving that hash from the stored rows proves this certification was made against those rows and not a later state.",
+        "coverageVerified": "Population coverage: VERIFIED. The pull observed the application's whole account table itself, so these subjects are every account the application held when it was read.",
+        "coverageUnverified": "Population coverage: UNVERIFIED. Nothing established that this snapshot holds every account the application has — a connector that reads one of several stores produces a snapshot indistinguishable from one that reads them all. This artefact evidences that the accounts listed were reviewed. It does not attest that they are the application's whole population.",
+        "decisions": "Per-user decisions",
+        "colSubject": "Subject",
+        "colSnapshotRole": "Snapshot Role",
+        "colDecision": "Decision",
+        "colTargetRole": "Target Role",
+        "colOutcome": "Outcome",
+        "colMethod": "Attributed by",
+        "colNotes": "Notes"
+      },
+      "riskReport": {
+        "subtitle": "Risk quantification report",
+        "portfolioSummary": "Portfolio summary",
+        "totalRisks": "Total risks",
+        "quantified": "Quantified",
+        "totalAle": "Total ALE",
+        "maxAle": "Max single ALE",
+        "var95": "VaR-95",
+        "var99": "VaR-99",
+        "appetite": "Appetite",
+        "revenueAtRisk": "Revenue at risk",
+        "topRisks": "Top risks by ALE",
+        "colRisk": "Risk",
+        "colCategory": "Category",
+        "colAle": "ALE",
+        "badYear": "{mean} · bad yr {p90}"
       }
     }
+  },
+  "financialYearEnd": {
+    "title": "Financial year end",
+    "description": "The last day of this workspace's financial year. Vendor monitoring measures each vendor's SOC 1 report period against it (ISA 402). Until it is set, the gap to the year end is not measured.",
+    "notSet": "Not set",
+    "month": "Month",
+    "day": "Day",
+    "saved": "Financial year end saved",
+    "saveFailed": "Could not save the financial year end."
   },
   "workspaceLanguage": {
     "title": "Workspace language",
@@ -19732,6 +20985,8 @@
       "FRAMEWORK_UPDATED": "{added} new requirement(s) affect you.",
       "FRAMEWORK_UPDATED_REVIEW": "{added} new requirement(s) affect you, {flagged} control(s) need re-review.",
       "A2A_INVITATION_ACCEPTED": "Read its agent card and approve it to start exchanging tasks. Nothing is exchanged until you do.",
+      "COMMENT_ADDED": "{label}: new comment",
+      "COMMENT_REPLY": "{label}: new reply",
       "count": {
         "one": "{n} question",
         "other": "{n} questions"
@@ -19769,7 +21024,16 @@
         "FINAL_1MONTH": "1-month final report"
       },
       "somebody": "A member",
-      "attestation": "Attestation"
+      "attestation": "Attestation",
+      "EVIDENCE_REQUEST_OPENED": "{label} was opened for you.",
+      "EVIDENCE_REQUEST_SUBMITTED": "{label} was submitted for your review.",
+      "EVIDENCE_REQUEST_RETURNED": "{label} was returned to you for more.",
+      "EVIDENCE_REQUEST_ACCEPTED": "{label} was accepted.",
+      "EVIDENCE_REQUEST_REOPENED": "{label} was reopened and returned to you.",
+      "EVIDENCE_REQUEST_CANCELLED": "{label} was cancelled.",
+      "EVIDENCE_REQUEST_DUE_WEEK": "{label} is due in one week.",
+      "EVIDENCE_REQUEST_DUE_DAY": "{label} is due tomorrow.",
+      "EVIDENCE_REQUEST_DUE_TODAY": "{label} is due today."
     }
   },
   "agentMetrics": {
@@ -20264,5 +21528,149 @@
     "PEOPLE": "People controls",
     "PHYSICAL": "Physical controls",
     "TECHNOLOGICAL": "Technological controls"
+  },
+  "euAiActOptions": {
+    "subliminal_manipulation": "Art.5(1)(a) — Subliminal or purposefully manipulative techniques that distort behaviour and cause harm",
+    "exploits_vulnerabilities": "Art.5(1)(b) — Exploits vulnerabilities due to age, disability, or a specific social/economic situation",
+    "social_scoring": "Art.5(1)(c) — Social scoring leading to detrimental or unfavourable treatment",
+    "predictive_policing_profiling": "Art.5(1)(d) — Predicting criminal offending based solely on profiling or personality traits",
+    "facial_scraping": "Art.5(1)(e) — Untargeted scraping of facial images to build recognition databases",
+    "emotion_workplace_education": "Art.5(1)(f) — Inferring emotions in the workplace or education institutions",
+    "biometric_categorisation_sensitive": "Art.5(1)(g) — Biometric categorisation inferring sensitive attributes (race, beliefs, sexual orientation, …)",
+    "realtime_remote_biometric_le": "Art.5(1)(h) — Real-time remote biometric identification in public spaces for law enforcement",
+    "biometrics": "Annex III(1) — Biometrics — remote identification, categorisation, or emotion recognition",
+    "critical_infrastructure": "Annex III(2) — Safety component in critical infrastructure (digital, traffic, utilities)",
+    "education": "Annex III(3) — Education and vocational training (admissions, scoring, proctoring)",
+    "employment": "Annex III(4) — Employment, worker management, and access to self-employment",
+    "essential_services": "Annex III(5) — Access to essential services (credit scoring, benefits, emergency dispatch, insurance)",
+    "law_enforcement": "Annex III(6) — Law enforcement",
+    "migration_border": "Annex III(7) — Migration, asylum, and border control management",
+    "justice_democracy": "Annex III(8) — Administration of justice and democratic processes",
+    "direct_interaction": "Art.50(1) — Interacts directly with people (e.g. a chatbot / assistant)",
+    "synthetic_content": "Art.50(2) — Generates synthetic audio, image, video, or text content",
+    "emotion_or_biometric_categorisation": "Art.50(3) — Emotion recognition or biometric categorisation (not otherwise prohibited/high-risk)",
+    "deep_fake": "Art.50(4) — Produces deep-fake or manipulated image/audio/video content",
+    "none": "None / not applicable",
+    "roleDeployer": "Deployer — we use the system",
+    "roleProvider": "Provider — we develop / place it on the market"
+  },
+  "comments": {
+    "heading": "Comments",
+    "loading": "Loading comments…",
+    "loadFailed": "The comments could not be loaded.",
+    "empty": "No comments yet.",
+    "newLabel": "New comment",
+    "placeholder": "Write a comment",
+    "post": "Comment",
+    "reply": "Reply",
+    "replyLabel": "Reply",
+    "replyPlaceholder": "Write a reply",
+    "postReply": "Post reply",
+    "edit": "Edit",
+    "editLabel": "Edit comment",
+    "save": "Save",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "removed": "Comment removed",
+    "removedToast": "Comment removed",
+    "undo": "Undo",
+    "edited": "edited",
+    "unknownAuthor": "Someone",
+    "failed": "The comment could not be saved.",
+    "truncated": "Only the first 500 comments are shown.",
+    "readOnly": "You can read these comments but not add to them.",
+    "open": "Comments ({count})",
+    "sheetTitle": "Checklist item comments"
+  },
+  "externalAudit": {
+    "title": "External audit",
+    "notYetShared": "Nothing has been shared with you here yet. When the workspace shares areas for your audit, they will appear on this page.",
+    "signOut": "Sign out",
+    "home": "Home",
+    "navLabel": "Shared areas",
+    "homeTitle": "Shared with you",
+    "homeDescription": "The areas this workspace has opened for your audit. Everything here is read-only.",
+    "viewOnly": "View",
+    "viewAndDownload": "View and download files",
+    "sharedBy": "Shared with you by {name} until {date}",
+    "sharedUntil": "Shared with you until {date}",
+    "scopeCycles": "Audit cycles: {list}",
+    "scopeWorkspace": "The whole workspace",
+    "readOnly": "Read-only. Select a row to see its details.",
+    "searchPlaceholder": "Search {area}…",
+    "loadError": "This could not be loaded. Try again.",
+    "emptyTitle": "Nothing here yet",
+    "emptyDesc": "Nothing in this area has been shared with you.",
+    "emptyMatchingTitle": "No matches",
+    "emptyMatchingDesc": "Nothing matches your search.",
+    "download": "Download file",
+    "yes": "Yes",
+    "no": "No",
+    "areas": {
+      "CONTROLS": "Controls",
+      "EVIDENCE": "Evidence",
+      "POLICIES": "Policies",
+      "RISKS": "Risks",
+      "ASSETS": "Assets",
+      "VENDORS": "Vendors",
+      "TESTS": "Tests",
+      "FINDINGS": "Findings",
+      "AUDITS": "Audits",
+      "AUDIT_PACKS": "Audit packs"
+    },
+    "col": {
+      "code": "Code",
+      "name": "Name",
+      "title": "Title",
+      "status": "Status",
+      "applicability": "Applicability",
+      "frameworks": "Frameworks",
+      "type": "Type",
+      "collected": "Collected",
+      "nextReview": "Next review",
+      "category": "Category",
+      "version": "Version",
+      "key": "Key",
+      "treatment": "Treatment",
+      "inherent": "Inherent score",
+      "residual": "Residual score",
+      "classification": "Classification",
+      "criticality": "Criticality",
+      "subprocessor": "Subprocessor",
+      "country": "Country",
+      "control": "Control",
+      "frequency": "Frequency",
+      "lastResult": "Last result",
+      "lastRun": "Last run",
+      "severity": "Severity",
+      "audit": "Audit",
+      "framework": "Framework",
+      "cycle": "Audit cycle",
+      "frozen": "Frozen"
+    },
+    "field": {
+      "controls": "Linked controls",
+      "lastTested": "Last tested",
+      "objective": "Objective",
+      "successCriteria": "Success criteria",
+      "testingMethodology": "Testing methodology",
+      "applicabilityJustification": "Applicability justification",
+      "requirements": "Mapped requirements",
+      "link": "Link",
+      "content": "Content",
+      "file": "File",
+      "description": "Description",
+      "confidentiality": "Confidentiality",
+      "integrity": "Integrity",
+      "availability": "Availability",
+      "website": "Website",
+      "dataAccess": "Data access",
+      "runs": "Recent runs",
+      "dueDate": "Due date",
+      "checklistCount": "Checklist items",
+      "findingCount": "Findings",
+      "scope": "Scope",
+      "criteria": "Criteria"
+    }
   }
 }

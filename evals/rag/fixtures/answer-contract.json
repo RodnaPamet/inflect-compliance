@@ -35,6 +35,28 @@
                 "k": 10
             },
             "usage": null
+        },
+        {
+            "answer": "Yes, the policy requires it, and a control implements it.",
+            "retrieved": [
+                {
+                    "sourceModel": "PolicyVersion",
+                    "sourceId": "version-am",
+                    "chunkIndex": 2,
+                    "text": "Implement multi-factor authentication for accessing critical information systems."
+                }
+            ],
+            "retriever": {
+                "embeddingModel": "intfloat/multilingual-e5-small",
+                "k": 10
+            },
+            "usage": null,
+            "toolResults": [
+                {
+                    "name": "list_controls",
+                    "text": "{\"controls\": [{\"code\": \"AC-7\", \"name\": \"Multi-factor authentication\"}]}"
+                }
+            ]
         }
     ],
     "refused": [
@@ -94,6 +116,23 @@
                     "k": 10
                 },
                 "usage": null
+            }
+        },
+        {
+            "why": "a tool result without its name",
+            "body": {
+                "answer": "x",
+                "retrieved": [],
+                "retriever": {
+                    "embeddingModel": "m",
+                    "k": 10
+                },
+                "usage": null,
+                "toolResults": [
+                    {
+                        "text": "y"
+                    }
+                ]
             }
         }
     ],

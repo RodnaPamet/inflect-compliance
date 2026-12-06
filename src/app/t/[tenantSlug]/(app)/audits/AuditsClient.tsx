@@ -38,10 +38,34 @@ import {
 import { useCreateQueryParam } from '@inflect/ui/components/ui/hooks/use-create-query-param';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
+import { mayOpenExternalAuditorsPane } from '@/lib/external-audit/pane-access';
+import {
+    RECORDABLE_CHECKLIST_RESULTS,
+    isChecklistResult,
+    type ChecklistResultValue,
+} from '@/lib/audit-checklist-results';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import { auditWriteErrorFrom, auditWriteFailureMessage } from './_lib/audit-write-error';
+import { checklistPromptText } from './_lib/checklist-prompt';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { Sheet } from '@/components/ui/sheet';
+import { LazyCommentThread } from '@/components/comments/LazyCommentThread';
+import dynamic from 'next/dynamic';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { useTenantContext } from '@/lib/tenant-context-provider';
+import { membershipOpensAdminConsole } from '@/lib/auth/edge-admin-roles';
+import { mayOpenDsarRegister } from '@/lib/auth/dsar-register-access';
+
+/**
+ * The audit's evidence requests (#6039), loaded when an audit is open: the
+ * request form brings the date and people pickers, which the hub itself never
+ * needs, so they stay out of the page's first load.
+ */
+const AuditRequestsPanel = dynamic(
+    () => import('./requests/_components/AuditRequestsPanel').then((m) => m.AuditRequestsPanel),
+    { ssr: false },
+);
 
 // listAudits → AuditRepository.list (auditListSelect). The lighter LIST row
 // (distinct from the detail AuditDetail). List map callback stays untyped.
@@ -63,12 +87,24 @@ interface AuditsClientProps {
     hasNis2: boolean;
     /**
      * `ctx.permissions.canWrite` — the coarse tier `createAudit` and
-     * `updateAudit` assert (`assertCanWrite`), and the only gate either route
-     * has. Every write control on this page follows it: the create button (and
-     * `?create=1`), the status buttons, the checklist result pickers, Edit and
-     * Finding. A role without it sees the audit read-only.
+     * `updateAudit` assert (`assertCanWrite`) for the audit's own fields. The
+     * create button (and `?create=1`), the status buttons and Edit follow it.
      */
     canWrite: boolean;
+    /**
+     * The audit fieldwork floor (#6035, `mayDoAuditFieldwork`): `canWrite`, or
+     * `canRead` and `audits.fieldwork`. The checklist result pickers and the
+     * Finding button follow it, so the Auditor role records results and raises
+     * findings while seeing the rest of the audit read-only. Defaults to
+     * `canWrite`.
+     */
+    mayDoFieldwork?: boolean;
+    /**
+     * May raise a finding from the audit: `findings.create` (the key
+     * `POST /findings` asks) and the fieldwork floor (#6035). Decides the
+     * Finding button. Defaults to `canWrite`.
+     */
+    mayRaiseFindings?: boolean;
     translations: {
         title: string;
         listDescription: string;
@@ -85,6 +121,7 @@ interface AuditsClientProps {
         notTested: string;
         pass: string;
         fail: string;
+        notApplicable: string;
         checklist: string;
         findingsTab: string;
         selectAudit: string;
@@ -106,6 +143,8 @@ interface AuditChecklistItemRow {
     prompt: string;
     result: string;
     notes: string | null;
+    /** Its discussion threads (#6037), for the Comments button. */
+    commentCount?: number;
 }
 interface AuditFindingRow {
     id: string;
@@ -146,10 +185,27 @@ const FINDING_SEVERITY_VARIANT: Record<string, StatusBadgeVariant> = {
  * Client island for audits — handles master/detail, create form, checklist interactions.
  * Data is pre-fetched server-side and passed via props.
  */
-export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canWrite, translations: t }: AuditsClientProps) {
+export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canWrite, mayDoFieldwork = canWrite, mayRaiseFindings = canWrite, translations: t }: AuditsClientProps) {
     // `tx` covers strings not threaded through the server `translations` prop
     // (nav links, list counters) — mirrors the assets/risks island pattern.
     const tx = useTranslations('audits');
+    const tComments = useTranslations('comments');
+    // #6037 — the checklist item whose comments are open in the side panel.
+    const [commentsItem, setCommentsItem] = useState<AuditChecklistItemRow | null>(null);
+    // #6033 — the DSAR register, for a member the page admits who has no admin
+    // console to reach it from (an Auditor). Asked with the predicate the
+    // page's own gate reads, so the link is offered exactly where it opens.
+    const tenantCtx = useTenantContext();
+    const offersDsarRegister =
+        mayOpenDsarRegister(tenantCtx) && !membershipOpensAdminConsole(tenantCtx.membershipRole);
+    // #6034 — the workpapers page, on the gate its route asks: audits.manage or
+    // its read half audits.workpaper_view (OWNER, ADMIN, AUDITOR).
+    const offersWorkpapers =
+        tenantCtx.appPermissions?.audits?.manage === true || tenantCtx.appPermissions?.audits?.workpaper_view === true;
+    // #6045 — the External auditors pane replaced the retired auditor list.
+    // Offered on the rule its own server gate reads.
+    const offersExternalAuditors = mayOpenExternalAuditorsPane(tenantCtx);
+    const tc = useContentText();
     const toast = useToast();
     const [selected, setSelected] = useState<AuditDetail | null>(null);
     const [isFindingOpen, setIsFindingOpen] = useState(false);
@@ -198,7 +254,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
         selected?.frameworkKey ? CACHE_KEYS.frameworks.list() : null,
     );
     const frameworkName = (key: string) =>
-        (Array.isArray(frameworksQuery.data) ? frameworksQuery.data.find((f) => f.key === key)?.name : undefined) ?? key;
+        tc(Array.isArray(frameworksQuery.data) ? frameworksQuery.data.find((f) => f.key === key)?.name : undefined) ?? key;
     const cycleOptions = useMemo<ComboboxOption[]>(
         () => [
             { value: '', label: tx('hub.cyclePickerAll') },
@@ -369,19 +425,24 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
         return map[status] || status;
     };
 
-    const resultLabel = (result: string) => {
-        const map: Record<string, string> = { NOT_TESTED: t.notTested, PASS: t.pass, FAIL: t.fail };
-        return map[result] || result;
-    };
+    // Every stored result has a label (a missing one fails `tsc`), and the picker
+    // offers only the results a person may record (#6035).
+    const resultLabels = useMemo<Record<ChecklistResultValue, string>>(
+        () => ({ NOT_TESTED: t.notTested, PASS: t.pass, FAIL: t.fail, NOT_APPLICABLE: t.notApplicable }),
+        [t.notTested, t.pass, t.fail, t.notApplicable],
+    );
+    const resultLabel = (result: string) => (isChecklistResult(result) ? resultLabels[result] : result);
 
     const resultOptions = useMemo<ComboboxOption[]>(
-        () => [
-            { value: 'NOT_TESTED', label: t.notTested },
-            { value: 'PASS', label: t.pass },
-            { value: 'FAIL', label: t.fail },
-        ],
-        [t.notTested, t.pass, t.fail],
+        () => RECORDABLE_CHECKLIST_RESULTS.map((value) => ({ value, label: resultLabels[value] })),
+        [resultLabels],
     );
+    // A stored result the picker does not offer (one no writer may yet record)
+    // is never handed to it as the selection: the Combobox lists its selection
+    // among the options, which would offer the value for picking. The trigger
+    // names it through the placeholder instead.
+    const selectedResultOption = (result: string): ComboboxOption | null =>
+        resultOptions.find((o) => o.value === result) ?? null;
 
     // The header's destinations, named once: each is both a desktop link and,
     // on a phone, an item of the "⋯" menu.
@@ -544,20 +605,34 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                         <Link href={`/t/${tenantSlug}/audits/readiness`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-readiness-link">
                             {tx('hub.readiness')}
                         </Link>
-                        {/* PR-O — the internal auditor PORTAL was retired (it always
-                            returned an empty state for invited auditors). External
-                            review runs through the login-less /audit/shared/[token]
-                            page; internal reviewers use the pack pages. Only auditor
-                            MANAGEMENT (invite/grant/revoke) remains. */}
-                        <Link href={`/t/${tenantSlug}/audits/auditors`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-auditors-manage-link">
-                            {tx('hub.auditorManagement')}
-                        </Link>
+                        {/* #6045 — External auditors are invited, and their access
+                            set, from Admin → External auditors; the old auditor
+                            list was retired. Share links stay on each pack. */}
+                        {offersExternalAuditors && (
+                            <Link href={`/t/${tenantSlug}/admin/external-auditors`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-external-auditors-link">
+                                {tx('hub.externalAuditors')}
+                            </Link>
+                        )}
                         {/* #3677 — internal audit's queue of the auditor agent's
                             sampled workpapers. Every role may open it; it shows
                             only the reviews assigned to the viewer. */}
+                        {/* #6039 — what the auditors have asked the client for. */}
+                        <Link href={`/t/${tenantSlug}/audits/requests`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-evidence-requests-link">
+                            {tx('hub.evidenceRequests')}
+                        </Link>
                         <Link href={`/t/${tenantSlug}/audits/workpaper-reviews`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-workpaper-reviews-link">
                             {tx('hub.workpaperReviews')}
                         </Link>
+                        {offersWorkpapers && (
+                            <Link href={`/t/${tenantSlug}/audits/workpapers`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-workpapers-link">
+                                {tx('hub.workpapers')}
+                            </Link>
+                        )}
+                        {offersDsarRegister && (
+                            <Link href={`/t/${tenantSlug}/admin/dsar-requests`} className={cn(buttonVariants({ variant: 'secondary' }))} id="audits-dsar-register-link">
+                                {tx('hub.dsarRegister')}
+                            </Link>
+                        )}
                     </div>
                 </div>
 
@@ -742,37 +817,55 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                             {/* A read-only viewer, or a completed or cancelled
                                                 audit, gets no picker: the badge at the row's end
                                                 already states the result. */}
-                                            {canWrite && !readOnly && (
+                                            {mayDoFieldwork && !readOnly && (
                                                 <Combobox
                                                     hideSearch
                                                     options={resultOptions}
-                                                    selected={resultOptions.find(o => o.value === item.result) ?? null}
+                                                    selected={selectedResultOption(item.result)}
+                                                    placeholder={resultLabel(item.result)}
                                                     setSelected={(opt) => opt && updateChecklist(item.id, opt.value)}
                                                     matchTriggerWidth
                                                     // On `buttonProps`: the Combobox names its trigger from
                                                     // there and ignores a top-level `aria-label` (#4531).
                                                     buttonProps={{
                                                         className: 'w-full sm:w-auto text-xs',
-                                                        'aria-label': tx('list.resultFor', { prompt: item.prompt }),
+                                                        'aria-label': tx('list.resultFor', { prompt: checklistPromptText(item.prompt, tc) }),
                                                     }}
                                                     caret
                                                 />
                                             )}
                                             <div className="flex-1">
-                                                <p className="text-sm text-content-default">{item.prompt}</p>
+                                                <p className="text-sm text-content-default">{checklistPromptText(item.prompt, tc)}</p>
                                                 {item.notes && <p className="text-xs text-content-subtle mt-1">{item.notes}</p>}
                                             </div>
                                             {/* R8-PR5 — checklist result restates the Combobox above it. Demote to `tone="subtle"` so the row reads as one state signal, not two competing pills. */}
-                                            <StatusBadge tone="subtle" variant={CHECKLIST_RESULT_VARIANT[item.result] ?? DEFAULT_STATUS_VARIANT}>{resultLabel(item.result)}</StatusBadge>
+                                            <StatusBadge tone="subtle" variant={isChecklistResult(item.result) ? CHECKLIST_RESULT_VARIANT[item.result] : DEFAULT_STATUS_VARIANT}>{resultLabel(item.result)}</StatusBadge>
+                                            {/* #6037 — the item's discussion, in a side panel. */}
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                id={`checklist-comments-${item.id}`}
+                                                onClick={() => setCommentsItem(item)}
+                                            >
+                                                {tComments('open', { count: item.commentCount ?? 0 })}
+                                            </Button>
                                         </ShadedRow>
                                     ))}
                                 </div>
                             </div>
 
+                            <AuditRequestsPanel
+                                tenantSlug={tenantSlug}
+                                auditId={selected.id}
+                                readOnly={readOnly}
+                                mayDoFieldwork={mayDoFieldwork}
+                                checklistItems={selected.checklist.map((i) => ({ id: i.id, prompt: i.prompt }))}
+                            />
+
                             <div>
                                 <div className="mb-2 flex items-center justify-between gap-compact">
                                     <Heading level={3}>{t.findingsTab} ({selected.findings?.length || 0})</Heading>
-                                    {canWrite && !readOnly && (
+                                    {mayRaiseFindings && !readOnly && (
                                         <Button
                                             variant="secondary"
                                             size="sm"
@@ -794,7 +887,7 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                                                 className="text-sm font-medium text-content-default underline-offset-2 hover:underline"
                                                 id={`audit-finding-link-${f.id}`}
                                             >
-                                                {f.title}
+                                                {tc(f.title)}
                                             </Link>
                                             {/* The severity's label, not the stored enum value. */}
                                             <StatusBadge variant={FINDING_SEVERITY_VARIANT[f.severity] ?? 'info'}>
@@ -879,6 +972,34 @@ export function AuditsClient({ initialAudits, tenantSlug, cycleId, hasNis2, canW
                     }}
                 />
             )}
+
+            {/* #6037 — a checklist item's discussion. Closing it reloads the
+                audit, so the row's count follows what was posted. */}
+            <Sheet
+                open={commentsItem !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setCommentsItem(null);
+                        if (selected) void loadAudit(selected.id);
+                    }
+                }}
+                size="md"
+                title={tComments('sheetTitle')}
+            >
+                <Sheet.Header title={tComments('sheetTitle')} />
+                <Sheet.Body>
+                    {commentsItem && (
+                        <div className="space-y-default">
+                            <p className="text-sm text-content-default">{checklistPromptText(commentsItem.prompt, tc)}</p>
+                            <LazyCommentThread
+                                targetType="AUDIT_CHECKLIST_ITEM"
+                                targetId={commentsItem.id}
+                                idPrefix="checklist-item-comments"
+                            />
+                        </div>
+                    )}
+                </Sheet.Body>
+            </Sheet>
         </div>
     );
 }

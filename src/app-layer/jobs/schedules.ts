@@ -13,6 +13,7 @@
  *   - data-lifecycle:          daily at 03:00 UTC (purge + retention)
  *   - policy-review-reminder:  daily at 08:00 UTC (overdue review audit)
  *   - task-due-notification:   daily at 08:00 local (NOTIFICATIONS_TZ) (in-app task deadline reminders)
+ *   - evidence-request-due-notification: daily at 08:05 local (NOTIFICATIONS_TZ) (in-app evidence request deadline reminders)
  *   - retention-sweep:         daily at 04:00 UTC (evidence archival)
  *   - notification-dispatch:   daily at 07:00 UTC (single-pass: monitors + digest dispatch)
  *
@@ -107,6 +108,15 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         // waiting until tomorrow would leave an agent reading as busy for a day.
         pattern: '37 * * * *',
         description: 'Settle agentic workflow runs left RUNNING by an executor that died (pod eviction, OOM, rolling deploy). Each agent and each run is isolated, so one bad row does not stop the sweep; runs waiting on a human (AWAITING_APPROVAL / PAUSED) are never touched.',
+        defaultPayload: {},
+    },
+    {
+        name: 'a2a-push-delivery',
+        // Every minute (owner decision, 2026-12-06): a push is how a peer learns
+        // its task moved without polling, so a minute is the latency it is
+        // promised. A run with nothing due reads one indexed page and stops.
+        pattern: '* * * * *',
+        description: 'Send the A2A push notifications that are due: each task status change on a run a pinned peer subscribed to, signed with the workspace A2A key, to the push URL saved for that peer. Three attempts, then given up; tasks/get still answers.',
         defaultPayload: {},
     },
     {
@@ -540,6 +550,19 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         tz: env.NOTIFICATIONS_TZ,
         description:
             'Create in-app TASK_DUE notifications for tasks one week before, one day before, and on their due date.',
+        defaultPayload: {},
+    },
+    {
+        name: 'evidence-request-due-notification',
+        // Daily at 08:05 in NOTIFICATIONS_TZ: the task scan's working-day
+        // start and zone, five minutes later so the two scans do not share
+        // a tick. Rings the bell for open or returned evidence requests due
+        // in one week, tomorrow or today, for both sides (#6040). Idempotent
+        // by local-tz day (the dedupeKey unique index absorbs repeats).
+        pattern: '5 8 * * *',
+        tz: env.NOTIFICATIONS_TZ,
+        description:
+            'Create in-app evidence request reminders for open or returned requests one week before, one day before, and on their due date.',
         defaultPayload: {},
     },
     {

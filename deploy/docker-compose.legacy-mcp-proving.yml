@@ -70,7 +70,7 @@
 #
 services:
   legacy-mcp-proving:
-    image: node:24-alpine
+    image: node:24.23-alpine
     restart: unless-stopped
     working_dir: /srv
     command: ["node", "/srv/app.mjs"]

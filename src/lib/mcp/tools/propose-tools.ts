@@ -77,8 +77,17 @@ import {
     resolveOfferedTool,
     type McpInvocation,
 } from '../authorize';
-import { RpcErrorCode, type McpToolDescriptor, type McpToolResult } from '../protocol';
+import {
+    RpcErrorCode,
+    type McpElicitationContext,
+    type McpInputRequiredResult,
+    type McpToolDescriptor,
+    type McpToolResult,
+} from '../protocol';
+import { resolveFindingControlRefs } from './control-ref';
 import type { McpToolAuthorization } from './types';
+import { PROPOSE_TOOL_ANNOTATIONS } from '../tool-annotations';
+import { PROPOSE_OUTPUT_SCHEMA } from '../tool-output-schemas';
 
 export interface McpProposeTool {
     name: string;
@@ -196,7 +205,10 @@ export const PROPOSE_TOOLS: McpProposeTool[] = [
             'Propose one or more candidate FINDINGS for human approval (NOT ' +
             'created). Each item uses the finding create shape (severity, type, ' +
             'title required; type is NONCONFORMITY, OBSERVATION or OPPORTUNITY; ' +
-            'description, rootCause, …). Returns pending proposal ids.',
+            'description, rootCause, …). To link a control, send its controlId, or ' +
+            "controlRef: the control's code or name. A controlRef that matches several " +
+            'controls is put to the user to choose where the client supports it, and ' +
+            'otherwise refused with the candidates. Returns pending proposal ids.',
         inputSchema: proposeInputSchema('finding'),
         kind: 'FINDING',
         // The findings domain's READ scope, like every propose tool's: a
@@ -299,6 +311,9 @@ export function listProposeToolDescriptors(inv: McpInvocation): McpToolDescripto
         name: t.name,
         description: t.description,
         inputSchema: t.inputSchema,
+        // A propose call queues a proposal a person decides (#6115).
+        annotations: { ...PROPOSE_TOOL_ANNOTATIONS },
+        outputSchema: { ...PROPOSE_OUTPUT_SCHEMA },
     }));
 }
 
@@ -324,6 +339,26 @@ export async function runProposeTool(
     inv: McpInvocation,
     name: string,
     rawArgs: unknown,
+    origin?: { runId: string; stepSeq: number },
+): Promise<McpToolResult> {
+    // With no elicitation context nothing can answer `input_required`: an
+    // ambiguous `controlRef` is refused with its candidates instead.
+    const result = await runProposeToolAskingUser(inv, name, rawArgs, undefined, origin);
+    if ('resultType' in result) throw new Error('input_required without an elicitation context');
+    return result;
+}
+
+/**
+ * `runProposeTool` for a caller that can put a question to the user: the
+ * `/api/mcp` route, for a stateless request that declared form elicitation
+ * (#6121). The only question asked is which control a `propose_finding` item's
+ * `controlRef` names, when it is ambiguous; see `control-ref.ts`.
+ */
+export async function runProposeToolAskingUser(
+    inv: McpInvocation,
+    name: string,
+    rawArgs: unknown,
+    elicitation: McpElicitationContext | undefined,
     /**
      * WHICH STEP OF WHICH RUN is calling, when a run is.
      *
@@ -335,7 +370,7 @@ export async function runProposeTool(
      * for why absence here is an answer and not an omission.
      */
     origin?: { runId: string; stepSeq: number },
-): Promise<McpToolResult> {
+): Promise<McpToolResult | McpInputRequiredResult> {
     // 0. LOAD the tool through this invocation's pinned manifest rather than
     //    straight out of `PROPOSE_TOOLS` — the same door `runReadTool` uses, for
     //    the same reason. See `resolveOfferedTool` and `loadable-tools.ts`.
@@ -377,7 +412,16 @@ export async function runProposeTool(
     //    guarded, once each, with the guards' own audit rows), before any is
     //    written, and a batch with an item refused at either step queues
     //    nothing and is not charged.
-    const items = parsed.data.items;
+    // 2b. A finding item may name its control by code or name (#6121). Resolved
+    //     through `search_controls` and its own gate; an ambiguous name is put
+    //     to the user when the client can be asked, and refused with the
+    //     candidates when it cannot. Nothing is charged or written before it.
+    let items = parsed.data.items;
+    if (tool.kind === 'FINDING' && items.some((item) => 'controlRef' in item)) {
+        const refs = await resolveFindingControlRefs(inv, items, elicitation);
+        if (refs.kind === 'input_required') return refs.result;
+        items = refs.items;
+    }
     items.forEach((item, index) => {
         try {
             parseProposalPayload(tool.kind, 'CREATE', item);
@@ -453,7 +497,7 @@ export async function runProposeTool(
             ? `Proposed ${queued.length} ${proposalKindNoun(tool.kind)}(s), pending human approval in the tenant's agent-proposals review queue. Nothing was created.`
             : `Proposed ${queued.length} ${proposalKindNoun(tool.kind)}(s) for human approval; ${quarantined.length} were QUARANTINED by the content guard and did NOT enter the review queue. Nothing was created.`;
 
-    return {
+    const answered: McpToolResult = {
         content: [
             {
                 type: 'text',
@@ -493,4 +537,6 @@ export async function runProposeTool(
             },
         ],
     };
+    // The same body as an object, which `PROPOSE_OUTPUT_SCHEMA` describes (#6116).
+    return { ...answered, structuredContent: JSON.parse(answered.content[0].text) as Record<string, unknown> };
 }

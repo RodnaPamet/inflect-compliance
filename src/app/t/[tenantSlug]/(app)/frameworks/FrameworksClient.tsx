@@ -46,6 +46,8 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { usePublishDisplayedOrder } from '@/lib/hooks/use-entity-list-ids';
 import { CACHE_KEYS } from '@/lib/swr-keys';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { ContentText } from '@/components/ContentText';
 
 import { frameworkOrderKey } from './framework-order';
 
@@ -66,6 +68,13 @@ export interface FrameworksClientProps {
     coverages: Record<string, { coveragePercent: number; mapped: number; total: number }>;
     /** R2-P3 — framework keys whose coverage failed to compute (≠ genuine 0%). */
     coverageErrors?: string[];
+    /**
+     * #6030 — framework key → requirements with no control of their own that the
+     * tenant's controls on another framework reach through a crosswalk. Shown
+     * beside the percentage, never added to it: inherited coverage is not
+     * coverage. Absent or zero shows no hint.
+     */
+    inheritedReach?: Record<string, number>;
     tenantSlug: string;
     /**
      * Whether the viewer holds `frameworks.install` — the key the install API
@@ -143,6 +152,7 @@ interface FwRow {
     mapped: number;
     total: number;
     isInstalled: boolean;
+    inheritedReach: number;
     href: string;
     installHref: string;
     provenance: FwProvenance | null;
@@ -152,11 +162,13 @@ export function FrameworksClient({
     frameworks,
     coverages,
     coverageErrors = [],
+    inheritedReach = {},
     tenantSlug,
     canInstall = false,
     newUpdates = 0,
 }: FrameworksClientProps) {
     const t = useTranslations('frameworks');
+    const tc = useContentText();
     const [view, setView] = useViewMode('frameworks', 'cards');
     const href = (path: string) => `/t/${tenantSlug}${path}`;
 
@@ -222,13 +234,14 @@ export function FrameworksClient({
                     mapped: cov?.mapped ?? 0,
                     total: cov?.total ?? 0,
                     isInstalled: !!(cov && cov.mapped > 0),
+                    inheritedReach: inheritedReach[fw.key] ?? 0,
                     href: href(`/frameworks/${fw.key}`),
                     installHref: href(`/frameworks/${fw.key}/install`),
                     provenance: parseProvenance(fw.metadataJson),
                 };
             }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [frameworks, coverages, coverageErrors],
+        [frameworks, coverages, coverageErrors, inheritedReach],
     );
 
     // #98 — publish the order the page RENDERS so the framework detail page's
@@ -260,6 +273,23 @@ export function FrameworksClient({
         row.mapped > 0 && row.coveragePercent === 0
             ? t('list.coverageBelowOnePercent')
             : `${row.coveragePercent}%`;
+
+    // #6030 — the crosswalk hint. It links to the Coverage tab, where the panel
+    // names each requirement and the controls that reach it.
+    const inheritedHint = (row: FwRow) =>
+        row.coverageError || row.inheritedReach === 0 ? null : (
+            <Link
+                href={`${row.href}?tab=coverage`}
+                // `inline-flex` because an inline <a> ignores a min-height, and
+                // `pointer-coarse:min-h-11` so the 44px hit area is added on a
+                // touch screen only: the link's own box is one 16px line, which
+                // the audit measures as its tap target (#6010).
+                className="inline-flex items-center text-xs text-content-muted underline decoration-dotted hover:text-content-default pointer-coarse:min-h-11"
+                data-testid={`fw-inherited-reach-${row.key}`}
+            >
+                {t('list.inheritedReach', { count: row.inheritedReach })}
+            </Link>
+        );
 
     // #4459 — the framework's kind as a label, never the stored enum value
     // with its underscore turned into a space ("ISO STANDARD").
@@ -360,7 +390,7 @@ export function FrameworksClient({
                                                 className={cn('text-content-emphasis hover:underline', TEXT_LINK_HIT_AREA)}
                                                 data-testid={`fw-title-link-${row.key}`}
                                             >
-                                                {row.name}
+                                                {tc(row.name)}
                                             </Link>
                                         </span>
                                     }
@@ -387,7 +417,7 @@ export function FrameworksClient({
                                 >
                                     {row.description && (
                                         <p className="text-xs text-content-muted line-clamp-2">
-                                            {row.description}
+                                            {tc(row.description)}
                                         </p>
                                     )}
                                     {row.provenance && (
@@ -417,9 +447,10 @@ export function FrameworksClient({
                                                     ? 'brand'
                                                     : 'neutral'
                                             }
-                                            aria-label={`${row.name} coverage`}
+                                            aria-label={t('list.coverageAria', { name: tc(row.name) })}
                                         />
                                     )}
+                                    {inheritedHint(row)}
                                 </CardList.CardContent>
                             </CardList.Card>
                         );
@@ -444,7 +475,7 @@ export function FrameworksClient({
                                     href={row.original.href}
                                     className="font-medium text-content-emphasis hover:underline"
                                 >
-                                    {row.original.name}
+                                    <ContentText text={row.original.name} />
                                 </Link>
                             ),
                         },
@@ -478,9 +509,12 @@ export function FrameworksClient({
                                 row.original.coverageError ? (
                                     coverageUnknown
                                 ) : (
-                                    <span className="tabular-nums text-xs text-content-default">
-                                        {coverageFigure(row.original)}
-                                    </span>
+                                    <div className="flex flex-col gap-tight">
+                                        <span className="tabular-nums text-xs text-content-default">
+                                            {coverageFigure(row.original)}
+                                        </span>
+                                        {inheritedHint(row.original)}
+                                    </div>
                                 )
                             ),
                         },

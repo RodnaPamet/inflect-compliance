@@ -532,7 +532,7 @@ function buildExtended(url: string = env.DATABASE_URL ?? '') {
     // before soft-delete / PII rewrite.
     // Composition note: Epic B field-level encryption sits between
     // soft-delete (which rewrites delete → update) and PII (GAP-21,
-    // which encrypts User/AuditorAccount email/name). Inner-to-outer:
+    // which encrypts User email/name). Inner-to-outer:
     //   audit → soft-delete → field-encryption → PII → RLS-tripwire
     // Field-encryption needs to see the post-soft-delete write args
     // (so encrypt happens on the rewritten update payload) but BEFORE

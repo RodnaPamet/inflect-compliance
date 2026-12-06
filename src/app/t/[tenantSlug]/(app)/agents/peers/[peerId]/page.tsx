@@ -89,6 +89,7 @@ export default async function PeerDetailPage({
             observedCardHash: peer.observedCardHash,
             observedAt: iso(peer.observedAt),
             inboundMessagesPerHour: peer.inboundMessagesPerHour,
+            pushUrl: peer.pushUrl,
             riskTier: peer.riskTier,
             ownerUserId: peer.ownerUserId,
             ownerName: peer.owner?.name || peer.owner?.email || null,

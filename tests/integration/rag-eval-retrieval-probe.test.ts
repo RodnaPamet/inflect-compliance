@@ -136,7 +136,7 @@ describeFn('the Ragas retrieval stage against pgvector under RLS', () => {
     });
 
     it('refuses to key exact plans by the gate’s revision, which states the index', () => {
-        expect(knowledgeRetrieverRevision({ model: measured.model, dimensions: measured.dims }).indexParams.method).toBe('hnsw');
+        expect(knowledgeRetrieverRevision({ model: measured.model, dimensions: measured.dims }, null).indexParams.method).toBe('hnsw');
         expect(probed).toBeInstanceOf(ProbeRefusal);
         expect((probed as ProbeRefusal).reason).toBe('PLANS_DISAGREE_WITH_REVISION');
     });
@@ -145,7 +145,7 @@ describeFn('the Ragas retrieval stage against pgvector under RLS', () => {
         const record = {
             setHash: ragSetHash(SET),
             corpus: 'seed',
-            retrieverRevision: knowledgeRetrieverRevision({ model: measured.model, dimensions: measured.dims }),
+            retrieverRevision: knowledgeRetrieverRevision({ model: measured.model, dimensions: measured.dims }, null),
             judgeRevision: { provider: 'anthropic', model: 'claude-haiku-4-5', embeddingModel: 'm', ragasVersion: '0.4.3', priceTableHash: `sha256:${'0'.repeat(64)}` },
             answerRevision: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
             ranAt: new Date().toISOString(),

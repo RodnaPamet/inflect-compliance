@@ -8,8 +8,10 @@
  * names its real framework.
  *
  * Pure + exported so it can be unit-tested directly (PDF text extraction is
- * environment-fragile; the label logic is not).
+ * environment-fragile; the label logic is not). Worded in the report's
+ * language (#5996); the English catalogue reads exactly as these did.
  */
+import type { ReportWording } from '@/lib/pdf/wording';
 
 export interface FrameworkLabelInput {
     /** Version-qualified display name, e.g. "ISO 27001:2022" or "SOC 2". */
@@ -29,15 +31,16 @@ export interface AuditReadinessLabels {
     tableSectionTitle: string;
 }
 
-export function auditReadinessLabels(fw: FrameworkLabelInput): AuditReadinessLabels {
-    const section = fw.hasStatementOfApplicability ? 'Statement of Applicability' : 'Coverage & Readiness';
+export function auditReadinessLabels(fw: FrameworkLabelInput, w: ReportWording): AuditReadinessLabels {
+    const { t } = w;
+    const section = t(fw.hasStatementOfApplicability ? 'framework.soa' : 'framework.coverageReadiness');
     return {
-        reportSubtitle: `${section} — ${fw.frameworkName}`,
+        reportSubtitle: t('framework.subtitle', { section, framework: fw.frameworkName }),
         applicabilitySection: section,
         dataSourceDescription: fw.hasStatementOfApplicability
-            ? `All ${fw.requirementCount} Annex A controls with mapping, applicability, and implementation status.`
-            : `All ${fw.requirementCount} ${fw.frameworkName} requirements with mapping and implementation status.`,
-        tableSectionTitle: fw.hasStatementOfApplicability ? 'Statement of Applicability' : 'Requirements',
+            ? t('framework.soaDataSource', { count: fw.requirementCount })
+            : t('framework.requirementsDataSource', { count: fw.requirementCount, framework: fw.frameworkName }),
+        tableSectionTitle: t(fw.hasStatementOfApplicability ? 'framework.soa' : 'framework.requirements'),
     };
 }
 
@@ -52,16 +55,18 @@ export interface GapAnalysisLabels {
 export function gapAnalysisLabels(
     fw: FrameworkLabelInput,
     gapCount: number,
+    w: ReportWording,
 ): GapAnalysisLabels {
+    const { t } = w;
     const requirementsPhrase = fw.hasStatementOfApplicability
-        ? `${fw.frameworkName} Annex A requirements`
-        : `${fw.frameworkName} requirements`;
+        ? t('framework.annexRequirements', { framework: fw.frameworkName })
+        : t('framework.frameworkRequirements', { framework: fw.frameworkName });
     return {
-        reportSubtitle: `${fw.frameworkName} — ${gapCount} gaps identified`,
-        dataSourceDescription: `Automated compliance gap detection against ${requirementsPhrase}.`,
+        reportSubtitle: t('framework.gapSubtitle', { framework: fw.frameworkName, count: gapCount }),
+        dataSourceDescription: t('framework.gapDataSource', { requirements: requirementsPhrase }),
         requirementsPhrase,
         noGapsParagraph: fw.hasStatementOfApplicability
-            ? 'All Annex A requirements are fully mapped, justified, and have associated evidence. The SoA is audit-ready.'
-            : `All ${fw.frameworkName} requirements are fully mapped and have associated evidence. Coverage is audit-ready.`,
+            ? t('framework.soaNoGaps')
+            : t('framework.frameworkNoGaps', { framework: fw.frameworkName }),
     };
 }

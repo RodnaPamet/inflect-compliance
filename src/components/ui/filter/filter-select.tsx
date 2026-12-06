@@ -621,7 +621,7 @@ function FilterButton({
       // value (the top-level filter-type list), so cmdk has a
       // stable searchable token in both modes.
       value={`${label} ${option?.value ?? filter.key}`}
-      keywords={[label]}
+      keywords={[label, ...(option?.keywords ?? [])]}
       onSelect={onSelect}
       onMouseDown={(e) => {
         // Keep the search input focused when selecting with mouse
@@ -668,6 +668,7 @@ const CommandEmpty = ({
   onSelect: () => void;
   askAI?: boolean;
 }>) => {
+  const tFilter = useTranslations("ui.filterList");
   // If the selected filter has no options (and shouldFilter is true,
   // meaning it's leveraging Command.List's native filtering and not external/async filtering),
   // show the search input as an option
@@ -680,7 +681,7 @@ const CommandEmpty = ({
     if (!search)
       return (
         <Command.Empty className="p-2 text-center text-sm text-content-muted">
-          Start typing to search...
+          {tFilter("startTyping")}
         </Command.Empty>
       );
 

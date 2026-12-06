@@ -20,6 +20,9 @@ Open **{{ui:nav.controls}}** under **{{ui:nav.govern}}** and click a control's n
 | Create tasks from the **{{ui:controls.detailPage.tabTasks}}** tab | Owner, Admin, Editor |
 | Request or renew an exception | Owner, Admin, Editor |
 | Approve or reject an exception | Owner, Admin |
+| Comment, and reply in a discussion | Owner, Admin, Editor, Auditor |
+| Edit or remove your own comment | Owner, Admin, Editor, Auditor |
+| Remove anybody's comment | Owner, Admin |
 
 If your workspace uses custom roles, the page offers only what your role's permissions allow.
 
@@ -45,6 +48,7 @@ On the right: **{{ui:controls.detailPage.whereUsed}}**, and, if you can edit, th
 | **{{ui:controls.detailPage.tabActivity}}** | Everything that has happened to the control, newest first |
 | **{{ui:controls.detailPage.tabTests}}** | Test plans a person runs on a schedule |
 | **{{ui:controls.detailPage.tabChecks}}** | Automated checks an integration runs |
+| **{{ui:controls.detailPage.tabComments}}** | Discussions about the control, and their replies |
 
 The number on a tab counts what it holds.
 
@@ -89,6 +93,14 @@ When the control cannot be put in place as designed, click **{{ui:panels.excepti
 ### See where the control is used
 
 **{{ui:controls.detailPage.whereUsed}}** lists the requirements the control satisfies, the risks it mitigates, the assets it protects and the process maps that use it.
+
+### Discuss the control
+
+Open the **{{ui:controls.detailPage.tabComments}}** tab. Each comment starts a discussion, and the **{{ui:comments.reply}}** button under it adds a reply to that discussion. Anyone who can open the control reads the comments; Owners, Admins, Editors and Auditors write them. Commenting never lets you edit the control itself.
+
+You can **{{ui:comments.edit}}** your own comment, which then shows **{{ui:comments.edited}}**, and **{{ui:comments.remove}}** it. Owners and Admins can remove anybody's. A removed comment reads **{{ui:comments.removed}}**, and its replies stay. You have a few seconds to **{{ui:comments.undo}}** a removal.
+
+A new comment tells the control's owner in the notification bell; a reply also tells everyone who has already commented in that discussion. The notification names the item, never what was written.
 
 ## What happens next
 

@@ -179,7 +179,7 @@ type AppPerms = React.ComponentProps<typeof ControlsClient>['appPermissions'];
 /** `computePermissions` (src/lib/tenant-context.ts), restated: that module
  *  imports the Prisma client. */
 function coarse(role: Role): Coarse {
-    const level = { OWNER: 5, ADMIN: 4, EDITOR: 3, AUDITOR: 2, READER: 1, AI_ADMIN: 1 }[role];
+    const level = { OWNER: 5, ADMIN: 4, EDITOR: 3, AUDITOR: 2, READER: 1, AI_ADMIN: 1, EXTERNAL_AUDITOR: 0 }[role];
     return {
         canRead: level >= 1,
         canWrite: level >= 3,
@@ -768,5 +768,53 @@ describe('Controls list — a stored theme category reads as its label', () => {
         expect(label).not.toHaveClass('truncate');
         expect(label).toHaveClass('break-words');
         expect(label.closest('button')).toHaveClass('min-w-0');
+    });
+});
+
+// ─── The optional side panel (the toggle right of "Views") ───────────
+
+describe('Controls list — the side panel is optional', () => {
+    const toggle = () => document.getElementById('controls-side-panel-toggle') as HTMLElement;
+    const nameButton = () => screen.getByTestId(`control-title-${CUSTOM.id}`);
+
+    it('on by default: the name opens the quick view and does not navigate', async () => {
+        mountAs('OWNER');
+        await screen.findByText(CUSTOM.name);
+        await readsSettled();
+        expect(toggle().getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(nameButton());
+        await screen.findByTestId('control-edit-panel');
+        expect(mockNav.router.push).not.toHaveBeenCalled();
+    });
+
+    it('off: the side column goes, the name opens the control page, and the choice is remembered', async () => {
+        const view = mountAs('OWNER');
+        await screen.findByText(CUSTOM.name);
+        await readsSettled();
+        fireEvent.click(nameButton());
+        await screen.findByTestId('control-edit-panel');
+        fireEvent.click(toggle());
+        await waitFor(() => expect(toggle().getAttribute('aria-pressed')).toBe('false'));
+        expect(screen.queryByTestId('control-edit-panel')).toBeNull();
+        fireEvent.click(nameButton());
+        await waitFor(() =>
+            expect(mockNav.router.push).toHaveBeenCalledWith(`/t/acme/controls/${CUSTOM.id}`),
+        );
+        expect(screen.queryByTestId('control-edit-panel')).toBeNull();
+        view.unmount();
+        // A fresh mount reads the remembered choice.
+        mountAs('OWNER');
+        await screen.findByText(CUSTOM.name);
+        await waitFor(() => expect(toggle().getAttribute('aria-pressed')).toBe('false'));
+    });
+
+    it('a double click on the name opens the control page with the panel on', async () => {
+        mountAs('OWNER');
+        await screen.findByText(CUSTOM.name);
+        await readsSettled();
+        fireEvent.doubleClick(nameButton());
+        await waitFor(() =>
+            expect(mockNav.router.push).toHaveBeenCalledWith(`/t/acme/controls/${CUSTOM.id}`),
+        );
     });
 });

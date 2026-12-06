@@ -73,8 +73,18 @@ supervisor:0.1.5  -> sha256:fabcd01f…    recorded: sha256:07cc8b62…
 ```
 
 Those were the v0.1.5 pins and the movement that proved the point. The pins in
-`gateway.toml` are v0.1.6's, resolved 2026-10-29 and **verified in use** — a
-0.1.6 gateway running that config created a sandbox on them.
+`gateway.toml` are v0.1.6's, resolved 2026-10-29 and verified to PULL — a 0.1.6
+gateway running that config accepted a sandbox create on them.
+
+**That is weaker than it reads, and it was corrected on 2026-12-04 (#6080).**
+This sentence said "verified in use — created a sandbox", which sounds like a
+sandbox ran. It did not. `sandbox create` prints `Created sandbox`, `Sandbox
+allocated` and `Container created` before the supervisor is even contacted, and
+on this VM the supervisor then always failed (see
+`OPENSHELL_BIND_ADDRESS` below). Re-measured on 2026-12-03 by running 0.1.6 on
+fresh state: it failed identically to 0.1.10, so the upgrade was never the
+cause and no sandbox had ever become Ready here. The digests are still right;
+what was wrong is what "in use" was taken to mean.
 
 Both recorded digests still exist and still pull, so this is not a mistaken
 record: a **release** tag was re-pushed within 72 hours. Anyone who pinned
@@ -229,7 +239,7 @@ That warning disappearing is how you know the configuration took effect. Set in
 `/etc/openshell/env`, which is not in this repository:
 
 ```
-OPENSHELL_BIND_ADDRESS=<private address>    # default 127.0.0.1
+OPENSHELL_BIND_ADDRESS=0.0.0.0             # NOT the private address — see below
 OPENSHELL_SERVER_PORT=17670
 OPENSHELL_HEALTH_PORT=8081
 OPENSHELL_METRICS_PORT=9091
@@ -240,6 +250,57 @@ OPENSHELL_OIDC_JWKS_TTL=3600                # the renewal interval
 # OPENSHELL_OIDC_ISSUER=<issuer URL>        # validates `authorization: Bearer`
 # OPENSHELL_OIDC_AUDIENCE=<our client id>   # NOT the default `openshell-cli`
 ```
+
+### `OPENSHELL_BIND_ADDRESS` MUST ADMIT LOOPBACK — #6080
+
+This line said `<private address>` until 2026-12-04, and that instruction is why
+no sandbox on this gateway ever ran. It is worth the space because the failure
+is invisible from every surface an operator would check.
+
+**The supervisor dials loopback.** A sandbox's supervisor container runs on the
+HOST network and is handed, by the gateway itself:
+
+```
+OPENSHELL_ENDPOINT=https://127.0.0.1:17670
+extrahosts: [host.openshell.internal:127.0.0.1, host.docker.internal:127.0.0.1]
+```
+
+Bind to the private address alone and loopback is not listening, so the
+supervisor cannot fetch its startup configuration. It retries five times and the
+sandbox dies `ControlSupervisorStartFailed`, with `log push connect failed:
+failed to connect to OpenShell server` in the tail. Measured 2026-12-03:
+
+```
+127.0.0.1:17670    REFUSED   <- what the supervisor dials
+<private>:17670    OPEN      <- where a bound-to-private gateway listens
+```
+
+`0.0.0.0` serves both: loopback for the supervisor, the private address for the
+app VM. With it set, a sandbox runs its workload on both 0.1.6 and 0.1.10.
+
+**Why this is not a widening.** Ingress to this VM is closed by the VPC, not by
+the bind address: `deny-openshell-gateway-ingress` (priority 100) denies all
+ingress to the `openshell-gateway` tag, and `allow-openshell-gateway-from-app`
+(priority 90) admits only the app VM on 17670/8081/9091, plus IAP on 22. mTLS
+client-certificate verification is required on every connection regardless. The
+gateway's own server certificate already carries SANs for `127.0.0.1` and
+`localhost`, which is the upstream expectation this instruction contradicted.
+
+**Why nobody noticed for a month.** Three things each look like success:
+
+- The gateway reports `{"status":"healthy"}` and `openshell status` says
+  Connected — the control plane is fine; only the sandbox data path is broken.
+- `sandbox create` prints `Created sandbox`, `Sandbox allocated` and `Container
+  created` BEFORE the supervisor fails, so the first three lines of a broken run
+  are identical to a working one.
+- A plain container CAN reach the private address, which reads as "the network
+  is fine, so this must be an upstream bug". Upstream #4683 is that same
+  conclusion reached on macOS. It is the most misleading probe available here:
+  it says nothing about loopback.
+
+Do not set this back to a single address to "narrow" it. The narrowing is the
+firewall's job and it already does it; this value only decides whether the
+gateway's own sandboxes can talk to it.
 
 **This list was four variables until the VM existed, and three of the missing
 ones are fatal.** Without them the 0.1.6 gateway exits immediately:
