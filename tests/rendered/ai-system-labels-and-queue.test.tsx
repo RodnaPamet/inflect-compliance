@@ -330,4 +330,29 @@ describe('the detail page remembers its drafts and names its obligations (#4777)
         // A single long word must break rather than widen the row.
         expect(screen.getByRole('link', { name: 'Codes of conduct (voluntary)' }).className).toMatch(/\bbreak-words\b/);
     });
+
+    it('is still tappable once it has its own line', async () => {
+        // Wrapping the row fixed the clipping and made this link one line TALL:
+        // the 2026-12-05 run measured it 249x20 and 178x20, under the 24px
+        // floor, on all three configurations including the English one. A fix
+        // that moves a failure from one check to another is not a fix.
+        render(
+            <Wrapper>
+                <AiSystemDetailClient
+                    system={{
+                        ...HIGH_SYSTEM,
+                        requirementLinks: [{ id: 'l1', requirement: { id: 'r1', code: 'Art.95', title: 'Codes of conduct (voluntary)', framework: { key: 'EU-AI-ACT', name: 'EU AI Act' } } }],
+                    }}
+                    tenantSlug="acme"
+                    canWrite
+                    canOpenApprovalQueue
+                />
+            </Wrapper>,
+        );
+        const link = await screen.findByRole('link', { name: 'Codes of conduct (voluntary)' });
+        expect(link.className).toContain('pointer-coarse:min-h-11');
+        // A min-height does nothing to an inline element, so the display is
+        // half the fix.
+        expect(link.className).toMatch(/\binline-flex\b/);
+    });
 });

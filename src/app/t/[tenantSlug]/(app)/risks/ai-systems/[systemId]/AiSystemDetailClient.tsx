@@ -250,7 +250,11 @@ export function AiSystemDetailClient({ system, drafts: initialDrafts = [], tenan
                                 </StatusBadge>
                                 <Link
                                     href={`/t/${tenantSlug}/frameworks/${encodeURIComponent(l.requirement.framework.key)}`}
-                                    className="min-w-0 break-words text-content-default underline-offset-2 hover:underline"
+                                    // #6010 again: giving this link its own line (above) made it one
+                                    // line TALL — 20px, under the 24px floor — on all three
+                                    // configurations. `inline-flex` so a min-height applies at all,
+                                    // and the 44px floor on touch only, as `/frameworks` does.
+                                    className="inline-flex min-w-0 items-center break-words text-content-default underline-offset-2 hover:underline pointer-coarse:min-h-11"
                                 >
                                     {tc(l.requirement.title)}
                                 </Link>
