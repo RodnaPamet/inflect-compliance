@@ -132,6 +132,18 @@ flag `A2A_HOST_CONSUMERS` and the per-tenant `a2aHostConsumersEnabled`, both
 default off. The tenant's is the decision that carries the weaker guarantee, so
 a deployment-wide flag alone does not make it.
 
+**A host consumer that negotiates v1.0 speaks v1.0's shapes both ways** (#6149).
+`A2A-Version: 1.0` selects v1.0's method names, and since #6149 also its
+protobuf-JSON shapes (`src/lib/agentic/a2a/v1-wire.ts`). A request's message
+may use roles `ROLE_USER` / `ROLE_AGENT` and parts `{ text }` / `{ data }`
+(`{ url }` and `{ raw }` are files, refused by name), and its configuration
+`returnImmediately`. A `tenant` parameter must name this workspace. A message
+still in the v0.3 shape is read as before. Answers leave in v1.0's shapes, after
+the egress guard: `GetTask` a `Task` with no `kind`, `SendMessage` the oneof
+`{ task }`, and each streamed event the oneof `StreamResponse`. A v0.3 caller,
+and every pinned peer, is unchanged: a peer's answers are signed over their
+exact bytes.
+
 ### Inbound: a task becomes a run input
 
 There are two ways in, and one admission. `POST /api/a2a/:tenantSlug` is the

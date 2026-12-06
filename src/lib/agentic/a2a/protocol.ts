@@ -30,6 +30,7 @@
 import { z } from 'zod';
 
 import type { A2aMethod } from './receipt';
+import { v1ConfigurationToV03, v1MessageToV03 } from './v1-wire';
 
 /**
  * The methods a peer may send Inflect. `tasks/list` (#6122, owner decision
@@ -326,6 +327,35 @@ export type A2aInboundParse =
           readonly method?: string;
       };
 
+const INVALID: unique symbol = Symbol('invalid');
+
+/**
+ * A v1.0 caller's parameters as the v0.3 schemas read them (#6149), or
+ * `INVALID`. Only `tenant` is removed, and only when it names this workspace;
+ * every other member is translated or passed on for the strict schema to judge.
+ */
+function v1ParamsToV03(method: string, params: unknown, tenant: string): unknown {
+    if (typeof params !== 'object' || params === null || Array.isArray(params)) return params;
+    const out: Record<string, unknown> = { ...params };
+    if ('tenant' in out) {
+        if (out.tenant !== tenant) return INVALID;
+        delete out.tenant;
+    }
+    if (method === 'message/send' || method === 'message/stream') {
+        if ('message' in out) {
+            const message = v1MessageToV03(out.message);
+            if (message === null) return INVALID;
+            out.message = message;
+        }
+        if ('configuration' in out) {
+            const configuration = v1ConfigurationToV03(out.configuration);
+            if (configuration === null) return INVALID;
+            out.configuration = configuration;
+        }
+    }
+    return out;
+}
+
 /**
  * Parse a peer's request. Called only after the peer is authenticated, its
  * signature verified and its card admitted: this is the first read of content.
@@ -342,6 +372,13 @@ export function parseA2aInboundRequest(
      * what arrived.
      */
     methodAliases: Readonly<Record<string, string>> = {},
+    /**
+     * Set for a caller that negotiated v1.0 (#6149): its parameters arrive in
+     * v1.0's protobuf-JSON shapes and are read as the v0.3 ones before they are
+     * validated (`v1-wire.ts`). `tenant` is the URL's: a request naming another
+     * is refused, as the spec's `tenant` must match the interface's.
+     */
+    v1?: { readonly tenant: string },
 ): A2aInboundParse {
     let raw: unknown;
     try {
@@ -349,12 +386,18 @@ export function parseA2aInboundRequest(
     } catch {
         return { ok: false, reason: 'NOT_JSON', rpcId: null };
     }
-    const env = EnvelopeSchema.safeParse(raw);
-    if (!env.success) return { ok: false, reason: 'NOT_JSONRPC', rpcId: null };
-    const rpcId = env.data.id;
-    const method = methodAliases[env.data.method] ?? env.data.method;
+    const parsedEnv = EnvelopeSchema.safeParse(raw);
+    if (!parsedEnv.success) return { ok: false, reason: 'NOT_JSONRPC', rpcId: null };
+    const rpcId = parsedEnv.data.id;
+    const method = methodAliases[parsedEnv.data.method] ?? parsedEnv.data.method;
     if (!A2A_INBOUND_METHODS.has(method as A2aMethod)) {
-        return { ok: false, reason: 'METHOD_REFUSED', rpcId, method: env.data.method };
+        return { ok: false, reason: 'METHOD_REFUSED', rpcId, method: parsedEnv.data.method };
+    }
+    let env = parsedEnv;
+    if (v1) {
+        const params = v1ParamsToV03(method, parsedEnv.data.params, v1.tenant);
+        if (params === INVALID) return { ok: false, reason: 'PARAMS_INVALID', rpcId };
+        env = { ...parsedEnv, data: { ...parsedEnv.data, params } };
     }
 
     if (method === 'agent/getAuthenticatedExtendedCard') {
