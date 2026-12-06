@@ -515,6 +515,11 @@ services:
       # never reads it. To turn it off, remove the line and apply.
       # docs/deployment.md, "Automation rules from web events".
       AUTOMATION_WEB_EVENTS_ENABLED: "1"
+      # #6124 — the A2A card names the gRPC interface (at this origin, which
+      # Caddy routes to the `a2a-grpc` service). Set only beside that service:
+      # a card naming a binding nothing serves would send host consumers to a
+      # 502. Remove it with the service.
+      A2A_GRPC_INTERFACE: "1"
       # Step 6d — where the LOCAL_ONLY adjudication model lives. A
       # DEPLOYMENT value, never a tenant one: `src/env.ts` records that no
       # tenant setting reaches it, for the same SSRF reason the Jev host is
@@ -621,6 +626,71 @@ services:
     networks:
       - default
       - parser
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+
+  # ── A2A gRPC listener ─────────────────────────────────────────
+  # The A2A v1.0 gRPC binding (#6124; owner decision 2026-12-06: its own
+  # container). Same image, ENTRYPOINT overridden, as the worker is: it runs
+  # `dist/a2a-grpc.mjs`, which serves `lf.a2a.v1.A2AService` from the vendored
+  # proto and hands every call to the SAME inbound core the web tier's
+  # JSON-RPC and REST doors use, so host consumers only, the same admission and
+  # the same audit rows. Plaintext HTTP/2 on 50051, reachable only on the
+  # compose network: Caddy terminates TLS and routes
+  # `/lf.a2a.v1.A2AService/*` to it over h2c (deploy/caddy/Caddyfile).
+  # Watchtower-enabled so it updates in lockstep with `app`.
+  a2a-grpc:
+    logging: *default-logging
+    # No measurement yet: a new service. Sized as the worker was before its
+    # recorder history, from what it loads (the app's Prisma client, the
+    # inbound core, the codec) and nothing it renders: about a third of
+    # `app`'s 1024m. Re-measure from the recorder once it has a week of history
+    # and tighten as the worker's was.
+    mem_limit: 384m
+    # Request path, but a light one: decode, hand to the core, encode. Half a
+    # core keeps a burst of host-consumer calls off `app`'s share.
+    cpus: 0.5
+    image: ghcr.io/rodnapamet/inflect-compliance:latest
+    restart: unless-stopped
+    pull_policy: always
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["node dist/a2a-grpc.mjs"]
+    # One real gRPC call, `GetTask` with no tenant, which the listener refuses
+    # INVALID_ARGUMENT before the core is asked: a pass proves the socket, the
+    # HTTP/2 framing, the vendored contract and the handler, and writes nothing
+    # (scripts/a2a-grpc-healthcheck.ts).
+    healthcheck:
+      test: ["CMD", "node", "dist/a2a-grpc-healthcheck.mjs"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - ./.env.prod
+    environment:
+      DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
+      # As `app` and `worker`: the heap ceiling stated, sized below
+      # `mem_limit`. 288 under 384m is three quarters, leaving ~96 MiB for
+      # buffers, code and native memory.
+      NODE_OPTIONS: "--max-old-space-size=288"
+      # The port the listener binds, and the one the healthcheck calls.
+      A2A_GRPC_PORT: "50051"
+      # As `app`: a host consumer's run started here emits the same automation
+      # events it would over HTTP, and this process is a web-role bus
+      # (scripts/a2a-grpc.ts installs it as 'web').
+      AUTOMATION_WEB_EVENTS_ENABLED: "1"
+    volumes:
+      # As `app`: a run started here may write evidence the app then serves.
+      - app-uploads:/data/uploads
+      # Prisma 7 resolves its config at runtime; same reason as `app`.
+      - ./prisma.config.ts:/app/prisma.config.ts:ro
+    expose:
+      - "50051"
     labels:
       com.centurylinklabs.watchtower.enable: "true"
 

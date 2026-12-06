@@ -2643,7 +2643,7 @@ in B, approve B's card in A. Five rules in it are easy to undo:
   inviter could refuse.
 
 **A2A messaging** (`usecases/a2a-inbound.ts`, `a2a-outbound.ts`, since #3679)
-carries tasks both ways with one pinned peer. Thirteen rules in it are easy to undo:
+carries tasks both ways with one pinned peer. Fourteen rules in it are easy to undo:
 
 - **`tasks/list` is a pinned peer's own tasks, thirty days, state only** (#6122,
   owner decisions 2026-12-05). `taskListFor` reads `inboundPeerId` = the peer,
@@ -2678,6 +2678,18 @@ carries tasks both ways with one pinned peer. Thirteen rules in it are easy to u
   and nothing else (`BINDING_ADMITS_HOST_CONSUMERS_ONLY`) and v1.0 only. Never
   add a check to the route: a second door with its own rules is the thing to
   refuse. A v1.0 host caller's shapes, both ways, are `v1-wire.ts`'s (#6149).
+
+- **The gRPC binding is the same door in its own container** (#6124, owner
+  decisions 2026-12-06). `a2a-grpc` (`scripts/a2a-grpc.ts`, the app image with
+  its entrypoint overridden, `deploy/docker-compose.prod.yml`) serves
+  `lf.a2a.v1.A2AService` from `vendor/a2a-proto/v1.0.1`, byte-identical to the
+  spec (`a2a-proto-matches-its-provenance` holds the blob shas). It decodes each
+  call to proto3 JSON, makes it the JSON-RPC request it means
+  (`grpc-binding.ts`) and calls `handleInboundA2a` with `binding: 'GRPC'`: host
+  consumers only, v1.0 only, and no rule in the listener. Encoding is strict (an
+  undefined member fails INTERNAL, never dropped). Caddy routes
+  `/lf.a2a.v1.A2AService/*` to it over h2c; `A2A_GRPC_INTERFACE` on `app` lists
+  it on the card, and is set only beside the service.
 
 - **The outbound rung lives on the `a2a-peer` connection, never on the peer.**
   The send is that connection's external tool, and its A2A branch in

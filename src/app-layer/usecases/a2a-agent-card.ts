@@ -22,6 +22,7 @@ import { runInGlobalContext } from '@/lib/db/rls-middleware';
 import { runInTenantContext } from '@/lib/db-context';
 import { inflectA2aOrigin } from '@/lib/agentic/a2a/origin';
 import { hostConsumersAdmitted } from '@/lib/agentic/a2a/host-consumer';
+import { flueEnvEnabled } from '@/lib/agentic/agent-driver';
 import { advertisedA2aSkills } from '@/lib/agentic/a2a/host-card-skills';
 import {
     buildInflectAgentCard,
@@ -153,6 +154,8 @@ export async function getTenantA2aHostConsumerCard(input: {
         previous,
         now: input.now ?? new Date(),
         skills: advertisedA2aSkills(),
+        // The v1.0 card names the gRPC interface only where the listener runs.
+        grpc: flueEnvEnabled(env.A2A_GRPC_INTERFACE),
     };
     // Two shapes, not two spellings: v1.0 replaces the top-level url and
     // protocolVersion with `supportedInterfaces`, and carries Inflect's

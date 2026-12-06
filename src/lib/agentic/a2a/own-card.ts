@@ -317,9 +317,10 @@ export interface InflectV1AgentInterface {
     readonly url: string;
     /**
      * `protocol_binding` in the proto. JSONRPC at the endpoint, and since #6124
-     * HTTP+JSON at its `/rest` interface, which admits host consumers only.
+     * HTTP+JSON at its `/rest` interface and GRPC at the origin (the gRPC
+     * listener), both of which admit host consumers only.
      */
-    readonly protocolBinding: 'JSONRPC' | 'HTTP+JSON';
+    readonly protocolBinding: 'JSONRPC' | 'HTTP+JSON' | 'GRPC';
     readonly protocolVersion: string;
     /** v1.0's native tenant scoping, which the per-tenant URL already encodes. */
     readonly tenant: string;
@@ -420,7 +421,17 @@ export type InflectV1Card = InflectV1CardOver<InflectV1ExtensionParamsSigned> & 
  * either, which is the whole point of the field.
  */
 export function buildInflectV1Card(
-    input: InflectAgentCardInput & { readonly skills: readonly A2aPublicSkill[] },
+    input: InflectAgentCardInput & {
+        readonly skills: readonly A2aPublicSkill[];
+        /**
+         * Whether this deployment runs the gRPC listener (#6124,
+         * `A2A_GRPC_INTERFACE`). A card names only an interface something
+         * answers at; the gRPC service is reached at the ORIGIN, where the
+         * proxy routes `/lf.a2a.v1.A2AService/*` to it, and the workspace is
+         * the request's `tenant`.
+         */
+        readonly grpc?: boolean;
+    },
 ): UnsignedInflectV1Card {
     const host = buildInflectHostConsumerCard(input);
     const endpoint = `${input.origin}${inflectA2aEndpointPath(input.tenantSlug)}`;
@@ -439,6 +450,9 @@ export function buildInflectV1Card(
                 protocolVersion: '1.0.1',
                 tenant: input.tenantSlug,
             },
+            ...(input.grpc
+                ? [{ url: input.origin, protocolBinding: 'GRPC' as const, protocolVersion: '1.0.1', tenant: input.tenantSlug }]
+                : []),
         ],
         capabilities: {
             streaming: true,

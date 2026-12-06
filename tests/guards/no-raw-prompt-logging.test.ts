@@ -282,6 +282,11 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     // A2A streaming (#6123): two `err.message` lines, a failed stream and a
     // shutdown close that threw. No event, task text or receipt is logged.
     'src/lib/agentic/a2a/stream.ts — identifier bound elsewhere',
+    // The A2A gRPC listener (#6124): its three error logs (an answer that did
+    // not encode, a unary call and a stream that failed) carry the RPC name and
+    // the error's message. The message is protobufjs's or the core's, never the
+    // request or the answer, which neither log line receives.
+    'src/lib/agentic/a2a/grpc-server.ts — identifier bound elsewhere',
     'src/lib/agentic/agent-authority.ts — identifier bound elsewhere',
     // The REST gate for an agent-bound key (#4481): one denial row and one
     // audit-failure warn. Every value is an id, a closed reason, a kill scope,
@@ -947,7 +952,11 @@ const SINK_FLOOR = 30;
 // `identifier bound elsewhere`, both an `err`, in `a2a/stream.ts`: a stream
 // that failed and a stream whose shutdown close threw. Each logs the error's
 // message and nothing else; no event, task text or receipt reaches either.
-const MEASURED_HOLES = 254;
+// 254 -> 257 on 2026-12-06 (#6124, the A2A gRPC listener). Three holes, all
+// `identifier bound elsewhere`, each an `err`, in `a2a/grpc-server.ts`'s three
+// error logs. Each logs the RPC name and the error's message; the request and
+// the answer are not in scope at any of them.
+const MEASURED_HOLES = 257;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field
