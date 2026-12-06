@@ -100,26 +100,41 @@ describe('resetCredentialsBackoff — Upstash', () => {
     // the reset (deletes every key matching a `…:*` pattern). The fake keeps
     // a `del` too, so a reset that DELs a key the limiter never wrote is
     // observed as what it is — a no-op on the stored counts (#5306).
+    //
+    // `eval` and `evalsha` run the same fake. Since 2.2.4 the library sends
+    // `evalsha` only to a client whose REST URL is an Upstash host and the
+    // script source (`eval`) to any other, and this fake has no URL — so a
+    // fake that answered only `evalsha` saw nothing, and the sixth sign-in
+    // passed only because no count was ever stored (#6144).
     const store = new Map<string, number>();
+    let failNextScript: Error | null = null;
+    const runScript = async (_scriptOrHash: string, keys: string[], args: unknown[]) => {
+        if (failNextScript) {
+            const err = failNextScript;
+            failNextScript = null;
+            throw err;
+        }
+        if (keys.length === 1 && keys[0].endsWith(':*')) {
+            const prefix = keys[0].slice(0, -1);
+            for (const k of [...store.keys()]) if (k.startsWith(prefix)) store.delete(k);
+            return null;
+        }
+        const tokens = Number(args[0]);
+        const used = (store.get(keys[0]) ?? 0) + 1;
+        store.set(keys[0], used);
+        return [tokens - used, tokens];
+    };
     const fakeRedis = {
-        evalsha: jest.fn(async (_hash: string, keys: string[], args: unknown[]) => {
-            if (keys.length === 1 && keys[0].endsWith(':*')) {
-                const prefix = keys[0].slice(0, -1);
-                for (const k of [...store.keys()]) if (k.startsWith(prefix)) store.delete(k);
-                return null;
-            }
-            const tokens = Number(args[0]);
-            const used = (store.get(keys[0]) ?? 0) + 1;
-            store.set(keys[0], used);
-            return [tokens - used, tokens];
-        }),
-        eval: jest.fn(),
+        evalsha: jest.fn(runScript),
+        eval: jest.fn(runScript),
         del: jest.fn(async (k: string) => (store.delete(k) ? 1 : 0)),
     };
 
     beforeEach(() => {
         store.clear();
+        failNextScript = null;
         fakeRedis.evalsha.mockClear();
+        fakeRedis.eval.mockClear();
         fakeRedis.del.mockClear();
         jest.resetModules();
         jest.doMock('@upstash/redis', () => ({
@@ -156,13 +171,15 @@ describe('resetCredentialsBackoff — Upstash', () => {
         fresh.__resetCredentialsRateLimitForTests();
         await fresh.checkCredentialsAttempt('bob@example.com');
 
-        fakeRedis.evalsha.mockRejectedValueOnce(new Error('upstash blip'));
+        failNextScript = new Error('upstash blip');
         // The Redis call inside reset rejects, but the function resolves
         // cleanly — better to let a successful login through than to 500 on
         // a Redis blip.
         await expect(
             fresh.resetCredentialsBackoff('bob@example.com'),
         ).resolves.toBeUndefined();
+        // The blip was actually thrown by the call reset made.
+        expect(failNextScript).toBeNull();
     });
 });
 
