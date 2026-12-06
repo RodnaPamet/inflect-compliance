@@ -401,7 +401,7 @@ function OverviewTab({ detail, canManage, tenantSlug }: { detail: PeerDetail; ca
                         inputMode="url"
                         value={pushUrl}
                         maxLength={2048}
-                        placeholder="https://"
+                        placeholder={t('peers.detail.pushUrlPlaceholder')}
                         onChange={(e) => setPushUrl(e.target.value)}
                         disabled={!canManage || busy}
                     />
