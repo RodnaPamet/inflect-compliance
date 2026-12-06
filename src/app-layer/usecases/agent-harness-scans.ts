@@ -53,6 +53,7 @@ import {
     verifyAndParseHarnessReport,
     type HarnessReportBody,
 } from '@/lib/agentic/harness-contract';
+import { trustedSignerKeyOf } from '@/lib/agentic/signer-key-halves';
 import {
     firstSecretShapedMember,
     HARNESS_FINDING_SOURCE_KIND,
@@ -116,14 +117,14 @@ export async function ingestHarnessReport(ctx: RequestContext, raw: string): Pro
         const result = await runInTenantContext(ctx, async (db) => {
             const keys = await db.agentHarnessScannerKey.findMany({
                 where: { tenantId: ctx.tenantId, revokedAt: null },
-                select: { id: true, agentId: true, publicKey: true, keyFingerprint: true },
+                select: { id: true, agentId: true, publicKey: true, publicKeyMlDsa: true, keyFingerprint: true },
                 take: MAX_SCANNER_KEYS,
             });
 
             // Verification first, and nothing below reads the body before it
             // has passed: a key the tenant trusts has vouched for it, and the
             // strict schema has accepted it.
-            const verdict = verifyAndParseHarnessReport(raw, keys.map((k) => k.publicKey));
+            const verdict = verifyAndParseHarnessReport(raw, keys.map(trustedSignerKeyOf));
             if (!verdict.ok) {
                 const issues = verdict.issues ? `: ${verdict.issues.slice(0, 20).join('; ')}` : '';
                 throw badRequest(`harness_report_refused: ${verdict.reason}${issues}`);

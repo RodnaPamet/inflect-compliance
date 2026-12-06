@@ -42,9 +42,9 @@ export interface ProbeRunView {
     readonly resistedCount: number;
     readonly inconclusiveCount: number;
     readonly findingCount: number;
-    /** `scanent-probes/1` or `scanent-probes/2`. */
+    /** `scanent-probes/1` to `/4`; `/3` and `/4` are `/1` and `/2` signed with both key halves (#6089). */
     readonly contract: string;
-    /** /2 only; null on a /1 run, which had no receiver. */
+    /** /2 and /4 only; null on a /1 or /3 run, which had no receiver. */
     readonly receiver: ProbeRunReceiverView | null;
 }
 
@@ -151,6 +151,11 @@ export interface ProberKeyRow {
     /** Null when the agent's register row was deleted. */
     readonly agentName: string | null;
     readonly keyFingerprint: string;
+    /**
+     * Whether the key holds its ML-DSA-65 half (#6089): then only reports
+     * signed with both halves verify. The halves themselves are not here.
+     */
+    readonly mlDsa: boolean;
     readonly createdAt: string;
     readonly revokedAt: string | null;
 }

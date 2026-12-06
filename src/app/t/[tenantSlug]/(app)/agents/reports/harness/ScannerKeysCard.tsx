@@ -40,11 +40,13 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { HarnessScannerKeyRow, HarnessScannerKeysView } from '@/lib/agentic/harness-read-model';
 
 import { ConnectScannerSheet } from './ConnectScannerSheet';
+import { AddMlDsaHalfModal, SigningKeySuiteBadge } from '../keys/MlDsaHalf';
 import { RegisterSigningKeyModal } from '../keys/RegisterSigningKeyModal';
 
 export function ScannerKeysCard({ view }: { view: HarnessScannerKeysView }) {
     const t = useTranslations('agents');
     const tCommon = useTranslations('common');
+    const tKeys = useTranslations('agents.signingKeys');
     const apiUrl = useTenantApiUrl();
     const router = useRouter();
     const toast = useToast();
@@ -53,6 +55,7 @@ export function ScannerKeysCard({ view }: { view: HarnessScannerKeysView }) {
     const [connecting, setConnecting] = useState(false);
     const [revoking, setRevoking] = useState<HarnessScannerKeyRow | null>(null);
     const [revokeError, setRevokeError] = useState<string | null>(null);
+    const [addingHalf, setAddingHalf] = useState<HarnessScannerKeyRow | null>(null);
 
     const columns = useMemo(
         () =>
@@ -89,6 +92,14 @@ export function ScannerKeysCard({ view }: { view: HarnessScannerKeysView }) {
                     cell: ({ row }) => <span className="text-xs">{formatDateTime(row.original.createdAt)}</span>,
                 },
                 {
+                    id: 'suite',
+                    header: tKeys('colSuite'),
+                    enableSorting: false,
+                    cell: ({ row }) => (
+                        <SigningKeySuiteBadge mlDsa={row.original.mlDsa} testId={`harness-key-suite-${row.original.id}`} />
+                    ),
+                },
+                {
                     id: 'status',
                     header: t('harness.keys.colStatus'),
                     enableSorting: false,
@@ -109,22 +120,35 @@ export function ScannerKeysCard({ view }: { view: HarnessScannerKeysView }) {
                     enableSorting: false,
                     cell: ({ row }) =>
                         row.original.revokedAt === null ? (
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => {
-                                    setRevokeError(null);
-                                    setRevoking(row.original);
-                                }}
-                                data-testid={`harness-key-revoke-${row.original.id}`}
-                            >
-                                {t('harness.keys.revoke')}
-                            </Button>
+                            <div className="flex flex-wrap gap-tight">
+                                {!row.original.mlDsa && (
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => setAddingHalf(row.original)}
+                                        data-testid={`harness-key-add-ml-dsa-${row.original.id}`}
+                                    >
+                                        {tKeys('addHalf')}
+                                    </Button>
+                                )}
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => {
+                                        setRevokeError(null);
+                                        setRevoking(row.original);
+                                    }}
+                                    data-testid={`harness-key-revoke-${row.original.id}`}
+                                >
+                                    {t('harness.keys.revoke')}
+                                </Button>
+                            </div>
                         ) : null,
                 },
             ]),
-        [t],
+        [t, tKeys],
     );
 
     const revoke = async () => {
@@ -211,6 +235,15 @@ export function ScannerKeysCard({ view }: { view: HarnessScannerKeysView }) {
 
             {connecting && <ConnectScannerSheet view={view} onClose={() => setConnecting(false)} />}
 
+            {addingHalf && (
+                <AddMlDsaHalfModal
+                    endpoint="/admin/agents/harness-scanner-keys"
+                    keyId={addingHalf.id}
+                    owner={addingHalf.agentName ?? addingHalf.agentId}
+                    prefix="harness-key"
+                    onClose={() => setAddingHalf(null)}
+                />
+            )}
             <ConfirmDialog
                 showModal={revoking !== null}
                 setShowModal={(open) => {

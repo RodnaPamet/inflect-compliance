@@ -15,6 +15,10 @@
  * the API can only refuse. An approver key belongs to no agent; it names who
  * holds it instead.
  *
+ * A scanner or prober key may also be given its ML-DSA-65 half here (optional;
+ * post-quantum step 4, #6089). An approver key has no such field: Inflect
+ * never verifies a scope, so it stores the approver's fingerprint only.
+ *
  * The server checks the key (32 raw bytes), and refuses one already registered
  * and, for the two probe registers, one live in the other (409). Every refusal
  * is shown inline as the server worded it, and the dialog stays open.
@@ -32,6 +36,8 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+
+import { ML_DSA_PUBLIC_KEY_INPUT_MAX_CHARS, MlDsaPublicKeyField } from './MlDsaHalf';
 
 /** The register schemas' own bounds. */
 const PUBLIC_KEY_MAX_CHARS = 256;
@@ -99,6 +105,7 @@ export function RegisterSigningKeyModal(props: Props) {
     const [agent, setAgent] = useState<ComboboxOption | null>(null);
     const [label, setLabel] = useState('');
     const [publicKey, setPublicKey] = useState('');
+    const [mlDsaKey, setMlDsaKey] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -106,7 +113,11 @@ export function RegisterSigningKeyModal(props: Props) {
     const options: ComboboxOption[] = candidates ? candidates.rows.map((r) => ({ value: r.id, label: r.name })) : [];
     const trimmedKey = publicKey.trim();
     const trimmedLabel = label.trim();
-    const keyOk = trimmedKey.length > 0 && trimmedKey.length <= PUBLIC_KEY_MAX_CHARS;
+    const trimmedMlDsa = mlDsaKey.trim();
+    const keyOk =
+        trimmedKey.length > 0 &&
+        trimmedKey.length <= PUBLIC_KEY_MAX_CHARS &&
+        trimmedMlDsa.length <= ML_DSA_PUBLIC_KEY_INPUT_MAX_CHARS;
     const subjectOk = candidates ? agent !== null : trimmedLabel.length > 0 && trimmedLabel.length <= LABEL_MAX_CHARS;
     const canSubmit = keyOk && subjectOk && !busy;
 
@@ -119,7 +130,13 @@ export function RegisterSigningKeyModal(props: Props) {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(
-                    candidates ? { agentId: agent?.value, publicKey: trimmedKey } : { label: trimmedLabel, publicKey: trimmedKey },
+                    candidates
+                        ? {
+                              agentId: agent?.value,
+                              publicKey: trimmedKey,
+                              ...(trimmedMlDsa ? { publicKeyMlDsa: trimmedMlDsa } : {}),
+                          }
+                        : { label: trimmedLabel, publicKey: trimmedKey },
                 ),
             });
             if (!res.ok) {
@@ -215,6 +232,14 @@ export function RegisterSigningKeyModal(props: Props) {
                                 disabled={busy}
                             />
                         </FormField>
+                        {candidates && (
+                            <MlDsaPublicKeyField
+                                id={`${prefix}-public-key-ml-dsa`}
+                                value={mlDsaKey}
+                                onChange={setMlDsaKey}
+                                disabled={busy}
+                            />
+                        )}
                     </div>
                 </Modal.Body>
                 <Modal.Footer>

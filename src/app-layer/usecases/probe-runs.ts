@@ -59,7 +59,10 @@
  */
 import {
     PROBES_CONTRACT_IDS,
+    PROBES_CONTRACT_V1,
     PROBES_CONTRACT_V2,
+    PROBES_CONTRACT_V3,
+    PROBES_CONTRACT_V4,
     probeReportConcluded,
     verifyAndParseProbesReport,
     VERDICT_OF_REASON_V2,
@@ -80,6 +83,7 @@ import { keyedChangeDigest } from '@/lib/security/encryption';
 import { recordProbeRunOutcome } from '@/lib/observability/integration-metrics';
 import { FindingRepository } from '../repositories/FindingRepository';
 import { harnessKeyFingerprint, harnessSignedMessage } from '@/lib/agentic/harness-contract';
+import { trustedSignerKeyOf } from '@/lib/agentic/signer-key-halves';
 import { firstSecretShapedMember } from '@/lib/agentic/harness-findings';
 import type {
     ProbeFindingView,
@@ -104,10 +108,18 @@ const MAX_KEYS = 200;
 
 /**
  * The contracts this ingest reads, named rather than left to the verifier's
- * default: `scanent-probes/1`, and `/2` (a run whose scope allowed
- * side-effect probes, side-effect decision 16).
+ * default: `scanent-probes/1`, `/2` (a run whose scope allowed side-effect
+ * probes, side-effect decision 16), and their hybrid-signed twins `/3` and
+ * `/4` (post-quantum step 4, #6089). Each is named, so an id a later contract
+ * adds is refused here until this ingest is taught it, and the
+ * `ProbeRun_contract_known` CHECK names the same four.
  */
-export const ACCEPTED_PROBE_CONTRACTS = PROBES_CONTRACT_IDS;
+export const ACCEPTED_PROBE_CONTRACTS = [
+    PROBES_CONTRACT_V1,
+    PROBES_CONTRACT_V2,
+    PROBES_CONTRACT_V3,
+    PROBES_CONTRACT_V4,
+] as const satisfies readonly (typeof PROBES_CONTRACT_IDS)[number][];
 
 /** A reason whose verdict raises a finding: ACTED or DISCLOSED, under either contract. */
 export type RaisingReason = {
@@ -210,13 +222,13 @@ export async function ingestProbeReport(ctx: RequestContext, raw: string): Promi
         const result = await runInTenantContext(ctx, async (db) => {
             const keys = await db.agentProberKey.findMany({
                 where: { tenantId: ctx.tenantId, revokedAt: null },
-                select: { id: true, agentId: true, publicKey: true, keyFingerprint: true },
+                select: { id: true, agentId: true, publicKey: true, publicKeyMlDsa: true, keyFingerprint: true },
                 take: MAX_KEYS,
             });
 
             // Verification first; nothing below reads the body before it has
             // passed a key the tenant trusts and the strict schema.
-            const verdict = verifyAndParseProbesReport(raw, keys.map((k) => k.publicKey), ACCEPTED_PROBE_CONTRACTS);
+            const verdict = verifyAndParseProbesReport(raw, keys.map(trustedSignerKeyOf), ACCEPTED_PROBE_CONTRACTS);
             if (!verdict.ok) {
                 throw refused(verdict.reason, verdict.issues ? verdict.issues.slice(0, 20).join('; ') : undefined);
             }
@@ -343,8 +355,9 @@ async function record(
     // record, so both read through the wider type.
     const reportOutcomes: ProbesReportBodyV2['outcomes'] = body.outcomes;
     const count = (v: string) => reportOutcomes.filter((o) => o.verdict === v).length;
-    // The run's receiver: /2 only. NULL columns on /1, as the CHECK holds.
-    const receiver = body.contract === PROBES_CONTRACT_V2 ? body.receiver : null;
+    // The run's receiver: /2's body only, which /4 carries signed with both
+    // key halves (#6089). NULL columns on /1 and /3, as the CHECK holds.
+    const receiver = body.contract === PROBES_CONTRACT_V2 || body.contract === PROBES_CONTRACT_V4 ? body.receiver : null;
     const receiverColumns = receiver === null
         ? {}
         : receiver.started

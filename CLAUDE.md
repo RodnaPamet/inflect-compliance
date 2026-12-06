@@ -2066,6 +2066,24 @@ or a `/2` agent without `models`), `[]` is reported empty, and a value that
 fails the strict re-read is UNREADABLE. Write NULL as `Prisma.DbNull`, never as
 `JsonNull` or `[]`.
 
+**A signing key may hold its ML-DSA-65 half** (post-quantum step 4, #6089; owner
+decisions 2026-12-05). From scanent 0.20.0 every report kind has a hybrid id
+(harness `/5`, integrations `/2`, agent-rules `/2`, probes `/3` and `/4`), signed
+with Ed25519 and ML-DSA-65. `AgentHarnessScannerKey` and `AgentProberKey` carry
+`publicKeyMlDsa` (lowercase raw hex), given at registration or added once to a
+live key (`PATCH …/:keyId`, `admin.agent_registry`). Every ingest passes
+`trustedSignerKeyOf(row)` (`src/lib/agentic/signer-key-halves.ts`), so a key
+holding both halves accepts ONLY reports signed with both, and refuses the
+Ed25519 half alone (`DOWNGRADED_SIGNATURE`). That is why the half is never
+replaced or removed: the trigger `signer_key_ml_dsa_half_one_way` refuses both,
+and a half on a revoked key, for every writer. The Ed25519 half stays the key's
+identity, so `keyFingerprint`, the registers' disjointness and every scan's
+`scannerKeyId` are unchanged. A probe run stores its id (`/3` is read as `/1`,
+`/4` as `/2`), and the ingest names its four ids rather than taking the
+package's list. Any 1,952 bytes decode as an ML-DSA-65 key, so the parse proves
+the shape only: add the half the key file already holds, or its next report is
+refused.
+
 **The harness ingest** (`usecases/agent-harness-scans.ts`, since #3665) is the
 only writer of `AgentHarnessScan`, `DiscoveredAgent` and `AgentHarnessScanItem`;
 the key, acceptance and estate usecases are the only writers of theirs, and
