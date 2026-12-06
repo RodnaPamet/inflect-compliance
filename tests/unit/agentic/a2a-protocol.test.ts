@@ -113,6 +113,14 @@ describe('inbound parsing', () => {
         });
     });
 
+    it('reads agent/getAuthenticatedExtendedCard, which takes no parameters (#6124)', () => {
+        const rpc = (params?: unknown) =>
+            JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'agent/getAuthenticatedExtendedCard', ...(params === undefined ? {} : { params }) });
+        expect(parseA2aInboundRequest(rpc())).toEqual({ ok: true, request: { method: 'agent/getAuthenticatedExtendedCard', rpcId: 9 } });
+        expect(parseA2aInboundRequest(rpc({}))).toMatchObject({ ok: true });
+        expect(parseA2aInboundRequest(rpc({ peer: 'other' }))).toMatchObject({ ok: false, reason: 'PARAMS_INVALID' });
+    });
+
     it('refuses an oversized task and a data part that is not a flat map of short strings (R20)', () => {
         expect(parseA2aInboundRequest(send({ parts: [{ kind: 'text', text: 'x'.repeat(A2A_MAX_TEXT_CHARS + 1) }] }))).toMatchObject({
             ok: false,

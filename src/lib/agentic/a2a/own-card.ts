@@ -164,6 +164,7 @@ export const CARD_MEMBERS = [
     'protocolVersion',
     'preferredTransport',
     'capabilities',
+    'supportsAuthenticatedExtendedCard',
     'defaultInputModes',
     'defaultOutputModes',
     'skills',
@@ -197,6 +198,12 @@ export type UnsignedInflectAgentCard = {
      * saved for the peer, never one a request names.
      */
     readonly capabilities: { readonly streaming: true; readonly pushNotifications: true };
+    /**
+     * A pinned peer may ask `agent/getAuthenticatedExtendedCard` for its own
+     * view (#6124, owner decision 2026-12-06): declared with push, so the card
+     * changes once.
+     */
+    readonly supportsAuthenticatedExtendedCard: true;
     readonly defaultInputModes: readonly string[];
     readonly defaultOutputModes: readonly string[];
     readonly skills: readonly never[];
@@ -234,8 +241,10 @@ export type InflectAgentCard = UnsignedInflectAgentCard & InflectCardSignature;
  */
 export type UnsignedInflectHostConsumerCard = Omit<
     UnsignedInflectAgentCard,
-    'skills' | 'securitySchemes' | 'security' | 'capabilities'
+    'skills' | 'securitySchemes' | 'security' | 'capabilities' | 'supportsAuthenticatedExtendedCard'
 > & {
+    /** A host consumer has no extended card; the v1.0 `GetExtendedAgentCard` is refused. */
+    readonly supportsAuthenticatedExtendedCard: false;
     /**
      * Streaming, and no push (#6123, owner decision 2026-12-06): a host
      * consumer streams under its own quota and gets no push, so its card says
@@ -486,6 +495,7 @@ export function buildInflectAgentCard(input: InflectAgentCardInput): UnsignedInf
         protocolVersion: '0.3.0',
         preferredTransport: 'JSONRPC',
         capabilities: { streaming: true, pushNotifications: true },
+        supportsAuthenticatedExtendedCard: true,
         defaultInputModes: ['text/plain', 'application/json'],
         defaultOutputModes: ['application/json'],
         skills: [],
@@ -528,6 +538,7 @@ export function buildInflectHostConsumerCard(
             'send a task naming one of the skills below. Which skills a given client may invoke is ' +
             'set by the workspace, so a skill listed here can still be refused.',
         capabilities: { streaming: true, pushNotifications: false },
+        supportsAuthenticatedExtendedCard: false,
         skills,
         securitySchemes: {
             hostConsumerOAuth2: {
@@ -655,4 +666,47 @@ export function a2aOriginFrom(configured: string | undefined | null): string | n
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return null;
     if (url.pathname !== '/' && url.pathname !== '') return null;
     return url.origin;
+}
+
+/** What a pinned peer's extended card adds about that peer alone (#6124). */
+export interface InflectPeerOwnView {
+    /** The workflows its credential admits, each as the skill a caller names. */
+    readonly skills: readonly A2aPublicSkill[];
+    readonly inboundMessagesPerHour: number;
+    /** The push URL on file for it; `null` when none is saved, and the peer gets no push. */
+    readonly pushUrl: string | null;
+}
+
+export type InflectExtendedPeerCard = Omit<UnsignedInflectAgentCard, 'skills'> & {
+    readonly skills: readonly A2aPublicSkill[];
+    readonly 'x-inflect-peer': {
+        readonly inboundMessagesPerHour: number;
+        readonly pushUrl: string | null;
+    };
+};
+
+/**
+ * THE EXTENDED CARD a pinned peer reads with `agent/getAuthenticatedExtendedCard`
+ * (#6124, owner decision 2026-12-06): the public peer card, plus that peer's
+ * OWN view and nothing about any other peer or agent: the workflows its
+ * credential admits, its inbound quota and the push URL on file for it.
+ *
+ * Unsigned on purpose: it is an ANSWER, and the RESULT receipt over its exact
+ * bytes is what a peer verifies. The public card's `x-inflect-signature` covers
+ * the public card only, and the pin is on that; this document is never pinned.
+ * Skills are sorted by id, so the bytes do not depend on credential order.
+ */
+export function buildInflectExtendedPeerCard(
+    input: InflectAgentCardInput & { readonly view: InflectPeerOwnView },
+): InflectExtendedPeerCard {
+    const base = buildInflectAgentCard(input);
+    const skills = [...input.view.skills].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return {
+        ...base,
+        skills,
+        'x-inflect-peer': {
+            inboundMessagesPerHour: input.view.inboundMessagesPerHour,
+            pushUrl: input.view.pushUrl,
+        },
+    };
 }

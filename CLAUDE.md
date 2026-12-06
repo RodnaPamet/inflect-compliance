@@ -2645,6 +2645,9 @@ carries tasks both ways with one pinned peer. Twelve rules in it are easy to und
   trigger, so no status writer can miss one; `a2a-push.ts` is the only code
   writer of both push tables. A push is `tasks/get`'s task through
   `guardedTask`, a signed RESULT kept OUTBOUND. A host consumer gets no push.
+  `agent/getAuthenticatedExtendedCard` (#6124) answers a pinned peer with its
+  OWN view only (the workflows its credential admits, its quota, its push URL),
+  never another peer's or agent's; a host consumer is refused it.
 
 - **The outbound rung lives on the `a2a-peer` connection, never on the peer.**
   The send is that connection's external tool, and its A2A branch in

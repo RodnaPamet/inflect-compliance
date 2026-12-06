@@ -74,6 +74,8 @@ export const A2A_METHODS = [
     'tasks/pushNotificationConfig/get',
     'tasks/pushNotificationConfig/list',
     'tasks/pushNotificationConfig/delete',
+    // #6124 (owner decision 2026-12-06): a pinned peer's own view of this workspace.
+    'agent/getAuthenticatedExtendedCard',
 ] as const;
 export type A2aMethod = (typeof A2A_METHODS)[number];
 

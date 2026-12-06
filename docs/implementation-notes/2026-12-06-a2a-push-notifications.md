@@ -25,7 +25,15 @@ every minute: a2a-push-delivery ── deliverDueA2aPushes
 ```
 
 The peer card's `capabilities` move to `{ streaming: true, pushNotifications: true }`
-in this PR, both at once.
+in this PR, both at once, and it gains `supportsAuthenticatedExtendedCard: true`:
+the extended card (#6124) is folded into this PR so the pinned card changes once.
+
+```
+peer ── agent/getAuthenticatedExtendedCard ──► public peer card
+          + skills: the workflows its credential admits
+          + x-inflect-peer: { inboundMessagesPerHour, pushUrl }
+        signed as an answer (RESULT receipt), never pinned
+```
 
 ## Files
 
@@ -68,5 +76,9 @@ in this PR, both at once.
 - **Three attempts, then given up.** Each row keeps its own attempts and
   back-off, so the queue job itself is one attempt: a queue retry would only
   resend the batch seconds early.
+- **The extended card rides with push** (owner decision 2026-12-06). Its card
+  field changes the pinned peer card, so shipping it separately would have
+  meant a second re-approval of every connection. It shows the peer only what
+  it may already use, and is unsigned as a card because the receipt covers it.
 - **A host consumer gets no push.** Its card says `pushNotifications: false`,
   and the spec's `PushNotificationNotSupportedError` answers its push methods.

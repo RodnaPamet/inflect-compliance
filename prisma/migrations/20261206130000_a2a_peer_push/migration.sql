@@ -148,7 +148,8 @@ ALTER TABLE "PeerAgentMessage" ADD CONSTRAINT "PeerAgentMessage_kind_shape"
             AND "method" IN (
                 'message/send', 'tasks/get', 'tasks/list', 'message/stream', 'tasks/resubscribe',
                 'tasks/pushNotificationConfig/set', 'tasks/pushNotificationConfig/get',
-                'tasks/pushNotificationConfig/list', 'tasks/pushNotificationConfig/delete'
+                'tasks/pushNotificationConfig/list', 'tasks/pushNotificationConfig/delete',
+                'agent/getAuthenticatedExtendedCard'
             )
             AND "relatesToMessageId" IS NULL)
         OR ("kind" = 'RESULT' AND "method" IS NULL AND "relatesToMessageId" IS NOT NULL)

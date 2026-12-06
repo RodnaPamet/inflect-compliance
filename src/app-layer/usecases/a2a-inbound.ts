@@ -117,7 +117,7 @@ import {
     taskStateForRunStatus,
 } from '@/lib/agentic/a2a/protocol';
 import type { A2aInboundRequest as ParsedA2aRequest } from '@/lib/agentic/a2a/protocol';
-import { inflectA2aIdentity } from '@/lib/agentic/a2a/own-card';
+import { buildInflectExtendedPeerCard, inflectA2aIdentity } from '@/lib/agentic/a2a/own-card';
 import { inflectA2aOrigin } from '@/lib/agentic/a2a/origin';
 import type { RecentCardOptions } from '@/lib/agentic/a2a/card-cache';
 import { PEER_ID_SHAPE } from '@/app-layer/integrations/providers/a2a-peer-provider';
@@ -128,7 +128,11 @@ import { admitPeerMessage } from './peer-agents';
 import { resolvePeerKill } from './a2a-peer-kill';
 import { findPeerIdByInboundToken, matchPeerInboundCredential } from './a2a-peer-credentials';
 import { A2aReplayError, countInboundTasksSince, recordA2aMessage } from './a2a-messages';
-import { resolveTenantA2aSigningKey, type TenantA2aSigningKeyInForce } from './a2a-signing-key';
+import {
+    lastRetiredTenantA2aKey,
+    resolveTenantA2aSigningKey,
+    type TenantA2aSigningKeyInForce,
+} from './a2a-signing-key';
 import { agentHoldsExternalToolGrant } from './a2a-host-consumer-policy';
 import { hostConsumerAnswerText, settledRunAnswerText } from './a2a-run-answer';
 import { deleteA2aPushConfig, listA2aPushConfigs, setA2aPushSubscription } from './a2a-push';
@@ -444,6 +448,33 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
             }),
     };
 
+    // ── The extended card: this peer's own view (#6124) ─────────────────────
+    //
+    // Owner decision 2026-12-06: the public card plus what concerns THIS peer
+    // alone — the workflows its credential admits, its quota and the push URL
+    // on file for it. Nothing about another peer or agent. Signed as every
+    // answer is; the public card's pin is untouched.
+    if (request.method === 'agent/getAuthenticatedExtendedCard') {
+        const skills = credential.workflowKeys.flatMap((workflowKey) => {
+            const def = getWorkflowDefinition(workflowKey);
+            if (!def) return [];
+            return [
+                def.a2aSkill
+                    ? { id: def.key, ...def.a2aSkill }
+                    : { id: def.key, name: def.name, description: def.description, tags: [] },
+            ];
+        });
+        const card = buildInflectExtendedPeerCard({
+            origin,
+            tenantSlug: tenant.slug,
+            current: { publicKeyHex: key.publicKeyHex, fingerprint: key.fingerprint },
+            previous: await lastRetiredTenantA2aKey(sys),
+            now: req.now ?? new Date(),
+            view: { skills, inboundMessagesPerHour: peer.inboundMessagesPerHour, pushUrl: peer.pushUrl },
+        });
+        return answer({ ...card }, undefined, request.rpcId);
+    }
+
     // ── Push notifications (#6123, owner decisions 2026-12-06) ─────────────
     //
     // On the peer's own tasks only, and only to the ONE URL a person with the
@@ -617,6 +648,11 @@ async function startHostConsumerRequest(
     // caller's `ListTasks` was refused above, by `V1_REFUSED_METHODS`; this is
     // the same refusal for the v0.3 spelling, before anything is recorded.
     if (request.method === 'tasks/list') return refuse('UnsupportedOperationError', request.rpcId, 400);
+    // The extended card is a pinned peer's own view (#6124); a host consumer has
+    // none, and its card says so. The v1.0 `GetExtendedAgentCard` is refused above.
+    if (request.method === 'agent/getAuthenticatedExtendedCard') {
+        return refuse('UnsupportedOperationError', request.rpcId, 400);
+    }
     // A host consumer gets no push (#6123, owner decision 2026-12-06): its card
     // declares `pushNotifications: false`, and the spec's error for using an
     // undeclared capability is this one. The v1.0 spellings were refused above.

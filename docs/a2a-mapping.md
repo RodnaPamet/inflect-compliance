@@ -228,6 +228,18 @@ authorization because no session stands behind the caller.
    answers. The peer card declares `pushNotifications: true`. A host consumer
    gets no push: its push methods answer `PushNotificationNotSupportedError` and
    a push configuration on its task is refused.
+9. **The extended card.** A pinned peer may read its own view with
+   `agent/getAuthenticatedExtendedCard` (#6124, owner decisions of
+   2026-12-06), which the peer card declares with
+   `supportsAuthenticatedExtendedCard: true`. The answer is the public peer
+   card plus what concerns that peer alone: as `skills`, the workflows its
+   credential admits (each with its reviewed public copy where it has one),
+   and under `x-inflect-peer` its inbound quota and the push URL on file for
+   it. Nothing about any other peer or agent. It is an answer, signed with a
+   RESULT receipt like every other, and never pinned, so it carries no card
+   signature. A host consumer has none: its cards say
+   `supportsAuthenticatedExtendedCard: false` (v0.3) or omit it (v1.0), and
+   both spellings of the method are refused `UnsupportedOperationError`.
 
 ### Outbound: a task is an external tool call
 

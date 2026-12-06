@@ -797,6 +797,45 @@ describe('push notifications: a pinned peer is told when its task moves (#6123)'
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
+// 1d. the extended card (#6124): this peer's own view, and nothing else
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe('the extended card: a pinned peer reads its own view (#6124)', () => {
+    afterEach(async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: null });
+    });
+
+    it('answers the public card plus the workflows its credential admits, its quota and its push URL, signed', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const res = await inbound(T1, { jsonrpc: '2.0', id: 'x1', method: 'agent/getAuthenticatedExtendedCard' });
+        expect(res.status).toBe(200);
+        const card = JSON.parse(res.body).result;
+        expect(card.url).toBe(`${ORIGIN}/api/a2a/${T1}`);
+        expect(card.supportsAuthenticatedExtendedCard).toBe(true);
+        expect(card.skills.map((s: { id: string }) => s.id)).toEqual(['a2a-test-ungranted', 'diagnostic']);
+        expect(card['x-inflect-peer']).toEqual({ inboundMessagesPerHour: 60, pushUrl: PUSH_URL });
+        // An answer, not a pinned document: the receipt covers it, no card signature does.
+        expect(card['x-inflect-signature']).toBeUndefined();
+        const verdict = verifyA2aReceiptHeader(res.headers[A2A_RECEIPT_HEADER] ?? null, world[T1].inflectPublicKey, {
+            kind: 'RESULT',
+            sender: inflectA2aIdentity(ORIGIN, T1),
+            recipient: world[T1].peer.cardUrl,
+            bodyDigest: a2aBodyDigest(res.body),
+        });
+        expect(verdict.ok).toBe(true);
+        // Nothing about the other tenant's peer, its agent or its URL.
+        expect(res.body).not.toContain(world[T2].peerId);
+        expect(res.body).not.toContain(world[T2].agentId);
+        expect(res.body).not.toContain(T2);
+    });
+
+    it('carries parameters it does not take as a refusal', async () => {
+        const res = await inbound(T1, { jsonrpc: '2.0', id: 'x2', method: 'agent/getAuthenticatedExtendedCard', params: { all: true } });
+        expect(res.outcome).toBe('PARAMS_INVALID');
+    });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
 // 1b. tasks/list (#6122): the tasks THIS peer started, thirty days, state only
 // ═════════════════════════════════════════════════════════════════════════════
 

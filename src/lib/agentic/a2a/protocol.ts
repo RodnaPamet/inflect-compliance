@@ -48,6 +48,7 @@ export const A2A_INBOUND_METHODS: ReadonlySet<A2aMethod> = new Set<A2aMethod>([
     'tasks/pushNotificationConfig/get',
     'tasks/pushNotificationConfig/list',
     'tasks/pushNotificationConfig/delete',
+    'agent/getAuthenticatedExtendedCard',
 ]);
 
 /**
@@ -296,6 +297,8 @@ export type A2aInboundRequest =
     | ({ readonly method: 'tasks/pushNotificationConfig/get' } & A2aPushConfigRefFields)
     | ({ readonly method: 'tasks/pushNotificationConfig/list' } & A2aPushConfigRefFields)
     | ({ readonly method: 'tasks/pushNotificationConfig/delete' } & A2aPushConfigRefFields & { readonly configId: string })
+    /** #6124: the caller's own view of this workspace. Takes no parameters. */
+    | { readonly method: 'agent/getAuthenticatedExtendedCard'; readonly rpcId: string | number }
     | {
           readonly method: 'tasks/list';
           readonly rpcId: string | number;
@@ -352,6 +355,16 @@ export function parseA2aInboundRequest(
     const method = methodAliases[env.data.method] ?? env.data.method;
     if (!A2A_INBOUND_METHODS.has(method as A2aMethod)) {
         return { ok: false, reason: 'METHOD_REFUSED', rpcId, method: env.data.method };
+    }
+
+    if (method === 'agent/getAuthenticatedExtendedCard') {
+        // The spec's request has no `params`; an empty object is tolerated,
+        // anything in it is not.
+        const params = env.data.params;
+        if (params !== undefined && !(typeof params === 'object' && params !== null && Object.keys(params).length === 0)) {
+            return { ok: false, reason: 'PARAMS_INVALID', rpcId };
+        }
+        return { ok: true, request: { method, rpcId } };
     }
 
     if (method === 'tasks/get' || method === 'tasks/resubscribe') {
