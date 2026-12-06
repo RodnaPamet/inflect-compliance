@@ -448,6 +448,16 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
     { handler: 'api/a2a/[tenantSlug]/route.ts#POST', klass: 'PROTOCOL_CREDENTIAL',
       mechanism: /handleInboundA2a/,
       note: 'Inbound A2A at the per-tenant address (#3742): the peer is identified by the SHA-256 of its iflp_ bearer through a unique index, and then admitted exactly as the per-peer route admits it — the kill, the live credential in constant time, the per-message Ed25519 signature over the exact body against PeerAgent.signingPublicKey, the card pin and the tenant caps, all inside handleInboundA2a before the body is parsed. A bearer no credential hashes to writes the AUTHZ_DENIED row against the tenant.' },
+    // The REST binding (#6124): the same core, host consumers only.
+    { handler: 'api/a2a/[tenantSlug]/rest/[...path]/route.ts#GET', klass: 'PROTOCOL_CREDENTIAL',
+      mechanism: /handleInboundA2a/,
+      note: 'The HTTP+JSON binding of inbound A2A (#6124): a TRANSLATION into the v1.0 JSON-RPC request it means, decided entirely by handleInboundA2a with `binding: HTTP+JSON`. The core admits ONLY a host consumer (owner decision 2026-12-06): its signed 15-minute token is verified, the consumer row, kill switch, both enabling gates and the hourly quota are re-read, and any other credential (a peer\'s included) is refused BINDING_ADMITS_HOST_CONSUMERS_ONLY with an AUTHZ_DENIED row before the peer path reads anything. Only v1.0 is served here. Not requirePermission: no session stands behind a host application.' },
+    { handler: 'api/a2a/[tenantSlug]/rest/[...path]/route.ts#POST', klass: 'PROTOCOL_CREDENTIAL',
+      mechanism: /handleInboundA2a/,
+      note: 'The HTTP+JSON binding of inbound A2A (#6124): a TRANSLATION into the v1.0 JSON-RPC request it means, decided entirely by handleInboundA2a with `binding: HTTP+JSON`. The core admits ONLY a host consumer (owner decision 2026-12-06): its signed 15-minute token is verified, the consumer row, kill switch, both enabling gates and the hourly quota are re-read, and any other credential (a peer\'s included) is refused BINDING_ADMITS_HOST_CONSUMERS_ONLY with an AUTHZ_DENIED row before the peer path reads anything. Only v1.0 is served here. Not requirePermission: no session stands behind a host application.' },
+    { handler: 'api/a2a/[tenantSlug]/rest/[...path]/route.ts#DELETE', klass: 'PROTOCOL_CREDENTIAL',
+      mechanism: /handleInboundA2a/,
+      note: 'The HTTP+JSON binding of inbound A2A (#6124): a TRANSLATION into the v1.0 JSON-RPC request it means, decided entirely by handleInboundA2a with `binding: HTTP+JSON`. The core admits ONLY a host consumer (owner decision 2026-12-06): its signed 15-minute token is verified, the consumer row, kill switch, both enabling gates and the hourly quota are re-read, and any other credential (a peer\'s included) is refused BINDING_ADMITS_HOST_CONSUMERS_ONLY with an AUTHZ_DENIED row before the peer path reads anything. Only v1.0 is served here. Not requirePermission: no session stands behind a host application.' },
     // The host-consumer token endpoint (#3861). The client credentials ARE the
     // authentication — there is no session to require a permission of.
     { handler: 'api/a2a/[tenantSlug]/token/route.ts#POST', klass: 'PROTOCOL_CREDENTIAL',

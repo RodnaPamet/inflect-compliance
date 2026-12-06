@@ -123,6 +123,11 @@ export function inflectA2aEndpointPath(tenantSlug: string): string {
 export const HOST_CONSUMER_CARD_FILENAMES = ['agent.json', 'agent-card.json'] as const;
 
 /** The well-known paths the host card is served at, in a fixed order. */
+/** The HTTP+JSON interface's URL path (#6124): its operations are resources under it. */
+export function inflectA2aRestPath(tenantSlug: string): string {
+    return `${inflectA2aEndpointPath(tenantSlug)}/rest`;
+}
+
 export function inflectA2aHostCardPaths(tenantSlug: string): readonly string[] {
     return HOST_CONSUMER_CARD_FILENAMES.map((f) => `/api/a2a/${tenantSlug}/.well-known/${f}`);
 }
@@ -310,8 +315,11 @@ export const INFLECT_V1_CARD_EXTENSION_URI = 'urn:inflect:a2a:card-extension:1';
 /** One entry of a v1.0 card's `supportedInterfaces`. */
 export interface InflectV1AgentInterface {
     readonly url: string;
-    /** `protocol_binding` in the proto; JSONRPC is what this endpoint speaks. */
-    readonly protocolBinding: 'JSONRPC';
+    /**
+     * `protocol_binding` in the proto. JSONRPC at the endpoint, and since #6124
+     * HTTP+JSON at its `/rest` interface, which admits host consumers only.
+     */
+    readonly protocolBinding: 'JSONRPC' | 'HTTP+JSON';
     readonly protocolVersion: string;
     /** v1.0's native tenant scoping, which the per-tenant URL already encodes. */
     readonly tenant: string;
@@ -405,9 +413,10 @@ export type InflectV1Card = InflectV1CardOver<InflectV1ExtensionParamsSigned> & 
 /**
  * Build the v1.0 card.
  *
- * `supportedInterfaces` lists BOTH bindings at the same URL, because they are
- * the same endpoint: the version is chosen per request by the `A2A-Version`
- * header, not by the address. A v1.0 client reading this learns it may speak
+ * `supportedInterfaces` lists BOTH JSON-RPC versions at the same URL, because
+ * they are the same endpoint: the version is chosen per request by the
+ * `A2A-Version` header, not by the address. The HTTP+JSON interface (#6124) is
+ * v1.0 only and has its own URL. A v1.0 client reading this learns it may speak
  * either, which is the whole point of the field.
  */
 export function buildInflectV1Card(
@@ -422,6 +431,14 @@ export function buildInflectV1Card(
         supportedInterfaces: [
             { url: endpoint, protocolBinding: 'JSONRPC', protocolVersion: '0.3.0', tenant: input.tenantSlug },
             { url: endpoint, protocolBinding: 'JSONRPC', protocolVersion: '1.0.1', tenant: input.tenantSlug },
+            // The REST binding (#6124): v1.0 only, at its own URL, because its
+            // paths are resources under that URL rather than one endpoint.
+            {
+                url: `${input.origin}${inflectA2aRestPath(input.tenantSlug)}`,
+                protocolBinding: 'HTTP+JSON',
+                protocolVersion: '1.0.1',
+                tenant: input.tenantSlug,
+            },
         ],
         capabilities: {
             streaming: true,

@@ -144,6 +144,26 @@ the egress guard: `GetTask` a `Task` with no `kind`, `SendMessage` the oneof
 and every pinned peer, is unchanged: a peer's answers are signed over their
 exact bytes.
 
+**The HTTP+JSON binding is a translation, for host consumers only** (#6124,
+owner decisions of 2026-12-06). The v1.0 card lists a second interface,
+`<origin>/api/a2a/:tenantSlug/rest`, with v1.0's REST paths (`POST
+/message:send`, `GET /tasks/{id}`, `POST /tasks/{id}:subscribe`, … and the
+proto's `/{tenant}/…` forms). The route
+(`src/app/api/a2a/[tenantSlug]/rest/[...path]/route.ts`) turns each request
+into the v1.0 JSON-RPC request it means (`rest-binding.ts`), calls
+`handleInboundA2a` with `binding: 'HTTP+JSON'`, and turns the answer back: a
+result alone, SSE events carrying the result alone, and refusals as
+`google.rpc.Status` with the spec's `ErrorInfo` where the refusal is one of the
+spec's errors. It decides nothing itself. The core admits a host consumer
+there and refuses every other credential before the peer path reads anything
+(`BINDING_ADMITS_HOST_CONSUMERS_ONLY`, with an `AUTHZ_DENIED` row): a peer's
+receipt covers a JSON-RPC body, and a REST read has none. It speaks v1.0 only,
+reading an absent `A2A-Version` as 1.0. A POST body is placed into the
+request as received, after it parses as one JSON value, so the stored
+evidence holds the caller's bytes; a send under a fixed id keeps the
+same-body replay refusal, while each read takes a fresh id so polling is not a
+replay.
+
 ### Inbound: a task becomes a run input
 
 There are two ways in, and one admission. `POST /api/a2a/:tenantSlug` is the
