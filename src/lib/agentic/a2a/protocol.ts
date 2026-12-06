@@ -13,8 +13,9 @@
  *    chose for Inflect to dial (R10). Nothing here dials one.
  *  - A push-notification configuration. It is a URL the peer chose for Inflect
  *    to call back (O6 I). Results are fetched over the one wire instead.
- *  - Streaming (`message/stream`) and every other method. A held-open stream is
- *    a way to keep a worker busy, and nothing here needs it.
+ *  - Every method outside the closed set. Streaming (`message/stream`,
+ *    `tasks/resubscribe`) is in it since #6123, bounded per caller and in
+ *    duration by `stream.ts`.
  *  - Text over `A2A_MAX_TEXT_CHARS` and data that is not a flat map of short
  *    strings. A task is a request for work, not a payload (R20).
  *
@@ -30,12 +31,16 @@ import type { A2aMethod } from './receipt';
 /**
  * The methods a peer may send Inflect. `tasks/list` (#6122, owner decision
  * 2026-12-05) lists the tasks THAT peer started, and is a pinned peer's only:
- * the host-consumer path refuses it.
+ * the host-consumer path refuses it. `message/stream` and `tasks/resubscribe`
+ * (#6123, owner decision 2026-12-06) are `message/send` and `tasks/get`
+ * answered as a stream, for a pinned peer and a host consumer alike.
  */
 export const A2A_INBOUND_METHODS: ReadonlySet<A2aMethod> = new Set<A2aMethod>([
     'message/send',
     'tasks/get',
     'tasks/list',
+    'message/stream',
+    'tasks/resubscribe',
 ]);
 
 /**
@@ -198,23 +203,35 @@ export type A2aInboundRefusal =
     | 'DATA_REFUSED'
     | 'WORKFLOW_NOT_NAMED';
 
+/** A task to start: `message/send`, or the same answered as a stream (`message/stream`, #6123). */
+interface A2aInboundTaskFields {
+    readonly rpcId: string | number;
+    readonly messageId: string;
+    readonly contextId: string | null;
+    readonly workflowKey: string;
+    /** Every text part, joined with a blank line. Third-party content. */
+    readonly text: string;
+    /** Every data part, merged. Third-party content; values are short strings. */
+    readonly data: Readonly<Record<string, string>>;
+}
+
+/** A task to read: `tasks/get`, or the same followed as a stream (`tasks/resubscribe`, #6123). */
+interface A2aInboundTaskRefFields {
+    readonly rpcId: string | number;
+    readonly taskId: string;
+}
+
+/**
+ * One member per method, each with a single-literal `method`: TypeScript drops
+ * a member from a union only where its discriminant is one literal, so a
+ * shared `'message/send' | 'message/stream'` member would survive every
+ * `!==` check and never narrow.
+ */
 export type A2aInboundRequest =
-    | {
-          readonly method: 'message/send';
-          readonly rpcId: string | number;
-          readonly messageId: string;
-          readonly contextId: string | null;
-          readonly workflowKey: string;
-          /** Every text part, joined with a blank line. Third-party content. */
-          readonly text: string;
-          /** Every data part, merged. Third-party content; values are short strings. */
-          readonly data: Readonly<Record<string, string>>;
-      }
-    | {
-          readonly method: 'tasks/get';
-          readonly rpcId: string | number;
-          readonly taskId: string;
-      }
+    | ({ readonly method: 'message/send' } & A2aInboundTaskFields)
+    | ({ readonly method: 'message/stream' } & A2aInboundTaskFields)
+    | ({ readonly method: 'tasks/get' } & A2aInboundTaskRefFields)
+    | ({ readonly method: 'tasks/resubscribe' } & A2aInboundTaskRefFields)
     | {
           readonly method: 'tasks/list';
           readonly rpcId: string | number;
@@ -273,10 +290,18 @@ export function parseA2aInboundRequest(
         return { ok: false, reason: 'METHOD_REFUSED', rpcId, method: env.data.method };
     }
 
-    if (method === 'tasks/get') {
+    if (method === 'tasks/get' || method === 'tasks/resubscribe') {
+        // `tasks/resubscribe` takes TaskIdParams, a subset of `tasks/get`'s.
         const p = GetParamsSchema.safeParse(env.data.params);
         if (!p.success) return { ok: false, reason: 'PARAMS_INVALID', rpcId };
-        return { ok: true, request: { method: 'tasks/get', rpcId, taskId: p.data.id } };
+        const taskId = p.data.id;
+        return {
+            ok: true,
+            request:
+                method === 'tasks/resubscribe'
+                    ? { method: 'tasks/resubscribe', rpcId, taskId }
+                    : { method: 'tasks/get', rpcId, taskId },
+        };
     }
 
     if (method === 'tasks/list') {
@@ -344,17 +369,17 @@ export function parseA2aInboundRequest(
         return { ok: false, reason: 'WORKFLOW_NOT_NAMED', rpcId };
     }
 
+    const task: A2aInboundTaskFields = {
+        rpcId,
+        messageId: p.data.message.messageId,
+        contextId: p.data.message.contextId ?? null,
+        workflowKey,
+        text,
+        data,
+    };
     return {
         ok: true,
-        request: {
-            method: 'message/send',
-            rpcId,
-            messageId: p.data.message.messageId,
-            contextId: p.data.message.contextId ?? null,
-            workflowKey,
-            text,
-            data,
-        },
+        request: method === 'message/stream' ? { method: 'message/stream', ...task } : { method: 'message/send', ...task },
     };
 }
 

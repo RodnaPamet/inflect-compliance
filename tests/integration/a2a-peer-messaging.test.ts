@@ -100,6 +100,11 @@ import {
 import { engagePeerKill, liftPeerKill, listPeerKills } from '@/app-layer/usecases/a2a-peer-kill';
 import { listPeerMessages } from '@/app-layer/usecases/a2a-messages';
 import { handleInboundA2a } from '@/app-layer/usecases/a2a-inbound';
+import {
+    MAX_OPEN_A2A_STREAMS_PER_PRINCIPAL,
+    _resetOpenA2aStreamsForTesting,
+    reserveA2aStream,
+} from '@/lib/agentic/a2a/stream';
 import { dispatchA2aSend } from '@/app-layer/usecases/a2a-outbound';
 import { runExternalWriteDispatch } from '@/app-layer/usecases/external-write-dispatch';
 import { reconcileAcceptedExternalWrites } from '@/app-layer/usecases/external-write-reconcile';
@@ -467,6 +472,100 @@ describe('inbound: a pinned peer\'s task becomes a run for its receiving agent',
             data: { tenantId: T1, workflowKey: 'diagnostic', status: 'COMPLETED', agentId: null },
         });
         expect((await inbound(T1, get(other.id))).outcome).toBe('TASK_NOT_FOUND');
+    });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 1a. streaming (#6123): what tasks/get would say, each event signed in its id
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** A finished stream's events, in order. */
+async function streamEvents(stream: ReadableStream<Uint8Array> | undefined): Promise<Array<{ id?: string; data: string }>> {
+    expect(stream).toBeDefined();
+    const text = await new Response(stream).text();
+    return text
+        .split('\n\n')
+        .filter((block) => /^(id|data): /m.test(block))
+        .map((block) => {
+            const id = /^id: (.*)$/m.exec(block)?.[1];
+            const data = /^data: (.*)$/m.exec(block)![1];
+            return id === undefined ? { data } : { id, data };
+        });
+}
+
+describe('streaming: a pinned peer follows its task as a stream (#6123)', () => {
+    afterEach(() => _resetOpenA2aStreamsForTesting());
+
+    it('message/stream starts the run and streams it; every event carries its own receipt, kept and verifiable', async () => {
+        const body = { ...FakeA2aPeer.sendBody('diagnostic', 'Stream the posture'), method: 'message/stream' };
+        const res = await inbound(T1, body);
+        expect(res.status).toBe(200);
+        expect(res.outcome).toBe('STREAMING');
+        expect(res.headers['content-type']).toBe('text/event-stream');
+        expect(res.headers[A2A_RECEIPT_HEADER]).toBeUndefined();
+
+        const run = await prisma.workflowRun.findUniqueOrThrow({
+            where: { id: res.runId! },
+            select: { inboundMessageId: true, inboundPeerId: true },
+        });
+        expect(run.inboundPeerId).toBe(world[T1].peerId);
+        const task = await prisma.peerAgentMessage.findUniqueOrThrow({ where: { id: run.inboundMessageId! } });
+        expect(task).toMatchObject({ direction: 'INBOUND', kind: 'TASK', method: 'message/stream' });
+
+        const events = await streamEvents(res.stream);
+        expect(events.length).toBeGreaterThanOrEqual(1);
+        // The run ran inline, so the stream's last event is how it ended.
+        const last = JSON.parse(events[events.length - 1].data);
+        expect(last.result).toMatchObject({ kind: 'task', id: res.runId, status: { state: 'completed' } });
+
+        // Each event's `id:` is a RESULT receipt over that event's exact bytes,
+        // answering the peer's TASK, verifiable as the peer verifies a header.
+        for (const event of events) {
+            const verdict = verifyA2aReceiptHeader(event.id ?? null, world[T1].inflectPublicKey, {
+                kind: 'RESULT',
+                sender: inflectA2aIdentity(ORIGIN, T1),
+                recipient: world[T1].peer.cardUrl,
+                bodyDigest: a2aBodyDigest(event.data),
+                relatesTo: JSON.parse(task.receiptJson).messageId,
+            });
+            expect(verdict.ok).toBe(true);
+        }
+        // And each is kept, write-once, beside the run it reports.
+        const kept = await asApp(T1, (db) =>
+            db.peerAgentMessage.findMany({ where: { tenantId: T1, runId: res.runId, direction: 'OUTBOUND' } }),
+        );
+        expect(kept).toHaveLength(events.length);
+        for (const row of kept) expect(verifyStoredA2aReceipt(row, world[T1].inflectPublicKey)).toBe(true);
+    });
+
+    it('tasks/resubscribe follows a run this peer started, and refuses anyone else\'s', async () => {
+        const started = await inbound(T1, FakeA2aPeer.sendBody('diagnostic', 'Posture again'));
+        const sub = (id: string) => ({ jsonrpc: '2.0', id: 's1', method: 'tasks/resubscribe', params: { id } });
+        const res = await inbound(T1, sub(started.runId!));
+        expect(res.outcome).toBe('STREAMING');
+        const events = await streamEvents(res.stream);
+        expect(events).toHaveLength(1);
+        expect(JSON.parse(events[0].data).result).toMatchObject({ id: started.runId, status: { state: 'completed' } });
+
+        const other = await prisma.workflowRun.create({
+            data: { tenantId: T1, workflowKey: 'diagnostic', status: 'COMPLETED', agentId: null },
+        });
+        expect((await inbound(T1, sub(other.id))).outcome).toBe('TASK_NOT_FOUND');
+    });
+
+    it('a peer holding the most open streams is refused, having started nothing', async () => {
+        const held = Array.from({ length: MAX_OPEN_A2A_STREAMS_PER_PRINCIPAL }, () =>
+            reserveA2aStream(`peer:${world[T1].peerId}`),
+        );
+        expect(held.every(Boolean)).toBe(true);
+        const before = await prisma.workflowRun.count({ where: { tenantId: T1 } });
+        const res = await inbound(T1, { ...FakeA2aPeer.sendBody('diagnostic', 'One too many'), method: 'message/stream' });
+        expect(res.status).toBe(429);
+        expect(res.outcome).toBe('STREAM_LIMIT');
+        expect(res.body).toMatch(GENERIC);
+        expect(await prisma.workflowRun.count({ where: { tenantId: T1 } })).toBe(before);
+        expect(await deniedReasons(T1)).toContain('STREAM_LIMIT');
+        held.forEach((slot) => slot!.release());
     });
 });
 

@@ -46,8 +46,30 @@ describe('inbound parsing', () => {
         expect(r).toMatchObject({ ok: false, reason: 'PUSH_NOTIFICATION_REFUSED' });
     });
 
-    it('refuses every method outside the closed set, streaming included', () => {
-        for (const method of ['message/stream', 'tools/call', 'tasks/cancel', 'tasks/pushNotificationConfig/set']) {
+    it('reads message/stream as the same task, answered as a stream (#6123)', () => {
+        const body = send({ parts: [{ kind: 'text', text: 'please' }] }).replace('"message/send"', '"message/stream"');
+        expect(parseA2aInboundRequest(body)).toEqual({
+            ok: true,
+            request: { method: 'message/stream', rpcId: 'r1', messageId: 'm1', contextId: null, workflowKey: 'diagnostic', text: 'please', data: {} },
+        });
+    });
+
+    it('reads tasks/resubscribe as a task id, and refuses a push URL on a stream too', () => {
+        expect(
+            parseA2aInboundRequest(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tasks/resubscribe', params: { id: 't1' } })),
+        ).toEqual({ ok: true, request: { method: 'tasks/resubscribe', rpcId: 2, taskId: 't1' } });
+        expect(
+            parseA2aInboundRequest(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tasks/resubscribe', params: {} })),
+        ).toMatchObject({ ok: false, reason: 'PARAMS_INVALID' });
+        const pushed = send(
+            { parts: [{ kind: 'text', text: 'x' }] },
+            { configuration: { pushNotificationConfig: { url: 'https://evil.example' } } },
+        ).replace('"message/send"', '"message/stream"');
+        expect(parseA2aInboundRequest(pushed)).toMatchObject({ ok: false, reason: 'PUSH_NOTIFICATION_REFUSED' });
+    });
+
+    it('refuses every method outside the closed set', () => {
+        for (const method of ['tools/call', 'tasks/cancel', 'tasks/pushNotificationConfig/set']) {
             const r = parseA2aInboundRequest(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: {} }));
             expect({ method, r }).toMatchObject({ method, r: { ok: false, reason: 'METHOD_REFUSED' } });
         }

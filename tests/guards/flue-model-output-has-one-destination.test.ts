@@ -309,24 +309,44 @@ describe('a reader that sends model prose out of the organisation scans it (#386
 
     it('the one that leaves the organisation is answered through a scan', () => {
         const inbound = read(A2A_INBOUND);
-        // Both `answer` closures — the peer's and the host's — scan before
-        // returning. Counted, because the host one was added later and a third
-        // principal would arrive the same way.
-        const closures = inbound.split('const answer = async').length - 1;
-        const scans = inbound.split("guardEgress(sys, result, { source: 'a2a-inbound-answer' })").length - 1;
-        expect({ closures, scans }).toEqual({ closures: 2, scans: 2 });
+        // ONE scan, in `guardedResultBody` (#6123 moved it there from each
+        // closure), and every way out goes through it: both `answer` closures
+        // — the peer's and the host's — and both streams' `emit`. Counted,
+        // because the host ones were added later and a third principal would
+        // arrive the same way.
+        expect(inbound.split('guardEgress(').length - 1).toBe(1);
+        expect(functionBodyOf(inbound, 'guardedResultBody')).toContain(
+            "guardEgress(sys, result, { source: 'a2a-inbound-answer' })",
+        );
+        const each = (name: string) =>
+            inbound
+                .split(`const ${name} = `)
+                .slice(1)
+                .map((rest) => declarationOf(`const ${name} = ${rest}`, name));
+        const closures = each('answer');
+        const streams = each('stream');
+        expect({ closures: closures.length, streams: streams.length }).toEqual({ closures: 2, streams: 2 });
+        for (const body of [...closures, ...streams]) expect(body).toContain('guardedResultBody(sys, ');
+        for (const body of streams) expect(body).toContain('emit: async');
     });
 
     it('the answer text reaches the response ONLY through that closure', () => {
         const inbound = read(A2A_INBOUND);
         // `taskFor` is what builds the text part, and every call of it is an
-        // argument to `answer(...)`. A `return taskFor(...)` that skipped the
-        // closure would skip the scan, and it is a one-word edit away.
+        // argument to `answer(...)` or `guardedResultBody(...)` (a stream's
+        // event), or the host's `hostTask`, whose every use is one of those. A
+        // `return taskFor(...)` that skipped them would skip the scan, and it is
+        // a one-word edit away.
         const taskForCalls = inbound.split('taskFor(').length - 1;
-        const insideAnswer = inbound.split('answer(').length - 1;
+        const scanned = inbound.split('answer(').length - 1 + inbound.split('guardedResultBody(sys, await').length - 1;
         expect(taskForCalls).toBeGreaterThan(0);
         expect(inbound).not.toMatch(/return\s+await\s+taskFor\(/);
-        expect(insideAnswer).toBeGreaterThanOrEqual(taskForCalls - 1);
+        expect(scanned).toBeGreaterThanOrEqual(taskForCalls - 1);
+        const hostTaskUses = inbound.split('hostTask(').length - 1;
+        const hostTaskScanned =
+            inbound.split('answer(await hostTask(').length - 1
+            + inbound.split('guardedResultBody(sys, await hostTask(').length - 1;
+        expect(hostTaskUses).toBe(hostTaskScanned);
     });
 
     it('the reader itself does not scan, and says so — the caller does', () => {
