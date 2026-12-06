@@ -33,8 +33,12 @@ import { useTranslations } from 'next-intl';
 import { Building2, Pencil, Plus, RotateCcw, Settings2, Trash2, X } from 'lucide-react';
 
 // From their own modules, not the barrel: the barrel also re-exports the
-// widget picker, which is loaded on demand below.
-import { DashboardGrid, type WidgetLayoutChange } from '@/components/ui/dashboard-widgets/DashboardGrid';
+// widget picker, which is loaded on demand below. The grid itself is loaded
+// on demand too (see `DashboardGrid` below), so only its types are imported.
+import type {
+    DashboardGrid as DashboardGridComponent,
+    WidgetLayoutChange,
+} from '@/components/ui/dashboard-widgets/DashboardGrid';
 import { AnimatedNumber } from '@/components/ui/animated-number';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -69,6 +73,37 @@ const WidgetPicker = dynamic(
     () => import('@/components/ui/dashboard-widgets/WidgetPicker').then((m) => m.WidgetPicker),
     { ssr: false },
 );
+
+/**
+ * The grid (`react-grid-layout` with `react-draggable` and `react-resizable`,
+ * about 28 KB gzipped) is loaded when the dashboard first renders it, not with
+ * the page. Next merges this page's client entry into the client-reference
+ * manifest of every route below `/org/:slug`, so a static import put the grid
+ * in the First Load JS of every org page, not only this one. react-grid-layout
+ * 2.4.0 grew it, and the org routes went 593.3 -> 602.2 KB against the 598
+ * budget (#6144). Until the chunk arrives the dashboard shows blank tiles in
+ * the grid's place, so the layout does not jump.
+ *
+ * `next/dynamic` drops the generic signature, so it is cast back to the
+ * grid's own type (imported as a type only, which keeps the module out).
+ */
+const DashboardGrid = dynamic(
+    () => import('@/components/ui/dashboard-widgets/DashboardGrid').then((m) => m.DashboardGrid),
+    {
+        ssr: false,
+        loading: () => (
+            <div
+                className="grid grid-cols-1 gap-compact md:grid-cols-2 xl:grid-cols-3"
+                aria-hidden
+                data-testid="dashboard-grid-loading"
+            >
+                {[0, 1, 2].map((i) => (
+                    <div key={i} className="h-64 rounded-xl border border-border-subtle bg-bg-subtle" />
+                ))}
+            </div>
+        ),
+    },
+) as typeof DashboardGridComponent;
 
 // ─── Props ──────────────────────────────────────────────────────────
 
