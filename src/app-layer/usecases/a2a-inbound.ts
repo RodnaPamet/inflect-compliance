@@ -66,6 +66,8 @@
  */
 import { randomUUID } from 'node:crypto';
 
+import { Prisma, WorkflowRunStatus } from '@prisma/client';
+
 import type { RequestContext } from '../types';
 import { runInGlobalContext } from '@/lib/db/rls-middleware';
 import { runInTenantContext } from '@/lib/db-context';
@@ -92,8 +94,10 @@ import {
     type SignedA2aReceipt,
 } from '@/lib/agentic/a2a/receipt';
 import {
+    A2A_TASK_LIST_WINDOW_MS,
     a2aRefusal,
     a2aResult,
+    encodeTaskListCursor,
     parseA2aInboundRequest,
     taskStateForRunStatus,
 } from '@/lib/agentic/a2a/protocol';
@@ -379,6 +383,17 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
         return sign(sys, key, peer.id, inflect, peer.cardUrl, verdict.receipt, body, credential.receivingAgentId, runId);
     };
 
+    // ── tasks/list: the tasks THIS peer started, in the last thirty days ────
+    //
+    // #6122, owner decisions of 2026-12-05: a pinned peer's own tasks and
+    // nobody else's, at most thirty days back, paged, and STATE ONLY — no
+    // answer text and no proposals, which stay `tasks/get`'s, one task at a
+    // time. The list still passes the egress guard and is signed like every
+    // other answer.
+    if (request.method === 'tasks/list') {
+        return answer(await taskListFor(sys, peer.id, request, req.now ?? new Date()), undefined, request.rpcId);
+    }
+
     if (request.method === 'tasks/get') {
         const run = await runInTenantContext(sys, (db) =>
             db.workflowRun.findFirst({
@@ -469,6 +484,10 @@ async function startHostConsumerRequest(
         return refuse(parsed.reason, parsed.rpcId);
     }
     const request = parsed.request;
+    // A pinned peer's alone (#6122, owner decision 2026-12-05). A v1.0 host
+    // caller's `ListTasks` was refused above, by `V1_REFUSED_METHODS`; this is
+    // the same refusal for the v0.3 spelling, before anything is recorded.
+    if (request.method === 'tasks/list') return refuse('UnsupportedOperationError', request.rpcId, 400);
 
     const answer = async (result: Record<string, unknown>, runId: string | undefined, rpcId: string | number) => {
         const outcome = await guardEgress(sys, result, { source: 'a2a-inbound-answer' });
@@ -798,6 +817,80 @@ async function startInboundRun(args: {
     }
 
     return answer(await taskFor(sys, started.runId, started.status, request.contextId), started.runId, request.rpcId);
+}
+
+/**
+ * One page of the tasks a peer started here (#6122): newest first, within
+ * `A2A_TASK_LIST_WINDOW_MS`, filtered as the peer asked, and STATE ONLY.
+ *
+ * A listed task names its id, its context (its id, as `tasks/get` reports it)
+ * and its state, with the time the run last changed. Never the answer, never
+ * the proposals: those are `tasks/get`'s, and pass the egress guard one task
+ * at a time (owner decision, 2026-12-05). `totalSize` counts the same filtered
+ * set, which is the peer's own activity and nobody else's.
+ *
+ * Paged by keyset on `(startedAt, id)`, not by offset, so a task the peer
+ * starts while it pages does not shift the pages it has not read yet.
+ */
+async function taskListFor(
+    sys: RequestContext,
+    peerId: string,
+    request: Extract<ParsedA2aRequest, { method: 'tasks/list' }>,
+    now: Date,
+) {
+    const statuses =
+        request.state === null
+            ? null
+            : Object.values(WorkflowRunStatus).filter((s) => taskStateForRunStatus(s) === request.state);
+    const where: Prisma.WorkflowRunWhereInput = {
+        tenantId: sys.tenantId,
+        inboundPeerId: peerId,
+        startedAt: { gte: new Date(now.getTime() - A2A_TASK_LIST_WINDOW_MS) },
+        ...(request.contextId ? { id: request.contextId } : {}),
+        ...(statuses ? { status: { in: statuses } } : {}),
+        ...(request.statusTimestampAfter ? { updatedAt: { gte: request.statusTimestampAfter } } : {}),
+    };
+    const after = request.after;
+    const [totalSize, rows] = await runInTenantContext(sys, (db) =>
+        Promise.all([
+            db.workflowRun.count({ where }),
+            db.workflowRun.findMany({
+                where: after
+                    ? {
+                          AND: [
+                              where,
+                              {
+                                  OR: [
+                                      { startedAt: { lt: after.startedAt } },
+                                      { startedAt: after.startedAt, id: { lt: after.id } },
+                                  ],
+                              },
+                          ],
+                      }
+                    : where,
+                orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+                // One past the page, so "is there more" is a fact we hold.
+                take: request.pageSize + 1,
+                select: { id: true, status: true, startedAt: true, updatedAt: true },
+            }),
+        ]),
+    );
+    const page = rows.slice(0, request.pageSize);
+    const last = page[page.length - 1];
+    return {
+        tasks: page.map((run) => ({
+            kind: 'task',
+            id: run.id,
+            contextId: run.id,
+            status: { state: taskStateForRunStatus(run.status), timestamp: run.updatedAt.toISOString() },
+        })),
+        nextPageToken:
+            rows.length > request.pageSize && last
+                ? encodeTaskListCursor({ startedAt: last.startedAt, id: last.id })
+                : '',
+        pageSize: request.pageSize,
+        totalSize,
+    };
 }
 
 /**

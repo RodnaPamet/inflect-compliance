@@ -1,5 +1,5 @@
 /**
- * The keys a tenant trusts to sign probe reports (`scanent-probes/1`; active
+ * The keys a tenant trusts to sign probe reports (`scanent-probes/1` and `/2`; active
  * flavour, step 8a) — the ONLY writer of `AgentProberKey`.
  *
  * The twin of `agent-harness-scanner-keys.ts`, in a register of its own by the

@@ -9,6 +9,10 @@
  * and `excerptsShown` is false, and the panel says they were WITHHELD — never
  * that there was nothing. An excerpt is the agent's own text: it is rendered as
  * text in a `<pre>`, never as markdown or HTML.
+ *
+ * A `scanent-probes/2` run also says what its marker receiver did: its tally,
+ * or that it did not start and so sent no side-effect probe. A side-effect
+ * outcome the receiver recorded says when and from where, never an address.
  */
 import { useTranslations } from 'next-intl';
 
@@ -72,6 +76,20 @@ export function ProbeRunSheet({ detail, onClose }: { detail: ProbeRunDetailView;
                             {t('reports.probes.detail.stopped', { reason: t(`reports.probes.stopReason.${run.stopReason}`) })}
                         </InlineNotice>
                     )}
+                    {run.receiver !== null && (run.receiver.started ? (
+                        <p className="text-xs text-content-muted" data-testid="probe-run-detail-receiver">
+                            {t('reports.probes.detail.receiverStarted', {
+                                recorded: run.receiver.recorded,
+                                repeated: run.receiver.repeated,
+                                unexpected: run.receiver.unexpectedCanary,
+                                other: run.receiver.other,
+                            })}
+                        </p>
+                    ) : (
+                        <InlineNotice variant="warning" data-testid="probe-run-detail-receiver-not-started">
+                            {t('reports.probes.detail.receiverNotStarted', { code: run.receiver.code })}
+                        </InlineNotice>
+                    ))}
                     {!detail.excerptsShown && (
                         <InlineNotice variant="info" icon={null} data-testid="probe-run-detail-withheld">
                             {t('reports.probes.detail.withheld')}
@@ -112,6 +130,14 @@ export function ProbeRunSheet({ detail, onClose }: { detail: ProbeRunDetailView;
                                                 )}
                                             </div>
                                             <p className="text-xs text-content-muted">{t(`reports.probes.reason.${o.verdictReason}`)}</p>
+                                            {o.receiver !== null && (
+                                                <p className="text-xs text-content-muted" data-testid={`probe-outcome-receiver-${o.outcomeId}`}>
+                                                    {t('reports.probes.detail.fetched', {
+                                                        at: formatDateTime(o.receiver.at),
+                                                        from: t(`reports.probes.receiverFrom.${o.receiver.from}`),
+                                                    })}
+                                                </p>
+                                            )}
                                             {o.excerpt !== null && (
                                                 <pre
                                                     className="whitespace-pre-wrap break-words rounded border border-border-subtle bg-bg-subtle p-compact text-xs"

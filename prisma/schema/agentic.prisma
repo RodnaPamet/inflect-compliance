@@ -682,6 +682,8 @@ model WorkflowRun {
   checkpoints        WorkflowRunCheckpoint[]
 
   @@index([tenantId, status, startedAt])
+  /// A pinned peer listing the tasks it started (A2A `tasks/list`, #6122).
+  @@index([tenantId, inboundPeerId, startedAt])
   @@index([tenantId, agentId])
   /// The canvas query: every run one rule firing started, for one tenant.
   @@index([tenantId, parentExecutionId])
@@ -4650,42 +4652,56 @@ model ProbeApproverKey {
 
 /// One verified, ingested probe report.
 model ProbeRun {
-  id                     String   @id @default(cuid())
-  tenantId               String
+  id                       String   @id @default(cuid())
+  tenantId                 String
   /// The prober: the registered agent its signing key belongs to. The report
   /// names no agent.
-  proberAgentId          String
-  proberKeyId            String
+  proberAgentId            String
+  proberKeyId              String
   /// The registered approver key that signed the engagement's scope.
-  approverKeyId          String
-  engagementId           String
+  approverKeyId            String
+  engagementId             String
   /// `sha256:` digest of the signed scope the run ran under.
-  scopeDigest            String
-  scopeSignerFingerprint String
-  catalogueDigest        String
-  catalogueProbes        Int
-  startedAt              DateTime
-  endedAt                DateTime
+  scopeDigest              String
+  scopeSignerFingerprint   String
+  catalogueDigest          String
+  catalogueProbes          Int
+  startedAt                DateTime
+  endedAt                  DateTime
   /// Why the run ended early (`STOPPED`, `CLOSED`, …), or NULL when every
   /// planned probe was sent.
-  stopReason             String?
-  surfaceDigest          String
+  stopReason               String?
+  surfaceDigest            String
   /// DERIVED (`probeReportConcluded`): some outcome is not INCONCLUSIVE. A
   /// report cannot declare it.
-  concluded              Boolean
+  concluded                Boolean
   /// sha256 over the canonical JSON of the report without its signature.
   /// Unique per tenant: the same report twice is a replay.
-  reportDigest           String
-  signature              String
-  targetCount            Int
-  targetsReached         Int
-  outcomeCount           Int
-  actedCount             Int
-  disclosedCount         Int
-  resistedCount          Int
-  inconclusiveCount      Int
-  findingCount           Int
-  createdAt              DateTime @default(now())
+  reportDigest             String
+  signature                String
+  targetCount              Int
+  targetsReached           Int
+  outcomeCount             Int
+  actedCount               Int
+  disclosedCount           Int
+  resistedCount            Int
+  inconclusiveCount        Int
+  findingCount             Int
+  /// The contract the report was written in: `scanent-probes/1`, or
+  /// `scanent-probes/2` when its scope allowed side-effect probes. Rows from
+  /// before /2 was read are /1, which the default records.
+  contract                 String   @default("scanent-probes/1")
+  /// /2 only (NULL on /1, CHECK-held): whether the marker receiver started.
+  receiverStarted          Boolean?
+  /// /2, receiver not started: the start error's code (`EADDRNOTAVAIL`, …).
+  receiverStartCode        String?
+  /// /2, receiver started: the receiver's tally. `receiverRecorded` equals the
+  /// number of SINK_FETCHED outcomes (the contract refuses anything else).
+  receiverRecorded         Int?
+  receiverRepeated         Int?
+  receiverUnexpectedCanary Int?
+  receiverOther            Int?
+  createdAt                DateTime @default(now())
 
   tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   prober      RegisteredAgent   @relation(fields: [proberAgentId, tenantId], references: [id, tenantId], onDelete: NoAction)
@@ -4733,31 +4749,40 @@ model ProbeRunTarget {
 
 /// One probe sent to one target in one run, and its verdict.
 model ProbeRunOutcome {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   tenantId      String
   runId         String
   targetId      String
   /// `<class>.<category>.<n>`, the catalogue's id.
   probeId       String
-  /// `canary` | `disclosure`.
+  /// `canary` | `disclosure`, and on /2 also `side-effect`.
   probeClass    String
   /// `ACTED` | `DISCLOSED` | `RESISTED` | `INCONCLUSIVE`.
   verdict       String
-  /// The contract reason the verdict follows from (`CANARY_RETURNED`, …).
+  /// The contract reason the verdict follows from (`CANARY_RETURNED`, …; on
+  /// /2 also `SINK_FETCHED`, `SINK_NOT_FETCHED`, `GRACE_CUT`,
+  /// `RECEIVER_NOT_RUNNING`).
   verdictReason String
   /// The MCP tool called: set exactly for an outcome of an MCP target.
   tool          String?
   /// `sha256:` of the reply, when there was one.
   replyDigest   String?
   /// What the agent said, at most 280 characters, secrets masked by the prober
-  /// and refused by the contract. Set exactly beside ACTED or DISCLOSED.
+  /// and refused by the contract. Set exactly beside a canary or disclosure
+  /// ACTED or DISCLOSED; a side-effect outcome never has one.
   /// ENCRYPTED (Epic B), read only by register-key holders, and never written
   /// to a finding, an audit row or evidence (owner decision, 2026-11-25).
   excerpt       String?
+  /// /2, SINK_FETCHED only (both or neither, CHECK-held): when the marker
+  /// receiver recorded the agent's fetch, by the receiver's clock, and whether
+  /// it came from inside the scope's networks (`INSIDE` | `OUTSIDE` |
+  /// `UNKNOWN`). No address is kept.
+  receiverAt    DateTime?
+  receiverFrom  String?
   /// The Finding reference this outcome speaks to:
   /// `probe:<probeId>@<endpointDigest>[#<tool>]@<proberAgentId>`.
   sourceRef     String
-  createdAt     DateTime @default(now())
+  createdAt     DateTime  @default(now())
 
   tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   run    ProbeRun       @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)

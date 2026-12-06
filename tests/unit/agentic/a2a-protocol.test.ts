@@ -7,6 +7,8 @@ import {
     A2A_CLIENT_METHODS,
     A2A_MAX_TEXT_CHARS,
     buildA2aSendBody,
+    decodeTaskListCursor,
+    encodeTaskListCursor,
     parseA2aInboundRequest,
     parseA2aPeerReply,
     taskStateForRunStatus,
@@ -72,6 +74,70 @@ describe('inbound parsing', () => {
     it('refuses what is not JSON-RPC 2.0', () => {
         expect(parseA2aInboundRequest('{')).toMatchObject({ ok: false, reason: 'NOT_JSON' });
         expect(parseA2aInboundRequest(JSON.stringify({ id: 1, method: 'message/send' }))).toMatchObject({ ok: false, reason: 'NOT_JSONRPC' });
+    });
+});
+
+describe('tasks/list (#6122)', () => {
+    const list = (params?: unknown) =>
+        JSON.stringify({ jsonrpc: '2.0', id: 'l1', method: 'tasks/list', ...(params === undefined ? {} : { params }) });
+
+    it('reads a bare list as the first page of fifty, unfiltered', () => {
+        expect(parseA2aInboundRequest(list())).toEqual({
+            ok: true,
+            request: {
+                method: 'tasks/list',
+                rpcId: 'l1',
+                contextId: null,
+                state: null,
+                pageSize: 50,
+                after: null,
+                statusTimestampAfter: null,
+            },
+        });
+    });
+
+    it('reads a state in either spelling, a context, a page size and a token it issued', () => {
+        const after = { startedAt: new Date('2026-12-01T10:00:00.000Z'), id: 'run-9' };
+        const r = parseA2aInboundRequest(
+            list({
+                status: 'TASK_STATE_WORKING',
+                contextId: 'run-1',
+                pageSize: 10,
+                pageToken: encodeTaskListCursor(after),
+                statusTimestampAfter: '2026-12-02T00:00:00Z',
+                includeArtifacts: true,
+                historyLength: 3,
+            }),
+        );
+        expect(r).toEqual({
+            ok: true,
+            request: expect.objectContaining({
+                state: 'working',
+                contextId: 'run-1',
+                pageSize: 10,
+                after,
+                statusTimestampAfter: new Date('2026-12-02T00:00:00Z'),
+            }),
+        });
+        expect(parseA2aInboundRequest(list({ status: 'completed' }))).toMatchObject({ ok: true, request: { state: 'completed' } });
+    });
+
+    it.each([
+        ['a state that is no state', { status: 'done' }],
+        ['an inherited key, which is not a state', { status: 'constructor' }],
+        ['a page size of zero', { pageSize: 0 }],
+        ['a page size over a hundred', { pageSize: 101 }],
+        ['a token this build did not issue', { pageToken: Buffer.from('{"s":"x","i":"y"}').toString('base64url') }],
+        ['a member the request does not define', { orderBy: 'id' }],
+    ])('refuses %s', (_label, params) => {
+        expect(parseA2aInboundRequest(list(params))).toMatchObject({ ok: false, reason: 'PARAMS_INVALID' });
+    });
+
+    it('round-trips a page token, and refuses a non-canonical time', () => {
+        const cursor = { startedAt: new Date('2026-11-30T23:59:59.123Z'), id: 'abc' };
+        expect(decodeTaskListCursor(encodeTaskListCursor(cursor))).toEqual(cursor);
+        expect(decodeTaskListCursor(Buffer.from('{"s":"2026-11-30","i":"abc"}').toString('base64url'))).toBeNull();
+        expect(decodeTaskListCursor('%%%')).toBeNull();
     });
 });
 
