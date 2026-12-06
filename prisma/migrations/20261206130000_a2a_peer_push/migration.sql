@@ -26,7 +26,7 @@ CREATE TABLE "A2aPushSubscription" (
     "runId" TEXT NOT NULL,
     "configId" TEXT NOT NULL,
     "url" TEXT NOT NULL,
-    "token" TEXT,
+    "notificationToken" TEXT,
     "setByMessageId" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,

@@ -808,6 +808,8 @@
   "The previous published version no longer exists.": "Предишната публикувана версия вече не съществува.",
   "The prior-state read must be on the same connection as the write it precedes": "Четенето на предишното състояние трябва да е през същата връзка като записа, който предшества",
   "The proposed parameters changed since they were reviewed. Re-read the pending change and approve that hash.": "Предложените параметри са се променили след прегледа. Прочетете отново чакащата промяна и одобрете този хеш.",
+  "The push URL must be a public https address": "URL адресът за известия трябва да е публичен адрес с https",
+  "The push URL must not carry credentials": "URL адресът за известия не трябва да съдържа идентификационни данни",
   "The question this proposal answers no longer exists": "Въпросът, на който отговаря това предложение, вече не съществува",
   "The receiving agent does not exist in this tenant": "Получаващият агент не съществува в това работно пространство",
   "The referenced evidence does not exist in this tenant.": "Посоченото доказателство не съществува в това работно пространство.",

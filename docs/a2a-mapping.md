@@ -213,7 +213,7 @@ authorization because no session stands behind the caller.
    refused `PUSH_URL_NOT_ON_FILE` before a run starts, so a peer never chooses
    where Inflect dials. A configuration asking Inflect to authenticate to the
    receiver is refused. The peer's optional `token` is kept encrypted
-   (`A2aPushSubscription.token`) and echoed in `X-A2A-Notification-Token`; an
+   (`A2aPushSubscription.notificationToken`) and echoed in `X-A2A-Notification-Token`; an
    answer never repeats it. A trigger on `WorkflowRun` writes an
    `A2aPushDelivery` row each time a subscribed run's status changes, and
    setting a subscription queues one for the status the run is in, so a run
