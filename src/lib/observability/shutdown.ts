@@ -12,6 +12,7 @@ import { pauseInFlightRuns } from '@/lib/agentic/in-flight-runs';
 import { closeOpenRunStreams } from '@/lib/agentic/open-run-streams';
 import { cutAllOpenStreams } from '@/app-layer/ai/assistant/stream-capacity';
 import { closeOpenListenStreams } from '@/lib/mcp/open-subscriptions';
+import { closeOpenA2aStreams } from '@/lib/agentic/a2a/stream';
 
 /**
  * One-shot SIGTERM / SIGINT handler. Drains observability surfaces
@@ -137,6 +138,22 @@ export function installShutdownHandlers(): void {
             }
         } catch (err) {
             logger.warn('shutdown: closing MCP listen streams threw', {
+                component: 'shutdown',
+                error: err instanceof Error ? err.message : String(err),
+            });
+        }
+
+        // Stage 3d — end open A2A streams (#6123). A2A has no graceful-close
+        // message, so the stream just ends and the caller resubscribes
+        // (`tasks/resubscribe`) against the next pod; every event it missed is
+        // a status it reads first. Synchronous and never-throwing by contract.
+        try {
+            const { closed } = closeOpenA2aStreams();
+            if (closed > 0) {
+                logger.info('shutdown: closed A2A streams', { component: 'shutdown', count: closed });
+            }
+        } catch (err) {
+            logger.warn('shutdown: closing A2A streams threw', {
                 component: 'shutdown',
                 error: err instanceof Error ? err.message : String(err),
             });

@@ -228,8 +228,16 @@ export type InflectAgentCard = UnsignedInflectAgentCard & InflectCardSignature;
  */
 export type UnsignedInflectHostConsumerCard = Omit<
     UnsignedInflectAgentCard,
-    'skills' | 'securitySchemes' | 'security'
+    'skills' | 'securitySchemes' | 'security' | 'capabilities'
 > & {
+    /**
+     * Streaming is declared here and not yet on the peer card (#6123, owner
+     * decision 2026-12-06): a pinned peer compares the whole card, so the peer
+     * card's capabilities move once, together with push, and every Inflect peer
+     * connection is re-approved once rather than twice. A host consumer pins
+     * nothing.
+     */
+    readonly capabilities: { readonly streaming: true; readonly pushNotifications: false };
     readonly skills: readonly A2aPublicSkill[];
     readonly securitySchemes: {
         readonly hostConsumerOAuth2: {
@@ -333,7 +341,7 @@ export type InflectV1CardOver<P> = {
     readonly version: string;
     readonly supportedInterfaces: readonly InflectV1AgentInterface[];
     readonly capabilities: {
-        readonly streaming: false;
+        readonly streaming: true;
         readonly pushNotifications: false;
         readonly extensions: readonly [
             {
@@ -376,7 +384,7 @@ export function buildInflectV1Card(
             { url: endpoint, protocolBinding: 'JSONRPC', protocolVersion: '1.0.1', tenant: input.tenantSlug },
         ],
         capabilities: {
-            streaming: false,
+            streaming: true,
             pushNotifications: false,
             extensions: [
                 {
@@ -514,6 +522,7 @@ export function buildInflectHostConsumerCard(
             'client. Authenticate with the OAuth2 client credentials the workspace issued, then ' +
             'send a task naming one of the skills below. Which skills a given client may invoke is ' +
             'set by the workspace, so a skill listed here can still be refused.',
+        capabilities: { streaming: true, pushNotifications: false },
         skills,
         securitySchemes: {
             hostConsumerOAuth2: {

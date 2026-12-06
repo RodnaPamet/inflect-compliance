@@ -56,7 +56,9 @@ export const POST = withApiErrorHandling(
             protocolVersion: req.headers.get(A2A_VERSION_HEADER),
             body: read.body,
             requestId: req.headers.get('x-request-id') ?? crypto.randomUUID(),
+            signal: req.signal,
         });
-        return new NextResponse(res.body, { status: res.status, headers: res.headers });
+        // A stream's body when `message/stream` / `tasks/resubscribe` (#6123).
+        return new NextResponse(res.stream ?? res.body, { status: res.status, headers: res.headers });
     },
 );

@@ -82,6 +82,10 @@ export function resolveA2aVersion(headerValue: string | null | undefined): Versi
 export const V1_METHOD_ALIASES: Readonly<Record<string, string>> = {
     SendMessage: 'message/send',
     GetTask: 'tasks/get',
+    // #6123 (owner decision 2026-12-06): streaming is served to a host
+    // consumer as to a pinned peer, each under its own quota.
+    SendStreamingMessage: 'message/stream',
+    SubscribeToTask: 'tasks/resubscribe',
 };
 
 /**
@@ -114,18 +118,16 @@ export const V1_METHOD_ALIASES: Readonly<Record<string, string>> = {
  * server agent implementation" (`specification.md` §3.3.2), so a conformant
  * client learns the right thing and can fall back.
  *
- * The streaming and push-notification operations are refused for a reason that
- * already exists rather than a new one: the card declares
- * `capabilities.streaming: false` and `pushNotifications: false`, and the spec
- * REQUIRES `UnsupportedOperationError` and `PushNotificationNotSupportedError`
- * respectively when a client uses a capability the card does not declare
- * (§3.3.4).
+ * The push-notification operations are refused for a reason that already
+ * exists rather than a new one: the card declares `pushNotifications: false`,
+ * and the spec REQUIRES `PushNotificationNotSupportedError` when a client uses
+ * a capability the card does not declare (§3.3.4). Streaming left this table
+ * with #6123: `SendStreamingMessage` and `SubscribeToTask` are aliases above,
+ * and the host-consumer card declares `streaming: true`.
  */
 export const V1_REFUSED_METHODS: Readonly<Record<string, string>> = {
     ListTasks: 'UnsupportedOperationError',
     CancelTask: 'UnsupportedOperationError',
-    SendStreamingMessage: 'UnsupportedOperationError',
-    SubscribeToTask: 'UnsupportedOperationError',
     GetExtendedAgentCard: 'UnsupportedOperationError',
     CreateTaskPushNotificationConfig: 'PushNotificationNotSupportedError',
     GetTaskPushNotificationConfig: 'PushNotificationNotSupportedError',

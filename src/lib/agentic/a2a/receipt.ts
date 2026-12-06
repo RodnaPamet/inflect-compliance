@@ -57,10 +57,11 @@ export const A2A_RECEIPT_MAX_SKEW_MS = 5 * 60 * 1000;
 
 /**
  * The methods a receipt may name. `tasks/list` (#6122) is a pinned peer
- * listing the tasks it started here; it was added, and no existing name moved,
- * so a receipt a peer already signs reads as it did.
+ * listing the tasks it started here, and `message/stream` and
+ * `tasks/resubscribe` (#6123) open a stream; each was added, and no existing
+ * name moved, so a receipt a peer already signs reads as it did.
  */
-export const A2A_METHODS = ['message/send', 'tasks/get', 'tasks/list'] as const;
+export const A2A_METHODS = ['message/send', 'tasks/get', 'tasks/list', 'message/stream', 'tasks/resubscribe'] as const;
 export type A2aMethod = (typeof A2A_METHODS)[number];
 
 export type A2aReceiptKind = 'TASK' | 'RESULT';

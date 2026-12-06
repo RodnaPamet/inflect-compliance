@@ -186,6 +186,25 @@ authorization because no session stands behind the caller.
    `UnsupportedOperationError`. `CancelTask` stays refused: cancelling a run is
    a person's authority. A not-found task is the generic refusal, whose code
    `-32001` is the specification's `TaskNotFoundError`.
+7. **The stream.** `message/stream` and `tasks/resubscribe` (#6123, owner
+   decisions of 2026-12-06; v1.0 `SendStreamingMessage` and `SubscribeToTask`
+   for a host consumer) are `message/send` and `tasks/get` answered as
+   `text/event-stream` (`src/lib/agentic/a2a/stream.ts`). A stream reports
+   only what `tasks/get` would: the run's status is read every two seconds,
+   and each time it moves one event carries the task as `tasks/get` answers
+   it, after `guardEgress`. A run that ends sends its final state and closes
+   the stream; a stream closes after ten minutes in any case, and on shutdown,
+   and the caller resubscribes. A pinned peer's every event carries its own
+   RESULT receipt over that event's exact bytes in the SSE `id:` field, kept as
+   an OUTBOUND `PeerAgentMessage` like every answer; a host consumer's events
+   carry none. Each principal may hold two open streams per process, and the
+   slot is reserved before a run starts, so `STREAM_LIMIT` (429) starts
+   nothing. The caller is re-admitted before every event (a peer's kill and
+   credential; a host consumer's whole admission but the hourly quota), and a
+   refusal ends the stream with nothing more sent. Streaming is declared on
+   the host-consumer cards; the peer card's capabilities change once, together
+   with push notifications, so every Inflect peer connection is re-approved
+   once rather than twice.
 
 ### Outbound: a task is an external tool call
 
