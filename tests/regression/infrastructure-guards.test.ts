@@ -100,6 +100,7 @@ function resolveEnvSchema(overrides: Record<string, string | undefined>): Resolv
  * note on what it does. The length assertion follows automatically.
  */
 const EXPECTED_SCHEDULED_JOB_NAMES: readonly string[] = [
+    'a2a-push-delivery',
     'access-review-overdue-escalation',
     'access-review-reminder',
     'agent-credential-hygiene',

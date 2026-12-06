@@ -632,13 +632,13 @@ describe('push notifications: a pinned peer is told when its task moves (#6123)'
         const runId = res.runId!;
 
         const sub = await asApp(T1, (db) => db.a2aPushSubscription.findFirstOrThrow({ where: { tenantId: T1, runId } }));
-        expect(sub).toMatchObject({ peerId: world[T1].peerId, url: PUSH_URL, token: 'peer-own-token' });
+        expect(sub).toMatchObject({ peerId: world[T1].peerId, url: PUSH_URL, notificationToken: 'peer-own-token' });
         // The token is encrypted at rest.
-        const raw = await prisma.$queryRawUnsafe<{ token: string }[]>(
-            `SELECT "token" FROM "A2aPushSubscription" WHERE "id" = $1`,
+        const raw = await prisma.$queryRawUnsafe<{ notificationToken: string }[]>(
+            `SELECT "notificationToken" FROM "A2aPushSubscription" WHERE "id" = $1`,
             sub.id,
         );
-        expect(raw[0].token).not.toBe('peer-own-token');
+        expect(raw[0].notificationToken).not.toBe('peer-own-token');
 
         // The run ran inline and had ended before the subscription existed: the
         // subscription itself queued one push for the status it found.

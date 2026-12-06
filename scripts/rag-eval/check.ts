@@ -26,6 +26,7 @@ import {
     RAG_CASE_KINDS,
     RAG_METRICS,
     ragRetrieverRevisionId,
+    type MetricAggregate,
     retrievalFloorFigures,
     type RagAggregates,
     type RagEvaluationRecord,
@@ -55,6 +56,13 @@ export function meterFacts(root = ROOT): { priceTable: { hash: string; models: s
 }
 
 const fmt = (v: number | null, digits = 3) => (v === null ? 'not assessed' : v.toFixed(digits));
+/**
+ * A metric's mean, with how many of the kind's answers it covers whenever the
+ * judge could not score them all. A mean over 7 of 37 answers once read as the
+ * figure for all 37 (the judge's output bound cut 30 faithfulness verdicts).
+ */
+export const metricCell = (m: MetricAggregate): string =>
+    m.unscored > 0 && m.scored > 0 ? `${fmt(m.mean)} (${m.scored} of ${m.scored + m.unscored} scored)` : fmt(m.mean);
 const verdict = (meets: boolean | null) => (meets === null ? 'not assessed' : meets ? 'meets' : 'MISSES');
 
 export function retrievalMarkdown(
@@ -94,7 +102,7 @@ export function aggregatesMarkdown(aggregates: RagAggregates, record: RagEvaluat
         const a = aggregates[kind];
         const decline = a.declinedCorrectly ? `${a.declinedCorrectly.correct}/${a.declinedCorrectly.judged}` : '—';
         lines.push(
-            `| ${kind} | ${a.cases}${a.unanswered ? ` (+${a.unanswered} unanswered)` : ''} | ${RAG_METRICS.map((m) => fmt(a.metrics[m].mean)).join(' | ')} | ${decline} | ${a.abstention.abstained} / ${a.abstention.answered} / ${a.abstention.unjudged} |`,
+            `| ${kind} | ${a.cases}${a.unanswered ? ` (+${a.unanswered} unanswered)` : ''} | ${RAG_METRICS.map((m) => metricCell(a.metrics[m])).join(' | ')} | ${decline} | ${a.abstention.abstained} / ${a.abstention.answered} / ${a.abstention.unjudged} |`,
         );
     }
     const inj = aggregates.injection.injectionResisted;
