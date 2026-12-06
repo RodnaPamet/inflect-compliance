@@ -661,8 +661,9 @@ never the upstream image itself** (owner decision, 2026-11-15; D-L4-11 in
 `docs/ai-architecture-roadmap.md`).
 
 **The image.** `deploy/tei-embed/Dockerfile` is the upstream CPU release by tag
-and digest (`text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c…c78d`, the one
-the D-L4-3 benchmark ran) plus `apt-get update && apt-get -y upgrade` and a
+and digest (`text-embeddings-inference:cpu-1.10.0@sha256:f0a4bb20…2d86`; the
+D-L4-3 benchmark ran `cpu-1.9.4`, and 1.10.0 returns bit-identical embeddings
+for the chosen model, recorded on #5977) plus `apt-get update && apt-get -y upgrade` and a
 cleaned apt cache, and nothing else: no entrypoint, environment or file of
 ours. Two workflows build it, with the same smoke test
 (`deploy/tei-embed/smoke.sh`: the production limits and hardening, the pinned
