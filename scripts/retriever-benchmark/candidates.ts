@@ -120,9 +120,10 @@ export const RERANK_CANDIDATES: readonly RerankCandidate[] = [
 
 /**
  * The model types TEI's CPU image REFUSES to start, by its own words
- * (backends/candle/src/lib.rs at v1.10.0, unchanged from v1.9.4: `(Config::Llama(_), Device::Cpu |
- * Device::Metal(_)) => Err(BackendError::Start("Llama is only supported on
- * Cuda devices in fp16 with flash attention enabled"))`, and the same for
+ * (backends/candle/src/lib.rs at v1.10.0, the same block as at v1.9.4:
+ * `(Config::Llama(_), Device::Cpu | Device::Metal(_)) =>
+ * Err(BackendError::Start("Llama is only supported on Cuda devices in fp16
+ * with flash attention enabled"))`, and the same for
  * Mistral and Qwen2; `llama_bidirec` is a serde alias of Llama). Tied to
  * `TEI_CPU_IMAGE`: a new image is a re-read of that file.
  *
