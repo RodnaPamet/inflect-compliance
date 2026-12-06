@@ -3,7 +3,7 @@
 /**
  * THE PROBES TAB on `/agents/reports` (active flavour, step 8b) — what each
  * prober's recent runs of fixed attacker probes made the estate's agents do, as
- * its signed `scanent-probes/1` reports say, and the open findings they raised.
+ * its signed `scanent-probes/1` and `/2` reports say, and the open findings they raised.
  *
  * READ-ONLY about the runs. Findings are raised and closed by the ingest and
  * live in the findings register. A run's row opens its detail (`?run=`), which
@@ -74,10 +74,18 @@ function ProbeSection({ section, onOpenRun }: { section: ProbeRunSection; onOpen
                     enableSorting: false,
                     cell: ({ row }) => {
                         const state = probeRunState(row.original);
+                        const receiver = row.original.receiver;
                         return (
-                            <StatusBadge variant={RUN_STATE_VARIANT[state]} size="sm" data-testid={`probe-run-state-${row.original.runId}`}>
-                                {t(`reports.probes.state.${state}`)}
-                            </StatusBadge>
+                            <div className="flex flex-wrap items-center gap-compact">
+                                <StatusBadge variant={RUN_STATE_VARIANT[state]} size="sm" data-testid={`probe-run-state-${row.original.runId}`}>
+                                    {t(`reports.probes.state.${state}`)}
+                                </StatusBadge>
+                                {receiver !== null && !receiver.started && (
+                                    <StatusBadge variant="warning" size="sm" data-testid={`probe-run-receiver-not-started-${row.original.runId}`}>
+                                        {t('reports.probes.receiverNotStartedBadge')}
+                                    </StatusBadge>
+                                )}
+                            </div>
                         );
                     },
                 },

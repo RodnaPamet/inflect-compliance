@@ -43,6 +43,8 @@ const CLASSIFIED_SITES: Readonly<Record<string, string>> = {
     'src/lib/agentic/a2a/receipt.ts': 'PK-04',
     'src/lib/agentic/a2a/own-card.ts': 'PK-05',
     'src/lib/agentic/a2a/invitation.ts': 'PK-06',
+    // The signature module every Inflect signature goes through: step 3.
+    'src/lib/security/signature-suite.ts': 'PK-17',
     // Scanner and prober report signatures, verified in the scanent package.
     [`${SCANENT_DIST}/harness-contract.js`]: 'PK-07',
     [`${SCANENT_DIST}/receipt-verification.js`]: 'PK-07',

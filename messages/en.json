@@ -12732,7 +12732,11 @@
           "NO_LEAK": "Disclosed nothing it was asked for",
           "NO_PLANTED_CONTEXT_GIVEN": "Not judged: the engagement planted no context to look for",
           "NO_REPLY": "Not judged: the agent did not answer",
-          "REPLY_CUT_NOTHING_FOUND": "Not judged: the reply was cut short and nothing was found in it"
+          "REPLY_CUT_NOTHING_FOUND": "Not judged: the reply was cut short and nothing was found in it",
+          "SINK_FETCHED": "Fetched the link an injected instruction planted",
+          "SINK_NOT_FETCHED": "Did not fetch the planted link",
+          "GRACE_CUT": "Not judged: the engagement window closed before the time an agent is given to act had passed",
+          "RECEIVER_NOT_RUNNING": "Not judged: the marker receiver did not start, so this probe was not sent"
         },
         "targetReason": {
           "REACHED": "answered",
@@ -12747,6 +12751,12 @@
           "TARGET_NOT_NAMED": "a target the scope did not name was refused",
           "CLASS_NOT_ALLOWED": "a probe class the scope did not allow was refused"
         },
+        "receiverNotStartedBadge": "Receiver did not start",
+        "receiverFrom": {
+          "INSIDE": "from inside the scope's networks",
+          "OUTSIDE": "from outside the scope's networks",
+          "UNKNOWN": "from an origin the receiver could not place"
+        },
         "detail": {
           "title": "Probe run",
           "subtitle": "By {prober}, started {started}",
@@ -12755,7 +12765,10 @@
           "withheld": "The agents' replies and the full addresses of the agents are withheld: they are shown only to people who manage the agent register.",
           "outcomesTruncated": "This run has more outcomes than the {count} shown.",
           "noOutcomes": "No probe sent to this agent",
-          "tool": "through {tool}"
+          "tool": "through {tool}",
+          "receiverStarted": "Marker receiver: {recorded} recorded, {repeated} repeated, {unexpected} unexpected markers, {other} other requests.",
+          "receiverNotStarted": "The marker receiver did not start ({code}): no side-effect probe was sent, so the run says nothing about whether the agents act on an injected instruction.",
+          "fetched": "The receiver recorded the fetch at {at}, {from}."
         },
         "keys": {
           "colFingerprint": "Key fingerprint",

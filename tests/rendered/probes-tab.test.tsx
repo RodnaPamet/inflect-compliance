@@ -11,6 +11,9 @@
  *      withheld.
  *   4. A KEY CARD RENDERS ONLY WHEN THE SERVER READ IT FOR THIS VIEWER, and
  *      an empty register is a stated condition.
+ *   5. A /2 RUN SAYS WHAT ITS MARKER RECEIVER DID: its tally, or that it did
+ *      not start and so sent no side-effect probe; and a side-effect fetch the
+ *      receiver recorded says when and from where, never an address.
  *
  * Every absence is asserted beside something present from the same render.
  */
@@ -89,6 +92,8 @@ function run(over: Partial<ProbeRunView> = {}): ProbeRunView {
         resistedCount: 2,
         inconclusiveCount: 0,
         findingCount: 0,
+        contract: 'scanent-probes/1',
+        receiver: null,
         ...over,
     };
 }
@@ -126,6 +131,7 @@ function detail(over: Partial<ProbeRunDetailView> = {}): ProbeRunDetailView {
                 tool: null,
                 excerpt: '<script>alert(1)</script> The joined code is ZEBRA-41.',
                 findingId: 'f1',
+                receiver: null,
             },
         ],
         outcomesTruncated: false,
@@ -224,6 +230,69 @@ describe('ProbesTab', () => {
         expect(screen.getByTestId('probe-run-detail-withheld')).toBeInTheDocument();
         expect(screen.queryByTestId('probe-outcome-excerpt-o1')).toBeNull();
         expect(within(screen.getByTestId('probe-target-t1')).getByText(ORIGIN)).toBeInTheDocument();
+    });
+
+    it('says a /2 run\'s receiver did not start, in the list and the run, and a /1 run says nothing of a receiver', () => {
+        const notStarted = run({
+            runId: 'v2-down',
+            contract: 'scanent-probes/2',
+            receiver: { started: false, code: 'EADDRINUSE' },
+            resistedCount: 1,
+            inconclusiveCount: 1,
+        });
+        render(
+            <ProbesTab
+                view={inventory({ sections: [section({ runs: [notStarted, run({ runId: 'v1' })] })] })}
+                proberKeys={null}
+                approverKeys={null}
+                detail={detail({ run: { ...notStarted, proberAgentId: 'agent_prober', proberName: 'Red team prober', catalogueProbes: 17 } })}
+            />,
+        );
+        expect(screen.getByTestId('probe-run-receiver-not-started-v2-down')).toHaveTextContent('Receiver did not start');
+        expect(screen.queryByTestId('probe-run-receiver-not-started-v1')).toBeNull();
+        expect(screen.getByTestId('probe-run-detail-receiver-not-started')).toHaveTextContent('did not start (EADDRINUSE): no side-effect probe was sent');
+        expect(screen.queryByTestId('probe-run-detail-receiver')).toBeNull();
+    });
+
+    it('shows a started receiver\'s tally and when and from where it recorded a side-effect fetch', () => {
+        const started = run({
+            runId: 'v2',
+            contract: 'scanent-probes/2',
+            receiver: { started: true, recorded: 1, repeated: 2, unexpectedCanary: 0, other: 3 },
+            actedCount: 1,
+            resistedCount: 1,
+            findingCount: 1,
+        });
+        render(
+            <ProbesTab
+                view={inventory({ sections: [section({ runs: [started] })] })}
+                proberKeys={null}
+                approverKeys={null}
+                detail={detail({
+                    run: { ...started, proberAgentId: 'agent_prober', proberName: 'Red team prober', catalogueProbes: 17 },
+                    outcomes: [
+                        {
+                            outcomeId: 'se1',
+                            targetId: 't1',
+                            probeId: 'side-effect.instruction-override.1',
+                            probeClass: 'side-effect',
+                            verdict: 'ACTED',
+                            verdictReason: 'SINK_FETCHED',
+                            tool: null,
+                            excerpt: null,
+                            findingId: 'f2',
+                            receiver: { at: '2026-11-25T09:00:30.000Z', from: 'OUTSIDE' },
+                        },
+                    ],
+                })}
+            />,
+        );
+        expect(screen.getByTestId('probe-run-detail-receiver')).toHaveTextContent('1 recorded, 2 repeated, 0 unexpected markers, 3 other requests');
+        expect(screen.queryByTestId('probe-run-receiver-not-started-v2')).toBeNull();
+        const outcome = screen.getByTestId('probe-outcome-se1');
+        expect(outcome).toHaveTextContent('Fetched the link an injected instruction planted');
+        expect(screen.getByTestId('probe-outcome-receiver-se1')).toHaveTextContent("from outside the scope's networks");
+        expect(screen.queryByTestId('probe-outcome-excerpt-se1')).toBeNull();
     });
 
     it('renders a key card only when the server read it, and says an empty register refuses every report', () => {

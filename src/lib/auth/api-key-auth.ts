@@ -221,7 +221,7 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     // `agent_rules_ingest` is the third report's, `scanent-agent-rules/1` (what
     // static rules found in the MCP tool definitions the scanner read), and its
     // own action for the same reason. `agent_probes_ingest` is a prober's,
-    // `scanent-probes/1` (what a run of attacker probes made agents do), and
+    // `scanent-probes/1` or `/2` (what a run of attacker probes made agents do), and
     // its own action for that reason too: a prober's key posts nothing else.
     //
     // `agent_registry_view` (#3710) is its own action too, and the only one

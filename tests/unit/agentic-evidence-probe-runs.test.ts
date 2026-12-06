@@ -105,6 +105,16 @@ describe('a probe month is COMPLETE only when every run concluded, none was stop
         expect(probeIncompleteReasons(f).join(' ')).toContain('agent_idle');
     });
 
+    it('is INCOMPLETE when a /2 run\'s marker receiver did not start, and says which (owner decision 2026-12-05)', () => {
+        const f = facts([run('r1', { receiverStarted: true }), run('r2', { receiverStarted: false })]);
+        expect(probeArtefactCompleteness(f)).toBe('INCOMPLETE');
+        expect(probeIncompleteReasons(f)).toEqual([
+            'run r2 by prober agent_prober: its marker receiver did not start, so its side-effect probes were not sent',
+        ]);
+        // A started receiver and a /1 run (no receiver) say nothing about one.
+        expect(probeArtefactCompleteness(facts([run('r1', { receiverStarted: true }), run('r3')]))).toBe('COMPLETE');
+    });
+
     it('is INCOMPLETE when a bound was reached, so a cut read is never complete', () => {
         expect(probeArtefactCompleteness(facts([run('r1')], { runsTruncated: true }))).toBe('INCOMPLETE');
         expect(probeArtefactCompleteness(facts([run('r1')], { silentTruncated: true }))).toBe('INCOMPLETE');
@@ -117,6 +127,12 @@ describe('the digest', () => {
 
     it('does not depend on row order', () => {
         expect(digest(facts([run('r1'), run('r2')]))).toBe(digest(facts([run('r2'), run('r1')])));
+    });
+
+    it('leaves a /1 run\'s facts without a receiver member, so a /1 month digests as it did before /2', () => {
+        expect(JSON.stringify(probeDigestFacts(facts([run('r1')])))).not.toContain('receiverStarted');
+        expect(digest(facts([run('r1')]))).not.toBe(digest(facts([run('r1', { receiverStarted: true })])));
+        expect(digest(facts([run('r1', { receiverStarted: true })]))).not.toBe(digest(facts([run('r1', { receiverStarted: false })])));
     });
 
     it('covers silent probers and the bound, so either changing rewrites the body', () => {
@@ -136,6 +152,14 @@ describe('the body', () => {
     it('titles an incomplete month INCOMPLETE and a complete one plainly', () => {
         expect(buildProbeRunArtefact(PERIOD, facts([run('r1', { stopReason: 'CLOSED' })]), 'd').title).toContain('INCOMPLETE');
         expect(buildProbeRunArtefact(PERIOD, facts([run('r1')]), 'd').title).toBe(`Agent probe runs — ${PERIOD.label}`);
+    });
+
+    it('states a /2 run\'s receiver on its line, and a /1 run\'s line says nothing of one', () => {
+        const body = buildProbeRunArtefact(PERIOD, facts([run('r1'), run('r2', { receiverStarted: true }), run('r3', { receiverStarted: false })]), 'd');
+        const line = (id: string) => body.content.split('\n').find((l) => l.includes(` · run ${id} · `)) ?? '';
+        expect(line('r1')).not.toMatch(/receiver/i);
+        expect(line('r2')).toContain('marker receiver started');
+        expect(line('r3')).toContain('MARKER RECEIVER DID NOT START');
     });
 
     it('carries the redaction contract and the counts', () => {

@@ -25,6 +25,7 @@ interface ProviderSpy {
 }
 
 const traceProviders: ProviderSpy[] = [];
+const traceProviderConfigs: unknown[] = [];
 const meterProviders: ProviderSpy[] = [];
 const traceExporterArgs: Array<{ url?: string }> = [];
 const metricExporterArgs: Array<{ url?: string }> = [];
@@ -125,9 +126,13 @@ jest.mock('@opentelemetry/semantic-conventions', () => semConv);
 // a module that no longer exists is what reddened shard 6/6 while typecheck
 // reported zero errors.
 jest.mock('@opentelemetry/sdk-trace', () => ({
+    // The real samplers: the provider is built with `remoteCannotDisableSampling()` (#6129).
+    AlwaysOnSampler: jest.requireActual('@opentelemetry/sdk-trace').AlwaysOnSampler,
+    ParentBasedSampler: jest.requireActual('@opentelemetry/sdk-trace').ParentBasedSampler,
     TracerProvider: class TracerProvider {
         shutdown: jest.Mock<Promise<void>, []>;
-        constructor(_cfg: unknown) {
+        constructor(cfg: unknown) {
+            traceProviderConfigs.push(cfg);
             this.shutdown = makeShutdown('trace');
             traceProviders.push({ shutdown: this.shutdown });
         }
@@ -185,6 +190,7 @@ import {
     shutdownTelemetry,
     _resetForTesting,
 } from '@/lib/observability/instrumentation';
+import { remoteCannotDisableSampling } from '@/lib/observability/sampler';
 
 // ─── env helpers ──────────────────────────────────────────────────────
 //
@@ -215,6 +221,7 @@ function setEnv(key: string, value: string | undefined): void {
 beforeEach(() => {
     for (const k of TOUCHED_KEYS) savedEnv[k] = mutableEnv[k];
     traceProviders.length = 0;
+    traceProviderConfigs.length = 0;
     meterProviders.length = 0;
     traceExporterArgs.length = 0;
     metricExporterArgs.length = 0;
@@ -339,6 +346,18 @@ describe('initTelemetry — enabled bootstrap', () => {
             'service.version',
         ]);
         expect(resourceArgs[0]['service.name']).toBe('lane-service');
+    });
+
+    it('builds the tracer provider with a sampler a caller cannot switch off (#6129)', async () => {
+        enableOtel();
+        await initTelemetry();
+
+        // The sampler `trace-context.test.ts` proves a caller cannot switch off,
+        // and no other: a ParentBased sampler states its delegates in its
+        // description, remote-not-sampled included.
+        const { sampler } = traceProviderConfigs[0] as { sampler: { toString(): string } };
+        expect(sampler.toString()).toBe(remoteCannotDisableSampling().toString());
+        expect(sampler.toString()).toContain('remoteParentNotSampled=AlwaysOnSampler');
     });
 
     it('registers the tracer provider and the meter provider globally', async () => {
