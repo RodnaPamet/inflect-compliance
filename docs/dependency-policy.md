@@ -195,8 +195,10 @@ Node **24** across every environment, pinned in three places that
 `deterministic-install.test.ts` keeps in agreement:
 
 - **`.nvmrc`** (`24`) — `nvm` / `fnm` auto-select it.
-- **`engines`** in `package.json` (`node >=24.0.0 <25.0.0`) —
-  declares the supported runtime; npm warns on a mismatch.
+- **`engines`** in `package.json` (`node >=24.7.0 <25.0.0`) —
+  declares the supported runtime; npm warns on a mismatch. The floor is
+  24.7 because the scanner contract verifies ML-DSA-65 signatures with
+  Node's own `crypto`, which has the algorithm from 24.7 (#6089).
 - **CI / container** — `NODE_VERSION` in `ci.yml`, the literal
   `"24"` in the other workflows, and the `node:24-alpine` base image
   in the `Dockerfile`.
