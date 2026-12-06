@@ -182,6 +182,33 @@ How it is wired:
 > swaps the *image* only; it never applies Compose structure changes. Structure
 > reaches the VM through `deploy/apply.sh` — see the next section.
 
+### The A2A gRPC listener (`a2a-grpc`)
+
+The A2A v1.0 gRPC binding (#6124) runs in **its own container**, `a2a-grpc`
+in `deploy/docker-compose.prod.yml` (owner decision, 2026-12-06), the same
+image as `app` with the ENTRYPOINT overridden to `node dist/a2a-grpc.mjs`. It
+serves `lf.a2a.v1.A2AService` in plaintext HTTP/2 on port 50051 inside the
+compose network only. Caddy terminates TLS at the public origin and routes
+`/lf.a2a.v1.A2AService/*` to it over h2c (`deploy/caddy/Caddyfile`), so a
+host consumer dials the same host as the web tier.
+
+- `scripts/build-worker.mjs` bundles `dist/a2a-grpc.mjs` and its healthcheck
+  `dist/a2a-grpc-healthcheck.mjs`; the Dockerfile copies the vendored proto
+  (`vendor/a2a-proto`), which the listener reads at start.
+- The healthcheck is one real call, `GetTask` naming no tenant, which the
+  listener refuses INVALID_ARGUMENT before the inbound core is asked. A pass
+  proves the socket, the HTTP/2 framing, the contract and the handler, and
+  writes nothing.
+- `A2A_GRPC_INTERFACE: "1"` on `app` puts the gRPC interface on the A2A card.
+  It is set only beside the service: a card naming an interface nothing serves
+  sends host consumers to a 502. Remove both together.
+- Limits: 384m and half a core (the heap at 288), sized without a measurement;
+  re-measure from the capacity recorder after a week and tighten as the
+  worker's limit was.
+- Watchtower updates it with `app` and `worker`. Adding or removing it is a
+  structure change: `CONFIRM=1 deploy/apply.sh` (or the `VM apply` workflow's
+  `apply` action) for the Compose file, and `CADDY_ONLY=1` for the route.
+
 ### Automation rules from web events (`AUTOMATION_WEB_EVENTS_ENABLED`)
 
 An automation rule fires when an event it is triggered by is emitted and
@@ -602,7 +629,9 @@ Every service in the canonical file and in the two overlays above declares
 not `deploy.resources`, which is for swarm. The memory limits together stay at
 or under 14.5 GB (host memory minus 1.5 GB), and the batch-shaped services
 (`clamav`, `worker`, `harness-scanner`) are capped at one CPU with half the CPU
-weight, so the request path keeps a core. `tests/guards/deploy-compose-canonical.test.ts`
+weight, so the request path keeps a core. Inside the nightly parser window the
+guard counts each always-on service at its measured peak over the window where
+the recorder has read one, and at its limit where it has not (#6124). `tests/guards/deploy-compose-canonical.test.ts`
 holds all of it. The figures, their basis and the risk of an out-of-memory kill
 are in [`implementation-notes/2026-11-12-capacity-c1.md`](implementation-notes/2026-11-12-capacity-c1.md);
 the `app`, `worker` and scanner limits were re-sized from 24 hours of the

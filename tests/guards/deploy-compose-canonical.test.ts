@@ -200,7 +200,7 @@ describe('deploy/docker-compose.prod.yml — the deployable set is complete', ()
 });
 
 describe('deploy compose — pipelock stays in the opt-in overlay', () => {
-    it('the canonical file defines exactly the ten services production runs', () => {
+    it('the canonical file defines exactly the eleven services production runs', () => {
         // An EXACT list rather than a superset check, which is why adding a
         // service has to come through here: the regression this guard exists for
         // is a service that cannot start being left in the file, and `pipelock`
@@ -228,7 +228,12 @@ describe('deploy compose — pipelock stays in the opt-in overlay', () => {
         // `docling` was added by document parsing Phase 1.3: the parser seam's
         // backend, a NIGHTLY batch under the `parser` profile, which a plain
         // `up -d` never starts. Held by its own block below.
+        //
+        // `a2a-grpc` was added by #6124 (owner decision 2026-12-06: its own
+        // container): the A2A gRPC binding's listener, the app image with its
+        // ENTRYPOINT overridden, reached only through Caddy's h2c route.
         expect(serviceNames(read(CANONICAL)).sort()).toEqual([
+            'a2a-grpc',
             'app',
             'caddy',
             'clamav',
@@ -505,8 +510,8 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
         for (const rel of BUDGETED_FILES) {
             expect(Object.keys(servicesOf(rel)).length).toBeGreaterThan(0);
         }
-        // Ten canonical services, the scanner and its proxy, the proving server.
-        expect(all.length).toBe(13);
+        // Eleven canonical services, the scanner and its proxy, the proving server.
+        expect(all.length).toBe(14);
     });
 
     it('the byte parser reads the units Compose accepts', () => {
@@ -553,18 +558,51 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
     });
 
     /**
-     * The window rule's own check, made STRICTER than the rule: the rule adds
-     * the always-on services' measured peaks over the window to the batch
-     * service's limit (3,881 MiB of peaks over 00:15-01:45, C1b); this adds
-     * their LIMITS, which no measurement can make smaller. While it passes the
-     * rule holds whatever the peaks were. When a standing addition makes it
-     * fail, the pull request replaces this sum with the measured window peaks,
-     * as the capacity budget's "window rule, checked" paragraph does, rather
-     * than shrinking a limit to make it pass. Windows never overlap, so one
-     * windowed service is counted at a time.
+     * The window rule's own check, as the capacity budget's "window rule,
+     * checked" paragraph makes it (docs/ai-architecture-roadmap.md): each
+     * always-on service counts at its MEASURED highest `memory.peak` over the
+     * parser window where one has been read, and at its LIMIT where none has,
+     * plus the window's own service at its limit.
+     *
+     * It added every standing LIMIT until #6124. That stricter sum passed while
+     * it could, and the `a2a-grpc` listener's 384 MiB put it 128 MiB over; this
+     * comment said to replace it with the measured peaks rather than shrink a
+     * limit to pass, which is what this is. A service measured since replaces
+     * its limit here only with a figure read from the capacity recorder over
+     * the window, and the figure's source is named beside it. Windows never
+     * overlap, so one windowed service is counted at a time.
      */
-    it(`inside each window, the standing limits plus that window's service stay within ${MEMORY_BUDGET_MIB} MiB`, () => {
-        const standing = all.filter(({ name }) => !windowed(name)).reduce((sum, { svc }) => sum + mib(svc.mem_limit), 0);
+    const MEASURED_WINDOW_PEAK_MIB: Readonly<Record<string, number>> = {
+        // C1b, 2026-11-14: 9 of 9 recorder passes over 00:15-01:45 UTC.
+        app: 593,
+        clamav: 2099,
+        postgres: 343,
+        'harness-scanner': 134,
+        'harness-egress': 85,
+        'legacy-mcp-proving': 108,
+        caddy: 51,
+        redis: 30,
+        watchtower: 39,
+        pgbouncer: 14,
+        // `VM capacity` history run 47096312981 (2026-12-03, 192 h): 452 MiB,
+        // set inside the 2026-12-01 00:15-01:45 window. Higher than C1b's 385.
+        worker: 452,
+    };
+
+    it('every measured window peak names a standing service, below its limit', () => {
+        for (const [name, peak] of Object.entries(MEASURED_WINDOW_PEAK_MIB)) {
+            const found = all.filter((s) => s.name === name);
+            expect(found).toHaveLength(1);
+            expect(windowed(name)).toBe(false);
+            expect(peak).toBeGreaterThan(0);
+            expect(peak).toBeLessThan(mib(found[0].svc.mem_limit));
+        }
+    });
+
+    it(`inside each window, the standing services (measured, else limit) plus that window's service stay within ${MEMORY_BUDGET_MIB} MiB`, () => {
+        const standing = all
+            .filter(({ name }) => !windowed(name))
+            .reduce((sum, { name, svc }) => sum + (MEASURED_WINDOW_PEAK_MIB[name] ?? mib(svc.mem_limit)), 0);
         const windows = all.filter(({ name }) => windowed(name));
         expect(windows.length).toBeGreaterThan(0);
         for (const { svc } of windows) {

@@ -225,6 +225,11 @@ COPY --from=builder /app/src/lib/agentic/flue/skills ./src/lib/agentic/flue/skil
 # tests/guardrails/catalogue-reaches-production.test.ts derives this directory
 # from that read and fails until this line exists.
 COPY --from=builder /app/vendor/openshell-proto ./vendor/openshell-proto
+# The vendored A2A v1.0.1 contract, read from disk by `grpc-codec.ts` the first
+# time the `a2a-grpc` listener (`node dist/a2a-grpc.mjs`) builds its service
+# (#6124). Without it the listener fails to start; the catalogue guardrail
+# derives this directory from that read, as for the OpenShell one.
+COPY --from=builder /app/vendor/a2a-proto ./vendor/a2a-proto
 # The PII detector's evaluation records, read from disk by `resolvePiiDetector`
 # in src/lib/ai/pii/mount.ts at `process.cwd()` whenever AI_PII_BASE_URL is set.
 # The record is the mount condition (Presidio Phase 1.4): without this copy the

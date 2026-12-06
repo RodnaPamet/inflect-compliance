@@ -11,7 +11,7 @@
  * `node_modules`), so every package the bundle imports MUST be a
  * production `dependency`, not a `devDependency`.
  *
- * Output: `dist/worker.mjs`, `dist/scheduler.mjs`.
+ * Output: `dist/worker.mjs`, `dist/scheduler.mjs`, `dist/a2a-grpc.mjs`, …
  * Run:    `node scripts/build-worker.mjs`  (npm script: `build:worker`)
  */
 import { build } from 'esbuild';
@@ -84,6 +84,22 @@ await build({
     ...common,
     entryPoints: ['scripts/scheduler.ts'],
     outfile: 'dist/scheduler.mjs',
+});
+// The A2A gRPC listener (#6124): its own container, `a2a-grpc`, which runs
+// `node dist/a2a-grpc.mjs`. It reads the vendored proto from disk at
+// `vendor/a2a-proto`, which the Dockerfile copies into the image.
+await build({
+    ...common,
+    entryPoints: ['scripts/a2a-grpc.ts'],
+    outfile: 'dist/a2a-grpc.mjs',
+});
+// Its container healthcheck: one real gRPC call the listener refuses before
+// the core is asked (scripts/a2a-grpc-healthcheck.ts). `docker-compose.prod.yml`
+// runs it as `node dist/a2a-grpc-healthcheck.mjs`.
+await build({
+    ...common,
+    entryPoints: ['scripts/a2a-grpc-healthcheck.ts'],
+    outfile: 'dist/a2a-grpc-healthcheck.mjs',
 });
 // Container healthcheck for the `worker` service (#2745). Bundled rather than
 // run from source because the runner image carries no source tree, and
@@ -183,4 +199,4 @@ await build({
     outfile: 'dist/dsar-erase.mjs',
 });
 
-console.log('✓ built dist/dsar-erase.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');
+console.log('✓ built dist/dsar-erase.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');

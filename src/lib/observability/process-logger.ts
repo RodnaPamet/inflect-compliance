@@ -1,5 +1,5 @@
 /**
- * The logger for a standalone process: the BullMQ worker and the scheduler (#5022).
+ * The logger for a standalone process: the BullMQ worker, the scheduler (#5022) and the A2A gRPC listener (#6124).
  *
  * Those two processes start from `scripts/` and log before, around and outside
  * any request context, so they cannot use `log()` from `./logger`, which reads
@@ -23,7 +23,7 @@
  */
 import pino from 'pino';
 
-export type ProcessName = 'worker' | 'scheduler';
+export type ProcessName = 'worker' | 'scheduler' | 'a2a-grpc';
 
 export function createProcessLogger(
     processName: ProcessName,

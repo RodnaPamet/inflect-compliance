@@ -878,6 +878,13 @@ line. `app` and `worker` restarted inside the window (Watchtower), so their
 figures cover short lifetimes; the margin is wide enough that this changes
 nothing.
 
+Since #6124 the guard checks the window this way too. It used to add every
+standing limit, which was stricter than the rule and passed while it could;
+the `a2a-grpc` listener's 384 MiB (standing limits 11,904 MiB) put that sum
+128 MiB over, so it now counts each always-on service at its measured window
+peak (the C1b figures above, `worker` at the 452 MiB of the 2026-12-03 history
+run) and at its limit where nothing has been measured (`tei-embed`, `a2a-grpc`).
+
 D-CAP-1's options, as decided:
 
 - **Resize** to `e2-highmem-4` (4 vCPU, 32 GB). This doubles the machine, and

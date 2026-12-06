@@ -46,7 +46,7 @@
     "kind": "security",
     "advisory": "GHSA-j3f2-48v5-ccww",
     "patchedFrom": "8.6.6",
-    "reason": "DoS via an infinite loop in .proto parsing, affecting >=8.0.0 <=8.6.5. Pulled by the OpenTelemetry OTLP exporter, which sits in the production tree. Floor raised 8.2.0 → 8.6.6 on 2026-07-25: the old floor targeted GHSA-jggg-4jg4-v7c6 (fixed 8.2.0) and had been superseded, so it admitted the still-vulnerable 8.6.5. The previously recorded GHSA-h755-8qp9-cq85 is real but patched at 6.11.4 / 7.2.5 — it never justified an 8.x floor."
+    "reason": "DoS via an infinite loop in .proto parsing, affecting >=8.0.0 <=8.6.5. Pulled by the OpenTelemetry OTLP exporter, which sits in the production tree. Floor raised 8.2.0 → 8.6.6 on 2026-07-25: the old floor targeted GHSA-jggg-4jg4-v7c6 (fixed 8.2.0) and had been superseded, so it admitted the still-vulnerable 8.6.5. The previously recorded GHSA-h755-8qp9-cq85 is real but patched at 6.11.4 / 7.2.5 — it never justified an 8.x floor. A DIRECT production dependency since #6124 (the A2A gRPC listener's codec reads the vendored proto with it), so the override is written `$protobufjs`, as undici's is, and the dependency carries the floor."
   },
   "@hono/node-server": {
     "kind": "security",

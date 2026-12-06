@@ -164,6 +164,27 @@ evidence holds the caller's bytes; a send under a fixed id keeps the
 same-body replay refusal, while each read takes a fresh id so polling is not a
 replay.
 
+**The gRPC binding is the same translation, in its own container, for host
+consumers only** (#6124, owner decisions of 2026-12-06). The `a2a-grpc` service
+(`scripts/a2a-grpc.ts`, the app image with its entrypoint overridden) serves
+`lf.a2a.v1.A2AService` from the normative proto, vendored byte for byte at
+`vendor/a2a-proto/v1.0.1` with its provenance. Caddy terminates TLS at the
+public origin and routes `/lf.a2a.v1.A2AService/*` to it over h2c, so the card
+names the interface at that origin (`protocolBinding: 'GRPC'`, listed only
+while `A2A_GRPC_INTERFACE` is on, which the canonical Compose file sets beside
+the service). Each call is decoded into canonical proto3 JSON, which is v1.0's
+JSON, made the JSON-RPC request it means (`grpc-binding.ts`: the RPC name is
+the method, the message is `params`, its `tenant` names the workspace), and
+handed to `handleInboundA2a` with `binding: 'GRPC'`; the core refuses every
+credential but a host consumer's, as it does for REST. Answers are encoded
+strictly: a member the proto does not define fails the call INTERNAL rather
+than being dropped. A refusal is a gRPC status (§5.4) with a
+`google.rpc.Status` in `grpc-status-details-bin`, whose `ErrorInfo` names the
+`a2a-protocol.org` domain for the spec's own errors only. Server streams
+(`SendStreamingMessage`, `SubscribeToTask`) carry one `StreamResponse` per
+event. The listener's healthcheck is one real call, `GetTask` with no tenant,
+which it refuses before the core is asked.
+
 ### Inbound: a task becomes a run input
 
 There are two ways in, and one admission. `POST /api/a2a/:tenantSlug` is the

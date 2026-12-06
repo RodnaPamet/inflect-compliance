@@ -49,7 +49,7 @@ describe('the worker and scheduler logs reach Cloud Logging (#5022)', () => {
         expect(requiredSubstrings()).toEqual(expect.arrayContaining(['requestId', 'msg']));
     });
 
-    it.each(['worker', 'scheduler'] as const)(
+    it.each(['worker', 'scheduler', 'a2a-grpc'] as const)(
         'every %s line, at every level, contains what the filter keeps',
         (name) => {
             const { stream, lines } = capture();

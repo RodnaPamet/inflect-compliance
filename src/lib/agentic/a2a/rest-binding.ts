@@ -210,28 +210,54 @@ function canonicalStatus(http: number): string {
     }
 }
 
+/**
+ * A refusal as `google.rpc.Status` sees it, shared by the REST and gRPC
+ * bindings (§5.4): the HTTP status, the canonical code name, the message, and
+ * the `ErrorInfo.reason` when the refusal is one of the spec's errors. Any
+ * other refusal names no reason and says only "Refused.".
+ */
+export interface A2aRefusalStatus {
+    readonly http: number;
+    readonly status: string;
+    readonly message: string;
+    readonly reason: string | null;
+}
+
+/** The domain every A2A `ErrorInfo` names (§10.6, §11.6). */
+export const A2A_ERROR_DOMAIN = 'a2a-protocol.org';
+
+export function a2aRefusalStatus(http: number, outcome: string | null): A2aRefusalStatus {
+    const spec = outcome ? SPEC_ERRORS[outcome] : undefined;
+    if (spec) return { http: spec.http, status: spec.status, message: spec.message, reason: spec.reason };
+    return { http, status: canonicalStatus(http), message: 'Refused.', reason: null };
+}
+
 /** A `google.rpc.Status` error body (§11.6), and the HTTP status it goes with. */
 export function restError(http: number, outcome: string | null): { readonly status: number; readonly body: string } {
-    const spec = outcome ? SPEC_ERRORS[outcome] : undefined;
-    if (spec) {
-        return {
-            status: spec.http,
-            body: JSON.stringify({
-                error: {
-                    code: spec.http,
-                    status: spec.status,
-                    message: spec.message,
-                    details: [
-                        { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: spec.reason, domain: 'a2a-protocol.org' },
-                    ],
-                },
-            }),
+    const refused = a2aRefusalStatus(http, outcome);
+    const error = refused.reason === null
+        ? { code: refused.http, status: refused.status, message: refused.message }
+        : {
+            code: refused.http,
+            status: refused.status,
+            message: refused.message,
+            details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: refused.reason, domain: A2A_ERROR_DOMAIN }],
         };
+    return { status: refused.http, body: JSON.stringify({ error }) };
+}
+
+/**
+ * The `result` of the core's 200 answer, or `undefined` when the answer is
+ * not a JSON-RPC result (which no binding passes on).
+ */
+export function a2aResultOf(res: { readonly status: number; readonly body: string }): unknown {
+    if (res.status !== 200) return undefined;
+    try {
+        const parsed = JSON.parse(res.body) as { result?: unknown };
+        return parsed && typeof parsed === 'object' && 'result' in parsed ? parsed.result : undefined;
+    } catch {
+        return undefined;
     }
-    return {
-        status: http,
-        body: JSON.stringify({ error: { code: http, status: canonicalStatus(http), message: 'Refused.' } }),
-    };
 }
 
 /**
@@ -244,17 +270,50 @@ export function restAnswer(res: { readonly status: number; readonly body: string
     readonly body: string;
 } {
     if (res.status === 200) {
-        try {
-            const parsed = JSON.parse(res.body) as { result?: unknown };
-            if (parsed && typeof parsed === 'object' && 'result' in parsed) {
-                return { status: 200, body: JSON.stringify(parsed.result) };
-            }
-        } catch {
-            // fall through: a 200 that is not a JSON-RPC result is not ours to pass on
-        }
-        return restError(500, null);
+        const result = a2aResultOf(res);
+        return result === undefined ? restError(500, null) : { status: 200, body: JSON.stringify(result) };
     }
     return restError(res.status, res.outcome);
+}
+
+/**
+ * The `result` of each event in the core's SSE stream, in order. The core
+ * frames every event on one line (`sseEvent`), so an event is a `data:` line
+ * then a blank line. A keep-alive comment yields `null`; the iteration ENDS at
+ * the first event that is not a result, which is never passed on.
+ */
+export async function* a2aStreamResults(source: ReadableStream<Uint8Array>): AsyncGenerator<unknown | null> {
+    const decoder = new TextDecoder();
+    const reader = source.getReader();
+    let buffered = '';
+    try {
+        for (;;) {
+            const { value, done } = await reader.read();
+            if (done) return;
+            buffered += decoder.decode(value, { stream: true });
+            let end: number;
+            while ((end = buffered.indexOf('\n\n')) !== -1) {
+                const event = buffered.slice(0, end);
+                buffered = buffered.slice(end + 2);
+                const data = event.split('\n').find((line) => line.startsWith('data: '));
+                if (!data) {
+                    if (event.split('\n').every((line) => line.startsWith(':'))) yield null;
+                    continue;
+                }
+                let result: unknown;
+                try {
+                    result = (JSON.parse(data.slice('data: '.length)) as { result?: unknown }).result;
+                } catch {
+                    result = undefined;
+                }
+                if (result === undefined || result === null) return;
+                yield result;
+            }
+        }
+    } finally {
+        await reader.cancel().catch(() => undefined);
+        reader.releaseLock();
+    }
 }
 
 /**

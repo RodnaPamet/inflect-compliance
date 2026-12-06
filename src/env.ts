@@ -731,6 +731,16 @@ export const env = createEnv({
         // belongs at the read, where the answer is "this integration refuses",
         // not at boot, where it is "nothing starts".
         A2A_HOST_CONSUMER_TOKEN_SECRET: z.string().optional(),
+        // THE A2A gRPC LISTENER (#6124, owner decision 2026-12-06: its own
+        // container). `A2A_GRPC_PORT` is the port the `a2a-grpc` service
+        // listens on inside the compose network (plaintext HTTP/2; Caddy
+        // terminates TLS and proxies `/lf.a2a.v1.A2AService/*` to it over
+        // h2c). `A2A_GRPC_INTERFACE` is read by the WEB tier: '1'/'true' makes
+        // the v1.0 card name the GRPC interface, so it is set only where the
+        // listener and its proxy route exist. A plain string read through
+        // `flueEnvEnabled`, as `A2A_HOST_CONSUMERS` is: a typo is "off".
+        A2A_GRPC_PORT: z.string().regex(/^\d{2,5}$/).optional(),
+        A2A_GRPC_INTERFACE: z.string().optional(),
         // The model the Flue agent runtime's EXTERNAL provider names, and the
         // default `npm run skills:evaluate` records skills against (owner
         // decision, 2026-10-18). Its own variable on purpose: the agent
@@ -1033,6 +1043,8 @@ export const env = createEnv({
         AI_ASSISTANT_ENABLED: process.env.AI_ASSISTANT_ENABLED,
         A2A_HOST_CONSUMERS: process.env.A2A_HOST_CONSUMERS,
         A2A_HOST_CONSUMER_TOKEN_SECRET: process.env.A2A_HOST_CONSUMER_TOKEN_SECRET,
+        A2A_GRPC_PORT: process.env.A2A_GRPC_PORT,
+        A2A_GRPC_INTERFACE: process.env.A2A_GRPC_INTERFACE,
         AGENT_DRIVER_FLUE: process.env.AGENT_DRIVER_FLUE,
         AGENT_DRIVER_TOOL_RUNNER: process.env.AGENT_DRIVER_TOOL_RUNNER,
         VECTOR_STORE_BACKEND: process.env.VECTOR_STORE_BACKEND,

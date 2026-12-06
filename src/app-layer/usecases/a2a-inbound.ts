@@ -183,7 +183,7 @@ export type A2aInboundRefusalReason =
     | 'PUSH_URL_NOT_ON_FILE'
     /** #6123 — a push configuration from a caller that gets no push (a host consumer). */
     | 'PUSH_NOTIFICATION_REFUSED'
-    /** #6124 — a credential other than a host consumer's at the REST binding. */
+    /** #6124 — a credential other than a host consumer's at the REST or gRPC binding. */
     | 'BINDING_ADMITS_HOST_CONSUMERS_ONLY'
     | string;
 
@@ -216,11 +216,12 @@ export interface InboundA2aRequest {
     readonly signal?: AbortSignal;
     /**
      * Which door the request came through (#6124). Absent is JSON-RPC.
-     * `HTTP+JSON` is the REST binding, which admits a host consumer and
-     * nothing else (owner decision 2026-12-06) and speaks v1.0 only: a peer's
-     * receipt covers a JSON-RPC body, which a REST read does not have.
+     * `HTTP+JSON` is the REST binding and `GRPC` the gRPC listener's; each
+     * admits a host consumer and nothing else (owner decisions 2026-12-06) and
+     * speaks v1.0 only: a peer's receipt covers a JSON-RPC body, which neither
+     * carries.
      */
-    readonly binding?: 'JSONRPC' | 'HTTP+JSON';
+    readonly binding?: 'JSONRPC' | 'HTTP+JSON' | 'GRPC';
 }
 
 export interface InboundA2aResponse {
@@ -310,9 +311,9 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
     if (hostAdmission.kind === 'ADMITTED') {
         return startHostConsumerRequest(sys, tenant, req, hostAdmission.consumer, hostAdmission.claims);
     }
-    // The REST binding is a host consumer's door only (#6124): a peer's
-    // credential is refused here, before the peer path reads anything.
-    if (req.binding === 'HTTP+JSON') {
+    // The REST and gRPC bindings are a host consumer's doors only (#6124): a
+    // peer's credential is refused here, before the peer path reads anything.
+    if (req.binding === 'HTTP+JSON' || req.binding === 'GRPC') {
         await auditRefusal(tenant.id, null, 'BINDING_ADMITS_HOST_CONSUMERS_ONLY', req.requestId);
         return refusal('BINDING_ADMITS_HOST_CONSUMERS_ONLY', null, 401);
     }
@@ -646,8 +647,8 @@ async function startHostConsumerRequest(
     const negotiated = resolveA2aVersion(req.protocolVersion);
     if (!negotiated.ok) return refuse(negotiated.error, null, 400);
     const version = negotiated.version;
-    // The REST binding's paths are v1.0's (#6124).
-    if (req.binding === 'HTTP+JSON' && version !== '1.0') return refuse('VersionNotSupportedError', null, 400);
+    // The REST paths and the gRPC service are v1.0's (#6124).
+    if ((req.binding === 'HTTP+JSON' || req.binding === 'GRPC') && version !== '1.0') return refuse('VersionNotSupportedError', null, 400);
 
     const parsed =
         version === '1.0'

@@ -50,7 +50,7 @@ const SKILLS = [
     { id: 'sap-transaction-review', name: 'Review', description: 'Reviews.', tags: ['sap'] },
 ] as const;
 
-function card() {
+function card(opts: { grpc?: boolean } = {}) {
     const k = a2aSigningKeyFromSeed(mintA2aSigningSeed());
     if (!k) throw new Error('no key');
     const unsigned = buildInflectV1Card({
@@ -60,6 +60,7 @@ function card() {
         previous: null,
         now: NOW,
         skills: [...SKILLS],
+        ...opts,
     });
     return { unsigned, signed: signInflectV1Card(unsigned, k), key: k };
 }
@@ -157,6 +158,23 @@ describe('the v1.0 card satisfies AgentCard', () => {
         expect(all.filter((i) => i.protocolBinding === 'HTTP+JSON')).toEqual([
             { url: `${endpoint}/rest`, protocolBinding: 'HTTP+JSON', protocolVersion: '1.0.1', tenant: 'acme' },
         ]);
+    });
+
+    it('lists the GRPC interface at the origin only where the deployment runs the listener (#6124)', () => {
+        const grpcOf = (grpc: boolean | undefined) =>
+            (wire(card({ grpc }).signed)['supportedInterfaces'] as Array<Record<string, string>>).filter(
+                (i) => i.protocolBinding === 'GRPC',
+            );
+        expect({ off: grpcOf(undefined), on: grpcOf(true) }).toEqual({
+            off: [],
+            on: [{ url: ORIGIN, protocolBinding: 'GRPC', protocolVersion: '1.0.1', tenant: 'acme' }],
+        });
+    });
+
+    it('with the GRPC interface, every entry still satisfies AgentInterface', () => {
+        const fields = allJsonNames('AgentInterface');
+        const ifaces = wire(card({ grpc: true }).signed)['supportedInterfaces'] as Array<Record<string, unknown>>;
+        expect(ifaces.every((i) => Object.keys(i).every((k) => fields.includes(k)))).toBe(true);
     });
 });
 

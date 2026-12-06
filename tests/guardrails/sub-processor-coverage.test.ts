@@ -145,6 +145,13 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
         'OUR OWN HS256 signing secret for the access token we mint and then ' +
         'verify ourselves (#3861). It is never sent to anyone; a third party ' +
         'only ever presents a token signed with it back to us.',
+    // #6124 — the A2A gRPC listener. Inbound only, like the two above.
+    A2A_GRPC_PORT:
+        'The port our own A2A gRPC listener binds inside the compose network ' +
+        '(#6124). Inbound only; it names no external service.',
+    A2A_GRPC_INTERFACE:
+        'Deployment switch listing our own gRPC interface on our A2A card ' +
+        '(#6124). Inbound only; no data leaves, so there is no processor.',
     // #1309 NVD CVE feed — NIST's PUBLIC vulnerability database. We PULL
     // CVE data from it; no customer/personal data is ever sent to NVD, so
     // it is not a sub-processor. NVD_API_KEY is an optional rate-limit key;
