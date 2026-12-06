@@ -906,6 +906,26 @@ export async function authorizeResourceRead(inv: McpInvocation): Promise<void> {
 }
 
 /**
+ * The gate for `prompts/get` (#6121). A prompt reads no tenant data and grants
+ * nothing: it is a message template naming tools, and every tool it names is
+ * still called through `authorizeToolCall`. But it is a door into `/api/mcp`, so
+ * a stopped agent is stopped here too (kill switch, breaker, liveness), and a
+ * token is held to its audience: an exchanged token may fetch a prompt only
+ * when it was issued for every tool the prompt names. `target` is
+ * `prompt:<name>`, the name its audit rows carry.
+ */
+export async function authorizePromptGet(
+    inv: McpInvocation,
+    target: string,
+    toolNames: readonly string[],
+): Promise<void> {
+    await assertNotKilled(inv, target);
+    await assertCircuitBreakerClosed(inv, target);
+    await assertCredentialLive(inv, target);
+    for (const tool of toolNames) await assertAudience(inv, tool);
+}
+
+/**
  * Is this tool's DEFINITION the one this tenant approved? (OWASP ASI04.)
  *
  * A tool definition is three fields the model reads — name, DESCRIPTION and

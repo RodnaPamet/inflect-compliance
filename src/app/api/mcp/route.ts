@@ -77,6 +77,7 @@ import {
     listMcpResources,
     readMcpResource,
 } from '@/lib/mcp/resources';
+import { completeMcpPromptArgument, getMcpPrompt, listMcpPrompts } from '@/lib/mcp/prompts';
 
 export const runtime = 'nodejs';
 
@@ -191,6 +192,14 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
     // rather than a convention.
     const { invocation } = await challengingOn401(req, () => completeMcpAuthentication(verified));
 
+    const listOfferedTools = () =>
+        approvedToolDescriptors(invocation.ctx.tenantId, [
+            ...listReadToolDescriptors(invocation),
+            ...listProposeToolDescriptors(invocation),
+        ]);
+    const offeredToolNames = async () =>
+        new Set((await listOfferedTools()).map((t) => t.name));
+
     const handlers: McpHandlers = {
         // The catalogue is filtered TWICE and the second filter is the newer
         // one: first to what this agent is granted and its principal may see,
@@ -199,11 +208,7 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         // where a description is delivered into the model's context — it does
         // its work there whether or not that tool is ever called. See
         // `approvedToolDescriptors`.
-        listTools: () =>
-            approvedToolDescriptors(invocation.ctx.tenantId, [
-                ...listReadToolDescriptors(invocation),
-                ...listProposeToolDescriptors(invocation),
-            ]),
+        listTools: listOfferedTools,
         // Read tools and propose (write-proposal) tools share the endpoint. Read
         // tools require the resource scope; propose tools additionally require
         // the mcp:propose capability. A propose tool NEVER creates a record — it
@@ -229,10 +234,18 @@ export const POST = withApiErrorHandling(async (req: NextRequest) => {
         // resources gate: they name only what `resources/list` already names.
         listResourceTemplates: () => listMcpResourceTemplates(invocation),
         complete: async (request) => {
-            const answer = await completeMcpResourceArgument(invocation, request);
+            const answer =
+                (await completeMcpResourceArgument(invocation, request)) ??
+                (await completeMcpPromptArgument(invocation, request));
             if (!answer) throw badRequest('Unknown completion reference');
             return answer;
         },
+        // Prompts (#6121) are offered only with their tools: the names come
+        // from the SAME filtered list `tools/list` answers, so a prompt never
+        // plans a call this caller would be refused.
+        listPrompts: async () => listMcpPrompts(await offeredToolNames()),
+        getPrompt: async (name, args) =>
+            getMcpPrompt(invocation, name, args, await offeredToolNames()),
     };
 
     const responses: JsonRpcResponse[] = [];
