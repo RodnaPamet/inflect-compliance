@@ -34,12 +34,14 @@ and that the key file must already hold the ML-DSA-65 key.
 
 | File | Role |
 | --- | --- |
-| `prisma/migrations/20261206100000_signer_key_ml_dsa_half/` | Column, shape CHECK, one-way trigger; `ProbeRun` contract and receiver CHECKs widened to `/3` and `/4` |
+| `prisma/migrations/20261206140000_signer_key_ml_dsa_half/` | Column, shape CHECK, one-way trigger; `ProbeRun` contract and receiver CHECKs widened to `/3` and `/4` |
 | `src/lib/agentic/signer-key-halves.ts` | Normalise the half, build the trusted key, map the trigger's refusals |
 | `src/app-layer/usecases/agent-harness-scanner-keys.ts`, `agent-prober-keys.ts` | Optional half at registration; `add…MlDsaHalf`; lists carry `mlDsa` |
 | `src/app-layer/usecases/agent-harness-scans.ts`, `third-party-app-scans.ts`, `agent-rule-scans.ts`, `probe-runs.ts` | Pass both halves; the probe ingest names its four ids and reads `/4`'s receiver |
 | `src/app/api/t/[tenantSlug]/admin/agents/{harness-scanner-keys,prober-keys}/[keyId]/route.ts` | `PATCH` to add the half |
 | `src/app/t/[tenantSlug]/(app)/agents/reports/keys/MlDsaHalf.tsx` | Suite badge, optional register field, add-half dialog |
+| `deploy/harness-scanner/remote.sh`, `vm.sh`, `.github/workflows/scanner-vm.yml` | `add-ml-dsa`: Inflect's own scanner key gains its half, once |
+| `deploy/docker-compose.harness-scanner.yml`, `package.json` | scanent 0.20.0: the image digest and the contract package; Node floor 24.7 |
 
 ## Decisions
 
@@ -68,3 +70,14 @@ and that the key file must already hold the ML-DSA-65 key.
   `UNTRUSTED_SIGNER` until the half is registered. Either way, about one scan
   is lost if the two steps are far apart. `scanent keygen` still defaults to
   Ed25519, so nothing changes until both are done on purpose.
+- **Node 24.7 is the floor.** ML-DSA-65 comes from Node's own `crypto`, which
+  has it from 24.7; the image (24.23) and CI were already above it, and
+  `engines` now says so.
+- **Inflect's own scanner gets its half by an action, not by `configure`.**
+  `configure` keeps the key it made; `add-ml-dsa` appends an ML-DSA-65 block to
+  the same variable, once, and restarts nothing, so the owner registers the
+  half and then runs `start`. A scanent older than 0.20.0 cannot read that key,
+  so the overlay's rollback note stops at 0.20.0 once the action has run.
+- **The migration sorts after main's.** It was written as `20261206100000`;
+  two A2A migrations stamped 12:00 and 13:00 merged first, so it is
+  `20261206140000` and applies in order rather than out of it.
