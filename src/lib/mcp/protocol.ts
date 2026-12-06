@@ -68,10 +68,17 @@ const SERVER_INSTRUCTIONS =
  * endpoint advertises only the methods it answers: the Entra endpoints supply
  * no templates or completion, and say so by omitting them.
  */
-export function serverCapabilitiesFor(handlers: McpHandlers): Record<string, unknown> {
+export function serverCapabilitiesFor(
+    handlers: McpHandlers,
+    era: 'handshake' | 'stateless' = 'handshake',
+): Record<string, unknown> {
+    // Change notifications exist only on the stateless `subscriptions/listen`
+    // stream (#6121); a handshake client has no `resources/subscribe` here, so
+    // it is never told there is one.
+    const notifies = era === 'stateless' && handlers.listensForChanges === true;
     return {
         tools: {},
-        resources: {},
+        resources: notifies ? { subscribe: true, listChanged: true } : {},
         ...(handlers.listPrompts ? { prompts: {} } : {}),
         ...(handlers.complete ? { completions: {} } : {}),
     };
@@ -246,6 +253,12 @@ export interface McpHandlers {
      * Throws `badRequest` for a reference it does not know (`-32602`).
      */
     complete?: (request: McpCompletionRequest) => Promise<McpCompletionResult>;
+    /**
+     * Whether the route opens `subscriptions/listen` streams (#6121). The
+     * stream is not a JSON-RPC response, so the route answers it itself; this
+     * flag only shapes what the stateless capabilities advertise.
+     */
+    listensForChanges?: boolean;
     /** `prompts/list` (#6121); absent: not advertised, and both prompt methods are not found. */
     listPrompts?: () => McpPromptDescriptor[] | Promise<McpPromptDescriptor[]>;
     /** `prompts/get`; throws `badRequest` for an unknown prompt or a bad argument (`-32602`). */
@@ -540,7 +553,7 @@ export function modernVersionOf(request: unknown): unknown {
 function discoverResult(handlers: McpHandlers): Record<string, unknown> {
     return {
         supportedVersions: [...ALL_PROTOCOL_VERSIONS],
-        capabilities: serverCapabilitiesFor(handlers),
+        capabilities: serverCapabilitiesFor(handlers, 'stateless'),
         instructions: SERVER_INSTRUCTIONS,
         // Nothing in it varies by caller or changes inside a build.
         ttlMs: 3_600_000,

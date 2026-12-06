@@ -479,6 +479,50 @@ describeFn('MCP read suite (real route, real key, real RLS)', () => {
         expect(rows).toHaveLength(1);
     });
 
+    /**
+     * SUBSCRIPTIONS (#6121) read through the resources gate: the baseline is a
+     * real `resources/read`, so a key with `frameworks:read` gets a stream
+     * acknowledging its URI, and a key without is refused before any stream
+     * opens, with the usecase's own message.
+     */
+    it('subscriptions/listen opens for a frameworks key and is refused without one', async () => {
+        const uri = `inflect://frameworks/${FW_KEY}/requirements`;
+        const listen = (token: string, signal?: AbortSignal) =>
+            POST(
+                new NextRequest('http://localhost/api/mcp', {
+                    method: 'POST',
+                    ...(signal ? { signal } : {}),
+                    headers: {
+                        'content-type': 'application/json',
+                        authorization: `Bearer ${token}`,
+                        'MCP-Protocol-Version': '2026-07-28',
+                        'Mcp-Method': 'subscriptions/listen',
+                    },
+                    body: JSON.stringify({
+                        jsonrpc: '2.0', id: 60, method: 'subscriptions/listen',
+                        params: {
+                            _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' },
+                            notifications: { resourcesListChanged: true, resourceSubscriptions: [uri] },
+                        },
+                    }),
+                }),
+                { params: Promise.resolve({}) } as never,
+            );
+
+        const client = new AbortController();
+        const res = await listen(keyFrameworksA, client.signal);
+        expect(res.headers.get('content-type')).toBe('text/event-stream');
+        const reader = res.body!.getReader();
+        const ack = JSON.parse(new TextDecoder().decode((await reader.read()).value).replace(/^data: /, ''));
+        expect(ack.params.notifications).toStrictEqual({ resourcesListChanged: true, resourceSubscriptions: [uri] });
+        client.abort();
+        expect((await reader.read()).done).toBe(true);
+
+        const refused = await listen(keyRisksA);
+        expect(refused.headers.get('content-type')).toContain('application/json');
+        expect(JSON.stringify(await refused.json())).toMatch(/permission to view frameworks/i);
+    });
+
     it('resources/list refuses a key without frameworks:read', async () => {
         // The behaviour change from `assertCanViewFrameworks` reading the
         // permission instead of the role. `keyRisksA` holds `mcp:read` +
