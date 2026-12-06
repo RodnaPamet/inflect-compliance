@@ -137,7 +137,8 @@ describe('the scripts it runs', () => {
     it('every docker inspect and docker ps names the fields it prints', () => {
         expect(remote.filter((l) => /\bdocker\s+inspect\b/.test(l) && !/docker inspect -f '\{\{\.[A-Za-z.]+\}\}'/.test(l))).toEqual([]);
         const inspected = remote.flatMap((l) => [...l.matchAll(/docker inspect -f '\{\{(\.[A-Za-z.]+)\}\}'/g)].map((m) => m[1]));
-        expect([...new Set(inspected)].sort()).toEqual(['.Image', '.State.Health.Status', '.State.StartedAt']);
+        // `.LogPath` (#6124, the disk check): a path under Docker's root, sized, never read.
+        expect([...new Set(inspected)].sort()).toEqual(['.Image', '.LogPath', '.State.Health.Status', '.State.StartedAt']);
         expect(remote.filter((l) => /\bdocker\s+ps\b/.test(l) && !/--format '|-qf /.test(l))).toEqual([]);
     });
 
@@ -276,6 +277,32 @@ describe('the scripts it runs', () => {
         const calls = code('deploy/vm-check/vm.sh').filter((l) => /^\s*ssh_vm\s/.test(l));
         expect(calls.length).toBeGreaterThan(0);
         expect(calls.filter((l) => !l.includes('vm-check-stage'))).toEqual([]);
+    });
+});
+
+/**
+ * disk (#6124): the log is public, so the check prints sizes and counts and
+ * never a name found on the VM's disk. Every directory read is reduced before it
+ * reaches stdout: `du` to its first column, `find` to a line count, `df` to the
+ * columns it names. A bare `ls`, `find` or `du` would print paths.
+ */
+describe('disk', () => {
+    const branch = (() => {
+        const lines = code('deploy/vm-check/remote.sh');
+        const start = lines.findIndex((l) => /^disk\)\s*$/.test(l));
+        const end = lines.findIndex((l, i) => i > start && /^\s*;;\s*$/.test(l));
+        return start >= 0 && end > start ? lines.slice(start, end) : [];
+    })();
+
+    it('exists', () => {
+        expect(branch.length).toBeGreaterThan(10);
+    });
+
+    it('lists no directory and prints no path it found', () => {
+        expect(branch.filter((l) => /\b(ls|tree|stat)\b/.test(l))).toEqual([]);
+        expect(branch.filter((l) => /\bfind\b/.test(l) && !/\| wc -l/.test(l))).toEqual([]);
+        expect(branch.filter((l) => /\bdu\b/.test(l) && !/\| awk '\{ print \$1 \}'/.test(l))).toEqual([]);
+        expect(branch.filter((l) => /\bdf\b/.test(l) && !/--output=/.test(l))).toEqual([]);
     });
 });
 
