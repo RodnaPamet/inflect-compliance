@@ -16,11 +16,18 @@
 
 /**
  * Hugging Face Text Embeddings Inference, CPU build, by index digest.
- * Tag `cpu-1.9.4`, read from ghcr.io on 2026-11-11. One image serves every
+ * Tag `cpu-1.10.0`, read from ghcr.io on 2026-12-06. One image serves every
  * candidate: embedding through `/embed`, cross-encoders through `/rerank`.
+ *
+ * The 2026-11-13 D-L4-3 run that chose the embedder ran `cpu-1.9.4`
+ * (`sha256:2538ea1c…c78d`). Before this moved (#5977), both images were run
+ * offline on `multilingual-e5-small` at its pinned revision, with production's
+ * flags: ten English and Bulgarian inputs, two of them past the 512-token
+ * limit, gave bit-identical vectors. The record therefore still describes the
+ * model this image serves.
  */
 export const TEI_CPU_IMAGE =
-    'ghcr.io/huggingface/text-embeddings-inference@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d';
+    'ghcr.io/huggingface/text-embeddings-inference@sha256:f0a4bb206b9d4877746b5b9f638e138fe683eeb9787c14d541a12c993b562d86';
 
 export interface EmbedCandidate {
     readonly id: string;
@@ -113,7 +120,7 @@ export const RERANK_CANDIDATES: readonly RerankCandidate[] = [
 
 /**
  * The model types TEI's CPU image REFUSES to start, by its own words
- * (backends/candle/src/lib.rs at v1.9.4: `(Config::Llama(_), Device::Cpu |
+ * (backends/candle/src/lib.rs at v1.10.0, unchanged from v1.9.4: `(Config::Llama(_), Device::Cpu |
  * Device::Metal(_)) => Err(BackendError::Start("Llama is only supported on
  * Cuda devices in fp16 with flash attention enabled"))`, and the same for
  * Mistral and Qwen2; `llama_bidirec` is a serde alias of Llama). Tied to
