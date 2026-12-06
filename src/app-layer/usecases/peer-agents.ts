@@ -143,11 +143,14 @@ function assertMayManagePeers(ctx: RequestContext): void {
  * which is the half that closes DNS rebinding. Userinfo is refused outright: a
  * credential in a URL would be stored, shown and copied wherever the URL is.
  */
-function normaliseCardUrl(raw: string, what = 'card'): string {
+function normaliseCardUrl(raw: string, what: 'card' | 'push' = 'card'): string {
+    // Whole sentences, not a template: each is a key of the error dictionary.
     const verdict = checkWebhookUrl(raw.trim());
-    if (!verdict.ok) throw badRequest(`The ${what} URL must be a public https address`);
+    if (!verdict.ok && what === 'card') throw badRequest('The card URL must be a public https address');
+    if (!verdict.ok) throw badRequest('The push URL must be a public https address');
     const url = new URL(raw.trim());
-    if (url.username || url.password) throw badRequest(`The ${what} URL must not carry credentials`);
+    if ((url.username || url.password) && what === 'card') throw badRequest('The card URL must not carry credentials');
+    if (url.username || url.password) throw badRequest('The push URL must not carry credentials');
     url.hash = '';
     return url.href;
 }

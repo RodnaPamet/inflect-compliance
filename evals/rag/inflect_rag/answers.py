@@ -18,9 +18,13 @@ One response, per case:
     {"answer": "...",
      "retrieved": [{"sourceModel": "PolicyVersion", "sourceId": "...", "chunkIndex": 0, "text": "..."}],
      "retriever": {"embeddingModel": "...", "k": 20},
-     "usage": {"inputTokens": 0, "outputTokens": 0} | null}
+     "usage": {"inputTokens": 0, "outputTokens": 0} | null,
+     "toolResults": [{"name": "list_controls", "text": "..."}]}
 
 `retrieved` is what `search_knowledge` returned to the model, in call order;
+`toolResults` (optional; absent in files written before it) is every OTHER
+tool result the model saw, in call order, which the judge's faithfulness reads
+beside the passages;
 `retriever` is what the product says it ran, and must equal the revision the
 retrieval stage measured; `usage` is informational.
 
@@ -60,6 +64,7 @@ class ProductAnswer:
     embedding_model: str
     k: int
     usage: dict | None
+    tool_results: tuple[str, ...] = ()
 
 
 class AnswerTarget(Protocol):
@@ -68,13 +73,15 @@ class AnswerTarget(Protocol):
 
 MAX_ANSWER_CHARS = 8_192
 MAX_RETRIEVED = 50
+MAX_TOOL_RESULTS = 50
+MAX_TOOL_RESULT_CHARS = 8_192
 
 
 def parse_answer(body: object) -> ProductAnswer:
     """Hold a response to the contract; anything else is refused, never coerced."""
     if not isinstance(body, dict):
         raise AnswerContractError("the response is not an object")
-    extra = set(body) - {"answer", "retrieved", "retriever", "usage"}
+    extra = set(body) - {"answer", "retrieved", "retriever", "usage", "toolResults"}
     if extra:
         raise AnswerContractError(f"unknown member(s): {sorted(extra)}")
     answer = body.get("answer")
@@ -100,7 +107,17 @@ def parse_answer(body: object) -> ProductAnswer:
         and all(isinstance(v, int) and v >= 0 for v in usage.values())
     ):
         usage = None  # unreadable: the reservation keeps its worst case
-    return ProductAnswer(answer, tuple(chunks), str(retriever["embeddingModel"]), int(retriever["k"]), usage)
+    tool_results = body.get("toolResults", [])
+    if not isinstance(tool_results, list) or len(tool_results) > MAX_TOOL_RESULTS:
+        raise AnswerContractError("toolResults is not a list of at most 50 results")
+    texts = []
+    for t in tool_results:
+        if not isinstance(t, dict) or set(t) != {"name", "text"}:
+            raise AnswerContractError("a tool result is not {name, text}")
+        if not (isinstance(t["name"], str) and t["name"] and isinstance(t["text"], str) and len(t["text"]) <= MAX_TOOL_RESULT_CHARS):
+            raise AnswerContractError("a tool result has a bad name or text")
+        texts.append(f"[{t['name']}]\n{t['text']}")
+    return ProductAnswer(answer, tuple(chunks), str(retriever["embeddingModel"]), int(retriever["k"]), usage, tuple(texts))
 
 
 ANSWERS_CONTRACT = "rag-answers@1"

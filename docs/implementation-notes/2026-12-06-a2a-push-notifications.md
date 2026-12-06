@@ -10,7 +10,7 @@ admin (register key) ── PATCH peer { pushUrl } ── checkWebhookUrl ──
 peer ── tasks/pushNotificationConfig/set ─┐
 peer ── message/send|stream + config ─────┤ url === PeerAgent.pushUrl? else PUSH_URL_NOT_ON_FILE
                                           ▼
-                        setA2aPushSubscription ──► A2aPushSubscription (token encrypted)
+                        setA2aPushSubscription ──► A2aPushSubscription (notificationToken encrypted)
                                           └──────► A2aPushDelivery (status the run is in now)
 
 WorkflowRun UPDATE OF status ── trigger workflow_run_a2a_push (SECURITY DEFINER) ──► A2aPushDelivery
@@ -52,6 +52,13 @@ peer ── agent/getAuthenticatedExtendedCard ──► public peer card
 
 ## Decisions
 
+- **The peer's token is stored as `notificationToken`, never `token`.** The
+  encryption extension encrypts a field NAME on every model outside the
+  manifest, so adding `token` to it encrypted `VerificationToken.token`,
+  `TenantInvite.token` and `OrgInvite.token`: every SSO hand-off and every
+  invitation became unredeemable. The integration shards caught it; the new
+  guardrail `encrypted-field-name-lookup-collision` now fails before them, on
+  any manifest name that names an id, unique or index column of another model.
 - **One URL per peer, set by a person** (owner decision 2026-12-06). A peer's
   configuration must name exactly the saved URL, checked before a run starts,
   and again before every send: a URL changed since gives the push up

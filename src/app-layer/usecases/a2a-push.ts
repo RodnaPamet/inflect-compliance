@@ -100,13 +100,13 @@ export async function setA2aPushSubscription(
                 runId: input.runId,
                 configId: input.config.id ?? `push-${randomUUID()}`,
                 url: input.config.url,
-                token: input.config.token,
+                notificationToken: input.config.token,
                 setByMessageId: input.setByMessageId,
             },
             update: {
                 configId: input.config.id ?? `push-${randomUUID()}`,
                 url: input.config.url,
-                token: input.config.token,
+                notificationToken: input.config.token,
                 setByMessageId: input.setByMessageId,
             },
             select: { id: true, runId: true, configId: true, url: true },
@@ -265,7 +265,7 @@ async function deliverOne(sys: RequestContext, deliveryId: string, now: Date, op
                     select: {
                         runId: true,
                         url: true,
-                        token: true,
+                        notificationToken: true,
                         setByMessageId: true,
                         peer: { select: { id: true, cardUrl: true, pushUrl: true } },
                         run: { select: { agentId: true, inboundPeerId: true } },
@@ -306,7 +306,7 @@ async function deliverOne(sys: RequestContext, deliveryId: string, now: Date, op
         url: sub.url,
         body,
         receiptHeader: encodeA2aReceiptHeader(receipt),
-        token: sub.token,
+        token: sub.notificationToken,
         fetchImpl: opts.fetchImpl,
     });
     if (!sent.ok && (sent.reason === 'SECRET_IN_BODY' || sent.reason === 'SCHEME_REFUSED')) {

@@ -306,7 +306,7 @@ jobs:
           # Names and set/unset only; never a value.
           echo "rag-eval: judge key from ${KEY_SOURCE}; anthropic-workspace-id header: $([ -n "${ANTHROPIC_WORKSPACE_ID}" ] && echo sent || echo 'not sent')"
           # The proxy's per-call output cap admits the assistant's 8,192-token
-          # answer turns as well as the judge's 1,024 (evals/rag/budget.json).
+          # answer turns as well as the judge's 4,096 (evals/rag/budget.json).
           COST_METER_JOB=ragas COST_METER_PORT=8787 COST_METER_MAX_OUTPUT_TOKENS=8192 node evals/cost-meter/anthropic-proxy.mjs & proxy=$!
           unset ANTHROPIC_API_KEY
           sleep 1

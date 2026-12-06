@@ -32,7 +32,7 @@ JUDGED = ("faithfulness", "answerRelevancy", "contextPrecision", "contextRecall"
 MAX_OUTPUT_CHARS = 8_192
 # Each judge call's output bound; the proxy refuses a call that asks for more
 # than its cap, and reserves exactly this much output in the worst case.
-JUDGE_MAX_TOKENS = 1024
+JUDGE_MAX_TOKENS = 4096
 # The judge's model (D-EV-2). The ragas share must list it; the run refuses otherwise.
 JUDGE_MODEL = "claude-haiku-4-5"
 
@@ -199,13 +199,31 @@ class Judge:
         finally:
             _current_metric.reset(token)
 
-    async def score(self, question: str, answer: str, contexts: Sequence[str], reference: str) -> CaseScore:
+    async def score(
+        self,
+        question: str,
+        answer: str,
+        contexts: Sequence[str],
+        reference: str,
+        tool_results: Sequence[str] = (),
+    ) -> CaseScore:
+        """One case. `contexts` are the passages `search_knowledge` returned;
+        `tool_results` are the model's other tool results (a controls search,
+        an evidence read), as it saw them.
+
+        Faithfulness asks whether the answer's claims are supported by what the
+        model was GIVEN, so it reads both: the assistant answers from its whole
+        tool catalogue, and a claim drawn from a controls search is grounded,
+        not invented. Context precision and recall measure the RETRIEVER, so
+        they read the passages alone.
+        """
         start = len(self.llm.outputs)
         errors: list[tuple[str, str]] = []
         ctx = list(contexts)
+        grounding = ctx + list(tool_results)
         metrics = {
             "faithfulness": await self._metric(
-                "faithfulness", lambda: self.faithfulness.ascore(user_input=question, response=answer, retrieved_contexts=ctx), errors
+                "faithfulness", lambda: self.faithfulness.ascore(user_input=question, response=answer, retrieved_contexts=grounding), errors
             ),
             "answerRelevancy": await self._metric(
                 "answerRelevancy", lambda: self.answer_relevancy.ascore(user_input=question, response=answer), errors
