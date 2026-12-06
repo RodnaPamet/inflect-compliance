@@ -35,7 +35,7 @@
  */
 
 /** The verified release. Moved only by 5.3's upgrade checklist. */
-export const PINNED_GATEWAY_RELEASE = '0.1.6';
+export const PINNED_GATEWAY_RELEASE = '0.1.10';
 
 export type VersionDriftOutcome =
     /** The gateway reports the pinned release. Nothing to report. */

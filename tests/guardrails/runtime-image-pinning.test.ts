@@ -377,9 +377,17 @@ describe('runtime images — a new one is pinned by digest', () => {
         const refs = gatewayConfigImageRefs();
         expect(refs.length).toBe(2);
         expect(refs.every((r) => r.file === 'deploy/openshell/gateway.toml')).toBe(true);
+        /*
+            MOVED REGISTRY at the 0.1.10 bump (#5983). Upstream publishes to
+            `quay.io/ai-openshell` since v0.1.10 and the gateway's own defaults
+            point there, so the ghcr.io paths these were pinned to are the
+            previous project's. The names are pinned rather than pattern-matched
+            for the reason the file's header gives: a wildcard over registries
+            would admit anybody's image.
+        */
         expect(refs.map((r) => repositoryOf(r.ref)).sort()).toEqual([
-            'ghcr.io/nvidia/openshell/sandbox',
-            'ghcr.io/nvidia/openshell/supervisor',
+            'quay.io/ai-openshell/sandbox',
+            'quay.io/ai-openshell/supervisor',
         ]);
         for (const r of refs) expect(isDigestPinned(r.ref)).toBe(true);
     });

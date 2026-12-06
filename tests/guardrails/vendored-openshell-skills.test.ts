@@ -130,8 +130,8 @@ describe('the vendored OpenShell skills match their manifest', () => {
 
     it('records the pinned commit in its own row, and the local notes sit beside it', () => {
         const md = fs.readFileSync(MANIFEST, 'utf8');
-        expect(field(md, 'Commit')).toBe('`ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47`');
-        expect(field(md, 'Tag')).toContain('v0.1.6');
+        expect(field(md, 'Commit')).toBe('`152c59d3178039e3fbb4a5595f9fff7216a6be92`');
+        expect(field(md, 'Tag')).toContain('v0.1.10');
         expect(field(md, 'Licence')).toContain('Apache License 2.0');
         expect(fs.existsSync(path.join(SKILLS, 'LICENSE-Apache-2.0.txt'))).toBe(true);
         // The read #3968 requires is evidenced by the notes, not by this guard.
@@ -153,7 +153,7 @@ describe('the vendored OpenShell skills match their manifest', () => {
         const block = parts[titleAt + 1];
         expect(block).toBeDefined();
         const lines = (block ?? '').split('\n').map((l) => l.trim());
-        expect(lines).toContain('Commit: ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47 (tag v0.1.6, 2026-10-27)');
+        expect(lines).toContain('Commit: 152c59d3178039e3fbb4a5595f9fff7216a6be92 (tag v0.1.10, 2026-11-24)');
         expect(lines.some((l) => l.includes('REDISTRIBUTED COPIES'))).toBe(true);
         expect(lines.some((l) => l.includes('no pipelock code'))).toBe(false);
     });

@@ -58,8 +58,8 @@
  *
  * That count said 95 until 2026-10-30 and was simply wrong — a figure nobody
  * could check without counting, which is how it survived. It is 86, counted two
- * ways that agree: in `vendor/openshell-proto/v0.1.6/openshell.proto`, and
- * `grpcurl list openshell.v1.OpenShell` against the running 0.1.6 gateway over
+ * ways that agree: in `vendor/openshell-proto/v0.1.10/openshell.proto`, and
+ * `grpcurl list openshell.v1.OpenShell` against the running gateway over
  * mTLS. `openshell-proto-matches-its-provenance` now pins it, so the next wrong
  * number fails a test instead of sitting in prose.
  *

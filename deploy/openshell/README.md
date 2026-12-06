@@ -7,7 +7,7 @@ basename other than `docker-compose.prod.yml`.
 
 | | |
 |---|---|
-| Release | **v0.1.6**, binary, verified to its published checksum |
+| Release | **v0.1.10**, binary, verified to its published checksum |
 | Config | `gateway.toml` → `/etc/openshell/gateway.toml` |
 | Unit | `openshell-gateway.service` → `/etc/systemd/system/` |
 | Driver images | digest-pinned in `gateway.toml` |
@@ -20,12 +20,12 @@ basename other than `docker-compose.prod.yml`.
 Upstream publishes no gateway image for this release. `ghcr.io/nvidia/openshell/gateway`
 carries 4000 tags whose highest semantic version is **0.0.91**, built
 **2026-07-24**; `docker run … --version` on it reports `openshell-gateway 0.0.91`,
-against our binary's `0.1.6`.
+against our binary's `0.1.10`.
 
-It is not merely older. It is missing nine flags the 0.1.6 binary has, three of
+It is not merely older. It is missing nine flags the 0.1.10 binary has, three of
 which this phase depends on — `--compute-driver`, `--enable-operator-auth` and
 `--oidc-jwks-allowed-origins`. Using it would also break the pre-1.0 rule that
-the SDK and the gateway move together: a 0.1.6 SDK against a 0.0.91 gateway,
+the SDK and the gateway move together: a 0.1.10 SDK against a 0.0.91 gateway,
 reverting three months of fixes including the ones found on 0.1.2.
 
 ## Why its own VM
@@ -50,7 +50,7 @@ chain has four links and all four are checked:
 published SHA256SUMS → tarball → extracted binary → host-to-VM transfer
 ```
 
-`openshell-gateway --version` on the VM must print `openshell-gateway 0.1.6`
+`openshell-gateway --version` on the VM must print `openshell-gateway 0.1.10`
 before the unit is enabled. That is the pin; there is no digest for a binary.
 
 ## Digest pinning, and why the tag is not trusted
@@ -59,8 +59,8 @@ With no configuration the gateway resolves its driver images **by mutable tag**.
 Observed in its own Docker socket traffic:
 
 ```
-GET /images/ghcr.io/nvidia/openshell/sandbox:0.1.6/json
-GET /images/ghcr.io/nvidia/openshell/supervisor:0.1.6/json
+GET /images/quay.io/ai-openshell/sandbox:0.1.10/json
+GET /images/quay.io/ai-openshell/supervisor:0.1.10/json
 ```
 
 And that tag moves. The digests in `gateway.toml` are the images this phase ran
@@ -353,14 +353,14 @@ absent from both VMs and is presented out of band by a person.
 [ ] A VM exists, with Docker from Docker's apt repository — NOT snap.
 [ ] Linux 6.2+ with Landlock. Under hard_requirement the gateway REFUSES to
     start without it, which is the behaviour to want rather than work around.
-[ ] openshell-gateway 0.1.6 at /usr/local/bin, checksum chain checked.
+[ ] openshell-gateway 0.1.10 at /usr/local/bin, checksum chain checked.
 [ ] /etc/openshell/pki/jwt/signing.pem exists, root-owned, mode 0400.
     The unit ASSERTS this and FAILS without it — it does not skip.
 [ ] /etc/openshell/env written with the eight variables above.
 [ ] /etc/openshell/pki/server/tls.{crt,key} and ca.crt exist; the gateway
     REFUSES to start without --tls-cert and --tls-key.
 [ ] Egress policy denies events.telemetry.data.nvidia.com.
-[ ] `openshell-gateway --version` prints 0.1.6 on the VM.
+[ ] `openshell-gateway --version` prints 0.1.10 on the VM.
 [ ] openshell-idle-shutdown.timer enabled — it is the cost control, not a
     convenience. See the cost section below.
 [ ] `npm run openshell:digest -- --check` passes, and the app's environment

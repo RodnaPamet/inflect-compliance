@@ -81,7 +81,7 @@ import {
 import { describeReadiness, readinessVerdict } from './provider-readiness';
 
 /** Where the vendored contract lives. Loaded lazily — see `serviceDefinition`. */
-export const PROTO_DIR = 'vendor/openshell-proto/v0.1.6';
+export const PROTO_DIR = 'vendor/openshell-proto/v0.1.10';
 /** The one file to load; its imports resolve inside `PROTO_DIR`. */
 export const PROTO_ENTRY = 'openshell.proto';
 
@@ -214,7 +214,7 @@ function serviceDefinition(): unknown {
             and a test asserts the two spellings are the same string, because
             two paths that can disagree are worse than one.
         */
-        includeDirs: [path.resolve(process.cwd(), 'vendor/openshell-proto/v0.1.6')],
+        includeDirs: [path.resolve(process.cwd(), 'vendor/openshell-proto/v0.1.10')],
         keepCase: true,
         longs: String,
         enums: String,
