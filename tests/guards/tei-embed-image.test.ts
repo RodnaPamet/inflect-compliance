@@ -67,7 +67,7 @@ describe('deploy/tei-embed/Dockerfile — the upstream digest, upgraded, and not
 
     it('builds FROM the upstream CPU release by tag AND the digest the benchmark ran', () => {
         const [ref, digest] = ops[0].args.split('@');
-        expect(ref).toBe(`${UPSTREAM_REPO}:cpu-1.9.4`);
+        expect(ref).toBe(`${UPSTREAM_REPO}:cpu-1.10.0`);
         expect(TEI_CPU_IMAGE).toBe(`${UPSTREAM_REPO}@${digest}`);
     });
 
