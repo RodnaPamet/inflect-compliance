@@ -794,6 +794,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     // A2A messaging (#3679). Both read per (tenant, peer) with a bounded take.
     PeerAgentMessage:
         'listPeerMessages reads by (tenantId, peerId) ordered by createdAt desc — the tenantId-leading prefix of @@index([tenantId, peerId, direction, createdAt]); the quota count adds direction and createdAt to the same index; run and journal reads use @@index([tenantId, runId]) / @@index([tenantId, journalId]); bounded take ≤200.',
+    // A2A push notifications (#6123). The subscription is read per run; the
+    // outbox is swept across tenants by what is due.
+    A2aPushSubscription:
+        'listA2aPushConfigs reads one run\'s subscription by (tenantId, peerId, runId) — the tenantId-leading @@unique([tenantId, runId]) is exact on the run, and a run has at most one; take 1. The peer-retirement read uses @@index([tenantId, peerId]).',
+    A2aPushDelivery:
+        'deliverDueA2aPushes reads the due rows ACROSS tenants (the system sweep) by deliveredAt IS NULL, failedAt IS NULL, nextAttemptAt <= now ordered by nextAttemptAt — @@index([deliveredAt, failedAt, nextAttemptAt]); the prune reads settled rows older than a week, bounded take 1000; a subscription\'s deliveries by @@index([tenantId, subscriptionId, createdAt]); bounded take ≤200.',
     PeerAgentKillSwitch:
         'listPeerKills reads by (tenantId, peerId) ordered by engagedAt desc, and the per-message boundary read adds liftedAt IS NULL — both the tenantId-leading prefix of @@index([tenantId, peerId, liftedAt]); a peer is killed a handful of times, bounded take ≤100.',
     PeerAgentInboundCredential:
@@ -1141,6 +1147,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'filtered only by tenantId plus leading-indexed FK / status columns — Layers A/B cover its query shapes; no curated composite index needed today.',
     VendorAssessmentTemplateQuestion:
         'fetched per template via a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed today.',
+    VendorClientControl:
+        'listed per vendor ordered by createdAt through @@index([tenantId, vendorId, createdAt]), capped at MAX_CLIENT_CONTROLS_PER_VENDOR + 1 (#6017); no curated list composite needed.',
     VendorDocument:
         'fetched per vendor via a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed today.',
     VendorEvidenceBundle:

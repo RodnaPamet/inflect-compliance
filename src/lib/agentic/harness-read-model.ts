@@ -293,6 +293,11 @@ export interface HarnessScannerKeyRow {
     /** The scanner's register name; `null` when that register row has since been deleted. */
     readonly agentName: string | null;
     readonly keyFingerprint: string;
+    /**
+     * Whether the key holds its ML-DSA-65 half (#6089): then only reports
+     * signed with both halves verify. The halves themselves are not here.
+     */
+    readonly mlDsa: boolean;
     readonly createdAt: string;
     readonly revokedAt: string | null;
 }

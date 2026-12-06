@@ -679,7 +679,16 @@ all. The same record measures the floors that decide whether Phase 4 ever runs.
       p95 latency of `search` at `k = 10`. Floors (D-L4-9, decided 2026-11-12):
       recall@10 at least 0.95 of exact, p95 at most 300 ms on the VM. A miss on
       two consecutive nightly records, after the tuning in 3.2, is the trigger
-      for Phase 4; one miss is a tuning task. *Partly done 2026-11-16, and
+      for Phase 4; one miss is a tuning task. *First miss and its tuning,
+      2026-12-05:* the first keyed nightly (run 47488072256) measured
+      recall@10 0.850 at pgvector's defaults (`m` 16, `ef_construction` 64,
+      `ef_search` 40). A sweep on the same probe found `ef_search` alone stops
+      at 0.937 and that the index's build quality was the limit; the index is
+      rebuilt with `ef_construction` 256 and searched at `ef_search` 400
+      (0.973, p95 12.5 ms on a CI runner), migration
+      `20261205120000_knowledge_hnsw_ef_construction`. The miss therefore
+      counts as a tuning task, not the first of the two that trigger Phase 4.
+      *Partly done 2026-11-16, and
       what is true today:* **the figures are produced** — the Ragas nightly
       (`rag-eval.yml`) measures both every night it runs, on a probe tenant of
       5,000 chunks in an index of 4 times that (the scale the owner decided

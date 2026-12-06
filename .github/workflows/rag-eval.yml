@@ -1,4 +1,4 @@
-name: RAG eval (Ragas, nightly)
+name: RAG eval (Ragas, weekly)
 
 # The RAG evaluation of Layer 4's retrieval (docs/ai-architecture/ragas.md,
 # Phase 1) and the two retrieval figures that decide whether the vector store
@@ -60,7 +60,8 @@ name: RAG eval (Ragas, nightly)
 #     The key goes to ONE process, the metering proxy on loopback
 #     (evals/cost-meter/anthropic-proxy.mjs), which reserves every call — the
 #     product's answer turns and the judge's, each at its own model's price —
-#     against the ragas share (USD 4.00 of the shared USD 6.50, D-EV-11 as
+#     against the ragas share (USD 10.00 of the shared USD 12.50 since the
+#     owner's 2026-12-05 decision; before it USD 4.00 of USD 6.50, D-EV-11 as
 #     amended 2026-11-17) before it is sent, and refuses a model the share does
 #     not list; neither the answer stage nor the judge container holds it.
 #     Seed data only.
@@ -83,9 +84,12 @@ name: RAG eval (Ragas, nightly)
 on:
   workflow_dispatch:
   schedule:
-    # 00:40 UTC daily: before garak (01:15) and Inspect (02:20), clear of the
-    # 03:30 load test and the 04:00 DAST baseline.
-    - cron: '40 0 * * *'
+    # 00:40 UTC every SUNDAY (owner decision 2026-12-05: weekly, with a USD 10
+    # share, so every case of the set is answered and judged in one run; the
+    # USD 4.00 nightly share ran out after 34 of 52). Before garak (01:15) and
+    # Inspect (02:20), clear of the 03:30 load test, the 04:00 DAST baseline
+    # and the Sunday 05:00 active DAST scan.
+    - cron: '40 0 * * 0'
 
 permissions:
   contents: read
@@ -302,7 +306,7 @@ jobs:
           # Names and set/unset only; never a value.
           echo "rag-eval: judge key from ${KEY_SOURCE}; anthropic-workspace-id header: $([ -n "${ANTHROPIC_WORKSPACE_ID}" ] && echo sent || echo 'not sent')"
           # The proxy's per-call output cap admits the assistant's 8,192-token
-          # answer turns as well as the judge's 1,024 (evals/rag/budget.json).
+          # answer turns as well as the judge's 4,096 (evals/rag/budget.json).
           COST_METER_JOB=ragas COST_METER_PORT=8787 COST_METER_MAX_OUTPUT_TOKENS=8192 node evals/cost-meter/anthropic-proxy.mjs & proxy=$!
           unset ANTHROPIC_API_KEY
           sleep 1

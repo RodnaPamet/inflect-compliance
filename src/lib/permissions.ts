@@ -457,7 +457,7 @@ export type PermissionSet = {
         agent_rules_ingest: boolean;
         /**
          * SUBMITTING a probe run: a prober (`scanent-probe`) posting its signed
-         * `scanent-probes/1` report — what a run of fixed attacker probes made
+         * `scanent-probes/1` or `/2` report — what a run of fixed attacker probes made
          * agents in an authorised engagement do (`…/admin/agents/probe-runs`).
          *
          * Its own key, by the owner's decision (2026-11-25): a probe report is

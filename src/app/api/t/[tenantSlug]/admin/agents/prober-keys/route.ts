@@ -1,6 +1,6 @@
 /**
  * `/api/t/:slug/admin/agents/prober-keys` — the public keys this tenant trusts
- * to sign probe reports (`scanent-probes/1`; active flavour, step 8a).
+ * to sign probe reports (`scanent-probes/1` and `/2`; active flavour, step 8a).
  *
  * `admin.agent_registry`: registering a key decides whose probe reports count,
  * which is the register's authority and never the prober's own.

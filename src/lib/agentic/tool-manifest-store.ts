@@ -52,6 +52,7 @@ import {
     type ToolDefinition,
     type ToolManifestVerdict,
 } from '@/lib/mcp/tool-manifest';
+import { pinnedDefinitionOf } from '@/lib/mcp/pinned-definition';
 
 /** The pin on file for one tool, or `null`. */
 export async function loadApprovedManifest(
@@ -240,24 +241,30 @@ export async function verifyToolManifestForTenant(
  * The same question over a whole catalogue, in one query — `tools/list` asks it
  * for every advertised tool at once, and a per-tool round trip there would make
  * a catalogue read cost one query per tool.
+ *
+ * `keyNames` is positional against `defs`, as `recordBaselinePins` takes it:
+ * the name each pin is STORED under, where that differs from the name it is
+ * hashed under (an external tool, #6126). The verdicts come back in `defs`'
+ * order.
  */
 export async function verifyToolManifestsForTenant(
     tenantId: string,
     defs: readonly ToolDefinition[],
+    keyNames?: readonly string[],
 ): Promise<ToolManifestVerdict[]> {
+    const keyOf = (i: number): string => keyNames?.[i] ?? defs[i].name;
     const approved = await loadApprovedManifests(
         tenantId,
-        defs.map((d) => d.name),
+        defs.map((_, i) => keyOf(i)),
     );
-    const verdicts = defs.map((d) => verifyToolManifest(d, approved.get(d.name) ?? null));
+    const verdicts = defs.map((d, i) => verifyToolManifest(d, approved.get(keyOf(i)) ?? null));
     // ONE write for the whole catalogue. A per-verdict write inside the loop
     // would make a cold tenant's first `tools/list` cost one INSERT per tool.
-    const unpinned = new Set(
-        verdicts.filter((v) => v.status === 'UNPINNED').map((v) => v.toolName),
-    );
+    const unpinned = defs.map((_, i) => i).filter((i) => verdicts[i].status === 'UNPINNED');
     await recordBaselinePins(
         tenantId,
-        defs.filter((d) => unpinned.has(d.name)),
+        unpinned.map((i) => defs[i]),
+        unpinned.map((i) => keyOf(i)),
     );
     return verdicts;
 }
@@ -283,21 +290,30 @@ export async function approvedToolDescriptors<T extends ToolDefinition>(
     tenantId: string,
     defs: readonly T[],
 ): Promise<T[]> {
-    const verdicts = await verifyToolManifestsForTenant(tenantId, defs);
-    const refused = new Set<string>();
-    for (const v of verdicts) {
-        if (!v.mustRefuse) continue;
-        refused.add(v.toolName);
-        recordToolManifestDrift({ tool: v.toolName, status: v.status });
+    // Each descriptor is verified as the call verifies it (#6126): what its pin
+    // covers and the name it is kept under are `pinnedDefinitionOf`'s answer,
+    // not the wire descriptor as it stands. Verified as it stands, every
+    // approved external tool read as DEFINITION_CHANGED and was withheld.
+    const pinned = defs.map((d) => pinnedDefinitionOf(d));
+    const verdicts = await verifyToolManifestsForTenant(
+        tenantId,
+        pinned.map((p) => p.def),
+        pinned.map((p) => p.keyName),
+    );
+    const refused = new Set<number>();
+    verdicts.forEach((v, i) => {
+        if (!v.mustRefuse) return;
+        refused.add(i);
+        recordToolManifestDrift({ tool: defs[i].name, status: v.status });
         logger.error('mcp: tool manifest drift — withholding tool from tools/list', {
             tenantId,
-            tool: v.toolName,
+            tool: defs[i].name,
             status: v.status,
             // Digests only, never the description. See the module header.
             approvedManifestHash: v.approved?.manifestHash ?? null,
             liveManifestHash: v.live.manifestHash,
             approvedRevision: v.approvedRevision,
         });
-    }
-    return defs.filter((d) => !refused.has(d.name));
+    });
+    return defs.filter((_, i) => !refused.has(i));
 }

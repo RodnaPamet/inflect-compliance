@@ -11,17 +11,21 @@
  *             is false);
  *   deploy 2  the brake is set to true and a person can record it.
  *
+ * Deploy 2 shipped once production ran a build carrying deploy 1 (#6026 is in
+ * `40c493c1`). Setting the brake back to false stops new rows and leaves every
+ * stored one readable.
+ *
  * Client-safe on purpose (no `@prisma/client` value import): the vendor page
  * reads the same lists the API schema is built from, so the form can never
  * offer a type the server refuses, or hide one a row already carries.
  */
 
 /**
- * Deploy 1 of 2 holds this at false. Setting it to true is deploy 2: the reviewed
- * one-line diff that lets a person record a service-organisation report. Ship it
- * only once production runs a build whose Prisma client knows the three values.
+ * True since deploy 2 (#6017): a person may record a service-organisation report.
+ * It stays as the brake. False again refuses the three types at the API schema
+ * and in `addVendorDocument`, while every stored row still reads.
  */
-export const SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE = false;
+export const SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE = true;
 
 /**
  * The reports a user auditor relies on under ISA 402. SOC 1 Type 1 / Type 2
@@ -57,3 +61,32 @@ export const RECORDABLE_VENDOR_DOCUMENT_TYPES = VENDOR_DOCUMENT_TYPES.filter((t)
 export function isRecordableVendorDocumentType(type: string): type is VendorDocumentTypeValue {
     return (RECORDABLE_VENDOR_DOCUMENT_TYPES as readonly string[]).includes(type);
 }
+
+/**
+ * The reports that list complementary user entity controls: the controls the
+ * CLIENT must operate for the vendor's own controls to work (#6017). A
+ * client-side control may name one of these as its source. A bridge letter
+ * covers a period gap and names none, so it is not a source.
+ */
+export const CLIENT_CONTROL_SOURCE_DOCUMENT_TYPES = ['SOC1_TYPE1', 'SOC1_TYPE2', 'SOC2'] as const;
+
+export function isClientControlSourceDocumentType(type: string): boolean {
+    return (CLIENT_CONTROL_SOURCE_DOCUMENT_TYPES as readonly string[]).includes(type);
+}
+
+/**
+ * The reports whose period matters (#6017): the add-document form asks for a
+ * period start and end for these, and the report-coverage check reads them.
+ */
+export const REPORT_PERIOD_DOCUMENT_TYPES = ['SOC1_TYPE1', 'SOC1_TYPE2', 'SOC2', 'BRIDGE_LETTER'] as const;
+
+export function asksForReportPeriod(type: string): boolean {
+    return (REPORT_PERIOD_DOCUMENT_TYPES as readonly string[]).includes(type);
+}
+
+/**
+ * The documents that make the ISA 402 report-coverage check apply to a vendor:
+ * a vendor with none of these is not relied on through a SOC 1 report, and the
+ * check says so rather than raising a gap.
+ */
+export const SOC1_COVERAGE_DOCUMENT_TYPES = ['SOC1_TYPE1', 'SOC1_TYPE2', 'BRIDGE_LETTER'] as const;

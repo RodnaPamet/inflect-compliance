@@ -903,6 +903,17 @@ executorRegistry.register('agent-run-reaper', async (payload) => {
     return result;
 });
 
+// ── a2a-push-delivery (#6123) ────────────────────────────────────────
+//
+// Sends the A2A push notifications the run-status trigger queued. Cross-tenant;
+// `payload.tenantId` narrows it for an operator re-run.
+
+executorRegistry.register('a2a-push-delivery', async (payload) => {
+    const { runA2aPushDeliveryJob } = await import('./a2a-push-delivery');
+    const { result } = await runA2aPushDeliveryJob({ tenantId: payload.tenantId });
+    return result;
+});
+
 // ── rule-chain-dispatch (Automation Epic 7) ──────────────────────────
 
 executorRegistry.register('rule-chain-dispatch', async (payload) => {
@@ -1762,8 +1773,10 @@ executorRegistry.register('knowledge-index', async (payload) => {
             ? undefined
             : {
                   status: 'ERROR',
-                  errorMessage: `knowledge-index: ${r.outcome}${r.embedFailure ? ` (${r.embedFailure})` : ''}${r.storeRefusal ? ` (${r.storeRefusal})` : ''}`,
-                  noRetry: !(r.outcome === 'EMBED_FAILED' && r.transient),
+                  errorMessage: `knowledge-index: ${r.outcome}${r.embedFailure ? ` (${r.embedFailure})` : ''}${r.storeRefusal ? ` (${r.storeRefusal})` : ''}${r.parse?.reason ? ` (${r.parse.reason})` : ''}`,
+                  // A transient embedding failure, and a parse the parsing
+                  // service could not answer (down, timed out), are retried.
+                  noRetry: !((r.outcome === 'EMBED_FAILED' || r.outcome === 'PARSE_FAILED' || r.outcome === 'SOURCE_UNREADABLE') && r.transient),
               },
     );
 });

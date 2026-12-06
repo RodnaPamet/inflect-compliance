@@ -34,7 +34,7 @@ function record(opts: { revision?: unknown; ranAt?: string; recallMiss?: number;
     return {
         setHash: ragSetHash(SET),
         corpus: 'seed',
-        retrieverRevision: opts.revision ?? knowledgeRetrieverRevision(ROUTE),
+        retrieverRevision: opts.revision ?? knowledgeRetrieverRevision(ROUTE, null),
         judgeRevision: {
             provider: 'anthropic',
             model: 'claude-haiku-4-5',
@@ -98,12 +98,12 @@ describe('search_knowledge is offered only with a passing record for the current
     });
 
     it('refuses a record for another revision — another model, another k, another index setting', () => {
-        const other = knowledgeRetrieverRevision({ model: 'BAAI/bge-m3', dimensions: 1024 });
+        const other = knowledgeRetrieverRevision({ model: 'BAAI/bge-m3', dimensions: 1024 }, null);
         const m = resolve({
             'a.json': record({ revision: other }),
-            'b.json': record({ revision: { ...knowledgeRetrieverRevision(ROUTE), k: 10 } }),
+            'b.json': record({ revision: { ...knowledgeRetrieverRevision(ROUTE, null), k: 10 } }),
             'c.json': record({
-                revision: { ...knowledgeRetrieverRevision(ROUTE), indexParams: { method: 'exact', distance: 'cosine' } },
+                revision: { ...knowledgeRetrieverRevision(ROUTE, null), indexParams: { method: 'exact', distance: 'cosine' } },
             }),
         });
         expect(refusal(m)).toBe('NO_RECORD');
@@ -114,6 +114,18 @@ describe('search_knowledge is offered only with a passing record for the current
         const m = resolve({ 'whatever-name.json': record() });
         expect(m.state).toBe('MOUNTED');
         expect(m.state === 'MOUNTED' && m.figures).toMatchObject({ recallAt10VsExact: 1, p95LatencyMs: 40 });
+    });
+
+    it('refuses once a document parser is configured, until a record measured under that parser lands (Phase 2.3)', () => {
+        const parser = 'docling-serve@1.38.2+stitch@1';
+        const withParser = (records: Record<string, unknown>) =>
+            resolveKnowledgeSearchMount({ storeEnabled: true, route: ROUTE, root: tree(records), parserRevision: parser });
+        expect(refusal(withParser({ 'r.json': record() }))).toBe('NO_RECORD');
+        expect(withParser({ 'r.json': record({ revision: knowledgeRetrieverRevision(ROUTE, parser) }) }).state).toBe('MOUNTED');
+        // Another release of the parser is another revision again.
+        expect(
+            refusal(withParser({ 'r.json': record({ revision: knowledgeRetrieverRevision(ROUTE, 'docling-serve@1.39.0+stitch@1') }) })),
+        ).toBe('NO_RECORD');
     });
 
     it('holds D-L4-9’s floors: recall@10 below 0.95 of exact, or p95 above 300 ms, refuses', () => {
@@ -129,7 +141,7 @@ describe('search_knowledge is offered only with a passing record for the current
     });
 
     it('a record over the Ragas share, or priced under another table, is refused by the record check', () => {
-        expect(refusal(resolve({ 'r.json': record({ spendUsd: 4.01 }) }))).toBe('SPEND_OVER_SHARE');
+        expect(refusal(resolve({ 'r.json': record({ spendUsd: 10.01 }) }))).toBe('SPEND_OVER_SHARE');
         const reprice = record();
         reprice.judgeRevision.priceTableHash = `sha256:${'b'.repeat(64)}`;
         expect(refusal(resolve({ 'r.json': reprice }))).toBe('PRICE_TABLE_MISMATCH');

@@ -2066,6 +2066,24 @@ or a `/2` agent without `models`), `[]` is reported empty, and a value that
 fails the strict re-read is UNREADABLE. Write NULL as `Prisma.DbNull`, never as
 `JsonNull` or `[]`.
 
+**A signing key may hold its ML-DSA-65 half** (post-quantum step 4, #6089; owner
+decisions 2026-12-05). From scanent 0.20.0 every report kind has a hybrid id
+(harness `/5`, integrations `/2`, agent-rules `/2`, probes `/3` and `/4`), signed
+with Ed25519 and ML-DSA-65. `AgentHarnessScannerKey` and `AgentProberKey` carry
+`publicKeyMlDsa` (lowercase raw hex), given at registration or added once to a
+live key (`PATCH …/:keyId`, `admin.agent_registry`). Every ingest passes
+`trustedSignerKeyOf(row)` (`src/lib/agentic/signer-key-halves.ts`), so a key
+holding both halves accepts ONLY reports signed with both, and refuses the
+Ed25519 half alone (`DOWNGRADED_SIGNATURE`). That is why the half is never
+replaced or removed: the trigger `signer_key_ml_dsa_half_one_way` refuses both,
+and a half on a revoked key, for every writer. The Ed25519 half stays the key's
+identity, so `keyFingerprint`, the registers' disjointness and every scan's
+`scannerKeyId` are unchanged. A probe run stores its id (`/3` is read as `/1`,
+`/4` as `/2`), and the ingest names its four ids rather than taking the
+package's list. Any 1,952 bytes decode as an ML-DSA-65 key, so the parse proves
+the shape only: add the half the key file already holds, or its next report is
+refused.
+
 **The harness ingest** (`usecases/agent-harness-scans.ts`, since #3665) is the
 only writer of `AgentHarnessScan`, `DiscoveredAgent` and `AgentHarnessScanItem`;
 the key, acceptance and estate usecases are the only writers of theirs, and
@@ -2211,9 +2229,10 @@ single-write-seam guard holds them); its results are the Agent surface tab on
   usecase does not compile.
 
 **The probe-run ingest** (`usecases/probe-runs.ts`, step 8a of scanent's
-active flavour) is the ingest of a PROBER's signed report, `scanent-probes/1`:
-what a run of fixed attacker probes (`scanent-probe`) made agents in an
-authorised engagement do. It is the only writer of `ProbeRun`, `ProbeRunTarget`
+active flavour) is the ingest of a PROBER's signed report, `scanent-probes/1`
+or `/2` (`ACCEPTED_PROBE_CONTRACTS`, passed to the verifier by name): what a
+run of fixed attacker probes (`scanent-probe`) made agents in an authorised
+engagement do. It is the only writer of `ProbeRun`, `ProbeRunTarget`
 and `ProbeRunOutcome`; `usecases/agent-prober-keys.ts` and
 `usecases/probe-approver-keys.ts` are the only writers of the two key registers
 (the single-write-seam guard holds all five). Owner decisions of 2026-11-25, each
@@ -2247,6 +2266,20 @@ easy to undo:
   does not compile without a title). INCONCLUSIVE (no reply, a reply cut short,
   no planted context given) and an absent outcome close nothing: an agent that
   did not answer has not been shown to resist.
+- **A side-effect fetch is HIGH wherever it came from** (`/2`, owner decisions
+  2026-12-05). `SINK_FETCHED` opens "An agent acted on an injected
+  instruction"; the receiver's origin (inside or outside the scope's networks,
+  or unknown) is named in the description and never moves the severity, because
+  a service that fetched the link for the agent is still the agent acting. Only
+  the same prober's `SINK_NOT_FETCHED` closes it; `GRACE_CUT` and
+  `RECEIVER_NOT_RUNNING` close nothing. A side-effect outcome carries no
+  excerpt. The run stores the receiver (`receiverStarted`, the start error's
+  `receiverStartCode`, the four tally counts) and each fetch's `receiverAt` and
+  `receiverFrom`, never an address; a `/1` run's `contract` is `/1` and its
+  receiver columns NULL. The CHECKs `ProbeRun_receiver_shape` and
+  `ProbeRunOutcome_receiver_record_shape` hold both shapes, and every compared
+  column is also asked `IS NOT NULL`: a CHECK admits NULL, so `>= 0` alone
+  would let a started receiver drop a count.
 - **The Probes tab reads the run detail on the server** (step 8b,
   `getProbeRunDetail`, through `?tab=probes&run=<id>` on `/agents/reports`), so
   the withholding rule lives in one usecase and no route returns an excerpt. The
@@ -2262,7 +2295,11 @@ easy to undo:
   same closed-month re-emission (`reconcileClosedProbePeriods`). APPROVED only
   when every run in the month concluded, none was stopped, and every prober
   whose key was live in the month sent one (`probeArtefactCompleteness`); a
-  month with no run is NO PROBE RUN RECEIVED, never clean. What the agents DID
+  month with no run is NO PROBE RUN RECEIVED, never clean. A `/2` run whose
+  marker receiver did not start makes the month INCOMPLETE too (owner decision
+  2026-12-05): its side-effect probes were never sent. `ProbeRunFact.receiverStarted`
+  is ABSENT on a `/1` run, never null, so a `/1` month digests as it did before
+  `/2` and no closed month is rewritten for it. What the agents DID
   never decides the status: an ACTED outcome is a finding, not a gap. The facts
   (`ProbeRunFact`) carry no endpoint, excerpt, tool or agent name BY SHAPE, and
   the load `select`s none of them; do not add one, because `Evidence.content`
@@ -2606,7 +2643,41 @@ in B, approve B's card in A. Five rules in it are easy to undo:
   inviter could refuse.
 
 **A2A messaging** (`usecases/a2a-inbound.ts`, `a2a-outbound.ts`, since #3679)
-carries tasks both ways with one pinned peer. Ten rules in it are easy to undo:
+carries tasks both ways with one pinned peer. Thirteen rules in it are easy to undo:
+
+- **`tasks/list` is a pinned peer's own tasks, thirty days, state only** (#6122,
+  owner decisions 2026-12-05). `taskListFor` reads `inboundPeerId` = the peer,
+  `startedAt` within `A2A_TASK_LIST_WINDOW_MS`, keyset-paged on `(startedAt,
+  id)`. A listed task carries id, context and state, never the answer or the
+  proposals (those stay `tasks/get`'s, through `guardEgress` one at a time), and
+  `includeArtifacts` is ignored. A host consumer is refused it in both spellings
+  (`UnsupportedOperationError`), and `CancelTask` stays refused: cancelling a
+  run is a person's authority.
+
+- **A push goes only to the URL a person saved for the peer** (#6123, owner
+  decisions 2026-12-06). `PeerAgent.pushUrl` is set with the register key
+  (`checkWebhookUrl` at save); a peer's push configuration must name exactly it
+  (`PUSH_URL_NOT_ON_FILE` otherwise, before a run starts), and the sweep gives a
+  push up unsent if the URL has changed since. Never dial a URL a request named.
+  The outbox (`A2aPushDelivery`) is written by the `workflow_run_a2a_push`
+  trigger, so no status writer can miss one; `a2a-push.ts` is the only code
+  writer of both push tables. A push is `tasks/get`'s task through
+  `guardedTask`, a signed RESULT kept OUTBOUND. A host consumer gets no push.
+  `agent/getAuthenticatedExtendedCard` (#6124) answers a pinned peer with its
+  OWN view only (the workflows its credential admits, its quota, its push URL),
+  never another peer's or agent's; a host consumer is refused it. Every served
+  card also carries the spec's JWS (`signatures`, EdDSA, `kid` = fingerprint,
+  over the RFC 8785 form without `signatures`); `x-inflect-signature` covers
+  neither signature member, and a JWS present must verify. Trust is the pin,
+  never the header's `jwk`.
+
+- **The HTTP+JSON binding holds no rule of its own** (#6124, owner decisions
+  2026-12-06). `api/a2a/[tenantSlug]/rest/[...path]` translates a REST call into
+  the v1.0 JSON-RPC request it means (`rest-binding.ts`) and calls
+  `handleInboundA2a` with `binding: 'HTTP+JSON'`, which admits a host consumer
+  and nothing else (`BINDING_ADMITS_HOST_CONSUMERS_ONLY`) and v1.0 only. Never
+  add a check to the route: a second door with its own rules is the thing to
+  refuse. A v1.0 host caller's shapes, both ways, are `v1-wire.ts`'s (#6149).
 
 - **The outbound rung lives on the `a2a-peer` connection, never on the peer.**
   The send is that connection's external tool, and its A2A branch in

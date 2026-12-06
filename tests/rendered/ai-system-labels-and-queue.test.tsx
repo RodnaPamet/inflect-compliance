@@ -296,4 +296,63 @@ describe('the detail page remembers its drafts and names its obligations (#4777)
         expect(row).not.toHaveTextContent('EU-AI-ACT');
         expect(screen.getByRole('link', { name: 'Risk management system' })).toHaveAttribute('href', '/t/acme/frameworks/EU-AI-ACT');
     });
+
+    /**
+     * #6010 — the nightly measured this row past the right edge of a 360px
+     * phone, in Bulgarian only: the badge's content is a framework NAME plus a
+     * code, the shared badge is `whitespace-nowrap`, and the longer translated
+     * name made that one line wider than the screen, pushing the link to x=402.
+     */
+    it('wraps rather than pushing the obligation link off a narrow screen', async () => {
+        render(
+            <Wrapper>
+                <AiSystemDetailClient
+                    system={{
+                        ...HIGH_SYSTEM,
+                        requirementLinks: [{ id: 'l1', requirement: { id: 'r1', code: 'Art.95', title: 'Codes of conduct (voluntary)', framework: { key: 'EU-AI-ACT', name: 'EU AI Act' } } }],
+                    }}
+                    tenantSlug="acme"
+                    canWrite
+                    canOpenApprovalQueue
+                />
+            </Wrapper>,
+        );
+        const row = await screen.findByTestId('ai-system-obligation-l1');
+        expect(row.className).toMatch(/\bflex-wrap\b/);
+
+        // Read off the RENDERED badge, so this proves the override survived
+        // `cn`/tailwind-merge rather than that a class was merely passed: the
+        // base variant sets `whitespace-nowrap`, and only one of the two can win.
+        const badge = row.firstElementChild as HTMLElement;
+        expect(badge.className).toContain('whitespace-normal');
+        expect(badge.className).not.toContain('whitespace-nowrap');
+
+        // A single long word must break rather than widen the row.
+        expect(screen.getByRole('link', { name: 'Codes of conduct (voluntary)' }).className).toMatch(/\bbreak-words\b/);
+    });
+
+    it('is still tappable once it has its own line', async () => {
+        // Wrapping the row fixed the clipping and made this link one line TALL:
+        // the 2026-12-05 run measured it 249x20 and 178x20, under the 24px
+        // floor, on all three configurations including the English one. A fix
+        // that moves a failure from one check to another is not a fix.
+        render(
+            <Wrapper>
+                <AiSystemDetailClient
+                    system={{
+                        ...HIGH_SYSTEM,
+                        requirementLinks: [{ id: 'l1', requirement: { id: 'r1', code: 'Art.95', title: 'Codes of conduct (voluntary)', framework: { key: 'EU-AI-ACT', name: 'EU AI Act' } } }],
+                    }}
+                    tenantSlug="acme"
+                    canWrite
+                    canOpenApprovalQueue
+                />
+            </Wrapper>,
+        );
+        const link = await screen.findByRole('link', { name: 'Codes of conduct (voluntary)' });
+        expect(link.className).toContain('pointer-coarse:min-h-11');
+        // A min-height does nothing to an inline element, so the display is
+        // half the fix.
+        expect(link.className).toMatch(/\binline-flex\b/);
+    });
 });

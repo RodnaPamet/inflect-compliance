@@ -33,3 +33,22 @@ export function assertCanUploadEvidence(ctx: RequestContext): void {
         throw forbidden('You do not have permission to upload evidence.');
     }
 }
+
+/**
+ * Search the TEXT of evidence files by meaning (`search_knowledge`, document
+ * parsing Phase 2.1). Never wider than reading the file itself: the evidence
+ * view AND download grants, and the write tier — because a read-tier member
+ * may download only files linked to a control or an evidence request
+ * (`memberHolderRule` in `usecases/evidence.ts`), a per-row rule a search
+ * cannot apply without letting unreadable files crowd the hits. A read-tier
+ * caller is therefore not searched over evidence files at all.
+ */
+export function assertCanSearchEvidenceFileText(ctx: RequestContext): void {
+    assertCanReadEvidence(ctx);
+    if (!ctx.appPermissions.evidence.download) {
+        throw forbidden('You do not have permission to download evidence.');
+    }
+    if (!ctx.permissions.canWrite) {
+        throw forbidden('Searching evidence file text needs the write tier; read access covers linked evidence only.');
+    }
+}

@@ -38,6 +38,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { braceBlockAfter, codeOf, functionBodyOf } from '../helpers/source-blocks';
+import { pinnedDefinitionOf } from '@/lib/mcp/pinned-definition';
 import {
     hashToolManifest,
     verifyToolManifest,
@@ -158,7 +159,18 @@ describe('assertToolManifestPinned passes the declared hints through', () => {
     });
 
     it('includes annotations in the definition it verifies', () => {
-        expect(body).toMatch(/annotations:\s*tool\.annotations/);
+        // The definition is `pinnedDefinitionOf(tool)` (#6126), which keeps an
+        // external tool's declared hints and drops a built-in's, which are code.
+        expect(body).toMatch(/pinnedDefinitionOf\(\s*tool\s*\)/);
+        const external = pinnedDefinitionOf({
+            name: 'mcp__conn-1__list_alerts',
+            description: 'd',
+            inputSchema: {},
+            annotations: { readOnlyHint: true },
+        });
+        expect(external.def.annotations).toEqual({ readOnlyHint: true });
+        const ours = pinnedDefinitionOf({ name: 'list_risks', description: 'd', inputSchema: {}, annotations: { readOnlyHint: true } });
+        expect(ours.def.annotations).toBeUndefined();
     });
 
     it('records a security-event verdict instead of returning past it', () => {

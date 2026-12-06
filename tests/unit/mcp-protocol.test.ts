@@ -28,6 +28,8 @@ import {
     SUPPORTED_PROTOCOL_VERSIONS,
     LATEST_PROTOCOL_VERSION,
     SERVER_INFO,
+    MCP_LIST_PAGE_SIZE,
+    pageOfList,
     type McpHandlers,
     type McpToolDescriptor,
     type McpResourceDescriptor,
@@ -322,10 +324,12 @@ describe('dispatchMcp — tools/list and tools/call', () => {
             },
             handlers,
         );
-        expect(handlers.callTool).toHaveBeenCalledWith('ic_list_controls', {
-            limit: 5,
-            status: 'ACTIVE',
-        });
+        // A handshake-era call can never be asked a question (#6121).
+        expect(handlers.callTool).toHaveBeenCalledWith(
+            'ic_list_controls',
+            { limit: 5, status: 'ACTIVE' },
+            { supported: false, responses: {} },
+        );
     });
 
     it('does NOT swallow a handler exception — the route maps it', async () => {
@@ -407,5 +411,67 @@ describe('dispatchMcp — handlers may be sync or async', () => {
             await dispatchMcp({ jsonrpc: '2.0', id: 12, method: 'resources/list' }, asyncHandlers),
         );
         expect(res.result).toStrictEqual({ resources: [RESOURCE] });
+    });
+});
+
+describe('list paging (#6117)', () => {
+    const tools = (n: number): McpToolDescriptor[] =>
+        Array.from({ length: n }, (_, i) => ({ ...TOOL, name: `tool_${String(i).padStart(3, '0')}` }));
+
+    function listing(all: McpToolDescriptor[]): McpHandlers {
+        return { ...makeHandlers(), listTools: async () => all } as unknown as McpHandlers;
+    }
+
+    it('a catalogue within one page comes back whole, with no nextCursor', async () => {
+        const res = asSuccess(await dispatchMcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, listing(tools(3))));
+        expect(res.result).toStrictEqual({ tools: tools(3) });
+    });
+
+    it('a longer one is walked to its end by following nextCursor, every entry once', async () => {
+        const all = tools(MCP_LIST_PAGE_SIZE * 2 + 7);
+        const seen: string[] = [];
+        let cursor: string | undefined;
+        let pages = 0;
+        do {
+            const res = asSuccess(
+                await dispatchMcp(
+                    { jsonrpc: '2.0', id: pages, method: 'tools/list', ...(cursor ? { params: { cursor } } : {}) },
+                    listing(all),
+                ),
+            );
+            const r = res.result as { tools: McpToolDescriptor[]; nextCursor?: string };
+            seen.push(...r.tools.map((t) => t.name));
+            cursor = r.nextCursor;
+            pages += 1;
+        } while (cursor && pages < 10);
+        expect(pages).toBe(3);
+        expect(seen).toEqual(all.map((t) => t.name));
+    });
+
+    it.each([
+        ['not a string', 7],
+        ['not one of ours', 'abc'],
+        ['the first page, which no cursor names', Buffer.from('o:0').toString('base64url')],
+        ['past the end', Buffer.from('o:500').toString('base64url')],
+        ['a negative offset', Buffer.from('o:-1').toString('base64url')],
+    ])('a cursor that is %s is Invalid params', async (_label, cursor) => {
+        const res = asError(
+            await dispatchMcp({ jsonrpc: '2.0', id: 9, method: 'tools/list', params: { cursor } }, listing(tools(150))),
+        );
+        expect(res.error.code).toBe(RpcErrorCode.InvalidParams);
+    });
+
+    it('pages only what the handler returned, so the page count says nothing of the unfiltered set', () => {
+        expect(pageOfList(['a', 'b'], undefined, 1)).toEqual({ page: ['a'], nextCursor: Buffer.from('o:1').toString('base64url') });
+        expect(pageOfList(['a', 'b'], Buffer.from('o:1').toString('base64url'), 1)).toEqual({ page: ['b'] });
+    });
+
+    it('pages resources/list the same way', async () => {
+        const many = Array.from({ length: MCP_LIST_PAGE_SIZE + 1 }, (_, i) => ({ ...RESOURCE, uri: `ic://r/${i}` }));
+        const handlers = { ...makeHandlers(), listResources: async () => many } as unknown as McpHandlers;
+        const res = asSuccess(await dispatchMcp({ jsonrpc: '2.0', id: 2, method: 'resources/list' }, handlers));
+        const r = res.result as { resources: unknown[]; nextCursor?: string };
+        expect(r.resources).toHaveLength(MCP_LIST_PAGE_SIZE);
+        expect(typeof r.nextCursor).toBe('string');
     });
 });

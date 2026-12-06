@@ -143,11 +143,20 @@ describe('the v1.0 card satisfies AgentCard', () => {
 
     it('lists BOTH protocol versions at the SAME url — the header picks, not the address', () => {
         const doc = wire(card().signed);
-        const ifaces = doc['supportedInterfaces'] as Array<Record<string, string>>;
+        const all = doc['supportedInterfaces'] as Array<Record<string, string>>;
+        const ifaces = all.filter((i) => i.protocolBinding === 'JSONRPC');
         expect(ifaces.map((i) => i.protocolVersion).sort()).toEqual(['0.3.0', '1.0.1']);
         expect(new Set(ifaces.map((i) => i.url)).size).toBe(1);
         // v1.0's native tenant scoping, carrying what the URL already encodes.
-        for (const i of ifaces) expect(i.tenant).toBe('acme');
+        expect(all.map((i) => i.tenant)).toEqual(all.map(() => 'acme'));
+    });
+
+    it('lists the HTTP+JSON interface once, v1.0 only, under the JSON-RPC endpoint (#6124)', () => {
+        const all = wire(card().signed)['supportedInterfaces'] as Array<Record<string, string>>;
+        const endpoint = all.find((i) => i.protocolBinding === 'JSONRPC')?.url;
+        expect(all.filter((i) => i.protocolBinding === 'HTTP+JSON')).toEqual([
+            { url: `${endpoint}/rest`, protocolBinding: 'HTTP+JSON', protocolVersion: '1.0.1', tenant: 'acme' },
+        ]);
     });
 });
 
@@ -218,9 +227,13 @@ describe('version negotiation', () => {
 
     it('serves exactly the versions the card advertises', () => {
         // The card and the dispatcher must agree, or one of them is lying.
-        const advertised = (wire(card().signed)['supportedInterfaces'] as Array<Record<string, string>>)
-            .map((i) => i.protocolVersion.split('.').slice(0, 2).join('.'))
-            .sort();
+        const advertised = [
+            ...new Set(
+                (wire(card().signed)['supportedInterfaces'] as Array<Record<string, string>>).map((i) =>
+                    i.protocolVersion.split('.').slice(0, 2).join('.'),
+                ),
+            ),
+        ].sort();
         expect(advertised).toEqual([...A2A_SUPPORTED_VERSIONS].sort());
     });
 
@@ -233,6 +246,11 @@ describe('v1.0 method names', () => {
     it('aliases SendMessage and GetTask onto the v0.3 names', () => {
         expect(resolveV1Method('SendMessage')).toEqual({ kind: 'ALIASED', v03Method: 'message/send' });
         expect(resolveV1Method('GetTask')).toEqual({ kind: 'ALIASED', v03Method: 'tasks/get' });
+    });
+
+    it('aliases the streaming operations onto their v0.3 names (#6123)', () => {
+        expect(resolveV1Method('SendStreamingMessage')).toEqual({ kind: 'ALIASED', v03Method: 'message/stream' });
+        expect(resolveV1Method('SubscribeToTask')).toEqual({ kind: 'ALIASED', v03Method: 'tasks/resubscribe' });
     });
 
     it('refuses ListTasks and CancelTask with UnsupportedOperationError', () => {

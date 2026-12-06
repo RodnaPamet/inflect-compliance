@@ -95,7 +95,16 @@ export function bearerFrom(authorization: string | null | undefined): string | n
 
 export async function tryAdmitHostConsumer(
     sys: RequestContext,
-    opts: { readonly authorization: string | null | undefined; readonly now?: Date },
+    opts: {
+        readonly authorization: string | null | undefined;
+        readonly now?: Date;
+        /**
+         * Re-admitting a caller already holding an open stream (#6123): every
+         * check again, the token's expiry included, EXCEPT the hourly quota,
+         * which the stream's own request already counted against.
+         */
+        readonly skipQuota?: boolean;
+    },
 ): Promise<HostConsumerAdmission> {
     const bearer = bearerFrom(opts.authorization);
     if (!bearer || !looksLikeAToken(bearer)) return { kind: 'NOT_A_HOST_TOKEN' };
@@ -157,11 +166,13 @@ export async function tryAdmitHostConsumer(
     }
 
     const since = new Date((opts.now ?? new Date()).getTime() - 60 * 60 * 1000);
-    const used = await runInTenantContext(sys, (db) =>
-        db.hostConsumerMessage.count({
-            where: { tenantId: sys.tenantId, hostConsumerId: row.id, createdAt: { gte: since } },
-        }),
-    );
+    const used = opts.skipQuota
+        ? 0
+        : await runInTenantContext(sys, (db) =>
+              db.hostConsumerMessage.count({
+                  where: { tenantId: sys.tenantId, hostConsumerId: row.id, createdAt: { gte: since } },
+              }),
+          );
     if (used >= row.inboundMessagesPerHour) {
         return { kind: 'REFUSED', reason: 'HOST_CONSUMER_QUOTA', httpStatus: 429 };
     }

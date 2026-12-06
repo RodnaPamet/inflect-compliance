@@ -1,10 +1,14 @@
 /**
  * `/api/t/:slug/admin/agents/prober-keys/:keyId` — revoke a prober key. The row
  * stays for the runs it signed; it verifies nothing new.
+ *
+ * PATCH `{ publicKeyMlDsa }` gives a live key its ML-DSA-65 half, once
+ * (post-quantum step 4, #6089): from then on it verifies only reports signed
+ * with both halves. Same key as registration, `admin.agent_registry`.
  */
 import { NextRequest } from 'next/server';
 
-import { revokeAgentProberKey } from '@/app-layer/usecases/agent-prober-keys';
+import { addAgentProberKeyMlDsaHalf, AddSignerKeyMlDsaHalfSchema, revokeAgentProberKey } from '@/app-layer/usecases/agent-prober-keys';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { jsonResponse } from '@/lib/api-response';
@@ -17,6 +21,17 @@ export const DELETE = withApiErrorHandling(
         async (_req: NextRequest, { params }, ctx) => {
             const { keyId } = await params;
             return jsonResponse(await revokeAgentProberKey(ctx, { keyId }));
+        },
+    ),
+);
+
+export const PATCH = withApiErrorHandling(
+    requirePermission<Params>(
+        'admin.agent_registry',
+        async (req: NextRequest, { params }, ctx) => {
+            const { keyId } = await params;
+            const body = AddSignerKeyMlDsaHalfSchema.parse(await req.json());
+            return jsonResponse(await addAgentProberKeyMlDsaHalf(ctx, { keyId, ...body }));
         },
     ),
 );

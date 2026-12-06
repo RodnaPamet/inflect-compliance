@@ -241,6 +241,17 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Read-only sibling at /risk-matrix-config (risks.view).',
     },
 
+    // ── Workspace financial year end (#6017, ISA 402) ─────────────────
+    {
+        path: new RegExp(`^${T}\\/admin\\/financial-year-end$`),
+        permission: 'admin.manage',
+        note:
+            'Reading and setting the date the workspace\'s financial year ends, ' +
+            'which the vendor report-coverage check measures SOC 1 report ' +
+            'periods against. Workspace-wide, so on the key of the other ' +
+            'workspace settings.',
+    },
+
     // ── Workspace default language (owner decision 2026-11-24) ──────
     {
         path: new RegExp(`^${T}\\/admin\\/workspace-language$`),
@@ -679,7 +690,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'ingests nothing: the report must be signed by a scanner key the ' +
             'tenant registered, which takes admin.agent_registry.',
     },
-    // ── Probe runs (`scanent-probes/1`) ──────────────────────────────
+    // ── Probe runs (`scanent-probes/1` and `/2`) ─────────────────────
     //
     // A prober's report (active flavour, step 8a), its own key by owner
     // decision. Above the catch-all so a POST resolves here; the GET is the
@@ -689,7 +700,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         methods: ['POST'],
         permission: 'admin.agent_probes_ingest',
         note:
-            'Submit a signed scanent-probes/1 report: what a run of attacker ' +
+            'Submit a signed scanent-probes/1 or /2 report: what a run of attacker ' +
             'probes made agents do. The key alone ingests nothing: the report ' +
             'must be signed by a prober key the tenant registered (admin.agent_registry) ' +
             'and its scope by an approver key the owner registered.',
@@ -1937,6 +1948,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note:
             'Detaching a vendor from the control, risk or asset it bears on — ' +
             'the traceability edge disappears from the governance view. ' +
+            'vendors.edit IS the predicate assertCanManageVendors reads.',
+    },
+    {
+        path: new RegExp(`^${T}\\/vendors\\/[^/]+\\/client-controls(\\/[^/]+)?$`),
+        methods: ['POST', 'PATCH', 'DELETE'],
+        permission: 'vendors.edit',
+        note:
+            'Recording, re-linking or removing a control a vendor\'s SOC 1 / ' +
+            'SOC 2 report says the client must operate (#6017, ISA 402). ' +
             'vendors.edit IS the predicate assertCanManageVendors reads.',
     },
     {

@@ -108,6 +108,69 @@ its resource. A key can be traded at `POST /api/mcp/token` for a short-lived
 token. The scope list and the exchange are described in
 [custom roles and API keys](./enterprise-identity-custom-roles-api-keys.md).
 
+The endpoint speaks protocol revisions `2026-07-28`, `2025-06-18` and
+`2024-11-05`. A `2026-07-28` client sends no `initialize`: each POST carries
+one request whose `params._meta` names the version and the client's
+capabilities, with the `MCP-Protocol-Version`, `Mcp-Method` and (for a tool
+call or resource read) `Mcp-Name` headers mirroring the body. A missing or
+disagreeing header is refused `400` with `-32020`, and a version the endpoint
+does not serve `400` with `-32022`, whose `data.supported` lists the three.
+`server/discover` answers the same list. A client of an earlier revision is
+answered as before.
+
+Resources are the framework catalogue, `inflect://frameworks`, and one
+requirement tree per framework, `inflect://frameworks/<key>/requirements`.
+`resources/templates/list` names the second as the template
+`inflect://frameworks/{key}/requirements`, and `completion/complete` offers
+the framework keys for `key`, matching a prefix without regard to case. Both
+need `frameworks:read`, as listing the resources does.
+
+`prompts/list` offers four prompts: `draft_soa_justification` (`framework`,
+`requirement`), `framework_gap_analysis` (`framework`), `draft_risk_treatment`
+(`risk`, a title or search text) and `review_control_evidence` (`control`, a
+code, title or search text). A prompt is offered only to a credential that is
+offered every tool it names, so a key without `mcp:propose` is not offered
+`draft_risk_treatment`. A prompt carries no workspace data; the model reads
+what it needs through those tools, and `draft_risk_treatment`'s proposals wait
+for a person in the product. `completion/complete` offers framework keys for
+each `framework` argument.
+
+A `2026-07-28` client can open `subscriptions/listen`, answered with a
+`text/event-stream` response. The server honours `resourcesListChanged` (a
+framework installed) and `resourceSubscriptions` for URIs that `resources/list`
+names, at most ten; the first event acknowledges exactly what it honours, and
+tool or prompt list changes are left out of it. A change is seen by reading the
+resource again every 30 seconds through the same check as `resources/read`, so
+each check counts as a read, and a key that loses access gets that error as the
+stream's last message. The stream ends itself after ten minutes with the listen
+request's result; open it again. A key may hold three streams at once per
+server; a fourth is refused with HTTP 429. A handshake-era client is offered no
+notifications.
+
+A `propose_finding` item may name its control by code or name in `controlRef`,
+instead of `controlId`. The name is looked up with `search_controls`, so the
+agent needs that tool and `controls:read`. One exact match is linked. When the
+name matches several controls, a `2026-07-28` client that declared form
+elicitation (`_meta` `io.modelcontextprotocol/clientCapabilities` with
+`elicitation`) is answered `resultType: "input_required"` with one pick-one
+form per ambiguous item, keyed `controlRef-<index>`. Re-send the same call with
+`inputResponses` holding the user's choice; it must be one of the controls
+offered. Any other client gets an error listing the candidates and their ids,
+to re-send with `controlId`. Nothing is proposed until every reference is
+settled, and the finding still waits for a person's approval.
+
+An MCP client that follows the protocol's authorization specification can find
+all of this by itself. A refused credential at `/api/mcp` answers 401 with
+`WWW-Authenticate: Bearer resource_metadata="…"`, which points at the
+protected-resource metadata (RFC 9728) at
+`/.well-known/oauth-protected-resource/api/mcp`. That document names this
+deployment as the authorization server, whose metadata (RFC 8414) at
+`/.well-known/oauth-authorization-server` names `/api/mcp/token` and its one
+grant, RFC 8693 token exchange. The token endpoint takes the request
+form-encoded, as RFC 8693 sends it, or as JSON with the same field names. There
+is no authorization endpoint and no consent screen: the subject token is a
+workspace API key, created in the product.
+
 ### Session cookie — `__Secure-next-auth.session-token` (browser / dev only)
 
 When you're signed in to the app in a browser, requests carry a NextAuth

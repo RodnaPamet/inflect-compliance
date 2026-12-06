@@ -770,6 +770,39 @@ describe('a host consumer message, end to end (#5317)', () => {
         expect(text).not.toMatch(/still running/);
     });
 
+    it('a v1.0 GetTask is answered as v1.0\'s Task; the same task under v0.3 is unchanged (#6149)', async () => {
+        const { handleInboundA2a } = await import('@/app-layer/usecases/a2a-inbound');
+        const run = await prisma.workflowRun.create({
+            data: {
+                tenantId: T1,
+                workflowKey: 'sap-transaction-review',
+                status: 'COMPLETED',
+                inboundHostConsumerId: world[T1].consumerId,
+                inboundHostMessageId: 'hc-msg-v1-wire',
+            },
+        });
+        const v1 = await handleInboundA2a({
+            tenantSlug: T1,
+            authorization: `Bearer ${tokenFor(T1)}`,
+            receiptHeader: null,
+            protocolVersion: '1.0',
+            // `tenant` as a strict client sends it: the interface's own.
+            body: JSON.stringify({ jsonrpc: '2.0', id: 'rpc-v1-get', method: 'GetTask', params: { tenant: T1, id: run.id } }),
+            requestId: 'req-v1-get',
+        });
+        expect(v1.status).toBe(200);
+        const task = JSON.parse(v1.body).result;
+        expect({
+            kind: task.kind,
+            state: task.status.state,
+            role: task.status.message.role,
+            part: Object.keys(task.status.message.parts[0]),
+            artifactPart: Object.keys(task.artifacts[0].parts[0]),
+        }).toEqual({ kind: undefined, state: 'TASK_STATE_COMPLETED', role: 'ROLE_AGENT', part: ['text'], artifactPart: ['data'] });
+        const v03 = await tasksGet(T1, run.id, 'rpc-v03-get');
+        expect(JSON.parse(v03.body).result).toMatchObject({ kind: 'task', status: { state: 'completed', message: { role: 'agent' } } });
+    });
+
     it('a write failure that is not a unique violation is thrown, not answered REPLAY', async () => {
         // A real non-unique database failure: a trigger refusing every insert
         // into the message table, installed for this case only.
@@ -789,11 +822,226 @@ describe('a host consumer message, end to end (#5317)', () => {
         }
     });
 
+    it('a host consumer may not list tasks: tasks/list is a pinned peer\'s alone, and nothing is kept (#6122)', async () => {
+        const { handleInboundA2a } = await import('@/app-layer/usecases/a2a-inbound');
+        const before = await prisma.hostConsumerMessage.count({ where: { tenantId: T1 } });
+        for (const [method, header] of [
+            ['tasks/list', undefined],
+            ['ListTasks', '1.0'],
+        ] as const) {
+            const res = await handleInboundA2a({
+                tenantSlug: T1,
+                authorization: `Bearer ${tokenFor(T1)}`,
+                receiptHeader: null,
+                body: JSON.stringify({ jsonrpc: '2.0', id: `rpc-${method}`, method, params: {} }),
+                requestId: `req-list-${method}`,
+                ...(header ? { protocolVersion: header } : {}),
+            });
+            expect({ method, status: res.status, outcome: res.outcome }).toEqual({
+                method,
+                status: 400,
+                outcome: 'UnsupportedOperationError',
+            });
+        }
+        expect(await prisma.hostConsumerMessage.count({ where: { tenantId: T1 } })).toBe(before);
+    });
+
+    it('streams its own task as SubscribeToTask, with no receipt, and is refused another consumer\'s (#6123)', async () => {
+        const { handleInboundA2a } = await import('@/app-layer/usecases/a2a-inbound');
+        const run = await prisma.workflowRun.create({
+            data: {
+                tenantId: T1,
+                workflowKey: 'sap-transaction-review',
+                status: 'COMPLETED',
+                inboundHostConsumerId: world[T1].consumerId,
+                inboundHostMessageId: 'hc-msg-stream-origin',
+            },
+        });
+        const subscribe = (id: string, rpcId: string) =>
+            handleInboundA2a({
+                tenantSlug: T1,
+                authorization: `Bearer ${tokenFor(T1)}`,
+                receiptHeader: null,
+                protocolVersion: '1.0',
+                body: JSON.stringify({ jsonrpc: '2.0', id: rpcId, method: 'SubscribeToTask', params: { id } }),
+                requestId: `req-${rpcId}`,
+            });
+        const res = await subscribe(run.id, 'rpc-sub');
+        expect(res.status).toBe(200);
+        expect(res.outcome).toBe('STREAMING');
+        expect(res.headers['content-type']).toBe('text/event-stream');
+        const text = await new Response(res.stream).text();
+        // One event — the run has ended, so its first event is its last — and
+        // no `id:` line: a host consumer has no key and gets no receipt.
+        expect(text).not.toMatch(/^id:/m);
+        const events = text.split('\n\n').filter((e) => e.startsWith('data: '));
+        expect(events).toHaveLength(1);
+        // A v1.0 `StreamResponse` (#6149): the oneof `{ task }`, the task in v1.0's shape.
+        const result = JSON.parse(events[0].slice('data: '.length)).result;
+        expect(Object.keys(result)).toEqual(['task']);
+        expect(result.task).toMatchObject({ id: run.id, status: { state: 'TASK_STATE_COMPLETED' } });
+        expect(result.task.kind).toBeUndefined();
+        expect(typeof result.task.status.message.parts[0].text).toBe('string');
+
+        const other = await prisma.workflowRun.create({
+            data: { tenantId: T1, workflowKey: 'sap-transaction-review', status: 'COMPLETED' },
+        });
+        expect((await subscribe(other.id, 'rpc-sub-other')).outcome).toBe('TASK_NOT_FOUND');
+    });
+
+    it('gets no push: the push methods and a push configuration are refused, recording nothing (#6123)', async () => {
+        const { handleInboundA2a } = await import('@/app-layer/usecases/a2a-inbound');
+        const call = (body: Record<string, unknown>, protocolVersion: string | null, rpcId: string) =>
+            handleInboundA2a({
+                tenantSlug: T1,
+                authorization: `Bearer ${tokenFor(T1)}`,
+                receiptHeader: null,
+                protocolVersion,
+                body: JSON.stringify({ jsonrpc: '2.0', id: rpcId, ...body }),
+                requestId: `req-${rpcId}`,
+            });
+        const before = await prisma.hostConsumerMessage.count({ where: { tenantId: T1 } });
+        const v1 = await call({ method: 'CreateTaskPushNotificationConfig', params: {} }, '1.0', 'rpc-push-v1');
+        expect(v1).toMatchObject({ status: 400, outcome: 'PushNotificationNotSupportedError' });
+        const v03 = await call(
+            { method: 'tasks/pushNotificationConfig/get', params: { id: 'any-task' } },
+            null,
+            'rpc-push-v03',
+        );
+        expect(v03).toMatchObject({ status: 400, outcome: 'PushNotificationNotSupportedError' });
+        const withConfig = await call(
+            {
+                method: 'message/send',
+                params: {
+                    message: {
+                        kind: 'message',
+                        messageId: 'm-push',
+                        role: 'user',
+                        parts: [{ kind: 'text', text: 'review' }],
+                        metadata: { workflowKey: 'sap-transaction-review' },
+                    },
+                    configuration: { pushNotificationConfig: { url: 'https://host.example/push' } },
+                },
+            },
+            null,
+            'rpc-push-send',
+        );
+        expect(withConfig.outcome).toBe('PUSH_NOTIFICATION_REFUSED');
+        expect(await prisma.hostConsumerMessage.count({ where: { tenantId: T1 } })).toBe(before);
+    });
+
     it('the identical body under the identical token is still a REPLAY', async () => {
         const token = tokenFor(T1);
         await tasksGet(T1, 'nope', 'rpc-r', token);
         const second = await tasksGet(T1, 'nope', 'rpc-r', token);
         expect(second.status).toBe(409);
         expect(second.outcome).toBe('REPLAY');
+    });
+});
+
+describe('the HTTP+JSON binding (#6124): host consumers only, through the same core', () => {
+    const rest = async (method: 'GET' | 'POST' | 'DELETE', restPath: string, opts: { token?: string | null; version?: string; body?: string } = {}) => {
+        const { NextRequest } = await import('next/server');
+        const route = await import('@/app/api/a2a/[tenantSlug]/rest/[...path]/route');
+        const url = new URL(`https://app.inflect.test/api/a2a/${T1}/rest/${restPath}`);
+        const headers: Record<string, string> = { 'x-request-id': `req-rest-${crypto.randomUUID()}` };
+        const token = opts.token === undefined ? tokenFor(T1) : opts.token;
+        if (token) headers.authorization = `Bearer ${token}`;
+        if (opts.version) headers['a2a-version'] = opts.version;
+        const req = new NextRequest(url, { method, headers, ...(opts.body !== undefined ? { body: opts.body } : {}) });
+        const ctx = { params: Promise.resolve({ tenantSlug: T1, path: url.pathname.split('/rest/')[1].split('/') }) };
+        return route[method](req, ctx);
+    };
+    const hostRun = () =>
+        prisma.workflowRun.create({
+            data: {
+                tenantId: T1,
+                workflowKey: 'sap-transaction-review',
+                status: 'COMPLETED',
+                inboundHostConsumerId: world[T1].consumerId,
+                inboundHostMessageId: `hc-msg-rest-${crypto.randomUUID()}`,
+            },
+        });
+
+    beforeAll(async () => {
+        await prisma.tenantSecuritySettings.updateMany({
+            where: { tenantId: T1 },
+            data: { agentMonthlyTokenBudget: 100_000, agentMaxConcurrentRuns: 5 },
+        });
+    });
+
+    it('GET /tasks/{id} answers v1.0\'s Task alone, and polling it twice is not a replay', async () => {
+        const run = await hostRun();
+        const first = await rest('GET', `tasks/${run.id}`);
+        const second = await rest('GET', `tasks/${run.id}`);
+        expect([first.status, second.status, first.headers.get('content-type')]).toEqual([200, 200, 'application/a2a+json']);
+        const task = await first.json();
+        expect({ id: task.id, kind: task.kind, jsonrpc: task.jsonrpc, state: task.status.state, role: task.status.message.role }).toEqual({
+            id: run.id,
+            kind: undefined,
+            jsonrpc: undefined,
+            state: 'TASK_STATE_COMPLETED',
+            role: 'ROLE_AGENT',
+        });
+    });
+
+    it('subscribe streams StreamResponse events with no JSON-RPC envelope', async () => {
+        const run = await hostRun();
+        const res = await rest('POST', `tasks/${run.id}:subscribe`, { body: '' });
+        expect([res.status, res.headers.get('content-type')]).toEqual([200, 'text/event-stream']);
+        const events = (await res.text()).split('\n\n').filter((e) => e.startsWith('data: '));
+        expect(events).toHaveLength(1);
+        const event = JSON.parse(events[0].slice('data: '.length));
+        expect({ keys: Object.keys(event), id: event.task.id }).toEqual({ keys: ['task'], id: run.id });
+    });
+
+    it('refuses a peer\'s credential before the peer path reads anything, and records why', async () => {
+        const peerMessagesBefore = await prisma.peerAgentMessage.count({ where: { tenantId: T1 } });
+        const res = await rest('POST', 'message:send', { token: 'iflp_not-a-host-token', body: '{}' });
+        expect(res.status).toBe(401);
+        expect((await res.json()).error).toEqual({ code: 401, status: 'UNAUTHENTICATED', message: 'Refused.' });
+        const row = await prisma.auditLog.findFirst({
+            where: { tenantId: T1, action: 'AUTHZ_DENIED', detailsJson: { path: ['reason'], equals: 'BINDING_ADMITS_HOST_CONSUMERS_ONLY' } },
+        });
+        expect(row).not.toBeNull();
+        expect(await prisma.peerAgentMessage.count({ where: { tenantId: T1 } })).toBe(peerMessagesBefore);
+        expect((await rest('GET', 'tasks/any', { token: null })).status).toBe(401);
+    });
+
+    it('answers the spec\'s own errors, with ErrorInfo, for what a host consumer may not do', async () => {
+        const other = await prisma.workflowRun.create({
+            data: { tenantId: T1, workflowKey: 'sap-transaction-review', status: 'COMPLETED' },
+        });
+        const cases = await Promise.all(
+            (
+                [
+                    ['GET', 'tasks', undefined],
+                    ['POST', `tasks/${other.id}:cancel`, undefined],
+                    ['GET', `tasks/${other.id}/pushNotificationConfigs`, undefined],
+                    ['GET', 'extendedAgentCard', undefined],
+                    ['GET', `tasks/${other.id}`, undefined],
+                    ['GET', `tasks/${other.id}`, '0.3'],
+                ] as const
+            ).map(async ([method, p, version]) => {
+                const res = await rest(method, p, { version, ...(method === 'POST' ? { body: '{}' } : {}) });
+                const body = await res.json();
+                return [res.status, body.error.details?.[0]?.reason];
+            }),
+        );
+        expect(cases).toEqual([
+            [400, 'UNSUPPORTED_OPERATION'],
+            [400, 'UNSUPPORTED_OPERATION'],
+            [400, 'PUSH_NOTIFICATION_NOT_SUPPORTED'],
+            [400, 'UNSUPPORTED_OPERATION'],
+            [404, 'TASK_NOT_FOUND'],
+            [400, 'VERSION_NOT_SUPPORTED'],
+        ]);
+    });
+
+    it('a path that names no operation is 404 and reaches no core', async () => {
+        const before = await prisma.hostConsumerMessage.count({ where: { tenantId: T1 } });
+        const res = await rest('GET', 'nothing/here');
+        expect([res.status, (await res.json()).error.status]).toEqual([404, 'NOT_FOUND']);
+        expect(await prisma.hostConsumerMessage.count({ where: { tenantId: T1 } })).toBe(before);
     });
 });

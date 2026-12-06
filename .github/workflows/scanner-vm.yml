@@ -24,6 +24,12 @@
 # time. `configure` keeps the signing key it generated before, so it can be
 # re-run to rotate a credential without re-registering the key.
 #
+# The key's ML-DSA-65 half (#6089), once: add-ml-dsa → register the printed
+# half on the scanner's key in Inflect (Agents → Reports → Harness → Scanner
+# keys) → start, which recreates the scanner so its reports carry both
+# signatures. Keep the three close together: between them, one scan's report
+# can be refused.
+#
 name: Scanner VM
 
 on:
@@ -37,6 +43,7 @@ on:
                     - preflight
                     - configure
                     - public-key
+                    - add-ml-dsa
                     - dry-run
                     - start
                     - status

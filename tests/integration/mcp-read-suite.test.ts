@@ -384,6 +384,145 @@ describeFn('MCP read suite (real route, real key, real RLS)', () => {
         expect(r.error?.message).toMatch(/unknown mcp resource/i);
     });
 
+    /**
+     * RESOURCE TEMPLATES AND COMPLETION (#6121). The template expands only to
+     * URIs `resources/list` already names, and completion offers only the keys
+     * it names: the same gate and usecase, so a key refused the list is refused
+     * both. Paired with the refusal below for the same reason as the list test.
+     */
+    it('resources/templates/list names the requirements template, and completion offers framework keys', async () => {
+        const templates = await rpc(keyFrameworksA, { jsonrpc: '2.0', id: 40, method: 'resources/templates/list' });
+        const listed = (templates.json as { result: { resourceTemplates: Array<{ uriTemplate: string }> } })
+            .result.resourceTemplates.map((t) => t.uriTemplate);
+        expect(listed).toEqual(['inflect://frameworks/{key}/requirements']);
+
+        const ref = { type: 'ref/resource', uri: 'inflect://frameworks/{key}/requirements' };
+        const prefix = FW_KEY.slice(0, 'mcprs-fw-'.length + 3).toUpperCase();
+        const { json } = await rpc(keyFrameworksA, {
+            jsonrpc: '2.0', id: 41, method: 'completion/complete',
+            params: { ref, argument: { name: 'key', value: prefix } },
+        });
+        const completion = (json as { result: { completion: { values: string[] } } }).result.completion;
+        // Case-insensitive prefix: the suite's own framework is offered.
+        expect(completion.values).toContain(FW_KEY);
+        expect(completion.values.every((v) => v.toLowerCase().startsWith(prefix.toLowerCase()))).toBe(true);
+
+        // The expanded URI is one this key can read.
+        const read = await rpc(keyFrameworksA, {
+            jsonrpc: '2.0', id: 42, method: 'resources/read',
+            params: { uri: listed[0].replace('{key}', FW_KEY) },
+        });
+        expect((read.json as { result?: unknown }).result).toBeDefined();
+    });
+
+    it('completion refuses an unknown reference, and a key without frameworks:read', async () => {
+        const unknown = await rpc(keyFrameworksA, {
+            jsonrpc: '2.0', id: 43, method: 'completion/complete',
+            params: { ref: { type: 'ref/resource', uri: 'inflect://elsewhere/{x}' }, argument: { name: 'x', value: '' } },
+        });
+        expect((unknown.json as { error?: { code: number } }).error?.code).toBe(-32602);
+
+        const refused = await rpc(keyRisksA, {
+            jsonrpc: '2.0', id: 44, method: 'completion/complete',
+            params: {
+                ref: { type: 'ref/resource', uri: 'inflect://frameworks/{key}/requirements' },
+                argument: { name: 'key', value: '' },
+            },
+        });
+        const r = refused.json as { result?: unknown; error?: { message: string } };
+        expect(r.result).toBeUndefined();
+        expect(r.error?.message).toMatch(/permission to view frameworks/i);
+    });
+
+    /**
+     * PROMPTS (#6121) are offered only with their tools. `keyEveryDomainA`
+     * reads every domain but holds no `mcp:propose`, so the one prompt that
+     * proposes (`draft_risk_treatment`) is neither listed nor served to it, and
+     * the refusal is a hash-chained row like a tool's. `keyRisksA` reaches none
+     * of the framework or control tools, so it is offered no prompt at all.
+     */
+    it('prompts/list offers the prompts whose tools the key is offered, and prompts/get serves one', async () => {
+        const listed = async (token: string) => {
+            const { json } = await rpc(token, { jsonrpc: '2.0', id: 50, method: 'prompts/list' });
+            return (json as { result: { prompts: Array<{ name: string }> } }).result.prompts.map((p) => p.name);
+        };
+        expect((await listed(keyEveryDomainA)).sort()).toEqual([
+            'draft_soa_justification',
+            'framework_gap_analysis',
+            'review_control_evidence',
+        ]);
+        expect(await listed(keyRisksA)).toEqual([]);
+
+        const { json } = await rpc(keyEveryDomainA, {
+            jsonrpc: '2.0', id: 51, method: 'prompts/get',
+            params: { name: 'framework_gap_analysis', arguments: { framework: FW_KEY } },
+        });
+        const text = (json as { result: { messages: Array<{ content: { text: string } }> } })
+            .result.messages[0].content.text;
+        expect(text).toContain(JSON.stringify(FW_KEY));
+        expect(text).toContain('find_coverage_gaps');
+    });
+
+    it('prompts/get refuses a prompt whose tools the key is not offered, and records why', async () => {
+        const before = new Date();
+        const { json } = await rpc(keyEveryDomainA, {
+            jsonrpc: '2.0', id: 52, method: 'prompts/get',
+            params: { name: 'draft_risk_treatment', arguments: { risk: 'anything' } },
+        });
+        const r = json as { result?: unknown; error?: { message: string } };
+        expect(r.result).toBeUndefined();
+        expect(r.error?.message).toMatch(/propose_controls/);
+        const rows = await prisma.auditLog.findMany({
+            where: { tenantId: TENANT_A, action: 'AUTHZ_DENIED', entityId: 'prompt:draft_risk_treatment', createdAt: { gte: before } },
+            take: 5,
+        });
+        expect(rows).toHaveLength(1);
+    });
+
+    /**
+     * SUBSCRIPTIONS (#6121) read through the resources gate: the baseline is a
+     * real `resources/read`, so a key with `frameworks:read` gets a stream
+     * acknowledging its URI, and a key without is refused before any stream
+     * opens, with the usecase's own message.
+     */
+    it('subscriptions/listen opens for a frameworks key and is refused without one', async () => {
+        const uri = `inflect://frameworks/${FW_KEY}/requirements`;
+        const listen = (token: string, signal?: AbortSignal) =>
+            POST(
+                new NextRequest('http://localhost/api/mcp', {
+                    method: 'POST',
+                    ...(signal ? { signal } : {}),
+                    headers: {
+                        'content-type': 'application/json',
+                        authorization: `Bearer ${token}`,
+                        'MCP-Protocol-Version': '2026-07-28',
+                        'Mcp-Method': 'subscriptions/listen',
+                    },
+                    body: JSON.stringify({
+                        jsonrpc: '2.0', id: 60, method: 'subscriptions/listen',
+                        params: {
+                            _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' },
+                            notifications: { resourcesListChanged: true, resourceSubscriptions: [uri] },
+                        },
+                    }),
+                }),
+                { params: Promise.resolve({}) } as never,
+            );
+
+        const client = new AbortController();
+        const res = await listen(keyFrameworksA, client.signal);
+        expect(res.headers.get('content-type')).toBe('text/event-stream');
+        const reader = res.body!.getReader();
+        const ack = JSON.parse(new TextDecoder().decode((await reader.read()).value).replace(/^data: /, ''));
+        expect(ack.params.notifications).toStrictEqual({ resourcesListChanged: true, resourceSubscriptions: [uri] });
+        client.abort();
+        expect((await reader.read()).done).toBe(true);
+
+        const refused = await listen(keyRisksA);
+        expect(refused.headers.get('content-type')).toContain('application/json');
+        expect(JSON.stringify(await refused.json())).toMatch(/permission to view frameworks/i);
+    });
+
     it('resources/list refuses a key without frameworks:read', async () => {
         // The behaviour change from `assertCanViewFrameworks` reading the
         // permission instead of the role. `keyRisksA` holds `mcp:read` +

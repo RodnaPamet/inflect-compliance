@@ -1,6 +1,6 @@
 /**
- * The keys a tenant trusts to sign probe reports (`scanent-probes/1`; active
- * flavour, step 8a) — the ONLY writer of `AgentProberKey`.
+ * The keys a tenant trusts to sign probe reports (`scanent-probes/1` to `/4`; active
+ * flavour, step 8a; `/3` and `/4` hybrid-signed, #6089) — the ONLY writer of `AgentProberKey`.
  *
  * The twin of `agent-harness-scanner-keys.ts`, in a register of its own by the
  * owner's decision (2026-11-25): a probe report is signed by a PROBER key, and
@@ -15,6 +15,11 @@
  * refused here, and the reverse (`probe_key_registers_disjoint()`): the party
  * that runs probes never authorises them. A revoked key verifies nothing from
  * then on; its row stays, because the runs it signed name it.
+ *
+ * A key may also hold an ML-DSA-65 half (post-quantum step 4, #6089), as a
+ * scanner key may: given at registration or added once to a live key
+ * (`addAgentProberKeyMlDsaHalf`), never replaced or removed. The registers stay
+ * disjoint by the Ed25519 half's fingerprint, which the half does not move.
  */
 import { z } from 'zod';
 
@@ -24,6 +29,15 @@ import { isAgentRetiredDbRefusal, RETIREMENT_KEY_ID_CAP } from '@/lib/agentic/ag
 import { badRequest, conflict, forbidden, notFound } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
 import { harnessKeyFingerprint } from '@/lib/agentic/harness-contract';
+import {
+    AddSignerKeyMlDsaHalfSchema,
+    HALF_FIXED_MESSAGE,
+    HALF_ON_REVOKED_MESSAGE,
+    ML_DSA_65_PUBLIC_KEY_INPUT_MAX_CHARS,
+    mlDsaHalfDbRefusal,
+    normaliseMlDsaPublicKey,
+    NOT_AN_ML_DSA_KEY_MESSAGE,
+} from '@/lib/agentic/signer-key-halves';
 import type { ProberKeysView } from '@/lib/agentic/probe-run-read-model';
 
 /** How many keys the card lists, and how many register rows it offers to bind one to. */
@@ -34,8 +48,11 @@ export const AddAgentProberKeySchema = z
     .object({
         agentId: z.string().min(1).max(64),
         publicKey: z.string().min(1).max(256),
+        publicKeyMlDsa: z.string().min(1).max(ML_DSA_65_PUBLIC_KEY_INPUT_MAX_CHARS).optional(),
     })
     .strict();
+
+export { AddSignerKeyMlDsaHalfSchema };
 
 const RETIRED_PROBER_MESSAGE = 'A retired agent cannot be given a prober key';
 export const PROBE_KEY_IN_OTHER_REGISTER = 'PROBE_KEY_IN_OTHER_REGISTER';
@@ -57,6 +74,8 @@ export async function addAgentProberKey(ctx: RequestContext, input: z.infer<type
     assertMayManageKeys(ctx);
     const fingerprint = harnessKeyFingerprint(input.publicKey);
     if (!fingerprint) throw badRequest('publicKey is not an Ed25519 public key (raw 32 bytes, hex or base64)');
+    const mlDsaHalf = input.publicKeyMlDsa === undefined ? null : normaliseMlDsaPublicKey(input.publicKeyMlDsa);
+    if (input.publicKeyMlDsa !== undefined && !mlDsaHalf) throw badRequest(NOT_AN_ML_DSA_KEY_MESSAGE);
 
     return runInTenantContext(ctx, async (db) => {
         const agent = await db.registeredAgent.findFirst({
@@ -88,10 +107,11 @@ export async function addAgentProberKey(ctx: RequestContext, input: z.infer<type
                     tenantId: ctx.tenantId,
                     agentId: agent.id,
                     publicKey: input.publicKey.trim(),
+                    publicKeyMlDsa: mlDsaHalf,
                     keyFingerprint: fingerprint,
                     createdByUserId: ctx.userId,
                 },
-                select: { id: true, agentId: true, keyFingerprint: true, createdAt: true },
+                select: { id: true, agentId: true, keyFingerprint: true, publicKeyMlDsa: true, createdAt: true },
             });
         } catch (err) {
             if (isAgentRetiredDbRefusal(err)) throw badRequest(RETIRED_PROBER_MESSAGE);
@@ -107,10 +127,63 @@ export async function addAgentProberKey(ctx: RequestContext, input: z.infer<type
                 category: 'access',
                 entityName: 'AgentProberKey',
                 operation: 'created',
-                after: { agentId: agent.id, keyFingerprint: key.keyFingerprint },
+                after: { agentId: agent.id, keyFingerprint: key.keyFingerprint, mlDsa: key.publicKeyMlDsa !== null },
             },
         });
-        return key;
+        const { publicKeyMlDsa, ...created } = key;
+        return { ...created, mlDsa: publicKeyMlDsa !== null };
+    });
+}
+
+/**
+ * Give a live prober key its ML-DSA-65 half, once (owner decision 2,
+ * 2026-12-05). From then on the key verifies only probe reports signed with
+ * both halves (`scanent-probes/3` and `/4`).
+ */
+export async function addAgentProberKeyMlDsaHalf(
+    ctx: RequestContext,
+    input: { keyId: string } & z.infer<typeof AddSignerKeyMlDsaHalfSchema>,
+) {
+    assertMayManageKeys(ctx);
+    const half = normaliseMlDsaPublicKey(input.publicKeyMlDsa);
+    if (!half) throw badRequest(NOT_AN_ML_DSA_KEY_MESSAGE);
+
+    return runInTenantContext(ctx, async (db) => {
+        const row = await db.agentProberKey.findFirst({
+            where: { id: input.keyId, tenantId: ctx.tenantId },
+            select: { id: true, agentId: true, keyFingerprint: true, revokedAt: true, publicKeyMlDsa: true },
+        });
+        if (!row) throw notFound('Prober key not found');
+        if (row.revokedAt) throw badRequest(HALF_ON_REVOKED_MESSAGE);
+        if (row.publicKeyMlDsa) throw conflict(HALF_FIXED_MESSAGE);
+
+        let updated;
+        try {
+            updated = await db.agentProberKey.updateMany({
+                where: { id: row.id, tenantId: ctx.tenantId, revokedAt: null, publicKeyMlDsa: null },
+                data: { publicKeyMlDsa: half },
+            });
+        } catch (err) {
+            const refusal = mlDsaHalfDbRefusal(err);
+            if (refusal === 'FIXED') throw conflict(HALF_FIXED_MESSAGE);
+            if (refusal === 'ON_REVOKED') throw badRequest(HALF_ON_REVOKED_MESSAGE);
+            throw err;
+        }
+        if (updated.count === 0) throw conflict('The key was revoked or given a half meanwhile; read it again');
+        await logEvent(db, ctx, {
+            action: 'AGENT_PROBER_KEY_ML_DSA_ADDED',
+            entityType: 'AgentProberKey',
+            entityId: row.id,
+            details: `Added the ML-DSA-65 half to prober key ${row.id}`,
+            detailsJson: {
+                category: 'access',
+                entityName: 'AgentProberKey',
+                operation: 'updated',
+                changedFields: ['publicKeyMlDsa'],
+                after: { agentId: row.agentId, keyFingerprint: row.keyFingerprint, mlDsa: true },
+            },
+        });
+        return { id: row.id, agentId: row.agentId, keyFingerprint: row.keyFingerprint, mlDsa: true };
     });
 }
 
@@ -125,13 +198,14 @@ export async function listAgentProberKeys(ctx: RequestContext) {
                 id: true,
                 agentId: true,
                 keyFingerprint: true,
+                publicKeyMlDsa: true,
                 createdByUserId: true,
                 createdAt: true,
                 revokedAt: true,
                 revokedByUserId: true,
             },
         }),
-    );
+    ).then((rows) => rows.map(({ publicKeyMlDsa, ...row }) => ({ ...row, mlDsa: publicKeyMlDsa !== null })));
 }
 
 /**
@@ -198,6 +272,7 @@ export async function getProberKeysView(ctx: RequestContext): Promise<ProberKeys
                 id: true,
                 agentId: true,
                 keyFingerprint: true,
+                publicKeyMlDsa: true,
                 createdAt: true,
                 revokedAt: true,
                 agent: { select: { name: true, deletedAt: true } },
@@ -216,6 +291,7 @@ export async function getProberKeysView(ctx: RequestContext): Promise<ProberKeys
                     agentId: k.agentId,
                     agentName: k.agent.deletedAt === null ? k.agent.name : null,
                     keyFingerprint: k.keyFingerprint,
+                    mlDsa: k.publicKeyMlDsa !== null,
                     createdAt: k.createdAt.toISOString(),
                     revokedAt: k.revokedAt ? k.revokedAt.toISOString() : null,
                 })),

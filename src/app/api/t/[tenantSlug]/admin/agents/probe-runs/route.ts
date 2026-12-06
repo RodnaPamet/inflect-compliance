@@ -1,6 +1,6 @@
 /**
  * `/api/t/:slug/admin/agents/probe-runs` — submit and list probe runs
- * (`scanent-probes/1`; active flavour, step 8a).
+ * (`scanent-probes/1` or `/2`; active flavour, step 8a).
  *
  * POST takes a prober's signed report as the raw body: what a run of attacker
  * probes made agents in an authorised engagement do. The gate is

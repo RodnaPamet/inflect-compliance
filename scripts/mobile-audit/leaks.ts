@@ -290,6 +290,80 @@ export function buildWorkspaceTextMatcher(messages: unknown): WorkspaceTextMatch
     return { exact, patterns };
 }
 
+/**
+ * ── A WHOLE PAGE RENDERED IN THE WORKSPACE'S LANGUAGE (#6010) ───────────────
+ *
+ * `buildWorkspaceTextMatcher` above covers text the server writes into a
+ * RECORD. This covers the other case: a page whose entire catalogue is served
+ * in the workspace's default language rather than the reader's.
+ *
+ * The shared audit pack is that page (owner decision 2026-11-28, #5996): "its
+ * reader is outside the workspace, so the product knows no language of
+ * theirs", so `/audit/shared/[token]` loads its own catalogue in the
+ * workspace's locale. On an English-default workspace every string on it is
+ * English BY DESIGN, and the detector reported all 24 of them.
+ *
+ * Unlike the record matcher this one may be EXHAUSTIVE — no minimum length, no
+ * uniqueness test — because it is applied to ONE route whose whole catalogue is
+ * known from the page's own `SHARED_PACK_MESSAGE_PATHS`. Those namespaces
+ * include generic ones (`ui`, `common.ui`), and a value of theirs is legitimate
+ * on that page however common it is elsewhere; the record matcher has to be
+ * conservative only because it is applied to every page.
+ *
+ * It is still built from ONE locale — the workspace's own — so the teeth are
+ * kept: on a BULGARIAN-default workspace the English rendering of these very
+ * messages is still reported, which is the case where the page really did serve
+ * the wrong language.
+ */
+export function buildRouteCatalogueMatcher(messages: unknown, prefixes: readonly string[]): WorkspaceTextMatcher {
+    const all = new Map<string, string>();
+    flatten(messages, '', all);
+    const exact = new Set<string>();
+    const patterns: Array<{ literal: string; re: RegExp; embedded: RegExp }> = [];
+    const named = (key: string) => prefixes.some((p) => key === p || key.startsWith(`${p}.`));
+    for (const [key, raw] of all) {
+        if (!named(key)) continue;
+        const value = squash(raw);
+        if (value.length < 2) continue;
+        // ICU plurals/selects are skipped: their literal text is not one string.
+        if (/\{[^{}]*,\s*(?:plural|select|selectordinal)/.test(value)) continue;
+        if (value.includes('{')) {
+            const literals = value.split(PLACEHOLDER).map((x) => x.trim()).filter(Boolean);
+            // A template of placeholders alone would match any two values the
+            // page happened to put together.
+            if (!literals.length) continue;
+            const parts = value.split(PLACEHOLDER).map(escapeRe);
+            patterns.push({
+                literal: [...literals].sort((a, b) => b.length - a.length)[0] ?? '',
+                re: new RegExp(`^${parts.join('.+?')}$`),
+                embedded: new RegExp(parts.join('.+?')),
+            });
+        } else {
+            exact.add(value);
+        }
+    }
+    return { exact, patterns };
+}
+
+/** The union of two matchers: a page may be both cases at once. */
+export function mergeWorkspaceText(a: WorkspaceTextMatcher, b: WorkspaceTextMatcher): WorkspaceTextMatcher {
+    return { exact: new Set([...a.exact, ...b.exact]), patterns: [...a.patterns, ...b.patterns] };
+}
+
+/** Load a route's own catalogue, in one locale, from the repository's message files. */
+export async function loadRouteCatalogueMatcher(
+    repoRoot: string,
+    locale: string,
+    prefixes: readonly string[],
+): Promise<WorkspaceTextMatcher> {
+    const { readFile } = await import('node:fs/promises');
+    const path = await import('node:path');
+    return buildRouteCatalogueMatcher(
+        JSON.parse(await readFile(path.join(repoRoot, 'messages', `${locale}.json`), 'utf8')) as unknown,
+        prefixes,
+    );
+}
+
 /** Load the matcher for one locale from the repository's message files. */
 export async function loadWorkspaceTextMatcher(repoRoot: string, locale: string): Promise<WorkspaceTextMatcher> {
     const { readFile } = await import('node:fs/promises');

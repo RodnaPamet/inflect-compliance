@@ -1,5 +1,5 @@
 # ─── Stage 1: Dependencies ─────────────────────────────────
-FROM node:24-alpine AS deps
+FROM node:24.23-alpine AS deps
 WORKDIR /app
 
 # `npm ci` — strict, deterministic install: installs exactly the
@@ -30,7 +30,7 @@ COPY packages/ui/package.json ./packages/ui/
 RUN npm ci
 
 # ─── Stage 2: Builder ──────────────────────────────────────
-FROM node:24-alpine AS builder
+FROM node:24.23-alpine AS builder
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
@@ -107,7 +107,7 @@ RUN npm prune --omit=dev
 RUN rm -f node_modules/@inflect/ui && rmdir node_modules/@inflect 2>/dev/null || true
 
 # ─── Stage 3: Runner ──────────────────────────────────────
-FROM node:24-alpine AS runner
+FROM node:24.23-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production

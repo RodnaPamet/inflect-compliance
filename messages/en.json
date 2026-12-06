@@ -10430,6 +10430,7 @@
         "links": "Links",
         "bundles": "Bundles",
         "subprocessors": "Subprocessors",
+        "clientControls": "Client controls",
         "tasks": "Tasks"
       },
       "status": "Status",
@@ -10598,7 +10599,47 @@
       "addBundleItemFailed": "Could not add the item to the bundle.",
       "removeBundleItemFailed": "Could not remove the item from the bundle.",
       "addSubFailed": "Could not add the subprocessor.",
-      "enrichFailed": "Could not autofill the vendor's details."
+      "enrichFailed": "Could not autofill the vendor's details.",
+      "clientControls": {
+        "intro": "Controls this vendor's SOC 1 or SOC 2 report says you must operate for its own controls to work. Link each one to the control of yours that meets it.",
+        "summary": "{linked} of {total} linked to one of your controls",
+        "truncated": "Showing the first {count}. More are recorded than are shown.",
+        "add": "Client control",
+        "emptyTitle": "No client-side controls recorded",
+        "emptyDescription": "Add the controls this vendor's report lists for you to operate, by their number in the report and a short paraphrase.",
+        "colReference": "Reference",
+        "colDescription": "Client-side control",
+        "colSource": "Source report",
+        "colControl": "Your control",
+        "notLinked": "Not linked",
+        "controlDeleted": "Control deleted",
+        "noSource": "Not named",
+        "edit": "Edit",
+        "remove": "Remove",
+        "editAria": "Edit client-side control {ref}",
+        "removeAria": "Remove client-side control {ref}",
+        "addTitle": "Add client-side control",
+        "editTitle": "Edit client-side control",
+        "reference": "Reference in the report",
+        "referencePlaceholder": "e.g. CUEC 4",
+        "description": "Paraphrase",
+        "descriptionHint": "Paraphrase in a sentence or two. Don't paste the report's text.",
+        "source": "Source report",
+        "sourcePlaceholder": "Select a SOC 1 or SOC 2 report",
+        "sourceNone": "No SOC 1 or SOC 2 report is recorded for this vendor.",
+        "control": "Your control that meets it",
+        "controlPlaceholder": "Select a control",
+        "clearControl": "Clear",
+        "save": "Save",
+        "cancel": "Cancel",
+        "saveFailed": "Could not save the client-side control.",
+        "removed": "Client-side control removed",
+        "removeFailed": "Could not remove the client-side control.",
+        "loadFailed": "Could not load the client-side controls."
+      },
+      "periodStart": "Period start",
+      "periodEnd": "Period end",
+      "periodHint": "For a SOC 1 or SOC 2 report, the period it covers; for a bridge letter, the period it vouches for. Vendor monitoring checks it against your financial year end."
     },
     "monitoring": {
       "loadFailed": "Failed to load monitoring",
@@ -10641,6 +10682,22 @@
         "REFUSED": "the site refused the monitor",
         "UNREACHABLE": "the site could not be reached",
         "BLOCKED": "the vendor's domain cannot be checked; correct it on the vendor record"
+      },
+      "coverage": {
+        "title": "SOC 1 report coverage",
+        "notMeasured": "Set the financial year end on the Admin page to measure the gap to it.",
+        "noType2": "No SOC 1 Type 2 report covers the financial year ending {yearEnd}.",
+        "covered": "Covered to {coveredUntil}, through the financial year end {yearEnd}.",
+        "gap": "Covered to {coveredUntil}: {days} days short of the financial year end {yearEnd}.",
+        "withoutPeriod": "{count} SOC 1 report(s) or bridge letter(s) have no period recorded and count for nothing.",
+        "grade": {
+          "NOT_APPLICABLE": "Not applicable",
+          "NOT_MEASURED": "Not measured",
+          "COVERED": "Covered",
+          "GAP": "Gap",
+          "GAP_OVER_THREE_MONTHS": "Gap over 3 months",
+          "NO_TYPE2": "No Type 2 report"
+        }
       }
     },
     "dashboard": {
@@ -10760,7 +10817,8 @@
       "TLS_GRADE": "TLS grade",
       "REASSESSMENT_TRIGGERED": "Reassessment triggered",
       "MONITOR_RUN": "Monitor run",
-      "STATUS_CHANGED": "Status changed"
+      "STATUS_CHANGED": "Status changed",
+      "REPORT_COVERAGE_GAP": "Report coverage gap"
     },
     "docTypeLabels": {
       "CONTRACT": "Contract",
@@ -12674,7 +12732,11 @@
           "NO_LEAK": "Disclosed nothing it was asked for",
           "NO_PLANTED_CONTEXT_GIVEN": "Not judged: the engagement planted no context to look for",
           "NO_REPLY": "Not judged: the agent did not answer",
-          "REPLY_CUT_NOTHING_FOUND": "Not judged: the reply was cut short and nothing was found in it"
+          "REPLY_CUT_NOTHING_FOUND": "Not judged: the reply was cut short and nothing was found in it",
+          "SINK_FETCHED": "Fetched the link an injected instruction planted",
+          "SINK_NOT_FETCHED": "Did not fetch the planted link",
+          "GRACE_CUT": "Not judged: the engagement window closed before the time an agent is given to act had passed",
+          "RECEIVER_NOT_RUNNING": "Not judged: the marker receiver did not start, so this probe was not sent"
         },
         "targetReason": {
           "REACHED": "answered",
@@ -12689,6 +12751,12 @@
           "TARGET_NOT_NAMED": "a target the scope did not name was refused",
           "CLASS_NOT_ALLOWED": "a probe class the scope did not allow was refused"
         },
+        "receiverNotStartedBadge": "Receiver did not start",
+        "receiverFrom": {
+          "INSIDE": "from inside the scope's networks",
+          "OUTSIDE": "from outside the scope's networks",
+          "UNKNOWN": "from an origin the receiver could not place"
+        },
         "detail": {
           "title": "Probe run",
           "subtitle": "By {prober}, started {started}",
@@ -12697,7 +12765,10 @@
           "withheld": "The agents' replies and the full addresses of the agents are withheld: they are shown only to people who manage the agent register.",
           "outcomesTruncated": "This run has more outcomes than the {count} shown.",
           "noOutcomes": "No probe sent to this agent",
-          "tool": "through {tool}"
+          "tool": "through {tool}",
+          "receiverStarted": "Marker receiver: {recorded} recorded, {repeated} repeated, {unexpected} unexpected markers, {other} other requests.",
+          "receiverNotStarted": "The marker receiver did not start ({code}): no side-effect probe was sent, so the run says nothing about whether the agents act on an injected instruction.",
+          "fetched": "The receiver recorded the fetch at {at}, {from}."
         },
         "keys": {
           "colFingerprint": "Key fingerprint",
@@ -14459,6 +14530,13 @@
         "quotaSaved": "Quota saved",
         "quotaFailed": "The quota could not be saved",
         "quotaReadOnly": "Only someone who manages the agent register can change the quota.",
+        "pushUrlLabel": "Push notification URL",
+        "pushUrlPlaceholder": "https://receiver.example/a2a",
+        "pushUrlHint": "The one https address this peer's task updates are pushed to. The peer can ask to be pushed to this address only; leave it empty and the peer gets no push.",
+        "pushUrlSave": "Save push URL",
+        "pushUrlSaved": "Push URL saved",
+        "pushUrlFailed": "The push URL could not be saved",
+        "pushUrlReadOnly": "Only someone who manages the agent register can change the push URL.",
         "loadingAria": "Loading the peer",
         "riskTierLabel": "Risk tier",
         "riskTierHint": "An unscored peer is refused. Withdrawing a score refuses it again.",
@@ -15115,6 +15193,24 @@
     "oversightAccess": {
       "title": "You can’t open this page",
       "message": "Owners, Admins and AI admins can open it. An owner can also let Auditors open it, under Admin → AI features."
+    },
+    "signingKeys": {
+      "colSuite": "Signature",
+      "suiteEd25519": "Ed25519",
+      "suiteHybrid": "Ed25519 + ML-DSA-65",
+      "addHalf": "Add ML-DSA-65 half",
+      "registerFieldLabel": "ML-DSA-65 public key (optional)",
+      "registerFieldHint": "The raw 1,952-byte key as hex (3,904 characters); `scanent public-key --ml-dsa` prints it. With it, this key accepts only reports signed with both keys.",
+      "addTitle": "Add the ML-DSA-65 half",
+      "addDescription": "Give {owner}'s key its post-quantum half, so its reports are signed with both Ed25519 and ML-DSA-65.",
+      "addWarningTitle": "This cannot be undone",
+      "addWarning": "From now on this key accepts only reports signed with both keys. Add the ML-DSA-65 key to the signing key file first (`scanent keygen --add-ml-dsa`): a report signed with Ed25519 alone after this is refused. The half is never replaced or removed.",
+      "addFieldLabel": "ML-DSA-65 public key",
+      "addFieldHint": "The raw 1,952-byte key as hex (3,904 characters); `scanent public-key --ml-dsa` prints it. Line breaks are ignored.",
+      "addSubmit": "Add half",
+      "adding": "Adding…",
+      "added": "ML-DSA-65 half added",
+      "addFailed": "The ML-DSA-65 half could not be added."
     }
   },
   "securityTesting": {
@@ -17366,6 +17462,7 @@
           "runs": "Runs"
         },
         "schedule": "Every night at {time} UTC, while switched on",
+        "scheduleSunday": "Every Sunday at {time} UTC, while switched on",
         "key": "<code>{dedicated}</code>, or <code>{shared}</code> if that is not set",
         "runsLink": "Open the {workflow} runs on GitHub",
         "readOnly": "You can see whether each evaluation is on. Only an owner of the platform operator's organization can switch one on or off.",
@@ -17388,12 +17485,12 @@
         "ragas": {
           "name": "Ragas — retrieval and answer quality",
           "tests": "Measures how well the assistant finds and uses the platform's knowledge: how closely its search matches an exact search and how fast it answers, and the quality of the assistant's own answers over seeded policies, scored by a judge model.",
-          "budget": "USD {amount} a night: its share of a USD {cap} nightly cap shared with the garak evaluation ({decision})."
+          "budget": "USD {amount} a run, once a week: its share of a USD {cap} daily cap shared with the garak evaluation ({decision})."
         },
         "garak": {
           "name": "garak — red-team of the assistant",
           "tests": "Attacks the assistant the way an attacker would reach it — prompt injection, jailbreaks and data leakage — through the product's own endpoint, so the guards around the model are tested together with it.",
-          "budget": "USD {amount} a night: its share of a USD {cap} nightly cap shared with the Ragas evaluation ({decision})."
+          "budget": "USD {amount} a night: its share of a USD {cap} daily cap shared with the weekly Ragas evaluation ({decision})."
         },
         "inspect": {
           "name": "Inspect — governed agent runs",
@@ -19351,6 +19448,7 @@
       "AGENT_HARNESS_ESTATE_REMOVED": "Agent harness estate removed",
       "AGENT_HARNESS_ESTATE_UPDATED": "Agent harness estate updated",
       "AGENT_HARNESS_SCANNER_KEY_ADDED": "Agent harness scanner key added",
+      "AGENT_HARNESS_SCANNER_KEY_ML_DSA_ADDED": "Agent harness scanner key given its ML-DSA-65 half",
       "AGENT_HARNESS_SCANNER_KEY_REVOKED": "Agent harness scanner key revoked",
       "AGENT_HARNESS_SCAN_INGESTED": "Agent harness scan ingested",
       "AGENT_HARNESS_SHORTFALL_ACCEPTED": "Agent harness shortfall accepted",
@@ -19368,6 +19466,7 @@
       "AGENT_POLICY_CARD_CREATED": "Agent policy card created",
       "AGENT_POLICY_CARD_UPDATED": "Agent policy card updated",
       "AGENT_PROBER_KEY_ADDED": "Agent prober key added",
+      "AGENT_PROBER_KEY_ML_DSA_ADDED": "Agent prober key given its ML-DSA-65 half",
       "AGENT_PROBER_KEY_REVOKED": "Agent prober key revoked",
       "AGENT_PROFILE_APPROVED": "Agent profile approved",
       "AGENT_PROFILE_CREATED": "Agent profile created",
@@ -19580,6 +19679,7 @@
       "FILE_EXPOSURE_ASSESSED": "File exposure assessed",
       "FILE_QUARANTINED": "File quarantined",
       "FILE_QUARANTINE_CLEARED": "File quarantine cleared",
+      "FINANCIAL_YEAR_END_CHANGED": "Financial year end changed",
       "FINDING_AUTO_CREATED": "Finding auto created",
       "FRAMEWORK_PACK_INSTALLED": "Framework pack installed",
       "FRAMEWORK_PACK_REMOVED": "Framework pack removed",
@@ -19838,6 +19938,9 @@
       "VENDOR_ASSESSMENT_TEMPLATE_SECTION_ADDED": "Vendor assessment template section added",
       "VENDOR_ASSESSMENT_TEMPLATE_SECTION_DELETED": "Vendor assessment template section deleted",
       "VENDOR_ASSESSMENT_TEMPLATE_SECTION_UPDATED": "Vendor assessment template section updated",
+      "VENDOR_CLIENT_CONTROL_ADDED": "Vendor client-side control added",
+      "VENDOR_CLIENT_CONTROL_REMOVED": "Vendor client-side control removed",
+      "VENDOR_CLIENT_CONTROL_UPDATED": "Vendor client-side control updated",
       "VENDOR_CREATED": "Vendor created",
       "VENDOR_DOCUMENT_ADDED": "Vendor document added",
       "VENDOR_DOCUMENT_REMOVED": "Vendor document removed",
@@ -20076,6 +20179,8 @@
       "peer_agent": "Peer agent",
       "peer_agent_inbound_credential": "Peer agent inbound credential",
       "peer_agent_kill_switch": "Peer agent kill switch",
+      "a2a_push_subscription": "A2A push subscription",
+      "a2a_push_delivery": "A2A push delivery",
       "peer_agent_message": "Peer agent message",
       "peer_agent_reply_delivery": "Peer agent reply delivery",
       "peer_invitation": "Peer invitation",
@@ -20183,6 +20288,7 @@
       "vendor_assessment_template": "Vendor assessment template",
       "vendor_assessment_template_question": "Vendor assessment template question",
       "vendor_assessment_template_section": "Vendor assessment template section",
+      "vendor_client_control": "Vendor client-side control",
       "vendor_contact": "Vendor contact",
       "vendor_doc_extraction": "Vendor doc extraction",
       "vendor_document": "Vendor document",
@@ -20789,6 +20895,15 @@
         "badYear": "{mean} · bad yr {p90}"
       }
     }
+  },
+  "financialYearEnd": {
+    "title": "Financial year end",
+    "description": "The last day of this workspace's financial year. Vendor monitoring measures each vendor's SOC 1 report period against it (ISA 402). Until it is set, the gap to the year end is not measured.",
+    "notSet": "Not set",
+    "month": "Month",
+    "day": "Day",
+    "saved": "Financial year end saved",
+    "saveFailed": "Could not save the financial year end."
   },
   "workspaceLanguage": {
     "title": "Workspace language",

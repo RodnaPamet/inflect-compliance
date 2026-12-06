@@ -41,6 +41,7 @@ import { inDeploymentRequest, type InDeploymentFailure } from '@/lib/ai/in-deplo
 import { logger } from '@/lib/observability/logger';
 
 import { baseMime } from './stub-provider';
+import { stitchContinuedTables } from './table-stitch';
 import {
     DEFAULT_PARSER_LIMITS,
     refuse,
@@ -57,6 +58,15 @@ import {
 
 /** The path, fixed in code. Only the origin (and an optional prefix) is config. */
 export const DOCLING_CONVERT_PATH = '/v1/convert/source';
+
+/**
+ * The docling-serve release this client is written against, and the one the
+ * production Compose file and the Parse fidelity workflow pin by digest
+ * (`tests/unit/knowledge-file-source.test.ts` holds the three equal). It names
+ * the parser in the chunker revision the `search_knowledge` mount gate keys on
+ * (Phase 2.3): a new release is a new revision, which needs a new record.
+ */
+export const DOCLING_SERVE_VERSION = '1.38.2';
 
 /**
  * Media type → the extension Docling detects the format from. A type not here
@@ -122,7 +132,7 @@ const TableItemSchema = z.object({
     prov: z.array(ProvSchema).optional(),
     content_layer: z.string().optional(),
     data: z.object({
-        grid: z.array(z.array(z.object({ text: z.string() }))),
+        grid: z.array(z.array(z.object({ text: z.string(), column_header: z.boolean().optional() }))),
     }),
 });
 
@@ -201,16 +211,35 @@ export function mapDoclingDocument(
         if (cells === 0) continue;
         const page = firstPage(t.prov);
         if (page !== null && page > maxPage) maxPage = page;
-        tables.push({ page, rows: t.data.grid.map((row) => row.map((c) => c.text)) });
+        tables.push({ page, headerRows: headerRowsOf(t.data.grid), rows: t.data.grid.map((row) => row.map((c) => c.text)) });
     }
+    // A table continued across a page break is put back together here, before
+    // any consumer sees it (Phase 2.5, D-L4-12): every caller of the seam, the
+    // index and the fidelity scorer alike, reads the stitched table.
+    const stitched = stitchContinuedTables(tables);
 
     // Zero is never complete: a document with no text and no table did not parse.
     const hasText = sections.some((s) => s.paragraphs.length > 0 || s.heading !== null);
-    if (!hasText && tables.length === 0) return { ok: false, reason: 'EMPTY_DOCUMENT' };
+    if (!hasText && stitched.length === 0) return { ok: false, reason: 'EMPTY_DOCUMENT' };
 
     const declaredPages = doc.pages ? Object.keys(doc.pages).length : 0;
     const pages = declaredPages > 0 ? declaredPages : maxPage > 0 ? maxPage : null;
-    return { ok: true, sections, tables, pages };
+    return { ok: true, sections, tables: stitched, pages };
+}
+
+/**
+ * The leading rows Docling marked as column headers: a row counts when every
+ * cell in it is marked. A service that does not send the flag at all leaves it
+ * unknown (`undefined`), which the stitcher treats as "not said", never as 0.
+ */
+function headerRowsOf(grid: readonly (readonly { column_header?: boolean }[])[]): number | undefined {
+    if (!grid.some((row) => row.some((c) => c.column_header !== undefined))) return undefined;
+    let n = 0;
+    for (const row of grid) {
+        if (row.length > 0 && row.every((c) => c.column_header === true)) n += 1;
+        else break;
+    }
+    return n;
 }
 
 export interface DoclingParserConfig {

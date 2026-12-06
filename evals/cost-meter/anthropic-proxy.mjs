@@ -6,8 +6,8 @@
  *
  * A job's judge (Ragas's Python client) is pointed at this proxy on
  * 127.0.0.1 and never holds the key: the proxy holds it, and it checks every
- * call against the job's SHARE of the USD 6.50 nightly cap (D-EV-1, D-EV-2,
- * D-EV-11, as amended 2026-11-17) BEFORE it is sent, with `meter.mjs` — the same reservation garak's
+ * call against the job's SHARE of the USD 12.50 daily cap (D-EV-1, D-EV-2,
+ * D-EV-11, as amended 2026-11-17 and 2026-12-05) BEFORE it is sent, with `meter.mjs` — the same reservation garak's
  * between-role breaker is priced by. So "hard-capped" is a property of the
  * only socket the judge has, not of the judge's own good behaviour.
  *

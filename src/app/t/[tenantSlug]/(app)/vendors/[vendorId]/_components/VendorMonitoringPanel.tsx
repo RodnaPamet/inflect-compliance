@@ -19,7 +19,7 @@ import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { cardVariants } from '@/components/ui/card';
 import { cn } from '@inflect/ui/lib/cn';
-import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 
 interface Monitor {
     enabled: boolean;
@@ -56,7 +56,26 @@ interface Posture {
     providers?: Providers;
     /** The server's verdict: a grade is stale once the latest fetch did not grade. */
     tlsGradeStale?: boolean;
+    /** The ISA 402 SOC 1 report-coverage verdict (#6017), decided on the server. */
+    reportCoverage?: ReportCoverage;
 }
+/** Mirrors `ReportCoverageView` in `usecases/vendor-monitoring.ts`. */
+interface ReportCoverage {
+    grade: 'NOT_APPLICABLE' | 'NOT_MEASURED' | 'COVERED' | 'GAP' | 'GAP_OVER_THREE_MONTHS' | 'NO_TYPE2';
+    yearStart: string | null;
+    yearEnd: string | null;
+    coveredUntil: string | null;
+    gapDays: number | null;
+    reportsWithoutPeriod: number;
+}
+const COVERAGE_VARIANT: Record<ReportCoverage['grade'], StatusBadgeVariant> = {
+    NOT_APPLICABLE: 'neutral',
+    NOT_MEASURED: 'neutral',
+    COVERED: 'success',
+    GAP: 'warning',
+    GAP_OVER_THREE_MONTHS: 'error',
+    NO_TYPE2: 'error',
+};
 
 /** The five monitor booleans the PATCH endpoint accepts. */
 type MonitorToggleField =
@@ -69,7 +88,7 @@ type MonitorToggleField =
 const SEVERITY_VARIANT: Record<string, StatusBadgeVariant> = {
     CRITICAL: 'error', HIGH: 'error', MEDIUM: 'warning', LOW: 'neutral', INFO: 'info',
 };
-const VENDOR_EVENT_KEYS = ['BREACH_DETECTED','ATTESTATION_EXPIRED','ATTESTATION_EXPIRING','TLS_GRADE','REASSESSMENT_TRIGGERED','MONITOR_RUN','STATUS_CHANGED'] as const;
+const VENDOR_EVENT_KEYS = ['BREACH_DETECTED','ATTESTATION_EXPIRED','ATTESTATION_EXPIRING','TLS_GRADE','REASSESSMENT_TRIGGERED','MONITOR_RUN','STATUS_CHANGED','REPORT_COVERAGE_GAP'] as const;
 const buildEventLabels = (t: (k: string) => string): Record<string, string> => Object.fromEntries(VENDOR_EVENT_KEYS.map(k => [k, t(`eventLabels.${k}`)]));
 const GRADE_VARIANT = (g: string | null): StatusBadgeVariant =>
     g == null ? 'neutral' : g === 'A' || g === 'B' ? 'success' : g === 'C' ? 'warning' : 'error';
@@ -245,6 +264,36 @@ export function VendorMonitoringPanel({
                         </div>
                     </div>
                 </div>
+                {/* ISA 402 report coverage (#6017). Not shown for a vendor that
+                    has no SOC 1 report or bridge letter on record. */}
+                {posture?.reportCoverage && posture.reportCoverage.grade !== 'NOT_APPLICABLE' && (() => {
+                    const rc = posture.reportCoverage;
+                    const day = (d: string | null) => (d ? formatDate(d) : '—');
+                    const sentence =
+                        rc.grade === 'NOT_MEASURED'
+                            ? t('monitoring.coverage.notMeasured')
+                            : rc.grade === 'NO_TYPE2'
+                              ? t('monitoring.coverage.noType2', { yearEnd: day(rc.yearEnd) })
+                              : rc.grade === 'COVERED'
+                                ? t('monitoring.coverage.covered', { coveredUntil: day(rc.coveredUntil), yearEnd: day(rc.yearEnd) })
+                                : t('monitoring.coverage.gap', { coveredUntil: day(rc.coveredUntil), days: rc.gapDays ?? 0, yearEnd: day(rc.yearEnd) });
+                    return (
+                        <div className="text-sm" id="vendor-report-coverage">
+                            <div className="text-content-muted">{t('monitoring.coverage.title')}</div>
+                            <div className="mt-1 flex flex-wrap items-center gap-tight">
+                                <StatusBadge variant={COVERAGE_VARIANT[rc.grade]} id="vendor-report-coverage-grade">
+                                    {t(`monitoring.coverage.grade.${rc.grade}`)}
+                                </StatusBadge>
+                                <span>{sentence}</span>
+                            </div>
+                            {rc.reportsWithoutPeriod > 0 && (
+                                <div className="mt-1 text-xs text-content-muted" id="vendor-report-coverage-no-period">
+                                    {t('monitoring.coverage.withoutPeriod', { count: rc.reportsWithoutPeriod })}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })()}
                 <div className="text-xs text-content-muted">
                     {m?.lastRunAt ? t('monitoring.lastRun', { date: formatDateTime(m.lastRunAt) }) : t('monitoring.neverRun')}
                     {' · '}{t('monitoring.monitorsLabel')}: {[m?.checkAttestation && t('monitoring.monAttestation'), m?.checkBreach && t('monitoring.monBreach'), m?.checkTls && t('monitoring.monTls')].filter(Boolean).join(', ') || t('monitoring.monNone')}

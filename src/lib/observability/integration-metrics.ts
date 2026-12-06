@@ -466,7 +466,7 @@ export function recordAgentRuleScanOutcome(attrs:
 }
 
 /**
- * One probe-run submission (`scanent-probes/1`; active flavour, step 8a), by
+ * One probe-run submission (`scanent-probes/1` or `/2`; active flavour, step 8a), by
  * how it ended. `concluded` is false for a run in which every probe was
  * INCONCLUSIVE, which says nothing about the agents; a refusal carries its
  * stable reason code, never anything from the report.
@@ -474,7 +474,7 @@ export function recordAgentRuleScanOutcome(attrs:
  * No tenant label.
  */
 export function recordProbeRunOutcome(attrs:
-    | { outcome: 'ingested'; concluded: boolean; stopped: boolean }
+    | { outcome: 'ingested'; concluded: boolean; stopped: boolean; contract: string }
     | { outcome: 'refused'; reason: string }): void {
     if (!_probeRun) {
         _probeRun = getMeter().createCounter('probe.run.outcome', {
@@ -483,7 +483,7 @@ export function recordProbeRunOutcome(attrs:
         });
     }
     _probeRun.add(1, attrs.outcome === 'ingested'
-        ? { outcome: attrs.outcome, concluded: String(attrs.concluded), stopped: String(attrs.stopped) }
+        ? { outcome: attrs.outcome, concluded: String(attrs.concluded), stopped: String(attrs.stopped), contract: attrs.contract }
         : { outcome: attrs.outcome, reason: attrs.reason });
 }
 
@@ -2133,6 +2133,23 @@ export function recordKnowledgeIndexRun(attrs: {
         });
         _knowledgeIndexEmbedded.add(attrs.embedded, { source_model: attrs.sourceModel });
     }
+}
+
+let _knowledgeIndexParse: Counter | null = null;
+
+/**
+ * One parse of a file by the knowledge index (document parsing Phase 2.1):
+ * which backend answered, how (`PARSED`, `PLAIN`, `FALLBACK_PLAIN`, `REFUSED`,
+ * `WITHHELD`, `UNREADABLE`) and the refusal reason when there was one. A
+ * fallback to the plain chunker is its own series, so a parser that is quietly
+ * down shows up here even though every run still indexes.
+ */
+export function recordKnowledgeIndexParse(attrs: { backend: string; result: string; reason?: string }): void {
+    _knowledgeIndexParse ??= getMeter().createCounter('knowledge_index.parse', {
+        description: 'Files parsed by the knowledge index, by backend, result and refusal reason',
+        unit: '1',
+    });
+    _knowledgeIndexParse.add(1, { backend: attrs.backend, result: attrs.result.toLowerCase(), reason: attrs.reason ?? 'none' });
 }
 
 // ── Audit-pack snapshot encryption backfill (#5455) ────────────────────────

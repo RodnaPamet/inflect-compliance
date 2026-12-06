@@ -43,6 +43,7 @@
  */
 import type { PrismaTx } from '@/lib/db-context';
 import { withDeleted } from '@/lib/soft-delete';
+import { deleteKnowledgeOfPurgedRow } from './knowledge-purge';
 import { getProviderByName } from '@/lib/storage/index';
 import type { StorageProviderType } from '@/lib/storage/types';
 import { logger } from '@/lib/observability/logger';
@@ -144,7 +145,7 @@ export async function purgeEvidenceBlobs(
 
     const files = await db.fileRecord.findMany({
         where: { id: { in: fileIds } },
-        select: { id: true, pathKey: true, storageProvider: true },
+        select: { id: true, tenantId: true, pathKey: true, storageProvider: true },
     });
     const fileById = new Map(files.map((f) => [f.id, f]));
 
@@ -206,6 +207,12 @@ export async function purgeEvidenceBlobs(
     // gone reach here — a failed provider delete `continue`s above, keeping its
     // FileRecord row as the last pointer to the orphan.
     if (reclaimed.length > 0) {
+        // The files' knowledge chunks first (document parsing Phase 2.4): they
+        // name the file polymorphically, so no foreign key takes them, and the
+        // vectors of each go with it by cascade.
+        for (const id of reclaimed) {
+            await deleteKnowledgeOfPurgedRow(db, 'FileRecord', fileById.get(id)?.tenantId ?? null, id);
+        }
         await db.fileRecord.deleteMany({ where: { id: { in: reclaimed } } });
     }
 

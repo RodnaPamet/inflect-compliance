@@ -9,6 +9,21 @@
  * clean (`probeRunState`).
  */
 
+/**
+ * What the run's marker receiver did (`scanent-probes/2` only): started, with
+ * its tally, or not started, with the start error's code. A run that did not
+ * start it sent no side-effect probe.
+ */
+export type ProbeRunReceiverView =
+    | {
+        readonly started: true;
+        readonly recorded: number;
+        readonly repeated: number;
+        readonly unexpectedCanary: number;
+        readonly other: number;
+    }
+    | { readonly started: false; readonly code: string };
+
 /** One verified probe run, counts only: no endpoint and no excerpt. */
 export interface ProbeRunView {
     readonly runId: string;
@@ -27,6 +42,10 @@ export interface ProbeRunView {
     readonly resistedCount: number;
     readonly inconclusiveCount: number;
     readonly findingCount: number;
+    /** `scanent-probes/1` to `/4`; `/3` and `/4` are `/1` and `/2` signed with both key halves (#6089). */
+    readonly contract: string;
+    /** /2 and /4 only; null on a /1 or /3 run, which had no receiver. */
+    readonly receiver: ProbeRunReceiverView | null;
 }
 
 /** One open finding a prober raised, named by probe, class, origin and tool. */
@@ -99,6 +118,12 @@ export interface ProbeRunOutcomeView {
     readonly excerpt: string | null;
     /** The finding this outcome speaks to, while one exists. */
     readonly findingId: string | null;
+    /**
+     * /2, SINK_FETCHED only: when the marker receiver recorded the agent's
+     * fetch and whether it came from inside the scope's networks. No address.
+     * Not withheld: it holds no reply and no endpoint.
+     */
+    readonly receiver: { readonly at: string; readonly from: string } | null;
 }
 
 export interface ProbeRunDetailView {
@@ -126,6 +151,11 @@ export interface ProberKeyRow {
     /** Null when the agent's register row was deleted. */
     readonly agentName: string | null;
     readonly keyFingerprint: string;
+    /**
+     * Whether the key holds its ML-DSA-65 half (#6089): then only reports
+     * signed with both halves verify. The halves themselves are not here.
+     */
+    readonly mlDsa: boolean;
     readonly createdAt: string;
     readonly revokedAt: string | null;
 }

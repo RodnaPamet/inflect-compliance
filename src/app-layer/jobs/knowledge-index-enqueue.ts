@@ -140,3 +140,68 @@ export async function enqueueKnowledgeIndex(input: {
         return { enqueued: false, reason: 'QUEUE_ERROR' };
     }
 }
+
+/** When a file's index run should run: now, or inside the nightly parser window. */
+export type FileIndexTiming = 'now' | 'parser-window';
+
+/**
+ * The parsing service runs as a nightly batch (production Compose `docling`,
+ * started 00:15 UTC and removed 01:45 UTC; `deploy/parser/`). A run that
+ * parses is delayed into that window, starting no earlier than
+ * `PARSER_WINDOW_START_MINUTE` (a margin for the container to load its models)
+ * and run at once when that minute has come and `PARSER_WINDOW_END_MINUTE`
+ * has not. A run that only REMOVES chunks (a replaced file, a deleted record)
+ * reads no parser and is never delayed.
+ */
+export const PARSER_WINDOW_START_MINUTE = 30; // 00:30 UTC
+export const PARSER_WINDOW_END_MINUTE = 90; // 01:30 UTC
+
+/** Milliseconds from `now` until the parser window opens; 0 inside it. Pure. */
+export function parserWindowDelayMs(now: Date): number {
+    const minuteOfDay = now.getUTCHours() * 60 + now.getUTCMinutes();
+    if (minuteOfDay >= PARSER_WINDOW_START_MINUTE && minuteOfDay < PARSER_WINDOW_END_MINUTE) return 0;
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, PARSER_WINDOW_START_MINUTE));
+    if (start.getTime() <= now.getTime()) start.setUTCDate(start.getUTCDate() + 1);
+    return start.getTime() - now.getTime();
+}
+
+/**
+ * Index (or un-index) evidence files (document parsing Phase 2.1/2.4), after
+ * the write that changed them commits. Nothing is enqueued while the index is
+ * off OR no parsing service is configured: with `DOC_PARSER_BASE_URL` unset a
+ * file is never indexed, which is the behaviour before Phase 2 (G9). Never
+ * throws: like every enqueue here, a failure is a stale index, not a failed write.
+ */
+export async function enqueueKnowledgeIndexForFiles(
+    ctx: { readonly tenantId: string; readonly requestId?: string },
+    fileRecordIds: ReadonlyArray<string | null | undefined>,
+    timing: FileIndexTiming,
+    now: Date = new Date(),
+): Promise<{ enqueued: number; skipped?: KnowledgeIndexEnqueueResult | { enqueued: false; reason: 'PARSER_NOT_CONFIGURED' } }> {
+    const off = indexIsOn();
+    if (off) return { enqueued: 0, skipped: off };
+    const { deploymentParserRevision } = await import('@/lib/ai/parsing');
+    if (deploymentParserRevision() === null) return { enqueued: 0, skipped: { enqueued: false, reason: 'PARSER_NOT_CONFIGURED' } };
+    const ids = [...new Set(fileRecordIds.filter((id): id is string => typeof id === 'string' && id.length > 0))];
+    const delay = timing === 'parser-window' ? parserWindowDelayMs(now) : 0;
+    let enqueued = 0;
+    for (const sourceId of ids) {
+        try {
+            await enqueue(
+                'knowledge-index',
+                { tenantId: ctx.tenantId, sourceModel: 'FileRecord', sourceId, requestId: ctx.requestId },
+                delay > 0 ? { delay } : undefined,
+            );
+            enqueued += 1;
+        } catch (err) {
+            logger.warn('knowledge_index.enqueue_failed', {
+                component: 'knowledge-index',
+                tenantId: ctx.tenantId,
+                sourceModel: 'FileRecord',
+                sourceId,
+                error: err instanceof Error ? err.message : String(err),
+            });
+        }
+    }
+    return { enqueued };
+}

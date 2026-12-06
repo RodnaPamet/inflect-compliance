@@ -152,7 +152,7 @@ import type { McpReadTool } from './tools/types';
 import type { AgentPrincipal } from '@/lib/agentic/agent-authority';
 
 import { enforceMcpCapability } from './auth';
-import { parseExternalToolName } from './external-tool-name';
+import { pinnedDefinitionOf } from './pinned-definition';
 import {
     toolIsLoadable,
     loadableToolsDigest,
@@ -906,6 +906,26 @@ export async function authorizeResourceRead(inv: McpInvocation): Promise<void> {
 }
 
 /**
+ * The gate for `prompts/get` (#6121). A prompt reads no tenant data and grants
+ * nothing: it is a message template naming tools, and every tool it names is
+ * still called through `authorizeToolCall`. But it is a door into `/api/mcp`, so
+ * a stopped agent is stopped here too (kill switch, breaker, liveness), and a
+ * token is held to its audience: an exchanged token may fetch a prompt only
+ * when it was issued for every tool the prompt names. `target` is
+ * `prompt:<name>`, the name its audit rows carry.
+ */
+export async function authorizePromptGet(
+    inv: McpInvocation,
+    target: string,
+    toolNames: readonly string[],
+): Promise<void> {
+    await assertNotKilled(inv, target);
+    await assertCircuitBreakerClosed(inv, target);
+    await assertCredentialLive(inv, target);
+    for (const tool of toolNames) await assertAudience(inv, tool);
+}
+
+/**
  * Is this tool's DEFINITION the one this tenant approved? (OWASP ASI04.)
  *
  * A tool definition is three fields the model reads — name, DESCRIPTION and
@@ -957,33 +977,13 @@ async function assertToolManifestPinned(
     // under the server name again. Found by the first external call that ever
     // reached this line (2026-09-26): all three of a live server's tools
     // refused with description and schema hashes that matched exactly.
-    const externalRef = parseExternalToolName(tool.name);
-    const verdict = await verifyToolManifestForTenant(
-        inv.ctx.tenantId,
-        {
-            name: externalRef ? externalRef.toolName : tool.name,
-            description: tool.description,
-            inputSchema: tool.inputSchema,
-            // ── AND THE ANNOTATIONS, FOR THE SAME REASON AS THE NAME ────────
-            //
-            // The pin hashes these on their own axis (#2941) and the catalogue
-            // took it over what the SERVER declared. Omitting them here hashed
-            // `null` against that, so the axis mismatched on EVERY external
-            // call: `ANNOTATIONS_CHANGED` for a tool nothing had touched, and —
-            // because the live side was a constant — no way to tell a genuine
-            // `readOnlyHint: true → false` flip from the normal state. The axis
-            // added to catch a read tool redeclared as a write could not, at
-            // the one seam that guards a call.
-            //
-            // It did not refuse anything, which is why it was invisible: the
-            // verdict is `mustRefuse: false` by design, so the call went out and
-            // the early return below dropped the finding on the floor.
-            annotations: tool.annotations,
-        },
-        // The KEY stays qualified — that is how pins are stored, and looking up
-        // by the server's name would miss and fall through to a baseline write.
-        tool.name,
-    );
+    //
+    // `pinnedDefinitionOf` decides it, for this seam and for `tools/list`
+    // alike (#6126): an external tool under the server's name and with the
+    // server's annotations, keyed under the qualified name; a built-in under its
+    // own name with no annotations, because its hints are code.
+    const pinned = pinnedDefinitionOf(tool);
+    const verdict = await verifyToolManifestForTenant(inv.ctx.tenantId, pinned.def, pinned.keyName);
 
     if (!verdict.mustRefuse) {
         // ── A FINDING THAT DOES NOT REFUSE IS STILL A FINDING ───────────────

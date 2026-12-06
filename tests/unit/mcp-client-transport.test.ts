@@ -18,7 +18,8 @@ jest.mock('@/app-layer/automation/webhook-safety', () => ({
 }));
 
 import {
-    initialize,
+    negotiateProtocol,
+    forgetMcpProtocolEras,
     listTools,
     callTool,
     describeAuthChallenge,
@@ -70,6 +71,9 @@ const OPTS = { url: 'https://mcp.example.com/rpc' };
 
 beforeEach(() => {
     jest.clearAllMocks();
+    // The era each endpoint speaks is remembered across calls (#6119); every
+    // case here starts from a client that has met no server.
+    forgetMcpProtocolEras();
 });
 
 describe('every request goes through the SSRF-safe seam', () => {
@@ -78,13 +82,14 @@ describe('every request goes through the SSRF-safe seam', () => {
             bodyOf(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18' } })),
         );
 
-        await initialize(OPTS);
+        await negotiateProtocol(OPTS);
 
         // THE ASSERTION WITH TEETH. `webhook-safety` resolves DNS, re-checks
         // every address, pins the connection to them and refuses redirects.
         // None of that applies to a client that reached for global fetch.
-        expect(safeFetchMock).toHaveBeenCalledTimes(1);
-        expect(safeFetchMock.mock.calls[0][0]).toBe(OPTS.url);
+        // Two requests against this handshake-era server: `server/discover`,
+        // then `initialize` (#6119). Both went through the seam.
+        expect(safeFetchMock.mock.calls.map((c) => c[0])).toEqual([OPTS.url, OPTS.url]);
     });
 
     it('sends the authorization the caller resolved, and nothing when there is none', async () => {
@@ -196,12 +201,12 @@ describe('what comes back is bounded and distrusted', () => {
         await expect(callTool(OPTS, 'nope', {})).rejects.toThrow(/\(no message\)/);
     });
 
-    it('refuses an initialize that names no protocol version', async () => {
+    it('refuses a handshake that names no protocol version', async () => {
         // A handshake that agreed nothing is not a handshake. Carrying on
         // would mean every later call assumed a dialect neither side stated.
         safeFetchMock.mockResolvedValue(bodyOf(JSON.stringify({ jsonrpc: '2.0', id: 1, result: {} })));
 
-        await expect(initialize(OPTS)).rejects.toThrow(/did not name a protocol version/);
+        await expect(negotiateProtocol(OPTS)).rejects.toThrow(/did not name a protocol version/);
     });
 
     it('treats a missing tools array as EMPTY, not as everything', async () => {
@@ -326,7 +331,7 @@ describe('a reply delivered as an event stream', () => {
         sseReplying((id) => [
             JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-06-18' } }),
         ]);
-        await expect(initialize({ url: 'https://mcp.example.com' })).resolves.toEqual({
+        await expect(negotiateProtocol({ url: 'https://mcp.example.com' })).resolves.toEqual({
             protocolVersion: '2025-06-18',
         });
     });
@@ -342,7 +347,7 @@ describe('a reply delivered as an event stream', () => {
             JSON.stringify({ jsonrpc: '2.0', id: `${id}-someone-else`, result: { protocolVersion: 'wrong-call' } }),
             JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-06-18' } }),
         ]);
-        await expect(initialize({ url: 'https://mcp.example.com' })).resolves.toEqual({
+        await expect(negotiateProtocol({ url: 'https://mcp.example.com' })).resolves.toEqual({
             protocolVersion: '2025-06-18',
         });
     });
@@ -352,7 +357,7 @@ describe('a reply delivered as an event stream', () => {
             '{not json at all',
             JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-06-18' } }),
         ]);
-        await expect(initialize({ url: 'https://mcp.example.com' })).resolves.toEqual({
+        await expect(negotiateProtocol({ url: 'https://mcp.example.com' })).resolves.toEqual({
             protocolVersion: '2025-06-18',
         });
     });
@@ -361,7 +366,7 @@ describe('a reply delivered as an event stream', () => {
         sseReplying((id) => [
             JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message: 'no such method' } }),
         ]);
-        await expect(initialize({ url: 'https://mcp.example.com' })).rejects.toThrow(/no such method/);
+        await expect(negotiateProtocol({ url: 'https://mcp.example.com' })).rejects.toThrow(/no such method/);
     });
 
     it('says the stream carried no reply, rather than "non-JSON body"', async () => {
@@ -371,8 +376,8 @@ describe('a reply delivered as an event stream', () => {
         // The two failures call for different remedies — a protocol mismatch
         // versus a server that answered something else — so they read
         // differently.
-        await expect(initialize({ url: 'https://mcp.example.com' })).rejects.toThrow(
-            /no reply to initialize in its event stream/,
+        await expect(negotiateProtocol({ url: 'https://mcp.example.com' })).rejects.toThrow(
+            /no reply to server\/discover in its event stream/,
         );
     });
 
@@ -384,7 +389,7 @@ describe('a reply delivered as an event stream', () => {
                 ),
             ),
         );
-        await expect(initialize({ url: 'https://mcp.example.com' })).resolves.toEqual({
+        await expect(negotiateProtocol({ url: 'https://mcp.example.com' })).resolves.toEqual({
             protocolVersion: '2025-06-18',
         });
     });
@@ -499,12 +504,15 @@ describe('listTools follows nextCursor', () => {
         expect(out.truncated).toBe(false);
         // The cursor travels in the JSON-RPC params, not in a URL — there is no
         // URL here to put it in, which is why this needs no host validation.
+        // (The first page went out in the 2026-07-28 shape and was answered by
+        // a handshake-era server, so the later pages go out in the old one,
+        // with no `_meta` (#6119).)
         const second = JSON.parse(safeFetchMock.mock.calls[1][1].body as string);
         expect(second.params).toEqual({ cursor: 'C1' });
         // The FIRST call sends no cursor, or a server would page from the wrong
         // place on every fresh read.
         const first = JSON.parse(safeFetchMock.mock.calls[0][1].body as string);
-        expect(first.params).toBeUndefined();
+        expect(Object.keys(first.params ?? {})).toEqual(['_meta']);
     });
 
     it('reports truncation when it runs out of PAGES, with a server that keeps advancing', async () => {

@@ -10,18 +10,20 @@
  * row had, so the index follows the source down as well as up.
  *
  * The roadmap's order is `PolicyVersion.contentText` (approved versions only),
- * evidence file text (post-ClamAV, via the parser seam), control descriptions,
+ * evidence file text (post-ClamAV, via the parser seam — `FileRecord`, document
+ * parsing Phase 2.1), control descriptions,
  * the questionnaire answer library. A source is added here, with its reader,
  * in the pull request that also enqueues the job for it.
  *
  * @module app-layer/services/knowledge-sources
  */
 import type { PrismaTx } from '@/lib/db-context';
+import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import type { RequestContext } from '../types';
 
 /** Every model the index reads, by its Prisma model name. */
-export const KNOWLEDGE_SOURCE_MODELS = ['PolicyVersion'] as const;
+export const KNOWLEDGE_SOURCE_MODELS = ['PolicyVersion', 'FileRecord'] as const;
 export type KnowledgeSourceModel = (typeof KNOWLEDGE_SOURCE_MODELS)[number];
 
 export function isKnowledgeSourceModel(value: string): value is KnowledgeSourceModel {
@@ -37,10 +39,33 @@ export type NotIndexableReason =
     /** A policy version nobody has approved. */
     | 'NOT_APPROVED'
     /** The content lives elsewhere (an external link), so there is no text here. */
-    | 'NO_INLINE_TEXT';
+    | 'NO_INLINE_TEXT'
+    /** A file, while no parsing service is configured (`DOC_PARSER_BASE_URL` unset). */
+    | 'PARSER_NOT_CONFIGURED'
+    /** A file that is not STORED (pending, failed, deleted) or is soft-deleted. */
+    | 'NOT_STORED'
+    /** A file the virus scan has not passed as CLEAN. Only CLEAN bytes are parsed. */
+    | 'NOT_SCANNED_CLEAN'
+    /** A file a newer version replaced (`previousFileRecordId` names it). */
+    | 'REPLACED'
+    /** A file no live, unarchived evidence record holds. */
+    | 'NO_LIVE_EVIDENCE';
+
+/** The stored file a `FileRecord` source names: what the index job reads and parses. */
+export interface IndexableFile {
+    readonly pathKey: string;
+    readonly storageProvider: string;
+    readonly mimeType: string;
+    readonly sizeBytes: number;
+    /** The bytes the index parses must hash to this, or they are not this file. */
+    readonly sha256: string;
+    /** The scan verdict, asked again of the download gate before the bytes are read. */
+    readonly scanStatus: string;
+}
 
 export type SourceText =
     | { readonly indexable: true; readonly text: string }
+    | { readonly indexable: true; readonly file: IndexableFile }
     | { readonly indexable: false; readonly reason: NotIndexableReason };
 
 export type SourceReader = (db: PrismaTx, ctx: RequestContext, sourceId: string) => Promise<SourceText>;
@@ -84,8 +109,62 @@ async function readPolicyVersion(db: PrismaTx, ctx: RequestContext, sourceId: st
     return { indexable: true, text };
 }
 
+/**
+ * A `FileRecord` (document parsing Phase 2.1): an evidence file, indexed from
+ * its stored bytes through the parser seam. This reader decides only WHETHER
+ * the file belongs in the index and names the bytes; the index job reads and
+ * parses them outside its transaction and checks the hash again under the lock.
+ *
+ * Indexable only when every one of the download path's own gates would pass:
+ * a parser is configured (otherwise nothing changes, G9), the row is STORED and
+ * not soft-deleted, the scan said CLEAN (never PENDING, never the scanner-off
+ * mode's synthetic verdict, which is not persisted), no newer version replaced
+ * it, and a live evidence record that is not archived holds it.
+ */
+async function readFileRecord(db: PrismaTx, ctx: RequestContext, sourceId: string): Promise<SourceText> {
+    const file = await db.fileRecord.findFirst({
+        where: { id: sourceId, tenantId: ctx.tenantId },
+        select: {
+            pathKey: true,
+            storageProvider: true,
+            mimeType: true,
+            sizeBytes: true,
+            sha256: true,
+            status: true,
+            scanStatus: true,
+            deletedAt: true,
+        },
+    });
+    if (!file) return { indexable: false, reason: 'GONE' };
+    if (deploymentParserRevision() === null) return { indexable: false, reason: 'PARSER_NOT_CONFIGURED' };
+    if (file.status !== 'STORED' || file.deletedAt) return { indexable: false, reason: 'NOT_STORED' };
+    if (file.scanStatus !== 'CLEAN') return { indexable: false, reason: 'NOT_SCANNED_CLEAN' };
+    const newer = await db.fileRecord.findFirst({
+        where: { tenantId: ctx.tenantId, previousFileRecordId: sourceId },
+        select: { id: true },
+    });
+    if (newer) return { indexable: false, reason: 'REPLACED' };
+    const holder = await db.evidence.findFirst({
+        where: { tenantId: ctx.tenantId, fileRecordId: sourceId, deletedAt: null, isArchived: false },
+        select: { id: true },
+    });
+    if (!holder) return { indexable: false, reason: 'NO_LIVE_EVIDENCE' };
+    return {
+        indexable: true,
+        file: {
+            pathKey: file.pathKey,
+            storageProvider: file.storageProvider,
+            mimeType: file.mimeType,
+            sizeBytes: file.sizeBytes,
+            sha256: file.sha256,
+            scanStatus: file.scanStatus,
+        },
+    };
+}
+
 export const KNOWLEDGE_SOURCES: Readonly<Record<KnowledgeSourceModel, SourceReader>> = {
     PolicyVersion: readPolicyVersion,
+    FileRecord: readFileRecord,
 };
 
 /**
@@ -94,8 +173,8 @@ export const KNOWLEDGE_SOURCES: Readonly<Record<KnowledgeSourceModel, SourceRead
  * the chunk's text, hydrated separately from `KnowledgeChunk`.
  */
 export interface KnowledgeCitation {
-    /** The citable parent, e.g. the policy a version belongs to. */
-    readonly kind: 'policy';
+    /** The citable parent: the policy a version belongs to, the evidence record a file is held by. */
+    readonly kind: 'policy' | 'evidence';
     readonly id: string;
     readonly title: string;
     /** The version of the parent the passage was cut from, when the source is versioned. */
@@ -130,6 +209,49 @@ async function citePolicyVersions(
     );
 }
 
+/**
+ * A file is cited by the evidence record that holds it — the oldest live,
+ * unarchived one when the upload's SHA-256 dedup shares it — at the record's
+ * file version. A file that is no longer indexable by the reader's rules
+ * (replaced, deleted, no live holder) has no citation, so a stale hit on it is
+ * dropped rather than cited.
+ */
+async function citeFileRecords(
+    db: PrismaTx,
+    ctx: RequestContext,
+    sourceIds: readonly string[],
+): Promise<Map<string, KnowledgeCitation>> {
+    if (sourceIds.length === 0) return new Map();
+    const [files, newer, holders] = await Promise.all([
+        db.fileRecord.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...sourceIds] }, status: 'STORED', deletedAt: null, scanStatus: 'CLEAN' },
+            select: { id: true },
+            take: sourceIds.length,
+        }),
+        db.fileRecord.findMany({
+            where: { tenantId: ctx.tenantId, previousFileRecordId: { in: [...sourceIds] } },
+            select: { previousFileRecordId: true },
+            take: sourceIds.length,
+        }),
+        db.evidence.findMany({
+            where: { tenantId: ctx.tenantId, fileRecordId: { in: [...sourceIds] }, deletedAt: null, isArchived: false },
+            select: { id: true, title: true, fileRecordId: true, fileVersion: true },
+            orderBy: { createdAt: 'asc' },
+            // A shared file has a handful of holders; one is cited.
+            take: sourceIds.length * 10,
+        }),
+    ]);
+    const replaced = new Set(newer.map((n) => n.previousFileRecordId));
+    const live = new Set(files.map((f) => f.id).filter((id) => !replaced.has(id)));
+    const out = new Map<string, KnowledgeCitation>();
+    for (const h of holders) {
+        if (!h.fileRecordId || !live.has(h.fileRecordId) || out.has(h.fileRecordId)) continue;
+        out.set(h.fileRecordId, { kind: 'evidence', id: h.id, title: h.title, version: h.fileVersion });
+    }
+    return out;
+}
+
 export const KNOWLEDGE_CITATIONS: Readonly<Record<KnowledgeSourceModel, CitationReader>> = {
     PolicyVersion: citePolicyVersions,
+    FileRecord: citeFileRecords,
 };

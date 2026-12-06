@@ -5,7 +5,10 @@
  *   POST /api/a2a/:tenantSlug
  *   Authorization: Bearer iflp_…            the peer's own inbound credential
  *   x-inflect-a2a-receipt: …                the peer's signature over this body
- *   { "jsonrpc": "2.0", "method": "message/send" | "tasks/get", … }
+ *   { "jsonrpc": "2.0", "method": "message/send" | "tasks/get" | …, … }
+ *
+ * `message/stream` and `tasks/resubscribe` (#6123) answer `text/event-stream`:
+ * the handler returns the stream's body, and the request's abort signal ends it.
  *
  * One URL per tenant, so a card can name it before the tenant has registered
  * the peer that will read it. The peer is found from its own `iflp_`
@@ -43,7 +46,8 @@ export const POST = withApiErrorHandling(
             protocolVersion: req.headers.get(A2A_VERSION_HEADER),
             body: read.body,
             requestId: req.headers.get('x-request-id') ?? crypto.randomUUID(),
+            signal: req.signal,
         });
-        return new NextResponse(res.body, { status: res.status, headers: res.headers });
+        return new NextResponse(res.stream ?? res.body, { status: res.status, headers: res.headers });
     },
 );

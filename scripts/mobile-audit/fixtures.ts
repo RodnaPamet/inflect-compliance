@@ -163,6 +163,121 @@ export const FIXTURES: readonly Fixture[] = [
         },
     },
     {
+        /**
+         * The evidence-request detail page (#6038, uncaptured since #6010).
+         *
+         * The resolver takes the newest request that is NOT a draft, so
+         * `exists` asks exactly that question: a draft would satisfy a looser
+         * guard and still leave the route uncaptured. `open: true` writes it
+         * OPEN in one call rather than creating a draft and opening it in a
+         * second.
+         */
+        what: 'evidence request',
+        audience: 'tenant',
+        exists: async ({ db, tenantId }) =>
+            !!(await db.auditEvidenceRequest.findFirst({ where: { tenantId, status: { not: 'DRAFT' } }, select: { id: true } })),
+        run: async ({ api, c, ownerUserId }) => {
+            const audit = await c.db.audit.findFirst({
+                where: { tenantId: c.tenantId, deletedAt: null },
+                orderBy: { createdAt: 'asc' },
+                select: { id: true },
+            });
+            const auditId =
+                audit?.id ?? (await api.post(`/api/t/${c.tenantSlug}/audits`, { title: 'Fieldwork for the mobile audit' })).id;
+            /*
+                A REQUESTEE IS REQUIRED TO OPEN ONE, and it may not be the caller.
+
+                The first version of this fixture passed none and the audit
+                reported, every night, `400 NO_REQUESTEES` — "name at least one
+                person to answer the request before opening it". The caller is
+                always a requester and a requestee is never one, so the owner
+                cannot stand in: it has to be another member.
+            */
+            const owner = await ownerUserId();
+            const requestee = await c.db.tenantMembership.findFirst({
+                where: { tenantId: c.tenantId, status: 'ACTIVE', userId: { not: owner } },
+                orderBy: { createdAt: 'asc' },
+                select: { userId: true },
+            });
+            if (!requestee) throw new Error('needs a second active member to answer the request, and the database holds none');
+            await api.post(`/api/t/${c.tenantSlug}/audits/evidence-requests`, {
+                auditId,
+                title: 'Export the privileged-access review for the quarter',
+                dueDate: '2027-06-30',
+                requesteeIds: [requestee.userId],
+                open: true,
+            });
+        },
+    },
+    {
+        /**
+         * The workpaper detail page (step 3b, uncaptured since #6010).
+         *
+         * A workpaper has exactly ONE writer — the auditor agent, through a
+         * procedure run — and no route a person may post to
+         * (`usecases/audit-workpaper.ts`: "no route: the only writer is the
+         * auditor agent"). So unlike every other fixture here it cannot create
+         * its record directly, and raw SQL is out by this module's own rule.
+         *
+         * The product's supported path is the audit pilot (#3676 step 3c,
+         * reachable in the product since #3807): as the owner it registers the
+         * auditor agent, grants `propose_finding`, activates it, and writes one
+         * INTEGRATION test plan per library-v1 procedure. Running one of those
+         * plans is what writes a workpaper, in the runner's own transaction.
+         */
+        what: 'audit workpaper',
+        audience: 'tenant',
+        exists: async ({ db, tenantId }) => !!(await db.auditWorkpaper.findFirst({ where: { tenantId }, select: { id: true } })),
+        run: async ({ api, c, ownerUserId }) => {
+            /*
+                THE PILOT REFUSES AN OWNER WHO IS NOT SECOND LINE, and the seed
+                declares no line of defence at all — the column is NULL, which
+                reads as "not declared" and satisfies no check. So this is set
+                first, through the route a person would use.
+            */
+            const owner = await ownerUserId();
+            const membership = await c.db.tenantMembership.findFirst({
+                where: { tenantId: c.tenantId, userId: owner },
+                select: { id: true },
+            });
+            if (!membership) throw new Error('the signed-in owner holds no membership of the seeded workspace');
+            await api.put(`/api/t/${c.tenantSlug}/admin/members/${membership.id}/line-of-defence`, { lineOfDefence: 'SECOND' });
+
+            /*
+                AND THE PILOT RETURNS ITS REFUSAL RATHER THAN THROWING.
+
+                The first version of this fixture ignored the response and then
+                reported my own sentence, "set up no procedure test plan to run",
+                which named nothing anybody could act on and cost a nightly
+                cycle. A refusal is `{ ok: false, refusal, detail }`; a step that
+                did not change carries its own outcome. Both are reported here,
+                so the NEXT failure says which precondition stopped it.
+            */
+            type PilotStepLine = { kind?: string; outcome?: string; waitingOn?: string };
+            const pilot = await api.post<{
+                ok?: boolean;
+                refusal?: string;
+                detail?: string;
+                steps?: readonly PilotStepLine[];
+            }>(`/api/t/${c.tenantSlug}/admin/agents/audit-pilot`, { apply: true });
+            if (pilot && pilot.ok === false) {
+                throw new Error(`the audit pilot refused: ${String(pilot.refusal)} — ${String(pilot.detail)}`);
+            }
+            const plan = await c.db.controlTestPlan.findFirst({
+                where: { tenantId: c.tenantId, automationType: 'INTEGRATION' },
+                orderBy: { createdAt: 'desc' },
+                select: { id: true },
+            });
+            if (!plan) {
+                const steps = pilot?.steps?.length
+                    ? pilot.steps.map((x) => `${x.kind}=${x.outcome}${x.waitingOn ? `(${x.waitingOn})` : ''}`).join(' ')
+                    : 'no steps reported';
+                throw new Error(`the audit pilot set up no procedure test plan to run; its steps were: ${steps}`);
+            }
+            await api.post(`/api/t/${c.tenantSlug}/tests/plans/${plan.id}/runs`, {});
+        },
+    },
+    {
         what: 'access review',
         audience: 'tenant',
         exists: async ({ db, tenantId }) => !!(await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } })),

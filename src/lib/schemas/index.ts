@@ -1257,9 +1257,9 @@ export const UpdateVendorSchema = z.object({
 });
 
 export const CreateVendorDocumentSchema = z.object({
-    // The types a person may record now (#6017): a service-organisation report
-    // type is readable before it is recordable, so it is refused here until
-    // deploy 2 sets SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE.
+    // The types a person may record now (#6017). Since deploy 2 this is every
+    // type; SERVICE_ORGANISATION_REPORT_TYPES_RECORDABLE is the brake that would
+    // take the service-organisation report types out again.
     type: z.enum(RECORDABLE_VENDOR_DOCUMENT_TYPES),
     fileId: z.string().optional().nullable(),
     externalUrl: z.string().url().max(1000).optional().nullable(),
@@ -1271,6 +1271,26 @@ export const CreateVendorDocumentSchema = z.object({
     // + trimmed at the usecase boundary; null/empty maps to "no folder".
     folder: z.string().max(120).optional().nullable(),
 }).strip();
+
+// #6017 — a client-side control (complementary user entity control) a vendor's
+// report says the client must operate. Numbers and paraphrase only: the
+// report's own number, and a short paraphrase, never pasted report text.
+export const VENDOR_CLIENT_CONTROL_REFERENCE_MAX = 40;
+export const VENDOR_CLIENT_CONTROL_DESCRIPTION_MAX = 1000;
+
+export const CreateVendorClientControlSchema = z.object({
+    reference: z.string().max(VENDOR_CLIENT_CONTROL_REFERENCE_MAX).optional().nullable(),
+    description: z.string().trim().min(1).max(VENDOR_CLIENT_CONTROL_DESCRIPTION_MAX),
+    documentId: z.string().min(1).max(100).optional().nullable(),
+    controlId: z.string().min(1).max(100).optional().nullable(),
+}).strict();
+
+export const UpdateVendorClientControlSchema = z.object({
+    reference: z.string().max(VENDOR_CLIENT_CONTROL_REFERENCE_MAX).optional().nullable(),
+    description: z.string().trim().min(1).max(VENDOR_CLIENT_CONTROL_DESCRIPTION_MAX).optional(),
+    documentId: z.string().min(1).max(100).optional().nullable(),
+    controlId: z.string().min(1).max(100).optional().nullable(),
+}).strict();
 
 export const StartAssessmentSchema = z.object({
     templateKey: z.string().min(1).max(100),

@@ -321,7 +321,7 @@ describe('RAG evaluation record: spend and the shared cost meter (0.6)', () => {
         expect(refusalOf({ ...makeRecord(set), status: 'PARTIAL' }, set)).toBe('MALFORMED_RECORD');
         expect(refusalOf({ ...makeRecord(set), spendUsd: -0.01 }, set)).toBe('MALFORMED_RECORD');
         // No record can have cost more than the decided nightly cap.
-        expect(refusalOf({ ...makeRecord(set), spendUsd: 6.51 }, set)).toBe('MALFORMED_RECORD');
+        expect(refusalOf({ ...makeRecord(set), spendUsd: 12.51 }, set)).toBe('MALFORMED_RECORD');
     });
 
     it('refuses a record priced under another table, or by a judge the table does not price', () => {

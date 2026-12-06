@@ -24,10 +24,11 @@
  * own `url` (its A2A endpoint) plus `/invitations`. A code cannot redirect the
  * acceptance, and its token, anywhere else.
  */
-import { createHash, randomBytes, sign as cryptoSign, verify as cryptoVerify, type KeyObject } from 'node:crypto';
+import { createHash, randomBytes, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
 
 import { ed25519PublicKeyFromMaterial } from '@/lib/mcp/receipt-verification';
+import { signHexWithSuite, verifyHexWithSuite } from '@/lib/security/signature-suite';
 
 export const PEER_INVITATION_PREFIX = 'iflinv_';
 export const PEER_INVITATION_ACCEPT_VERSION = 'inflect-a2a-invitation-accept/1';
@@ -107,18 +108,14 @@ export type PeerInvitationAcceptBody = z.infer<typeof PeerInvitationAcceptBodySc
 
 /** The acceptor's signature over the exact body bytes, Ed25519, hex. */
 export function signPeerInvitationAcceptance(body: string, privateKey: KeyObject): string {
-    return cryptoSign(null, Buffer.from(body, 'utf8'), privateKey).toString('hex');
+    return signHexWithSuite('ed25519', Buffer.from(body, 'utf8'), { ed25519: privateKey });
 }
 
 export function verifyPeerInvitationAcceptance(body: string, signatureHex: string | null, publicKey: string): boolean {
-    if (!signatureHex || !/^[0-9a-f]{128}$/.test(signatureHex)) return false;
+    if (!signatureHex) return false;
     const key = ed25519PublicKeyFromMaterial(publicKey);
     if (!key) return false;
-    try {
-        return cryptoVerify(null, Buffer.from(body, 'utf8'), key, Buffer.from(signatureHex, 'hex'));
-    } catch {
-        return false;
-    }
+    return verifyHexWithSuite('ed25519', Buffer.from(body, 'utf8'), signatureHex, { ed25519: key });
 }
 
 /** The inviter's answer: the bearer it issued the acceptor, nothing else. */

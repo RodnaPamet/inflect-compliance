@@ -189,7 +189,11 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // parsing Phase 0.3): `parse-fidelity.yml:docling`, dispatch only,
         // before `postgres-pgvector-image.yml` ('pa' < 'po'). One mid-file
         // insert, +5/-0.
-        keyOrderSha: 'a957a4026e3cab330cfeee0236866969f9e9e66307b26a797ef161e444b61ac0',
+        // Updated 2026-12-04 for the weekly TLS key-exchange check (#6086):
+        // `tls-key-exchange.yml:hybrid-group` and `:notify-on-failure`, after
+        // `tei-embed-image.yml` and before `vm-apply.yml` ('te' < 'tl' < 'v').
+        // Two mid-file inserts, +10/-0.
+        keyOrderSha: 'a9341d589cce449b96d2306e4388c6fdd69f4ba39e3590e054e67503dafebb27',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
@@ -356,7 +360,12 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `docs/plan-prisma-7-migration.md` and before
         // `docs/primitives-api-reference.md` ('pl' < 'po' < 'pr'), +3/-0 against
         // main; the previous digest matched main's file before the insert.
-        keyOrderSha: 'e53ecd4e5c5a79ece1d4e9233fcdd8c72eed6bf32181274af011aed774fe3235',
+        //
+        // Moved 2026-12-05 by one sorted ADDITION, docs/cryptography-inventory.md
+        // (#6087), after `docs/coverage-policy.md` and before `docs/dast.md`
+        // ('co' < 'cr' < 'da'), +3/-0 against main; the previous
+        // digest matched main's file before the insert.
+        keyOrderSha: '7f919f31332411202dc4c789b629658d1f803420bac922b06bb962ca2c5363a4',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

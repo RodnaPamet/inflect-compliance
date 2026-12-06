@@ -100,7 +100,14 @@ import {
 import { engagePeerKill, liftPeerKill, listPeerKills } from '@/app-layer/usecases/a2a-peer-kill';
 import { listPeerMessages } from '@/app-layer/usecases/a2a-messages';
 import { handleInboundA2a } from '@/app-layer/usecases/a2a-inbound';
+import {
+    MAX_OPEN_A2A_STREAMS_PER_PRINCIPAL,
+    _resetOpenA2aStreamsForTesting,
+    reserveA2aStream,
+} from '@/lib/agentic/a2a/stream';
 import { dispatchA2aSend } from '@/app-layer/usecases/a2a-outbound';
+import { A2A_PUSH_MAX_ATTEMPTS, deliverDueA2aPushes } from '@/app-layer/usecases/a2a-push';
+import { A2A_PUSH_TOKEN_HEADER } from '@/lib/agentic/a2a/client';
 import { runExternalWriteDispatch } from '@/app-layer/usecases/external-write-dispatch';
 import { reconcileAcceptedExternalWrites } from '@/app-layer/usecases/external-write-reconcile';
 import { approveAgentProposal } from '@/app-layer/usecases/agent-proposals';
@@ -471,6 +478,484 @@ describe('inbound: a pinned peer\'s task becomes a run for its receiving agent',
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
+// 1a. streaming (#6123): what tasks/get would say, each event signed in its id
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** A finished stream's events, in order. */
+async function streamEvents(stream: ReadableStream<Uint8Array> | undefined): Promise<Array<{ id?: string; data: string }>> {
+    expect(stream).toBeDefined();
+    const text = await new Response(stream).text();
+    return text
+        .split('\n\n')
+        .filter((block) => /^(id|data): /m.test(block))
+        .map((block) => {
+            const id = /^id: (.*)$/m.exec(block)?.[1];
+            const data = /^data: (.*)$/m.exec(block)![1];
+            return id === undefined ? { data } : { id, data };
+        });
+}
+
+describe('streaming: a pinned peer follows its task as a stream (#6123)', () => {
+    afterEach(() => _resetOpenA2aStreamsForTesting());
+
+    it('message/stream starts the run and streams it; every event carries its own receipt, kept and verifiable', async () => {
+        const body = { ...FakeA2aPeer.sendBody('diagnostic', 'Stream the posture'), method: 'message/stream' };
+        const res = await inbound(T1, body);
+        expect(res.status).toBe(200);
+        expect(res.outcome).toBe('STREAMING');
+        expect(res.headers['content-type']).toBe('text/event-stream');
+        expect(res.headers[A2A_RECEIPT_HEADER]).toBeUndefined();
+
+        const run = await prisma.workflowRun.findUniqueOrThrow({
+            where: { id: res.runId! },
+            select: { inboundMessageId: true, inboundPeerId: true },
+        });
+        expect(run.inboundPeerId).toBe(world[T1].peerId);
+        const task = await prisma.peerAgentMessage.findUniqueOrThrow({ where: { id: run.inboundMessageId! } });
+        expect(task).toMatchObject({ direction: 'INBOUND', kind: 'TASK', method: 'message/stream' });
+
+        const events = await streamEvents(res.stream);
+        expect(events.length).toBeGreaterThanOrEqual(1);
+        // The run ran inline, so the stream's last event is how it ended.
+        const last = JSON.parse(events[events.length - 1].data);
+        expect(last.result).toMatchObject({ kind: 'task', id: res.runId, status: { state: 'completed' } });
+
+        // Each event's `id:` is a RESULT receipt over that event's exact bytes,
+        // answering the peer's TASK, verifiable as the peer verifies a header.
+        for (const event of events) {
+            const verdict = verifyA2aReceiptHeader(event.id ?? null, world[T1].inflectPublicKey, {
+                kind: 'RESULT',
+                sender: inflectA2aIdentity(ORIGIN, T1),
+                recipient: world[T1].peer.cardUrl,
+                bodyDigest: a2aBodyDigest(event.data),
+                relatesTo: JSON.parse(task.receiptJson).messageId,
+            });
+            expect(verdict.ok).toBe(true);
+        }
+        // And each is kept, write-once, beside the run it reports.
+        const kept = await asApp(T1, (db) =>
+            db.peerAgentMessage.findMany({ where: { tenantId: T1, runId: res.runId, direction: 'OUTBOUND' } }),
+        );
+        expect(kept).toHaveLength(events.length);
+        for (const row of kept) expect(verifyStoredA2aReceipt(row, world[T1].inflectPublicKey)).toBe(true);
+    });
+
+    it('tasks/resubscribe follows a run this peer started, and refuses anyone else\'s', async () => {
+        const started = await inbound(T1, FakeA2aPeer.sendBody('diagnostic', 'Posture again'));
+        const sub = (id: string) => ({ jsonrpc: '2.0', id: 's1', method: 'tasks/resubscribe', params: { id } });
+        const res = await inbound(T1, sub(started.runId!));
+        expect(res.outcome).toBe('STREAMING');
+        const events = await streamEvents(res.stream);
+        expect(events).toHaveLength(1);
+        expect(JSON.parse(events[0].data).result).toMatchObject({ id: started.runId, status: { state: 'completed' } });
+
+        const other = await prisma.workflowRun.create({
+            data: { tenantId: T1, workflowKey: 'diagnostic', status: 'COMPLETED', agentId: null },
+        });
+        expect((await inbound(T1, sub(other.id))).outcome).toBe('TASK_NOT_FOUND');
+    });
+
+    it('a peer holding the most open streams is refused, having started nothing', async () => {
+        const held = Array.from({ length: MAX_OPEN_A2A_STREAMS_PER_PRINCIPAL }, () =>
+            reserveA2aStream(`peer:${world[T1].peerId}`),
+        );
+        expect(held.every(Boolean)).toBe(true);
+        const before = await prisma.workflowRun.count({ where: { tenantId: T1 } });
+        const res = await inbound(T1, { ...FakeA2aPeer.sendBody('diagnostic', 'One too many'), method: 'message/stream' });
+        expect(res.status).toBe(429);
+        expect(res.outcome).toBe('STREAM_LIMIT');
+        expect(res.body).toMatch(GENERIC);
+        expect(await prisma.workflowRun.count({ where: { tenantId: T1 } })).toBe(before);
+        expect(await deniedReasons(T1)).toContain('STREAM_LIMIT');
+        held.forEach((slot) => slot!.release());
+    });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 1c. push notifications (#6123): to the one URL saved for the peer, signed
+// ═════════════════════════════════════════════════════════════════════════════
+
+const PUSH_URL = 'https://push.peer.one.example/a2a/notify';
+
+/** A push receiver behind the wire's test seam: records what it was sent, answers `status`. */
+function pushReceiver(status = 200) {
+    const got: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
+    const fetchImpl = async (url: string, init: RequestInit) => {
+        got.push({ url, headers: Object.fromEntries(new Headers(init.headers).entries()), body: String(init.body) });
+        return new Response(null, { status });
+    };
+    return { got, fetchImpl };
+}
+
+const withPush = (text: string, config: Record<string, unknown>) => {
+    const body = FakeA2aPeer.sendBody('diagnostic', text) as { params: Record<string, unknown> };
+    return { ...body, params: { ...body.params, configuration: { pushNotificationConfig: config } } };
+};
+
+describe('push notifications: a pinned peer is told when its task moves (#6123)', () => {
+    afterEach(async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: null });
+        await prisma.a2aPushDelivery.deleteMany({ where: { tenantId: { in: TENANTS } } });
+        await prisma.a2aPushSubscription.deleteMany({ where: { tenantId: { in: TENANTS } } });
+    });
+
+    it('with no push URL saved, a push configuration is refused and starts nothing', async () => {
+        const before = await prisma.workflowRun.count({ where: { tenantId: T1 } });
+        const res = await inbound(T1, withPush('Push me', { url: PUSH_URL }));
+        expect(res.outcome).toBe('PUSH_URL_NOT_ON_FILE');
+        expect(res.body).toMatch(GENERIC);
+        expect(await prisma.workflowRun.count({ where: { tenantId: T1 } })).toBe(before);
+    });
+
+    it('the push URL is a public https address, saved only by the register key', async () => {
+        await expect(updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: 'http://push.peer.one.example/' })).rejects.toThrow(/https/);
+        await expect(updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: 'https://u:p@push.peer.one.example/' })).rejects.toThrow(
+            /credentials|https/,
+        );
+        const reader = makeRequestContext('READER', { tenantId: T1, tenantSlug: T1, userId: world[T1].ownerUserId });
+        await expect(updatePeerAgent(reader, world[T1].peerId, { pushUrl: PUSH_URL })).rejects.toThrow(/agent_registry/);
+        const saved = await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        expect(saved.pushUrl).toBe(PUSH_URL);
+    });
+
+    it('a configuration naming any other URL is refused, whatever the peer says', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const res = await inbound(T1, withPush('Elsewhere', { url: 'https://attacker.example/collect' }));
+        expect(res.outcome).toBe('PUSH_URL_NOT_ON_FILE');
+        expect(await deniedReasons(T1)).toContain('PUSH_URL_NOT_ON_FILE');
+    });
+
+    it('message/send with the saved URL subscribes; the push is the task as tasks/get says it, signed, with the token', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const res = await inbound(T1, withPush('Push the posture', { url: PUSH_URL, token: 'peer-own-token' }));
+        expect(res.status).toBe(200);
+        const runId = res.runId!;
+
+        const sub = await asApp(T1, (db) => db.a2aPushSubscription.findFirstOrThrow({ where: { tenantId: T1, runId } }));
+        expect(sub).toMatchObject({ peerId: world[T1].peerId, url: PUSH_URL, notificationToken: 'peer-own-token' });
+        // The token is encrypted at rest.
+        const raw = await prisma.$queryRawUnsafe<{ notificationToken: string }[]>(
+            `SELECT "notificationToken" FROM "A2aPushSubscription" WHERE "id" = $1`,
+            sub.id,
+        );
+        expect(raw[0].notificationToken).not.toBe('peer-own-token');
+
+        // The run ran inline and had ended before the subscription existed: the
+        // subscription itself queued one push for the status it found.
+        const due = await prisma.a2aPushDelivery.findMany({ where: { tenantId: T1, subscriptionId: sub.id } });
+        expect(due.map((d) => d.runStatus)).toEqual(['COMPLETED']);
+
+        const receiver = pushReceiver();
+        const swept = await deliverDueA2aPushes({ tenantId: T1, fetchImpl: receiver.fetchImpl, card: seam(T1) });
+        expect(swept).toMatchObject({ due: 1, delivered: 1, failed: 0 });
+        expect(receiver.got).toHaveLength(1);
+        const [push] = receiver.got;
+        expect(push.url).toBe(PUSH_URL);
+        expect(push.headers[A2A_PUSH_TOKEN_HEADER]).toBe('peer-own-token');
+        expect(JSON.parse(push.body)).toMatchObject({ kind: 'task', id: runId, status: { state: 'completed' } });
+
+        // A RESULT receipt over the exact bytes, answering the TASK that subscribed.
+        const { inboundMessageId } = await prisma.workflowRun.findUniqueOrThrow({
+            where: { id: runId },
+            select: { inboundMessageId: true },
+        });
+        const task = await prisma.peerAgentMessage.findUniqueOrThrow({ where: { id: inboundMessageId! } });
+        const verdict = verifyA2aReceiptHeader(push.headers[A2A_RECEIPT_HEADER] ?? null, world[T1].inflectPublicKey, {
+            kind: 'RESULT',
+            sender: inflectA2aIdentity(ORIGIN, T1),
+            recipient: world[T1].peer.cardUrl,
+            bodyDigest: a2aBodyDigest(push.body),
+            relatesTo: JSON.parse(task.receiptJson).messageId,
+        });
+        expect(verdict.ok).toBe(true);
+        const settled = await prisma.a2aPushDelivery.findFirstOrThrow({ where: { tenantId: T1, subscriptionId: sub.id } });
+        expect(settled.deliveredAt).not.toBeNull();
+
+        // Delivered once: a second sweep sends nothing.
+        const again = pushReceiver();
+        expect((await deliverDueA2aPushes({ tenantId: T1, fetchImpl: again.fetchImpl, card: seam(T1) })).due).toBe(0);
+        expect(again.got).toHaveLength(0);
+    });
+
+    it('the trigger queues a push for every status change of a subscribed run, under app_user too', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const res = await inbound(T1, withPush('Trigger', { url: PUSH_URL }));
+        const runId = res.runId!;
+        await asApp(T1, (db) => db.workflowRun.update({ where: { id: runId }, data: { status: 'FAILED' } }));
+        await asApp(T1, (db) => db.workflowRun.update({ where: { id: runId }, data: { status: 'FAILED' } }));
+        const rows = await prisma.a2aPushDelivery.findMany({
+            where: { tenantId: T1, subscription: { runId } },
+            orderBy: { createdAt: 'asc' },
+        });
+        // One for the status found at subscription, one for the change; the
+        // write that changed nothing queued nothing.
+        expect(rows.map((r) => r.runStatus)).toEqual(['COMPLETED', 'FAILED']);
+    });
+
+    it('set, get, list and delete on the peer\'s own task; another task is not found', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const started = await inbound(T1, FakeA2aPeer.sendBody('diagnostic', 'No push yet'));
+        const runId = started.runId!;
+        const rpc = (method: string, params: Record<string, unknown>) => ({ jsonrpc: '2.0', id: 'p1', method, params });
+        const result = (r: { body: string }) => JSON.parse(r.body).result;
+
+        const set = await inbound(
+            T1,
+            rpc('tasks/pushNotificationConfig/set', { taskId: runId, pushNotificationConfig: { id: 'cfg-1', url: PUSH_URL, token: 'tk' } }),
+        );
+        expect(result(set)).toEqual({ taskId: runId, pushNotificationConfig: { id: 'cfg-1', url: PUSH_URL } });
+        expect(set.body).not.toContain('tk');
+
+        const got = await inbound(T1, rpc('tasks/pushNotificationConfig/get', { id: runId, pushNotificationConfigId: 'cfg-1' }));
+        expect(result(got)).toEqual({ taskId: runId, pushNotificationConfig: { id: 'cfg-1', url: PUSH_URL } });
+        const listed = await inbound(T1, rpc('tasks/pushNotificationConfig/list', { id: runId }));
+        expect(result(listed)).toEqual([{ taskId: runId, pushNotificationConfig: { id: 'cfg-1', url: PUSH_URL } }]);
+
+        const wrongUrl = await inbound(
+            T1,
+            rpc('tasks/pushNotificationConfig/set', { taskId: runId, pushNotificationConfig: { url: 'https://elsewhere.example/' } }),
+        );
+        expect(wrongUrl.outcome).toBe('PUSH_URL_NOT_ON_FILE');
+
+        const deleted = await inbound(T1, rpc('tasks/pushNotificationConfig/delete', { id: runId, pushNotificationConfigId: 'cfg-1' }));
+        expect(result(deleted)).toBeNull();
+        expect(await prisma.a2aPushSubscription.count({ where: { tenantId: T1, runId } })).toBe(0);
+        const gone = await inbound(T1, rpc('tasks/pushNotificationConfig/get', { id: runId }));
+        expect(gone.outcome).toBe('TASK_NOT_FOUND');
+
+        const other = await prisma.workflowRun.create({
+            data: { tenantId: T1, workflowKey: 'diagnostic', status: 'COMPLETED', agentId: null },
+        });
+        const foreign = await inbound(
+            T1,
+            rpc('tasks/pushNotificationConfig/set', { taskId: other.id, pushNotificationConfig: { url: PUSH_URL } }),
+        );
+        expect(foreign.outcome).toBe('TASK_NOT_FOUND');
+    });
+
+    it('a failing receiver is retried with back-off, then given up; tasks/get still answers', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const res = await inbound(T1, withPush('Flaky receiver', { url: PUSH_URL }));
+        const runId = res.runId!;
+        const down = pushReceiver(503);
+        let now = new Date();
+        for (let attempt = 1; attempt <= A2A_PUSH_MAX_ATTEMPTS; attempt++) {
+            await deliverDueA2aPushes({ tenantId: T1, fetchImpl: down.fetchImpl, card: seam(T1), now });
+            // Not due again until its back-off has passed.
+            expect((await deliverDueA2aPushes({ tenantId: T1, fetchImpl: down.fetchImpl, card: seam(T1), now })).due).toBe(0);
+            now = new Date(now.getTime() + 10 * 60_000);
+        }
+        expect(down.got).toHaveLength(A2A_PUSH_MAX_ATTEMPTS);
+        const row = await prisma.a2aPushDelivery.findFirstOrThrow({ where: { tenantId: T1, subscription: { runId } } });
+        expect(row).toMatchObject({ attempts: A2A_PUSH_MAX_ATTEMPTS, failReason: 'DELIVERY_FAILED', deliveredAt: null });
+        expect(row.failedAt).not.toBeNull();
+
+        const get = await inbound(T1, { jsonrpc: '2.0', id: 'g', method: 'tasks/get', params: { id: runId } });
+        expect(JSON.parse(get.body).result).toMatchObject({ id: runId, status: { state: 'completed' } });
+    });
+
+    it('a push whose URL was changed since, or whose peer is killed, is given up unsent', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const first = await inbound(T1, withPush('Moved', { url: PUSH_URL }));
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: 'https://push.peer.one.example/elsewhere' });
+        const receiver = pushReceiver();
+        await deliverDueA2aPushes({ tenantId: T1, fetchImpl: receiver.fetchImpl, card: seam(T1) });
+        expect(receiver.got).toHaveLength(0);
+        const moved = await prisma.a2aPushDelivery.findFirstOrThrow({ where: { tenantId: T1, subscription: { runId: first.runId! } } });
+        expect(moved.failReason).toBe('PUSH_URL_CHANGED');
+
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const second = await inbound(T1, withPush('Killed', { url: PUSH_URL }));
+        await engagePeerKill(ownerCtx(T1), world[T1].peerId, { reason: 'push test' });
+        try {
+            await deliverDueA2aPushes({ tenantId: T1, fetchImpl: receiver.fetchImpl, card: seam(T1) });
+        } finally {
+            await liftPeerKill(ownerCtx(T1), world[T1].peerId, { liftReason: 'push test done' });
+        }
+        expect(receiver.got).toHaveLength(0);
+        const killed = await prisma.a2aPushDelivery.findFirstOrThrow({ where: { tenantId: T1, subscription: { runId: second.runId! } } });
+        expect(killed.failReason).toBe('PEER_KILLED');
+    });
+
+    it('under app_user, a tenant sees only its own subscriptions and pushes', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        await inbound(T1, withPush('Tenant one', { url: PUSH_URL }));
+        const t2Url = 'https://push.peer.two.example/notify';
+        await updatePeerAgent(ownerCtx(T2), world[T2].peerId, { pushUrl: t2Url });
+        try {
+            await inbound(T2, withPush('Tenant two', { url: t2Url }));
+            const seen = await asTenant(T2, async (tx) => ({
+                subs: await tx.a2aPushSubscription.findMany({ select: { tenantId: true } }),
+                pushes: await tx.a2aPushDelivery.findMany({ select: { tenantId: true } }),
+            }));
+            expect(seen.subs.length).toBeGreaterThan(0);
+            for (const rows of Object.values(seen)) expect(new Set(rows.map((r) => r.tenantId))).toEqual(new Set([T2]));
+        } finally {
+            await updatePeerAgent(ownerCtx(T2), world[T2].peerId, { pushUrl: null });
+        }
+    });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 1d. the extended card (#6124): this peer's own view, and nothing else
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe('the extended card: a pinned peer reads its own view (#6124)', () => {
+    afterEach(async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: null });
+    });
+
+    it('answers the public card plus the workflows its credential admits, its quota and its push URL, signed', async () => {
+        await updatePeerAgent(ownerCtx(T1), world[T1].peerId, { pushUrl: PUSH_URL });
+        const res = await inbound(T1, { jsonrpc: '2.0', id: 'x1', method: 'agent/getAuthenticatedExtendedCard' });
+        expect(res.status).toBe(200);
+        const card = JSON.parse(res.body).result;
+        expect(card.url).toBe(`${ORIGIN}/api/a2a/${T1}`);
+        expect(card.supportsAuthenticatedExtendedCard).toBe(true);
+        expect(card.skills.map((s: { id: string }) => s.id)).toEqual(['a2a-test-ungranted', 'diagnostic']);
+        expect(card['x-inflect-peer']).toEqual({ inboundMessagesPerHour: 60, pushUrl: PUSH_URL });
+        // An answer, not a pinned document: the receipt covers it, no card signature does.
+        expect(card['x-inflect-signature']).toBeUndefined();
+        const verdict = verifyA2aReceiptHeader(res.headers[A2A_RECEIPT_HEADER] ?? null, world[T1].inflectPublicKey, {
+            kind: 'RESULT',
+            sender: inflectA2aIdentity(ORIGIN, T1),
+            recipient: world[T1].peer.cardUrl,
+            bodyDigest: a2aBodyDigest(res.body),
+        });
+        expect(verdict.ok).toBe(true);
+        // Nothing about the other tenant's peer, its agent or its URL.
+        expect(res.body).not.toContain(world[T2].peerId);
+        expect(res.body).not.toContain(world[T2].agentId);
+        expect(res.body).not.toContain(T2);
+    });
+
+    it('carries parameters it does not take as a refusal', async () => {
+        const res = await inbound(T1, { jsonrpc: '2.0', id: 'x2', method: 'agent/getAuthenticatedExtendedCard', params: { all: true } });
+        expect(res.outcome).toBe('PARAMS_INVALID');
+    });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 1b. tasks/list (#6122): the tasks THIS peer started, thirty days, state only
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe('tasks/list: a pinned peer lists the tasks it started, and nothing else', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const list = (params: Record<string, unknown> = {}) => ({ jsonrpc: '2.0', id: 'l1', method: 'tasks/list', params });
+
+    /** Start from no runs of this peer's, then seed them with chosen start times. */
+    async function seedRuns(rows: Array<{ ago: number; status: 'COMPLETED' | 'FAILED' | 'RUNNING' | 'ABORTED'; peer?: string | null }>) {
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+            await tx.$executeRawUnsafe(`DELETE FROM "WorkflowRun" WHERE "tenantId" = $1`, T1);
+        });
+        const now = Date.now();
+        const ids: string[] = [];
+        for (const row of rows) {
+            const run = await prisma.workflowRun.create({
+                data: {
+                    tenantId: T1,
+                    workflowKey: 'diagnostic',
+                    status: row.status,
+                    agentId: null,
+                    // The peer and its message are written as a pair (a CHECK);
+                    // the message id is a plain id with no FK.
+                    ...(row.peer === null
+                        ? {}
+                        : { inboundPeerId: row.peer ?? world[T1].peerId, inboundMessageId: `seeded-${ids.length}` }),
+                    startedAt: new Date(now - row.ago),
+                },
+            });
+            ids.push(run.id);
+        }
+        return ids;
+    }
+
+    it('lists its own runs of the last thirty days, newest first, state only, and signs the answer', async () => {
+        const [recent, older, , stale, otherPeers, nobodys] = await seedRuns([
+            { ago: 1 * DAY, status: 'COMPLETED' },
+            { ago: 5 * DAY, status: 'FAILED' },
+            { ago: 29 * DAY, status: 'RUNNING' },
+            { ago: 31 * DAY, status: 'COMPLETED' },
+            { ago: 2 * DAY, status: 'COMPLETED', peer: 'another-peer-in-this-tenant' },
+            { ago: 3 * DAY, status: 'COMPLETED', peer: null },
+        ]);
+
+        const res = await inbound(T1, list());
+        expect(res.outcome).toBe('ANSWERED');
+        const result = JSON.parse(res.body).result as {
+            tasks: Array<Record<string, unknown>>;
+            nextPageToken: string;
+            pageSize: number;
+            totalSize: number;
+        };
+        expect(result.totalSize).toBe(3);
+        expect(result.pageSize).toBe(50);
+        expect(result.nextPageToken).toBe('');
+        expect(result.tasks.map((t) => t.id)).toEqual([recent, older, expect.any(String)]);
+        expect(result.tasks.map((t) => (t.status as { state: string }).state)).toEqual(['completed', 'failed', 'working']);
+        // Nobody else's run, nothing past the window.
+        expect(result.tasks.map((t) => t.id)).not.toContain(stale);
+        expect(result.tasks.map((t) => t.id)).not.toContain(otherPeers);
+        expect(result.tasks.map((t) => t.id)).not.toContain(nobodys);
+        // STATE ONLY: no answer, no proposals, whatever the peer asked for.
+        for (const task of result.tasks) {
+            expect(Object.keys(task).sort()).toEqual(['contextId', 'id', 'kind', 'status']);
+            expect(Object.keys(task.status as object).sort()).toEqual(['state', 'timestamp']);
+        }
+        const withArtifacts = JSON.parse((await inbound(T1, list({ includeArtifacts: true }))).body).result;
+        expect(withArtifacts.tasks[0]).not.toHaveProperty('artifacts');
+
+        // Kept like every other message, under the method the peer signed.
+        const kept = await asApp(T1, (db) =>
+            db.peerAgentMessage.findMany({
+                where: { peerId: world[T1].peerId, direction: 'INBOUND', kind: 'TASK', method: 'tasks/list' },
+                select: { id: true },
+            }),
+        );
+        expect(kept.length).toBeGreaterThanOrEqual(1);
+        expect(res.headers['x-inflect-a2a-receipt']).toEqual(expect.any(String));
+    });
+
+    it('pages newest first by token, every task once, and ends with an empty token', async () => {
+        const ids = await seedRuns([1, 2, 3, 4, 5].map((d) => ({ ago: d * DAY, status: 'COMPLETED' as const })));
+        const seen: string[] = [];
+        let token: string | undefined;
+        for (let page = 0; page < 5; page += 1) {
+            const result = JSON.parse((await inbound(T1, list({ pageSize: 2, ...(token ? { pageToken: token } : {}) }))).body)
+                .result as { tasks: Array<{ id: string }>; nextPageToken: string; totalSize: number };
+            expect(result.totalSize).toBe(5);
+            seen.push(...result.tasks.map((t) => t.id));
+            if (!result.nextPageToken) break;
+            token = result.nextPageToken;
+        }
+        expect(seen).toEqual(ids);
+    });
+
+    it('filters by state in either spelling, and by context', async () => {
+        const [done, failed] = await seedRuns([
+            { ago: DAY, status: 'COMPLETED' },
+            { ago: 2 * DAY, status: 'FAILED' },
+        ]);
+        const ids = async (params: Record<string, unknown>) =>
+            (JSON.parse((await inbound(T1, list(params))).body).result.tasks as Array<{ id: string }>).map((t) => t.id);
+        expect(await ids({ status: 'completed' })).toEqual([done]);
+        expect(await ids({ status: 'TASK_STATE_FAILED' })).toEqual([failed]);
+        expect(await ids({ contextId: failed })).toEqual([failed]);
+    });
+
+    it.each([
+        ['a page token it did not issue', { pageToken: 'bm90LW91cnM' }],
+        ['an unknown state', { status: 'constructor' }],
+        ['a page size over the maximum', { pageSize: 101 }],
+    ])('refuses %s, generically', async (_label, params) => {
+        const res = await inbound(T1, list(params));
+        expect(res.outcome).toBe('PARAMS_INVALID');
+        expect(res.body).toMatch(GENERIC);
+    });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
 // 2. INBOUND REFUSALS
 // ═════════════════════════════════════════════════════════════════════════════
 
@@ -589,7 +1074,14 @@ describe('inbound refusals: generic to the peer, named in the audit row', () => 
         const file = FakeA2aPeer.sendBody('diagnostic', '', { parts: [{ kind: 'file', file: { uri: 'https://169.254.169.254/' } }] });
         expect((await inbound(T1, file)).outcome).toBe('FILE_PART_REFUSED');
         const push = FakeA2aPeer.sendBody('diagnostic', 'hi') as { params: Record<string, unknown> };
+        // A push configuration is accepted only for the URL an administrator
+        // saved for the peer (#6123), so an address the peer chose is refused.
         push.params.configuration = { pushNotificationConfig: { url: 'https://callback.evil.example' } };
+        expect((await inbound(T1, push)).outcome).toBe('PUSH_URL_NOT_ON_FILE');
+        // And one asking Inflect to authenticate to the receiver is malformed for us.
+        push.params.configuration = {
+            pushNotificationConfig: { url: 'https://callback.evil.example', authentication: { schemes: ['Bearer'] } },
+        };
         expect((await inbound(T1, push)).outcome).toBe('PUSH_NOTIFICATION_REFUSED');
     });
 

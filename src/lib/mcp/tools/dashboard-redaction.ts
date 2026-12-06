@@ -169,7 +169,7 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
     'vendors.view': [
         'Vendor', 'VendorAnswerProposal', 'VendorAssessment', 'VendorAssessmentAnswer',
         'VendorAssessmentTemplate', 'VendorAssessmentTemplateQuestion',
-        'VendorAssessmentTemplateSection', 'VendorContact', 'VendorDocExtraction',
+        'VendorAssessmentTemplateSection', 'VendorClientControl', 'VendorContact', 'VendorDocExtraction',
         'VendorDocument', 'VendorEvidenceBundle', 'VendorEvidenceBundleItem', 'VendorLink',
         'VendorMonitor', 'VendorPostureEvent', 'VendorRelationship',
         'QuestionnaireTemplate', 'QuestionnaireQuestion',
@@ -228,6 +228,8 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'PeerAgent', 'PeerAgentMessage', 'PeerAgentReplyDelivery', 'PeerAgentKillSwitch',
         'PeerAgentInboundCredential', 'PeerInvitation', 'TenantA2aSigningKey',
         'HostConsumer', 'HostConsumerMessage', 'HostConsumerKillSwitch',
+        // A pinned peer's push subscriptions and their outbox (#6123).
+        'A2aPushSubscription', 'A2aPushDelivery',
         // An AGENT campaign's packs, narrowings and second-human samples: every
         // read of them narrows to the campaign's reviewer or a register reader
         // (CLAUDE.md, "Agent recertification"). The reviewer half depends on
