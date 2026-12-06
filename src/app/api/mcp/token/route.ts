@@ -91,6 +91,8 @@ export const POST = withApiErrorHandling(
         // No `Cache-Control: no-store`-worthy secret goes anywhere but the body,
         // and the body is the token — so say so explicitly rather than relying
         // on a default. A cached exchange response is a shared credential.
+        // 200, not 201: RFC 6749 §5.1 and RFC 8693 §2.2.1 specify 200 OK for a
+        // token response (#6132). scanent's two exchanges accept any 2xx.
         return jsonResponse(
             {
                 access_token: minted.token,
@@ -100,7 +102,7 @@ export const POST = withApiErrorHandling(
                 audience: minted.audience,
                 agent_id: minted.agentId,
             },
-            { status: 201, headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache' } },
+            { status: 200, headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache' } },
         );
     },
     { rateLimit: { config: API_KEY_CREATE_LIMIT, scope: 'mcp-token-exchange' } },
