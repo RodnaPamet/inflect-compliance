@@ -111,7 +111,7 @@ sections below are written about peers:
 
 | | peer | host consumer |
 | --- | --- | --- |
-| authenticates with | an `iflp_` credential **and** a per-message Ed25519 receipt | a 15-minute signed JWT from the token endpoint |
+| authenticates with | an `iflp_` credential **and** a per-message receipt (Ed25519, or Ed25519 + ML-DSA-65 when the peer's key holds a half, #6090) | a 15-minute signed JWT from the token endpoint |
 | identity established by | a person reading and pinning its live card | a person creating the consumer and issuing its credentials |
 | evidence kept | `PeerAgentMessage` — the signed statement, signature and body, re-verifiable from the row alone | `HostConsumerMessage` — the exact body, client id and token `jti` |
 

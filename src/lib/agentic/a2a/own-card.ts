@@ -71,6 +71,15 @@
  * re-approves, by the rule that a changed card refuses traffic until a person
  * approves it (`docs/a2a-threat-model.md`, pinning rule 4).
  *
+ * ## The hybrid card (post-quantum step 5, #6090)
+ *
+ * A key entry may carry `publicKeyMlDsa`, its ML-DSA-65 half. When the CURRENT
+ * key does, the card must be signed with both halves: `x-inflect-signature`
+ * names `Ed25519+ML-DSA-65` over the same bytes, and `signatures` holds an
+ * `ML-DSA-65` JWS beside the EdDSA one. A card whose current key has a half and
+ * is signed with Ed25519 alone is refused (no downgrade). Step 5 teaches the
+ * verifier; this module SIGNS hybrid only from step 6 (#6091).
+ *
  * This module is PURE: no I/O, no Prisma, no environment.
  */
 import type { KeyObject } from 'node:crypto';
@@ -78,12 +87,13 @@ import type { KeyObject } from 'node:crypto';
 import { canonicalJson } from '@/lib/canonical-json';
 import { harnessKeyFingerprint } from '@/lib/agentic/harness-contract';
 import { ed25519PublicKeyFromMaterial } from '@/lib/mcp/receipt-verification';
-import { signHexWithSuite, verifyHexWithSuite } from '@/lib/security/signature-suite';
+import { signHexWithSuite, verifyHexWithSuite, verifyWithSuite } from '@/lib/security/signature-suite';
 // Type-only, so this module stays free of the workflow engine at runtime and
 // the published skill shape has ONE definition rather than two that can drift.
 import type { A2aPublicSkill } from '@/lib/agentic/workflow-types';
 
 import { A2A_RECEIPT_VERSION } from './receipt';
+import { a2aVerificationKeys, halvesOf, type A2aKeyHalves, type A2aSuite, type A2aTrustedKey } from './signer-key';
 
 /** The card's own format, and the domain its signature is made over. */
 export const INFLECT_AGENT_CARD_VERSION = 'inflect-a2a-card/1';
@@ -188,6 +198,8 @@ const JWS_MEMBER = 'signatures';
 
 export interface InflectCardKey {
     readonly publicKey: string;
+    /** The key's ML-DSA-65 half, raw 1,952 bytes as lowercase hex (#6090). Absent on an Ed25519-only key. */
+    readonly publicKeyMlDsa?: string;
     readonly fingerprint: string;
     readonly status: 'CURRENT' | 'PREVIOUS';
     /** Set on the previous key: when it stops being named. */
@@ -625,37 +637,58 @@ function cardJws(
     return { protected: protectedHeader, signature: base64url(Buffer.from(hex, 'hex')) };
 }
 
+/** The JWS `alg` of each half (RFC 8037; the ML-DSA JOSE draft's registered name). */
+const JWS_ALG = { ed25519: 'EdDSA', 'ml-dsa-65': 'ML-DSA-65' } as const;
+const JWS_SIGNATURE_BYTES = { ed25519: 64, 'ml-dsa-65': 3309 } as const;
+
+/** `x-inflect-signature.alg` for each suite. */
+const CARD_SIGNATURE_ALG: Readonly<Record<A2aSuite, string>> = {
+    ed25519: 'Ed25519',
+    'ed25519+ml-dsa-65': 'Ed25519+ML-DSA-65',
+};
+
 /**
- * Whether a card's JWS verifies under the key the verifier trusts: the entry
- * whose `kid` is that key's fingerprint, alg EdDSA, over the card's RFC 8785
- * form without `signatures`. The key the header embeds is never used.
+ * Whether a card's JWS verifies under the key the verifier trusts. For each
+ * algorithm the key's suite requires, the entry whose `kid` is the key's
+ * fingerprint and whose alg is that algorithm's must verify over the card's
+ * RFC 8785 form without `signatures`: EdDSA alone for an Ed25519 key, EdDSA
+ * AND ML-DSA-65 for a hybrid one (#6090). The key the header embeds is never
+ * used, and an entry of an algorithm the key does not hold is ignored.
  */
-export function verifyInflectCardJws(card: unknown, trustedPublicKey: string): boolean {
+export function verifyInflectCardJws(card: unknown, trustedKey: A2aTrustedKey): boolean {
     if (typeof card !== 'object' || card === null || Array.isArray(card)) return false;
     const record = card as Record<string, unknown>;
     const list = record[JWS_MEMBER];
     if (!Array.isArray(list)) return false;
-    const key = ed25519PublicKeyFromMaterial(trustedPublicKey);
-    if (!key) return false;
-    const fingerprint = harnessKeyFingerprint(trustedPublicKey);
-    for (const entry of list as unknown[]) {
-        if (typeof entry !== 'object' || entry === null) continue;
-        const { protected: protectedHeader, signature } = entry as { protected?: unknown; signature?: unknown };
-        if (typeof protectedHeader !== 'string' || typeof signature !== 'string') continue;
-        let header: { alg?: unknown; kid?: unknown };
-        try {
-            header = JSON.parse(Buffer.from(protectedHeader, 'base64url').toString('utf8')) as typeof header;
-        } catch {
-            continue;
+    const verification = a2aVerificationKeys(trustedKey);
+    if (!verification) return false;
+    const fingerprint = harnessKeyFingerprint(halvesOf(trustedKey).publicKey);
+    const payload = cardJwsPayload(record);
+    const required = verification.suite === 'ed25519' ? (['ed25519'] as const) : (['ed25519', 'ml-dsa-65'] as const);
+    for (const alg of required) {
+        let verified = false;
+        for (const entry of list as unknown[]) {
+            if (typeof entry !== 'object' || entry === null) continue;
+            const { protected: protectedHeader, signature } = entry as { protected?: unknown; signature?: unknown };
+            if (typeof protectedHeader !== 'string' || typeof signature !== 'string') continue;
+            let header: { alg?: unknown; kid?: unknown };
+            try {
+                header = JSON.parse(Buffer.from(protectedHeader, 'base64url').toString('utf8')) as typeof header;
+            } catch {
+                continue;
+            }
+            if (header?.alg !== JWS_ALG[alg] || header.kid !== fingerprint) continue;
+            const raw = Buffer.from(signature, 'base64url');
+            if (raw.length !== JWS_SIGNATURE_BYTES[alg]) return false;
+            const key = verification.keys[alg];
+            if (!key) return false;
+            if (!verifyWithSuite(alg, jwsSigningInput(protectedHeader, payload), raw, { [alg]: key })) return false;
+            verified = true;
+            break;
         }
-        if (header?.alg !== 'EdDSA' || header.kid !== fingerprint) continue;
-        const raw = Buffer.from(signature, 'base64url');
-        if (raw.length !== 64) return false;
-        return verifyHexWithSuite('ed25519', jwsSigningInput(protectedHeader, cardJwsPayload(record)), raw.toString('hex'), {
-            ed25519: key,
-        });
+        if (!verified) return false;
     }
-    return false;
+    return true;
 }
 
 /**
@@ -733,12 +766,24 @@ export type InflectCardVerdict =
           readonly reason: 'MALFORMED' | 'UNEXPECTED_MEMBER' | 'KEY_INVALID' | 'KEY_NOT_NAMED' | 'SIGNATURE_INVALID';
       };
 
+/** A key entry's ML-DSA half: absent, a well-formed half, or `undefined` for a malformed one. */
+function entryMlDsaHalf(entry: Record<string, unknown>): string | null | undefined {
+    const half = entry.publicKeyMlDsa;
+    if (half === undefined) return null;
+    return typeof half === 'string' && half.length === 3904 && /^[0-9a-f]+$/.test(half) ? half : undefined;
+}
+
 /**
- * Verify a card against the public key the verifier trusts for that tenant.
- * The key must be the card's CURRENT key, and must hash to the fingerprint the
+ * Verify a card against the key the verifier trusts for that tenant. The key
+ * must be the card's CURRENT key, and must hash to the fingerprint the
  * signature names, so a card cannot vouch for itself with a key it chose.
+ *
+ * THE SUITE (#6090) is the trusted key's, and the CURRENT entry must name the
+ * same ML-DSA half the trusted key holds (or none when it holds none): a
+ * hybrid key's card is accepted only when signed with both halves, under
+ * `Ed25519+ML-DSA-65` and, when it carries a JWS, an `ML-DSA-65` entry too.
  */
-export function verifyInflectAgentCard(card: unknown, trustedPublicKey: string): InflectCardVerdict {
+export function verifyInflectAgentCard(card: unknown, trustedKey: A2aTrustedKey): InflectCardVerdict {
     if (typeof card !== 'object' || card === null || Array.isArray(card)) return { ok: false, reason: 'MALFORMED' };
     const record = card as Record<string, unknown>;
     if (Object.keys(record).some((k) => !(CARD_MEMBERS as readonly string[]).includes(k))) {
@@ -748,29 +793,33 @@ export function verifyInflectAgentCard(card: unknown, trustedPublicKey: string):
     const inflect = record['x-inflect'] as { signingKeys?: unknown } | undefined;
     if (
         !sig ||
-        sig.alg !== 'Ed25519' ||
+        typeof sig.alg !== 'string' ||
         typeof sig.keyFingerprint !== 'string' ||
         typeof sig.value !== 'string' ||
-        !/^[0-9a-f]{128}$/.test(sig.value) ||
         !inflect ||
         !Array.isArray(inflect.signingKeys)
     ) {
         return { ok: false, reason: 'MALFORMED' };
     }
-    const key = ed25519PublicKeyFromMaterial(trustedPublicKey);
-    if (!key) return { ok: false, reason: 'KEY_INVALID' };
-    const fingerprint = harnessKeyFingerprint(trustedPublicKey);
+    const trusted = halvesOf(trustedKey);
+    const verification = a2aVerificationKeys(trusted);
+    if (!verification) return { ok: false, reason: 'KEY_INVALID' };
+    const fingerprint = harnessKeyFingerprint(trusted.publicKey);
     const current = (inflect.signingKeys as Array<Record<string, unknown>>).find((k) => k?.status === 'CURRENT');
     if (!current || current.fingerprint !== fingerprint || sig.keyFingerprint !== fingerprint) {
         return { ok: false, reason: 'KEY_NOT_NAMED' };
     }
-    if (!verifyHexWithSuite('ed25519', signedBytes(record), sig.value, { ed25519: key })) {
+    const half = entryMlDsaHalf(current);
+    if (half === undefined) return { ok: false, reason: 'MALFORMED' };
+    if (half !== trusted.publicKeyMlDsa) return { ok: false, reason: 'KEY_NOT_NAMED' };
+    if (sig.alg !== CARD_SIGNATURE_ALG[verification.suite]) return { ok: false, reason: 'SIGNATURE_INVALID' };
+    if (!verifyHexWithSuite(verification.suite, signedBytes(record), sig.value, verification.keys)) {
         return { ok: false, reason: 'SIGNATURE_INVALID' };
     }
     // A card from a deployment that predates #6124 carries no JWS and is
     // judged on Inflect's signature alone; a JWS that IS there must verify,
     // or a card could carry a stock-client signature over other bytes.
-    if (record[JWS_MEMBER] !== undefined && !verifyInflectCardJws(record, trustedPublicKey)) {
+    if (record[JWS_MEMBER] !== undefined && !verifyInflectCardJws(record, trusted)) {
         return { ok: false, reason: 'SIGNATURE_INVALID' };
     }
     return { ok: true };
@@ -787,15 +836,18 @@ export function verifyInflectAgentCard(card: unknown, trustedPublicKey: string):
  * with no Inflect signing block (another implementation's) returns `null`, and
  * the operator pastes the key the peer gave them instead.
  */
-export function cardSigningKey(card: unknown): { readonly publicKey: string; readonly fingerprint: string } | null {
+export function cardSigningKey(card: unknown): (A2aKeyHalves & { readonly fingerprint: string }) | null {
     if (typeof card !== 'object' || card === null || Array.isArray(card)) return null;
     const inflect = (card as Record<string, unknown>)['x-inflect'] as { signingKeys?: unknown } | undefined;
     if (!inflect || !Array.isArray(inflect.signingKeys)) return null;
     const current = (inflect.signingKeys as Array<Record<string, unknown>>).find((k) => k?.status === 'CURRENT');
     if (!current || typeof current.publicKey !== 'string') return null;
-    if (!verifyInflectAgentCard(card, current.publicKey).ok) return null;
+    const half = entryMlDsaHalf(current);
+    if (half === undefined) return null;
+    const halves: A2aKeyHalves = { publicKey: current.publicKey, publicKeyMlDsa: half };
+    if (!verifyInflectAgentCard(card, halves).ok) return null;
     const fingerprint = harnessKeyFingerprint(current.publicKey);
-    return fingerprint ? { publicKey: current.publicKey, fingerprint } : null;
+    return fingerprint ? { ...halves, fingerprint } : null;
 }
 
 /**

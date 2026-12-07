@@ -38,6 +38,7 @@ import { conflict, forbidden, internal } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
+import type { A2aKeyHalves } from '@/lib/agentic/a2a/signer-key';
 
 /** A key a tenant can sign with now, with its id. */
 export interface TenantA2aSigningKeyInForce extends A2aSigningKey {
@@ -112,7 +113,8 @@ export async function rotateTenantA2aSigningKey(ctx: RequestContext) {
             // "retired stays retired" trigger as a 500.
             const claimed = await db.tenantA2aSigningKey.updateMany({
                 where: { id: previous.id, tenantId: ctx.tenantId, retiredAt: null },
-                data: { retiredAt: new Date(), retiredByUserId: ctx.userId, privateKeySeed: null },
+                // Both seeds go: a retired key can verify and never sign again.
+                data: { retiredAt: new Date(), retiredByUserId: ctx.userId, privateKeySeed: null, privateKeySeedMlDsa: null },
             });
             if (claimed.count !== 1) throw conflict('The signing key was rotated by somebody else first');
         }
@@ -175,21 +177,22 @@ export async function resolveTenantA2aSigningKey(ctx: RequestContext): Promise<T
 
 /**
  * Public keys this tenant has held, by fingerprint — the in-force key and every
- * retired one. What a stored OUTBOUND receipt is re-verified against.
+ * retired one, each with its ML-DSA-65 half when it has one (#6090). What a
+ * stored OUTBOUND receipt is re-verified against.
  */
 export async function tenantA2aPublicKeysByFingerprint(
     ctx: RequestContext,
     fingerprints: readonly string[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, A2aKeyHalves>> {
     if (fingerprints.length === 0) return new Map();
     const rows = await runInTenantContext(ctx, (db) =>
         db.tenantA2aSigningKey.findMany({
             where: { tenantId: ctx.tenantId, fingerprint: { in: [...new Set(fingerprints)] } },
-            select: { fingerprint: true, publicKey: true },
+            select: { fingerprint: true, publicKey: true, publicKeyMlDsa: true },
             take: 200,
         }),
     );
-    return new Map(rows.map((r) => [r.fingerprint, r.publicKey]));
+    return new Map(rows.map((r) => [r.fingerprint, { publicKey: r.publicKey, publicKeyMlDsa: r.publicKeyMlDsa }]));
 }
 
 /**

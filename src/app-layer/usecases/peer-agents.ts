@@ -45,6 +45,11 @@ import { fetchAgentCard, type AgentCardFetchOptions, type AgentCardFetchResult }
 import { recordPeerCardCheck } from '@/lib/observability/integration-metrics';
 import { recentAgentCard, type RecentCardOptions } from '@/lib/agentic/a2a/card-cache';
 import { cardSigningKey } from '@/lib/agentic/a2a/own-card';
+import {
+    ML_DSA_65_PUBLIC_KEY_INPUT_MAX_CHARS,
+    NOT_AN_ML_DSA_KEY_MESSAGE,
+    normaliseMlDsaPublicKey,
+} from '@/lib/agentic/signer-key-halves';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { coerceStoredMode, type ExternalWriteMode } from '@/lib/integrations/external-write-ladder';
 import { A2A_PEER_PROVIDER_ID } from '@/app-layer/integrations/providers/a2a-peer-provider';
@@ -64,9 +69,19 @@ export const RegisterPeerAgentSchema = z
          * card carries no Inflect signing block.
          */
         signingPublicKey: z.string().min(1).max(256).optional(),
+        /**
+         * The pasted key's ML-DSA-65 half (post-quantum step 5, #6090), for a
+         * peer that signs hybrid receipts. Only beside a pasted key: a key read
+         * from the card brings its own half.
+         */
+        signingPublicKeyMlDsa: z.string().min(1).max(ML_DSA_65_PUBLIC_KEY_INPUT_MAX_CHARS).optional(),
         riskTier: z.enum(RISK_TIERS).optional(),
     })
-    .strict();
+    .strict()
+    .refine((v) => v.signingPublicKeyMlDsa === undefined || v.signingPublicKey !== undefined, {
+        message: 'An ML-DSA-65 half is pasted only beside the Ed25519 key it belongs to',
+        path: ['signingPublicKeyMlDsa'],
+    });
 
 /** The per-peer inbound quota's bounds, as the CHECK in the 4b migration holds them. */
 export const PEER_INBOUND_QUOTA_MIN = 1;
@@ -112,6 +127,8 @@ const PEER_SELECT = {
     riskTier: true,
     riskTierScoredAt: true,
     signingKeyFingerprint: true,
+    // The ML-DSA-65 half (#6090): public, and what says the peer signs hybrid.
+    signingPublicKeyMlDsa: true,
     status: true,
     observedCardHash: true,
     observedAt: true,
@@ -198,9 +215,14 @@ export async function registerPeerAgent(
 
     // The key: pasted, or read from the card the person will approve (#3752).
     let signingPublicKey: string;
+    let signingPublicKeyMlDsa: string | null = null;
     let keySource: 'PASTED' | 'CARD';
     if (parsed.signingPublicKey) {
         signingPublicKey = parsed.signingPublicKey.trim();
+        if (parsed.signingPublicKeyMlDsa !== undefined) {
+            signingPublicKeyMlDsa = normaliseMlDsaPublicKey(parsed.signingPublicKeyMlDsa);
+            if (!signingPublicKeyMlDsa) throw badRequest(NOT_AN_ML_DSA_KEY_MESSAGE.replace('publicKeyMlDsa', 'signingPublicKeyMlDsa'));
+        }
         keySource = 'PASTED';
     } else {
         const fromCard = read.ok ? cardSigningKey(read.card) : null;
@@ -213,6 +235,7 @@ export async function registerPeerAgent(
             );
         }
         signingPublicKey = fromCard.publicKey;
+        signingPublicKeyMlDsa = fromCard.publicKeyMlDsa;
         keySource = 'CARD';
     }
     const fingerprint = harnessKeyFingerprint(signingPublicKey);
@@ -237,6 +260,7 @@ export async function registerPeerAgent(
                 vendorId: parsed.vendorId,
                 signingPublicKey,
                 signingKeyFingerprint: fingerprint,
+                signingPublicKeyMlDsa,
                 ...(parsed.riskTier ? { riskTier: parsed.riskTier, riskTierScoredAt: now } : {}),
                 ...(read.ok ? { observedCardHash: read.hashes.cardHash, observedAt: now } : {}),
                 createdByUserId: ctx.userId,
@@ -457,7 +481,27 @@ export async function approvePeerAgentCard(
     const pin = pinOf(peer);
     const verdict = compareAgentCard(read.hashes, pin);
     recordPeerCardCheck({ outcome: verdict.status, context: 'approve' });
-    if (verdict.status === 'MATCH') {
+
+    // THE ML-DSA HALF (#6090). A card whose CURRENT key is the registered key
+    // and names a half the peer row lacks gives the row that half, once (the
+    // peer's workspace started signing hybrid). A card that names the
+    // registered key WITHOUT the half the row holds, or with another half, is
+    // a downgrade and is not approved: from that half on, every receipt from
+    // the peer must be hybrid.
+    const cardKey = cardSigningKey(read.card);
+    // The half the card names for the REGISTERED key; `undefined` when the card
+    // names another key or none this workspace can verify.
+    const cardHalf = cardKey && cardKey.fingerprint === peer.signingKeyFingerprint ? cardKey.publicKeyMlDsa : undefined;
+    if (cardHalf !== undefined && peer.signingPublicKeyMlDsa !== null && cardHalf !== peer.signingPublicKeyMlDsa) {
+        recordPeerCardCheck({ outcome: 'ML_DSA_HALF_WITHDRAWN', context: 'approve' });
+        throw conflict(
+            "The peer's card no longer names the ML-DSA-65 half this workspace holds for its key; nothing was approved",
+        );
+    }
+    const gainedHalf = peer.signingPublicKeyMlDsa === null && typeof cardHalf === 'string' ? cardHalf : null;
+    const gainsHalf = gainedHalf !== null;
+
+    if (verdict.status === 'MATCH' && !gainsHalf) {
         return { peerId: peer.id, revision: verdict.revision, cardHash: read.hashes.cardHash, alreadyPinned: true as const };
     }
 
@@ -466,7 +510,10 @@ export async function approvePeerAgentCard(
         const revision = peer.pinRevision + 1;
         const moved = await db.peerAgent.updateMany({
             where: { id: peer.id, tenantId: ctx.tenantId, pinRevision: peer.pinRevision, status: { not: 'RETIRED' } },
-            data: pinData(read.hashes, revision, pin?.cardHash ?? null, ctx.userId, now),
+            data: {
+                ...pinData(read.hashes, revision, pin?.cardHash ?? null, ctx.userId, now),
+                ...(gainedHalf !== null ? { signingPublicKeyMlDsa: gainedHalf } : {}),
+            },
         });
         if (moved.count === 0) throw conflict('The pin changed while this approval was in progress. Read the card again');
         await logEvent(db, ctx, {
@@ -485,6 +532,8 @@ export async function approvePeerAgentCard(
                     cardHash: read.hashes.cardHash,
                     previousCardHash: pin?.cardHash ?? null,
                     moved: verdict.status === 'CHANGED' ? verdict.moved : [],
+                    // That the key gained its post-quantum half, never the half itself.
+                    signingKeyGainedMlDsaHalf: gainsHalf,
                 },
             },
         });
@@ -579,6 +628,7 @@ export async function admitPeerMessage(ctx: RequestContext, peerId: string, opts
             ownerUserId: peer.ownerUserId,
             signingPublicKey: peer.signingPublicKey,
             signingKeyFingerprint: peer.signingKeyFingerprint,
+            signingPublicKeyMlDsa: peer.signingPublicKeyMlDsa,
         },
         pin,
         /** The service endpoint of the card that was admitted. Null on any refusal. */
@@ -598,6 +648,7 @@ async function loadForAdmission(ctx: RequestContext, peerId: string) {
                 ownerUserId: true,
                 signingPublicKey: true,
                 signingKeyFingerprint: true,
+                signingPublicKeyMlDsa: true,
                 pinnedCardHash: true,
                 pinnedTextHash: true,
                 pinnedEndpointHash: true,

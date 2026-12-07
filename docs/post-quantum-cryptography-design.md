@@ -163,6 +163,10 @@ Each has a recommended answer. A step that depends on one waits for it.
 6. **A customer-facing feature (D6).** Customers face the same 2030 and 2035
    dates. A post-quantum readiness library, like the ISA 315 library, is a
    product decision and is not part of this plan.
+7. **Where a version-2 A2A receipt travels (D7).** Decided by the owner on
+   2026-12-06: in the **compact header**, not the body. The value is `2.`, the
+   base64url of the canonical statement, `.`, and the base64url of the hybrid
+   signature, about 5.2 KB, capped at 8 KB. Version 1 keeps its 4 KB cap.
 
 ## Rules every step obeys
 
@@ -190,7 +194,7 @@ One pull request per step, in this order. Each is a sub-issue of #6085.
 | 2 | #6087 | `docs/cryptography-inventory.md`, and a ratchet that fails CI on an unclassified public-key use (shipped) |
 | 3 | #6088 | One signature module (`src/lib/security/signature-suite.ts`) with Ed25519, ML-DSA-65 and the hybrid suite; the A2A code moves onto it unchanged (shipped) |
 | 4 | #6089 | Hybrid signatures on scanner and prober reports: a scanent release, and both key halves in the registers (shipped) |
-| 5 | #6090 | Hybrid A2A, deploy 1: the ML-DSA key, the card advertising it, receipt version 2 in the body; verifiers only |
+| 5 | #6090 | Hybrid A2A, deploy 1: room for the ML-DSA halves, and every verifier (receipt version 2 in the compact header, D7; the hybrid card and JWS; acceptance version 2); nothing is signed hybrid yet (shipped) |
 | 6 | #6091 | Hybrid A2A, deploy 2: workspaces sign hybrid, and refuse Ed25519-only from a hybrid peer |
 | 7 | #6092 | ML-DSA-65 seals on evidence artefacts, frozen packs and access-review evidence, with a verify action |
 | 8 | #6093 | Accept ML-DSA sign-in tokens once the libraries do, and a quarterly review of third-party algorithms |

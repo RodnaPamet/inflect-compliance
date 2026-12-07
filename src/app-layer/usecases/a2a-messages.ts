@@ -38,7 +38,9 @@ import {
     storedReceiptVerificationKey,
     verifyStoredA2aReceipt,
     type SignedA2aReceipt,
+    A2A_RECEIPT_VERSION_V2,
 } from '@/lib/agentic/a2a/receipt';
+import type { A2aSuite } from '@/lib/agentic/a2a/signer-key';
 import { harnessKeyFingerprint } from '@/lib/agentic/harness-contract';
 import { tenantA2aPublicKeysByFingerprint } from './a2a-signing-key';
 
@@ -56,6 +58,12 @@ export interface A2aMessageRecord {
     readonly signerKeyFingerprint: string;
     /** The public key it verified (INBOUND) or was signed (OUTBOUND) under. */
     readonly signerPublicKey: string;
+    /**
+     * That key's ML-DSA-65 half when the receipt is hybrid (#6090), else null.
+     * Must agree with the receipt's version: a version-2 receipt names its half,
+     * a version-1 receipt none.
+     */
+    readonly signerPublicKeyMlDsa?: string | null;
     /** The exact body the receipt's digest covers. */
     readonly body: string;
     readonly agentId?: string | null;
@@ -69,6 +77,10 @@ export async function recordA2aMessage(ctx: RequestContext, rec: A2aMessageRecor
     // The key and its id must agree, or the row would name one key and keep another.
     if (!signerPublicKey || harnessKeyFingerprint(signerPublicKey) !== rec.signerKeyFingerprint) {
         throw internal('a2a: a receipt must keep the key its fingerprint names');
+    }
+    const signerPublicKeyMlDsa = rec.signerPublicKeyMlDsa ?? null;
+    if ((signerPublicKeyMlDsa !== null) !== (s.v === A2A_RECEIPT_VERSION_V2)) {
+        throw internal('a2a: a hybrid receipt keeps its ML-DSA-65 half, and only a hybrid receipt does');
     }
     try {
         return await runInTenantContext(ctx, (db) =>
@@ -85,6 +97,7 @@ export async function recordA2aMessage(ctx: RequestContext, rec: A2aMessageRecor
                     signature: rec.receipt.signature,
                     signerKeyFingerprint: rec.signerKeyFingerprint,
                     signerPublicKey,
+                    signerPublicKeyMlDsa,
                     bodyDigest: s.bodyDigest,
                     body: rec.body,
                     agentId: rec.agentId ?? null,
@@ -133,7 +146,7 @@ export async function listPeerMessages(ctx: RequestContext, peerId: string, inpu
     const { peer, rows } = await runInTenantContext(ctx, async (db) => {
         const peer = await db.peerAgent.findFirst({
             where: { id: peerId, tenantId: ctx.tenantId },
-            select: { id: true, signingPublicKey: true, signingKeyFingerprint: true },
+            select: { id: true, signingPublicKey: true, signingKeyFingerprint: true, signingPublicKeyMlDsa: true },
         });
         if (!peer) throw notFound('Peer agent not found');
         const rows = await db.peerAgentMessage.findMany({
@@ -165,6 +178,9 @@ export async function listPeerMessages(ctx: RequestContext, peerId: string, inpu
             journalId: r.journalId,
             createdAt: r.createdAt,
             verifies: key === null ? null : verifyStoredA2aReceipt(r, key, r.signerKeyFingerprint),
+            // Which suite the receipt was signed with, read from the row's own
+            // half: nothing old is relabelled as post-quantum (#6090).
+            suite: (r.signerPublicKeyMlDsa === null ? 'ed25519' : 'ed25519+ml-dsa-65') as A2aSuite,
         };
     });
 }

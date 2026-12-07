@@ -619,7 +619,7 @@ export async function acceptPeerInvitationAtInviter(
     if (!read.ok) return no(403, 'ACCEPTOR_CARD_UNREADABLE');
     const key = cardSigningKey(read.card);
     if (!key) return no(403, 'ACCEPTOR_CARD_NAMES_NO_KEY');
-    if (!verifyPeerInvitationAcceptance(input.body, input.signature, key.publicKey)) return no(403, 'SIGNATURE_INVALID');
+    if (!verifyPeerInvitationAcceptance(input.body, input.signature, key)) return no(403, 'SIGNATURE_INVALID');
 
     // Act as the person who invited, as they stand now.
     const inviter = await resolveMemberContext({

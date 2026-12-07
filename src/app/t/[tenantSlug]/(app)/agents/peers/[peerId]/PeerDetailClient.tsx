@@ -72,6 +72,8 @@ export interface PeerDetail {
         cardUrl: string;
         status: 'ACTIVE' | 'SUSPENDED' | 'RETIRED';
         signingKeyFingerprint: string;
+        /** Which suite the peer's receipts must use (#6090). Optional for a caller that predates it. */
+        signingSuite?: 'ed25519' | 'ed25519+ml-dsa-65';
         pinnedCardHash: string | null;
         pinRevision: number;
         pinnedAt: string | null;
@@ -106,6 +108,8 @@ export interface PeerDetail {
         method: string | null;
         messageId: string;
         signerKeyFingerprint: string;
+        /** The suite the receipt was signed with (#6090). Optional for a caller that predates it. */
+        suite?: 'ed25519' | 'ed25519+ml-dsa-65';
         createdAt: string;
         verifies: boolean | null;
     }[];
@@ -308,6 +312,9 @@ function OverviewTab({ detail, canManage, tenantSlug }: { detail: PeerDetail; ca
                     </Fact>
                     <Fact label={t('peers.detail.peerKey')}>
                         <span className="font-mono text-xs break-all">{peer.signingKeyFingerprint}</span>
+                        <span className="block text-xs text-content-muted" data-testid="peer-signing-suite">
+                            {peer.signingSuite === 'ed25519+ml-dsa-65' ? t('peers.suite.hybrid') : t('peers.suite.ed25519')}
+                        </span>
                     </Fact>
                     <Fact label={t('peers.detail.pinnedHash')}>
                         <span className="font-mono text-xs break-all" data-testid="peer-pinned-hash">
@@ -1204,7 +1211,12 @@ function MessagesTab({ detail }: { detail: PeerDetail }) {
                     header: t('peers.messages.colKey'),
                     enableSorting: false,
                     cell: ({ row }) => (
-                        <span className="font-mono text-xs">{row.original.signerKeyFingerprint.slice(0, 16)}…</span>
+                        <span className="text-xs">
+                            <span className="font-mono">{row.original.signerKeyFingerprint.slice(0, 16)}…</span>
+                            <span className="block text-content-muted" data-testid={`peer-message-suite-${row.original.id}`}>
+                                {row.original.suite === 'ed25519+ml-dsa-65' ? t('peers.suite.hybrid') : t('peers.suite.ed25519')}
+                            </span>
+                        </span>
                     ),
                 },
                 {
