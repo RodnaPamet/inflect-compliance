@@ -20,7 +20,7 @@
 # scripts/retriever-benchmark/candidates.ts); the guard holds the two equal.
 # Moving it is a reviewed change to both, after a TEI release: 1.9.4 -> 1.10.0
 # (#5977) was checked to return bit-identical embeddings for the chosen model.
-FROM ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.0@sha256:f0a4bb206b9d4877746b5b9f638e138fe683eeb9787c14d541a12c993b562d86
+FROM ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1@sha256:65757d88b73e0a897d63716e4069116e90789b3dd7524dab420133f175e3718f
 
 # One layer: update, upgrade, and leave no package lists behind.
 RUN apt-get update \
