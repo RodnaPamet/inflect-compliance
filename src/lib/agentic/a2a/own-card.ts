@@ -77,23 +77,33 @@
  * key does, the card must be signed with both halves: `x-inflect-signature`
  * names `Ed25519+ML-DSA-65` over the same bytes, and `signatures` holds an
  * `ML-DSA-65` JWS beside the EdDSA one. A card whose current key has a half and
- * is signed with Ed25519 alone is refused (no downgrade). Step 5 teaches the
- * verifier; this module SIGNS hybrid only from step 6 (#6091).
+ * is signed with Ed25519 alone is refused (no downgrade). Step 5 taught the
+ * verifier; since step 6 (#6091) a key holding a half signs this way. The
+ * ML-DSA half signs through the caller's stable signer, because Node's
+ * ML-DSA-65 is hedged and the card must be the same bytes on every fetch.
  *
  * This module is PURE: no I/O, no Prisma, no environment.
  */
-import type { KeyObject } from 'node:crypto';
-
 import { canonicalJson } from '@/lib/canonical-json';
 import { harnessKeyFingerprint } from '@/lib/agentic/harness-contract';
 import { ed25519PublicKeyFromMaterial } from '@/lib/mcp/receipt-verification';
-import { signHexWithSuite, verifyHexWithSuite, verifyWithSuite } from '@/lib/security/signature-suite';
+import type { KeyObject } from 'node:crypto';
+
+import { signHexWithSuite, signWithSuite, verifyHexWithSuite, verifyWithSuite } from '@/lib/security/signature-suite';
 // Type-only, so this module stays free of the workflow engine at runtime and
 // the published skill shape has ONE definition rather than two that can drift.
 import type { A2aPublicSkill } from '@/lib/agentic/workflow-types';
 
-import { A2A_RECEIPT_VERSION } from './receipt';
-import { a2aVerificationKeys, halvesOf, type A2aKeyHalves, type A2aSuite, type A2aTrustedKey } from './signer-key';
+import { a2aReceiptVersionFor, type A2aReceiptVersion } from './receipt';
+import {
+    a2aSigningSuiteOf,
+    a2aSuiteOf,
+    a2aVerificationKeys,
+    halvesOf,
+    type A2aKeyHalves,
+    type A2aSuite,
+    type A2aTrustedKey,
+} from './signer-key';
 
 /** The card's own format, and the domain its signature is made over. */
 export const INFLECT_AGENT_CARD_VERSION = 'inflect-a2a-card/1';
@@ -157,6 +167,30 @@ export interface CardSigningKey {
     readonly publicKeyHex: string;
     /** SPKI SHA-256, hex: the key id every receipt records. */
     readonly fingerprint: string;
+    /**
+     * The key's ML-DSA-65 half, raw 1,952 bytes as lowercase hex, or `null`
+     * (#6091). Named on the card only when present, so a key without one keeps
+     * exactly the card it had.
+     */
+    readonly publicKeyMlDsa?: string | null;
+}
+
+/**
+ * The key a card is signed with (#6091). The ML-DSA half signs through a
+ * callback, not a private key: Node's ML-DSA-65 is hedged, so the same card
+ * signed twice would differ, and a pinned peer hashes the whole card. The
+ * caller supplies a signer that returns the SAME signature for the same bytes
+ * (`stableCardMlDsaSigner`, which stores them), and this module stays pure.
+ */
+export interface A2aCardSigner {
+    readonly privateKey: KeyObject;
+    readonly fingerprint: string;
+    /** Absent or `null` for an Ed25519-only key. */
+    readonly mlDsa?: {
+        readonly publicKeyHex: string;
+        /** The ML-DSA-65 signature (3,309 bytes) over exactly `message`, the same every time. */
+        readonly sign: (message: Buffer) => Promise<Buffer>;
+    } | null;
 }
 
 export interface RetiredCardKey extends CardSigningKey {
@@ -234,7 +268,8 @@ export type UnsignedInflectAgentCard = {
     readonly 'x-inflect': {
         readonly format: typeof INFLECT_AGENT_CARD_VERSION;
         readonly identity: string;
-        readonly receipt: typeof A2A_RECEIPT_VERSION;
+        /** The receipt version the CURRENT key signs: `/2` for a hybrid key (#6091). */
+        readonly receipt: A2aReceiptVersion;
         readonly signingKeys: readonly InflectCardKey[];
     };
 };
@@ -248,23 +283,37 @@ export interface A2aCardJws {
     readonly signature: string;
 }
 
-/** The protected header of the card's JWS. `kid` is the key's fingerprint. */
-export interface A2aCardJwsHeader {
-    readonly alg: 'EdDSA';
-    readonly typ: 'JOSE';
-    readonly kid: string;
-    readonly jwk: { readonly kty: 'OKP'; readonly crv: 'Ed25519'; readonly x: string };
-}
+/**
+ * The protected header of one card JWS. `kid` is the key's fingerprint (its
+ * Ed25519 half's) on both entries. The ML-DSA-65 entry (#6091) embeds its half
+ * as an `AKP` JWK (the ML-DSA JOSE draft); a verifier never uses the embedded
+ * key, only the one it trusts.
+ */
+export type A2aCardJwsHeader =
+    | {
+          readonly alg: 'EdDSA';
+          readonly typ: 'JOSE';
+          readonly kid: string;
+          readonly jwk: { readonly kty: 'OKP'; readonly crv: 'Ed25519'; readonly x: string };
+      }
+    | {
+          readonly alg: 'ML-DSA-65';
+          readonly typ: 'JOSE';
+          readonly kid: string;
+          readonly jwk: { readonly kty: 'AKP'; readonly alg: 'ML-DSA-65'; readonly pub: string };
+      };
 
 /** What signing adds: Inflect's own signature, then the spec's JWS over the result. */
 export type InflectCardSignature = {
     readonly 'x-inflect-signature': {
-        readonly alg: 'Ed25519';
+        /** The CURRENT key's suite: `Ed25519`, or `Ed25519+ML-DSA-65` for a hybrid key (#6091). */
+        readonly alg: 'Ed25519' | 'Ed25519+ML-DSA-65';
         readonly keyFingerprint: string;
-        /** Ed25519, hex (64 bytes). */
+        /** Hex: Ed25519 (64 bytes), or Ed25519 then ML-DSA-65 (3,373 bytes). */
         readonly value: string;
     };
-    readonly signatures: readonly [A2aCardJws];
+    /** The EdDSA JWS, then, for a hybrid key, the ML-DSA-65 one. */
+    readonly signatures: readonly A2aCardJws[];
 };
 
 export type InflectAgentCard = UnsignedInflectAgentCard & InflectCardSignature;
@@ -378,7 +427,7 @@ export interface InflectV1AgentInterface {
 export interface InflectV1ExtensionParams {
     readonly format: typeof INFLECT_AGENT_CARD_VERSION;
     readonly identity: string;
-    readonly receipt: typeof A2A_RECEIPT_VERSION;
+    readonly receipt: A2aReceiptVersion;
     readonly signingKeys: readonly InflectCardKey[];
 }
 
@@ -420,7 +469,7 @@ export type InflectV1CardOver<P> = {
 
 export type UnsignedInflectV1Card = InflectV1CardOver<InflectV1ExtensionParams>;
 export type InflectV1Card = InflectV1CardOver<InflectV1ExtensionParamsSigned> & {
-    readonly signatures: readonly [A2aCardJws];
+    readonly signatures: readonly A2aCardJws[];
 };
 
 /**
@@ -505,17 +554,11 @@ export function buildInflectV1Card(
  * else. A branch would have made that check conditional, which is the half of
  * it that must never be skipped.
  */
-export function signInflectV1Card(
-    card: UnsignedInflectV1Card,
-    key: { readonly privateKey: KeyObject; readonly fingerprint: string },
-): InflectV1Card {
+export async function signInflectV1Card(card: UnsignedInflectV1Card, key: A2aCardSigner): Promise<InflectV1Card> {
     const current = card.capabilities.extensions[0].params.signingKeys.find((k) => k.status === 'CURRENT');
-    if (!current || current.fingerprint !== key.fingerprint) {
-        throw new Error('An Inflect agent card is signed only by the key it names as current');
-    }
-    const value = signHexWithSuite('ed25519', signedBytes(card as unknown as Record<string, unknown>), {
-        ed25519: key.privateKey,
-    });
+    assertSignsAsCurrent(current, key);
+    const suite = a2aSigningSuiteOf(key);
+    const value = await cardSignatureHex(signedBytes(card as unknown as Record<string, unknown>), key);
     const ext = card.capabilities.extensions[0];
     const signed: InflectV1CardOver<InflectV1ExtensionParamsSigned> = {
         ...card,
@@ -526,13 +569,56 @@ export function signInflectV1Card(
                     ...ext,
                     params: {
                         ...ext.params,
-                        signature: { alg: 'Ed25519' as const, keyFingerprint: key.fingerprint, value },
+                        signature: { alg: CARD_SIGNATURE_ALG[suite], keyFingerprint: key.fingerprint, value },
                     },
                 },
             ],
         },
     };
-    return { ...signed, signatures: [cardJws(signed as unknown as Record<string, unknown>, current, key)] };
+    return { ...signed, signatures: await cardJwsList(signed as unknown as Record<string, unknown>, current, key) };
+}
+
+/**
+ * `x-inflect-signature.value` over `message`: Ed25519 alone, or Ed25519 then
+ * ML-DSA-65 (the suite's order) for a hybrid key. The Ed25519 half is
+ * deterministic; the ML-DSA half comes from the key's stable signer. The
+ * result is checked against the key's public halves before it is used.
+ */
+async function cardSignatureHex(message: Buffer, key: A2aCardSigner): Promise<string> {
+    const ed = signWithSuite('ed25519', message, { ed25519: key.privateKey });
+    if (!key.mlDsa) return ed.toString('hex');
+    const ml = await key.mlDsa.sign(message);
+    const hex = Buffer.concat([ed, ml]).toString('hex');
+    const verification = a2aVerificationKeys({
+        publicKey: publicHalfHexOf(key.privateKey),
+        publicKeyMlDsa: key.mlDsa.publicKeyHex,
+    });
+    if (!verification || !verifyHexWithSuite('ed25519+ml-dsa-65', message, hex, verification.keys)) {
+        throw new Error('A card signature did not verify under the key that made it');
+    }
+    return hex;
+}
+
+/** The raw Ed25519 public half of a private key, hex. */
+function publicHalfHexOf(privateKey: KeyObject): string {
+    const { x } = privateKey.export({ format: 'jwk' }) as { x?: string };
+    if (typeof x !== 'string') throw new Error('An Inflect agent card is signed with an Ed25519 key');
+    return Buffer.from(x, 'base64url').toString('hex');
+}
+
+/**
+ * The one check both signers make before signing: the key handed in is the one
+ * the card names as CURRENT, Ed25519 half AND ML-DSA half (#6091). A card that
+ * named a half the signature did not use, or used a half the card did not name,
+ * would be a card every verifier refuses.
+ */
+function assertSignsAsCurrent(current: InflectCardKey | undefined, key: A2aCardSigner): asserts current is InflectCardKey {
+    if (!current || current.fingerprint !== key.fingerprint) {
+        throw new Error('An Inflect agent card is signed only by the key it names as current');
+    }
+    if ((current.publicKeyMlDsa ?? null) !== (key.mlDsa?.publicKeyHex ?? null)) {
+        throw new Error('An Inflect agent card names the ML-DSA-65 half of the key that signs it, and no other');
+    }
 }
 
 /** Whether a retired key is still within the grace period at `now`. */
@@ -544,12 +630,20 @@ export function previousKeyInGrace(retiredAt: Date, now: Date): boolean {
 /** The card before it is signed. The same input always gives the same card. */
 export function buildInflectAgentCard(input: InflectAgentCardInput): UnsignedInflectAgentCard {
     const identity = inflectA2aIdentity(input.origin, input.tenantSlug);
+    // A half is named only when the key holds one, so an Ed25519-only key's
+    // card is byte for byte the card it was before #6091.
     const keys: InflectCardKey[] = [
-        { publicKey: input.current.publicKeyHex, fingerprint: input.current.fingerprint, status: 'CURRENT' },
+        {
+            publicKey: input.current.publicKeyHex,
+            ...(input.current.publicKeyMlDsa ? { publicKeyMlDsa: input.current.publicKeyMlDsa } : {}),
+            fingerprint: input.current.fingerprint,
+            status: 'CURRENT',
+        },
     ];
     if (input.previous && previousKeyInGrace(input.previous.retiredAt, input.now)) {
         keys.push({
             publicKey: input.previous.publicKeyHex,
+            ...(input.previous.publicKeyMlDsa ? { publicKeyMlDsa: input.previous.publicKeyMlDsa } : {}),
             fingerprint: input.previous.fingerprint,
             status: 'PREVIOUS',
             validUntil: new Date(input.previous.retiredAt.getTime() + A2A_PREVIOUS_KEY_GRACE_MS).toISOString(),
@@ -574,7 +668,9 @@ export function buildInflectAgentCard(input: InflectAgentCardInput): UnsignedInf
         'x-inflect': {
             format: INFLECT_AGENT_CARD_VERSION,
             identity,
-            receipt: A2A_RECEIPT_VERSION,
+            receipt: a2aReceiptVersionFor(
+                a2aSuiteOf({ publicKey: input.current.publicKeyHex, publicKeyMlDsa: input.current.publicKeyMlDsa ?? null }),
+            ),
             signingKeys: keys,
         },
     };
@@ -620,11 +716,7 @@ function jwsSigningInput(protectedHeader: string, payload: string): Buffer {
  * whether that key is the workspace's is decided where every Inflect key is,
  * by the person who pins the card.
  */
-function cardJws(
-    card: Record<string, unknown>,
-    current: InflectCardKey,
-    key: { readonly privateKey: KeyObject; readonly fingerprint: string },
-): A2aCardJws {
+function cardJws(card: Record<string, unknown>, current: InflectCardKey, key: A2aCardSigner): A2aCardJws {
     const publicKey = ed25519PublicKeyFromMaterial(current.publicKey);
     if (!publicKey) throw new Error('An Inflect agent card names a current key that is not Ed25519');
     const { x } = publicKey.export({ format: 'jwk' }) as { x?: string };
@@ -637,12 +729,44 @@ function cardJws(
     return { protected: protectedHeader, signature: base64url(Buffer.from(hex, 'hex')) };
 }
 
+/**
+ * The ML-DSA-65 JWS over the same payload (#6091), for a hybrid key: same
+ * `kid`, the half embedded as an `AKP` JWK. A verifier holding the hybrid key
+ * requires this entry beside the EdDSA one (step 5, #6090).
+ */
+async function cardJwsMlDsa(
+    card: Record<string, unknown>,
+    key: A2aCardSigner,
+    mlDsa: NonNullable<A2aCardSigner['mlDsa']>,
+): Promise<A2aCardJws> {
+    const header: A2aCardJwsHeader = {
+        alg: 'ML-DSA-65',
+        typ: 'JOSE',
+        kid: key.fingerprint,
+        jwk: { kty: 'AKP', alg: 'ML-DSA-65', pub: base64url(Buffer.from(mlDsa.publicKeyHex, 'hex')) },
+    };
+    const protectedHeader = base64url(Buffer.from(canonicalJson(header), 'utf8'));
+    const input = jwsSigningInput(protectedHeader, cardJwsPayload(card));
+    const signature = await mlDsa.sign(input);
+    const verification = a2aVerificationKeys({ publicKey: publicHalfHexOf(key.privateKey), publicKeyMlDsa: mlDsa.publicKeyHex });
+    if (!verification || !verifyWithSuite('ml-dsa-65', input, signature, verification.keys)) {
+        throw new Error('A card JWS did not verify under the key that made it');
+    }
+    return { protected: protectedHeader, signature: base64url(signature) };
+}
+
+/** Every JWS a card carries: EdDSA, then ML-DSA-65 when the key holds that half. */
+async function cardJwsList(card: Record<string, unknown>, current: InflectCardKey, key: A2aCardSigner): Promise<A2aCardJws[]> {
+    const eddsa = cardJws(card, current, key);
+    return key.mlDsa ? [eddsa, await cardJwsMlDsa(card, key, key.mlDsa)] : [eddsa];
+}
+
 /** The JWS `alg` of each half (RFC 8037; the ML-DSA JOSE draft's registered name). */
 const JWS_ALG = { ed25519: 'EdDSA', 'ml-dsa-65': 'ML-DSA-65' } as const;
 const JWS_SIGNATURE_BYTES = { ed25519: 64, 'ml-dsa-65': 3309 } as const;
 
 /** `x-inflect-signature.alg` for each suite. */
-const CARD_SIGNATURE_ALG: Readonly<Record<A2aSuite, string>> = {
+const CARD_SIGNATURE_ALG: Readonly<Record<A2aSuite, InflectCardSignature['x-inflect-signature']['alg']>> = {
     ed25519: 'Ed25519',
     'ed25519+ml-dsa-65': 'Ed25519+ML-DSA-65',
 };
@@ -739,24 +863,23 @@ export function buildInflectHostConsumerCard(
  * the canonical form of every member but the signature, whichever variant it
  * is, and a new variant cannot quietly get a different signing rule.
  */
-export function signInflectAgentCard<T extends UnsignedInflectCardVariant>(
+export async function signInflectAgentCard<T extends UnsignedInflectCardVariant>(
     card: T,
-    key: { readonly privateKey: KeyObject; readonly fingerprint: string },
-): T & InflectCardSignature {
+    key: A2aCardSigner,
+): Promise<T & InflectCardSignature> {
     const current = card['x-inflect'].signingKeys.find((k) => k.status === 'CURRENT');
-    if (!current || current.fingerprint !== key.fingerprint) {
-        throw new Error('An Inflect agent card is signed only by the key it names as current');
-    }
-    const value = signHexWithSuite('ed25519', signedBytes(card as unknown as Record<string, unknown>), {
-        ed25519: key.privateKey,
-    });
+    assertSignsAsCurrent(current, key);
+    // The suite is the key's (#6091): a key holding an ML-DSA half signs with
+    // both, because every verifier holding that half requires both.
+    const suite = a2aSigningSuiteOf(key);
+    const value = await cardSignatureHex(signedBytes(card as unknown as Record<string, unknown>), key);
     // The computed member name defeats inference, so the shape is asserted
     // rather than inferred. `InflectCardSignature` is what makes it true.
     const signed: Record<string, unknown> = {
         ...card,
-        [SIGNATURE_MEMBER]: { alg: 'Ed25519', keyFingerprint: key.fingerprint, value },
+        [SIGNATURE_MEMBER]: { alg: CARD_SIGNATURE_ALG[suite], keyFingerprint: key.fingerprint, value },
     };
-    return { ...signed, [JWS_MEMBER]: [cardJws(signed, current, key)] } as unknown as T & InflectCardSignature;
+    return { ...signed, [JWS_MEMBER]: await cardJwsList(signed, current, key) } as unknown as T & InflectCardSignature;
 }
 
 export type InflectCardVerdict =

@@ -27,7 +27,7 @@
 import { createHash, randomBytes, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
 
-import { signHexWithSuite, verifyWithSuite } from '@/lib/security/signature-suite';
+import { signHexWithSuite, signWithSuite, verifyWithSuite } from '@/lib/security/signature-suite';
 
 import { a2aVerificationKeys, type A2aTrustedKey } from './signer-key';
 
@@ -114,9 +114,34 @@ export const PeerInvitationAcceptBodySchema = z
 
 export type PeerInvitationAcceptBody = z.infer<typeof PeerInvitationAcceptBodySchema>;
 
-/** The acceptor's signature over the exact body bytes, Ed25519, hex. */
-export function signPeerInvitationAcceptance(body: string, privateKey: KeyObject): string {
-    return signHexWithSuite('ed25519', Buffer.from(body, 'utf8'), { ed25519: privateKey });
+/** The acceptance version a key signs (#6091): version 2 once it holds an ML-DSA half. */
+export function peerInvitationAcceptVersionFor(key: {
+    readonly mlDsa: unknown;
+}): typeof PEER_INVITATION_ACCEPT_VERSION | typeof PEER_INVITATION_ACCEPT_VERSION_V2 {
+    return key.mlDsa ? PEER_INVITATION_ACCEPT_VERSION_V2 : PEER_INVITATION_ACCEPT_VERSION;
+}
+
+/**
+ * The acceptor's signature over the exact body bytes. An Ed25519-only key
+ * signs version 1, hex; a key holding an ML-DSA half (#6091) signs version 2
+ * with both halves, base64url — what the inviter's verifier requires of a card
+ * that names the half. The body's `v` must be `peerInvitationAcceptVersionFor`
+ * the same key; a mismatch throws rather than send an acceptance that is
+ * refused.
+ */
+export function signPeerInvitationAcceptance(
+    body: string,
+    key: { readonly privateKey: KeyObject; readonly mlDsa: { readonly privateKey: KeyObject } | null },
+): string {
+    const v = (JSON.parse(body) as { v?: unknown }).v;
+    if (v !== peerInvitationAcceptVersionFor(key)) {
+        throw new Error('An invitation acceptance is signed in the version its key signs');
+    }
+    const bytes = Buffer.from(body, 'utf8');
+    if (!key.mlDsa) return signHexWithSuite('ed25519', bytes, { ed25519: key.privateKey });
+    return signWithSuite('ed25519+ml-dsa-65', bytes, { ed25519: key.privateKey, 'ml-dsa-65': key.mlDsa.privateKey }).toString(
+        'base64url',
+    );
 }
 
 /**

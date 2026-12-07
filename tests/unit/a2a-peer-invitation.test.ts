@@ -75,7 +75,7 @@ describe('the acceptance signature', () => {
     it('verifies over the exact bytes under the signer key, and under no other key or bytes', () => {
         const signer = pair();
         const other = pair();
-        const sig = signPeerInvitationAcceptance(body, signer.privateKey);
+        const sig = signPeerInvitationAcceptance(body, { privateKey: signer.privateKey, mlDsa: null });
         expect(verifyPeerInvitationAcceptance(body, sig, signer.publicHex)).toBe(true);
         expect(verifyPeerInvitationAcceptance(body, sig, other.publicHex)).toBe(false);
         expect(verifyPeerInvitationAcceptance(`${body} `, sig, signer.publicHex)).toBe(false);

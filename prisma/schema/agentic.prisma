@@ -4554,11 +4554,42 @@ model TenantA2aSigningKey {
   retiredByUserId String?
   updatedAt       DateTime  @updatedAt
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant         Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  cardSignatures TenantA2aCardSignature[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, fingerprint])
   @@index([tenantId, retiredAt])
+}
+
+/// THE STORED ML-DSA-65 HALF OF A CARD SIGNATURE (post-quantum step 6, #6091;
+/// owner decision 2026-12-07).
+///
+/// Node's ML-DSA-65 is hedged: the same bytes signed twice give two different
+/// signatures. A peer pins the WHOLE card, signatures included, and re-reads it
+/// within 15 minutes, so a hybrid card re-signed on every fetch would fail
+/// every pin. The first signature over a message is stored here, keyed by the
+/// key and the digest of exactly the bytes signed, and every later card (on
+/// every replica) reuses it. Receipts and acceptances do not need this: their
+/// exact bytes are kept or used once.
+///
+/// Not secret (a card is public). Write-once by trigger; written only by
+/// `usecases/a2a-signing-key.ts`. Purged with the tenant, and with its key.
+model TenantA2aCardSignature {
+  id            String   @id @default(cuid())
+  tenantId      String
+  keyId         String
+  /// SHA-256, hex, of exactly the bytes the signature covers.
+  messageDigest String
+  /// The ML-DSA-65 signature (3,309 bytes), lowercase hex.
+  signature     String
+  createdAt     DateTime @default(now())
+
+  tenant Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key    TenantA2aSigningKey @relation(fields: [keyId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, keyId, messageDigest])
+  @@index([tenantId, keyId])
 }
 
 /// ONE ROW PER LIVE SANDBOX, and only while it lives — #4568.

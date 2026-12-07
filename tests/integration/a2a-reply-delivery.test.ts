@@ -127,6 +127,9 @@ beforeAll(async () => {
         await prisma.peerAgentMessage.deleteMany({ where: { tenantId: t } });
         await prisma.workflowRun.deleteMany({ where: { tenantId: t } });
         await prisma.tenant.deleteMany({ where: { id: t } });
+        // The seeded owner outlives its tenant, so a second run on the same
+        // database collided on `User_emailHash_key` before any test ran.
+        await prisma.user.deleteMany({ where: { emailHash: hashForLookup(`owner@${t}.test`) } });
         await seedTenant(t);
     }
 }, 60_000);

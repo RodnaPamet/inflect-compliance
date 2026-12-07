@@ -87,6 +87,10 @@ async function peerHandover(ctx: RequestContext) {
         inflectIdentity: await ownA2aIdentity(ctx),
         endpointPath: ctx.tenantSlug ? inflectA2aEndpointPath(ctx.tenantSlug) : null,
         inflectSigningPublicKey: key?.publicKey ?? null,
+        // The key's ML-DSA-65 half (#6091): a peer that registers this
+        // workspace by pasting its key needs both halves, or it refuses the
+        // hybrid receipts this workspace signs.
+        inflectSigningPublicKeyMlDsa: key?.publicKeyMlDsa ?? null,
         inflectSigningKeyFingerprint: key?.fingerprint ?? null,
     };
 }

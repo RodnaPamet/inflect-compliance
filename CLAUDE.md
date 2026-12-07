@@ -2728,9 +2728,17 @@ carries tasks both ways with one pinned peer. Fifteen rules in it are easy to un
   version 1 keeps 4 KB). A stored receipt answers to its OWN row's half
   (`storedReceiptVerificationKey`), so an old row is never relabelled. A peer
   gains its half once, from a card a person approves; a withdrawn or changed
-  half refuses the approval, and triggers make every half one-way. Step 5 is
-  readers only: nothing is signed hybrid until step 6 (#6091), whose card
-  change makes every pinned peer re-approve once.
+  half refuses the approval, and triggers make every half one-way. **Every
+  workspace signs hybrid since step 6** (#6091): a rotation mints both halves,
+  and a key minted earlier gains its half on first use, once, in
+  `resolveTenantA2aSigningKey` (a conditional claim; one audit row). The version
+  a key signs comes from the key too (`receiptSigningFor`,
+  `peerInvitationAcceptVersionFor`, `a2aSigningSuiteOf`). The card names the
+  half, so every pinned peer re-approves it once. ML-DSA signing is hedged, so
+  the card's ML-DSA signatures are stored write-once in `TenantA2aCardSignature`
+  and reused (`stableCardSigner`, owner decision D8, 2026-12-07): never sign the
+  card fresh, or every pin breaks at the next re-read, and never re-sign a
+  stored signature that fails to verify: the card is refused instead.
 - **Write-once triggers on encrypted columns must admit the re-wrap.** The
   tenant-DEK and master-KEK sweeps rewrite every manifest ciphertext with a raw
   UPDATE; the receipt, kill and key triggers let through ciphertext → `v2:`

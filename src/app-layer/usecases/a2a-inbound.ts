@@ -104,6 +104,7 @@ import {
     A2A_RECEIPT_HEADER,
     a2aBodyDigest,
     encodeA2aReceiptHeader,
+    receiptSigningFor,
     signA2aReceipt,
     verifyA2aReceiptHeader,
     type SignedA2aReceipt,
@@ -489,7 +490,7 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
         const card = buildInflectExtendedPeerCard({
             origin,
             tenantSlug: tenant.slug,
-            current: { publicKeyHex: key.publicKeyHex, fingerprint: key.fingerprint },
+            current: { publicKeyHex: key.publicKeyHex, fingerprint: key.fingerprint, publicKeyMlDsa: key.mlDsa?.publicKeyHex ?? null },
             previous: await lastRetiredTenantA2aKey(sys),
             now: req.now ?? new Date(),
             view: { skills, inboundMessagesPerHour: peer.inboundMessagesPerHour, pushUrl: peer.pushUrl },
@@ -1366,9 +1367,10 @@ export async function keepResultReceipt(
     agentId: string | null,
     runId: string | undefined,
 ): Promise<SignedA2aReceipt> {
+    const resultSigning = receiptSigningFor(key);
     const result = signA2aReceipt(
         {
-            v: 'inflect-a2a-receipt/1',
+            v: resultSigning.v,
             kind: 'RESULT',
             messageId: randomUUID(),
             relatesTo,
@@ -1378,7 +1380,7 @@ export async function keepResultReceipt(
             issuedAt: new Date().toISOString(),
             bodyDigest: a2aBodyDigest(body),
         },
-        key.privateKey,
+        resultSigning.keys,
     );
     await recordA2aMessage(sys, {
         peerId,
@@ -1386,6 +1388,7 @@ export async function keepResultReceipt(
         receipt: result,
         signerKeyFingerprint: key.fingerprint,
         signerPublicKey: key.publicKeyHex,
+        signerPublicKeyMlDsa: resultSigning.signerPublicKeyMlDsa,
         body,
         agentId,
         runId: runId ?? null,

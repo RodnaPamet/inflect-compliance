@@ -2,8 +2,25 @@
  * THE TENANT'S OWN A2A SIGNING KEY (#3679; owner decision 2026-10-19).
  *
  * Every task a tenant sends an A2A peer, and every answer it gives one, is
- * signed with that tenant's Ed25519 key. This module is the ONLY reader and
- * writer of `TenantA2aSigningKey` (`tests/guards/agent-harness-single-write-seam.test.ts`).
+ * signed with that tenant's key. This module is the ONLY reader and writer of
+ * `TenantA2aSigningKey` and `TenantA2aCardSignature`
+ * (`tests/guards/agent-harness-single-write-seam.test.ts`).
+ *
+ * ## Hybrid since post-quantum step 6 (#6091)
+ *
+ * A key signs with Ed25519 and ML-DSA-65 together once it holds its ML-DSA-65
+ * half. A key minted before step 6 gains the half on first use: one conditional
+ * claim on the key in force, which the step-5 trigger admits exactly once, and
+ * one audit row from the winner. A rotation mints both halves. Every peer that
+ * records the half then refuses an Ed25519-only signature from this key.
+ *
+ * ML-DSA signing is hedged, so the same card signed twice differs, and a peer's
+ * pin covers the whole card. The card's ML-DSA signatures are therefore stored
+ * (`TenantA2aCardSignature`, write-once, keyed by the SHA-256 of the exact bytes
+ * signed) and reused, so the card stays byte-stable (owner decision 2026-12-07).
+ * A stored signature that does not verify refuses the card. It is never
+ * re-signed. Receipts and acceptances are signed fresh: their bytes are kept or
+ * used once.
  *
  * ## Custody
  *
@@ -32,7 +49,17 @@
  * public key and fingerprint, and every receipt names the fingerprint that
  * signed it, so a receipt signed before the rotation still verifies after it.
  */
-import { a2aSigningKeyFromSeed, mintA2aSigningSeed, type A2aSigningKey } from '@/lib/agentic/a2a/signing-key';
+import { createHash, sign as nodeSign } from 'node:crypto';
+
+import {
+    a2aMlDsaKeyFromSeed,
+    a2aSigningKeyFromSeed,
+    mintA2aSigningSeed,
+    type A2aSigningKey,
+} from '@/lib/agentic/a2a/signing-key';
+import type { A2aCardSigner } from '@/lib/agentic/a2a/own-card';
+import { a2aVerificationKeys, type A2aMlDsaSigningHalf } from '@/lib/agentic/a2a/signer-key';
+import { verifyWithSuite } from '@/lib/security/signature-suite';
 import { runInTenantContext } from '@/lib/db-context';
 import { conflict, forbidden, internal } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
@@ -40,14 +67,21 @@ import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 import type { A2aKeyHalves } from '@/lib/agentic/a2a/signer-key';
 
-/** A key a tenant can sign with now, with its id. */
+/**
+ * A key a tenant can sign with now, with its id and its ML-DSA-65 half
+ * (#6091). `mlDsa` is never `null` for a key `resolveTenantA2aSigningKey`
+ * returns, because the half is added on first use; it is typed nullable so the
+ * signers handle an Ed25519-only key the way every verifier does.
+ */
 export interface TenantA2aSigningKeyInForce extends A2aSigningKey {
     readonly keyId: string;
+    readonly mlDsa: A2aMlDsaSigningHalf | null;
 }
 
 const PUBLIC_SELECT = {
     id: true,
     publicKey: true,
+    publicKeyMlDsa: true,
     fingerprint: true,
     createdByUserId: true,
     createdAt: true,
@@ -101,6 +135,10 @@ export async function rotateTenantA2aSigningKey(ctx: RequestContext) {
     const seed = mintA2aSigningSeed();
     const key = a2aSigningKeyFromSeed(seed);
     if (!key) throw internal('A freshly minted A2A signing seed did not build a key');
+    // A new key is hybrid from birth (#6091): both halves, both seeds.
+    const mlDsaSeed = mintA2aSigningSeed();
+    const mlDsa = a2aMlDsaKeyFromSeed(mlDsaSeed);
+    if (!mlDsa) throw internal('A freshly minted ML-DSA-65 seed did not build a key');
 
     return runInTenantContext(ctx, async (db) => {
         const previous = await db.tenantA2aSigningKey.findFirst({
@@ -124,6 +162,8 @@ export async function rotateTenantA2aSigningKey(ctx: RequestContext) {
                 publicKey: key.publicKeyHex,
                 fingerprint: key.fingerprint,
                 privateKeySeed: seed,
+                publicKeyMlDsa: mlDsa.publicKeyHex,
+                privateKeySeedMlDsa: mlDsaSeed,
                 createdByUserId: ctx.userId,
             },
             select: PUBLIC_SELECT,
@@ -149,17 +189,25 @@ export async function rotateTenantA2aSigningKey(ctx: RequestContext) {
 
 /**
  * The key this tenant signs with now, or `null`, which every A2A path treats
- * as `NO_SIGNING_KEY`. Called under a system context by the inbound endpoint
- * and the dispatch pass; it decrypts the seed and nothing outside this call
- * ever holds it.
+ * as `NO_SIGNING_KEY`. Called under a system context by the inbound endpoint,
+ * the dispatch pass and the card; it decrypts the seeds and nothing outside
+ * this call ever holds them.
+ *
+ * ## The ML-DSA-65 half is added on first use (post-quantum step 6, #6091)
+ *
+ * A key minted before #6091 holds only its Ed25519 half. The first resolve
+ * after the deploy mints its ML-DSA-65 half and CLAIMS it with a conditional
+ * update (the step-5 trigger admits exactly one NULL-to-value set, on a key in
+ * force); of two racing resolves one stores its half and the other reads it
+ * back. From then on the key signs hybrid, and its card names the half, so
+ * every peer that pinned the card re-approves it once.
+ *
+ * A half that does not rebuild from its seed refuses the key (`null`): a key
+ * that holds a half never signs with Ed25519 alone, because every verifier
+ * holding that half would refuse it.
  */
 export async function resolveTenantA2aSigningKey(ctx: RequestContext): Promise<TenantA2aSigningKeyInForce | null> {
-    const row = await runInTenantContext(ctx, (db) =>
-        db.tenantA2aSigningKey.findFirst({
-            where: { tenantId: ctx.tenantId, retiredAt: null },
-            select: { id: true, fingerprint: true, privateKeySeed: true },
-        }),
-    );
+    const row = await readKeyInForce(ctx);
     if (!row?.privateKeySeed) return null;
     const key = a2aSigningKeyFromSeed(row.privateKeySeed);
     if (!key || key.fingerprint !== row.fingerprint) {
@@ -172,7 +220,139 @@ export async function resolveTenantA2aSigningKey(ctx: RequestContext): Promise<T
         });
         return null;
     }
-    return { ...key, keyId: row.id };
+    const half = row.publicKeyMlDsa === null ? await addMlDsaHalf(ctx, row.id, row.fingerprint) : rebuildHalf(ctx, row);
+    if (!half) return null;
+    return { ...key, keyId: row.id, mlDsa: half };
+}
+
+async function readKeyInForce(ctx: RequestContext) {
+    return runInTenantContext(ctx, (db) =>
+        db.tenantA2aSigningKey.findFirst({
+            where: { tenantId: ctx.tenantId, retiredAt: null },
+            select: { id: true, fingerprint: true, privateKeySeed: true, publicKeyMlDsa: true, privateKeySeedMlDsa: true },
+        }),
+    );
+}
+
+/** Rebuild a stored half, or `null` (logged) when its seed does not give back its public half. */
+function rebuildHalf(
+    ctx: RequestContext,
+    row: { id: string; publicKeyMlDsa: string | null; privateKeySeedMlDsa: string | null },
+): A2aMlDsaSigningHalf | null {
+    const half = row.privateKeySeedMlDsa ? a2aMlDsaKeyFromSeed(row.privateKeySeedMlDsa) : null;
+    if (!half || half.publicKeyHex !== row.publicKeyMlDsa) {
+        logger.error('a2a signing key ML-DSA-65 half could not be rebuilt from its stored seed', {
+            component: 'a2a-signing-key',
+            tenantId: ctx.tenantId,
+            keyId: row.id,
+        });
+        return null;
+    }
+    return half;
+}
+
+/**
+ * Mint and claim the key's ML-DSA-65 half. The claim names the key and that it
+ * has no half yet, so of two racing first uses exactly one stores its half;
+ * the other reads the stored one back. Audited by the winner only.
+ */
+async function addMlDsaHalf(ctx: RequestContext, keyId: string, fingerprint: string): Promise<A2aMlDsaSigningHalf | null> {
+    const seed = mintA2aSigningSeed();
+    const minted = a2aMlDsaKeyFromSeed(seed);
+    if (!minted) throw internal('A freshly minted ML-DSA-65 seed did not build a key');
+    const claimed = await runInTenantContext(ctx, async (db) => {
+        const result = await db.tenantA2aSigningKey.updateMany({
+            where: { id: keyId, tenantId: ctx.tenantId, retiredAt: null, publicKeyMlDsa: null },
+            data: { publicKeyMlDsa: minted.publicKeyHex, privateKeySeedMlDsa: seed },
+        });
+        if (result.count === 1) {
+            await logEvent(db, ctx, {
+                action: 'TENANT_A2A_SIGNING_KEY_ML_DSA_HALF_ADDED',
+                entityType: 'TenantA2aSigningKey',
+                entityId: keyId,
+                details: `Added the ML-DSA-65 half to the tenant's A2A signing key ${fingerprint}`,
+                detailsJson: {
+                    category: 'access',
+                    entityName: 'TenantA2aSigningKey',
+                    operation: 'updated',
+                    after: { keyId, fingerprint, suite: 'ed25519+ml-dsa-65' },
+                },
+            });
+        }
+        return result.count === 1;
+    });
+    if (claimed) return minted;
+    // Somebody else's first use won, or the key was retired meanwhile: read
+    // what is in force now and use its half, never ours.
+    const row = await readKeyInForce(ctx);
+    if (!row || row.id !== keyId || row.publicKeyMlDsa === null) return null;
+    return rebuildHalf(ctx, row);
+}
+
+/** Digest of exactly the bytes a card signature covers: the store's key. */
+function cardMessageDigest(message: Buffer): string {
+    return createHash('sha256').update(message).digest('hex');
+}
+
+/**
+ * A card signer whose ML-DSA-65 half gives the SAME signature for the same
+ * bytes, every time and on every replica (#6091; owner decision 2026-12-07).
+ *
+ * Node's ML-DSA-65 is hedged, and a pinned peer hashes the whole card,
+ * signatures included, so a card re-signed on every fetch would fail every pin.
+ * The first signature over a message is stored in `TenantA2aCardSignature`,
+ * keyed by the key and the message's digest, and every later card reuses it.
+ * Of two racing first signs, the first stored wins and both return it. A
+ * stored signature that does not verify under the key is refused (the card is
+ * not served), never silently replaced: it means the row or the key changed.
+ */
+export function stableCardSigner(ctx: RequestContext, key: TenantA2aSigningKeyInForce): A2aCardSigner {
+    const half = key.mlDsa;
+    if (!half) return { privateKey: key.privateKey, fingerprint: key.fingerprint, mlDsa: null };
+    const verification = a2aVerificationKeys({ publicKey: key.publicKeyHex, publicKeyMlDsa: half.publicKeyHex });
+    if (!verification) throw internal('The A2A signing key in force does not parse');
+    const verifies = (message: Buffer, signature: Buffer) =>
+        verifyWithSuite('ml-dsa-65', message, signature, verification.keys);
+    return {
+        privateKey: key.privateKey,
+        fingerprint: key.fingerprint,
+        mlDsa: {
+            publicKeyHex: half.publicKeyHex,
+            sign: async (message: Buffer) => {
+                const messageDigest = cardMessageDigest(message);
+                const stored = await readCardSignature(ctx, key.keyId, messageDigest);
+                if (stored === null) {
+                    const fresh = nodeSign(null, message, half.privateKey);
+                    await runInTenantContext(ctx, (db) =>
+                        db.tenantA2aCardSignature.createMany({
+                            data: [{ tenantId: ctx.tenantId, keyId: key.keyId, messageDigest, signature: fresh.toString('hex') }],
+                            skipDuplicates: true,
+                        }),
+                    );
+                }
+                const signature = stored ?? (await readCardSignature(ctx, key.keyId, messageDigest));
+                if (signature === null || !verifies(message, signature)) {
+                    logger.error('a stored A2A card signature does not verify under its key', {
+                        component: 'a2a-signing-key',
+                        tenantId: ctx.tenantId,
+                        keyId: key.keyId,
+                    });
+                    throw internal('A stored A2A card signature does not verify under its key');
+                }
+                return signature;
+            },
+        },
+    };
+}
+
+async function readCardSignature(ctx: RequestContext, keyId: string, messageDigest: string): Promise<Buffer | null> {
+    const row = await runInTenantContext(ctx, (db) =>
+        db.tenantA2aCardSignature.findUnique({
+            where: { tenantId_keyId_messageDigest: { tenantId: ctx.tenantId, keyId, messageDigest } },
+            select: { signature: true },
+        }),
+    );
+    return row ? Buffer.from(row.signature, 'hex') : null;
 }
 
 /**
@@ -206,11 +386,16 @@ export async function lastRetiredTenantA2aKey(ctx: RequestContext) {
         db.tenantA2aSigningKey.findFirst({
             where: { tenantId: ctx.tenantId, retiredAt: { not: null } },
             orderBy: { retiredAt: 'desc' },
-            select: { publicKey: true, fingerprint: true, retiredAt: true },
+            select: { publicKey: true, publicKeyMlDsa: true, fingerprint: true, retiredAt: true },
         }),
     );
     if (!row?.retiredAt) return null;
-    return { publicKeyHex: row.publicKey, fingerprint: row.fingerprint, retiredAt: row.retiredAt };
+    return {
+        publicKeyHex: row.publicKey,
+        publicKeyMlDsa: row.publicKeyMlDsa,
+        fingerprint: row.fingerprint,
+        retiredAt: row.retiredAt,
+    };
 }
 
 /** The in-force public key only — what a peer is handed. `null` when none. */
@@ -218,7 +403,7 @@ export async function currentTenantA2aPublicKey(ctx: RequestContext) {
     return runInTenantContext(ctx, (db) =>
         db.tenantA2aSigningKey.findFirst({
             where: { tenantId: ctx.tenantId, retiredAt: null },
-            select: { publicKey: true, fingerprint: true },
+            select: { publicKey: true, publicKeyMlDsa: true, fingerprint: true },
         }),
     );
 }

@@ -171,6 +171,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     A2aPushDelivery: "tests/integration/a2a-peer-messaging.test.ts",
     PeerAgentKillSwitch: "tests/integration/a2a-peer-messaging.test.ts",
     TenantA2aSigningKey: "tests/integration/a2a-peer-messaging.test.ts",
+    TenantA2aCardSignature: "tests/integration/a2a-hybrid-signing.test.ts",
     PeerAgentInboundCredential: "tests/integration/a2a-peer-messaging.test.ts",
     PeerInvitation: "tests/integration/peer-invitations.test.ts",
     AgentSpendingAuthority: "tests/integration/agent-spending-authority.test.ts",

@@ -227,6 +227,8 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AgentOwnershipTransfer', 'AgentSpendingAuthority', 'OpenShellSandboxLease',
         'PeerAgent', 'PeerAgentMessage', 'PeerAgentReplyDelivery', 'PeerAgentKillSwitch',
         'PeerAgentInboundCredential', 'PeerInvitation', 'TenantA2aSigningKey',
+        // The workspace key's stored card signatures (post-quantum step 6, #6091).
+        'TenantA2aCardSignature',
         'HostConsumer', 'HostConsumerMessage', 'HostConsumerKillSwitch',
         // A pinned peer's push subscriptions and their outbox (#6123).
         'A2aPushSubscription', 'A2aPushDelivery',

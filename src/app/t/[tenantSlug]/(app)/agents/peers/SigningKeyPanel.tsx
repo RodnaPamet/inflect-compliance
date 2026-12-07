@@ -36,6 +36,8 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 export interface SigningKeyPublic {
     readonly id: string;
     readonly publicKey: string;
+    /** The key's ML-DSA-65 half (#6091), or null until the key first signs after it is added. */
+    readonly publicKeyMlDsa: string | null;
     readonly fingerprint: string;
     readonly createdAt: string;
     readonly retiredAt: string | null;
@@ -123,6 +125,28 @@ export function SigningKeyPanel({ view }: { view: SigningKeyView }) {
                             {t('peers.signingKey.createdAt', { date: formatDate(view.current.createdAt) })}
                         </dd>
                     </div>
+                    <div className="min-w-0 space-y-tight">
+                        <dt className="text-content-muted">{t('peers.signingKey.suite')}</dt>
+                        <dd className="text-xs" data-testid="peers-signing-key-suite">
+                            {view.current.publicKeyMlDsa ? t('peers.signingKey.suiteHybrid') : t('peers.signingKey.suiteEd25519')}
+                        </dd>
+                    </div>
+                    {view.current.publicKeyMlDsa && (
+                        <div className="min-w-0 space-y-tight">
+                            <dt className="text-content-muted">{t('peers.signingKey.publicKeyMlDsa')}</dt>
+                            <dd>
+                                <CopyText
+                                    value={view.current.publicKeyMlDsa}
+                                    label={t('peers.signingKey.copyPublicKeyMlDsa')}
+                                    truncate
+                                >
+                                    <span className="font-mono text-xs" data-testid="peers-signing-key-public-ml-dsa">
+                                        {view.current.publicKeyMlDsa}
+                                    </span>
+                                </CopyText>
+                            </dd>
+                        </div>
+                    )}
                 </dl>
             )}
 

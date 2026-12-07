@@ -19,6 +19,8 @@
  * step 5 (the same convention as the scanner contract's `TrustedSignerKey`).
  * Server only: keys are parsed with Node's `crypto`.
  */
+import type { KeyObject } from 'node:crypto';
+
 import { mlDsa65PublicKeyFromHex } from '@/lib/agentic/harness-contract';
 import { ed25519PublicKeyFromMaterial } from '@/lib/mcp/receipt-verification';
 import type { SignatureSuite, SuiteKeys } from '@/lib/security/signature-suite';
@@ -70,3 +72,28 @@ export const A2A_SUITE_LABEL: Readonly<Record<A2aSuite, string>> = {
     ed25519: 'Ed25519',
     'ed25519+ml-dsa-65': 'Ed25519 + ML-DSA-65',
 };
+
+/** The ML-DSA-65 half of a key that signs (#6091): its private key and raw public half, hex. */
+export interface A2aMlDsaSigningHalf {
+    readonly privateKey: KeyObject;
+    readonly publicKeyHex: string;
+}
+
+/**
+ * A workspace key that can sign: the Ed25519 private half, its public half and
+ * fingerprint, and the ML-DSA-65 half once the key holds one (#6091).
+ */
+export interface A2aSigningKeyPair {
+    readonly privateKey: KeyObject;
+    readonly publicKeyHex: string;
+    readonly fingerprint: string;
+    readonly mlDsa: A2aMlDsaSigningHalf | null;
+}
+
+/**
+ * The suite a SIGNING key signs with (#6091): the hybrid once it holds an
+ * ML-DSA half, because every verifier holding that half requires both.
+ */
+export function a2aSigningSuiteOf(key: { readonly mlDsa?: unknown }): A2aSuite {
+    return key.mlDsa ? 'ed25519+ml-dsa-65' : 'ed25519';
+}

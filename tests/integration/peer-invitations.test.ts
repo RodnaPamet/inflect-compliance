@@ -33,6 +33,7 @@ import {
     PEER_INVITATION_ACCEPT_VERSION,
     hashPeerInvitationCode,
     mintPeerInvitationCode,
+    peerInvitationAcceptVersionFor,
     signPeerInvitationAcceptance,
 } from '@/lib/agentic/a2a/invitation';
 import { getTenantA2aAgentCard } from '@/app-layer/usecases/a2a-agent-card';
@@ -330,16 +331,17 @@ describe('2. single use', () => {
 
 describe('3. the acceptance', () => {
     async function signedBody(code: string, signer: string, overrides: Record<string, unknown> = {}) {
+        const key = await resolveTenantA2aSigningKey(ownerCtx(signer));
         const body = JSON.stringify({
-            v: PEER_INVITATION_ACCEPT_VERSION,
+            // The version the signer's key signs (#6091): 2 once it holds a half.
+            v: peerInvitationAcceptVersionFor(key!),
             code,
             cardUrl: inflectA2aIdentity(ORIGIN, signer),
             token: `iflp_${'x'.repeat(40)}`,
             issuedAt: new Date().toISOString(),
             ...overrides,
         });
-        const key = await resolveTenantA2aSigningKey(ownerCtx(signer));
-        return { body, signature: signPeerInvitationAcceptance(body, key!.privateKey) };
+        return { body, signature: signPeerInvitationAcceptance(body, key!) };
     }
     const atA = (body: string, signature: string | null) =>
         acceptPeerInvitationAtInviter({ tenantSlug: A, body, signature, requestId: 'test' }, { fetchImpl });

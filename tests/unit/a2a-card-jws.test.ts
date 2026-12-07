@@ -52,12 +52,12 @@ function input(k: ReturnType<typeof key>) {
 const SKILLS = [{ id: 'sap-transaction-review', name: 'Review', description: 'Reviews.', tags: ['sap'] }];
 
 /** Every card variant Inflect serves, signed, as a client receives it. */
-function cards(k: ReturnType<typeof key>): Record<string, Record<string, unknown>> {
+async function cards(k: ReturnType<typeof key>): Promise<Record<string, Record<string, unknown>>> {
     const wire = (v: unknown) => JSON.parse(JSON.stringify(v)) as Record<string, unknown>;
     return {
-        peer: wire(signInflectAgentCard(buildInflectAgentCard(input(k)), k)),
-        host: wire(signInflectAgentCard(buildInflectHostConsumerCard({ ...input(k), skills: SKILLS }), k)),
-        v1: wire(signInflectV1Card(buildInflectV1Card({ ...input(k), skills: SKILLS }), k)),
+        peer: wire((await signInflectAgentCard(buildInflectAgentCard(input(k)), k))),
+        host: wire((await signInflectAgentCard(buildInflectHostConsumerCard({ ...input(k), skills: SKILLS }), k))),
+        v1: wire((await signInflectV1Card(buildInflectV1Card({ ...input(k), skills: SKILLS }), k))),
     };
 }
 
@@ -74,7 +74,7 @@ async function stockClientVerifies(card: Record<string, unknown>): Promise<{ kid
 }
 
 describe('canonicalJson is RFC 8785 for a card', () => {
-    it("produces §3.2.2's sample output from its sample input", () => {
+    it("produces §3.2.2's sample output from its sample input", async () => {
         const input = JSON.parse(
             '{"numbers":[333333333.33333329,1E30,4.50,2e-3,0.000000000000000000000000001],'
                 + '"string":"\\u20ac$\\u000F\\u000aA\'\\u0042\\u0022\\u005c\\\\\\"\\/","literals":[null,true,false]}',
@@ -85,7 +85,7 @@ describe('canonicalJson is RFC 8785 for a card', () => {
         );
     });
 
-    it("sorts keys by UTF-16 code unit, §3.2.3's order", () => {
+    it("sorts keys by UTF-16 code unit, §3.2.3's order", async () => {
         // The RFC's keys, spelled by code unit so no editor can normalise them.
         const u = (...units: number[]) => String.fromCharCode(...units);
         const [euro, cr, hebrew, one, smiley, ctrl, oUmlaut] = [
@@ -103,21 +103,21 @@ describe('canonicalJson is RFC 8785 for a card', () => {
 describe('a stock client verifies every card Inflect serves', () => {
     it.each(['peer', 'host', 'v1'])('the %s card', async (variant) => {
         const k = key();
-        const card = cards(k)[variant];
+        const card = (await cards(k))[variant];
         await expect(stockClientVerifies(card)).resolves.toEqual({ kid: k.fingerprint, alg: 'EdDSA' });
     });
 
     it('the JWS is over the card as served, so changing any member breaks it', async () => {
         const k = key();
-        const card = { ...cards(k).peer, description: 'Something else.' };
+        const card = { ...(await cards(k)).peer, description: 'Something else.' };
         await expect(stockClientVerifies(card)).rejects.toThrow();
     });
 
-    it('carries exactly the members AgentCardSignature defines that it needs, in both versions', () => {
+    it('carries exactly the members AgentCardSignature defines that it needs, in both versions', async () => {
         const proto = protoMessages(readFileSync(path.resolve(__dirname, '../fixtures/a2a/a2a-v1.0.1.proto'), 'utf8'));
         const defined = (proto.get('AgentCardSignature') ?? []).map((f) => jsonName(f.name));
         const required = (proto.get('AgentCardSignature') ?? []).filter((f) => f.required).map((f) => jsonName(f.name));
-        const all = Object.values(cards(key())).flatMap((c) => c.signatures as Array<Record<string, unknown>>);
+        const all = Object.values((await cards(key()))).flatMap((c) => c.signatures as Array<Record<string, unknown>>);
         expect(all).toHaveLength(3);
         expect(
             all.map((s) => ({
@@ -129,9 +129,9 @@ describe('a stock client verifies every card Inflect serves', () => {
 });
 
 describe("Inflect's verifier", () => {
-    it('accepts the card under the key it was signed with, and no other', () => {
+    it('accepts the card under the key it was signed with, and no other', async () => {
         const k = key();
-        const card = cards(k).peer;
+        const card = (await cards(k)).peer;
         expect({ jws: verifyInflectCardJws(card, k.publicKeyHex), other: verifyInflectCardJws(card, key().publicKeyHex) }).toEqual({
             jws: true,
             other: false,
@@ -139,9 +139,9 @@ describe("Inflect's verifier", () => {
         expect(verifyInflectAgentCard(card, k.publicKeyHex)).toEqual({ ok: true });
     });
 
-    it('refuses a card whose JWS does not verify, even with its own signature intact', () => {
+    it('refuses a card whose JWS does not verify, even with its own signature intact', async () => {
         const k = key();
-        const card = cards(k).peer;
+        const card = (await cards(k)).peer;
         const [jws] = card.signatures as Array<{ protected: string; signature: string }>;
         const bytes = Buffer.from(jws.signature, 'base64url');
         bytes[0] ^= 1;
@@ -149,26 +149,26 @@ describe("Inflect's verifier", () => {
         expect(verifyInflectAgentCard(tampered, k.publicKeyHex)).toEqual({ ok: false, reason: 'SIGNATURE_INVALID' });
     });
 
-    it('refuses a JWS by another key, even one that names itself in its header', () => {
+    it('refuses a JWS by another key, even one that names itself in its header', async () => {
         const k = key();
-        const card = cards(k).peer;
-        const foreign = cards(key()).peer.signatures;
+        const card = (await cards(k)).peer;
+        const foreign = (await cards(key())).peer.signatures;
         expect(verifyInflectAgentCard({ ...card, signatures: foreign }, k.publicKeyHex)).toEqual({
             ok: false,
             reason: 'SIGNATURE_INVALID',
         });
     });
 
-    it('still accepts a card from a deployment that predates the JWS', () => {
+    it('still accepts a card from a deployment that predates the JWS', async () => {
         const k = key();
-        const card = { ...cards(k).peer };
+        const card = { ...(await cards(k)).peer };
         delete card.signatures;
         expect(verifyInflectAgentCard(card, k.publicKeyHex)).toEqual({ ok: true });
     });
 
-    it("Inflect's own signature does not cover the JWS, so adding one leaves it valid", () => {
+    it("Inflect's own signature does not cover the JWS, so adding one leaves it valid", async () => {
         const k = key();
-        const withJws = cards(k).peer;
+        const withJws = (await cards(k)).peer;
         const without = { ...withJws };
         delete without.signatures;
         expect(withJws['x-inflect-signature']).toEqual(without['x-inflect-signature']);

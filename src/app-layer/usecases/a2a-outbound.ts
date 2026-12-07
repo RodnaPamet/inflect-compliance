@@ -62,6 +62,7 @@ import { buildA2aSendBody, buildA2aTaskGetBody, parseA2aPeerReply } from '@/lib/
 import {
     a2aBodyDigest,
     encodeA2aReceiptHeader,
+    receiptSigningFor,
     signA2aReceipt,
     verifyA2aReceiptHeader,
 } from '@/lib/agentic/a2a/receipt';
@@ -499,9 +500,10 @@ export async function sendA2aJournalRow(
         taskId: args.taskId,
         skillId: args.skillId,
     });
+    const taskSigning = receiptSigningFor(key);
     const task = signA2aReceipt(
         {
-            v: 'inflect-a2a-receipt/1',
+            v: taskSigning.v,
             kind: 'TASK',
             messageId,
             relatesTo: null,
@@ -511,7 +513,7 @@ export async function sendA2aJournalRow(
             issuedAt: new Date().toISOString(),
             bodyDigest: a2aBodyDigest(body),
         },
-        key.privateKey,
+        taskSigning.keys,
     );
     // Kept BEFORE it leaves, so the record of what was sent survives whatever
     // happens on the wire.
@@ -521,6 +523,7 @@ export async function sendA2aJournalRow(
         receipt: task,
         signerKeyFingerprint: key.fingerprint,
         signerPublicKey: key.publicKeyHex,
+        signerPublicKeyMlDsa: taskSigning.signerPublicKeyMlDsa,
         body,
         agentId: row.agentId,
         runId: row.runId,
@@ -750,9 +753,10 @@ export async function pollAcceptedA2aSend(
     const rpcId = randomUUID();
     const messageId = randomUUID();
     const body = buildA2aTaskGetBody({ rpcId, taskId: accepted.taskId });
+    const taskSigning = receiptSigningFor(key);
     const task = signA2aReceipt(
         {
-            v: 'inflect-a2a-receipt/1',
+            v: taskSigning.v,
             kind: 'TASK',
             messageId,
             relatesTo: null,
@@ -762,7 +766,7 @@ export async function pollAcceptedA2aSend(
             issuedAt: new Date().toISOString(),
             bodyDigest: a2aBodyDigest(body),
         },
-        key.privateKey,
+        taskSigning.keys,
     );
     await recordA2aMessage(ctx, {
         peerId,
@@ -770,6 +774,7 @@ export async function pollAcceptedA2aSend(
         receipt: task,
         signerKeyFingerprint: key.fingerprint,
         signerPublicKey: key.publicKeyHex,
+        signerPublicKeyMlDsa: taskSigning.signerPublicKeyMlDsa,
         body,
         agentId: row.agentId,
         runId: row.runId,

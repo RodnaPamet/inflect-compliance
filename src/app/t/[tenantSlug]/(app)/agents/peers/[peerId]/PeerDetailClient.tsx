@@ -898,6 +898,8 @@ interface IssuedHandover {
     inflectIdentity: string | null;
     endpointPath: string | null;
     inflectSigningPublicKey: string | null;
+    /** The key's ML-DSA-65 half (#6091), or null for an Ed25519-only key. */
+    inflectSigningPublicKeyMlDsa: string | null;
 }
 
 function CredentialTab({ detail, canManage }: { detail: PeerDetail; canManage: boolean }) {
@@ -1058,6 +1060,7 @@ function IssueCredentialForm({ detail, onIssued }: { detail: PeerDetail; onIssue
                 inflectIdentity: b.inflectIdentity,
                 endpointPath: b.endpointPath,
                 inflectSigningPublicKey: b.inflectSigningPublicKey,
+                inflectSigningPublicKeyMlDsa: b.inflectSigningPublicKeyMlDsa ?? null,
             });
         } catch {
             setError(t('peers.credential.failed'));
@@ -1152,6 +1155,11 @@ function IssuedTokenPanel({ issued, onDone }: { issued: IssuedHandover; onDone: 
                         <span className="text-content-muted">{t('peers.credential.keyMissing')}</span>
                     )}
                 </Fact>
+                {issued.inflectSigningPublicKeyMlDsa && (
+                    <Fact label={t('peers.credential.publicKeyMlDsa')}>
+                        <span className="font-mono text-xs break-all">{issued.inflectSigningPublicKeyMlDsa}</span>
+                    </Fact>
+                )}
             </dl>
             <Button type="button" variant="secondary" size="sm" onClick={onDone} data-testid="peer-credential-token-done">
                 {t('peers.credential.done')}

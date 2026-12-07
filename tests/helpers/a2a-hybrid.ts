@@ -1,18 +1,16 @@
 /**
  * HYBRID A2A SIGNING, FOR TESTS (post-quantum step 5, #6090).
  *
- * Step 5 ships the READERS: nothing in `src/` signs an A2A card or an
- * invitation acceptance with Ed25519 + ML-DSA-65 until step 6 (#6091). These
- * helpers make what a step-6 workspace (or another implementation that signs
- * hybrid) would send, by the formats the readers specify, so the readers can be
- * proved against them. Receipts are signed with `signA2aReceipt`, which already
- * takes both halves.
+ * These helpers make what a hybrid signer sends, by the formats the readers
+ * specify, independently of `src/`'s own signers (#6091), so the readers are
+ * proved against bytes the product did not make, including the downgrades it
+ * never makes. `memoCardSigner` is the test twin of `stableCardSigner`.
  */
 import { randomBytes } from 'node:crypto';
 
 import { canonicalJson } from '@/lib/canonical-json';
 import { a2aMlDsaKeyFromSeed, a2aSigningKeyFromSeed, type A2aMlDsaKey, type A2aSigningKey } from '@/lib/agentic/a2a/signing-key';
-import { INFLECT_AGENT_CARD_VERSION } from '@/lib/agentic/a2a/own-card';
+import { INFLECT_AGENT_CARD_VERSION, type A2aCardSigner } from '@/lib/agentic/a2a/own-card';
 import { signWithSuite } from '@/lib/security/signature-suite';
 
 export interface HybridKey {
@@ -94,4 +92,32 @@ export function signAcceptanceHybrid(body: string, key: HybridKey): string {
         ed25519: key.ed.privateKey,
         'ml-dsa-65': key.ml.privateKey,
     }).toString('base64url');
+}
+
+/**
+ * A card signer for a hybrid test key whose ML-DSA half returns the SAME
+ * signature for the same bytes (#6091), as `stableCardSigner` does in
+ * production by storing the first one. `signs` counts the fresh signatures, so
+ * a test can see the store being reused.
+ */
+export function memoCardSigner(key: HybridKey): A2aCardSigner & { readonly signs: () => number } {
+    const memo = new Map<string, Buffer>();
+    let fresh = 0;
+    return {
+        privateKey: key.ed.privateKey,
+        fingerprint: key.ed.fingerprint,
+        mlDsa: {
+            publicKeyHex: key.ml.publicKeyHex,
+            sign: async (message: Buffer) => {
+                const k = message.toString('base64');
+                const hit = memo.get(k);
+                if (hit) return hit;
+                fresh += 1;
+                const sig = signWithSuite('ml-dsa-65', message, { 'ml-dsa-65': key.ml.privateKey });
+                memo.set(k, sig);
+                return sig;
+            },
+        },
+        signs: () => fresh,
+    };
 }

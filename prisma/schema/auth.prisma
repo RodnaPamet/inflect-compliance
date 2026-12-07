@@ -247,6 +247,7 @@ model Tenant {
   hostConsumerMessages              HostConsumerMessage[]
   hostConsumerKillSwitches          HostConsumerKillSwitch[]
   tenantA2aSigningKeys              TenantA2aSigningKey[]
+  tenantA2aCardSignatures          TenantA2aCardSignature[]
   openShellSandboxLeases            OpenShellSandboxLease[]
   agentHarnessScans                 AgentHarnessScan[]
   agentHarnessScanItems             AgentHarnessScanItem[]

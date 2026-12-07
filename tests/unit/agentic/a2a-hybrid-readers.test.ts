@@ -34,6 +34,7 @@ import {
     verifyPeerInvitationAcceptance,
 } from '@/lib/agentic/a2a/invitation';
 import { newHybridKey, signAcceptanceHybrid, signCardHybrid } from '../../helpers/a2a-hybrid';
+import { signHexWithSuite } from '@/lib/security/signature-suite';
 
 const hybrid = newHybridKey('1'.repeat(64), '2'.repeat(64));
 const edOnly = a2aSigningKeyFromSeed('3'.repeat(64))!;
@@ -274,11 +275,14 @@ describe('an invitation acceptance', () => {
 
     it('version 1 is refused from a hybrid card key, and version 2 from an Ed25519 one', () => {
         const v1 = body(PEER_INVITATION_ACCEPT_VERSION);
-        expect(verifyPeerInvitationAcceptance(v1, signPeerInvitationAcceptance(v1, hybrid.ed.privateKey), hybrid.halves.publicKey)).toBe(true);
-        expect(verifyPeerInvitationAcceptance(v1, signPeerInvitationAcceptance(v1, hybrid.ed.privateKey), hybrid.halves)).toBe(false);
+        const edSigner = { privateKey: hybrid.ed.privateKey, mlDsa: null };
+        expect(verifyPeerInvitationAcceptance(v1, signPeerInvitationAcceptance(v1, edSigner), hybrid.halves.publicKey)).toBe(true);
+        expect(verifyPeerInvitationAcceptance(v1, signPeerInvitationAcceptance(v1, edSigner), hybrid.halves)).toBe(false);
         const v2 = body(PEER_INVITATION_ACCEPT_VERSION_V2);
         expect(verifyPeerInvitationAcceptance(v2, signAcceptanceHybrid(v2, hybrid), hybrid.halves.publicKey)).toBe(false);
         // A version-2 body with an Ed25519 signature, against the hybrid key.
-        expect(verifyPeerInvitationAcceptance(v2, signPeerInvitationAcceptance(v2, hybrid.ed.privateKey), hybrid.halves)).toBe(false);
+        expect(
+            verifyPeerInvitationAcceptance(v2, signHexWithSuite('ed25519', Buffer.from(v2, 'utf8'), { ed25519: hybrid.ed.privateKey }), hybrid.halves),
+        ).toBe(false);
     });
 });
