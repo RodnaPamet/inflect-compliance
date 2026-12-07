@@ -83,7 +83,7 @@ export function recordedDigest(text: string): string | null {
 function preflight(configPath: string): 'passed' | 'failed' | 'skipped' {
     const bin =
         process.env.OPENSHELL_GATEWAY ??
-        path.join(os.homedir(), 'openshell', 'v0.1.6', 'openshell-gateway');
+        path.join(os.homedir(), 'openshell', 'v0.1.10', 'openshell-gateway');
     if (!fs.existsSync(bin)) return 'skipped';
     try {
         execFileSync(bin, ['config', 'preflight', '--path', configPath], { stdio: 'pipe' });

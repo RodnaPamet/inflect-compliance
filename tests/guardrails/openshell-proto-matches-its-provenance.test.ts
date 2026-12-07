@@ -1,8 +1,8 @@
 /**
  * The vendored OpenShell gRPC contract is the upstream one, unmodified (#4561).
  *
- * `vendor/openshell-proto/v0.1.6/PROVENANCE.md` claims four files are byte-for-byte
- * upstream at tag `v0.1.6`. This recomputes that OFFLINE, so a local edit to
+ * `vendor/openshell-proto/v0.1.10/PROVENANCE.md` claims four files are byte-for-byte
+ * upstream at tag `v0.1.10`. This recomputes that OFFLINE, so a local edit to
  * vendored contract text turns CI red rather than quietly changing what this
  * product believes the gateway accepts.
  *
@@ -35,7 +35,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const DIR = 'vendor/openshell-proto/v0.1.6';
+const DIR = 'vendor/openshell-proto/v0.1.10';
 const NOTE = path.join(REPO_ROOT, DIR, 'PROVENANCE.md');
 
 /** `git hash-object` without git: sha1 over `blob <byteLength>\0<content>`. */
@@ -151,10 +151,17 @@ describe('the vendored contract still carries what the transport calls', () => {
         expect(v1.OpenShell).toBeDefined();
     });
 
-    it('declares exactly 86 rpcs — a number that must move deliberately', () => {
+    it('declares exactly 94 rpcs — a number that must move deliberately', () => {
         /*
             Confirmed two ways on 2026-10-30: counted in `openshell.proto`, and
-            `grpcurl list` against the RUNNING 0.1.6 gateway over mTLS. Both 86.
+            `grpcurl list` against the RUNNING 0.1.6 gateway over mTLS. Both 86
+            at that release. Re-counted at v0.1.10: 94 on this service, purely additive with
+            NOTHING removed, so the six methods below still exist. The
+            eight additions are secrets management and two provider reads —
+            none on the transport's path. The FILE has 97 rpc lines, because
+            v0.1.10 declares two further services (`ServiceDiscovery`,
+            `SandboxUpdates`); counting lines rather than this service's
+            methods overstates it by three.
 
             Pinned because a re-vendoring that silently gained or lost methods is
             a changed contract, and because this repository previously recorded
@@ -164,7 +171,7 @@ describe('the vendored contract still carries what the transport calls', () => {
         const pkg = load() as Record<string, unknown>;
         const v1 = (pkg.openshell as Record<string, unknown>).v1 as Record<string, unknown>;
         const svc = v1.OpenShell as { service: Record<string, unknown> };
-        expect(Object.keys(svc.service)).toHaveLength(86);
+        expect(Object.keys(svc.service)).toHaveLength(94);
     });
 
     it('carries the six methods the transport calls, with their streaming shape', () => {

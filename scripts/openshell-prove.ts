@@ -77,7 +77,7 @@ function proverBinary(): string {
     const explicit = process.env.OPENSHELL_PROVER;
     if (explicit) return explicit;
     // The pinned release, installed beside the gateway binaries.
-    return path.join(os.homedir(), 'openshell', 'v0.1.6', 'openshell-prover');
+    return path.join(os.homedir(), 'openshell', 'v0.1.10', 'openshell-prover');
 }
 
 function main(): void {
