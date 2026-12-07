@@ -18,6 +18,13 @@ export const AuditPilotSetupSchema = z
     .object({
         apply: z.boolean(),
         agentName: z.string().trim().min(1).max(200).optional(),
+        /**
+         * The member who is to OWN the auditor. Absent means the caller, which
+         * is the only thing the pilot could express before #6173 — and in a
+         * workspace with one OWNER that is unreachable, because the pilot wants
+         * its owner on the second line and nobody may declare their own line.
+         */
+        ownerUserId: id.optional(),
         controls: z
             .record(z.string().trim().min(1).max(64), id)
             .refine((o) => Object.keys(o).length <= MAX_NAMED_CONTROLS, {

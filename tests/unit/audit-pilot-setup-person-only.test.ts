@@ -34,3 +34,90 @@ describe('setUpAuditPilotAsOwner — a person, never a credential', () => {
         expect(runInTenantContext).toHaveBeenCalledTimes(1);
     });
 });
+
+/**
+ * WHOSE AUDITOR IT IS — #6173.
+ *
+ * The pilot used to register the auditor as the CALLER and read the caller's
+ * line of defence, which made a sole-OWNER workspace unable to use it at all:
+ * the owner must be SECOND line, and `setMembershipLineOfDefence` never writes
+ * one's own membership, so with one OWNER nobody could declare it.
+ *
+ * `ownerUserId` names the member who is to own the agent. The caller still does
+ * every write and still needs the keys for them; what moves is who is
+ * accountable, and therefore whose line and independence are read.
+ */
+describe('whose auditor the pilot sets up', () => {
+    const CALLER = 'user_caller';
+    const NAMED = 'user_named';
+
+    /** Records the membership `where`, then stops before anything else reads. */
+    function recordLookup(membership: unknown, stop = false) {
+        const seen: Array<Record<string, unknown>> = [];
+        runInTenantContext.mockImplementation((async (_ctx: unknown, fn: (db: unknown) => unknown) =>
+            fn({
+                tenantMembership: {
+                    findFirst: async (args: { where: Record<string, unknown> }) => {
+                        seen.push(args.where);
+                        if (stop) throw new Error('STOP after the membership read');
+                        return membership;
+                    },
+                },
+            })) as unknown as typeof runInTenantContext);
+        return seen;
+    }
+
+    afterEach(() => {
+        runInTenantContext.mockReset();
+    });
+
+    it('reads the CALLER when no owner is named', async () => {
+        const seen = recordLookup(null, true);
+        await expect(
+            setUpAuditPilotAsOwner(makeRequestContext('OWNER', { userId: CALLER }), { apply: false }),
+        ).rejects.toThrow('STOP after the membership read');
+        expect(seen[0]).toMatchObject({ userId: CALLER });
+    });
+
+    it('reads the NAMED member when one is given', async () => {
+        // The whole point: the line of defence and independence read belong to
+        // the member who will own the agent, not to whoever is driving.
+        const seen = recordLookup(null, true);
+        await expect(
+            setUpAuditPilotAsOwner(makeRequestContext('OWNER', { userId: CALLER }), { apply: false, ownerUserId: NAMED }),
+        ).rejects.toThrow('STOP after the membership read');
+        expect(seen[0]).toMatchObject({ userId: NAMED });
+    });
+
+    it('refuses a named owner who holds no membership, by its own name', async () => {
+        recordLookup(null);
+        const r = await setUpAuditPilotAsOwner(makeRequestContext('OWNER', { userId: CALLER }), {
+            apply: false,
+            ownerUserId: NAMED,
+        });
+        expect(r).toMatchObject({ ok: false, refusal: 'OWNER_NOT_A_MEMBER' });
+    });
+
+    it('still refuses a named owner who is not second line', async () => {
+        // The control this change must not weaken: naming another member does
+        // not get around the independence requirement, it only moves whose
+        // membership answers it.
+        recordLookup({ status: 'ACTIVE', lineOfDefence: 'FIRST', role: 'ADMIN' });
+        const r = await setUpAuditPilotAsOwner(makeRequestContext('OWNER', { userId: CALLER }), {
+            apply: false,
+            ownerUserId: NAMED,
+        });
+        expect(r).toMatchObject({ ok: false, refusal: 'OWNER_NOT_SECOND_LINE' });
+    });
+
+    it('still refuses a credential even when it names a human owner', async () => {
+        // A person drives it, whoever ends up owning the agent.
+        const seen = recordLookup(null, true);
+        const r = await setUpAuditPilotAsOwner(makeRequestContext('OWNER', { userId: CALLER, apiKeyId: 'key_1' }), {
+            apply: false,
+            ownerUserId: NAMED,
+        });
+        expect(r).toMatchObject({ ok: false, refusal: 'OWNER_NOT_A_PERSON' });
+        expect(seen).toEqual([]);
+    });
+});

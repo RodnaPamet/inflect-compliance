@@ -1001,7 +1001,13 @@ and finding proposal says so.
   3c's exit is met, reached from the `/agents/audit-pilot` page as the
   signed-in owner (#3807) or from `scripts/audit-pilot-setup.ts
   --tenant=<slug> --owner=<email>`: a dry run by default, then the writes,
-  only through the usecases and as the owner. It registers the auditor, grants
+  only through the usecases and as the owner. The auditor is owned by the caller
+  unless the body names another member (`ownerUserId`, #6173): the owner must be
+  second line and nobody may declare their own line, so in a workspace with one
+  OWNER the caller cannot be the owner and the set-up was otherwise unreachable.
+  The caller still makes every write and still needs the keys for them; naming an
+  owner moves only who is accountable, and whose line and independence are read.
+  It registers the auditor, grants
   `propose_finding` alone, activates it once the owner has risk-assessed it,
   and schedules the five plans on the controls the catalogue's ISO/IEC
   27001:2022 identifiers map to, or on `--control` ids. A re-run writes
