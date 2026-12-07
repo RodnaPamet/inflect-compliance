@@ -153,9 +153,47 @@ describe('the collector policy survives encoding to the vendored proto', () => {
     });
 
     it('the proto really has the fields this guard reads — it is not vacuous', async () => {
+        /*
+            EXACT equality, so a release that adds a policy field fails here and
+            somebody reads what it does. That is the whole value of the
+            assertion, and it is why the list moved in the 0.1.6 -> 0.1.10 bump
+            rather than being relaxed to "contains the five we read".
+
+            0.1.10 adds three, all for Cedar policies, and the first one matters
+            to anybody touching `collectorSandboxPolicy`:
+
+              cedar_policy               raw Cedar source. When present, the
+                                         sandbox's network, per-request AND
+                                         filesystem decisions come ENTIRELY from
+                                         it, Landlock grants included, and
+                                         `filesystem` is not used. The proto
+                                         rejects a policy carrying both it and
+                                         `network_policies`/`filesystem` paths,
+                                         and a sandbox cannot switch afterwards.
+                                         This product authors the YAML-shaped
+                                         form, so it must never set this field.
+              provider_credential_rules  gateway-managed, Cedar only, and
+                                         "rejected in user-submitted policies".
+              endpoint_settings          Cedar only, configuration rather than
+                                         access control; rejected when
+                                         `cedar_policy` is absent.
+
+            So all three are fields this product must NOT send, which is worth
+            having written down next to the five it does.
+        */
         const T = await policyType();
         expect(Object.keys(T.fields).sort()).toEqual(
-            ['filesystem', 'landlock', 'network_middlewares', 'network_policies', 'process', 'version'].sort(),
+            [
+                'cedar_policy',
+                'endpoint_settings',
+                'filesystem',
+                'landlock',
+                'network_middlewares',
+                'network_policies',
+                'process',
+                'provider_credential_rules',
+                'version',
+            ].sort(),
         );
     });
 
