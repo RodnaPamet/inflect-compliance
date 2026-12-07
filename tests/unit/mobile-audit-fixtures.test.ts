@@ -140,7 +140,7 @@ describe('fixture setup', () => {
         ]));
     });
 
-    it('opens the evidence request WITH a requestee, and makes the owner second line before the pilot', async () => {
+    it('opens the evidence request WITH a requestee, and names a second-line member, not the owner, as the auditor\'s owner', async () => {
         /*
             These two fixtures are in `EVERYTHING`, so every case above skips
             them — which is how both of them shipped broken and failed on the
@@ -180,8 +180,29 @@ describe('fixture setup', () => {
         const request = bodies.find(([k]) => k.endsWith('/audits/evidence-requests'))?.[1] as Record<string, unknown>;
         expect(request).toMatchObject({ auditId: 'a1', open: true, requesteeIds: ['u-other'] });
         // Second line, because the pilot refuses any other owner and the seed
-        // declares no line at all.
+        // declares no line at all. It is set on ANOTHER member's membership:
+        // an OWNER setting their own is refused 403, which failed the audit
+        // every night until the pilot could be told whose auditor it is.
         expect(bodies.find(([k]) => k.endsWith('/line-of-defence'))?.[1]).toEqual({ lineOfDefence: 'SECOND' });
+        expect(bodies.find(([k]) => k.endsWith('/audit-pilot'))?.[1]).toEqual({ apply: true, ownerUserId: 'u-other' });
+    });
+
+    it('leaves a member already on the second line as it is', async () => {
+        const calls: string[] = [];
+        const api = fakeApi([
+            ...TOKEN_ANSWERS,
+            [/\/audit-pilot$/, { ok: true, applied: true, agentId: 'ag-1', steps: [] }],
+            [/\/runs$/, { id: 'run-1' }],
+        ], calls);
+        const out = await setUpAuditFixtures(api, api, ctx({
+            ...EVERYTHING,
+            auditWorkpaper: null,
+            tenantMembership: { id: 'm1', userId: 'u-other', lineOfDefence: 'SECOND' },
+            controlTestPlan: { id: 'ctp1' },
+        }));
+        expect(out.failed).toEqual(new Map());
+        expect(calls.some((c) => c.endsWith('/line-of-defence'))).toBe(false);
+        expect(calls).toContain('POST /api/t/acme-corp/admin/agents/audit-pilot');
     });
 
     it("reports the pilot's OWN refusal, not a sentence of its own", async () => {

@@ -228,20 +228,29 @@ export const FIXTURES: readonly Fixture[] = [
         what: 'audit workpaper',
         audience: 'tenant',
         exists: async ({ db, tenantId }) => !!(await db.auditWorkpaper.findFirst({ where: { tenantId }, select: { id: true } })),
-        run: async ({ api, c, ownerUserId }) => {
+        run: async ({ api, c }) => {
             /*
-                THE PILOT REFUSES AN OWNER WHO IS NOT SECOND LINE, and the seed
-                declares no line of defence at all — the column is NULL, which
-                reads as "not declared" and satisfies no check. So this is set
-                first, through the route a person would use.
+                THE AUDITOR'S OWNER IS THE SEEDED EDITOR, NOT THE SIGNED-IN OWNER.
+
+                The pilot wants its owner on the SECOND line, and the seed
+                declares no line of defence at all. An OWNER may not set the
+                line on their own membership ("a line its holder declared is a
+                claim, not a control"), and the seeded workspace has one OWNER,
+                so this fixture's earlier PUT on the owner's own membership was
+                refused 403 every night. Since #6179 the pilot takes another
+                member as the auditor's owner: the owner declares that member
+                second line, through the route a person would use, and names
+                them. The owner still makes every write, as the pilot requires.
             */
-            const owner = await ownerUserId();
-            const membership = await c.db.tenantMembership.findFirst({
-                where: { tenantId: c.tenantId, userId: owner },
-                select: { id: true },
+            const auditorOwner = await c.db.tenantMembership.findFirst({
+                where: { tenantId: c.tenantId, status: 'ACTIVE', role: 'EDITOR' },
+                orderBy: { createdAt: 'asc' },
+                select: { id: true, userId: true, lineOfDefence: true },
             });
-            if (!membership) throw new Error('the signed-in owner holds no membership of the seeded workspace');
-            await api.put(`/api/t/${c.tenantSlug}/admin/members/${membership.id}/line-of-defence`, { lineOfDefence: 'SECOND' });
+            if (!auditorOwner) throw new Error('needs an active EDITOR to own the auditor, and the seeded workspace holds none');
+            if (auditorOwner.lineOfDefence !== 'SECOND') {
+                await api.put(`/api/t/${c.tenantSlug}/admin/members/${auditorOwner.id}/line-of-defence`, { lineOfDefence: 'SECOND' });
+            }
 
             /*
                 AND THE PILOT RETURNS ITS REFUSAL RATHER THAN THROWING.
@@ -259,7 +268,7 @@ export const FIXTURES: readonly Fixture[] = [
                 refusal?: string;
                 detail?: string;
                 steps?: readonly PilotStepLine[];
-            }>(`/api/t/${c.tenantSlug}/admin/agents/audit-pilot`, { apply: true });
+            }>(`/api/t/${c.tenantSlug}/admin/agents/audit-pilot`, { apply: true, ownerUserId: auditorOwner.userId });
             if (pilot && pilot.ok === false) {
                 throw new Error(`the audit pilot refused: ${String(pilot.refusal)} — ${String(pilot.detail)}`);
             }
