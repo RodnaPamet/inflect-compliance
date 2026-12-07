@@ -1,0 +1,177 @@
+#
+# The cloud-posture collector's sandbox image: built, smoke-tested, scanned,
+# then published — one image per provider.
+#
+# WHY THERE IS AN IMAGE OF OURS AT ALL. `sandboxedCollectorExec` execs
+# `powerpipe benchmark run` inside an OpenShell sandbox, and no image containing
+# powerpipe existed: `GrpcTransportConfig.template` was declared, threaded into
+# the SandboxSpec and set by nothing in `src/`, so every sandbox ran the
+# gateway's generic image. deploy/collector/Dockerfile is that image, and this
+# workflow puts it in the repository's GHCR package. Owner decisions 2026-12-08:
+# the steampipe_postgres FDW backend, published here rather than built on the VM.
+#
+# THE SHAPE IS tei-embed-image.yml's, for its reasons:
+#   - BUILD -> SMOKE -> SCAN -> PUSH on one runner. A scan after the push gates
+#     nothing. `tests/guardrails/publish-scans-before-push.test.ts` derives every
+#     push site in this repository and requires a blocking Trivy step above it.
+#   - Referenced by DIGEST. A new build changes nothing until a pull request pins
+#     its digest. There is no `:latest`, and nothing here deploys.
+#   - `main` only publishes: a dispatch from another branch would put an image
+#     built from unreviewed files into the package somebody later pins from.
+#
+# THE CADENCE. Weekly, so Debian's fixes reach a published image within a week —
+# the base is `postgres:15`, whose OS packages are what Trivy blocks on. Each run
+# rebuilds from the pinned FROM digest with `no-cache`, so the `apt-get` layers
+# are re-resolved rather than reused.
+#
+# WHAT THIS DOES NOT DO. It does not gate a change to deploy/collector/ on a
+# pull request — there is no `Collector image` job in ci.yml yet, so the
+# Dockerfile and the wrapper are verified here and by
+# `tests/guards/collector-image.test.ts`, not by a per-PR build. That gap is
+# deliberate and narrow: adding a ci.yml job means classifying it in
+# `CHECK_REQUIREDNESS`, which a pull request in flight is already editing.
+#
+name: Collector image
+
+on:
+    workflow_dispatch:
+    schedule:
+        # Mondays 08:11 UTC: after the TEI image's 07:23 and clear of the
+        # 05:00-06:00 Monday jobs.
+        - cron: '11 8 * * 1'
+
+concurrency:
+    group: collector-image-${{ github.ref }}
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+    packages: write
+
+env:
+    REGISTRY: ghcr.io
+    IMAGE_NAME: rodnapamet/inflect-collector
+
+jobs:
+    build-scan-push:
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+        strategy:
+            # fail-fast off: one provider's upstream release breaking its build
+            # must not stop the other two from being published.
+            fail-fast: false
+            matrix:
+                provider: [aws, gcp, azure]
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+
+            - name: Set up Docker Buildx
+              uses: docker/setup-buildx-action@v4
+
+            - name: Log in to GHCR
+              uses: docker/login-action@v4
+              with:
+                  registry: ${{ env.REGISTRY }}
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            # The FDW shared library is ~800 MB per provider, so the runner's
+            # disk is the binding constraint. Reported rather than assumed:
+            # a build that dies on ENOSPC otherwise reads as a build failure.
+            - name: Report the runner's free disk
+              run: df -h / | sed 's/^/  /'
+
+            # Registry-less tag on purpose, as ghcr-publish.yml's SCAN_REF: a
+            # `ghcr.io/...` ref lets a typo scan an image pulled FROM the
+            # registry instead of the one just built.
+            - name: Build the collector image (load locally, NO push)
+              uses: docker/build-push-action@v7
+              with:
+                  context: deploy/collector
+                  file: deploy/collector/Dockerfile
+                  build-args: PROVIDER=${{ matrix.provider }}
+                  push: false
+                  load: true
+                  pull: true
+                  no-cache: true
+                  tags: inflect-collector:publish-${{ matrix.provider }}-${{ github.sha }}
+                  platforms: linux/amd64
+
+            # Runs the image the way the SANDBOX will: read-only root, the one
+            # writable scratch path, the UID the policy pins, and no network.
+            - name: Smoke-test the collector image
+              run: |
+                  deploy/collector/smoke.sh \
+                    "inflect-collector:publish-${{ matrix.provider }}-${{ github.sha }}" \
+                    "${{ matrix.provider }}"
+
+            # The same gate as every other image in this repository:
+            # CRITICAL,HIGH, blocking, fixed vulnerabilities only.
+            - name: "Gate: Trivy scan of the collector image (critical+high)"
+              uses: aquasecurity/trivy-action@v0.36.0
+              with:
+                  image-ref: inflect-collector:publish-${{ matrix.provider }}-${{ github.sha }}
+                  format: "table"
+                  exit-code: "1"
+                  severity: "CRITICAL,HIGH"
+                  ignore-unfixed: true
+                  vuln-type: "os,library"
+                  trivyignores: ".trivyignore"
+                  timeout: "20m"
+
+            # PUSH THE BYTES TRIVY SAW, by tagging the local image, never by a
+            # second build. The tag names the provider, the FDW release, the
+            # build date and the commit; the digest is what a pull request pins.
+            - name: Push the scanned image
+              id: push
+              run: |
+                  set -euo pipefail
+                  P="${{ matrix.provider }}"
+                  LOCAL="inflect-collector:publish-${P}-${GITHUB_SHA}"
+                  FDW=$(sed -n "s/^ARG FDW_VERSION_${P}=\(.*\)$/\1/p" deploy/collector/Dockerfile)
+                  if [ -z "${FDW:-}" ]; then
+                      echo "::error::could not read ARG FDW_VERSION_${P} from the Dockerfile"
+                      exit 1
+                  fi
+                  TARGET="${REGISTRY}/${IMAGE_NAME}:${P}-${FDW}-$(date -u +%Y%m%d)-${GITHUB_SHA::9}"
+
+                  docker image inspect "${LOCAL}" > /dev/null
+                  docker tag "${LOCAL}" "${TARGET}"
+                  docker push "${TARGET}"
+
+                  DIGEST=$(docker image inspect "${TARGET}" \
+                      --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+                      | grep "^${REGISTRY}/${IMAGE_NAME}@" | head -1 | cut -d@ -f2)
+                  if [ -z "${DIGEST:-}" ]; then
+                      echo "::error::pushed ${TARGET} but could not read its manifest digest"
+                      exit 1
+                  fi
+                  echo "fdw=${FDW}" >> "$GITHUB_OUTPUT"
+                  echo "tag=${TARGET}" >> "$GITHUB_OUTPUT"
+                  echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+
+            - name: Report the digest to pin
+              run: |
+                  {
+                    echo "### collector image published — ${{ matrix.provider }}"
+                    echo
+                    echo '| field | value |'
+                    echo '| --- | --- |'
+                    echo "| commit | \`${GITHUB_SHA}\` |"
+                    echo "| provider | \`${{ matrix.provider }}\` |"
+                    echo "| FDW release | \`${{ steps.push.outputs.fdw }}\` |"
+                    echo "| tag | \`${{ steps.push.outputs.tag }}\` |"
+                    echo "| digest | \`${{ steps.push.outputs.digest }}\` |"
+                    echo
+                    echo 'Pin it for the sandbox template in a pull request:'
+                    echo
+                    echo '```'
+                    echo "    ${REGISTRY}/${IMAGE_NAME}@${{ steps.push.outputs.digest }}"
+                    echo '```'
+                    echo
+                    echo 'Nothing is deployed by this workflow, and no sandbox uses it'
+                    echo 'until a pull request pins the digest and wires the template.'
+                  } >> "$GITHUB_STEP_SUMMARY"

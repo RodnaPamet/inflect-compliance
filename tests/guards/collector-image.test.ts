@@ -1,0 +1,270 @@
+/**
+ * The collector image's instruction set, and its agreement with the POLICY.
+ *
+ * `deploy/collector/Dockerfile` builds the sandbox image the cloud-posture
+ * collector runs in (#5331). Four of the assertions below exist because the
+ * thing they hold was WRONG when this image was first built and running it is
+ * what found each one — a Dockerfile that builds is not a Dockerfile that works:
+ *
+ *   ENTRYPOINT []   `postgres:15` ships `docker-entrypoint.sh`, which exists to
+ *                   bootstrap a server and then `exec "$@"`. Inherited, it took
+ *                   the collector's own arguments as its own:
+ *                   `exec: benchmark: not found`. The gateway hands a sandbox
+ *                   `command: [file, ...args]`, so the entrypoint is interposed
+ *                   in front of the collector's exec.
+ *   PATH            an earlier version replaced the whole PATH to put
+ *                   /usr/local/bin first and dropped
+ *                   /usr/lib/postgresql/15/bin with it, so `initdb` was not
+ *                   found and the wrapper died at its first stage.
+ *   a passwd entry  `initdb` refuses a UID with no name, and the sandbox's root
+ *                   filesystem is read-only, so the entry cannot be added at run
+ *                   time.
+ *   ltree           the full `IMPORT FOREIGN SCHEMA` fails without it —
+ *                   `type "ltree" does not exist` — because at least one table
+ *                   declares an ltree column.
+ *
+ * THE CROSS-FILE HALF IS THE POINT. The image and `collector-policy.ts` must
+ * agree on the writable path and the UID, and nothing else makes them: the
+ * policy names `/var/tmp/powerpipe` as the one `read_write` entry and `65532`
+ * as `process.run_as_user`, and an image that writes elsewhere or runs as
+ * another UID fails only inside a real sandbox, where the failure reads as a
+ * gateway problem.
+ *
+ * @module guards/collector-image
+ */
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+import { COLLECTOR_PROVIDERS, COLLECTOR_RUN_AS_USER, COLLECTOR_SCRATCH_DIR } from '@/lib/agentic/openshell/collector-policy';
+import { REPO_ROOT } from '../helpers/repo-files';
+
+const DOCKERFILE = 'deploy/collector/Dockerfile';
+const WRAPPER = 'deploy/collector/powerpipe-wrapper';
+const SMOKE = 'deploy/collector/smoke.sh';
+
+const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
+
+/** Every `ARG NAME=value` the Dockerfile declares, as a map. */
+function dockerArgs(df: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const line of df.split('\n')) {
+        const m = /^ARG\s+([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(line.trim());
+        if (m) out[m[1]] = m[2].trim();
+    }
+    return out;
+}
+
+describe('the collector image is built the way the sandbox will run it', () => {
+    it('the base is pinned by DIGEST, not by a tag that moves', () => {
+        const df = read(DOCKERFILE);
+        const from = /^FROM\s+(\S+)/m.exec(df);
+        expect({
+            found: from !== null,
+            // `postgres:15@sha256:…` — the tag is kept for readability and the
+            // digest is what is fetched.
+            pinnedByDigest: from !== null && /@sha256:[0-9a-f]{64}$/.test(from[1]),
+            // The FDW assets are built for one Postgres MAJOR and their own
+            // installer refuses a different one, so the major is not free.
+            isPg15: from !== null && /^postgres:15[@:]/.test(from[1]),
+        }).toEqual({ found: true, pinnedByDigest: true, isPg15: true });
+    });
+
+    it('every artefact it downloads is checksum-verified', () => {
+        /*
+            Two kinds of checksum, and the difference is recorded in the
+            Dockerfile rather than smoothed over: powerpipe's is
+            UPSTREAM-PUBLISHED (`checksums.txt` in its release), while the FDW
+            releases publish none, so those three were recorded by this
+            repository from the bytes it fetched. The weaker claim still pins
+            the artefact against silent replacement.
+
+            The assertion is on COUNTS: one `curl` that fetches an artefact must
+            be matched by one `sha256sum -c`.
+        */
+        const df = read(DOCKERFILE);
+        const fetches = (df.match(/curl -fsSLO/g) ?? []).length;
+        const verifies = (df.match(/sha256sum -c -/g) ?? []).length;
+        expect({ fetches, verifies, verifiedAll: fetches > 0 && fetches === verifies }).toEqual({
+            fetches,
+            verifies,
+            verifiedAll: true,
+        });
+    });
+
+    it('the FDW and the mod are pinned for EVERY provider the policy knows', () => {
+        // `COLLECTOR_PROVIDERS` is the policy's list. A provider added there
+        // with no pin here builds an image with no FDW, which fails only when
+        // somebody runs that provider's benchmark.
+        const args = dockerArgs(read(DOCKERFILE));
+        const missing = COLLECTOR_PROVIDERS.flatMap((p) =>
+            [`FDW_VERSION_${p}`, `FDW_SHA256_${p}`, `MOD_VERSION_${p}`].filter((k) => !args[k]),
+        );
+        const badSha = COLLECTOR_PROVIDERS.filter(
+            (p) => !/^[0-9a-f]{64}$/.test(args[`FDW_SHA256_${p}`] ?? ''),
+        );
+        expect({ missing, badSha }).toEqual({ missing: [], badSha: [] });
+    });
+
+    it('the image and the POLICY agree on the writable path and the UID', () => {
+        /*
+            The cross-file assertion. Nothing else holds these together, and a
+            disagreement surfaces only inside a real sandbox:
+
+              - the policy's single `read_write` entry is the scratch directory,
+                and the wrapper creates PGDATA under it because the root
+                filesystem is read-only there;
+              - the policy's `process.run_as_user` is the UID the image bakes a
+                passwd entry for, because `initdb` refuses a nameless UID.
+        */
+        const df = read(DOCKERFILE);
+        const args = dockerArgs(df);
+        const wrapper = read(WRAPPER);
+        expect({
+            dockerfileScratch: /COLLECTOR_SCRATCH=(\S+)/.exec(df)?.[1],
+            wrapperDefaultScratch: /COLLECTOR_SCRATCH:-([^}]+)/.exec(wrapper)?.[1],
+            uid: args.COLLECTOR_UID,
+        }).toEqual({
+            dockerfileScratch: COLLECTOR_SCRATCH_DIR,
+            wrapperDefaultScratch: COLLECTOR_SCRATCH_DIR,
+            uid: COLLECTOR_RUN_AS_USER,
+        });
+    });
+
+    it('the base ENTRYPOINT is cleared and no USER is declared', () => {
+        /*
+            Both measured. The inherited entrypoint swallowed the command; and a
+            `USER` directive would be a claim this image cannot keep, because
+            the sandbox decides the UID through `process.run_as_user` and the
+            image must work as whatever it is handed — the passwd entry is the
+            agreement, not a `USER` line.
+        */
+        const df = read(DOCKERFILE);
+        const lines = df.split('\n').map((l) => l.trim());
+        expect({
+            clearsEntrypoint: lines.includes('ENTRYPOINT []'),
+            declaresUser: lines.some((l) => /^USER\s/.test(l)),
+            keepsPostgresOnPath: /^ENV PATH=.*\/usr\/lib\/postgresql\/15\/bin/m.test(df),
+            bakesAPasswdEntry: /useradd --uid "\$\{COLLECTOR_UID\}"/.test(df),
+        }).toEqual({
+            clearsEntrypoint: true,
+            declaresUser: false,
+            keepsPostgresOnPath: true,
+            bakesAPasswdEntry: true,
+        });
+    });
+
+    it('it upgrades the base packages and removes gosu — without both, it cannot ship', () => {
+        /*
+            MEASURED on the first build of this image, 2026-12-08, with the
+            publish workflow's exact Trivy settings (CRITICAL,HIGH,
+            --ignore-unfixed, os+library):
+
+                debian 13.8          HIGH 8                 openssl, zstd
+                usr/local/bin/gosu   CRITICAL 1, HIGH 25    all stdlib v1.24.6
+
+            With neither line the gate blocks and the image can never be
+            published — so these two instructions are load-bearing, not hygiene.
+            After both: zero findings, gate exit 0.
+
+            `gosu` is the whole of the CRITICAL. It exists in the postgres base
+            for one purpose — `docker-entrypoint.sh` drops from root to the
+            `postgres` user with it — and this image clears that entrypoint and
+            runs as the UID the policy pins, so nothing can reach it. Deleting
+            an unused privilege-dropping binary from a sandbox image is the
+            right answer on its own merits; the scan is what made it visible.
+
+            Held together with the entrypoint assertion ABOVE on purpose: if
+            somebody restores the base entrypoint, gosu stops being unreachable
+            and the argument for deleting it collapses. Two cases failing at
+            once is the signal to re-read both.
+        */
+        const df = read(DOCKERFILE);
+        expect({
+            upgradesBasePackages: /apt-get upgrade -y/.test(df),
+            removesGosu: /rm -f \/usr\/local\/bin\/gosu/.test(df),
+            // The removal is VERIFIED in the same layer, because the base could
+            // reintroduce it at another path and `rm -f` on a missing file is
+            // silent.
+            verifiesTheRemoval: /! command -v gosu/.test(df),
+        }).toEqual({ upgradesBasePackages: true, removesGosu: true, verifiesTheRemoval: true });
+    });
+
+    it('the mod is baked at BUILD time, so a run needs no github.com', () => {
+        // A sandbox whose egress policy allows only the cloud API hosts cannot
+        // reach github.com. A mod fetched at run time would make every
+        // collection depend on an endpoint the policy does not list — and the
+        // failure would look like a broken benchmark.
+        const df = read(DOCKERFILE);
+        const wrapper = read(WRAPPER);
+        expect({
+            installsAtBuild: /powerpipe mod install/.test(df),
+            wrapperInstallsNothing: /powerpipe mod install/.test(wrapper),
+            smokeRunsWithNoNetwork: /--network none/.test(read(SMOKE)),
+        }).toEqual({ installsAtBuild: true, wrapperInstallsNothing: false, smokeRunsWithNoNetwork: true });
+    });
+
+    it('the wrapper keeps STDOUT for the collector and execs the real binary', () => {
+        /*
+            `powerpipe-core.ts` parses `--output json` from STDOUT. Every line
+            the wrapper prints goes to stderr, and the smoke test proves it: a
+            single stray stdout line, with every stage intact and 589 foreign
+            tables imported, fails that test.
+
+            `exec` matters too — without it the wrapper stays as the parent and
+            the collector's timeout and signal handling apply to a shell rather
+            than to powerpipe.
+        */
+        const wrapper = read(WRAPPER);
+        const say = /^say\(\)\s*\{([^}]*)\}/m.exec(wrapper);
+        expect({
+            sayFound: say !== null,
+            sayGoesToStderr: say !== null && />&2/.test(say[1]),
+            execsTheRealBinary: /^exec "\$\{REAL\}" "\$@"$/m.test(wrapper),
+            // The real binary stays reachable under its own name, which the
+            // wrapper's docblock promises and the smoke test checks.
+            realBinaryUnderItsOwnPrefix: /POWERPIPE_REAL=\/opt\/powerpipe\/bin\/powerpipe/.test(read(DOCKERFILE)),
+        }).toEqual({
+            sayFound: true,
+            sayGoesToStderr: true,
+            execsTheRealBinary: true,
+            realBinaryUnderItsOwnPrefix: true,
+        });
+    });
+
+    it('the wrapper creates ltree before importing the foreign schema', () => {
+        // Order matters: the import fails on the first table with an ltree
+        // column, and a partial import is what "589 foreign tables" becomes if
+        // the extension is created afterwards.
+        /*
+            COMMENTS STRIPPED FIRST. The first draft compared raw positions and
+            failed on a working wrapper: the comment ABOVE the ltree statement
+            explains itself with the words "the full IMPORT FOREIGN SCHEMA fails
+            without it", so the import appeared to come first. A comment hit is
+            not a code hit — the same trap as a guard that reads a docblock
+            describing what a file must not do.
+        */
+        const code = read(WRAPPER)
+            .split('\n')
+            .filter((l) => !/^\s*#/.test(l))
+            .join('\n');
+        const ltreeAt = code.indexOf('CREATE EXTENSION IF NOT EXISTS ltree');
+        const importAt = code.indexOf('IMPORT FOREIGN SCHEMA');
+        expect({
+            ltreeFound: ltreeAt >= 0,
+            importFound: importAt >= 0,
+            ltreeComesFirst: ltreeAt >= 0 && importAt >= 0 && ltreeAt < importAt,
+        }).toEqual({ ltreeFound: true, importFound: true, ltreeComesFirst: true });
+    });
+
+    it('postgres listens on NO tcp port — the sandbox is not a database server', () => {
+        // The FDW dials out; nothing dials in. `listen_addresses=''` plus a
+        // socket directory under the scratch path means there is no port to
+        // reach even from inside the sandbox's own namespace.
+        const wrapper = read(WRAPPER);
+        expect({
+            noTcpListener: /listen_addresses=''/.test(wrapper),
+            socketUnderScratch: /unix_socket_directories=\$\{SOCKET\}/.test(wrapper),
+            trustIsSocketOnly: /--auth=trust/.test(wrapper) && /listen_addresses=''/.test(wrapper),
+        }).toEqual({ noTcpListener: true, socketUnderScratch: true, trustIsSocketOnly: true });
+    });
+});

@@ -699,6 +699,14 @@ describe('an image push is gated by a scan that ran before it', () => {
             // by dispatch and weekly, pinned by digest in the canonical Compose
             // file (owner decision, option B on #5687).
             'tei-embed-image.yml:build-scan-push',
+            // THREE from 2026-12-08: the cloud-posture collector's sandbox
+            // image (#5331), one per provider from a matrix over the same job,
+            // so this census gains one entry rather than three. Owner decisions
+            // 2026-12-08: the steampipe_postgres FDW backend, published here
+            // rather than assembled on the gateway VM. Pushes by digest behind
+            // the same blocking Trivy gate; nothing pins it yet, so no sandbox
+            // runs it until a pull request wires the template.
+            'collector-image.yml:build-scan-push',
             // THREE from 2026-11-15: the postgres-pgvector image, published as a
             // moving line tag plus an immutable per-build tag by dispatch, weekly
             // and on an upstream digest move (vector store Phase 1.1, D-L4-8).
