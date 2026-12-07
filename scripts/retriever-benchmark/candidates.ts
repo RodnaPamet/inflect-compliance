@@ -16,18 +16,21 @@
 
 /**
  * Hugging Face Text Embeddings Inference, CPU build, by index digest.
- * Tag `cpu-1.10.0`, read from ghcr.io on 2026-12-06. One image serves every
+ * Tag `cpu-1.10.1`, read from ghcr.io on 2026-12-07. One image serves every
  * candidate: embedding through `/embed`, cross-encoders through `/rerank`.
  *
  * The 2026-11-13 D-L4-3 run that chose the embedder ran `cpu-1.9.4`
  * (`sha256:2538ea1c…c78d`). Before this moved (#5977), both images were run
  * offline on `multilingual-e5-small` at its pinned revision, with production's
  * flags: ten English and Bulgarian inputs, two of them past the 512-token
- * limit, gave bit-identical vectors. The record therefore still describes the
- * model this image serves.
+ * limit, gave bit-identical vectors. 1.10.0 -> 1.10.1 (#6169), checked the
+ * same way, is NOT bit-identical: each version repeats its own vectors
+ * exactly, and they differ by at most 2e-8 per component (cosine 1 - 1e-15),
+ * a float32 last-digit change. The record therefore still describes the model
+ * this image serves.
  */
 export const TEI_CPU_IMAGE =
-    'ghcr.io/huggingface/text-embeddings-inference@sha256:f0a4bb206b9d4877746b5b9f638e138fe683eeb9787c14d541a12c993b562d86';
+    'ghcr.io/huggingface/text-embeddings-inference@sha256:65757d88b73e0a897d63716e4069116e90789b3dd7524dab420133f175e3718f';
 
 export interface EmbedCandidate {
     readonly id: string;
