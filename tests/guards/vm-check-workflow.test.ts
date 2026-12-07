@@ -131,7 +131,11 @@ describe('the scripts it runs', () => {
 
     it('remote.sh calls docker only to list, inspect named fields, read logs and exec', () => {
         const calls = remote.flatMap((l) => l.match(/\bdocker\s+[a-z]+/g) ?? []);
-        expect([...new Set(calls.map((c) => c.split(/\s+/)[1]))].sort()).toEqual(['exec', 'inspect', 'logs', 'ps']);
+        // `images` and `system` (#6178, the images check): `docker images` and
+        // `docker system df`, each with a --format naming its fields.
+        expect([...new Set(calls.map((c) => c.split(/\s+/)[1]))].sort()).toEqual(['exec', 'images', 'inspect', 'logs', 'ps', 'system']);
+        expect(remote.filter((l) => /\bdocker\s+images\b/.test(l) && !/docker images --digests --no-trunc --format '/.test(l))).toEqual([]);
+        expect(remote.filter((l) => /\bdocker\s+system\b/.test(l) && !/docker system df --format '/.test(l))).toEqual([]);
     });
 
     it('every docker inspect and docker ps names the fields it prints', () => {
@@ -303,6 +307,59 @@ describe('disk', () => {
         expect(branch.filter((l) => /\bfind\b/.test(l) && !/\| wc -l/.test(l))).toEqual([]);
         expect(branch.filter((l) => /\bdu\b/.test(l) && !/\| awk '\{ print \$1 \}'/.test(l))).toEqual([]);
         expect(branch.filter((l) => /\bdf\b/.test(l) && !/--output=/.test(l))).toEqual([]);
+    });
+});
+
+/**
+ * images RUN (#6178), against a fake `docker`: every image with its size and
+ * the containers that use it, running or stopped, and "none" for one nobody
+ * uses. A label or environment value the fake would return is never asked for.
+ */
+describe('images, run against a fake docker', () => {
+    const FAKE_DOCKER = `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FAKE_ROOT/calls"
+case "$1 $2" in
+"system df") echo '| Images | 3 | 2 | 4.4GB | 900MB (20%) |' ;;
+"ps -a") printf 'c1 inflect-app-1 running\\nc2 inflect-worker-1 running\\nc3 inflect-old-1 exited\\n' ;;
+"inspect -f") case "\${*: -1}" in c1|c2) echo sha256:${'a'.repeat(64)} ;; c3) echo sha256:${'c'.repeat(64)} ;; esac ;;
+"images --digests") printf '%s\\n' \\
+    'sha256:${'a'.repeat(64)} ghcr.io/rodnapamet/inflect-compliance latest sha256:${'d'.repeat(64)} 2.4GB 3 hours ago' \\
+    'sha256:${'b'.repeat(64)} ghcr.io/rodnapamet/scanent <none> sha256:${'e'.repeat(64)} 900MB 2 weeks ago' \\
+    'sha256:${'c'.repeat(64)} orangehrm/orangehrm 5.7 <none> 1.1GB 5 months ago' ;;
+*) echo "fake docker: $*" >&2; exit 2 ;;
+esac
+`;
+
+    function run() {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-images-'));
+        const bin = path.join(root, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'images'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin`, FAKE_ROOT: root },
+            encoding: 'utf8',
+        });
+        const calls = fs.existsSync(path.join(root, 'calls')) ? fs.readFileSync(path.join(root, 'calls'), 'utf8') : '';
+        fs.rmSync(root, { recursive: true, force: true });
+        return { status: p.status, stdout: p.stdout, stderr: p.stderr, calls };
+    }
+
+    const ok = run();
+    const rows = ok.stdout.split('\n').filter((l) => /^\| [a-z]/.test(l) && !l.startsWith('| Repository') && !l.startsWith('| Type'));
+
+    it('prints each image once with its size and who uses it, and "none" for an image nobody uses', () => {
+        expect(ok.status).toBe(0);
+        expect(rows).toEqual([
+            '| ghcr.io/rodnapamet/inflect-compliance | latest | dddddddddddd | aaaaaaaaaaaa | 2.4GB | 3 hours ago | inflect-app-1 (running), inflect-worker-1 (running) |',
+            '| ghcr.io/rodnapamet/scanent | - | eeeeeeeeeeee | bbbbbbbbbbbb | 900MB | 2 weeks ago | **none** |',
+            '| orangehrm/orangehrm | 5.7 | - | cccccccccccc | 1.1GB | 5 months ago | inflect-old-1 (exited) |',
+        ]);
+        expect(ok.stdout.split('\n')).toContain('| Images | 3 | 2 | 4.4GB | 900MB (20%) |');
+    });
+
+    it('asks docker only for the image list, the disk summary, containers and their image ids', () => {
+        const calls = ok.calls.trim().split('\n');
+        expect(calls.filter((c) => !/^(system df --format |ps -a --format |inspect -f \{\{\.Image\}\} c\d$|images --digests --no-trunc --format )/.test(c))).toEqual([]);
     });
 });
 

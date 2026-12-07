@@ -1,0 +1,1 @@
+/tmp/claude-0/-home-user-inflect-compliance/71179d54-5e0a-5c05-9e36-a4ccbfb28b5c/scratchpad/fakedocker/gawk/awk
