@@ -59,3 +59,41 @@ export function a2aSigningKeyFromSeed(material: string): A2aSigningKey | null {
 export function mintA2aSigningSeed(): string {
     return randomBytes(32).toString('hex');
 }
+
+/**
+ * PKCS#8 DER prefix for an ML-DSA-65 private key held as its 32-byte seed
+ * (FIPS 204 ξ; the seed-only form of the IETF ML-DSA key format), which is the
+ * form Node exports. Post-quantum step 5 (#6090).
+ */
+const ML_DSA_65_PKCS8_SEED_PREFIX = Buffer.from('3034020100300b060960864801650304031204228020', 'hex');
+
+/** SPKI DER prefix for a raw 1,952-byte ML-DSA-65 public key. */
+const ML_DSA_65_SPKI_PREFIX_BYTES = 22;
+
+export interface A2aMlDsaKey {
+    readonly privateKey: KeyObject;
+    /** The raw 1,952-byte ML-DSA-65 public key, lowercase hex — the card's `publicKeyMlDsa`. */
+    readonly publicKeyHex: string;
+}
+
+/**
+ * Build the ML-DSA-65 half from its 32-byte seed, hex. `null` for anything that
+ * is not one. Step 5 only READS this (and the fake peer in tests signs with
+ * it); a workspace starts holding a half in step 6 (#6091).
+ */
+export function a2aMlDsaKeyFromSeed(seedHex: string): A2aMlDsaKey | null {
+    const trimmed = seedHex.trim();
+    if (!/^[0-9a-fA-F]{64}$/.test(trimmed)) return null;
+    try {
+        const privateKey = createPrivateKey({
+            key: Buffer.concat([ML_DSA_65_PKCS8_SEED_PREFIX, Buffer.from(trimmed, 'hex')]),
+            format: 'der',
+            type: 'pkcs8',
+        });
+        if (privateKey.asymmetricKeyType !== 'ml-dsa-65') return null;
+        const spki = createPublicKey(privateKey).export({ type: 'spki', format: 'der' });
+        return { privateKey, publicKeyHex: Buffer.from(spki.subarray(ML_DSA_65_SPKI_PREFIX_BYTES)).toString('hex') };
+    } catch {
+        return null;
+    }
+}

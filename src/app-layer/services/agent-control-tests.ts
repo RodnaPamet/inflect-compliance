@@ -954,6 +954,7 @@ export async function checkA2aIntegrity(
             receiptJson: true,
             signature: true,
             signerKeyFingerprint: true,
+            signerPublicKeyMlDsa: true,
             body: true,
         },
         take: A2A_RECEIPT_SAMPLE_SIZE + 1,
@@ -987,7 +988,7 @@ export async function checkA2aIntegrity(
             ? []
             : await db.peerAgent.findMany({
                   where: { tenantId, id: { in: receiptPeerIds } },
-                  select: { id: true, signingPublicKey: true, signingKeyFingerprint: true },
+                  select: { id: true, signingPublicKey: true, signingKeyFingerprint: true, signingPublicKeyMlDsa: true },
                   take: receiptPeerIds.length,
               });
     const ownKeys =
@@ -995,7 +996,7 @@ export async function checkA2aIntegrity(
             ? []
             : await db.tenantA2aSigningKey.findMany({
                   where: { tenantId, fingerprint: { in: ownFingerprints } },
-                  select: { fingerprint: true, publicKey: true },
+                  select: { fingerprint: true, publicKey: true, publicKeyMlDsa: true },
                   take: ownFingerprints.length,
               });
     const inForce = await db.tenantA2aSigningKey.findFirst({
@@ -1070,7 +1071,9 @@ export async function checkA2aIntegrity(
 
     // ── Stored receipts ──────────────────────────────────────────────
     const peerById = new Map(receiptPeers.map((p) => [p.id, p] as const));
-    const ownKeyByFingerprint = new Map(ownKeys.map((k) => [k.fingerprint, k.publicKey] as const));
+    const ownKeyByFingerprint = new Map(
+        ownKeys.map((k) => [k.fingerprint, { publicKey: k.publicKey, publicKeyMlDsa: k.publicKeyMlDsa }] as const),
+    );
     let receiptsFailing = 0;
     for (const r of receipts) {
         const key = storedReceiptVerificationKey(r, peerById.get(r.peerId) ?? null, ownKeyByFingerprint);

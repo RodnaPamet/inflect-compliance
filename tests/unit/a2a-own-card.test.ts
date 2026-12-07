@@ -136,7 +136,8 @@ describe('the signature', () => {
 describe('the key a peer is registered with, read from its card (#3752)', () => {
     it('is the CURRENT key, when the card verifies under it', () => {
         const { card, current } = cardFor('acme');
-        expect(cardSigningKey(card)).toEqual({ publicKey: current.publicKeyHex, fingerprint: current.fingerprint });
+        // An Ed25519 card names no ML-DSA half (#6090): `null`, never a guess.
+        expect(cardSigningKey(card)).toEqual({ publicKey: current.publicKeyHex, publicKeyMlDsa: null, fingerprint: current.fingerprint });
     });
 
     it('is the CURRENT key, not the previous one, during a rotation', () => {

@@ -540,7 +540,7 @@ export async function sendA2aJournalRow(
             : settle('FAILED', `The task was refused before it left (${sent.reason}).`, sent.reason);
     }
 
-    const verdict = verifyA2aReceiptHeader(sent.receiptHeader, admitted.peer.signingPublicKey, {
+    const verdict = verifyA2aReceiptHeader(sent.receiptHeader, peerKeyOf(admitted.peer), {
         kind: 'RESULT',
         sender: admitted.peer.cardUrl,
         recipient: inflect,
@@ -571,6 +571,7 @@ export async function sendA2aJournalRow(
             receipt: verdict.receipt,
             signerKeyFingerprint: admitted.peer.signingKeyFingerprint,
             signerPublicKey: admitted.peer.signingPublicKey,
+            signerPublicKeyMlDsa: admitted.peer.signingPublicKeyMlDsa,
             body: sent.body,
             agentId: row.agentId,
             runId: row.runId,
@@ -784,7 +785,7 @@ export async function pollAcceptedA2aSend(
     });
     if (!sent.ok) return notPolled(`SEND_${sent.reason}`);
 
-    const verdict = verifyA2aReceiptHeader(sent.receiptHeader, admitted.peer.signingPublicKey, {
+    const verdict = verifyA2aReceiptHeader(sent.receiptHeader, peerKeyOf(admitted.peer), {
         kind: 'RESULT',
         sender: admitted.peer.cardUrl,
         recipient: inflect,
@@ -815,6 +816,7 @@ export async function pollAcceptedA2aSend(
             receipt: verdict.receipt,
             signerKeyFingerprint: admitted.peer.signingKeyFingerprint,
             signerPublicKey: admitted.peer.signingPublicKey,
+            signerPublicKeyMlDsa: admitted.peer.signingPublicKeyMlDsa,
             body: sent.body,
             agentId: row.agentId,
             runId: row.runId,
@@ -862,4 +864,12 @@ export async function pollAcceptedA2aSend(
     );
     recordA2aMetric({ direction: 'OUTBOUND', outcome: 'POLL_INDETERMINATE' });
     return { outcome: 'INDETERMINATE' };
+}
+
+/**
+ * The peer's registered key, both halves (#6090): a peer holding an ML-DSA half
+ * must answer with a hybrid receipt, never an Ed25519-only one.
+ */
+function peerKeyOf(peer: { signingPublicKey: string; signingPublicKeyMlDsa: string | null }) {
+    return { publicKey: peer.signingPublicKey, publicKeyMlDsa: peer.signingPublicKeyMlDsa };
 }

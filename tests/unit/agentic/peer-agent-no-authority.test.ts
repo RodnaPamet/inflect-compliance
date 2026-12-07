@@ -19,6 +19,9 @@ const ADMISSION_FACTS = [
     'ownerUserId', 'vendorId', 'riskTier', 'riskTierScoredAt',
     // what its messages must be signed with
     'signingPublicKey', 'signingKeyFingerprint',
+    // the same key's ML-DSA-65 half (#6090): it only narrows what a message
+    // must be signed with (both halves, never Ed25519 alone) and grants nothing
+    'signingPublicKeyMlDsa',
     // whether it is active
     'status',
     // which card a person accepted, and what was last seen

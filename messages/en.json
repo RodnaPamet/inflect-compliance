@@ -14677,6 +14677,8 @@
         "cardUrlHint": "The https address where the peer publishes its agent card.",
         "signingKey": "Peer signing public key",
         "signingKeyHint": "Optional. Left blank, the key is read from the peer's card, which you then read and approve. Paste it only for a peer whose card does not name one.",
+        "signingKeyMlDsa": "Peer's ML-DSA-65 half",
+        "signingKeyMlDsaHint": "Optional. Only for a peer that signs post-quantum hybrid receipts: its raw ML-DSA-65 public key in hex (3,904 characters). Once given, every receipt from the peer must be hybrid.",
         "owner": "Owner in this workspace",
         "ownerHint": "The active member who answers for this peer.",
         "ownerPlaceholder": "Choose a person",
@@ -14803,6 +14805,10 @@
           "PROPOSE_ONLY": "Proposals only",
           "AUTOMATIC": "Automatic"
         }
+      },
+      "suite": {
+        "ed25519": "Ed25519",
+        "hybrid": "Ed25519 + ML-DSA-65 (post-quantum hybrid)"
       }
     },
     "orphanPass": {
