@@ -3519,6 +3519,11 @@ model PeerAgent {
   /// material only.
   signingPublicKey      String
   signingKeyFingerprint String
+  /// The peer's ML-DSA-65 half (#6090), raw 1,952 bytes as lowercase hex, recorded
+  /// from its approved card beside the registered Ed25519 key. One way, once
+  /// (trigger `peer_agent_ml_dsa_half_one_way`). With it, every receipt from the
+  /// peer must be hybrid.
+  signingPublicKeyMlDsa String?
 
   status PeerAgentStatus @default(ACTIVE)
 
@@ -4122,6 +4127,9 @@ model PeerAgentMessage {
   /// binds it: a key that does not hash to `signerKeyFingerprint` is refused
   /// by `verifyStoredA2aReceipt`.
   signerPublicKey      String
+  /// The signer's ML-DSA-65 half when the receipt is hybrid (#6090), else NULL.
+  /// The stored receipt is re-verified under the suite this column implies.
+  signerPublicKeyMlDsa String?
   /// SHA-256 (hex) of the exact body bytes the receipt covers.
   bodyDigest           String
   /// The exact body, verbatim — never sanitised, because a changed byte would
@@ -4533,17 +4541,55 @@ model TenantA2aSigningKey {
   fingerprint     String
   /// The 32-byte seed, hex, ENCRYPTED (v2, tenant DEK). NULL once retired.
   privateKeySeed  String?
+  /// The ML-DSA-65 half (post-quantum step 5, #6090): the raw 1,952-byte public
+  /// key, lowercase hex. NULL on an Ed25519-only key. Added once, never removed
+  /// or replaced (trigger `tenant_a2a_signing_key_is_final`); kept on retirement.
+  publicKeyMlDsa      String?
+  /// The ML-DSA-65 32-byte seed (FIPS 204 xi), hex, ENCRYPTED. Present with the
+  /// half while the key is in force; NULL once retired.
+  privateKeySeedMlDsa String?
   createdByUserId String
   createdAt       DateTime  @default(now())
   retiredAt       DateTime?
   retiredByUserId String?
   updatedAt       DateTime  @updatedAt
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant         Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  cardSignatures TenantA2aCardSignature[]
 
   @@unique([id, tenantId])
   @@unique([tenantId, fingerprint])
   @@index([tenantId, retiredAt])
+}
+
+/// THE STORED ML-DSA-65 HALF OF A CARD SIGNATURE (post-quantum step 6, #6091;
+/// owner decision 2026-12-07).
+///
+/// Node's ML-DSA-65 is hedged: the same bytes signed twice give two different
+/// signatures. A peer pins the WHOLE card, signatures included, and re-reads it
+/// within 15 minutes, so a hybrid card re-signed on every fetch would fail
+/// every pin. The first signature over a message is stored here, keyed by the
+/// key and the digest of exactly the bytes signed, and every later card (on
+/// every replica) reuses it. Receipts and acceptances do not need this: their
+/// exact bytes are kept or used once.
+///
+/// Not secret (a card is public). Write-once by trigger; written only by
+/// `usecases/a2a-signing-key.ts`. Purged with the tenant, and with its key.
+model TenantA2aCardSignature {
+  id            String   @id @default(cuid())
+  tenantId      String
+  keyId         String
+  /// SHA-256, hex, of exactly the bytes the signature covers.
+  messageDigest String
+  /// The ML-DSA-65 signature (3,309 bytes), lowercase hex.
+  signature     String
+  createdAt     DateTime @default(now())
+
+  tenant Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key    TenantA2aSigningKey @relation(fields: [keyId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, keyId, messageDigest])
+  @@index([tenantId, keyId])
 }
 
 /// ONE ROW PER LIVE SANDBOX, and only while it lives — #4568.

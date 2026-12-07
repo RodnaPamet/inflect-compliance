@@ -111,7 +111,7 @@ sections below are written about peers:
 
 | | peer | host consumer |
 | --- | --- | --- |
-| authenticates with | an `iflp_` credential **and** a per-message Ed25519 receipt | a 15-minute signed JWT from the token endpoint |
+| authenticates with | an `iflp_` credential **and** a per-message receipt (Ed25519, or Ed25519 + ML-DSA-65 when the peer's key holds a half, #6090) | a 15-minute signed JWT from the token endpoint |
 | identity established by | a person reading and pinning its live card | a person creating the consumer and issuing its credentials |
 | evidence kept | `PeerAgentMessage` — the signed statement, signature and body, re-verifiable from the row alone | `HostConsumerMessage` — the exact body, client id and token `jti` |
 
@@ -351,11 +351,24 @@ its signature, its body and the public key it verifies under as a write-once
 receipt. A reply whose receipt does not verify is discarded, and its journal
 row settles `INDETERMINATE`.
 
+Since post-quantum step 6 (#6091) a workspace's key also holds an ML-DSA-65
+half, and signs everything with both: a rotation mints both halves, and a key
+minted earlier gains its half on first use. Its receipts are then
+`inflect-a2a-receipt/2`, in the compact header, its card is signed
+`Ed25519+ML-DSA-65` with an ML-DSA-65 JWS entry, and its invitation acceptances
+are version 2. The receipt version a key signs and the one a verifier requires
+both come from the key: a peer whose stored key holds a half refuses a
+version-1 receipt from it (`RECEIPT_DOWNGRADED`). The card names the half, so a
+peer that pinned the card before the half existed re-approves it once, and its
+approval records the half. The card's ML-DSA signatures are stored
+(`TenantA2aCardSignature`) and reused, because ML-DSA signing is hedged and a
+pin covers the whole card.
+
 ### The peers page
 
 `/agents/peers`, reached from the agents Views menu, lists each peer with its
-pin, card state and quota, and shows the tenant's signing key: its public key
-and key id, and generate or rotate for an OWNER. A peer's own page carries its
+pin, card state and quota, and shows the tenant's signing key: its public key,
+its ML-DSA-65 half and suite, and key id, and generate or rotate for an OWNER. A peer's own page carries its
 kill switch, its inbound credential (issued with the token shown once, and
 revoked), its quota, and every message with whether its receipt verifies. Each
 action is gated as its route is.

@@ -54,7 +54,7 @@ function key() {
     return k;
 }
 
-function cards() {
+async function cards() {
     const current = key();
     const input = {
         origin: ORIGIN,
@@ -64,11 +64,11 @@ function cards() {
         now: NOW,
     };
     return {
-        peer: signInflectAgentCard(buildInflectAgentCard(input), current),
-        host: signInflectAgentCard(
+        peer: (await signInflectAgentCard(buildInflectAgentCard(input), current)),
+        host: (await signInflectAgentCard(
             buildInflectHostConsumerCard({ ...input, skills: advertisedA2aSkills() }),
             current,
-        ),
+        )),
     };
 }
 
@@ -76,7 +76,7 @@ function cards() {
 const wire = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
 
 describe('the A2A v0.3.0 schema is the one we are checked against', () => {
-    it('exposes AgentCard and AgentSkill, so the fixture is the spec and not something else', () => {
+    it('exposes AgentCard and AgentSkill, so the fixture is the spec and not something else', async () => {
         const defs = SPEC['definitions'] as Record<string, SchemaNode>;
         expect(Object.keys(defs)).toContain('AgentCard');
         expect(Object.keys(defs)).toContain('AgentSkill');
@@ -89,7 +89,7 @@ describe('the A2A v0.3.0 schema is the one we are checked against', () => {
         ]);
     });
 
-    it('uses no JSON Schema keyword the validator does not implement', () => {
+    it('uses no JSON Schema keyword the validator does not implement', async () => {
         // THE ANTI-BLINDNESS CHECK. If a refreshed spec introduces `oneOf`,
         // `minItems`, `pattern` or anything else, this fails here instead of the
         // card silently ceasing to be validated.
@@ -100,22 +100,22 @@ describe('the A2A v0.3.0 schema is the one we are checked against', () => {
 });
 
 describe('both card variants conform to AgentCard', () => {
-    it('the HOST-CONSUMER card conforms', () => {
-        expect(validateAgainstDefinition(SPEC, 'AgentCard', wire(cards().host))).toEqual([]);
+    it('the HOST-CONSUMER card conforms', async () => {
+        expect(validateAgainstDefinition(SPEC, 'AgentCard', wire((await cards()).host))).toEqual([]);
     });
 
-    it('the PEER card conforms, and so extension members are legal', () => {
-        expect(validateAgainstDefinition(SPEC, 'AgentCard', wire(cards().peer))).toEqual([]);
+    it('the PEER card conforms, and so extension members are legal', async () => {
+        expect(validateAgainstDefinition(SPEC, 'AgentCard', wire((await cards()).peer))).toEqual([]);
     });
 
-    it('the host card advertises at least one skill, or this suite proves nothing about skills', () => {
+    it('the host card advertises at least one skill, or this suite proves nothing about skills', async () => {
         // A DENOMINATOR. Every assertion below about skills would pass vacuously
         // against an empty array, so the population is asserted first.
-        expect(cards().host.skills.length).toBeGreaterThan(0);
+        expect((await cards()).host.skills.length).toBeGreaterThan(0);
     });
 
-    it('every advertised skill conforms to AgentSkill on its own', () => {
-        const skills = wire(cards().host.skills) as unknown[];
+    it('every advertised skill conforms to AgentSkill on its own', async () => {
+        const skills = wire((await cards()).host.skills) as unknown[];
         for (const skill of skills) {
             expect(validateAgainstDefinition(SPEC, 'AgentSkill', skill)).toEqual([]);
         }
@@ -129,34 +129,34 @@ describe('both card variants conform to AgentCard', () => {
  * exactly one of these goes red.
  */
 describe('the validator can actually fail', () => {
-    const base = () => wire(cards().host) as Record<string, unknown>;
+    const base = async () => wire((await cards()).host) as Record<string, unknown>;
 
-    it('catches a skill with no tags — the member the issue prompt omitted', () => {
-        const card = base();
+    it('catches a skill with no tags — the member the issue prompt omitted', async () => {
+        const card = (await base());
         const skills = card['skills'] as Array<Record<string, unknown>>;
         delete skills[0]['tags'];
         const found = validateAgainstDefinition(SPEC, 'AgentCard', card);
         expect(found).toEqual([expect.objectContaining({ path: 'skills[0].tags' })]);
     });
 
-    it('catches a missing top-level required member', () => {
-        const card = base();
+    it('catches a missing top-level required member', async () => {
+        const card = (await base());
         delete card['protocolVersion'];
         expect(validateAgainstDefinition(SPEC, 'AgentCard', card)).toEqual([
             expect.objectContaining({ path: 'protocolVersion', message: 'required member missing' }),
         ]);
     });
 
-    it('catches the wrong type where the spec says string', () => {
-        const card = base();
+    it('catches the wrong type where the spec says string', async () => {
+        const card = (await base());
         card['name'] = 42;
         expect(validateAgainstDefinition(SPEC, 'AgentCard', card)).toEqual([
             expect.objectContaining({ path: 'name' }),
         ]);
     });
 
-    it('catches a security scheme that is not one of the spec’s kinds', () => {
-        const card = base();
+    it('catches a security scheme that is not one of the spec’s kinds', async () => {
+        const card = (await base());
         // `type: 'oauth2'` is a `const` in the spec, and SecurityScheme is an
         // anyOf over the five kinds — so a bogus type matches no branch.
         card['securitySchemes'] = { hostConsumerOAuth2: { type: 'magic', flows: {} } };
@@ -164,16 +164,16 @@ describe('the validator can actually fail', () => {
         expect(found.length).toBeGreaterThan(0);
     });
 
-    it('catches skills that are not an array', () => {
-        const card = base();
+    it('catches skills that are not an array', async () => {
+        const card = (await base());
         card['skills'] = { id: 'posture-review' };
         expect(validateAgainstDefinition(SPEC, 'AgentCard', card)).toEqual([
             expect.objectContaining({ path: 'skills' }),
         ]);
     });
 
-    it('reports nothing for the unmutated card, so the proofs above are not false alarms', () => {
+    it('reports nothing for the unmutated card, so the proofs above are not false alarms', async () => {
         // The positive control: the same helper, the same path, no mutation.
-        expect(validateAgainstDefinition(SPEC, 'AgentCard', base())).toEqual([]);
+        expect(validateAgainstDefinition(SPEC, 'AgentCard', (await base()))).toEqual([]);
     });
 });

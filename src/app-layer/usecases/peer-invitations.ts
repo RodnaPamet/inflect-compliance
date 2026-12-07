@@ -66,6 +66,7 @@ import {
     mintPeerInvitationCode,
     parsePeerInvitation,
     peerInvitationAcceptUrl,
+    peerInvitationAcceptVersionFor,
     signPeerInvitationAcceptance,
     verifyPeerInvitationAcceptance,
 } from '@/lib/agentic/a2a/invitation';
@@ -521,13 +522,13 @@ export async function acceptPeerInvitation(
     // 3. Send the signed acceptance. On any failure, take the token back, so
     //    nothing is left issued to a workspace that never heard of it.
     const body = JSON.stringify({
-        v: PEER_INVITATION_ACCEPT_VERSION,
+        v: peerInvitationAcceptVersionFor(signingKey),
         code: invitation.code,
         cardUrl: own,
         token: ourToken,
         issuedAt: new Date().toISOString(),
     });
-    const signature = signPeerInvitationAcceptance(body, signingKey.privateKey);
+    const signature = signPeerInvitationAcceptance(body, signingKey);
     const answerToken = await postAcceptance(acceptUrl, body, signature, opts.postImpl);
     if (!answerToken.ok) {
         // Take the token back, so nothing is left issued to a workspace that
@@ -619,7 +620,7 @@ export async function acceptPeerInvitationAtInviter(
     if (!read.ok) return no(403, 'ACCEPTOR_CARD_UNREADABLE');
     const key = cardSigningKey(read.card);
     if (!key) return no(403, 'ACCEPTOR_CARD_NAMES_NO_KEY');
-    if (!verifyPeerInvitationAcceptance(input.body, input.signature, key.publicKey)) return no(403, 'SIGNATURE_INVALID');
+    if (!verifyPeerInvitationAcceptance(input.body, input.signature, key)) return no(403, 'SIGNATURE_INVALID');
 
     // Act as the person who invited, as they stand now.
     const inviter = await resolveMemberContext({

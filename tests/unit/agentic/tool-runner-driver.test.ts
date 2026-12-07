@@ -771,7 +771,9 @@ describe('each model is sent only the parameters it accepts, and a refusal names
         expect(recordedSettlement()?.status).toBe('FAILED');
         const stored = recordedSettlement()?.reason ?? '';
         expect(stored.startsWith('tool_runner_run_failed: 400 ')).toBe(true);
-        expect(stored).toContain('"type":"invalid_request_error"');
+        // The error type, in whatever form the SDK words its message: 1.16
+        // quoted the JSON body, 1.17 appends `type: invalid_request_error`.
+        expect(stored).toContain('invalid_request_error');
         expect(stored).toContain(said);
 
         const lines = warn.mock.calls.filter(([message]) => message === 'tool-runner: the model provider refused the request');

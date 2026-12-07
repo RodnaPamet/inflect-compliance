@@ -93,6 +93,8 @@ export function RegisterPeerForm({
     const [name, setName] = useState('');
     const [cardUrl, setCardUrl] = useState('');
     const [signingPublicKey, setSigningPublicKey] = useState('');
+    // The pasted key's ML-DSA-65 half (#6090), offered only beside a pasted key.
+    const [signingPublicKeyMlDsa, setSigningPublicKeyMlDsa] = useState('');
     const [owner, setOwner] = useState<ComboboxOption | null>(null);
     const [vendor, setVendor] = useState<AsyncOption | null>(null);
     const [riskTier, setRiskTier] = useState<ComboboxOption | null>(null);
@@ -119,6 +121,9 @@ export function RegisterPeerForm({
                     cardUrl: cardUrl.trim(),
                     // Left blank, the key is read from the card the person then approves (#3752).
                     ...(signingPublicKey.trim() ? { signingPublicKey: signingPublicKey.trim() } : {}),
+                    ...(signingPublicKey.trim() && signingPublicKeyMlDsa.trim()
+                        ? { signingPublicKeyMlDsa: signingPublicKeyMlDsa.trim() }
+                        : {}),
                     ownerUserId: owner.value,
                     vendorId: vendor.value,
                     ...(riskTier ? { riskTier: riskTier.value } : {}),
@@ -164,6 +169,17 @@ export function RegisterPeerForm({
                         onChange={(e) => setSigningPublicKey(e.target.value)}
                     />
                 </FormField>
+                {signingPublicKey.trim() && (
+                    <FormField label={t('peers.register.signingKeyMlDsa')} description={t('peers.register.signingKeyMlDsaHint')}>
+                        <Input
+                            id="peer-register-signing-key-ml-dsa"
+                            value={signingPublicKeyMlDsa}
+                            maxLength={4200}
+                            className="font-mono"
+                            onChange={(e) => setSigningPublicKeyMlDsa(e.target.value)}
+                        />
+                    </FormField>
+                )}
                 <FormField label={t('peers.register.owner')} description={t('peers.register.ownerHint')} required>
                     <div>
                     <Combobox

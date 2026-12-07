@@ -16,10 +16,12 @@
 # fetched into a volume at a pinned Hub commit, never baked in.
 # `tests/guards/tei-embed-image.test.ts` holds the instruction set.
 #
-# The FROM digest is the one the D-L4-3 benchmark ran (TEI_CPU_IMAGE in
+# The FROM digest is the benchmark's engine (TEI_CPU_IMAGE in
 # scripts/retriever-benchmark/candidates.ts); the guard holds the two equal.
-# Moving it is a reviewed change to both, after a TEI release.
-FROM ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d
+# Moving it is a reviewed change to both, after a TEI release: 1.9.4 -> 1.10.0
+# (#5977) returned bit-identical embeddings for the chosen model; 1.10.0 ->
+# 1.10.1 (#6169) differs by at most 2e-8 per component (cosine 1 - 1e-15).
+FROM ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1@sha256:65757d88b73e0a897d63716e4069116e90789b3dd7524dab420133f175e3718f
 
 # One layer: update, upgrade, and leave no package lists behind.
 RUN apt-get update \

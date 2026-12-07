@@ -14492,6 +14492,11 @@
         "retiredKept": "Retired keys kept so older receipts still verify: {count}",
         "copyPublicKey": "Copy public key",
         "copyFingerprint": "Copy key id",
+        "suite": "Signature suite",
+        "suiteEd25519": "Ed25519. Its post-quantum ML-DSA-65 half is added the next time it signs.",
+        "suiteHybrid": "Ed25519 + ML-DSA-65 (post-quantum hybrid)",
+        "publicKeyMlDsa": "ML-DSA-65 public key",
+        "copyPublicKeyMlDsa": "Copy ML-DSA-65 public key",
         "generate": "Generate key",
         "rotate": "Rotate key",
         "generateTitle": "Generate a signing key?",
@@ -14631,6 +14636,7 @@
         "identity": "This organisation's identity and agent card",
         "originMissing": "This deployment has no public https address (APP_URL), so this organisation has no A2A identity or agent card. Every message is refused until one is configured.",
         "publicKey": "Signing public key",
+        "publicKeyMlDsa": "Signing public key, ML-DSA-65 half",
         "keyMissing": "This organisation has no signing key yet. Generate one on the peers page before the peer sends anything.",
         "done": "Done",
         "issued": "Token issued",
@@ -14677,6 +14683,8 @@
         "cardUrlHint": "The https address where the peer publishes its agent card.",
         "signingKey": "Peer signing public key",
         "signingKeyHint": "Optional. Left blank, the key is read from the peer's card, which you then read and approve. Paste it only for a peer whose card does not name one.",
+        "signingKeyMlDsa": "Peer's ML-DSA-65 half",
+        "signingKeyMlDsaHint": "Optional. Only for a peer that signs post-quantum hybrid receipts: its raw ML-DSA-65 public key in hex (3,904 characters). Once given, every receipt from the peer must be hybrid.",
         "owner": "Owner in this workspace",
         "ownerHint": "The active member who answers for this peer.",
         "ownerPlaceholder": "Choose a person",
@@ -14803,6 +14811,10 @@
           "PROPOSE_ONLY": "Proposals only",
           "AUTOMATIC": "Automatic"
         }
+      },
+      "suite": {
+        "ed25519": "Ed25519",
+        "hybrid": "Ed25519 + ML-DSA-65 (post-quantum hybrid)"
       }
     },
     "orphanPass": {
@@ -19872,6 +19884,7 @@
       "TEMPLATE_INSTALLED": "Template installed",
       "TENANT_A2A_SIGNING_KEY_GENERATED": "Tenant A2A signing key generated",
       "TENANT_A2A_SIGNING_KEY_ROTATED": "Tenant A2A signing key rotated",
+      "TENANT_A2A_SIGNING_KEY_ML_DSA_HALF_ADDED": "ML-DSA-65 half added to the tenant A2A signing key",
       "TENANT_CREATED": "Tenant created",
       "TENANT_DEK_ROTATED": "Tenant DEK rotated",
       "TENANT_DEK_ROTATION_COMPLETED": "Tenant DEK rotation completed",
@@ -20249,6 +20262,7 @@
       "task_watcher": "Task watcher",
       "tenant": "Tenant",
       "tenant_a2a_signing_key": "Tenant A2A signing key",
+      "tenant_a2a_card_signature": "Tenant A2A card signature",
       "tenant_api_key": "Tenant API key",
       "tenant_calendar_consent": "Tenant calendar consent",
       "tenant_custom_role": "Tenant custom role",

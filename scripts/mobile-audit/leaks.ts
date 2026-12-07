@@ -145,8 +145,24 @@ export const PROSE_MIN_CYRILLIC_WORDS = 6;
 /** A parenthesised aside: "(Teams, Signal)". */
 const ASIDE = /\(([^()]*)\)/g;
 const PLACEHOLDER = /\{[^{}]*\}/g;
-/** A run of Latin words inside a mixed string: "Agents" in "Обратно към Agents". */
-const LATIN_RUN = /[A-Za-z][A-Za-z0-9'’&-]*(?: [A-Za-z0-9'’&-]+)*/g;
+/**
+ * A run of Latin words inside a mixed string: "Agents" in "Обратно към Agents".
+ *
+ * A DOT OR UNDERSCORE BETWEEN TWO ALPHANUMERICS IS PART OF THE RUN (#5993),
+ * because a technical identifier is one token and not a word list. The privacy
+ * page names the OAuth scope `calendar.events`; split at the dot it yielded a
+ * run of `events`, which is also an English interface label, so a correct
+ * Bulgarian paragraph was reported as an English leak every night.
+ *
+ * Only BETWEEN alphanumerics, which is what keeps sentence punctuation out: in
+ * "Обратно към Agents." the dot is followed by nothing, so the run is still
+ * `Agents` and a real leak there is still caught. The same rule covers the
+ * other wire values that reach a page — `offline_access`, `User.Read`,
+ * `Application.ReadWrite.OwnedBy` — none of which the product can translate.
+ */
+const RUN_CHAR = "[A-Za-z0-9'’&-]";
+const RUN_INNER = `(?:${RUN_CHAR}|[._](?=[A-Za-z0-9]))`;
+const LATIN_RUN = new RegExp(`[A-Za-z]${RUN_INNER}*(?: ${RUN_CHAR}${RUN_INNER}*)*`, 'g');
 
 export const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
 

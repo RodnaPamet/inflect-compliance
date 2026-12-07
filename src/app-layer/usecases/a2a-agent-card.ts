@@ -39,7 +39,7 @@ import type { A2aProtocolVersion } from '@/lib/agentic/a2a/version';
 
 import { buildSystemContext } from '../context-system';
 import type { RequestContext } from '../types';
-import { lastRetiredTenantA2aKey, resolveTenantA2aSigningKey } from './a2a-signing-key';
+import { lastRetiredTenantA2aKey, resolveTenantA2aSigningKey, stableCardSigner } from './a2a-signing-key';
 
 /** The card reads two key rows and writes nothing, so its context can do no more. */
 const READ_ONLY: RequestContext['permissions'] = {
@@ -74,11 +74,11 @@ export async function getTenantA2aAgentCard(input: {
     const card = buildInflectAgentCard({
         origin,
         tenantSlug: tenant.slug,
-        current: { publicKeyHex: key.publicKeyHex, fingerprint: key.fingerprint },
+        current: { publicKeyHex: key.publicKeyHex, fingerprint: key.fingerprint, publicKeyMlDsa: key.mlDsa?.publicKeyHex ?? null },
         previous,
         now: input.now ?? new Date(),
     });
-    return signInflectAgentCard(card, key);
+    return signInflectAgentCard(card, stableCardSigner(sys, key));
 }
 
 /**
@@ -150,7 +150,7 @@ export async function getTenantA2aHostConsumerCard(input: {
     const build = {
         origin,
         tenantSlug: tenant.slug,
-        current: { publicKeyHex: key.publicKeyHex, fingerprint: key.fingerprint },
+        current: { publicKeyHex: key.publicKeyHex, fingerprint: key.fingerprint, publicKeyMlDsa: key.mlDsa?.publicKeyHex ?? null },
         previous,
         now: input.now ?? new Date(),
         skills: advertisedA2aSkills(),
@@ -163,9 +163,9 @@ export async function getTenantA2aHostConsumerCard(input: {
     // top-level fields. Each has its own signer for the same reason — the
     // signature lands in a different place — over the same signed bytes.
     if ((input.version ?? '0.3') === '1.0') {
-        return signInflectV1Card(buildInflectV1Card(build), key);
+        return signInflectV1Card(buildInflectV1Card(build), stableCardSigner(sys, key));
     }
-    return signInflectAgentCard(buildInflectHostConsumerCard(build), key);
+    return signInflectAgentCard(buildInflectHostConsumerCard(build), stableCardSigner(sys, key));
 }
 
 /**

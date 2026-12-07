@@ -80,6 +80,7 @@ const HASH_B = 'b'.repeat(64);
 const KEY = {
     id: 'key-1',
     publicKey: 'c'.repeat(64),
+    publicKeyMlDsa: null,
     fingerprint: 'd'.repeat(64),
     createdAt: '2026-10-19T08:00:00.000Z',
     retiredAt: null,

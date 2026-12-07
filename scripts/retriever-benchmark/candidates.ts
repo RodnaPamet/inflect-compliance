@@ -16,11 +16,21 @@
 
 /**
  * Hugging Face Text Embeddings Inference, CPU build, by index digest.
- * Tag `cpu-1.9.4`, read from ghcr.io on 2026-11-11. One image serves every
+ * Tag `cpu-1.10.1`, read from ghcr.io on 2026-12-07. One image serves every
  * candidate: embedding through `/embed`, cross-encoders through `/rerank`.
+ *
+ * The 2026-11-13 D-L4-3 run that chose the embedder ran `cpu-1.9.4`
+ * (`sha256:2538ea1c…c78d`). Before this moved (#5977), both images were run
+ * offline on `multilingual-e5-small` at its pinned revision, with production's
+ * flags: ten English and Bulgarian inputs, two of them past the 512-token
+ * limit, gave bit-identical vectors. 1.10.0 -> 1.10.1 (#6169), checked the
+ * same way, is NOT bit-identical: each version repeats its own vectors
+ * exactly, and they differ by at most 2e-8 per component (cosine 1 - 1e-15),
+ * a float32 last-digit change. The record therefore still describes the model
+ * this image serves.
  */
 export const TEI_CPU_IMAGE =
-    'ghcr.io/huggingface/text-embeddings-inference@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d';
+    'ghcr.io/huggingface/text-embeddings-inference@sha256:65757d88b73e0a897d63716e4069116e90789b3dd7524dab420133f175e3718f';
 
 export interface EmbedCandidate {
     readonly id: string;
@@ -113,9 +123,10 @@ export const RERANK_CANDIDATES: readonly RerankCandidate[] = [
 
 /**
  * The model types TEI's CPU image REFUSES to start, by its own words
- * (backends/candle/src/lib.rs at v1.9.4: `(Config::Llama(_), Device::Cpu |
- * Device::Metal(_)) => Err(BackendError::Start("Llama is only supported on
- * Cuda devices in fp16 with flash attention enabled"))`, and the same for
+ * (backends/candle/src/lib.rs at v1.10.0, the same block as at v1.9.4:
+ * `(Config::Llama(_), Device::Cpu | Device::Metal(_)) =>
+ * Err(BackendError::Start("Llama is only supported on Cuda devices in fp16
+ * with flash attention enabled"))`, and the same for
  * Mistral and Qwen2; `llama_bidirec` is a serde alias of Llama). Tied to
  * `TEI_CPU_IMAGE`: a new image is a re-read of that file.
  *

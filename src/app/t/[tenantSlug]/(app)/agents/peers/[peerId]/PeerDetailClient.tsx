@@ -72,6 +72,8 @@ export interface PeerDetail {
         cardUrl: string;
         status: 'ACTIVE' | 'SUSPENDED' | 'RETIRED';
         signingKeyFingerprint: string;
+        /** Which suite the peer's receipts must use (#6090). Optional for a caller that predates it. */
+        signingSuite?: 'ed25519' | 'ed25519+ml-dsa-65';
         pinnedCardHash: string | null;
         pinRevision: number;
         pinnedAt: string | null;
@@ -106,6 +108,8 @@ export interface PeerDetail {
         method: string | null;
         messageId: string;
         signerKeyFingerprint: string;
+        /** The suite the receipt was signed with (#6090). Optional for a caller that predates it. */
+        suite?: 'ed25519' | 'ed25519+ml-dsa-65';
         createdAt: string;
         verifies: boolean | null;
     }[];
@@ -308,6 +312,9 @@ function OverviewTab({ detail, canManage, tenantSlug }: { detail: PeerDetail; ca
                     </Fact>
                     <Fact label={t('peers.detail.peerKey')}>
                         <span className="font-mono text-xs break-all">{peer.signingKeyFingerprint}</span>
+                        <span className="block text-xs text-content-muted" data-testid="peer-signing-suite">
+                            {peer.signingSuite === 'ed25519+ml-dsa-65' ? t('peers.suite.hybrid') : t('peers.suite.ed25519')}
+                        </span>
                     </Fact>
                     <Fact label={t('peers.detail.pinnedHash')}>
                         <span className="font-mono text-xs break-all" data-testid="peer-pinned-hash">
@@ -891,6 +898,8 @@ interface IssuedHandover {
     inflectIdentity: string | null;
     endpointPath: string | null;
     inflectSigningPublicKey: string | null;
+    /** The key's ML-DSA-65 half (#6091), or null for an Ed25519-only key. */
+    inflectSigningPublicKeyMlDsa: string | null;
 }
 
 function CredentialTab({ detail, canManage }: { detail: PeerDetail; canManage: boolean }) {
@@ -1051,6 +1060,7 @@ function IssueCredentialForm({ detail, onIssued }: { detail: PeerDetail; onIssue
                 inflectIdentity: b.inflectIdentity,
                 endpointPath: b.endpointPath,
                 inflectSigningPublicKey: b.inflectSigningPublicKey,
+                inflectSigningPublicKeyMlDsa: b.inflectSigningPublicKeyMlDsa ?? null,
             });
         } catch {
             setError(t('peers.credential.failed'));
@@ -1145,6 +1155,11 @@ function IssuedTokenPanel({ issued, onDone }: { issued: IssuedHandover; onDone: 
                         <span className="text-content-muted">{t('peers.credential.keyMissing')}</span>
                     )}
                 </Fact>
+                {issued.inflectSigningPublicKeyMlDsa && (
+                    <Fact label={t('peers.credential.publicKeyMlDsa')}>
+                        <span className="font-mono text-xs break-all">{issued.inflectSigningPublicKeyMlDsa}</span>
+                    </Fact>
+                )}
             </dl>
             <Button type="button" variant="secondary" size="sm" onClick={onDone} data-testid="peer-credential-token-done">
                 {t('peers.credential.done')}
@@ -1204,7 +1219,12 @@ function MessagesTab({ detail }: { detail: PeerDetail }) {
                     header: t('peers.messages.colKey'),
                     enableSorting: false,
                     cell: ({ row }) => (
-                        <span className="font-mono text-xs">{row.original.signerKeyFingerprint.slice(0, 16)}…</span>
+                        <span className="text-xs">
+                            <span className="font-mono">{row.original.signerKeyFingerprint.slice(0, 16)}…</span>
+                            <span className="block text-content-muted" data-testid={`peer-message-suite-${row.original.id}`}>
+                                {row.original.suite === 'ed25519+ml-dsa-65' ? t('peers.suite.hybrid') : t('peers.suite.ed25519')}
+                            </span>
+                        </span>
                     ),
                 },
                 {
