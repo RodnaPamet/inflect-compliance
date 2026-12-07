@@ -218,6 +218,81 @@ egress policy is still not built, and still real work: an allowlist has to admit
 ghcr.io and three clouds' APIs, all CDN-hosted. That half stays open on #4569's
 neighbour territory rather than being implied closed here.
 
+## Sandbox egress — a rule MUST name the BINARY (#6151)
+
+**A `NetworkPolicyRule` carrying `endpoints` and no `binaries` authorises
+NOTHING — the listed endpoints included.** This is the most load-bearing
+operational fact in this directory and it was absent from this document until
+#6151 measured it, which is why a policy that grants nothing read as correct for
+as long as it did.
+
+Measured on the 0.1.10 gateway, 2026-12-06. With both members present:
+
+```
+NET:OPEN [INFO] ALLOWED /bin/wget(0) -> example.com:443 [policy:example_read engine:opa]
+CONFIG:PUBLISHED Policy DNS mapped example.com resolved=104.20.23.154,172.66.147.243 synthetic=198.18.0.2 ports=443
+```
+
+The listed endpoint is allowed and an unlisted one is still refused. The working
+form is the documented one — `endpoints` **and** `binaries` in the same rule:
+
+```yaml
+version: 1
+network_policies:
+  example_read:
+    endpoints:
+      - host: example.com
+        port: 443
+        enforcement: enforce
+    binaries:
+      - path: /bin/wget
+```
+
+Upstream states the denial plainly in `docs/tutorials/first-network-policy.mdx`:
+the reason is *"no network policy authorizes `curl` to reach that host"*. So the
+binaries list is not a tightening of a working policy — it is the term that makes
+the policy permit anything at all.
+
+### What this is NOT, each eliminated by measurement
+
+Recorded because every row below is a plausible place to start and each one cost
+part of a sitting. Grouped by what the probe ruled out rather than counted: the
+investigation went through eight policy variants, which is not the same number as
+the distinct causes they eliminated, and quoting the variant count beside a
+five-row table would invite exactly the arithmetic a reader cannot check:
+
+| ruled out | how |
+|---|---|
+| the VPC, DNS, or the sandbox image | egress works from the gateway HOST and from a plain unpoliced container on the same host; only the sandbox's own path denies |
+| a malformed or unloaded policy | the sandbox reported `version=2 status="loaded" source="polling"` |
+| the transparent egress proxy | `OPENSHELL_NETWORK_RUNTIME_CAPABILITIES=policy-dns-transparent-tcp` and `OPENSHELL_PROXY_TLS_DIR` made a proxy the leading suspect, and `gateway.toml` sets **no** `network_middlewares` — yet the allow above works with it still unset, so the proxy path needs no configuration here |
+| `enforcement` being the variable | three lint-clean policies differing ONLY in `enforcement` (omitted, `enforce`, `audit`) gave the same denial; the term that changed the outcome was `binaries` |
+| a hostname/DNS artefact | an earlier `wget` probe on a hostname failed uniformly because DNS was in the path, which is non-discriminating; the IP + `nc` form removed DNS and HTTP and still denied |
+
+**A sandbox's DNS answer is SYNTHETIC.** The policy DNS maps a listed hostname to
+an RFC 2544 address (`198.18.0.2` above) and holds the real answers itself, so a
+literal-IP policy entry and a hostname entry are not interchangeable, and a
+resolver result seen inside a sandbox is not the host's.
+
+### What this does NOT establish — the audit-mode default (0.1b, #3927)
+
+The policy above sets `enforcement: enforce` **explicitly**, so "the unlisted
+endpoint was refused" is an observation about an enforcing rule and says nothing
+about an unset one. The audit-mode default therefore rests on two things, neither
+of which is a measurement against a running 0.1.10 gateway:
+
+- the proto's own enum comment — `NETWORK_ENFORCEMENT_MODE_UNSPECIFIED = 0;`
+  carries *"Preserve the existing default: log violations and allow traffic"*;
+- a third-party evaluation of **v0.1.2**, which #3927 is explicit must not be
+  taken as settled.
+
+That is still reason enough to write `enforcement` on every endpoint with no
+branch that can omit it — the contract says the zero value logs and allows, and
+an absent field is then a hole — which is what `collector-policy.ts` does. It is
+not reason to record the runtime behaviour as measured. Reproducing it needs one
+more gateway sitting: the same rule, `binaries` present, `enforcement` omitted,
+and a connection to a host the rule does not list.
+
 ## Inbound authentication
 
 **Since v0.1.6 it refuses to start without any**, which is the hardening this

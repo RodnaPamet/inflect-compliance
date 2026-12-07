@@ -266,12 +266,6 @@ const VERIFIED_FACTS = [
         fact: 'policy schema version 1 -- CORRECTED at the 0.1.10 re-measurement, having read "version 2" since 0.1a. The gateway emits BOTH numbers, labelled, in one document: `policy get --full -o json` returns a config envelope at version 2 wrapping a policy document whose own version is 1, and that is the EFFECTIVE policy, not the authored one. `policy lint` refuses an authored `version: 2` outright. The earlier claim came from a journal line reading `version=2 status=loaded`, which is the config revision beside `UpdateConfig: new policy version persisted` -- a counter, not a schema. filesystem_policy/landlock/process are static, network_policies is dynamic. 0.1.10 REFUSES TO START without OIDC, mTLS user/operator auth or gateway JWTs configured -- measured by running a separate process on another port with every mechanism withheld: "gateway has no user authentication configured"',
     },
     {
-        id: '0.1b',
-        issue: 3927,
-        verifiedAgainst: '0.1.10',
-        fact: 'enforcement unset runs in AUDIT mode — UNSPECIFIED is zero on the wire and logs-and-allows',
-    },
-    {
         id: '0.1d',
         issue: 3929,
         verifiedAgainst: '0.1.10',
@@ -322,6 +316,12 @@ const OPEN_QUESTIONS: ReadonlyArray<{
     // because the exhaustiveness check below reads both halves, and because an
     // upgrade can reopen a question — moving an entry back here is how that is
     // recorded.
+    {
+        id: '0.1b',
+        issue: 3927,
+        question:
+            'what an endpoint with `enforcement` UNSET does on a running 0.1.10 gateway. MOVED BACK HERE from the verified table (#6151): the only live egress test that has ever worked set `enforcement: enforce` EXPLICITLY, so "the unlisted endpoint was refused" is an observation about an enforcing rule and says nothing about an unset one. What IS established is the CONTRACT — the proto comments `NETWORK_ENFORCEMENT_MODE_UNSPECIFIED = 0` as "Preserve the existing default: log violations and allow traffic" — plus a third-party evaluation of v0.1.2 that #3927 is explicit must not be taken as settled. Neither is a measurement against this release, and this table is where that belongs: the docblock above says listing an open question as verified is the exact failure this guard exists to prevent. Writing `enforcement` on every endpoint with no branch that can omit it stays justified by the CONTRACT, which is what `collector-policy.ts` does. To close it: the same rule with `binaries` present, `enforcement` omitted, and a connection to a host the rule does not list.',
+    },
 ] as const;
 
 
@@ -673,6 +673,49 @@ describe('an upgrade fails a test rather than an audit (#3973)', () => {
             namesTheMigrationError: true,
             namesTheStateFile: true,
             showsACopyCommand: true,
+        });
+    });
+
+    it('the README records that a network rule must name the BINARY (#6151)', () => {
+        /*
+            THE FACT WHOSE ABSENCE MADE A POLICY THAT GRANTS NOTHING READ AS
+            CORRECT.
+
+            A `NetworkPolicyRule` with `endpoints` and no `binaries` authorises
+            nothing — the listed endpoints included — measured on 0.1.10. Before
+            #6151 this README said nothing about `binaries` at all (zero
+            occurrences), while documenting `network_policies` in a shape that
+            was itself wrong, and `collectorSandboxPolicy` shipped a
+            135-endpoint allowlist with no binaries list for its whole life.
+
+            The section is EXTRACTED and its contents counted rather than
+            matched as needles against the whole file: `binaries` occurs several
+            times in this README now, so a whole-file `toContain` would be
+            satisfied by any of them and Class D
+            (`assertion-needle-uniqueness-ratchet`) counts exactly that.
+
+            Both halves are asserted, because either alone misleads. The
+            REQUIREMENT without the proof reads as a guess; the proof without
+            the "authorises nothing" sentence reads as a tightening somebody may
+            postpone.
+        */
+        const md = fs.readFileSync(path.join(REPO_ROOT, 'deploy/openshell/README.md'), 'utf8');
+        const section = /^## Sandbox egress[\s\S]*?(?=\n## )/m.exec(md);
+        const body = section === null ? '' : section[0];
+        expect({
+            sectionFound: body.length > 0,
+            saysItAuthorisesNothing: /no `binaries` authorises\s+NOTHING/.test(body),
+            showsTheWorkingForm: /binaries:[\s\S]{0,80}- path:/.test(body),
+            carriesTheProofLine: body.includes('NET:OPEN') && body.includes('ALLOWED /bin/wget'),
+            // The audit-mode default must NOT be presented as measured here:
+            // the one working egress policy set `enforcement: enforce`.
+            separatesTheUnmeasuredDefault: body.includes('0.1b') && /explicitly/.test(body),
+        }).toEqual({
+            sectionFound: true,
+            saysItAuthorisesNothing: true,
+            showsTheWorkingForm: true,
+            carriesTheProofLine: true,
+            separatesTheUnmeasuredDefault: true,
         });
     });
 
