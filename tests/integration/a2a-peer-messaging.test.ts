@@ -698,13 +698,16 @@ describe('push notifications: a pinned peer is told when its task moves (#6123)'
         const runId = started.runId!;
         const rpc = (method: string, params: Record<string, unknown>) => ({ jsonrpc: '2.0', id: 'p1', method, params });
         const result = (r: { body: string }) => JSON.parse(r.body).result;
+        // A hyphen and capitals: no cuid (a run id) can contain it, so the
+        // check below cannot be satisfied or broken by a random id.
+        const PUSH_TOKEN = 'Push-Token-NOT-ECHOED';
 
         const set = await inbound(
             T1,
-            rpc('tasks/pushNotificationConfig/set', { taskId: runId, pushNotificationConfig: { id: 'cfg-1', url: PUSH_URL, token: 'tk' } }),
+            rpc('tasks/pushNotificationConfig/set', { taskId: runId, pushNotificationConfig: { id: 'cfg-1', url: PUSH_URL, token: PUSH_TOKEN } }),
         );
         expect(result(set)).toEqual({ taskId: runId, pushNotificationConfig: { id: 'cfg-1', url: PUSH_URL } });
-        expect(set.body).not.toContain('tk');
+        expect(set.body).not.toContain(PUSH_TOKEN);
 
         const got = await inbound(T1, rpc('tasks/pushNotificationConfig/get', { id: runId, pushNotificationConfigId: 'cfg-1' }));
         expect(result(got)).toEqual({ taskId: runId, pushNotificationConfig: { id: 'cfg-1', url: PUSH_URL } });

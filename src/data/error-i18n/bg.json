@@ -804,6 +804,7 @@
   "The owner must be a member of this organization.": "Отговорникът трябва да е член на тази организация.",
   "The parent must be a node of the same hierarchy": "Родителят трябва да е възел от същата йерархия",
   "The peer's card could not be read ({0}); nothing was approved": "Картата на партньора не можа да бъде прочетена ({0}); нищо не е одобрено",
+  "The peer's card no longer names the ML-DSA-65 half this workspace holds for its key; nothing was approved": "Картата на партньора вече не посочва половината ML-DSA-65, която това работно пространство пази за ключа му; нищо не е одобрено",
   "The period starts after it ends.": "Периодът започва след като завършва.",
   "The person a finding is assigned to cannot review it.": "Човекът, на когото е възложена констатацията, не може да я преглежда.",
   "The person who prepared a finding cannot review it.": "Човекът, подготвил констатацията, не може да я преглежда.",
