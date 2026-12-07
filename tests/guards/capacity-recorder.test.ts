@@ -506,6 +506,42 @@ describe('apply.sh host-config preflight', () => {
         }
         const vm = path.join(fx.root, 'vm');
         fs.mkdirSync(vm);
+        /*
+            A STUB `docker.service`, so the preflight's unit validation runs on
+            any systemd host — #6174.
+
+            `systemd-analyze verify` resolves a unit's DEPENDENCIES against the
+            LOCAL system, and `deploy/parser/inflect-parser-start.service`
+            declares `Requires=docker.service`. On a host whose docker is the
+            snap, that unit is `snap.docker.dockerd.service` and there is no
+            `docker.service`, so verify fails:
+
+                Failed to create inflect-parser-start.service/start:
+                Unit docker.service not found.
+
+            The unit is CORRECT for the production VM, which runs that unit. The
+            failure was about this host's docker packaging, and the preflight
+            refused with the message withheld (`APPLY_PUBLIC_LOG=1`), so the
+            case reported only `status 1` with no cause.
+
+            Note which half each side checks: a missing `After=` target is not
+            an error, which is why the capacity recorder's own service — `After=`
+            only — verified fine while the parser's `Requires=` did not. So this
+            was never about the recorder.
+
+            `SYSTEMD_UNIT_PATH` takes a search path with a TRAILING COLON to
+            APPEND the system directories rather than replace them; without it
+            every other unit reference would stop resolving and the case would
+            fail differently. The stub supplies only the dependency the
+            production host has, so what is under test is the unit, not this
+            machine's docker installation.
+        */
+        const units = path.join(fx.root, 'units');
+        fs.mkdirSync(units);
+        fs.writeFileSync(
+            path.join(units, 'docker.service'),
+            ['[Unit]', 'Description=stub for systemd-analyze verify (#6174)', '[Service]', 'ExecStart=/bin/true', ''].join('\n'),
+        );
         const exe = (name: string, src: string) => fs.writeFileSync(path.join(fx.bin, name), src, { mode: 0o755 });
         exe(
             'gcloud',
@@ -532,7 +568,13 @@ describe('apply.sh host-config preflight', () => {
         const run = () => {
             try {
                 const out = execFileSync('bash', [path.join(REPO_ROOT, APPLY)], {
-                    env: fx.env({ REMOTE_DIR: vm, HOST_CONFIG_ONLY: '1', APPLY_PUBLIC_LOG: '1', DATA_DIR: '' }),
+                    env: fx.env({
+                        REMOTE_DIR: vm,
+                        HOST_CONFIG_ONLY: '1',
+                        APPLY_PUBLIC_LOG: '1',
+                        DATA_DIR: '',
+                        SYSTEMD_UNIT_PATH: `${units}:`,
+                    }),
                     encoding: 'utf8',
                     stdio: ['ignore', 'pipe', 'pipe'],
                 });
