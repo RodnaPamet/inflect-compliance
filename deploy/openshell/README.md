@@ -910,6 +910,7 @@ it, so moving the pin reddens the build until each one is re-established (5.3,
 #3973). The unmarked steps are still yours to do.
 
 ```
+[ ]       STATE DATABASE COPIED ASIDE — do this FIRST, see below
 [ ]       new binary at /usr/local/bin, checksum chain re-checked (4 links)
 [ ]       `openshell-gateway --version` on the VM prints the new release
 [ ]       driver digests RE-RESOLVED and recorded in gateway.toml
@@ -925,6 +926,39 @@ it, so moving the pin reddens the build until each one is re-established (5.3,
 [ ] [test] scanner contract tests re-run
 ```
 
+### THE UPGRADE IS A ONE-WAY DOOR — copy the state database first
+
+Measured 2026-12-03. A 0.1.10 gateway migrates its SQLite state on first start.
+Reinstalling the previous binary afterwards does not start at all:
+
+```
+Error:  × execution error: migration error: migration 9 was previously applied
+        but is missing in the resolved migrations
+openshell-gateway.service: Failed with result 'exit-code'
+```
+
+So **"keep the old binary for rollback" is not a rollback plan.** The binary
+reverts; the state does not. That is how the upgrade was staged here, and how
+the finding surfaced — the rollback was attempted and the gateway would not come
+back on the old release.
+
+Before moving the binary:
+
+```bash
+sudo systemctl stop openshell-gateway
+sudo cp -a /var/lib/openshell/.local/state/openshell/gateway/openshell.db \
+           /var/lib/openshell/.local/state/openshell/gateway/openshell.db.pre-<release>
+```
+
+With that copy, a rollback is: stop, restore the binary, restore the `.db`,
+start. Without it, the only route back is a fresh state database, which loses
+every workspace and sandbox record the gateway held. On 2026-12-03 that cost
+nothing because the gateway held one workspace and zero sandboxes; it will not
+always be free.
+
+`tests/guards/sandbox-runtime-channels-match-the-runtime.test.ts` holds this
+step in the checklist above, so it cannot be dropped silently.
+
 ### Two of those three items were wrong, and the measurements are here
 
 **The policy prover re-run cannot be done against a gateway policy.** Measured
@@ -937,12 +971,41 @@ openshell-prover: invalid candidate policy: invalid policy:
   unsupported policy version 2; expected version 1
 ```
 
-The gateway's policy schema is **version 2** — that is 0.1a's established fact,
-and `[openshell] version = 2` is what `gateway.toml` sets. The prover accepts
-**version 1 only**. They are different formats, not different revisions of one:
-in the prover's format `network_policies` is a **mapping**, while the gateway's
-(and `collectorSandboxPolicy`'s) is a **sequence**, so even the one field name
-they share disagrees on type:
+**CORRECTED 2026-12-07 — this passage was wrong twice, and both errors
+propagated.** It said the gateway's policy schema is version 2 and that the
+gateway wants a sequence. Neither is true, and the vendored proto committed
+beside this file says so.
+
+**There are THREE different `version` fields here, and this passage conflated
+two of them.**
+
+| where | value | what it versions |
+| --- | --- | --- |
+| `gateway.toml` `[openshell] version` | 2 | the GATEWAY CONFIG file's schema |
+| `SandboxPolicy.version` | 1 | the SANDBOX POLICY document's schema |
+| `policy get` envelope `active_version` | 2 | a revision counter, incremented per push |
+
+The prover rejects `{"version":2}` as a *policy* because a policy is version 1 —
+not because the gateway's policy schema is 2. `gateway.toml`'s `version = 2` is
+a different document entirely. `openshell policy lint` refuses an authored
+`version: 2` outright, and `openshell policy get --full -o json` returns an
+envelope at `active_version: 2` wrapping a policy whose own `version` is 1.
+
+**And `network_policies` is a MAPPING on the gateway too**, not a sequence:
+
+```protobuf
+// vendor/openshell-proto/*/sandbox.proto, SandboxPolicy
+map<string, NetworkPolicyRule> network_policies = 5;
+```
+
+That has been true since v0.1.6, in the proto vendored in the same commit as
+this paragraph. `collectorSandboxPolicy` emits a sequence, which is OUR defect
+(#6157) rather than the gateway's shape — and this paragraph is where the belief
+that it was correct came from. The encoder drops an unrecognised field silently,
+so nothing failed.
+
+The prover genuinely does accept version 1 only, and a translation is genuinely
+needed — but for SHAPE and field names, not for a version gap:
 
 ```
 network_policies: type mismatch: expected mapping, found sequence
