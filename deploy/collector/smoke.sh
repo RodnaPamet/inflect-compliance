@@ -17,11 +17,22 @@
 #   no network                  a collection's egress is the sandbox policy's
 #                               business; the setup must not need the internet,
 #                               and `--network none` is how that is proved
+#   NO CREDENTIALS              the stronger half of the same claim
 #
 # It asserts the four stages the wrapper reports, then that powerpipe reached
-# the BAKED mod and answered over the FDW. It never contacts a cloud provider:
-# the credentials are the AWS documentation's own example values, and the
-# benchmark list is a read of the mod, not of an account.
+# the BAKED mod and answered over the FDW.
+#
+# IT PASSES NO CLOUD CREDENTIALS, DELIBERATELY. The first version set the AWS
+# documentation's own example values, which was noise twice over: `--network
+# none` means no credential could be used anyway, and a secret-SHAPED string in
+# a tracked file is what `tests/guardrails/no-secrets.test.ts` exists to refuse
+# — it failed on exactly that line. Removing them was the better fix than an
+# allowlist pragma, because it turns a workaround into an assertion: MEASURED
+# 2026-12-08 that with no credentials at all the setup still imports 589 foreign
+# tables and lists 1,855 benchmarks. So every stage this test covers — initdb,
+# postgres, the extension, the server, the foreign schema, the mod — is LOCAL,
+# and the only thing that ever needs a cloud identity is a benchmark's own
+# queries, which this test does not run.
 set -euo pipefail
 
 IMAGE="${1:?usage: smoke.sh <image-ref> [provider]}"
@@ -52,9 +63,6 @@ OUT=$(docker run --rm \
     --tmpfs "${SCRATCH}:rw,exec,size=512m" \
     --user "${UID_PINNED}:${UID_PINNED}" \
     --network none \
-    -e AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE \
-    -e AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY \
-    -e AWS_REGION=eu-west-1 \
     "${IMAGE}" powerpipe benchmark list --output json 2> "${RUNNER_TEMP:-/tmp}/smoke.err") \
     || fail "the image exited non-zero; stderr follows:$(printf '\n'; cat "${RUNNER_TEMP:-/tmp}/smoke.err")"
 
