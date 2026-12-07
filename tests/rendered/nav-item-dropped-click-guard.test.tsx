@@ -17,6 +17,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Settings } from 'lucide-react';
 import * as React from 'react';
+import Link from 'next/link';
 
 jest.mock('next/link', () => ({
     __esModule: true,
@@ -119,9 +120,9 @@ describe('useDroppedLinkClickGuard', () => {
         function Row() {
             const guard = useDroppedLinkClickGuard(TO, onRetry);
             return (
-                <a href={TO} data-testid="row" onClick={(e) => { guard(e); e.preventDefault(); }}>
+                <Link href={TO} data-testid="row" onClick={guard}>
                     Ask
-                </a>
+                </Link>
             );
         }
         render(<Row />);
