@@ -11,6 +11,7 @@
 import { FIXTURES, setUpAuditFixtures, tokenFromUrl, type FixtureApi, type SetupOutcome } from '../../scripts/mobile-audit/fixtures';
 import { RESOLVERS, resolveRoute, type ResolveContext } from '../../scripts/mobile-audit/resolve';
 import { paramsOf, audienceOf, type AppRoute } from '../../scripts/mobile-audit/routes';
+import { LIBRARY_V1_PROCEDURE_IDS } from '@/lib/agentic/audit-procedure-library';
 
 /** Routes the seed alone cannot fill, which the setup must. */
 const SETUP_ROUTES = [
@@ -165,6 +166,7 @@ describe('fixture setup', () => {
             audit: { id: 'a1' },
             tenantMembership: { id: 'm1', userId: 'u-other' },
             controlTestPlan: { id: 'ctp1' },
+            control: { id: 'c1' },
         };
         const out = await setUpAuditFixtures(api, api, ctx(missing));
         expect(out.failed).toEqual(new Map());
@@ -184,7 +186,13 @@ describe('fixture setup', () => {
         // an OWNER setting their own is refused 403, which failed the audit
         // every night until the pilot could be told whose auditor it is.
         expect(bodies.find(([k]) => k.endsWith('/line-of-defence'))?.[1]).toEqual({ lineOfDefence: 'SECOND' });
-        expect(bodies.find(([k]) => k.endsWith('/audit-pilot'))?.[1]).toEqual({ apply: true, ownerUserId: 'u-other' });
+        // Every library-v1 procedure is named the one control the fake
+        // database answers, because the seed maps none of them by clause.
+        expect(bodies.find(([k]) => k.endsWith('/audit-pilot'))?.[1]).toEqual({
+            apply: true,
+            ownerUserId: 'u-other',
+            controls: Object.fromEntries(LIBRARY_V1_PROCEDURE_IDS.map((p) => [p, 'c1'])),
+        });
     });
 
     it('leaves a member already on the second line as it is', async () => {
@@ -199,6 +207,7 @@ describe('fixture setup', () => {
             auditWorkpaper: null,
             tenantMembership: { id: 'm1', userId: 'u-other', lineOfDefence: 'SECOND' },
             controlTestPlan: { id: 'ctp1' },
+            control: { id: 'c1' },
         }));
         expect(out.failed).toEqual(new Map());
         expect(calls.some((c) => c.endsWith('/line-of-defence'))).toBe(false);
@@ -215,7 +224,7 @@ describe('fixture setup', () => {
             [/\/line-of-defence$/, {}],
             [/\/audit-pilot$/, { ok: false, refusal: 'OWNER_NOT_INDEPENDENT', detail: 'owner-1 cannot own an auditor: owns a scanned agent.' }],
         ], []);
-        const out = await setUpAuditFixtures(api, api, ctx({ ...EVERYTHING, auditEvidenceRequest: null, auditWorkpaper: null, audit: { id: 'a1' }, tenantMembership: { id: 'm1', userId: 'u-other' } }));
+        const out = await setUpAuditFixtures(api, api, ctx({ ...EVERYTHING, auditEvidenceRequest: null, auditWorkpaper: null, audit: { id: 'a1' }, tenantMembership: { id: 'm1', userId: 'u-other' }, control: { id: 'c1' } }));
         expect(out.failed.get('audit workpaper')).toContain('OWNER_NOT_INDEPENDENT');
         expect(out.failed.get('audit workpaper')).toContain('owns a scanned agent');
     });

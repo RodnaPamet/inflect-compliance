@@ -24,6 +24,7 @@
  */
 import { generateKeyPairSync } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
+import { LIBRARY_V1_PROCEDURE_IDS } from '@/lib/agentic/audit-procedure-library';
 import type { ResolveContext } from './resolve';
 
 /** The tokens minted this run, raw. Only their hashes are stored. */
@@ -253,6 +254,24 @@ export const FIXTURES: readonly Fixture[] = [
             }
 
             /*
+                EVERY PROCEDURE IS NAMED ONE CONTROL, the workspace's oldest.
+
+                Left to itself the pilot maps each procedure to a control by
+                its ISO 27001 clauses, and the seeded workspace holds none
+                under A.5.16 / A.5.18 / A.6.5, so it refused CONTROL_MISSING
+                for iam.leaver_timeliness. A workpaper needs one procedure run
+                on some live control, not the right one, so the fixture names
+                the same control for all of them, as the refusal says to.
+            */
+            const control = await c.db.control.findFirst({
+                where: { tenantId: c.tenantId, deletedAt: null },
+                orderBy: { createdAt: 'asc' },
+                select: { id: true },
+            });
+            if (!control) throw new Error('needs a live control for the procedures to run on, and the seeded workspace holds none');
+            const controls = Object.fromEntries(LIBRARY_V1_PROCEDURE_IDS.map((procedure) => [procedure, control.id]));
+
+            /*
                 AND THE PILOT RETURNS ITS REFUSAL RATHER THAN THROWING.
 
                 The first version of this fixture ignored the response and then
@@ -268,7 +287,7 @@ export const FIXTURES: readonly Fixture[] = [
                 refusal?: string;
                 detail?: string;
                 steps?: readonly PilotStepLine[];
-            }>(`/api/t/${c.tenantSlug}/admin/agents/audit-pilot`, { apply: true, ownerUserId: auditorOwner.userId });
+            }>(`/api/t/${c.tenantSlug}/admin/agents/audit-pilot`, { apply: true, ownerUserId: auditorOwner.userId, controls });
             if (pilot && pilot.ok === false) {
                 throw new Error(`the audit pilot refused: ${String(pilot.refusal)} — ${String(pilot.detail)}`);
             }
