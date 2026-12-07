@@ -107,7 +107,18 @@ on:
   #
   # ── SELECTING REQUIRED STATUS CHECKS: what must NEVER be required ──
   # The required set is `Lint` · `Typecheck` · `Test` (the summary job,
-  # not `Test (shard N/4)`) · `Build` · `Security` · `Ratchets`.
+  # not `Test (shard N/4)`) · `Build` · `Security` · `Ratchets` ·
+  # `Change class`.
+  #
+  # SEVEN, not six. `Change class` joined on 2026-11-10 when #4552 closed, and
+  # this comment said six until 2026-12-08 — so it understated what blocks a
+  # merge for four weeks, in the one direction that lets somebody skip the
+  # analysis and be surprised by a red gate. The live set is readable only from
+  # the ruleset, and that is the authority rather than this comment:
+  #
+  #   gh api repos/RodnaPamet/inflect-compliance/rulesets/20952644 \
+  #     -q '.rules[] | select(.type=="required_status_checks")
+  #          | .parameters.required_status_checks[].context'
   #
   # `Ratchets` was added 2026-10-06 (#3196). It had been missing since the
   # set was first selected, and the consequence was that a PR whose

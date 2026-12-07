@@ -12,10 +12,16 @@
  *
  *   • #3196 — `Ratchets` was not required, so a PR with failing architectural
  *     guards could merge. Closed by adding it.
- *   • #4552 — `Change class` (#4439) is built, merged, running, and still not
- *     required, so the SIGNIFICANT-change rule it enforces advises rather than
- *     blocks. The gate exists because #4436 shipped a migration with neither a
+ *   • #4552 — `Change class` (#4439) was built, merged, running and NOT
+ *     required, so the SIGNIFICANT-change rule it enforces advised rather than
+ *     blocked. The gate exists because #4436 shipped a migration with neither a
  *     rollback plan nor a risk assessment while every check stayed green.
+ *     CLOSED 2026-11-10 by adding it to the ruleset — and this file went on
+ *     saying "still not required" for four weeks afterwards, which is the same
+ *     defect with its sign reversed: a declaration that UNDERSTATES what blocks
+ *     a merge. Re-verified 2026-12-08 against ruleset 20952644, and measured on
+ *     #6171, whose `Change class` reported FAILURE and which could not merge
+ *     until its description carried a Risk assessment heading.
  *
  * Two occurrences of one shape is the argument for catching the shape.
  *
@@ -25,8 +31,17 @@
  *
  * It CANNOT read GitHub's live ruleset. A test has no credential for the
  * rulesets API, and gating CI on one would make every run depend on a token
- * and a network call. So this does NOT verify that the six contexts below are
- * actually required today — only `gh api repos/.../rulesets/<id>` can say that.
+ * and a network call. So this does NOT verify that the seven contexts below are
+ * actually required today — only `gh api repos/.../rulesets/<id>` can say that:
+ *
+ *     gh api repos/RodnaPamet/inflect-compliance/rulesets/20952644 \
+ *       -q '.rules[] | select(.type=="required_status_checks")
+ *            | .parameters.required_status_checks[].context'
+ *
+ * Run it when this list looks wrong. It is the ONLY authority: `ci.yml`'s own
+ * `SELECTING REQUIRED STATUS CHECKS` comment and the `steward` skill both
+ * carried the stale six until 2026-12-08, so agreement between them proves
+ * nothing — they copy each other.
  *
  * What it DOES catch is the omission that produced both occurrences: a NEW job
  * appears in `ci.yml` and nobody decides whether it belongs in the required
@@ -84,7 +99,15 @@ function declaredJobs(): { id: string; context: string }[] {
 }
 
 /** The six contexts the `main` ruleset requires, as GitHub spells them. */
-const REQUIRED_CONTEXTS = ['Lint', 'Typecheck', 'Test', 'Build', 'Security', 'Ratchets'] as const;
+const REQUIRED_CONTEXTS = [
+    'Lint',
+    'Typecheck',
+    'Test',
+    'Build',
+    'Security',
+    'Ratchets',
+    'Change class',
+] as const;
 
 /**
  * Every `ci.yml` job, and whether it is a required status check.
@@ -108,11 +131,11 @@ const CHECK_REQUIREDNESS: Readonly<Record<string, { required: boolean; why: stri
 
     // ── not required, each for a stated reason ────────────────────────────
     'change-class': {
-        required: false,
-        why: '#4552 — THE OPEN GAP, and the reason this guard exists. Built to BLOCK (owner '
-            + 'decision 2026-10-29) and not yet in the ruleset, so it advises. When the toggle is '
-            + 'flipped this entry becomes `required: true` and the assertion below starts holding '
-            + 'it to the context list.',
+        required: true,
+        why: '#4552 — the gap this guard was written for, CLOSED 2026-11-10 by adding the context '
+            + 'to ruleset 20952644. Built to BLOCK (owner decision 2026-10-29). Re-verified in the '
+            + 'live ruleset 2026-12-08, the only authority; and measured on #6171, which could not '
+            + 'merge until its description carried a Risk assessment heading.',
     },
     test: {
         required: false,
@@ -230,13 +253,29 @@ describe('every ci.yml job declares whether it is a required check', () => {
         expect(thin).toEqual([]);
     });
 
-    it('names the open gap rather than normalising it', () => {
-        // When #4552's toggle lands, this flips to required and the context
-        // assertion above will demand "Change class" join REQUIRED_CONTEXTS —
-        // so the guard cannot be left half-updated.
+    it('the Change class gate is declared REQUIRED, and says how that was verified', () => {
+        /*
+            This case asserted the OPEN gap until 2026-12-08 — `required` false
+            and a `why` naming #4552 — and it was right to for as long as the gap
+            was open. #4552 closed on 2026-11-10 and nothing updated it, so for
+            four weeks the repository's own declaration said the
+            SIGNIFICANT-change rule only advised while it was in fact blocking
+            merges. That is this guard's own defect with its sign reversed, and
+            the direction matters: understating what blocks is what lets somebody
+            skip the analysis and be surprised.
+
+            So the assertion is INVERTED rather than deleted, and it holds two
+            things: the gate is required, and the `why` records the only
+            authority that can say so (the rulesets API) beside the issue that
+            closed it. Flipping `required` back without evidence, or dropping the
+            verification route from the `why`, fails here.
+        */
         const gate = CHECK_REQUIREDNESS['change-class'];
-        expect(gate.required).toBe(false);
-        expect(gate.why).toMatch(/#4552/);
+        expect({
+            required: gate.required,
+            citesTheIssue: /#4552/.test(gate.why),
+            citesTheAuthority: /rulesets?/i.test(gate.why),
+        }).toEqual({ required: true, citesTheIssue: true, citesTheAuthority: true });
     });
 });
 
