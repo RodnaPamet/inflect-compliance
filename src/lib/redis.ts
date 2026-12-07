@@ -57,6 +57,13 @@ export function getRedis(): Redis | null {
         const client = new Redis(url, {
             // ── Connection behavior ──
             maxRetriesPerRequest: null,     // Required for BullMQ compatibility
+            // ── Wire protocol ──
+            // RESP2, as ioredis 5 spoke. ioredis 6 defaults to RESP3, and BullMQ
+            // runs its Lua scripts and blocking commands over these clients (its
+            // duplicates copy these options), so a protocol change would change
+            // the replies every job sees. tests/guards/ioredis-resp2-protocol.test.ts
+            // holds every client to it.
+            protocol: 2,
             enableReadyCheck: true,
             retryStrategy(times: number) {
                 // Exponential backoff: 50ms, 100ms, 200ms... capped at 5s
@@ -238,6 +245,7 @@ export function createRedisClient(overrideUrl?: string): Redis {
     }
     return new Redis(url, {
         maxRetriesPerRequest: null,
+        protocol: 2,
         enableReadyCheck: true,
         connectTimeout: 10000,
         commandTimeout: 5000,
