@@ -84,6 +84,26 @@ export function a2aReceiptVersionFor(suite: A2aSuite): A2aReceiptVersion {
     return SUITE_VERSION[suite];
 }
 
+/**
+ * How a workspace key signs a receipt (#6091): the statement version and the
+ * private keys `signA2aReceipt` takes. Version 2 with both halves once the key
+ * holds an ML-DSA half, version 1 with Ed25519 otherwise. The ONE place a
+ * signer chooses the version, so no call site can sign a version its key's
+ * verifiers refuse.
+ */
+export function receiptSigningFor(key: {
+    readonly privateKey: KeyObject;
+    readonly mlDsa: { readonly privateKey: KeyObject; readonly publicKeyHex: string } | null;
+}): { readonly v: A2aReceiptVersion; readonly keys: A2aReceiptSigningKeys; readonly signerPublicKeyMlDsa: string | null } {
+    return key.mlDsa
+        ? {
+              v: A2A_RECEIPT_VERSION_V2,
+              keys: { ed25519: key.privateKey, mlDsa65: key.mlDsa.privateKey },
+              signerPublicKeyMlDsa: key.mlDsa.publicKeyHex,
+          }
+        : { v: A2A_RECEIPT_VERSION, keys: key.privateKey, signerPublicKeyMlDsa: null };
+}
+
 /** The HTTP header a receipt travels in, on the request and on the response. */
 export const A2A_RECEIPT_HEADER = 'x-inflect-a2a-receipt';
 

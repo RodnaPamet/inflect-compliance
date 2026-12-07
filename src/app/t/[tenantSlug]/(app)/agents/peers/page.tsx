@@ -79,6 +79,7 @@ export default async function PeersPage({ params }: { params: Promise<{ tenantSl
     const toPublic = (k: NonNullable<typeof keys.current>) => ({
         id: k.id,
         publicKey: k.publicKey,
+        publicKeyMlDsa: k.publicKeyMlDsa,
         fingerprint: k.fingerprint,
         createdAt: k.createdAt.toISOString(),
         retiredAt: iso(k.retiredAt),

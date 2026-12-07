@@ -20,6 +20,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { a2aSigningKeyFromSeed, type A2aSigningKey } from '@/lib/agentic/a2a/signing-key';
+import type { A2aTrustedKey } from '@/lib/agentic/a2a/signer-key';
 import {
     A2A_RECEIPT_HEADER,
     a2aBodyDigest,
@@ -62,7 +63,7 @@ export class FakeA2aPeer {
     /** The `tasks/get` requests it verified, by the task id each asked about. */
     readonly polls: string[] = [];
     /** Inflect's public key and its identity (the tenant's card URL, #3742), as the peer pinned them. */
-    inflectPublicKey = '';
+    inflectPublicKey: A2aTrustedKey = '';
     inflectIdentity = '';
 
     constructor(host = 'peer.partner.example') {

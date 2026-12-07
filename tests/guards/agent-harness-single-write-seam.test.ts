@@ -105,6 +105,9 @@ const SEAMS = {
     // because it is the only place the seed is decrypted and the only place a
     // rotation can be refused to anybody but an OWNER.
     tenantA2aSigningKey: { table: 'TenantA2aSigningKey', seam: 'src/app-layer/usecases/a2a-signing-key.ts' },
+    // The card's stored ML-DSA-65 signatures (post-quantum step 6, owner decision
+    // 2026-12-07): written next to the key that made them, by the same module.
+    tenantA2aCardSignature: { table: 'TenantA2aCardSignature', seam: 'src/app-layer/usecases/a2a-signing-key.ts' },
 } as const;
 type Delegate = keyof typeof SEAMS;
 

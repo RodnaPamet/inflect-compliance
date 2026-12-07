@@ -238,7 +238,7 @@ describe('1b. the key comes from the card the person approves (#3752)', () => {
     it('left out, the key is the CURRENT key of the Inflect card read at registration', async () => {
         const k = a2aSigningKeyFromSeed(mintA2aSigningSeed());
         if (!k) throw new Error('no key');
-        served = signInflectAgentCard(
+        served = (await signInflectAgentCard(
             buildInflectAgentCard({
                 origin: 'https://inflect.partner.example',
                 tenantSlug: 'partner',
@@ -247,7 +247,7 @@ describe('1b. the key comes from the card the person approves (#3752)', () => {
                 now: new Date(),
             }),
             k,
-        ) as unknown as Record<string, unknown>;
+        )) as unknown as Record<string, unknown>;
         try {
             const { peer } = await register(T1, 'https://partner.example/key-from-card/agent-card.json', {
                 signingPublicKey: undefined,

@@ -43,6 +43,8 @@ const CLASSIFIED_SITES: Readonly<Record<string, string>> = {
     'src/lib/agentic/a2a/receipt.ts': 'PK-04',
     'src/lib/agentic/a2a/own-card.ts': 'PK-05',
     'src/lib/agentic/a2a/invitation.ts': 'PK-06',
+    // The workspace key's ML-DSA-65 half and the card's stored signatures (step 6).
+    'src/app-layer/usecases/a2a-signing-key.ts': 'PK-05',
     // The suite every A2A verifier requires (step 5), and the readers that
     // report which suite a stored receipt or a peer's key carries.
     'src/lib/agentic/a2a/signer-key.ts': 'PK-04',

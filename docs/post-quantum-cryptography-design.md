@@ -29,8 +29,21 @@ the caller names: `ed25519`, `ml-dsa-65` (Node's own, checked against NIST's
 published vectors), or the hybrid `ed25519+ml-dsa-65`, which verifies only when
 both signatures do. The verifier names the suite it requires and a signature is
 accepted only at that suite's exact length, so a lone Ed25519 signature never
-passes a hybrid check. Every format Inflect signs itself still signs with
-`ed25519` alone. That matters in two places only.
+passes a hybrid check.
+
+A2A is signed hybrid since step 6 (#6091). Each workspace's A2A key holds an
+ML-DSA-65 half beside its Ed25519 one: a rotation mints both, and a key minted
+before step 6 gains its half on first use, once. A key holding its half signs
+its card (`Ed25519+ML-DSA-65`, and an ML-DSA-65 JWS entry beside the EdDSA one),
+its receipts (version 2, compact header, D7) and its invitation acceptances
+(version 2). The card's ML-DSA signatures are stored and reused, so the card is
+the same bytes on every fetch (D8). Every verifier requires the suite of the key
+it trusts (step 5), so a peer that has recorded a workspace's half refuses an
+Ed25519-only signature from it. Publishing the half changes the card once, and
+every peer that pinned it re-approves it once.
+
+Web Bot Auth request signatures still sign with `ed25519` alone (D4), and so do
+the evidence seals until step 7.
 
 Scanner and prober reports, which scanent signs and Inflect verifies, may be
 hybrid since step 4 (#6089). scanent 0.20.0 signs every report kind with both
@@ -167,6 +180,13 @@ Each has a recommended answer. A step that depends on one waits for it.
    2026-12-06: in the **compact header**, not the body. The value is `2.`, the
    base64url of the canonical statement, `.`, and the base64url of the hybrid
    signature, about 5.2 KB, capped at 8 KB. Version 1 keeps its 4 KB cap.
+8. **How the card stays byte-stable (D8).** Decided by the owner on
+   2026-12-07: **store the card's ML-DSA signatures**. Node's ML-DSA-65 signing
+   is hedged, so the same card signed twice gives different bytes, and a peer's
+   pin covers the whole card. Each ML-DSA signature of a card is stored once
+   (`TenantA2aCardSignature`, write-once, keyed by the SHA-256 of the exact
+   bytes signed) and reused. This keeps Node's own `crypto`, as the rules below
+   require.
 
 ## Rules every step obeys
 
@@ -195,7 +215,7 @@ One pull request per step, in this order. Each is a sub-issue of #6085.
 | 3 | #6088 | One signature module (`src/lib/security/signature-suite.ts`) with Ed25519, ML-DSA-65 and the hybrid suite; the A2A code moves onto it unchanged (shipped) |
 | 4 | #6089 | Hybrid signatures on scanner and prober reports: a scanent release, and both key halves in the registers (shipped) |
 | 5 | #6090 | Hybrid A2A, deploy 1: room for the ML-DSA halves, and every verifier (receipt version 2 in the compact header, D7; the hybrid card and JWS; acceptance version 2); nothing is signed hybrid yet (shipped) |
-| 6 | #6091 | Hybrid A2A, deploy 2: workspaces sign hybrid, and refuse Ed25519-only from a hybrid peer |
+| 6 | #6091 | Hybrid A2A, deploy 2: workspaces sign hybrid (the key's half added on first use; card signatures stored, D8), and refuse Ed25519-only from a hybrid peer (shipped) |
 | 7 | #6092 | ML-DSA-65 seals on evidence artefacts, frozen packs and access-review evidence, with a verify action |
 | 8 | #6093 | Accept ML-DSA sign-in tokens once the libraries do, and a quarterly review of third-party algorithms |
 

@@ -27,7 +27,7 @@ function key() {
 const ORIGIN = 'https://app.inflect.test';
 const NOW = new Date('2026-10-20T12:00:00Z');
 
-function cardFor(slug: string, current = key(), previous: { k: ReturnType<typeof key>; retiredAt: Date } | null = null) {
+async function cardFor(slug: string, current = key(), previous: { k: ReturnType<typeof key>; retiredAt: Date } | null = null) {
     const unsigned = buildInflectAgentCard({
         origin: ORIGIN,
         tenantSlug: slug,
@@ -37,7 +37,7 @@ function cardFor(slug: string, current = key(), previous: { k: ReturnType<typeof
             : null,
         now: NOW,
     });
-    return { card: signInflectAgentCard(unsigned, current), current };
+    return { card: (await signInflectAgentCard(unsigned, current)), current };
 }
 
 /** Every string anywhere in a JSON value, keys included. */
@@ -54,8 +54,8 @@ function everyString(value: unknown, out: string[] = []): string[] {
 }
 
 describe('the card names the endpoint, the identity and the key in force', () => {
-    it('at the per-tenant addresses', () => {
-        const { card, current } = cardFor('acme');
+    it('at the per-tenant addresses', async () => {
+        const { card, current } = (await cardFor('acme'));
         expect(card.url).toBe(`${ORIGIN}/api/a2a/acme`);
         expect(card['x-inflect'].identity).toBe(`${ORIGIN}/api/a2a/acme/agent-card.json`);
         expect(card['x-inflect'].identity).toBe(inflectA2aIdentity(ORIGIN, 'acme'));
@@ -65,19 +65,19 @@ describe('the card names the endpoint, the identity and the key in force', () =>
         expect(card['x-inflect-signature']).toMatchObject({ alg: 'Ed25519', keyFingerprint: current.fingerprint });
     });
 
-    it('declares streaming and push together, so a peer re-approves the card once (#6123)', () => {
-        expect(cardFor('acme').card.capabilities).toEqual({ streaming: true, pushNotifications: true });
+    it('declares streaming and push together, so a peer re-approves the card once (#6123)', async () => {
+        expect((await cardFor('acme')).card.capabilities).toEqual({ streaming: true, pushNotifications: true });
     });
 
-    it('is the same bytes each time it is built, so a peer\'s pin holds until a key changes', () => {
+    it('is the same bytes each time it is built, so a peer\'s pin holds until a key changes', async () => {
         const k = key();
-        expect(JSON.stringify(cardFor('acme', k).card)).toBe(JSON.stringify(cardFor('acme', k).card));
+        expect(JSON.stringify((await cardFor('acme', k)).card)).toBe(JSON.stringify((await cardFor('acme', k)).card));
     });
 });
 
 describe('the signature', () => {
-    it('verifies against the tenant\'s key', () => {
-        const { card, current } = cardFor('acme');
+    it('verifies against the tenant\'s key', async () => {
+        const { card, current } = (await cardFor('acme'));
         expect(verifyInflectAgentCard(card, current.publicKeyHex)).toEqual({ ok: true });
         // Survives the trip a peer makes: serialised, fetched, parsed.
         expect(verifyInflectAgentCard(JSON.parse(JSON.stringify(card)), current.publicKeyHex)).toEqual({ ok: true });
@@ -96,24 +96,24 @@ describe('the signature', () => {
         ['a key', (c) => { c['x-inflect'].signingKeys[0].publicKey = '00'.repeat(32); }],
         ['the description', (c) => { c.description += ' '; }],
         ['the signature', (c) => { c['x-inflect-signature'].value = 'ab'.repeat(64); }],
-    ])('fails when %s is tampered with', (_label, tamper) => {
-        const { card, current } = cardFor('acme');
+    ])('fails when %s is tampered with', async (_label, tamper) => {
+        const { card, current } = (await cardFor('acme'));
         const copy = JSON.parse(JSON.stringify(card));
         tamper(copy);
         expect(verifyInflectAgentCard(copy, current.publicKeyHex).ok).toBe(false);
     });
 
-    it('fails against any other key, and cannot vouch for itself with one it names', () => {
-        const { card } = cardFor('acme');
+    it('fails against any other key, and cannot vouch for itself with one it names', async () => {
+        const { card } = (await cardFor('acme'));
         const other = key();
         expect(verifyInflectAgentCard(card, other.publicKeyHex)).toEqual({ ok: false, reason: 'KEY_NOT_NAMED' });
         // A card re-signed by an attacker's key, naming that key: the verifier
         // is not asked which key the card names, it is told which key it trusts.
-        const forged = cardFor('acme', other).card;
-        expect(verifyInflectAgentCard(forged, cardFor('acme').current.publicKeyHex).ok).toBe(false);
+        const forged = (await cardFor('acme', other)).card;
+        expect(verifyInflectAgentCard(forged, (await cardFor('acme')).current.publicKeyHex).ok).toBe(false);
     });
 
-    it('a card is signed only by the key it names as current', () => {
+    it('a card is signed only by the key it names as current', async () => {
         const k = key();
         const unsigned = buildInflectAgentCard({
             origin: ORIGIN,
@@ -122,11 +122,11 @@ describe('the signature', () => {
             previous: null,
             now: NOW,
         });
-        expect(() => signInflectAgentCard(unsigned, key())).toThrow(/only by the key it names as current/);
+        await expect(signInflectAgentCard(unsigned, key())).rejects.toThrow(/only by the key it names as current/);
     });
 
-    it('refuses a member it does not know, even one that leaves the signature intact', () => {
-        const { card, current } = cardFor('acme');
+    it('refuses a member it does not know, even one that leaves the signature intact', async () => {
+        const { card, current } = (await cardFor('acme'));
         const extended = { ...card, agents: ['a'] } as unknown as InflectAgentCard;
         expect(verifyInflectAgentCard(extended, current.publicKeyHex)).toEqual({ ok: false, reason: 'UNEXPECTED_MEMBER' });
         expect(verifyInflectAgentCard('not a card', current.publicKeyHex)).toEqual({ ok: false, reason: 'MALFORMED' });
@@ -134,20 +134,20 @@ describe('the signature', () => {
 });
 
 describe('the key a peer is registered with, read from its card (#3752)', () => {
-    it('is the CURRENT key, when the card verifies under it', () => {
-        const { card, current } = cardFor('acme');
+    it('is the CURRENT key, when the card verifies under it', async () => {
+        const { card, current } = (await cardFor('acme'));
         // An Ed25519 card names no ML-DSA half (#6090): `null`, never a guess.
         expect(cardSigningKey(card)).toEqual({ publicKey: current.publicKeyHex, publicKeyMlDsa: null, fingerprint: current.fingerprint });
     });
 
-    it('is the CURRENT key, not the previous one, during a rotation', () => {
+    it('is the CURRENT key, not the previous one, during a rotation', async () => {
         const old = key();
-        const { card, current } = cardFor('acme', key(), { k: old, retiredAt: new Date(NOW.getTime() - 60_000) });
+        const { card, current } = (await cardFor('acme', key(), { k: old, retiredAt: new Date(NOW.getTime() - 60_000) }));
         expect(cardSigningKey(card)?.fingerprint).toBe(current.fingerprint);
     });
 
-    it('is nothing when the card names a key it was not signed with', () => {
-        const { card } = cardFor('acme');
+    it('is nothing when the card names a key it was not signed with', async () => {
+        const { card } = (await cardFor('acme'));
         const other = key();
         const swapped = {
             ...card,
@@ -161,12 +161,12 @@ describe('the key a peer is registered with, read from its card (#3752)', () => 
         expect(cardSigningKey(swapped)).toBeNull();
     });
 
-    it('is nothing when the card has been altered after signing', () => {
-        const { card } = cardFor('acme');
+    it('is nothing when the card has been altered after signing', async () => {
+        const { card } = (await cardFor('acme'));
         expect(cardSigningKey({ ...card, description: `${card.description} (edited)` })).toBeNull();
     });
 
-    it('is nothing for a card with no Inflect signing block, or not a card at all', () => {
+    it('is nothing for a card with no Inflect signing block, or not a card at all', async () => {
         expect(cardSigningKey({ name: 'Other', description: '', url: 'https://peer.example/a2a', skills: [] })).toBeNull();
         expect(cardSigningKey(null)).toBeNull();
         expect(cardSigningKey([])).toBeNull();
@@ -176,10 +176,10 @@ describe('the key a peer is registered with, read from its card (#3752)', () => 
 describe('a rotation', () => {
     const retiredFor = (ms: number) => new Date(NOW.getTime() - ms);
 
-    it('names the previous key during its grace period, with when it stops', () => {
+    it('names the previous key during its grace period, with when it stops', async () => {
         const old = key();
         const retiredAt = retiredFor(60_000);
-        const { card, current } = cardFor('acme', key(), { k: old, retiredAt });
+        const { card, current } = (await cardFor('acme', key(), { k: old, retiredAt }));
         expect(card['x-inflect'].signingKeys).toEqual([
             { publicKey: current.publicKeyHex, fingerprint: current.fingerprint, status: 'CURRENT' },
             {
@@ -194,31 +194,34 @@ describe('a rotation', () => {
         expect(verifyInflectAgentCard(card, old.publicKeyHex).ok).toBe(false);
     });
 
-    it('names it no longer once the grace period is over', () => {
-        const atEdge = cardFor('acme', key(), { k: key(), retiredAt: retiredFor(A2A_PREVIOUS_KEY_GRACE_MS) }).card;
+    it('names it no longer once the grace period is over', async () => {
+        const atEdge = (await cardFor('acme', key(), { k: key(), retiredAt: retiredFor(A2A_PREVIOUS_KEY_GRACE_MS) })).card;
         expect(atEdge['x-inflect'].signingKeys.map((k) => k.status)).toEqual(['CURRENT']);
-        const justInside = cardFor('acme', key(), { k: key(), retiredAt: retiredFor(A2A_PREVIOUS_KEY_GRACE_MS - 1) }).card;
+        const justInside = (await cardFor('acme', key(), { k: key(), retiredAt: retiredFor(A2A_PREVIOUS_KEY_GRACE_MS - 1) })).card;
         expect(justInside['x-inflect'].signingKeys.map((k) => k.status)).toEqual(['CURRENT', 'PREVIOUS']);
     });
 
-    it('does not name a key "retired" in the future', () => {
-        const card = cardFor('acme', key(), { k: key(), retiredAt: new Date(NOW.getTime() + 1000) }).card;
+    it('does not name a key "retired" in the future', async () => {
+        const card = (await cardFor('acme', key(), { k: key(), retiredAt: new Date(NOW.getTime() + 1000) })).card;
         expect(card['x-inflect'].signingKeys.map((k) => k.status)).toEqual(['CURRENT']);
     });
 });
 
 describe('the card names nothing beyond the pinning fields', () => {
-    const { card } = cardFor('acme', key(), { k: key(), retiredAt: new Date(NOW.getTime() - 1000) });
+    let card: Awaited<ReturnType<typeof cardFor>>['card'];
+    beforeAll(async () => {
+        ({ card } = await cardFor('acme', key(), { k: key(), retiredAt: new Date(NOW.getTime() - 1000) }));
+    });
 
-    it('carries exactly the declared members', () => {
+    it('carries exactly the declared members', async () => {
         expect(Object.keys(card).sort()).toEqual([...CARD_MEMBERS].sort());
     });
 
-    it('carries no agent list', () => {
+    it('carries no agent list', async () => {
         expect(card.skills).toEqual([]);
     });
 
-    it('every string in the whole document is a fixed word, the tenant\'s own addresses, or key material', () => {
+    it('every string in the whole document is a fixed word, the tenant\'s own addresses, or key material', async () => {
         const keyMaterial = new Set(
             card['x-inflect'].signingKeys.flatMap((k) => [k.publicKey, k.fingerprint, k.validUntil ?? '']),
         );
@@ -283,9 +286,9 @@ describe('the card names nothing beyond the pinning fields', () => {
         expect(card.description).not.toMatch(/acme/i);
     });
 
-    it('two tenants\' cards are distinct, and neither names the other', () => {
-        const one = JSON.stringify(cardFor('acme').card);
-        const two = JSON.stringify(cardFor('globex').card);
+    it('two tenants\' cards are distinct, and neither names the other', async () => {
+        const one = JSON.stringify((await cardFor('acme')).card);
+        const two = JSON.stringify((await cardFor('globex')).card);
         expect(one).not.toBe(two);
         expect(one).not.toContain('globex');
         expect(two).not.toContain('acme');
