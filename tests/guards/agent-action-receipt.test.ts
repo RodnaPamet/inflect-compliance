@@ -357,6 +357,17 @@ describe('D4 — OpenShell carries no MCP rules, pipelock stays the only mediato
         'src/lib/agentic/openshell/sandbox-decisions.ts',
         // 5.3 (#3973): the v2->v1 prover policy translation.
         'src/lib/agentic/openshell/prover-policy.ts',
+        // #6157: the authored policy translated into the gateway's OWN field
+        // names, and the list of executables permitted to open the collector's
+        // connections. Both pure — the translation is a shape map with no I/O,
+        // and the binaries module imports nothing at all, which is what lets a
+        // test mock it. Neither mediates a tool nor carries an MCP rule: a
+        // sandbox policy constrains what the sandbox may reach, and pipelock
+        // stays the only mediator of what the agent may DO. This enumeration
+        // caught both, which is the fifth time it has made somebody read the
+        // rule for a new file rather than cover it silently.
+        'src/lib/agentic/openshell/gateway-policy.ts',
+        'src/lib/agentic/openshell/collector-egress-binaries.ts',
         // 5/4.2 (#4561): the production transport — gRPC over mTLS. A pure
         // wire client: it mediates no tool and carries no MCP rule, and the
         // only thing it can reach is the gateway it was given a certificate

@@ -12,6 +12,7 @@
  *                               than by copying two constants
  *   `openShellToolExecutor`     the sandbox lifecycle, and it already shapes its
  *                               result for `describeChildExit`
+ *   `toGatewayPolicy`           the authored policy in the gateway's own shape
  *   `collectorSandboxPolicy`    4.1's policy: every endpoint enforcing, landlock
  *                               hard_requirement, read-only root, non-root user
  *   `childExitFromCliResult`    the collectors' existing fail-closed classifier
@@ -68,6 +69,7 @@ import {
 import { readSandboxExecutionPlatformEnabled } from '@/app-layer/usecases/sandbox-runtime-config';
 import { scrubSecrets } from './powerpipe-core';
 import { collectorSandboxPolicy } from '@/lib/agentic/openshell/collector-policy';
+import { toGatewayPolicy } from '@/lib/agentic/openshell/gateway-policy';
 import { grpcSandboxTransport } from '@/lib/agentic/openshell/grpc-transport';
 import {
     gatewayIsReady,
@@ -204,7 +206,16 @@ export function transportFromEnv(benchmarkId: string | undefined): SandboxTransp
         clientCertPath: env.SANDBOX_RUNTIME_CLIENT_CERT_PATH as string,
         clientKeyPath: env.SANDBOX_RUNTIME_CLIENT_KEY_PATH as string,
         workspace: GATEWAY_WORKSPACE,
-        policy: collectorSandboxPolicy(benchmarkId),
+        /*
+            TRANSLATED, never the authored object — #6157.
+
+            `SandboxSpec.policy` is `unknown` (#4561), and the loader runs with
+            `keepCase: true`, so the authored shape encoded to
+            `{ landlock: { compatibility } }` and the gateway received no
+            filesystem restriction, no process restriction and no network rule.
+            Nothing objected: protobufjs drops unrecognised fields silently.
+        */
+        policy: toGatewayPolicy(collectorSandboxPolicy(benchmarkId)),
     });
 }
 

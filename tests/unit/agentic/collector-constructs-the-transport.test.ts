@@ -65,6 +65,42 @@ beforeEach(() => {
     jest.clearAllMocks();
 });
 
+/**
+ * Build a transport with a binary NAMED, by mocking the leaf constant — #6157.
+ *
+ * `COLLECTOR_EGRESS_BINARIES` is empty in production, and a rule carrying
+ * endpoints and no `binaries` authorises NOTHING (measured on the live gateway,
+ * #6151), so `toGatewayPolicy` sends no `network_policies` at all rather than an
+ * allowlist that reads as enforced and permits nothing. That is the same
+ * argument this file's own docblock makes about the wrong cloud's allowlist.
+ *
+ * The host and enforcement properties below are therefore asserted through the
+ * REAL translation with the binaries list filled — the state #5331 will ship —
+ * rather than against the authored object, which would stop testing the path
+ * the gateway actually receives. The case after them pins the production
+ * default, so neither state is assumed.
+ */
+function transportWithBinaries(benchmarkId: string): void {
+    jest.isolateModules(() => {
+        jest.doMock('@/lib/agentic/openshell/collector-egress-binaries', () => ({
+            COLLECTOR_EGRESS_BINARIES: ['/usr/local/bin/probe'],
+        }));
+        const mod = require('@/app-layer/integrations/cloud-posture/sandboxed-collector-exec') as {
+            transportFromEnv: typeof transportFromEnv;
+        };
+        mod.transportFromEnv(benchmarkId);
+    });
+    jest.dontMock('@/lib/agentic/openshell/collector-egress-binaries');
+}
+
+/** The one rule's endpoints, read without hard-coding the rule's name. */
+function endpointsOf(i: number): Array<{ host: string; enforcement: string }> {
+    const rules = (built[i].policy as { network_policies?: Record<string, { endpoints?: Array<{ host: string; enforcement: string }> }> }).network_policies;
+    const only = Object.values(rules ?? {});
+    expect(only).toHaveLength(1);
+    return only[0].endpoints ?? [];
+}
+
 describe('whether a transport can be built at all', () => {
     it('is NOT configured when the deploy names no client identity — today', () => {
         expect(gatewayTransportIsConfigured()).toBe(false);
@@ -141,15 +177,11 @@ describe('what the constructed transport carries', () => {
             is a wider sandbox wearing a narrower policy's shape.
         */
         configure();
-        transportFromEnv(AWS);
-        transportFromEnv(GCP);
+        transportWithBinaries(AWS);
+        transportWithBinaries(GCP);
         expect(built).toHaveLength(2);
-        const hostsOf = (i: number) =>
-            ((built[i].policy as { networkPolicies: Array<{ host: string }> }).networkPolicies).map(
-                (e) => e.host,
-            );
-        const aws = hostsOf(0);
-        const gcp = hostsOf(1);
+        const aws = endpointsOf(0).map((e) => e.host);
+        const gcp = endpointsOf(1).map((e) => e.host);
         // DOMAIN CONTAINMENT, not substring. `h.includes('amazonaws.com')` is
         // also true of `amazonaws.com.evil.test`, so the positive assertions
         // above would have admitted an attacker-controlled host that merely
@@ -171,16 +203,42 @@ describe('what the constructed transport carries', () => {
         // mode fails H3.egress_enforced outright: "a policy is not partly
         // enforced; the agent reaches whatever the weakest endpoint allows."
         configure();
-        transportFromEnv(AWS);
-        const policy = built[0].policy as {
-            networkPolicies: Array<{ enforcement: string }>;
-        };
-        expect(policy.networkPolicies.length).toBeGreaterThan(0);
+        transportWithBinaries(AWS);
+        const endpoints = endpointsOf(0);
+        expect(endpoints.length).toBeGreaterThan(0);
         expect(
-            policy.networkPolicies.every(
-                (e) => e.enforcement === 'NETWORK_ENFORCEMENT_MODE_ENFORCE',
-            ),
+            endpoints.every((e) => e.enforcement === 'NETWORK_ENFORCEMENT_MODE_ENFORCE'),
         ).toBe(true);
+    });
+
+    it('the policy is the GATEWAY-shaped one, and today it carries no network rule', () => {
+        /*
+            #6157. Two facts in one case, because separating them would let
+            either stand alone and neither means much without the other.
+
+            SHAPE: the transport receives the translated object, in the proto's
+            own field names. It used to receive our authored shape, which
+            `protobufjs` reduced to `{landlock:{compatibility}}` in silence —
+            no read-only root, no scratch directory, no non-root user.
+
+            ABSENCE: with no binary measured (#5331 item 1.1) no network rule
+            is sent, so the 135-endpoint allowlist does not arrive. Egress is
+            default-deny either way; what this avoids is a rule that reads as
+            enforced and permits nothing. This fails when somebody fills
+            `COLLECTOR_EGRESS_BINARIES` without updating it.
+        */
+        configure();
+        transportFromEnv(AWS);
+        const policy = built[0].policy as Record<string, unknown>;
+        expect({
+            gatewayShaped: Object.keys(policy).sort(),
+            carriesANetworkRule: 'network_policies' in policy,
+            authoredKeysGone: ['networkPolicies', 'runAs', 'provider'].filter((k) => k in policy),
+        }).toEqual({
+            gatewayShaped: ['filesystem', 'landlock', 'process', 'version'],
+            carriesANetworkRule: false,
+            authoredKeysGone: [],
+        });
     });
 });
 
