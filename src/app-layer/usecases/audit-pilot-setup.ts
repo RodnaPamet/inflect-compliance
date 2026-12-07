@@ -26,7 +26,10 @@
  * job are refused here (`OWNER_NOT_A_PERSON`) before anything is read.
  *
  *   1. Register the auditor (`isAuditor`, autonomy 2, `WRITE_TENANT_DATA`,
- *      reversible, first party), owned by the caller.
+ *      reversible, first party), owned by the caller — or by the member
+ *      `ownerUserId` names (#6173), which is what makes this reachable in a
+ *      workspace with ONE owner: the auditor's owner must be second line, and
+ *      nobody may declare their own line, so the caller cannot be both.
  *   2. Grant `propose_finding`. No read tool: the five procedures read their
  *      populations through the handler and call none, so the remit's read
  *      tools would be authority the job does not use.
@@ -148,6 +151,16 @@ export type PilotSetupResult =
 export interface PilotSetupAsOwnerOptions {
     readonly apply: boolean;
     readonly agentName?: string;
+    /**
+     * The member to own the auditor. Absent means the caller (#6173).
+     *
+     * The caller still does every write and still needs the keys for them; what
+     * moves is who is ACCOUNTABLE for the agent, and therefore whose line of
+     * defence and independence are read. `registerAgent` already accepts an
+     * owner other than the caller and holds its own bar — the owner must be a
+     * member of the tenant, and independent — so this adds no authority.
+     */
+    readonly ownerUserId?: string;
     /** Explicit control per procedure; a procedure not named here is mapped. */
     readonly controls?: Readonly<Record<string, string>>;
     /** How the owner is named in a refusal; the CLI passes the e-mail it was given. */
@@ -272,19 +285,41 @@ async function setUp(
         explicit.set(procedure, controlId);
     }
 
-    // ── The owner, who is the caller ─────────────────────────────────────────
+    /*
+        ── The owner: the caller, unless the body names another member (#6173) ──
+
+        A sole-OWNER workspace could not use this at all before. The pilot wants
+        its owner on the SECOND line, and `setMembershipLineOfDefence` never
+        writes one's own membership — deliberately, because "a line its holder
+        declared is a claim, not a control". With one OWNER there is nobody to
+        declare that owner's line, so the set-up was unreachable.
+
+        `membership-line-of-defence.ts` names both ways out: add a second OWNER,
+        "or another member owns the auditor agent". The pilot closed off the
+        second by hard-coding the caller, and this opens it.
+
+        What does NOT move: a PERSON still drives it from their own session, and
+        the CALLER still needs the keys for the writes it makes, because the
+        caller makes them.
+    */
     if (ctx.apiKeyId !== undefined || ctx.agentId !== undefined || ctx.actorType === 'JOB') {
         throw new PilotRefused(
             'OWNER_NOT_A_PERSON',
-            "The auditor's owner sets the pilot up, so a person does it from their own session — never an API key, an agent or a job.",
+            "A person sets the pilot up from their own session — never an API key, an agent or a job.",
         );
     }
+    const ownerUserId = opts.ownerUserId ?? ctx.userId;
     const membership = await runInTenantContext(ctx, (db) =>
         db.tenantMembership.findFirst({
-            where: { tenantId: ctx.tenantId, userId: ctx.userId },
+            where: { tenantId: ctx.tenantId, userId: ownerUserId },
             select: { status: true, lineOfDefence: true, role: true },
         }),
     );
+    if (!membership && opts.ownerUserId !== undefined) {
+        // A named owner who holds no membership is a different mistake from an
+        // inactive one, and the refusal already existed for it.
+        throw new PilotRefused('OWNER_NOT_A_MEMBER', `${owner} holds no membership of this workspace.`);
+    }
     if (!membership || membership.status !== 'ACTIVE') {
         throw new PilotRefused('OWNER_NOT_ACTIVE', `${owner}'s membership is ${membership?.status ?? 'absent'}, not ACTIVE.`);
     }
@@ -301,7 +336,9 @@ async function setUp(
         ctx.appPermissions.tests.create ? null : 'tests.create',
     ].filter((k): k is string => k !== null);
     if (missing.length > 0) {
-        throw new PilotRefused('OWNER_LACKS_PERMISSION', `${owner} does not hold ${missing.join(', ')}.`);
+        // The CALLER's keys, because the caller makes every write below. When
+        // the owner is somebody else this is not about them.
+        throw new PilotRefused('OWNER_LACKS_PERMISSION', `The caller does not hold ${missing.join(', ')}.`);
     }
 
     // ── What is already there ────────────────────────────────────────────────
@@ -312,7 +349,7 @@ async function setUp(
             take: 2,
         });
         const agent = agents[0] ?? null;
-        const independence = agent ? null : await evaluateOwnerIndependenceInTx(db, ctx, { ownerUserId: ctx.userId, agentId: null });
+        const independence = agent ? null : await evaluateOwnerIndependenceInTx(db, ctx, { ownerUserId, agentId: null });
         const tools = agent
             ? await db.registeredAgentTool.findMany({ where: { tenantId: ctx.tenantId, agentId: agent.id }, select: { toolName: true }, take: 200 })
             : [];
@@ -338,7 +375,7 @@ async function setUp(
     if (state.agent && !state.agent.isAuditor) {
         throw new PilotRefused('NAME_HELD_BY_NON_AUDITOR', `An agent named "${agentName}" exists and is not an auditor.`);
     }
-    if (state.agent && state.agent.ownerUserId !== ctx.userId) {
+    if (state.agent && state.agent.ownerUserId !== ownerUserId) {
         throw new PilotRefused('AUDITOR_OWNED_BY_ANOTHER', `The auditor "${agentName}" is owned by another member.`);
     }
     if (state.agent?.status === 'RETIRED') {
@@ -452,7 +489,7 @@ async function setUp(
             reversibility: 'REVERSIBLE',
             provenance: 'FIRST_PARTY',
             modelRef: null,
-            ownerUserId: ctx.userId,
+            ownerUserId,
             isAuditor: true,
             purpose: 'Independent re-performance of identity and agent-authority audit procedures for the second line.',
             useContext: 'Internal assurance. Proposes findings for a person to decide; makes no decision about a person.',
@@ -550,7 +587,9 @@ async function setUp(
                     `Runs ${procedure} as the auditor agent and writes one audit workpaper per run. ` +
                     `Parameters agreed for the pilot on 2026-10-19. ${LIBRARY_V1_STATUS_SENTENCE}`,
                 frequency: want.frequency,
-                ownerUserId: ctx.userId,
+                // The auditor's owner, not the caller: only they may later
+                // change or stop a procedure plan (AUDIT_PROCEDURE_PLAN_OWNER_ONLY).
+                ownerUserId,
             })).id;
         await scheduleTestPlan(ctx, planId, {
             schedule: want.schedule,

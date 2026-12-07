@@ -2921,6 +2921,12 @@ registered auditor agent. Six rules, each held by a test or a lint rule:
   where the second line's parameters live, and the library keeps no default
   for them (pilot values: `usecases/audit-pilot-setup.ts`, run from the
   `/agents/audit-pilot` page as the owner, or from `scripts/audit-pilot-setup.ts`).
+  The auditor is owned by the caller unless `ownerUserId` names another member
+  (#6173) — necessary because the owner must be SECOND line and
+  `setMembershipLineOfDefence` never writes one's own membership, so in a
+  workspace with a single OWNER the caller can never be a valid owner. The caller
+  still performs every write and still needs its keys; naming an owner moves only
+  who is accountable, and so whose line of defence and independence are read.
 
 **Internal audit's sampling of the workpapers** (step 3d, #3677) is the check on
 the auditor. The DAILY sweep (`jobs/audit-workpaper-sample-review.ts`) draws

@@ -32,6 +32,7 @@ export const POST = withApiErrorHandling(
                 apply: body.apply,
                 agentName: body.agentName,
                 controls: body.controls,
+                ownerUserId: body.ownerUserId,
             }),
         );
     }),
