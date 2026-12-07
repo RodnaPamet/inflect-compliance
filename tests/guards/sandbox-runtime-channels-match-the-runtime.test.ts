@@ -661,6 +661,63 @@ describe('an upgrade fails a test rather than an audit (#3973)', () => {
         expect(endpoints).toBeGreaterThanOrEqual(6);
     });
 
+    it('the upgrade checklist copies the state database BEFORE moving the binary (#6080)', () => {
+        /*
+            MEASURED 2026-12-03: a 0.1.10 gateway migrates its SQLite state on
+            first start, and reinstalling the previous binary afterwards does
+            not start at all --
+
+                migration error: migration 9 was previously applied but is
+                missing in the resolved migrations
+
+            So "keep the old binary for rollback" is not a rollback plan. That
+            is how the 0.1.6 -> 0.1.10 upgrade was staged, and the finding
+            surfaced only because the rollback was attempted and failed.
+
+            ORDER IS THE REQUIREMENT, not presence. A backup step listed after
+            the binary move is a backup of the already-migrated state, which is
+            worth nothing -- so this asserts the index, not a substring.
+        */
+        const md = fs.readFileSync(path.join(REPO_ROOT, 'deploy/openshell/README.md'), 'utf8');
+        const fence = /### The checklist[\s\S]*?\n```\n([\s\S]*?)\n```/.exec(md);
+        expect(fence).not.toBeNull();
+        const lines = (fence as RegExpExecArray)[1].split('\n');
+
+        const stateAt = lines.findIndex((l) => /STATE DATABASE COPIED ASIDE/.test(l));
+        const binaryAt = lines.findIndex((l) => /new binary at \/usr\/local\/bin/.test(l));
+        expect({
+            // Both found, so neither index is a -1 that would make the
+            // comparison below true by accident.
+            stateStepFound: stateAt >= 0,
+            binaryStepFound: binaryAt >= 0,
+            stateComesFirst: stateAt >= 0 && binaryAt >= 0 && stateAt < binaryAt,
+        }).toEqual({ stateStepFound: true, binaryStepFound: true, stateComesFirst: true });
+
+        /*
+            And the body has to say WHY, or the checklist line is a ritual
+            nobody can justify skipping or keeping.
+
+            The section is EXTRACTED and its contents counted, rather than
+            matched as needles against the whole file: `openshell.db` occurs
+            several times in this README, so a whole-file `toContain` would be
+            satisfied by any of them and Class D
+            (`assertion-needle-uniqueness-ratchet`) counts exactly that.
+        */
+        const section = /### THE UPGRADE IS A ONE-WAY DOOR[\s\S]*?(?=\n### )/.exec(md);
+        const body = section === null ? '' : section[0];
+        expect({
+            sectionFound: body.length > 0,
+            namesTheMigrationError: body.includes('migration 9 was previously applied'),
+            namesTheStateFile: body.includes('openshell.db'),
+            showsACopyCommand: /\bcp\b[\s\S]*openshell\.db/.test(body),
+        }).toEqual({
+            sectionFound: true,
+            namesTheMigrationError: true,
+            namesTheStateFile: true,
+            showsACopyCommand: true,
+        });
+    });
+
     it('the README tells the operator a bind address that admits loopback (#6080)', () => {
         /*
             THE SAME CLASS AS THE TEST BELOW — a release number that is stale
