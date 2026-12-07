@@ -22,6 +22,10 @@ import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 import { runControlTestRunner, runnerHandlerRegistry } from '@/app-layer/jobs/control-test-runner';
 import { registerAgenticControlTestHandler } from '@/app-layer/services/agent-control-tests';
 import { LIBRARY_V1_PROCEDURE_IDS } from '@/lib/agentic/audit-procedure-library';
+import { resolveMemberContext } from '@/app-layer/context-system';
+import { setUpAuditPilotAsOwner } from '@/app-layer/usecases/audit-pilot-setup';
+import { AUDIT_PROCEDURE_PLAN_OWNER_ONLY } from '@/app-layer/usecases/audit-procedure-plans';
+import { scheduleTestPlan } from '@/app-layer/usecases/test-scheduling';
 import {
     DEFAULT_AUDITOR_NAME,
     iso27001Identifiers,
@@ -264,6 +268,51 @@ describeFn('scripts/audit-pilot-setup', () => {
             select: { controlId: true },
         });
         expect(plan.controlId).toBe(named.id);
+    });
+
+    it('with a named owner, the caller sets the plans up for them, and only the owner may change one after (#6173)', async () => {
+        // The single-OWNER workspace's way in: the OWNER (first line, who cannot
+        // declare their own line) runs the pilot and names the second-line member.
+        const t = await seedTenant('named-owner');
+        const ctx = await resolveMemberContext({ tenantId: t.tenantId, userId: FIRST, job: 'audit-pilot-setup', discriminator: randomUUID() });
+        if (!ctx) throw new Error('the caller is not an ACTIVE member');
+
+        const r = await setUpAuditPilotAsOwner(ctx, { apply: true, ownerUserId: OWNER, log: quiet });
+        if (!r.ok) throw new Error(r.detail);
+        expect(r.steps.filter((s) => s.kind === 'PLAN').map((s) => [s.procedure, s.outcome])).toEqual(
+            expect.arrayContaining(LIBRARY_V1_PROCEDURE_IDS.map((p) => [p, 'CHANGED'])),
+        );
+        const plans = await prisma.controlTestPlan.findMany({
+            where: { tenantId: t.tenantId },
+            select: { id: true, ownerUserId: true, schedule: true, automationConfig: true },
+        });
+        expect(plans).toHaveLength(LIBRARY_V1_PROCEDURE_IDS.length);
+        for (const plan of plans) {
+            expect(plan).toMatchObject({ ownerUserId: OWNER, automationConfig: { auditorAgentId: r.agentId } });
+            expect(plan.schedule).not.toBeNull();
+        }
+
+        // The exception covered the first set-up only: the caller may not
+        // change, clear or re-point a plan the second line now operates.
+        const plan = plans[0];
+        await expect(
+            scheduleTestPlan(ctx, plan.id, { automationType: 'MANUAL', schedule: null, scheduleTimezone: null, automationConfig: null }),
+        ).rejects.toMatchObject({ details: { reason: AUDIT_PROCEDURE_PLAN_OWNER_ONLY, change: 'SCHEDULE' } });
+        await expect(
+            scheduleTestPlan(
+                ctx,
+                plan.id,
+                { automationType: 'INTEGRATION', schedule: '0 0 * * *', scheduleTimezone: 'UTC', automationConfig: plan.automationConfig },
+                { firstSetUpByPilot: true },
+            ),
+        ).rejects.toMatchObject({ details: { reason: AUDIT_PROCEDURE_PLAN_OWNER_ONLY, change: 'SCHEDULE' } });
+        expect(
+            await prisma.controlTestPlan.findUniqueOrThrow({ where: { id: plan.id }, select: { schedule: true, automationConfig: true } }),
+        ).toEqual({ schedule: plan.schedule, automationConfig: plan.automationConfig });
+
+        // A second run writes nothing: every plan reads UNCHANGED.
+        const again = await setUpAuditPilotAsOwner(ctx, { apply: true, ownerUserId: OWNER, log: quiet });
+        expect(new Set(Object.values(outcomes(again)))).toEqual(new Set(['UNCHANGED', 'PENDING']));
     });
 
     describe('refuses, by name, before writing anything', () => {

@@ -59,6 +59,52 @@ export function procedureCarrier(config: unknown): { auditorAgentId: string | nu
 }
 
 /**
+ * THE PILOT'S FIRST SET-UP OF A PLAN, FOR THE OWNER IT NAMED (owner decision,
+ * 2026-12-07; follow-up to #6173).
+ *
+ * The audit pilot may register the auditor for another member (`ownerUserId`,
+ * #6173), because in a workspace with one OWNER the caller can never be a valid
+ * owner: nobody can declare their own line of defence. The caller then performs
+ * every write, and scheduling each procedure plan is one of them. Without this
+ * exception that write is refused by the rule above, since the caller is not
+ * the auditor's owner, and the named-owner pilot can never finish.
+ *
+ * So the pilot, and only the pilot (`scheduleTestPlan`'s `firstSetUpByPilot`,
+ * held to `audit-pilot-setup.ts` by
+ * `tests/guards/procedure-plan-pilot-first-setup.test.ts`), may put a procedure
+ * config on a plan when ALL of these hold, each read here rather than trusted:
+ *
+ *   - the caller is a person (no API key, agent or job);
+ *   - the plan carries NO procedure yet: this is its first set-up, never a
+ *     change to one the second line operates;
+ *   - the incoming config names an auditor agent of this workspace, in the
+ *     register;
+ *   - the plan's owner IS that auditor's owner, so the plan is theirs from
+ *     the first write.
+ *
+ * Everything after the first set-up (changing the config or cron, pausing,
+ * archiving, deleting) still goes through the rule above, so only the owner
+ * can change or stop the plan. Returns `false` whenever any condition fails;
+ * the caller then asks the ordinary rule, which refuses.
+ */
+export async function pilotMayFirstSetUpProcedurePlan(
+    db: PrismaTx,
+    ctx: RequestContext,
+    plan: { readonly automationConfig: unknown; readonly ownerUserId: string | null },
+    incoming: unknown,
+): Promise<boolean> {
+    if (ctx.apiKeyId !== undefined || ctx.agentId !== undefined || ctx.actorType === 'JOB') return false;
+    if (procedureCarrier(plan.automationConfig) !== null) return false;
+    const auditorAgentId = procedureCarrier(incoming)?.auditorAgentId ?? null;
+    if (auditorAgentId === null || plan.ownerUserId === null) return false;
+    const agent = await db.registeredAgent.findFirst({
+        where: { tenantId: ctx.tenantId, id: auditorAgentId, deletedAt: null },
+        select: { isAuditor: true, ownerUserId: true },
+    });
+    return agent !== null && agent.isAuditor && agent.ownerUserId === plan.ownerUserId;
+}
+
+/**
  * Refuse unless the caller is a person who owns every auditor agent these
  * plans' configs name. A no-op when no config carries a procedure.
  */

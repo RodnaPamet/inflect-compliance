@@ -596,6 +596,10 @@ async function setUp(
             scheduleTimezone: TIMEZONE,
             automationType: 'INTEGRATION',
             automationConfig: want.config,
+        }, {
+            // The caller may be setting the plan up for the owner it named
+            // (#6173); only this first write, never a later change.
+            firstSetUpByPilot: true,
         });
         record(label, 'CHANGED', `${planId} on ${target.label}: "${want.schedule}" ${TIMEZONE}, ${params}`, {
             kind: 'PLAN',

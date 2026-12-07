@@ -35,7 +35,7 @@ import { runInTenantContext, runInTenantReadContext } from '@/lib/db-context';
 import { notFound, badRequest } from '@/lib/errors/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { parseAuditProcedureConfig } from '@/lib/agentic/audit-procedure-library';
-import { assertAuditorOwnerMayChangeProcedurePlans } from './audit-procedure-plans';
+import { assertAuditorOwnerMayChangeProcedurePlans, pilotMayFirstSetUpProcedurePlan } from './audit-procedure-plans';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { logEvent } from '../events/audit';
 import { computeNextRunFromCron } from '../jobs/control-test-scheduler';
@@ -88,6 +88,12 @@ export async function scheduleTestPlan(
     ctx: RequestContext,
     planId: string,
     input: ScheduleTestPlanInput,
+    /**
+     * The audit pilot's first set-up of a procedure plan for the owner it
+     * named (`pilotMayFirstSetUpProcedurePlan`). Passed by
+     * `audit-pilot-setup.ts` alone; the conditions are re-read, never trusted.
+     */
+    opts: { readonly firstSetUpByPilot?: true } = {},
 ) {
     assertCanManageTestPlans(ctx);
 
@@ -136,10 +142,15 @@ export async function scheduleTestPlan(
                 createdAt: true,
                 // Whether this plan runs, or is to run, an audit procedure (#3676).
                 automationConfig: true,
+                // Whose plan it is, for the pilot's first set-up.
+                ownerUserId: true,
             },
         });
         if (!plan) throw notFound('Test plan not found');
-        await assertMayScheduleAuditProcedure(db, ctx, plan.automationConfig, input.automationConfig);
+        const firstSetUpByPilot =
+            opts.firstSetUpByPilot === true &&
+            (await pilotMayFirstSetUpProcedurePlan(db, ctx, plan, input.automationConfig));
+        await assertMayScheduleAuditProcedure(db, ctx, plan.automationConfig, input.automationConfig, firstSetUpByPilot);
 
         // Recompute nextRunAt under the NEW (or just-cleared) schedule, in
         // the timezone the plan will STORE (#5318): an omitted
@@ -228,6 +239,9 @@ export async function scheduleTestPlan(
                     scheduleTimezone: tz,
                     nextRunAt: nextRunAt?.toISOString() ?? null,
                 },
+                // The audit pilot set this procedure plan up for the auditor's
+                // owner, under the first-set-up exception, rather than the owner.
+                ...(firstSetUpByPilot ? { firstSetUpByPilot: true } : {}),
                 summary: `Test plan schedule updated`,
             },
         });
@@ -262,13 +276,16 @@ async function assertMayScheduleAuditProcedure(
     ctx: RequestContext,
     existing: unknown,
     incoming: unknown,
+    firstSetUpByPilot: boolean,
 ): Promise<void> {
     // With no incoming config the stored one stays, so it is the one judged.
     const after = parseAuditProcedureConfig(incoming === undefined ? existing : incoming);
     if (after.kind === 'INVALID') {
         throw badRequest(`This audit procedure configuration is not valid (${after.reason}).`);
     }
-    await assertAuditorOwnerMayChangeProcedurePlans(db, ctx, [existing, incoming], 'SCHEDULE');
+    if (!firstSetUpByPilot) {
+        await assertAuditorOwnerMayChangeProcedurePlans(db, ctx, [existing, incoming], 'SCHEDULE');
+    }
     if (after.kind === 'OK') {
         const agent = await db.registeredAgent.findFirst({
             where: { tenantId: ctx.tenantId, id: after.config.auditorAgentId, deletedAt: null },
