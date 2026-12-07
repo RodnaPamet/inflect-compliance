@@ -2643,7 +2643,7 @@ in B, approve B's card in A. Five rules in it are easy to undo:
   inviter could refuse.
 
 **A2A messaging** (`usecases/a2a-inbound.ts`, `a2a-outbound.ts`, since #3679)
-carries tasks both ways with one pinned peer. Fourteen rules in it are easy to undo:
+carries tasks both ways with one pinned peer. Fifteen rules in it are easy to undo:
 
 - **`tasks/list` is a pinned peer's own tasks, thirty days, state only** (#6122,
   owner decisions 2026-12-05). `taskListFor` reads `inboundPeerId` = the peer,
@@ -2715,6 +2715,22 @@ carries tasks both ways with one pinned peer. Fourteen rules in it are easy to u
   or re-serialised. Verify against the key the row NAMES
   (`verifyStoredA2aReceipt(row, key, fingerprint)`), never one it supplies for
   itself. A reply whose receipt fails is discarded and settles `INDETERMINATE`.
+- **A hybrid key never accepts Ed25519 alone** (post-quantum step 5, #6090;
+  owner decision D7 2026-12-06). A peer's or a workspace's A2A key may hold an
+  ML-DSA-65 half (`PeerAgent.signingPublicKeyMlDsa`,
+  `TenantA2aSigningKey.publicKeyMlDsa`), and the suite every verifier requires
+  is the KEY's (`a2aVerificationKeys` in `a2a/signer-key.ts`), never the signed
+  thing's: a version-1 receipt, an `Ed25519` card or a version-1 acceptance
+  from a key holding a half is refused (a receipt's reason is
+  `RECEIPT_DOWNGRADED`), and a hybrid one from a key without is refused too
+  (`RECEIPT_SUITE_UNEXPECTED`). A version-2 receipt travels in the
+  COMPACT header (`2.` + statement + `.` + signature, base64url, 8 KB cap;
+  version 1 keeps 4 KB). A stored receipt answers to its OWN row's half
+  (`storedReceiptVerificationKey`), so an old row is never relabelled. A peer
+  gains its half once, from a card a person approves; a withdrawn or changed
+  half refuses the approval, and triggers make every half one-way. Step 5 is
+  readers only: nothing is signed hybrid until step 6 (#6091), whose card
+  change makes every pinned peer re-approve once.
 - **Write-once triggers on encrypted columns must admit the re-wrap.** The
   tenant-DEK and master-KEK sweeps rewrite every manifest ciphertext with a raw
   UPDATE; the receipt, kill and key triggers let through ciphertext → `v2:`
