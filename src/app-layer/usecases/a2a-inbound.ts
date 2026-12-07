@@ -348,6 +348,7 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
                 cardUrl: true,
                 signingPublicKey: true,
                 signingKeyFingerprint: true,
+                signingPublicKeyMlDsa: true,
                 ownerUserId: true,
                 inboundMessagesPerHour: true,
                 pushUrl: true,
@@ -366,7 +367,10 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
     const origin = inflectA2aOrigin();
     if (!origin) return refuse('NO_PUBLIC_ORIGIN', null, 503);
     const inflect = inflectA2aIdentity(origin, tenant.slug);
-    const verdict = verifyA2aReceiptHeader(req.receiptHeader, peer.signingPublicKey, {
+    // Both halves the peer is registered with: a peer holding an ML-DSA half
+    // must send a hybrid receipt (#6090), never an Ed25519-only one.
+    const peerKey = { publicKey: peer.signingPublicKey, publicKeyMlDsa: peer.signingPublicKeyMlDsa };
+    const verdict = verifyA2aReceiptHeader(req.receiptHeader, peerKey, {
         kind: 'TASK',
         sender: peer.cardUrl,
         recipient: inflect,
@@ -398,6 +402,7 @@ export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA
             receipt: verdict.receipt,
             signerKeyFingerprint: peer.signingKeyFingerprint,
             signerPublicKey: peer.signingPublicKey,
+            signerPublicKeyMlDsa: peer.signingPublicKeyMlDsa,
             body: req.body,
             agentId: credential.receivingAgentId,
         });
