@@ -985,7 +985,8 @@ images)
     echo
     echo "| Repository | Tag | Digest | Image id | Size | Created | Used by |"
     echo "| --- | --- | --- | --- | --- | --- | --- |"
-    docker images --digests --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Digest}} {{.Size}} {{.CreatedSince}}' \
+    # `--all`: without it untagged images were left out (29 counted, 26 listed, #6178).
+    docker images --all --digests --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Digest}} {{.Size}} {{.CreatedSince}}' \
         | USES="$uses" awk '
             BEGIN {
                 n = split(ENVIRON["USES"], L, "\n")

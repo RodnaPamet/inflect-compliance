@@ -134,7 +134,7 @@ describe('the scripts it runs', () => {
         // `images` and `system` (#6178, the images check): `docker images` and
         // `docker system df`, each with a --format naming its fields.
         expect([...new Set(calls.map((c) => c.split(/\s+/)[1]))].sort()).toEqual(['exec', 'images', 'inspect', 'logs', 'ps', 'system']);
-        expect(remote.filter((l) => /\bdocker\s+images\b/.test(l) && !/docker images --digests --no-trunc --format '/.test(l))).toEqual([]);
+        expect(remote.filter((l) => /\bdocker\s+images\b/.test(l) && !/docker images --all --digests --no-trunc --format '/.test(l))).toEqual([]);
         expect(remote.filter((l) => /\bdocker\s+system\b/.test(l) && !/docker system df --format '/.test(l))).toEqual([]);
     });
 
@@ -322,7 +322,7 @@ case "$1 $2" in
 "system df") echo '| Images | 3 | 2 | 4.4GB | 900MB (20%) |' ;;
 "ps -a") printf 'c1 inflect-app-1 running\\nc2 inflect-worker-1 running\\nc3 inflect-old-1 exited\\n' ;;
 "inspect -f") case "\${*: -1}" in c1|c2) echo sha256:${'a'.repeat(64)} ;; c3) echo sha256:${'c'.repeat(64)} ;; esac ;;
-"images --digests") printf '%s\\n' \\
+"images --all") printf '%s\\n' \\
     'sha256:${'a'.repeat(64)} ghcr.io/rodnapamet/inflect-compliance latest sha256:${'d'.repeat(64)} 2.4GB 3 hours ago' \\
     'sha256:${'b'.repeat(64)} ghcr.io/rodnapamet/scanent <none> sha256:${'e'.repeat(64)} 900MB 2 weeks ago' \\
     'sha256:${'c'.repeat(64)} orangehrm/orangehrm 5.7 <none> 1.1GB 5 months ago' ;;
@@ -359,7 +359,7 @@ esac
 
     it('asks docker only for the image list, the disk summary, containers and their image ids', () => {
         const calls = ok.calls.trim().split('\n');
-        expect(calls.filter((c) => !/^(system df --format |ps -a --format |inspect -f \{\{\.Image\}\} c\d$|images --digests --no-trunc --format )/.test(c))).toEqual([]);
+        expect(calls.filter((c) => !/^(system df --format |ps -a --format |inspect -f \{\{\.Image\}\} c\d$|images --all --digests --no-trunc --format )/.test(c))).toEqual([]);
     });
 });
 

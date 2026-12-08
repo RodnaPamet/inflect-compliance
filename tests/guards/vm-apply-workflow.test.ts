@@ -456,7 +456,7 @@ describe('the scripts it runs print shape, never content', () => {
         ]);
         expect(remote.filter((l) => /\bdocker\s+(image|images|rmi)\b[^|;&]*\s(-f|--force|prune)\b|\bimage\s+prune\b|\bdocker\s+rmi\b/.test(l))).toEqual([]);
         expect(remote.filter((l) => /\bdocker\s+images\b/.test(l)).map((l) => l.trim())).toEqual([
-            `rows="$(docker images --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Size}}')"`,
+            `rows="$(docker images --all --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Size}}')"`,
         ]);
         expect(remote.filter((l) => /\bdocker\s+system\b/.test(l)).map((l) => l.trim())).toEqual([
             "docker system df --format '  {{.Type}}: {{.TotalCount}} total, {{.Size}}, {{.Reclaimable}} reclaimable'",
@@ -1450,7 +1450,7 @@ docker() {
         awk -v x="$4" '$1 == x { print $2 }' "$c"
         ;;
     images)
-        [ "$*" = "images --no-trunc --format {{.ID}} {{.Repository}} {{.Tag}} {{.Size}}" ] || { echo "fake docker: $*" >&2; return 2; }
+        [ "$*" = "images --all --no-trunc --format {{.ID}} {{.Repository}} {{.Tag}} {{.Size}}" ] || { echo "fake docker: $*" >&2; return 2; }
         cat "$i"
         ;;
     system)
