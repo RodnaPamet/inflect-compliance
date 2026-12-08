@@ -17,7 +17,15 @@ const mockRunner = jest.fn();
 jest.mock('@/app-layer/jobs/control-test-runner', () => ({ runControlTestRunner: (...a: unknown[]) => mockRunner(...a) }));
 jest.mock('@/app-layer/services/agent-control-tests', () => ({ registerAgenticControlTestHandler: jest.fn() }));
 
-import { FIXTURES, setUpAuditFixtures, tokenFromUrl, type FixtureApi, type SetupOutcome } from '../../scripts/mobile-audit/fixtures';
+import {
+    AUDIT_EXTERNAL_AUDITOR,
+    AUDIT_EXTERNAL_AUDITOR_AREAS,
+    FIXTURES,
+    setUpAuditFixtures,
+    tokenFromUrl,
+    type FixtureApi,
+    type SetupOutcome,
+} from '../../scripts/mobile-audit/fixtures';
 import { RESOLVERS, resolveRoute, type ResolveContext } from '../../scripts/mobile-audit/resolve';
 import { paramsOf, audienceOf, type AppRoute } from '../../scripts/mobile-audit/routes';
 import { LIBRARY_V1_PROCEDURE_IDS } from '@/lib/agentic/audit-procedure-library';
@@ -42,6 +50,8 @@ const SETUP_ROUTES = [
     '/audit/shared/[token]',
     '/invite/[token]',
     '/invite/org/[token]',
+    '/t/[tenantSlug]/external-audit/[area]',
+    '/t/[tenantSlug]/external-audit/[area]/[id]',
 ];
 
 /** The runner writes one workpaper into `rows`, as a real run does. */
@@ -114,6 +124,8 @@ const EVERYTHING = {
     nis2GapAssignment: { id: 'n1' }, orgSecurityInitiative: { id: 'oi1' }, auditPack: { id: 'pk1' },
     vendorAssessmentTemplate: { id: 'tpl1' },
     auditEvidenceRequest: { id: 'er1' }, auditWorkpaper: { id: 'wp1' },
+    // An ACTIVE External auditor membership (and, for the other fixtures, a member).
+    tenantMembership: { id: 'm1' },
 };
 
 describe('fixture setup', () => {
@@ -317,6 +329,72 @@ describe('fixture setup', () => {
     });
 });
 
+
+describe('the External auditor fixture', () => {
+    const fixture = FIXTURES.find((f) => f.what === 'External auditor')!;
+    const rows = { ...EVERYTHING, tenantMembership: null };
+
+    function sessionsFor(register: unknown) {
+        const calls: string[] = [];
+        const bodies: Array<[string, unknown]> = [];
+        const anonymous = fakeApi([[/\/api\/auth\/register$/, register]], calls, bodies);
+        const auditor = fakeApi([[/\/api\/invites\/inv-raw$/, { ok: true }]], calls, bodies);
+        const signedIn: string[] = [];
+        return {
+            calls, bodies, signedIn,
+            sessions: { anonymous, signIn: async (u: { email: string }) => { signedIn.push(u.email); return auditor; } },
+        };
+    }
+
+    it('registers the auditor, the owner invites them, and they redeem it in their own session', async () => {
+        const s = sessionsFor({ ok: true });
+        const ownerCalls: string[] = [];
+        const ownerBodies: Array<[string, unknown]> = [];
+        const owner = fakeApi([[/\/admin\/external-auditors$/, { url: '/invite/inv-raw' }]], ownerCalls, ownerBodies);
+        const out = await setUpAuditFixtures(owner, owner, ctx(rows), [fixture], s.sessions);
+        expect(out.failed).toEqual(new Map());
+        expect(out.created).toEqual(['External auditor']);
+        expect(s.calls).toEqual(['POST /api/auth/register', 'POST /api/invites/inv-raw']);
+        expect(s.signedIn).toEqual([AUDIT_EXTERNAL_AUDITOR.email]);
+        const invite = ownerBodies.find(([k]) => k.endsWith('/admin/external-auditors'))![1] as {
+            email: string; grant: { scopeMode: string; areas: Array<{ area: string; canView: boolean; canDownload: boolean }> };
+        };
+        expect(invite.email).toBe(AUDIT_EXTERNAL_AUDITOR.email);
+        expect(invite.grant.scopeMode).toBe('WORKSPACE');
+        expect(invite.grant.areas.map((a) => a.area).sort()).toEqual([...AUDIT_EXTERNAL_AUDITOR_AREAS].sort());
+        expect(invite.grant.areas.every((a) => a.canView && !a.canDownload)).toBe(true);
+    });
+
+    it('takes an account registered by an earlier run', async () => {
+        const s = sessionsFor(new Error('POST /api/auth/register → 409 EMAIL_ALREADY_REGISTERED'));
+        const owner = fakeApi([[/\/admin\/external-auditors$/, { url: '/invite/inv-raw' }]], []);
+        const out = await setUpAuditFixtures(owner, owner, ctx(rows), [fixture], s.sessions);
+        expect(out.failed).toEqual(new Map());
+        expect(s.calls).toContain('POST /api/invites/inv-raw');
+    });
+
+    it('fails, naming why, when registering fails for another reason', async () => {
+        const s = sessionsFor(new Error('POST /api/auth/register → 500 boom'));
+        const owner = fakeApi([[/\/admin\/external-auditors$/, { url: '/invite/inv-raw' }]], []);
+        const out = await setUpAuditFixtures(owner, owner, ctx(rows), [fixture], s.sessions);
+        expect(out.failed.get('External auditor')).toMatch(/500 boom/);
+    });
+
+    it('fails without sessions to act as the auditor', async () => {
+        const owner = fakeApi([], []);
+        const out = await setUpAuditFixtures(owner, owner, ctx(rows), [fixture]);
+        expect(out.failed.get('External auditor')).toMatch(/needs sessions/);
+    });
+
+    it('creates nothing when the workspace already has an External auditor', async () => {
+        const s = sessionsFor({ ok: true });
+        const owner = fakeApi([], []);
+        const out = await setUpAuditFixtures(owner, owner, ctx(EVERYTHING), [fixture], s.sessions);
+        expect(out.created).toEqual([]);
+        expect(s.calls).toEqual([]);
+    });
+});
+
 describe('resolving the routes the setup serves', () => {
     const fixtureNames = new Set(FIXTURES.map((f) => f.what));
 
@@ -355,6 +433,15 @@ describe('resolving the routes the setup serves', () => {
         // The review page shows the same assessment the link was minted for.
         expect(url('/t/[tenantSlug]/admin/vendor-assessment-reviews/[assessmentId]')).toBe('/t/acme-corp/admin/vendor-assessment-reviews/va-1');
         expect(url('/t/[tenantSlug]/agents/[agentId]')).toBe('/t/acme-corp/agents/ag1');
+        // The External auditor's pages: a shared area, and the frozen pack in it.
+        expect(url('/t/[tenantSlug]/external-audit/[area]')).toBe('/t/acme-corp/external-audit/risks');
+        expect(url('/t/[tenantSlug]/external-audit/[area]/[id]')).toBe('/t/acme-corp/external-audit/audit-packs/pk1');
+    });
+
+    it('measures the External auditor\'s pages as the External auditor', () => {
+        expect(audienceOf('/t/[tenantSlug]/external-audit')).toBe('external-auditor');
+        expect(audienceOf('/t/[tenantSlug]/external-audit/[area]/[id]')).toBe('external-auditor');
+        expect(audienceOf('/t/[tenantSlug]/external-auditors')).toBe('tenant');
     });
 
     it('without the setup, a token route says only the setup can mint one', async () => {

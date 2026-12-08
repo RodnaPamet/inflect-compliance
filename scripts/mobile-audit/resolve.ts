@@ -82,17 +82,29 @@ const assessmentId = async (c: ResolveContext) =>
  * dynamic page.
  */
 /**
- * The External auditor's namespace (#6043) admits that role alone, and the
- * audit signs in as a seeded member; nothing writes the role until Step 15
- * (#6044) adds its invitations. So its routes are reported, not dropped.
+ * The External auditor's namespace (#6043) admits that role alone, so its
+ * pages are measured as the auditor the setup invites (`External auditor` in
+ * `fixtures.ts`, the `external-auditor` audience). Without that membership
+ * there is nobody to sign in as, and the routes are reported, not dropped.
  */
-const EXTERNAL_AUDITOR_ONLY: Resolver = async () => ({
-    uncaptured: 'an External auditor page; the audit signs in as a member, and no External auditor is seeded',
-});
+const externalAuditorMember = async ({ db, tenantId }: ResolveContext) =>
+    !!(await db.tenantMembership.findFirst({ where: { tenantId, role: 'EXTERNAL_AUDITOR', status: 'ACTIVE' }, select: { id: true } }));
+const NO_EXTERNAL_AUDITOR = { uncaptured: 'the database holds no External auditor', fixture: 'External auditor' } as const;
 
 export const RESOLVERS: Readonly<Record<string, Resolver>> = {
-    [`${T}/external-audit/[area]`]: EXTERNAL_AUDITOR_ONLY,
-    [`${T}/external-audit/[area]/[id]`]: EXTERNAL_AUDITOR_ONLY,
+    // One of the areas the setup shares (`AUDIT_EXTERNAL_AUDITOR_AREAS`).
+    [`${T}/external-audit/[area]`]: async (c) => ((await externalAuditorMember(c)) ? { area: 'risks' } : NO_EXTERNAL_AUDITOR),
+    // Only an audit pack has a detail page, and only a FROZEN or EXPORTED one
+    // is in an External auditor's scope: the audit share link freezes one.
+    [`${T}/external-audit/[area]/[id]`]: async (c): Promise<ResolverResult> => {
+        if (!(await externalAuditorMember(c))) return NO_EXTERNAL_AUDITOR;
+        const pack = await c.db.auditPack.findFirst({
+            where: { tenantId: c.tenantId, deletedAt: null, status: { in: ['FROZEN', 'EXPORTED'] } },
+            orderBy: { createdAt: 'desc' },
+            select: { id: true },
+        });
+        return pack ? { area: 'audit-packs', id: pack.id } : { uncaptured: 'the database holds no frozen audit pack', fixture: 'audit share link' };
+    },
     [`${T}/access-reviews/[reviewId]`]: async ({ db, tenantId }) =>
         one('reviewId', 'access review', (await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/admin/agents/[agentId]`]: async ({ db, tenantId }) =>

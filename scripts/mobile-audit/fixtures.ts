@@ -52,12 +52,25 @@ export interface FixtureApi {
     put: <T = unknown>(path: string, data: unknown) => Promise<T>;
 }
 
+/**
+ * Sessions other than the owners', for a fixture that must act as somebody
+ * else: register an account (anonymously) and act as it once it exists.
+ */
+export interface FixtureSessions {
+    /** The product's API with no session, as a stranger reaches it. */
+    anonymous: FixtureApi;
+    /** Sign `user` in with a password and return the API as them. */
+    signIn: (user: { email: string; password: string }) => Promise<FixtureApi>;
+}
+
 interface FixtureEnv {
     api: FixtureApi;
     c: ResolveContext;
     tokens: MintedTokens;
     /** The signed-in tenant owner's user id, read from their session. */
     ownerUserId: () => Promise<string>;
+    /** Absent where the caller provides none; a fixture that needs them says so. */
+    sessions?: FixtureSessions;
 }
 
 export interface Fixture {
@@ -76,6 +89,18 @@ export interface Fixture {
 export const AUDIT_INVITEE = 'mobile-audit-invitee@example.com';
 export const AUDIT_ORG_INVITEE = 'mobile-audit-org-invitee@example.com';
 export const AUDIT_VENDOR_RESPONDENT = 'mobile-audit-respondent@example.com';
+/**
+ * The External auditor the audit invites and signs in as. A throwaway
+ * account on a throwaway database, as the seeded users' shared password is;
+ * fixed, so a later run can sign in as an auditor an earlier run invited.
+ */
+export const AUDIT_EXTERNAL_AUDITOR = {
+    email: 'mobile-audit-external-auditor@example.com',
+    password: 'Iso!mobile-audit-external-auditor-5e1c0a7d', // pragma: allowlist secret
+    name: 'Mobile audit External auditor',
+} as const;
+/** The areas the audit's External auditor is shared: one list, and the one area with a detail page. */
+export const AUDIT_EXTERNAL_AUDITOR_AREAS = ['RISKS', 'AUDIT_PACKS'] as const;
 /** `.invalid` never resolves (RFC 2606): the peer's card is unreadable, so its key is pasted. */
 export const AUDIT_PEER_CARD_URL = 'https://mobile-audit-peer.example.invalid/.well-known/agent-card.json';
 
@@ -508,6 +533,51 @@ export const FIXTURES: readonly Fixture[] = [
             tokens.orgInvite = tokenFromUrl(r.url, '/invite/org/');
         },
     },
+    {
+        /**
+         * The External auditor's namespace (#6043) admits that role alone, so
+         * its pages are measured signed in as one (`external-auditor`
+         * audience). Since #6044 an owner invites one from the External
+         * auditors pane; this does the same through its route, as the
+         * invitation E2E does: the auditor registers an account of their own,
+         * the owner invites that address sharing Risks and Audit packs across
+         * the workspace, and the auditor redeems the invitation in their own
+         * session. The audit then signs them in afresh, so the session
+         * carries the new membership.
+         */
+        what: 'External auditor',
+        audience: 'tenant',
+        exists: async ({ db, tenantId }) =>
+            !!(await db.tenantMembership.findFirst({ where: { tenantId, role: 'EXTERNAL_AUDITOR', status: 'ACTIVE' }, select: { id: true } })),
+        run: async ({ api, c, sessions }) => {
+            if (!sessions) throw new Error('needs sessions other than the owners\' to register and redeem as the auditor');
+            const auditor = AUDIT_EXTERNAL_AUDITOR;
+            try {
+                await sessions.anonymous.post('/api/auth/register', {
+                    action: 'register',
+                    email: auditor.email,
+                    password: auditor.password,
+                    name: auditor.name,
+                });
+            } catch (e) {
+                // Registered by an earlier run whose invitation was never redeemed.
+                if (!/→ 409\b/.test(messageOf(e))) throw e;
+            }
+            const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+            const invite = await api.post<{ url: string }>(`/api/t/${c.tenantSlug}/admin/external-auditors`, {
+                email: auditor.email,
+                grant: {
+                    areas: AUDIT_EXTERNAL_AUDITOR_AREAS.map((area) => ({ area, canView: true, canDownload: false })),
+                    scopeMode: 'WORKSPACE',
+                    cycleIds: [],
+                    expiresAt,
+                },
+            });
+            const token = tokenFromUrl(invite.url, '/invite/');
+            const asAuditor = await sessions.signIn(auditor);
+            await asAuditor.post(`/api/invites/${encodeURIComponent(token)}`);
+        },
+    },
 ];
 
 export function apiFor(request: APIRequestContext): FixtureApi {
@@ -556,6 +626,7 @@ export async function setUpAuditFixtures(
     orgApi: FixtureApi,
     c: ResolveContext,
     fixtures: readonly Fixture[] = FIXTURES,
+    sessions?: FixtureSessions,
 ): Promise<SetupOutcome> {
     const outcome: SetupOutcome = { created: [], minted: [], failed: new Map(), tokens: {} };
     let owner: Promise<string> | null = null;
@@ -569,7 +640,7 @@ export async function setUpAuditFixtures(
     for (const f of fixtures) {
         try {
             if (f.exists && (await f.exists(c))) continue;
-            await f.run({ api: f.audience === 'org' ? orgApi : tenantApi, c, tokens: outcome.tokens, ownerUserId });
+            await f.run({ api: f.audience === 'org' ? orgApi : tenantApi, c, tokens: outcome.tokens, ownerUserId, sessions });
             (f.exists ? outcome.created : outcome.minted).push(f.what);
         } catch (e) {
             outcome.failed.set(f.what, messageOf(e));

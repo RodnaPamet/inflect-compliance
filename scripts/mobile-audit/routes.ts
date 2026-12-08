@@ -16,6 +16,12 @@ export type RouteAudience =
     | 'org'
     /** Account pages outside a tenant that still need a session. */
     | 'session'
+    /**
+     * `/t/[tenantSlug]/external-audit/…` — the External auditor's namespace
+     * (#6043), which admits that role alone: signed in as the auditor the
+     * fixture setup invited (`AUDIT_EXTERNAL_AUDITOR`).
+     */
+    | 'external-auditor'
     /** Sign-in, invitations and the public pages: no session. */
     | 'anonymous';
 
@@ -29,10 +35,14 @@ export interface AppRoute {
     params: string[];
 }
 
+/** The External auditor's namespace. */
+const EXTERNAL_AUDIT_ROOT = '/t/[tenantSlug]/external-audit';
+
 /** Pages outside a tenant or org that are reached with a session. */
 const SESSION_ROUTES = new Set(['/account/profile', '/account/security', '/dashboard', '/tenants', '/no-tenant']);
 
 export function audienceOf(pattern: string): RouteAudience {
+    if (pattern === EXTERNAL_AUDIT_ROOT || pattern.startsWith(`${EXTERNAL_AUDIT_ROOT}/`)) return 'external-auditor';
     if (pattern === '/t/[tenantSlug]' || pattern.startsWith('/t/[tenantSlug]/')) return 'tenant';
     if (pattern === '/org/[orgSlug]' || pattern.startsWith('/org/[orgSlug]/')) return 'org';
     if (SESSION_ROUTES.has(pattern)) return 'session';
