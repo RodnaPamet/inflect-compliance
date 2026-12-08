@@ -193,7 +193,15 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `tls-key-exchange.yml:hybrid-group` and `:notify-on-failure`, after
         // `tei-embed-image.yml` and before `vm-apply.yml` ('te' < 'tl' < 'v').
         // Two mid-file inserts, +10/-0.
-        keyOrderSha: 'a9341d589cce449b96d2306e4388c6fdd69f4ba39e3590e054e67503dafebb27',
+        // Updated 2026-12-08 for the collector's sandbox image (#5331):
+        // `ci.yml:collector-image` between `ci.yml:codeql` and
+        // `ci.yml:coverage-gate` ('cod' < 'col' < 'cov'), and
+        // `collector-image.yml:build-scan-push` after the `ci.yml:` block and
+        // before `dast-full.yml` ('ci.' < 'collector-' < 'dast'). Two mid-file
+        // inserts, +10/-0. First written APPENDED at the end, which kept the
+        // format and the diffstat but broke the sorted order this file keeps —
+        // caught here, which is the check doing exactly its job.
+        keyOrderSha: 'c0e3bf1d84d20e499d0cb14040f7abfcfcd978edd17f55557ea3f006deffb6dd',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
