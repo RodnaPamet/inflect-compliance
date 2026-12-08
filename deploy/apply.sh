@@ -359,6 +359,9 @@ HOST_CONFIG_SET=(
     "${SCRIPT_DIR}/parser/inflect-parser-start.timer:/etc/systemd/system/inflect-parser-start.timer"
     "${SCRIPT_DIR}/parser/inflect-parser-stop.service:/etc/systemd/system/inflect-parser-stop.service"
     "${SCRIPT_DIR}/parser/inflect-parser-stop.timer:/etc/systemd/system/inflect-parser-stop.timer"
+    "${SCRIPT_DIR}/images/inflect-prune-unnamed.sh:/usr/local/lib/inflect-images/inflect-prune-unnamed.sh"
+    "${SCRIPT_DIR}/images/inflect-prune-unnamed.service:/etc/systemd/system/inflect-prune-unnamed.service"
+    "${SCRIPT_DIR}/images/inflect-prune-unnamed.timer:/etc/systemd/system/inflect-prune-unnamed.timer"
 )
 
 # The capacity recorder (capacity budget C1b, deploy/capacity/recorder/): a
@@ -380,6 +383,13 @@ PARSER_STOP_UNIT="inflect-parser-stop"
 # The profiled compose service the window starts and removes.
 PARSER_SERVICE="docling"
 PARSER_PROFILE="parser"
+
+# The unnamed-image prune (#6178, deploy/images/): a oneshot service its timer
+# starts daily at 11:47 UTC, removing images whose repository and tag are both
+# `<none>` that no container uses: the copies an app update leaves behind.
+# Pushed 0644 like the recorder: the unit runs the script through bash.
+PRUNE_UNIT="inflect-prune-unnamed"
+PRUNE_SCRIPT="/usr/local/lib/inflect-images/inflect-prune-unnamed.sh"
 
 # ── The Caddyfile ──────────────────────────────────────────────────────────
 #
@@ -560,12 +570,13 @@ host_config_owner() {
         "${RECORDER_SCRIPT}" | "/etc/systemd/system/${RECORDER_UNIT}".service | "/etc/systemd/system/${RECORDER_UNIT}".timer) echo capacity-recorder ;;
         "${PARSER_SCRIPT}" | "/etc/systemd/system/${PARSER_START_UNIT}".service | "/etc/systemd/system/${PARSER_START_UNIT}".timer \
             | "/etc/systemd/system/${PARSER_STOP_UNIT}".service | "/etc/systemd/system/${PARSER_STOP_UNIT}".timer) echo parser-window ;;
+        "${PRUNE_SCRIPT}" | "/etc/systemd/system/${PRUNE_UNIT}".service | "/etc/systemd/system/${PRUNE_UNIT}".timer) echo image-prune ;;
         *) echo none ;;
     esac
 }
 
 host_config_preflight() {
-    local entry local_path remote_path base lsha rsha staged rc out verdict recorder=0 parser=0
+    local entry local_path remote_path base lsha rsha staged rc out verdict recorder=0 parser=0 prune=0
     log "host config set (pushed outside ${REMOTE_DIR}, reloads a host service):"
     for entry in "${HOST_CONFIG_SET[@]}"; do
         local_path="${entry%%:*}"; remote_path="${entry#*:}"; base="$(basename "$remote_path")"
@@ -574,6 +585,7 @@ host_config_preflight() {
             ops-agent) ;;
             capacity-recorder) recorder=1 ;;
             parser-window) parser=1 ;;
+            image-prune) prune=1 ;;
             *) err "no host service owns ${remote_path}: name its owner in host_config_owner"; return 1 ;;
         esac
 
@@ -649,6 +661,38 @@ host_config_preflight() {
     if [ "$parser" = 1 ]; then
         parser_window_preflight || return 1
     fi
+    if [ "$prune" = 1 ]; then
+        image_prune_preflight || return 1
+    fi
+}
+
+# The unnamed-image prune's script and two units, validated as they will run:
+# `bash -n` parses the script and `systemd-analyze verify` loads the units. No
+# trial run: a preflight removes nothing, and the script's one job is removal.
+image_prune_preflight() {
+    local entry local_path remote_path staged rc
+    staged="/tmp/inflect-prune-unnamed.validate.${TS}"
+    log "    validating the unnamed-image prune (bash -n, systemd-analyze verify)"
+    ssh_vm "rm -rf '${staged}' && mkdir -m 700 '${staged}'" >/dev/null
+    for entry in "${HOST_CONFIG_SET[@]}"; do
+        local_path="${entry%%:*}"; remote_path="${entry#*:}"
+        [ "$(host_config_owner "$remote_path")" = image-prune ] || continue
+        scp_vm "$local_path" "${staged}/$(basename "$remote_path")" >/dev/null
+    done
+    rc=0
+    ssh_vm "set -e
+        bash -n '${staged}/$(basename "$PRUNE_SCRIPT")'
+        rc=0
+        systemd-analyze verify '${staged}/${PRUNE_UNIT}.service' '${staged}/${PRUNE_UNIT}.timer' >'${staged}/verify.out' 2>&1 || rc=\$?
+        sed 's/^/      /' '${staged}/verify.out'
+        exit \$rc" 2>&1 | show diagnostics || rc=$?
+    ssh_vm "sudo rm -rf '${staged}'" >/dev/null
+    if [ "$rc" -ne 0 ]; then
+        err "the unnamed-image prune's script or units did NOT validate. The message is above."
+        err "  Nothing was changed."
+        return 1
+    fi
+    log "      unnamed-image prune OK"
 }
 
 # The parser window's script and four units, validated as they will run.
@@ -941,6 +985,7 @@ host_config_apply() {
             ops-agent) ops_agent_activate || return 1 ;;
             capacity-recorder) recorder_activate || return 1 ;;
             parser-window) parser_window_activate || return 1 ;;
+            image-prune) image_prune_activate || return 1 ;;
         esac
     done
 }
@@ -1005,6 +1050,27 @@ recorder_activate() {
         return 1
     fi
     log "  OK   the capacity recorder is enabled and recording"
+}
+
+# Load the unnamed-image prune's units and enable its timer, then prove it: the
+# timer enabled and active. No pass is run now: the first runs at the timer's
+# next 11:47 UTC, and `VM check image-prune` reads what it did.
+image_prune_activate() {
+    local state enabled active
+    log "loading ${PRUNE_UNIT}.service and .timer and enabling the timer (no image is removed now)"
+    if ! ssh_vm "sudo systemctl daemon-reload && sudo systemctl enable --now '${PRUNE_UNIT}.timer'" 2>&1 | show diagnostics; then
+        err "${PRUNE_UNIT}.timer did not enable. Disable it with:"
+        err "  sudo systemctl disable --now ${PRUNE_UNIT}.timer"
+        return 1
+    fi
+    state="$(ssh_vm "systemctl is-enabled '${PRUNE_UNIT}.timer' 2>/dev/null; systemctl is-active '${PRUNE_UNIT}.timer' 2>/dev/null" | tr -d '\r' | tr '\n' ' ')" || state=""
+    read -r enabled active <<<"${state:-unknown unknown}"
+    log "    timer ${enabled:-unknown}/${active:-unknown}"
+    if [ "$enabled" != enabled ] || [ "$active" != active ]; then
+        err "${PRUNE_UNIT}.timer is installed but not both enabled and active."
+        return 1
+    fi
+    log "  OK   the unnamed-image prune is enabled"
 }
 
 # Enable the parser window's two timers, and prove what they need and what they

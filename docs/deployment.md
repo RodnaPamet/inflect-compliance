@@ -395,12 +395,17 @@ deploy/parser/inflect-parser-window.sh
                                 → /usr/local/lib/inflect-parser/inflect-parser-window.sh
 deploy/parser/inflect-parser-{start,stop}.{service,timer}
                                 → /etc/systemd/system/inflect-parser-{start,stop}.{service,timer}
+deploy/images/inflect-prune-unnamed.sh
+                                → /usr/local/lib/inflect-images/inflect-prune-unnamed.sh
+deploy/images/inflect-prune-unnamed.{service,timer}
+                                → /etc/systemd/system/inflect-prune-unnamed.{service,timer}
 ```
 
-The set has three owners, decided by each file's remote path
+The set has four owners, decided by each file's remote path
 (`host_config_owner` in `apply.sh`): the ops agent, the capacity recorder
-(see "The capacity recorder" below) and the parser window (see "`docling`:
-the nightly document parser"). A path with no owner is refused in
+(see "The capacity recorder" below), the parser window (see "`docling`:
+the nightly document parser") and the unnamed-image prune (see "The
+unnamed-image prune" below). A path with no owner is refused in
 preflight. Each owner brings its own validation and activation, and every
 owner is activated on every host-config apply, whichever file changed.
 
@@ -491,6 +496,41 @@ and disables the timer, removes the unit files, the script and the recorded
 rows, and reloads systemd. Then revert its three `HOST_CONFIG_SET` and
 `APPLIABLE` entries, or the next host-config apply reinstalls it and
 `check-drift.sh` reports the files as absent.
+
+### The unnamed-image prune
+
+Watchtower replaces the app image on every update. The replaced image loses
+its name, and its `--cleanup` does not always remove it: on 2026-12-08 three
+such copies held 43 GB of the VM's disk and took it to 88% (#6178). A host
+timer now removes them once a day, at 11:47 UTC.
+
+`inflect-prune-unnamed.sh` removes an image only when its repository **and**
+tag are both `<none>` and no container, running or stopped, uses it. It
+removes by id with a plain `docker image rm`, never `--force` and never
+`image prune` / `system prune`; docker refuses an image another image is built
+on, and that is counted as refused. If the container list cannot be read it
+removes nothing.
+
+It never touches a named image. A pull always names what it pulls, so an image
+a deploy has pulled but not started (Watchtower between pull and recreate,
+`compose up` between pull and create) is never in its scope, and neither is a
+digest-pinned image such as `tei-embed`'s, which lists with tag `<none>` but
+keeps its repository. Named images nobody uses are the owner-approved `VM
+apply` action `prune-images`'s.
+
+**Installing it** is the host config set: `VM apply` `host-config-preflight`
+(`bash -n` and `systemd-analyze verify`), then `host-config-apply`, which
+enables the timer and checks it is enabled and active. Nothing is removed at
+install; the first pass runs at the next 11:47 UTC.
+
+**Checking it** is the `VM check` action `image-prune`: the timer's enabled,
+active, next and last run and the last result, and the script's own
+`image-prune:` lines over 8 days (short ids, sizes and counts). It fails when
+the timer is not live or the last run failed.
+
+**Stopping it**: `sudo systemctl disable --now inflect-prune-unnamed.timer` on
+a signed-in session, then revert its three `HOST_CONFIG_SET` and `APPLIABLE`
+entries, or the next host-config apply enables it again.
 
 ### Interpolation scope is not `env_file`, and the difference bites
 
@@ -1143,7 +1183,7 @@ runs in the `production` GitHub environment, whose reviewer approves every run.
 | --- | --- |
 | `Scanner VM` (`scanner-vm.yml`) | Configures, checks and starts the harness scanner (`deploy/harness-scanner/README.md`). |
 | `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
-| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers`, `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178). |
+| `VM check` (`vm-check.yml`) | Runs one check from a fixed read-only list (`deploy/vm-check/remote.sh`): `containers`, `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"). |
 
 `VM check` is how a Claude Code session looks at production without holding a
 credential: the session dispatches it, the reviewer approves, and the session
@@ -1295,7 +1335,7 @@ owner's to make.
 | `retire-tei-embed` | `deploy/vm-apply/remote.sh`: `docker compose rm --stop --force tei-embed`, or, when the live compose file no longer defines it, `docker rm --force` of the container carrying the `inflect` project's and the `tei-embed` service's compose labels; the `inflect_tei-embed-data` volume kept, never `down` or `--remove-orphans`; a no-op when no such container exists, and fails if one is left |
 | `dsar-erase-preflight` | `deploy/vm-apply/remote.sh`: checks the running app image carries `dist/dsar-erase.mjs`, then `docker compose exec -T app node dist/dsar-erase.mjs --due`: the DSAR erasure's plan for the ONE erasure request the register holds as due, writing nothing but the preflight stamp on that request, and failing unless exactly one is due and the erasure would be admitted (#5940) |
 | `dsar-erase` | the same image check, then `--due --check` (the erase's own decision, writing nothing), then — only if it passed — `--due --confirm`: the erasure of that request's subject, which completes the request. Both refuse a request the preflight did not stamp in the last 24 hours. The runbook is `docs/runbooks/dsar-erasure.md` |
-| `prune-images` | `deploy/vm-apply/remote.sh` (#6178): `docker image rm` of each image no container, running or stopped, uses, by its own reference (`repo:tag`, or the id of an untagged image), never `--force` and never `image prune` / `system prune`, so docker refuses one a container took up meanwhile; Docling's image (`ghcr.io/docling-project/docling-serve-cpu`) is kept, because its container exists only in the nightly parser window. It walks `docker images --all`, so images the default listing hides are included: docker refuses one that a used image is built on, and one already removed with the image above it is reported as gone. Prints the disk use before and after and each image's outcome. The `VM check` action `images` lists what it would remove. A removed image is pulled again by the next `up` that names it |
+| `prune-images` | `deploy/vm-apply/remote.sh` (#6178): `docker image rm` of each image no container, running or stopped, uses, by its own reference (`repo:tag`, or the id of an untagged image), never `--force` and never `image prune` / `system prune`, so docker refuses one a container took up meanwhile; Docling's image (`ghcr.io/docling-project/docling-serve-cpu`) is kept, because its container exists only in the nightly parser window. It walks `docker images --all`, so images the default listing hides are included: docker refuses one that a used image is built on, and one already removed with the image above it is reported as gone. Prints the disk use before and after and each image's outcome. The `VM check` action `images` lists what it would remove. A removed image is pulled again by the next `up` that names it. Unnamed leftovers are also removed daily by the unnamed-image prune timer; this action is for the named ones |
 
 Every action that writes runs its preflight first in the same run and writes
 only if it passed. The input is a choice, never a command, a path, a host or a
