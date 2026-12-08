@@ -3,10 +3,10 @@
 # NAMED CHANGES TO THE PRODUCTION VM — the VM half.
 #
 # Runs ON the VM, as root, from `vm.sh`, which the dispatch-only `VM apply`
-# workflow runs (.github/workflows/vm-apply.yml). It carries the seven actions
+# workflow runs (.github/workflows/vm-apply.yml). It carries the eight actions
 # `deploy/apply.sh` has no mode for, from the capacity budget C1 runbook
 # (docs/implementation-notes/2026-11-12-capacity-c1.md), C1b, #5308, the
-# tei-embed rollback and the DSAR erasure (#5940):
+# tei-embed rollback, the DSAR erasure (#5940) and the image prune (#6178):
 #
 #   remote.sh <action> <stage-dir>
 #
@@ -43,6 +43,12 @@
 #                                passed — the erasure of that request's
 #                                subject (`--due --confirm`); both refuse a
 #                                request no preflight stamped within 24 hours
+#   prune-images                 #6178: remove every image no container,
+#                                running or stopped, uses, except Docling's
+#                                (its container exists only in the nightly
+#                                parser window); one reference at a time,
+#                                never forced, so an image a container took
+#                                up meanwhile is refused, not removed
 #
 # Each checks its preconditions before it changes anything, and stops if one
 # fails.
@@ -381,6 +387,62 @@ dsar-erase)
     dsar_erase_present
     dsar_erase --due --check
     dsar_erase --due --confirm
+    ;;
+
+prune-images)
+    # #6178: the disk held images nothing runs. A fixed list, decided here,
+    # never an input: every image no container uses, running OR stopped,
+    # except Docling's, whose container exists only in the nightly parser
+    # window (deploy/docker-compose.prod.yml), so it reads as unused by day.
+    #
+    # NEVER `docker image prune` or `system prune`: those decide by their own
+    # rules (and `system prune` also takes stopped containers and networks).
+    # Each unused image goes by its own reference, `repo:tag` for a tagged row
+    # and its id for an untagged one, and NEVER `--force`: docker refuses to
+    # remove a reference a container uses, so an image a container took up
+    # between the list and the removal is refused, not removed. A removed
+    # image is pulled again by the next `up` that names it.
+    KEEP_REPO=ghcr.io/docling-project/docling-serve-cpu
+    disk() {
+        echo "$1:"
+        docker system df --format '  {{.Type}}: {{.TotalCount}} total, {{.Size}}, {{.Reclaimable}} reclaimable'
+    }
+    # Each list is a plain assignment, so a docker call that fails stops the
+    # run (set -e) rather than reading as "nothing in use".
+    containers="$(docker ps -aq)"
+    used=""
+    for id in $containers; do
+        used="$used $(docker inspect -f '{{.Image}}' "$id")"
+    done
+    rows="$(docker images --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Size}}')"
+    disk before
+    echo "containers, running or stopped: $(echo $containers | wc -w)"
+    removed=0; refused=0; kept=0
+    seen=" "
+    while read -r id repo tag size; do
+        [ -n "$id" ] || continue
+        case " $used " in *" $id "*) kept=$((kept + 1)); continue ;; esac
+        if [ "$repo" = "$KEEP_REPO" ]; then
+            echo "  kept   $repo:$tag $size (Docling)"; kept=$((kept + 1)); continue
+        fi
+        if [ "$tag" = "<none>" ]; then
+            # An untagged row: by id, once.
+            case "$seen" in *" $id "*) continue ;; esac
+            seen="$seen$id "
+            ref="$id"
+            label="${repo/<none>/-} untagged ${id:7:12}"
+        else
+            ref="$repo:$tag"
+            label="$ref"
+        fi
+        if docker image rm "$ref" >/dev/null 2>&1; then
+            echo "  removed $label $size"; removed=$((removed + 1))
+        else
+            echo "  refused $label $size"; refused=$((refused + 1))
+        fi
+    done <<< "$rows"
+    echo "removed $removed reference(s); refused $refused; kept $kept"
+    disk after
     ;;
 
 *)
