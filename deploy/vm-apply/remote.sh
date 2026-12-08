@@ -414,7 +414,12 @@ prune-images)
     for id in $containers; do
         used="$used $(docker inspect -f '{{.Image}}' "$id")"
     done
-    rows="$(docker images --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Size}}')"
+    # `--all`: without it the VM's `docker images` left out three untagged
+    # images (29 counted, 26 listed; run 47958415594 freed 14 GB of the 64 GB
+    # reported reclaimable). An intermediate image a used one is built on is
+    # listed too; docker refuses it ("dependent child images"), and it is
+    # reported as refused, never forced.
+    rows="$(docker images --all --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Size}}')"
     disk before
     echo "containers, running or stopped: $(echo $containers | wc -w)"
     removed=0; refused=0; kept=0
