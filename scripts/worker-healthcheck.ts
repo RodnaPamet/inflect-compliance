@@ -44,6 +44,7 @@ async function main(): Promise<number> {
     const redis = new Redis(url, {
         connectTimeout: CONNECT_TIMEOUT_MS,
         maxRetriesPerRequest: 1,
+        protocol: 2,
         // Do not let ioredis sit in a reconnect loop inside a healthcheck that
         // Docker will kill anyway; an unreachable Redis is a failure, fast.
         retryStrategy: () => null,

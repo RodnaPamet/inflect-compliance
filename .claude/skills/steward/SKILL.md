@@ -31,9 +31,22 @@ All of these are the owner's standing instructions in `CLAUDE.md`:
 
 ## What green means here
 
-The required set is in the `SELECTING REQUIRED STATUS CHECKS` comment at the
-top of `.github/workflows/ci.yml`: `Lint`, `Typecheck`, `Test` (the summary job,
-not a shard), `Build`, `Security` and `Ratchets`. Read it there, not here.
+The required set is `Lint`, `Typecheck`, `Test` (the summary job, not a shard),
+`Build`, `Security`, `Ratchets` and `Change class` — **seven**. The
+`SELECTING REQUIRED STATUS CHECKS` comment at the top of
+`.github/workflows/ci.yml` carries the reasoning, but neither it nor this file
+is the authority: both said six for the four weeks after `Change class` became
+required on 2026-11-10, because this file copies that comment. Only the ruleset
+can answer it:
+
+```bash
+gh api repos/RodnaPamet/inflect-compliance/rulesets/20952644 \
+  -q '.rules[] | select(.type=="required_status_checks")
+       | .parameters.required_status_checks[].context'
+```
+
+Read that when the list matters. `Change class` blocks a SIGNIFICANT change
+whose description carries no `Risk assessment` heading — measured on #6171.
 
 - **Verify each check by NAME, freshly, on the current head.** A check that
   never ran looks the same as one that passed when you only count them.

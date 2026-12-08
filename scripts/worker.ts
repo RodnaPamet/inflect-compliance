@@ -100,6 +100,7 @@ if (process.env.NODE_ENV === 'production') {
 function createWorkerConnection(): Redis {
     return new Redis(REDIS_URL!, {
         maxRetriesPerRequest: null,
+        protocol: 2,
         enableReadyCheck: true,
         connectTimeout: 10000,
         connectionName: 'inflect-worker',

@@ -51,6 +51,10 @@
 #                        volumes, the journal, /tmp, the deploy directory):
 #                        sizes and counts only (#6124, a VM apply that failed
 #                        writing to /tmp)
+#   images               every image on the VM: repository, tag, short digest,
+#                        size, age, and the containers (running or stopped) that
+#                        use it; plus Docker's own disk-use summary. Names and
+#                        sizes only (#6178, what a prune would take)
 #   managed-agents-workspace-header
 #                        the Managed Agents engine's workspace-header tally
 #                        lines in the app's and the worker's logs over the last
@@ -959,6 +963,48 @@ disk)
     done
     echo
     echo "Journal: $(journalctl --disk-usage 2>/dev/null | grep -oE '[0-9.]+[KMGT]' | tail -n 1 || echo unknown)"
+    ;;
+
+images)
+    # What a prune would take (#6178): every image on the VM with its size, and
+    # the containers that use it, running or stopped. An image's repository,
+    # tag and digest are what the compose file names in public; no label,
+    # environment, command or layer is read.
+    echo "## Docker disk use"
+    echo
+    echo "| Type | Total | Active | Size | Reclaimable |"
+    echo "| --- | --- | --- | --- | --- |"
+    docker system df --format '| {{.Type}} | {{.TotalCount}} | {{.Active}} | {{.Size}} | {{.Reclaimable}} |'
+    echo
+    # Each container's image id, name and state, one per line, kept in a
+    # variable: this check writes no file.
+    uses="$(docker ps -a --format '{{.ID}} {{.Names}} {{.State}}' | while read -r id name state; do
+        echo "$(docker inspect -f '{{.Image}}' "$id") $name $state"
+    done)"
+    echo "## Images"
+    echo
+    echo "| Repository | Tag | Digest | Image id | Size | Created | Used by |"
+    echo "| --- | --- | --- | --- | --- | --- | --- |"
+    docker images --digests --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Digest}} {{.Size}} {{.CreatedSince}}' \
+        | USES="$uses" awk '
+            BEGIN {
+                n = split(ENVIRON["USES"], L, "\n")
+                for (j = 1; j <= n; j++) {
+                    if (split(L[j], f, " ") != 3) continue
+                    prev = (f[1] in u) ? u[f[1]] ", " : ""
+                    u[f[1]] = prev f[2] " (" f[3] ")"
+                }
+            }
+            {
+                id = $1; repo = none($2); tag = none($3); dig = $4; size = $5
+                created = ""; for (i = 6; i <= NF; i++) created = created (6 < i ? " " : "") $i
+                printf "| %s | %s | %s | %s | %s | %s | %s |\n", repo, tag, shortd(dig), substr(id, 8, 12), size, created, (id in u ? u[id] : "**none**")
+            }
+            function shortd(d) { return d ~ /^sha256:/ ? substr(d, 8, 12) : "-" }
+            function none(v) { return v ~ /^<none/ ? "-" : v }
+        '
+    echo
+    echo "An image used by no container, running or stopped, is what a prune of unused images would remove."
     ;;
 
 *)

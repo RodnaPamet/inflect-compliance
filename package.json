@@ -1,6 +1,6 @@
 {
   "name": "inflect-compliance",
-  "version": "3.483.0",
+  "version": "3.483.1",
   "private": true,
   "license": "BUSL-1.1",
   "workspaces": [
@@ -173,7 +173,7 @@
     "driver.js": "^1.14.0",
     "elkjs": "0.12.2",
     "html-to-image": "^1.11.13",
-    "ioredis": "^5.11.1",
+    "ioredis": "^6.1.1",
     "jose": "^6.2.19",
     "js-yaml": "^5.5.0",
     "jsonwebtoken": "^9.0.2",

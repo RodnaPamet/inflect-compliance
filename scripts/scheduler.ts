@@ -83,6 +83,7 @@ async function main() {
 
     const connection = new Redis(REDIS_URL!, {
         maxRetriesPerRequest: null,
+        protocol: 2,
         connectTimeout: 10000,
     });
 
