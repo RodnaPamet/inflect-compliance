@@ -3068,6 +3068,34 @@ jobs:
           ls -lh /tmp/image-${{ github.sha }}.tar
           df -h /
 
+      # ── THE IMAGE HAS A SIZE CEILING (#6178) ──────────────────────────
+      #
+      # The production VM keeps every replaced copy of this image until it
+      # is pruned, so its size is disk on the VM, not only bandwidth. On
+      # 2026-12-08 the image was 11.6 GiB unpacked (1.8 GB as this tar, whose
+      # layers are gzip-compressed): 4.1 GiB of webpack build cache that
+      # `next start` never reads, and a 5.7 GiB layer written by a recursive
+      # `chown` that stored `.next` and `node_modules` twice. Three leftover
+      # copies filled the VM's disk to 88%.
+      #
+      # This step turns a regression of that kind into a red check instead
+      # of a full disk. The ceiling is on the COMPRESSED tar this job already
+      # holds, so measuring costs nothing; either defect above returning
+      # would add at least 0.5 GB to it. With both removed the tar measured
+      # 460,253,184 bytes (#6190, down from 1,848,413,184); the ceiling is that
+      # plus about half. Raise the number deliberately, with the reason in the
+      # diff, never to get a build through.
+      - name: Image size ceiling (#6178)
+        env:
+          IMAGE_TAR_CEILING_BYTES: "700000000"
+        run: |
+          size="$(stat -c %s /tmp/image-${{ github.sha }}.tar)"
+          echo "image tar: ${size} bytes; ceiling: ${IMAGE_TAR_CEILING_BYTES} bytes"
+          if [ "$size" -gt "$IMAGE_TAR_CEILING_BYTES" ]; then
+            echo "::error::The image tar is ${size} bytes, over the ${IMAGE_TAR_CEILING_BYTES}-byte ceiling (#6178). Look for a build cache or a duplicated layer before raising it."
+            exit 1
+          fi
+
       # ── READING THE LOG BELOW: IT SAYS `trivy image .` AND THAT IS FINE ──
       #
       # trivy-action passes `input:` through the ENVIRONMENT (`TRIVY_INPUT`),

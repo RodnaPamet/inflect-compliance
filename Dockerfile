@@ -71,7 +71,17 @@ ENV NODE_OPTIONS="--max-old-space-size=8192"
 # does `COPY --from=builder /app/.next`, so removing it afterwards would
 # shrink the working tree while leaving the bytes sitting in the COPY layer,
 # and the image would still carry them.
-RUN npx next build --webpack && rm -rf .next/trace
+#
+# `.next/cache/webpack` goes on the same line, for the same reason (#6178).
+# It is webpack's persistent BUILD cache: 4.1 GiB of the 4.3 GiB `.next`
+# layer, measured out of main's image tarball on 2026-12-08 (server 3.4 GiB,
+# client 0.7 GiB, edge 0.1 GiB). `next start` never reads it, which is why
+# the CI build artifact already excludes `.next/cache` (ci.yml, "Upload build
+# output"). Only `webpack/` is removed: the rest of `.next/cache` is a few
+# kilobytes, and Next writes its run-time caches (images, fetch) there
+# itself. The production VM keeps every old copy of this image until it is
+# pruned, so 4 GiB here was 4 GiB of disk per leftover (#6178).
+RUN npx next build --webpack && rm -rf .next/trace .next/cache/webpack
 
 # Build the standalone BullMQ worker + scheduler bundles. esbuild is
 # a devDependency, so this MUST run before the prune below. Produces
@@ -190,33 +200,33 @@ RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs
 
 # Copy build output
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/prisma ./prisma
+COPY --chown=nextjs:nodejs --from=builder /app/public ./public
+COPY --chown=nextjs:nodejs --from=builder /app/.next ./.next
+COPY --chown=nextjs:nodejs --from=builder /app/node_modules ./node_modules
+COPY --chown=nextjs:nodejs --from=builder /app/package.json ./package.json
+COPY --chown=nextjs:nodejs --from=builder /app/prisma ./prisma
 # The YAML framework libraries and mapping sets, read from disk by
 # dist/sync-framework-libraries.mjs at container start (the entrypoint's
 # step 1f). Without them the sync finds no libraries and imports nothing.
-COPY --from=builder /app/src/data/libraries ./src/data/libraries
+COPY --chown=nextjs:nodejs --from=builder /app/src/data/libraries ./src/data/libraries
 # The Bulgarian catalogue-content dictionaries (#5996), read from disk by
 # `bgDictionaries` in src/data/content-i18n/bg/index.ts at `process.cwd()` on
 # the first lookup. They are not imported, because 20 MB of JSON compiled into
 # the server bundle took the build past its memory ceiling. Without them every
 # catalogue text shows in English.
-COPY --from=builder /app/src/data/content-i18n ./src/data/content-i18n
+COPY --chown=nextjs:nodejs --from=builder /app/src/data/content-i18n ./src/data/content-i18n
 # The report fonts (#5996), read from disk by `createPdfDocument` in
 # src/lib/pdf/pdfKitFactory.ts at `process.cwd()`. Without them no PDF can be
 # generated at all; with PDFKit's built-in Helvetica, Cyrillic printed as
 # garbage.
-COPY --from=builder /app/src/data/fonts ./src/data/fonts
+COPY --chown=nextjs:nodejs --from=builder /app/src/data/fonts ./src/data/fonts
 # The agent skills, read from disk by `loadSkillCorpus` in
 # src/lib/agentic/flue/skills/index.ts at `process.cwd()` on every Flue run
 # start, in the web tier and the worker alike. Without them every start fails
 # with ENOENT and answers 500 (#4301). Each skill's SKILL.md, evaluation set
 # and evaluation-record.json travel together; the mount gate reads all three.
 # tests/guardrails/catalogue-reaches-production.test.ts holds every such read.
-COPY --from=builder /app/src/lib/agentic/flue/skills ./src/lib/agentic/flue/skills
+COPY --chown=nextjs:nodejs --from=builder /app/src/lib/agentic/flue/skills ./src/lib/agentic/flue/skills
 # The vendored OpenShell gRPC contract, read from disk by `grpcSandboxTransport`
 # in src/lib/agentic/openshell/grpc-transport.ts at `process.cwd()` the first
 # time a sandbox call is made (#4561). Without it the loader throws ENOENT and
@@ -224,12 +234,12 @@ COPY --from=builder /app/src/lib/agentic/flue/skills ./src/lib/agentic/flue/skil
 # so the failure would look like an absent gateway rather than an absent file.
 # tests/guardrails/catalogue-reaches-production.test.ts derives this directory
 # from that read and fails until this line exists.
-COPY --from=builder /app/vendor/openshell-proto ./vendor/openshell-proto
+COPY --chown=nextjs:nodejs --from=builder /app/vendor/openshell-proto ./vendor/openshell-proto
 # The vendored A2A v1.0.1 contract, read from disk by `grpc-codec.ts` the first
 # time the `a2a-grpc` listener (`node dist/a2a-grpc.mjs`) builds its service
 # (#6124). Without it the listener fails to start; the catalogue guardrail
 # derives this directory from that read, as for the OpenShell one.
-COPY --from=builder /app/vendor/a2a-proto ./vendor/a2a-proto
+COPY --chown=nextjs:nodejs --from=builder /app/vendor/a2a-proto ./vendor/a2a-proto
 # The PII detector's evaluation records, read from disk by `resolvePiiDetector`
 # in src/lib/ai/pii/mount.ts at `process.cwd()` whenever AI_PII_BASE_URL is set.
 # The record is the mount condition (Presidio Phase 1.4): without this copy the
@@ -237,12 +247,12 @@ COPY --from=builder /app/vendor/a2a-proto ./vendor/a2a-proto
 # would read as an unconfigured detector rather than a missing file.
 # tests/guardrails/catalogue-reaches-production.test.ts derives this directory
 # from that read and fails until this line exists.
-COPY --from=builder /app/evals/pii/records ./evals/pii/records
+COPY --chown=nextjs:nodejs --from=builder /app/evals/pii/records ./evals/pii/records
 # The fixture corpus the PII records are scored against, read by the same gate:
 # a record mounts only when it is bound to this exact corpus (its hash), so
 # without it the gate refuses NO_CORPUS. `.dockerignore` excludes tests/ and
 # re-includes this one directory for that reason. It is seeded, synthetic data.
-COPY --from=builder /app/tests/fixtures/pii ./tests/fixtures/pii
+COPY --chown=nextjs:nodejs --from=builder /app/tests/fixtures/pii ./tests/fixtures/pii
 # The `search_knowledge` mount gate's inputs, read from disk by
 # `resolveKnowledgeSearchMount` in src/app-layer/services/knowledge-search-mount.ts
 # at `process.cwd()` when VECTOR_STORE_BACKEND=pgvector and an embedding route
@@ -253,24 +263,31 @@ COPY --from=builder /app/tests/fixtures/pii ./tests/fixtures/pii
 # than as a missing file. Data only: no Python and no harness code is copied.
 # tests/guardrails/catalogue-reaches-production.test.ts derives each directory
 # from that read and fails until its line exists.
-COPY --from=builder /app/evals/rag/records ./evals/rag/records
-COPY --from=builder /app/evals/rag/sets ./evals/rag/sets
-COPY --from=builder /app/evals/cost-meter ./evals/cost-meter
+COPY --chown=nextjs:nodejs --from=builder /app/evals/rag/records ./evals/rag/records
+COPY --chown=nextjs:nodejs --from=builder /app/evals/rag/sets ./evals/rag/sets
+COPY --chown=nextjs:nodejs --from=builder /app/evals/cost-meter ./evals/cost-meter
 # Prisma 7 — connection URL config moved out of `datasource db {}`
 # in `prisma/schema/base.prisma` into `prisma.config.ts`. The CLI
 # (`prisma migrate deploy` from the entrypoint) reads URLs from
 # this file. Without it, deploy fails with
 # "datasource.url property is required in your Prisma config file".
-COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
-COPY --from=builder /app/scripts/entrypoint.sh ./scripts/entrypoint.sh
+COPY --chown=nextjs:nodejs --from=builder /app/prisma.config.ts ./prisma.config.ts
+COPY --chown=nextjs:nodejs --from=builder /app/scripts/entrypoint.sh ./scripts/entrypoint.sh
 # The compiled BullMQ worker + scheduler bundles — run by the
 # `worker` compose service, a separate process from `next start`.
-COPY --from=builder /app/dist ./dist
+COPY --chown=nextjs:nodejs --from=builder /app/dist ./dist
 
-# Ensure entrypoint is executable and upload dir exists
+# Ensure entrypoint is executable and upload dir exists.
+#
+# The copies above carry `--chown=nextjs:nodejs`, so only the two
+# directories themselves are chowned here, NOT RECURSIVELY (#6178). A
+# `chown -R /app` in its own layer rewrote every file under `/app` into that
+# layer, which stored all of `.next` and `node_modules` a second time:
+# 5.7 GiB of the image, measured on 2026-12-08. `/app` itself stays
+# writable by `nextjs` for anything Next creates at its top level.
 RUN chmod +x ./scripts/entrypoint.sh && \
     mkdir -p /data/uploads && \
-    chown -R nextjs:nodejs /app /data/uploads
+    chown nextjs:nodejs /app /data/uploads
 
 USER nextjs
 

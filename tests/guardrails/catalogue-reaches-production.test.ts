@@ -248,7 +248,8 @@ const LIBRARY_SYNC_BUNDLE = 'dist/sync-framework-libraries.mjs';
 const RUN_LIBRARY_SYNC = `node ${LIBRARY_SYNC_BUNDLE} || echo "⚠ framework-library sync incomplete (non-fatal)"`;
 const RUN_CATALOGUE_SEED =
     'node dist/seed-framework-catalogs.mjs || echo "⚠ framework-catalog seed skipped (non-fatal)"';
-const COPY_LIBRARIES = 'COPY --from=builder /app/src/data/libraries ./src/data/libraries';
+const COPY_LIBRARIES =
+    'COPY --chown=nextjs:nodejs --from=builder /app/src/data/libraries ./src/data/libraries';
 
 describe('the framework libraries reach production', () => {
     it('the script exists', () => {
@@ -370,7 +371,7 @@ function cwdReads(files: readonly string[], text: (rel: string) => string): CwdR
 }
 
 /**
- * The runtime stage's `COPY --from=builder /app/<p> ./<p>` paths, and its
+ * The runtime stage's `COPY [--chown=…] --from=builder /app/<p> ./<p>` paths, and its
  * `WORKDIR`. A copy that lands somewhere other than its own path under
  * `WORKDIR` does not serve a cwd-relative read, so it is not listed.
  */
@@ -384,7 +385,7 @@ function runtimeCopies(dockerfile: string): { workdir: string | null; copied: st
     const workdirs = stage.filter((l) => /^WORKDIR\s/i.test(l)).map((l) => l.split(/\s+/)[1]);
     const copied: string[] = [];
     for (const l of stage) {
-        const m = /^COPY\s+--from=builder\s+\/app\/(\S+?)\/?\s+\.\/(\S+?)\/?$/.exec(l);
+        const m = /^COPY\s+(?:--chown=\S+\s+)?--from=builder\s+\/app\/(\S+?)\/?\s+\.\/(\S+?)\/?$/.exec(l);
         if (m && m[1] === m[2]) copied.push(m[1]);
     }
     return { workdir: workdirs.length > 0 ? workdirs[workdirs.length - 1] : null, copied };
@@ -508,6 +509,12 @@ describe('the readers report what they are for (positive controls on synthetic i
         expect(uncovered(['src/a/b'], runtimeCopies(runtime('COPY --from=builder /app/src ./src')).copied)).toEqual([]);
         expect(uncovered(['src/a/b'], runtimeCopies(runtime('COPY --from=builder /app/src/a/b ./b')).copied)).toEqual(['src/a/b']);
         expect(uncovered(['src/ab'], runtimeCopies(runtime('COPY --from=builder /app/src/a ./src/a')).copied)).toEqual(['src/ab']);
+    });
+
+    it('a copy carrying --chown counts as the same copy (#6178)', () => {
+        // The runner copies with `--chown=nextjs:nodejs` so it needs no
+        // recursive chown layer. The flag must not hide a copy from this reader.
+        expect(runtimeCopies(runtime('COPY --chown=nextjs:nodejs --from=builder /app/src ./src')).copied).toEqual(['src']);
     });
 
     it('a commented-out copy does not count', () => {
