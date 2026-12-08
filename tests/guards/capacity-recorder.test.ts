@@ -453,7 +453,7 @@ describe('the units, and how apply.sh installs them', () => {
         const end = lines.findIndex((l, i) => i > start && l === '}');
         const fn = lines.slice(start, end + 1).join('\n');
         const owner = (p: string) =>
-            execFileSync('bash', ['-c', `RECORDER_SCRIPT=/usr/local/lib/inflect-capacity/inflect-capacity-record.sh RECORDER_UNIT=inflect-capacity-record PARSER_SCRIPT=/usr/local/lib/inflect-parser/inflect-parser-window.sh PARSER_START_UNIT=inflect-parser-start PARSER_STOP_UNIT=inflect-parser-stop\n${fn}\nhost_config_owner "$1"`, '_', p], {
+            execFileSync('bash', ['-c', `RECORDER_SCRIPT=/usr/local/lib/inflect-capacity/inflect-capacity-record.sh RECORDER_UNIT=inflect-capacity-record PARSER_SCRIPT=/usr/local/lib/inflect-parser/inflect-parser-window.sh PARSER_START_UNIT=inflect-parser-start PARSER_STOP_UNIT=inflect-parser-stop PRUNE_SCRIPT=/usr/local/lib/inflect-images/inflect-prune-unnamed.sh PRUNE_UNIT=inflect-prune-unnamed\n${fn}\nhost_config_owner "$1"`, '_', p], {
                 encoding: 'utf8',
             }).trim();
         expect(hostConfigSet().map((e) => owner(e.remote))).toEqual([
@@ -466,6 +466,9 @@ describe('the units, and how apply.sh installs them', () => {
             'parser-window',
             'parser-window',
             'parser-window',
+            'image-prune',
+            'image-prune',
+            'image-prune',
         ]);
         expect(owner('/etc/systemd/system/something-else.service')).toBe('none');
         // The constants the function reads are the ones apply.sh sets.
@@ -477,6 +480,10 @@ describe('the units, and how apply.sh installs them', () => {
             'PARSER_SCRIPT="/usr/local/lib/inflect-parser/inflect-parser-window.sh"',
             'PARSER_START_UNIT="inflect-parser-start"',
             'PARSER_STOP_UNIT="inflect-parser-stop"',
+        ]);
+        expect(code(APPLY).filter((l) => /^PRUNE_(SCRIPT|UNIT)=/.test(l))).toEqual([
+            'PRUNE_UNIT="inflect-prune-unnamed"',
+            'PRUNE_SCRIPT="/usr/local/lib/inflect-images/inflect-prune-unnamed.sh"',
         ]);
     });
 

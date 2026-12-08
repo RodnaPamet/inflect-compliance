@@ -1,0 +1,24 @@
+#
+# Remove the unnamed images no container uses (#6178). Started once a day by
+# inflect-prune-unnamed.timer; installed, with the script it runs, by
+# deploy/apply.sh's host config set. Read back by the `VM check` action
+# `image-prune`.
+#
+# The script is installed 0644 and run through bash, so no executable is placed
+# on the host. It asks docker for containers and images and removes unnamed,
+# unused images by id; it writes nothing else.
+#
+[Unit]
+Description=Remove unnamed images no container uses (#6178)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/lib/inflect-images/inflect-prune-unnamed.sh
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=128M
+TimeoutStartSec=900
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes

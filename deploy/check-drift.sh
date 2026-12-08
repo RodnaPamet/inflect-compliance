@@ -119,6 +119,11 @@ APPLIABLE=(
     "${SCRIPT_DIR}/parser/inflect-parser-start.timer:/etc/systemd/system/inflect-parser-start.timer"
     "${SCRIPT_DIR}/parser/inflect-parser-stop.service:/etc/systemd/system/inflect-parser-stop.service"
     "${SCRIPT_DIR}/parser/inflect-parser-stop.timer:/etc/systemd/system/inflect-parser-stop.timer"
+    # The unnamed-image prune (#6178), host config too: apply.sh pushes the
+    # script and its service/timer from HOST_CONFIG_SET and enables the timer.
+    "${SCRIPT_DIR}/images/inflect-prune-unnamed.sh:/usr/local/lib/inflect-images/inflect-prune-unnamed.sh"
+    "${SCRIPT_DIR}/images/inflect-prune-unnamed.service:/etc/systemd/system/inflect-prune-unnamed.service"
+    "${SCRIPT_DIR}/images/inflect-prune-unnamed.timer:/etc/systemd/system/inflect-prune-unnamed.timer"
 )
 
 # UNRECONCILED: watched, reported, NOT pushed by apply.sh. Each entry owes a

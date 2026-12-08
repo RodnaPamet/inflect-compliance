@@ -59,6 +59,10 @@
 #                        size, age, and the containers (running or stopped) that
 #                        use it; plus Docker's own disk-use summary. Names and
 #                        sizes only (#6178, what a prune would take)
+#   image-prune          the unnamed-image prune's host timer (enabled, active,
+#                        next and last run, last result) and its own
+#                        `image-prune:` journal lines over 8 days: ids, sizes
+#                        and counts (#6178)
 #   managed-agents-workspace-header
 #                        the Managed Agents engine's workspace-header tally
 #                        lines in the app's and the worker's logs over the last
@@ -869,6 +873,44 @@ managed-agents-workspace-header)
     printf '%s' "$all" | awk "$MANAGED_AGENTS_TALLY_SUMMER"
     ;;
 
+image-prune)
+    # #6178: a daily host timer removes the images whose repository and tag are
+    # both `<none>` and that no container uses. This reports whether the timer
+    # is installed and live, its next and last run, the last run's result, and
+    # the script's own fixed `image-prune: ` sentences (ids, sizes, counts).
+    # Fails when the timer is not both enabled and active, or the last run
+    # failed.
+    echo "## Unnamed-image prune (daily 11:47 UTC)"
+    echo
+    unit=inflect-prune-unnamed
+    en="$(systemctl is-enabled "$unit.timer" 2>/dev/null || true)"
+    ac="$(systemctl is-active "$unit.timer" 2>/dev/null || true)"
+    next="$(systemctl show -p NextElapseUSecRealtime --value "$unit.timer" 2>/dev/null || true)"
+    last="$(systemctl show -p LastTriggerUSec --value "$unit.timer" 2>/dev/null || true)"
+    result="$(systemctl show -p Result --value "$unit.service" 2>/dev/null || true)"
+    echo "| Timer | Enabled | Active | Next elapse | Last trigger | Last result |"
+    echo "| --- | --- | --- | --- | --- | --- |"
+    echo "| $unit.timer | ${en:-absent} | ${ac:-absent} | ${next:-none} | ${last:-never} | ${result:-unknown} |"
+    echo
+    echo "## The prune's last lines (8 days)"
+    echo
+    lines="$(journalctl -u "$unit.service" --since -8d -o short-iso --no-pager 2>/dev/null | grep -E ' image-prune: ' | tail -n 40 || true)"
+    if [ -z "$lines" ]; then
+        echo "None in the journal."
+    else
+        printf '%s\n' "$lines" | awk '{ t = $1; sub(/^.* image-prune: /, ""); printf "- %s %s\n", t, $0 }'
+    fi
+    if [ "$en" != enabled ] || [ "$ac" != active ]; then
+        echo
+        echo "The timer is not both enabled and active: install it with the VM apply action host-config-apply."
+        exit 1
+    fi
+    if [ -n "$result" ] && [ "$result" != success ]; then
+        echo
+        echo "The last run did not succeed (result: $result)."
+        exit 1
+    fi
+    ;;
 parser-window)
     # Document parsing Phase 1.3: the parser runs only from 00:15 to 01:45 UTC,
     # started and removed by two host timers. This reports whether both timers

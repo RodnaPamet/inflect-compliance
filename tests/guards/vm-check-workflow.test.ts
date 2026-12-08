@@ -1160,3 +1160,66 @@ esac
         expect(ok.stderr).not.toContain(SENTINEL);
     });
 });
+
+/**
+ * image-prune RUN (#6178), against a fake `systemctl` and `journalctl`: the
+ * check reports the timer and the prune's own `image-prune:` lines, and fails
+ * when the timer is not live or its last run failed.
+ */
+describe('image-prune, run against a fake systemd', () => {
+    function run(state: { enabled: string; active: string; result: string }) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-image-prune-'));
+        const bin = path.join(root, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(
+            path.join(bin, 'systemctl'),
+            `#!/usr/bin/env bash
+case "$1 $2 $3" in
+"is-enabled inflect-prune-unnamed.timer "*) echo ${state.enabled} ;;
+"is-active inflect-prune-unnamed.timer "*) echo ${state.active} ;;
+"show -p NextElapseUSecRealtime") echo "Wed 2026-12-09 11:47:00 UTC" ;;
+"show -p LastTriggerUSec") echo "Tue 2026-12-08 11:47:00 UTC" ;;
+"show -p Result") echo ${state.result} ;;
+*) echo "fake systemctl: $*" >&2; exit 2 ;;
+esac
+`,
+            { mode: 0o755 },
+        );
+        fs.writeFileSync(
+            path.join(bin, 'journalctl'),
+            `#!/usr/bin/env bash
+[ "$1 $2" = "-u inflect-prune-unnamed.service" ] || exit 2
+echo "2026-12-08T11:47:01+00:00 vm bash[1]: image-prune: removed 4d33308b03d3 14.6GB"
+echo "2026-12-08T11:47:02+00:00 vm bash[1]: image-prune: summary: removed 1; refused 0; kept 11; already gone 0"
+echo "2026-12-08T11:47:02+00:00 vm systemd[1]: some other line"
+`,
+            { mode: 0o755 },
+        );
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'image-prune'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin` },
+            encoding: 'utf8',
+        });
+        fs.rmSync(root, { recursive: true, force: true });
+        return { status: p.status, lines: p.stdout.split('\n') };
+    }
+
+    it('reports the live timer and the prune lines, and only those', () => {
+        const r = run({ enabled: 'enabled', active: 'active', result: 'success' });
+        expect(r.status).toBe(0);
+        expect(r.lines).toContain(
+            '| inflect-prune-unnamed.timer | enabled | active | Wed 2026-12-09 11:47:00 UTC | Tue 2026-12-08 11:47:00 UTC | success |',
+        );
+        expect(r.lines.filter((l) => l.startsWith('- '))).toEqual([
+            '- 2026-12-08T11:47:01+00:00 removed 4d33308b03d3 14.6GB',
+            '- 2026-12-08T11:47:02+00:00 summary: removed 1; refused 0; kept 11; already gone 0',
+        ]);
+    });
+
+    it('fails when the timer is not installed and live', () => {
+        expect(run({ enabled: 'disabled', active: 'inactive', result: 'success' }).status).toBe(1);
+    });
+
+    it('fails when the last run failed', () => {
+        expect(run({ enabled: 'enabled', active: 'active', result: 'exit-code' }).status).toBe(1);
+    });
+});
