@@ -3081,11 +3081,13 @@ jobs:
       # This step turns a regression of that kind into a red check instead
       # of a full disk. The ceiling is on the COMPRESSED tar this job already
       # holds, so measuring costs nothing; either defect above returning
-      # would add at least 0.5 GB to it. Raise the number deliberately, with
-      # the reason in the diff, never to get a build through.
+      # would add at least 0.5 GB to it. With both removed the tar measured
+      # 460,253,184 bytes (#6190, down from 1,848,413,184); the ceiling is that
+      # plus about half. Raise the number deliberately, with the reason in the
+      # diff, never to get a build through.
       - name: Image size ceiling (#6178)
         env:
-          IMAGE_TAR_CEILING_BYTES: "1000000000"
+          IMAGE_TAR_CEILING_BYTES: "700000000"
         run: |
           size="$(stat -c %s /tmp/image-${{ github.sha }}.tar)"
           echo "image tar: ${size} bytes; ceiling: ${IMAGE_TAR_CEILING_BYTES} bytes"
