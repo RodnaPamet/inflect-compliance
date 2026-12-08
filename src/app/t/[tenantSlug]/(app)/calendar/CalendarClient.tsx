@@ -63,6 +63,7 @@ import { PageActions } from '@/components/layout/PageActions';
 import { CalendarConnectAction } from '@/app/t/[tenantSlug]/(app)/calendar/_components/connect/CalendarConnectAction';
 import { CalendarConnectOutcome } from '@/app/t/[tenantSlug]/(app)/calendar/_components/connect/CalendarConnectOutcome';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { useLocalizedPlanName } from '@/lib/agentic/use-localized-plan-name';
 
 const DAY_MS = 86_400_000;
 
@@ -138,6 +139,10 @@ function rangeForView(
 export function CalendarClient({ tenantSlug }: CalendarClientProps) {
     const t = useTranslations('calendar');
     const tc = useContentText();
+    // The stock names the audit pilot and the assurance setup store in
+    // English ("Audit procedure: …"), in the reader's language, as every
+    // other page that lists test plans shows them.
+    const planName = useLocalizedPlanName();
     const toast = useToast();
     const perms = usePermissions();
     const tier = useTenantContext().permissions;
@@ -280,14 +285,21 @@ export function CalendarClient({ tenantSlug }: CalendarClientProps) {
     // Localize the server's English title into the display title, and apply
     // the client-side "my deadlines" filter.
     const events: CalendarEvent[] = React.useMemo(() => {
+        const localizedEntityName = (e: CalendarEvent): string | undefined => {
+            if (!e.entityName || !CATALOGUE_NAMED_ENTITY_TYPES.has(e.entityType)) return e.entityName;
+            // A test plan's stock name first (the pilot's and the assurance
+            // setup's), then any catalogue title it carries.
+            if (e.entityType === 'CONTROL_TEST_PLAN') {
+                const stock = planName(e.entityName);
+                if (stock !== e.entityName) return stock;
+            }
+            return tc(e.entityName);
+        };
         let list = (calQuery.data?.events ?? []).map((e) => ({
             ...e,
             title: composeEventTitle(t, {
                 ...e,
-                entityName:
-                    e.entityName && CATALOGUE_NAMED_ENTITY_TYPES.has(e.entityType)
-                        ? tc(e.entityName)
-                        : e.entityName,
+                entityName: localizedEntityName(e),
             }),
             detail:
                 e.detail && CATALOGUE_DETAIL_ENTITY_TYPES.has(e.entityType)
@@ -298,7 +310,7 @@ export function CalendarClient({ tenantSlug }: CalendarClientProps) {
             list = list.filter((e) => e.ownerUserId === currentUserId);
         }
         return list;
-    }, [calQuery.data, t, tc, mineOnly, currentUserId]);
+    }, [calQuery.data, t, tc, planName, mineOnly, currentUserId]);
 
     const truncation = calQuery.data?.truncation;
     const omittedSources = calQuery.data?.omittedSources ?? [];

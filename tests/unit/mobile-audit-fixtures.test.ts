@@ -8,9 +8,27 @@
  * reason on every route that needed it ("setup failed: <why>") and never
  * stops the fixtures after it; and a second run creates no second record.
  */
-import { FIXTURES, setUpAuditFixtures, tokenFromUrl, type FixtureApi, type SetupOutcome } from '../../scripts/mobile-audit/fixtures';
+/*
+    The workpaper fixture hands one procedure plan to the real test runner, as
+    the scheduler would. Here the runner is a fake that writes the workpaper
+    into whichever rows the case gives it (`runWritesWorkpaperInto`).
+*/
+const mockRunner = jest.fn();
+jest.mock('@/app-layer/jobs/control-test-runner', () => ({ runControlTestRunner: (...a: unknown[]) => mockRunner(...a) }));
+jest.mock('@/app-layer/services/agent-control-tests', () => ({ registerAgenticControlTestHandler: jest.fn() }));
+
+import {
+    AUDIT_EXTERNAL_AUDITOR,
+    AUDIT_EXTERNAL_AUDITOR_AREAS,
+    FIXTURES,
+    setUpAuditFixtures,
+    tokenFromUrl,
+    type FixtureApi,
+    type SetupOutcome,
+} from '../../scripts/mobile-audit/fixtures';
 import { RESOLVERS, resolveRoute, type ResolveContext } from '../../scripts/mobile-audit/resolve';
 import { paramsOf, audienceOf, type AppRoute } from '../../scripts/mobile-audit/routes';
+import { LIBRARY_V1_PROCEDURE_IDS } from '@/lib/agentic/audit-procedure-library';
 
 /** Routes the seed alone cannot fill, which the setup must. */
 const SETUP_ROUTES = [
@@ -32,7 +50,25 @@ const SETUP_ROUTES = [
     '/audit/shared/[token]',
     '/invite/[token]',
     '/invite/org/[token]',
+    '/t/[tenantSlug]/external-audit/[area]',
+    '/t/[tenantSlug]/external-audit/[area]/[id]',
 ];
+
+/** The runner writes one workpaper into `rows`, as a real run does. */
+function runWritesWorkpaperInto(rows: Record<string, unknown>) {
+    mockRunner.mockReset().mockImplementation(async () => {
+        rows.auditWorkpaper = { id: 'wp-1' };
+        return { status: 'COMPLETED', runId: 'run-1' };
+    });
+}
+
+/** The pilot's answer once the auditor is scored: active, plans scheduled. */
+const PILOT_ACTIVE = {
+    ok: true,
+    applied: true,
+    agentId: 'ag-1',
+    steps: [{ kind: 'ACTIVATE', outcome: 'CHANGED', detail: '' }, { kind: 'PLAN', outcome: 'CHANGED', detail: '' }],
+};
 
 const route = (pattern: string): AppRoute => ({ pattern, file: '', audience: audienceOf(pattern), params: paramsOf(pattern) });
 
@@ -88,6 +124,8 @@ const EVERYTHING = {
     nis2GapAssignment: { id: 'n1' }, orgSecurityInitiative: { id: 'oi1' }, auditPack: { id: 'pk1' },
     vendorAssessmentTemplate: { id: 'tpl1' },
     auditEvidenceRequest: { id: 'er1' }, auditWorkpaper: { id: 'wp1' },
+    // An ACTIVE External auditor membership (and, for the other fixtures, a member).
+    tenantMembership: { id: 'm1' },
 };
 
 describe('fixture setup', () => {
@@ -140,7 +178,7 @@ describe('fixture setup', () => {
         ]));
     });
 
-    it('opens the evidence request WITH a requestee, and makes the owner second line before the pilot', async () => {
+    it('opens the evidence request WITH a requestee, and names a second-line member, not the owner, as the auditor\'s owner', async () => {
         /*
             These two fixtures are in `EVERYTHING`, so every case above skips
             them — which is how both of them shipped broken and failed on the
@@ -155,33 +193,106 @@ describe('fixture setup', () => {
             ...TOKEN_ANSWERS,
             [/\/audits\/evidence-requests$/, { id: 'er-1' }],
             [/\/line-of-defence$/, {}],
-            [/\/audit-pilot$/, { ok: true, applied: true, agentId: 'ag-1', steps: [{ kind: 'PLAN', outcome: 'CHANGED', detail: '' }] }],
-            [/\/runs$/, { id: 'run-1' }],
+            [/\/audit-pilot$/, PILOT_ACTIVE],
+            [/\/risk-assessment\/complete$/, {}],
         ], calls, bodies);
-        const missing = {
+        const missing: Record<string, unknown> = {
             ...EVERYTHING,
             auditEvidenceRequest: null,
             auditWorkpaper: null,
             audit: { id: 'a1' },
             tenantMembership: { id: 'm1', userId: 'u-other' },
             controlTestPlan: { id: 'ctp1' },
+            control: { id: 'c1' },
         };
+        runWritesWorkpaperInto(missing);
         const out = await setUpAuditFixtures(api, api, ctx(missing));
         expect(out.failed).toEqual(new Map());
         expect(out.created).toEqual(expect.arrayContaining(['evidence request', 'audit workpaper']));
-        expect(calls).toEqual(expect.arrayContaining([
-            'POST /api/t/acme-corp/audits/evidence-requests',
+        // The pilot registers the auditor, the owner scores it, the pilot's
+        // second run activates it, and one plan goes to the runner.
+        expect(calls.filter((c) => /audit-pilot|risk-assessment|line-of-defence/.test(c))).toEqual([
             'PUT /api/t/acme-corp/admin/members/m1/line-of-defence',
             'POST /api/t/acme-corp/admin/agents/audit-pilot',
-            'POST /api/t/acme-corp/tests/plans/ctp1/runs',
-        ]));
+            'POST /api/t/acme-corp/admin/agents/ag-1/risk-assessment/complete',
+            'POST /api/t/acme-corp/admin/agents/audit-pilot',
+        ]);
+        expect(mockRunner).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 't1', testPlanId: 'ctp1' }));
         // A requestee who is not the caller, and opened rather than drafted:
         // the resolver takes the newest NON-draft request.
         const request = bodies.find(([k]) => k.endsWith('/audits/evidence-requests'))?.[1] as Record<string, unknown>;
         expect(request).toMatchObject({ auditId: 'a1', open: true, requesteeIds: ['u-other'] });
         // Second line, because the pilot refuses any other owner and the seed
-        // declares no line at all.
+        // declares no line at all. It is set on ANOTHER member's membership:
+        // an OWNER setting their own is refused 403, which failed the audit
+        // every night until the pilot could be told whose auditor it is.
         expect(bodies.find(([k]) => k.endsWith('/line-of-defence'))?.[1]).toEqual({ lineOfDefence: 'SECOND' });
+        // Every library-v1 procedure is named the one control the fake
+        // database answers, because the seed maps none of them by clause.
+        expect(bodies.find(([k]) => k.endsWith('/audit-pilot'))?.[1]).toEqual({
+            apply: true,
+            ownerUserId: 'u-other',
+            controls: Object.fromEntries(LIBRARY_V1_PROCEDURE_IDS.map((p) => [p, 'c1'])),
+        });
+    });
+
+    it('leaves a member already on the second line as it is', async () => {
+        const calls: string[] = [];
+        const api = fakeApi([
+            ...TOKEN_ANSWERS,
+            [/\/audit-pilot$/, PILOT_ACTIVE],
+            [/\/risk-assessment\/complete$/, {}],
+        ], calls);
+        const rows: Record<string, unknown> = {
+            ...EVERYTHING,
+            auditWorkpaper: null,
+            tenantMembership: { id: 'm1', userId: 'u-other', lineOfDefence: 'SECOND' },
+            controlTestPlan: { id: 'ctp1' },
+            control: { id: 'c1' },
+        };
+        runWritesWorkpaperInto(rows);
+        const out = await setUpAuditFixtures(api, api, ctx(rows));
+        expect(out.failed).toEqual(new Map());
+        expect(calls.some((c) => c.endsWith('/line-of-defence'))).toBe(false);
+        expect(calls).toContain('POST /api/t/acme-corp/admin/agents/audit-pilot');
+    });
+
+    it('fails, naming the steps, when the auditor is not activated, and runs no plan', async () => {
+        mockRunner.mockReset();
+        const api = fakeApi([
+            ...TOKEN_ANSWERS,
+            [/\/audit-pilot$/, { ok: true, applied: true, agentId: 'ag-1', steps: [{ kind: 'ACTIVATE', outcome: 'PENDING', waitingOn: 'UNSCORED' }] }],
+            [/\/risk-assessment\/complete$/, {}],
+        ], []);
+        const out = await setUpAuditFixtures(api, api, ctx({
+            ...EVERYTHING,
+            auditWorkpaper: null,
+            tenantMembership: { id: 'm1', userId: 'u-other', lineOfDefence: 'SECOND' },
+            controlTestPlan: { id: 'ctp1' },
+            control: { id: 'c1' },
+        }));
+        expect(out.failed.get('audit workpaper')).toContain('did not activate the auditor');
+        expect(out.failed.get('audit workpaper')).toContain('ACTIVATE=PENDING(UNSCORED)');
+        expect(mockRunner).not.toHaveBeenCalled();
+    });
+
+    it('fails, naming the runner\'s answer, when the plan ran and wrote no workpaper', async () => {
+        mockRunner.mockReset().mockResolvedValue({ status: 'SKIPPED', reason: 'AUDITOR_INACTIVE' });
+        const api = fakeApi([
+            ...TOKEN_ANSWERS,
+            [/\/audit-pilot$/, PILOT_ACTIVE],
+            [/\/risk-assessment\/complete$/, {}],
+        ], []);
+        const out = await setUpAuditFixtures(api, api, ctx({
+            ...EVERYTHING,
+            auditWorkpaper: null,
+            tenantMembership: { id: 'm1', userId: 'u-other', lineOfDefence: 'SECOND' },
+            controlTestPlan: { id: 'ctp1' },
+            control: { id: 'c1' },
+        }));
+        expect(out.failed.get('audit workpaper')).toContain('wrote no audit workpaper');
+        expect(out.failed.get('audit workpaper')).toContain('AUDITOR_INACTIVE');
+        expect(out.created).not.toContain('audit workpaper');
     });
 
     it("reports the pilot's OWN refusal, not a sentence of its own", async () => {
@@ -194,7 +305,7 @@ describe('fixture setup', () => {
             [/\/line-of-defence$/, {}],
             [/\/audit-pilot$/, { ok: false, refusal: 'OWNER_NOT_INDEPENDENT', detail: 'owner-1 cannot own an auditor: owns a scanned agent.' }],
         ], []);
-        const out = await setUpAuditFixtures(api, api, ctx({ ...EVERYTHING, auditEvidenceRequest: null, auditWorkpaper: null, audit: { id: 'a1' }, tenantMembership: { id: 'm1', userId: 'u-other' } }));
+        const out = await setUpAuditFixtures(api, api, ctx({ ...EVERYTHING, auditEvidenceRequest: null, auditWorkpaper: null, audit: { id: 'a1' }, tenantMembership: { id: 'm1', userId: 'u-other' }, control: { id: 'c1' } }));
         expect(out.failed.get('audit workpaper')).toContain('OWNER_NOT_INDEPENDENT');
         expect(out.failed.get('audit workpaper')).toContain('owns a scanned agent');
     });
@@ -215,6 +326,75 @@ describe('fixture setup', () => {
         expect(tokenFromUrl('/invite/org/xyz', '/invite/org/')).toBe('xyz');
         expect(() => tokenFromUrl('/elsewhere/xyz', '/invite/')).toThrow();
         expect(() => tokenFromUrl(undefined, '/invite/')).toThrow();
+    });
+});
+
+
+describe('the External auditor fixture', () => {
+    const fixture = FIXTURES.find((f) => f.what === 'External auditor')!;
+    const rows = { ...EVERYTHING, tenantMembership: null };
+
+    function sessionsFor(register: unknown) {
+        const calls: string[] = [];
+        const bodies: Array<[string, unknown]> = [];
+        const anonymous = fakeApi([[/\/api\/auth\/register$/, register]], calls, bodies);
+        const auditor = fakeApi([[/\/api\/invites\/inv-raw$/, { ok: true }]], calls, bodies);
+        const signedIn: string[] = [];
+        return {
+            calls, bodies, signedIn,
+            sessions: { anonymous, signIn: async (u: { email: string }) => { signedIn.push(u.email); return auditor; } },
+        };
+    }
+
+    it('registers the auditor, the owner invites them, and they redeem it in their own session', async () => {
+        const s = sessionsFor({ ok: true });
+        const ownerCalls: string[] = [];
+        const ownerBodies: Array<[string, unknown]> = [];
+        const owner = fakeApi([[/\/admin\/external-auditors$/, { url: '/invite/inv-raw' }]], ownerCalls, ownerBodies);
+        const out = await setUpAuditFixtures(owner, owner, ctx(rows), [fixture], s.sessions);
+        expect(out.failed).toEqual(new Map());
+        expect(out.created).toEqual(['External auditor']);
+        expect(s.calls).toEqual(['POST /api/auth/register', 'POST /api/invites/inv-raw']);
+        expect(s.signedIn).toEqual([AUDIT_EXTERNAL_AUDITOR.email]);
+        const invite = ownerBodies.find(([k]) => k.endsWith('/admin/external-auditors'))![1] as {
+            email: string; grant: { scopeMode: string; areas: Array<{ area: string; canView: boolean; canDownload: boolean }> };
+        };
+        expect(invite.email).toBe(AUDIT_EXTERNAL_AUDITOR.email);
+        expect(invite.grant.scopeMode).toBe('WORKSPACE');
+        expect(invite.grant.areas.map((a) => a.area).sort()).toEqual([...AUDIT_EXTERNAL_AUDITOR_AREAS].sort());
+        expect(invite.grant.areas.every((a) => a.canView && !a.canDownload)).toBe(true);
+        // Registering with no workspace name is refused without an invitation cookie.
+        const register = s.bodies.find(([k]) => k.endsWith('/api/auth/register'))![1] as { orgName?: string };
+        expect(register.orgName).toBeTruthy();
+    });
+
+    it('takes an account registered by an earlier run', async () => {
+        const s = sessionsFor(new Error('POST /api/auth/register → 409 EMAIL_ALREADY_REGISTERED'));
+        const owner = fakeApi([[/\/admin\/external-auditors$/, { url: '/invite/inv-raw' }]], []);
+        const out = await setUpAuditFixtures(owner, owner, ctx(rows), [fixture], s.sessions);
+        expect(out.failed).toEqual(new Map());
+        expect(s.calls).toContain('POST /api/invites/inv-raw');
+    });
+
+    it('fails, naming why, when registering fails for another reason', async () => {
+        const s = sessionsFor(new Error('POST /api/auth/register → 500 boom'));
+        const owner = fakeApi([[/\/admin\/external-auditors$/, { url: '/invite/inv-raw' }]], []);
+        const out = await setUpAuditFixtures(owner, owner, ctx(rows), [fixture], s.sessions);
+        expect(out.failed.get('External auditor')).toMatch(/500 boom/);
+    });
+
+    it('fails without sessions to act as the auditor', async () => {
+        const owner = fakeApi([], []);
+        const out = await setUpAuditFixtures(owner, owner, ctx(rows), [fixture]);
+        expect(out.failed.get('External auditor')).toMatch(/needs sessions/);
+    });
+
+    it('creates nothing when the workspace already has an External auditor', async () => {
+        const s = sessionsFor({ ok: true });
+        const owner = fakeApi([], []);
+        const out = await setUpAuditFixtures(owner, owner, ctx(EVERYTHING), [fixture], s.sessions);
+        expect(out.created).toEqual([]);
+        expect(s.calls).toEqual([]);
     });
 });
 
@@ -256,6 +436,15 @@ describe('resolving the routes the setup serves', () => {
         // The review page shows the same assessment the link was minted for.
         expect(url('/t/[tenantSlug]/admin/vendor-assessment-reviews/[assessmentId]')).toBe('/t/acme-corp/admin/vendor-assessment-reviews/va-1');
         expect(url('/t/[tenantSlug]/agents/[agentId]')).toBe('/t/acme-corp/agents/ag1');
+        // The External auditor's pages: a shared area, and the frozen pack in it.
+        expect(url('/t/[tenantSlug]/external-audit/[area]')).toBe('/t/acme-corp/external-audit/risks');
+        expect(url('/t/[tenantSlug]/external-audit/[area]/[id]')).toBe('/t/acme-corp/external-audit/audit-packs/pk1');
+    });
+
+    it('measures the External auditor\'s pages as the External auditor', () => {
+        expect(audienceOf('/t/[tenantSlug]/external-audit')).toBe('external-auditor');
+        expect(audienceOf('/t/[tenantSlug]/external-audit/[area]/[id]')).toBe('external-auditor');
+        expect(audienceOf('/t/[tenantSlug]/external-auditors')).toBe('tenant');
     });
 
     it('without the setup, a token route says only the setup can mint one', async () => {

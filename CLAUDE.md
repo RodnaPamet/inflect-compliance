@@ -2927,6 +2927,12 @@ registered auditor agent. Six rules, each held by a test or a lint rule:
   workspace with a single OWNER the caller can never be a valid owner. The caller
   still performs every write and still needs its keys; naming an owner moves only
   who is accountable, and so whose line of defence and independence are read.
+  That includes the plans' FIRST set-up, the one exception to the owner-only
+  rule (owner decision 2026-12-07): `scheduleTestPlan`'s `firstSetUpByPilot`,
+  passed by the pilot alone (`tests/guards/procedure-plan-pilot-first-setup.test.ts`),
+  admits a person putting a procedure on a plan that carries none yet, when the
+  plan's owner is the named auditor's owner (`pilotMayFirstSetUpProcedurePlan`).
+  Every later change, pause or delete is the owner's.
 
 **Internal audit's sampling of the workpapers** (step 3d, #3677) is the check on
 the auditor. The DAILY sweep (`jobs/audit-workpaper-sample-review.ts`) draws

@@ -24,6 +24,7 @@
  */
 import { generateKeyPairSync } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
+import { LIBRARY_V1_PROCEDURE_IDS } from '@/lib/agentic/audit-procedure-library';
 import type { ResolveContext } from './resolve';
 
 /** The tokens minted this run, raw. Only their hashes are stored. */
@@ -51,12 +52,25 @@ export interface FixtureApi {
     put: <T = unknown>(path: string, data: unknown) => Promise<T>;
 }
 
+/**
+ * Sessions other than the owners', for a fixture that must act as somebody
+ * else: register an account (anonymously) and act as it once it exists.
+ */
+export interface FixtureSessions {
+    /** The product's API with no session, as a stranger reaches it. */
+    anonymous: FixtureApi;
+    /** Sign `user` in with a password and return the API as them. */
+    signIn: (user: { email: string; password: string }) => Promise<FixtureApi>;
+}
+
 interface FixtureEnv {
     api: FixtureApi;
     c: ResolveContext;
     tokens: MintedTokens;
     /** The signed-in tenant owner's user id, read from their session. */
     ownerUserId: () => Promise<string>;
+    /** Absent where the caller provides none; a fixture that needs them says so. */
+    sessions?: FixtureSessions;
 }
 
 export interface Fixture {
@@ -75,6 +89,19 @@ export interface Fixture {
 export const AUDIT_INVITEE = 'mobile-audit-invitee@example.com';
 export const AUDIT_ORG_INVITEE = 'mobile-audit-org-invitee@example.com';
 export const AUDIT_VENDOR_RESPONDENT = 'mobile-audit-respondent@example.com';
+/**
+ * The External auditor the audit invites and signs in as. A throwaway
+ * account on a throwaway database, as the seeded users' shared password is;
+ * fixed, so a later run can sign in as an auditor an earlier run invited.
+ */
+export const AUDIT_EXTERNAL_AUDITOR = {
+    email: 'mobile-audit-external-auditor@example.com',
+    password: 'Iso!mobile-audit-external-auditor-5e1c0a7d', // pragma: allowlist secret
+    name: 'Mobile audit External auditor',
+    workspace: 'Mobile audit External auditor firm',
+} as const;
+/** The areas the audit's External auditor is shared: one list, and the one area with a detail page. */
+export const AUDIT_EXTERNAL_AUDITOR_AREAS = ['RISKS', 'AUDIT_PACKS'] as const;
 /** `.invalid` never resolves (RFC 2606): the peer's card is unreadable, so its key is pasted. */
 export const AUDIT_PEER_CARD_URL = 'https://mobile-audit-peer.example.invalid/.well-known/agent-card.json';
 
@@ -228,20 +255,47 @@ export const FIXTURES: readonly Fixture[] = [
         what: 'audit workpaper',
         audience: 'tenant',
         exists: async ({ db, tenantId }) => !!(await db.auditWorkpaper.findFirst({ where: { tenantId }, select: { id: true } })),
-        run: async ({ api, c, ownerUserId }) => {
+        run: async ({ api, c }) => {
             /*
-                THE PILOT REFUSES AN OWNER WHO IS NOT SECOND LINE, and the seed
-                declares no line of defence at all — the column is NULL, which
-                reads as "not declared" and satisfies no check. So this is set
-                first, through the route a person would use.
+                THE AUDITOR'S OWNER IS THE SEEDED EDITOR, NOT THE SIGNED-IN OWNER.
+
+                The pilot wants its owner on the SECOND line, and the seed
+                declares no line of defence at all. An OWNER may not set the
+                line on their own membership ("a line its holder declared is a
+                claim, not a control"), and the seeded workspace has one OWNER,
+                so this fixture's earlier PUT on the owner's own membership was
+                refused 403 every night. Since #6179 the pilot takes another
+                member as the auditor's owner: the owner declares that member
+                second line, through the route a person would use, and names
+                them. The owner still makes every write, as the pilot requires.
             */
-            const owner = await ownerUserId();
-            const membership = await c.db.tenantMembership.findFirst({
-                where: { tenantId: c.tenantId, userId: owner },
+            const auditorOwner = await c.db.tenantMembership.findFirst({
+                where: { tenantId: c.tenantId, status: 'ACTIVE', role: 'EDITOR' },
+                orderBy: { createdAt: 'asc' },
+                select: { id: true, userId: true, lineOfDefence: true },
+            });
+            if (!auditorOwner) throw new Error('needs an active EDITOR to own the auditor, and the seeded workspace holds none');
+            if (auditorOwner.lineOfDefence !== 'SECOND') {
+                await api.put(`/api/t/${c.tenantSlug}/admin/members/${auditorOwner.id}/line-of-defence`, { lineOfDefence: 'SECOND' });
+            }
+
+            /*
+                EVERY PROCEDURE IS NAMED ONE CONTROL, the workspace's oldest.
+
+                Left to itself the pilot maps each procedure to a control by
+                its ISO 27001 clauses, and the seeded workspace holds none
+                under A.5.16 / A.5.18 / A.6.5, so it refused CONTROL_MISSING
+                for iam.leaver_timeliness. A workpaper needs one procedure run
+                on some live control, not the right one, so the fixture names
+                the same control for all of them, as the refusal says to.
+            */
+            const control = await c.db.control.findFirst({
+                where: { tenantId: c.tenantId, deletedAt: null },
+                orderBy: { createdAt: 'asc' },
                 select: { id: true },
             });
-            if (!membership) throw new Error('the signed-in owner holds no membership of the seeded workspace');
-            await api.put(`/api/t/${c.tenantSlug}/admin/members/${membership.id}/line-of-defence`, { lineOfDefence: 'SECOND' });
+            if (!control) throw new Error('needs a live control for the procedures to run on, and the seeded workspace holds none');
+            const controls = Object.fromEntries(LIBRARY_V1_PROCEDURE_IDS.map((procedure) => [procedure, control.id]));
 
             /*
                 AND THE PILOT RETURNS ITS REFUSAL RATHER THAN THROWING.
@@ -254,14 +308,52 @@ export const FIXTURES: readonly Fixture[] = [
                 so the NEXT failure says which precondition stopped it.
             */
             type PilotStepLine = { kind?: string; outcome?: string; waitingOn?: string };
-            const pilot = await api.post<{
+            type PilotAnswer = {
                 ok?: boolean;
                 refusal?: string;
                 detail?: string;
+                agentId?: string | null;
                 steps?: readonly PilotStepLine[];
-            }>(`/api/t/${c.tenantSlug}/admin/agents/audit-pilot`, { apply: true });
-            if (pilot && pilot.ok === false) {
-                throw new Error(`the audit pilot refused: ${String(pilot.refusal)} — ${String(pilot.detail)}`);
+            };
+            const pilotPath = `/api/t/${c.tenantSlug}/admin/agents/audit-pilot`;
+            const pilotBody = { apply: true, ownerUserId: auditorOwner.userId, controls };
+            const stepsOf = (answer: PilotAnswer | undefined) =>
+                answer?.steps?.length
+                    ? answer.steps.map((x) => `${x.kind}=${x.outcome}${x.waitingOn ? `(${x.waitingOn})` : ''}`).join(' ')
+                    : 'no steps reported';
+            const callPilot = async (): Promise<PilotAnswer> => {
+                const answer = await api.post<PilotAnswer>(pilotPath, pilotBody);
+                if (answer && answer.ok === false) {
+                    throw new Error(`the audit pilot refused: ${String(answer.refusal)} — ${String(answer.detail)}`);
+                }
+                return answer;
+            };
+            const pilot = await callPilot();
+            if (!pilot?.agentId) {
+                throw new Error(`the audit pilot registered no auditor; its steps were: ${stepsOf(pilot)}`);
+            }
+
+            /*
+                THE AUDITOR IS SCORED, THEN ACTIVATED, THEN ONE PLAN RUNS.
+
+                The pilot leaves the auditor in DRAFT until its risk assessment
+                is complete (activate PENDING, UNSCORED), and a DRAFT auditor
+                runs nothing. So the owner completes the assessment, as the
+                agentic E2E journeys do, and the pilot's second run activates it.
+
+                No route runs a plan through the test runner: `POST …/runs` only
+                records a manual run, which is why this fixture once reported
+                "created" with no workpaper written. A workpaper is written by
+                the runner, in its own transaction, when the scheduler finds the
+                plan due; the procedure plans are monthly or quarterly, so the
+                fixture does what the scheduler would and hands one plan to the
+                runner. It then checks the workpaper exists: FAIL CLOSED.
+            */
+            await api.post(`/api/t/${c.tenantSlug}/admin/agents/${pilot.agentId}/risk-assessment/complete`);
+            const activated = await callPilot();
+            const activate = activated?.steps?.find((x) => x.kind === 'ACTIVATE');
+            if (activate?.outcome !== 'CHANGED' && activate?.outcome !== 'UNCHANGED') {
+                throw new Error(`the audit pilot did not activate the auditor; its steps were: ${stepsOf(activated)}`);
             }
             const plan = await c.db.controlTestPlan.findFirst({
                 where: { tenantId: c.tenantId, automationType: 'INTEGRATION' },
@@ -269,12 +361,13 @@ export const FIXTURES: readonly Fixture[] = [
                 select: { id: true },
             });
             if (!plan) {
-                const steps = pilot?.steps?.length
-                    ? pilot.steps.map((x) => `${x.kind}=${x.outcome}${x.waitingOn ? `(${x.waitingOn})` : ''}`).join(' ')
-                    : 'no steps reported';
-                throw new Error(`the audit pilot set up no procedure test plan to run; its steps were: ${steps}`);
+                throw new Error(`the audit pilot set up no procedure test plan to run; its steps were: ${stepsOf(activated)}`);
             }
-            await api.post(`/api/t/${c.tenantSlug}/tests/plans/${plan.id}/runs`, {});
+            const result = await runProcedurePlan(c.tenantId, plan.id);
+            const workpaper = await c.db.auditWorkpaper.findFirst({ where: { tenantId: c.tenantId }, select: { id: true } });
+            if (!workpaper) {
+                throw new Error(`the procedure plan ran and wrote no audit workpaper; the runner answered ${JSON.stringify(result)}`);
+            }
         },
     },
     {
@@ -441,6 +534,55 @@ export const FIXTURES: readonly Fixture[] = [
             tokens.orgInvite = tokenFromUrl(r.url, '/invite/org/');
         },
     },
+    {
+        /**
+         * The External auditor's namespace (#6043) admits that role alone, so
+         * its pages are measured signed in as one (`external-auditor`
+         * audience). Since #6044 an owner invites one from the External
+         * auditors pane; this does the same through its route, as the
+         * invitation E2E does: the auditor registers an account of their own,
+         * the owner invites that address sharing Risks and Audit packs across
+         * the workspace, and the auditor redeems the invitation in their own
+         * session. The audit then signs them in afresh, so the session
+         * carries the new membership.
+         */
+        what: 'External auditor',
+        audience: 'tenant',
+        exists: async ({ db, tenantId }) =>
+            !!(await db.tenantMembership.findFirst({ where: { tenantId, role: 'EXTERNAL_AUDITOR', status: 'ACTIVE' }, select: { id: true } })),
+        run: async ({ api, c, sessions }) => {
+            if (!sessions) throw new Error('needs sessions other than the owners\' to register and redeem as the auditor');
+            const auditor = AUDIT_EXTERNAL_AUDITOR;
+            try {
+                await sessions.anonymous.post('/api/auth/register', {
+                    action: 'register',
+                    email: auditor.email,
+                    password: auditor.password,
+                    name: auditor.name,
+                    // As the invitation E2E registers its auditor: an account
+                    // with a workspace of its own. Without one, registering
+                    // needs an invitation cookie set by the invite page.
+                    orgName: auditor.workspace,
+                });
+            } catch (e) {
+                // Registered by an earlier run whose invitation was never redeemed.
+                if (!/→ 409\b/.test(messageOf(e))) throw e;
+            }
+            const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+            const invite = await api.post<{ url: string }>(`/api/t/${c.tenantSlug}/admin/external-auditors`, {
+                email: auditor.email,
+                grant: {
+                    areas: AUDIT_EXTERNAL_AUDITOR_AREAS.map((area) => ({ area, canView: true, canDownload: false })),
+                    scopeMode: 'WORKSPACE',
+                    cycleIds: [],
+                    expiresAt,
+                },
+            });
+            const token = tokenFromUrl(invite.url, '/invite/');
+            const asAuditor = await sessions.signIn(auditor);
+            await asAuditor.post(`/api/invites/${encodeURIComponent(token)}`);
+        },
+    },
 ];
 
 export function apiFor(request: APIRequestContext): FixtureApi {
@@ -465,11 +607,31 @@ function messageOf(e: unknown): string {
  * owner (`orgApi`). Never throws: a fixture's failure is its entry in
  * `failed`, and the fixtures after it still run.
  */
+/**
+ * Run one procedure plan on the real test runner, as the scheduler does when
+ * the plan falls due. Imported on use, so loading the fixture list does not
+ * pull in the runner's module graph.
+ */
+async function runProcedurePlan(tenantId: string, planId: string): Promise<unknown> {
+    const [{ runControlTestRunner }, { registerAgenticControlTestHandler }] = await Promise.all([
+        import('@/app-layer/jobs/control-test-runner'),
+        import('@/app-layer/services/agent-control-tests'),
+    ]);
+    registerAgenticControlTestHandler();
+    return runControlTestRunner({
+        tenantId,
+        testPlanId: planId,
+        scheduledForIso: new Date().toISOString(),
+        schedulerJobRunId: `mobile-audit-${planId}`,
+    });
+}
+
 export async function setUpAuditFixtures(
     tenantApi: FixtureApi,
     orgApi: FixtureApi,
     c: ResolveContext,
     fixtures: readonly Fixture[] = FIXTURES,
+    sessions?: FixtureSessions,
 ): Promise<SetupOutcome> {
     const outcome: SetupOutcome = { created: [], minted: [], failed: new Map(), tokens: {} };
     let owner: Promise<string> | null = null;
@@ -483,7 +645,7 @@ export async function setUpAuditFixtures(
     for (const f of fixtures) {
         try {
             if (f.exists && (await f.exists(c))) continue;
-            await f.run({ api: f.audience === 'org' ? orgApi : tenantApi, c, tokens: outcome.tokens, ownerUserId });
+            await f.run({ api: f.audience === 'org' ? orgApi : tenantApi, c, tokens: outcome.tokens, ownerUserId, sessions });
             (f.exists ? outcome.created : outcome.minted).push(f.what);
         } catch (e) {
             outcome.failed.set(f.what, messageOf(e));

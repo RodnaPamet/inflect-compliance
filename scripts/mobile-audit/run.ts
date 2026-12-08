@@ -37,7 +37,7 @@ import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { assertNoUnknownArgs, readValueFlag } from '../lib/value-flag';
-import { signInOrgContext, signInTenantContext } from './auth';
+import { signInAnywhere, signInOrgContext, signInTenantContext } from './auth';
 import { AUDIT_CONFIG_IDS, PHONE_CONFIGS, contextOptionsFor, preferenceCookies, type PhoneConfig, type PhoneConfigId } from './configs';
 import {
     findEnglishLeaks,
@@ -67,7 +67,7 @@ import {
     workspaceLocale,
     type ResolvedRoute,
 } from './resolve';
-import { apiFor, setUpAuditFixtures, type SetupOutcome } from './fixtures';
+import { apiFor, AUDIT_EXTERNAL_AUDITOR, FIXTURES, setUpAuditFixtures, type FixtureSessions, type SetupOutcome } from './fixtures';
 import { enumerateRoutes, routeSlug, type RouteAudience } from './routes';
 import { OPEN_STATES, StateUnavailable, type OpenState } from './states';
 
@@ -136,7 +136,13 @@ interface ConfigContexts {
     contexts: Map<RouteAudience, BrowserContext>;
 }
 
-async function openContexts(browser: Browser, config: PhoneConfig, opts: Options): Promise<ConfigContexts> {
+async function openContexts(
+    browser: Browser,
+    config: PhoneConfig,
+    opts: Options,
+    /** Sign the `external-auditor` audience in; only once the setup has made the auditor. */
+    externalAuditor = false,
+): Promise<ConfigContexts> {
     const contexts = new Map<RouteAudience, BrowserContext>();
     const make = async () => {
         const ctx = await browser.newContext({ ...contextOptionsFor(config), baseURL: opts.baseUrl });
@@ -151,7 +157,44 @@ async function openContexts(browser: Browser, config: PhoneConfig, opts: Options
     await signInOrgContext(org);
     contexts.set('org', org);
     contexts.set('anonymous', await make());
+    if (externalAuditor) {
+        // A failed sign-in leaves the audience without a context, and its
+        // routes are reported uncaptured with the reason, never dropped.
+        const auditor = await make();
+        const page = await auditor.newPage();
+        try {
+            await signInAnywhere(page, AUDIT_EXTERNAL_AUDITOR);
+            contexts.set('external-auditor', auditor);
+        } catch (e) {
+            console.warn(`[mobile-audit] ${config.id}: the External auditor could not sign in: ${(e instanceof Error ? e.message : String(e)).split('\n')[0]}`);
+            await auditor.close();
+        } finally {
+            await page.close().catch(() => {});
+        }
+    }
     return { contexts };
+}
+
+/** Sessions for the fixtures that act as somebody other than the owners. Closed by `closeAll`. */
+function fixtureSessions(browser: Browser, anonymous: BrowserContext, opts: Options): FixtureSessions & { closeAll: () => Promise<void> } {
+    const opened: BrowserContext[] = [];
+    return {
+        anonymous: apiFor(anonymous.request),
+        signIn: async (user) => {
+            const ctx = await browser.newContext({ baseURL: opts.baseUrl });
+            opened.push(ctx);
+            const page = await ctx.newPage();
+            try {
+                await signInAnywhere(page, user);
+            } finally {
+                await page.close().catch(() => {});
+            }
+            return apiFor(ctx.request);
+        },
+        closeAll: async () => {
+            for (const ctx of opened) await ctx.close().catch(() => {});
+        },
+    };
 }
 
 async function capture(
@@ -259,15 +302,24 @@ async function main(): Promise<void> {
     let workspaceByRoute: ReadonlyMap<string, WorkspaceTextMatcher> = new Map();
     let stateJobs: Array<Job | UncapturedPage> = [];
     let setup: SetupOutcome | undefined;
+    let externalAuditor = false;
     const browser = await chromium.launch(opts.chromium ? { executablePath: opts.chromium } : {});
     try {
         const seeded = await resolveContext(db);
         if (opts.createRecords) {
             // SETUP: the fixtures the detail and token routes need, before anything is measured.
             const { contexts } = await openContexts(browser, opts.configs[0], opts);
+            const sessions = fixtureSessions(browser, contexts.get('anonymous')!, opts);
             try {
-                setup = await setUpAuditFixtures(apiFor(contexts.get('tenant')!.request), apiFor(contexts.get('org')!.request), seeded);
+                setup = await setUpAuditFixtures(
+                    apiFor(contexts.get('tenant')!.request),
+                    apiFor(contexts.get('org')!.request),
+                    seeded,
+                    FIXTURES,
+                    sessions,
+                );
             } finally {
+                await sessions.closeAll();
                 for (const c of new Set(contexts.values())) await c.close();
             }
             console.log(`[mobile-audit] setup: created ${setup.created.join(', ') || 'nothing (every record already exists)'}; ` +
@@ -276,6 +328,9 @@ async function main(): Promise<void> {
         }
         const ctx = { ...seeded, setup };
         resolved = await Promise.all(routes.map((r) => resolveRoute(r, ctx)));
+        // Sign the External auditor in only when one of their routes resolved,
+        // i.e. the database holds the membership the sign-in would carry.
+        externalAuditor = resolved.some((r) => !('uncaptured' in r) && r.route.audience === 'external-auditor');
         names = await dataNames(db);
         library = await libraryTexts(db);
         questions = await questionOptions(db);
@@ -331,12 +386,18 @@ async function main(): Promise<void> {
     const captured: CapturedPage[] = [];
     try {
         for (const config of opts.configs) {
-            const { contexts } = await openContexts(browser, config, opts);
+            const { contexts } = await openContexts(browser, config, opts, externalAuditor);
             const queue = [...jobs];
             let done = 0;
             const worker = async () => {
                 for (let job = queue.shift(); job; job = queue.shift()) {
-                    const page = await contexts.get(job.audience)!.newPage();
+                    const audienceContext = contexts.get(job.audience);
+                    if (!audienceContext) {
+                        uncaptured.push({ kind: job.kind, id: job.id, config: config.id, reason: `nobody could be signed in as the ${job.audience} audience` });
+                        done += 1;
+                        continue;
+                    }
+                    const page = await audienceContext.newPage();
                     try {
                         const result = await capture(job, page, config, { catalog, names, library, questions, workspace, workspaceByRoute }, opts);
                         if ('reason' in result) uncaptured.push(result);
