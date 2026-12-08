@@ -98,6 +98,7 @@ export const AUDIT_EXTERNAL_AUDITOR = {
     email: 'mobile-audit-external-auditor@example.com',
     password: 'Iso!mobile-audit-external-auditor-5e1c0a7d', // pragma: allowlist secret
     name: 'Mobile audit External auditor',
+    workspace: 'Mobile audit External auditor firm',
 } as const;
 /** The areas the audit's External auditor is shared: one list, and the one area with a detail page. */
 export const AUDIT_EXTERNAL_AUDITOR_AREAS = ['RISKS', 'AUDIT_PACKS'] as const;
@@ -558,6 +559,10 @@ export const FIXTURES: readonly Fixture[] = [
                     email: auditor.email,
                     password: auditor.password,
                     name: auditor.name,
+                    // As the invitation E2E registers its auditor: an account
+                    // with a workspace of its own. Without one, registering
+                    // needs an invitation cookie set by the invite page.
+                    orgName: auditor.workspace,
                 });
             } catch (e) {
                 // Registered by an earlier run whose invitation was never redeemed.

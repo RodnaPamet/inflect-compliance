@@ -363,6 +363,9 @@ describe('the External auditor fixture', () => {
         expect(invite.grant.scopeMode).toBe('WORKSPACE');
         expect(invite.grant.areas.map((a) => a.area).sort()).toEqual([...AUDIT_EXTERNAL_AUDITOR_AREAS].sort());
         expect(invite.grant.areas.every((a) => a.canView && !a.canDownload)).toBe(true);
+        // Registering with no workspace name is refused without an invitation cookie.
+        const register = s.bodies.find(([k]) => k.endsWith('/api/auth/register'))![1] as { orgName?: string };
+        expect(register.orgName).toBeTruthy();
     });
 
     it('takes an account registered by an earlier run', async () => {
