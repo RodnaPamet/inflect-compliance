@@ -981,12 +981,20 @@ images)
     uses="$(docker ps -a --format '{{.ID}} {{.Names}} {{.State}}' | while read -r id name state; do
         echo "$(docker inspect -f '{{.Image}}' "$id") $name $state"
     done)"
+    # Every image, `--all` (#6178): after the first prune, `docker system df`
+    # still counted 14 images and 50 GB reclaimable while the default listing
+    # showed 11, so the listing alone hid what held the disk. Each row says
+    # whether the default listing shows it, and the three counts below say
+    # whether even `--all` falls short.
+    rows="$(docker images --all --digests --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Digest}} {{.Size}} {{.CreatedSince}}')"
+    listed="$(docker images --no-trunc --format '{{.ID}}' | sort -u)"
+    df_total="$(docker system df --format '{{.Type}} {{.TotalCount}}' | awk '$1 == "Images" { print $2 }')"
     echo "## Images"
     echo
-    echo "| Repository | Tag | Digest | Image id | Size | Created | Used by |"
-    echo "| --- | --- | --- | --- | --- | --- | --- |"
-    docker images --digests --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Digest}} {{.Size}} {{.CreatedSince}}' \
-        | USES="$uses" awk '
+    echo "| Repository | Tag | Digest | Image id | Size | Created | Used by | Hidden by default |"
+    echo "| --- | --- | --- | --- | --- | --- | --- | --- |"
+    printf '%s\n' "$rows" \
+        | USES="$uses" LISTED="$listed" awk '
             BEGIN {
                 n = split(ENVIRON["USES"], L, "\n")
                 for (j = 1; j <= n; j++) {
@@ -994,15 +1002,24 @@ images)
                     prev = (f[1] in u) ? u[f[1]] ", " : ""
                     u[f[1]] = prev f[2] " (" f[3] ")"
                 }
+                m = split(ENVIRON["LISTED"], S, "\n")
+                for (j = 1; j <= m; j++) if (S[j] != "") shown[S[j]] = 1
             }
-            {
+            NF {
                 id = $1; repo = none($2); tag = none($3); dig = $4; size = $5
                 created = ""; for (i = 6; i <= NF; i++) created = created (6 < i ? " " : "") $i
-                printf "| %s | %s | %s | %s | %s | %s | %s |\n", repo, tag, shortd(dig), substr(id, 8, 12), size, created, (id in u ? u[id] : "**none**")
+                printf "| %s | %s | %s | %s | %s | %s | %s | %s |\n", repo, tag, shortd(dig), substr(id, 8, 12), size, created, (id in u ? u[id] : "**none**"), (id in shown ? "-" : "**yes**")
             }
             function shortd(d) { return d ~ /^sha256:/ ? substr(d, 8, 12) : "-" }
             function none(v) { return v ~ /^<none/ ? "-" : v }
         '
+    echo
+    n_listed="$(printf '%s\n' "$listed" | awk 'NF' | wc -l | tr -d ' ')"
+    n_all="$(printf '%s\n' "$rows" | awk 'NF { print $1 }' | sort -u | wc -l | tr -d ' ')"
+    echo "Images: $n_listed in the default listing, $n_all with \`--all\`, ${df_total:-unknown} in the disk summary."
+    if [ -n "$df_total" ] && [ "$n_all" -lt "$df_total" ]; then
+        echo "**$((df_total - n_all)) image(s) are in neither listing**, so this check cannot name them."
+    fi
     echo
     echo "An image used by no container, running or stopped, is what a prune of unused images would remove."
     ;;

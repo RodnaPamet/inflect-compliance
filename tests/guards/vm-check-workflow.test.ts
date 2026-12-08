@@ -134,7 +134,14 @@ describe('the scripts it runs', () => {
         // `images` and `system` (#6178, the images check): `docker images` and
         // `docker system df`, each with a --format naming its fields.
         expect([...new Set(calls.map((c) => c.split(/\s+/)[1]))].sort()).toEqual(['exec', 'images', 'inspect', 'logs', 'ps', 'system']);
-        expect(remote.filter((l) => /\bdocker\s+images\b/.test(l) && !/docker images --digests --no-trunc --format '/.test(l))).toEqual([]);
+        // The images check reads `--all` beside the default listing (#6178), each with its fields named.
+        expect(
+            remote.filter(
+                (l) => /\bdocker\s+images\b/.test(l)
+                    && !/docker images --all --digests --no-trunc --format '/.test(l)
+                    && !/docker images --no-trunc --format '\{\{\.ID\}\}'/.test(l),
+            ),
+        ).toEqual([]);
         expect(remote.filter((l) => /\bdocker\s+system\b/.test(l) && !/docker system df --format '/.test(l))).toEqual([]);
     });
 
@@ -319,13 +326,18 @@ describe('images, run against a fake docker', () => {
     const FAKE_DOCKER = `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$FAKE_ROOT/calls"
 case "$1 $2" in
-"system df") echo '| Images | 3 | 2 | 4.4GB | 900MB (20%) |' ;;
+"system df") case "$*" in
+    *"{{.Type}} {{.TotalCount}}") printf 'Images 5\\nContainers 3\\n' ;;
+    *) echo '| Images | 3 | 2 | 4.4GB | 900MB (20%) |' ;;
+    esac ;;
 "ps -a") printf 'c1 inflect-app-1 running\\nc2 inflect-worker-1 running\\nc3 inflect-old-1 exited\\n' ;;
 "inspect -f") case "\${*: -1}" in c1|c2) echo sha256:${'a'.repeat(64)} ;; c3) echo sha256:${'c'.repeat(64)} ;; esac ;;
-"images --digests") printf '%s\\n' \\
+"images --all") printf '%s\\n' \\
     'sha256:${'a'.repeat(64)} ghcr.io/rodnapamet/inflect-compliance latest sha256:${'d'.repeat(64)} 2.4GB 3 hours ago' \\
     'sha256:${'b'.repeat(64)} ghcr.io/rodnapamet/scanent <none> sha256:${'e'.repeat(64)} 900MB 2 weeks ago' \\
-    'sha256:${'c'.repeat(64)} orangehrm/orangehrm 5.7 <none> 1.1GB 5 months ago' ;;
+    'sha256:${'c'.repeat(64)} orangehrm/orangehrm 5.7 <none> 1.1GB 5 months ago' \\
+    'sha256:${'f'.repeat(64)} <none> <none> <none> 14.5GB 3 days ago' ;;
+"images --no-trunc") printf 'sha256:${'a'.repeat(64)}\\nsha256:${'b'.repeat(64)}\\nsha256:${'c'.repeat(64)}\\n' ;;
 *) echo "fake docker: $*" >&2; exit 2 ;;
 esac
 `;
@@ -350,16 +362,24 @@ esac
     it('prints each image once with its size and who uses it, and "none" for an image nobody uses', () => {
         expect(ok.status).toBe(0);
         expect(rows).toEqual([
-            '| ghcr.io/rodnapamet/inflect-compliance | latest | dddddddddddd | aaaaaaaaaaaa | 2.4GB | 3 hours ago | inflect-app-1 (running), inflect-worker-1 (running) |',
-            '| ghcr.io/rodnapamet/scanent | - | eeeeeeeeeeee | bbbbbbbbbbbb | 900MB | 2 weeks ago | **none** |',
-            '| orangehrm/orangehrm | 5.7 | - | cccccccccccc | 1.1GB | 5 months ago | inflect-old-1 (exited) |',
+            '| ghcr.io/rodnapamet/inflect-compliance | latest | dddddddddddd | aaaaaaaaaaaa | 2.4GB | 3 hours ago | inflect-app-1 (running), inflect-worker-1 (running) | - |',
+            '| ghcr.io/rodnapamet/scanent | - | eeeeeeeeeeee | bbbbbbbbbbbb | 900MB | 2 weeks ago | **none** | - |',
+            '| orangehrm/orangehrm | 5.7 | - | cccccccccccc | 1.1GB | 5 months ago | inflect-old-1 (exited) | - |',
         ]);
         expect(ok.stdout.split('\n')).toContain('| Images | 3 | 2 | 4.4GB | 900MB (20%) |');
     });
 
+    it('lists the images the default listing hides, and says how many neither listing names (#6178)', () => {
+        const hidden = ok.stdout.split('\n').filter((l) => l.startsWith('| - | - |'));
+        expect(hidden).toEqual(['| - | - | - | ffffffffffff | 14.5GB | 3 days ago | **none** | **yes** |']);
+        const lines = ok.stdout.split('\n');
+        expect(lines).toContain('Images: 3 in the default listing, 4 with `--all`, 5 in the disk summary.');
+        expect(lines).toContain('**1 image(s) are in neither listing**, so this check cannot name them.');
+    });
+
     it('asks docker only for the image list, the disk summary, containers and their image ids', () => {
         const calls = ok.calls.trim().split('\n');
-        expect(calls.filter((c) => !/^(system df --format |ps -a --format |inspect -f \{\{\.Image\}\} c\d$|images --digests --no-trunc --format )/.test(c))).toEqual([]);
+        expect(calls.filter((c) => !/^(system df --format |ps -a --format |inspect -f \{\{\.Image\}\} c\d$|images --all --digests --no-trunc --format |images --no-trunc --format \{\{\.ID\}\}$)/.test(c))).toEqual([]);
     });
 });
 

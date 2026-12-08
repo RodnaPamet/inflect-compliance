@@ -46,9 +46,12 @@
 #   prune-images                 #6178: remove every image no container,
 #                                running or stopped, uses, except Docling's
 #                                (its container exists only in the nightly
-#                                parser window); one reference at a time,
-#                                never forced, so an image a container took
-#                                up meanwhile is refused, not removed
+#                                parser window), including those the default
+#                                `docker images` hides (`--all`); one
+#                                reference at a time, never forced, so an
+#                                image a container took up meanwhile, or one
+#                                a used image is built on, is refused, not
+#                                removed
 #
 # Each checks its preconditions before it changes anything, and stops if one
 # fails.
@@ -402,6 +405,13 @@ prune-images)
     # remove a reference a container uses, so an image a container took up
     # between the list and the removal is refused, not removed. A removed
     # image is pulled again by the next `up` that names it.
+    #
+    # The list is `--all`: the first run (47958415594) removed every row the
+    # default listing showed, and `docker system df` still counted three more
+    # images and about 43 GB reclaimable. A hidden image that a used one is
+    # built on is refused by docker ("has dependent child images"), so it
+    # stays; one already removed together with an unused image above it is
+    # reported as gone, not as refused.
     KEEP_REPO=ghcr.io/docling-project/docling-serve-cpu
     disk() {
         echo "$1:"
@@ -414,10 +424,10 @@ prune-images)
     for id in $containers; do
         used="$used $(docker inspect -f '{{.Image}}' "$id")"
     done
-    rows="$(docker images --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Size}}')"
+    rows="$(docker images --all --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Size}}')"
     disk before
     echo "containers, running or stopped: $(echo $containers | wc -w)"
-    removed=0; refused=0; kept=0
+    removed=0; refused=0; kept=0; gone=0
     seen=" "
     while read -r id repo tag size; do
         [ -n "$id" ] || continue
@@ -435,13 +445,17 @@ prune-images)
             ref="$repo:$tag"
             label="$ref"
         fi
-        if docker image rm "$ref" >/dev/null 2>&1; then
+        # docker's message is read only to tell "already gone" from a refusal,
+        # and never printed: the log is public.
+        if err="$(docker image rm "$ref" 2>&1 >/dev/null)"; then
             echo "  removed $label $size"; removed=$((removed + 1))
+        elif [[ "$err" == *"No such image"* ]]; then
+            echo "  gone    $label $size (removed with an image above)"; gone=$((gone + 1))
         else
             echo "  refused $label $size"; refused=$((refused + 1))
         fi
     done <<< "$rows"
-    echo "removed $removed reference(s); refused $refused; kept $kept"
+    echo "removed $removed reference(s); refused $refused; kept $kept; already gone $gone"
     disk after
     ;;
 

@@ -452,11 +452,11 @@ describe('the scripts it runs print shape, never content', () => {
         // a prune, which decides by its own rules; the image list and the disk
         // report only through fixed formats.
         expect(remote.filter((l) => /\bdocker\s+image\b/.test(l)).map((l) => l.trim())).toEqual([
-            'if docker image rm "$ref" >/dev/null 2>&1; then',
+            'if err="$(docker image rm "$ref" 2>&1 >/dev/null)"; then',
         ]);
         expect(remote.filter((l) => /\bdocker\s+(image|images|rmi)\b[^|;&]*\s(-f|--force|prune)\b|\bimage\s+prune\b|\bdocker\s+rmi\b/.test(l))).toEqual([]);
         expect(remote.filter((l) => /\bdocker\s+images\b/.test(l)).map((l) => l.trim())).toEqual([
-            `rows="$(docker images --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Size}}')"`,
+            `rows="$(docker images --all --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Size}}')"`,
         ]);
         expect(remote.filter((l) => /\bdocker\s+system\b/.test(l)).map((l) => l.trim())).toEqual([
             "docker system df --format '  {{.Type}}: {{.TotalCount}} total, {{.Size}}, {{.Reclaimable}} reclaimable'",
@@ -1438,7 +1438,7 @@ describe('prune-images removes only images no container uses, and keeps Docling'
     const FAKE_DOCKER = String.raw`
 docker() {
     printf '%s\n' "$*" >> "$FAKE/calls"
-    local c="$FAKE/containers" i="$FAKE/images"
+    local c="$FAKE/containers" i="$FAKE/images" p="$FAKE/parents"
     case "$1" in
     ps)
         [ "$*" = "ps -aq" ] || { echo "fake docker: $*" >&2; return 2; }
@@ -1450,7 +1450,7 @@ docker() {
         awk -v x="$4" '$1 == x { print $2 }' "$c"
         ;;
     images)
-        [ "$*" = "images --no-trunc --format {{.ID}} {{.Repository}} {{.Tag}} {{.Size}}" ] || { echo "fake docker: $*" >&2; return 2; }
+        [ "$*" = "images --all --no-trunc --format {{.ID}} {{.Repository}} {{.Tag}} {{.Size}}" ] || { echo "fake docker: $*" >&2; return 2; }
         cat "$i"
         ;;
     system)
@@ -1465,18 +1465,30 @@ docker() {
         if [ -e "$FAKE/race" ] || awk -v x="$id" '$2 == x { f = 1 } END { exit !f }' "$c"; then
             echo "conflict: unable to remove repository reference (must force)" >&2; return 1
         fi
+        # A parent of an image still present: docker refuses it.
+        if awk -v x="$id" '$2 == x { print $1 }' "$p" | while read -r kid; do awk -v k="$kid" '$1 == k { f = 1 } END { exit !f }' "$i" && echo y; done | grep -q y; then
+            echo "conflict: unable to delete (cannot be forced) - image has dependent child images" >&2; return 1
+        fi
         awk -v r="$ref" '!($1 == r || $2 ":" $3 == r)' "$i" > "$i.new" && mv "$i.new" "$i"
+        # Its untagged parent goes with it once nothing else is built on it, as docker's does.
+        if ! awk -v x="$id" '$1 == x { f = 1 } END { exit !f }' "$i"; then
+            local par; par="$(awk -v x="$id" '$1 == x { print $2 }' "$p")"
+            if [ -n "$par" ] && awk -v x="$par" '$1 == x && $3 == "<none>" { f = 1 } END { exit !f }' "$i"; then
+                awk -v x="$par" '$1 != x' "$i" > "$i.new" && mv "$i.new" "$i"
+            fi
+        fi
         ;;
     *) echo "fake docker: $1" >&2; return 2 ;;
     esac
 }`;
 
-    function runBranch(opts: { race?: boolean; psFails?: boolean } = {}) {
+    function runBranch(opts: { race?: boolean; psFails?: boolean; images?: string[]; parents?: string[] } = {}) {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-apply-prune-'));
         const fake = path.join(root, 'fake');
         fs.mkdirSync(fake);
         fs.writeFileSync(path.join(fake, 'containers'), CONTAINERS.map((c) => `${c}\n`).join(''));
-        fs.writeFileSync(path.join(fake, 'images'), IMAGES.map((c) => `${c}\n`).join(''));
+        fs.writeFileSync(path.join(fake, 'images'), (opts.images ?? IMAGES).map((c) => `${c}\n`).join(''));
+        fs.writeFileSync(path.join(fake, 'parents'), (opts.parents ?? []).map((c) => `${c}\n`).join(''));
         fs.writeFileSync(path.join(fake, 'calls'), '');
         if (opts.race) fs.writeFileSync(path.join(fake, 'race'), '');
         if (opts.psFails) fs.writeFileSync(path.join(fake, 'psfails'), '');
@@ -1505,14 +1517,33 @@ docker() {
         );
         expect(r.lines).toContain('kept   ghcr.io/docling-project/docling-serve-cpu:<none> 7.57GB (Docling)');
         expect(r.lines).toContain('removed ghcr.io/rodnapamet/inflect-compliance untagged bbbb00000000 14.5GB');
-        expect(r.lines).toContain('removed 4 reference(s); refused 0; kept 3');
+        expect(r.lines).toContain('removed 4 reference(s); refused 0; kept 3; already gone 0');
+    });
+
+    it('walks the images the default listing hides: refuses a used image\'s parent, and reports one already removed with its child (#6178)', () => {
+        const APP_BASE = 'sha256:1111000000000000000000000000000000000000000000000000000000000007';
+        const OLD_BASE = 'sha256:2222000000000000000000000000000000000000000000000000000000000008';
+        const images = [
+            `${APP_IMG} ghcr.io/rodnapamet/inflect-compliance latest 14.6GB`,
+            `${OLD_APP} ghcr.io/rodnapamet/inflect-compliance <none> 14.5GB`,
+            `${APP_BASE} <none> <none> 14.0GB`,
+            `${OLD_BASE} <none> <none> 13.9GB`,
+        ];
+        const r = runBranch({ images, parents: [`${APP_IMG} ${APP_BASE}`, `${OLD_APP} ${OLD_BASE}`] });
+        expect(r.status).toBe(0);
+        expect(r.left).toEqual([images[0], images[2]]);
+        expect(r.lines).toContain('removed ghcr.io/rodnapamet/inflect-compliance untagged bbbb00000000 14.5GB');
+        expect(r.lines).toContain('refused - untagged 111100000000 14.0GB');
+        expect(r.lines).toContain('gone    - untagged 222200000000 13.9GB (removed with an image above)');
+        expect(r.lines).toContain('removed 1 reference(s); refused 1; kept 1; already gone 1');
+        expect(r.calls.filter((c) => c.startsWith('image ') && /\s(-f|--force)\b/.test(c))).toEqual([]);
     });
 
     it('reports a reference docker refuses, removes nothing it refused, and does not force it', () => {
         const r = runBranch({ race: true });
         expect(r.status).toBe(0);
         expect(r.left).toEqual(IMAGES);
-        expect(r.lines).toContain('removed 0 reference(s); refused 4; kept 3');
+        expect(r.lines).toContain('removed 0 reference(s); refused 4; kept 3; already gone 0');
         expect(r.calls.filter((c) => c.startsWith('image ') && /\s(-f|--force)\b/.test(c))).toEqual([]);
     });
 
