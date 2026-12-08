@@ -119,6 +119,14 @@ const CHECK_REQUIREDNESS: Readonly<Record<string, { required: boolean; why: stri
         why: 'The sharded legs. Their context carries the matrix index (`Test (shard 1/7)`), which '
             + 'is not a stable name to require; `test-summary` is required on their behalf.',
     },
+    'collector-image': {
+        required: false,
+        why: 'Behind the `collector_image` path filter, so it does not run on most pull requests and a '
+            + 'required check that never runs would block every merge. It is the per-PR build of the '
+            + "collector's sandbox image (#5331) and the `coveredBy` of collector-image.yml's main-only "
+            + 'publish; the same shape as `Postgres image` and `TEI image`, which are not required for '
+            + 'the same reason.',
+    },
     changes: {
         required: false,
         why: 'A path-filter fan-out that computes `needs` outputs for other jobs. It gates work '

@@ -319,6 +319,7 @@ jobs:
       # postgres-pgvector's image (deploy/postgres/). Its build context IS that
       # directory, so nothing else can change it; the same `|| 'true'` fallback.
       postgres_image: ${{ steps.filter.outputs.postgres_image || 'true' }}
+      collector_image: ${{ steps.filter.outputs.collector_image || 'true' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -372,6 +373,15 @@ jobs:
               - 'deploy/postgres/**'
               - '.github/workflows/postgres-pgvector-image.yml'
               # Governs its Trivy gate, as for `container`.
+              - '.trivyignore'
+              - '.github/workflows/ci.yml'
+            collector_image:
+              - 'deploy/collector/**'
+              - '.github/workflows/collector-image.yml'
+              # Governs its Trivy gate, as for `container`. The collector image
+              # needed two of this file's exemption classes on its first build —
+              # a base `apt-get upgrade` and a removed gosu — so a PR touching
+              # the exemptions must be able to prove them.
               - '.trivyignore'
               - '.github/workflows/ci.yml'
 
@@ -3285,6 +3295,65 @@ jobs:
           exit-code: "1"
           severity: "CRITICAL,HIGH"
           timeout: "15m"
+          ignore-unfixed: true
+          vuln-type: "os,library"
+          trivyignores: ".trivyignore"
+
+  collector-image:
+    name: "Collector image"
+    needs: [changes]
+    # Behind its own path filter, exactly as `Postgres image` and `TEI image`:
+    # the build context is deploy/collector/ alone, so nothing outside it can
+    # change the image. This job is what makes collector-image.yml's main-only
+    # publish acceptable — the registry entry for that job names this one as its
+    # `coveredBy`, and without it a change to the Dockerfile would reach a
+    # publish having never been built on a pull request.
+    #
+    # ONE PROVIDER, not the publish workflow's three. The Dockerfile is
+    # parameterised and the three builds differ only in which FDW release and
+    # compliance mod are fetched, so building `aws` exercises every instruction;
+    # building all three would triple a ~10-minute job to prove the same
+    # `ARG` substitution three times. The per-provider pins are held by
+    # tests/guards/collector-image.test.ts, which runs on every pull request.
+    if: ${{ github.event_name != 'merge_group' && needs.changes.outputs.collector_image == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # The FDW shared library is ~800 MB, so report the disk: a build that dies
+      # on ENOSPC otherwise reads as a build failure.
+      - name: Report the runner's free disk
+        run: df -h / | sed 's/^/  /'
+
+      # `--pull --no-cache`: re-read the pinned base and re-run the `apt-get
+      # upgrade`, so this job judges what a publish today would ship.
+      - name: Build the collector image (no push)
+        env:
+          DOCKER_BUILDKIT: "1"
+        run: |
+          docker build --pull --no-cache \
+            --build-arg PROVIDER=aws \
+            -f deploy/collector/Dockerfile \
+            -t "inflect-collector:ci-${{ github.sha }}" \
+            deploy/collector
+
+      # Runs it the way the SANDBOX will: read-only root, one writable scratch,
+      # the UID the policy pins, no network and no credentials.
+      - name: Smoke-test the collector image
+        run: deploy/collector/smoke.sh "inflect-collector:ci-${{ github.sha }}" aws
+
+      # The same gate as every other image here. Both of this image's security
+      # instructions exist because this scan failed without them: 8 HIGH in the
+      # base packages, and 1 CRITICAL + 25 HIGH in a gosu it never calls.
+      - name: "Gate: Trivy scan of the collector image (critical+high)"
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: "inflect-collector:ci-${{ github.sha }}"
+          format: "table"
+          exit-code: "1"
+          severity: "CRITICAL,HIGH"
+          timeout: "20m"
           ignore-unfixed: true
           vuln-type: "os,library"
           trivyignores: ".trivyignore"
