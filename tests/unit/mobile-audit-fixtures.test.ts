@@ -8,6 +8,15 @@
  * reason on every route that needed it ("setup failed: <why>") and never
  * stops the fixtures after it; and a second run creates no second record.
  */
+/*
+    The workpaper fixture hands one procedure plan to the real test runner, as
+    the scheduler would. Here the runner is a fake that writes the workpaper
+    into whichever rows the case gives it (`runWritesWorkpaperInto`).
+*/
+const mockRunner = jest.fn();
+jest.mock('@/app-layer/jobs/control-test-runner', () => ({ runControlTestRunner: (...a: unknown[]) => mockRunner(...a) }));
+jest.mock('@/app-layer/services/agent-control-tests', () => ({ registerAgenticControlTestHandler: jest.fn() }));
+
 import { FIXTURES, setUpAuditFixtures, tokenFromUrl, type FixtureApi, type SetupOutcome } from '../../scripts/mobile-audit/fixtures';
 import { RESOLVERS, resolveRoute, type ResolveContext } from '../../scripts/mobile-audit/resolve';
 import { paramsOf, audienceOf, type AppRoute } from '../../scripts/mobile-audit/routes';
@@ -34,6 +43,22 @@ const SETUP_ROUTES = [
     '/invite/[token]',
     '/invite/org/[token]',
 ];
+
+/** The runner writes one workpaper into `rows`, as a real run does. */
+function runWritesWorkpaperInto(rows: Record<string, unknown>) {
+    mockRunner.mockReset().mockImplementation(async () => {
+        rows.auditWorkpaper = { id: 'wp-1' };
+        return { status: 'COMPLETED', runId: 'run-1' };
+    });
+}
+
+/** The pilot's answer once the auditor is scored: active, plans scheduled. */
+const PILOT_ACTIVE = {
+    ok: true,
+    applied: true,
+    agentId: 'ag-1',
+    steps: [{ kind: 'ACTIVATE', outcome: 'CHANGED', detail: '' }, { kind: 'PLAN', outcome: 'CHANGED', detail: '' }],
+};
 
 const route = (pattern: string): AppRoute => ({ pattern, file: '', audience: audienceOf(pattern), params: paramsOf(pattern) });
 
@@ -156,10 +181,10 @@ describe('fixture setup', () => {
             ...TOKEN_ANSWERS,
             [/\/audits\/evidence-requests$/, { id: 'er-1' }],
             [/\/line-of-defence$/, {}],
-            [/\/audit-pilot$/, { ok: true, applied: true, agentId: 'ag-1', steps: [{ kind: 'PLAN', outcome: 'CHANGED', detail: '' }] }],
-            [/\/runs$/, { id: 'run-1' }],
+            [/\/audit-pilot$/, PILOT_ACTIVE],
+            [/\/risk-assessment\/complete$/, {}],
         ], calls, bodies);
-        const missing = {
+        const missing: Record<string, unknown> = {
             ...EVERYTHING,
             auditEvidenceRequest: null,
             auditWorkpaper: null,
@@ -168,15 +193,19 @@ describe('fixture setup', () => {
             controlTestPlan: { id: 'ctp1' },
             control: { id: 'c1' },
         };
+        runWritesWorkpaperInto(missing);
         const out = await setUpAuditFixtures(api, api, ctx(missing));
         expect(out.failed).toEqual(new Map());
         expect(out.created).toEqual(expect.arrayContaining(['evidence request', 'audit workpaper']));
-        expect(calls).toEqual(expect.arrayContaining([
-            'POST /api/t/acme-corp/audits/evidence-requests',
+        // The pilot registers the auditor, the owner scores it, the pilot's
+        // second run activates it, and one plan goes to the runner.
+        expect(calls.filter((c) => /audit-pilot|risk-assessment|line-of-defence/.test(c))).toEqual([
             'PUT /api/t/acme-corp/admin/members/m1/line-of-defence',
             'POST /api/t/acme-corp/admin/agents/audit-pilot',
-            'POST /api/t/acme-corp/tests/plans/ctp1/runs',
-        ]));
+            'POST /api/t/acme-corp/admin/agents/ag-1/risk-assessment/complete',
+            'POST /api/t/acme-corp/admin/agents/audit-pilot',
+        ]);
+        expect(mockRunner).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 't1', testPlanId: 'ctp1' }));
         // A requestee who is not the caller, and opened rather than drafted:
         // the resolver takes the newest NON-draft request.
         const request = bodies.find(([k]) => k.endsWith('/audits/evidence-requests'))?.[1] as Record<string, unknown>;
@@ -199,9 +228,30 @@ describe('fixture setup', () => {
         const calls: string[] = [];
         const api = fakeApi([
             ...TOKEN_ANSWERS,
-            [/\/audit-pilot$/, { ok: true, applied: true, agentId: 'ag-1', steps: [] }],
-            [/\/runs$/, { id: 'run-1' }],
+            [/\/audit-pilot$/, PILOT_ACTIVE],
+            [/\/risk-assessment\/complete$/, {}],
         ], calls);
+        const rows: Record<string, unknown> = {
+            ...EVERYTHING,
+            auditWorkpaper: null,
+            tenantMembership: { id: 'm1', userId: 'u-other', lineOfDefence: 'SECOND' },
+            controlTestPlan: { id: 'ctp1' },
+            control: { id: 'c1' },
+        };
+        runWritesWorkpaperInto(rows);
+        const out = await setUpAuditFixtures(api, api, ctx(rows));
+        expect(out.failed).toEqual(new Map());
+        expect(calls.some((c) => c.endsWith('/line-of-defence'))).toBe(false);
+        expect(calls).toContain('POST /api/t/acme-corp/admin/agents/audit-pilot');
+    });
+
+    it('fails, naming the steps, when the auditor is not activated, and runs no plan', async () => {
+        mockRunner.mockReset();
+        const api = fakeApi([
+            ...TOKEN_ANSWERS,
+            [/\/audit-pilot$/, { ok: true, applied: true, agentId: 'ag-1', steps: [{ kind: 'ACTIVATE', outcome: 'PENDING', waitingOn: 'UNSCORED' }] }],
+            [/\/risk-assessment\/complete$/, {}],
+        ], []);
         const out = await setUpAuditFixtures(api, api, ctx({
             ...EVERYTHING,
             auditWorkpaper: null,
@@ -209,9 +259,28 @@ describe('fixture setup', () => {
             controlTestPlan: { id: 'ctp1' },
             control: { id: 'c1' },
         }));
-        expect(out.failed).toEqual(new Map());
-        expect(calls.some((c) => c.endsWith('/line-of-defence'))).toBe(false);
-        expect(calls).toContain('POST /api/t/acme-corp/admin/agents/audit-pilot');
+        expect(out.failed.get('audit workpaper')).toContain('did not activate the auditor');
+        expect(out.failed.get('audit workpaper')).toContain('ACTIVATE=PENDING(UNSCORED)');
+        expect(mockRunner).not.toHaveBeenCalled();
+    });
+
+    it('fails, naming the runner\'s answer, when the plan ran and wrote no workpaper', async () => {
+        mockRunner.mockReset().mockResolvedValue({ status: 'SKIPPED', reason: 'AUDITOR_INACTIVE' });
+        const api = fakeApi([
+            ...TOKEN_ANSWERS,
+            [/\/audit-pilot$/, PILOT_ACTIVE],
+            [/\/risk-assessment\/complete$/, {}],
+        ], []);
+        const out = await setUpAuditFixtures(api, api, ctx({
+            ...EVERYTHING,
+            auditWorkpaper: null,
+            tenantMembership: { id: 'm1', userId: 'u-other', lineOfDefence: 'SECOND' },
+            controlTestPlan: { id: 'ctp1' },
+            control: { id: 'c1' },
+        }));
+        expect(out.failed.get('audit workpaper')).toContain('wrote no audit workpaper');
+        expect(out.failed.get('audit workpaper')).toContain('AUDITOR_INACTIVE');
+        expect(out.created).not.toContain('audit workpaper');
     });
 
     it("reports the pilot's OWN refusal, not a sentence of its own", async () => {

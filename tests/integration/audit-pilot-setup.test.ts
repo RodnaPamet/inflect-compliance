@@ -313,6 +313,20 @@ describeFn('scripts/audit-pilot-setup', () => {
         // A second run writes nothing: every plan reads UNCHANGED.
         const again = await setUpAuditPilotAsOwner(ctx, { apply: true, ownerUserId: OWNER, log: quiet });
         expect(new Set(Object.values(outcomes(again)))).toEqual(new Set(['UNCHANGED', 'PENDING']));
+
+        // Once assessed, the caller's next run activates the auditor, and a plan
+        // run on the real runner writes a workpaper: the path the mobile audit's
+        // fixture takes, end to end.
+        await prisma.registeredAgent.update({ where: { id: r.agentId! }, data: { riskTier: 'LOW', riskTierScoredAt: new Date() } });
+        const activated = await setUpAuditPilotAsOwner(ctx, { apply: true, ownerUserId: OWNER, log: quiet });
+        expect(outcomes(activated).activate).toBe('CHANGED');
+        const run = await runControlTestRunner({
+            tenantId: t.tenantId,
+            testPlanId: plan.id,
+            scheduledForIso: new Date().toISOString(),
+            schedulerJobRunId: `${SUITE}-named-${plan.id}`,
+        });
+        expect(await prisma.auditWorkpaper.count({ where: { controlTestRunId: run.runId ?? '' } })).toBe(1);
     });
 
     describe('refuses, by name, before writing anything', () => {

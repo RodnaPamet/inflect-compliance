@@ -282,14 +282,52 @@ export const FIXTURES: readonly Fixture[] = [
                 so the NEXT failure says which precondition stopped it.
             */
             type PilotStepLine = { kind?: string; outcome?: string; waitingOn?: string };
-            const pilot = await api.post<{
+            type PilotAnswer = {
                 ok?: boolean;
                 refusal?: string;
                 detail?: string;
+                agentId?: string | null;
                 steps?: readonly PilotStepLine[];
-            }>(`/api/t/${c.tenantSlug}/admin/agents/audit-pilot`, { apply: true, ownerUserId: auditorOwner.userId, controls });
-            if (pilot && pilot.ok === false) {
-                throw new Error(`the audit pilot refused: ${String(pilot.refusal)} — ${String(pilot.detail)}`);
+            };
+            const pilotPath = `/api/t/${c.tenantSlug}/admin/agents/audit-pilot`;
+            const pilotBody = { apply: true, ownerUserId: auditorOwner.userId, controls };
+            const stepsOf = (answer: PilotAnswer | undefined) =>
+                answer?.steps?.length
+                    ? answer.steps.map((x) => `${x.kind}=${x.outcome}${x.waitingOn ? `(${x.waitingOn})` : ''}`).join(' ')
+                    : 'no steps reported';
+            const callPilot = async (): Promise<PilotAnswer> => {
+                const answer = await api.post<PilotAnswer>(pilotPath, pilotBody);
+                if (answer && answer.ok === false) {
+                    throw new Error(`the audit pilot refused: ${String(answer.refusal)} — ${String(answer.detail)}`);
+                }
+                return answer;
+            };
+            const pilot = await callPilot();
+            if (!pilot?.agentId) {
+                throw new Error(`the audit pilot registered no auditor; its steps were: ${stepsOf(pilot)}`);
+            }
+
+            /*
+                THE AUDITOR IS SCORED, THEN ACTIVATED, THEN ONE PLAN RUNS.
+
+                The pilot leaves the auditor in DRAFT until its risk assessment
+                is complete (activate PENDING, UNSCORED), and a DRAFT auditor
+                runs nothing. So the owner completes the assessment, as the
+                agentic E2E journeys do, and the pilot's second run activates it.
+
+                No route runs a plan through the test runner: `POST …/runs` only
+                records a manual run, which is why this fixture once reported
+                "created" with no workpaper written. A workpaper is written by
+                the runner, in its own transaction, when the scheduler finds the
+                plan due; the procedure plans are monthly or quarterly, so the
+                fixture does what the scheduler would and hands one plan to the
+                runner. It then checks the workpaper exists: FAIL CLOSED.
+            */
+            await api.post(`/api/t/${c.tenantSlug}/admin/agents/${pilot.agentId}/risk-assessment/complete`);
+            const activated = await callPilot();
+            const activate = activated?.steps?.find((x) => x.kind === 'ACTIVATE');
+            if (activate?.outcome !== 'CHANGED' && activate?.outcome !== 'UNCHANGED') {
+                throw new Error(`the audit pilot did not activate the auditor; its steps were: ${stepsOf(activated)}`);
             }
             const plan = await c.db.controlTestPlan.findFirst({
                 where: { tenantId: c.tenantId, automationType: 'INTEGRATION' },
@@ -297,12 +335,13 @@ export const FIXTURES: readonly Fixture[] = [
                 select: { id: true },
             });
             if (!plan) {
-                const steps = pilot?.steps?.length
-                    ? pilot.steps.map((x) => `${x.kind}=${x.outcome}${x.waitingOn ? `(${x.waitingOn})` : ''}`).join(' ')
-                    : 'no steps reported';
-                throw new Error(`the audit pilot set up no procedure test plan to run; its steps were: ${steps}`);
+                throw new Error(`the audit pilot set up no procedure test plan to run; its steps were: ${stepsOf(activated)}`);
             }
-            await api.post(`/api/t/${c.tenantSlug}/tests/plans/${plan.id}/runs`, {});
+            const result = await runProcedurePlan(c.tenantId, plan.id);
+            const workpaper = await c.db.auditWorkpaper.findFirst({ where: { tenantId: c.tenantId }, select: { id: true } });
+            if (!workpaper) {
+                throw new Error(`the procedure plan ran and wrote no audit workpaper; the runner answered ${JSON.stringify(result)}`);
+            }
         },
     },
     {
@@ -493,6 +532,25 @@ function messageOf(e: unknown): string {
  * owner (`orgApi`). Never throws: a fixture's failure is its entry in
  * `failed`, and the fixtures after it still run.
  */
+/**
+ * Run one procedure plan on the real test runner, as the scheduler does when
+ * the plan falls due. Imported on use, so loading the fixture list does not
+ * pull in the runner's module graph.
+ */
+async function runProcedurePlan(tenantId: string, planId: string): Promise<unknown> {
+    const [{ runControlTestRunner }, { registerAgenticControlTestHandler }] = await Promise.all([
+        import('@/app-layer/jobs/control-test-runner'),
+        import('@/app-layer/services/agent-control-tests'),
+    ]);
+    registerAgenticControlTestHandler();
+    return runControlTestRunner({
+        tenantId,
+        testPlanId: planId,
+        scheduledForIso: new Date().toISOString(),
+        schedulerJobRunId: `mobile-audit-${planId}`,
+    });
+}
+
 export async function setUpAuditFixtures(
     tenantApi: FixtureApi,
     orgApi: FixtureApi,
