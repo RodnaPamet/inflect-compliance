@@ -83,6 +83,7 @@ function run(opts: Opts) {
     );
     const p = spawnSync('bash', [path.join(REPO_ROOT, SCRIPT)], {
         env: {
+            NODE_ENV: 'test',
             PATH: `${bin}:/usr/bin:/bin`,
             FAKE_CALLS: calls,
             FAKE_IMAGES: images,
