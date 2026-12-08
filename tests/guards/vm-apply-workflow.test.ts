@@ -161,7 +161,7 @@ describe('the action list is the same in the workflow and the script', () => {
 });
 
 describe('every write is preceded by its preflight, in the same run', () => {
-    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'dsar-erase-preflight', 'dsar-erase'];
+    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'dsar-erase-preflight', 'dsar-erase', 'prune-images'];
     const isPreflight = (a: string) => a === 'preflight' || a.endsWith('-preflight');
 
     it('a preflight action never writes', () => {
@@ -444,14 +444,27 @@ describe('the scripts it runs print shape, never content', () => {
         expect(calls.filter((l) => l.trim() !== DSAR_RUN && !/\bcompose\s[^|]*2>&1 \| shape\b/.test(l))).toEqual([]);
     });
 
-    it('remote.sh calls docker only to list, inspect named fields, remove containers and run compose', () => {
+    it('remote.sh calls docker only to list, inspect named fields, remove containers and unused images, and run compose', () => {
         const remote = code(REMOTE_SH);
         const verbs = [...new Set(remote.flatMap((l) => l.match(/\bdocker\s+[a-z]+/g) ?? []).map((c) => c.split(/\s+/)[1]))];
-        expect(verbs.sort()).toEqual(['compose', 'inspect', 'ps', 'rm', 'volume']);
+        expect(verbs.sort()).toEqual(['compose', 'image', 'images', 'inspect', 'ps', 'rm', 'system', 'volume']);
+        // prune-images (#6178): one reference at a time, never forced and never
+        // a prune, which decides by its own rules; the image list and the disk
+        // report only through fixed formats.
+        expect(remote.filter((l) => /\bdocker\s+image\b/.test(l)).map((l) => l.trim())).toEqual([
+            'if docker image rm "$ref" >/dev/null 2>&1; then',
+        ]);
+        expect(remote.filter((l) => /\bdocker\s+(image|images|rmi)\b[^|;&]*\s(-f|--force|prune)\b|\bimage\s+prune\b|\bdocker\s+rmi\b/.test(l))).toEqual([]);
+        expect(remote.filter((l) => /\bdocker\s+images\b/.test(l)).map((l) => l.trim())).toEqual([
+            `rows="$(docker images --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Size}}')"`,
+        ]);
+        expect(remote.filter((l) => /\bdocker\s+system\b/.test(l)).map((l) => l.trim())).toEqual([
+            "docker system df --format '  {{.Type}}: {{.TotalCount}} total, {{.Size}}, {{.Reclaimable}} reclaimable'",
+        ]);
         const inspected = remote.flatMap((l) => [...l.matchAll(/docker inspect -f '\{\{(\.[A-Za-z.]+)\}\}'/g)].map((m) => m[1]));
         expect(remote.filter((l) => /\bdocker\s+inspect\b/.test(l)).length).toBeGreaterThan(0);
         expect(remote.filter((l) => /\bdocker\s+inspect\b/.test(l) && !/docker inspect -f '\{\{\.[A-Za-z.]+\}\}'/.test(l))).toEqual([]);
-        expect([...new Set(inspected)].sort()).toEqual(['.HostConfig.Memory', '.HostConfig.NanoCpus', '.Name', '.State.Health.Status', '.State.Status']);
+        expect([...new Set(inspected)].sort()).toEqual(['.HostConfig.Memory', '.HostConfig.NanoCpus', '.Image', '.Name', '.State.Health.Status', '.State.Status']);
         expect(remote.filter((l) => /\bdocker\s+(volume\s+ls|ps)\b/.test(l) && !/--format '\{\{\.Name\}\}'|-aq\b/.test(l))).toEqual([]);
     });
 
@@ -1385,5 +1398,128 @@ docker() {
         expect(r.status).toBe(1);
         expect(r.lines).toContain('a tei-embed container is still present');
         volumeUntouched(r);
+    });
+});
+
+/**
+ * `prune-images` (#6178): every image no container, running or stopped, uses,
+ * except Docling's, removed one reference at a time and never forced. Its
+ * remote.sh branch is RUN against a fake `docker` holding a container table
+ * (id, image id) and an image table (id, repository, tag, size); the fake's
+ * `image rm` refuses a reference a container uses, as docker's does.
+ */
+describe('prune-images removes only images no container uses, and keeps Docling', () => {
+    const ACTION = 'prune-images';
+    const APP_IMG = 'sha256:aaaa000000000000000000000000000000000000000000000000000000000001';
+    const OLD_APP = 'sha256:bbbb000000000000000000000000000000000000000000000000000000000002';
+    const DOCLING = 'sha256:cccc000000000000000000000000000000000000000000000000000000000003';
+    const LAYA = 'sha256:dddd000000000000000000000000000000000000000000000000000000000004';
+    const STOPPED = 'sha256:eeee000000000000000000000000000000000000000000000000000000000005';
+    const TWO_TAGS = 'sha256:ffff000000000000000000000000000000000000000000000000000000000006';
+    const IMAGES = [
+        `${APP_IMG} ghcr.io/rodnapamet/inflect-compliance latest 14.6GB`,
+        `${OLD_APP} ghcr.io/rodnapamet/inflect-compliance <none> 14.5GB`,
+        `${DOCLING} ghcr.io/docling-project/docling-serve-cpu <none> 7.57GB`,
+        `${LAYA} inflect-laya latest 10.6GB`,
+        `${STOPPED} postgres 16-alpine 400MB`,
+        `${TWO_TAGS} caddy 2-alpine 50MB`,
+        `${TWO_TAGS} caddy 2 50MB`,
+    ];
+    const CONTAINERS = [`c-app ${APP_IMG}`, `c-db-stopped ${STOPPED}`];
+
+    const branch = () => {
+        const lines = code(REMOTE_SH);
+        const start = lines.findIndex((l) => l === `${ACTION})`);
+        const end = lines.findIndex((l, i) => i > start && l.trim() === ';;');
+        if (start < 0 || end < 0) throw new Error(`remote.sh has no ${ACTION} branch`);
+        return lines.slice(start + 1, end);
+    };
+
+    const FAKE_DOCKER = String.raw`
+docker() {
+    printf '%s\n' "$*" >> "$FAKE/calls"
+    local c="$FAKE/containers" i="$FAKE/images"
+    case "$1" in
+    ps)
+        [ "$*" = "ps -aq" ] || { echo "fake docker: $*" >&2; return 2; }
+        [ -e "$FAKE/psfails" ] && { echo "Cannot connect to the Docker daemon" >&2; return 1; }
+        awk '{ print $1 }' "$c"
+        ;;
+    inspect)
+        [ "$2 $3" = "-f {{.Image}}" ] || { echo "fake docker: $*" >&2; return 2; }
+        awk -v x="$4" '$1 == x { print $2 }' "$c"
+        ;;
+    images)
+        [ "$*" = "images --no-trunc --format {{.ID}} {{.Repository}} {{.Tag}} {{.Size}}" ] || { echo "fake docker: $*" >&2; return 2; }
+        cat "$i"
+        ;;
+    system)
+        [ "$2" = df ] || return 2
+        echo "  Images: $(wc -l < "$i") total"
+        ;;
+    image)
+        [ "$2" = rm ] && [ $# -eq 3 ] || { echo "fake docker: $*" >&2; return 2; }
+        local ref="$3" id
+        id="$(awk -v r="$ref" '$1 == r || $2 ":" $3 == r { print $1; exit }' "$i")"
+        [ -n "$id" ] || { echo "No such image" >&2; return 1; }
+        if [ -e "$FAKE/race" ] || awk -v x="$id" '$2 == x { f = 1 } END { exit !f }' "$c"; then
+            echo "conflict: unable to remove repository reference (must force)" >&2; return 1
+        fi
+        awk -v r="$ref" '!($1 == r || $2 ":" $3 == r)' "$i" > "$i.new" && mv "$i.new" "$i"
+        ;;
+    *) echo "fake docker: $1" >&2; return 2 ;;
+    esac
+}`;
+
+    function runBranch(opts: { race?: boolean; psFails?: boolean } = {}) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-apply-prune-'));
+        const fake = path.join(root, 'fake');
+        fs.mkdirSync(fake);
+        fs.writeFileSync(path.join(fake, 'containers'), CONTAINERS.map((c) => `${c}\n`).join(''));
+        fs.writeFileSync(path.join(fake, 'images'), IMAGES.map((c) => `${c}\n`).join(''));
+        fs.writeFileSync(path.join(fake, 'calls'), '');
+        if (opts.race) fs.writeFileSync(path.join(fake, 'race'), '');
+        if (opts.psFails) fs.writeFileSync(path.join(fake, 'psfails'), '');
+        const script = ['set -euo pipefail', `FAKE='${fake}'`, FAKE_DOCKER, `cd '${root}'`, ...branch()].join('\n');
+        let status = 0;
+        let out = '';
+        try {
+            out = execFileSync('bash', ['-c', script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+        } catch (e) {
+            const x = e as { status: number; stdout: string; stderr: string };
+            status = x.status;
+            out = `${x.stdout}${x.stderr}`;
+        }
+        const left = fs.readFileSync(path.join(fake, 'images'), 'utf8').split('\n').filter(Boolean);
+        const calls = fs.readFileSync(path.join(fake, 'calls'), 'utf8').split('\n').filter(Boolean);
+        fs.rmSync(root, { recursive: true, force: true });
+        return { status, out, lines: out.split('\n').map((l) => l.trim()), left, calls };
+    }
+
+    it('removes the unused images, and keeps the ones a container uses, running or stopped, and Docling', () => {
+        const r = runBranch();
+        expect(r.status).toBe(0);
+        expect(r.left).toEqual([IMAGES[0], IMAGES[2], IMAGES[4]]);
+        expect(r.calls.filter((c) => c.startsWith('image ')).sort()).toEqual(
+            [`image rm ${OLD_APP}`, 'image rm inflect-laya:latest', 'image rm caddy:2-alpine', 'image rm caddy:2'].sort(),
+        );
+        expect(r.lines).toContain('kept   ghcr.io/docling-project/docling-serve-cpu:<none> 7.57GB (Docling)');
+        expect(r.lines).toContain('removed ghcr.io/rodnapamet/inflect-compliance untagged bbbb00000000 14.5GB');
+        expect(r.lines).toContain('removed 4 reference(s); refused 0; kept 3');
+    });
+
+    it('reports a reference docker refuses, removes nothing it refused, and does not force it', () => {
+        const r = runBranch({ race: true });
+        expect(r.status).toBe(0);
+        expect(r.left).toEqual(IMAGES);
+        expect(r.lines).toContain('removed 0 reference(s); refused 4; kept 3');
+        expect(r.calls.filter((c) => c.startsWith('image ') && /\s(-f|--force)\b/.test(c))).toEqual([]);
+    });
+
+    it('stops before removing anything when docker cannot list containers', () => {
+        const r = runBranch({ psFails: true });
+        expect(r.status).not.toBe(0);
+        expect(r.left).toEqual(IMAGES);
+        expect(r.calls.filter((c) => c.startsWith('image '))).toEqual([]);
     });
 });

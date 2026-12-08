@@ -36,7 +36,7 @@ set -euo pipefail
 
 ACTION="${1:?action}"
 case "$ACTION" in
-    preflight | apply | caddy-preflight | caddy-apply | retire-lab-vhosts-preflight | retire-lab-vhosts | host-config-preflight | host-config-apply | rollback-preflight | rollback | retire-lab-containers | recreate-legacy-mcp-proving | retire-capacity-recorder | refresh-env-prod-example | retire-tei-embed | dsar-erase-preflight | dsar-erase) ;;
+    preflight | apply | caddy-preflight | caddy-apply | retire-lab-vhosts-preflight | retire-lab-vhosts | host-config-preflight | host-config-apply | rollback-preflight | rollback | retire-lab-containers | recreate-legacy-mcp-proving | retire-capacity-recorder | refresh-env-prod-example | retire-tei-embed | dsar-erase-preflight | dsar-erase | prune-images) ;;
     *) echo "unknown action: $ACTION" >&2; exit 2 ;;
 esac
 
@@ -114,6 +114,7 @@ case "$ACTION" in
     retire-tei-embed)            on_vm ;;
     dsar-erase-preflight)        on_vm ;;
     dsar-erase)                  on_vm ;;
+    prune-images)                on_vm ;;
 esac
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
