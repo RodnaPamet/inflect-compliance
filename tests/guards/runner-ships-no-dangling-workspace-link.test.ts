@@ -65,7 +65,7 @@ function beforeRunner(text: string): string {
 }
 
 const WORKSPACE_LINK = /rm\s+(-[a-zA-Z]+\s+)*node_modules\/@inflect(\/ui)?\b/;
-const SHIPS_PACKAGES = /^COPY\s+--from=\w+\s+\/app\/packages\s/m;
+const SHIPS_PACKAGES = /^COPY\s+(?:--chown=\S+\s+)?--from=\w+\s+\/app\/packages\s/m;
 
 describe('the runtime image ships no dangling workspace symlink (#3204)', () => {
     const text = fs.readFileSync(DOCKERFILE, 'utf8');

@@ -80,7 +80,7 @@ describe('BullMQ worker is deployed', () => {
     it('the Dockerfile builds the worker bundle and ships it', () => {
         const dockerfile = read('Dockerfile');
         expect(dockerfile).toMatch(/npm run build:worker/);
-        expect(dockerfile).toMatch(/COPY --from=builder \/app\/dist \.\/dist/);
+        expect(dockerfile).toMatch(/COPY (?:--chown=\S+ )?--from=builder \/app\/dist \.\/dist/);
         // build:worker must run before the dev-dependency prune —
         // esbuild is a devDependency.
         const buildIdx = dockerfile.indexOf('build:worker');
