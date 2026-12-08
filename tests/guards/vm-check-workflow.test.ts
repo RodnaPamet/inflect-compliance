@@ -1094,3 +1094,69 @@ esac
         expect(run({ fkLines: 0 }).stdout).toContain('71 a day');
     });
 });
+
+/**
+ * watchtower-cleanup RUN (#6178), against a fake `docker` whose Watchtower
+ * log carries a sentinel in every message: the check counts updates, removal
+ * attempts and error kinds per day, and never prints a message.
+ */
+describe('watchtower-cleanup, run against a fake docker', () => {
+    const SENTINEL = 'SENTINEL_REGISTRY_ghcr.example';
+    const LOG = [
+        `time="2026-12-06T10:00:00Z" level=info msg="Found new ghcr.io/x:latest image (${SENTINEL})"`,
+        `time="2026-12-06T10:00:05Z" level=info msg="Removing image ${SENTINEL} bb52a567a36a"`,
+        `time="2026-12-06T10:00:06Z" level=error msg="Error response from daemon: conflict: unable to delete bb52a567a36a (${SENTINEL})"`,
+        `time="2026-12-07T10:00:00Z" level=info msg="Found new ghcr.io/x:latest image (${SENTINEL})"`,
+        `time="2026-12-07T10:00:05Z" level=info msg="Removing image ${SENTINEL} cc52a567a36a"`,
+        `time="2026-12-07T10:00:06Z" level=error msg="Error response from daemon: No such image: ${SENTINEL}"`,
+        `time="2026-12-07T11:00:00Z" level=warning msg="Could not do a head request for ${SENTINEL}"`,
+        `time="2026-12-07T12:00:00Z" level=info msg="Session done ${SENTINEL}"`,
+    ];
+    const FAKE_DOCKER = `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FAKE_ROOT/calls"
+case "$1" in
+ps) echo wt1 ;;
+inspect) echo 2026-11-01T00:00:00Z ;;
+logs) cat "$FAKE_ROOT/log" ;;
+*) echo "fake docker: $*" >&2; exit 2 ;;
+esac
+`;
+
+    function run() {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-watchtower-'));
+        const bin = path.join(root, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+        fs.writeFileSync(path.join(root, 'log'), LOG.map((l) => `${l}\n`).join(''));
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'watchtower-cleanup'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin`, FAKE_ROOT: root },
+            encoding: 'utf8',
+        });
+        const calls = fs.existsSync(path.join(root, 'calls')) ? fs.readFileSync(path.join(root, 'calls'), 'utf8') : '';
+        fs.rmSync(root, { recursive: true, force: true });
+        return { status: p.status, stdout: p.stdout, stderr: p.stderr, calls };
+    }
+
+    const ok = run();
+    const lines = ok.stdout.split('\n');
+
+    it('counts updates, removal attempts, errors and warnings', () => {
+        expect(ok.status).toBe(0);
+        expect(lines).toContain('| new image found | 2 |');
+        expect(lines).toContain('| image removal tried | 2 |');
+        expect(lines).toContain('| error lines | 2 |');
+        expect(lines).toContain('| warning lines | 1 |');
+    });
+
+    it('sorts each error line into a fixed kind per day', () => {
+        expect(lines.filter((l) => /^\| 2026-/.test(l))).toEqual([
+            '| 2026-12-06 | image in use (conflict) | 1 |',
+            '| 2026-12-07 | no such image | 1 |',
+        ]);
+    });
+
+    it('prints no message text', () => {
+        expect(ok.stdout).not.toContain(SENTINEL);
+        expect(ok.stderr).not.toContain(SENTINEL);
+    });
+});

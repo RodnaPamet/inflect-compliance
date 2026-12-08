@@ -50,6 +50,7 @@ on:
                     - parser-window
                     - disk
                     - images
+                    - watchtower-cleanup
 
 # One at a time: two runs staging the script on the VM at once would race.
 concurrency:

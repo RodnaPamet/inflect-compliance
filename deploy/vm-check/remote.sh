@@ -40,6 +40,10 @@
 #                        provider, operation, status, code and date shape: what
 #                        Graph, Entra and Google answered the calendar push
 #                        (#5957, docs/runbooks/calendar-vendor-verification.md)
+#   watchtower-cleanup   what Watchtower's --cleanup did since its container
+#                        started (#6178): updates found, images it tried to
+#                        remove, and its error lines per day, each sorted
+#                        into a fixed kind; counts only, no message text
 #   parser-window        the document parser's two host timers (enabled,
 #                        active, next and last run), whether a docling
 #                        container exists now, and the window script's own
@@ -963,6 +967,45 @@ disk)
     done
     echo
     echo "Journal: $(journalctl --disk-usage 2>/dev/null | grep -oE '[0-9.]+[KMGT]' | tail -n 1 || echo unknown)"
+    ;;
+
+watchtower-cleanup)
+    # #6178: Watchtower runs with --cleanup, yet old copies of the app image
+    # stayed on the disk. Its log says whether it tried to remove them and how
+    # the removal failed. logrus text lines (`level=… msg="…"`) are matched
+    # for fixed phrases and only COUNTED: a message can carry a registry
+    # address or an error from the daemon, and this log is public.
+    wt="$(need watchtower)"
+    echo "## Watchtower, since its container started at $(docker inspect -f '{{.State.StartedAt}}' "$wt")"
+    echo
+    lines="$(docker logs "$wt" 2>&1 | grep -E 'Found new|Removing image|level=(error|warning)' || true)"
+    count() { printf '%s\n' "$lines" | grep -c -- "$1" || true; }
+    echo "| What | Lines |"
+    echo "| --- | --- |"
+    echo "| new image found | $(count 'Found new') |"
+    echo "| image removal tried | $(count 'Removing image') |"
+    echo "| error lines | $(count 'level=error') |"
+    echo "| warning lines | $(count 'level=warning') |"
+    echo
+    echo "## Error lines per day and kind"
+    echo
+    echo "| Day | Kind | Lines |"
+    echo "| --- | --- | --- |"
+    printf '%s\n' "$lines" | grep -- 'level=error' | awk '
+        {
+            day = "-"
+            if (match($0, /time="[0-9]{4}-[0-9]{2}-[0-9]{2}/)) day = substr($0, RSTART + 6, 10)
+            kind = "other"
+            if ($0 ~ /[Nn]o such image/) kind = "no such image"
+            else if ($0 ~ /conflict|unable to (delete|remove)|is being used|in use/) kind = "image in use (conflict)"
+            else if ($0 ~ /unauthorized|denied|authentication/) kind = "registry auth"
+            else if ($0 ~ /timeout|deadline|connection/) kind = "network"
+            c[day "\t" kind]++
+        }
+        END { for (k in c) { split(k, f, "\t"); printf "| %s | %s | %d |\n", f[1], f[2], c[k] } }
+    ' | sort
+    echo
+    echo "Kinds are fixed phrases matched in each line; no line is printed."
     ;;
 
 images)
