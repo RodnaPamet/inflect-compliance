@@ -160,7 +160,7 @@ describe('the unnamed-image prune, run against a fake docker', () => {
         const r = run({ images: [APP_NEW, APP_OLD], containers: [APP_NEW.id] });
         expect(r.out.filter((l) => l.startsWith('image-prune: removed '))).toEqual([`image-prune: removed ${APP_OLD.id.slice(7, 19)} 14.6GB`]);
         expect(r.out.every((l) => l.startsWith('image-prune: '))).toBe(true);
-        expect(r.out.filter((l) => l.includes('ghcr.io'))).toEqual([]);
+        expect(r.out.filter((l) => l.includes('rodnapamet'))).toEqual([]);
     });
 });
 
