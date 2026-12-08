@@ -40,6 +40,10 @@
 #                        provider, operation, status, code and date shape: what
 #                        Graph, Entra and Google answered the calendar push
 #                        (#5957, docs/runbooks/calendar-vendor-verification.md)
+#   watchtower-cleanup   what Watchtower's --cleanup did since its container
+#                        started (#6178): updates found, images it tried to
+#                        remove, and its error lines per day, each sorted
+#                        into a fixed kind; counts only, no message text
 #   parser-window        the document parser's two host timers (enabled,
 #                        active, next and last run), whether a docling
 #                        container exists now, and the window script's own
@@ -965,6 +969,45 @@ disk)
     echo "Journal: $(journalctl --disk-usage 2>/dev/null | grep -oE '[0-9.]+[KMGT]' | tail -n 1 || echo unknown)"
     ;;
 
+watchtower-cleanup)
+    # #6178: Watchtower runs with --cleanup, yet old copies of the app image
+    # stayed on the disk. Its log says whether it tried to remove them and how
+    # the removal failed. logrus text lines (`level=… msg="…"`) are matched
+    # for fixed phrases and only COUNTED: a message can carry a registry
+    # address or an error from the daemon, and this log is public.
+    wt="$(need watchtower)"
+    echo "## Watchtower, since its container started at $(docker inspect -f '{{.State.StartedAt}}' "$wt")"
+    echo
+    lines="$(docker logs "$wt" 2>&1 | grep -E 'Found new|Removing image|level=(error|warning)' || true)"
+    count() { printf '%s\n' "$lines" | grep -c -- "$1" || true; }
+    echo "| What | Lines |"
+    echo "| --- | --- |"
+    echo "| new image found | $(count 'Found new') |"
+    echo "| image removal tried | $(count 'Removing image') |"
+    echo "| error lines | $(count 'level=error') |"
+    echo "| warning lines | $(count 'level=warning') |"
+    echo
+    echo "## Error lines per day and kind"
+    echo
+    echo "| Day | Kind | Lines |"
+    echo "| --- | --- | --- |"
+    printf '%s\n' "$lines" | grep -- 'level=error' | awk '
+        {
+            day = "-"
+            if (match($0, /time="[0-9]{4}-[0-9]{2}-[0-9]{2}/)) day = substr($0, RSTART + 6, 10)
+            kind = "other"
+            if ($0 ~ /[Nn]o such image/) kind = "no such image"
+            else if ($0 ~ /conflict|unable to (delete|remove)|is being used|in use/) kind = "image in use (conflict)"
+            else if ($0 ~ /unauthorized|denied|authentication/) kind = "registry auth"
+            else if ($0 ~ /timeout|deadline|connection/) kind = "network"
+            c[day "\t" kind]++
+        }
+        END { for (k in c) { split(k, f, "\t"); printf "| %s | %s | %d |\n", f[1], f[2], c[k] } }
+    ' | sort
+    echo
+    echo "Kinds are fixed phrases matched in each line; no line is printed."
+    ;;
+
 images)
     # What a prune would take (#6178): every image on the VM with its size, and
     # the containers that use it, running or stopped. An image's repository,
@@ -981,13 +1024,20 @@ images)
     uses="$(docker ps -a --format '{{.ID}} {{.Names}} {{.State}}' | while read -r id name state; do
         echo "$(docker inspect -f '{{.Image}}' "$id") $name $state"
     done)"
+    # Every image, `--all` (#6178): after the first prune, `docker system df`
+    # still counted 14 images and 50 GB reclaimable while the default listing
+    # showed 11, so the listing alone hid what held the disk. Each row says
+    # whether the default listing shows it, and the three counts below say
+    # whether even `--all` falls short.
+    rows="$(docker images --all --digests --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Digest}} {{.Size}} {{.CreatedSince}}')"
+    listed="$(docker images --no-trunc --format '{{.ID}}' | sort -u)"
+    df_total="$(docker system df --format '{{.Type}} {{.TotalCount}}' | awk '$1 == "Images" { print $2 }')"
     echo "## Images"
     echo
-    echo "| Repository | Tag | Digest | Image id | Size | Created | Used by |"
-    echo "| --- | --- | --- | --- | --- | --- | --- |"
-    # `--all`: without it untagged images were left out (29 counted, 26 listed, #6178).
-    docker images --all --digests --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}} {{.Digest}} {{.Size}} {{.CreatedSince}}' \
-        | USES="$uses" awk '
+    echo "| Repository | Tag | Digest | Image id | Size | Created | Used by | Hidden by default |"
+    echo "| --- | --- | --- | --- | --- | --- | --- | --- |"
+    printf '%s\n' "$rows" \
+        | USES="$uses" LISTED="$listed" awk '
             BEGIN {
                 n = split(ENVIRON["USES"], L, "\n")
                 for (j = 1; j <= n; j++) {
@@ -995,15 +1045,24 @@ images)
                     prev = (f[1] in u) ? u[f[1]] ", " : ""
                     u[f[1]] = prev f[2] " (" f[3] ")"
                 }
+                m = split(ENVIRON["LISTED"], S, "\n")
+                for (j = 1; j <= m; j++) if (S[j] != "") shown[S[j]] = 1
             }
-            {
+            NF {
                 id = $1; repo = none($2); tag = none($3); dig = $4; size = $5
                 created = ""; for (i = 6; i <= NF; i++) created = created (6 < i ? " " : "") $i
-                printf "| %s | %s | %s | %s | %s | %s | %s |\n", repo, tag, shortd(dig), substr(id, 8, 12), size, created, (id in u ? u[id] : "**none**")
+                printf "| %s | %s | %s | %s | %s | %s | %s | %s |\n", repo, tag, shortd(dig), substr(id, 8, 12), size, created, (id in u ? u[id] : "**none**"), (id in shown ? "-" : "**yes**")
             }
             function shortd(d) { return d ~ /^sha256:/ ? substr(d, 8, 12) : "-" }
             function none(v) { return v ~ /^<none/ ? "-" : v }
         '
+    echo
+    n_listed="$(printf '%s\n' "$listed" | awk 'NF' | wc -l | tr -d ' ')"
+    n_all="$(printf '%s\n' "$rows" | awk 'NF { print $1 }' | sort -u | wc -l | tr -d ' ')"
+    echo "Images: $n_listed in the default listing, $n_all with \`--all\`, ${df_total:-unknown} in the disk summary."
+    if [ -n "$df_total" ] && [ "$n_all" -lt "$df_total" ]; then
+        echo "**$((df_total - n_all)) image(s) are in neither listing**, so this check cannot name them."
+    fi
     echo
     echo "An image used by no container, running or stopped, is what a prune of unused images would remove."
     ;;

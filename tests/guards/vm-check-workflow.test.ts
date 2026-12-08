@@ -134,7 +134,14 @@ describe('the scripts it runs', () => {
         // `images` and `system` (#6178, the images check): `docker images` and
         // `docker system df`, each with a --format naming its fields.
         expect([...new Set(calls.map((c) => c.split(/\s+/)[1]))].sort()).toEqual(['exec', 'images', 'inspect', 'logs', 'ps', 'system']);
-        expect(remote.filter((l) => /\bdocker\s+images\b/.test(l) && !/docker images --all --digests --no-trunc --format '/.test(l))).toEqual([]);
+        // The images check reads `--all` beside the default listing (#6178), each with its fields named.
+        expect(
+            remote.filter(
+                (l) => /\bdocker\s+images\b/.test(l)
+                    && !/docker images --all --digests --no-trunc --format '/.test(l)
+                    && !/docker images --no-trunc --format '\{\{\.ID\}\}'/.test(l),
+            ),
+        ).toEqual([]);
         expect(remote.filter((l) => /\bdocker\s+system\b/.test(l) && !/docker system df --format '/.test(l))).toEqual([]);
     });
 
@@ -319,13 +326,18 @@ describe('images, run against a fake docker', () => {
     const FAKE_DOCKER = `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$FAKE_ROOT/calls"
 case "$1 $2" in
-"system df") echo '| Images | 3 | 2 | 4.4GB | 900MB (20%) |' ;;
+"system df") case "$*" in
+    *"{{.Type}} {{.TotalCount}}") printf 'Images 5\\nContainers 3\\n' ;;
+    *) echo '| Images | 3 | 2 | 4.4GB | 900MB (20%) |' ;;
+    esac ;;
 "ps -a") printf 'c1 inflect-app-1 running\\nc2 inflect-worker-1 running\\nc3 inflect-old-1 exited\\n' ;;
 "inspect -f") case "\${*: -1}" in c1|c2) echo sha256:${'a'.repeat(64)} ;; c3) echo sha256:${'c'.repeat(64)} ;; esac ;;
 "images --all") printf '%s\\n' \\
     'sha256:${'a'.repeat(64)} ghcr.io/rodnapamet/inflect-compliance latest sha256:${'d'.repeat(64)} 2.4GB 3 hours ago' \\
     'sha256:${'b'.repeat(64)} ghcr.io/rodnapamet/scanent <none> sha256:${'e'.repeat(64)} 900MB 2 weeks ago' \\
-    'sha256:${'c'.repeat(64)} orangehrm/orangehrm 5.7 <none> 1.1GB 5 months ago' ;;
+    'sha256:${'c'.repeat(64)} orangehrm/orangehrm 5.7 <none> 1.1GB 5 months ago' \\
+    'sha256:${'f'.repeat(64)} <none> <none> <none> 14.5GB 3 days ago' ;;
+"images --no-trunc") printf 'sha256:${'a'.repeat(64)}\\nsha256:${'b'.repeat(64)}\\nsha256:${'c'.repeat(64)}\\n' ;;
 *) echo "fake docker: $*" >&2; exit 2 ;;
 esac
 `;
@@ -350,16 +362,24 @@ esac
     it('prints each image once with its size and who uses it, and "none" for an image nobody uses', () => {
         expect(ok.status).toBe(0);
         expect(rows).toEqual([
-            '| ghcr.io/rodnapamet/inflect-compliance | latest | dddddddddddd | aaaaaaaaaaaa | 2.4GB | 3 hours ago | inflect-app-1 (running), inflect-worker-1 (running) |',
-            '| ghcr.io/rodnapamet/scanent | - | eeeeeeeeeeee | bbbbbbbbbbbb | 900MB | 2 weeks ago | **none** |',
-            '| orangehrm/orangehrm | 5.7 | - | cccccccccccc | 1.1GB | 5 months ago | inflect-old-1 (exited) |',
+            '| ghcr.io/rodnapamet/inflect-compliance | latest | dddddddddddd | aaaaaaaaaaaa | 2.4GB | 3 hours ago | inflect-app-1 (running), inflect-worker-1 (running) | - |',
+            '| ghcr.io/rodnapamet/scanent | - | eeeeeeeeeeee | bbbbbbbbbbbb | 900MB | 2 weeks ago | **none** | - |',
+            '| orangehrm/orangehrm | 5.7 | - | cccccccccccc | 1.1GB | 5 months ago | inflect-old-1 (exited) | - |',
         ]);
         expect(ok.stdout.split('\n')).toContain('| Images | 3 | 2 | 4.4GB | 900MB (20%) |');
     });
 
+    it('lists the images the default listing hides, and says how many neither listing names (#6178)', () => {
+        const hidden = ok.stdout.split('\n').filter((l) => l.startsWith('| - | - |'));
+        expect(hidden).toEqual(['| - | - | - | ffffffffffff | 14.5GB | 3 days ago | **none** | **yes** |']);
+        const lines = ok.stdout.split('\n');
+        expect(lines).toContain('Images: 3 in the default listing, 4 with `--all`, 5 in the disk summary.');
+        expect(lines).toContain('**1 image(s) are in neither listing**, so this check cannot name them.');
+    });
+
     it('asks docker only for the image list, the disk summary, containers and their image ids', () => {
         const calls = ok.calls.trim().split('\n');
-        expect(calls.filter((c) => !/^(system df --format |ps -a --format |inspect -f \{\{\.Image\}\} c\d$|images --all --digests --no-trunc --format )/.test(c))).toEqual([]);
+        expect(calls.filter((c) => !/^(system df --format |ps -a --format |inspect -f \{\{\.Image\}\} c\d$|images --all --digests --no-trunc --format |images --no-trunc --format \{\{\.ID\}\}$)/.test(c))).toEqual([]);
     });
 });
 
@@ -1072,5 +1092,71 @@ esac
 
     it('states the pre-fix baseline, so a count means something', () => {
         expect(run({ fkLines: 0 }).stdout).toContain('71 a day');
+    });
+});
+
+/**
+ * watchtower-cleanup RUN (#6178), against a fake `docker` whose Watchtower
+ * log carries a sentinel in every message: the check counts updates, removal
+ * attempts and error kinds per day, and never prints a message.
+ */
+describe('watchtower-cleanup, run against a fake docker', () => {
+    const SENTINEL = 'SENTINEL_REGISTRY_ghcr.example';
+    const LOG = [
+        `time="2026-12-06T10:00:00Z" level=info msg="Found new ghcr.io/x:latest image (${SENTINEL})"`,
+        `time="2026-12-06T10:00:05Z" level=info msg="Removing image ${SENTINEL} bb52a567a36a"`,
+        `time="2026-12-06T10:00:06Z" level=error msg="Error response from daemon: conflict: unable to delete bb52a567a36a (${SENTINEL})"`,
+        `time="2026-12-07T10:00:00Z" level=info msg="Found new ghcr.io/x:latest image (${SENTINEL})"`,
+        `time="2026-12-07T10:00:05Z" level=info msg="Removing image ${SENTINEL} cc52a567a36a"`,
+        `time="2026-12-07T10:00:06Z" level=error msg="Error response from daemon: No such image: ${SENTINEL}"`,
+        `time="2026-12-07T11:00:00Z" level=warning msg="Could not do a head request for ${SENTINEL}"`,
+        `time="2026-12-07T12:00:00Z" level=info msg="Session done ${SENTINEL}"`,
+    ];
+    const FAKE_DOCKER = `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FAKE_ROOT/calls"
+case "$1" in
+ps) echo wt1 ;;
+inspect) echo 2026-11-01T00:00:00Z ;;
+logs) cat "$FAKE_ROOT/log" ;;
+*) echo "fake docker: $*" >&2; exit 2 ;;
+esac
+`;
+
+    function run() {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-watchtower-'));
+        const bin = path.join(root, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+        fs.writeFileSync(path.join(root, 'log'), LOG.map((l) => `${l}\n`).join(''));
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'watchtower-cleanup'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin`, FAKE_ROOT: root },
+            encoding: 'utf8',
+        });
+        const calls = fs.existsSync(path.join(root, 'calls')) ? fs.readFileSync(path.join(root, 'calls'), 'utf8') : '';
+        fs.rmSync(root, { recursive: true, force: true });
+        return { status: p.status, stdout: p.stdout, stderr: p.stderr, calls };
+    }
+
+    const ok = run();
+    const lines = ok.stdout.split('\n');
+
+    it('counts updates, removal attempts, errors and warnings', () => {
+        expect(ok.status).toBe(0);
+        expect(lines).toContain('| new image found | 2 |');
+        expect(lines).toContain('| image removal tried | 2 |');
+        expect(lines).toContain('| error lines | 2 |');
+        expect(lines).toContain('| warning lines | 1 |');
+    });
+
+    it('sorts each error line into a fixed kind per day', () => {
+        expect(lines.filter((l) => /^\| 2026-/.test(l))).toEqual([
+            '| 2026-12-06 | image in use (conflict) | 1 |',
+            '| 2026-12-07 | no such image | 1 |',
+        ]);
+    });
+
+    it('prints no message text', () => {
+        expect(ok.stdout).not.toContain(SENTINEL);
+        expect(ok.stderr).not.toContain(SENTINEL);
     });
 });
