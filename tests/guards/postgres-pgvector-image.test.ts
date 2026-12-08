@@ -320,15 +320,60 @@ describe('every Postgres the repository runs is the postgres-pgvector line tag',
         expect(off.map((r) => `${r.where}: ${r.image}`)).toEqual([]);
     });
 
-    it('the official image is only ever the Dockerfile\'s base', () => {
+    it('the official image is a base in exactly two places, and the second is NOT a database', () => {
+        /*
+            TWO ENTRIES since 2026-12-08, and the distinction is the whole
+            reason the second is allowed.
+
+            This suite's subject is "every Postgres the repository RUNS" — the
+            product's data. That is one line: `deploy/postgres/Dockerfile`, the
+            official 16-alpine plus pgvector, by TAG rather than digest so the
+            weekly rebuild delivers the tag's patches (owner decision
+            2026-10-10), and holding the collation stable under the production
+            volume.
+
+            `deploy/collector/Dockerfile` (#5331) is not that. It is the
+            cloud-posture collector's SANDBOX image, and its Postgres is an
+            ephemeral in-sandbox query engine: the steampipe_postgres FDW runs
+            inside a backend, it listens on NO tcp port, its PGDATA is created
+            by `initdb` at start-up under the one writable scratch path and dies
+            with the sandbox. Nothing is ever stored in it, so neither the
+            collation argument nor the patch-delivery argument reaches it.
+
+            It is pinned to 15 BY THE ARTEFACT, not by preference: the FDW ships
+            as `steampipe_postgres_<provider>.pg14` and `.pg15` only, and its own
+            installer refuses a mismatched major. And it is pinned by DIGEST
+            rather than tag — the opposite of the decision above — because its
+            base patches arrive through the `apt-get upgrade` in that Dockerfile
+            and its weekly rebuild, which is the tei-embed shape rather than this
+            one.
+
+            Exact equality is kept, so a THIRD official-Postgres base still
+            fails here and has to argue for itself.
+        */
         const froms = files
             .filter((f) => /(^|\/)Dockerfile($|\.)/.test(f))
             .flatMap((rel) =>
                 instructions(read(rel))
                     .filter((o) => o.op === 'FROM' && isPostgresImage(o.args.split(/\s+/)[0]))
-                    .map((o) => `${rel}: ${o.args}`),
+                    .map((o) => `${rel}: ${o.args.split(/\s+/)[0]}`),
             );
-        expect(froms).toEqual([`${DOCKERFILE}: postgres:16-alpine`]);
+        expect(froms.sort()).toEqual(
+            [
+                `${DOCKERFILE}: postgres:16-alpine`,
+                // The collector's sandbox image. Its digest is held by
+                // tests/guards/collector-image.test.ts, which also asserts the
+                // major, so this list does not have to carry a 64-character
+                // literal that every base bump would have to edit in two places.
+                ...files
+                    .filter((f) => f === 'deploy/collector/Dockerfile')
+                    .flatMap((rel) =>
+                        instructions(read(rel))
+                            .filter((o) => o.op === 'FROM' && isPostgresImage(o.args.split(/\s+/)[0]))
+                            .map((o) => `${rel}: ${o.args.split(/\s+/)[0]}`),
+                    ),
+            ].sort(),
+        );
     });
 
     it('detector proof: the classifier sees every spelling of a Postgres image and nothing else', () => {

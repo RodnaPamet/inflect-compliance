@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+#
+# `/usr/local/bin/powerpipe` — the collector's entry point inside the sandbox.
+#
+# WHY A WRAPPER AT ALL. The collector execs the bare name `powerpipe`
+# (`powerpipe-core.ts` runs `execFile('powerpipe', ['benchmark', 'run', …])`),
+# and the FDW model needs a Postgres running before any query can be answered.
+# Nothing else in the sandbox can start it: the gateway is handed ONE command,
+# and an image ENTRYPOINT is not reliably interposed when `command` is supplied
+# — which this repository has not measured, so it is not depended upon.
+#
+# A wrapper under the real binary's name is surprising, so it is narrow and
+# loud: it starts a private Postgres, creates the provider's foreign schema, and
+# then `exec`s the real binary with the caller's arguments UNCHANGED. It parses
+# no arguments and makes no decision from them. The real binary stays available
+# at ${POWERPIPE_REAL} for anybody who wants it without a database.
+#
+# EVERYTHING WRITABLE IS UNDER ${COLLECTOR_SCRATCH}. The sandbox policy makes
+# the root filesystem read-only and names that one directory read-write
+# (`collector-policy.ts`), so PGDATA is created here at start-up rather than
+# baked into the image — a baked PGDATA would sit on the read-only root and the
+# image would have to run as the UID that built it.
+set -euo pipefail
+
+SCRATCH="${COLLECTOR_SCRATCH:-/var/tmp/powerpipe}"
+PROVIDER="${COLLECTOR_PROVIDER:?the image must set COLLECTOR_PROVIDER}"
+REAL="${POWERPIPE_REAL:?the image must set POWERPIPE_REAL}"
+MOD_DIR="${COLLECTOR_MOD_DIR:?the image must set COLLECTOR_MOD_DIR}"
+
+PGDATA="${SCRATCH}/pgdata"
+SOCKET="${SCRATCH}/pgsock"
+LOG="${SCRATCH}/postgres.log"
+
+say() { printf '[collector] %s\n' "$*" >&2; }
+
+# A failure here must not look like a failure of the benchmark. Every exit
+# below says which stage failed, because the collector's classifier reads a
+# non-zero exit as "the tool ran and found something" otherwise.
+die() { say "FATAL ($1): $2"; exit 70; }
+
+mkdir -p "${SCRATCH}" "${SOCKET}" || die setup "cannot write ${SCRATCH} — is it the policy's read_write path?"
+
+if [ ! -s "${PGDATA}/PG_VERSION" ]; then
+    say "initdb into ${PGDATA} (uid $(id -u))"
+    # `--auth=trust` over a unix socket in a directory only this sandbox can
+    # see. There is no TCP listener at all: `-h ''` below.
+    initdb --pgdata="${PGDATA}" --auth=trust --username=postgres --encoding=UTF8 \
+        > "${SCRATCH}/initdb.log" 2>&1 || die initdb "see ${SCRATCH}/initdb.log"
+fi
+
+say "starting postgres on a unix socket only"
+pg_ctl --pgdata="${PGDATA}" --log="${LOG}" --silent \
+    --options="-c listen_addresses='' -c unix_socket_directories=${SOCKET} -c fsync=off -c full_page_writes=off" \
+    start > /dev/null 2>&1 || die postgres "see ${LOG}"
+
+stop_postgres() {
+    pg_ctl --pgdata="${PGDATA}" --mode=fast stop > /dev/null 2>&1 || true
+}
+trap stop_postgres EXIT
+
+export PGHOST="${SOCKET}" PGUSER=postgres PGDATABASE=postgres
+
+for _ in $(seq 1 60); do
+    pg_isready -q && break
+    sleep 0.5
+done
+pg_isready -q || die postgres "did not become ready — see ${LOG}"
+
+# `ltree` first: the full IMPORT FOREIGN SCHEMA fails without it, because at
+# least one table (`aws_organizations_organizational_unit`) declares an ltree
+# column. Measured 2026-12-08 — `type "ltree" does not exist`.
+say "creating the ${PROVIDER} foreign schema"
+psql --quiet --no-psqlrc -v ON_ERROR_STOP=1 \
+    -c "CREATE EXTENSION IF NOT EXISTS ltree;" \
+    -c "CREATE EXTENSION IF NOT EXISTS steampipe_postgres_${PROVIDER};" \
+    -c "CREATE SERVER IF NOT EXISTS steampipe_${PROVIDER} FOREIGN DATA WRAPPER steampipe_postgres_${PROVIDER};" \
+    -c "CREATE SCHEMA IF NOT EXISTS ${PROVIDER};" \
+    > "${SCRATCH}/schema.log" 2>&1 || die schema "see ${SCRATCH}/schema.log"
+
+# The import is the slow part and is NOT fatal when partial: a table the
+# provider's release added that this Postgres cannot type should not stop a
+# benchmark that never queries it. A failure here is reported and the run
+# continues; a benchmark that needs a missing table fails on its own query,
+# which is the error an operator can act on.
+if ! psql --quiet --no-psqlrc -v ON_ERROR_STOP=1 \
+        -c "IMPORT FOREIGN SCHEMA ${PROVIDER} FROM SERVER steampipe_${PROVIDER} INTO ${PROVIDER};" \
+        >> "${SCRATCH}/schema.log" 2>&1; then
+    say "WARNING: the full foreign-schema import did not complete — see ${SCRATCH}/schema.log"
+fi
+
+TABLES=$(psql --quiet --no-psqlrc -tAc \
+    "select count(*) from information_schema.foreign_tables where foreign_table_schema = '${PROVIDER}';" 2>/dev/null || echo 0)
+say "foreign tables available: ${TABLES}"
+[ "${TABLES}" -gt 0 ] || die schema "no foreign table was imported — see ${SCRATCH}/schema.log"
+
+# Powerpipe runs FROM the mod directory and writes nothing into it: its install
+# dir and workspace both point at the scratch path.
+export POWERPIPE_INSTALL_DIR="${SCRATCH}/pp-install"
+# `POWERPIPE_DATABASE` is DEPRECATED in powerpipe 1.x and still honoured. It is
+# used anyway, for one reason: the alternative is a `--database` flag, and this
+# wrapper does not touch the caller's arguments. MEASURED 2026-12-08 that the
+# deprecation notice cannot corrupt a collection — it goes to STDERR, and
+# `--output json` leaves STDOUT clean JSON, which is what the collector parses:
+#
+#     stdout: [ {  "auto_generated": false, ...
+#     stderr: Warning: Environment variable POWERPIPE_DATABASE is deprecated
+#
+# When upstream removes it the fix is a workspace config file under
+# ${POWERPIPE_INSTALL_DIR}, not an appended flag.
+export POWERPIPE_DATABASE="postgres://postgres@/postgres?host=${SOCKET}"
+mkdir -p "${POWERPIPE_INSTALL_DIR}"
+cd "${MOD_DIR}" || die setup "the mod directory ${MOD_DIR} is missing"
+
+say "exec ${REAL} $*"
+exec "${REAL}" "$@"

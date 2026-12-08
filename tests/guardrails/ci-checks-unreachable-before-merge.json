@@ -14,6 +14,11 @@
         "reason": "Gated on vars.CODE_SCANNING_ENABLED, a repository variable that lives outside the repo and can be flipped without any commit. Currently 'true', so CodeQL does run on PRs today.",
         "coveredBy": "Security job (npm audit + Trivy config scan) runs unconditionally at PR time. NOTE the residual: if the variable is flipped to 'false', SAST silently stops and no diff records it."
     },
+    "ci.yml:collector-image": {
+        "kind": "conditional",
+        "reason": "Runs only when the `collector_image` path filter fires: deploy/collector/**, the publish workflow, .trivyignore or ci.yml. The image's build context is deploy/collector/ alone, so no other change can alter it; ci.yml's `Postgres image` and `TEI image` jobs are gated the same way and for the same reason.",
+        "coveredBy": "Every pull request that can change the image runs it: the Dockerfile, the wrapper, the smoke test and the publish workflow all sit inside the filter, and so does the Trivy exemptions file. tests/guards/collector-image.test.ts runs in Ratchets on every pull request and holds the base's digest pin, a checksum per fetched artefact, the per-provider FDW and mod pins, the cleared ENTRYPOINT, the removed gosu, the base `apt-get upgrade`, the wrapper's stderr-only logging and its `exec`, and the image's agreement with collector-policy.ts on the writable path and the UID. RESIDUAL: the job builds the `aws` provider only, so a GCP- or Azure-specific FDW release that fails to install is caught by the weekly publish rather than on the pull request; the three builds differ only in which release and mod are fetched, and both are pinned and checksum-asserted by that guard."
+    },
     "ci.yml:coverage-gate": {
         "kind": "conditional",
         "reason": "Carries `if: !cancelled()` so it still reports when a producing job fails; the evaluator cannot resolve cancelled() and classifies it conditional. It has NO github.event_name condition \u2014 since the Coverage matrix was folded into the Test shards (2026-08-25) this gate runs on pull requests like any other check.",
@@ -43,6 +48,11 @@
         "kind": "conditional",
         "reason": "Carries `if: !cancelled()` so it can run in states other than success. It is an aggregator over the Test shards, not an independent check.",
         "coveredBy": "The Test shards it summarises are unconditionally PR-reachable; this job adds no coverage of its own."
+    },
+    "collector-image.yml:build-scan-push": {
+        "kind": "never",
+        "reason": "Manual dispatch and a weekly schedule only, from main only. It publishes the cloud-posture collector's sandbox image to GHCR by digest, one per provider (owner decisions 2026-12-08: the steampipe_postgres FDW backend, published here rather than assembled on the gateway VM), and publishing cannot meaningfully happen from a pull request: a PR's token must not reach `packages: write`.",
+        "coveredBy": "ci.yml `Collector image` builds the same Dockerfile, runs the same deploy/collector/smoke.sh and the same blocking Trivy gate on every pull request that touches deploy/collector/ or the workflow. tests/guardrails/publish-scans-before-push.test.ts names this job as a push site and requires its blocking Trivy step above every step that can reach a registry. RESIDUAL: the matrix's gcp and azure legs run only here, and nothing this workflow publishes is used until a later pull request pins a digest and sets the sandbox template."
     },
     "dast-full.yml:zap-full": {
         "kind": "never",
