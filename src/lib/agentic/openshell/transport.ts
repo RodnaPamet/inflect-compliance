@@ -73,7 +73,27 @@ export const DELETION_IS_SETTLED: readonly DeletionOutcome[] = [
 ];
 
 export interface CreatedSandbox {
+    /**
+     * `ObjectMeta.id` — the durable identifier. This is what a RECORD names: a
+     * decision row, a lease, an execution. It is NOT what the gateway resolves
+     * a sandbox by, and sending it to any of the calls below answers NOT_FOUND.
+     */
     readonly id: string;
+    /**
+     * `ObjectMeta.name` — the CANONICAL NAME, and the only thing the gateway
+     * will resolve. Every request message says so: `ExecSandboxRequest.sandbox`
+     * is documented "Canonical sandbox name", and `DeleteSandboxRequest.name`
+     * is spelled `name`.
+     *
+     * THE TWO ARE DIFFERENT VALUES AND BOTH ARE STRINGS — #6204. Measured on
+     * the live 0.1.10 gateway: one sandbox was `name: unbeatable-whitefly`,
+     * `id: 9c5cb950-ff8a-4589-8d36-74c2a9174851`; `get` by name FOUND it and
+     * `get` by id did not. The transport sent the id for the whole life of
+     * this module, so no exec ever ran, every delete was a no-op that leaked
+     * its container, and the kill drill read the resulting 404 as proof of
+     * absence.
+     */
+    readonly name: string;
     readonly phase: SandboxPhase;
 }
 
@@ -131,15 +151,16 @@ export interface ProviderReadinessReport {
 export interface SandboxTransport {
     createSandbox(input: { readonly labels?: Readonly<Record<string, string>> }): Promise<CreatedSandbox>;
     execSandbox(input: {
-        readonly sandboxId: string;
+        /** `CreatedSandbox.name`, never `.id` — #6204. */
+        readonly sandboxName: string;
         readonly file: string;
         readonly args: readonly string[];
         readonly env?: NodeJS.ProcessEnv;
         readonly signal: AbortSignal;
     }): Promise<SandboxExecResult>;
-    deleteSandbox(input: { readonly sandboxId: string }): Promise<DeleteResult>;
+    deleteSandbox(input: { readonly sandboxName: string }): Promise<DeleteResult>;
     /** Resolve once the sandbox is absent. Only called after `ACCEPTED`. */
-    awaitDeleted(input: { readonly sandboxId: string; readonly signal: AbortSignal }): Promise<void>;
+    awaitDeleted(input: { readonly sandboxName: string; readonly signal: AbortSignal }): Promise<void>;
     /**
      * Attach a credential provider the GATEWAY holds to a sandbox — 4.1 (#3961).
      *
@@ -174,7 +195,8 @@ export interface SandboxTransport {
      * ask about.
      */
     attachProvider(input: {
-        readonly sandboxId: string;
+        /** `CreatedSandbox.name`, never `.id` — #6204. */
+        readonly sandboxName: string;
         readonly providerName: string;
         readonly signal: AbortSignal;
     }): Promise<ProviderAttachment>;
@@ -193,7 +215,8 @@ export interface SandboxTransport {
      * observation and not the call that asked for it.
      */
     awaitProviderReady(input: {
-        readonly sandboxId: string;
+        /** `CreatedSandbox.name`, never `.id` — #6204. */
+        readonly sandboxName: string;
         readonly providerName: string;
         readonly receiptId: string | null;
         readonly signal: AbortSignal;

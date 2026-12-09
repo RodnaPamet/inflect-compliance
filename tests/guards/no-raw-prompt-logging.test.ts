@@ -956,7 +956,15 @@ const SINK_FLOOR = 30;
 // `identifier bound elsewhere`, each an `err`, in `a2a/grpc-server.ts`'s three
 // error logs. Each logs the RPC name and the error's message; the request and
 // the answer are not in scope at any of them.
-const MEASURED_HOLES = 257;
+// 257 -> 260 on 2026-12-09 (#6204, the kill drill's found-nothing finding).
+// Three holes, all `identifier bound elsewhere`, in ONE new `logger.error` in
+// `openshell/kill-drill.ts`: the sandbox's gateway-assigned `sandboxId` and
+// `sandboxName`, and `reportedOutcome`, which is a `DeletionOutcome` enum
+// value off the delete reply. No prompt, model text or tool output can reach
+// it — the drill creates a throwaway sandbox and EXECS NOTHING IN IT, so there
+// is no output in scope at that site at all, and the fake's `execSandbox`
+// throws to keep it that way.
+const MEASURED_HOLES = 260;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field

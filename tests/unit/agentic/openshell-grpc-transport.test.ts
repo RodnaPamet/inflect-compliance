@@ -95,12 +95,21 @@ async function withRealServer(
 }
 
 describe('against a real gRPC server built from the vendored contract', () => {
-    it('creates a sandbox and reads its id and phase off the response', async () => {
-        const seen: Recorded['create'] = [];
+    it('REFUSES a create that returns no name — #6204', async () => {
+        /*
+            Every call after the create resolves by NAME, so a create that
+            returns none has produced a sandbox nothing can exec in, delete, or
+            prove absent. Refusing here is what makes that a REFUSAL rather
+            than a sandbox that leaks its container while the delete answers
+            ALREADY_ABSENT and the drill reads the 404 as proof of absence.
+
+            Deliberately not defaulted to the id: both are strings, so a
+            fallback would compile and restore exactly the silence this issue
+            was about.
+        */
         await withRealServer(
             {
-                CreateSandbox: (call: any, cb: any) => {
-                    seen.push(call.request);
+                CreateSandbox: (_call: any, cb: any) => {
                     cb(null, {
                         sandbox: {
                             metadata: { id: 'sbx-real-1' },
@@ -119,8 +128,44 @@ describe('against a real gRPC server built from the vendored contract', () => {
                     policy: POLICY,
                     clientForTests: client,
                 });
+                await expect(t.createSandbox({})).rejects.toThrow(/returned no name/);
+            },
+        );
+    });
+
+    it('creates a sandbox and reads its id, NAME and phase off the response', async () => {
+        const seen: Recorded['create'] = [];
+        await withRealServer(
+            {
+                CreateSandbox: (call: any, cb: any) => {
+                    seen.push(call.request);
+                    cb(null, {
+                        sandbox: {
+                            // A NAME THAT IS NOT THE ID — #6204. The gateway resolves by name,
+                            // and a double that returns one string for both cannot
+                            // express the mix-up that shipped.
+                            metadata: { id: 'sbx-real-1', name: 'wandering-ibis' },
+                            status: { phase: 'SANDBOX_PHASE_READY' },
+                        },
+                    });
+                },
+            },
+            async (client) => {
+                const t = grpcSandboxTransport({
+                    endpoint: 'unused',
+                    caCertPath: 'unused',
+                    clientCertPath: 'unused',
+                    clientKeyPath: 'unused',
+                    workspace: 'default',
+                    policy: POLICY,
+                    clientForTests: client,
+                });
                 const made = await t.createSandbox({ labels: { owner: 'collector' } });
-                expect(made).toEqual({ id: 'sbx-real-1', phase: 'SANDBOX_PHASE_READY' });
+                expect(made).toEqual({
+                    id: 'sbx-real-1',
+                    name: 'wandering-ibis',
+                    phase: 'SANDBOX_PHASE_READY',
+                });
             },
         );
         /*
@@ -168,7 +213,7 @@ describe('against a real gRPC server built from the vendored contract', () => {
                     clientForTests: client,
                 });
                 const res = await t.execSandbox({
-                    sandboxId: 'sbx-1',
+                    sandboxName: 'sbx-1',
                     file: 'powerpipe',
                     args: ['benchmark', 'run'],
                     signal: new AbortController().signal,
@@ -205,7 +250,7 @@ describe('against a real gRPC server built from the vendored contract', () => {
                     clientForTests: client,
                 });
                 const res = await t.execSandbox({
-                    sandboxId: 'sbx-1',
+                    sandboxName: 'sbx-1',
                     file: 'x',
                     args: [],
                     signal: new AbortController().signal,
@@ -242,7 +287,7 @@ describe('against a real gRPC server built from the vendored contract', () => {
                     clientForTests: client,
                 });
                 const res = await t.execSandbox({
-                    sandboxId: 'sbx-long',
+                    sandboxName: 'sbx-long',
                     file: 'x',
                     args: [],
                     signal: new AbortController().signal,
@@ -279,14 +324,14 @@ describe('against a real gRPC server built from the vendored contract', () => {
                     clientForTests: client,
                 });
                 await t.execSandbox({
-                    sandboxId: 'sbx-9',
+                    sandboxName: 'sbx-9',
                     file: 'powerpipe',
                     args: ['benchmark', 'run', 'all'],
                     env: { NODE_ENV: 'test', AWS_REGION: 'eu-west-1' },
                     signal: new AbortController().signal,
                 });
                 await t.attachProvider({
-                    sandboxId: 'sbx-9',
+                    sandboxName: 'sbx-9',
                     providerName: 'inflect-collector',
                     signal: new AbortController().signal,
                 });
@@ -321,7 +366,7 @@ describe('against a real gRPC server built from the vendored contract', () => {
                         policy: POLICY,
                         clientForTests: client,
                     });
-                    const res = await t.deleteSandbox({ sandboxId: 'sbx-1' });
+                    const res = await t.deleteSandbox({ sandboxName: 'sbx-1' });
                     expect(res.outcome).toBe(expected);
                 },
             );
@@ -377,7 +422,7 @@ describe('awaitProviderReady polls until the gateway OBSERVES the credential', (
         // is nothing to ask the readiness verb about.
         await expect(
             transport.attachProvider({
-                sandboxId: 'sbx-1',
+                sandboxName: 'sbx-1',
                 providerName: 'p',
                 signal: new AbortController().signal,
             }),
@@ -390,7 +435,7 @@ describe('awaitProviderReady polls until the gateway OBSERVES the credential', (
         );
         await expect(
             transport.attachProvider({
-                sandboxId: 'sbx-1',
+                sandboxName: 'sbx-1',
                 providerName: 'p',
                 signal: new AbortController().signal,
             }),
@@ -413,7 +458,7 @@ describe('awaitProviderReady polls until the gateway OBSERVES the credential', (
             }),
         );
         await transport.awaitProviderReady({
-            sandboxId: 'sbx-1',
+            sandboxName: 'sbx-1',
             providerName: 'p',
             receiptId: 'rcpt-7',
             signal: new AbortController().signal,
@@ -435,7 +480,7 @@ describe('awaitProviderReady polls until the gateway OBSERVES the credential', (
             }),
         );
         await transport.awaitProviderReady({
-            sandboxId: 'sbx-1',
+            sandboxName: 'sbx-1',
             providerName: 'p',
             receiptId: null,
             signal: new AbortController().signal,
@@ -461,7 +506,7 @@ describe('awaitProviderReady polls until the gateway OBSERVES the credential', (
         );
         await expect(
             transport.awaitProviderReady({
-                sandboxId: 'sbx-1',
+                sandboxName: 'sbx-1',
                 providerName: 'p',
                 receiptId: 'r',
                 signal: new AbortController().signal,
@@ -478,7 +523,7 @@ describe('awaitProviderReady polls until the gateway OBSERVES the credential', (
         );
         await expect(
             transport.awaitProviderReady({
-                sandboxId: 'sbx-1',
+                sandboxName: 'sbx-1',
                 providerName: 'p',
                 receiptId: 'r',
                 signal: new AbortController().signal,
@@ -494,7 +539,7 @@ describe('awaitProviderReady polls until the gateway OBSERVES the credential', (
         // provider it has no observation for.
         await expect(
             transport.awaitProviderReady({
-                sandboxId: 'sbx-1',
+                sandboxName: 'sbx-1',
                 providerName: 'p',
                 receiptId: 'r',
                 signal: new AbortController().signal,
@@ -513,7 +558,7 @@ describe('awaitProviderReady polls until the gateway OBSERVES the credential', (
         );
         await expect(
             transport.awaitProviderReady({
-                sandboxId: 'sbx-1',
+                sandboxName: 'sbx-1',
                 providerName: 'p',
                 receiptId: 'r',
                 signal: ac.signal,
@@ -535,7 +580,7 @@ describe('awaitProviderReady polls until the gateway OBSERVES the credential', (
             );
             const pending = transport
                 .awaitProviderReady({
-                    sandboxId: 'sbx-1',
+                    sandboxName: 'sbx-1',
                     providerName: 'p',
                     receiptId: 'r',
                     signal: new AbortController().signal,
@@ -601,7 +646,7 @@ describe('failure arms map onto this product error vocabulary', () => {
         });
         await expect(
             t(client).execSandbox({
-                sandboxId: 'sbx-5',
+                sandboxName: 'sbx-5',
                 file: 'x',
                 args: [],
                 signal: new AbortController().signal,
@@ -620,7 +665,7 @@ describe('failure arms map onto this product error vocabulary', () => {
         });
         await expect(
             t(client).execSandbox({
-                sandboxId: 'sbx-6',
+                sandboxName: 'sbx-6',
                 file: 'x',
                 args: [],
                 signal: new AbortController().signal,
@@ -647,7 +692,7 @@ describe('failure arms map onto this product error vocabulary', () => {
                 }),
         });
         const res = await t(client).execSandbox({
-            sandboxId: 'sbx-utf8',
+            sandboxName: 'sbx-utf8',
             file: 'x',
             args: [],
             signal: new AbortController().signal,
@@ -674,7 +719,7 @@ describe('failure arms map onto this product error vocabulary', () => {
         const ac = new AbortController();
         ac.abort();
         await expect(
-            t(client).execSandbox({ sandboxId: 'sbx-7', file: 'x', args: [], signal: ac.signal }),
+            t(client).execSandbox({ sandboxName: 'sbx-7', file: 'x', args: [], signal: ac.signal }),
         ).rejects.toThrow();
         expect(cancelled).toBe(true);
     });
@@ -726,7 +771,7 @@ describe('failure arms map onto this product error vocabulary', () => {
             the case a zero value cannot be distinguished from.
         */
         const client = injected({ DeleteSandbox: (_r, _o, cb) => cb(null, {}) });
-        const res = await t(client).deleteSandbox({ sandboxId: 'sbx-1' });
+        const res = await t(client).deleteSandbox({ sandboxName: 'sbx-1' });
         expect(res.outcome).toBe('DELETION_OUTCOME_UNSPECIFIED');
         expect(DELETION_IS_SETTLED).not.toContain(res.outcome);
     });
@@ -736,11 +781,11 @@ describe('failure arms map onto this product error vocabulary', () => {
         const client = injected({
             GetSandbox: (_r, _o, cb) => {
                 calls += 1;
-                if (calls < 3) cb(null, { sandbox: { metadata: { id: 'sbx-1' } } });
+                if (calls < 3) cb(null, { sandbox: { metadata: { id: 'sbx-1', name: 'patient-vole' } } });
                 else cb(withCode(5, 'not found'));
             },
         });
-        await t(client).awaitDeleted({ sandboxId: 'sbx-1', signal: new AbortController().signal });
+        await t(client).awaitDeleted({ sandboxName: 'sbx-1', signal: new AbortController().signal });
         // It really waited rather than returning on the first answer.
         expect(calls).toBe(3);
     });

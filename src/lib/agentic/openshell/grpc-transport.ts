@@ -272,7 +272,9 @@ export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport
 
     return {
         async createSandbox(input): Promise<CreatedSandbox> {
-            const res = await unary<{ sandbox?: { metadata?: { id?: string }; status?: { phase?: string } } }>(
+            const res = await unary<{
+                sandbox?: { metadata?: { id?: string; name?: string }; status?: { phase?: string } };
+            }>(
                 client.CreateSandbox.bind(client),
                 {
                     workspace_scope: scope,
@@ -282,19 +284,39 @@ export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport
                 'creating a sandbox',
             );
             const id = res?.sandbox?.metadata?.id;
+            const name = res?.sandbox?.metadata?.name;
             if (!id) {
                 // A create that returns no id is not a success we can act on:
                 // nothing could later be exec'd in it or deleted.
                 throw new SandboxUnreachableError('the gateway created a sandbox but returned no id');
             }
-            return { id, phase: (res.sandbox?.status?.phase ?? 'SANDBOX_PHASE_UNSPECIFIED') as SandboxPhase };
+            if (!name) {
+                /*
+                    AND THE NAME IS REQUIRED TOO — #6204.
+
+                    Every call after this one resolves by name, so a create that
+                    returns none has produced a sandbox nothing can exec in,
+                    delete, or prove absent. Refusing here is what makes that a
+                    REFUSAL rather than a sandbox that leaks its container while
+                    the delete answers ALREADY_ABSENT.
+
+                    Not defaulted to the id. That is precisely the bug: both are
+                    strings, so a fallback would compile and restore the silence.
+                */
+                throw new SandboxUnreachableError('the gateway created a sandbox but returned no name');
+            }
+            return {
+                id,
+                name,
+                phase: (res.sandbox?.status?.phase ?? 'SANDBOX_PHASE_UNSPECIFIED') as SandboxPhase,
+            };
         },
 
         async execSandbox(input): Promise<SandboxExecResult> {
             const stream = client.ExecSandbox(
                 {
                     workspace_scope: scope,
-                    sandbox: input.sandboxId,
+                    sandbox: input.sandboxName,
                     command: [input.file, ...input.args],
                     environment: input.env ?? {},
                 },
@@ -367,7 +389,7 @@ export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport
                     than return a null code with a null signal, because that
                     shape is ambiguous with a clean exit nobody recorded.
                 */
-                throw new SandboxExecIncompleteError(input.sandboxId, stdout.length + stderr.length);
+                throw new SandboxExecIncompleteError(input.sandboxName, stdout.length + stderr.length);
             }
             return {
                 exited: true,
@@ -387,7 +409,7 @@ export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport
         async deleteSandbox(input): Promise<DeleteResult> {
             const res = await unary<{ outcome?: string }>(
                 client.DeleteSandbox.bind(client),
-                { workspace_scope: scope, name: input.sandboxId, allow_missing: true },
+                { workspace_scope: scope, name: input.sandboxName, allow_missing: true },
                 'deleting a sandbox',
             );
             /*
@@ -408,7 +430,7 @@ export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport
                 try {
                     await unary(
                         client.GetSandbox.bind(client),
-                        { workspace_scope: scope, name: input.sandboxId },
+                        { workspace_scope: scope, name: input.sandboxName },
                         'reading a sandbox',
                     );
                 } catch (e) {
@@ -424,7 +446,7 @@ export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport
             // gateway out of band and never crosses this interface.
             const res = (await unary(
                 client.AttachSandboxProvider.bind(client),
-                { workspace_scope: scope, sandbox: input.sandboxId, provider: input.providerName },
+                { workspace_scope: scope, sandbox: input.sandboxName, provider: input.providerName },
                 'attaching a credential provider',
             )) as { attached?: boolean; receipt?: { receipt_id?: string } } | undefined;
             /*
@@ -470,7 +492,7 @@ export function grpcSandboxTransport(cfg: GrpcTransportConfig): SandboxTransport
                     client.GetSandboxProviderStatus.bind(client),
                     {
                         workspace_scope: scope,
-                        sandbox: input.sandboxId,
+                        sandbox: input.sandboxName,
                         provider: input.providerName,
                         ...(input.receiptId ? { receipt_id: input.receiptId } : {}),
                     },

@@ -35,7 +35,8 @@ function transportWith(over: Partial<SandboxTransport> = {}): SandboxTransport {
     return {
         createSandbox: async () => {
             n += 1;
-            return { id: `sb-${n}`, phase: 'SANDBOX_PHASE_READY' as const };
+            // name !== id, deliberately — #6204.
+            return { id: `sb-${n}`, name: `sb-name-${n}`, phase: 'SANDBOX_PHASE_READY' as const };
         },
         execSandbox: async () => ({
             exited: true as const,
@@ -173,8 +174,8 @@ describe('the executor emits exactly one decision per lifecycle event', () => {
         const deleted: string[] = [];
         const result = await run(
             transportWith({
-                deleteSandbox: async ({ sandboxId }) => {
-                    deleted.push(sandboxId);
+                deleteSandbox: async ({ sandboxName }) => {
+                    deleted.push(sandboxName);
                     return { outcome: 'DELETION_OUTCOME_COMPLETED' as const };
                 },
             }),
@@ -185,7 +186,8 @@ describe('the executor emits exactly one decision per lifecycle event', () => {
             },
         );
         expect(result).toMatchObject({ stdout: 'ok' });
-        expect(deleted).toEqual(['sb-1']);
+        // The NAME is what a delete must carry — #6204.
+        expect(deleted).toEqual(['sb-name-1']);
     });
 });
 

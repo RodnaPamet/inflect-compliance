@@ -62,17 +62,22 @@ function fakeTransport(over: Partial<SandboxTransport> = {}): {
     const transport: SandboxTransport = {
         createSandbox: async () => {
             calls.created += 1;
-            return { id: `sb-${calls.created}`, phase: 'SANDBOX_PHASE_READY' as const };
+            // name !== id, deliberately — #6204.
+            return {
+                id: `sb-${calls.created}`,
+                name: `sb-name-${calls.created}`,
+                phase: 'SANDBOX_PHASE_READY' as const,
+            };
         },
         execSandbox: async () => ({ exited: true as const, exitCode: 0, signal: null, stdout: 'ok', stderr: '' }),
-        deleteSandbox: async ({ sandboxId }) => {
-            calls.deleted.push(sandboxId);
+        deleteSandbox: async ({ sandboxName }) => {
+            calls.deleted.push(sandboxName);
             return { outcome: 'DELETION_OUTCOME_COMPLETED' as const };
         },
         attachProvider: async () => ({ attached: true, receiptId: 'r-1' }),
         awaitProviderReady: async () => {},
-        awaitDeleted: async ({ sandboxId }) => {
-            calls.awaited.push(sandboxId);
+        awaitDeleted: async ({ sandboxName }) => {
+            calls.awaited.push(sandboxName);
         },
         ...over,
     };
@@ -169,7 +174,7 @@ describe('3. one sandbox per execution, deleted afterwards', () => {
         const { transport, calls } = fakeTransport();
         await run(openShellToolExecutor(transport), timers);
         expect(calls.created).toBe(1);
-        expect(calls.deleted).toEqual(['sb-1']);
+        expect(calls.deleted).toEqual(['sb-name-1']);
     });
 
     it('deletes it when the tool FAILS too', async () => {
@@ -178,7 +183,7 @@ describe('3. one sandbox per execution, deleted afterwards', () => {
             execSandbox: async () => ({ exited: true as const, exitCode: 3, signal: null, stdout: '', stderr: 'bad' }),
         });
         await run(openShellToolExecutor(transport), timers).catch(() => undefined);
-        expect(calls.deleted).toEqual(['sb-1']);
+        expect(calls.deleted).toEqual(['sb-name-1']);
     });
 
     it('a delete failure does not discard a completed tool\'s output', async () => {
@@ -217,7 +222,7 @@ describe('4. all FOUR deletion outcomes are handled, not the three the issue nam
             deleteSandbox: async () => ({ outcome }),
         });
         await run(openShellToolExecutor(transport), timers);
-        expect(calls.awaited).toEqual(shouldWait ? ['sb-1'] : []);
+        expect(calls.awaited).toEqual(shouldWait ? ['sb-name-1'] : []);
     });
 });
 
@@ -360,7 +365,7 @@ describe('6. the deletion is outside the deadline race (#5304)', () => {
         await assertion;
         await recorded;
 
-        expect(calls.deleted).toEqual(['sb-1']);
+        expect(calls.deleted).toEqual(['sb-name-1']);
         expect(decisions).toContainEqual({
             kind: 'sandbox-deleted',
             sandboxId: 'sb-1',

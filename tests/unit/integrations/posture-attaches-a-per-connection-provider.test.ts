@@ -28,13 +28,14 @@ const mockEnv: Record<string, string | undefined> = {};
 jest.mock('@/env', () => ({ env: mockEnv }));
 
 /** What the gateway would have been asked to attach, and to exec. */
-const attached: Array<{ sandboxId: string; providerName: string }> = [];
+const attached: Array<{ sandboxName: string; providerName: string }> = [];
 const execed: string[] = [];
 jest.mock('@/lib/agentic/openshell/grpc-transport', () => ({
     grpcSandboxTransport: () => ({
-        createSandbox: async () => ({ id: 'sbx-1', phase: 'SANDBOX_PHASE_READY' }),
-        attachProvider: async (i: { sandboxId: string; providerName: string }) => {
-            attached.push({ sandboxId: i.sandboxId, providerName: i.providerName });
+        // name !== id, deliberately — #6204.
+        createSandbox: async () => ({ id: 'sbx-1', name: 'posture-quail', phase: 'SANDBOX_PHASE_READY' }),
+        attachProvider: async (i: { sandboxName: string; providerName: string }) => {
+            attached.push({ sandboxName: i.sandboxName, providerName: i.providerName });
             return { attached: true, receiptId: 'rcpt-1' };
         },
         awaitProviderReady: async () => undefined,
@@ -109,7 +110,7 @@ describe('a scan attaches the provider for its own (tenant, connection)', () => 
         );
         expect(attached).toEqual([
             {
-                sandboxId: 'sbx-1',
+                sandboxName: 'posture-quail',
                 providerName: postureProviderName({ tenantId: TENANT_A, connectionId: CONN_X }),
             },
         ]);
