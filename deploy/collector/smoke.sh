@@ -123,4 +123,21 @@ CID=$(docker create "${IMAGE}") \
     || fail "the image declares no command: a container cannot be created from it without one (#6200)"
 docker rm -f "${CID}" > /dev/null 2>&1 || true
 
+# THE SCRATCH DIRECTORY EXISTS AND IS WRITABLE BY THE UID THE POLICY PINS — #6208.
+#
+# Every other check here runs as ROOT on a WRITABLE root filesystem, where
+# ${SCRATCH} is created on demand by whatever needs it. That is why none of them
+# could see that the image shipped without it. In a sandbox the root filesystem
+# is read-only and the policy's `read_write` grant is a Landlock rule over a
+# PATH: it grants nothing when the path is absent, and the read-only parent means
+# nothing inside the sandbox can create it. Measured 2026-12-09 in a real
+# sandbox — the directory was absent, `test -w /var/tmp` PASSED, and
+# `mkdir -p ${SCRATCH}` was denied.
+#
+# So this runs as ${UID_PINNED} and WRITES. `test -w` is what lied under the LSM,
+# and it would lie here too the moment the directory's owner is wrong.
+docker run --rm --network none --user "${UID_PINNED}" "${IMAGE}" \
+    sh -c "test -d '${SCRATCH}' && touch '${SCRATCH}/.smoke' && rm -f '${SCRATCH}/.smoke'" \
+    || fail "${SCRATCH} is missing, or not writable by uid ${UID_PINNED} — the sandbox's one writable path (#6208)"
+
 say "OK"
