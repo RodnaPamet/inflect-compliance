@@ -47,6 +47,20 @@ execution environment is ephemeral — only committed files survive.
   indistinguishable from one that passed — and re-verify freshly rather than
   trusting an earlier read.
 
+  **Do not hand-write that check: `npm run pr:checks <N>`.** The rule above has
+  been got wrong by hand-rolled `jq` more often than anything else in this
+  repository, always as `pending == 0 && failures == 0` and always towards a
+  FALSE GREEN, because both halves are trivially true of an empty set. Measured
+  on #6202 (2026-12-09): a watcher reported *"4 pass, 0 fail, 0 pending"* on a
+  pull request where all seven required contexts were ABSENT — the superseded
+  run's checks were gone and the replacement was still queued, and a queued run
+  creates no check runs at all. `scripts/pr-required-checks.mjs` answers
+  positively by name, reads the required set from the repository's own rulesets
+  so it cannot drift from branch protection, and distinguishes five states by
+  exit code: `0` green, `1` red, `2` pending, `3` INCOMPLETE (a required
+  context does not exist yet), `4` unknown (the probe failed — never a verdict).
+  As a wait loop, only 2 and 3 mean keep going.
+
 ## Commands
 
 ```bash
@@ -4850,10 +4864,23 @@ over these four guardrails.
 
 ### Assertion-reach ratchets (#2246)
 
-Two downward ratchets over the TEST suite itself, both standing on
+**THREE** downward ratchets over the TEST suite itself, all standing on
 `tests/helpers/assertion-reach.ts` — an AST walk (`ts.createSourceFile`,
 syntax only) over every `.ts`/`.tsx` file **git** lists under `tests/`. They
 police one sentence: *an assertion whose reach is not the thing it names.*
+
+This said "Two" until 2026-12-09 and listed only C and D, which is how a new
+guard file got written, reviewed and pushed without Class A ever being run —
+the stale count was doing exactly the harm a stale count does, in the file
+that exists to tell an assistant what to run. If you add a fourth, the number
+here moves in the same diff.
+
+- **`tests/guardrails/raw-source-assertion-ratchet.test.ts` — Class A.**
+  Counts source-scanning tests that assert against RAW TEXT, where a JSX
+  comment naming a deleted `data-testid` keeps the only detector for that
+  element 20/20 green. Its population is in
+  `tests/guardrails/raw-source-asserting-files.json`; the fix for a hit is to
+  strip comments before matching, never to add an entry.
 
 - **`tests/guardrails/assertion-span-reach-ratchet.test.ts` — Class C.**
   Counts `expect(x).toMatch(/…/)` regexes carrying an any-char span
