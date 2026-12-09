@@ -64,6 +64,9 @@ jobs:
     name: "Override freshness (lockfile vs registry)"
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      lagging: ${{ steps.check.outputs.lagging }}
+      names: ${{ steps.check.outputs.names }}
     steps:
       - uses: actions/checkout@v7
 
@@ -108,6 +111,15 @@ jobs:
           echo "inert=$(node -e "
             const f=require('./findings.json');
             console.log(f.filter(x=>x.level==='empty-range').length);
+          ")" >> "$GITHUB_OUTPUT"
+          # The lagging packages BY NAME, for the job below to move. Only this
+          # class is mechanical: the new version is inside a range the override
+          # ALREADY declares, so there is nothing for a person to decide. A
+          # stale floor, an inert range and a misstated advisory are decisions
+          # and stay in the tracking issue.
+          echo "names=$(node -e "
+            const f=require('./findings.json');
+            console.log(f.filter(x=>x.level==='lagging').map(x=>x.name).join(' '));
           ")" >> "$GITHUB_OUTPUT"
 
       - name: Open or update the tracking issue
@@ -173,7 +185,12 @@ jobs:
                 '|---|---|---|---|',
                 ...findings.map((f) => `| \`${f.name}\` | \`${f.spec}\` | ${f.locked} | ${f.newestInRange} |`),
                 '',
-                '**Fix:** `npm update ' + findings.map((f) => f.name).join(' ') + '` and commit the lockfile.',
+                '**This part is automated** (#6176). The `Move the lagging lockfile entries` job',
+                'in this same run opens or updates a pull request on `deps/override-freshness`,',
+                'running `npm update ' + findings.map((f) => f.name).join(' ') + '`.',
+                '',
+                'So rows here that keep returning week after week mean that job did NOT run, or',
+                'could not push — read the run linked below before doing it by hand.',
                 '',
                 'Raising the floor in `package.json` alone does NOT move the lockfile.',
                 '',
@@ -208,3 +225,220 @@ jobs:
                 labels: ['dependencies', 'automated'],
               });
             }
+
+  # ───────────────────────────────────────────────────────────────
+  #  Move the lagging entries, as a pull request (#6176)
+  #
+  #  The report above was filed by hand three times in a fortnight
+  #  (#5861, #6061, #6176) and the work was identical every time:
+  #  `npm update <names>` and commit the lockfile. The move is inside a
+  #  range the override ALREADY declares, so no floor moves and nobody
+  #  decides anything — which is exactly the shape that should not need
+  #  a person.
+  #
+  #  ONLY the `lagging` class. A stale floor, an inert range and a
+  #  misstated advisory each need a judgement about whether a fix moved
+  #  past a pinned major, and those stay in the tracking issue with its
+  #  FLOOR-STALE-UNTIL deferrals.
+  #
+  #  IDENTITY. The PR is opened with the release App's token when it is
+  #  configured, for the reason the Release identity docblock in
+  #  release.yml gives: a pull request opened with GITHUB_TOKEN triggers
+  #  no workflows, so it would arrive with zero checks and could never
+  #  satisfy the required set. Without the app this job still opens the
+  #  PR and says so in an annotation, because a PR a human must nudge is
+  #  better than a weekly issue nobody acts on.
+  #
+  #  It REFUSES rather than pushes when anything is not as expected:
+  #  a file other than the lockfile moved, production vulnerabilities got
+  #  worse, or the re-check cannot vouch for itself. A silent bad bump is
+  #  worse than the drift it fixes.
+  # ───────────────────────────────────────────────────────────────
+  update:
+    name: "Move the lagging lockfile entries"
+    needs: freshness
+    if: needs.freshness.outputs.lagging != '0' && needs.freshness.outputs.names != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Mint release-bot token
+        id: token
+        if: vars.RELEASE_APP_ID != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Warn when the PR will arrive with no checks
+        if: vars.RELEASE_APP_ID == ''
+        run: |
+          echo "::warning title=Lockfile PR will have no checks::RELEASE_APP_ID is unset, so this PR is opened as github-actions[bot]. A pull request opened with GITHUB_TOKEN triggers no workflows, so its required checks will be ABSENT and it cannot merge until somebody pushes to the branch or reopens it. See the identity docblock above."
+
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.token.outputs.token || github.token }}
+
+      # The shared action, for its RETRIED `npm ci` — a transient registry
+      # ECONNRESET must not fail this job, and the retry is deliberately kept
+      # in one place (`tests/guards/ci-flake-hardening.test.ts` refuses a bare
+      # `run: npm ci` anywhere in `.github/`). It installs the lockfile AS
+      # COMMITTED, so the audit below is of the tree main actually carries
+      # rather than of a half-installed one. The Prisma client it also
+      # generates is not needed here and writes only into `node_modules`, so
+      # it cannot reach the lockfile-only diff this job is allowed to push.
+      - name: Install from the lockfile
+        uses: ./.github/actions/setup-node-prisma
+        with:
+          node-version: '24'
+
+      - name: Production audit before
+        run: |
+          npm audit --omit=dev --json > audit-before.json || true
+          node -e "
+            const m=require('./audit-before.json').metadata.vulnerabilities;
+            console.log('before: '+JSON.stringify(m));
+          "
+
+      - name: Move the lagging entries
+        env:
+          NAMES: ${{ needs.freshness.outputs.names }}
+        run: |
+          echo "npm update $NAMES"
+          npm update $NAMES
+
+      # The re-check has to vouch for ITSELF. A run whose registry lookups
+      # were rate-limited reports every package clean, which is the
+      # "green for the wrong reason" failure this whole workflow exists to
+      # prevent — so a skipped freshness lookup is a refusal, not a pass.
+      #
+      # WHAT THIS GATE COVERS, exactly: the REGISTRY read, which is what the
+      # lagging verdict is computed from. An ADVISORY lookup that was
+      # rate-limited is deliberately NOT a refusal here — it decides the
+      # floor and advisory classes, which this job does not touch and which
+      # stay in the tracking issue. Widening it to every skip would make the
+      # job refuse to move a lockfile over metadata it never read; narrowing
+      # it to no skip at all would make it a gate that cannot fail.
+      - name: Re-check, and refuse a result that cannot vouch for itself
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/check-override-freshness.mjs --json > after.json
+          node -e "
+            const f = require('./after.json');
+            const lagging = f.filter((x) => x.level === 'lagging');
+            const skipped = f.filter((x) => x.level === 'skip' && /registry lookup failed/.test(x.note ?? ''));
+            console.log('lagging after: ' + lagging.length + ', registry skips: ' + skipped.length);
+            if (skipped.length) {
+              console.log('::error title=Freshness re-check skipped a package::' + skipped.map((x) => x.name).join(', '));
+              process.exit(1);
+            }
+            if (lagging.length) {
+              console.log('::error title=Still lagging after npm update::' + lagging.map((x) => x.name + ' (' + x.locked + ' < ' + x.newestInRange + ')').join(', '));
+              process.exit(1);
+            }
+          "
+
+      - name: Production audit after, and refuse a worse one
+        run: |
+          npm audit --omit=dev --json > audit-after.json || true
+          node -e "
+            const sev = ['critical','high','moderate','low'];
+            const b = require('./audit-before.json').metadata.vulnerabilities;
+            const a = require('./audit-after.json').metadata.vulnerabilities;
+            console.log('before: ' + JSON.stringify(b));
+            console.log('after:  ' + JSON.stringify(a));
+            const worse = sev.filter((s) => (a[s] ?? 0) > (b[s] ?? 0));
+            if (worse.length) {
+              console.log('::error title=Production audit got worse::' + worse.map((s) => s + ' ' + b[s] + ' -> ' + a[s]).join(', '));
+              process.exit(1);
+            }
+            require('node:fs').writeFileSync('audit-line.txt',
+              sev.map((s) => s + ' ' + (b[s] ?? 0) + ' -> ' + (a[s] ?? 0)).join(', '));
+          "
+
+      # An override move rewrites `package-lock.json` and nothing else. A
+      # second file here means `npm update` did more than it was asked —
+      # a changed `package.json` would be a floor move, which is a
+      # decision this job is explicitly not allowed to make.
+      - name: Refuse any file but the lockfile
+        run: |
+          changed="$(git diff --name-only)"
+          echo "changed: ${changed:-nothing}"
+          if [ -z "$changed" ]; then
+            echo "::notice title=Nothing to do::npm update moved no lockfile entry."
+            echo "empty=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          if [ "$changed" != "package-lock.json" ]; then
+            echo "::error title=Unexpected file changed::$changed"
+            exit 1
+          fi
+
+      - name: Open or update the pull request
+        if: env.empty != '1'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token || github.token }}
+          NAMES: ${{ needs.freshness.outputs.names }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          BRANCH=deps/override-freshness
+          TITLE="chore(deps): move the lagging overrides to the newest version in range"
+          AUDIT_LINE="$(cat audit-line.txt)"
+          git config user.name  "override-freshness"
+          git config user.email "override-freshness@users.noreply.github.com"
+
+          # The message goes through a file rather than `-m`: this `run:` block
+          # is indented in the YAML, so an inline multi-line string carries
+          # that indentation into the commit body.
+          cat > commit-msg.txt <<MSG
+          chore(deps): move the lagging overrides to the newest version in range
+
+          \`npm update $NAMES\`, opened by Override Freshness (#6176).
+
+          Every move is inside a range the override already declares, so no floor
+          moves and no security decision changes. Production npm audit over the
+          bump: $AUDIT_LINE.
+          MSG
+          git add package-lock.json
+          git commit --file=commit-msg.txt
+
+          # The push REGENERATES this job's own branch — the tree is main plus
+          # one lockfile commit, so last week's attempt is replaced rather than
+          # built on, which is also what keeps the PR from going stale against
+          # main. The lease names the exact sha fetched a moment ago, so a push
+          # somebody else made to the branch in between is REFUSED rather than
+          # discarded; a branch that does not exist yet is created with no
+          # force at all.
+          if git fetch --no-tags origin "$BRANCH"; then
+            EXPECT="$(git rev-parse FETCH_HEAD)"
+            git push --force-with-lease="$BRANCH:$EXPECT" origin "HEAD:refs/heads/$BRANCH"
+          else
+            git push origin "HEAD:refs/heads/$BRANCH"
+          fi
+
+          BODY="$(printf '%s\n' \
+            "\`npm update $NAMES\`, opened automatically by [Override freshness]($RUN_URL)." \
+            "" \
+            "Every move is inside a range the \`overrides\` entry already declares, so no floor moves and no security decision changes. The stale-floor, inert-range and misstated-advisory findings are decisions, and stay in the tracking issue." \
+            "" \
+            "Checked in that run, before this pull request existed:" \
+            "" \
+            "- the freshness re-check reports **0 lagging**, on a run with **0 registry skips** — a rate-limited lookup is refused rather than read as clean" \
+            "- production \`npm audit\`: $AUDIT_LINE" \
+            "- \`package-lock.json\` is the only file changed; any other file fails the job instead of being pushed" \
+            "" \
+            "Refs #6176.")"
+          OPEN="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$OPEN" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/pulls" --method POST \
+              -f title="$TITLE" -f head="$BRANCH" -f base=main -f body="$BODY" \
+              --jq '"opened #\(.number) \(.html_url)"'
+          else
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$OPEN" --method PATCH \
+              -f title="$TITLE" -f body="$BODY" \
+              --jq '"updated #\(.number) \(.html_url)"'
+          fi

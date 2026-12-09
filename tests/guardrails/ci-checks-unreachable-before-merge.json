@@ -104,6 +104,11 @@
         "reason": "Weekly check comparing pinned dependency overrides against the live npm registry; it needs network access to a moving external source, so its result is a function of time rather than of the diff.",
         "coveredBy": "tests/guards/overrides-effective.test.ts runs on every PR and enforces that each override is registered, effective and non-stale against the LOCKFILE. Only the 'is the upstream fix newer than our floor' half needs the registry."
     },
+    "override-freshness.yml:update": {
+        "kind": "never",
+        "reason": "The write side of the same weekly check: it opens the pull request that moves the lagging lockfile entries, so it runs only after that registry read found something to move, on a schedule rather than on a diff. It is gated on `needs.freshness.outputs.lagging != '0'`, which no pull-request event can satisfy.",
+        "coveredBy": "tests/guards/override-freshness-automation.test.ts runs on every PR. It parses the workflow and EXECUTES both of the job's refusals against fixtures: a re-check whose registry read was rate-limited, and one that still finds something lagging, each refuse; an advisory skip and a floor finding, which are other people's decisions, pass. It also holds the scope (the package list comes from the `lagging` filter alone; `package-lock.json` is the only file it stages or will push; no `npm audit fix`, `npm install` or `--save` anywhere), the production audit comparison at every severity, the release App token the pull request needs to carry checks at all, and that the push never forces without a lease naming the sha it fetched. RESIDUAL: whether `npm update` clears the entries in a given week, and whether the push and the GitHub API calls succeed, are known only when the weekly run fires."
+    },
     "parse-fidelity.yml:docling": {
         "kind": "never",
         "reason": "Nightly (schedule) and manual dispatch only: document parsing Phase 3.1. It pulls the docling-serve CPU image (several GB) onto a GitHub runner and parses the ten-document fidelity set through the app's parser seam, measuring the service's memory, CPU and fidelity and holding D-L4-12's floors. A record is a claim about one image digest at one moment, not about the diff; running it per PR would buy nothing but runner minutes and an image pull.",

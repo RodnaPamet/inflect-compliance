@@ -368,6 +368,12 @@ describe('D4 — OpenShell carries no MCP rules, pipelock stays the only mediato
         // rule for a new file rather than cover it silently.
         'src/lib/agentic/openshell/gateway-policy.ts',
         'src/lib/agentic/openshell/collector-egress-binaries.ts',
+        // #5331: the collector image's digest pins, one per provider, and the
+        // template builder that turns a provider into an OCI reference. Pure
+        // data plus one pure function — it mediates no tool and carries no MCP
+        // rule. A pin is a statement about which bytes the sandbox boots, not
+        // about what the agent may do; pipelock stays the only mediator.
+        'src/lib/agentic/openshell/collector-image.ts',
         // 5/4.2 (#4561): the production transport — gRPC over mTLS. A pure
         // wire client: it mediates no tool and carries no MCP rule, and the
         // only thing it can reach is the gateway it was given a certificate

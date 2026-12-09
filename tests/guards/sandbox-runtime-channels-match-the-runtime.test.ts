@@ -260,6 +260,26 @@ const KNOWN_NEWER_RELEASES: ReadonlyArray<{
 
 const VERIFIED_FACTS = [
     {
+        id: '0.1b',
+        issue: 3927,
+        verifiedAgainst: '0.1.10',
+        fact:
+            'the enforcement default DEPENDS ON THE LAYER, measured 2026-12-09 on the live gateway with '
+            + 'policy pairs differing by exactly one line. L7 (per-request rules on a LISTED endpoint): an '
+            + 'endpoint with `enforcement` OMITTED runs in AUDIT -- `HTTP:POST [INFO] ALLOWED` where the '
+            + 'explicit `enforce` gave `HTTP:POST [MED] DENIED ... not permitted by policy`, so the '
+            + 'forbidden request left the sandbox. L4 (transparent TCP to an UNLISTED endpoint): identical '
+            + 'under both, `reason:transparent_tcp_policy_denied`. So the proto comment '
+            + '"Preserve the existing default: log violations and allow traffic" is right for the L7 engine '
+            + 'and WRONG for the L4 path. This is what makes `collector-policy.ts` writing `enforcement` on '
+            + 'every endpoint load-bearing rather than merely prudent. The reading nearly went the other '
+            + 'way: by HTTP status the two L7 runs look alike (403 vs 405), but the 405 is example.com\'s '
+            + 'own answer to a POST -- the request reached the origin. Only the ALLOWED log line '
+            + 'distinguishes "the supervisor refused it" from "the supervisor let it out". It was moved to '
+            + 'OPEN_QUESTIONS in #6180 because the only prior live test set `enforcement: enforce` '
+            + 'explicitly; this entry is the measurement that was missing.',
+    },
+    {
         id: '0.1a',
         issue: 3926,
         verifiedAgainst: '0.1.10',
@@ -316,12 +336,6 @@ const OPEN_QUESTIONS: ReadonlyArray<{
     // because the exhaustiveness check below reads both halves, and because an
     // upgrade can reopen a question — moving an entry back here is how that is
     // recorded.
-    {
-        id: '0.1b',
-        issue: 3927,
-        question:
-            'what an endpoint with `enforcement` UNSET does on a running 0.1.10 gateway. MOVED BACK HERE from the verified table (#6151): the only live egress test that has ever worked set `enforcement: enforce` EXPLICITLY, so "the unlisted endpoint was refused" is an observation about an enforcing rule and says nothing about an unset one. What IS established is the CONTRACT — the proto comments `NETWORK_ENFORCEMENT_MODE_UNSPECIFIED = 0` as "Preserve the existing default: log violations and allow traffic" — plus a third-party evaluation of v0.1.2 that #3927 is explicit must not be taken as settled. Neither is a measurement against this release, and this table is where that belongs: the docblock above says listing an open question as verified is the exact failure this guard exists to prevent. Writing `enforcement` on every endpoint with no branch that can omit it stays justified by the CONTRACT, which is what `collector-policy.ts` does. To close it: the same rule with `binaries` present, `enforcement` omitted, and a connection to a host the rule does not list.',
-    },
 ] as const;
 
 
@@ -676,6 +690,46 @@ describe('an upgrade fails a test rather than an audit (#3973)', () => {
         });
     });
 
+    it('the CSR instructions keep the private key ON THE APP VM', () => {
+        /*
+            The owner's decision is that the client key is BORN on the app VM and
+            only the CSR and certificates move. This README told the operator the
+            opposite for its whole life — `openssl genrsa` under a
+            "# on the gateway VM" heading, then `install … client.key` on the app
+            VM, which is a private key crossing a wire and landing in two
+            filesystems.
+
+            Nothing caught it because a key copied that way WORKS: the handshake
+            succeeds, the collection runs, and the only casualty is the property
+            the decision existed to hold. So it is asserted here rather than left
+            to a careful reader.
+
+            Bound to the block, not the file: `genrsa` appears in this README
+            only here, but a second occurrence elsewhere should not satisfy a
+            whole-file needle (Class D).
+        */
+        const md = fs.readFileSync(path.join(REPO_ROOT, 'deploy/openshell/README.md'), 'utf8');
+        const section = /\*\*Getting the material onto the app VM[\s\S]*?(?=\n### |\n## )/.exec(md);
+        const body = section === null ? '' : section[0];
+        const genrsa = /openssl genrsa -out (\S+)/.exec(body);
+        expect({
+            blockFound: body.length > 0,
+            // The key is created straight into its final app-VM location.
+            keyBornOnTheAppVm: genrsa !== null && genrsa[1].startsWith('/etc/inflect/openshell/'),
+            // and is never described as something to copy.
+            neverInstallsAKeyFromElsewhere: !/install[^\n]*client\.key/.test(body),
+            saysTheKeyDoesNotLeave: /never leaves|stays here/i.test(body),
+            // The signing step still happens where the CA is.
+            signsWhereTheCaIs: body.includes('/etc/openshell/pki/ca.key'),
+        }).toEqual({
+            blockFound: true,
+            keyBornOnTheAppVm: true,
+            neverInstallsAKeyFromElsewhere: true,
+            saysTheKeyDoesNotLeave: true,
+            signsWhereTheCaIs: true,
+        });
+    });
+
     it('the README records that a network rule must name the BINARY (#6151)', () => {
         /*
             THE FACT WHOSE ABSENCE MADE A POLICY THAT GRANTS NOTHING READ AS
@@ -707,15 +761,31 @@ describe('an upgrade fails a test rather than an audit (#3973)', () => {
             saysItAuthorisesNothing: /no `binaries` authorises\s+NOTHING/.test(body),
             showsTheWorkingForm: /binaries:[\s\S]{0,80}- path:/.test(body),
             carriesTheProofLine: body.includes('NET:OPEN') && body.includes('ALLOWED /bin/wget'),
-            // The audit-mode default must NOT be presented as measured here:
-            // the one working egress policy set `enforcement: enforce`.
-            separatesTheUnmeasuredDefault: body.includes('0.1b') && /explicitly/.test(body),
+            /*
+                0.1b IS MEASURED NOW (2026-12-09), and this assertion changed
+                direction with it. It used to require that the audit-mode
+                default be presented as NOT established, because the only
+                working egress policy had set `enforcement: enforce` explicitly.
+
+                What the section must carry instead is the thing that makes the
+                result usable: the answer differs BY LAYER, so a single
+                sentence about "the default" would be wrong half the time. And
+                the 405 trap, because the two L7 runs are indistinguishable by
+                HTTP status and only the log line tells them apart — a reader
+                who repeats the test without that warning will conclude the
+                opposite.
+            */
+            recordsBothLayers: /\bL7\b/.test(body) && /\bL4\b/.test(body) && body.includes('0.1b'),
+            carriesTheAllowedEvidence: /HTTP:POST \[INFO\] ALLOWED/.test(body),
+            warnsAboutTheStatusCodeTrap: body.includes('405'),
         }).toEqual({
             sectionFound: true,
             saysItAuthorisesNothing: true,
             showsTheWorkingForm: true,
             carriesTheProofLine: true,
-            separatesTheUnmeasuredDefault: true,
+            recordsBothLayers: true,
+            carriesTheAllowedEvidence: true,
+            warnsAboutTheStatusCodeTrap: true,
         });
     });
 
