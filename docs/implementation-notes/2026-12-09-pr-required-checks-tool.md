@@ -79,6 +79,27 @@ is how that guard catches a ratchet named after a single pull request
 docstring says to shrink it, and an exemption would have been the wrong trade
 for a free rename.
 
+## A stale count in CLAUDE.md is why Class A was never run
+
+Building the guard, I ran the two assertion-reach ratchets CLAUDE.md documents
+and believed that was the family. There are **three**: Class A lives in
+`tests/guardrails/raw-source-assertion-ratchet.test.ts`, stands on the same
+`tests/helpers/assertion-reach.ts`, and was absent from the section that says
+"Two downward ratchets".
+
+So the stale number did exactly the harm a stale number does, in the file whose
+whole job is telling an assistant what to run — and the section's own closing
+advice is *"read the constant, never a number quoted about it"*, written after
+six figures in it had rotted. Corrected to three with a Class A bullet, in this
+PR, because the next person to add a guard would have missed it the same way.
+
+Worth separating from a second thing that looked identical: a 96-file local run
+reported six failures in Class A and Class D, and those were ARTEFACTS — the
+run spanned a file rename and a script edit, so its output describes no tree
+that ever existed. All three ratchets pass on the committed tree. One of the
+two findings was real and one was noise, and the only way to tell was to re-run
+on a tree that was not moving.
+
 ## Why it is a tool at all
 
 The memory this came from says it better than I can restate it: *"every

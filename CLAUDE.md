@@ -4864,10 +4864,23 @@ over these four guardrails.
 
 ### Assertion-reach ratchets (#2246)
 
-Two downward ratchets over the TEST suite itself, both standing on
+**THREE** downward ratchets over the TEST suite itself, all standing on
 `tests/helpers/assertion-reach.ts` — an AST walk (`ts.createSourceFile`,
 syntax only) over every `.ts`/`.tsx` file **git** lists under `tests/`. They
 police one sentence: *an assertion whose reach is not the thing it names.*
+
+This said "Two" until 2026-12-09 and listed only C and D, which is how a new
+guard file got written, reviewed and pushed without Class A ever being run —
+the stale count was doing exactly the harm a stale count does, in the file
+that exists to tell an assistant what to run. If you add a fourth, the number
+here moves in the same diff.
+
+- **`tests/guardrails/raw-source-assertion-ratchet.test.ts` — Class A.**
+  Counts source-scanning tests that assert against RAW TEXT, where a JSX
+  comment naming a deleted `data-testid` keeps the only detector for that
+  element 20/20 green. Its population is in
+  `tests/guardrails/raw-source-asserting-files.json`; the fix for a hit is to
+  strip comments before matching, never to add an entry.
 
 - **`tests/guardrails/assertion-span-reach-ratchet.test.ts` — Class C.**
   Counts `expect(x).toMatch(/…/)` regexes carrying an any-char span
