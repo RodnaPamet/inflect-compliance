@@ -51,7 +51,8 @@ const config = (): PilotConfig => raw() as PilotConfig;
 const SCANENT_FIXED_HOSTS: Readonly<Record<string, readonly string[]>> = {
     'entra-sp': ['login.microsoftonline.com', 'graph.microsoft.com'],
     cicd: ['api.github.com'],
-    'gcp-sa': ['oauth2.googleapis.com', 'iam.googleapis.com'],
+    // cloudresourcemanager: doctor's write check, from scanent 0.21.0.
+    'gcp-sa': ['oauth2.googleapis.com', 'iam.googleapis.com', 'cloudresourcemanager.googleapis.com'],
     'entra-integrations': ['login.microsoftonline.com', 'graph.microsoft.com'],
     'github-integrations': ['api.github.com'],
     // Read from the configuration's own `inflect.baseUrl`.
