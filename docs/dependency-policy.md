@@ -153,6 +153,26 @@ with `GITHUB_TOKEN` triggers no workflows, so it would arrive with zero
 checks and could never satisfy the required set. Without the app the
 job still opens it and annotates the run to say the checks are absent.
 
+**It then merges itself** (owner instruction, 2026-12-09): the job enables
+auto-merge, so the merge queue takes the pull request as soon as the
+required checks pass. Two facts decide what that means here, and both are
+worth knowing before changing anything in this area:
+
+- `main protection` carries `required_status_checks` and `merge_queue` but
+  **no `pull_request` rule**, so no approving review stands in the way —
+  nobody reads the diff;
+- a merge reaches production with no further approval and there is no
+  staging stage (`docs/change-management-policy.md`), so the bump ships.
+
+So the required checks ARE the gate between this weekly job and
+production, which is why the three refusals above and the queue's own
+re-run of the seven contexts carry the whole weight. It is auto-merge and
+never a merge: `--auto` waits on that gate, where `--admin` would bypass
+it, and `tests/guards/override-freshness-automation.test.ts` fails if
+`--admin` ever appears in an executable line of that workflow. Without
+the release App the required contexts stay ABSENT, the queue refuses the
+pull request, and auto-merge simply waits — the safe degradation.
+
 **Every other class stays in the tracking issue, because each needs a
 person to judge it**: a stale floor is a question about whether the fix
 moved past a pinned major (and has its own `FLOOR-STALE-UNTIL`

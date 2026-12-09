@@ -30,7 +30,12 @@
  *   - both refusals can still fire — a re-check that cannot vouch for its
  *     own registry read, and a production audit that got worse;
  *   - it never force-pushes without a lease naming the sha it fetched;
- *   - it holds `contents: write` only in the job that needs it.
+ *   - it holds `contents: write` only in the job that needs it;
+ *   - it AUTO-merges and never merges: `--auto` waits on the required checks,
+ *     `--admin` would bypass them. That one matters more than the rest, because
+ *     main carries no `pull_request` rule (so no review stands in the way) and
+ *     this repo deploys from main with no staging stage — the required checks
+ *     ARE the gate between this cron and production.
  *
  * Parsed as YAML and asserted per step, so every assertion is on a value
  * rather than on a substring of the whole file.
@@ -60,6 +65,21 @@ type Job = {
 /** A step's script, wherever it lives: `run:` for a shell step, `with.script` for github-script. */
 const scriptOf = (s: Step): string =>
     s.run ?? (typeof s.with?.script === 'string' ? s.with.script : '');
+
+/**
+ * A step's EXECUTABLE lines, whole-line shell comments removed.
+ *
+ * Needed for every "this flag must never appear" assertion, because the
+ * workflow explains in prose why `--admin` must not be there — and a guard
+ * that read the raw script would fire on the explanation while still missing
+ * nothing real. A comment naming a forbidden flag is a scar, not a wound; a
+ * trailing comment on a live line is not stripped, which errs towards firing.
+ */
+const codeOf = (s: Step): string =>
+    scriptOf(s)
+        .split('\n')
+        .filter((l) => !l.trim().startsWith('#'))
+        .join('\n');
 
 const WORKFLOW = '.github/workflows/override-freshness.yml';
 const source = fs.readFileSync(path.join(process.cwd(), WORKFLOW), 'utf8');
@@ -183,7 +203,7 @@ describe('the automation is scoped to the lagging class', () => {
     it('never reaches for a command that decides something', () => {
         // `audit fix` can take a major; `install <pkg>@latest` and `--save`
         // write `package.json`, which is where the floors live.
-        const scripts = Object.values(wf.jobs).flatMap((j) => j.steps.map((s) => s.run ?? ''));
+        const scripts = Object.values(wf.jobs).flatMap((j) => j.steps.map((s) => codeOf(s)));
         for (const forbidden of ['npm audit fix', 'npm install', 'npm i ', '--save', '@latest', 'npm-check-updates', 'ncu ']) {
             expect(scripts.filter((s) => s.includes(forbidden))).toEqual([]);
         }
@@ -364,6 +384,76 @@ describe('what it is allowed to write, and as whom', () => {
         expect(pr.run).toContain('--method POST');
         expect(pr.run).toContain('--method PATCH');
         expect(pr.run).toContain('-f base=main');
+    });
+});
+
+describe('it merges itself through the queue, and never around it', () => {
+    const merge = () => step(update(), 'Let it merge itself once the checks pass');
+
+    it('enables auto-merge rather than merging', () => {
+        // `--auto` hands the PR to the merge queue's own gate and waits for the
+        // required checks. A bare `gh pr merge` would merge whatever is there.
+        expect(codeOf(merge())).toMatch(/gh pr merge "\$N" --auto\b/);
+    });
+
+    it('NEVER bypasses the required checks', () => {
+        // The one assertion in this file whose failure would be a security
+        // problem rather than a tidiness one: with no approving review
+        // required and no staging stage, the required checks are the only
+        // thing between the weekly cron and production.
+        const steps = Object.values(wf.jobs).flatMap((j) => j.steps);
+        const bypassing = steps
+            .filter((s) => codeOf(s).includes('--admin'))
+            .map((s) => s.name ?? s.uses ?? '(unnamed step)');
+        expect(bypassing).toEqual([]);
+        // Any merge at all must be the WAITING kind. Collected rather than
+        // asserted inside the loop: a loop binding is an unresolvable subject
+        // to the Class D ratchet, and the collection also names the offender.
+        const mergesWithoutAuto = steps
+            .flatMap((s) => codeOf(s).split('\n'))
+            .map((l) => l.trim())
+            .filter((l) => l.includes('gh pr merge') && !l.includes('--auto'));
+        expect(mergesWithoutAuto).toEqual([]);
+    });
+
+    it('leaves the branch lifecycle to the job itself', () => {
+        // `--delete-branch` has closed child PRs in this repo before, and the
+        // branch is fetched-or-created by the push step every week, which is
+        // one place rather than two.
+        expect(codeOf(merge())).not.toContain('--delete-branch');
+    });
+
+    it('acts on the pull request the previous step named', () => {
+        // The seam: the open-or-update step exports the number it actually
+        // touched, so this step cannot act on a different pull request.
+        expect(step(update(), 'Open or update the pull request').run)
+            .toContain('echo "PR_NUMBER=$N" >> "$GITHUB_ENV"');
+        expect(codeOf(merge())).toContain('N="$PR_NUMBER"');
+        expect(merge().if).toBe("env.empty != '1'");
+    });
+
+    it('warns rather than fails when auto-merge cannot be enabled', () => {
+        // The lockfile work is already pushed by then and the pull request is
+        // correct, so a red job here would report the wrong thing.
+        expect(codeOf(merge())).toContain('::warning');
+    });
+
+    it('does nothing twice', () => {
+        // Re-running the weekly job (or a manual dispatch) must not try to
+        // enable auto-merge on a PR that already has it — `gh pr merge --auto`
+        // refuses, which would print the warning below as a FALSE alarm.
+        //
+        // Bound to the branch that decides, not to the word `autoMergeRequest`:
+        // that word also appears in the success line, so a needle-level
+        // assertion passed with the whole pre-check replaced by `already=""`.
+        const code = codeOf(merge());
+        expect(code).toMatch(/already="\$\(gh pr view "\$N" --json autoMergeRequest/);
+        // Sliced at the branch rather than spanned across it: an interior
+        // any-char span in a `toMatch` is what the Class C assertion-reach
+        // ratchet counts, and it re-forms across a sibling block anyway.
+        const whenAlready = code.split('if [ -n "$already" ]; then')[1] ?? '';
+        expect(whenAlready).not.toBe('');
+        expect(whenAlready.split('fi')[0]).toContain('exit 0');
     });
 });
 
