@@ -194,6 +194,59 @@ describe('the collector image is built the way the sandbox will run it', () => {
         });
     });
 
+    it('the image CREATES the scratch directory it names, owned by the pinned UID', () => {
+        /*
+            NAMING THE PATH IS NOT PROVIDING IT — #6208, measured inside a real
+            sandbox on 2026-12-09.
+
+            The policy's `read_write` grant is a Landlock rule over a PATH, so it
+            grants nothing when the path does not exist, and `read_only: ['/']`
+            means nothing in the sandbox can create it:
+
+                test -d /var/tmp/powerpipe   -> DIR_ABSENT
+                test -w /var/tmp             -> PARENT_WRITABLE   (the mode bits lie)
+                mkdir -p /var/tmp/powerpipe  -> Permission denied (Landlock refuses)
+
+            The collector therefore had NO writable directory at all, and the
+            wrapper's `initdb` into it fails at its first stage. The case above
+            asserts the image and the policy AGREE on the path; this one asserts
+            the path is actually there.
+
+            Owned by the UID the policy pins, because the sandbox runs as that UID
+            and a root-owned directory under a read-only root is the same failure
+            one step later.
+        */
+        const df = read(DOCKERFILE);
+        const install = /install -d -m 0700 -o "\$\{COLLECTOR_UID\}" -g \S+ "\$\{COLLECTOR_SCRATCH\}"/.test(df);
+        expect({
+            createsTheScratchDir: install,
+            // Not a bare `mkdir`: the mode and the owner are the point, and
+            // `install -d` is the one call that sets all three.
+            usesABareMkdir: /mkdir\s+-p\s+"?\$\{COLLECTOR_SCRATCH\}/.test(df),
+        }).toEqual({ createsTheScratchDir: true, usesABareMkdir: false });
+    });
+
+    it('the smoke test probes the scratch dir as the pinned UID, by WRITING', () => {
+        /*
+            #6208's runtime half, and the reason the static assertion above is not
+            enough: every other check in `smoke.sh` runs as ROOT on a WRITABLE
+            root filesystem, where the directory is created on demand by whatever
+            needs it. That is exactly how an image shipping without it passed all
+            of them.
+
+            `test -w` is what lied under Landlock — it passed on `/var/tmp` while
+            `mkdir` was denied — so the probe has to WRITE, and it has to run as
+            the UID the policy pins rather than as root, which can write anywhere.
+        */
+        const smoke = read('deploy/collector/smoke.sh');
+        expect({
+            pinsTheSameUid: new RegExp(`UID_PINNED=${COLLECTOR_RUN_AS_USER}\\b`).test(smoke),
+            runsAsThatUid: /--user "\$\{UID_PINNED\}"/.test(smoke),
+            writes: /touch '\$\{SCRATCH\}\/\.smoke'/.test(smoke),
+            andCleansUp: /rm -f '\$\{SCRATCH\}\/\.smoke'/.test(smoke),
+        }).toEqual({ pinsTheSameUid: true, runsAsThatUid: true, writes: true, andCleansUp: true });
+    });
+
     it('the base ENTRYPOINT is cleared, a COMMAND is declared, and no USER is', () => {
         /*
             All measured. The inherited entrypoint swallowed the command; and a

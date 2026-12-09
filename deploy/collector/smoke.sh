@@ -58,9 +58,25 @@ say "image ${IMAGE} (provider ${PROVIDER})"
 # `--network none`: the setup path must not need the internet. The mod is baked
 # and the database is local, so the only thing that ever needs egress is a
 # benchmark's own queries — which this test does not run.
+# THE TMPFS CARRIES mode/uid/gid, because Docker's defaults are not the shape a
+# sandbox provides — #6208, measured 2026-12-09.
+#
+# Docker copies the MOUNT POINT's mode onto the tmpfs and leaves the owner as
+# root. With no directory in the image, Docker created the mount point itself
+# and the tmpfs came out `1777 root:root` — writable by any UID, so this check
+# passed for a reason the sandbox does not share. With the directory now in the
+# image at `0700` owned by the collector, the same default produced
+# `700 root:root` and the wrapper could not write it:
+#
+#     mkdir: cannot create directory '/var/tmp/powerpipe': Permission denied
+#     [collector] FATAL (setup): cannot write /var/tmp/powerpipe
+#
+# So the tmpfs is given the shape the real sandbox has — 0700 owned by the UID
+# the policy pins — which is the thing worth simulating. A sandbox has no tmpfs
+# here at all: the gateway Landlocks the image's own directory.
 OUT=$(docker run --rm \
     --read-only \
-    --tmpfs "${SCRATCH}:rw,exec,size=512m" \
+    --tmpfs "${SCRATCH}:rw,exec,size=512m,mode=0700,uid=${UID_PINNED},gid=${UID_PINNED}" \
     --user "${UID_PINNED}:${UID_PINNED}" \
     --network none \
     "${IMAGE}" powerpipe benchmark list --output json 2> "${RUNNER_TEMP:-/tmp}/smoke.err") \
@@ -122,5 +138,22 @@ docker run --rm --network none "${IMAGE}" /opt/powerpipe/bin/powerpipe --version
 CID=$(docker create "${IMAGE}") \
     || fail "the image declares no command: a container cannot be created from it without one (#6200)"
 docker rm -f "${CID}" > /dev/null 2>&1 || true
+
+# THE SCRATCH DIRECTORY EXISTS AND IS WRITABLE BY THE UID THE POLICY PINS — #6208.
+#
+# Every other check here runs as ROOT on a WRITABLE root filesystem, where
+# ${SCRATCH} is created on demand by whatever needs it. That is why none of them
+# could see that the image shipped without it. In a sandbox the root filesystem
+# is read-only and the policy's `read_write` grant is a Landlock rule over a
+# PATH: it grants nothing when the path is absent, and the read-only parent means
+# nothing inside the sandbox can create it. Measured 2026-12-09 in a real
+# sandbox — the directory was absent, `test -w /var/tmp` PASSED, and
+# `mkdir -p ${SCRATCH}` was denied.
+#
+# So this runs as ${UID_PINNED} and WRITES. `test -w` is what lied under the LSM,
+# and it would lie here too the moment the directory's owner is wrong.
+docker run --rm --network none --user "${UID_PINNED}" "${IMAGE}" \
+    sh -c "test -d '${SCRATCH}' && touch '${SCRATCH}/.smoke' && rm -f '${SCRATCH}/.smoke'" \
+    || fail "${SCRATCH} is missing, or not writable by uid ${UID_PINNED} — the sandbox's one writable path (#6208)"
 
 say "OK"

@@ -164,6 +164,32 @@ RUN set -eux; \
     useradd --uid "${COLLECTOR_UID}" --no-create-home --shell /usr/sbin/nologin collector; \
     getent passwd "${COLLECTOR_UID}"
 
+# AND THE SCRATCH DIRECTORY ITSELF, which the policy grants and nothing created
+# — MEASURED 2026-12-09 inside a real sandbox (#6208).
+#
+# `collectorSandboxPolicy` declares `read_write: [COLLECTOR_SCRATCH_DIR]` beside
+# `read_only: ['/']`. That grant is a Landlock rule over a PATH, not a mount, so
+# it grants nothing when the path does not exist — and the read-only parent means
+# nothing in the sandbox can create it:
+#
+#     test -d /var/tmp/powerpipe   -> DIR_ABSENT
+#     test -w /var/tmp             -> PARENT_WRITABLE      <- the mode bits lie
+#     mkdir -p /var/tmp/powerpipe  -> Permission denied    <- Landlock refuses
+#
+# So the collector had no writable directory at all, and the wrapper's `initdb`
+# into it would have failed at its first stage. `test -w` passing while `mkdir`
+# is denied is the LSM's signature; probe a writable path by writing to it.
+#
+# An EMPTY directory, owned by the UID the policy pins and 0700. This is not the
+# "baked data directory" the note below refuses — there is no PGDATA here and no
+# initdb at build time. It is the mount point the grant needs in order to mean
+# anything, and it cannot be created later because of the very read-only root
+# this image is built for.
+RUN set -eux; \
+    install -d -m 0700 -o "${COLLECTOR_UID}" -g collector "${COLLECTOR_SCRATCH}"; \
+    test -d "${COLLECTOR_SCRATCH}"; \
+    stat -c '%a %u' "${COLLECTOR_SCRATCH}"
+
 COPY powerpipe-wrapper /usr/local/bin/powerpipe
 RUN chmod 0755 /usr/local/bin/powerpipe
 
