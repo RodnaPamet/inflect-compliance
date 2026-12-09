@@ -79,3 +79,27 @@ did.
   invalid credentials the query fails identically in all three runs. This is the
   same shape as the 405 that nearly inverted 0.1b: two different mechanisms both
   rendering as a failure, separated only by the supervisor's own line.
+
+## The change class was self-assessed wrong, and the gate caught it
+
+The first PR body said **STANDARD**, reasoning that nothing here is deployed or
+read at runtime. `Change class` failed it: `deploy/` is in `SIGNIFICANT_PATHS`
+(#5245 — the approval matrix gives `infra/` and `deploy/` a second approver),
+and this PR edits `deploy/openshell/README.md`.
+
+**The rule is path-based deliberately, and that is the point.** "It is only
+prose in a deploy directory" is precisely the judgement a author is worst placed
+to make about their own diff, which is why the classifier does not ask for one.
+The analysis the class requires was already in the body; what was wrong was the
+label on it, and the fix was to write the real class and answer the policy's own
+rollback question (there is no migration, so reverting the app image strands
+nothing).
+
+Two mechanical notes for next time, both costing a cycle here:
+
+- the required heading is **`Rollback plan`**, not `Rollback` — the check
+  matches the heading text, and `## Rollback` does not satisfy it;
+- `ci.yml`'s `pull_request` trigger declares no `types:`, so it defaults to
+  `opened, synchronize, reopened` — **editing a PR body does not re-run the
+  check**, and `gh run rerun` replays the original event payload with the OLD
+  body. A push is what makes the gate re-read it.
