@@ -620,6 +620,37 @@ services:
       # Same reason as `app` above — the worker runs the same image and
       # loads the same Prisma client.
       - ./prisma.config.ts:/app/prisma.config.ts:ro
+      # The OpenShell client identity — the worker tier ONLY.
+      #
+      # `SANDBOX_RUNTIME_{CA_CERT,CLIENT_CERT,CLIENT_KEY}_PATH` name three
+      # files under this directory, and `gatewayTransportIsConfigured()`
+      # asks only whether those variables are SET. So with the variables in
+      # `.env.prod` and no mount, every tier reported a configured identity
+      # and the one tier that opens a connection could not read a byte of
+      # it — measured on 2026-12-09: the three files 0400/0444 root on the
+      # host, `NOT-VISIBLE` inside `app` and `worker`. The failure would
+      # have surfaced as the first real collection dying in
+      # `grpcSandboxTransport`, which is the worst place to learn it.
+      #
+      # The worker and no other service, because the worker is where a
+      # collection runs: `runAwsPostureCollection` and the cloud-posture
+      # providers are reached from `src/app-layer/jobs/*-posture-collect*`
+      # and from no route or page. `app` serves the admin page at
+      # /admin/sandbox-runtime, and that page needs none of this — it reads
+      # the DECLARATION out of its own environment and probes
+      # `SANDBOX_RUNTIME_HEALTH_URL` over plain HTTP. A private key does
+      # not belong in a container serving HTTP to the internet.
+      #
+      # `:ro`, and the key is readable through its GROUP, not its owner:
+      # the image's user is `nextjs` uid 1001, primary group `nogroup` gid
+      # 65533 (measured in both containers). So the host carries
+      # `tls.key` as `root:65533` mode 0440 — gid 65533 is UNASSIGNED on
+      # the host and no host account holds it, so the container can read
+      # the key and no host user but root gains anything. Do NOT chown it
+      # to uid 1001: that is the real host account `user`.
+      # deploy/openshell/README.md carries this beside the CSR steps that
+      # mint the key.
+      - /etc/inflect/openshell:/etc/inflect/openshell:ro
     # `default` is every other service's network. `parser` is the internal one
     # it shares with the nightly `docling` service and nobody else: the worker
     # is the parser's only caller (ragflow.md, G8). `app` is not on it.

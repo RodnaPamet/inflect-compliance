@@ -44,6 +44,8 @@ interface ComposeService {
     command?: string | string[];
     entrypoint?: string | string[];
     environment?: Record<string, unknown> | string[];
+    volumes?: (string | { source?: string; target?: string; read_only?: boolean })[];
+    image?: string;
 }
 interface ComposeFile {
     services?: Record<string, ComposeService>;
@@ -206,5 +208,99 @@ describe('the app and worker are given only variables the code declares', () => 
             );
             expect({ [name]: undeclared }).toEqual({ [name]: [] });
         });
+    });
+});
+
+
+/**
+ * The worker — and only the worker — can READ the OpenShell client identity.
+ *
+ * REGRESSION CLASS
+ * ----------------
+ * `gatewayTransportIsConfigured()` asks whether three `SANDBOX_RUNTIME_*_PATH`
+ * variables are SET. It cannot ask whether the files they name are readable,
+ * because at that point nothing has opened them — the first `open()` happens
+ * inside `grpcSandboxTransport`, on the first real collection.
+ *
+ * So on 2026-12-09 the deployed stack reached a state where every signal said
+ * the identity was configured and no tier could read a byte of it: the eleven
+ * variables were in `.env.prod` and visible in `app` and `worker` (11 each,
+ * measured), the three PEM files sat on the host 0400/0444 root — and
+ * `deploy/docker-compose.prod.yml` named `/etc/inflect/openshell` ZERO times,
+ * so inside both containers all three read NOT-VISIBLE. Nothing was red. The
+ * first collection would have died in the transport constructor, which is the
+ * most expensive place to learn this.
+ *
+ * TWO assertions, and the second is as load-bearing as the first:
+ *   1. The DEPLOYED compose file mounts the identity directory into `worker`,
+ *      read-only, at the same path the host carries it — a collection runs in
+ *      a job (`src/app-layer/jobs/*-posture-collect*`) and nowhere else.
+ *   2. No OTHER service mounts it. `app` and `a2a-grpc` serve HTTP; a client
+ *      private key does not belong in either. `app` reads the declaration out
+ *      of its own environment and probes `SANDBOX_RUNTIME_HEALTH_URL` over
+ *      plain HTTP, so the admin page at /admin/sandbox-runtime needs none of
+ *      this material.
+ *
+ * Scoped to the DEPLOYED file alone, on purpose: the root compose file declares
+ * itself LOCAL and `docker-compose.staging.yml` is staging, and neither has a
+ * gateway or an identity to mount.
+ */
+describe('the worker can read the OpenShell client identity it is configured with', () => {
+    /** The deployed stack. The other two PROD_COMPOSE_FILES are not this. */
+    const DEPLOYED = 'deploy/docker-compose.prod.yml';
+
+    /** Where the identity lives on the app VM — deploy/openshell/README.md. */
+    const IDENTITY_DIR = '/etc/inflect/openshell';
+
+    /** The repository every app-image service runs; the tag is Watchtower's. */
+    const APP_IMAGE = 'ghcr.io/rodnapamet/inflect-compliance';
+
+    const services = (yaml.load(read(DEPLOYED)) as ComposeFile).services ?? {};
+
+    /** Every identity-directory mount a service declares, as written. */
+    const identityMountsOf = (name: string): string[] =>
+        (services[name]?.volumes ?? [])
+            .map((v) => (typeof v === 'string' ? v : `${v.source ?? ''}:${v.target ?? ''}`))
+            .filter((v) => v.includes(IDENTITY_DIR));
+
+    it('the worker mounts the identity directory, read-only, at the host path', () => {
+        expect(identityMountsOf('worker')).toEqual([`${IDENTITY_DIR}:${IDENTITY_DIR}:ro`]);
+    });
+
+    it('no other service mounts it — a private key stays out of the web tiers', () => {
+        const elsewhere = Object.keys(services)
+            .filter((name) => name !== 'worker')
+            .flatMap((name) => identityMountsOf(name).map((m) => `${name}: ${m}`));
+        expect(elsewhere).toEqual([]);
+    });
+
+    it('the README names the same directory the mount uses', () => {
+        // Binds the compose path to the documented one, so moving either
+        // without the other is a failure rather than a silent mismatch: the
+        // paths in `.env.prod` are a production secret this repo cannot read.
+        //
+        // Asserted as a SET rather than three `expect(readme).toContain(…)`
+        // calls, for two reasons the Class D ratchet names. A needle built in
+        // a template is one the analyser cannot read, so it would land in the
+        // un-analysable bucket — which this site pushed over its ceiling by
+        // exactly one when it was written that way. And a literal needle would
+        // not help: each of these paths occurs many times in the README, so
+        // deleting the line under test leaves a survivor satisfying it. This
+        // shape reports WHICH path is missing and matches no whole-file read.
+        const readme = read('deploy/openshell/README.md');
+        const names = ['ca.crt', 'tls.crt', 'tls.key'];
+        const documented = names.filter((file) => readme.includes(`${IDENTITY_DIR}/${file}`));
+        expect(documented).toEqual(names);
+    });
+
+    it('the three services that run the app image are the ones triaged above', () => {
+        // The denominator, keyed on the IMAGE rather than the command: any
+        // service running the app image could reach a collection, so a fourth
+        // one is a triage decision nobody has made. Without this the
+        // no-other-service assertion would pass for it silently.
+        const onTheAppImage = Object.keys(services).filter((name) =>
+            String(services[name]?.image ?? '').startsWith(APP_IMAGE),
+        );
+        expect(onTheAppImage.sort()).toEqual(['a2a-grpc', 'app', 'worker']);
     });
 });
