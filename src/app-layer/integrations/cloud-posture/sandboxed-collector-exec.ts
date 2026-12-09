@@ -68,7 +68,8 @@ import {
 } from '@/lib/agentic/openshell/transport';
 import { readSandboxExecutionPlatformEnabled } from '@/app-layer/usecases/sandbox-runtime-config';
 import { scrubSecrets } from './powerpipe-core';
-import { collectorSandboxPolicy } from '@/lib/agentic/openshell/collector-policy';
+import { collectorSandboxPolicy, providerOfBenchmark } from '@/lib/agentic/openshell/collector-policy';
+import { collectorSandboxTemplate } from '@/lib/agentic/openshell/collector-image';
 import { toGatewayPolicy } from '@/lib/agentic/openshell/gateway-policy';
 import { grpcSandboxTransport } from '@/lib/agentic/openshell/grpc-transport';
 import {
@@ -216,6 +217,17 @@ export function transportFromEnv(benchmarkId: string | undefined): SandboxTransp
             Nothing objected: protobufjs drops unrecognised fields silently.
         */
         policy: toGatewayPolicy(collectorSandboxPolicy(benchmarkId)),
+        /*
+            THE IMAGE THE SANDBOX BOOTS — #5331.
+
+            `template` was declared, threaded into `SandboxSpec` and set by
+            nothing in `src/`, so every sandbox ran the gateway's generic image
+            and `powerpipe` would not have been there to exec. Pinned by digest
+            per provider; the provider comes from the benchmark id, which is the
+            same derivation the policy uses, so the image and the allowlist
+            cannot disagree about which cloud this collection is for.
+        */
+        template: collectorSandboxTemplate(providerOfBenchmark(benchmarkId)),
     });
 }
 

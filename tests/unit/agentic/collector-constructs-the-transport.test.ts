@@ -211,33 +211,52 @@ describe('what the constructed transport carries', () => {
         ).toBe(true);
     });
 
-    it('the policy is the GATEWAY-shaped one, and today it carries no network rule', () => {
+    it('the policy is GATEWAY-shaped, carries the network rule, and names the image', () => {
         /*
-            #6157. Two facts in one case, because separating them would let
-            either stand alone and neither means much without the other.
+            #6157 and #5331 together, because they fail the same way if split.
 
             SHAPE: the transport receives the translated object, in the proto's
             own field names. It used to receive our authored shape, which
-            `protobufjs` reduced to `{landlock:{compatibility}}` in silence —
-            no read-only root, no scratch directory, no non-root user.
+            `protobufjs` reduced to `{landlock:{compatibility}}` in silence.
 
-            ABSENCE: with no binary measured (#5331 item 1.1) no network rule
-            is sent, so the 135-endpoint allowlist does not arrive. Egress is
-            default-deny either way; what this avoids is a rule that reads as
-            enforced and permits nothing. This fails when somebody fills
-            `COLLECTOR_EGRESS_BINARIES` without updating it.
+            THE RULE: sent now that the dialer is measured. This case asserted
+            its ABSENCE until 2026-12-08, deliberately — a rule with endpoints
+            and no matching binary authorises nothing, so an unmeasured list was
+            worse than none.
+
+            THE IMAGE: `template` was declared, threaded into `SandboxSpec` and
+            set by nothing, so every sandbox ran the gateway's generic image —
+            which has no powerpipe, so the collector's exec would have failed on
+            a missing binary. Pinned by DIGEST, and asserted to be a digest
+            rather than a tag, because a tag is resolved by whoever pulls it and
+            would break "it ran in the image we scanned".
+
+            THE AGREEMENT: the image's provider and the policy's provider come
+            from the same `providerOfBenchmark` derivation, so a GCP benchmark
+            cannot boot the AWS image. Asserted by running BOTH benchmarks.
         */
         configure();
         transportFromEnv(AWS);
+        transportFromEnv(GCP);
         const policy = built[0].policy as Record<string, unknown>;
+        const imageOf = (i: number) => (built[i].template as { image?: string } | undefined)?.image ?? '';
         expect({
             gatewayShaped: Object.keys(policy).sort(),
             carriesANetworkRule: 'network_policies' in policy,
             authoredKeysGone: ['networkPolicies', 'runAs', 'provider'].filter((k) => k in policy),
+            awsPinnedByDigest: /@sha256:[0-9a-f]{64}$/.test(imageOf(0)),
+            gcpPinnedByDigest: /@sha256:[0-9a-f]{64}$/.test(imageOf(1)),
+            // Different clouds must not share an image.
+            imagesDiffer: imageOf(0) !== imageOf(1),
+            noTagReference: !imageOf(0).includes(':') || imageOf(0).includes('@sha256:'),
         }).toEqual({
-            gatewayShaped: ['filesystem', 'landlock', 'process', 'version'],
-            carriesANetworkRule: false,
+            gatewayShaped: ['filesystem', 'landlock', 'network_policies', 'process', 'version'],
+            carriesANetworkRule: true,
             authoredKeysGone: [],
+            awsPinnedByDigest: true,
+            gcpPinnedByDigest: true,
+            imagesDiffer: true,
+            noTagReference: true,
         });
     });
 });

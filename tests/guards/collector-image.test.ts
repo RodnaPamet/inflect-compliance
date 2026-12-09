@@ -35,6 +35,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import { COLLECTOR_EGRESS_BINARIES } from '@/lib/agentic/openshell/collector-egress-binaries';
+import { COLLECTOR_IMAGE_REPO, PINNED_COLLECTOR_IMAGES } from '@/lib/agentic/openshell/collector-image';
 import { COLLECTOR_PROVIDERS, COLLECTOR_RUN_AS_USER, COLLECTOR_SCRATCH_DIR } from '@/lib/agentic/openshell/collector-policy';
 import { REPO_ROOT } from '../helpers/repo-files';
 
@@ -55,6 +57,68 @@ function dockerArgs(df: string): Record<string, string> {
 }
 
 describe('the collector image is built the way the sandbox will run it', () => {
+    it('every provider has a DISTINCT digest pin whose tag names that same provider', () => {
+        /*
+            The pins are the record of what was scanned (#5331). Four ways this
+            goes wrong silently, each asserted:
+
+              a provider added to the policy with no pin  -> boots the gateway's
+                  generic image, which has no powerpipe;
+              a pin written as a TAG -> resolved by whoever pulls it, so "it ran
+                  in the image we scanned" stops being checkable;
+              one digest copy-pasted across providers -> an AWS collection runs
+                  the GCP FDW and every query fails on a missing table;
+              a digest filed under the wrong provider -> the same, but harder to
+                  see. The TAG beside it carries the provider name, so the two
+                  are cross-checked against each other.
+
+            The repository is held equal to the publish workflow's IMAGE_NAME,
+            because a pin pointing at a package nothing publishes to is a pin
+            that can never be refreshed.
+        */
+        const digests = COLLECTOR_PROVIDERS.map((p) => PINNED_COLLECTOR_IMAGES[p]?.digest ?? '');
+        const wf = read('.github/workflows/collector-image.yml');
+        const imageName = /IMAGE_NAME:\s*(\S+)/.exec(wf)?.[1] ?? '';
+        expect({
+            missing: COLLECTOR_PROVIDERS.filter((p) => !PINNED_COLLECTOR_IMAGES[p]),
+            allDigests: digests.every((d) => /^sha256:[0-9a-f]{64}$/.test(d)),
+            allDistinct: new Set(digests).size === digests.length,
+            tagNamesItsProvider: COLLECTOR_PROVIDERS.filter(
+                (p) => !(PINNED_COLLECTOR_IMAGES[p]?.tag ?? '').startsWith(`${p}-`),
+            ),
+            repoMatchesTheWorkflow: COLLECTOR_IMAGE_REPO.endsWith(imageName),
+        }).toEqual({
+            missing: [],
+            allDigests: true,
+            allDistinct: true,
+            tagNamesItsProvider: [],
+            repoMatchesTheWorkflow: true,
+        });
+    });
+
+    it('the binaries list names the image\'s postgres, not powerpipe', () => {
+        // The cross-file agreement that makes the egress rule work at all: the
+        // path must be the one THIS image provides. `postgres:15` puts it under
+        // /usr/lib/postgresql/15/, and the Dockerfile is held to major 15 above
+        // because the FDW ships only for pg14 and pg15 — so a base bump that
+        // moved the major would strand this path.
+        const df = read(DOCKERFILE);
+        const major = /^FROM\s+postgres:(\d+)[@:]/m.exec(df)?.[1] ?? '';
+        expect({
+            isAbsolute: COLLECTOR_EGRESS_BINARIES.every((b) => b.startsWith('/')),
+            namesPowerpipe: COLLECTOR_EGRESS_BINARIES.some((b) => b.endsWith('/powerpipe')),
+            everyPathMatchesTheBaseMajor: COLLECTOR_EGRESS_BINARIES.every((b) =>
+                b.includes(`/postgresql/${major}/`),
+            ),
+            notEmpty: COLLECTOR_EGRESS_BINARIES.length > 0,
+        }).toEqual({
+            isAbsolute: true,
+            namesPowerpipe: false,
+            everyPathMatchesTheBaseMajor: true,
+            notEmpty: true,
+        });
+    });
+
     it('the base is pinned by DIGEST, not by a tag that moves', () => {
         const df = read(DOCKERFILE);
         const from = /^FROM\s+(\S+)/m.exec(df);
