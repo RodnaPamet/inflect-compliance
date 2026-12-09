@@ -320,6 +320,133 @@ Two different mechanisms, both rendering as a 4xx.
 Read `openshell logs <sandbox> --source sandbox` for the verdict. Policy events
 are **INFO**-level, so `--level warn` hides exactly the lines that answer this.
 
+### Proving the collector's egress allowlist — the ready-to-run procedure (#6157)
+
+**Not yet measured.** Three of #6157's four boxes are closed offline: the policy
+reaches the gateway in the proto's own shape (#6175), a round-trip test holds it
+against the vendored proto, and `COLLECTOR_EGRESS_BINARIES` names the dialer
+somebody measured (#6193). The fourth — *"only then is the 135-endpoint
+allowlist meaningful end to end"* — is a measurement against a running gateway,
+and this is its procedure, written out so the window is minutes.
+
+**Nothing already in CI can answer it**, and it is worth being exact about why:
+
+| what runs today | what it proves | why it cannot answer this |
+|---|---|---|
+| `npm run openshell:prove` | the policy is CONTAINED within the operator boundary | a policy that authorises NOTHING is trivially within any boundary |
+| `collector-policy-survives-the-proto` | the bytes survive translation | the supervisor may still refuse them |
+| `deploy/collector/smoke.sh` | every setup stage is LOCAL — `--network none`, no credentials, 589 foreign tables, 1,855 benchmarks | it runs no benchmark query, and a query is the only thing that dials |
+
+#### Get the policies
+
+```bash
+npm run openshell:egress-proof -- --out /tmp/proof        # or --provider gcp|azure
+```
+
+Three variants, each differing from the control by **exactly one term**, written
+in both vocabularies. The control is asserted by
+`tests/guards/collector-egress-proof.test.ts` to be byte-identical to what
+`transportFromEnv` sends, so this cannot drift from the product.
+
+| variant | differs by | what it isolates |
+|---|---|---|
+| `control` | — | the policy the product sends: every listed endpoint must be ALLOWED |
+| `no-binaries` | the rule's `binaries` emptied | the BINARY term — every connection must be refused, **listed endpoints included** (#6151) |
+| `drop-endpoint` | one host removed — the provider's CREDENTIAL endpoint | the ENDPOINT term — that host refused, the others still ALLOWED |
+
+**Which host is dropped, and why it is not "the first one":** the credential
+endpoint each provider contacts on every authenticated call — `sts.` for AWS,
+`oauth2.googleapis.com` for GCP, `login.microsoftonline.com` for Azure — so it
+is reached whatever the benchmark queries, and the discriminator does not depend
+on which query the sitting happens to run.
+
+This replaced a fallback to the policy's first endpoint, which the AWS list hid:
+for GCP it chose `accessapproval.googleapis.com`, a host no benchmark query
+dials. Both runs would have looked identical and the honest reading of that —
+"the endpoint list does nothing" — would have been wrong. The script now
+REFUSES if it cannot find a credential endpoint, and `--probe-host <host>`
+overrides it, validated against the allowlist.
+
+#### Run each variant
+
+**The create invocation is deliberately not written out here.** No sitting has
+recorded `sandbox create`'s flags in this repository, and a guessed flag is the
+one thing that would spend the window this procedure exists to save — read
+`openshell sandbox create --help` at the gateway. What the run MUST carry is
+fixed, and that is the part worth writing down:
+
+1. **the variant's policy** — `/tmp/proof/aws-<variant>.authored.yaml`;
+2. **the collector image**, by the digest `collectorSandboxTemplate` pins. The
+   product passes it as `SandboxSpec.template`; a sandbox on the gateway's
+   generic image has no `postgres` to dial and no mod to query, so it would
+   deny for a reason unrelated to the policy;
+3. **a probe that dials** — a benchmark RUN. `powerpipe benchmark list` is
+   local (that is what `smoke.sh` proves) and would reach nothing.
+
+Then, per variant:
+
+```bash
+openshell logs <sandbox> --since 5m --source sandbox
+```
+
+**Two preconditions, both already paid for once.** A docker-backed sandbox will
+not launch on an unauthenticated gateway at all — `sandbox create` refuses with
+*"docker sandboxes require launch-scoped gateway authentication"* (measured
+2026-10-24, `docs/implementation-notes/2026-10-21-openshell-spike.md`), so the
+gateway needs its authentication material before any of this is reachable. And
+`openshell policy lint` refuses an authored `version: 2` outright, so lint each
+file before creating anything. The emitted files carry `version: 1`, which is
+correct — that field versions the POLICY DOCUMENT, not the gateway config and
+not the revision counter; see "Two of those three items were wrong" below for
+the three `version` fields this has been conflated across before.
+
+**The probe needs credentials only to make the SDK dial.** Invalid static values
+are enough: the dial happens before the service refuses them, and an
+`InvalidClientTokenId` answer means the connection was ALLOWED. Generate them in
+the shell — never commit a credential-shaped string, which
+`deploy/collector/smoke.sh` carries the scar of.
+
+#### The discriminator, fixed before the run
+
+Expect, on the control:
+
+```
+NET:OPEN [INFO] ALLOWED /usr/lib/postgresql/15/bin/postgres -> sts.eu-west-1.amazonaws.com:443 [policy:aws_cloud_api]
+```
+
+| run | expected on the probe host | expected on the other 134 |
+|---|---|---|
+| `control` | `ALLOWED` | `ALLOWED` as reached |
+| `no-binaries` | `DENIED` | `DENIED` |
+| `drop-endpoint` | `DENIED` | `ALLOWED` as reached |
+
+Any other pattern is the result, not a failed run. In particular `control`
+denying means the allowlist does not work and #6157's box stays open.
+
+#### Three traps, all of them already paid for once
+
+**The query's exit status is not the verdict.** With invalid credentials the
+query fails in all three runs, identically. Only the gateway's own log line
+separates "the supervisor refused this" from "the supervisor let it out and AWS
+refused it" — the same shape as the 405 that nearly inverted 0.1b above.
+
+**Policy events are INFO.** `openshell logs --level warn` hides exactly the
+lines that answer this.
+
+**The two vocabularies are not interchangeable.** `--out` writes
+`*.wire.json` (the proto's names, `NETWORK_ENFORCEMENT_MODE_ENFORCE`, what the
+product sends over gRPC) and `*.authored.yaml` (`filesystem_policy`, `enforce`,
+what the CLI reads). Pasting the wire form into the CLI tests a policy whose
+filesystem block it does not recognise, and an unrecognised field is dropped
+silently — which is how #6157 happened.
+
+#### What a pass licenses
+
+That the gateway grants the product's own allowlist, and that both the endpoint
+list and the binary list are operative terms. It says nothing about whether a
+real collection SUCCEEDS — that needs an AWS principal (#5542) — and nothing
+about `enforcement` beyond what 0.1b already measured above.
+
 ## Inbound authentication
 
 **Since v0.1.6 it refuses to start without any**, which is the hardening this
