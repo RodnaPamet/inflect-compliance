@@ -137,7 +137,9 @@
 #   `configure` and `start`. Not below 0.20.0 once `add-ml-dsa` has run: the
 #   key then holds an ML-DSA-65 block an earlier scanner does not read, and
 #   the register holds the key with both halves, so it would accept nothing
-#   an earlier scanner signs. scanent 0.20.0 was
+#   an earlier scanner signs. scanent 0.20.1 was
+#     ghcr.io/rodnapamet/scanent@sha256:23ff442b7ab69ad7a5b41bd8101d7b8a85ce48ee896c1fe1d926780869c9af45
+#   0.20.0 was
 #     ghcr.io/rodnapamet/scanent@sha256:f1903ba47f3cc44b669709f70b9cb3985f1dc6a3146deb62f29c3358e1dd66b7
 #   0.19.0 was
 #     ghcr.io/rodnapamet/scanent@sha256:ab240f711135d39dc534cc58ca00ce169158c9d7d0936896182647300584603d
@@ -150,11 +152,11 @@
 #
 services:
   harness-scanner:
-    # scanent 0.20.1, the multi-arch index digest of
-    # ghcr.io/rodnapamet/scanent:0.20.1, signed by
-    # https://github.com/RodnaPamet/scanent/.github/workflows/release.yml@refs/tags/v0.20.1
+    # scanent 0.21.0, the multi-arch index digest of
+    # ghcr.io/rodnapamet/scanent:0.21.0, signed by
+    # https://github.com/RodnaPamet/scanent/.github/workflows/release.yml@refs/tags/v0.21.0
     # (cosign verify, and its SLSA provenance by `gh attestation verify`).
-    image: ghcr.io/rodnapamet/scanent@sha256:23ff442b7ab69ad7a5b41bd8101d7b8a85ce48ee896c1fe1d926780869c9af45
+    image: ghcr.io/rodnapamet/scanent@sha256:1fc60d9d5b7923a78898758cd134b516a4f0ca537da54e7fd86e2765c076c52c
     restart: unless-stopped
     # The image's own default command, stated so the mount below and the
     # command cannot drift apart.
@@ -209,7 +211,7 @@ services:
     # The SAME digest as the scanner: the proxy is scanent's reviewed code,
     # shipped in its image, not a third-party image. `vm.sh` refuses two
     # digests.
-    image: ghcr.io/rodnapamet/scanent@sha256:23ff442b7ab69ad7a5b41bd8101d7b8a85ce48ee896c1fe1d926780869c9af45
+    image: ghcr.io/rodnapamet/scanent@sha256:1fc60d9d5b7923a78898758cd134b516a4f0ca537da54e7fd86e2765c076c52c
     restart: unless-stopped
     # As scanent's deploy/compose.egress.yaml starts it. `node` is on the
     # distroless image's PATH (/nodejs/bin).
@@ -229,8 +231,13 @@ services:
     # Exact hostnames, no wildcard. Empty or missing refuses every tunnel.
     # No EGRESS_PRIVATE_CIDR_ALLOWLIST: no host here is private, so the proxy
     # refuses every private address.
+    # cloudresourcemanager.googleapis.com is reached only by `doctor` (from
+    # scanent 0.21.0, gcp-sa's write check, a testIamPermissions call that
+    # changes nothing); `schedule` never reaches it. It is listed because
+    # `hosts --format egress-allow` includes doctor's hosts, and remote.sh
+    # `configure` refuses a list that differs from it.
     environment:
-      EGRESS_ALLOW: api.github.com,app.inflect.bg,graph.microsoft.com,iam.googleapis.com,login.microsoftonline.com,oauth2.googleapis.com
+      EGRESS_ALLOW: api.github.com,app.inflect.bg,cloudresourcemanager.googleapis.com,graph.microsoft.com,iam.googleapis.com,login.microsoftonline.com,oauth2.googleapis.com
     networks:
       - harness-scanner-internal
       - harness-scanner-egress
