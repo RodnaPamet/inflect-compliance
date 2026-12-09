@@ -201,7 +201,12 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // inserts, +10/-0. First written APPENDED at the end, which kept the
         // format and the diffstat but broke the sorted order this file keeps —
         // caught here, which is the check doing exactly its job.
-        keyOrderSha: 'c0e3bf1d84d20e499d0cb14040f7abfcfcd978edd17f55557ea3f006deffb6dd',
+        // Updated 2026-12-09 for the dependency-drift automation (#6176):
+        // `override-freshness.yml:update`, the job that opens the pull request
+        // moving the lagging lockfile entries, after
+        // `override-freshness.yml:freshness` ('f' < 'u') and before
+        // `parse-fidelity.yml` ('o' < 'pa'). One mid-file insert, +5/-0.
+        keyOrderSha: '4f634ea92834acbb0c342f10d3859f82ff0785a62ca0ceb28b696e0ad7d2da7c',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
