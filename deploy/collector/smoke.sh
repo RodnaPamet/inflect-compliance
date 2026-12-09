@@ -107,4 +107,20 @@ print("[smoke] benchmarks on stdout: %d, mods: %s" % (len(qn), sorted(mods)))
 docker run --rm --network none "${IMAGE}" /opt/powerpipe/bin/powerpipe --version > /dev/null \
     || fail "the real powerpipe binary is not runnable at /opt/powerpipe/bin/powerpipe"
 
+# A CONTAINER CAN BE CREATED WITH NO COMMAND — #6200.
+#
+# Every check above hands the image an explicit command, which is why none of
+# them could see that the image declared NONE of its own. With `ENTRYPOINT []`
+# and no `CMD`, `docker create <image>` fails "no command specified", and the
+# gateway's Docker driver hits exactly that when it creates its identity
+# resolver container: every sandbox then failed `IdentityResolutionFailed` and
+# the exec after it answered NOT_FOUND. Measured against the live 0.1.10
+# gateway on 2026-12-09.
+#
+# So this check passes NO command, deliberately. It is the only one here that
+# can fail for that reason, and the container is never started.
+CID=$(docker create "${IMAGE}") \
+    || fail "the image declares no command: a container cannot be created from it without one (#6200)"
+docker rm -f "${CID}" > /dev/null 2>&1 || true
+
 say "OK"

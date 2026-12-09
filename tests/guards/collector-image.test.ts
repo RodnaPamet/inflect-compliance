@@ -194,26 +194,69 @@ describe('the collector image is built the way the sandbox will run it', () => {
         });
     });
 
-    it('the base ENTRYPOINT is cleared and no USER is declared', () => {
+    it('the base ENTRYPOINT is cleared, a COMMAND is declared, and no USER is', () => {
         /*
-            Both measured. The inherited entrypoint swallowed the command; and a
+            All measured. The inherited entrypoint swallowed the command; and a
             `USER` directive would be a claim this image cannot keep, because
             the sandbox decides the UID through `process.run_as_user` and the
             image must work as whatever it is handed — the passwd entry is the
             agreement, not a `USER` line.
+
+            THE CLEARED ENTRYPOINT AND THE DECLARED COMMAND ARE ONE ASSERTION,
+            not two that happen to sit together — #6200. Clearing the first
+            without the second leaves `Entrypoint=null Cmd=null`, and Docker
+            refuses to create a container from such an image at all:
+
+                docker create <image>
+                Error response from daemon: no command specified
+
+            The gateway's Docker driver creates its OWN container from the
+            sandbox image to resolve the workload identity, so on 2026-12-09
+            every sandbox booted from this image reached
+            `IdentityResolutionFailed … no command specified`, `CreateSandbox`
+            having already returned SUCCESS, and the `ExecSandbox` after it
+            answered NOT_FOUND. A command on the spec does not help: the
+            resolver's container is created independently of it.
+
+            This guard is why the pair cannot drift apart again. The smoke test
+            carries the runtime half (`docker create` with no command); every
+            other check there hands the image a command, which is exactly how
+            an image that declares none passed all of them.
         */
         const df = read(DOCKERFILE);
         const lines = df.split('\n').map((l) => l.trim());
         expect({
             clearsEntrypoint: lines.includes('ENTRYPOINT []'),
+            declaresACommand: lines.some((l) => /^CMD\s*\[/.test(l)),
             declaresUser: lines.some((l) => /^USER\s/.test(l)),
             keepsPostgresOnPath: /^ENV PATH=.*\/usr\/lib\/postgresql\/15\/bin/m.test(df),
             bakesAPasswdEntry: /useradd --uid "\$\{COLLECTOR_UID\}"/.test(df),
         }).toEqual({
             clearsEntrypoint: true,
+            declaresACommand: true,
             declaresUser: false,
             keepsPostgresOnPath: true,
             bakesAPasswdEntry: true,
+        });
+    });
+
+    it('the smoke test creates a container with NO command — the check that was missing', () => {
+        /*
+            #6200's runtime half. A static `CMD` line is a claim about the
+            Dockerfile; this is the claim about the IMAGE, and it is the only
+            check in the smoke test that passes no command. Without it the
+            suite is back to proving only that an explicitly-commanded run
+            works, which it did throughout the defect.
+        */
+        const smoke = read('deploy/collector/smoke.sh');
+        expect({
+            createsWithNoCommand: /docker create "\$\{IMAGE\}"\)/.test(smoke),
+            failsLoudly: /the image declares no command/.test(smoke),
+            removesTheContainer: /docker rm -f "\$\{CID\}"/.test(smoke),
+        }).toEqual({
+            createsWithNoCommand: true,
+            failsLoudly: true,
+            removesTheContainer: true,
         });
     });
 

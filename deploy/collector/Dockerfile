@@ -181,6 +181,34 @@ RUN chmod 0755 /usr/local/bin/powerpipe
 # directly, which is also what the wrapper's docblock assumes.
 ENTRYPOINT []
 
+# AND A COMMAND IS DECLARED, which is NOT redundant beside the cleared
+# entrypoint — it is the other half of it. MEASURED 2026-12-09 against the live
+# 0.1.10 gateway: with `Entrypoint=null Cmd=null`, every sandbox booted from
+# this image reached
+#
+#     Sandbox failed to become ready reason=IdentityResolutionFailed
+#       create Docker identity resolver container:
+#       Docker responded with status code 400: no command specified
+#
+# and the `ExecSandbox` that followed answered NOT_FOUND. `CreateSandbox`
+# returned SUCCESS each time, so the failure arrived one call later, after the
+# gateway VM had been started and paid for.
+#
+# The cause is not the sandbox's own command. The gateway's Docker driver
+# resolves the workload identity by creating ITS OWN container from this image,
+# with no command, and Docker refuses that outright for an image carrying
+# neither. Reproduced directly: `docker create <image>` fails with the gateway's
+# exact message, while `docker create <image> /bin/bash -lc …` succeeds. Passing
+# a command on the spec does not help — tested through the gateway's own CLI
+# with no policy at all, same error — so this cannot be fixed in `src/`.
+#
+# `/bin/bash` matches what the gateway normalizes an omitted sandbox command to
+# ("the portable scratch login shell", openshell.proto SandboxSpec.command), and
+# it is never what runs a collection: the gateway hands the sandbox
+# `command: [file, ...args]`, which REPLACES `CMD`. So this line is reached only
+# by something that asks the image what it would run on its own.
+CMD ["/bin/bash"]
+
 # NO USER directive and NO baked data directory. The sandbox decides the UID
 # (`process.run_as_user` in the policy) and the root filesystem is read-only
 # there, so `initdb` has to run at start-up into the one writable path. A
