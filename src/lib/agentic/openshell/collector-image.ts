@@ -50,16 +50,16 @@ interface PinnedImage {
  */
 const PINNED: Readonly<Record<CollectorProvider, PinnedImage>> = {
     aws: {
-        digest: 'sha256:089511e355760f09b3eac270f218eb0746c99ed8686b8f9a6d75516483336b3b',
-        tag: 'aws-v1.38.0-20261208-e75c35ff4',
+        digest: 'sha256:222b8af3c1f744c3532a92605bb9613f0d5696248a3fdbec448b880f25fff0c5',
+        tag: 'aws-v1.38.0-20261209-f0b7fcf2a',
     },
     gcp: {
-        digest: 'sha256:66927c0b0b808bf0db719ec94fbdbd1ef6d84053f681267b51a38f4ce584317e',
-        tag: 'gcp-v1.15.0-20261208-e75c35ff4',
+        digest: 'sha256:75e5e86b5bb6dc7aad0dca8b33cd862bdfcaa53c9e1934818db59560e3f6ae86',
+        tag: 'gcp-v1.15.0-20261209-f0b7fcf2a',
     },
     azure: {
-        digest: 'sha256:3cf519d2ff8119eca327e5a253a5b0ffd49b551a5ab1a8e3830abcd3b422d35d',
-        tag: 'azure-v1.19.0-20261208-e75c35ff4',
+        digest: 'sha256:aa3bd4b065b5a40900b42e769dd54aeccb3c67c652416de4e5a061c4dc1b2ebf',
+        tag: 'azure-v1.19.0-20261209-f0b7fcf2a',
     },
 };
 
