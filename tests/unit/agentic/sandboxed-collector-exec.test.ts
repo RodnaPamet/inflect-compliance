@@ -38,9 +38,9 @@ const PROVIDER = 'inflect-collector';
 
 interface Recorded {
     created: number;
-    attached: Array<{ sandboxId: string; providerName: string }>;
+    attached: Array<{ sandboxName: string; providerName: string }>;
     /** What the readiness wait was asked about — #5739. */
-    readied: Array<{ sandboxId: string; providerName: string; receiptId: string | null }>;
+    readied: Array<{ sandboxName: string; providerName: string; receiptId: string | null }>;
     execEnv: Array<NodeJS.ProcessEnv | undefined>;
     deleted: string[];
     order: string[];
@@ -65,20 +65,25 @@ const fake = (opts: FakeOpts = {}): { transport: SandboxTransport; rec: Recorded
             rec.order.push('create');
             if (opts.createThrows) throw opts.createThrows;
             rec.created++;
-            return { id: `sbx-${rec.created}`, phase: 'SANDBOX_PHASE_READY' } as never;
+            // name !== id, deliberately — #6204.
+            return {
+                id: `sbx-${rec.created}`,
+                name: `sbx-name-${rec.created}`,
+                phase: 'SANDBOX_PHASE_READY',
+            } as never;
         },
-        attachProvider: async ({ sandboxId, providerName }) => {
+        attachProvider: async ({ sandboxName, providerName }) => {
             rec.order.push('attach');
             if (opts.attachThrows) throw opts.attachThrows;
-            rec.attached.push({ sandboxId, providerName });
+            rec.attached.push({ sandboxName, providerName });
             // A PERSISTED INTENT with a receipt, which is what the real gateway
             // returns. `void` here is what let the race exist (#5739).
             return { attached: true, receiptId: 'rcpt-1' };
         },
-        awaitProviderReady: async ({ sandboxId, providerName, receiptId }) => {
+        awaitProviderReady: async ({ sandboxName, providerName, receiptId }) => {
             rec.order.push('ready');
             if (opts.readyThrows) throw opts.readyThrows;
-            rec.readied.push({ sandboxId, providerName, receiptId });
+            rec.readied.push({ sandboxName, providerName, receiptId });
         },
         execSandbox: async ({ env }) => {
             rec.order.push('exec');
@@ -92,9 +97,9 @@ const fake = (opts: FakeOpts = {}): { transport: SandboxTransport; rec: Recorded
                 exited: true,
             } as never;
         },
-        deleteSandbox: async ({ sandboxId }) => {
+        deleteSandbox: async ({ sandboxName }) => {
             rec.order.push('delete');
-            rec.deleted.push(sandboxId);
+            rec.deleted.push(sandboxName);
             return { outcome: 'DELETION_OUTCOME_COMPLETED' } as never;
         },
         awaitDeleted: async () => {},
@@ -127,7 +132,7 @@ describe('the attached credential is WAITED for before the tool runs (#5739)', (
         const { transport, rec } = fake();
         await run(transport);
         expect(rec.readied).toEqual([
-            { sandboxId: 'sbx-1', providerName: PROVIDER, receiptId: 'rcpt-1' },
+            { sandboxName: 'sbx-name-1', providerName: PROVIDER, receiptId: 'rcpt-1' },
         ]);
     });
 
@@ -184,7 +189,7 @@ describe('the attached credential is WAITED for before the tool runs (#5739)', (
         await run(transport);
         // A refusal that leaked a sandbox would turn a credential problem into a
         // quota problem on every scheduled scan.
-        expect(rec.deleted).toEqual(['sbx-1']);
+        expect(rec.deleted).toEqual(['sbx-name-1']);
     });
 });
 
@@ -220,7 +225,7 @@ describe('a sandboxed collector failure is ERROR, never PASSED (#3961)', () => {
         expect(r.status).toBe('ERROR');
         expect(rec.order.filter((o) => o === 'exec')).toEqual([]);
         // And the sandbox it had already created is still cleaned up.
-        expect(rec.deleted).toEqual(['sbx-1']);
+        expect(rec.deleted).toEqual(['sbx-name-1']);
     });
 
     it('a refused creation is ERROR', async () => {
@@ -277,7 +282,9 @@ describe('credentials reach the sandbox only through the gateway (#3961)', () =>
     it('the named provider is attached, and BEFORE the tool runs', async () => {
         const { transport, rec } = fake({ exitCode: 0 });
         await run(transport);
-        expect(rec.attached).toEqual([{ sandboxId: 'sbx-1', providerName: PROVIDER }]);
+        // The NAME, not the id — #6204: an attach addressed by id reaches no
+        // sandbox, and the collector would run with no credential.
+        expect(rec.attached).toEqual([{ sandboxName: 'sbx-name-1', providerName: PROVIDER }]);
         expect(rec.order.indexOf('attach')).toBeLessThan(rec.order.indexOf('exec'));
         // And after creation, because there is nothing to attach to before it.
         expect(rec.order.indexOf('create')).toBeLessThan(rec.order.indexOf('attach'));

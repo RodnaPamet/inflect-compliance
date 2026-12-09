@@ -40,7 +40,8 @@ interface FakeOptions {
 const fake = (opts: FakeOptions = {}): SandboxTransport => ({
     createSandbox: async ({ labels }) => {
         opts.onCreate?.(labels);
-        return { id: 'sbx-drill-1', phase: 'SANDBOX_PHASE_READY' } as never;
+        // name !== id, deliberately — #6204.
+        return { id: 'sbx-drill-1', name: 'drill-wren', phase: 'SANDBOX_PHASE_READY' } as never;
     },
     execSandbox: async () => {
         throw new Error('the drill never execs');
@@ -156,6 +157,50 @@ describe('the kill-switch drill proves a sandbox is absent, not that delete retu
         expect(seen?.[KILL_DRILL_LABEL]).toBe('true');
     });
 
+    it('ALREADY_ABSENT for a just-created sandbox is NOT a pass — #6204', async () => {
+        /*
+            THE FALSE PASS THIS ARM USED TO PRODUCE.
+
+            Measured on the live 0.1.10 gateway: the transport addressed
+            sandboxes by id where the gateway resolves by name, so every delete
+            answered ALREADY_ABSENT and the absence check — asking about the
+            same id — was told "not there". Two agreeing answers about a
+            question the gateway could not resolve, and the drill reported
+            `deleted_and_absent` while the sandbox was Ready and its container
+            running.
+
+            `ALREADY_ABSENT` is in `DELETION_IS_SETTLED`, so nothing upstream
+            objects. The contradiction is the only tell: this drill created the
+            sandbox moments earlier, and a thing that exists cannot already be
+            absent.
+        */
+        const r = await drillSandboxDeletion(
+            fake({ deleteOutcome: 'DELETION_OUTCOME_ALREADY_ABSENT' }),
+            TIMEOUT_MS,
+        );
+        expect(r.outcome).toBe('delete_found_nothing_to_delete');
+        expect(r.outcome).not.toBe('deleted_and_absent');
+        // The name is carried so an operator can chase the leak it implies —
+        // a delete resolves by name, so the id alone is not actionable.
+        expect(r.sandboxName).toBe('drill-wren');
+        expect(r.sandboxId).toBe('sbx-drill-1');
+    });
+
+    it('a sandbox still PRESENT outranks the contradiction — absence is checked first', async () => {
+        /*
+            The ordering matters and is easy to invert. #3974's property is that
+            absence is verified UNCONDITIONALLY, including after a settled
+            outcome; an early return on ALREADY_ABSENT would have removed it.
+            So when the delete says ALREADY_ABSENT *and* the sandbox is still
+            there, the stronger finding is the one reported.
+        */
+        const r = await drillSandboxDeletion(
+            fake({ deleteOutcome: 'DELETION_OUTCOME_ALREADY_ABSENT', absent: false }),
+            TIMEOUT_MS,
+        );
+        expect(r.outcome).toBe('delete_returned_but_sandbox_present');
+    });
+
     it('every declared outcome is reachable by some case above', async () => {
         // The denominator. A fifth outcome added to the union and never produced
         // would be a state the drill can report and no test has seen.
@@ -166,6 +211,14 @@ describe('the kill-switch drill proves a sandbox is absent, not that delete retu
             (await drillSandboxDeletion(fake({ deleteThrows: new Error('x') }), TIMEOUT_MS)).outcome,
         );
         produced.add((await drillSandboxDeletion(unconfiguredTransport, TIMEOUT_MS)).outcome);
+        produced.add(
+            (
+                await drillSandboxDeletion(
+                    fake({ deleteOutcome: 'DELETION_OUTCOME_ALREADY_ABSENT' }),
+                    TIMEOUT_MS,
+                )
+            ).outcome,
+        );
         expect([...produced].sort()).toEqual([...SANDBOX_DRILL_OUTCOMES].sort());
     });
 });

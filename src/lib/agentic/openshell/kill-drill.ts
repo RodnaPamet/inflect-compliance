@@ -53,6 +53,22 @@ export const SANDBOX_DRILL_OUTCOMES = [
     /** The delete call itself refused or threw. The control did not act. */
     'delete_refused',
     /**
+     * The delete reported ALREADY_ABSENT for a sandbox THIS DRILL JUST
+     * CREATED — #6204. Not a pass, and the reason it is its own outcome:
+     *
+     * `ALREADY_ABSENT` is in `DELETION_IS_SETTLED`, so it used to flow
+     * straight into the absence check. And the absence check then asked about
+     * the same sandbox and was told it is not there — which it never was, as
+     * far as the gateway was concerned. Both halves agreed, and the drill
+     * reported `deleted_and_absent` while the sandbox was Ready and its
+     * container running.
+     *
+     * A sandbox created milliseconds ago cannot honestly be "already absent".
+     * Either it vanished on its own or the identifier we deleted by was not
+     * one the gateway resolves; both are findings, neither is deletion.
+     */
+    'delete_found_nothing_to_delete',
+    /**
      * No sandbox runtime answered, so nothing was exercised. NOT a pass and NOT
      * a failure — `SandboxUnreachableError` is thrown both by the unconfigured
      * transport this build ships and by a real transport whose gateway is down,
@@ -67,6 +83,11 @@ export interface SandboxDrillReport {
     readonly outcome: SandboxDrillOutcome;
     /** Present whenever a sandbox was created, so a leak can be chased. */
     readonly sandboxId: string | null;
+    /**
+     * The gateway's canonical NAME for it. Carried because this is what a
+     * delete resolves: an operator chasing a leak needs the name, not the id.
+     */
+    readonly sandboxName: string | null;
     /** What the delete call claimed, when it returned at all. */
     readonly reportedOutcome: string | null;
     readonly detail: string;
@@ -86,17 +107,20 @@ export async function drillSandboxDeletion(
     absenceTimeoutMs: number,
 ): Promise<SandboxDrillReport> {
     let sandboxId: string | null = null;
+    let sandboxName: string | null = null;
 
     try {
         const created = await transport.createSandbox({
             labels: { [KILL_DRILL_LABEL]: 'true' },
         });
         sandboxId = created.id;
+        sandboxName = created.name;
     } catch (err) {
         if (err instanceof SandboxUnreachableError) {
             return {
                 outcome: 'not_exercised_unreachable',
                 sandboxId: null,
+                sandboxName: null,
                 reportedOutcome: null,
                 detail: `no sandbox runtime answered: ${err.message}`,
             };
@@ -106,12 +130,13 @@ export async function drillSandboxDeletion(
 
     let reportedOutcome: string | null = null;
     try {
-        const { outcome } = await transport.deleteSandbox({ sandboxId });
+        const { outcome } = await transport.deleteSandbox({ sandboxName });
         reportedOutcome = outcome;
     } catch (err) {
         return {
             outcome: 'delete_refused',
             sandboxId,
+            sandboxName,
             reportedOutcome: null,
             detail: `deleteSandbox threw: ${err instanceof Error ? err.message : String(err)}`,
         };
@@ -122,7 +147,7 @@ export async function drillSandboxDeletion(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), absenceTimeoutMs);
     try {
-        await transport.awaitDeleted({ sandboxId, signal: controller.signal });
+        await transport.awaitDeleted({ sandboxName, signal: controller.signal });
     } catch (err) {
         logger.error('kill-switch drill: sandbox deletion could not be confirmed', {
             component: 'agentic-openshell',
@@ -133,6 +158,7 @@ export async function drillSandboxDeletion(
         return {
             outcome: 'delete_returned_but_sandbox_present',
             sandboxId,
+            sandboxName,
             reportedOutcome,
             detail:
                 `deleteSandbox reported ${reportedOutcome} but the sandbox was not absent ` +
@@ -142,9 +168,51 @@ export async function drillSandboxDeletion(
         clearTimeout(timer);
     }
 
+    /*
+        ABSENT — but absent to a question the gateway may never have understood.
+
+        AFTER the absence check, never before it: #3974's property is that
+        absence is verified UNCONDITIONALLY, including after a settled outcome,
+        and an early return here would have removed exactly that. So the
+        stronger finding still wins — a sandbox still PRESENT is reported as
+        such above — and this only re-reads a PASS that should not have been
+        one.
+
+        A sandbox this drill created moments ago cannot honestly be
+        ALREADY_ABSENT. Either it vanished on its own or the identifier the
+        delete resolved was not one the gateway knows; both are findings, and
+        neither is a deletion this control performed. Measured on the live
+        0.1.10 gateway — #6204: the transport addressed sandboxes by id, every
+        delete answered ALREADY_ABSENT, the absence check asked about the same
+        id and was told "not there", and the two agreeing answers read as
+        `deleted_and_absent` while the sandbox was Ready and its container
+        running.
+
+        A NOT_FOUND is evidence about the QUESTION as much as about the object.
+    */
+    if (reportedOutcome === 'DELETION_OUTCOME_ALREADY_ABSENT') {
+        logger.error('kill-switch drill: the delete found nothing to delete', {
+            component: 'agentic-openshell',
+            sandboxId,
+            sandboxName,
+            reportedOutcome,
+        });
+        return {
+            outcome: 'delete_found_nothing_to_delete',
+            sandboxId,
+            sandboxName,
+            reportedOutcome,
+            detail:
+                'the gateway reported ALREADY_ABSENT for a sandbox this drill had just ' +
+                'created, so it resolved nothing to delete — the absence confirmed ' +
+                'afterwards is not evidence that this control deleted anything',
+        };
+    }
+
     return {
         outcome: 'deleted_and_absent',
         sandboxId,
+        sandboxName,
         reportedOutcome,
         detail:
             `created, deleted (${reportedOutcome}) and confirmed absent` +

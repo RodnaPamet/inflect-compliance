@@ -94,6 +94,9 @@ export function openShellToolExecutor(
          * exactly like a revoked key.
          */
         readonly onSandboxReady?: (input: {
+            /** For a CALL against the gateway — `attachProvider` and friends. */
+            readonly sandboxName: string;
+            /** For a RECORD. Never send it to the gateway — #6204. */
             readonly sandboxId: string;
             readonly signal: AbortSignal;
         }) => Promise<void>;
@@ -164,7 +167,11 @@ export function openShellToolExecutor(
             // Before the exec, and allowed to throw: see the hook's own note.
             if (hooks.onSandboxReady) {
                 try {
-                    await hooks.onSandboxReady({ sandboxId: sandbox.id, signal: options.signal });
+                    await hooks.onSandboxReady({
+                        sandboxName: sandbox.name,
+                        sandboxId: sandbox.id,
+                        signal: options.signal,
+                    });
                 } catch (e) {
                     await record({
                         kind: 'execution-refused',
@@ -176,7 +183,8 @@ export function openShellToolExecutor(
             }
 
             const run = await transport.execSandbox({
-                sandboxId: sandbox.id,
+                // THE NAME. The id answers NOT_FOUND — #6204.
+                sandboxName: sandbox.name,
                 file,
                 args,
                 env: options.env,
@@ -205,7 +213,8 @@ export function openShellToolExecutor(
             options.onResultCaptured?.(result);
             return result;
         } finally {
-            const deletion = await deleteSandboxQuietly(transport, sandbox.id);
+            // The NAME: a delete addressed by id no-ops and leaks — #6204.
+            const deletion = await deleteSandboxQuietly(transport, sandbox.name);
             await record({
                 kind: 'sandbox-deleted',
                 sandboxId: sandbox.id,
@@ -228,7 +237,8 @@ export function openShellToolExecutor(
  */
 async function deleteSandboxQuietly(
     transport: SandboxTransport,
-    sandboxId: string,
+    /** The gateway's canonical NAME. An id makes every delete a no-op — #6204. */
+    sandboxName: string,
 ): Promise<{ readonly outcome: DeletionOutcome; readonly settled: boolean }> {
     /*
         RETURNS the outcome rather than discarding it — 5.1 (#3971).
@@ -242,7 +252,7 @@ async function deleteSandboxQuietly(
     */
     let outcome: DeletionOutcome = 'DELETION_OUTCOME_UNSPECIFIED';
     try {
-        ({ outcome } = await transport.deleteSandbox({ sandboxId }));
+        ({ outcome } = await transport.deleteSandbox({ sandboxName }));
 
         if (DELETION_IS_SETTLED.includes(outcome)) return { outcome, settled: true };
 
@@ -253,7 +263,7 @@ async function deleteSandboxQuietly(
         if (outcome === 'DELETION_OUTCOME_UNSPECIFIED') {
             logger.warn('sandbox deletion returned the zero value; waiting rather than assuming', {
                 component: 'agentic-openshell',
-                sandboxId,
+                sandboxName,
                 outcome,
             });
         }
@@ -261,7 +271,7 @@ async function deleteSandboxQuietly(
         const wait = new AbortController();
         const timer = setTimeout(() => wait.abort(), SANDBOX_DELETION_WAIT_MS);
         try {
-            await transport.awaitDeleted({ sandboxId, signal: wait.signal });
+            await transport.awaitDeleted({ sandboxName, signal: wait.signal });
         } finally {
             clearTimeout(timer);
         }
@@ -271,7 +281,7 @@ async function deleteSandboxQuietly(
     } catch (err) {
         logger.error('sandbox may have leaked: deletion did not settle', {
             component: 'agentic-openshell',
-            sandboxId,
+            sandboxName,
             error: err instanceof Error ? err.message : String(err),
         });
         return { outcome, settled: false };

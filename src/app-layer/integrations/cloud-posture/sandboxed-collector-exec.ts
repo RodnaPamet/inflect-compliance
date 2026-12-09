@@ -315,7 +315,7 @@ export function sandboxedCollectorExec(deps: SandboxedCollectorDeps): CollectorE
             // from out here is not possible and should not be: the executor owns
             // one sandbox per execution and never hands the id out.
             const exec = openShellToolExecutor(transport, {
-                onSandboxReady: async ({ sandboxId, signal }) => {
+                onSandboxReady: async ({ sandboxName, signal }) => {
                     /*
                         ATTACH, THEN WAIT FOR THE OBSERVATION — #5739.
 
@@ -333,12 +333,15 @@ export function sandboxedCollectorExec(deps: SandboxedCollectorDeps): CollectorE
                         the only place that can still decline to run it.
                     */
                     const attachment = await transport.attachProvider({
-                        sandboxId,
+                        // The NAME. Addressed by id, the attach reaches no
+                        // sandbox and the collector runs with no credential
+                        // — #6204.
+                        sandboxName,
                         providerName: deps.providerName,
                         signal,
                     });
                     await transport.awaitProviderReady({
-                        sandboxId,
+                        sandboxName,
                         providerName: deps.providerName,
                         receiptId: attachment.receiptId,
                         signal,
