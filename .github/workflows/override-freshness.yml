@@ -434,11 +434,64 @@ jobs:
             "Refs #6176.")"
           OPEN="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -z "$OPEN" ]; then
-            gh api "repos/$GITHUB_REPOSITORY/pulls" --method POST \
+            N="$(gh api "repos/$GITHUB_REPOSITORY/pulls" --method POST \
               -f title="$TITLE" -f head="$BRANCH" -f base=main -f body="$BODY" \
-              --jq '"opened #\(.number) \(.html_url)"'
+              --jq '.number')"
+            echo "opened #$N"
           else
-            gh api "repos/$GITHUB_REPOSITORY/pulls/$OPEN" --method PATCH \
-              -f title="$TITLE" -f body="$BODY" \
-              --jq '"updated #\(.number) \(.html_url)"'
+            N="$OPEN"
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$N" --method PATCH \
+              -f title="$TITLE" -f body="$BODY" --jq '"updated #\(.number)"'
+          fi
+          # Named for the step below, which is the only reader.
+          echo "PR_NUMBER=$N" >> "$GITHUB_ENV"
+
+      # ───────────────────────────────────────────────────────────────
+      #  AUTO-MERGE — owner instruction, 2026-12-09
+      #
+      #  The pull request merges itself once the required checks pass. Two
+      #  facts about this repository decide what that means, and both are
+      #  worth stating where the decision lives:
+      #
+      #    - `main protection` carries `required_status_checks` and
+      #      `merge_queue` but NO `pull_request` rule, so there is no
+      #      approving review in the way. Nobody reads the diff.
+      #    - a merge reaches production with no further approval and there is
+      #      no staging stage (`docs/change-management-policy.md`), so the
+      #      bump ships.
+      #
+      #  What stands in front of that is this job's own three refusals — 0
+      #  lagging on a run with 0 registry skips, a production audit no worse
+      #  at any severity, a diff of exactly `package-lock.json` — plus the
+      #  seven required checks, which the queue RE-RUNS on its own candidate
+      #  (so a bump that is green alone and red against a moved main is
+      #  caught there rather than on main).
+      #
+      #  It is AUTO-merge, never a merge. `--auto` hands the PR to the queue's
+      #  own gate and waits; `--admin` would bypass the required checks and
+      #  must never appear in this file. Without the release App the PR
+      #  carries no checks at all, so the required contexts stay ABSENT, the
+      #  queue refuses it, and auto-merge simply waits — the safe degradation,
+      #  and the reason the annotation above matters.
+      # ───────────────────────────────────────────────────────────────
+      - name: Let it merge itself once the checks pass
+        if: env.empty != '1'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token || github.token }}
+        run: |
+          set -euo pipefail
+          N="$PR_NUMBER"
+          already="$(gh pr view "$N" --json autoMergeRequest --jq '.autoMergeRequest.enabledAt // empty')"
+          if [ -n "$already" ]; then
+            echo "auto-merge already enabled on #$N at $already"
+            exit 0
+          fi
+          # A failure here leaves a correct, open pull request that a person
+          # can merge, so it is a warning rather than a red job: the lockfile
+          # work is already pushed and the report above points at this run.
+          if gh pr merge "$N" --auto --squash; then
+            gh pr view "$N" --json autoMergeRequest \
+              --jq '"auto-merge enabled on #'"$N"' at \(.autoMergeRequest.enabledAt)"'
+          else
+            echo "::warning title=Auto-merge not enabled::Could not enable auto-merge on #$N. The pull request is open and correct; merge it by hand. A likely cause is the release App token being absent, so the PR carries no checks for the queue to wait on."
           fi

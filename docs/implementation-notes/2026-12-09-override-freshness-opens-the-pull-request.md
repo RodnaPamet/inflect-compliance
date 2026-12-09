@@ -140,6 +140,20 @@ acts on, but only if the reason is stated.
   pull-request event can satisfy its condition. What a pull request *can* check
   is the scope and the refusals, which is what the new guard does.
 
+- **It auto-merges, by owner instruction (2026-12-09), and that is the
+  consequential part.** `main protection` has `required_status_checks` and
+  `merge_queue` but no `pull_request` rule, so there is no approving review;
+  and a merge reaches production with no further approval and no staging
+  stage. So the required checks are the only thing between the cron and
+  production — which is what makes the three refusals above load-bearing
+  rather than belt-and-braces, and why the guard fails on `--admin` in any
+  executable line. `--auto` hands the pull request to the queue's gate and
+  waits; the queue RE-RUNS the seven contexts on its own candidate, so a bump
+  that is green alone and red against a moved main is caught there rather
+  than on main. With no release App token the required contexts never report,
+  the queue refuses the candidate, and auto-merge waits — the degradation is
+  "nothing happens", not "it merges unchecked".
+
 - **Verified against the real tree before shipping.** Six packages were
   lagging on `main` when this was written — `@modelcontextprotocol/client`,
   `hono`, `@typescript-eslint/parser`, `typescript-eslint`, `glob`,
