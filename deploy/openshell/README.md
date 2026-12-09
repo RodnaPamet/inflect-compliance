@@ -274,24 +274,51 @@ an RFC 2544 address (`198.18.0.2` above) and holds the real answers itself, so a
 literal-IP policy entry and a hostname entry are not interchangeable, and a
 resolver result seen inside a sandbox is not the host's.
 
-### What this does NOT establish — the audit-mode default (0.1b, #3927)
+### THE ENFORCEMENT DEFAULT DEPENDS ON THE LAYER — measured 0.1b (#3927, #6151)
 
-The policy above sets `enforcement: enforce` **explicitly**, so "the unlisted
-endpoint was refused" is an observation about an enforcing rule and says nothing
-about an unset one. The audit-mode default therefore rests on two things, neither
-of which is a measurement against a running 0.1.10 gateway:
+**On the L7 path an endpoint with `enforcement` omitted runs in AUDIT. On the L4
+path it does not.** Both measured on the 0.1.10 gateway, 2026-12-09, with policy
+pairs differing by exactly one line.
 
-- the proto's own enum comment — `NETWORK_ENFORCEMENT_MODE_UNSPECIFIED = 0;`
-  carries *"Preserve the existing default: log violations and allow traffic"*;
-- a third-party evaluation of **v0.1.2**, which #3927 is explicit must not be
-  taken as settled.
+| layer | `enforcement: enforce` | `enforcement` OMITTED |
+|---|---|---|
+| **L7** — per-request rules on a LISTED endpoint | `HTTP:POST … DENIED` | **`HTTP:POST … ALLOWED`** — the forbidden request goes through |
+| **L4** — transparent TCP to an UNLISTED endpoint | `NET:OPEN … DENIED` | `NET:OPEN … DENIED` — identical |
 
-That is still reason enough to write `enforcement` on every endpoint with no
-branch that can omit it — the contract says the zero value logs and allows, and
-an absent field is then a hole — which is what `collector-policy.ts` does. It is
-not reason to record the runtime behaviour as measured. Reproducing it needs one
-more gateway sitting: the same rule, `binaries` present, `enforcement` omitted,
-and a connection to a host the rule does not list.
+```
+C  enforcement: enforce   HTTP:POST [MED]  DENIED  POST http://example.com/ [policy:probe engine:l7]
+                                           [reason:L7_REQUEST deny POST … not permitted by policy]
+D  enforcement OMITTED    HTTP:POST [INFO] ALLOWED POST http://example.com/ [policy:probe engine:l7]
+```
+
+So the proto's own comment — `NETWORK_ENFORCEMENT_MODE_UNSPECIFIED = 0`,
+*"Preserve the existing default: log violations and allow traffic"* — is accurate
+for the L7 engine and **wrong for the L4 path**, where an unlisted endpoint is
+refused whatever the field says (`reason:transparent_tcp_policy_denied`).
+
+**This is why `collector-policy.ts` writes `enforcement` on every endpoint with
+no branch that can omit it.** That was contract-justified until this measurement
+and is now load-bearing: the collector's policy has L7 intentions, and on that
+path an omitted field is the difference between a policy that restricts and one
+that narrates.
+
+#### The reading that nearly went the other way
+
+By HTTP status alone the two L7 runs look like "both denied":
+
+```
+C  POST -> HTTP/1.1 403 Forbidden
+D  POST -> HTTP/1.1 405 Method Not Allowed
+```
+
+**The 405 is `example.com`'s own answer to a POST.** Under D the request left the
+sandbox, crossed the internet, and was refused by the origin server — the policy
+had allowed it. Only the `HTTP:POST … ALLOWED` log line separates "the supervisor
+refused this" from "the supervisor let it out and something else refused it".
+Two different mechanisms, both rendering as a 4xx.
+
+Read `openshell logs <sandbox> --source sandbox` for the verdict. Policy events
+are **INFO**-level, so `--level warn` hides exactly the lines that answer this.
 
 ## Inbound authentication
 
@@ -494,23 +521,48 @@ All four are needed together. A partial identity cannot authenticate, so any one
 missing means no transport is constructed and every collection answers
 `SANDBOX_UNREACHABLE` — the refusing default, which the ladder reports as ERROR.
 
-**Getting the material onto the app VM** (the one step this repository cannot
-do, by that decision):
+**Getting the material onto the app VM.** THE PRIVATE KEY IS BORN ON THE APP VM
+AND NEVER LEAVES IT (owner decision: mint via CSR). Only the CSR and the
+certificates move. An earlier version of this block generated the key on the
+GATEWAY and copied `client.key` across, which is the opposite of that decision
+and puts a private key on the wire and in two filesystems; the sequence below is
+what was actually executed on 2026-12-09.
 
 ```
-# on the gateway VM, signing with the CA that exists only there
-openssl genrsa -out client.key 2048
-openssl req -new -key client.key -out client.csr \
-    -subj "/CN=openshell-client/OU=openshell-user"
-openssl x509 -req -in client.csr -CA /etc/openshell/pki/ca.crt \
-    -CAkey /etc/openshell/pki/ca.key -CAcreateserial \
-    -out client.crt -days 365 -extfile <(printf 'extendedKeyUsage=clientAuth')
-
-# on the app VM
+# ── 1. APP VM ── the key is created here and stays here
 install -d -m 0755 /etc/inflect/openshell
-install -o root -g root -m 0400 client.key /etc/inflect/openshell/tls.key
-install -o root -g root -m 0444 client.crt /etc/inflect/openshell/tls.crt
-install -o root -g root -m 0444 ca.crt     /etc/inflect/openshell/ca.crt
+openssl genrsa -out /etc/inflect/openshell/tls.key 2048
+chmod 0400 /etc/inflect/openshell/tls.key
+openssl req -new -key /etc/inflect/openshell/tls.key -out /tmp/client.csr \
+    -subj "/CN=openshell-client/OU=openshell-user"
+
+# ── 2. move ONLY /tmp/client.csr to the gateway VM ──
+
+# ── 3. GATEWAY VM ── sign with the CA that exists only there
+printf 'extendedKeyUsage=clientAuth\n' > /tmp/ext.cnf
+openssl x509 -req -in /tmp/client.csr \
+    -CA /etc/openshell/pki/ca.crt -CAkey /etc/openshell/pki/ca.key -CAcreateserial \
+    -out /tmp/client.crt -days 365 -extfile /tmp/ext.cnf
+
+# ── 4. move client.crt and the CA's ca.crt back to the app VM ──
+
+# ── 5. APP VM ── install, and remove the temporary copies on both machines
+install -o root -g root -m 0444 /tmp/client.crt /etc/inflect/openshell/tls.crt
+install -o root -g root -m 0444 /tmp/ca.crt     /etc/inflect/openshell/ca.crt
+```
+
+`-extfile /tmp/ext.cnf` rather than `<(printf …)`: process substitution is a
+bash feature, and this runs through `sh` on the VM often enough that the
+redirect silently produces a certificate with no extendedKeyUsage.
+
+**Verify before trusting it** — a certificate and a key that are not a pair fail
+only at the first handshake, as an unreachable gateway:
+
+```
+openssl x509 -in /etc/inflect/openshell/tls.crt -noout -subject -issuer -enddate -ext extendedKeyUsage
+openssl x509 -noout -modulus -in /etc/inflect/openshell/tls.crt | sha256sum
+openssl rsa  -noout -modulus -in /etc/inflect/openshell/tls.key | sha256sum   # must match
+openssl verify -CAfile /etc/inflect/openshell/ca.crt /etc/inflect/openshell/tls.crt
 ```
 
 `OU=openshell-user` is load-bearing: the gateway authorises an mTLS identity by
