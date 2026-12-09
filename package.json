@@ -47,6 +47,7 @@
     "openshell:digest": "tsx scripts/openshell-config-digest.ts",
     "openshell:prove": "tsx scripts/openshell-prove.ts",
     "openshell:egress-proof": "tsx scripts/openshell-egress-proof.ts",
+    "pr:checks": "node scripts/pr-required-checks.mjs",
     "db:check-schema-drift": "node scripts/check-fresh-db-schema-drift.mjs",
     "db:test:reap": "tsx scripts/reap-test-databases.ts",
     "db:check-client-fresh": "node scripts/check-prisma-client-fresh.mjs",

@@ -47,6 +47,20 @@ execution environment is ephemeral — only committed files survive.
   indistinguishable from one that passed — and re-verify freshly rather than
   trusting an earlier read.
 
+  **Do not hand-write that check: `npm run pr:checks <N>`.** The rule above has
+  been got wrong by hand-rolled `jq` more often than anything else in this
+  repository, always as `pending == 0 && failures == 0` and always towards a
+  FALSE GREEN, because both halves are trivially true of an empty set. Measured
+  on #6202 (2026-12-09): a watcher reported *"4 pass, 0 fail, 0 pending"* on a
+  pull request where all seven required contexts were ABSENT — the superseded
+  run's checks were gone and the replacement was still queued, and a queued run
+  creates no check runs at all. `scripts/pr-required-checks.mjs` answers
+  positively by name, reads the required set from the repository's own rulesets
+  so it cannot drift from branch protection, and distinguishes five states by
+  exit code: `0` green, `1` red, `2` pending, `3` INCOMPLETE (a required
+  context does not exist yet), `4` unknown (the probe failed — never a verdict).
+  As a wait loop, only 2 and 3 mean keep going.
+
 ## Commands
 
 ```bash
