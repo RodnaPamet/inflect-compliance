@@ -50,6 +50,8 @@ function makeTimers(): TimerApi & { fire: () => void } {
 
 interface Calls {
     created: number;
+    /** What `execSandbox` was addressed by — #6204. */
+    execed: string[];
     deleted: string[];
     awaited: string[];
 }
@@ -58,7 +60,7 @@ function fakeTransport(over: Partial<SandboxTransport> = {}): {
     transport: SandboxTransport;
     calls: Calls;
 } {
-    const calls: Calls = { created: 0, deleted: [], awaited: [] };
+    const calls: Calls = { created: 0, execed: [], deleted: [], awaited: [] };
     const transport: SandboxTransport = {
         createSandbox: async () => {
             calls.created += 1;
@@ -69,7 +71,10 @@ function fakeTransport(over: Partial<SandboxTransport> = {}): {
                 phase: 'SANDBOX_PHASE_READY' as const,
             };
         },
-        execSandbox: async () => ({ exited: true as const, exitCode: 0, signal: null, stdout: 'ok', stderr: '' }),
+        execSandbox: async ({ sandboxName }) => {
+            calls.execed.push(sandboxName);
+            return { exited: true as const, exitCode: 0, signal: null, stdout: 'ok', stderr: '' };
+        },
         deleteSandbox: async ({ sandboxName }) => {
             calls.deleted.push(sandboxName);
             return { outcome: 'DELETION_OUTCOME_COMPLETED' as const };
@@ -174,6 +179,11 @@ describe('3. one sandbox per execution, deleted afterwards', () => {
         const { transport, calls } = fakeTransport();
         await run(openShellToolExecutor(transport), timers);
         expect(calls.created).toBe(1);
+        // THE EXEC IS ADDRESSED BY NAME TOO — #6204. Without this the id
+        // could go back into `execSandbox` and every other assertion here
+        // would still pass: the double used to ignore its input entirely, so
+        // nothing observed what the exec was addressed by.
+        expect(calls.execed).toEqual(['sb-name-1']);
         expect(calls.deleted).toEqual(['sb-name-1']);
     });
 
