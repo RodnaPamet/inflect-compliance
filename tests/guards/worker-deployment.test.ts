@@ -278,10 +278,19 @@ describe('the worker can read the OpenShell client identity it is configured wit
         // Binds the compose path to the documented one, so moving either
         // without the other is a failure rather than a silent mismatch: the
         // paths in `.env.prod` are a production secret this repo cannot read.
+        //
+        // Asserted as a SET rather than three `expect(readme).toContain(…)`
+        // calls, for two reasons the Class D ratchet names. A needle built in
+        // a template is one the analyser cannot read, so it would land in the
+        // un-analysable bucket — which this site pushed over its ceiling by
+        // exactly one when it was written that way. And a literal needle would
+        // not help: each of these paths occurs many times in the README, so
+        // deleting the line under test leaves a survivor satisfying it. This
+        // shape reports WHICH path is missing and matches no whole-file read.
         const readme = read('deploy/openshell/README.md');
-        for (const file of ['ca.crt', 'tls.crt', 'tls.key']) {
-            expect(readme).toContain(`${IDENTITY_DIR}/${file}`);
-        }
+        const names = ['ca.crt', 'tls.crt', 'tls.key'];
+        const documented = names.filter((file) => readme.includes(`${IDENTITY_DIR}/${file}`));
+        expect(documented).toEqual(names);
     });
 
     it('the three services that run the app image are the ones triaged above', () => {
