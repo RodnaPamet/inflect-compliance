@@ -13,7 +13,7 @@ An audit cycle is one audit against one framework, such as your ISO 27001 recert
 ## Steps
 
 1. In the sidebar, under {{ui:nav.comply}}, click **{{ui:nav.audits}}**. The {{ui:audits.title}} page opens.
-2. In the {{ui:audits.hub.lifecycleTitle}} section, click **{{ui:audits.hub.cycles}}**. The {{ui:audits.cycles.title}} page opens.
+2. Open the **{{ui:common.ui.viewsMenu}}** menu and click **{{ui:audits.hub.cycles}}** under {{ui:audits.hub.lifecycleTitle}}. The {{ui:audits.cycles.title}} page opens.
 3. Click **{{ui:audits.cycles.cycle}}** beside the page title. If the workspace has no cycles yet, click **{{ui:audits.cycles.addCycle}}** instead. The {{ui:audits.cycles.newCycleTitle}} form opens.
 4. In **{{ui:audits.cycles.frameworkLabel}}**, choose the framework the audit is against. The first framework in the list is chosen until you pick another.
 5. In **{{ui:audits.cycles.cycleName}}**, type a name, up to 200 characters. For example, the framework and the year.

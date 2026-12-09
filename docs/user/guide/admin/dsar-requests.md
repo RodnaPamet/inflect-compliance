@@ -10,7 +10,7 @@ The {{ui:admin.dsar.title}} page is the workspace's register of privacy requests
 
 Click **{{ui:nav.admin}}** at the bottom of the sidebar. Under {{ui:admin.section.privacyData}}, click **{{ui:admin.nav.dsarRequests}}**. You can also reach it from the link at the foot of the {{ui:admin.privacy.dsar.title}} card on [{{ui:admin.nav.privacy}}](privacy.md). The breadcrumb reads **{{ui:admin.crumb.dashboard}}** › **{{ui:admin.title}}** › **{{ui:admin.dsar.title}}**.
 
-An Auditor has no **{{ui:nav.admin}}** link. They open the register from **{{ui:nav.audits}}**: click **{{ui:audits.hub.dsarRegister}}** among the links at the top of the page.
+An Auditor has no **{{ui:nav.admin}}** link. They open the register from **{{ui:nav.audits}}**: open the **{{ui:common.ui.viewsMenu}}** menu and click **{{ui:audits.hub.dsarRegister}}**.
 
 ## Who can use it
 

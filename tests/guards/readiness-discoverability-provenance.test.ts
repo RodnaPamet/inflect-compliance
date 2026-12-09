@@ -52,24 +52,26 @@ const en = JSON.parse(readRaw('messages/en.json')) as Record<string, any>;
 const bg = JSON.parse(readRaw('messages/bg.json')) as Record<string, any>;
 
 describe('1 — the audits hub surfaces its cycle filter', () => {
+    // Since 2026-12-09 the cycle scope is the list's `cycleId` facet: a
+    // removable pill in the filter toolbar, read from and written to the URL
+    // as `?cycleId=`. The rendered test (audits-hub-surface) drives it; this
+    // holds the two ends that must keep agreeing.
+    const defs = read('src/app/t/[tenantSlug]/(app)/audits/filter-defs.ts');
     const src = read(HUB);
+    const cycleDetail = read(CYCLE_DETAIL);
 
-    it('renders a cycle picker that drives ?cycleId', () => {
-        expect(src).toMatch(/id: 'audits-cycle-picker'/);
-        // The picker navigates to ?cycleId (or clears it), not a local filter.
-        expect(src).toMatch(/audits\$\{id \? `\?cycleId=\$\{id\}` : ''\}/);
-        // Options come from the real cycle list, with an explicit "all" entry.
-        expect(src).toMatch(/CACHE_KEYS\.audits\.cycles\(\)/);
-        expect(src).toMatch(/hub\.cyclePickerAll/);
+    it('the facet is keyed `cycleId`, the parameter the cycle page links with', () => {
+        expect(defs).toMatch(/^\s+cycleId: \{/m);
+        expect(defs).toMatch(/cycleId: 'auditCycleId'/);
+        expect(cycleDetail).toMatch(/audits\?cycleId=\$\{cycleId\}/);
     });
 
-    it('the active-filter banner NAMES the selected cycle', () => {
-        expect(src).toMatch(/hub\.cycleFilterActiveNamed/);
-        expect(src).toMatch(/\{ name: selectedCycle\.name \}/);
+    it('its options name the real cycles, read from the cycle list', () => {
+        expect(src).toMatch(/CACHE_KEYS\.audits\.cycles\(\)/);
+        expect(src).toMatch(/cycles\.map\(\(c\) => \(\{ value: c\.id, label: c\.name \}\)\)/);
         for (const cat of [en, bg]) {
-            expect(cat.audits.hub.cycleFilterActiveNamed).toMatch(/\{name\}/);
-            expect(cat.audits.hub.cyclePickerLabel).toBeTruthy();
-            expect(cat.audits.hub.cyclePickerAll).toBeTruthy();
+            expect(cat.audits.list.filters.cycle).toBeTruthy();
+            expect(cat.audits.list.filters.noCycle).toBeTruthy();
         }
     });
 });

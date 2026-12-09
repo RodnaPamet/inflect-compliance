@@ -10,6 +10,7 @@
 
 import * as React from 'react';
 import { act, render } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 jest.mock('sonner', () => ({
     Toaster: () => null,
@@ -124,13 +125,6 @@ function freshDetail() {
     };
 }
 
-const TRANSLATIONS = {
-    title: 'Audits', listDescription: '', newAudit: 'Audit', auditTitle: 'Title',
-    auditors: 'Auditors', scope: 'Scope', createAudit: 'Create audit', cancel: 'Cancel',
-    planned: 'Planned', inProgress: 'In progress', completed: 'Completed', cancelled: 'Cancelled',
-    notTested: 'Not tested', pass: 'Pass', fail: 'Fail', notApplicable: 'Not applicable', checklist: 'Checklist',
-    findingsTab: 'Findings', selectAudit: 'Select an audit',
-};
 
 const fetchMock = jest.fn();
 /** The list GET's answer — a test can model an empty or a capped list. */
@@ -174,7 +168,7 @@ async function flush() {
     });
 }
 
-async function renderHub(role: Role, initialAudits: unknown[] = [LIST_ROW], cycleId?: string, membershipRole: Role = role) {
+async function renderHub(role: Role, initialAudits: unknown[] = [LIST_ROW], membershipRole: Role = role) {
     // A fresh SWR cache per render: the list key is the same in every test,
     // and a cache shared across tests would hand one test the last one's rows.
     render(
@@ -184,13 +178,11 @@ async function renderHub(role: Role, initialAudits: unknown[] = [LIST_ROW], cycl
                     initialAudits={initialAudits as never}
                     tenantSlug="acme"
                     hasNis2={false}
-                    cycleId={cycleId}
                     canWrite={tenantCtx(role).permissions.canWrite}
                     // As the page computes them (#6035): the fieldwork floor,
                     // and for the Finding button `findings.create` too.
                     mayDoFieldwork={mayDoAuditFieldwork(tenantCtx(role))}
                     mayRaiseFindings={getPermissionsForRole(role).findings.create && mayDoAuditFieldwork(tenantCtx(role))}
-                    translations={TRANSLATIONS}
                 />
             </TenantProvider>
         </SWRConfig>,
@@ -198,26 +190,37 @@ async function renderHub(role: Role, initialAudits: unknown[] = [LIST_ROW], cycl
     await flush();
 }
 
+/** The link lives in the page's Views menu, which renders its items once opened. */
+async function openViewsMenu() {
+    const trigger = document.getElementById('audits-views-menu');
+    if (trigger) await userEvent.setup().click(trigger);
+    await flush();
+}
 const externalAuditorsLink = () => document.getElementById('audits-external-auditors-link');
 
 it.each(['OWNER', 'ADMIN'] as const)('offers an %s the External auditors pane', async (role) => {
     await renderHub(role);
+    await openViewsMenu();
     expect(externalAuditorsLink()).toHaveAttribute('href', '/t/acme/admin/external-auditors');
     expect(externalAuditorsLink()).toHaveTextContent('External auditors');
 });
 
 it.each(['EDITOR', 'READER', 'AUDITOR'] as const)('offers an %s no link to it', async (role) => {
     await renderHub(role);
+    await openViewsMenu();
     expect(externalAuditorsLink()).toBeNull();
 });
 
 it('offers no link to a custom role built on ADMIN that an EDITOR membership carries, which the admin console refuses', async () => {
-    await renderHub('ADMIN', [LIST_ROW], undefined, 'EDITOR');
+    await renderHub('ADMIN', [LIST_ROW], 'EDITOR');
+    await openViewsMenu();
     expect(externalAuditorsLink()).toBeNull();
 });
 
 it('no longer links to the retired auditor list', async () => {
     await renderHub('OWNER');
+    await openViewsMenu();
+    expect(externalAuditorsLink()).not.toBeNull();
     expect(document.getElementById('audits-auditors-manage-link')).toBeNull();
     expect(document.querySelector('a[href="/t/acme/audits/auditors"]')).toBeNull();
 });

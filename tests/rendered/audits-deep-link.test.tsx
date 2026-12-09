@@ -123,13 +123,6 @@ const DETAIL = {
     findings: [],
 };
 
-const TRANSLATIONS = {
-    title: 'Audits', listDescription: '', newAudit: 'Audit', auditTitle: 'Title',
-    auditors: 'Auditors', scope: 'Scope', createAudit: 'Create audit', cancel: 'Cancel',
-    planned: 'Planned', inProgress: 'In progress', completed: 'Completed', cancelled: 'Cancelled',
-    notTested: 'Not tested', pass: 'Pass', fail: 'Fail', notApplicable: 'Not applicable', checklist: 'Checklist',
-    findingsTab: 'Findings', selectAudit: 'Select an audit',
-};
 
 const fetchMock = jest.fn();
 
@@ -156,7 +149,6 @@ async function renderHub() {
                 tenantSlug="acme"
                 hasNis2={false}
                 canWrite
-                translations={TRANSLATIONS}
             />
         </TenantProvider>,
     );
@@ -203,7 +195,6 @@ describe('the audits hub answers to ?selected=', () => {
                         tenantSlug="acme"
                         hasNis2={false}
                         canWrite
-                        translations={TRANSLATIONS}
                     />
                 </TenantProvider>,
             );

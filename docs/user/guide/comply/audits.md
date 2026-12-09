@@ -4,22 +4,22 @@ route: /t/[tenantSlug]/audits
 
 # {{ui:audits.title}}
 
-The {{ui:audits.title}} page is where audits start. It lists the workspace's fieldwork audits, each with its checklist and the findings raised against it, and it links to every page of the audit lifecycle: cycles, packs, readiness, auditors and the related registers.
+The {{ui:audits.title}} page is where audits start. It lists the workspace's fieldwork audits in a table, opens each one with its checklist and the findings raised against it, and its **{{ui:common.ui.viewsMenu}}** menu leads to every other page of the audit lifecycle: cycles, readiness, evidence requests, auditors and the related registers.
 
 ## Where to find it
 
-Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.title}}**. A cycle's page opens it filtered to that cycle from **{{ui:audits.cycleDetail.viewInHub}}**. A finding's source in the [{{ui:findings.title}}](findings.md), and an audit's entry in the [{{ui:calendar.title}}](calendar.md), open this page with that audit already open beside the list.
+Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.title}}**. A cycle's page opens it filtered to that cycle from **{{ui:audits.cycleDetail.viewInHub}}**. A finding's source in the [{{ui:findings.title}}](findings.md), and an audit's entry in the [{{ui:calendar.title}}](calendar.md), open this page with that audit already open over the list.
 
 ## Who can use it
 
 | Action | Roles |
 | --- | --- |
-| Open the page, the list of audits, and an audit's checklist and findings | Every role: Owner, Admin, Editor, Reader, Auditor and AI admin |
+| Open the page, the table of audits, and an audit's checklist and findings | Every role: Owner, Admin, Editor, Reader, Auditor and AI admin |
 | Create an audit | Owner, Admin, Editor |
 | Edit an audit, while it is {{ui:audits.planned}} or {{ui:audits.inProgress}} | Owner, Admin, Editor |
 | Move an audit forward or back a step, or cancel it | Owner, Admin, Editor |
 | Record a checklist result, or raise a finding on the audit, while it is {{ui:audits.planned}} or {{ui:audits.inProgress}} | Owner, Admin, Editor, Auditor |
-| Open the pages the header and **{{ui:audits.hub.lifecycleTitle}}** link to | Every role. Each page has its own rules for what you can change there |
+| Open the pages the **{{ui:common.ui.viewsMenu}}** menu lists | Every role, for the pages it shows them. Each page has its own rules for what you can change there |
 | Comment, and reply in a discussion | Owner, Admin, Editor, Auditor |
 | Edit or remove your own comment | Owner, Admin, Editor, Auditor |
 | Remove anybody's comment | Owner, Admin |
@@ -34,39 +34,41 @@ Use the page to run internal audits: plan one against a framework, work through 
 
 ## What you see
 
-**The header.** The page title and its description, then a row of buttons:
+**The header.** The page title and its description.
 
-| Button | Opens |
-| --- | --- |
-| {{ui:audits.nav.nis2Gap}} | The NIS2 gap self-assessment. Shown only while NIS2 is in use: a NIS2 gap assessment has been run, or a control is mapped to a NIS2 requirement |
-| {{ui:audits.nav.businessContinuity}} | The business impact analyses |
-| {{ui:audits.nav.frameworks}} | The [{{ui:frameworks.list.heading}}](../govern/frameworks.md) page |
-| {{ui:audits.nav.scans}} | The {{ui:nav.securityTesting}} page |
-| {{ui:audits.findingsTab}} | The [{{ui:findings.title}}](findings.md) |
-| {{ui:audits.nav.incidents}} | The incidents register |
-| {{ui:audits.newAudit}} | The new-audit form, from the button with a plus sign. Shown only to Owners, Admins and Editors |
+**The cards.** Four counts above the table: **{{ui:audits.list.kpi.total}}**, **{{ui:audits.planned}}**, **{{ui:audits.inProgress}}** and **{{ui:audits.completed}}**. Click a status card to list only the audits with that status, and click it again, or **{{ui:audits.list.kpi.total}}**, to list them all. The cards count the audits the other filters leave in the table, so with a cycle chosen they count that cycle's audits.
 
-The four after **{{ui:audits.hub.related}}** are separate pages, linked here because their records feed the audit.
+**The toolbar.** From left to right:
 
-**{{ui:audits.hub.lifecycleTitle}}.** A panel of buttons:
+- **{{ui:audits.newAudit}}**, the button with a plus sign, opens the new-audit form. Shown only to Owners, Admins and Editors.
+- The filter. Type in its search box to list the audits whose title contains what you type. Below it, filter by **{{ui:audits.list.filters.status}}**, **{{ui:audits.list.filters.framework}}** or **{{ui:audits.list.filters.cycle}}**. The framework filter lists the frameworks the workspace's audits are run against, and **{{ui:audits.list.filters.noFramework}}**; the cycle filter lists the workspace's audit cycles, and **{{ui:audits.list.filters.noCycle}}**. Each filter you set shows as a pill you can remove.
+- **{{ui:common.ui.viewsMenu}}**, the menu of the other audit pages, in three groups:
 
-| Button | Opens |
-| --- | --- |
-| {{ui:audits.hub.cycles}} | The audit cycles: one per external audit against a framework, each with its evidence packs and a readiness score. See [Set up an audit cycle](../../how-to/audits/set-up-an-audit-cycle.md) and [Build an audit pack](../../how-to/audits/build-an-audit-pack.md) |
-| {{ui:audits.hub.readiness}} | The readiness overview: control coverage for each cycle, NIS2 self-assessment maturity and test readiness, side by side |
-| {{ui:audits.hub.externalAuditors}} | Admin → External auditors, where External auditors are invited and their access is set. Shown only to people who can open it. See [External auditors](../admin/external-auditors.md) |
-| {{ui:audits.hub.evidenceRequests}} | Every evidence request you can see, across audits: what the auditors asked for, of whom, and where each stands. See [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md) |
-| {{ui:audits.hub.workpaperReviews}} | The auditor agent's workpapers drawn for internal audit to review. It lists the reviews assigned to you; internal audit sees them all |
+| Group | Entry | Opens |
+| --- | --- | --- |
+| {{ui:audits.hub.lifecycleTitle}} | {{ui:audits.hub.cycles}} | The audit cycles: one per external audit against a framework, each with its evidence packs and a readiness score. See [Set up an audit cycle](../../how-to/audits/set-up-an-audit-cycle.md) and [Build an audit pack](../../how-to/audits/build-an-audit-pack.md) |
+| | {{ui:audits.hub.readiness}} | The readiness overview: control coverage for each cycle, NIS2 self-assessment maturity and test readiness, side by side |
+| | {{ui:audits.hub.evidenceRequests}} | Every evidence request you can see, across audits. See [{{ui:audits.evidenceRequests.title}}](audit-evidence-requests.md) |
+| | {{ui:audits.hub.workpaperReviews}} | The auditor agent's workpapers drawn for internal audit to review. It lists the reviews assigned to you; internal audit sees them all |
+| | {{ui:audits.hub.workpapers}} | The auditor agent's workpapers. Shown only to Owners, Admins and Auditors |
+| | {{ui:audits.hub.externalAuditors}} | Admin → External auditors, where External auditors are invited and their access is set. Shown only to people who can open it. See [External auditors](../admin/external-auditors.md) |
+| | {{ui:audits.hub.dsarRegister}} | The register of data subject requests. Shown only to Auditors whose role can read it; Owners and Admins reach it from the admin console |
+| {{ui:audits.hub.assessments}} | {{ui:audits.nav.nis2Gap}} | The NIS2 gap self-assessment. Shown only while NIS2 is in use: a NIS2 gap assessment has been run, or a control is mapped to a NIS2 requirement |
+| | {{ui:audits.nav.businessContinuity}} | The business impact analyses |
+| {{ui:audits.hub.related}} | {{ui:audits.nav.frameworks}} | The [{{ui:frameworks.list.heading}}](../govern/frameworks.md) page |
+| | {{ui:audits.nav.scans}} | The {{ui:nav.securityTesting}} page |
+| | {{ui:audits.findingsTab}} | The [{{ui:findings.title}}](findings.md) |
+| | {{ui:audits.nav.incidents}} | The incidents register |
 
-Below them, **{{ui:audits.hub.startTitle}}** sets out six numbered steps. Steps 1 to 4, **{{ui:audits.hub.step1Title}}**, **{{ui:audits.hub.step2Title}}**, **{{ui:audits.hub.step3Title}}** and **{{ui:audits.hub.step4Title}}**, open the cycles. Step 5, **{{ui:audits.hub.step5Title}}**, opens the {{ui:findings.title}}, and step 6, **{{ui:audits.hub.step6Title}}**, opens {{ui:nav.tasks}}.
+The entries under **{{ui:audits.hub.related}}** are separate pages, listed here because their records feed the audit.
 
-**The cycle filter.** Once the workspace has an audit cycle, **{{ui:audits.hub.cyclePickerLabel}}** appears above the list. It starts on **{{ui:audits.hub.cyclePickerAll}}**; choose a cycle to list only the fieldwork audits attached to it. A banner then names the cycle, with **{{ui:audits.hub.clearCycleFilter}}** to go back to every audit.
+- The column picker, which shows, hides and reorders the table's columns. **{{ui:audits.list.col.created}}** is hidden until you show it.
 
-**The list of audits.** Newest first. Each entry shows the audit's title, its status, {{ui:audits.planned}}, {{ui:audits.inProgress}}, {{ui:audits.completed}} or {{ui:audits.cancelled}}, and how many checklist items and findings it has. Click an entry to open it beside the list.
+**The table.** Newest first. Each row shows the audit's **{{ui:audits.list.col.title}}**, its **{{ui:audits.list.col.status}}**, {{ui:audits.planned}}, {{ui:audits.inProgress}}, {{ui:audits.completed}} or {{ui:audits.cancelled}}, its **{{ui:audits.list.col.framework}}**, its **{{ui:audits.list.col.cycle}}**, which opens the cycle's page, the date it is **{{ui:audits.list.col.schedule}}**, and how many **{{ui:audits.list.col.checklist}}** items and **{{ui:audits.list.col.findings}}** it has. Click a row to open the audit.
 
-**The audit.** Until you pick one, the panel reads **{{ui:audits.selectAudit}}**. An open audit shows:
+**The audit.** It opens in a panel over the table; close it to go back to the list, with your filters as you left them. An open audit shows:
 
-- Its title and, for Owners, Admins and Editors, the buttons that change its status and **{{ui:audits.editModal.trigger}}**.
+- Its title, its status and, for Owners, Admins and Editors, the buttons that change its status and **{{ui:audits.editModal.trigger}}**.
 - Its scope, when one was written.
 - Its **{{ui:audits.auditors}}**, when any were entered.
 - **{{ui:audits.checklist}}**, with the number of items. Each item shows its text and a badge with its result, {{ui:audits.notTested}}, {{ui:audits.pass}}, {{ui:audits.fail}} or {{ui:audits.notApplicable}}. Owners, Admins, Editors and Auditors also get a result list beside each item. An item's note, when it has one, is shown under its text.
@@ -81,7 +83,7 @@ Under its scope, the panel names the audit's **{{ui:audits.newModal.framework}}*
 
 Click the **{{ui:audits.newAudit}}** button. The form asks for an **{{ui:audits.auditTitle}}**, which is required, and optionally a **{{ui:audits.newModal.framework}}**, the **{{ui:audits.auditors}}**, an **{{ui:audits.newModal.cycle}}** and the **{{ui:audits.scope}}**. The framework list offers every framework Inflect carries, whether or not the workspace uses it, and starts on **{{ui:audits.newModal.noFramework}}**. The cycle list starts on **{{ui:audits.newModal.noCycle}}**, or on the cycle you filtered the list to, and names each cycle's framework. Click **{{ui:audits.createAudit}}**.
 
-The audit starts as {{ui:audits.planned}} and opens beside the list, with its checklist already written:
+The audit starts as {{ui:audits.planned}} and opens over the list, with its checklist already written:
 
 - With a framework, one item per requirement of the framework, up to 100, each asking you to verify that requirement's implementation and evidence.
 - Without one, or for a framework with no requirements, one item for each of up to 15 of the workspace's controls.
@@ -96,7 +98,7 @@ When an item moves to {{ui:audits.fail}} from any other result, Inflect also rai
 
 ### Move an audit on
 
-The buttons beside the audit's title depend on its status:
+The buttons under the audit's title depend on its status:
 
 | Status | Buttons |
 | --- | --- |
@@ -121,7 +123,7 @@ Click **{{ui:audits.findingModal.trigger}}** in the audit's findings. The **{{ui
 
 ### Discuss the checklist item
 
-Click the **{{ui:comments.heading}}** button on a checklist item to open its comments beside the audit; the button counts its discussions. Each comment starts a discussion, and the **{{ui:comments.reply}}** button under it adds a reply to that discussion. Anyone who can open the checklist item reads the comments; Owners, Admins, Editors and Auditors write them. Commenting never lets you edit the checklist item itself.
+Click the **{{ui:comments.heading}}** button on a checklist item to open its comments over the audit; the button counts its discussions. Each comment starts a discussion, and the **{{ui:comments.reply}}** button under it adds a reply to that discussion. Anyone who can open the checklist item reads the comments; Owners, Admins, Editors and Auditors write them. Commenting never lets you edit the checklist item itself.
 
 You can **{{ui:comments.edit}}** your own comment, which then shows **{{ui:comments.edited}}**, and **{{ui:comments.remove}}** it. Owners and Admins can remove anybody's. A removed comment reads **{{ui:comments.removed}}**, and its replies stay. You have a few seconds to **{{ui:comments.undo}}** a removal.
 
@@ -140,8 +142,9 @@ A checklist item has no owner, so a new comment tells nobody; a reply tells ever
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
-| **{{ui:audits.hub.emptyTitle}}** | The workspace has no audits, or none in the chosen cycle. For Readers, Auditors and AI admins the message adds **{{ui:audits.hub.emptyDescReadOnly}}** | Owners, Admins and Editors click **{{ui:audits.newAudit}}** in the message. Others ask one of them |
-| **{{ui:audits.detail.loadError}}** | The audit did not open | Click it in the list again |
+| **{{ui:audits.hub.emptyTitle}}** | The workspace has no audits. For Readers, Auditors and AI admins the message adds **{{ui:audits.hub.emptyDescReadOnly}}**. Below it, **{{ui:audits.hub.startTitle}}** sets out six numbered steps: steps 1 to 4, **{{ui:audits.hub.step1Title}}**, **{{ui:audits.hub.step2Title}}**, **{{ui:audits.hub.step3Title}}** and **{{ui:audits.hub.step4Title}}**, open the cycles; step 5, **{{ui:audits.hub.step5Title}}**, opens the {{ui:findings.title}}, and step 6, **{{ui:audits.hub.step6Title}}**, opens {{ui:nav.tasks}} | Owners, Admins and Editors click **{{ui:audits.newAudit}}** in the message. Others ask one of them |
+| **{{ui:audits.list.emptyFilteredTitle}}** | No audit matches the search, the cards or the filters | Click **{{ui:audits.list.clearFilters}}** |
+| **{{ui:audits.detail.loadError}}** | The audit did not open | Click its row again |
 | **{{ui:audits.newModal.cycleNotFound}}** | The chosen cycle no longer exists | Choose another cycle, or {{ui:audits.newModal.noCycle}} |
 | **{{ui:audits.newModal.createFailed}}** | The audit was not created | Try again |
 | **{{ui:audits.detail.statusError}}**, or the reason the server gave | The status did not change, and the old one is shown again | Follow the reason given, then try again |
@@ -150,7 +153,7 @@ A checklist item has no owner, so a new comment tells nobody; a reply tells ever
 | **{{ui:audits.findingModal.createFailed}}**, or the reason the server gave | The finding was not created | Follow the reason given, then try again |
 | **{{ui:audits.detail.readOnlyCompleted}}** | The audit is completed, so it is read-only. As a message after a change, somebody completed it while you had it open | Click **{{ui:audits.detail.backToInProgress}}**, then make the change |
 | **{{ui:audits.detail.readOnlyCancelled}}** | The audit is cancelled, so it is read-only. As a message after a change, somebody cancelled it while you had it open | Nothing; a cancelled audit cannot be changed |
-| A banner saying only the first 5,000 results are shown | The workspace has more than 5,000 audits. While the workspace has cycles and none is chosen, the banner adds **{{ui:audits.hub.truncatedHint}}** | Choose a cycle to narrow the list |
+| A banner saying only the first 5,000 results are shown | The workspace has more than 5,000 audits. While the workspace has cycles and none is chosen in the filter, the banner adds **{{ui:audits.hub.truncatedHint}}** | Filter by cycle to narrow the list |
 
 ## Related
 

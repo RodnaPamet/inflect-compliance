@@ -17,6 +17,7 @@
 
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 jest.mock('sonner', () => ({
     Toaster: () => null,
@@ -130,13 +131,6 @@ function freshDetail() {
     };
 }
 
-const TRANSLATIONS = {
-    title: 'Audits', listDescription: '', newAudit: 'Audit', auditTitle: 'Title',
-    auditors: 'Auditors', scope: 'Scope', createAudit: 'Create audit', cancel: 'Cancel',
-    planned: 'Planned', inProgress: 'In progress', completed: 'Completed', cancelled: 'Cancelled',
-    notTested: 'Not tested', pass: 'Pass', fail: 'Fail', notApplicable: 'Not applicable', checklist: 'Checklist',
-    findingsTab: 'Findings', selectAudit: 'Select an audit',
-};
 
 const fetchMock = jest.fn();
 /** The list GET's answer — a test can model an empty or a capped list. */
@@ -180,7 +174,7 @@ async function flush() {
     });
 }
 
-async function renderHub(role: Role, initialAudits: unknown[] = [LIST_ROW], cycleId?: string) {
+async function renderHub(role: Role, initialAudits: unknown[] = [LIST_ROW]) {
     // A fresh SWR cache per render: the list key is the same in every test,
     // and a cache shared across tests would hand one test the last one's rows.
     render(
@@ -190,13 +184,11 @@ async function renderHub(role: Role, initialAudits: unknown[] = [LIST_ROW], cycl
                     initialAudits={initialAudits as never}
                     tenantSlug="acme"
                     hasNis2={false}
-                    cycleId={cycleId}
                     canWrite={role === 'EDITOR'}
                     // As the page computes them (#6035): the fieldwork floor,
                     // and for the Finding button `findings.create` too.
                     mayDoFieldwork={mayDoAuditFieldwork(tenantCtx(role))}
                     mayRaiseFindings={getPermissionsForRole(role).findings.create && mayDoAuditFieldwork(tenantCtx(role))}
-                    translations={TRANSLATIONS}
                 />
             </TenantProvider>
         </SWRConfig>,
@@ -204,7 +196,7 @@ async function renderHub(role: Role, initialAudits: unknown[] = [LIST_ROW], cycl
     await flush();
 }
 
-/** Render the hub and open the audit's detail pane by clicking its row. */
+/** Render the list and open the audit's sheet by clicking its table row. */
 async function openAudit(role: Role) {
     await renderHub(role);
     await act(async () => {
@@ -213,10 +205,19 @@ async function openAudit(role: Role) {
     await flush();
 }
 
-/** The detail pane — scoped so the header's nav links cannot match. */
+/** The audit's sheet — scoped so the list behind it cannot match. */
 function pane(): HTMLElement {
-    const heading = screen.getByRole('heading', { level: 2, name: 'Q3 internal audit' });
-    return heading.closest('.animate-fadeIn') as HTMLElement;
+    // The Sheet names its dialog twice (a visually hidden title for the
+    // accessible name, and the header's visible one); either is inside it.
+    const heading = screen.getAllByRole('heading', { level: 2, name: 'Q3 internal audit' })[0];
+    return heading.closest('[role="dialog"]') as HTMLElement;
+}
+
+/** The page's other surfaces live in its Views menu, rendered once opened. */
+async function openViewsMenu() {
+    const trigger = document.getElementById('audits-views-menu');
+    if (trigger) await userEvent.setup().click(trigger);
+    await flush();
 }
 
 describe('write controls follow the write tier the server asserts', () => {
@@ -224,7 +225,7 @@ describe('write controls follow the write tier the server asserts', () => {
         await openAudit('EDITOR');
         expect(document.querySelector('#new-audit-btn')).not.toBeNull();
         const p = within(pane());
-        expect(p.getByRole('button', { name: 'In progress' })).toBeTruthy();
+        expect(p.getByRole('button', { name: 'In Progress' })).toBeTruthy();
         expect(document.querySelector('#cancel-audit-btn')).not.toBeNull();
         // The pane's only combobox is the checklist row's result picker.
         expect(p.getAllByRole('combobox')).toHaveLength(1);
@@ -236,13 +237,13 @@ describe('write controls follow the write tier the server asserts', () => {
         await openAudit('READER');
         expect(document.querySelector('#new-audit-btn')).toBeNull();
         const p = within(pane());
-        expect(p.queryByRole('button', { name: 'In progress' })).toBeNull();
+        expect(p.queryByRole('button', { name: 'In Progress' })).toBeNull();
         expect(document.querySelector('#cancel-audit-btn')).toBeNull();
         expect(p.queryAllByRole('combobox')).toHaveLength(0);
         expect(document.querySelector('#edit-audit-btn')).toBeNull();
         expect(document.querySelector('#new-audit-finding-btn')).toBeNull();
         // The result is still stated — by the row's badge.
-        expect(p.getByText('Not tested')).toBeTruthy();
+        expect(p.getByText('Not Tested')).toBeTruthy();
         expect(p.getByText('Verify A.5.1 — policies exist')).toBeTruthy();
     });
 
@@ -255,7 +256,7 @@ describe('write controls follow the write tier the server asserts', () => {
         expect(p.getAllByRole('combobox')).toHaveLength(1);
         expect(document.querySelector('#new-audit-finding-btn')).not.toBeNull();
         expect(document.querySelector('#new-audit-btn')).toBeNull();
-        expect(p.queryByRole('button', { name: 'In progress' })).toBeNull();
+        expect(p.queryByRole('button', { name: 'In Progress' })).toBeNull();
         expect(document.querySelector('#cancel-audit-btn')).toBeNull();
         expect(document.querySelector('#edit-audit-btn')).toBeNull();
     });
@@ -314,7 +315,7 @@ describe('a refused write says why', () => {
         await openAudit('EDITOR');
         putRefusal = FORBIDDEN;
         await act(async () => {
-            fireEvent.click(within(pane()).getByRole('button', { name: 'In progress' }));
+            fireEvent.click(within(pane()).getByRole('button', { name: 'In Progress' }));
         });
         await flush();
         expect(errorToasts()).toEqual([FORBIDDEN.body.error.message]);
@@ -346,7 +347,7 @@ describe('a refused write says why', () => {
         await openAudit('EDITOR');
         putRefusal = { status: 500, body: {} };
         await act(async () => {
-            fireEvent.click(within(pane()).getByRole('button', { name: 'In progress' }));
+            fireEvent.click(within(pane()).getByRole('button', { name: 'In Progress' }));
         });
         await flush();
         expect(errorToasts()).toEqual(['Failed to update audit status.']);
@@ -421,7 +422,7 @@ describe('what the page says', () => {
         return (await screen.findByTestId('list-truncation-banner')).textContent ?? '';
     }
 
-    it('past the cap, the banner points at the cycle picker, not at filters the page lacks', async () => {
+    it('past the cap, the banner points at the cycle filter', async () => {
         listResponse = { rows: [LIST_ROW], truncated: true };
         cyclesResponse = [CYCLE];
         await renderHub('READER');
@@ -443,9 +444,16 @@ describe('what the page says', () => {
     it('already scoped to a cycle, the banner does not tell you to pick one', async () => {
         listResponse = { rows: [LIST_ROW], truncated: true };
         cyclesResponse = [CYCLE];
-        await renderHub('READER', [LIST_ROW], 'cyc-1');
+        // The cycle page's "View in the hub" link: `?cycleId=` seeds the facet.
+        currentSearch = new URLSearchParams('cycleId=cyc-1');
+        window.history.replaceState(null, '', '/t/acme/audits?cycleId=cyc-1');
+        await renderHub('READER', [LIST_ROW]);
         // Wait for the cycle list as well, so the absence is not a race.
-        await screen.findByTestId('audits-cycle-filter-banner');
+        await waitFor(() =>
+            expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/audits/cycles'))).toBe(true),
+        );
+        await flush();
+        window.history.replaceState(null, '', '/');
         const text = await bannerText();
         expect(text).not.toContain(en.audits.hub.truncatedHint);
         expect(text).not.toContain(en.common.truncationBanner.refine);
@@ -486,7 +494,6 @@ describe('the DSAR register link', () => {
                         tenantSlug="acme"
                         hasNis2={false}
                         canWrite={role === 'OWNER'}
-                        translations={TRANSLATIONS}
                     />
                 </TenantProvider>
             </SWRConfig>,
@@ -498,16 +505,21 @@ describe('the DSAR register link', () => {
     // audits.workpaper_view (OWNER, ADMIN, AUDITOR).
     it.each(['AUDITOR', 'OWNER'] as const)('the Workpapers link is offered to an %s', async (role) => {
         await renderAs(role);
+        await openViewsMenu();
         expect(document.getElementById('audits-workpapers-link')?.getAttribute('href')).toBe('/t/acme/audits/workpapers');
     });
 
     it('the Workpapers link is not offered to a Reader', async () => {
         await renderAs('READER');
+        await openViewsMenu();
+        expect(document.getElementById('audits-cycles-link')).not.toBeNull();
         expect(document.getElementById('audits-workpapers-link')).toBeNull();
     });
 
     it('is offered to an Auditor, and opens the register', async () => {
         await renderAs('AUDITOR');
+        await openViewsMenu();
+        expect(document.getElementById('audits-cycles-link')).not.toBeNull();
         const link = document.getElementById('audits-dsar-register-link');
         expect(link?.getAttribute('href')).toBe('/t/acme/admin/dsar-requests');
         expect(link?.textContent).toBe('Data subject requests');
@@ -515,17 +527,23 @@ describe('the DSAR register link', () => {
 
     it('is not offered to an Owner, who has the admin console', async () => {
         await renderAs('OWNER');
+        await openViewsMenu();
+        expect(document.getElementById('audits-cycles-link')).not.toBeNull();
         expect(document.getElementById('audits-dsar-register-link')).toBeNull();
     });
 
     it('is not offered to a Reader', async () => {
         await renderAs('READER');
+        await openViewsMenu();
+        expect(document.getElementById('audits-cycles-link')).not.toBeNull();
         expect(document.getElementById('audits-dsar-register-link')).toBeNull();
     });
 
     it('is not offered to an Auditor membership whose custom role withholds the view key', async () => {
         const withheld = getPermissionsForRole('AUDITOR');
         await renderAs('AUDITOR', { ...withheld, admin: { ...withheld.admin, compliance_dsar_view: false } });
+        await openViewsMenu();
+        expect(document.getElementById('audits-cycles-link')).not.toBeNull();
         expect(document.getElementById('audits-dsar-register-link')).toBeNull();
     });
 });

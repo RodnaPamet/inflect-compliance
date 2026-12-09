@@ -48,7 +48,7 @@ Click its row. See [An evidence request](audit-evidence-request.md).
 
 ### Ask for evidence
 
-On the [{{ui:nav.audits}}](audits.md) page, select the audit and click **{{ui:audits.evidenceRequests.panel.new}}** under **{{ui:audits.hub.evidenceRequests}}**.
+On the [{{ui:nav.audits}}](audits.md) page, click the audit's row to open it beside the list, and click **{{ui:audits.evidenceRequests.panel.new}}** under **{{ui:audits.hub.evidenceRequests}}**.
 
 1. Say what you need, and add details and a due date if you want to.
 2. Under **{{ui:audits.evidenceRequests.form.labelRequesters}}**, add up to four more people doing audit fieldwork. You are always a requester.

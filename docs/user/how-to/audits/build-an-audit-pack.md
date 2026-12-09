@@ -14,7 +14,7 @@ An audit pack is the set of controls, policies, evidence and open issues you han
 ## Steps
 
 1. In the sidebar, under {{ui:nav.comply}}, click **{{ui:nav.audits}}**. The {{ui:audits.title}} page opens.
-2. In the {{ui:audits.hub.lifecycleTitle}} section, click **{{ui:audits.hub.cycles}}**.
+2. Open the **{{ui:common.ui.viewsMenu}}** menu and click **{{ui:audits.hub.cycles}}** under {{ui:audits.hub.lifecycleTitle}}.
 3. On the cycle's card, click **{{ui:audits.cycles.openCycle}}**.
 4. Look at **{{ui:audits.cycleDetail.defaultPackPreview}}**. It counts what the default pack takes in: {{ui:audits.cycleDetail.controls}}, {{ui:audits.cycleDetail.policies}}, {{ui:audits.cycleDetail.evidence}} and {{ui:audits.cycleDetail.issues}}. The table below says what each one is.
 5. Click **{{ui:audits.cycleDetail.pack}}**. Inflect creates the pack with every counted item in it, and the pack's page opens. The pack is named after the framework, for example **ISO27001 Default Pack**, and its status is {{ui:audits.packStatus.DRAFT}}.

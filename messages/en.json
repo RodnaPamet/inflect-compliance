@@ -3983,9 +3983,6 @@
     },
     "hub": {
       "lifecycleTitle": "Audit lifecycle",
-      "guideShow": "Show the guide",
-      "guideHide": "Hide the guide",
-      "lifecycleSubtitle": "Plan, build, measure, and share an audit from end to end.",
       "cycles": "Cycles",
       "readiness": "Readiness",
       "related": "Related",
@@ -4005,19 +4002,15 @@
       "step6Title": "Remediate",
       "step6Desc": "Assign tasks and close out the actions.",
       "externalAuditors": "External auditors",
-      "cycleFilterActive": "Showing fieldwork audits for one cycle.",
-      "cycleFilterActiveNamed": "Showing fieldwork audits for “{name}”.",
-      "clearCycleFilter": "Clear filter",
-      "cyclePickerLabel": "Cycle",
-      "cyclePickerAll": "All fieldwork audits",
       "emptyTitle": "No audits yet",
       "emptyDesc": "Create your first audit to start tracking checklist results and findings.",
       "emptyDescReadOnly": "Owners, Admins and Editors can create audits.",
-      "truncatedHint": "Pick a cycle in the Cycle picker to list only that cycle's audits.",
+      "truncatedHint": "Filter by cycle to list only that cycle's audits.",
       "workpaperReviews": "Workpaper reviews",
       "workpapers": "Workpapers",
       "dsarRegister": "Data subject requests",
-      "evidenceRequests": "Evidence requests"
+      "evidenceRequests": "Evidence requests",
+      "assessments": "Assessments"
     },
     "readinessLegend": {
       "aria": "How the readiness score works",
@@ -4029,7 +4022,39 @@
     "list": {
       "itemsCount": "{count, plural, one {# item} other {# items}}",
       "resultFor": "Result for {prompt}",
-      "findingsCount": "{count, plural, one {# finding} other {# findings}}"
+      "findingsCount": "{count, plural, one {# finding} other {# findings}}",
+      "searchPlaceholder": "Search audits…",
+      "resourceOne": "audit",
+      "resourceMany": "audits",
+      "emptyFilteredTitle": "No audits match",
+      "emptyFilteredDesc": "Try a different search or filter.",
+      "clearFilters": "Clear filters",
+      "kpi": {
+        "total": "Total"
+      },
+      "col": {
+        "title": "Audit",
+        "status": "Status",
+        "framework": "Framework",
+        "cycle": "Cycle",
+        "schedule": "Scheduled",
+        "checklist": "Checklist",
+        "findings": "Findings",
+        "created": "Created"
+      },
+      "filters": {
+        "status": "Status",
+        "statusPlural": "Statuses",
+        "statusDesc": "Where the audit is in its lifecycle.",
+        "framework": "Framework",
+        "frameworkPlural": "Frameworks",
+        "frameworkDesc": "The framework the audit is run against.",
+        "noFramework": "No framework",
+        "cycle": "Cycle",
+        "cyclePlural": "Cycles",
+        "cycleDesc": "The audit cycle the audit is fieldwork for.",
+        "noCycle": "No cycle"
+      }
     },
     "newModal": {
       "description": "Plan a new internal audit. Its checklist is generated from the chosen framework's requirements, or from your controls if you choose none. You record a result against each item; the items themselves are fixed once the audit is created.",

@@ -10,7 +10,7 @@ The {{ui:findings.title}} lists every finding in the workspace: the nonconformit
 
 The register has no entry in the sidebar. Open it from any of these:
 
-- **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar opens the {{ui:audits.title}} page. In its header, beside **{{ui:audits.hub.related}}**, click **{{ui:audits.findingsTab}}**. On the same page, step 5 of **{{ui:audits.hub.startTitle}}**, **{{ui:audits.hub.step5Title}}**, opens it too.
+- **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar opens the {{ui:audits.title}} page. Open the **{{ui:common.ui.viewsMenu}}** menu and click **{{ui:audits.findingsTab}}** under **{{ui:audits.hub.related}}**. While the workspace has no audits, step 5 of **{{ui:audits.hub.startTitle}}**, **{{ui:audits.hub.step5Title}}**, opens it too.
 - On the dashboard, the arrow in the top-right corner of the **{{ui:dashboard.openFindings}}** card. The register opens filtered to findings that are not closed.
 - On a task raised by a finding, the finding's title under **{{ui:tasks.source.heading}}**.
 - On {{ui:nav.calendar}}, a finding's due date. The register opens with that finding's panel open.

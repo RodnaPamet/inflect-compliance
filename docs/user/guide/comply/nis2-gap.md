@@ -10,7 +10,7 @@ The {{ui:audits.nav.nis2Gap}} page tracks how ready the workspace is for the EU'
 
 ## Where to find it
 
-Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar, then click **{{ui:audits.nav.nis2Gap}}** in the header. The button appears once the workspace uses NIS2: a NIS2 assessment has been run, or a control is mapped to a NIS2 requirement. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.crumb.audits}}** › **{{ui:audits.nav.nis2Gap}}**.
+Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar, then open the **{{ui:common.ui.viewsMenu}}** menu and click **{{ui:audits.nav.nis2Gap}}** under **{{ui:audits.hub.assessments}}**. The entry appears once the workspace uses NIS2: a NIS2 assessment has been run, or a control is mapped to a NIS2 requirement. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.crumb.audits}}** › **{{ui:audits.nav.nis2Gap}}**.
 
 ## Who can use it
 
