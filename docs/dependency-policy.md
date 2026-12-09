@@ -114,11 +114,53 @@ Two complementary checks cover these:
 
 The split is deliberate: a Jest guard must not make network calls, and
 the registry / advisory database is the only place the "is there a
-newer fix?" and "is this advisory even real?" answers live. The
-workflow is **non-blocking** — it warns and maintains one tracking
-issue. `npm audit` remains the gate that blocks merges, because it
-blocks on evidence of a real advisory rather than on version
-arithmetic.
+newer fix?" and "is this advisory even real?" answers live. Neither
+half **blocks** a merge: the weekly job warns, maintains one tracking
+issue, and opens the pull request described below. `npm audit` remains
+the gate that blocks merges, because it blocks on evidence of a real
+advisory rather than on version arithmetic.
+
+### The lagging class is automated; every other class is a decision
+
+Of the classes that job reports, exactly one is mechanical. **Lagging**
+means the lockfile sits below a version the override's own range
+already admits — the hono shape — so moving it changes no floor,
+decides nothing about any advisory, and the command is `npm update
+<names>` every time. That work was filed and done by hand three times
+in a fortnight (#5861, #6061, #6176), so the `update` job in the same
+workflow now opens the pull request itself (#6176): one fixed branch,
+`deps/override-freshness`, regenerated on a fresh `main` each week.
+
+It refuses rather than pushes when anything is not as expected, and the
+refusals are the reason it can be trusted with a lockfile:
+
+- the re-check must report **0 lagging** on a run with **0 registry
+  skips** — a rate-limited registry lookup reports every package clean,
+  which is the "green for the wrong reason" failure the whole workflow
+  exists to prevent. An *advisory* lookup that was throttled is
+  deliberately not a refusal: it decides the classes this job does not
+  touch;
+- the production `npm audit` (`--omit=dev`) must not be worse at any
+  severity, so a bump that trades a moderate for a high cannot pass by
+  keeping the total level;
+- `package-lock.json` must be the only file that moved. A changed
+  `package.json` is a floor move, which is a security decision this job
+  is not allowed to make, and it fails the job instead of being pushed.
+
+The pull request is opened with the release App's token when one is
+configured, for the reason `release.yml` gives: a pull request opened
+with `GITHUB_TOKEN` triggers no workflows, so it would arrive with zero
+checks and could never satisfy the required set. Without the app the
+job still opens it and annotates the run to say the checks are absent.
+
+**Every other class stays in the tracking issue, because each needs a
+person to judge it**: a stale floor is a question about whether the fix
+moved past a pinned major (and has its own `FLOOR-STALE-UNTIL`
+deferral), an `empty-range` override is inert so whatever it was added
+to enforce is not being enforced, and a misstated advisory id is a
+claim about a security fact. `tests/guards/override-freshness-automation.test.ts`
+holds that scope on every pull request, and executes both refusals
+against fixtures rather than reading the workflow for them.
 
 The registry itself lives in `tests/guards/override-registry.json` —
 data, read by both halves. It is JSON rather than an inline literal
