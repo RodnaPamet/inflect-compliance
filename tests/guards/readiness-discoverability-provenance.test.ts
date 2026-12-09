@@ -63,7 +63,9 @@ describe('1 — the audits hub surfaces its cycle filter', () => {
     it('the facet is keyed `cycleId`, the parameter the cycle page links with', () => {
         expect(defs).toMatch(/^\s+cycleId: \{/m);
         expect(defs).toMatch(/cycleId: 'auditCycleId'/);
-        expect(cycleDetail).toMatch(/audits\?cycleId=\$\{cycleId\}/);
+        // The bare filtered-list link, closed by its backtick: the `&selected=` link
+        // beside it carries the same parameter.
+        expect(cycleDetail).toMatch(/audits\?cycleId=\$\{cycleId\}`/);
     });
 
     it('its options name the real cycles, read from the cycle list', () => {
