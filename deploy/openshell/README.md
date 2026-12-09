@@ -549,6 +549,10 @@ openssl x509 -req -in /tmp/client.csr \
 # ── 5. APP VM ── install, and remove the temporary copies on both machines
 install -o root -g root -m 0444 /tmp/client.crt /etc/inflect/openshell/tls.crt
 install -o root -g root -m 0444 /tmp/ca.crt     /etc/inflect/openshell/ca.crt
+
+# ── 6. APP VM ── hand the KEY to the container's group, and nobody else
+chgrp 65533 /etc/inflect/openshell/tls.key
+chmod 0440  /etc/inflect/openshell/tls.key
 ```
 
 `-extfile /tmp/ext.cnf` rather than `<(printf …)`: process substitution is a
@@ -569,6 +573,60 @@ openssl verify -CAfile /etc/inflect/openshell/ca.crt /etc/inflect/openshell/tls.
 ROLE, and that OU is what `whoami` reports as `Roles: openshell-user` —
 measured. `OU=operator` would be a different and wider identity, and the
 operator certificate is deliberately absent from both VMs.
+
+#### Three paths in `.env.prod` are not an identity the code can OPEN — #6196
+
+`gatewayTransportIsConfigured()` asks whether the three `*_PATH` variables are
+SET. It cannot ask whether the files are readable, because at that point nothing
+has opened them: the first `open()` is inside `grpcSandboxTransport`, on the
+first real collection. So the variables and the files are two separate steps,
+and getting the first without the second looks exactly like success.
+
+**It happened, and this is what it looked like.** On 2026-12-09, with all eleven
+variables in `.env.prod` and the three files installed by the block above:
+
+| measured | answer |
+| --- | --- |
+| `SANDBOX_` variables visible in `app` | 11 |
+| `SANDBOX_` variables visible in `worker` | 11 |
+| `ca.crt` / `tls.crt` / `tls.key` on the host | present, 0444 / 0444 / 0400 root |
+| the same three inside `app` and `worker` | **NOT-VISIBLE** |
+| `/etc/inflect/openshell` in `docker-compose.prod.yml` | named **0 times** |
+
+Nothing was red. The admin page reported a configured declaration, because the
+declaration IS what it reports; the first collection would have died in the
+transport constructor.
+
+Two things fix it, and both are now in the repository:
+
+**The mount.** `deploy/docker-compose.prod.yml` mounts
+`/etc/inflect/openshell:/etc/inflect/openshell:ro` into **`worker` and no other
+service**. The container path equals the host path, so the paths in `.env.prod`
+resolve identically on both sides of the boundary — do not mount it elsewhere.
+The worker is where a collection runs: `runAwsPostureCollection` and the cloud
+posture providers are reached from `src/app-layer/jobs/*-posture-collect*` and
+from no route or page. `app` and `a2a-grpc` serve HTTP and need none of this —
+`app`'s sandbox-runtime page reads the declaration from its own environment and
+probes `SANDBOX_RUNTIME_HEALTH_URL` over plain HTTP — and a client private key
+does not belong in a container answering the internet.
+
+**The key's group.** The image's user is `nextjs` uid 1001, whose primary group
+is `nogroup` **gid 65533** (measured inside both containers; the image is Alpine
+based, where `nogroup` is 65533 and not 65534). A `0400 root:root` key is
+visible through the mount and still unreadable, which is the same failure one
+step later. So step 6 above makes the key `root:65533` mode `0440`: the
+container reads it through its GROUP, and gid 65533 is UNASSIGNED on the app VM
+with no account holding it, so no host user but root gains anything.
+
+**Do not `chown` the key to uid 1001.** On this VM uid 1001 is the real local
+account `user` — that would hand the client key to a human login. The group is
+the seam precisely because nothing on the host holds it.
+
+`tests/guards/worker-deployment.test.ts` holds both halves: the worker mounts it
+read-only at the host path, and no other service mounts it at all. Its fourth
+case pins the denominator — the services running the app image — so a fourth
+one is a decision somebody makes rather than one the second assertion passes in
+silence.
 
 #### The last three are what lets a scan START the machine — 4.3 (#4562)
 
