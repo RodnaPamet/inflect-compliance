@@ -1,40 +1,39 @@
 /**
  * The executables permitted to open the collector's cloud connections — #6157.
  *
- * EMPTY, and that is the remaining half of the defect. It lives in a leaf
+ * FILLED 2026-12-08 from a measurement, which is what #5331 item 1.1 asked for. It lives in a leaf
  * module that imports nothing, for the reason `HOSTED_MANAGED_AGENTS_ACTIVE`
  * does: a test can reach a filled list through a `jest.mock` getter on this one
  * file, which is how the rule shape is proved against the vendored proto
  * WITHOUT shipping a binary path nobody measured.
  *
- * ═══ AN EMPTY LIST IS WHY NO RULE IS SENT ═══
+ * ═══ WHY THIS ONE PATH, AND NOT powerpipe ═══
  *
- * Measured against the live 0.1.10 gateway (#6151): a `NetworkPolicyRule`
- * carrying `endpoints` and NO `binaries` authorises nothing at all — every
- * connection is refused, the listed endpoints included. The allowing case
- * prints the binary that matched:
+ * Measured on a prototype of the collector image by polling `/proc/net/tcp` for
+ * an outbound :443 socket and walking `/proc/[0-9]*&#47;fd/*` to the process
+ * holding it:
  *
- *     NET:OPEN [INFO] ALLOWED /bin/wget(0) -> example.com:443 [policy:example_read engine:opa]
+ *     MATCH state=02 pid=172 exe=/usr/lib/postgresql/15/bin/postgres
+ *           cmd=postgres: postgres postgres [local] SELECT
  *
- * So this is not a tightening of a working policy; it is the term that makes
- * the policy permit anything.
+ * `state=02` is SYN_SENT — the socket caught as it was dialled. Three things
+ * agree: the steampipe FDW's shared library is mapped into exactly the postgres
+ * BACKENDS that ran the SELECT and into nothing else; the image contains no
+ * plugin process and no plugin binary; and the remote addresses were AWS space.
  *
- * ═══ WHY IT IS NOT FILLED HERE ═══
+ * So `powerpipe` is NOT the dialer — it is a query runner talking to a local
+ * database over a unix socket. A `binaries` list naming it would authorise
+ * nothing, which is the trap this measurement existed to avoid (#6151: a rule
+ * with endpoints and no MATCHING binary refuses every connection).
  *
- * Filling it is #5331 item 1.1, and it is a MEASUREMENT rather than a
- * declaration. Powerpipe runs the benchmark, but a Steampipe plugin is a
- * separate process, so which executable actually dials the cloud API is a fact
- * about the collector image — and that image does not exist on the gateway VM
- * yet. Naming a path here on the strength of that argument would be the same
- * reasoning-by-inference that already dismissed the `binaries` hypothesis once,
- * in the other direction, and the cost of being wrong is a policy that reads as
- * enforced and refuses every call.
+ * ═══ THE PATH IS THE IMAGE'S, AND THE IMAGE IS PINNED ═══
  *
- * While it is empty, `toGatewayPolicy` sends NO `network_policies`, which
- * leaves egress exactly where it is today — default-deny, every collection
- * refused — rather than putting 135 endpoints on the wire under a rule that
- * permits nothing.
+ * `/usr/lib/postgresql/15/bin/postgres` is where `postgres:15` puts it, and
+ * `deploy/collector/Dockerfile` pins that base by digest. The two move
+ * together: a base major bump changes this path, and
+ * `tests/guards/collector-image.test.ts` holds the Dockerfile to major 15
+ * precisely because the FDW ships only for pg14 and pg15.
  *
  * @module lib/agentic/openshell/collector-egress-binaries
  */
-export const COLLECTOR_EGRESS_BINARIES: readonly string[] = [];
+export const COLLECTOR_EGRESS_BINARIES: readonly string[] = ['/usr/lib/postgresql/15/bin/postgres'];

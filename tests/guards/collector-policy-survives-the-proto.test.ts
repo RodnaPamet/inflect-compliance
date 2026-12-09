@@ -65,6 +65,7 @@ import * as path from 'node:path';
 
 import * as protobuf from 'protobufjs';
 
+import { COLLECTOR_EGRESS_BINARIES } from '@/lib/agentic/openshell/collector-egress-binaries';
 import { collectorSandboxPolicy } from '@/lib/agentic/openshell/collector-policy';
 import { toGatewayPolicy } from '@/lib/agentic/openshell/gateway-policy';
 import { PROTO_DIR } from '@/lib/agentic/openshell/grpc-transport';
@@ -230,35 +231,61 @@ describe('the collector policy survives encoding to the vendored proto', () => {
         });
     });
 
-    it('with no binaries measured, NO network rule is sent — and that is deliberate', async () => {
+    it('the network rule IS sent now, naming the measured dialer', async () => {
         /*
-            MEASURED against a live 0.1.10 gateway (#6151): a rule carrying
-            endpoints and no `binaries` refuses every connection, the listed
-            endpoints included. The allowing case logs the binary it matched:
-            `ALLOWED /bin/wget(0) -> example.com:443 [policy:... engine:opa]`.
+            FILLED 2026-12-08. This case asserted the opposite until then, and
+            the inversion is the point: a rule carrying `endpoints` and no
+            MATCHING `binaries` authorises nothing (#6151, measured), so while
+            the dialer was unknown the honest encoding was to send no rule at
+            all rather than 135 endpoints that read as enforced and permit
+            nothing.
 
-            So sending the 135-endpoint allowlist with an empty binaries list
-            would change nothing about what the collector can reach, while
-            making `openshell policy get` read as though egress were enforced.
-            Absent is the honest encoding of "not yet measured", and this case
-            fails the moment somebody emits the rule without filling #5331.
+            The dialer is now measured — `/proc/net/tcp` polled for an outbound
+            :443 socket, `/proc/<pid>/fd/*` walked to its holder, caught at
+            SYN_SENT:
+
+                exe=/usr/lib/postgresql/15/bin/postgres
+
+            NOT `powerpipe`, which talks to a local database over a unix socket.
+            That is why the list is asserted against the CONSTANT rather than a
+            literal here: the one place the path is written is the leaf module
+            whose docblock carries the measurement.
         */
         const T = await policyType();
         const wire = toGatewayPolicy(collectorSandboxPolicy(BENCH)) as unknown as Record<string, unknown>;
-        const kept = T.toObject(T.fromObject(wire), AS_THE_TRANSPORT_DECODES) as { network_policies?: Record<string, unknown> };
+        const kept = T.toObject(T.fromObject(wire), AS_THE_TRANSPORT_DECODES) as {
+            network_policies?: Record<string, { binaries?: { path?: string }[]; endpoints?: unknown[] }>;
+        };
+        const rules = Object.values(kept.network_policies ?? {});
         expect({
             onOurObject: 'network_policies' in wire,
-            rulesOnTheWire: Object.keys(kept.network_policies ?? {}).length,
-        }).toEqual({ onOurObject: false, rulesOnTheWire: 0 });
+            rulesOnTheWire: rules.length,
+            binaries: rules[0]?.binaries?.map((b) => b.path),
+            endpointsCarried: rules[0]?.endpoints?.length,
+            // The thing that would silently re-break it: a non-empty list that
+            // names something the image does not run.
+            namesPowerpipe: (rules[0]?.binaries ?? []).some((b) => (b.path ?? '').endsWith('/powerpipe')),
+        }).toEqual({
+            onOurObject: true,
+            rulesOnTheWire: 1,
+            binaries: [...COLLECTOR_EGRESS_BINARIES],
+            endpointsCarried: collectorSandboxPolicy(BENCH).networkPolicies.length,
+            namesPowerpipe: false,
+        });
     });
 
     it('once a binary IS named, the rule survives the proto with endpoints AND binaries', async () => {
         /*
-            The mutation proof for the half that cannot ship yet. With the leaf
-            constant filled, the rule must arrive COMPLETE — nothing lost, both
-            members present, every endpoint carried, and `enforcement` intact,
-            because that enum's zero value is AUDIT and a dropped field is an
-            endpoint that logs violations and allows the traffic.
+            The SHAPE proof, independent of what the constant happens to hold.
+            Mocking the leaf module keeps this case honest if the real list ever
+            changes: the rule must arrive COMPLETE — nothing lost, both members
+            present, every endpoint carried, and `enforcement` intact.
+
+            `enforcement` is the one to watch. MEASURED on the live gateway
+            2026-12-09 (#6151, 0.1b): on the L7 path an endpoint with the field
+            OMITTED runs in AUDIT — a forbidden POST went through and was logged
+            `ALLOWED`. So a dropped `enforcement` is not cosmetic; it is the
+            difference between a policy that restricts and one that narrates.
         */
         const T = await policyType();
         const wire = translatedWithBinaries(['/usr/local/bin/probe']);
