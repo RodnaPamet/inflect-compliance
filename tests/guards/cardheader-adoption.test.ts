@@ -32,9 +32,9 @@ const CARDHEADER_PAGES: CardHeaderEntry[] = [
     // lives solely on the dedicated Traceability tab. De-registered
     // here when that section was dropped.
     {
-        file: "src/app/t/[tenantSlug]/(app)/audits/AuditsClient.tsx",
+        file: "src/app/t/[tenantSlug]/(app)/audits/AuditDetailSheet.tsx",
         adopted: true,
-        note: "Audits master/detail — checklist section header migrated R9-PR2.",
+        note: "Audit detail sheet — the checklist section header (migrated R9-PR2 in the old master/detail pane, moved with it into the sheet on 2026-12-09).",
     },
     {
         file: "src/app/t/[tenantSlug]/(app)/controls/[controlId]/page.tsx",

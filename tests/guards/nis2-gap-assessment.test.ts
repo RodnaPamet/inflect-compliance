@@ -89,23 +89,19 @@ describe('NIS2 gap — Audits-page conditional home', () => {
         expect(page).toMatch(/hasNis2=\{hasNis2\}/);
     });
 
-    it('AuditsClient renders the button ONLY inside the hasNis2 conditional', () => {
-        expect(client).toMatch(/hasNis2 && \(/);
-        // The button + its route must sit within that conditional block, not
-        // as an unconditional element.
-        const condIdx = client.indexOf('hasNis2 && (');
-        const linkIdx = client.indexOf('audits-nis2-gap-link');
-        expect(condIdx).toBeGreaterThan(0);
-        expect(linkIdx).toBeGreaterThan(condIdx);
-        // No Plus glyph on this navigational entry.
-        const block = client.slice(condIdx, condIdx + 400);
-        // Label migrated to next-intl — assert the key + its en value.
-        expect(block).toMatch(/tx\('nav\.nis2Gap'\)/);
+    // The entry is an item of the page's Views menu (2026-12-09). Its
+    // presence and absence are exercised by rendering the page in
+    // tests/rendered/audits-hub-surface.test.tsx; here, only that the item
+    // is gated on the flag and carries no Plus glyph (it navigates).
+    it('AuditsClient offers the entry ONLY behind the hasNis2 flag', () => {
+        expect(client).toMatch(/hasNis2 && \{ id: 'audits-nis2-gap-link',[^}]*t\('nav\.nis2Gap'\)/);
+        expect(client.match(/audits-nis2-gap-link/g)).toHaveLength(1);
         const en = JSON.parse(read('messages/en.json')) as {
             audits: { nav: Record<string, string> };
         };
         expect(en.audits.nav.nis2Gap).toBe('NIS2 Gap Assessment');
-        expect(block).not.toMatch(/<Plus/);
+        const item = client.slice(client.indexOf("hasNis2 && { id: 'audits-nis2-gap-link'"));
+        expect(item.slice(0, item.indexOf('}') + 1)).not.toMatch(/Plus/);
     });
 
     it('adds NO new sidebar nav entry for nis2-gap', () => {

@@ -5,10 +5,17 @@ import { Prisma, ChecklistResult } from '@prisma/client';
 // PR-3 — tight SELECT shape for the Audits master/detail list. Master
 // list renders id/title/status + the two _count badges; detail pane
 // fetches the heavier shape via getById.
+// The list page's columns and facets. Every field here is plaintext: the
+// encrypted columns (scope, criteria, auditors, auditees, departments) are
+// read only by the detail read, one audit at a time.
 const auditListSelect = {
     id: true,
     title: true,
     status: true,
+    frameworkKey: true,
+    auditCycleId: true,
+    schedule: true,
+    createdAt: true,
     _count: { select: { checklist: true, findings: true } },
 } as const;
 

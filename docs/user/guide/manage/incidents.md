@@ -8,7 +8,7 @@ The {{ui:incidents.title}} page is the workspace's register of live security inc
 
 ## Where to find it
 
-The page is not in the sidebar. Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar. In the header of the {{ui:audits.title}} page, among the links marked **{{ui:audits.hub.related}}**, click **{{ui:audits.nav.incidents}}**.
+The page is not in the sidebar. Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar. On the {{ui:audits.title}} page, open the **{{ui:common.ui.viewsMenu}}** menu and click **{{ui:audits.nav.incidents}}** under **{{ui:audits.hub.related}}**.
 
 The breadcrumb reads **{{ui:incidents.crumb.dashboard}}** › **{{ui:incidents.crumb.internalAudits}}** › **{{ui:incidents.crumb.incidents}}**, and a back link above the title returns you to the page you came from. A deadline notification opens the incident it is about directly, and so does a deadline's entry on the {{ui:calendar.title}}, which you open from **{{ui:nav.calendar}}** in the sidebar.
 

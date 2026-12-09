@@ -8,7 +8,7 @@ An incident's page is where you run the response to one security incident: move 
 
 ## Where to find it
 
-Open the incidents list, from the **{{ui:audits.nav.incidents}}** link in the header of the **{{ui:nav.audits}}** page, and click an incident. The breadcrumb ends **{{ui:incidents.crumb.incidents}}** › the incident's reference. Arrows beside the title step to the previous or next incident in the list you came from.
+Open the incidents list, from **{{ui:audits.nav.incidents}}** in the **{{ui:common.ui.viewsMenu}}** menu of the **{{ui:nav.audits}}** page, and click an incident. The breadcrumb ends **{{ui:incidents.crumb.incidents}}** › the incident's reference. Arrows beside the title step to the previous or next incident in the list you came from.
 
 ## Who can use it
 

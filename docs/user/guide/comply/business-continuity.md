@@ -8,7 +8,7 @@ The {{ui:audits.crumb.businessContinuity}} page is the workspace's register of b
 
 ## Where to find it
 
-Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar, then click **{{ui:audits.nav.businessContinuity}}** in the header. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.crumb.internalAudit}}** › **{{ui:audits.crumb.businessContinuity}}**.
+Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar, then open the **{{ui:common.ui.viewsMenu}}** menu and click **{{ui:audits.nav.businessContinuity}}** under **{{ui:audits.hub.assessments}}**. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.crumb.internalAudit}}** › **{{ui:audits.crumb.businessContinuity}}**.
 
 ## Who can use it
 

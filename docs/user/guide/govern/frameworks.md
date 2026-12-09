@@ -10,7 +10,7 @@ The {{ui:frameworks.list.heading}} page lists every standard Inflect carries, su
 
 Frameworks have no entry in the sidebar. Open the page from any of these:
 
-- **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar opens the {{ui:audits.title}} page. In its header, beside **{{ui:audits.hub.related}}**, click **{{ui:audits.nav.frameworks}}**.
+- **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar opens the {{ui:audits.title}} page. Open the **{{ui:common.ui.viewsMenu}}** menu and click **{{ui:audits.nav.frameworks}}** under **{{ui:audits.hub.related}}**.
 - Click **{{ui:common.search}}** in the sidebar, or press Ctrl+K (⌘K on a Mac), and choose **Go to Frameworks**.
 - While the workspace has no controls, the {{ui:controls.list.pageTitle}} page offers **{{ui:controls.empty.installFramework}}**, which opens this page.
 

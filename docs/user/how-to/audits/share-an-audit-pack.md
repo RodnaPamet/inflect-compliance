@@ -12,7 +12,7 @@ To give an external auditor your audit pack, send them a share link. The auditor
 
 ## Steps
 
-1. In the sidebar, under {{ui:nav.comply}}, click **{{ui:nav.audits}}**. Then click **{{ui:audits.hub.cycles}}** in the {{ui:audits.hub.lifecycleTitle}} section.
+1. In the sidebar, under {{ui:nav.comply}}, click **{{ui:nav.audits}}**. Then open the **{{ui:common.ui.viewsMenu}}** menu and click **{{ui:audits.hub.cycles}}** under {{ui:audits.hub.lifecycleTitle}}.
 2. On the cycle's card, click **{{ui:audits.cycles.openCycle}}**. Under **{{ui:audits.cycleDetail.packs}}**, click the pack. Its status must read {{ui:audits.packStatus.FROZEN}}.
 3. Click **{{ui:audits.packs.generateShareLink}}**, the share icon at the top of the page. The {{ui:audits.packs.shareModal.title}} dialog opens.
 4. Choose when the link stops working. It starts at 30 days from today.

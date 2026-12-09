@@ -39,11 +39,8 @@ const PAGES: PageEntry[] = [
         adopted: true,
         note: "Notifications page — first proof-of-pattern migration. Single primary action absent; description slot used for the activity-feed framing.",
     },
-    {
-        file: "src/app/t/[tenantSlug]/(app)/audits/AuditsClient.tsx",
-        adopted: true,
-        note: "Audits master/detail page — header uses primary CTA `New audit` in the actions slot; description slot carries the list-page subtitle.",
-    },
+    // audits/AuditsClient left this registry on 2026-12-09: it became an
+    // `<EntityListPage>`, whose shell mounts `<PageHeader>` itself.
     {
         file: "src/app/t/[tenantSlug]/(app)/findings/FindingsClient.tsx",
         adopted: true,

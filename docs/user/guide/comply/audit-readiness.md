@@ -8,7 +8,7 @@ The {{ui:audits.overview.title}} page brings together three different measures o
 
 ## Where to find it
 
-Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** and click **{{ui:audits.hub.readiness}}** under **{{ui:audits.hub.lifecycleTitle}}**. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.title}}** › **{{ui:audits.overview.crumb}}**.
+Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** and open the **{{ui:common.ui.viewsMenu}}** menu and click **{{ui:audits.hub.readiness}}** under **{{ui:audits.hub.lifecycleTitle}}**. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.title}}** › **{{ui:audits.overview.crumb}}**.
 
 ## Who can use it
 

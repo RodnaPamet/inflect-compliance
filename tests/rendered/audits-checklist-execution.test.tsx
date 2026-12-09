@@ -141,13 +141,6 @@ function freshDetail() {
     };
 }
 
-const TRANSLATIONS = {
-    title: 'Audits', listDescription: '', newAudit: 'Audit', auditTitle: 'Title',
-    auditors: 'Auditors', scope: 'Scope', createAudit: 'Create audit', cancel: 'Cancel',
-    planned: 'Planned', inProgress: 'In progress', completed: 'Completed', cancelled: 'Cancelled',
-    notTested: 'Not tested', pass: 'Pass', fail: 'Fail', notApplicable: 'Not applicable', checklist: 'Checklist',
-    findingsTab: 'Findings', selectAudit: 'Select an audit',
-};
 
 const fetchMock = jest.fn();
 /** Set by a test to make the next PUT fail. */
@@ -211,7 +204,6 @@ async function openAudit(status?: string) {
                 tenantSlug="acme"
                 hasNis2={false}
                 canWrite
-                translations={TRANSLATIONS}
             />
         </TenantProvider>,
     );
@@ -337,7 +329,7 @@ describe('"Not applicable" (#6035)', () => {
         expect(trigger).toBeTruthy();
         await act(async () => { fireEvent.click(trigger!); });
         const options = (await screen.findAllByRole('option')).map((o) => (o.textContent ?? '').trim());
-        expect([...options].sort()).toEqual(['Fail', 'Not applicable', 'Not tested', 'Pass']);
+        expect([...options].sort()).toEqual(['Fail', 'Not Tested', 'Not applicable', 'Pass']);
     });
 
     it('reads as "Not applicable" on a read-only audit, never as its code', async () => {
@@ -359,7 +351,7 @@ describe('moving the audit through its status transitions', () => {
     it.each([
         // One step forward, one step back, and Cancel while the audit is not
         // yet done — never a free status picker.
-        ['PLANNED', ['In progress', 'Cancel audit']],
+        ['PLANNED', ['In Progress', 'Cancel audit']],
         ['IN_PROGRESS', ['Completed', 'Back to Planned', 'Cancel audit']],
         ['COMPLETED', ['Back to In Progress']],
         ['CANCELLED', []],
@@ -377,7 +369,7 @@ describe('moving the audit through its status transitions', () => {
         });
         await waitFor(() => expect(puts().some((b) => b.status === 'PLANNED')).toBe(true));
         expect(detail.status).toBe('PLANNED');
-        expect(statusButtons()).toEqual(['In progress', 'Cancel audit']);
+        expect(statusButtons()).toEqual(['In Progress', 'Cancel audit']);
     });
 
     it('COMPLETED → back to IN_PROGRESS sends the status and the server takes it', async () => {
@@ -456,7 +448,8 @@ describe('cancelling an audit', () => {
         });
         await waitFor(() => expect(puts().some((b) => b.status === 'CANCELLED')).toBe(true));
         expect(detail.status).toBe('CANCELLED');
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        // The confirmation closes; the audit's own sheet (also a dialog) stays.
+        await waitFor(() => expect(screen.queryByText('Cancel this audit?')).toBeNull());
         expect(document.querySelector('#audit-status-forward-btn')).toBeNull();
         expect(document.querySelector('#cancel-audit-btn')).toBeNull();
     });
@@ -469,7 +462,7 @@ describe('cancelling an audit', () => {
         });
         await flush();
         expect(detail.status).toBe('PLANNED');
-        expect(screen.getByRole('dialog')).toBeTruthy();
+        expect(screen.getByRole('dialog').textContent).toContain('Cancel this audit?');
     });
 });
 
@@ -528,7 +521,7 @@ describe('a completed or cancelled audit is read-only', () => {
             EN.audits.detail.readOnlyCancelled,
         );
         // The result is still shown, as a badge.
-        expect(screen.getAllByText('Not tested').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Not Tested').length).toBeGreaterThan(0);
     });
 
     it('a write the server refuses because the audit closed meanwhile says so in the page’s words', async () => {
@@ -650,14 +643,16 @@ describe('the audit hub (#4962)', () => {
                     tenantSlug="acme"
                     hasNis2={false}
                     canWrite
-                    translations={TRANSLATIONS}
                 />
             </TenantProvider>
             </SWRConfig>,
         );
         await flush();
-        expect(screen.getByText(/2 items · 1 finding$/)).toBeInTheDocument();
-        expect(screen.getByText(/1 item · 3 findings$/)).toBeInTheDocument();
+        // Each count has its own column now; the plural rule is the same.
+        await waitFor(() => expect(screen.getByText('2 items')).toBeInTheDocument());
+        expect(screen.getByText('1 finding')).toBeInTheDocument();
+        expect(screen.getByText('1 item')).toBeInTheDocument();
+        expect(screen.getByText('3 findings')).toBeInTheDocument();
     });
 
     it('shows the audit’s framework, cycle and date in the pane', async () => {
@@ -670,7 +665,7 @@ describe('the audit hub (#4962)', () => {
         render(
             <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
                 <TenantProvider value={TENANT_CTX}>
-                    <AuditsClient initialAudits={[LIST_ROW]} tenantSlug="acme" hasNis2={false} canWrite translations={TRANSLATIONS} />
+                    <AuditsClient initialAudits={[LIST_ROW]} tenantSlug="acme" hasNis2={false} canWrite />
                 </TenantProvider>
             </SWRConfig>,
         );
@@ -721,7 +716,6 @@ describe('the audit hub (#4962)', () => {
                     tenantSlug="acme"
                     hasNis2={false}
                     canWrite
-                    translations={TRANSLATIONS}
                 />
             </TenantProvider>
             </Fresh>,
@@ -738,8 +732,9 @@ describe('the audit hub (#4962)', () => {
             releaseFirst({ ok: true, json: async () => freshDetail() } as Response);
         });
         await flush();
-        expect(screen.getByRole('heading', { level: 2, name: 'Q4 audit' })).toBeInTheDocument();
-        expect(screen.queryByRole('heading', { level: 2, name: 'Q3 internal audit' })).toBeNull();
+        // The sheet names its dialog twice (hidden and visible title).
+        expect(screen.getAllByRole('heading', { level: 2, name: 'Q4 audit' }).length).toBeGreaterThan(0);
+        expect(screen.queryAllByRole('heading', { level: 2, name: 'Q3 internal audit' })).toHaveLength(0);
     });
 
     it('a cycle that no longer exists is said in words, not as its code', async () => {

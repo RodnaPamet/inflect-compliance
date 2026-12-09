@@ -8,7 +8,7 @@ The {{ui:securityTesting.title}} page shows what your automated security scanner
 
 ## Where to find it
 
-Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar, then click **{{ui:audits.nav.scans}}** in the header. The page's back link returns you to the audits page.
+Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** in the sidebar, then open the **{{ui:common.ui.viewsMenu}}** menu and click **{{ui:audits.nav.scans}}**. The page's back link returns you to the audits page.
 
 ## Who can use it
 

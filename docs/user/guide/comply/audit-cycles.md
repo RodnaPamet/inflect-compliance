@@ -8,7 +8,7 @@ The {{ui:audits.cycles.title}} page lists your workspace's audit cycles. A cycle
 
 ## Where to find it
 
-Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** and click **{{ui:audits.hub.cycles}}** in the page's header. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.crumb.audits}}** › **{{ui:audits.crumb.cycles}}**.
+Open **{{ui:nav.audits}}** under **{{ui:nav.comply}}** and choose **{{ui:audits.hub.cycles}}** from the **{{ui:common.ui.viewsMenu}}** menu. The breadcrumb reads **{{ui:audits.crumb.dashboard}}** › **{{ui:audits.crumb.audits}}** › **{{ui:audits.crumb.cycles}}**.
 
 ## Who can use it
 
