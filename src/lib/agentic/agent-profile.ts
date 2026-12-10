@@ -252,9 +252,9 @@ const RUNS_FLOW_STEPS: Readonly<Record<AgentDriver, Readonly<Record<FlowStepSpec
     static: NO_FLOW_STEPS,
     flue: NO_FLOW_STEPS,
     'tool-runner': {
-        READ: false,
-        PROPOSE: false,
-        SYNTHESIS: false,
+        READ: true,
+        PROPOSE: true,
+        SYNTHESIS: true,
         SUBAGENT: false,
     },
     'managed-agents': NO_FLOW_STEPS,
