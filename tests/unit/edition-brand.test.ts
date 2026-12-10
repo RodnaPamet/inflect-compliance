@@ -72,7 +72,12 @@ describe('brandForRequest', () => {
     });
 
     it('every other host is Inflect Compliance, with sign-up and no origin', () => {
-        for (const h of [{ host: 'inflect.example.com' }, {}, { 'x-forwarded-host': 'audit.infleqt.io.evil.com' }]) {
+        const cases: Record<string, string>[] = [
+            { host: 'inflect.example.com' },
+            {},
+            { 'x-forwarded-host': 'audit.infleqt.io.evil.com' },
+        ];
+        for (const h of cases) {
             expect(brandForRequest(headers(h))).toEqual({
                 edition: 'COMPLIANCE',
                 name: 'Inflect Compliance',
