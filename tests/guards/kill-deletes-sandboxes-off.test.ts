@@ -30,13 +30,26 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { functionBodyOf } from '../helpers/source-blocks';
+import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 import { repoRelativeFiles } from '../helpers/repo-files';
 
 import { KILL_DELETES_SANDBOXES_ACTIVE } from '@/lib/agentic/openshell/kill-deletes-sandboxes';
 
 const ROOT = path.resolve(__dirname, '../..');
-const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+/*
+    MASKED AT THE READ, not at each assertion — the Class A ratchet's own
+    prescribed fix. `codeOf` blanks comments and KEEPS string literals, so the
+    assertions below are about this repository's CODE and not about the prose
+    describing it, and an assertion added here later is covered without anybody
+    remembering to.
+
+    It is load-bearing for this file in particular: every docblock here quotes
+    the thing it forbids — `process.env`, a tenant setting, `sandboxId` — so an
+    unmasked `not.toMatch` would read its own explanation and fail, and an
+    unmasked `toContain` could be satisfied by a comment after the code it names
+    was deleted.
+*/
+const read = (rel: string) => codeOf(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
 
 const CONSTANT_FILE = 'src/lib/agentic/openshell/kill-deletes-sandboxes.ts';
 const DELETER_FILE = 'src/app-layer/integrations/cloud-posture/sandboxed-collector-exec.ts';
