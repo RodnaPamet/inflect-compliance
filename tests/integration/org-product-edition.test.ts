@@ -48,7 +48,7 @@ const auditRows = (slug: string) =>
         orderBy: { occurredAt: 'asc' },
     });
 const refusal = (tenantId: string, pathname: string, method = 'GET') =>
-    assertEditionAdmitsRequest(tenantId, apiReq(pathname, method)).then(
+    assertEditionAdmitsRequest({ tenantId }, apiReq(pathname, method)).then(
         () => null,
         (err: { message?: string }) => err.message ?? 'refused',
     );
@@ -167,5 +167,17 @@ describe('moving back', () => {
         const rows = await auditRows(FIRM);
         expect(rows).toHaveLength(2);
         expect(rows[1].detailsJson).toMatchObject({ before: 'AUDIT', after: 'COMPLIANCE' });
+    });
+});
+
+describe('reading by the organization a workspace row names', () => {
+    it('reads the whole product with no organization, at no cost', async () => {
+        expect(await readTenantEdition({ organizationId: null })).toBe('COMPLIANCE');
+        expect(await readTenantEdition({ organizationId: undefined })).toBe('COMPLIANCE');
+    });
+
+    it('reads the organization\'s edition, and the narrower one for an organization that cannot be read', async () => {
+        expect(await readTenantEdition({ organizationId: orgIds[OTHER] })).toBe('COMPLIANCE');
+        expect(await readTenantEdition({ organizationId: `missing-${SUITE}` })).toBe('AUDIT');
     });
 });

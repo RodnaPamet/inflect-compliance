@@ -18,9 +18,27 @@ import {
     type ProductEdition,
 } from './edition';
 
-type TenantRef = { readonly tenantId: string } | { readonly tenantSlug: string };
+/**
+ * A workspace, named by id or slug, or by the organization its row names. The
+ * last form costs no read when the workspace has no organization, which is
+ * every workspace the audit edition can never apply to.
+ */
+type TenantRef =
+    | { readonly tenantId: string }
+    | { readonly tenantSlug: string }
+    | { readonly organizationId: string | null | undefined };
 
 export async function readTenantEdition(tenant: TenantRef): Promise<ProductEdition> {
+    if ('organizationId' in tenant) {
+        if (!tenant.organizationId) return 'COMPLIANCE';
+        const org = await prisma.organization.findUnique({
+            where: { id: tenant.organizationId },
+            select: { productEdition: true },
+        });
+        // A named organization that cannot be read is not shown to be the
+        // whole product: the narrower edition applies.
+        return org ? coerceEdition(org.productEdition) : 'AUDIT';
+    }
     const where = 'tenantId' in tenant ? { id: tenant.tenantId } : { slug: tenant.tenantSlug };
     const row = await prisma.tenant.findUnique({
         where,
@@ -45,9 +63,9 @@ export async function tenantEditionAdmitsPage(tenantSlug: string, pathname: stri
  * for an API key alike. A call with no request is a server component's, whose
  * page the `(app)` layout has already judged.
  */
-export async function assertEditionAdmitsRequest(tenantId: string, req: NextRequest | undefined): Promise<void> {
+export async function assertEditionAdmitsRequest(tenant: TenantRef, req: NextRequest | undefined): Promise<void> {
     if (!req) return;
-    const edition = await readTenantEdition({ tenantId });
+    const edition = await readTenantEdition(tenant);
     if (edition === 'COMPLIANCE') return;
     const pathname = new URL(req.url).pathname;
     const admitted = isEditionGatedTenantPath(pathname)
