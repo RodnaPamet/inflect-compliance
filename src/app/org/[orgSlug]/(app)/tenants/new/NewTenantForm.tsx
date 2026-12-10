@@ -21,7 +21,8 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { cardVariants } from '@/components/ui/card';
@@ -35,8 +36,11 @@ import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import { refreshSessionClaims } from '@/lib/auth/refresh-session-claims';
 import { ShadedRow } from '@/components/ui/shaded-row';
-import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
-import { FINANCIAL_YEAR_END_MAX_DAY, financialYearEndOf } from '@/lib/financial-year-end';
+import { financialYearEndOf } from '@/lib/financial-year-end';
+
+// Only an audit firm's form asks the year end, so its pickers load on demand
+// rather than sitting in every organization's First Load JS.
+const YearEndPicker = dynamic(() => import('./YearEndPicker'), { ssr: false });
 
 interface Props {
     orgSlug: string;
@@ -106,24 +110,12 @@ export function NewTenantForm({ orgSlug, audit = false }: Props) {
     const router = useRouter();
     const t = useTranslations('org');
     const tYearEnd = useTranslations('financialYearEnd');
-    const locale = useLocale();
     const FRAMEWORK_OPTIONS = useMemo(() => buildFrameworkOptions(t), [t]);
     // An audit firm opens a CLIENT (Infleqt Audit 1a): it gives the client's
     // financial year end, and the workspace starts with no framework (owner
     // decision 23: the auditor installs what the engagement needs).
     const [yearEndMonth, setYearEndMonth] = useState<number | null>(null);
     const [yearEndDay, setYearEndDay] = useState<number | null>(null);
-    const monthOptions: ComboboxOption[] = useMemo(() => {
-        const fmt = new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' });
-        return [
-            { value: '', label: tYearEnd('notSet') },
-            ...Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: fmt.format(new Date(Date.UTC(2001, i, 1))) })),
-        ];
-    }, [locale, tYearEnd]);
-    const dayOptions: ComboboxOption[] = useMemo(() => {
-        const max = yearEndMonth ? FINANCIAL_YEAR_END_MAX_DAY[yearEndMonth - 1] : 31;
-        return Array.from({ length: max }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
-    }, [yearEndMonth]);
     // Both or neither: a month without a day is not a year end yet.
     const yearEnd = financialYearEndOf(yearEndMonth, yearEndDay);
     const yearEndIncomplete = yearEndMonth !== null && yearEnd === null;
@@ -285,32 +277,14 @@ export function NewTenantForm({ orgSlug, audit = false }: Props) {
                         error={yearEndIncomplete ? t('newClient.yearEndIncomplete') : undefined}
                     >
                         <div className="flex flex-wrap items-center gap-tight" id="org-new-client-year-end">
-                            <Combobox
-                                id="org-new-client-year-end-month"
-                                hideSearch
-                                selected={monthOptions.find((o) => o.value === (yearEndMonth ? String(yearEndMonth) : '')) ?? null}
-                                setSelected={(opt) => {
-                                    const nextMonth = opt?.value ? Number(opt.value) : null;
-                                    setYearEndMonth(nextMonth);
-                                    setYearEndDay((d) =>
-                                        nextMonth === null || d === null ? null : Math.min(d, FINANCIAL_YEAR_END_MAX_DAY[nextMonth - 1]),
-                                    );
+                            <YearEndPicker
+                                month={yearEndMonth}
+                                day={yearEndDay}
+                                onChange={({ month, day }) => {
+                                    setYearEndMonth(month);
+                                    setYearEndDay(day);
                                 }}
-                                options={monthOptions}
-                                placeholder={tYearEnd('month')}
-                                buttonProps={{ 'aria-label': tYearEnd('month') }}
                             />
-                            {yearEndMonth !== null && (
-                                <Combobox
-                                    id="org-new-client-year-end-day"
-                                    hideSearch
-                                    selected={dayOptions.find((o) => o.value === (yearEndDay ? String(yearEndDay) : '')) ?? null}
-                                    setSelected={(opt) => setYearEndDay(opt?.value ? Number(opt.value) : null)}
-                                    options={dayOptions}
-                                    placeholder={tYearEnd('day')}
-                                    buttonProps={{ 'aria-label': tYearEnd('day') }}
-                                />
-                            )}
                         </div>
                     </FormField>
                 )}
