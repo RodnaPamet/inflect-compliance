@@ -3,8 +3,8 @@
  * version (Phase 1 of `docs/ai-architecture/langflow.md`).
  *
  * A flow is a small directed acyclic graph of steps: read with a tool, propose
- * with a tool, synthesise an answer, or hand a part of the work to another
- * approved profile. It is stored on an `AgentProfileVersion` beside the
+ * with a tool, synthesise an answer, or hand a part of the work to one of the
+ * version's own inline sub-agents (Phase 5.6). It is stored on an `AgentProfileVersion` beside the
  * instructions, hashed with them, frozen with them, and compiled into the step
  * SPECIFICATION a reasoning engine receives. It is never executable: static
  * workflow steps carry functions, so a drawn flow can only ever be a
@@ -58,8 +58,20 @@ export const FLOW_MAX_EDGES = 4 * ENGINE_CAPS.MAX_STEPS;
 export const FLOW_LABEL_MAX_CHARS = 200;
 /** A node key: a short slug, unique within the flow. */
 export const FLOW_NODE_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-/** A subagent's reference: the id of an `AgentProfile` in the same tenant. */
+/**
+ * A RETIRED subagent target: the id of another `AgentProfile` (Phases 1 to 4).
+ * Still READ, so a stored version that names one parses and is shown to its
+ * reviewer, but no writer accepts it any more and no engine runs it: since
+ * Phase 5.6 a `subagent` step names one of the version's own inline
+ * sub-agents (owner decision 2026-12-10).
+ */
 const PROFILE_REF_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+/**
+ * A sub-agent's name, as `SUBAGENT_NAME_PATTERN` in `agent-profile.ts` spells
+ * it (that module imports server-only helpers, so the pattern is repeated
+ * here and a unit test holds the two equal).
+ */
+export const FLOW_SUBAGENT_NAME_PATTERN = /^[a-z][a-z0-9_]{1,39}$/;
 
 const key = z.string().regex(FLOW_NODE_KEY_PATTERN);
 const label = z.string().min(1).max(FLOW_LABEL_MAX_CHARS);
@@ -68,8 +80,19 @@ const tool = z.string().min(1).max(100);
 const ReadNode = z.object({ key, kind: z.literal('read'), label, tool }).strict();
 const ProposeNode = z.object({ key, kind: z.literal('propose'), label, tool }).strict();
 const SynthesisNode = z.object({ key, kind: z.literal('synthesis'), label }).strict();
+/**
+ * A `subagent` step names EXACTLY ONE target: `subagent`, one of the version's
+ * own sub-agents, or the retired `profileRef`. "Exactly one" is a graph rule
+ * (`FLOW_SUBAGENT_TARGET`), so it is named rather than a shape error.
+ */
 const SubagentNode = z
-    .object({ key, kind: z.literal('subagent'), label, profileRef: z.string().regex(PROFILE_REF_PATTERN) })
+    .object({
+        key,
+        kind: z.literal('subagent'),
+        label,
+        subagent: z.string().regex(FLOW_SUBAGENT_NAME_PATTERN).optional(),
+        profileRef: z.string().regex(PROFILE_REF_PATTERN).optional(),
+    })
     .strict();
 
 export const AgentFlowNodeSchema = z.discriminatedUnion('kind', [ReadNode, ProposeNode, SynthesisNode, SubagentNode]);
@@ -102,7 +125,8 @@ export type AgentFlowRefusal =
     | 'FLOW_DUPLICATE_EDGE'
     | 'FLOW_CYCLE'
     | 'FLOW_TOOL_KIND_MISMATCH'
-    | 'FLOW_NAMES_NO_TOOL';
+    | 'FLOW_NAMES_NO_TOOL'
+    | 'FLOW_SUBAGENT_TARGET';
 
 export type AgentFlowCheck =
     | { readonly ok: true; readonly flow: AgentFlow }
@@ -190,6 +214,13 @@ export function checkAgentFlow(raw: unknown): AgentFlowCheck {
         return fail('FLOW_CYCLE', 'The flow loops back on itself, so it has no order to follow.');
     }
 
+    const untargeted = flow.nodes
+        .filter((n) => n.kind === 'subagent' && (n.subagent === undefined) === (n.profileRef === undefined))
+        .map((n) => n.key);
+    if (untargeted.length > 0) {
+        return fail('FLOW_SUBAGENT_TARGET', 'A sub-agent step names the one sub-agent it hands work to.', untargeted);
+    }
+
     const mismatched = flow.nodes
         .filter((n): n is Extract<AgentFlowNode, { tool: string }> => n.kind === 'read' || n.kind === 'propose')
         .filter((n) => mcpToolCapabilityClass(n.tool) !== n.kind)
@@ -222,7 +253,9 @@ export function canonicalFlow(flow: AgentFlow): AgentFlow {
             case 'synthesis':
                 return { key: n.key, kind: n.kind, label: n.label };
             case 'subagent':
-                return { key: n.key, kind: n.kind, label: n.label, profileRef: n.profileRef };
+                return n.subagent !== undefined
+                    ? { key: n.key, kind: n.kind, label: n.label, subagent: n.subagent }
+                    : { key: n.key, kind: n.kind, label: n.label, profileRef: n.profileRef };
         }
     });
     const edges = [...flow.edges]
@@ -273,9 +306,68 @@ export function flowToolsAgree(flow: Pick<AgentFlow, 'nodes'>, toolNames: readon
     return derived.length === stored.length && derived.every((t, i) => t === stored[i]);
 }
 
-/** The profiles a flow hands work to, deduplicated and sorted. */
-export function flowSubagentRefs(flow: Pick<AgentFlow, 'nodes'>): string[] {
-    return [...new Set(flow.nodes.flatMap((n) => (n.kind === 'subagent' ? [n.profileRef] : [])))].sort();
+/** The version's own sub-agents a flow hands work to, deduplicated and sorted. */
+export function flowSubagentNames(flow: Pick<AgentFlow, 'nodes'>): string[] {
+    return [...new Set(flow.nodes.flatMap((n) => (n.kind === 'subagent' && n.subagent ? [n.subagent] : [])))].sort();
+}
+
+/** Why a flow and a version's sub-agents do not match (Phase 5.6). */
+export type FlowSubagentMismatch =
+    | 'FLOW_SUBAGENT_PROFILE_RETIRED'
+    | 'FLOW_SUBAGENT_UNKNOWN'
+    | 'SUBAGENT_NOT_IN_FLOW';
+
+export type FlowSubagentMatch =
+    | { readonly ok: true }
+    | { readonly ok: false; readonly reason: FlowSubagentMismatch; readonly message: string; readonly detail: readonly string[] };
+
+/**
+ * THE EXACT MATCH (Phase 5.6, owner decision 2026-12-10): a version may carry
+ * a flow AND sub-agents only when every sub-agent is named by a `subagent`
+ * step and every `subagent` step names one of them. A step may name a
+ * sub-agent more than once. A step naming another profile (the retired
+ * `profileRef`) matches nothing. Asked at save, at approval and when a run's
+ * definition is compiled; pure, so the editor shows the same answer.
+ *
+ * A version with a flow and NO sub-agents passes only when its flow has no
+ * `subagent` step; a version with sub-agents and no flow is not this rule's.
+ */
+export function checkFlowSubagentMatch(
+    flow: Pick<AgentFlow, 'nodes'>,
+    subagentNames: readonly string[],
+): FlowSubagentMatch {
+    const retired = flow.nodes.filter((n) => n.kind === 'subagent' && n.subagent === undefined).map((n) => n.key);
+    if (retired.length > 0) {
+        return {
+            ok: false,
+            reason: 'FLOW_SUBAGENT_PROFILE_RETIRED',
+            message: 'A sub-agent step now names one of this version\'s own sub-agents, not another profile. Choose one.',
+            detail: retired,
+        };
+    }
+    const defined = new Set(subagentNames);
+    const unknown = flow.nodes
+        .filter((n) => n.kind === 'subagent' && n.subagent !== undefined && !defined.has(n.subagent))
+        .map((n) => n.key);
+    if (unknown.length > 0) {
+        return {
+            ok: false,
+            reason: 'FLOW_SUBAGENT_UNKNOWN',
+            message: 'A sub-agent step names a sub-agent this version does not define.',
+            detail: unknown,
+        };
+    }
+    const named = new Set(flowSubagentNames(flow));
+    const unnamed = subagentNames.filter((name) => !named.has(name));
+    if (unnamed.length > 0) {
+        return {
+            ok: false,
+            reason: 'SUBAGENT_NOT_IN_FLOW',
+            message: 'Every sub-agent of a version with a flow is named by one of its steps; draw a step for it, or remove it.',
+            detail: unnamed,
+        };
+    }
+    return { ok: true };
 }
 
 /** Every node label, in declaration order: what the writer sanitises and scans. */
@@ -289,6 +381,8 @@ export interface FlowStepSpec {
     readonly label: string;
     /** The tool a read or propose step uses. */
     readonly tool?: string;
+    /** The version's own sub-agent a `subagent` step hands work to (Phase 5.6). */
+    readonly subagent?: string;
 }
 
 export interface CompiledFlow {
@@ -315,18 +409,25 @@ export function compileFlow(flow: AgentFlow): CompiledFlow {
     const order = topologicalOrder(flow);
     if (order === null) throw new Error('compileFlow: the flow has a cycle; checkAgentFlow refuses it first.');
     return {
-        stepsSpec: order.map((n) =>
-            n.kind === 'read' || n.kind === 'propose'
-                ? { kind: SPEC_KIND[n.kind], label: n.label, tool: n.tool }
-                : { kind: SPEC_KIND[n.kind], label: n.label },
-        ),
+        stepsSpec: order.map(stepSpecOf),
         readOnly: !flow.nodes.some((n) => n.kind === 'propose'),
     };
 }
 
-/** One spec step as the run message lists it. */
+function stepSpecOf(n: AgentFlowNode): FlowStepSpec {
+    if (n.kind === 'read' || n.kind === 'propose') return { kind: SPEC_KIND[n.kind], label: n.label, tool: n.tool };
+    if (n.kind === 'subagent' && n.subagent !== undefined) return { kind: SPEC_KIND[n.kind], label: n.label, subagent: n.subagent };
+    return { kind: SPEC_KIND[n.kind], label: n.label };
+}
+
+/**
+ * One spec step as the operator's block lists it. A `subagent` step names the
+ * sub-agent by the name the `delegate` tool takes, so the model reads the step
+ * and the tool's argument as one word.
+ */
 export function renderFlowStep(step: FlowStepSpec, position: number): string {
-    return `${position}. [${step.kind}] ${step.label}${step.tool ? ` (tool: ${step.tool})` : ''}`;
+    const target = step.tool ? ` (tool: ${step.tool})` : step.subagent ? ` (sub-agent: ${step.subagent})` : '';
+    return `${position}. [${step.kind}] ${step.label}${target}`;
 }
 
 /**
@@ -335,9 +436,9 @@ export function renderFlowStep(step: FlowStepSpec, position: number): string {
  *
  * The steps come first, in the order the run message would list them
  * (`renderFlowStep`, so the reviewer reads the model's own lines), each with
- * its key and, for a `subagent` step, the profile it names; then every
- * connection. Nothing the stored flow carries is left out: a change to a
- * label, a tool, a profile reference, the order or a connection changes this
+ * its key and, for a `subagent` step, the sub-agent it names (or the retired
+ * profile it named); then every connection. Nothing the stored flow carries is
+ * left out: a change to a label, a tool, a sub-agent, the order or a connection changes this
  * text, which is why the Behaviour tab renders it and diffs it beside the
  * instructions. Language-neutral on purpose, because it is the specification,
  * not a translation of it. Pure, so the client renders what the server hashed.
@@ -345,13 +446,8 @@ export function renderFlowStep(step: FlowStepSpec, position: number): string {
 export function describeFlowForReview(flow: AgentFlow): string {
     const order = topologicalOrder(flow) ?? flow.nodes;
     const steps = order.map((n, i) => {
-        const line = renderFlowStep(
-            n.kind === 'read' || n.kind === 'propose'
-                ? { kind: SPEC_KIND[n.kind], label: n.label, tool: n.tool }
-                : { kind: SPEC_KIND[n.kind], label: n.label },
-            i + 1,
-        );
-        return `${line} {${n.key}}${n.kind === 'subagent' ? ` (profile: ${n.profileRef})` : ''}`;
+        const line = renderFlowStep(stepSpecOf(n), i + 1);
+        return `${line} {${n.key}}${n.kind === 'subagent' && n.profileRef !== undefined ? ` (profile: ${n.profileRef})` : ''}`;
     });
     const edges = canonicalFlow(flow).edges.map((e) => `${e.from} -> ${e.to}`);
     return [...steps, '', ...(edges.length > 0 ? edges : ['(no connections)'])].join('\n');

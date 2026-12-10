@@ -19317,7 +19317,8 @@
     },
     "detail": {
       "noTool": "No tool chosen",
-      "noProfile": "No profile chosen",
+      "noSubagent": "No sub-agent chosen",
+      "retiredProfile": "Names another profile; choose a sub-agent",
       "synthesis": "Writes the answer"
     },
     "field": {
@@ -19326,13 +19327,13 @@
       "toolHint": "Only tools the agent is granted, of this step’s kind.",
       "toolPlaceholder": "Choose a tool",
       "noToolsHint": "The agent is granted no tool of this kind.",
-      "profile": "Profile",
-      "profilePlaceholder": "Choose an approved profile",
-      "noProfilesHint": "No other agent has an approved profile.",
+      "subagent": "Sub-agent",
+      "subagentHint": "One of this version's own sub-agents, written on the Behaviour tab.",
+      "subagentPlaceholder": "Choose a sub-agent",
+      "noSubagentsHint": "This version has no sub-agents. Add one on the Behaviour tab.",
       "next": "Next steps",
       "nextPlaceholder": "Choose the steps that follow"
     },
-    "profileOption": "{name} (version {version})",
     "diagnostic": {
       "FLOW_EMPTY": "Add at least one step.",
       "FLOW_INVALID": "The flow is not one this version of the product can read.",
@@ -19347,10 +19348,13 @@
       "FLOW_NAMES_NO_TOOL": "A flow uses at least one tool.",
       "FLOW_LABEL_EMPTY": "Say what this step does.",
       "FLOW_STEP_NEEDS_TOOL": "Choose the tool this step uses.",
-      "FLOW_STEP_NEEDS_PROFILE": "Choose the profile this step hands work to.",
+      "FLOW_STEP_NEEDS_SUBAGENT": "Choose the sub-agent this step hands work to.",
+      "FLOW_SUBAGENT_TARGET": "A sub-agent step names the one sub-agent it hands work to.",
+      "FLOW_SUBAGENT_PROFILE_RETIRED": "This step names another agent's profile, which no engine runs. Choose one of this version's own sub-agents instead.",
+      "FLOW_SUBAGENT_UNKNOWN": "This version has no sub-agent by that name.",
+      "SUBAGENT_NOT_IN_FLOW": "Sub-agent {subagent} is not named by any step. Draw a sub-agent step for it, or remove it on the Behaviour tab.",
+      "SUBAGENT_TOOL_NOT_IN_VERSION": "Sub-agent {subagent} uses a tool no step of this flow uses. Add a step with that tool, or change the sub-agent on the Behaviour tab.",
       "TOOL_NOT_GRANTED": "The agent is not granted this tool.",
-      "FLOW_SUBAGENT_SELF": "A profile cannot hand work to itself.",
-      "FLOW_SUBAGENT_NOT_APPROVED": "This profile has no approved version in force.",
       "FLOW_OUTPUT_KIND_CONFLICT": "This version answers only, so a propose step would never run."
     },
     "compiled": {

@@ -232,9 +232,10 @@ export function profileEngineRequestFor(mode: string | null | undefined): AgentD
  *     or propose step names a tool the version is granted, which the run is
  *     offered and calls through the funnel like any other, and the drawn steps
  *     reach the model inside the operator's block (`operator-instructions.ts`).
- *   - SUBAGENT on no engine yet: it names another profile, and no engine hands
- *     work to one. 5.6 makes it name one of the version's own inline
- *     sub-agents, which the Tool Runner's `delegate` runs.
+ *   - SUBAGENT on no engine yet. Since 5.6 it names one of the version's own
+ *     inline sub-agents, which the Tool Runner's `delegate` runs; a step that
+ *     still names another profile (the retired `profileRef`) is never run by
+ *     any engine, whatever this table says (`flowStepKindsNotRun`).
  *   - Managed Agents, Flue and the static engine: none. Turning an entry on is
  *     a reviewed diff, beside the engine support that makes the step real.
  *
@@ -266,11 +267,14 @@ const RUNS_FLOW_STEPS: Readonly<Record<AgentDriver, Readonly<Record<FlowStepSpec
  */
 export function flowStepKindsNotRun(
     driver: AgentDriver,
-    flow: { readonly stepsSpec: readonly Pick<FlowStepSpec, 'kind'>[] },
+    flow: { readonly stepsSpec: readonly Pick<FlowStepSpec, 'kind' | 'subagent'>[] },
 ): FlowStepSpec['kind'][] {
     const out: FlowStepSpec['kind'][] = [];
     for (const step of flow.stepsSpec) {
-        if (!RUNS_FLOW_STEPS[driver][step.kind] && !out.includes(step.kind)) out.push(step.kind);
+        // A SUBAGENT step with no sub-agent of the version's own named the
+        // retired other-profile target: no engine hands work to one.
+        const runs = RUNS_FLOW_STEPS[driver][step.kind] && (step.kind !== 'SUBAGENT' || step.subagent !== undefined);
+        if (!runs && !out.includes(step.kind)) out.push(step.kind);
     }
     return out;
 }
@@ -324,7 +328,6 @@ export interface ProfileSubagent {
 /** Why a version's sub-agents are refused. Each is a 400, named, never a silent drop. */
 export type ProfileSubagentRefusal =
     | 'SUBAGENTS_TOO_MANY'
-    | 'SUBAGENTS_WITH_FLOW'
     | 'SUBAGENT_NAME_INVALID'
     | 'SUBAGENT_NAME_DUPLICATE'
     | 'SUBAGENT_INSTRUCTIONS_EMPTY'

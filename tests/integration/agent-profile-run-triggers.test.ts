@@ -258,13 +258,20 @@ describeFn("a profile version's allowedTriggers decides every start path (real D
         });
     });
 
-    // Phase 5.2 of docs/ai-architecture/langflow.md: the Tool Runner performs a
-    // drawn flow's read, propose and synthesis steps; a `subagent` step runs on
-    // no engine yet. Each cell is admission through a real start path, and the
+    // Phases 5.2 and 5.6 of docs/ai-architecture/langflow.md: the Tool Runner
+    // performs a drawn flow's read, propose and synthesis steps, and a
+    // `subagent` step names one of the version's own sub-agents. Each cell is admission through a real start path, and the
     // worker's own re-resolution of what admission pinned.
     describe('a drawn flow (Phase 5.2)', () => {
-        const flowVersion = (nodes: unknown[], edges: unknown[]): AgentProfileVersionInput =>
-            ({ ...version(['AUTOMATION']), toolNames: undefined, flow: { nodes, edges } }) as unknown as AgentProfileVersionInput;
+        const flowVersion = (nodes: unknown[], edges: unknown[], extra: Partial<AgentProfileVersionInput> = {}): AgentProfileVersionInput =>
+            ({ ...version(['AUTOMATION']), toolNames: undefined, flow: { nodes, edges }, ...extra }) as unknown as AgentProfileVersionInput;
+        const RATER = {
+            name: 'rater',
+            instructions: 'Rate each risk from one to five.',
+            toolNames: ['list_risks'],
+            skillRefs: [],
+            maxTurns: 3,
+        };
         const approveNext = async (input: AgentProfileVersionInput): Promise<string> => {
             const created = await createAgentProfileVersion(author(), AGENTS.automation, input);
             await submitAgentProfileVersion(author(), AGENTS.automation, created.version);
@@ -303,9 +310,10 @@ describeFn("a profile version's allowedTriggers decides every start path (real D
                 flowVersion(
                     [
                         { key: 'risks', kind: 'read', label: 'Gather the open risks', tool: 'list_risks' },
-                        { key: 'rate', kind: 'subagent', label: 'Ask the Ask agent to rate them', profileRef: PROFILE_IDS.ask },
+                        { key: 'rate', kind: 'subagent', label: 'Ask the rater to rate them', subagent: 'rater' },
                     ],
                     [{ from: 'risks', to: 'rate' }],
+                    { subagents: [RATER] },
                 ),
             );
             const before = await runsOf(key);

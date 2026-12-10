@@ -2,12 +2,12 @@
  * THE FLOW EDITOR'S SERVER SIDE, through the real usecases and database
  * (Phases 3 and 4 of `docs/ai-architecture/langflow.md`).
  *
- * The editor adds two reads and no write: the subagent picker
- * (`listFlowSubagentOptions`) and the Compiled panel's preview
- * (`previewProfileRunMessage`). Its one write is the existing version usecase,
- * called with the body the editor builds. So this file proves the preview is
- * the engine's message byte for byte, the picker offers only what the save
- * accepts, and an EDITOR can read nothing and save nothing here.
+ * The editor adds one read and no write: the Compiled panel's preview
+ * (`previewProfileRunMessage`). Its sub-agent picker lists the opened
+ * version's own sub-agents (Phase 5.6), which the version read already
+ * carries. Its one write is the existing version usecase, called with the body
+ * the editor builds. So this file proves the preview is the engine's message
+ * byte for byte, and an EDITOR can read nothing and save nothing here.
  */
 jest.mock('@/env', () => {
     const actual = jest.requireActual('@/env') as { env: Record<string, unknown> };
@@ -29,7 +29,6 @@ import {
     approveAgentProfileVersion,
     createAgentProfile,
     createAgentProfileVersion,
-    listFlowSubagentOptions,
     submitAgentProfileVersion,
 } from '@/app-layer/usecases/agent-profiles';
 import {
@@ -91,6 +90,13 @@ const BASE = {
     maxTurns: 10,
     outputKind: 'ANSWER_ONLY',
     allowedTriggers: ['TEST_RUN', 'ASK'],
+    subagents: [] as Array<{
+        name: string;
+        instructions: string;
+        toolNames: string[];
+        skillRefs: Array<{ origin: 'repository' | 'tenant'; name: string }>;
+        maxTurns: number;
+    }>,
 };
 const plain = (): AgentProfileVersionInput => ({
     ...(BASE as Omit<AgentProfileVersionInput, 'toolNames' | 'flow'>),
@@ -122,7 +128,6 @@ async function approvedV1(a: RequestContext, r: RequestContext, agentId: string,
 
 describeFn('the flow editor’s reads, and its one write (real DB)', () => {
     let edProfileId = '';
-    let subProfileId = '';
 
     beforeAll(async () => {
         await prisma.$connect();
@@ -163,7 +168,7 @@ describeFn('the flow editor’s reads, and its one write (real DB)', () => {
         await agent(TB, AGENTS.b, USERS.authorB, ['list_risks']);
 
         edProfileId = (await approvedV1(author(), reviewer(), AGENTS.ed, { ...plain(), toolNames: undefined, flow: FLOW } as AgentProfileVersionInput)).profileId;
-        subProfileId = (await approvedV1(author(), reviewer(), AGENTS.sub, plain())).profileId;
+        await approvedV1(author(), reviewer(), AGENTS.sub, plain());
         await approvedV1(ctx(TB, 'OWNER', USERS.authorB), ctx(TB, 'ADMIN', USERS.reviewerB), AGENTS.b, plain());
     });
 
@@ -201,18 +206,9 @@ describeFn('the flow editor’s reads, and its one write (real DB)', () => {
         expect((await previewProfileRunMessage(author(), AGENTS.ed, 99)).state).toBe('NOT_FOUND');
     });
 
-    it('the subagent picker offers approved profiles in this workspace, never the agent’s own nor another tenant’s', async () => {
-        const options = await listFlowSubagentOptions(author(), AGENTS.ed);
-        const ids = options.map((o) => o.profileId);
-        expect(ids).toContain(subProfileId);
-        expect(ids).not.toContain(edProfileId);
-        expect(options.every((o) => o.agentName.startsWith('agent ag-') && !o.agentName.includes('ag-b-'))).toBe(true);
-    });
-
     it('an EDITOR without the register key reads nothing here and saves nothing', async () => {
         const status = async (p: Promise<unknown>) => p.then(() => 200, (e: { status?: number }) => e.status ?? 500);
         expect(await status(previewProfileRunMessage(editor(), AGENTS.ed, 1))).toBe(403);
-        expect(await status(listFlowSubagentOptions(editor(), AGENTS.ed))).toBe(403);
         const body = flowVersionBody(BASE, draftFromFlow(FLOW)) as AgentProfileVersionInput;
         expect(await status(createAgentProfileVersion(editor(), AGENTS.ed, body))).toBe(403);
         expect(await prisma.agentProfileVersion.count({ where: { tenantId: TA, profileId: edProfileId } })).toBe(1);

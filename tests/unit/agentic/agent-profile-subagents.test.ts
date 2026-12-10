@@ -91,14 +91,15 @@ describe('1. the subset rules, by name', () => {
         };
         expect(AgentProfileVersionSchema.safeParse({ ...body, subagents: [sub()] }).success).toBe(true);
         expect(AgentProfileVersionSchema.safeParse({ ...body, subagents: [{ ...sub(), description: 'Reads risks.' }] }).success).toBe(false);
+        // Beside a flow since Phase 5.6: the shape passes, and the usecase asks
+        // the exact match by name.
         const withFlow = AgentProfileVersionSchema.safeParse({
             ...body,
             toolNames: undefined,
-            flow: { nodes: [], edges: [] },
+            flow: { nodes: [{ key: 'b', kind: 'subagent', label: 'rate', subagent: sub().name }], edges: [] },
             subagents: [sub()],
         });
-        expect(withFlow.success).toBe(false);
-        expect(JSON.stringify(withFlow.error?.issues)).toContain('SUBAGENTS_WITH_FLOW');
+        expect(withFlow.success).toBe(true);
     });
 });
 
