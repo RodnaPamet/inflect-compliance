@@ -95,15 +95,11 @@ export type FlowRunPreview =
 export interface AgentFlowEditorProps {
     tenantSlug: string;
     agentId: string;
-    /** This agent's profile, which a subagent step may not name. */
-    profileId: string;
     opened: OpenedFlowVersion;
     /** The approved version in force, when it is not the opened one. */
     inForce: { version: number; flow: AgentFlow | null } | null;
     /** The agent's current grants: the tool picker lists these and nothing else. */
     grants: string[];
-    /** Approved profiles in this workspace (`listFlowSubagentOptions`). */
-    subagentOptions: Array<{ profileId: string; agentName: string; version: number }>;
     preview: FlowRunPreview;
     /** `offerToolSet`'s verdict on each of the opened version's tools, or null when not shown. */
     toolStates: AgentCanvasProfileToolState[] | null;
@@ -117,7 +113,10 @@ export const LAYOUT_SAVE_DELAY_MS = 800;
 type Mode = 'edit' | 'diff';
 
 export function AgentFlowEditor(props: AgentFlowEditorProps) {
-    const { tenantSlug, agentId, profileId, opened, inForce, grants, subagentOptions, preview, toolStates, savedLayout } = props;
+    const { tenantSlug, agentId, opened, inForce, grants, preview, toolStates, savedLayout } = props;
+    // A subagent step names one of the OPENED version's own sub-agents (Phase
+    // 5.6), which are written on the Behaviour tab and carried through a save.
+    const subagents = opened.subagents;
     const t = useTranslations('agentFlow');
     const router = useRouter();
     const [draft, setDraft] = useState<FlowDraft>(() => draftFromFlow(opened.flow));
@@ -147,34 +146,33 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
         () =>
             diagnoseFlowDraft(draft, {
                 grants,
-                approvedProfileIds: subagentOptions.map((o) => o.profileId),
-                selfProfileId: profileId,
+                subagents,
                 outputKind,
             }),
-        [draft, grants, subagentOptions, profileId, outputKind],
+        [draft, grants, subagents, outputKind],
     );
     const changed = draftChangesFlow(opened.flow, draft);
     const canSave = changed && diagnostics.length === 0 && !busy;
     const layout = useMemo(() => layoutForDraft(draft, held), [draft, held]);
     const diff = useMemo(() => diffFlows(inForce?.flow ?? null, opened.flow), [inForce, opened.flow]);
 
-    const describe = useCallback((d: FlowDiagnostic) => t(`diagnostic.${d.code}`), [t]);
+    const describe = useCallback((d: FlowDiagnostic) => t(`diagnostic.${d.code}`, { subagent: d.subagent ?? '' }), [t]);
     const problemsOf = useCallback(
         (key: string) => diagnostics.filter((d) => d.nodeKey === key).map(describe),
         [diagnostics, describe],
-    );
-    const profileName = useCallback(
-        (id: string | undefined) => subagentOptions.find((o) => o.profileId === id)?.agentName ?? id ?? '',
-        [subagentOptions],
     );
     const detailOf = useCallback(
         (n: FlowDraftNode): string =>
             n.kind === 'read' || n.kind === 'propose'
                 ? n.tool || t('detail.noTool')
                 : n.kind === 'subagent'
-                  ? n.profileRef ? profileName(n.profileRef) : t('detail.noProfile')
+                  ? n.subagent
+                      ? n.subagent
+                      : n.profileRef
+                        ? t('detail.retiredProfile')
+                        : t('detail.noSubagent')
                   : t('detail.synthesis'),
-        [t, profileName],
+        [t],
     );
 
     // ─── What the canvas draws ──────────────────────────────────────
@@ -417,7 +415,7 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                 {mode === 'edit' && (
                     <aside className="space-y-default" data-testid="agent-flow-inspector">
                         {globalProblems.map((d) => (
-                            <InlineNotice key={d.code} variant="warning" data-testid={`agent-flow-diagnostic-${d.code}`}>
+                            <InlineNotice key={`${d.code}:${d.subagent ?? ''}`} variant="warning" data-testid={`agent-flow-diagnostic-${d.code}`}>
                                 {describe(d)}
                             </InlineNotice>
                         ))}
@@ -428,7 +426,7 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                                 step={step}
                                 draft={draft}
                                 grants={grants}
-                                subagentOptions={subagentOptions}
+                                subagents={subagents}
                                 problems={diagnostics.filter((d) => d.nodeKey === step.key)}
                                 describe={describe}
                                 onChange={(patch) => updateStep(step.key, patch)}
@@ -450,7 +448,7 @@ function StepInspector({
     step,
     draft,
     grants,
-    subagentOptions,
+    subagents,
     problems,
     describe,
     onChange,
@@ -460,7 +458,7 @@ function StepInspector({
     step: FlowDraftNode;
     draft: FlowDraft;
     grants: string[];
-    subagentOptions: AgentFlowEditorProps['subagentOptions'];
+    subagents: OpenedFlowVersion['subagents'];
     problems: FlowDiagnostic[];
     describe: (d: FlowDiagnostic) => string;
     onChange: (patch: Partial<FlowDraftNode>) => void;
@@ -474,10 +472,7 @@ function StepInspector({
         step.kind === 'read' || step.kind === 'propose'
             ? grants.filter((g) => mcpToolCapabilityClass(g) === step.kind).map((g) => ({ value: g, label: g }))
             : [];
-    const profileOptions: ComboboxOption[] = subagentOptions.map((o) => ({
-        value: o.profileId,
-        label: tStep('profileOption', { name: o.agentName, version: o.version }),
-    }));
+    const subagentOptions: ComboboxOption[] = subagents.map((s) => ({ value: s.name, label: s.name }));
     const nextOptions: ComboboxOption[] = draft.nodes
         .filter((n) => n.key !== step.key)
         .map((n) => ({ value: n.key, label: `${n.label} (${n.key})` }));
@@ -508,14 +503,15 @@ function StepInspector({
                 </FormField>
             )}
             {step.kind === 'subagent' && (
-                <FormField label={tStep('field.profile')}>
+                <FormField label={tStep('field.subagent')} hint={tStep('field.subagentHint')}>
                     <Combobox
-                        id="agent-flow-step-profile"
-                        options={profileOptions}
-                        selected={profileOptions.find((o) => o.value === step.profileRef) ?? null}
-                        setSelected={(o) => onChange({ profileRef: o?.value })}
-                        placeholder={tStep('field.profilePlaceholder')}
-                        emptyState={tStep('field.noProfilesHint')}
+                        id="agent-flow-step-subagent"
+                        options={subagentOptions}
+                        selected={subagentOptions.find((o) => o.value === step.subagent) ?? null}
+                        // Choosing a sub-agent replaces a retired profile target.
+                        setSelected={(o) => onChange({ subagent: o?.value, profileRef: undefined })}
+                        placeholder={tStep('field.subagentPlaceholder')}
+                        emptyState={tStep('field.noSubagentsHint')}
                     />
                 </FormField>
             )}

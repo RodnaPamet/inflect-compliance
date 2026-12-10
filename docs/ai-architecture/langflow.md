@@ -227,7 +227,7 @@ no element that the engine would ignore.
 | A tool on a node | `offerToolSet` offers only the flow's tools ∩ the agent's grants; save refuses an ungranted tool by name | enforced |
 | A propose node | propose-not-commit: the run can only queue `AgentProposal`s a human approves | enforced |
 | No propose node anywhere | the flow compiles to `readOnly: true`, so the run is offered the read surface only | enforced |
-| A subagent node | nothing today: no engine performs a `subagent` step (`flowStepKindsNotRun` in `agent-profile.ts`, so admission refuses a flow drawing one with `PROFILE_FLOW_NOT_RUNNABLE`, naming `SUBAGENT`), and the node's `profileRef` names another agent's profile, whose tools are not held to this version's | **not enforced**. Decided 2026-11-13 (decision 1 of the Delegation section of `docs/claude-tool-runner-design.md`): a version carries a flow or inline sub-agents, never both, and Phase 5.6 re-points the node at one of the version's own sub-agents |
+| A subagent node | since 5.6 the node names one of the version's own inline sub-agents, which the Tool Runner's `delegate` runs over a subset of the version's tools; save, approval and the run's compile hold the exact match (`checkFlowSubagentMatch`: every sub-agent named by a step, every step naming one). A node stored before 5.6 naming another profile is refused at approval (`FLOW_SUBAGENT_PROFILE_RETIRED`) and run by no engine | enforced on the Tool Runner (2026-12-10) |
 | A skill | the skill mount gate: a skill mounts only with an evaluation record | enforced |
 | Node order and edges | the operator's block lists the steps in order (5.2); the model may deviate | **advisory** — drawn dashed, and deviations shown on replay |
 | A checkpoint node | nothing today: no reasoning engine parks a run at a checkpoint | **not offered** until Phase 5.1 (D-L2-2, decided 2026-11-11) |
@@ -266,17 +266,18 @@ build and its review settled that the sub-phases below did not say:
   ignore.
 - Labels are scanned with the instructions by the skill text scan, because they
   reach the run message beside them.
-- `profileRef` is an `AgentProfile` id. A profile naming itself is refused
-  (`FLOW_SUBAGENT_SELF`); a longer loop through another profile's flow is not
-  yet detected, and nothing runs a `subagent` node before Phase 5.
+- `profileRef` was an `AgentProfile` id. Since Phase 5.6 a `subagent` node
+  names one of the version's own sub-agents (`subagent`) instead; a stored
+  node naming a profile still reads, is refused at save and approval
+  (`FLOW_SUBAGENT_PROFILE_RETIRED`) and runs on no engine.
 - A flow version runs only on an engine that performs every step it draws
   (`flowStepKindsNotRun` in `src/lib/agentic/agent-profile.ts`, per engine
   and per step kind): admission refuses any other with
   `PROFILE_FLOW_NOT_RUNNABLE`, naming the step kinds, before the run row
   exists, and so does the worker's pinned path. Since Phase 5.2 the Tool Runner
-  performs read, propose and synthesis steps; a `subagent` step runs on no
-  engine until 5.6, because it would reach a model with no way to delegate and
-  the run would record a delegation that never happened.
+  performs read, propose and synthesis steps, and since 5.6 a `subagent` step
+  naming one of the version's own sub-agents, which the run's `delegate` tool
+  runs.
 - The approver is shown what the hash covers. "No UI yet" held for authoring,
   but not for review: the Behaviour tab renders a version's flow as text
   (`describeFlowForReview`: every step in run order with its key, tool and
@@ -625,9 +626,10 @@ true now:
       - Diagnostics (an ungranted tool, a cycle, too many nodes) show inline
         before save, from the same schema the server enforces.
       - Landed: the tool picker lists grants of the step's kind; the subagent
-        picker is `listFlowSubagentOptions` (approved, in force, this tenant,
-        never the agent's own); `diagnoseFlowDraft` asks `checkAgentFlow` and
-        names the server's codes.
+        picker was `listFlowSubagentOptions` (approved, in force, this tenant,
+        never the agent's own) until 5.6 replaced it with the opened version's
+        own sub-agents; `diagnoseFlowDraft` asks `checkAgentFlow` and names the
+        server's codes.
 - [x] 3.5 en + bg message parity; rendered tests testid-first; `AGENT_PROFILES`
       and `AGENT_PROFILES_TENANTS` gate the editor, 404 before the permission
       check.
@@ -801,7 +803,7 @@ same canvas. A checkpoint can be drawn only once an engine will honour it.
       - a checkpoint parks the run;
       - an edited, unapproved flow does not run;
       - `LOCAL_ONLY` residency is unchanged by a flow.
-- [ ] 5.6 **The `subagent` node names an inline sub-agent** (owner decision 1
+- [x] 5.6 **The `subagent` node names an inline sub-agent** (owner decision 1
       of 2026-11-13, in the Delegation section of
       `docs/claude-tool-runner-design.md`).
       - The node's `profileRef` is replaced by the name of one of the
@@ -811,6 +813,21 @@ same canvas. A checkpoint can be drawn only once an engine will honour it.
         flow and sub-agents together, which the same decision refuses at save
         (`SUBAGENTS_WITH_FLOW`). How that refusal narrows for such a flow is
         put to the owner in this sub-phase's pull request, before any code.
+      - Landed 2026-12-10. The owner chose the EXACT MATCH that day: a version
+        carries a flow and sub-agents together only when every sub-agent is
+        named by a `subagent` step and every such step names one of them
+        (`checkFlowSubagentMatch` in `agent-flow.ts`; `FLOW_SUBAGENT_UNKNOWN`,
+        `SUBAGENT_NOT_IN_FLOW`), asked at save, at approval and when a run's
+        definition is compiled. `SUBAGENTS_WITH_FLOW` is gone. A sub-agent's
+        tools stay a subset of the version's, which with a flow are the drawn
+        steps' tools. A stored node naming a profile still reads, so its
+        reviewer sees it, and is refused by name
+        (`FLOW_SUBAGENT_PROFILE_RETIRED`) and run by no engine. The Tool
+        Runner's SUBAGENT brake was flipped in a commit of its own; the step
+        reaches the model as `[SUBAGENT] <label> (sub-agent: <name>)`, the word
+        the `delegate` tool takes. The flow editor's picker lists the opened
+        version's sub-agents (written on the Behaviour tab, carried through a
+        flow save), and the Behaviour tab keeps them beside a flow.
 
 **Prompt.**
 ```text

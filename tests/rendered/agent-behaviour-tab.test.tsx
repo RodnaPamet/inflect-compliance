@@ -946,17 +946,31 @@ describe('sub-agents (Step 2e, #4594)', () => {
         expect((within(editor).getByTestId('behaviour-editor-save') as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it('offers at most four, and none beside a drawn flow', async () => {
+    it('offers at most four, and keeps them beside a drawn flow (5.6)', async () => {
         const four = ['a_one', 'b_two', 'c_three', 'd_four'].map((name) => ({ ...READER, name }));
         renderTab(view([version({ subagents: four })]));
         fireEvent.click(screen.getByTestId('behaviour-write'));
         await screen.findByTestId('behaviour-editor');
         expect((screen.getByTestId('behaviour-subagent-add') as HTMLButtonElement).disabled).toBe(true);
         cleanup();
-        renderTab(view([version({ flow: FLOW_V1, toolNames: ['list_risks'] })]));
+        // Beside a flow the section is there, and the save carries both: the
+        // server asks that every sub-agent is named by one of the flow's steps.
+        const flowWithStep = {
+            nodes: [...FLOW_V1.nodes, { key: 'reader', kind: 'subagent' as const, label: 'Hand over', subagent: READER.name }],
+            edges: FLOW_V1.edges,
+        };
+        renderTab(view([version({ flow: flowWithStep, toolNames: ['list_risks'], subagents: [READER] })]));
         fireEvent.click(screen.getByTestId('behaviour-write'));
-        await screen.findByTestId('behaviour-editor');
-        expect(screen.queryByTestId('behaviour-subagents')).toBeNull();
+        const editor = await screen.findByTestId('behaviour-editor');
+        expect(within(editor).getByTestId('behaviour-subagents')).toBeTruthy();
+        fetchMock.mockResolvedValue(ok({ version: 2 }));
+        await act(async () => {
+            fireEvent.click(within(editor).getByTestId('behaviour-editor-save'));
+        });
+        const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+        expect(body.flow).toEqual(flowWithStep);
+        expect(body.subagents).toEqual([READER]);
+        expect(body).not.toHaveProperty('toolNames');
     });
 });
 

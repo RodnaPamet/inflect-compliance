@@ -35,8 +35,11 @@
  *
  * SUB-AGENTS (Step 2e, #4594) are written in their own section
  * (`BehaviourSubagentsSection`), whose pickers offer only the tools and skills
- * this version has selected. A version with a drawn flow carries none (owner
- * decision 1), so the section is absent beside a flow and the save sends none.
+ * this version has selected. Beside a drawn flow they are kept and sent too
+ * (Phase 5.6): every sub-agent must be named by one of the flow's sub-agent
+ * steps and every such step must name one of them, a rule the save refuses by
+ * name (`SUBAGENT_NOT_IN_FLOW`, `FLOW_SUBAGENT_UNKNOWN`) and the flow editor
+ * draws. Their tools are picked from the flow's tools.
  *
  * The actions sit at the end of the body, not in a `Sheet.Footer`: a footer's
  * last action must be a primary (`modal-action-order`) and the product-wide
@@ -94,7 +97,8 @@ const FIELD_OF_REFUSAL: Readonly<Record<string, Field>> = {
     SKILL_UNKNOWN: 'skills',
     SKILL_CATALOGUE_OVER_BUDGET: 'skills',
     SUBAGENTS_TOO_MANY: 'subagents',
-    SUBAGENTS_WITH_FLOW: 'subagents',
+    SUBAGENT_NOT_IN_FLOW: 'subagents',
+    FLOW_SUBAGENT_UNKNOWN: 'subagents',
     SUBAGENT_NAME_INVALID: 'subagents',
     SUBAGENT_NAME_DUPLICATE: 'subagents',
     SUBAGENT_INSTRUCTIONS_EMPTY: 'subagents',
@@ -172,16 +176,14 @@ export function BehaviourEditorSheet({
     // The starting version's sub-agents, kept as written: a sub-agent naming
     // something the version has since lost is marked in place, never trimmed.
     const [subagents, setSubagents] = useState<SubagentDraft[]>(
-        flow !== null
-            ? []
-            : (from?.subagents ?? []).map((s) => ({
-                  key: newSubagentKey(),
-                  name: s.name,
-                  instructions: s.instructions,
-                  toolNames: [...s.toolNames],
-                  skillKeys: s.skillRefs.map(skillKey),
-                  maxTurns: s.maxTurns,
-              })),
+        (from?.subagents ?? []).map((s) => ({
+            key: newSubagentKey(),
+            name: s.name,
+            instructions: s.instructions,
+            toolNames: [...s.toolNames],
+            skillKeys: s.skillRefs.map(skillKey),
+            maxTurns: s.maxTurns,
+        })),
     );
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<{ field: Field | null; message: string } | null>(null);
@@ -255,8 +257,8 @@ export function BehaviourEditorSheet({
             allowedTriggers: PROFILE_TRIGGERS.filter((x) => triggers.includes(x)),
             // The calls that wait for a person (Step 2f): sent only when there are any.
             ...(deferredToSend.length > 0 ? { deferredToolNames: deferredToSend } : {}),
-            // Sent only when there are any, and never beside a flow.
-            ...(flow === null && subagents.length > 0
+            // Sent only when there are any; beside a flow too since Phase 5.6.
+            ...(subagents.length > 0
                 ? {
                       subagents: subagents.map((s) => ({
                           name: s.name.trim(),
@@ -403,18 +405,16 @@ export function BehaviourEditorSheet({
                         {t('editor.skillsBudget', { used: catalogueBytes, budget })}
                     </p>
 
-                    {flow === null ? (
-                        <BehaviourSubagentsSection
-                            subagents={subagents}
-                            onChange={setSubagents}
-                            versionTools={toolNames}
-                            versionSkills={versionSkillChoices}
-                            versionMaxTurns={maxTurns}
-                            instructionsMaxChars={max}
-                            disabled={busy}
-                            error={fieldError('subagents')}
-                        />
-                    ) : null}
+                    <BehaviourSubagentsSection
+                        subagents={subagents}
+                        onChange={setSubagents}
+                        versionTools={toolNames}
+                        versionSkills={versionSkillChoices}
+                        versionMaxTurns={maxTurns}
+                        instructionsMaxChars={max}
+                        disabled={busy}
+                        error={fieldError('subagents')}
+                    />
 
                     <FormField label={t('field.modelTier')} description={t('editor.modelTierHint')}>
                         <RadioGroup

@@ -36,6 +36,8 @@
  */
 import {
     checkAgentFlow,
+    checkFlowSubagentMatch,
+    flowToolNames,
     FLOW_LABEL_MAX_CHARS,
     FLOW_MAX_NODES,
     FLOW_NODE_KINDS,
@@ -58,7 +60,13 @@ export interface FlowDraftNode {
     label: string;
     /** A read or propose step's tool; empty until chosen. */
     tool?: string;
-    /** A subagent step's profile; empty until chosen. */
+    /** A subagent step's sub-agent, one of the version's own; empty until chosen. */
+    subagent?: string;
+    /**
+     * A step stored before Phase 5.6 that names another profile. Kept so the
+     * step is shown and diagnosed (`FLOW_SUBAGENT_PROFILE_RETIRED`) until a
+     * sub-agent is chosen in its place; never written by this editor.
+     */
     profileRef?: string;
 }
 
@@ -86,7 +94,9 @@ export function draftFromFlow(flow: AgentFlow | null): FlowDraft {
                 case 'synthesis':
                     return { key: n.key, kind: n.kind, label: n.label };
                 case 'subagent':
-                    return { key: n.key, kind: n.kind, label: n.label, profileRef: n.profileRef };
+                    return n.subagent !== undefined
+                        ? { key: n.key, kind: n.kind, label: n.label, subagent: n.subagent }
+                        : { key: n.key, kind: n.kind, label: n.label, profileRef: n.profileRef };
             }
         }),
         edges: flow.edges.map((e) => ({ from: e.from, to: e.to })),
@@ -114,7 +124,9 @@ export function flowFromDraft(draft: FlowDraft): unknown {
                 case 'synthesis':
                     return { key: n.key, kind: n.kind, label };
                 case 'subagent':
-                    return { key: n.key, kind: n.kind, label, profileRef: n.profileRef ?? '' };
+                    return n.subagent || !n.profileRef
+                        ? { key: n.key, kind: n.kind, label, subagent: n.subagent ?? '' }
+                        : { key: n.key, kind: n.kind, label, profileRef: n.profileRef };
             }
         }),
         edges: draft.edges.map((e) => ({ from: e.from, to: e.to })),
@@ -174,25 +186,30 @@ export type FlowDiagnosticCode =
     | 'FLOW_EMPTY'
     | 'FLOW_LABEL_EMPTY'
     | 'FLOW_STEP_NEEDS_TOOL'
-    | 'FLOW_STEP_NEEDS_PROFILE'
+    | 'FLOW_STEP_NEEDS_SUBAGENT'
     | 'TOOL_NOT_GRANTED'
-    | 'FLOW_SUBAGENT_SELF'
-    | 'FLOW_SUBAGENT_NOT_APPROVED'
+    | 'FLOW_SUBAGENT_PROFILE_RETIRED'
+    | 'FLOW_SUBAGENT_UNKNOWN'
+    | 'SUBAGENT_NOT_IN_FLOW'
+    | 'SUBAGENT_TOOL_NOT_IN_VERSION'
     | 'FLOW_OUTPUT_KIND_CONFLICT';
 
 export interface FlowDiagnostic {
     code: FlowDiagnosticCode;
     /** The step it is about, when it is about one. */
     nodeKey?: string;
+    /** The sub-agent it is about, when it is about one rather than a step. */
+    subagent?: string;
 }
 
 export interface FlowDiagnosticContext {
     /** The agent's current grants: the only tools a step may name. */
     grants: readonly string[];
-    /** Approved profiles in this workspace a subagent step may name. */
-    approvedProfileIds: readonly string[];
-    /** This agent's own profile, which a subagent step may not name. */
-    selfProfileId: string | null;
+    /**
+     * The version's own sub-agents, with their tools: what a subagent step may
+     * name (Phase 5.6), and what must each be named by one.
+     */
+    subagents: ReadonlyArray<{ readonly name: string; readonly toolNames: readonly string[] }>;
     outputKind: 'ANSWER_ONLY' | 'ANSWER_AND_PROPOSALS';
 }
 
@@ -207,7 +224,7 @@ export function diagnoseFlowDraft(draft: FlowDraft, ctx: FlowDiagnosticContext):
     const out: FlowDiagnostic[] = [];
     if (draft.nodes.length > FLOW_MAX_NODES) out.push({ code: 'FLOW_TOO_MANY_NODES' });
     const granted = new Set(ctx.grants);
-    const approved = new Set(ctx.approvedProfileIds);
+    const defined = new Set(ctx.subagents.map((s) => s.name));
     for (const n of draft.nodes) {
         if (n.label.trim().length === 0 || n.label.length > FLOW_LABEL_MAX_CHARS) {
             out.push({ code: 'FLOW_LABEL_EMPTY', nodeKey: n.key });
@@ -221,16 +238,26 @@ export function diagnoseFlowDraft(draft: FlowDraft, ctx: FlowDiagnosticContext):
             }
         }
         if (n.kind === 'subagent') {
-            if (!n.profileRef) out.push({ code: 'FLOW_STEP_NEEDS_PROFILE', nodeKey: n.key });
-            else if (n.profileRef === ctx.selfProfileId) out.push({ code: 'FLOW_SUBAGENT_SELF', nodeKey: n.key });
-            else if (!approved.has(n.profileRef)) out.push({ code: 'FLOW_SUBAGENT_NOT_APPROVED', nodeKey: n.key });
+            if (n.subagent) {
+                if (!defined.has(n.subagent)) out.push({ code: 'FLOW_SUBAGENT_UNKNOWN', nodeKey: n.key });
+            } else if (n.profileRef) out.push({ code: 'FLOW_SUBAGENT_PROFILE_RETIRED', nodeKey: n.key });
+            else out.push({ code: 'FLOW_STEP_NEEDS_SUBAGENT', nodeKey: n.key });
         }
     }
     if (out.length > 0) return out;
     // The step-level rules hold; now the graph, exactly as the writer checks it.
     const checked = checkAgentFlow(flowFromDraft(draft));
     if (!checked.ok) return [{ code: checked.reason }];
-    return [];
+    // Then the version's sub-agents against the flow, as the save asks: each
+    // named by a step, and each using only the flow's tools.
+    const match = checkFlowSubagentMatch(checked.flow, ctx.subagents.map((s) => s.name));
+    if (!match.ok && match.reason === 'SUBAGENT_NOT_IN_FLOW') {
+        return match.detail.map((name) => ({ code: 'SUBAGENT_NOT_IN_FLOW', subagent: name }));
+    }
+    const flowTools = new Set(flowToolNames(checked.flow));
+    return ctx.subagents
+        .filter((s) => s.toolNames.some((t) => !flowTools.has(t)))
+        .map((s) => ({ code: 'SUBAGENT_TOOL_NOT_IN_VERSION', subagent: s.name }));
 }
 
 // ─── The save body ──────────────────────────────────────────────────
@@ -244,6 +271,17 @@ export interface FlowVersionBase {
     maxTurns: number;
     outputKind: string;
     allowedTriggers: readonly string[];
+    /**
+     * The version's own sub-agents, carried through whole (Phase 5.6): a flow
+     * save writes the next version, and leaving them out would drop them.
+     */
+    subagents: ReadonlyArray<{
+        name: string;
+        instructions: string;
+        toolNames: readonly string[];
+        skillRefs: ReadonlyArray<{ origin: 'repository' | 'tenant'; name: string }>;
+        maxTurns: number;
+    }>;
 }
 
 /**
@@ -263,6 +301,17 @@ export function flowVersionBody(base: FlowVersionBase, draft: FlowDraft): Record
         maxTurns: base.maxTurns,
         outputKind: base.outputKind,
         allowedTriggers: [...base.allowedTriggers],
+        ...(base.subagents.length > 0
+            ? {
+                  subagents: base.subagents.map((s) => ({
+                      name: s.name,
+                      instructions: s.instructions,
+                      toolNames: [...s.toolNames],
+                      skillRefs: s.skillRefs.map((r) => ({ origin: r.origin, name: r.name })),
+                      maxTurns: s.maxTurns,
+                  })),
+              }
+            : {}),
     };
 }
 
@@ -282,7 +331,7 @@ export interface FlowDiff {
 /**
  * What changed from the version in force (`before`) to the one under review
  * (`after`), step by step. A step is matched by key; it is `changed` when its
- * kind, label, tool or profile differs. Connections are compared as a set.
+ * kind, label, tool or sub-agent differs. Connections are compared as a set.
  */
 export function diffFlows(before: AgentFlow | null, after: AgentFlow | null): FlowDiff {
     const b = new Map((before?.nodes ?? []).map((n) => [n.key, JSON.stringify(n)]));

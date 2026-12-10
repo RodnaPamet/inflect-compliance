@@ -121,7 +121,8 @@ Inflect would host it in the worker, the same way it hosts Flue.
   encrypted in `AgentProfileVersion.subagentsJson`, frozen by the version
   trigger, covered by the content hash under its own domain (every existing
   version's hash unchanged), and refused by name at save and approval
-  (`SUBAGENT_*`, `SUBAGENTS_WITH_FLOW`). `delegate` (`tool-runner/delegate.ts`)
+  (`SUBAGENT_*`; beside a flow, the exact match of langflow Phase 5.6).
+  `delegate` (`tool-runner/delegate.ts`)
   is offered to the parent only and reported as engine-supplied
   (`when-subagents-defined`). A delegation runs a child loop through the same
   loop body as the parent (`runModelLoop`), over the parent's invocation, latch,
@@ -632,9 +633,11 @@ string, and therefore the hash, does not depend on the order the editor sent.
   `SUBAGENT_TOOL_NOT_IN_VERSION`, `SUBAGENT_SKILL_NOT_IN_VERSION` and
   `SUBAGENT_MAX_TURNS_ABOVE_VERSION`, all 400, each with the sub-agent's name
   and the offending tools or skills in `details`;
-- a version with a flow and sub-agents together is refused
-  (`SUBAGENTS_WITH_FLOW`). A version carries one or the other, never both
-  (owner decision 1).
+- a version with a flow and sub-agents together must match them exactly
+  (langflow Phase 5.6, owner decision 2026-12-10): every sub-agent named by a
+  `subagent` step and every such step naming one of them
+  (`FLOW_SUBAGENT_UNKNOWN`, `SUBAGENT_NOT_IN_FLOW`). This replaced owner
+  decision 1's "one or the other, never both" (`SUBAGENTS_WITH_FLOW`).
 
 The version's own grant, skill and catalogue checks need no change: a
 sub-agent's tools and skills are subsets of the version's, so a version whose
@@ -944,6 +947,10 @@ drawn to them.
    version must read all the text it runs. A node naming the version's own
    sub-agent needs a version that holds both, so how the refusal narrows for
    such a flow goes back to the owner in that step, before its code.
+   **Narrowed 2026-12-10** (langflow Phase 5.6): the owner chose the exact
+   match. A version may carry both when every sub-agent is named by a
+   `subagent` step and every such step names one of them;
+   `SUBAGENTS_WITH_FLOW` no longer exists.
 2. **No description.** A sub-agent has a name, instructions, tools, skills and
    `maxTurns`, and the parent chooses by name alone. Reason: nothing of a
    child's text reaches the parent's context.

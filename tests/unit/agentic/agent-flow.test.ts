@@ -7,7 +7,9 @@
  */
 import {
     checkAgentFlow,
+    checkFlowSubagentMatch,
     compileFlow,
+    FLOW_SUBAGENT_NAME_PATTERN,
     describeFlowForReview,
     flowToolNames,
     flowToolsAgree,
@@ -18,7 +20,7 @@ import {
     type AgentFlow,
 } from '@/lib/agentic/agent-flow';
 import { runMessage } from '@/lib/agentic/flue/run-message';
-import { flowStepKindsNotRun } from '@/lib/agentic/agent-profile';
+import { flowStepKindsNotRun, SUBAGENT_NAME_PATTERN } from '@/lib/agentic/agent-profile';
 import {
     OPERATOR_FLOW_INTRO,
     OPERATOR_INSTRUCTIONS_CLOSE,
@@ -33,6 +35,9 @@ import { assertEngineRunsProfiles } from '@/app-layer/usecases/agent-profile-run
 const READ = (key: string, tool = 'list_risks') => ({ key, kind: 'read' as const, label: `read ${key}`, tool });
 const PROPOSE = (key: string, tool = 'propose_risks') => ({ key, kind: 'propose' as const, label: `propose ${key}`, tool });
 const SYNTH = (key: string) => ({ key, kind: 'synthesis' as const, label: `answer ${key}` });
+const SUBAGENT = (key: string, subagent = 'rater') => ({ key, kind: 'subagent' as const, label: `delegate ${key}`, subagent });
+/** A step stored before Phase 5.6, naming another profile. */
+const RETIRED = (key: string, profileRef = 'prof-rater') => ({ key, kind: 'subagent' as const, label: `delegate ${key}`, profileRef });
 
 function ok(raw: unknown): AgentFlow {
     const r = checkAgentFlow(raw);
@@ -77,7 +82,52 @@ describe('a flow is a bounded acyclic graph', () => {
         expect(reason({ nodes: [{ ...READ('a'), scope: 'admin:*' }], edges: [] })).toBe('FLOW_INVALID');
         expect(reason({ nodes: [READ('a')], edges: [], grants: ['propose_risks'] })).toBe('FLOW_INVALID');
         expect(reason({ nodes: [{ key: 'a', kind: 'synthesis', label: 'x', tool: 'list_risks' }], edges: [] })).toBe('FLOW_INVALID');
-        expect(reason({ nodes: [{ key: 'a', kind: 'subagent', label: 'x' }], edges: [] })).toBe('FLOW_INVALID');
+    });
+
+    it('a sub-agent step names exactly one target, by name (5.6)', () => {
+        expect(reason({ nodes: [READ('a'), { key: 'b', kind: 'subagent', label: 'x' }], edges: [] })).toBe('FLOW_SUBAGENT_TARGET');
+        expect(
+            reason({ nodes: [READ('a'), { ...SUBAGENT('b'), profileRef: 'p' }], edges: [] }),
+        ).toBe('FLOW_SUBAGENT_TARGET');
+        // A sub-agent's name is a sub-agent's name: the pattern the version's own list holds.
+        expect(reason({ nodes: [READ('a'), SUBAGENT('b', 'Risk-Rater')], edges: [] })).toBe('FLOW_INVALID');
+        expect(reason({ nodes: [READ('a'), SUBAGENT('b')], edges: [] })).toBe('OK');
+        // A stored pre-5.6 step still READS, so its version can be shown and refused by name.
+        expect(reason({ nodes: [READ('a'), RETIRED('b')], edges: [] })).toBe('OK');
+    });
+
+    it("the flow's sub-agent name pattern is the version's", () => {
+        expect(FLOW_SUBAGENT_NAME_PATTERN.source).toBe(SUBAGENT_NAME_PATTERN.source);
+        expect(FLOW_SUBAGENT_NAME_PATTERN.flags).toBe(SUBAGENT_NAME_PATTERN.flags);
+    });
+});
+
+describe('the exact match between a flow and the version\'s sub-agents (5.6)', () => {
+    const flow = (...nodes: unknown[]) => ok({ nodes: [READ('a'), ...nodes], edges: [] });
+    const reasonOf = (f: AgentFlow, names: string[]) => {
+        const m = checkFlowSubagentMatch(f, names);
+        return m.ok ? 'OK' : `${m.reason}:${m.detail.join(',')}`;
+    };
+
+    it('every sub-agent named by a step and every step naming one passes; a step may name one twice', () => {
+        expect(reasonOf(flow(SUBAGENT('b', 'rater'), SUBAGENT('c', 'scorer')), ['rater', 'scorer'])).toBe('OK');
+        expect(reasonOf(flow(SUBAGENT('b', 'rater'), SUBAGENT('c', 'rater')), ['rater'])).toBe('OK');
+        expect(reasonOf(flow(), [])).toBe('OK');
+    });
+
+    it('a step naming a sub-agent the version does not define is refused, naming the step', () => {
+        expect(reasonOf(flow(SUBAGENT('b', 'rater')), [])).toBe('FLOW_SUBAGENT_UNKNOWN:b');
+        expect(reasonOf(flow(SUBAGENT('b', 'rater')), ['scorer'])).toBe('FLOW_SUBAGENT_UNKNOWN:b');
+    });
+
+    it('a sub-agent no step names is refused, naming the sub-agent', () => {
+        expect(reasonOf(flow(SUBAGENT('b', 'rater')), ['rater', 'scorer'])).toBe('SUBAGENT_NOT_IN_FLOW:scorer');
+        expect(reasonOf(flow(), ['rater'])).toBe('SUBAGENT_NOT_IN_FLOW:rater');
+    });
+
+    it('a step naming another profile matches nothing, and is named first', () => {
+        expect(reasonOf(flow(RETIRED('b')), [])).toBe('FLOW_SUBAGENT_PROFILE_RETIRED:b');
+        expect(reasonOf(flow(RETIRED('b'), SUBAGENT('c', 'rater')), ['rater'])).toBe('FLOW_SUBAGENT_PROFILE_RETIRED:b');
     });
 });
 
@@ -170,11 +220,15 @@ describe('compileFlow', () => {
         ]);
     });
 
-    it('the Tool Runner performs read, propose and synthesis steps; a sub-agent step runs on no engine yet', () => {
+    it("the Tool Runner performs read, propose, synthesis and sub-agent steps; a step naming another profile runs nowhere", () => {
         const readOnly = compileFlow(ok({ nodes: [READ('a'), SYNTH('b')], edges: [{ from: 'a', to: 'b' }] }));
         expect(flowStepKindsNotRun('tool-runner', readOnly)).toEqual([]);
-        const withSub = { stepsSpec: [...readOnly.stepsSpec, { kind: 'SUBAGENT' as const, label: 'x' }] };
-        expect(flowStepKindsNotRun('tool-runner', withSub)).toEqual(['SUBAGENT']);
+        const withSub = { stepsSpec: [...readOnly.stepsSpec, { kind: 'SUBAGENT' as const, label: 'x', subagent: 'rater' }] };
+        expect(flowStepKindsNotRun('tool-runner', withSub)).toEqual([]);
+        expect(flowStepKindsNotRun('managed-agents', withSub)).toEqual(['READ', 'SYNTHESIS', 'SUBAGENT']);
+        // A step naming another profile (pre-5.6) is run by no engine, whatever the table says.
+        const retired = { stepsSpec: [...readOnly.stepsSpec, { kind: 'SUBAGENT' as const, label: 'x' }] };
+        expect(flowStepKindsNotRun('tool-runner', retired)).toEqual(['SUBAGENT']);
         for (const driver of ['static', 'flue', 'managed-agents'] as const) {
             expect(flowStepKindsNotRun(driver, readOnly)).toEqual(['READ', 'SYNTHESIS']);
         }
@@ -204,17 +258,17 @@ describe('the request body', () => {
 });
 
 describe('what the approver is shown is everything the hash covers', () => {
-    const SUB = (key: string, profileRef = 'prof-rater') => ({ key, kind: 'subagent' as const, label: `delegate ${key}`, profileRef });
+    const SUB = SUBAGENT;
     const base = ok({
         nodes: [READ('a'), SUB('b'), SYNTH('c')],
         edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }],
     });
     const text = describeFlowForReview(base);
 
-    it('lists every step in run order with its key, tool and profile reference, then every connection', () => {
+    it('lists every step in run order with its key, tool and sub-agent, then every connection', () => {
         expect(text.split('\n')).toEqual([
             '1. [READ] read a (tool: list_risks) {a}',
-            '2. [SUBAGENT] delegate b {b} (profile: prof-rater)',
+            '2. [SUBAGENT] delegate b (sub-agent: rater) {b}',
             '3. [SYNTHESIS] answer c {c}',
             '',
             'a -> b',
@@ -226,7 +280,8 @@ describe('what the approver is shown is everything the hash covers', () => {
         const variants: AgentFlow[] = [
             ok({ nodes: [{ ...READ('a'), label: 'read a, and every owner email' }, SUB('b'), SYNTH('c')], edges: base.edges }),
             ok({ nodes: [READ('a', 'list_controls'), SUB('b'), SYNTH('c')], edges: base.edges }),
-            ok({ nodes: [READ('a'), SUB('b', 'prof-other'), SYNTH('c')], edges: base.edges }),
+            ok({ nodes: [READ('a'), SUB('b', 'scorer'), SYNTH('c')], edges: base.edges }),
+            ok({ nodes: [READ('a'), RETIRED('b'), SYNTH('c')], edges: base.edges }),
             ok({ nodes: [READ('a'), SUB('b'), SYNTH('c')], edges: [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }] }),
             ok({ nodes: [READ('a'), SUB('b'), SYNTH('c')], edges: [{ from: 'b', to: 'c' }] }),
         ];
@@ -234,6 +289,12 @@ describe('what the approver is shown is everything the hash covers', () => {
             expect(serializeAgentFlow(v)).not.toBe(serializeAgentFlow(base));
             expect(describeFlowForReview(v)).not.toBe(text);
         }
+    });
+
+    it('a step stored before 5.6 shows the profile it named, so its reviewer sees why it is refused', () => {
+        expect(describeFlowForReview(ok({ nodes: [READ('a'), RETIRED('b')], edges: [] })).split('\n')[1]).toBe(
+            '2. [SUBAGENT] delegate b {b} (profile: prof-rater)',
+        );
     });
 
     it('a flow with no connections says so rather than showing nothing', () => {
@@ -253,8 +314,8 @@ describe('admission: a drawn flow runs only on an engine that performs every ste
         return 'NO_REFUSAL';
     };
 
-    it('a subagent step is never handed to an engine that cannot delegate: every engine refuses the flow', () => {
-        const compiled = compileFlow(ok({ nodes: [READ('a'), { key: 'b', kind: 'subagent', label: 'rate', profileRef: 'p' }], edges: [] }));
+    it('a step naming another profile is never handed to an engine: every engine refuses the flow', () => {
+        const compiled = compileFlow(ok({ nodes: [READ('a'), RETIRED('b')], edges: [] }));
         expect(reasonOfCall(() => assertEngineRunsProfiles('tool-runner', spec(compiled)))).toBe('PROFILE_FLOW_NOT_RUNNABLE');
         expect(reasonOfCall(() => assertEngineRunsProfiles('tool-runner', spec()))).toBe('NO_REFUSAL');
         expect(reasonOfCall(() => assertEngineRunsProfiles('static', spec(compiled)))).toBe('PROFILE_NEEDS_REASONING_ENGINE');
@@ -267,8 +328,14 @@ describe('admission: a drawn flow runs only on an engine that performs every ste
         expect(reasonOfCall(() => assertEngineRunsProfiles('managed-agents', spec(compiled)))).toBe('PROFILE_FLOW_NOT_RUNNABLE');
     });
 
+    it("a step naming one of the version's own sub-agents runs on the Tool Runner (5.6)", () => {
+        const compiled = compileFlow(ok({ nodes: [READ('a'), SUBAGENT('b')], edges: [{ from: 'a', to: 'b' }] }));
+        expect(reasonOfCall(() => assertEngineRunsProfiles('tool-runner', spec(compiled)))).toBe('NO_REFUSAL');
+        expect(reasonOfCall(() => assertEngineRunsProfiles('managed-agents', spec(compiled)))).toBe('PROFILE_FLOW_NOT_RUNNABLE');
+    });
+
     it('the refusal names the step kinds the engine does not perform', () => {
-        const compiled = compileFlow(ok({ nodes: [READ('a'), { key: 'b', kind: 'subagent', label: 'rate', profileRef: 'p' }], edges: [] }));
+        const compiled = compileFlow(ok({ nodes: [READ('a'), RETIRED('b')], edges: [] }));
         let details: unknown = null;
         try {
             assertEngineRunsProfiles('tool-runner', spec(compiled));

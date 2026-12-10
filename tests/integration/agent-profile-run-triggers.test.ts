@@ -258,13 +258,20 @@ describeFn("a profile version's allowedTriggers decides every start path (real D
         });
     });
 
-    // Phase 5.2 of docs/ai-architecture/langflow.md: the Tool Runner performs a
-    // drawn flow's read, propose and synthesis steps; a `subagent` step runs on
-    // no engine yet. Each cell is admission through a real start path, and the
+    // Phases 5.2 and 5.6 of docs/ai-architecture/langflow.md: the Tool Runner
+    // performs a drawn flow's read, propose and synthesis steps, and a
+    // `subagent` step names one of the version's own sub-agents. Each cell is admission through a real start path, and the
     // worker's own re-resolution of what admission pinned.
     describe('a drawn flow (Phase 5.2)', () => {
-        const flowVersion = (nodes: unknown[], edges: unknown[]): AgentProfileVersionInput =>
-            ({ ...version(['AUTOMATION']), toolNames: undefined, flow: { nodes, edges } }) as unknown as AgentProfileVersionInput;
+        const flowVersion = (nodes: unknown[], edges: unknown[], extra: Partial<AgentProfileVersionInput> = {}): AgentProfileVersionInput =>
+            ({ ...version(['AUTOMATION']), toolNames: undefined, flow: { nodes, edges }, ...extra }) as unknown as AgentProfileVersionInput;
+        const RATER = {
+            name: 'rater',
+            instructions: 'Rate each risk from one to five.',
+            toolNames: ['list_risks'],
+            skillRefs: [],
+            maxTurns: 3,
+        };
         const approveNext = async (input: AgentProfileVersionInput): Promise<string> => {
             const created = await createAgentProfileVersion(author(), AGENTS.automation, input);
             await submitAgentProfileVersion(author(), AGENTS.automation, created.version);
@@ -298,19 +305,31 @@ describeFn("a profile version's allowedTriggers decides every start path (real D
             expect(def?.readOnly).toBe(true);
         });
 
-        it('a flow with a sub-agent step is refused by name, before any run row', async () => {
+        it("a flow with a step naming the version's own sub-agent starts a run, and the worker re-resolves both (5.6)", async () => {
             const key = await approveNext(
                 flowVersion(
                     [
                         { key: 'risks', kind: 'read', label: 'Gather the open risks', tool: 'list_risks' },
-                        { key: 'rate', kind: 'subagent', label: 'Ask the Ask agent to rate them', profileRef: PROFILE_IDS.ask },
+                        { key: 'rate', kind: 'subagent', label: 'Ask the rater to rate them', subagent: 'rater' },
                     ],
                     [{ from: 'risks', to: 'rate' }],
+                    { subagents: [RATER] },
                 ),
             );
-            const before = await runsOf(key);
-            expect(await reasonOf(invoke(AGENTS.automation, key))).toBe('PROFILE_FLOW_NOT_RUNNABLE');
-            expect(await runsOf(key)).toBe(before);
+            const out = await invoke(AGENTS.automation, key);
+            expect(out.refusal).toBeNull();
+            expect(out.runId).not.toBeNull();
+            const run = await prisma.workflowRun.findUniqueOrThrow({
+                where: { id: out.runId! },
+                select: { id: true, workflowKey: true, profileVersionId: true, profileInstructionsHash: true, driver: true },
+            });
+            expect(run.driver).toBe('TOOL_RUNNER');
+            const def = await resolvePinnedRunDefinition(author(), run);
+            expect(def?.profile?.flow?.stepsSpec.map((st) => [st.kind, st.subagent ?? null])).toEqual([
+                ['READ', null],
+                ['SUBAGENT', 'rater'],
+            ]);
+            expect(def?.profile?.subagents?.map((s) => s.name)).toEqual(['rater']);
         });
     });
 });

@@ -19,7 +19,7 @@ import { getTranslations } from 'next-intl/server';
 
 import { getTenantCtx } from '@/app-layer/context';
 import { projectAgentForCanvas } from '@/app-layer/usecases/agent-canvas-projection';
-import { getAgentProfile, listFlowSubagentOptions } from '@/app-layer/usecases/agent-profiles';
+import { getAgentProfile } from '@/app-layer/usecases/agent-profiles';
 import { getAgentFlowLayout } from '@/app-layer/usecases/agent-profile-flow-layout';
 import { previewProfileRunMessage } from '@/app-layer/usecases/agent-profile-runs';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
@@ -63,8 +63,7 @@ export default async function AgentFlowPage({ params }: { params: Promise<{ tena
 
     const current = view.profile.currentApprovedVersion;
     const inForceRow = current !== null && current !== opened.version ? view.versions.find((v) => v.version === current) : undefined;
-    const [subagentOptions, preview, savedLayout] = await Promise.all([
-        listFlowSubagentOptions(ctx, agentId),
+    const [preview, savedLayout] = await Promise.all([
         previewProfileRunMessage(ctx, agentId, opened.version),
         getAgentFlowLayout(ctx, agentId),
     ]);
@@ -77,7 +76,6 @@ export default async function AgentFlowPage({ params }: { params: Promise<{ tena
             editor={{
                 tenantSlug,
                 agentId,
-                profileId: view.profile.profileId,
                 opened: {
                     version: opened.version,
                     status: opened.status,
@@ -89,10 +87,10 @@ export default async function AgentFlowPage({ params }: { params: Promise<{ tena
                     maxTurns: opened.maxTurns,
                     outputKind: opened.outputKind,
                     allowedTriggers: opened.allowedTriggers,
+                    subagents: opened.subagents,
                 },
                 inForce: inForceRow ? { version: inForceRow.version, flow: inForceRow.flow } : null,
                 grants: view.options.tools,
-                subagentOptions,
                 preview,
                 toolStates: projection.profile.state === 'SHOWN' ? projection.profile.tools : null,
                 savedLayout,

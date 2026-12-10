@@ -96,7 +96,14 @@ import {
     type ProfileSubagent,
     type ProfileTrigger,
 } from '@/lib/agentic/agent-profile';
-import { compileFlow, flowToolsAgree, parseStoredAgentFlow, type CompiledFlow } from '@/lib/agentic/agent-flow';
+import {
+    checkFlowSubagentMatch,
+    compileFlow,
+    flowToolsAgree,
+    parseStoredAgentFlow,
+    type AgentFlow,
+    type CompiledFlow,
+} from '@/lib/agentic/agent-flow';
 import { operatorInstructionsLines } from '@/lib/agentic/operator-instructions';
 import { runMessage } from '@/lib/agentic/flue/run-message';
 import { readRecordedRunDriver, readStoredDriverMode } from '@/lib/agentic/agent-driver-stored-mode';
@@ -226,18 +233,18 @@ function compileProfileDefinition(
     // tools are not the version's tools, runs nothing rather than running as a
     // version with no flow.
     let flow: CompiledFlow | undefined;
+    let parsedFlow: AgentFlow | null = null;
     if (row.flowJson !== null) {
-        const parsed = parseStoredAgentFlow(row.flowJson);
-        if (!parsed || !flowToolsAgree(parsed, row.toolNames)) return null;
-        flow = compileFlow(parsed);
+        parsedFlow = parseStoredAgentFlow(row.flowJson);
+        if (!parsedFlow || !flowToolsAgree(parsedFlow, row.toolNames)) return null;
+        flow = compileFlow(parsedFlow);
     }
     // The sub-agents, read back as strictly (Step 2e): a list this build
-    // cannot parse, one stored beside a flow, or one whose sets are no longer
-    // subsets of the version's own, compiles to nothing. A version with
-    // sub-agents is never run as though it had none.
+    // cannot parse, or one whose sets are no longer subsets of the version's
+    // own, compiles to nothing. A version with sub-agents is never run as
+    // though it had none.
     let subagents: readonly ProfileSubagent[] | undefined;
     if (row.subagentsJson !== null) {
-        if (row.flowJson !== null) return null;
         const parsed = parseStoredProfileSubagents(row.subagentsJson, {
             toolNames: row.toolNames,
             skillRefs,
@@ -245,6 +252,15 @@ function compileProfileDefinition(
         });
         if (!parsed) return null;
         subagents = parsed;
+    }
+    // Beside a flow, the exact match (Phase 5.6): every sub-agent named by a
+    // step, every step naming one. A row that breaks it was not written by the
+    // writer and runs nothing. The one mismatch let through is a step naming
+    // another profile (stored before 5.6): it compiles, and admission refuses
+    // it BY NAME through `flowStepKindsNotRun`, which no engine runs.
+    if (parsedFlow) {
+        const match = checkFlowSubagentMatch(parsedFlow, (subagents ?? []).map((s) => s.name));
+        if (!match.ok && match.reason !== 'FLOW_SUBAGENT_PROFILE_RETIRED') return null;
     }
     // The deferred tools (Step 2f), read back as strictly: a list this build
     // would not have written (unsorted, a tool the version lacks, a read tool,
