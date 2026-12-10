@@ -317,6 +317,9 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // #4150 (Claude agents 2c) — the Behaviour tab's Test run, which its button
     // calls; a route the product reaches for from that page, not a destination.
     't/[tenantSlug]/admin/agents/[agentId]/profile/versions/[version]/test-run/route.ts',
+    // Canvas 3.2 (2026-12-10) — where the flow's boxes sit. The editor calls it
+    // after a move; a route the editor reaches for, not a destination.
+    't/[tenantSlug]/admin/agents/[agentId]/profile/flow-layout/route.ts',
     't/[tenantSlug]/admin/agents/kill-switch/route.ts',
     // #3670 — the owner-orphan pass's mode and its recorded passes. API-only
     // until a page renders them, like the ownership transfer it hands its

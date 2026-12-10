@@ -200,6 +200,9 @@ const ADMIN_ONLY_ROUTES = [
     'admin/agents/[agentId]/profile/versions/[version]/retire/route.ts',
     // Step 2c (#4150): start a read-only Test run of a version, as the agent.
     'admin/agents/[agentId]/profile/versions/[version]/test-run/route.ts',
+    // Canvas 3.2 (2026-12-10): where the flow's boxes sit, read and saved
+    // under the same register key; a layout, never a version.
+    'admin/agents/[agentId]/profile/flow-layout/route.ts',
     // The versioned runtime policy card (Agentic 5) — its own key,
     // `admin.agent_policy_card`, and the WIDEST of the three: a card declares
     // the permitted tools, the data rung, the autonomy rung and both action

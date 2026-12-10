@@ -11,7 +11,8 @@
  * the workspace (before it asks for any permission) and 403 without
  * `admin.agent_registry`. So an EDITOR, or anybody without the register key,
  * opens nothing here, and there is nothing here to save with: the editor's one
- * write is the existing version route, which asks the same key again.
+ * governed write is the existing version route, and the layout of its boxes
+ * (Phase 3.2) is saved through `saveAgentFlowLayout`; both ask the same key again.
  */
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
@@ -19,6 +20,7 @@ import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
 import { projectAgentForCanvas } from '@/app-layer/usecases/agent-canvas-projection';
 import { getAgentProfile, listFlowSubagentOptions } from '@/app-layer/usecases/agent-profiles';
+import { getAgentFlowLayout } from '@/app-layer/usecases/agent-profile-flow-layout';
 import { previewProfileRunMessage } from '@/app-layer/usecases/agent-profile-runs';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { AppError, NotFoundError } from '@/lib/errors/types';
@@ -61,9 +63,10 @@ export default async function AgentFlowPage({ params }: { params: Promise<{ tena
 
     const current = view.profile.currentApprovedVersion;
     const inForceRow = current !== null && current !== opened.version ? view.versions.find((v) => v.version === current) : undefined;
-    const [subagentOptions, preview] = await Promise.all([
+    const [subagentOptions, preview, savedLayout] = await Promise.all([
         listFlowSubagentOptions(ctx, agentId),
         previewProfileRunMessage(ctx, agentId, opened.version),
+        getAgentFlowLayout(ctx, agentId),
     ]);
 
     return (
@@ -92,6 +95,7 @@ export default async function AgentFlowPage({ params }: { params: Promise<{ tena
                 subagentOptions,
                 preview,
                 toolStates: projection.profile.state === 'SHOWN' ? projection.profile.tools : null,
+                savedLayout,
             }}
         />
     );

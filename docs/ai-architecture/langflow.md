@@ -566,10 +566,11 @@ true now:
   its flow replaced (`flowVersionBody`, which takes no layout). Moving a box
   writes nothing: Save reads `draftChangesFlow`, which compares the stored
   flow text. No new route, no new permission.
-- The layout is computed from the flow by `computeAutoLayout` and the
-  session's moves are kept for the session. **No layout record is stored
-  yet**, so moves are lost on reload; the record (a table, so a migration) is
-  open.
+- The layout is stored (3.2, 2026-12-10): `AgentProfileFlowLayout`, one
+  record per profile keyed by step key, outside every version. The editor opens
+  with each box where it was left and places a step the record does not name
+  with `computeAutoLayout`; a moment after a box stops moving it saves the whole
+  displayed layout to `PUT …/profile/flow-layout`.
 - Not reused yet: the process canvas's history sidebar and its
   `CanvasDiffOverlay`. The approver's diff is drawn by the agent-flow canvas
   itself (Phase 4.3 below).
@@ -583,7 +584,7 @@ true now:
       Phase 2 view, so an agent's view and its editor are one canvas.
       Landed without the history sidebar, and opened from the Phase 2 view
       rather than the Behaviour tab, whose canvas link (2.3) opens that view. The palette is `AGENT_FLOW_PALETTE`, the schema's four kinds.
-- [~] 3.2 **Layout and logic kept apart**, as VR-3 does for rules. The
+- [x] 3.2 **Layout and logic kept apart**, as VR-3 does for rules. The
       agent-flow serializer meets the canvas serializer's round-trip contract
       (#2963): loading a version and saving it with no edit produces the same
       `flowJson` and the same layout, byte for byte, so no spurious DRAFT
@@ -595,7 +596,17 @@ true now:
         shape as `vr3-sync-invariant`.
       - Landed for logic: the round trip is byte-identical and an unedited
         draft offers no save; tests assert the save body carries no position
-        and the layout no logic. The layout record is not stored yet.
+        and the layout no logic.
+      - Landed for layout (2026-12-10; owner decisions that day: one record
+        per PROFILE, keyed by step key, so the boxes stay put across versions;
+        the editor's key, `admin.agent_registry`; every change audited with
+        the number of boxes and never a position). `AgentProfileFlowLayout`
+        has one writer, `usecases/agent-profile-flow-layout.ts`, behind
+        `GET`/`PUT …/admin/agents/:id/profile/flow-layout`; its schema admits
+        a map of step key to `{ x, y }` and nothing else, and a save identical
+        to the stored layout writes nothing. The editor saves the whole
+        displayed layout 800 ms after the last move, and sends a pending save
+        when it closes.
 - [x] 3.3 **No second write path.** The canvas saves logic only by calling the
       Phase 1 usecase, which requires `admin.agent_registry`.
       - This is the 2026-07-29 escalation, closed in advance: the canvas must
