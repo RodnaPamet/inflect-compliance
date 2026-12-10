@@ -1,0 +1,211 @@
+# Infleqt Audit
+
+> **Status: living design** — a product for audit firms, carved out of Inflect
+> Compliance by an edition setting. The **Current state** section is true
+> today. The **Roadmap** section is the plan, one pull request per subphase,
+> with one issue each. If the code contradicts a fact
+> here, the code wins and the pull request that finds it corrects this
+> document.
+
+## Current state (true today)
+
+Nothing of Infleqt Audit is built. What it stands on exists in Inflect
+Compliance and is described in `docs/auditor-workspace-design.md`: audits and
+their subpages, fieldwork by the Auditor role, findings review, comments,
+and evidence requests with their screens, notifications and due reminders.
+Organizations hold workspaces, and the External auditor role shows how a role
+is confined to its own pages.
+
+## What it is
+
+Auditors plan and run an audit, test controls, ask the client for evidence and
+analyse the client's inventory and product margins. The client's people see
+only the requests asked of their company and a dashboard of them.
+
+## Owner decisions (2026-12-10)
+
+
+| # | Decision |
+| --- | --- |
+| 1 | Same codebase. A per-deployment edition setting hides everything outside the audit product. No fork. |
+| 2 | Its own deployment: a new VM (2 CPUs, about 12 GB) in the same GCP project, its own database and domain. |
+| 3 | The audit firm is the organization. Each client is one workspace, kept open across years with a new audit each year. |
+| 4 | Inflect Compliance keeps its audit features unchanged. Both products get the same fixes. |
+| 5 | Financial and operational audits. Auditors keep Audits (all subpages), Controls, Risks, Frameworks, Inventory, Evidence, Findings, Tasks, Calendar and Reports. |
+| 6 | Hidden in this edition: AI agents and Ask, AI systems, Vulnerabilities, NIS2, Assets, Policies, Vendors, Incidents, Processes and the rest of the security pages. |
+| 7 | Firm staff reuse existing roles, relabelled: Owner and Admin (partner, manager), Auditor (staff). |
+| 8 | A new Client role in its own frame, at two levels. A Client manager sees all of the company's requests and reassigns among colleagues. A Client contributor sees only requests asked of them. |
+| 9 | Client users always enrol MFA. Only a firm Owner or Admin invites them. |
+| 10 | A new audit dashboard replaces the compliance dashboard, with a client view. |
+| 11 | Inventory is a new stock register per audit, not the Assets page relabelled. |
+| 12 | Client data arrives as files answering an evidence request. ERP connectors come in a later phase. |
+| 13 | Inventory covers four procedures: stock count against book, valuation, slow-moving and obsolete stock, cut-off and roll-forward. |
+| 14 | Profitability ships as full analytics: margins, exceptions, trends, product-group drill-down, comparison between audits. |
+| 15 | Data size: up to a few million rows per audit. |
+| 16 | First release is the exchange alone (Phases 0 to 5). Inventory and profitability follow. |
+| 17 | You set up each firm by hand and invoice outside the product. No public sign-up, no Stripe. |
+| 18 | English and Bulgarian from the first release, client pages and emails included. |
+| 19 | One Client role with a level (manager or contributor) on the membership, not two roles. |
+| 20 | Partners and managers reach every client through the organization. A staff auditor is added to each client workspace they work on and sees no others. |
+| 21 | Comments on an evidence request are visible to both sides. Auditors' private discussion stays on findings, controls and checklist items, which the client never sees. |
+| 22 | A client user sees the names of the auditors who ask and comment. |
+| 23 | A new client workspace starts with no framework; the auditor installs what the engagement needs. |
+| 24 | The firm sets a retention period per client workspace for uploaded files, using the existing evidence retention flow. |
+| 25 | The product runs on its own domain. The name is not chosen; it stays a setting until Phase 5. |
+| 26 | Analyses run in the product's own Postgres on summary tables filled by background jobs. |
+| 27 | No engagement-closing flow: workspaces stay open across years, and removing a client is the existing workspace deletion. |
+
+## Rules every step obeys
+
+
+1. One pull request per subphase, each with tests that fail when the behaviour regresses.
+2. Hidden means refused by the server: at the edge, in the page layout and in the API. Never only a missing menu item.
+3. Inflect Compliance behaves exactly as before with the edition unset. Every phase's hardening proves it.
+4. A new role or enum value lands in two deploys: every reader first, the writer second.
+5. Client data is untrusted input: size-capped, validated, virus-scanned, rendered as text, never logged row by row.
+6. An import or analysis that is partial, truncated or empty is recorded as such with a named reason. It is never reported as complete, and zero rows is never a clean result.
+7. Every new screen ships in English and Bulgarian and works on a 360 px phone.
+8. If a step would have to deviate from this document, stop and ask.
+
+
+## Roadmap (future direction)
+
+Phases 0 to 5 are the first release. Each subphase is one pull request and one
+issue.
+
+
+### Phase 0: edition foundation
+
+| Sub | What |
+| --- | --- |
+| 0a | This document committed as the design, a tracking issue and one issue per subphase. |
+| 0b | The edition setting: one server-side reader, a page and API allowlist per edition, enforced at the edge, in the app layout and in the API. |
+| 0c | The sidebar, command palette, search and notifications follow the allowlist. |
+| 0d | Branding as configuration: name, logo, email sender, login page. Public registration off and AI features off in this edition. |
+| 0H | Hardening: a test walks every page and API route on disk as each role and asserts the edition refuses everything off the allowlist; the full suite passes with the edition unset. |
+
+**Prompt:**
+> Read `docs/infleqt-audit-roadmap.md`. Build Phase 0, one pull request per subphase, in order. Add a deployment-level product edition with a single reader. In the `audit` edition, only the pages and API routes on the edition's allowlist are reachable; everything else is refused at the edge, in the `(app)` layout and in the API, and absent from navigation, the command palette and notifications. Make the product name, logo and email sender configuration. Switch off public registration and every AI feature in this edition. Finish with 0H: a test that enumerates every route on disk and proves the refusals, and proof that nothing changes with the edition unset.
+
+### Phase 1: firms and client workspaces
+
+| Sub | What |
+| --- | --- |
+| 1a | An organization page for the firm: its client workspaces, with a "new client" action that creates the workspace and installs the audit frameworks. |
+| 1b | Assigning staff auditors to a client workspace from the organization page. |
+| 1c | Role labels for this edition (Partner, Manager, Auditor) in both languages. |
+| 1d | Year-on-year: a new audit each year in the same workspace, with prior-year requests available to copy forward as drafts. |
+| 1H | Hardening: two-firm and two-client isolation tests (one firm never reads another's clients; a staff auditor reads only assigned clients); last-owner rules hold. |
+
+**Prompt:**
+> Build Phase 1 of `docs/infleqt-audit-roadmap.md`. The audit firm is an Organization and each client is a workspace under it. Add a firm page listing client workspaces with a create action, and a way for a firm Owner or Admin to assign staff auditors to a client. Relabel roles for the audit edition in English and Bulgarian. Let an auditor start a new year's audit by copying a prior audit's evidence requests forward as drafts. Finish with 1H: behavioural tests with two firms and two clients proving isolation.
+
+### Phase 2: the Client role
+
+| Sub | What |
+| --- | --- |
+| 2a | Deploy 1: the `CLIENT` role value and every reader. It holds no product permission and reaches only its own namespace, held at the edge, in the context builders and in the layout. No writer. |
+| 2b | The client level (manager or contributor) and the scope rules: which requests each level reads, and who may link evidence, submit, comment and reassign. |
+| 2c | Deploy 2: the one writer. A firm Owner or Admin invites a client user with a level; redemption creates the membership. |
+| 2d | MFA is always required of a Client membership, whatever the workspace policy says. |
+| 2H | Hardening: a census test of the role's writers; a confinement test running the real middleware over every route as a Client; a Client added to the nightly security scan's roles; evidence uploaded by a Client is reachable only through its request. |
+
+**Prompt:**
+> Build Phase 2 of `docs/infleqt-audit-roadmap.md`, following the two-deploy pattern used for `EXTERNAL_AUDITOR` (#6041 to #6044). Deploy 1 adds the `CLIENT` role as the enum's last value with every reader and gate and no writer. Then add the manager and contributor levels with one scope module that decides which evidence requests a Client reads and what it may do. Deploy 2 adds the single writer: an invitation by a firm Owner or Admin. A Client must be an eligible requestee without holding the general evidence permissions. Always require MFA of a Client. Finish with 2H.
+
+### Phase 3: the exchange, for clients
+
+| Sub | What |
+| --- | --- |
+| 3a | The client frame: its own layout with the firm's and client's names, a sign-out and nothing of the auditor's product. |
+| 3b | Client pages: the request list (asked of me first; a manager sees all), the request page with upload, link, submit and comments. |
+| 3c | A Client manager reassigns a request among the company's client users. |
+| 3d | Auditor side: a "Request" button on the all-requests list that asks which audit; requestee pickers offer client users. |
+| 3e | Emails and bell notifications for client users, in both languages; due-date reminders and the digest. |
+| 3H | Hardening: a browser test of the whole exchange with two client users and two auditors; drafts, findings and controls proven unreachable from the client frame; upload limits and virus-scan refusals shown to the client clearly. |
+
+**Prompt:**
+> Build Phase 3 of `docs/infleqt-audit-roadmap.md`. Give the Client role its own frame and pages: a request list and a request page where a client user uploads or links evidence, comments and submits, all through the existing evidence-request usecase. Let a Client manager reassign a request among the company's client users. On the auditor side add a create button to `/audits/requests` and make client users selectable as requestees. Send the existing request notifications and reminders to client users in English and Bulgarian. Finish with 3H: a Playwright test of the full exchange and proof the client reaches nothing else.
+
+### Phase 4: dashboards
+
+| Sub | What |
+| --- | --- |
+| 4a | The audit dashboard for one client: requests by status, overdue, awaiting the auditor's review, findings by severity, upcoming due dates. |
+| 4b | The firm dashboard across clients, on the organization page. |
+| 4c | The client dashboard: what is asked of me, what is due, what was returned; a manager sees the whole company's. |
+| 4H | Hardening: every figure is tested against seeded data, an empty state is never shown as "all done", and the dashboards hold with thousands of requests. |
+
+**Prompt:**
+> Build Phase 4 of `docs/infleqt-audit-roadmap.md` using `DashboardLayout` and the shared chart platform. In the audit edition the dashboard shows evidence-request and finding figures for the workspace; the organization page shows the same across the firm's clients; the client frame shows a Client's own view, scoped by the Phase 2 scope module. Finish with 4H: each figure asserted against seeded data, the empty case, and a query-count and timing check at volume.
+
+### Phase 5: first release
+
+| Sub | What |
+| --- | --- |
+| 5a | The new VM and its deployment: a second deploy target, its own database, backups, domain and certificates, monitoring. |
+| 5b | Help pages for auditors and for clients, in both languages. |
+| 5c | Setting up the first firm by hand: a written runbook. |
+| 5H | Hardening: a security review of the edition and the Client role, the security scans run against the new deployment, a restore-from-backup drill, and two recorded walkthroughs on the live product (an auditor's and a client's). |
+
+**Prompt:**
+> Build Phase 5 of `docs/infleqt-audit-roadmap.md`. Add a second deployment target for the audit edition: its own Compose file without the AI services, its own VM, database, backups and domain, reachable through the existing check and apply workflows with a target input. Write the help guides for auditors and clients and the runbook for setting up a firm. Finish with 5H: a security review, the scans against the new deployment, a restore drill, and both walkthroughs recorded on the tracking issue.
+
+### Phase 6: client data intake
+
+| Sub | What |
+| --- | --- |
+| 6a | The dataset model: a dated, hashed snapshot per audit of a known kind (stock list, stock movements, sales lines, purchase costs, price list). |
+| 6b | Import from a file linked to a request: CSV and Excel, a column-mapping screen with saved mappings per client, validation with a row-by-row refusal report. |
+| 6c | Background import for millions of rows, with progress, a hard row limit and a clean refusal above it. |
+| 6d | Summary tables per snapshot, filled by a job, that the later analyses read. |
+| 6H | Hardening: malformed, huge, duplicate and hostile files; an interrupted import leaves no partial snapshot; a re-import gives the same hash; import time and memory measured at three million rows on the new VM's limits. |
+
+**Prompt:**
+> Build Phase 6 of `docs/infleqt-audit-roadmap.md`. Add audit datasets: immutable, hashed snapshots imported from a CSV or Excel file that a client linked to an evidence request. Provide column mapping with saved mappings, validation that reports each refused row, and a background import that handles several million rows within the worker's memory limit. A snapshot is complete or it does not exist. Fill per-snapshot summary tables in a job. Finish with 6H, including a measured three-million-row import.
+
+### Phase 7: inventory
+
+| Sub | What |
+| --- | --- |
+| 7a | The Inventory register: the audit's stock items from a snapshot, with search, filters and item detail. |
+| 7b | Stock count: a sample drawn by a recorded method, count sheets, counted quantities entered on a phone, variance against book. |
+| 7c | Valuation: cost against selling price and latest purchase cost, flagging items carried above what they can be sold for. |
+| 7d | Slow-moving and obsolete: ageing from last movement, with the auditor's threshold. |
+| 7e | Cut-off and roll-forward: movements around period end, and reconciling a count on another date to the period-end balance. |
+| 7f | Each exception becomes a finding or an evidence request in one step, linked back to the item. |
+| 7H | Hardening: every calculation checked against hand-worked examples; a missing column makes a procedure unavailable with a reason, never a zero; the sample is reproducible; the pages hold at a million items. |
+
+**Prompt:**
+> Build Phase 7 of `docs/infleqt-audit-roadmap.md` on the Phase 6 snapshots. Add an Inventory page in the audit edition and four procedures: stock count against book with a reproducible sample and phone-friendly count entry, valuation, slow-moving and obsolete stock, and cut-off with roll-forward. Each procedure states what data it needs and refuses by name when it is missing. Any exception can be raised as a finding or an evidence request linked to the item. Finish with 7H: worked examples as tests and a volume check.
+
+### Phase 8: product profitability
+
+| Sub | What |
+| --- | --- |
+| 8a | Margin per product and period from sales and cost snapshots. |
+| 8b | Exceptions: negative or thin margin, selling below cost, margin moving sharply between periods. |
+| 8c | Trends and drill-down by product group, with charts. |
+| 8d | Comparison between audits of the same client, year on year. |
+| 8e | Export to Excel and a PDF section for the audit report. |
+| 8H | Hardening: figures reconcile to the imported totals and say so on the page; currency and rounding rules written down and tested; charts and tables hold at volume; exports match the screen. |
+
+**Prompt:**
+> Build Phase 8 of `docs/infleqt-audit-roadmap.md`. From the sales and cost snapshots compute margin per product and period, flag exceptions, and show trends with product-group drill-down on the shared chart platform. Compare the same client's audits year on year. Export to Excel and add a section to the PDF report. Every page shows whether its figures reconcile to the imported totals. Finish with 8H.
+
+### Phase 9: ERP connectors
+
+| Sub | What |
+| --- | --- |
+| 9a | Choosing the first system from real clients' needs, and a read-only connector design. |
+| 9b | The first connector, producing the same snapshots a file import does. |
+| 9H | Hardening: read-only proven, the client's consent recorded, a partial read never becomes a snapshot. |
+
+**Prompt:**
+> Build Phase 9 of `docs/infleqt-audit-roadmap.md`. Propose which ERP to connect first and put the choice to the owner before building. Then add a read-only connector whose output is a Phase 6 snapshot, indistinguishable from a file import to every later step. Finish with 9H.
+
+
+## Open decisions
+
+1. The domain's name and the logo (needed by Phase 5).
+2. Which ERP comes first (Phase 9).
