@@ -57,7 +57,14 @@ afterAll(async () => {
     await prisma.tenant.delete({ where: { id: tenantId } }).catch(() => undefined);
 });
 
-const created = (sandboxId: string): SandboxDecision => ({ kind: 'sandbox-created', sandboxId });
+// The NAME never equals the id — #6204/#6207. A fixture that used one
+// string for both could not express the mix-up that shipped.
+const nameOf = (sandboxId: string) => `name-${sandboxId}`;
+const created = (sandboxId: string): SandboxDecision => ({
+    kind: 'sandbox-created',
+    sandboxId,
+    sandboxName: nameOf(sandboxId),
+});
 const deletedWith = (sandboxId: string, outcome: string): SandboxDecision => ({
     kind: 'sandbox-deleted',
     sandboxId,
@@ -68,7 +75,13 @@ const deletedWith = (sandboxId: string, outcome: string): SandboxDecision => ({
 /** Open one lease, through a tenant context. */
 const open = (sandboxId: string, providerName = 'inflect-collector', ownerJob = 'j') =>
     inTenant(tenantId, (db) =>
-        openSandboxLease(db, { tenantId, sandboxId, providerName, ownerJob }),
+        openSandboxLease(db, {
+            tenantId,
+            sandboxId,
+            sandboxName: nameOf(sandboxId),
+            providerName,
+            ownerJob,
+        }),
     );
 
 const live = () => inTenant(tenantId, (db) => listOpenSandboxLeases(db, tenantId));
@@ -174,7 +187,9 @@ describe('what a kill reaches, and what it says it reached', () => {
         const res = await sweep(null, async (id) => {
             seen.push(id);
         });
-        expect(seen.sort()).toEqual(['sbx-10', 'sbx-9']);
+        // THE NAMES, not the ids — #6207. A deleter handed an id deletes
+        // nothing and answers ALREADY_ABSENT, leaving the container running.
+        expect(seen.sort()).toEqual([nameOf('sbx-10'), nameOf('sbx-9')]);
         expect(res).toEqual({ attempted: 2, deleted: 2, failed: 0, coverage: 'running-work-only' });
     });
 
@@ -183,8 +198,10 @@ describe('what a kill reaches, and what it says it reached', () => {
         // safety control failing for a reason outside its own job.
         await open('sbx-11');
         await open('sbx-12');
-        const res = await sweep(null, async (id) => {
-            if (id === 'sbx-11') throw new Error('gateway refused');
+        const res = await sweep(null, async (name) => {
+            // Keyed on the NAME the sweep must send — #6207. Keyed on the id
+            // this branch never fires and the test reports 2 deleted, 0 failed.
+            if (name === nameOf('sbx-11')) throw new Error('gateway refused');
         });
         expect(res.attempted).toBe(2);
         expect(res.deleted).toBe(1);
@@ -225,6 +242,7 @@ describe('what a kill reaches, and what it says it reached', () => {
             openSandboxLease(db, {
                 tenantId: other.id,
                 sandboxId: 'sbx-16',
+                sandboxName: 'name-sbx-16',
                 providerName: 'p',
                 ownerJob: 'j',
             }),
@@ -235,7 +253,7 @@ describe('what a kill reaches, and what it says it reached', () => {
         });
         // RLS enforces this in the database as well as the query, which is why
         // the calls run in a context rather than on the global client.
-        expect(seen).toEqual(['sbx-15']);
+        expect(seen).toEqual([nameOf('sbx-15')]);
         await prisma.openShellSandboxLease.deleteMany({ where: { tenantId: other.id } });
         await prisma.tenant.delete({ where: { id: other.id } }).catch(() => undefined);
     });

@@ -58,13 +58,18 @@ import {
     TOOL_EXEC_TIMEOUT_MS,
 } from '@/lib/agentic/bounded-exec';
 import { env } from '@/env';
-import { openShellToolExecutor } from '@/lib/agentic/openshell/executor';
+import {
+    openShellToolExecutor,
+    SANDBOX_DELETION_WAIT_MS,
+} from '@/lib/agentic/openshell/executor';
+import { KILL_DELETES_SANDBOXES_ACTIVE } from '@/lib/agentic/openshell/kill-deletes-sandboxes';
 import {
     ProviderNotReadyError,
     SandboxExecIncompleteError,
     SandboxUnreachableError,
     unconfiguredTransport,
     type SandboxTransport,
+    DELETION_IS_SETTLED,
 } from '@/lib/agentic/openshell/transport';
 import { readSandboxExecutionPlatformEnabled } from '@/app-layer/usecases/sandbox-runtime-config';
 import { scrubSecrets } from './powerpipe-core';
@@ -229,6 +234,67 @@ export function transportFromEnv(benchmarkId: string | undefined): SandboxTransp
         */
         template: collectorSandboxTemplate(providerOfBenchmark(benchmarkId)),
     });
+}
+
+/**
+ * THE DELETER A KILL USES, or `undefined` — #6207.
+ *
+ * `sweepOpenSandboxLeases` takes its deleter as an injection and deletes
+ * nothing without one. This is the production supplier, and it hands back
+ * `undefined` unless BOTH hold:
+ *
+ *   - `KILL_DELETES_SANDBOXES_ACTIVE`, the source constant, is true. It is
+ *     false, so this returns `undefined` today and the sweep keeps recording
+ *     `transport-absent` with the count it would have reached.
+ *   - the deploy has a client identity, i.e. the same four variables
+ *     `gatewayTransportIsConfigured()` asks for.
+ *
+ * NO POLICY AND NO TEMPLATE. Those describe a sandbox being CREATED; a delete
+ * names one that already exists, and sending a policy here would imply this
+ * call could create something. `policy: undefined` is deliberate — the field is
+ * typed `unknown` precisely so a caller with nothing to say can say nothing.
+ *
+ * IT TAKES THE GATEWAY'S NAME, never the id. That is the whole of #6204: a
+ * delete addressed by id matches nothing, answers ALREADY_ABSENT and leaves the
+ * container running, while the sweep reports the sandbox stopped.
+ *
+ * IT THROWS ON ANYTHING UNRESOLVED, because the sweep counts a throw as a
+ * failure and reports it. A deleter that swallowed would turn "the gateway
+ * refused" into "deleted", which is the overclaim the sweep's coverage field
+ * exists to prevent.
+ */
+export function killSandboxDeleterFromEnv():
+    | ((sandboxName: string) => Promise<void>)
+    | undefined {
+    if (!KILL_DELETES_SANDBOXES_ACTIVE) return undefined;
+    if (!gatewayTransportIsConfigured()) return undefined;
+
+    const transport = grpcSandboxTransport({
+        endpoint: env.SANDBOX_RUNTIME_GATEWAY_ENDPOINT as string,
+        caCertPath: env.SANDBOX_RUNTIME_CA_CERT_PATH as string,
+        clientCertPath: env.SANDBOX_RUNTIME_CLIENT_CERT_PATH as string,
+        clientKeyPath: env.SANDBOX_RUNTIME_CLIENT_KEY_PATH as string,
+        workspace: GATEWAY_WORKSPACE,
+        policy: undefined,
+    });
+
+    return async (sandboxName: string): Promise<void> => {
+        const { outcome } = await transport.deleteSandbox({ sandboxName });
+        if (DELETION_IS_SETTLED.includes(outcome)) return;
+        /*
+            ACCEPTED means admitted, not performed, and UNSPECIFIED is the
+            proto3 zero with no assurance at all — so neither is a deletion
+            until absence is confirmed. Its own bounded signal, never the
+            caller's: a kill must not wait on a gateway for ever.
+        */
+        const wait = new AbortController();
+        const timer = setTimeout(() => wait.abort(), SANDBOX_DELETION_WAIT_MS);
+        try {
+            await transport.awaitDeleted({ sandboxName, signal: wait.signal });
+        } finally {
+            clearTimeout(timer);
+        }
+    };
 }
 
 /** Whether this deploy names a VM to start at all. */

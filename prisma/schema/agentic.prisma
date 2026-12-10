@@ -4663,8 +4663,20 @@ model OpenShellSandboxLease {
   id       String @id @default(cuid())
   tenantId String
 
-  /// The gateway's own sandbox id — what a delete call takes.
+  /// The gateway's own sandbox id. What a RECORD names — this row, a decision
+  /// row, an execution — and NOT what a delete call takes: that was this
+  /// comment's claim and #6204 disproved it against the live 0.1.10 gateway.
+  /// `ObjectMeta` carries an id and a name, they differ, and the gateway
+  /// resolves only the name.
   sandboxId String
+  /// The gateway's CANONICAL NAME for the same sandbox — what every call
+  /// resolves, so the one the sweep's delete must send (#6207).
+  ///
+  /// NOT NULL with no default, which is safe because the table was empty when
+  /// this column was added (measured: 0 rows in production, 2026-12-10). A
+  /// nullable column would have meant a lease nobody can delete, which is the
+  /// state this column exists to end.
+  sandboxName String
   /// The credential provider the gateway attached, so a leaked sandbox can be
   /// chased to what it could reach. A NAME, never a secret, which is the
   /// property `attachProvider` holds at the transport.
@@ -4682,6 +4694,10 @@ model OpenShellSandboxLease {
   /// The kill switch's read: every live sandbox of one tenant.
   @@index([tenantId, openedAt])
   @@unique([sandboxId])
+  /// Unique on its own axis: the gateway makes both unique, and a second lease
+  /// claiming one sandbox under either identifier is the double-open this
+  /// table's idempotency depends on refusing.
+  @@unique([sandboxName])
 }
 
 /// ONE AGENT'S DECLARED SPENDING AUTHORITY ON ONE PAYMENT RAIL
