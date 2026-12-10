@@ -197,7 +197,7 @@ describe('the bridge writes one hash-chained row per decision', () => {
             logEvent.mockReset();
             const decision = (
                 {
-                    'sandbox-created': { kind, sandboxId: 'sb-9' },
+                    'sandbox-created': { kind, sandboxId: 'sb-9', sandboxName: 'curious-mink' },
                     'execution-refused': { kind, reason: 'creation-failed' },
                     'sandbox-deleted': {
                         kind,
@@ -216,7 +216,12 @@ describe('the bridge writes one hash-chained row per decision', () => {
         // `logEvent` routes to `appendAuditEntry`. The issue's words: "Never
         // write AuditLog directly." A direct insert would sit outside the chain
         // and the row would verify as a break rather than as evidence.
-        await recordSandboxDecision(db, ctx, { kind: 'sandbox-created', sandboxId: 'sb-2' });
+        await recordSandboxDecision(db, ctx, {
+            kind: 'sandbox-created',
+            sandboxId: 'sb-2',
+            // name !== id, deliberately — #6204/#6207.
+            sandboxName: 'curious-mink-2',
+        });
         expect(logEvent).toHaveBeenCalledTimes(1);
         const [, , payload] = logEvent.mock.calls[0];
         expect(payload.entityType).toBe(SANDBOX_AUDIT_ENTITY);
@@ -352,7 +357,11 @@ describe('what cannot be bridged is recorded, not absent', () => {
     it('every row points a reviewer at that list', async () => {
         // A reviewer reading ONE row must not have to know the vendor logs
         // nothing. Each row carries the pointer.
-        await recordSandboxDecision(db, ctx, { kind: 'sandbox-created', sandboxId: 'sb-5' });
+        await recordSandboxDecision(db, ctx, {
+            kind: 'sandbox-created',
+            sandboxId: 'sb-5',
+            sandboxName: 'curious-mink-5',
+        });
         // Equality against the exported constant: the row must carry the
         // pointer the bridge defines, not merely some text mentioning an issue.
         expect(logEvent.mock.calls[0][2].detailsJson.vendorLogCoverage).toBe(
