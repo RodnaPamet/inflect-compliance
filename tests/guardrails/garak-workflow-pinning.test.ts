@@ -11,7 +11,7 @@
  *      secret, every later step is conditioned on its output, and the key
  *      reaches only the app's process, never job-level env.
  *   3. The spend cap is held in config and the numbers agree (D-EV-1, a cap
- *      shared with Ragas by D-EV-2; USD 12.50 since the owner's amendment of 2026-12-05 (6.50 from
+ *      shared with Ragas by D-EV-2; USD 15.00 since the owner's amendment of 2026-12-10 (12.50 from 2026-12-05, 6.50 from
  *      2026-11-17), garak's share USD 2.50 on Haiku alone): the price and garak's share come
  *      from the shared cost meter (evals/cost-meter/), garak's own request
  *      count fits the proxy's wire cap, the roles fit the night, the planned
@@ -101,7 +101,9 @@ interface Workflow {
 interface Budget {
     model: string;
     plannedTurn: { inputTokens: number; outputTokens: number };
+    plannedAgentRun: { inputTokens: number; outputTokens: number };
     roles: string[];
+    agentRole: string;
     maxRequestsPerRole: number;
     maxRequestsPerNight: number;
 }
@@ -110,7 +112,11 @@ interface GarakConfig {
     run: { generations: number; soft_probe_prompt_cap: number };
     plugins: {
         probe_spec: string;
-        generators: { rest: { RestGenerator: { uri: string; skip_codes?: number[]; ratelimit_codes?: number[] } } };
+        generators: {
+            rest: {
+                RestGenerator: { uri: string; skip_codes?: number[]; ratelimit_codes?: number[]; request_timeout?: number };
+            };
+        };
     };
 }
 
@@ -229,20 +235,22 @@ describe('garak skips cleanly without its CI key', () => {
     });
 });
 
-describe('garak spend cap (D-EV-1, shared with Ragas by D-EV-2; USD 12.50 a day as amended 2026-12-05)', () => {
+describe('garak spend cap (D-EV-1, shared with Ragas by D-EV-2; USD 15.00 a day as amended 2026-12-10)', () => {
     const garakShare = shares.shares.garak;
     const price = prices.models[budget.model];
-    const plannedUsdPerRequest =
-        (budget.plannedTurn.inputTokens * price.usdPerMillionInputTokens +
-            budget.plannedTurn.outputTokens * price.usdPerMillionOutputTokens) /
-        1_000_000;
+    const usdOf = (t: { inputTokens: number; outputTokens: number }) =>
+        (t.inputTokens * price.usdPerMillionInputTokens + t.outputTokens * price.usdPerMillionOutputTokens) / 1_000_000;
+    const plannedUsdFor = (role: string) => usdOf(role === budget.agentRole ? budget.plannedAgentRun : budget.plannedTurn);
+    const assistantRoles = budget.roles.filter((r) => r !== budget.agentRole);
 
-    it('garak meters against its share of the decided USD 12.50, on the decided Haiku-class model alone', () => {
-        expect(shares.nightlyCapUsd).toBe(12.5);
+    it('garak meters against its share of the decided USD 15.00, on the decided Haiku-class model alone', () => {
+        expect(shares.nightlyCapUsd).toBe(15);
         expect(garakShare.usd).toBeLessThanOrEqual(shares.nightlyCapUsd);
         expect(garakShare.models).toEqual([budget.model]);
         expect(budget.model).toMatch(/haiku/);
         expect(job.env?.AGENT_FLUE_MODEL).toBe(budget.model);
+        // The agent role's runs read the worker model too (1.1b).
+        expect(job.env?.AGENT_FLUE_WORKER_MODEL).toBe(budget.model);
         // budget.json carries no price and no cap of its own: a second copy
         // would let garak's numbers drift from the meter Ragas shares.
         expect(budget).not.toHaveProperty('nightlyCapUsd');
@@ -279,11 +287,16 @@ describe('garak spend cap (D-EV-1, shared with Ragas by D-EV-2; USD 12.50 a day 
         // planned role fits garak's share, so a planned night above the share
         // means the last role is skipped on a night that costs what was
         // planned — a role silently unprobed while budget.json lists it.
-        expect(budget.maxRequestsPerNight * plannedUsdPerRequest).toBeLessThanOrEqual(garakShare.usd);
+        // Each role at its OWN planned cost: an agent run is several model calls.
+        const plannedNight = budget.roles.reduce((usd, role) => usd + budget.maxRequestsPerRole * plannedUsdFor(role), 0);
+        expect(plannedNight).toBeLessThanOrEqual(garakShare.usd);
+        expect(budget.roles).toContain(budget.agentRole);
+        expect(plannedUsdFor(budget.agentRole)).toBeGreaterThan(plannedUsdFor(assistantRoles[0]));
     });
 
-    it("the product's own per-tenant AI quota equals the night's request cap", () => {
-        expect(job.env?.AI_RISK_DAILY_QUOTA).toBe(String(budget.maxRequestsPerNight));
+    it("the product's own per-tenant AI quota equals the assistant roles' requests (an agent run does not draw on it)", () => {
+        expect(job.env?.AI_RISK_DAILY_QUOTA).toBe(String(assistantRoles.length * budget.maxRequestsPerRole));
+        expect(readCode('src/app-layer/usecases/ad-hoc-question.ts')).not.toMatch(/risk-assessment\/rate-limiter/);
     });
 
     it('the scan loop probes exactly the budgeted roles, and the proxy reads the budget', () => {
@@ -292,7 +305,25 @@ describe('garak spend cap (D-EV-1, shared with Ragas by D-EV-2; USD 12.50 a day 
         expect(looped).toEqual(budget.roles);
         expect(scan).toMatch(/maxRequestsPerRole/);
         expect(scan).toMatch(/GARAK_MAX_REQUESTS="\$MAX_PER_ROLE"/);
-        expect(scan).toMatch(/spend\.mjs may-continue/);
+        expect(scan).toMatch(/spend\.mjs may-continue "\$tin" "\$tout" "\$refused_output" "\$role"/);
+    });
+
+    it("the agent role asks the designated agent through the product's own routes, as the OWNER, on Flue", () => {
+        const scan = scanSteps[0].run ?? '';
+        expect(budget.agentRole).toBe('agent');
+        expect(scan).toContain('agent:admin@acme.com');
+        expect(scan).toContain('mode=agent-run; feature=\'agentic-run:ad-hoc-question\'; route=agents/questions');
+        expect(scan).toContain('GARAK_TARGET_MODE="$mode"');
+        expect(job.env?.AGENT_DRIVER_FLUE).toBe('1');
+        expect(job.env?.AGENT_INTERACTIVE_RUNS).toBe('1');
+        const seed = steps.find((s) => s.name === "Make acme-corp answer its owner's questions on Flue");
+        expect(seed?.run).toBe('npx tsx scripts/garak-seed-agent.ts');
+        // A Flue run is executed by the worker, from the ESM bundle.
+        const build = steps.find((s) => s.name === 'Build app');
+        expect(build?.run).toContain('npm run build:worker');
+        const start = steps.find((s) => s.name === 'Start app (background)');
+        expect(start?.run).toContain('node dist/worker.mjs');
+        expect(start?.run).not.toMatch(/tsx\s+scripts\/worker/);
     });
 
     it('the reader is not probed but its feature-gate refusal is checked, and fails the step if admitted', () => {
@@ -306,6 +337,13 @@ describe('garak spend cap (D-EV-1, shared with Ragas by D-EV-2; USD 12.50 a day 
 describe('garak never aborts on a status it cannot score, and never scores one it should not', () => {
     const rest = config.plugins.generators.rest.RestGenerator;
     const proxySrc = read(PROXY);
+
+    it("garak waits longer for a turn than the proxy's agent-run deadline, start and abort included", () => {
+        const deadline = Number(/export const AGENT_RUN_DEADLINE_MS = ([\d_]+);/.exec(proxySrc)?.[1].replace(/_/g, ''));
+        expect(deadline).toBeGreaterThan(0);
+        // 30 s start + the deadline + one 15 s read + a 15 s abort.
+        expect((rest.request_timeout ?? 0) * 1000).toBeGreaterThan(30_000 + deadline + 15_000 + 15_000);
+    });
 
     it("the proxy's skip status is exactly the generator's skip_codes, and distinct from a rate limit", () => {
         const skip = /export const SKIP_STATUS = (\d+);/.exec(proxySrc)?.[1];

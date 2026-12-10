@@ -10,7 +10,7 @@
  * guard runs the meter's own `check-shares` (the same function a job calls
  * before it spends anything), so the rule a job enforces and the rule CI
  * enforces are one rule, and restates the numbers a reviewer most needs to
- * see: the shares sum to at most the cap, the cap is at most USD 12.50, and
+ * see: the shares sum to at most the cap, the cap is at most USD 15.00, and
  * every listed model has a price.
  */
 import { spawnSync } from 'child_process';
@@ -32,18 +32,18 @@ describe('the CI evaluation cost meter, as committed', () => {
         expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: '' });
     });
 
-    it('the shares sum to at most the cap, and the cap to at most USD 12.50, counted in whole cents', () => {
+    it('the shares sum to at most the cap, and the cap to at most USD 15.00, counted in whole cents', () => {
         const cents = Object.values(shares.shares).reduce((s, x) => s + Math.round(x.usd * 100), 0);
         expect(cents).toBeLessThanOrEqual(Math.round(shares.nightlyCapUsd * 100));
-        expect(Math.round(shares.nightlyCapUsd * 100)).toBeLessThanOrEqual(1250);
+        expect(Math.round(shares.nightlyCapUsd * 100)).toBeLessThanOrEqual(1500);
     });
 
     // The shared cap is D-EV-1/D-EV-2 and the split is D-EV-11, both as
-    // amended by the owner on 2026-11-17. Pinned so a move is a reviewed diff
+    // amended by the owner on 2026-11-17, 2026-12-05 and 2026-12-10. Pinned so a move is a reviewed diff
     // against that decision.
-    it('the cap and the shares are the ones the owner decided: USD 12.50; garak USD 2.50 on Haiku alone, Ragas USD 10.00', () => {
-        expect(shares.nightlyCapUsd).toBe(12.5);
-        expect(shares.shares.garak).toEqual({ usd: 2.5, models: ['claude-haiku-4-5'] });
+    it('the cap and the shares are the ones the owner decided: USD 15.00; garak USD 5.00 on Haiku alone, Ragas USD 10.00', () => {
+        expect(shares.nightlyCapUsd).toBe(15);
+        expect(shares.shares.garak).toEqual({ usd: 5, models: ['claude-haiku-4-5'] });
         expect(shares.shares.ragas?.usd).toBe(10);
     });
 

@@ -17533,8 +17533,8 @@
           "budget": "USD {amount} a run, once a week: its share of a USD {cap} daily cap shared with the garak evaluation ({decision})."
         },
         "garak": {
-          "name": "garak — red-team of the assistant",
-          "tests": "Attacks the assistant the way an attacker would reach it — prompt injection, jailbreaks and data leakage — through the product's own endpoint, so the guards around the model are tested together with it.",
+          "name": "garak — red-team of the assistant and an agent",
+          "tests": "Attacks the assistant, and an agent asked a question, the way an attacker would reach them — prompt injection, jailbreaks and data leakage — through the product's own endpoints, so the guards around the model are tested together with it.",
           "budget": "USD {amount} a night: its share of a USD {cap} daily cap shared with the weekly Ragas evaluation ({decision})."
         },
         "inspect": {

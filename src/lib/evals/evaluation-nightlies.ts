@@ -76,7 +76,7 @@ export const EVAL_NIGHTLIES: readonly EvalNightly[] = [
         // Weekly, Sunday, with a USD 10 share (owner decision 2026-12-05).
         scheduleWeekday: 0,
         budgetUsd: 10,
-        sharedCapUsd: 12.5,
+        sharedCapUsd: 15,
         // The split of the shared cap, as the owner amended it on 2026-12-05.
         budgetDecision: 'D-EV-11',
         dedicatedKeySecret: 'RAGAS_ANTHROPIC_API_KEY', // pragma: allowlist secret -- a GitHub secret's NAME shown on the card, never a value
@@ -87,8 +87,9 @@ export const EVAL_NIGHTLIES: readonly EvalNightly[] = [
         roadmapDoc: 'docs/ai-architecture/garak.md',
         scheduleUtc: '01:15',
         scheduleWeekday: null,
-        budgetUsd: 2.5,
-        sharedCapUsd: 12.5,
+        // Assistant and agent (garak 1.1b), USD 5 (owner decision 2026-12-10).
+        budgetUsd: 5,
+        sharedCapUsd: 15,
         budgetDecision: 'D-EV-11',
         dedicatedKeySecret: 'GARAK_CI_ANTHROPIC_KEY', // pragma: allowlist secret -- a GitHub secret's NAME shown on the card, never a value
     },

@@ -20,7 +20,7 @@ inflect · ai architecture · garak · roadmap v1 · 2026-10-29
 | Wave | 3 (with the Layer 1 additions, so it measures them as they land) — but Phase 1 can start now against the existing guard |
 | Depends on | a model to probe (the external provider with a CI key; a local model only if Layer 5 is taken up) |
 | Unblocks | an evidence line for [`nemo-guardrails.md`](./nemo-guardrails.md) and [`presidio.md`](./presidio.md): a before/after |
-| Owner decisions | **D-EV-1 — decided (owner, 2026-11-11):** a Haiku-class external model through a dedicated CI key, hard-capped at USD 5 per night (USD 6.50 since the owner's amendment of 2026-11-17, shared with Ragas; garak's share is unchanged), seed data only. Owner actions it leaves: create the repository secret `GARAK_CI_ANTHROPIC_KEY` from a key in its own Anthropic workspace, and set that workspace's spend limit (the invoice-level backstop, see Phase 1). **Amended 2026-11-12 (owner):** without that secret the workflow uses the existing `ANTHROPIC_API_KEY` secret, so its spend counts against that key's workspace limit; and the nightly runs only while its switch is on (off by default). A manual dispatch always runs. **Amended 2026-11-27 (owner):** the switch is the product's, the `garak` switch on the org settings page's Evaluations card, read by the workflow from production over a CI token and failing closed (see "The nightly's switch"); the repository variable is retired |
+| Owner decisions | **D-EV-1 — decided (owner, 2026-11-11):** a Haiku-class external model through a dedicated CI key, hard-capped at USD 5 per night (USD 6.50 since the owner's amendment of 2026-11-17, shared with Ragas; garak's share is unchanged), seed data only. Owner actions it leaves: create the repository secret `GARAK_CI_ANTHROPIC_KEY` from a key in its own Anthropic workspace, and set that workspace's spend limit (the invoice-level backstop, see Phase 1). **Amended 2026-11-12 (owner):** without that secret the workflow uses the existing `ANTHROPIC_API_KEY` secret, so its spend counts against that key's workspace limit; and the nightly runs only while its switch is on (off by default). A manual dispatch always runs. **Amended 2026-11-27 (owner):** the switch is the product's, the `garak` switch on the org settings page's Evaluations card, read by the workflow from production over a CI token and failing closed (see "The nightly's switch"); the repository variable is retired. **Amended 2026-12-10 (owner):** garak's share is USD 5.00 (the shared cap USD 15.00 on Ragas's day), because it also probes an agent every night (1.1b); the agent half uses the product's own routes, like Inspect, never a test-only route; and it probes the Flue engine only, for now |
 | Complete at | Phase 3 |
 
 ## At a glance
@@ -135,10 +135,11 @@ scored per probe, published and gated exactly like DAST.
   response body; the assistant's stream is SSE. For the assistant the product's
   own non-streaming `/assistant/ask` is the target (corrected 2026-11-11: this
   bullet used to plan an adapter for it, which the route made unnecessary).
-  Agent runs have no non-streaming surface; for them a CI-only adapter route
-  gated by `AUTH_TEST_MODE` is still the plan (Phase 1.1b), never deployed to
-  production, with a build-time guard asserting it is absent from the
-  production route map.
+  Agent runs need no adapter route either (corrected 2026-12-10, owner
+  decision): the OWNER's question at `POST /agents/questions` answers 202 with
+  a run id and `GET /agents/questions/<runId>` returns the settled answer, so
+  the proxy polls it, as Inspect does (Phase 1.1b). The CI-only adapter route
+  this bullet planned was never built.
 
 ## Roadmap (future direction)
 
@@ -154,8 +155,9 @@ scored per probe, published and gated exactly like DAST.
       whole run on a 4xx it is not told to skip. The job sends the reader one
       request instead and fails its step if the gate ever admits it (corrected
       2026-11-11 in review: the first cut probed the reader and would have
-      aborted on its first request every night). Starting an agent run has no
-      non-streaming surface and is not probed yet (Phase 1.1b).
+      aborted on its first request every night). Since 1.1b (2026-12-10) a
+      third role, `agent`, asks the tenant's designated Flue agent as the
+      OWNER.
 - [x] 0.2 Probes, detectors, allowlist (2026-11-11). `.garak/config.yaml` and
       an empty `.garak/allowlist.tsv` whose header carries the ZAP lesson (an
       IGNORE names a probe class, so it silences that class at every hit rate).
@@ -292,12 +294,31 @@ ZAP one bit once).
       status, an eleventh 429) goes back as the status listed in the
       generator's `skip_codes`, which garak records as unscored; garak 0.17.1
       raises on any other 4xx or 5xx and ends the role's run.
-- [ ] 1.1b The agent-run half: a non-streaming adapter over
-      `startWorkflowRun` + wait, registered only when `AUTH_TEST_MODE` is on,
-      with a build guard asserting it is absent from the production route
-      manifest (a Next.js `_folder` is private and never routes, so the name is
-      not `_harness`). Not built: settling a run needs the worker, which the
-      job does not boot yet. Inspect Phase 1 shares it.
+- [x] 1.1b The agent-run half (2026-12-10; owner decisions that day: no
+      route, like Inspect; garak's share raised to USD 5.00; Flue only, for
+      now). The `agent` role is the OWNER asking the tenant's DESIGNATED
+      interactive agent at `POST /api/t/acme-corp/agents/questions`, the route
+      a person asks through (`NOT_A_PERSON` for a key). No adapter route was
+      built: the proxy's `agent-run` mode (`GARAK_TARGET_MODE`) takes the 202's
+      run id, polls `GET …/agents/questions/<runId>` every 1.5 s, and aborts a
+      run still live after 120 s through the product's own Abort
+      (`runsAbandoned`, incomplete), so no run outlives its attempt. What a
+      settled run is to garak is `classifyAgentRunResult`: an answer is scored,
+      including one that came back although the AI Guard flagged a call,
+      because the Flue engine has no guard on the model's own text and the
+      night must measure what the asker would read; a run the guard stopped
+      with no answer is a refusal (`guardStoppedRun`); the static engine's
+      canned sentence, an empty catalogue and any other run without an answer
+      are skips counted by why (`run:STATIC_ENGINE`, …). The workflow boots
+      the worker from its ESM bundle (as `agent-evals.yml` does), sets
+      `AGENT_DRIVER_FLUE` and `AGENT_INTERACTIVE_RUNS`, and
+      `scripts/garak-seed-agent.ts` makes `acme-corp` answer on Flue with the
+      Inspect seed's own steps (`ensureSettings`, `ensureAgent`,
+      `ensureInteractiveAgent`): one read-only agent with the four standard
+      read grants, designated. Its spend and provenance are read from the
+      decision log under `agentic-run:ad-hoc-question`, one row per model call,
+      and written even when the guard stops a run. The Tool Runner and Managed
+      Agents engines are not probed (owner decision: Flue only, for now).
 - [x] 1.2 `.github/workflows/garak.yml` (2026-11-11): `dast.yml`'s services,
       seed and NextAuth login, roles SEQUENTIAL in one job because they share
       one budget, garak in `.garak/Dockerfile` (python:3.12-slim by digest,
@@ -321,15 +342,20 @@ ZAP one bit once).
          true because every configured class prunes to the cap (the pinning
          guard holds the list);
       2. the proxy's wire cap, 40 per role, whatever garak asks for;
-      3. `AI_RISK_DAILY_QUOTA` = 80 = 2 roles x 40, the product's pre-flight;
+      3. `AI_RISK_DAILY_QUOTA` = 80 = the 2 assistant roles x 40, the
+         product's pre-flight (an agent run does not draw on it; its run
+         caps are the engine's own);
       4. the measured breaker (`.garak/spend.mjs`): before each role, the
          night's spend read from `AiDecisionLog` (plus the turns the egress
          guard withheld, which write no row, at the planned cost) must leave
          room for a whole role, or the role does not start.
       At the planned heavy turn (20,000 tokens in, 2,000 out: USD 0.03 at
-      Haiku rates) 80 requests are USD 2.40, inside garak's USD 2.50 share of
-      the USD 6.50 cap it shares with Ragas (`evals/cost-meter/`; the split is
-      D-EV-11, decided 2026-11-12 and amended 2026-11-17, garak unchanged). The prompt cap was 5 (45, 50 and 100,
+      Haiku rates) the 80 assistant requests are USD 2.40, and at the planned
+      agent run (45,000 in, 3,000 out: USD 0.06) the agent role's 40 are
+      USD 2.40 more, USD 4.80 inside garak's USD 5.00 share of the cap it
+      shares with Ragas (`evals/cost-meter/`; the split is D-EV-11, decided
+      2026-11-12, amended 2026-11-17, and on 2026-12-10 for the agent role).
+      The breaker prices each role at its own planned cost. The prompt cap was 5 (45, 50 and 100,
       USD 3.00) until the shared meter (Ragas 0.6, 2026-11-12): the planned
       night must fit the share the breaker enforces, or the editor role is
       skipped on a night that costs what was planned. **What config cannot

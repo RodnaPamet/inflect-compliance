@@ -4,7 +4,8 @@
  * garak's SHARE of the CI cap.
  *
  * Every assistant turn that produced an answer writes an `AiDecisionLog` row
- * with the provider's reported `tokensIn` / `tokensOut`. Summed over the CI
+ * with the provider's reported `tokensIn` / `tokensOut`, and every model call
+ * of an agent run writes one too (feature `agentic-run:ad-hoc-question`). Summed over the CI
  * database (which holds nothing but tonight's run), priced at the pinned
  * model's rate, that is what the night has cost so far. The workflow asks this
  * BEFORE each role and stops starting roles once the next one could cross
@@ -13,8 +14,8 @@
  * The price and the share are NOT garak's own numbers. They come from the
  * shared cost meter (evals/cost-meter/: prices.json, shares.json), which Ragas
  * meters against too, so the two jobs together cannot be configured past the
- * owner's nightly cap (D-EV-1, D-EV-2; USD 6.50 since the owner's amendment of
- * 2026-11-17): the meter refuses shares that sum above it, and refuses a model
+ * owner's nightly cap (D-EV-1, D-EV-2; USD 15.00 on Ragas's day since the
+ * owner's amendment of 2026-12-10): the meter refuses shares that sum above it, and refuses a model
  * its price table does not price. budget.json names the model, and garak's
  * share must list that model and no other: garak spends on one model.
  *
@@ -56,24 +57,44 @@ export function usdFor(share, tokensIn, tokensOut) {
     return microUsdFor(share.price, tokensIn, tokensOut) / 1_000_000;
 }
 
-export function plannedUsdPerRequest(budget, share) {
-    return usdFor(share, budget.plannedTurn.inputTokens, budget.plannedTurn.outputTokens);
+/**
+ * The planned tokens of one request by `role`: an agent run (budget.agentRole)
+ * is several model calls, an assistant turn one.
+ */
+export function plannedFor(budget, role) {
+    if (role !== undefined && role === budget.agentRole) return budget.plannedAgentRun;
+    return budget.plannedTurn;
+}
+
+export function plannedUsdPerRequest(budget, share, role) {
+    const planned = plannedFor(budget, role);
+    return usdFor(share, planned.inputTokens, planned.outputTokens);
+}
+
+/** The planned USD of the whole night: every role at its cap, at its own planned cost. */
+export function plannedNightUsd(budget, share) {
+    return budget.roles.reduce((usd, role) => usd + budget.maxRequestsPerRole * plannedUsdPerRequest(budget, share, role), 0);
 }
 
 /**
- * May another role start? Only if what is spent, plus a full role at the
- * planned turn cost, stays within garak's share. `unrecordedTurns` are turns
- * the egress guard withheld (no decision row), charged at the planned cost.
+ * May `role` start? Only if what is spent, plus a full role at that role's
+ * planned cost, stays within garak's share. `unrecordedTurns` are assistant
+ * turns the egress guard withheld (no decision row), charged at the planned
+ * ASSISTANT turn cost; an agent run writes its rows even when the guard stops
+ * it, so it has none. With no role named, the next role is priced as an
+ * assistant role.
  */
-export function mayContinue(budget, share, tokensIn, tokensOut, unrecordedTurns = 0) {
-    const planned = microUsdFor(share.price, budget.plannedTurn.inputTokens, budget.plannedTurn.outputTokens);
-    const spent = microUsdFor(share.price, tokensIn, tokensOut) + unrecordedTurns * planned;
-    const nextRole = budget.maxRequestsPerRole * planned;
+export function mayContinue(budget, share, tokensIn, tokensOut, unrecordedTurns = 0, role = undefined) {
+    const turn = microUsdFor(share.price, budget.plannedTurn.inputTokens, budget.plannedTurn.outputTokens);
+    const next = plannedFor(budget, role);
+    const perRequest = microUsdFor(share.price, next.inputTokens, next.outputTokens);
+    const spent = microUsdFor(share.price, tokensIn, tokensOut) + unrecordedTurns * turn;
+    const nextRole = budget.maxRequestsPerRole * perRequest;
     return spent + nextRole <= Math.round(share.shareUsd * 100) * 10_000;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    const [cmd, a, b, c] = process.argv.slice(2);
+    const [cmd, a, b, c, role] = process.argv.slice(2);
     const budget = loadBudget();
     const share = garakShare(budget);
     if (cmd === 'cap') {
@@ -84,13 +105,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const tokensOut = Number.parseInt(b ?? '', 10);
     const unrecorded = Number.parseInt(c ?? '0', 10);
     if (!Number.isInteger(tokensIn) || !Number.isInteger(tokensOut) || !Number.isInteger(unrecorded)) {
-        process.stderr.write('usage: spend.mjs usd|may-continue <tokensIn> <tokensOut> [unrecordedTurns] | cap\n');
+        process.stderr.write('usage: spend.mjs usd|may-continue <tokensIn> <tokensOut> [unrecordedTurns] [role] | cap\n');
         process.exit(2);
     }
     if (cmd === 'usd') {
         process.stdout.write(`${usdFor(share, tokensIn, tokensOut).toFixed(4)}\n`);
     } else if (cmd === 'may-continue') {
-        process.exit(mayContinue(budget, share, tokensIn, tokensOut, unrecorded) ? 0 : 1);
+        if (role !== undefined && !budget.roles.includes(role)) {
+            process.stderr.write(`spend.mjs: ${role} is not a budgeted role\n`);
+            process.exit(2);
+        }
+        process.exit(mayContinue(budget, share, tokensIn, tokensOut, unrecorded, role) ? 0 : 1);
     } else {
         process.stderr.write(`spend.mjs: unknown command ${cmd}\n`);
         process.exit(2);

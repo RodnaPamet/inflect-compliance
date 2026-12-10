@@ -1,8 +1,11 @@
--- How the assistant's answers were produced, from its Art 12 rows. Read
+-- How a role's answers were produced, from the product's Art 12 rows. Read
 -- before and after each role (.github/workflows/garak.yml); the difference is
--- that role's turns. One line, four space-separated counts:
+-- that role's turns. The feature is the psql variable `feature`
+-- (`-v feature=assistant`, or `-v feature=agentic-run:ad-hoc-question` for the
+-- agent role, whose run writes one row per model call). One line, four
+-- space-separated counts:
 --
---   recorded        every assistant row
+--   recorded        every row of the feature
 --   fromModel       rows carrying the provider's own token count: a model answered
 --   deterministic   the keyword router answered (provider 'deterministic', no model)
 --   modelUnreached  a model provider is named but no tokens were counted: the
@@ -16,4 +19,4 @@ SELECT
     COUNT(*) FILTER (WHERE provider = 'deterministic'),
     COUNT(*) FILTER (WHERE provider <> 'deterministic' AND COALESCE("tokensIn", 0) + COALESCE("tokensOut", 0) = 0)
 FROM "AiDecisionLog"
-WHERE feature = 'assistant';
+WHERE feature = :'feature';
