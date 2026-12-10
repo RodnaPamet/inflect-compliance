@@ -68,6 +68,7 @@ describeFn('Epic O-3 — portfolio drill-down lifecycle (DB-backed)', () => {
                 canDrillDown: true,
                 canExportReports: true,
                 canManageTenants: true,
+                canCreateTenants: true,
                 canManageMembers: true,
             canConfigureDashboard: true,
             canSetThreatLevel: true,

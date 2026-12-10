@@ -149,11 +149,13 @@ describe('Epic O-4 — new-tenant page structural contract', () => {
         );
     });
 
-    it('server page resolves OrgContext, gates on canManageTenants, and routes errors to notFound()', () => {
+    it('server page resolves OrgContext, gates on canCreateTenants, and routes errors to notFound()', () => {
         const src = read(NEW_TENANT_PAGE);
         expect(src).toMatch(/getOrgCtx\s*\(\s*\{[^}]*orgSlug/);
         expect(src).toMatch(/}\s*catch\b[\s\S]*?notFound\s*\(\s*\)/);
-        expect(src).toMatch(/ctx\.permissions\.canManageTenants/);
+        // Creating is `canCreateTenants` (Infleqt Audit 1a: an audit firm's
+        // admin may open a client; elsewhere it equals `canManageTenants`).
+        expect(src).toMatch(/ctx\.permissions\.canCreateTenants/);
         // A member who may not create one is TOLD so (#4844), rather than
         // thrown into the root error boundary as a crash.
         expect(src).toMatch(/<OrgForbiddenPage\b/);
@@ -175,13 +177,15 @@ describe('Epic O-4 — new-tenant page structural contract', () => {
         expect(src).toContain('org-new-tenant-framework-group');
     });
 
-    it('POSTs to /api/org/{slug}/tenants with name + slug only (matches API contract)', () => {
+    it('POSTs to /api/org/{slug}/tenants with name + slug, and a year end only for an audit firm', () => {
         const src = read(NEW_TENANT_FORM);
         expect(src).toMatch(/`\/api\/org\/\$\{orgSlug\}\/tenants`/);
         // The request body uses the API's two fields. Framework lives
         // client-side and drives the post-creation redirect target only.
+        // The year end (1a) rides only on an audit firm's form, and only when
+        // chosen: `tests/rendered/firm-console.test.tsx` holds the body sent.
         expect(src).toMatch(
-            /body:\s*JSON\.stringify\(\s*\{\s*name:[^,]+,\s*slug:[^}]+\}\s*\)/,
+            /body:\s*JSON\.stringify\(\{\s*name:[^,]+,\s*slug:[^,]+,\s*\.\.\.\(audit && yearEnd \? \{ financialYearEnd: yearEnd \} : \{\}\),\s*\}\)/,
         );
     });
 

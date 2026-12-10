@@ -31,6 +31,9 @@ import {
     editionAdmitsFlatApiPath,
     editionAdmitsTenantPath,
     editionRefusalSlug,
+    editionAdmitsOrgPath,
+    orgEditionHome,
+    orgEditionRefusalSlug,
 } from '@/lib/edition/edition';
 
 const mockGetToken = getToken as jest.Mock;
@@ -191,3 +194,80 @@ describe('the edge middleware', () => {
         }
     });
 });
+
+describe('the organization console of an audit firm (1a)', () => {
+    it('keeps clients, members, settings and the audit log, and their API', () => {
+        for (const path of ['/org/firm/tenants', '/org/firm/tenants/new', '/org/firm/members', '/org/firm/settings', '/org/firm/audit']) {
+            expect([path, editionAdmitsOrgPath('AUDIT', path)]).toEqual([path, true]);
+        }
+        for (const path of ['/api/org/firm', '/api/org/firm/tenants', '/api/org/firm/members', '/api/org/firm/invites/i-1', '/api/org/firm/audit-log']) {
+            expect([path, editionAdmitsOrgPath('AUDIT', path)]).toEqual([path, true]);
+        }
+    });
+
+    it('refuses the portfolio, its roll-ups, initiatives and the AI switches', () => {
+        for (const path of [
+            '/org/firm',
+            '/org/firm/',
+            '/org/firm/controls',
+            '/org/firm/risks',
+            '/org/firm/evidence',
+            '/org/firm/initiatives',
+            '/api/org/firm/portfolio',
+            '/api/org/firm/dashboard/widgets',
+            '/api/org/firm/agent-switches',
+            '/api/org/firm/agent-turn-caps',
+            '/api/org/firm/eval-nightlies',
+            '/api/org/firm/maturity',
+            '/api/org/firm/threat-level',
+            '/api/org/firm/initiatives',
+        ]) {
+            expect([path, editionAdmitsOrgPath('AUDIT', path)]).toEqual([path, false]);
+        }
+    });
+
+    it('refuses a path it cannot read, and admits everything for Inflect Compliance', () => {
+        for (const path of ['/org/firm/%74enants', '/org/firm/../tenants', '/org/firm//tenants']) {
+            expect([path, editionAdmitsOrgPath('AUDIT', path)]).toEqual([path, false]);
+        }
+        expect(editionAdmitsOrgPath('COMPLIANCE', '/org/firm/initiatives')).toBe(true);
+        expect(orgEditionHome('firm')).toBe('/org/firm/tenants');
+    });
+
+    it('finds the refusing organization from the claim, and leaves every other one alone', () => {
+        const claim = [
+            { slug: 'firm', edition: 'AUDIT' },
+            { slug: 'acme' },
+        ];
+        expect(orgEditionRefusalSlug('/org/firm/initiatives', claim)).toBe('firm');
+        expect(orgEditionRefusalSlug('/org/firm/tenants', claim)).toBeNull();
+        expect(orgEditionRefusalSlug('/org/acme/initiatives', claim)).toBeNull();
+        expect(orgEditionRefusalSlug('/org/other/initiatives', claim)).toBeNull();
+        expect(orgEditionRefusalSlug('/api/org/invite/tok', claim)).toBeNull();
+    });
+
+    it('the edge refuses outside the edition, by redirect for a page and 403 for the API', async () => {
+        const run = (pathname: string) => {
+            mockGetToken.mockResolvedValue({
+                ...TOKEN,
+                orgMemberships: [
+                    { slug: 'firm', role: 'ORG_ADMIN', organizationId: 'o-1', edition: 'AUDIT' },
+                    { slug: 'acme-org', role: 'ORG_ADMIN', organizationId: 'o-2' },
+                ],
+            });
+            return middleware(
+                new NextRequest(`http://localhost:3000${pathname}`, { headers: new Headers({ 'sec-fetch-site': 'same-origin' }) }),
+                {} as NextFetchEvent,
+            );
+        };
+        const page = await run('/org/firm/initiatives');
+        expect(page.status).toBe(303);
+        expect(new URL(page.headers.get('location') ?? '').pathname).toBe('/org/firm/tenants');
+        const api = await run('/api/org/firm/portfolio');
+        expect(api.status).toBe(403);
+        expect(await api.json()).toEqual({ error: 'not_in_edition' });
+        expect((await run('/org/firm/tenants')).headers.get('x-middleware-next')).toBe('1');
+        expect((await run('/org/acme-org/initiatives')).headers.get('x-middleware-next')).toBe('1');
+    });
+});
+

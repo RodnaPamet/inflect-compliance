@@ -125,8 +125,9 @@ model Tenant {
   /// sets it, and the vendor report-coverage check then says it cannot
   /// measure the gap rather than assuming a date. Both or neither, and a day
   /// that exists in every year (no 29 February), by the CHECK
-  /// `Tenant_financial_year_end_valid`. One writer:
-  /// `usecases/financial-year-end.ts`.
+  /// `Tenant_financial_year_end_valid`. One module writes them:
+  /// `usecases/financial-year-end.ts` (the setting, and the year end an audit
+  /// firm gives when it opens a client, Infleqt Audit 1a).
   financialYearEndMonth             Int?
   financialYearEndDay               Int?
   createdAt                         DateTime                           @default(now())

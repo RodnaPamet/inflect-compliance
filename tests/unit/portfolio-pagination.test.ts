@@ -66,6 +66,7 @@ function ctxFor(): OrgContext {
             canDrillDown: true,
             canExportReports: true,
             canManageTenants: true,
+            canCreateTenants: true,
             canManageMembers: true,
             canConfigureDashboard: true,
             canSetThreatLevel: true,

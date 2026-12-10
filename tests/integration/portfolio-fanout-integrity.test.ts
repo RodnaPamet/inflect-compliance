@@ -51,6 +51,7 @@ describeFn('Portfolio drill-down — auditor fan-out integrity (DB-backed)', () 
                 canDrillDown: true,
                 canExportReports: true,
                 canManageTenants: true,
+                canCreateTenants: true,
                 canManageMembers: true,
             canConfigureDashboard: true,
             canSetThreatLevel: true,

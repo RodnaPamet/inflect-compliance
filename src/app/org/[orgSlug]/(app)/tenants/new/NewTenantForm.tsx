@@ -21,7 +21,7 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { cardVariants } from '@/components/ui/card';
@@ -35,9 +35,17 @@ import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import { refreshSessionClaims } from '@/lib/auth/refresh-session-claims';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
+import { FINANCIAL_YEAR_END_MAX_DAY, financialYearEndOf } from '@/lib/financial-year-end';
 
 interface Props {
     orgSlug: string;
+    /**
+     * The organization runs Infleqt Audit (1a): the form opens a client, asks
+     * its financial year end, and offers no framework. Given by the server
+     * page, which read it with the organization.
+     */
+    audit?: boolean;
 }
 
 interface FrameworkOption {
@@ -94,10 +102,31 @@ function validate({ name, slug }: { name: string; slug: string }, t: OrgTranslat
     return errors;
 }
 
-export function NewTenantForm({ orgSlug }: Props) {
+export function NewTenantForm({ orgSlug, audit = false }: Props) {
     const router = useRouter();
     const t = useTranslations('org');
+    const tYearEnd = useTranslations('financialYearEnd');
+    const locale = useLocale();
     const FRAMEWORK_OPTIONS = useMemo(() => buildFrameworkOptions(t), [t]);
+    // An audit firm opens a CLIENT (Infleqt Audit 1a): it gives the client's
+    // financial year end, and the workspace starts with no framework (owner
+    // decision 23: the auditor installs what the engagement needs).
+    const [yearEndMonth, setYearEndMonth] = useState<number | null>(null);
+    const [yearEndDay, setYearEndDay] = useState<number | null>(null);
+    const monthOptions: ComboboxOption[] = useMemo(() => {
+        const fmt = new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' });
+        return [
+            { value: '', label: tYearEnd('notSet') },
+            ...Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: fmt.format(new Date(Date.UTC(2001, i, 1))) })),
+        ];
+    }, [locale, tYearEnd]);
+    const dayOptions: ComboboxOption[] = useMemo(() => {
+        const max = yearEndMonth ? FINANCIAL_YEAR_END_MAX_DAY[yearEndMonth - 1] : 31;
+        return Array.from({ length: max }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
+    }, [yearEndMonth]);
+    // Both or neither: a month without a day is not a year end yet.
+    const yearEnd = financialYearEndOf(yearEndMonth, yearEndDay);
+    const yearEndIncomplete = yearEndMonth !== null && yearEnd === null;
 
     const [name, setName] = useState('');
     const [slug, setSlug] = useState('');
@@ -111,7 +140,7 @@ export function NewTenantForm({ orgSlug }: Props) {
     });
 
     const errors = useMemo(() => validate({ name, slug }, t), [name, slug, t]);
-    const hasErrors = Boolean(errors.name || errors.slug);
+    const hasErrors = Boolean(errors.name || errors.slug) || (audit && yearEndIncomplete);
 
     const onNameChange = useCallback(
         (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -142,7 +171,11 @@ export function NewTenantForm({ orgSlug }: Props) {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'same-origin',
-                    body: JSON.stringify({ name: name.trim(), slug: slug.trim() }),
+                    body: JSON.stringify({
+                        name: name.trim(),
+                        slug: slug.trim(),
+                        ...(audit && yearEnd ? { financialYearEnd: yearEnd } : {}),
+                    }),
                 });
                 if (!res.ok) {
                     let message = t('newTenant.tenantCreationFailed');
@@ -161,7 +194,7 @@ export function NewTenantForm({ orgSlug }: Props) {
                 // Pick up the just-granted OWNER membership in the JWT
                 // before navigating into the new tenant (see `refreshSessionClaims`).
                 await refreshSessionClaims();
-                if (framework === 'later') {
+                if (audit || framework === 'later') {
                     router.push(`/t/${newSlug}/dashboard`);
                 } else {
                     // Straight to installing the chosen framework.
@@ -174,7 +207,7 @@ export function NewTenantForm({ orgSlug }: Props) {
                 setSubmitting(false);
             }
         },
-        [orgSlug, name, slug, framework, hasErrors, router, t],
+        [orgSlug, name, slug, framework, hasErrors, router, t, audit, yearEnd],
     );
 
     return (
@@ -187,13 +220,13 @@ export function NewTenantForm({ orgSlug }: Props) {
                     data-testid="org-new-tenant-back"
                 >
                     <ArrowLeft className="size-4" aria-hidden="true" />
-                    {t('newTenant.backToTenants')}
+                    {audit ? t('newClient.backToClients') : t('newTenant.backToTenants')}
                 </TextLink>
                 <Heading level={1} className="mt-3">
-                    {t('newTenant.title')}
+                    {audit ? t('newClient.title') : t('newTenant.title')}
                 </Heading>
                 <p className="text-sm text-content-muted mt-1">
-                    {t('newTenant.subtitle')}
+                    {audit ? t('newClient.subtitle') : t('newTenant.subtitle')}
                 </p>
             </div>
 
@@ -245,6 +278,44 @@ export function NewTenantForm({ orgSlug }: Props) {
                     (Radix-backed). Card-shape labels preserved, but
                     state + a11y now flow through Radix. data-testid
                     naming preserved verbatim — no spec changes. */}
+                {audit && (
+                    <FormField
+                        label={tYearEnd('title')}
+                        description={t('newClient.yearEndDesc')}
+                        error={yearEndIncomplete ? t('newClient.yearEndIncomplete') : undefined}
+                    >
+                        <div className="flex flex-wrap items-center gap-tight" id="org-new-client-year-end">
+                            <Combobox
+                                id="org-new-client-year-end-month"
+                                hideSearch
+                                selected={monthOptions.find((o) => o.value === (yearEndMonth ? String(yearEndMonth) : '')) ?? null}
+                                setSelected={(opt) => {
+                                    const nextMonth = opt?.value ? Number(opt.value) : null;
+                                    setYearEndMonth(nextMonth);
+                                    setYearEndDay((d) =>
+                                        nextMonth === null || d === null ? null : Math.min(d, FINANCIAL_YEAR_END_MAX_DAY[nextMonth - 1]),
+                                    );
+                                }}
+                                options={monthOptions}
+                                placeholder={tYearEnd('month')}
+                                buttonProps={{ 'aria-label': tYearEnd('month') }}
+                            />
+                            {yearEndMonth !== null && (
+                                <Combobox
+                                    id="org-new-client-year-end-day"
+                                    hideSearch
+                                    selected={dayOptions.find((o) => o.value === (yearEndDay ? String(yearEndDay) : '')) ?? null}
+                                    setSelected={(opt) => setYearEndDay(opt?.value ? Number(opt.value) : null)}
+                                    options={dayOptions}
+                                    placeholder={tYearEnd('day')}
+                                    buttonProps={{ 'aria-label': tYearEnd('day') }}
+                                />
+                            )}
+                        </div>
+                    </FormField>
+                )}
+
+                {!audit && (
                 <div className="space-y-tight" data-testid="org-new-tenant-framework-group">
                     <p className="text-sm font-medium text-content-emphasis">
                         {t('newTenant.startingFramework')}
@@ -290,6 +361,7 @@ export function NewTenantForm({ orgSlug }: Props) {
                         })}
                     </RadioGroup>
                 </div>
+                )}
 
                 {submitError && (
                     <p
@@ -317,7 +389,13 @@ export function NewTenantForm({ orgSlug }: Props) {
                         loading={submitting}
                         disabled={submitting || hasErrors}
                         data-testid="org-new-tenant-submit"
-                        text={submitting ? t('newTenant.creating') : t('newTenant.createTenant')}
+                        text={
+                            submitting
+                                ? t('newTenant.creating')
+                                : audit
+                                  ? t('newClient.create')
+                                  : t('newTenant.createTenant')
+                        }
                     />
                 </div>
             </form>

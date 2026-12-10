@@ -33,7 +33,8 @@ let userId: string;
 
 const FULL: OrgPermissionSet = {
     canViewPortfolio: true, canDrillDown: true, canExportReports: true,
-    canManageTenants: true, canManageMembers: true, canConfigureDashboard: true,
+    canManageTenants: true,
+    canCreateTenants: true, canManageMembers: true, canConfigureDashboard: true,
     canSetThreatLevel: true, canSetMaturity: true, canManageAgentSwitches: true, canManageOwners: false, canSwitchEvalNightlies: false,
 };
 function orgCtx(perms: Partial<OrgPermissionSet> = {}): OrgContext {

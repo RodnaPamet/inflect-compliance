@@ -1,4 +1,5 @@
 import type { ExternalAuditAuthority } from '@/lib/external-audit/authority';
+import type { ProductEdition } from '@/lib/edition/edition';
 import type { Role, OrgRole } from '@prisma/client';
 import type { PermissionSet, OrgPermissionSet } from '@/lib/permissions';
 import type { ActorType } from '@/lib/audit/types';
@@ -261,4 +262,11 @@ export interface OrgContext {
 
     /** Pre-derived org permission flags */
     permissions: OrgPermissionSet;
+
+    /**
+     * The product the organization runs (Infleqt Audit 1a). Set by
+     * `getOrgCtx`; absent reads as Inflect Compliance, so a context built
+     * elsewhere is never granted what the audit edition widens.
+     */
+    edition?: ProductEdition;
 }

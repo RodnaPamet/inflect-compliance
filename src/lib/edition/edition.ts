@@ -293,3 +293,73 @@ export function sideDoorTenantWhere(door: EditionSideDoor): {
     const admitting = PRODUCT_EDITIONS.filter((edition) => editionAdmitsSideDoor(edition, door));
     return { OR: [{ organizationId: null }, { organization: { productEdition: { in: [...admitting] } } }] };
 }
+
+// ─── The organization console (Infleqt Audit 1a) ─────────────────────
+
+/**
+ * The organization-console pages an audit firm keeps (owner decision
+ * 2026-12-10, 1a): its clients, its people, its settings and its audit log.
+ * The compliance-programme views (portfolio dashboard, cross-workspace
+ * roll-ups, initiatives) are not part of Infleqt Audit.
+ */
+export const AUDIT_EDITION_ORG_PAGE_ROOTS: readonly string[] = ['tenants', 'members', 'settings', 'audit'];
+
+/**
+ * The organization API an audit firm keeps. `''` is the organization itself
+ * (`GET /api/org/:slug`). The AI switches, the evaluation nightlies and every
+ * portfolio read are not part of the edition.
+ */
+export const AUDIT_EDITION_ORG_API_ROOTS: readonly string[] = ['', 'tenants', 'members', 'invites', 'audit-log'];
+
+interface OrgPath {
+    readonly api: boolean;
+    readonly first: string;
+}
+
+function parseOrgPath(pathname: string): OrgPath | null {
+    if (/[%\\]/.test(pathname)) return null;
+    const match = pathname.match(/^(\/api)?\/org\/([^/]+)(\/.*)?$/);
+    if (!match) return null;
+    const raw = (match[3] ?? '').split('/').slice(1);
+    const segments = raw.length > 0 && raw[raw.length - 1] === '' ? raw.slice(0, -1) : raw;
+    if ([match[2], ...segments].some((s) => s === '' || s === '.' || s === '..')) return null;
+    return { api: match[1] === '/api', first: segments[0] ?? '' };
+}
+
+/** Whether a path is under an organization's console or API. */
+export function isEditionGatedOrgPath(pathname: string): boolean {
+    return /^(\/api)?\/org\/[^/]+(\/|$)/.test(pathname);
+}
+
+/**
+ * Whether an edition admits an organization-console path. The console's own
+ * root page (the portfolio dashboard) is not in the audit edition: a firm's
+ * console opens on its clients (`orgEditionHome`).
+ */
+export function editionAdmitsOrgPath(edition: ProductEdition, pathname: string): boolean {
+    if (edition === 'COMPLIANCE') return true;
+    const path = parseOrgPath(pathname);
+    if (!path) return false;
+    return (path.api ? AUDIT_EDITION_ORG_API_ROOTS : AUDIT_EDITION_ORG_PAGE_ROOTS).includes(path.first);
+}
+
+/** Where a refused organization page sends its reader: the firm's clients. */
+export function orgEditionHome(orgSlug: string): string {
+    return `/org/${orgSlug}/tenants`;
+}
+
+/**
+ * The organization slug whose edition refuses this path, from the session's
+ * organization claim, or `null`. A claim entry with no edition is the whole
+ * product; a slug the claim does not hold is left to the other gates.
+ */
+export function orgEditionRefusalSlug(
+    pathname: string,
+    orgMemberships: ReadonlyArray<{ slug: string; edition?: string }> | null | undefined,
+): string | null {
+    const match = pathname.match(/^(?:\/api)?\/org\/([^/]+)(?:\/|$)/);
+    if (!match) return null;
+    const here = orgMemberships?.find((m) => m.slug === match[1]);
+    if (!here || here.edition === undefined) return null;
+    return editionAdmitsOrgPath(coerceEdition(here.edition), pathname) ? null : match[1];
+}

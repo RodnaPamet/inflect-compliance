@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { editionHome, editionRefusalSlug } from '@/lib/edition/edition';
+import { editionHome, editionRefusalSlug, orgEditionHome, orgEditionRefusalSlug } from '@/lib/edition/edition';
 import { getToken } from 'next-auth/jwt';
 import { checkAuthRateLimit } from '@/lib/rate-limit/authRateLimit';
 import {
@@ -515,6 +515,23 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             // see today via the layout's `notFound()` collapse, so a
             // probing user can't tell whether the slug exists.
             return NextResponse.redirect(new URL('/no-tenant', req.nextUrl.origin));
+        }
+    }
+
+    // ── 5b-bis. Organization edition gate (Infleqt Audit 1a) ──
+    // An audit firm's console keeps its clients, people, settings and audit
+    // log. A block of its own, after the access gate above: that gate's
+    // refusals collapse to one anti-enumeration answer, and this one only
+    // speaks to a member, whose claim names the organization and its edition.
+    // A claim with no edition defers to `getOrgCtx` and the org layout, which
+    // read the database.
+    if (isOrgPath(pathname)) {
+        const outsideEditionIn = orgEditionRefusalSlug(pathname, token.orgMemberships);
+        if (outsideEditionIn) {
+            if (isApiRoute(pathname)) {
+                return NextResponse.json({ error: 'not_in_edition' }, { status: 403 });
+            }
+            return NextResponse.redirect(new URL(orgEditionHome(outsideEditionIn), req.nextUrl.origin), 303);
         }
     }
 

@@ -139,7 +139,7 @@ const asHandler = (h: unknown): Handler => h as Handler;
 
 const ALL_FALSE = {
     canViewPortfolio: false, canDrillDown: false, canExportReports: false,
-    canManageTenants: false, canManageMembers: false, canConfigureDashboard: false,
+    canManageTenants: false, canCreateTenants: false, canManageMembers: false, canConfigureDashboard: false,
     canSetThreatLevel: false, canSetMaturity: false, canManageAgentSwitches: false, canManageOwners: false, canSwitchEvalNightlies: false,
 };
 
@@ -216,7 +216,9 @@ const ROUTES: Array<{
     { name: 'POST /tenants', handler: asHandler(tenantCreate), method: 'POST',
       body: { name: 'New Co', slug: 'new-co' },
       url: '/api/org/acme/tenants', params: { orgSlug: 'acme' },
-      flag: 'canManageTenants', usecase: mockCreateTenant },
+      // Creating is its own key since Infleqt Audit 1a (an audit firm's admin
+      // may open a client); removing stays canManageTenants, above.
+      flag: 'canCreateTenants', usecase: mockCreateTenant },
 
     // The eight that had NO route check at all — the usecase assert was the
     // only gate, so a refusal threw an unaudited ForbiddenError. These rows are

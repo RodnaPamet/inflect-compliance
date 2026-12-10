@@ -1,4 +1,5 @@
 import type { Role, OrgRole } from '@prisma/client';
+import type { ProductEdition } from '@/lib/edition/edition';
 
 export type PermissionSet = {
     controls: { view: boolean; create: boolean; edit: boolean };
@@ -969,6 +970,13 @@ export type OrgPermissionSet = {
     canDrillDown: boolean;
     canExportReports: boolean;
     canManageTenants: boolean;
+    /**
+     * Create a workspace under the organization. An owner always may; an
+     * admin may in an audit firm (Infleqt Audit 1a, owner decision
+     * 2026-12-10), where a new workspace is a new client. Removing one stays
+     * `canManageTenants`.
+     */
+    canCreateTenants: boolean;
     canManageMembers: boolean;
     canConfigureDashboard: boolean;
     /**
@@ -1016,7 +1024,7 @@ export type OrgPermissionSet = {
  * roles are simple by design, and any future complexity is better
  * addressed by adding new roles than by per-org policy blobs.
  */
-export function getOrgPermissions(role: OrgRole): OrgPermissionSet {
+export function getOrgPermissions(role: OrgRole, edition: ProductEdition = 'COMPLIANCE'): OrgPermissionSet {
     switch (role) {
         // #4576 (owner decision, 2026-10-30): an owner holds everything an
         // admin holds, plus the owner-only powers — managing owners and the
@@ -1029,6 +1037,7 @@ export function getOrgPermissions(role: OrgRole): OrgPermissionSet {
                 canDrillDown: true,
                 canExportReports: true,
                 canManageTenants: true,
+                canCreateTenants: true,
                 canManageMembers: true,
                 canConfigureDashboard: true,
                 canSetThreatLevel: true,
@@ -1044,6 +1053,9 @@ export function getOrgPermissions(role: OrgRole): OrgPermissionSet {
                 canExportReports: true,
                 // Owner-only since #4576 deploy 2.
                 canManageTenants: false,
+                // An audit firm's admins open clients (1a); removing one is
+                // still the owner's.
+                canCreateTenants: edition === 'AUDIT',
                 canManageMembers: true,
                 canConfigureDashboard: true,
                 canSetThreatLevel: true,
@@ -1062,6 +1074,7 @@ export function getOrgPermissions(role: OrgRole): OrgPermissionSet {
                 canDrillDown: false,
                 canExportReports: true,
                 canManageTenants: false,
+                canCreateTenants: false,
                 canManageMembers: false,
                 canConfigureDashboard: false,
                 canSetThreatLevel: false,
@@ -1082,6 +1095,7 @@ export function getOrgPermissions(role: OrgRole): OrgPermissionSet {
                 canDrillDown: false,
                 canExportReports: false,
                 canManageTenants: false,
+                canCreateTenants: false,
                 canManageMembers: false,
                 canConfigureDashboard: false,
                 canSetThreatLevel: false,

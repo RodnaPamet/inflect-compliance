@@ -37,10 +37,10 @@ export default async function NewTenantPage({ params }: PageProps) {
         notFound();
     }
 
-    if (!ctx.permissions.canManageTenants) {
+    if (!ctx.permissions.canCreateTenants) {
         const t = await getTranslations('org');
         return <OrgForbiddenPage orgSlug={orgSlug} message={t('forbidden.newWorkspace')} />;
     }
 
-    return <NewTenantForm orgSlug={orgSlug} />;
+    return <NewTenantForm orgSlug={orgSlug} audit={ctx.edition === 'AUDIT'} />;
 }

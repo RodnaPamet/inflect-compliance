@@ -43,6 +43,22 @@ export async function getFinancialYearEnd(ctx: RequestContext): Promise<Workspac
 }
 
 /** Set or clear the financial year end. Audited when it changes. */
+/**
+ * The year-end columns for a workspace being CREATED (Infleqt Audit 1a: an
+ * audit firm opens a client with its year end). The second writer of the
+ * columns, kept in this module so the rule is the setting's own: the same
+ * input schema, and both or neither. A workspace created without one starts
+ * with both NULL, as every workspace did before.
+ */
+export function financialYearEndColumnsForNewWorkspace(
+    input: UpdateFinancialYearEndInput | null | undefined,
+): { financialYearEndMonth: number | null; financialYearEndDay: number | null } {
+    if (input == null) return { financialYearEndMonth: null, financialYearEndDay: null };
+    const parsed = UpdateFinancialYearEndInput.parse(input);
+    const next = financialYearEndOf(parsed.month, parsed.day);
+    return { financialYearEndMonth: next?.month ?? null, financialYearEndDay: next?.day ?? null };
+}
+
 export async function setFinancialYearEnd(
     ctx: RequestContext,
     input: UpdateFinancialYearEndInput,

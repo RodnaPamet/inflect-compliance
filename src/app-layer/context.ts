@@ -11,6 +11,7 @@ import {
 } from '@/lib/auth/api-key-auth';
 import { badRequest, forbidden, notFound, unauthorized } from '@/lib/errors/types';
 import { assertEditionAdmitsRequest } from '@/lib/edition/tenant-edition';
+import { NOT_IN_EDITION, coerceEdition, editionAdmitsOrgPath } from '@/lib/edition/edition';
 import prisma from '@/lib/prisma';
 import { getOrgPermissions, getPermissionsForRole, parsePermissionsJson } from '@/lib/permissions';
 import { logger } from '@/lib/observability/logger';
@@ -389,7 +390,7 @@ export async function getOrgCtx(
 
     const org = await prisma.organization.findUnique({
         where: { slug: orgSlug },
-        select: { id: true, slug: true },
+        select: { id: true, slug: true, productEdition: true },
     });
     if (!org) {
         logger.warn('org-ctx.access_denied', {
@@ -423,6 +424,15 @@ export async function getOrgCtx(
         throw externalNotFound();
     }
 
+    // An audit firm's console keeps its clients, people, settings and audit
+    // log (Infleqt Audit 1a): the edge refuses the rest from the claim, and
+    // this refuses it from the database, after membership so a non-member
+    // still gets the anti-enumeration 404.
+    const edition = coerceEdition(org.productEdition ?? null);
+    if (req && !editionAdmitsOrgPath(edition, new URL(req.url).pathname)) {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+
     mergeRequestContext({ userId: session.userId });
 
     return {
@@ -431,7 +441,8 @@ export async function getOrgCtx(
         organizationId: org.id,
         orgSlug: org.slug,
         orgRole: membership.role,
-        permissions: getOrgPermissions(membership.role),
+        permissions: getOrgPermissions(membership.role, edition),
+        edition,
     };
 }
 

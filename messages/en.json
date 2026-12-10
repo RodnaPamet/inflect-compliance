@@ -16929,7 +16929,9 @@
       "collapse": "Collapse",
       "expandSidebar": "Expand sidebar",
       "collapseSidebar": "Collapse sidebar",
-      "initiatives": "Initiatives"
+      "initiatives": "Initiatives",
+      "firm": "Audit firm",
+      "clients": "Clients"
     },
     "switcher": {
       "switchContextAria": "Switch context",
@@ -17403,6 +17405,27 @@
       "typeToConfirm": "Type “{title}” to confirm",
       "deleteConfirm": "Delete initiative"
     },
+    "clients": {
+      "title": "Clients",
+      "subtitle": "{count, plural, =0 {No clients yet} one {# client} other {# clients}}",
+      "newClient": "Client",
+      "colClient": "Client",
+      "colAddress": "Address",
+      "colOpened": "Opened",
+      "resourceOne": "client",
+      "resourceMany": "clients",
+      "emptyTitle": "No clients yet",
+      "emptyDesc": "Open a workspace for your first client to start an audit.",
+      "truncated": "Showing the newest {count} clients."
+    },
+    "newClient": {
+      "title": "New client",
+      "subtitle": "Open a workspace for a client. You become its owner, and your firm's admins can work in it.",
+      "backToClients": "Back to clients",
+      "yearEndDesc": "The last day of the client's financial year. You can set or change it later in the client's settings.",
+      "yearEndIncomplete": "Choose the day as well, or clear the month.",
+      "create": "Create client"
+    },
     "newTenant": {
       "backToTenants": "Back to workspaces",
       "title": "New workspace",
@@ -17432,6 +17455,11 @@
     },
     "settings": {
       "heading": "Settings",
+      "firm": {
+        "name": "Firm",
+        "address": "Console address",
+        "product": "Product"
+      },
       "intro": "Settings for <b>{org}</b> (/org/{slug}). They apply to every workspace in the organization.",
       "agentSwitches": {
         "title": "Agent features",

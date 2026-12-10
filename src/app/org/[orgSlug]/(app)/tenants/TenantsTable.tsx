@@ -241,7 +241,7 @@ export function TenantsTable({ rows, orgSlug }: Props) {
                             {t('tenants.subtitle', { count: rows.length })}
                         </p>
                     </div>
-                    {perms.canManageTenants && (
+                    {perms.canCreateTenants && (
                         <Link
                             href={`/org/${orgSlug}/tenants/new`}
                             className={buttonVariants({ variant: 'primary', size: 'sm' })}

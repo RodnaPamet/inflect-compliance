@@ -13,6 +13,7 @@ import { getDateFormatters } from '@/lib/i18n/date-format-server';
 import { OrgAgentSwitchesSection } from './OrgAgentSwitchesSection';
 import { OrgEvaluationsCard } from './OrgEvaluationsCard';
 import { OrgSettingsIntro } from './OrgSettingsIntro';
+import { FirmDetailsCard } from './FirmDetailsCard';
 
 /**
  * Organization settings (#4557). The two agent switches an organization
@@ -47,6 +48,22 @@ export default async function OrgSettingsPage({ params }: PageProps) {
     }
 
     const t = await getTranslations('org.settings');
+
+    // An audit firm keeps no AI features (Infleqt Audit 0d, 1a): its settings
+    // page reads none of the agent switches, whose routes the edition refuses,
+    // and shows the firm itself.
+    if (ctx.edition === 'AUDIT') {
+        return (
+            <div className="space-y-section" data-testid="org-settings-page">
+                <div>
+                    <Heading level={1}>{t('heading')}</Heading>
+                    <OrgSettingsIntro />
+                </div>
+                <FirmDetailsCard orgSlug={ctx.orgSlug} />
+            </div>
+        );
+    }
+
     const [switches, turnCaps] = await Promise.all([getOrgAgentSwitches(ctx), getOrgAgentTurnCaps(ctx)]);
     // Both gates on the server; nothing about the opt-out list reaches the client.
     const showEvaluations = evalsCardVisible({

@@ -79,6 +79,7 @@ function ctxFor(overrides: Partial<OrgContext> = {}): OrgContext {
             canDrillDown: true,
             canExportReports: true,
             canManageTenants: true,
+            canCreateTenants: true,
             canManageMembers: true,
             canConfigureDashboard: true,
             canSetThreatLevel: true,

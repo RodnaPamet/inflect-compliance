@@ -16,6 +16,7 @@ import {
     Users,
 } from '@inflect/ui/components/ui/icons/glyphs';
 import { useOrgContext, useOrgHref, useOrgPermissions } from '@/lib/org-context-provider';
+import { editionAdmitsOrgPath } from '@/lib/edition/edition';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@inflect/ui/lib/cn';
@@ -65,6 +66,11 @@ export function useOrgNavSections(): OrgNavSectionDef[] {
     const orgHref = useOrgHref();
     const perms = useOrgPermissions();
     const t = useTranslations('org');
+    // The product the organization runs (Infleqt Audit 1a): an audit firm's
+    // console is its clients, people, settings and audit log, and its
+    // workspaces are called clients.
+    const edition = useOrgContext().edition ?? 'COMPLIANCE';
+    const audit = edition === 'AUDIT';
 
     const sections: OrgNavSectionDef[] = [
         {
@@ -72,10 +78,10 @@ export function useOrgNavSections(): OrgNavSectionDef[] {
             // group (mirrors "Manage" below + "Govern" on the
             // tenant sidebar). Gives the org sidebar the same
             // visual hierarchy the tenant sidebar carries.
-            title: t('nav.portfolio'),
+            title: audit ? t('nav.firm') : t('nav.portfolio'),
             items: [
                 { href: orgHref('/'), label: t('nav.portfolioOverview'), icon: GridIcon },
-                { href: orgHref('/tenants'), label: t('nav.allTenants'), icon: OfficeBuilding },
+                { href: orgHref('/tenants'), label: audit ? t('nav.clients') : t('nav.allTenants'), icon: OfficeBuilding },
                 {
                     href: orgHref('/controls'),
                     label: t('nav.nonPerformingControls'),
@@ -136,15 +142,19 @@ export function useOrgNavSections(): OrgNavSectionDef[] {
         },
     ];
 
-    // Defense-in-depth client filter — fail-closed.
-    return sections.map((section) => ({
-        ...section,
-        items: section.items.filter((item) => {
-            if (item.requiresDrillDown && !perms.canDrillDown) return false;
-            if (item.requiresManageMembers && !perms.canManageMembers) return false;
-            return true;
-        }),
-    }));
+    // Defense-in-depth client filter — fail-closed. The edition is the
+    // server's to refuse (edge, `getOrgCtx`, the org layout); this only stops
+    // the menu offering what would be refused.
+    return sections
+        .map((section) => ({
+            ...section,
+            items: section.items.filter((item) => {
+                if (item.requiresDrillDown && !perms.canDrillDown) return false;
+                if (item.requiresManageMembers && !perms.canManageMembers) return false;
+                return editionAdmitsOrgPath(edition, item.href);
+            }),
+        }))
+        .filter((section) => section.items.length > 0);
 }
 
 // PR-2 — `OrgNavItem` / `OrgNavSection` retired in favour of the
