@@ -18,6 +18,8 @@ import type { ProductEdition } from './edition';
 
 export const COMPLIANCE_BRAND_NAME = 'Inflect Compliance';
 export const AUDIT_BRAND_NAME = 'Infleqt Audit';
+/** The phone top bar's two-letter wordmark for Infleqt Audit. */
+export const AUDIT_BRAND_INITIALS = 'IA';
 
 /** Owner decision 2026-12-10: Infleqt Audit is served on its own domain. */
 export const DEFAULT_AUDIT_EDITION_HOSTS: readonly string[] = ['audit.infleqt.io'];

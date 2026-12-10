@@ -183,3 +183,38 @@ describe('the OPEN account menu is accessible (#3254)', () => {
         expect(results).toHaveNoViolations();
     });
 });
+
+describe('the top bar wears the brand its host passes (Infleqt Audit 0d)', () => {
+    function renderBar(brand?: { initials: string; ariaLabel: string }) {
+        return render(
+            <TooltipProvider>
+                <TenantProvider
+                    value={{
+                        userId: 'u-ada',
+                        tenantId: 'tenant-1',
+                        tenantSlug: 'acme',
+                        tenantName: 'Acme',
+                        role: 'EDITOR',
+                        permissions: { canRead: true, canWrite: true, canAdmin: false, canAudit: false, canExport: false },
+                        appPermissions: getPermissionsForRole('EDITOR'),
+                        modules: { processCanvas: false },
+                    }}
+                >
+                    <TopChrome variant="tenant" user={user} onMobileMenuClick={jest.fn()} onLogout={jest.fn()} brand={brand} />
+                </TenantProvider>
+            </TooltipProvider>,
+        );
+    }
+
+    it('shows the host brand and names the link with it', () => {
+        renderBar({ initials: 'IA', ariaLabel: 'IA: Infleqt Audit — go to dashboard' });
+        const link = screen.getByTestId('nav-bar-brand');
+        expect(link.textContent).toBe('IA');
+        expect(link.getAttribute('aria-label')).toBe('IA: Infleqt Audit — go to dashboard');
+    });
+
+    it('is Inflect Compliance when the host passes none', () => {
+        renderBar();
+        expect(screen.getByTestId('nav-bar-brand').textContent).toBe('IC');
+    });
+});

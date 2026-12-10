@@ -534,6 +534,7 @@
     "openNavigationMenu": "Отвори навигационното меню",
     "brandHome": "Inflect Compliance — към таблото",
     "brandHomeNamed": "{initials}: Inflect Compliance — към таблото",
+    "brandHomeAuditNamed": "{initials}: Infleqt Audit — към таблото",
     "accountMenu": "Меню на акаунта",
     "noBreadcrumbs": "Няма навигационна пътека",
     "openOrgNavigationMenu": "Отвори навигационното меню на организацията",

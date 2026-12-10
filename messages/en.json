@@ -534,6 +534,7 @@
     "openNavigationMenu": "Open navigation menu",
     "brandHome": "Inflect Compliance — go to dashboard",
     "brandHomeNamed": "{initials}: Inflect Compliance — go to dashboard",
+    "brandHomeAuditNamed": "{initials}: Infleqt Audit — go to dashboard",
     "accountMenu": "Account menu",
     "noBreadcrumbs": "No breadcrumbs",
     "openOrgNavigationMenu": "Open organization navigation menu",

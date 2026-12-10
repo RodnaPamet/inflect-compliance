@@ -13,6 +13,7 @@ import { appFrameRefusesViewer } from '@/lib/server/external-auditor-frame.serve
 import { headers } from 'next/headers';
 import { externalAuditHome, PATHNAME_HEADER } from '@/lib/auth/guard';
 import { editionAdmitsPage, editionHome } from '@/lib/edition/edition';
+import { AUDIT_BRAND_INITIALS } from '@/lib/edition/brand';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 
 /**
@@ -65,6 +66,7 @@ export default async function AppLayout({
 
     // Resolve translations server-side — passed as plain string to AppShell
     const tc = await getTranslations('common');
+    const tNav = await getTranslations('nav');
 
     // ClientProviders wraps AppShell, so the shell's sidebar is inside the
     // OnboardingTour context: its "Take the tour" button renders only inside
@@ -143,6 +145,13 @@ export default async function AppLayout({
                 orgMemberships: session.user.orgMemberships,
             }}
             appName={tc('appName')}
+            // Infleqt Audit's wordmark on the phone top bar (0d). The name
+            // is the same in every language; the sentence around it is not.
+            brand={
+                edition === 'AUDIT'
+                    ? { initials: AUDIT_BRAND_INITIALS, ariaLabel: tNav('brandHomeAuditNamed', { initials: AUDIT_BRAND_INITIALS }) }
+                    : undefined
+            }
             // Phone-only entry points in the top bar (#5813, #5821). Both
             // render `md:hidden`; the assistant's also renders nothing unless
             // the launcher below registered it — the same gate, read once.

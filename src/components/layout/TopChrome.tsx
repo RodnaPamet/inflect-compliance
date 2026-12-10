@@ -60,6 +60,13 @@ import { NavBar, NavBarBrand, NavBarMobileMenu } from './nav-bar';
 
 interface TopChromeProps {
     /**
+     * The product's wordmark glyph and the brand link's accessible name,
+     * supplied by the host. Absent, the bar is Inflect Compliance's (`IC`,
+     * `nav.brandHomeNamed`). A host running another product passes its own,
+     * so this shared file names no second product.
+     */
+    brand?: { initials: string; ariaLabel: string };
+    /**
      * Sign-out, handed down rather than imported. T08 (#3003) took `signOut`
      * out of `<UserMenu>` so a vendoring product does not inherit a
      * next-auth dependency from a menu component; the chrome supplies the row,
@@ -126,7 +133,7 @@ interface TopChromeProps {
  * variant + URL params: tenant → `/t/<slug>/dashboard`,
  * org → `/org/<slug>` (org root).
  */
-export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions }: TopChromeProps) {
+export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions, brand }: TopChromeProps) {
     const t = useTranslations('nav');
     const tSecurity = useTranslations('account.security');
     const tProfile = useTranslations('account.profile');
@@ -190,7 +197,7 @@ export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions 
                             variant === 'org' ? 'org-nav-toggle' : 'nav-toggle'
                         }
                     />
-                    <NavBarBrand href={brandHref} initials="IC" />
+                    <NavBarBrand href={brandHref} initials={brand?.initials ?? 'IC'} ariaLabel={brand?.ariaLabel} />
                     <EnvironmentBadge />
                     {/* Breadcrumbs hidden below md — the brand mark
                         + env badge + hamburger already crowd the
