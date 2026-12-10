@@ -32,6 +32,7 @@ import {
     type RagEvaluationRecord,
     type RetrievalFloorFigures,
 } from '@/lib/ai/evals/rag-record';
+import { describeAnswerFloorReading, readAnswerFloors, type AnswerFloorsReading } from '@/lib/ai/evals/rag-answer-floors';
 import { readRetrievalFloors, type RetrievalFloorReading } from '@/lib/ai/evals/rag-retrieval-floors';
 
 import type { ProbeOutput } from './probe';
@@ -111,10 +112,35 @@ export function aggregatesMarkdown(aggregates: RagAggregates, record: RagEvaluat
     return lines.join('\n');
 }
 
+/** The answer-quality floors as the night's table: one row a reading, and what is under floor said in words. */
+export function answerFloorsMarkdown(reading: AnswerFloorsReading): string {
+    const lines = [
+        `### Answer-quality floors (${reading.decision}): ${reading.allMet ? 'all met' : 'UNDER FLOOR'}`,
+        ``,
+        `| Kind | Measure | Value | Bound | Cases covered | Reading |`,
+        `| --- | --- | --- | --- | --- | --- |`,
+    ];
+    for (const x of reading.readings) {
+        const bound = `${x.direction === 'AT_LEAST' ? 'at least' : 'at most'} ${x.bound}`;
+        const verdict = x.meets === null ? 'NOT MEASURED' : x.meets ? 'meets' : 'MISSES';
+        lines.push(`| ${x.kind} | ${x.measure} | ${fmt(x.value)} | ${bound} | ${x.covered} of ${x.cases} | ${verdict} |`);
+    }
+    lines.push('', 'Faithfulness is recorded above and has no floor until three records measure it as it is measured now (owner, 2026-12-10).');
+    if (!reading.allMet) lines.push('', `Under floor: ${reading.underFloor.map(describeAnswerFloorReading).join('; ')}.`);
+    return lines.join('\n');
+}
+
 export interface CheckVerdict {
     readonly ok: boolean;
     readonly refused?: { reason: string; detail: string };
     readonly retrieval?: RetrievalFloorReading;
+    /** The answer-quality floors' reading (a record only; a probe file has no answers). */
+    readonly answers?: AnswerFloorsReading;
+    /**
+     * Whether a run the budget stopped: its answers are a part of the set, so
+     * no floor is read on it and the night fails on the budget, not on a floor.
+     */
+    readonly floorEligible?: boolean;
     /** The retriever revision's id: a record is committed as `evals/rag/records/<id>.json`. */
     readonly revisionId?: string;
     readonly markdown: string;
@@ -127,13 +153,17 @@ export function checkRecordFile(recordRaw: unknown, setRaw: unknown, root = ROOT
         return { ok: false, refused: { reason: r.reason, detail: r.detail }, markdown: `### Ragas record REFUSED\n\n${r.reason}: ${r.detail}` };
     }
     const reading = readRetrievalFloors(r.retrievalFloors);
+    const answers = r.floor.eligible ? readAnswerFloors(r.aggregates) : undefined;
     return {
         ok: true,
         retrieval: reading,
+        answers,
+        floorEligible: r.floor.eligible,
         revisionId: ragRetrieverRevisionId(r.record.retrieverRevision),
         markdown: [
             aggregatesMarkdown(r.aggregates, r.record, r.unanswered),
             '',
+            ...(answers ? [answerFloorsMarkdown(answers), ''] : []),
             retrievalMarkdown(r.retrievalFloors, reading, r.record.probeCorpus, r.record.retrieverRevision),
         ].join('\n'),
     };
@@ -145,8 +175,63 @@ export function checkProbeFile(probe: ProbeOutput): CheckVerdict {
     return { ok: true, retrieval: reading, revisionId: ragRetrieverRevisionId(probe.retrieverRevision), markdown: retrievalMarkdown(figures, reading, probe.probeCorpus, probe.retrieverRevision) };
 }
 
+/** What `main` prints for a verdict, and what `--hold` reads back. */
+export interface PrintedVerdict {
+    readonly ok?: boolean;
+    readonly retrieval?: RetrievalFloorReading;
+    readonly answers?: AnswerFloorsReading;
+    readonly floorEligible?: boolean;
+}
+
+/**
+ * Ragas 2.3: is the night under a floor? Reads the two verdicts the night
+ * wrote. Held only on positive evidence: a verdict that is absent, a figure
+ * that was not measured and a run the budget stopped are each NOT held, with
+ * the reason said, because "nothing was measured" is never "nothing regressed".
+ */
+export function holdFloors(retrieval: PrintedVerdict | null, record: PrintedVerdict | null): { held: boolean; reasons: string[] } {
+    const reasons: string[] = [];
+    for (const [name, v] of [
+        ['retrieval stage', retrieval],
+        ['record', record],
+    ] as const) {
+        if (!v || v.ok !== true || !v.retrieval) {
+            reasons.push(`${name}: no verdict was written`);
+            continue;
+        }
+        const r = v.retrieval;
+        if (r.recallAt10VsExact.meets !== true) {
+            reasons.push(`${name}: recall@10 is ${fmt(r.recallAt10VsExact.value)}, the floor (D-L4-9) is ${r.recallAt10VsExact.floor}`);
+        }
+        if (r.p95LatencyMs.meets !== true) {
+            reasons.push(`${name}: p95 latency is ${fmt(r.p95LatencyMs.value, 1)} ms, the ceiling (D-L4-9) is ${r.p95LatencyMs.floor} ms`);
+        }
+    }
+    if (record && record.ok === true) {
+        if (record.floorEligible !== true) reasons.push('record: the budget stopped the run, so no answer-quality floor was read');
+        else if (!record.answers) reasons.push('record: no answer-quality reading was written');
+        else for (const x of record.answers.underFloor) reasons.push(`record: ${describeAnswerFloorReading(x)} (${record.answers.decision})`);
+    }
+    return { held: reasons.length === 0, reasons };
+}
+
+/** The verdict `main` printed into `file`: its last line, since a logger may have written before it. */
+function readVerdict(file: string): PrintedVerdict | null {
+    try {
+        const last = readFileSync(file, 'utf-8').trim().split('\n').pop() ?? '';
+        return JSON.parse(last) as PrintedVerdict;
+    } catch {
+        return null;
+    }
+}
+
 export function main(argv: readonly string[]): number {
-    const args = parseArgs(argv, ['record', 'probe', 'set', 'md']);
+    const args = parseArgs(argv, ['record', 'probe', 'set', 'md', 'hold-retrieval', 'hold-record']);
+    if (args['hold-retrieval'] || args['hold-record']) {
+        const h = holdFloors(readVerdict(args['hold-retrieval'] ?? ''), readVerdict(args['hold-record'] ?? ''));
+        process.stdout.write(h.held ? 'Every floor is held.\n' : `UNDER FLOOR:\n${h.reasons.map((r) => `- ${r}`).join('\n')}\n`);
+        return h.held ? 0 : 2;
+    }
     let v: CheckVerdict;
     if (args.record) {
         const set = JSON.parse(readFileSync(args.set ?? path.join(ROOT, 'evals/rag/sets/seed-policies.json'), 'utf-8'));
@@ -157,7 +242,9 @@ export function main(argv: readonly string[]): number {
         throw new Error('rag-eval check: --record <file> or --probe <file>');
     }
     if (args.md) writeFileSync(args.md, `${v.markdown}\n`);
-    process.stdout.write(`${JSON.stringify({ ok: v.ok, refused: v.refused, retrieval: v.retrieval, revisionId: v.revisionId })}\n`);
+    process.stdout.write(
+        `${JSON.stringify({ ok: v.ok, refused: v.refused, retrieval: v.retrieval, answers: v.answers, floorEligible: v.floorEligible, revisionId: v.revisionId })}\n`,
+    );
     return v.ok ? 0 : 1;
 }
 

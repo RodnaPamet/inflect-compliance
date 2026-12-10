@@ -65,6 +65,7 @@ import {
     type RagEvaluationRefusal,
     type RetrievalFloorFigures,
 } from '@/lib/ai/evals/rag-record';
+import { describeAnswerFloorReading, readAnswerFloors } from '@/lib/ai/evals/rag-answer-floors';
 import { readRetrievalFloors } from '@/lib/ai/evals/rag-retrieval-floors';
 
 import { deploymentParserRevision } from '@/lib/ai/parsing';
@@ -89,7 +90,9 @@ export type KnowledgeSearchMountRefusal =
     | 'RECALL_NOT_MEASURED'
     | 'RECALL_BELOW_FLOOR'
     | 'LATENCY_NOT_MEASURED'
-    | 'LATENCY_ABOVE_CEILING';
+    | 'LATENCY_ABOVE_CEILING'
+    | 'ANSWER_QUALITY_NOT_MEASURED'
+    | 'ANSWER_QUALITY_BELOW_FLOOR';
 
 export type KnowledgeSearchMount =
     | { readonly state: 'ABSENT'; readonly reason: 'VECTOR_STORE_DISABLED' | 'EMBEDDING_NOT_CONFIGURED' }
@@ -271,6 +274,14 @@ export function resolveKnowledgeSearchMount(opts: ResolveKnowledgeSearchMountOpt
             'LATENCY_ABOVE_CEILING',
             `${newest.file}: p95 latency is ${figures.p95LatencyMs} ms, the ceiling (D-L4-9) is ${floors.p95LatencyMs.floor} ms`,
         );
+    }
+    // The answer-quality floors (Ragas 2.1, D-EV-12), read through the one
+    // function the nightly reads them through. Not measured is under floor.
+    const answers = readAnswerFloors(check.aggregates);
+    if (!answers.allMet) {
+        const detail = `${newest.file}: ${answers.underFloor.map(describeAnswerFloorReading).join('; ')} (D-EV-12)`;
+        const missed = answers.underFloor.some((x) => x.meets === false);
+        return unmounted(missed ? 'ANSWER_QUALITY_BELOW_FLOOR' : 'ANSWER_QUALITY_NOT_MEASURED', detail);
     }
     return { state: 'MOUNTED', revision, record: { file: newest.file, ranAt: newest.ranAt }, figures };
 }

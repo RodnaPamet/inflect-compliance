@@ -378,7 +378,7 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // (#6087), after `docs/coverage-policy.md` and before `docs/dast.md`
         // ('co' < 'cr' < 'da'), +3/-0 against main; the previous
         // digest matched main's file before the insert.
-        keyOrderSha: '7f919f31332411202dc4c789b629658d1f803420bac922b06bb962ca2c5363a4',
+        keyOrderSha: 'a9614951b8968b6ad392b90ae3472e6673e7e47e7327c640401fcbe3578a92ae',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

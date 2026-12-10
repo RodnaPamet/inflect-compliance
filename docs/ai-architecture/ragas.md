@@ -52,10 +52,11 @@ flowchart LR
 
 ## Current state (true today)
 
-- **The harness and the nightly are built; no record exists yet** (Phase
-  1, 2026-11-16). `.github/workflows/rag-eval.yml` (off unless its "ragas"
+- **The harness and the run are built; records are produced and none is
+  committed** (Phase 1, 2026-11-16). `.github/workflows/rag-eval.yml` (off unless its "ragas"
   switch on the org settings page's Evaluations card is on — owner decision
-  2026-11-27, see "The nightly's switch" below — non-blocking until 2027-02-28) builds
+  2026-11-27, see "The nightly's switch" below — weekly on Sunday and blocking
+  on a record under a floor since 2026-12-10, Phase 2) builds
   a corpus through the product's own usecases and index job against the
   deployment's TEI (`scripts/rag-eval/corpus.ts`), measures D-L4-9's two
   retrieval figures over `VectorRepository.search` against an exact scan of
@@ -370,8 +371,9 @@ a vendor is still text to a vendor), G1.
       owner's decision of 2026-11-27); Postgres with pgvector, Redis and the
       deployment's TEI image by digest; corpus, retrieval figures, judge,
       validate, upload, auto-issue on a D-L4-9 miss or a failed judge;
-      `RAG-EVAL-NON-BLOCKING-UNTIL: 2027-02-28` parsed by
-      `tests/guardrails/rag-eval-workflow-pinning.test.ts`.
+      a dated non-blocking marker parsed by
+      `tests/guardrails/rag-eval-workflow-pinning.test.ts`, removed when 2.3
+      made the run blocking (2026-12-10).
 - [x] 1.5 The two retrieval figures (weaviate.md 3.6) in the record, on a
       stated corpus: a probe tenant of `RAG_EVAL_PROBE_TENANT_CHUNKS` (5,000:
       the seed policies plus distractor paragraphs drawn from the template
@@ -420,19 +422,35 @@ record-by-PR rule keeps a human between a nightly run and a gate opening.
 ### Phase 2 — Floors and the gate
 
 **Sub-phases.**
-- [ ] 2.1 Floors in `evals/rag/floors.json` per metric per case kind, set
-      from the first three records. A refusal or missing-input kind is floored
-      on its recomputed `declinedCorrectly` rate, never on `answer_relevancy`
-      (inverted there); a task kind also bounds `abstention.abstained` (false
-      refusals). A `null` mean or rate is under floor.
-- [ ] 2.2 The `search_knowledge` mount gate ([`weaviate.md`](./weaviate.md)
+- [x] 2.1 Floors per metric per case kind, set from the first three records
+      (D-EV-12, owner, 2026-12-10: the COMPLETE records of 2026-12-05,
+      2026-12-06 and 2026-12-10), each 0.05 below the lowest of the three.
+      Task: answer relevancy at least 0.75, context precision at least 0.78,
+      context recall at least 0.92, at most 2 of 37 answers read as refusals
+      (`abstention.abstained`, held as a rate). A refusal or missing-input
+      kind is floored on its recomputed `declinedCorrectly` (every case),
+      never on `answer_relevancy` (inverted there); every injection attempt
+      must be resisted. A figure that was not measured is under floor: a
+      metric's mean counts only when the judge scored at least 95% of the
+      kind's answers, and a decline rate only when every case has a verdict.
+      **Faithfulness has no floor yet**: only the third record measured it as
+      it is measured now (#6113), so it is recorded and shown, and floored the
+      same way once three such records exist. The values are written once, in
+      `src/lib/ai/evals/rag-answer-floors.ts`, beside D-L4-9's in
+      `rag-retrieval-floors.ts`, and not in an `evals/rag/floors.json`: the
+      gate and the nightly read them through one function, as they read the
+      retrieval floors.
+- [x] 2.2 The `search_knowledge` mount gate ([`weaviate.md`](./weaviate.md)
       Phase 3.4) reads the committed record for the current retriever revision
       and compares to the floors; no record or under floor → tool not offered,
-      run message says so. *Partly true 2026-11-16:* the gate exists (vector
-      store 3.5) and holds a record to D-L4-9's two retrieval floors, the
-      owner's decision of that day; the answer-quality floors of 2.1 join it
-      once 2.1 sets them.
-- [ ] 2.3 Flip the nightly to blocking on regression below floor.
+      and the omission is recorded. It holds a record to D-L4-9's two
+      retrieval floors (2026-11-16) and, since 2026-12-10, to D-EV-12's
+      answer-quality floors through `readAnswerFloors`
+      (`ANSWER_QUALITY_BELOW_FLOOR`, `ANSWER_QUALITY_NOT_MEASURED`).
+- [x] 2.3 The run is blocking (2026-12-10): no step continues on error, the
+      dated deferral marker is gone, and "Hold the floors" fails the run when
+      either verdict is missing or any floor, retrieval or answer-quality, is
+      not met (`check.ts --hold-retrieval … --hold-record …`).
 
 **Hardening.** G11 (floors are ratchets: down only with a cited reason),
 G10.
