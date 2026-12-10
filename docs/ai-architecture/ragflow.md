@@ -57,7 +57,9 @@ flowchart LR
   `VM check` `parser-window` check reports whether it has). Since Phase 2 the
   `knowledge-index` job parses evidence files through it, in that window.
   `DOC_PARSER_BASE_URL` is unset as shipped, and while it is no file is
-  indexed.
+  indexed. Production has it set since 2026-12-05, and the evidence files
+  stored before that were enqueued by `scripts/knowledge-backfill.ts` on
+  2026-12-10 (`docs/knowledge-store.md`).
 - **The fidelity eval runs nightly** (Phase 3). The `Parse fidelity` workflow
   parses the ten-document set through the seam at 03:10 UTC on a GitHub
   runner, holds D-L4-12's floors (a miss fails it after
