@@ -12,8 +12,9 @@ import { AssistantPageContextProvider } from '@/components/assistant/assistant-p
 import { appFrameRefusesViewer } from '@/lib/server/external-auditor-frame.server';
 import { headers } from 'next/headers';
 import { externalAuditHome, PATHNAME_HEADER } from '@/lib/auth/guard';
-import { editionHome } from '@/lib/edition/edition';
-import { tenantEditionAdmitsPage } from '@/lib/edition/tenant-edition';
+import { editionAdmitsPage, editionHome } from '@/lib/edition/edition';
+import { AUDIT_BRAND_INITIALS } from '@/lib/edition/brand';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 
 /**
  * Tenant app layout — Server Component.
@@ -57,12 +58,15 @@ export default async function AppLayout({
     // The workspace's product edition (Infleqt Audit 0b): a page outside it is
     // not rendered, whatever the session's claim said at the edge.
     const pathname = (await headers()).get(PATHNAME_HEADER);
-    if (!(await tenantEditionAdmitsPage(tenantSlug, pathname))) {
+    // One read of the edition serves the page gate and the assistant below.
+    const edition = await readTenantEdition({ tenantSlug });
+    if (!editionAdmitsPage(edition, pathname)) {
         redirect(editionHome(tenantSlug));
     }
 
     // Resolve translations server-side — passed as plain string to AppShell
     const tc = await getTranslations('common');
+    const tNav = await getTranslations('nav');
 
     // ClientProviders wraps AppShell, so the shell's sidebar is inside the
     // OnboardingTour context: its "Take the tour" button renders only inside
@@ -119,7 +123,11 @@ export default async function AppLayout({
     //
     // Which is exactly what the comment three lines down already warned
     // about. The rule was right and this call site did not implement it.
-    const assistantEnabled = isAiFeatureEnabled('assistant') && isAIRiskEnabled();
+    //
+    // Infleqt Audit has no AI features: no launcher for an audit-edition
+    // workspace, whose assistant routes the edition gate refuses anyway.
+    const assistantEnabled =
+        edition !== 'AUDIT' && isAiFeatureEnabled('assistant') && isAIRiskEnabled();
 
     return (
         <AssistantPageContextProvider>
@@ -137,6 +145,13 @@ export default async function AppLayout({
                 orgMemberships: session.user.orgMemberships,
             }}
             appName={tc('appName')}
+            // Infleqt Audit's wordmark on the phone top bar (0d). The name
+            // is the same in every language; the sentence around it is not.
+            brand={
+                edition === 'AUDIT'
+                    ? { initials: AUDIT_BRAND_INITIALS, ariaLabel: tNav('brandHomeAuditNamed', { initials: AUDIT_BRAND_INITIALS }) }
+                    : undefined
+            }
             // Phone-only entry points in the top bar (#5813, #5821). Both
             // render `md:hidden`; the assistant's also renders nothing unless
             // the launcher below registered it — the same gate, read once.

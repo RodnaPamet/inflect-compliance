@@ -221,3 +221,14 @@ export function editionRefusalSlug(
     if (!here || here.edition === undefined) return null;
     return editionAdmitsTenantPath(coerceEdition(here.edition), pathname) ? null : match[1];
 }
+
+/**
+ * Whether a tenant PAGE is in the edition, for a server gate that holds the
+ * path the middleware stamped. With no path to judge an audit-edition page is
+ * refused: nothing shows the page is in the edition.
+ */
+export function editionAdmitsPage(edition: ProductEdition, pathname: string | null | undefined): boolean {
+    if (edition === 'COMPLIANCE') return true;
+    if (!pathname) return false;
+    return editionAdmitsTenantPath(edition, pathname);
+}

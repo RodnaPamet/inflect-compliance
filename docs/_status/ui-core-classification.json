@@ -39,6 +39,11 @@
   "derivation": "audited",
   "reason": "Generic in shape — a context pill of avatar plus truncated name, styled entirely from semantic tokens (`border-border-subtle`, `bg-bg-default`, `text-content-muted`), no brand token, no storage key, no GRC vocabulary. Both aria-labels are the same hardcoded English sentence bar the noun (`Current tenant: ${tenantName}. Click to switch.` at :37, `Current organization: ${orgName}. Click to switch.` at :57), and this file has NO `useTranslations` import at all — the switchers that supersede it share the gap rather than close it: `tenant-switcher.tsx` and `org-workspace-switcher.tsx` import no next-intl either, and :57's label is repeated verbatim at `org-workspace-switcher.tsx:190`, so the three are one copy fix. The second coupling is the fifth axis, not copy — `@/lib/tenant-context-provider` (:23) and `@/lib/org-context-provider` (:24) are domain imports outside `NEUTRAL_LIB`, and they are the point of the pill: a vendoring product must supply both contexts before either variant renders."
  },
+ "src/components/layout/InfleqtAuditMark.tsx": {
+  "classification": "COUPLED",
+  "derivation": "audited",
+  "reason": "The Infleqt Audit product mark (a \"Q\" whose tail is a tick, owner decision 2026-12-10), drawn as one inline SVG. Coupled by content: it IS one product's identity, as the `IC` monogram in `SidebarNav.tsx` is. No strings, no storage key and no imports; it colours itself with `currentColor`, so no brand token is used as text. aria-hidden, because the product name is always rendered beside it."
+ },
  "src/components/layout/ListPageShell.tsx": {
   "classification": "MIXED",
   "derivation": "audited",

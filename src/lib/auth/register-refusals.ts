@@ -22,6 +22,8 @@ export const REGISTER_REFUSALS = [
     'INVITE_UNAVAILABLE',
     /** An account-only registration with an email the invitation was not sent to. */
     'INVITE_EMAIL_MISMATCH',
+    /** A new workspace asked for on a host that is invitation-only (Infleqt Audit). */
+    'SIGN_UP_BY_INVITATION_ONLY',
 ] as const;
 
 export type RegisterRefusal = (typeof REGISTER_REFUSALS)[number];

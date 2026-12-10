@@ -24,7 +24,11 @@ const findUnique = jest.fn();
 
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: async (_ctx: unknown, fn: (db: unknown) => unknown) =>
-        fn({ tenantSecuritySettings: { findUnique } }),
+        fn({
+            tenantSecuritySettings: { findUnique },
+            // A workspace with no organization: Inflect Compliance, the whole product.
+            tenant: { findUnique: async () => ({ organization: null }) },
+        }),
 }));
 
 // requireActual-spread, NOT a bare object: `isolateModules` re-requires the

@@ -89,6 +89,12 @@ interface AppShellProps {
      * is a slot rather than an import.
      */
     topBarActions?: ReactNode;
+    /**
+     * The top bar's wordmark and brand-link name, for a workspace whose
+     * organization runs another product (Infleqt Audit). Absent: Inflect
+     * Compliance's. Forwarded to `<TopChrome brand>`.
+     */
+    brand?: { initials: string; ariaLabel: string };
     children: React.ReactNode;
 }
 
@@ -119,6 +125,7 @@ export function AppShell({
     appName: _appName,
     variant = 'tenant',
     topBarActions,
+    brand,
     children,
 }: AppShellProps) {
     const handleLogout = useCallback(async () => {
@@ -169,6 +176,7 @@ export function AppShell({
                     user={user}
                     onMobileMenuClick={onMobileMenuClick}
                     actions={topBarActions}
+                    brand={brand}
                     // T08 (#3003) — sign-out is handed down, not imported.
                     // `UserMenu` no longer pulls `signOut` from
                     // `next-auth/react`, so a vendoring product does not

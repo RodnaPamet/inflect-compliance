@@ -366,6 +366,17 @@ export const env = createEnv({
         // whose whole point is that there is one address to set (#2296).
         SMTP_FROM: z.string().optional(),
 
+        // Infleqt Audit (the AUDIT product edition) is served by the same
+        // deployment on its own hosts. Comma-separated exact host names;
+        // unset means the default in lib/edition/brand.ts. A host here only
+        // picks the sign-in page's name and switches public sign-up off: what
+        // a signed-in person may reach is the organization's edition.
+        AUDIT_EDITION_HOSTS: z.string().optional(),
+        // The address an audit-edition workspace's own email is sent from
+        // when the workspace has saved none. Unset falls back to SMTP_FROM.
+        // It must be an address the mail provider has verified.
+        AUDIT_EDITION_SMTP_FROM: z.string().optional(),
+
         // Stripe Billing
         STRIPE_SECRET_KEY: z.string().optional(),
         STRIPE_WEBHOOK_SECRET: z.string().optional(),
@@ -1008,6 +1019,8 @@ export const env = createEnv({
         SMTP_USER: process.env.SMTP_USER,
         SMTP_PASS: process.env.SMTP_PASS,
         SMTP_FROM: process.env.SMTP_FROM,
+        AUDIT_EDITION_HOSTS: process.env.AUDIT_EDITION_HOSTS,
+        AUDIT_EDITION_SMTP_FROM: process.env.AUDIT_EDITION_SMTP_FROM,
 
         STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
         STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,

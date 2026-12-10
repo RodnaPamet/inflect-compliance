@@ -16,6 +16,7 @@
 
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
+import { brandForRequest } from '@/lib/edition/request-brand';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,8 @@ export const dynamic = 'force-dynamic';
 // Never throws in normal operation; the wrapper is here so a future
 // runtime fault (env-loader regression, etc.) yields a consistent
 // 5xx shape rather than a Next.js stack-trace HTML page.
-export const GET = withApiErrorHandling(async () => {
+export const GET = withApiErrorHandling(async (req: Request) => {
+    const brand = brandForRequest(req.headers);
     return NextResponse.json({
         // When set, the public login page hides the email/password
         // form even if the Credentials provider is registered server-
@@ -31,5 +33,12 @@ export const GET = withApiErrorHandling(async () => {
         // the backend available for API / tests / future admin tooling.
         credentialsFormHidden:
             process.env.AUTH_CREDENTIALS_UI_HIDDEN === '1',
+        // Which product this HOST is: the sign-in page's name and mark. A
+        // host picks wording only, never what a signed-in person may reach.
+        brand: brand.edition,
+        // False on an Infleqt Audit host: a firm is set up by the operator
+        // and a client is invited, so the page offers no "create your
+        // organization". The register route refuses it there as well.
+        selfSignUpOffered: brand.selfSignUpOffered,
     });
 });

@@ -49,3 +49,16 @@ export const UNCONFIGURED_SENDER = 'noreply@inflect.app';
 export function deploymentSenderAddress(): string {
     return process.env.SMTP_FROM || UNCONFIGURED_SENDER;
 }
+
+/**
+ * The address an Infleqt Audit workspace's own email defaults to: the
+ * deployment's `AUDIT_EDITION_SMTP_FROM`, or the deployment sender when that
+ * is unset (owner decision 2026-12-10: a setting, with a placeholder until
+ * the mail domain for audit.infleqt.io is verified).
+ *
+ * Read from `process.env` for the reason `deploymentSenderAddress` is.
+ */
+export function auditEditionSenderAddress(): string {
+    return process.env.AUDIT_EDITION_SMTP_FROM || deploymentSenderAddress();
+}
+

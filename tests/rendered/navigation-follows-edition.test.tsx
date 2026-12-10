@@ -119,3 +119,31 @@ describe('the command palette', () => {
         expect(result.current.flatMap((c) => (c.href === undefined ? [] : [c.href]))).toEqual(whole);
     });
 });
+
+describe('the side menu names the product the workspace runs (0d)', () => {
+    function renderSidebar(edition: TenantContextValue['edition']) {
+        const Wrapper = wrap(edition);
+        return render(
+            <Wrapper>
+                <SidebarContent user={{ name: 'Ada' }} onLogout={() => {}} />
+            </Wrapper>,
+        );
+    }
+
+    it('an audit-edition workspace shows Infleqt Audit and its mark', () => {
+        const { container, getAllByText, unmount } = renderSidebar('AUDIT');
+        expect(getAllByText('Infleqt Audit').length).toBeGreaterThan(0);
+        expect(container.querySelector('[data-testid="infleqt-audit-mark"]')).not.toBeNull();
+        expect(container.textContent).not.toContain('IC');
+        unmount();
+    });
+
+    it('every other workspace keeps its name and mark', () => {
+        for (const edition of ['COMPLIANCE', undefined] as const) {
+            const { container, queryByText, unmount } = renderSidebar(edition);
+            expect(queryByText('Infleqt Audit')).toBeNull();
+            expect(container.querySelector('[data-testid="infleqt-audit-mark"]')).toBeNull();
+            unmount();
+        }
+    });
+});

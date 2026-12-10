@@ -346,6 +346,8 @@ Every flag the credentials path honors:
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | if `RATE_LIMIT_MODE=upstash` | — | Rate-limit backing store |
 | `APP_URL` | no but recommended | unset | Base URL used to construct verification links in outbound email. Unset → relative URL which most mail clients won't render as clickable |
 | `SMTP_FROM` / `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | if real email is needed | none — `SMTP_FROM` must be an address on a domain your relay has verified, or it rejects every message `550 ... domain is not verified`. Unset, senders fall back to `UNCONFIGURED_SENDER` in `src/lib/email/sender-identity.ts`, which is a placeholder and delivers nowhere | `src/lib/mailer.ts` picks `NodemailerProvider` when `SMTP_HOST` is set; otherwise `ConsoleEmailProvider` logs the message to stdout |
+| `AUDIT_EDITION_HOSTS` | no | `audit.infleqt.io` | Comma-separated exact host names that are Infleqt Audit. On such a host the sign-in page carries that name, offers no public sign-up, and the register route refuses a new organization (`SIGN_UP_BY_INVITATION_ONLY`); verification and reset emails asked for there link to it. A host never decides what a signed-in person may reach — the organization's edition does (`src/lib/edition/`) |
+| `AUDIT_EDITION_SMTP_FROM` | no | `SMTP_FROM` | The sender an Infleqt Audit workspace's own email defaults to. Must be an address the relay has verified |
 
 ## Operational caveats
 

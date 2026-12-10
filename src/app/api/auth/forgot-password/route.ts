@@ -21,6 +21,7 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { withValidatedBody } from '@/lib/validation/route';
 import { jsonResponse } from '@/lib/api-response';
 import { issuePasswordReset } from '@/lib/auth/password-management';
+import { brandForRequest } from '@/lib/edition/request-brand';
 import { EMAIL_DISPATCH_LIMIT } from '@/lib/security/rate-limit';
 
 const ForgotPasswordSchema = z
@@ -33,7 +34,7 @@ export const POST = withApiErrorHandling(
     withValidatedBody(ForgotPasswordSchema, async (req, _ctx, body) => {
         const requestId = req.headers.get('x-request-id') ?? undefined;
         // Never throws, never reveals outcome — see the module docstring.
-        await issuePasswordReset(body.email, { requestId }).catch(() => undefined);
+        await issuePasswordReset(body.email, { requestId, brand: brandForRequest(req.headers) }).catch(() => undefined);
         return jsonResponse({ ok: true });
     }),
     { rateLimit: { config: EMAIL_DISPATCH_LIMIT, scope: 'password-reset-request' } },

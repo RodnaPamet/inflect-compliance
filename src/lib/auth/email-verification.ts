@@ -32,6 +32,7 @@
  * hash-chained trail as login successes.
  */
 
+import { accountEmailOrigin, accountEmailProductName, type AccountEmailBrand } from '@/lib/edition/brand';
 import crypto from 'node:crypto';
 
 import prisma from '@/lib/prisma';
@@ -86,6 +87,12 @@ export interface IssueVerificationOptions {
      * `/api/auth/verify-email/resend` route.
      */
     flow?: 'register' | 'resend';
+    /**
+     * The product the request's host is (`brandForRequest`): the name the
+     * email speaks in and, for an Infleqt Audit host, the origin its link
+     * points at. Absent: Inflect Compliance and `APP_URL`, as before.
+     */
+    brand?: AccountEmailBrand;
 }
 
 /**
@@ -143,7 +150,8 @@ export async function issueEmailVerification(
     // Build the verification URL. APP_URL is optional in env — if unset
     // we fall back to a relative URL, which email clients won't render
     // as a clickable link but at least doesn't crash the issuance flow.
-    const base = env.APP_URL ?? '';
+    const base = accountEmailOrigin(opts.brand, env.APP_URL);
+    const product = accountEmailProductName(opts.brand);
     const verifyUrl = `${base}/api/auth/verify-email?token=${encodeURIComponent(raw)}`;
 
     const flow = opts.flow ?? 'register';
@@ -152,7 +160,7 @@ export async function issueEmailVerification(
             to: identifier,
             subject: 'Verify your email',
             text: [
-                'Welcome to Inflect Compliance.',
+                `Welcome to ${product}.`,
                 '',
                 'Click the link below to verify your email address. The link expires in 24 hours.',
                 '',
@@ -161,7 +169,7 @@ export async function issueEmailVerification(
                 "If you didn't request this, you can ignore this message — the link won't do anything until you click it.",
             ].join('\n'),
             html: [
-                '<p>Welcome to Inflect Compliance.</p>',
+                `<p>Welcome to ${product}.</p>`,
                 '<p>Click the link below to verify your email address. The link expires in 24 hours.</p>',
                 `<p><a href="${verifyUrl}">Verify email</a></p>`,
                 "<p>If you didn't request this, you can ignore this message — the link won't do anything until you click it.</p>",

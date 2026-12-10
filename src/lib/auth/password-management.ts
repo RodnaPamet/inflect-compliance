@@ -44,6 +44,7 @@
  * `security-events.ts`, which hashes the email for correlation.
  */
 
+import { accountEmailOrigin, accountEmailProductName, type AccountEmailBrand } from '@/lib/edition/brand';
 import crypto from 'node:crypto';
 
 import prisma from '@/lib/prisma';
@@ -88,6 +89,12 @@ function normaliseEmail(email: string): string {
 export interface IssuePasswordResetOptions {
     /** Caller-supplied requestId for log correlation. */
     requestId?: string;
+    /**
+     * The product the request's host is (`brandForRequest`): the name the
+     * email speaks in and, for an Infleqt Audit host, the origin its link
+     * points at. Absent: Inflect Compliance and `APP_URL`, as before.
+     */
+    brand?: AccountEmailBrand;
 }
 
 /**
@@ -145,7 +152,8 @@ export async function issuePasswordReset(
 
     // APP_URL is optional in env; a relative URL won't render as a
     // clickable link in mail clients but at least won't crash issuance.
-    const base = env.APP_URL ?? '';
+    const base = accountEmailOrigin(opts.brand, env.APP_URL);
+    const product = accountEmailProductName(opts.brand);
     const resetUrl = `${base}/reset-password?token=${encodeURIComponent(raw)}`;
 
     try {
@@ -153,7 +161,7 @@ export async function issuePasswordReset(
             to: user.email,
             subject: 'Reset your password',
             text: [
-                'We received a request to reset your Inflect Compliance password.',
+                `We received a request to reset your ${product} password.`,
                 '',
                 'Click the link below to choose a new password. The link expires in 1 hour and can only be used once.',
                 '',
@@ -162,7 +170,7 @@ export async function issuePasswordReset(
                 "If you didn't request this, you can safely ignore this message — your password will not change until the link is used.",
             ].join('\n'),
             html: [
-                '<p>We received a request to reset your Inflect Compliance password.</p>',
+                `<p>We received a request to reset your ${product} password.</p>`,
                 '<p>Click the link below to choose a new password. The link expires in 1 hour and can only be used once.</p>',
                 `<p><a href="${resetUrl}">Reset password</a></p>`,
                 "<p>If you didn't request this, you can safely ignore this message — your password will not change until the link is used.</p>",
