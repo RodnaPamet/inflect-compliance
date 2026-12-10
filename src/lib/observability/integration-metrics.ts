@@ -2317,3 +2317,31 @@ export function recordManagedAgentsWorkspaceHeader(attrs: {
     }
     _managedAgentsWorkspaceHeader.add(1, { endpoint: attrs.endpoint, answered: attrs.answered, response: attrs.response });
 }
+
+// ── External NIS2 assessment: reading uploaded evidence (#6287) ────────────
+
+let _nis2ExternalExtract: Counter | null = null;
+let _nis2ExternalExtractDuration: Histogram | null = null;
+
+/**
+ * One uploaded file's text extraction, by how it ended and why. `ready` is the
+ * only success; `unreadable`, `withheld` and `failed` each name a reason, and
+ * `not_pending` (the file was removed or already read) is neither. So "files
+ * are being read" and "every file fails" are different series.
+ *
+ * No tenant or file label: which file failed is on its row and in the job's log.
+ */
+export function recordNis2ExternalExtract(attrs: { outcome: string; reason?: string; durationMs: number }): void {
+    const meter = getMeter();
+    _nis2ExternalExtract ??= meter.createCounter('nis2_external.extract', {
+        description: 'External NIS2 assessment files read into text, by outcome and reason',
+        unit: '1',
+    });
+    _nis2ExternalExtractDuration ??= meter.createHistogram('nis2_external.extract.duration', {
+        description: 'Time to read one external NIS2 assessment file into text',
+        unit: 'ms',
+    });
+    const labels = { outcome: attrs.outcome.toLowerCase(), reason: attrs.reason ?? 'none' };
+    _nis2ExternalExtract.add(1, labels);
+    _nis2ExternalExtractDuration.record(attrs.durationMs, { outcome: labels.outcome });
+}

@@ -252,6 +252,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     },
     '/audits/nis2-gap': { href: '/audits', labelKey: 'sections.audits' },
     '/audits/nis2-gap/respond/[assignmentId]': { href: '/audits/nis2-gap', labelKey: 'parentLabels.nis2Gap' },
+    '/audits/nis2-gap/external': { href: '/audits/nis2-gap', labelKey: 'parentLabels.nis2Gap' }, // #6287
+    '/audits/nis2-gap/external/[assessmentId]': { href: '/audits/nis2-gap/external', labelKey: 'parentLabels.nis2External' }, // #6287
     '/audits/new': { href: '/audits', labelKey: 'sections.audits' },
     '/audits/packs/[packId]': { href: '/audits', labelKey: 'sections.audits' },
     '/audits/readiness': { href: '/audits', labelKey: 'sections.audits' },

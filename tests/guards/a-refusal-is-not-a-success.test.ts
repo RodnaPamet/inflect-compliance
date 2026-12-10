@@ -140,8 +140,10 @@ describe('an executor that computes a refusal must report one', () => {
             // carries its outcome as `status` and reports ERROR on a failure.
             // 58 since `evidence-request-due-notification` (#6040), a plain
             // reminder scan like `task-due-notification` that refuses nothing.
-            callSites: 58,
-            carryingASignal: 12,
+            // 59 since `nis2-external-extract` (#6287), which carries its
+            // outcome as `outcome` and reports ERROR on every non-read file.
+            callSites: 59,
+            carryingASignal: 13,
             withoutASignal: 46,
         });
     });

@@ -428,6 +428,22 @@ export const INVITE_REDEEM_LIMIT: RateLimitConfig = {
     windowMs: 60 * 1000,
 };
 
+/**
+ * Evidence upload into an external NIS2 assessment: 300 per minute per IP,
+ * in its own scope (#6287).
+ *
+ * The page sends one file per request so each file has its own progress and
+ * its own refusal, and the point of the page is a dump of a client's whole
+ * evidence folder. Under the shared 60/min mutation budget a folder of a
+ * hundred files failed from the sixty-first on. The route is admin-tier and
+ * every file is virus-scanned and hashed, so the budget bounds a runaway
+ * client, not a scraper.
+ */
+export const NIS2_EXTERNAL_UPLOAD_LIMIT: RateLimitConfig = {
+    maxAttempts: 300,
+    windowMs: 60 * 1000,
+};
+
 // ═══════════════════════════════════════════════════════════════════
 // Progressive rate limit — Epic A.3 auth brute-force protection
 // ═══════════════════════════════════════════════════════════════════

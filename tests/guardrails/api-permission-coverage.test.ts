@@ -295,6 +295,12 @@ const PRIVILEGED_ROOTS: ReadonlyArray<{
     },
     // #6034 — the workpapers page's reads. A workpaper lists exceptions about
     // named people's access, and the route sits under no other root.
+    // #6287 — external NIS2 assessments. A client's evidence documents, and
+    // the routes sit under no other root.
+    {
+        relPath: 'src/app/api/t/[tenantSlug]/audits/nis2-gap/external',
+        why: 'External (evidence-based) NIS2 gap assessments — audits.view to read, admin.manage to open one and to upload, remove or re-read its files; the usecase asserts the Admin tier again.',
+    },
     {
         relPath: 'src/app/api/t/[tenantSlug]/audits/workpapers',
         why: 'The auditor agent\'s workpapers, list and one — audits.manage or audits.workpaper_view (OWNER, ADMIN and AUDITOR, owner decision 2026-11-29), the gate every workpaper read asserts. Read-only.',

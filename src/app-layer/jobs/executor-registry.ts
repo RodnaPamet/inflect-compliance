@@ -1781,6 +1781,40 @@ executorRegistry.register('knowledge-index', async (payload) => {
     );
 });
 
+// nis2-external-extract (#6287): one file uploaded into an external NIS2
+// assessment, read into text chunks. On demand — enqueued after the file's row
+// commits — and worker only. Every ending but READY is an ERROR naming its
+// state and reason, never retried: the reason is on the row, and the page
+// offers to read the file again.
+executorRegistry.register('nis2-external-extract', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runNis2ExternalExtractJob } = await import('./nis2-external-extract');
+    const forwarded: NamesEveryField<JobPayload<'nis2-external-extract'>> = {
+        tenantId: payload.tenantId,
+        fileId: payload.fileId,
+        requestId: payload.requestId,
+    };
+    const r = await runNis2ExternalExtractJob(forwarded);
+    const ok = r.outcome === 'READY' || r.outcome === 'NOT_PENDING';
+    return makeResult(
+        'nis2-external-extract',
+        startedAt,
+        startMs,
+        1,
+        r.outcome === 'READY' ? 1 : 0,
+        r.outcome === 'NOT_PENDING' ? 1 : 0,
+        { ...r, status: r.outcome },
+        ok
+            ? undefined
+            : {
+                  status: 'ERROR',
+                  errorMessage: `nis2-external-extract: ${r.outcome}${r.reason ? ` (${r.reason})` : ''}`,
+                  noRetry: true,
+              },
+    );
+});
+
 // agentic-evidence-emission: turn receipts + AI decision records into evidence
 // attached to the agentic controls they discharge. Payload passed THROUGH, both
 // fields NAMED: an absent tenantId is the scheduled sweep and an absent asOf is

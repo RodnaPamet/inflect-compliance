@@ -31,6 +31,7 @@ import {
     EMAIL_DISPATCH_LIMIT,
     API_READ_LIMIT,
     INVITE_REDEEM_LIMIT,
+    NIS2_EXTERNAL_UPLOAD_LIMIT,
     MFA_VERIFY_LIMIT,
     MFA_ENROLL_VERIFY_LIMIT,
     AGENT_QUESTION_LIMIT,
@@ -514,6 +515,9 @@ describe('Preset policy sanity', () => {
             undefined,
         ],
         ['INVITE_REDEEM_LIMIT', INVITE_REDEEM_LIMIT, 10, 60 * 1000, undefined],
+        // #6287 — a folder dump into an external NIS2 assessment is hundreds of
+        // one-file requests; its own scope, so it spends no other budget.
+        ['NIS2_EXTERNAL_UPLOAD_LIMIT', NIS2_EXTERNAL_UPLOAD_LIMIT, 300, 60 * 1000, undefined],
         ['MFA_VERIFY_LIMIT', MFA_VERIFY_LIMIT, 5, 15 * 60 * 1000, 5 * 60 * 1000],
         ['MFA_ENROLL_VERIFY_LIMIT', MFA_ENROLL_VERIFY_LIMIT, 10, 15 * 60 * 1000, undefined],
         // #3869 — the first preset meant to bind a PERSON rather than an IP.

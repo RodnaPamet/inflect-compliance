@@ -324,6 +324,14 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'rendered, never returned by any route, and cleared when the run resumes ' +
         'or settles; sanitising it would change the bytes a thinking block\'s ' +
         'signature binds, so the API would refuse the resumed conversation.',
+    Nis2ExternalAssessmentChunk:
+        'text is a CHUNK of a client\'s evidence document uploaded into an ' +
+        'external NIS2 assessment (#6286), cut by the knowledge store\'s parser ' +
+        'and chunkers. Nobody types it: it is derived from a scanned file, and a ' +
+        'verdict\'s citation must match it verbatim, so re-sanitising would ' +
+        'break the check that a quoted passage is in the document. It is ' +
+        'rendered only as React text and reaches a model only through the AI ' +
+        'Guard (guardParsedDocument at read time).',
     KnowledgeChunk:
         'text is a CHUNK of a source row\'s text (vector store Phase 1.4), cut ' +
         'by the index pipeline from a field that is sanitised at its own write ' +

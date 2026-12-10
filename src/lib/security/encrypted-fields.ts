@@ -711,6 +711,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // parsed file's chunk sits under: headings are the document's own text,
     // so it is encrypted like the chunk. Read with the chunk, never filtered.
     KnowledgeChunk: ['text', 'sectionPath'],
+    // #6286 — a chunk of a client's evidence document uploaded into an
+    // external NIS2 assessment. The text and its headings are the document's
+    // own words, encrypted like a knowledge chunk.
+    Nis2ExternalAssessmentChunk: ['text', 'sectionPath'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

@@ -907,7 +907,7 @@ import { stockNotificationText, stockNotificationTitle } from '@/lib/notificatio
  * throws `badRequest('FILE_INFECTED')` otherwise, after dropping the copy the
  * caller has already written to storage.
  */
-async function refuseIfHashKnownInfected(
+export async function refuseIfHashKnownInfected(
     ctx: RequestContext,
     storage: ReturnType<typeof getStorageProvider>,
     written: { sha256: string; sizeBytes: number },

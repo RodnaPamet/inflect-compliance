@@ -1008,6 +1008,19 @@ export interface JobPayloadMap {
     'audit-pack-snapshot-encryption': AuditPackSnapshotEncryptionPayload;
     'agent-fingerprint': AgentFingerprintPayload;
     'knowledge-index': KnowledgeIndexPayload;
+    'nis2-external-extract': Nis2ExternalExtractPayload;
+}
+
+/**
+ * nis2-external-extract — read one file uploaded into an external NIS2
+ * assessment into text chunks (#6287). The payload names the file row and
+ * carries no text: the job reads the row and its stored bytes when it runs,
+ * and does nothing when the row is no longer PENDING (removed, or read).
+ */
+export interface Nis2ExternalExtractPayload {
+    tenantId: string;
+    fileId: string;
+    requestId?: string;
 }
 
 /**
@@ -1556,6 +1569,16 @@ export const JOB_DEFAULTS: Record<JobName, {
         attempts: 1,
         backoff: { type: 'fixed', delay: 1000 },
         removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'nis2-external-extract': {
+        // ONE attempt. Every way a read can end is written on the file's row
+        // with its reason, including a parser that was down, and the page
+        // offers to read a failed file again. A silent retry would leave the
+        // row PENDING with nothing saying why it has not been read.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 1000 },
+        removeOnComplete: 200,
         removeOnFail: 500,
     },
     'knowledge-index': {
