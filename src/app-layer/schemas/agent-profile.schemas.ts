@@ -102,15 +102,9 @@ export const AgentProfileVersionSchema = z
                 message: 'FLOW_TOOLS_ARE_DERIVED: a version with a flow takes its tools from the flow; do not list them.',
             });
         }
-        // A version carries a flow or sub-agents, never both (owner decision 1,
-        // 2026-11-13). The usecase refuses it again, by name.
-        if (hasFlow && v.subagents !== undefined && v.subagents.length > 0) {
-            issue.addIssue({
-                code: 'custom',
-                path: ['subagents'],
-                message: 'SUBAGENTS_WITH_FLOW: a version carries a drawn flow or sub-agents, never both.',
-            });
-        }
+        // A flow and sub-agents together are allowed since Phase 5.6 when they
+        // match exactly; the usecase asks that rule, by name
+        // (`FLOW_SUBAGENT_UNKNOWN`, `SUBAGENT_NOT_IN_FLOW`).
         if (!hasFlow && v.toolNames === undefined) {
             issue.addIssue({ code: 'custom', path: ['toolNames'], message: 'A version with no flow lists its tools.' });
         }

@@ -50,8 +50,10 @@ import { POST as START_RUN } from '@/app/api/t/[tenantSlug]/agent-runs/route';
 import {
     approveAgentProfileVersion,
     createAgentProfile,
+    createAgentProfileVersion,
     submitAgentProfileVersion,
 } from '@/app-layer/usecases/agent-profiles';
+import { resolvePinnedRunDefinition } from '@/app-layer/usecases/agent-profile-runs';
 import type { AgentProfileVersionInput } from '@/app-layer/schemas/agent-profile.schemas';
 import { profileRunKey, type ProfileTrigger } from '@/lib/agentic/agent-profile';
 import type { RequestContext } from '@/app-layer/types';
@@ -73,6 +75,7 @@ const AGENTS = {
     ask: `ag-ask-${SUITE}`,
 } as const;
 const KEYS: Record<keyof typeof AGENTS, string> = { testRunOnly: '', automation: '', ask: '' };
+const PROFILE_IDS: Record<keyof typeof AGENTS, string> = { testRunOnly: '', automation: '', ask: '' };
 
 const ctxFor = (role: Role, userId: string, over: Partial<RequestContext> = {}): RequestContext =>
     makeRequestContext(role, { tenantId: TENANT, tenantSlug: TENANT, userId, ...over });
@@ -192,6 +195,7 @@ describeFn("a profile version's allowedTriggers decides every start path (real D
             await submitAgentProfileVersion(author(), id, 1);
             await approveAgentProfileVersion(reviewer(), id, 1, { instructionsHash: created.instructionsHash });
             KEYS[name] = profileRunKey(created.profileId, 1);
+            PROFILE_IDS[name] = created.profileId;
         }
     });
 
@@ -251,6 +255,81 @@ describeFn("a profile version's allowedTriggers decides every start path (real D
             expect(res.status).toBe(400);
             expect(JSON.stringify(res.body)).toContain('PROFILE_TRIGGER_REQUIRED');
             expect(await runsOf(KEYS.automation)).toBe(before);
+        });
+    });
+
+    // Phases 5.2 and 5.6 of docs/ai-architecture/langflow.md: the Tool Runner
+    // performs a drawn flow's read, propose and synthesis steps, and a
+    // `subagent` step names one of the version's own sub-agents. Each cell is admission through a real start path, and the
+    // worker's own re-resolution of what admission pinned.
+    describe('a drawn flow (Phase 5.2)', () => {
+        const flowVersion = (nodes: unknown[], edges: unknown[], extra: Partial<AgentProfileVersionInput> = {}): AgentProfileVersionInput =>
+            ({ ...version(['AUTOMATION']), toolNames: undefined, flow: { nodes, edges }, ...extra }) as unknown as AgentProfileVersionInput;
+        const RATER = {
+            name: 'rater',
+            instructions: 'Rate each risk from one to five.',
+            toolNames: ['list_risks'],
+            skillRefs: [],
+            maxTurns: 3,
+        };
+        const approveNext = async (input: AgentProfileVersionInput): Promise<string> => {
+            const created = await createAgentProfileVersion(author(), AGENTS.automation, input);
+            await submitAgentProfileVersion(author(), AGENTS.automation, created.version);
+            await approveAgentProfileVersion(reviewer(), AGENTS.automation, created.version, {
+                instructionsHash: created.instructionsHash,
+            });
+            return profileRunKey(PROFILE_IDS.automation, created.version);
+        };
+
+        it('a flow of read and synthesis steps starts a run on the Tool Runner, and the worker re-resolves it', async () => {
+            const key = await approveNext(
+                flowVersion(
+                    [
+                        { key: 'risks', kind: 'read', label: 'Gather the open risks', tool: 'list_risks' },
+                        { key: 'answer', kind: 'synthesis', label: 'Summarise by owner' },
+                    ],
+                    [{ from: 'risks', to: 'answer' }],
+                ),
+            );
+            const out = await invoke(AGENTS.automation, key);
+            expect(out.refusal).toBeNull();
+            expect(out.runId).not.toBeNull();
+            const run = await prisma.workflowRun.findUniqueOrThrow({
+                where: { id: out.runId! },
+                select: { id: true, workflowKey: true, profileVersionId: true, profileInstructionsHash: true, driver: true },
+            });
+            expect(run.driver).toBe('TOOL_RUNNER');
+            // What the worker executes: the pinned version, flow and all, not nothing.
+            const def = await resolvePinnedRunDefinition(author(), run);
+            expect(def?.profile?.flow?.stepsSpec.map((st) => st.kind)).toEqual(['READ', 'SYNTHESIS']);
+            expect(def?.readOnly).toBe(true);
+        });
+
+        it("a flow with a step naming the version's own sub-agent starts a run, and the worker re-resolves both (5.6)", async () => {
+            const key = await approveNext(
+                flowVersion(
+                    [
+                        { key: 'risks', kind: 'read', label: 'Gather the open risks', tool: 'list_risks' },
+                        { key: 'rate', kind: 'subagent', label: 'Ask the rater to rate them', subagent: 'rater' },
+                    ],
+                    [{ from: 'risks', to: 'rate' }],
+                    { subagents: [RATER] },
+                ),
+            );
+            const out = await invoke(AGENTS.automation, key);
+            expect(out.refusal).toBeNull();
+            expect(out.runId).not.toBeNull();
+            const run = await prisma.workflowRun.findUniqueOrThrow({
+                where: { id: out.runId! },
+                select: { id: true, workflowKey: true, profileVersionId: true, profileInstructionsHash: true, driver: true },
+            });
+            expect(run.driver).toBe('TOOL_RUNNER');
+            const def = await resolvePinnedRunDefinition(author(), run);
+            expect(def?.profile?.flow?.stepsSpec.map((st) => [st.kind, st.subagent ?? null])).toEqual([
+                ['READ', null],
+                ['SUBAGENT', 'rater'],
+            ]);
+            expect(def?.profile?.subagents?.map((s) => s.name)).toEqual(['rater']);
         });
     });
 });

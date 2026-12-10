@@ -184,7 +184,7 @@ describeFn('inline sub-agents in the profile version (real DB)', () => {
                 toolNames: undefined,
                 flow: { nodes: [{ key: 'r', kind: 'read', label: 'Read', tool: 'list_risks' }], edges: [] },
             })) as { reason: string },
-        ).toMatchObject({ reason: 'SUBAGENTS_WITH_FLOW' });
+        ).toMatchObject({ reason: 'SUBAGENT_NOT_IN_FLOW', details: { detail: ['risk_reader'] } });
         expect(await save({ subagents: [subagent({ name: 'Risk-Reader' })] })).toMatchObject({
             reason: 'SUBAGENT_NAME_INVALID',
             details: { subagent: 'Risk-Reader' },

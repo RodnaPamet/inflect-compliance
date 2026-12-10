@@ -5,7 +5,7 @@
  * The drawing is tldraw's and is replaced by a probe that reports what it was
  * given and can play a person's move of a box. What this file owns is the
  * editor around it: the palette offers the flow kinds and no checkpoint, the
- * inspector's pickers list the agent's grants and approved profiles, the
+ * inspector's pickers list the agent's grants and the version's own sub-agents, the
  * server's rules show inline before save, the ONE governed write goes to the
  * existing version route carrying the flow and no position, a move writes no
  * version and saves only the layout (Phase 3.2), carrying no logic, and the
@@ -102,7 +102,6 @@ function props(over: Partial<AgentFlowEditorProps> = {}): AgentFlowEditorProps {
     return {
         tenantSlug: 'acme',
         agentId: 'agent-1',
-        profileId: 'prof-self',
         opened: {
             version: 2,
             status: 'DRAFT',
@@ -114,16 +113,17 @@ function props(over: Partial<AgentFlowEditorProps> = {}): AgentFlowEditorProps {
             maxTurns: 8,
             outputKind: 'ANSWER_AND_PROPOSALS',
             allowedTriggers: ['ASK'],
+            subagents: [],
         },
         inForce: null,
         grants: ['get_compliance_posture', 'list_risks', 'propose_finding'],
-        subagentOptions: [{ profileId: 'prof-other', agentName: 'Vendor agent', version: 3 }],
         preview: {
             state: 'SHOWN',
             version: 2,
             runAs: null,
             runRefused: null,
-            message: 'THE SERVER MESSAGE\n1. [READ] Read posture',
+            operatorBlock: 'THE OPERATOR BLOCK\n1. [READ] Read posture',
+            message: 'THE SERVER MESSAGE',
             readOnly: true,
         },
         toolStates: [
@@ -178,6 +178,39 @@ describe('the inspector', () => {
         await user.click(document.getElementById('agent-flow-step-tool') as HTMLElement);
         const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
         expect(options.sort()).toEqual(['get_compliance_posture', 'list_risks']);
+    });
+
+    it("a sub-agent step picks one of the opened version's own sub-agents, and the save carries them (5.6)", async () => {
+        const user = userEvent.setup();
+        const RATER = {
+            name: 'rater',
+            instructions: 'Rate each risk.',
+            toolNames: ['get_compliance_posture'],
+            skillRefs: [],
+            maxTurns: 3,
+        };
+        const base = props();
+        render(<AgentFlowEditor {...props({ opened: { ...base.opened, subagents: [RATER] } })} />);
+        // Not yet named by any step: said before the save, by name, and Save is off.
+        expect(screen.getByTestId('agent-flow-diagnostic-SUBAGENT_NOT_IN_FLOW').textContent).toContain('rater');
+        fireEvent.click(screen.getByTestId('agent-flow-add-subagent'));
+        const inspector = screen.getByTestId('agent-flow-inspector-subagent-1');
+        expect(within(inspector).getByTestId('agent-flow-diagnostic-FLOW_STEP_NEEDS_SUBAGENT')).toBeTruthy();
+        await user.click(document.getElementById('agent-flow-step-subagent') as HTMLElement);
+        const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
+        expect(options).toEqual(['rater']);
+        await user.click(screen.getByRole('option', { name: 'rater' }));
+        expect(screen.queryByTestId('agent-flow-diagnostic-SUBAGENT_NOT_IN_FLOW')).toBeNull();
+        const save = screen.getByTestId('agent-flow-save');
+        expect(save).toHaveProperty('disabled', false);
+        await act(async () => {
+            fireEvent.click(save);
+        });
+        const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
+        const sent = body.flow.nodes.at(-1);
+        expect(sent).toMatchObject({ key: 'subagent-1', kind: 'subagent', subagent: 'rater' });
+        expect(Object.keys(sent).sort()).toEqual(['key', 'kind', 'label', 'subagent']);
+        expect(body.subagents).toEqual([RATER]);
     });
 
     it('a cycle is shown inline with the server’s reason, and Save stays off', async () => {
@@ -264,11 +297,14 @@ describe('the one write', () => {
 });
 
 describe('the Compiled panel (Phase 4)', () => {
-    it('shows the server’s run message and tool verdicts verbatim', () => {
+    it('shows the server’s operator block, run message and tool verdicts verbatim', () => {
         render(<AgentFlowEditor {...props()} />);
-        expect(screen.getByTestId('agent-flow-compiled-message').textContent).toBe(
-            'THE SERVER MESSAGE\n1. [READ] Read posture',
+        // Both halves the engine is handed (5.2): the drawn steps ride in the
+        // operator's block, the run message is the platform's own.
+        expect(screen.getByTestId('agent-flow-compiled-operator-block').textContent).toBe(
+            'THE OPERATOR BLOCK\n1. [READ] Read posture',
         );
+        expect(screen.getByTestId('agent-flow-compiled-message').textContent).toBe('THE SERVER MESSAGE');
         expect(screen.getByTestId('agent-flow-compiled-tool-list_risks').textContent).toMatch(
             /no longer granted this tool/,
         );
@@ -284,7 +320,7 @@ describe('the Compiled panel (Phase 4)', () => {
             />,
         );
         expect(screen.getByTestId('agent-flow-compiled-refused').textContent).toMatch(
-            /no engine performs a drawn flow yet/,
+            /draws a sub-agent step, which no engine performs yet/,
         );
         expect(screen.queryByTestId('agent-flow-compiled-run-as')).toBeNull();
         expect(screen.getByTestId('agent-flow-editor').textContent).not.toMatch(/a run receives this message/);
@@ -294,10 +330,11 @@ describe('the Compiled panel (Phase 4)', () => {
         render(<AgentFlowEditor {...props()} />);
         fireEvent.click(screen.getByTestId('agent-flow-add-synthesis'));
         expect(screen.getByTestId('agent-flow-compiled-stale')).toBeTruthy();
-        // The message shown is still the server's, never one computed here.
-        expect(screen.getByTestId('agent-flow-compiled-message').textContent).toBe(
-            'THE SERVER MESSAGE\n1. [READ] Read posture',
+        // What is shown is still the server's, never computed here.
+        expect(screen.getByTestId('agent-flow-compiled-operator-block').textContent).toBe(
+            'THE OPERATOR BLOCK\n1. [READ] Read posture',
         );
+        expect(screen.getByTestId('agent-flow-compiled-message').textContent).toBe('THE SERVER MESSAGE');
     });
 });
 

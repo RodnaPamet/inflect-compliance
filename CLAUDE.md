@@ -125,7 +125,7 @@ workflow (`.github/workflows/vm-apply.yml`), the write-side sibling
 of `VM check` — dispatch it from `main` with one action from its fixed
 list (`deploy/vm-apply/vm.sh`: `apply.sh`'s preflight / apply, the
 Caddy-only and host-config-only modes, the OrangeHRM lab's vhost and
-container retirement, the proving server's recreation, a rollback to
+container retirement, the proving server's recreation and removal, a rollback to
 the newest compose backup that differs from the live file), the owner
 approves the run in `production`, and the job uses the same identity.
 The in-file `main`-only `if` and the action list bind only an
@@ -3942,8 +3942,11 @@ are each one careless edit from being undone:
   - **Subset only, refused by name.** A sub-agent is a name, instructions, tools,
     skills and `maxTurns`, with NO description (decision 2). Its tools and skills
     are subsets of the version's and its turns at most the version's; at most
-    `PROFILE_MAX_SUBAGENTS` (4); a version carries a flow or sub-agents, never
-    both (`SUBAGENTS_WITH_FLOW`). Every rule is a `SUBAGENT_*` 400 at save and
+    `PROFILE_MAX_SUBAGENTS` (4); a version carries a flow and sub-agents together
+    only when they match EXACTLY (langflow 5.6, owner decision 2026-12-10:
+    `checkFlowSubagentMatch`, every sub-agent named by a `subagent` step, every
+    such step naming one; `FLOW_SUBAGENT_UNKNOWN`, `SUBAGENT_NOT_IN_FLOW`), at
+    save, approval and the run's compile. Every rule is a `SUBAGENT_*` 400 at save and
     again at approval, never a silent drop. Each sub-agent's text is scanned with
     `declaredTools` set to ITS tools.
   - **The hash is versioned, never re-based.** `subagentsJson` (encrypted,

@@ -30,7 +30,7 @@ Use it when the order an agent works in is easier to draw than to write. The flo
 
 **The canvas**, with the steps and the connections between them.
 
-**The inspector**, for the selected step: **{{ui:agentFlow.field.label}}**; the **{{ui:agentFlow.field.tool}}** a read or propose step uses, chosen from the tools the agent is granted of that kind; the **{{ui:agentFlow.field.profile}}** a sub-agent step hands work to, chosen from other agents' approved versions; and **{{ui:agentFlow.field.next}}**. **{{ui:agentFlow.removeStep}}** takes the step away.
+**The inspector**, for the selected step: **{{ui:agentFlow.field.label}}**; the **{{ui:agentFlow.field.tool}}** a read or propose step uses, chosen from the tools the agent is granted of that kind; the **{{ui:agentFlow.field.subagent}}** a sub-agent step hands work to, chosen from this version's own sub-agents, which you write on the agent's Behaviour tab (every sub-agent must be named by a step, and each uses only tools the flow's steps use); and **{{ui:agentFlow.field.next}}**. **{{ui:agentFlow.removeStep}}** takes the step away.
 
 **Problems**, beside the step they are about or above the canvas, such as {{ui:agentFlow.diagnostic.FLOW_STEP_NEEDS_TOOL}} or {{ui:agentFlow.diagnostic.FLOW_CYCLE}} The flow cannot be saved while any remain.
 

@@ -102,6 +102,8 @@ import {
     PROFILE_REJECTION_REASON_MAX_CHARS,
     checkProfileDeferredTools,
     checkProfileSubagents,
+    flowStepKindsNotRun,
+    profileEngineRequestFor,
     parseStoredProfileSubagents,
     profileNamesNoReadTool,
     profileRunKey,
@@ -121,14 +123,16 @@ import type { AgentProfileVersionInput } from '../schemas/agent-profile.schemas'
 import { getAgentDriverSetting } from './agent-driver-setting';
 import {
     checkAgentFlow,
+    checkFlowSubagentMatch,
+    compileFlow,
     flowLabels,
-    flowSubagentRefs,
     flowToolNames,
     flowToolsAgree,
     parseStoredAgentFlow,
     serializeAgentFlow,
     type AgentFlow,
     type AgentFlowRefusal,
+    type FlowSubagentMismatch,
 } from '@/lib/agentic/agent-flow';
 import { isPersonContext } from '../request-context-kind';
 import { resolveKillState } from '@/lib/agentic/kill-switch';
@@ -169,8 +173,7 @@ export type AgentProfileRefusal =
     | AgentFlowRefusal
     | 'FLOW_LABEL_EMPTY'
     | 'FLOW_OUTPUT_KIND_CONFLICT'
-    | 'FLOW_SUBAGENT_SELF'
-    | 'FLOW_SUBAGENT_NOT_APPROVED'
+    | FlowSubagentMismatch
     | 'FLOW_UNREADABLE'
     | 'FLOW_TOOLS_DIVERGED'
     | ProfileSubagentRefusal
@@ -221,12 +224,13 @@ const REFUSAL_STATUS: Record<AgentProfileRefusal, 400 | 403 | 404 | 409> = {
     FLOW_NAMES_NO_TOOL: 400,
     FLOW_LABEL_EMPTY: 400,
     FLOW_OUTPUT_KIND_CONFLICT: 400,
-    FLOW_SUBAGENT_SELF: 400,
-    FLOW_SUBAGENT_NOT_APPROVED: 400,
+    FLOW_SUBAGENT_TARGET: 400,
+    FLOW_SUBAGENT_PROFILE_RETIRED: 400,
+    FLOW_SUBAGENT_UNKNOWN: 400,
+    SUBAGENT_NOT_IN_FLOW: 400,
     FLOW_UNREADABLE: 409,
     FLOW_TOOLS_DIVERGED: 409,
     SUBAGENTS_TOO_MANY: 400,
-    SUBAGENTS_WITH_FLOW: 400,
     SUBAGENT_NAME_INVALID: 400,
     SUBAGENT_NAME_DUPLICATE: 400,
     SUBAGENT_INSTRUCTIONS_EMPTY: 400,
@@ -333,7 +337,6 @@ interface PreparedVersion {
     /** Canonical JSON of the checked flow, or null for a version with none. */
     readonly flowJson: string | null;
     /** The profiles the flow's `subagent` nodes hand work to. */
-    readonly subagentRefs: string[];
     /** Node count, the only fact about a flow an audit row carries. */
     readonly flowNodeCount: number | null;
     /** Canonical JSON of the checked sub-agents, or null for a version with none. */
@@ -434,7 +437,7 @@ function prepareVersion(input: AgentProfileVersionInput): PreparedVersion {
     }
     skillRefs.sort((a, b) => (a.origin + a.name < b.origin + b.name ? -1 : 1));
     const flowJson = flow ? serializeAgentFlow(flow) : null;
-    const subagents = prepareSubagents(input, { toolNames, skillRefs, maxTurns: input.maxTurns }, flow !== null);
+    const subagents = prepareSubagents(input, { toolNames, skillRefs, maxTurns: input.maxTurns }, flow);
     const subagentsJson = serializeProfileSubagents(subagents);
     const compactionThresholdTokens = input.compactionThresholdTokens ?? null;
     assertCompactionThreshold(compactionThresholdTokens, input.modelTier);
@@ -448,7 +451,6 @@ function prepareVersion(input: AgentProfileVersionInput): PreparedVersion {
         instructionsHash: profileContentHash(instructions, flowJson, subagentsJson),
         toolNames,
         flowJson,
-        subagentRefs: flow ? flowSubagentRefs(flow) : [],
         flowNodeCount: flow ? flow.nodes.length : null,
         subagentsJson,
         subagents,
@@ -492,8 +494,9 @@ function assertSubagentTextScans(subagents: readonly ProfileSubagent[]): void {
 /**
  * THE VERSION'S SUB-AGENTS (Step 2e, #4594): sanitised, checked against the
  * version's own sets, scanned, and canonical. Every rule is a refusal by name
- * (`SUBAGENT_*`), never a silent drop, and a version carries a flow or
- * sub-agents, never both (`SUBAGENTS_WITH_FLOW`, owner decision 1).
+ * (`SUBAGENT_*`), never a silent drop. A version with a flow and sub-agents
+ * must match them exactly (`assertFlowSubagentMatch`, Phase 5.6): this
+ * replaced the rule that a version carried one or the other, never both.
  *
  * The version's own grant, skill and catalogue checks need no change: each
  * sub-agent's sets are subsets of the version's, so a version whose sets pass
@@ -502,12 +505,12 @@ function assertSubagentTextScans(subagents: readonly ProfileSubagent[]): void {
 function prepareSubagents(
     input: AgentProfileVersionInput,
     version: { toolNames: readonly string[]; skillRefs: readonly ProfileSkillRef[]; maxTurns: number },
-    hasFlow: boolean,
+    flow: AgentFlow | null,
 ): readonly ProfileSubagent[] {
     const raw = input.subagents ?? [];
-    if (raw.length === 0) return [];
-    if (hasFlow) {
-        throw refuse('SUBAGENTS_WITH_FLOW', 'A version carries a drawn flow or sub-agents, never both.');
+    if (raw.length === 0) {
+        if (flow) assertFlowSubagentMatch(flow, []);
+        return [];
     }
     if (raw.length > PROFILE_MAX_SUBAGENTS) {
         throw refuse('SUBAGENTS_TOO_MANY', `A version has at most ${PROFILE_MAX_SUBAGENTS} sub-agents.`, {
@@ -522,19 +525,29 @@ function prepareSubagents(
     );
     if (!checked.ok) throw refuseSubagents(checked);
     assertSubagentTextScans(checked.subagents);
+    if (flow) assertFlowSubagentMatch(flow, checked.subagents.map((s) => s.name));
     return checked.subagents;
+}
+
+/**
+ * THE EXACT MATCH (Phase 5.6, owner decision 2026-12-10), as the usecase's
+ * refusal: every sub-agent is named by a `subagent` step and every `subagent`
+ * step names one of them. Asked at save and at approval.
+ */
+function assertFlowSubagentMatch(flow: AgentFlow, subagentNames: readonly string[]): void {
+    const match = checkFlowSubagentMatch(flow, subagentNames);
+    if (!match.ok) throw refuse(match.reason, match.message, { detail: [...match.detail] });
 }
 
 /**
  * A stored list of sub-agents, read back for approval. Unreadable, or no longer
  * a subset of the version's own sets, is refused rather than approved as "no
- * sub-agents"; a version that also stores a flow was not written by the writer.
+ * sub-agents". Beside a flow, the exact match is asked by the caller.
  */
 function readStoredSubagents(
     v: { subagentsJson: string | null; flowJson: string | null; toolNames: string[]; skillRefs: unknown; maxTurns: number },
 ): readonly ProfileSubagent[] {
     if (v.subagentsJson === null) return [];
-    if (v.flowJson !== null) throw refuse('SUBAGENTS_WITH_FLOW', 'A version carries a drawn flow or sub-agents, never both.');
     const parsed = parseStoredProfileSubagents(v.subagentsJson, {
         toolNames: v.toolNames,
         skillRefs: viewSkillRefs(v.skillRefs),
@@ -589,49 +602,6 @@ function prepareFlow(raw: unknown, outputKind: AgentProfileVersionInput['outputK
         );
     }
     return second.flow;
-}
-
-/**
- * Every `subagent` node must name an APPROVED profile in the caller's tenant,
- * never its own (a profile handing work to itself is a loop the graph check
- * cannot see). Read through the tenant filter and RLS both, so another
- * tenant's profile is indistinguishable from none: refused by reference, all
- * missing ones at once.
- */
-async function assertSubagentRefsApproved(
-    db: PrismaTx,
-    ctx: RequestContext,
-    refs: readonly string[],
-    ownProfileId: string | null,
-): Promise<void> {
-    if (refs.length === 0) return;
-    if (ownProfileId !== null && refs.includes(ownProfileId)) {
-        throw refuse('FLOW_SUBAGENT_SELF', 'A profile cannot hand its own work to itself.', { profiles: [ownProfileId] });
-    }
-    const found = await db.agentProfile.findMany({
-        where: { tenantId: ctx.tenantId, id: { in: [...refs] }, currentApprovedVersion: { not: null } },
-        select: {
-            id: true,
-            currentApprovedVersion: true,
-            agent: { select: { status: true, deletedAt: true } },
-            versions: { where: { status: 'APPROVED' }, select: { version: true }, take: 1 },
-        },
-        take: refs.length,
-    });
-    const approved = new Set(
-        found
-            .filter((p) => p.agent.status !== 'RETIRED' && p.agent.deletedAt === null)
-            .filter((p) => p.versions.length === 1 && p.versions[0].version === p.currentApprovedVersion)
-            .map((p) => p.id),
-    );
-    const missing = refs.filter((r) => !approved.has(r));
-    if (missing.length > 0) {
-        throw refuse(
-            'FLOW_SUBAGENT_NOT_APPROVED',
-            'A subagent step names a profile that is not an approved profile of an agent in this workspace.',
-            { profiles: missing },
-        );
-    }
 }
 
 interface AgentRow {
@@ -821,7 +791,6 @@ export async function createAgentProfile(
             if (existing) throw refuse('PROFILE_EXISTS', 'This agent already has a profile; edit it to write a new version.');
             await assertToolsGranted(db, ctx, agentId, prepared.toolNames);
             await assertSkillsKnownAndWithinBudget(db, ctx, prepared.skillRefs);
-            await assertSubagentRefsApproved(db, ctx, prepared.subagentRefs, null);
             const profile = await db.agentProfile.create({
                 data: { tenantId: ctx.tenantId, agentId, createdByUserId: ctx.userId },
                 select: { id: true },
@@ -903,7 +872,6 @@ export async function createAgentProfileVersion(
             const profile = await findProfile(db, ctx, agentId);
             await assertToolsGranted(db, ctx, agentId, prepared.toolNames);
             await assertSkillsKnownAndWithinBudget(db, ctx, prepared.skillRefs);
-            await assertSubagentRefsApproved(db, ctx, prepared.subagentRefs, profile.id);
             const latest = await db.agentProfileVersion.findFirst({
                 where: { tenantId: ctx.tenantId, profileId: profile.id },
                 orderBy: { version: 'desc' },
@@ -1089,6 +1057,9 @@ export async function approveAgentProfileVersion(
         // Every sub-agent rule asked again, as the version's own checks are:
         // the text scan's rules can change while a version waits (Step 2e).
         const subagents = readStoredSubagents(v);
+        // The exact match asked again (Phase 5.6): a version stored before 5.6
+        // whose flow names another profile is refused here by name.
+        if (flow) assertFlowSubagentMatch(flow, subagents.map((s) => s.name));
         const stored = { subagentFacts: subagentAuditFacts(subagents) };
         const scannedText = flow ? [v.instructions, ...flowLabels(flow)].join('\n') : v.instructions;
         const scan = scanSkillText({ description: '', instructions: scannedText, declaredTools: v.toolNames });
@@ -1119,9 +1090,6 @@ export async function approveAgentProfileVersion(
         // skill does not consider the profiles that name it. The reviewer is the
         // last person who can act on it before a run is refused.
         await assertSkillsKnownAndWithinBudget(db, ctx, viewSkillRefs(v.skillRefs));
-        // A subagent's profile can be retired, or its agent retired, while this
-        // version waits: asked again, as the grants are.
-        if (flow) await assertSubagentRefsApproved(db, ctx, flowSubagentRefs(flow), profile.id);
 
         const now = new Date();
         const inForce = await db.agentProfileVersion.findFirst({
@@ -1308,6 +1276,13 @@ export interface AgentProfileVersionView {
     toolNames: string[];
     /** The drawn flow, or null. Read back for the reviewer; never in an audit row. */
     flow: AgentFlow | null;
+    /**
+     * The flow's step kinds the engine this workspace runs profiles on does not
+     * perform (`flowStepKindsNotRun`, Phase 5.2): admission refuses a run of
+     * the version while it is non-empty, so the Behaviour tab disables Test
+     * run by it. `[]` for a version with no flow.
+     */
+    flowStepsNotRun: string[];
     /**
      * The inline sub-agents (Step 2e), in name order, or `[]` for a version
      * with none. Read back for the reviewer, instructions included; never in
@@ -1587,14 +1562,20 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             : newest;
         const labels = await memberLabels(db, ctx, rows.flatMap((r) => [r.authoredByUserId, ...(r.decidedByUserId ? [r.decidedByUserId] : [])]));
         const person = (userId: string): AgentProfilePerson => ({ label: labels.get(userId) ?? null, isViewer: userId === ctx.userId });
-        const versions: AgentProfileVersionView[] = rows.map((r) => ({
+        // The engine a run of a version would be asked for (the workspace's
+        // choice), so `flowStepsNotRun` names what admission would refuse.
+        const profileEngine = profileEngineRequestFor(engine.mode);
+        const versions: AgentProfileVersionView[] = rows.map((r) => {
+            const flow = r.flowJson === null ? null : parseStoredAgentFlow(r.flowJson);
+            return {
             id: r.id,
             version: r.version,
             status: r.status,
             instructions: r.instructions,
             instructionsHash: r.instructionsHash,
             toolNames: r.toolNames,
-            flow: r.flowJson === null ? null : parseStoredAgentFlow(r.flowJson),
+            flow,
+            flowStepsNotRun: flow ? flowStepKindsNotRun(profileEngine, compileFlow(flow)) : [],
             subagents:
                 r.subagentsJson === null
                     ? []
@@ -1621,7 +1602,8 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             retiredAt: r.retiredAt?.toISOString() ?? null,
             createdAt: r.createdAt.toISOString(),
             canDecide: r.status === 'SUBMITTED' && !ctx.apiKeyId && r.authoredByUserId !== ctx.userId,
-        }));
+            };
+        });
         return {
             profile: {
                 profileId: profile.id,
@@ -1760,39 +1742,3 @@ const TEST_RUN_UNAVAILABLE_MESSAGE: Record<Exclude<ProfileTestRunState, { availa
     AGENT_NOT_READY: 'A Test run runs as the agent, so the agent must be active and risk-assessed.',
 };
 
-// ─── The flow editor's subagent picker (Phase 3 of langflow.md) ─────
-
-/** One profile a flow's `subagent` step may name. */
-export interface FlowSubagentOption {
-    profileId: string;
-    agentName: string;
-    version: number;
-}
-
-/**
- * The profiles a `subagent` step may hand work to: APPROVED, in force, in this
- * workspace, of an agent that is neither retired nor deleted, and never the
- * agent's own. The rule `assertSubagentRefsApproved` applies at save and at
- * approval, read here so the picker offers nothing the save would refuse. The
- * save still asks: a picker is a convenience, the writer is the gate.
- */
-export async function listFlowSubagentOptions(ctx: RequestContext, agentId: string): Promise<FlowSubagentOption[]> {
-    await assertMayManageProfiles(ctx);
-    return runInTenantContext(ctx, async (db) => {
-        const rows = await db.agentProfile.findMany({
-            where: { tenantId: ctx.tenantId, currentApprovedVersion: { not: null }, agentId: { not: agentId } },
-            select: {
-                id: true,
-                currentApprovedVersion: true,
-                agent: { select: { name: true, status: true, deletedAt: true } },
-                versions: { where: { status: 'APPROVED' }, select: { version: true }, take: 1 },
-            },
-            orderBy: { createdAt: 'asc' },
-            take: 200,
-        });
-        return rows
-            .filter((p) => p.agent.status !== 'RETIRED' && p.agent.deletedAt === null)
-            .filter((p) => p.versions.length === 1 && p.versions[0].version === p.currentApprovedVersion)
-            .map((p) => ({ profileId: p.id, agentName: p.agent.name, version: p.currentApprovedVersion as number }));
-    });
-}

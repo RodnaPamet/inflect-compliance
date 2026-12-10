@@ -36,6 +36,8 @@ export interface ProfileVersionView {
      * diffs it beside the instructions.
      */
     flow: AgentFlow | null;
+    /** The flow's step kinds this workspace's engine does not perform (Phase 5.2); `[]` with no flow. */
+    flowStepsNotRun: string[];
     /**
      * The inline sub-agents (Step 2e), in name order, instructions included, or
      * `[]` for a version with none. The content hash covers them, so the tab

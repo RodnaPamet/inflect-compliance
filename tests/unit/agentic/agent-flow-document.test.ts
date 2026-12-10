@@ -21,6 +21,8 @@ import {
     nextNodeKey,
     type FlowDiagnosticContext,
     type FlowDraft,
+    type FlowDraftNode,
+    type FlowVersionBase,
 } from '@/lib/processes/agent-flow/agent-flow-document';
 
 const FLOW: AgentFlow = {
@@ -33,8 +35,7 @@ const FLOW: AgentFlow = {
 
 const CTX: FlowDiagnosticContext = {
     grants: ['get_compliance_posture', 'list_risks', 'propose_finding'],
-    approvedProfileIds: ['prof-other'],
-    selfProfileId: 'prof-self',
+    subagents: [],
     outputKind: 'ANSWER_AND_PROPOSALS',
 };
 
@@ -46,6 +47,7 @@ const BASE = {
     maxTurns: 8,
     outputKind: 'ANSWER_AND_PROPOSALS',
     allowedTriggers: ['ASK'],
+    subagents: [] as FlowVersionBase['subagents'],
 };
 
 describe('the round-trip contract (#2963, for an agent flow)', () => {
@@ -113,7 +115,22 @@ describe('layout and logic kept apart', () => {
 
     it('the save body is the edited version whole, with only the flow replaced', () => {
         const body = flowVersionBody(BASE, draftFromFlow(FLOW));
-        expect(body).toEqual({ ...BASE, flow: FLOW });
+        // A version with no sub-agents sends none, as the Behaviour tab does.
+        const { subagents: _none, ...fields } = BASE;
+        expect(body).toEqual({ ...fields, flow: FLOW });
+    });
+
+    it('the save body carries the version\'s sub-agents through whole, so a flow save never drops them (5.6)', () => {
+        const subagents: FlowVersionBase['subagents'] = [
+            {
+                name: 'rater',
+                instructions: 'Rate each risk.',
+                toolNames: ['get_compliance_posture'],
+                skillRefs: [{ origin: 'repository', name: 'posture' }],
+                maxTurns: 3,
+            },
+        ];
+        expect(flowVersionBody({ ...BASE, subagents }, draftFromFlow(FLOW))).toEqual({ ...BASE, subagents, flow: FLOW });
     });
 
     it('the layout is deterministic for a draft', () => {
@@ -167,14 +184,31 @@ describe('diagnostics are the server rules, shown before save', () => {
         expect(codes({ nodes, edges: [] })).toContain('FLOW_TOO_MANY_NODES');
     });
 
-    it('a subagent must name another approved profile, never its own', () => {
-        const sub = (profileRef: string): FlowDraft => ({
-            nodes: [...draftFromFlow(FLOW).nodes, { key: 'subagent-1', kind: 'subagent', label: 'Delegate', profileRef }],
+    it("a subagent step names one of the version's own sub-agents (5.6)", () => {
+        const sub = (target: Partial<FlowDraftNode>): FlowDraft => ({
+            nodes: [...draftFromFlow(FLOW).nodes, { key: 'subagent-1', kind: 'subagent', label: 'Delegate', ...target }],
             edges: [],
         });
-        expect(codes(sub('prof-self'))).toEqual(['FLOW_SUBAGENT_SELF']);
-        expect(codes(sub('prof-unknown'))).toEqual(['FLOW_SUBAGENT_NOT_APPROVED']);
-        expect(codes(sub('prof-other'))).toEqual([]);
+        const withRater = { ...CTX, subagents: [{ name: 'rater', toolNames: ['get_compliance_posture'] }] };
+        expect(codes(sub({}), withRater)).toEqual(['FLOW_STEP_NEEDS_SUBAGENT']);
+        expect(codes(sub({ subagent: 'scorer' }), withRater)).toEqual(['FLOW_SUBAGENT_UNKNOWN']);
+        expect(codes(sub({ profileRef: 'prof-other' }), withRater)).toEqual(['FLOW_SUBAGENT_PROFILE_RETIRED']);
+        expect(codes(sub({ subagent: 'rater' }), withRater)).toEqual([]);
+    });
+
+    it('every sub-agent of the version is named by a step, and uses only the flow\'s tools (5.6)', () => {
+        const diagnose = (subagents: FlowDiagnosticContext['subagents']) =>
+            diagnoseFlowDraft(draftFromFlow(FLOW), { ...CTX, subagents });
+        expect(diagnose([{ name: 'rater', toolNames: ['get_compliance_posture'] }])).toEqual([
+            { code: 'SUBAGENT_NOT_IN_FLOW', subagent: 'rater' },
+        ]);
+        const named: FlowDraft = {
+            nodes: [...draftFromFlow(FLOW).nodes, { key: 'subagent-1', kind: 'subagent', label: 'Delegate', subagent: 'rater' }],
+            edges: [],
+        };
+        expect(diagnoseFlowDraft(named, { ...CTX, subagents: [{ name: 'rater', toolNames: ['list_risks'] }] })).toEqual([
+            { code: 'SUBAGENT_TOOL_NOT_IN_VERSION', subagent: 'rater' },
+        ]);
     });
 
     it('a propose step in an answer-only version is refused', () => {

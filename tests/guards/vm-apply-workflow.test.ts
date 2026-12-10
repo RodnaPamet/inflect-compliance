@@ -161,7 +161,7 @@ describe('the action list is the same in the workflow and the script', () => {
 });
 
 describe('every write is preceded by its preflight, in the same run', () => {
-    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'dsar-erase-preflight', 'dsar-erase', 'prune-images'];
+    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'dsar-erase-preflight', 'dsar-erase', 'prune-images'];
     const isPreflight = (a: string) => a === 'preflight' || a.endsWith('-preflight');
 
     it('a preflight action never writes', () => {
@@ -258,9 +258,10 @@ describe('the OrangeHRM lab', () => {
     it('its containers are removed with rm --stop, naming the three services, and never with down', () => {
         const services = code(REMOTE_SH).filter((l) => /^\s*LAB_SERVICES=/.test(l)).map((l) => l.trim());
         expect(services).toEqual(['LAB_SERVICES=(orangehrm-mcp orangehrm orangehrm-db)']);
-        // The lab's, and tei-embed's (asserted with its own action below).
+        // The lab's, tei-embed's and the proving server's (each of the last two
+        // asserted with its own action below).
         const rm = commands(REMOTE_SH).filter((l) => /\bcompose\b.*\brm\b/.test(l));
-        expect(rm).toHaveLength(2);
+        expect(rm).toHaveLength(3);
         expect(rm.filter((l) => l.includes('rm --stop --force "${LAB_SERVICES[@]}"'))).toHaveLength(1);
         // `down` removes the project's networks, inflect_default first, which
         // every production container is on.
@@ -436,7 +437,7 @@ describe('the scripts it runs print shape, never content', () => {
         // word is not a call).
         const unquoted = (l: string) => l.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
         const calls = lines.filter((l) => l.trim() !== DEFINITION && /(^|[\s;&|(!{])compose\s/.test(unquoted(l)));
-        expect(calls.length).toBe(6);
+        expect(calls.length).toBe(7);
         // One exception, the DSAR erasure command (#5940), whose own lines are
         // the report and which `dsar_lines` keeps by their prefix: held below.
         const DSAR_RUN = 'compose -f docker-compose.prod.yml exec -T app node dist/dsar-erase.mjs "$@" 2>&1 | dsar_lines';
@@ -1398,6 +1399,185 @@ docker() {
         expect(r.status).toBe(1);
         expect(r.lines).toContain('a tei-embed container is still present');
         volumeUntouched(r);
+    });
+});
+
+/**
+ * `retire-legacy-mcp-proving` (owner request 2026-12-10): the reverse of
+ * `recreate-legacy-mcp-proving`. Its container is an orphan of the canonical
+ * file, so only `rm --stop --force` of that one service removes it without
+ * touching the scanner overlay's containers, which share the Compose project.
+ * Its remote.sh branch is RUN against a fake `docker`, with the overlay on the
+ * VM or not.
+ */
+describe('retire-legacy-mcp-proving removes the one proving container, and nothing else', () => {
+    const ACTION = 'retire-legacy-mcp-proving';
+    const SECRET = 'sekret';
+    const PROVING = 'c-prov inflect-legacy-mcp-proving-1 inflect legacy-mcp-proving running';
+    const OTHER_PROJECT = 'c-other scratch-legacy-mcp-proving-1 scratch legacy-mcp-proving running';
+    const SCANNER = 'c-scan inflect-harness-scanner-1 inflect harness-scanner running';
+    const APP = 'c-app inflect-app-1 inflect app running';
+    const OVERLAY = 'docker-compose.legacy-mcp-proving.yml';
+
+    const branch = () => {
+        const lines = code(REMOTE_SH);
+        const start = lines.findIndex((l) => l === `${ACTION})`);
+        const end = lines.findIndex((l, i) => i > start && l.trim() === ';;');
+        if (start < 0 || end < 0) throw new Error(`remote.sh has no ${ACTION} branch`);
+        return lines.slice(start + 1, end);
+    };
+
+    const FAKE_DOCKER = String.raw`
+docker() {
+    printf '%s\n' "$*" >> "$FAKE/calls"
+    local t="$FAKE/containers"
+    case "$1" in
+    ps)
+        [ "$2" = -aq ] || { echo "fake docker: ps $*" >&2; return 2; }
+        [ -e "$FAKE/psfails" ] && { echo "Cannot connect to the Docker daemon" >&2; return 1; }
+        shift 2
+        local proj='' svc=''
+        while [ $# -gt 0 ]; do
+            [ "$1" = --filter ] || { echo "fake docker: ps arg $1" >&2; return 2; }
+            case "$2" in
+            label=com.docker.compose.project=*) proj="${"$"}{2##*=}" ;;
+            label=com.docker.compose.service=*) svc="${"$"}{2##*=}" ;;
+            *) echo "fake docker: filter $2" >&2; return 2 ;;
+            esac
+            shift 2
+        done
+        awk -v p="$proj" -v s="$svc" '(p == "" || $3 == p) && (s == "" || $4 == s) { print $1 }' "$t"
+        ;;
+    inspect)
+        [ "$2" = -f ] || return 2
+        case "$3" in
+        '{{.Name}}') awk -v i="$4" '$1 == i { print "/" $2 }' "$t" ;;
+        '{{.State.Status}}') awk -v i="$4" '$1 == i { print $5 }' "$t" ;;
+        *) echo "fake docker: inspect $3" >&2; return 2 ;;
+        esac
+        ;;
+    rm)
+        [ "$2" = --force ] || { echo "fake docker: rm without --force" >&2; return 2; }
+        shift 2
+        [ -e "$FAKE/stuck" ] && return 0
+        local id
+        for id in "$@"; do awk -v i="$id" '$1 != i' "$t" > "$t.new" && mv "$t.new" "$t"; done
+        ;;
+    compose)
+        echo "WARN[0000] The \"PW=${SECRET}\" variable is not set. Defaulting to a blank string."
+        [ "$*" = "compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml -f docker-compose.legacy-mcp-proving.yml rm --stop --force legacy-mcp-proving" ] \
+            || { echo "fake docker: compose $*" >&2; return 2; }
+        [ -e "$FAKE/nointerp" ] && { echo "required variable LEGACY_MCP_PROVING_TOKEN is missing a value"; return 1; }
+        awk '$3 == "inflect" && $4 == "legacy-mcp-proving" { print " Container " $2 "  Stopping"; print " Container " $2 "  Removed" }' "$t"
+        [ -e "$FAKE/stuck" ] && return 0
+        awk '!($3 == "inflect" && $4 == "legacy-mcp-proving")' "$t" > "$t.new" && mv "$t.new" "$t"
+        ;;
+    *) echo "fake docker: $1" >&2; return 2 ;;
+    esac
+}`;
+
+    function runBranch(opts: { containers: string[]; overlay: boolean; nointerp?: boolean; stuck?: boolean; psFails?: boolean }) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-apply-proving-'));
+        const dir = path.join(root, 'inflect');
+        const fake = path.join(root, 'fake');
+        fs.mkdirSync(dir);
+        fs.mkdirSync(fake);
+        fs.mkdirSync(path.join(dir, 'legacy-mcp-proving'));
+        fs.writeFileSync(path.join(dir, 'legacy-mcp-proving', 'app.mjs'), 'bundle\n');
+        if (opts.overlay) fs.writeFileSync(path.join(dir, OVERLAY), 'services: {}\n');
+        fs.writeFileSync(path.join(fake, 'containers'), opts.containers.map((c) => `${c}\n`).join(''));
+        fs.writeFileSync(path.join(fake, 'calls'), '');
+        if (opts.nointerp) fs.writeFileSync(path.join(fake, 'nointerp'), '');
+        if (opts.stuck) fs.writeFileSync(path.join(fake, 'stuck'), '');
+        if (opts.psFails) fs.writeFileSync(path.join(fake, 'psfails'), '');
+        const helper = code(REMOTE_SH).filter((l) => l.startsWith('compose() {'));
+        expect(helper).toHaveLength(1);
+        const script = [
+            'set -euo pipefail',
+            `FAKE='${fake}'`,
+            FAKE_DOCKER,
+            shellFunction(REMOTE_SH, 'shape'),
+            helper[0],
+            `cd '${dir}'`,
+            ...branch(),
+        ].join('\n');
+        let status = 0;
+        let out = '';
+        try {
+            out = execFileSync('bash', ['-c', script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+        } catch (e) {
+            const x = e as { status: number; stdout: string; stderr: string };
+            status = x.status;
+            out = `${x.stdout}${x.stderr}`;
+        }
+        const left = fs.readFileSync(path.join(fake, 'containers'), 'utf8').split('\n').filter(Boolean);
+        const calls = fs.readFileSync(path.join(fake, 'calls'), 'utf8').split('\n').filter(Boolean);
+        const kept = fs.existsSync(path.join(dir, OVERLAY)) === opts.overlay && fs.existsSync(path.join(dir, 'legacy-mcp-proving', 'app.mjs'));
+        fs.rmSync(root, { recursive: true, force: true });
+        return { status, out, lines: out.split('\n').map((l) => l.trim()), left, calls, kept };
+    }
+
+    /** Never a volume, never `down`, never `--remove-orphans`. */
+    const nothingElse = (r: ReturnType<typeof runBranch>) => {
+        expect(r.calls.filter((c) => /\bvolume\b|(^|\s)(-v|--volumes|down|--remove-orphans)(\s|$)/.test(c))).toEqual([]);
+        expect(r.kept).toBe(true);
+        expect(r.lines.filter((l) => l.includes(SECRET))).toEqual([]);
+    };
+
+    it('runs on the VM through remote.sh, with both compose files and no -v', () => {
+        expect(dispatch().get(ACTION)).toBe('on_vm');
+        const rm = branch().filter((l) => /\bcompose\b.*\brm\b/.test(l)).map((l) => l.trim());
+        expect(rm).toEqual(['compose -f docker-compose.prod.yml -f "$OVERLAY" rm --stop --force "$SERVICE" 2>&1 | shape || rc=$?']);
+        expect(branch().filter((l) => l.trim().startsWith('SERVICE=')).map((l) => l.trim())).toEqual(['SERVICE=legacy-mcp-proving']);
+        // It stages nothing: the overlay the VM holds is the one it removes by.
+        expect(code(VM_SH).filter((l) => l.includes(ACTION) && l.includes('files+='))).toEqual([]);
+    });
+
+    it('removes the container through compose while the overlay is on the VM', () => {
+        const r = runBranch({ containers: [APP, SCANNER, PROVING, OTHER_PROJECT], overlay: true });
+        expect(r.status).toBe(0);
+        expect(r.left).toEqual([APP, SCANNER, OTHER_PROJECT]);
+        expect(r.calls.filter((c) => c.startsWith('compose '))).toHaveLength(1);
+        expect(r.calls.filter((c) => c.startsWith('rm '))).toEqual([]);
+        expect(r.lines).toContain('inflect-legacy-mcp-proving-1 running');
+        expect(r.lines).toContain('before: 1 legacy-mcp-proving container(s)');
+        expect(r.lines).toContain('after: 0 legacy-mcp-proving container(s)');
+        expect(r.lines).toContain('kept for recreate-legacy-mcp-proving: overlay file present, bundle present');
+        nothingElse(r);
+    });
+
+    it('removes it by its compose labels when the overlay is absent or does not interpolate', () => {
+        for (const opts of [{ overlay: false }, { overlay: true, nointerp: true }]) {
+            const r = runBranch({ containers: [APP, SCANNER, PROVING, OTHER_PROJECT], ...opts });
+            expect(r.status).toBe(0);
+            expect(r.left).toEqual([APP, SCANNER, OTHER_PROJECT]);
+            expect(r.calls.filter((c) => c.startsWith('rm '))).toEqual(['rm --force c-prov']);
+            expect(r.calls.filter((c) => c.startsWith('compose '))).toHaveLength(opts.overlay ? 1 : 0);
+            expect(r.lines).toContain(`compose did not remove it (overlay or exit: ${opts.overlay ? '1' : 'absent'}): removing the container by its compose project and service labels`);
+            nothingElse(r);
+        }
+    });
+
+    it('is a no-op when no proving container exists', () => {
+        const r = runBranch({ containers: [APP, SCANNER, OTHER_PROJECT], overlay: true });
+        expect(r.status).toBe(0);
+        expect(r.left).toEqual([APP, SCANNER, OTHER_PROJECT]);
+        expect(r.calls.filter((c) => c.startsWith('compose ') || c.startsWith('rm '))).toEqual([]);
+        expect(r.lines).toContain('nothing to retire: no legacy-mcp-proving container exists');
+        nothingElse(r);
+    });
+
+    it('fails, and never reports nothing to retire, when docker cannot list containers', () => {
+        const r = runBranch({ containers: [APP, PROVING], overlay: true, psFails: true });
+        expect(r.status).not.toBe(0);
+        expect(r.lines.filter((l) => l.startsWith('nothing to retire'))).toEqual([]);
+        expect(r.left).toEqual([APP, PROVING]);
+    });
+
+    it('fails when a proving container is still present afterwards', () => {
+        const r = runBranch({ containers: [APP, PROVING], overlay: true, stuck: true });
+        expect(r.status).toBe(1);
+        expect(r.lines).toContain('a legacy-mcp-proving container is still present');
     });
 });
 

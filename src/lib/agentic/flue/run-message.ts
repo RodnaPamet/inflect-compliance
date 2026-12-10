@@ -56,7 +56,6 @@ import {
     type ContextIntegrityCode,
 } from '@/lib/agentic/context-integrity';
 import type { WorkflowDefinition } from '@/lib/agentic/workflow-types';
-import { renderFlowStep } from '@/lib/agentic/agent-flow';
 import {
     A2A_PEER_REPLY_SOURCE,
     peerReplyLines,
@@ -214,15 +213,14 @@ export function runMessage(
      */
     peerReplies: readonly PeerReplyEnvelope[] = [],
 ): string {
-    // A profile version with a drawn flow (Phase 1 of
-    // `docs/ai-architecture/langflow.md`): its steps, in topological order.
-    // Every other definition: its declared steps. Both WHOLE, for the reason
-    // the docstring gives; a run at seq 0 gets exactly the message it always
-    // got, so no first-segment digest moves.
-    const flowSteps = def.profile?.flow?.stepsSpec;
-    const lines = flowSteps
-        ? flowSteps.map((step, i) => renderFlowStep(step, i + 1))
-        : def.steps.map((step, i) => `${i + 1}. [${step.kind}] ${step.label}`);
+    // The definition's declared steps, WHOLE, for the reason the docstring
+    // gives. A drawn flow's steps are NOT listed here (Phase 5.2 of
+    // `docs/ai-architecture/langflow.md`; owner decision 2026-12-10): their
+    // labels are the operator's text, so they ride in the operator's fenced
+    // block (`operator-instructions.ts`), and this list stays the platform's
+    // own scaffolding. No flow version had run before that move, so no
+    // recorded digest changes.
+    const lines = def.steps.map((step, i) => `${i + 1}. [${step.kind}] ${step.label}`);
     const parts = [
         def.description,
         '',

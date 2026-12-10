@@ -41,8 +41,7 @@ import {
     profileInstructionsHash,
     submitAgentProfileVersion,
 } from '@/app-layer/usecases/agent-profiles';
-import { resolveRunDefinition } from '@/app-layer/usecases/agent-profile-runs';
-import { startWorkflowRun } from '@/app-layer/usecases/workflow-runs';
+import { assertEngineRunsProfiles, resolveRunDefinition } from '@/app-layer/usecases/agent-profile-runs';
 import type { AgentProfileVersionInput } from '@/app-layer/schemas/agent-profile.schemas';
 import { profileRunKey } from '@/lib/agentic/agent-profile';
 import { serializeAgentFlow } from '@/lib/agentic/agent-flow';
@@ -102,6 +101,14 @@ const version = (over: Partial<AgentProfileVersionInput> = {}): AgentProfileVers
     allowedTriggers: ['TEST_RUN', 'ASK'],
     ...over,
 });
+/** One of a version's own inline sub-agents (Phase 5.6). */
+const RATER = {
+    name: 'rater',
+    instructions: 'Rate each risk from one to five, one line per risk.',
+    toolNames: ['list_risks'],
+    skillRefs: [] as Array<{ origin: 'repository' | 'tenant'; name: string }>,
+    maxTurns: 3,
+};
 const plainVersion = (over: Partial<AgentProfileVersionInput> = {}): AgentProfileVersionInput => {
     const { flow: _flow, ...rest } = version(over);
     return { ...rest, toolNames: ['list_risks'] };
@@ -247,12 +254,9 @@ describeFn('the flow inside the profile version (real DB)', () => {
         expect(after.toolNames).toEqual(from.toolNames);
     });
 
-    it('a flow version is admitted on no engine before Phase 5, and no run row is written', async () => {
-        // A subagent step is the case that matters: no engine can hand work to
-        // another profile, so running it would record a delegation that never
-        // happened. Every flow is refused, so no drawn step is ever a line the
-        // model cannot act on.
-        const rater = await approved('A', AGENTS.rater, plainVersion());
+    it("a flow's sub-agent step resolves to the version's own sub-agent, and admission asks the engine's brake", async () => {
+        // Phase 5.6: the step names one of the version's own inline sub-agents,
+        // and the run definition carries the flow and the sub-agents together.
         const target = await approved('A', AGENTS.runner, plainVersion());
         const flowVersion = await createAgentProfileVersion(
             authorA(),
@@ -261,22 +265,28 @@ describeFn('the flow inside the profile version (real DB)', () => {
                 flow: {
                     nodes: [
                         { key: 'risks', kind: 'read', label: 'Gather risks', tool: 'list_risks' },
-                        { key: 'rate', kind: 'subagent', label: 'Ask the risk agent to rate each risk', profileRef: rater.profileId },
+                        { key: 'rate', kind: 'subagent', label: 'Ask the rater to rate each risk', subagent: 'rater' },
                     ],
                     edges: [{ from: 'risks', to: 'rate' }],
                 },
+                subagents: [RATER],
             }),
         );
         await submitAgentProfileVersion(authorA(), AGENTS.runner, 2);
         await approveAgentProfileVersion(reviewerA(), AGENTS.runner, 2, { instructionsHash: flowVersion.instructionsHash });
         const key = profileRunKey(target.profileId, 2);
 
-        // It resolves: created, approved by a second person, and compiled.
         const { def } = await resolveRunDefinition(authorA({ agentId: AGENTS.runner }), key, { trigger: 'ASK' });
-        expect(def.profile?.flow?.stepsSpec.map((s) => s.kind)).toEqual(['READ', 'SUBAGENT']);
-        // It does not run, on the one engine that runs profiles.
-        expect(await reasonOf(startWorkflowRun(authorA({ agentId: AGENTS.runner }), key, {}, { profileTrigger: 'ASK' }))).toBe('PROFILE_FLOW_NOT_RUNNABLE');
-        expect(await prisma.workflowRun.count({ where: { tenantId: TA, workflowKey: key } })).toBe(0);
+        expect(def.profile?.flow?.stepsSpec).toEqual([
+            { kind: 'READ', label: 'Gather risks', tool: 'list_risks' },
+            { kind: 'SUBAGENT', label: 'Ask the rater to rate each risk', subagent: 'rater' },
+        ]);
+        expect(def.profile?.subagents?.map((s) => s.name)).toEqual(['rater']);
+        // The Tool Runner performs every step it draws; Managed Agents none yet.
+        expect(() => assertEngineRunsProfiles('tool-runner', def.profile!)).not.toThrow();
+        expect(await reasonOf(Promise.resolve().then(() => assertEngineRunsProfiles('managed-agents', def.profile!)))).toBe(
+            'PROFILE_FLOW_NOT_RUNNABLE',
+        );
     });
 
     it('a flow with no propose node runs read-only, even when the version may propose', async () => {
@@ -404,31 +414,42 @@ describeFn('the flow inside the profile version (real DB)', () => {
         ).rejects.toThrow(/IMMUTABLE_AGENT_PROFILE_VERSION/);
     });
 
-    it("a subagent step names an approved profile of this workspace, never another tenant's", async () => {
-        const target = await approved('A', AGENTS.sub, plainVersion());
-        const foreign = await approved('B', AGENTS.b, plainVersion());
-        const flowTo = (profileRef: string) => ({
+    it("a subagent step names one of the version's own sub-agents, and every sub-agent is named (5.6)", async () => {
+        await approved('B', AGENTS.b, plainVersion());
+        const flowTo = (target: Record<string, string>) => ({
             nodes: [
                 { key: 'risks', kind: 'read', label: 'Gather risks', tool: 'list_risks' },
-                { key: 'delegate', kind: 'subagent', label: 'Ask the risk agent', profileRef },
+                { key: 'delegate', kind: 'subagent', label: 'Ask the rater', ...target },
             ],
             edges: [{ from: 'risks', to: 'delegate' }],
         });
+        const save = (over: Partial<AgentProfileVersionInput>) =>
+            createAgentProfile(authorA(), AGENTS.delegator, version(over));
 
+        // Another profile, as a pre-5.6 step named one: refused by name, whoever owns it.
         let details: unknown;
         try {
-            await createAgentProfile(authorA(), AGENTS.delegator, version({ flow: flowTo(foreign.profileId) }));
+            await save({ flow: flowTo({ profileRef: 'prof-anything' }), subagents: [RATER] });
         } catch (err) {
             details = (err as { details?: unknown }).details;
         }
-        expect(details).toEqual({ reason: 'FLOW_SUBAGENT_NOT_APPROVED', profiles: [foreign.profileId] });
+        expect(details).toEqual({ reason: 'FLOW_SUBAGENT_PROFILE_RETIRED', detail: ['delegate'] });
+        // A sub-agent the version does not define, and one no step names.
+        expect(await reasonOf(save({ flow: flowTo({ subagent: 'scorer' }), subagents: [RATER] }))).toBe('FLOW_SUBAGENT_UNKNOWN');
+        expect(await reasonOf(save({ flow: flowTo({ subagent: 'rater' }) }))).toBe('FLOW_SUBAGENT_UNKNOWN');
+        expect(
+            await reasonOf(save({ flow: READ_FLOW, subagents: [RATER] })),
+        ).toBe('SUBAGENT_NOT_IN_FLOW');
+        // A sub-agent's tools are the flow's: a tool no step uses is not the version's.
+        expect(
+            await reasonOf(save({ flow: flowTo({ subagent: 'rater' }), subagents: [{ ...RATER, toolNames: ['list_controls'] }] })),
+        ).toBe('SUBAGENT_TOOL_NOT_IN_VERSION');
         expect(await prisma.agentProfile.count({ where: { tenantId: TA, agentId: AGENTS.delegator } })).toBe(0);
 
-        const created = await createAgentProfile(authorA(), AGENTS.delegator, version({ flow: flowTo(target.profileId) }));
+        const created = await save({ flow: flowTo({ subagent: 'rater' }), subagents: [RATER] });
         expect(created.version).toBe(1);
-        // A profile cannot hand its own work to itself.
-        expect(
-            await reasonOf(createAgentProfileVersion(authorA(), AGENTS.delegator, version({ flow: flowTo(created.profileId) }))),
-        ).toBe('FLOW_SUBAGENT_SELF');
+        const v1 = (await getAgentProfile(authorA(), AGENTS.delegator)).versions[0];
+        expect(v1.flow?.nodes[1]).toEqual({ key: 'delegate', kind: 'subagent', label: 'Ask the rater', subagent: 'rater' });
+        expect(v1.subagents.map((s) => s.name)).toEqual(['rater']);
     });
 });

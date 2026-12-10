@@ -15141,7 +15141,7 @@
           "ENGINE_NOT_IN_FORCE": "This workspace has chosen the Tool Runner engine, but it is not running yet. Admin → AI features → Agent engines shows what it still needs.",
           "AGENT_NOT_READY": "A Test run runs as this agent, so the agent must be active and risk-assessed first.",
           "TRIGGER_NOT_ALLOWED": "This version does not allow Test runs. Write a version that allows them.",
-          "FLOW_NOT_RUNNABLE": "This version carries a drawn flow, and no engine runs a drawn flow yet. Write a version without a flow to try it.",
+          "FLOW_NOT_RUNNABLE": "This version's flow draws a step this workspace's engine does not run yet (a sub-agent step). Write a version without it to try it.",
           "NO_READ_TOOL": "A Test run is read-only, so it is offered no propose tool, and this version names only propose tools. Write a version that names a read tool to try it.",
           "MANAGED_AGENTS_NOT_IN_FORCE": "This workspace has chosen the Managed Agents engine, but it is not running yet. Admin → AI features → Agent engines shows what it still needs.",
           "NEEDS_APPROVED_VERSION": "On the Managed Agents engine a Test run tries the approved version: approving a version is what creates its agent in your Anthropic workspace."
@@ -19368,7 +19368,8 @@
     },
     "detail": {
       "noTool": "No tool chosen",
-      "noProfile": "No profile chosen",
+      "noSubagent": "No sub-agent chosen",
+      "retiredProfile": "Names another profile; choose a sub-agent",
       "synthesis": "Writes the answer"
     },
     "field": {
@@ -19377,13 +19378,13 @@
       "toolHint": "Only tools the agent is granted, of this step’s kind.",
       "toolPlaceholder": "Choose a tool",
       "noToolsHint": "The agent is granted no tool of this kind.",
-      "profile": "Profile",
-      "profilePlaceholder": "Choose an approved profile",
-      "noProfilesHint": "No other agent has an approved profile.",
+      "subagent": "Sub-agent",
+      "subagentHint": "One of this version's own sub-agents, written on the Behaviour tab.",
+      "subagentPlaceholder": "Choose a sub-agent",
+      "noSubagentsHint": "This version has no sub-agents. Add one on the Behaviour tab.",
       "next": "Next steps",
       "nextPlaceholder": "Choose the steps that follow"
     },
-    "profileOption": "{name} (version {version})",
     "diagnostic": {
       "FLOW_EMPTY": "Add at least one step.",
       "FLOW_INVALID": "The flow is not one this version of the product can read.",
@@ -19398,10 +19399,13 @@
       "FLOW_NAMES_NO_TOOL": "A flow uses at least one tool.",
       "FLOW_LABEL_EMPTY": "Say what this step does.",
       "FLOW_STEP_NEEDS_TOOL": "Choose the tool this step uses.",
-      "FLOW_STEP_NEEDS_PROFILE": "Choose the profile this step hands work to.",
+      "FLOW_STEP_NEEDS_SUBAGENT": "Choose the sub-agent this step hands work to.",
+      "FLOW_SUBAGENT_TARGET": "A sub-agent step names the one sub-agent it hands work to.",
+      "FLOW_SUBAGENT_PROFILE_RETIRED": "This step names another agent's profile, which no engine runs. Choose one of this version's own sub-agents instead.",
+      "FLOW_SUBAGENT_UNKNOWN": "This version has no sub-agent by that name.",
+      "SUBAGENT_NOT_IN_FLOW": "Sub-agent {subagent} is not named by any step. Draw a sub-agent step for it, or remove it on the Behaviour tab.",
+      "SUBAGENT_TOOL_NOT_IN_VERSION": "Sub-agent {subagent} uses a tool no step of this flow uses. Add a step with that tool, or change the sub-agent on the Behaviour tab.",
       "TOOL_NOT_GRANTED": "The agent is not granted this tool.",
-      "FLOW_SUBAGENT_SELF": "A profile cannot hand work to itself.",
-      "FLOW_SUBAGENT_NOT_APPROVED": "This profile has no approved version in force.",
       "FLOW_OUTPUT_KIND_CONFLICT": "This version answers only, so a propose step would never run."
     },
     "compiled": {
@@ -19410,7 +19414,7 @@
       "NOT_FOUND": "There is no saved version to compile.",
       "UNRUNNABLE": "This version cannot run: its stored content no longer matches the hash its approval pinned, or this build cannot read it.",
       "refused": {
-        "PROFILE_FLOW_NOT_RUNNABLE": "Version {version} carries a drawn flow, and no engine performs a drawn flow yet, so a run of it is refused. This is the message an engine would be handed once one does.",
+        "PROFILE_FLOW_NOT_RUNNABLE": "Version {version}'s flow draws a sub-agent step, which no engine performs yet, so a run of it is refused. This is what an engine would be handed once one does.",
         "PROFILE_ENGINE_CANNOT_RUN_PROFILES": "No engine in this build runs version {version}, so a run of it is refused. This is the message an engine would be handed."
       },
       "runAs": {
@@ -19419,6 +19423,8 @@
         "NONE": "Version {version} has no run until it is submitted or approved; this is the message it would send."
       },
       "readOnly": "The run is offered read tools only.",
+      "operatorBlockTitle": "The operator's block, in the system prompt",
+      "messageTitle": "The run message",
       "offered": "offered"
     }
   },
