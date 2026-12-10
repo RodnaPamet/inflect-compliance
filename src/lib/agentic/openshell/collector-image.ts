@@ -50,16 +50,16 @@ interface PinnedImage {
  */
 const PINNED: Readonly<Record<CollectorProvider, PinnedImage>> = {
     aws: {
-        digest: 'sha256:3a8fc16b258433ad457dab041f189460f2e94c710e4277da1448319ccf3e8ece',
-        tag: 'aws-v1.38.0-20261209-63316b0b5',
+        digest: 'sha256:4129110ccf1a80cda075023c831222f12ad840715237bb7f9d07bf7101e0560e',
+        tag: 'aws-v1.38.0-20261210-e9261305c',
     },
     gcp: {
-        digest: 'sha256:489c538c86271e1b9839ad53962c84d73a88ad586e1740400a5ffd8842589a28',
-        tag: 'gcp-v1.15.0-20261209-63316b0b5',
+        digest: 'sha256:71218bfa2c3f7a7be582f647621b74674acf7850ffd3a71c4fde4b446cbe0410',
+        tag: 'gcp-v1.15.0-20261210-e9261305c',
     },
     azure: {
-        digest: 'sha256:a116913be9ffec41f80d5df1006e0d1c3b5e1ebf9cd2f3bb83453174dd30df5a',
-        tag: 'azure-v1.19.0-20261209-63316b0b5',
+        digest: 'sha256:b4b3deb47596f473b2e44ae8ae0a1e3de9d0a7f191f8a3678c35cb179b96ce2f',
+        tag: 'azure-v1.19.0-20261210-e9261305c',
     },
 };
 
