@@ -13,6 +13,7 @@ jest.mock('@/lib/prisma', () => ({
 import { requestTrustCenterAccess, resolveDownloadToken, spendDownloadToken, listPublicTrustCenterDocuments, getPublicGatedDocuments } from '@/lib/trust-center/gated';
 import { prisma } from '@/lib/prisma';
 import * as tcAdmin from '@/app-layer/usecases/trust-center-documents';
+import { sideDoorTenantWhere } from '@/lib/edition/edition';
 
 const m = prisma as unknown as {
     trustCenter: { findFirst: jest.Mock };
@@ -135,7 +136,9 @@ describe('resolveDownloadToken (#5614 — resolving never spends)', () => {
         m.trustCenterAccessRequest.findUnique.mockResolvedValue(approved({ document: { fileRecordId: 'file-1', trustCenter: { enabled: false } } }));
         expect(await resolveDownloadToken('ictc_abc', NOW)).toBeNull();
         expect(m.trustCenterAccessRequest.updateMany).not.toHaveBeenCalled();
-        expect(m.trustCenterAccessRequest.findUnique.mock.calls[0][0].select.document.select.trustCenter).toEqual({ select: { enabled: true } });
+        expect(m.trustCenterAccessRequest.findUnique.mock.calls[0][0].select.document.select.trustCenter).toEqual({
+            select: { enabled: true, tenant: { select: { organization: { select: { productEdition: true } } } } },
+        });
     });
 
     it('rejects a non-approved or wrong-format token', async () => {
@@ -192,7 +195,7 @@ describe('getPublicGatedDocuments (#4649)', () => {
         m.trustCenter.findFirst.mockResolvedValue({ id: 'tc-1', ndaRequired: true });
         m.trustCenterDocument.findMany.mockResolvedValue([{ id: 'd1', label: 'SOC 2' }]);
         await expect(getPublicGatedDocuments('acme')).resolves.toEqual({ ndaRequired: true, documents: [{ id: 'd1', label: 'SOC 2' }] });
-        expect(m.trustCenter.findFirst.mock.calls[0][0].where).toEqual({ slug: 'acme', enabled: true });
+        expect(m.trustCenter.findFirst.mock.calls[0][0].where).toEqual({ slug: 'acme', enabled: true, tenant: sideDoorTenantWhere('trust-center') });
         const query = m.trustCenterDocument.findMany.mock.calls[0][0];
         expect(query.where).toEqual({ trustCenterId: 'tc-1', gated: true });
         expect(query.select).toEqual({ id: true, label: true });

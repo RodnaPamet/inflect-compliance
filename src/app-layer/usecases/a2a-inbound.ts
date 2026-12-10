@@ -72,6 +72,7 @@
  * can name a workflow and nothing else. The run carries `a2aInbound`, which
  * only narrows (R17, R14).
  */
+import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { randomUUID } from 'node:crypto';
 
 import { Prisma, WorkflowRunStatus } from '@prisma/client';
@@ -281,7 +282,7 @@ async function auditRefusal(tenantId: string, peerId: string | null, reason: str
 
 export async function handleInboundA2a(req: InboundA2aRequest): Promise<InboundA2aResponse> {
     const tenant = await runInGlobalContext((db) =>
-        db.tenant.findFirst({ where: { slug: req.tenantSlug, deletedAt: null }, select: { id: true, slug: true } }),
+        db.tenant.findFirst({ where: { slug: req.tenantSlug, deletedAt: null, ...sideDoorTenantWhere('a2a') }, select: { id: true, slug: true } }),
     );
     if (!tenant || (req.peerId !== undefined && !PEER_ID_SHAPE.test(req.peerId))) {
         logger.warn('a2a inbound refused an unattributable caller', { component: 'a2a-inbound', reason: 'UNKNOWN_TENANT' });

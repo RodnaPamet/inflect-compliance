@@ -33,7 +33,8 @@ describe('trust-center gated documents — security invariants', () => {
     });
 
     it('resolves only ENABLED trust centers by public slug (no existence disclosure)', () => {
-        expect(gated).toMatch(/where: \{ slug, enabled: true \}/);
+        // …and only in a workspace whose edition has a trust center (0H).
+        expect(gated).toMatch(/where: \{ slug, enabled: true, tenant: sideDoorTenantWhere\('trust-center'\) \}/);
         // request + consume return null on failure paths
         expect(gated).toMatch(/return null/);
     });

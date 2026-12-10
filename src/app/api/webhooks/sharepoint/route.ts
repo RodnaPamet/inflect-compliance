@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import prisma from '@/lib/prisma';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { edgeLogger } from '@/lib/observability/edge-logger';
@@ -55,7 +56,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
             continue;
         }
         const policy = await prisma.policy.findFirst({
-            where: { id: policyId, tenantId, spSubscriptionId: note.subscriptionId },
+            // Infleqt Audit has no policies or integrations (0H): a policy in an
+            // audit-edition workspace reads as unverified.
+            where: {
+                id: policyId,
+                tenantId,
+                spSubscriptionId: note.subscriptionId,
+                tenant: sideDoorTenantWhere('integration-inbound'),
+            },
             select: { id: true, tenantId: true },
         });
         if (!policy) {

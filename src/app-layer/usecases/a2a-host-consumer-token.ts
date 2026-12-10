@@ -1,4 +1,5 @@
 import { env } from '@/env';
+import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { appendAuditEntryOrQueue } from '@/lib/audit/audit-outbox';
 import {
     hostConsumerSecretMatches,
@@ -65,7 +66,7 @@ export async function issueHostConsumerToken(input: {
     readonly now?: Date;
 }): Promise<HostConsumerTokenIssueResult> {
     const tenant = await runInGlobalContext((db) =>
-        db.tenant.findFirst({ where: { slug: input.tenantSlug, deletedAt: null }, select: { id: true, slug: true } }),
+        db.tenant.findFirst({ where: { slug: input.tenantSlug, deletedAt: null, ...sideDoorTenantWhere('a2a') }, select: { id: true, slug: true } }),
     );
     if (!tenant) {
         logger.warn('host-consumer token refused an unattributable caller', {

@@ -95,6 +95,23 @@ describe('the platform operator sets the edition', () => {
         expect(await auditRows(FIRM)).toHaveLength(0);
     });
 
+    it("refuses whatever a firm's own people hold: a session cookie, a workspace API key, a platform key in the wrong place (0H)", async () => {
+        const asFirm = (headers: Record<string, string>) =>
+            POST(
+                new NextRequest(`http://localhost/api/admin/organizations/${FIRM}/edition`, {
+                    method: 'POST',
+                    headers: new Headers({ 'content-type': 'application/json', ...headers }),
+                    body: JSON.stringify({ edition: 'AUDIT' }),
+                }),
+                { params: Promise.resolve({ slug: FIRM }) },
+            );
+        expect((await asFirm({ cookie: 'next-auth.session-token=a-firm-owners-session' })).status).toBe(401);
+        expect((await asFirm({ authorization: 'Bearer iflk_a-workspace-api-key' })).status).toBe(401);
+        expect((await asFirm({ authorization: `Bearer ${KEY}` })).status).toBe(401);
+        expect(await readTenantEdition({ tenantId: T.client })).toBe('COMPLIANCE');
+        expect(await auditRows(FIRM)).toHaveLength(0);
+    });
+
     it('refuses an edition it does not know, and an unknown organization', async () => {
         expect((await post(FIRM, { edition: 'EVERYTHING' })).status).toBe(400);
         expect((await post(`missing-${SUITE}`, { edition: 'AUDIT' })).status).toBe(404);

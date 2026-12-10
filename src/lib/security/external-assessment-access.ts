@@ -29,6 +29,7 @@
  *
  * @module security/external-assessment-access
  */
+import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { createHash, timingSafeEqual } from 'crypto';
 import { prisma } from '@/lib/prisma';
 import type { VendorAssessment } from '@prisma/client';
@@ -101,8 +102,10 @@ export async function verifyAccessToken(
 
     // Lookup by hash. The (externalAccessTokenHash) index makes this
     // O(log n).
+    // Infleqt Audit has no vendors (0H): an assessment in an audit-edition
+    // workspace reads as unknown, the answer any unknown token gets.
     const assessment = await prisma.vendorAssessment.findFirst({
-        where: { externalAccessTokenHash: hash },
+        where: { externalAccessTokenHash: hash, tenant: sideDoorTenantWhere('vendor-assessment') },
     });
     if (!assessment) return { ok: false, reason: 'unknown_assessment' };
 

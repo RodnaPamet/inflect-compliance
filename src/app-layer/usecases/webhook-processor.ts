@@ -16,6 +16,7 @@
  *
  * @module usecases/webhook-processor
  */
+import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { EvidenceType } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import '../integrations/bootstrap'; // populate the provider registry in THIS module graph (see usecases/integrations)
@@ -237,7 +238,9 @@ export async function processIncomingWebhook(input: WebhookInput): Promise<Webho
 
     // 4. Find connections for this provider (resolve tenant from DB, not from caller)
     const connections = await prisma.integrationConnection.findMany({
-        where: { provider, isEnabled: true, tenant: { deletedAt: null } },
+        // Infleqt Audit has no integrations (0H): its workspaces' connections
+        // are not candidates.
+        where: { provider, isEnabled: true, tenant: { deletedAt: null, ...sideDoorTenantWhere('integration-inbound') } },
         select: {
             id: true,
             tenantId: true,

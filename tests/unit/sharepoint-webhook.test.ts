@@ -21,6 +21,7 @@ jest.mock('@/lib/observability/edge-logger', () => ({
 
 import { POST } from '@/app/api/webhooks/sharepoint/route';
 import { NextRequest } from 'next/server';
+import { sideDoorTenantWhere } from '@/lib/edition/edition';
 
 const ROUTE = 'https://ic.example/api/webhooks/sharepoint';
 
@@ -92,6 +93,11 @@ describe('SharePoint webhook', () => {
             method: 'POST',
             body: JSON.stringify({ value: [{ subscriptionId: 'sub-1', clientState: 't1:p1' }] }),
         }));
-        expect(mockFindFirst.mock.calls[0][0].where).toEqual({ id: 'p1', tenantId: 't1', spSubscriptionId: 'sub-1' });
+        expect(mockFindFirst.mock.calls[0][0].where).toEqual({
+            id: 'p1',
+            tenantId: 't1',
+            spSubscriptionId: 'sub-1',
+            tenant: sideDoorTenantWhere('integration-inbound'),
+        });
     });
 });

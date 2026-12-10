@@ -17,6 +17,7 @@
  * as. It is built from the deployment's origin and the tenant's slug, and never
  * from a request.
  */
+import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { env } from '@/env';
 import { runInGlobalContext } from '@/lib/db/rls-middleware';
 import { runInTenantContext } from '@/lib/db-context';
@@ -58,7 +59,7 @@ export async function getTenantA2aAgentCard(input: {
     const origin = inflectA2aOrigin();
     if (!origin) return null;
     const tenant = await runInGlobalContext((db) =>
-        db.tenant.findFirst({ where: { slug: input.tenantSlug, deletedAt: null }, select: { id: true, slug: true } }),
+        db.tenant.findFirst({ where: { slug: input.tenantSlug, deletedAt: null, ...sideDoorTenantWhere('a2a') }, select: { id: true, slug: true } }),
     );
     if (!tenant) return null;
     const sys = buildSystemContext({
@@ -125,7 +126,7 @@ export async function getTenantA2aHostConsumerCard(input: {
     const origin = inflectA2aOrigin();
     if (!origin) return null;
     const tenant = await runInGlobalContext((db) =>
-        db.tenant.findFirst({ where: { slug: input.tenantSlug, deletedAt: null }, select: { id: true, slug: true } }),
+        db.tenant.findFirst({ where: { slug: input.tenantSlug, deletedAt: null, ...sideDoorTenantWhere('a2a') }, select: { id: true, slug: true } }),
     );
     if (!tenant) return null;
     const sys = buildSystemContext({

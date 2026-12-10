@@ -14,6 +14,7 @@
  * Always redirects back to the admin integrations page (success or error in the
  * query) so the admin lands somewhere sensible regardless of outcome.
  */
+import { tenantRefusesSideDoor } from '@/lib/edition/tenant-edition';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { completeOrangeHrmConsent } from '@/app-layer/usecases/orangehrm-connection-consent';
@@ -56,6 +57,12 @@ export const GET = withApiErrorHandling(async (req: NextRequest): Promise<NextRe
     let ctx;
     try {
         ctx = await getTenantCtx({ tenantSlug });
+        // Infleqt Audit has no integrations (0H). This context is built
+        // without the request, so the context builder's edition gate does
+        // not see the path; the side door is asked here instead.
+        if (await tenantRefusesSideDoor({ tenantId: ctx.tenantId }, 'integration-inbound')) {
+            throw new Error('not in edition');
+        }
         assertCanAdmin(ctx);
     } catch {
         return fail('not_authorised');

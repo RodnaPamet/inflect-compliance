@@ -6,6 +6,7 @@
  * every call, never cached: the claim in the session is the edge's fast path,
  * and this read is the authority behind it.
  */
+import { logger } from '@/lib/observability/logger';
 import type { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { forbidden } from '@/lib/errors/types';
@@ -16,6 +17,8 @@ import {
     editionAdmitsPage,
     editionAdmitsTenantPath,
     isEditionGatedTenantPath,
+    editionAdmitsSideDoor,
+    type EditionSideDoor,
     type ProductEdition,
 } from './edition';
 
@@ -24,7 +27,7 @@ import {
  * last form costs no read when the workspace has no organization, which is
  * every workspace the audit edition can never apply to.
  */
-type TenantRef =
+export type TenantRef =
     | { readonly tenantId: string }
     | { readonly tenantSlug: string }
     | { readonly organizationId: string | null | undefined };
@@ -68,4 +71,25 @@ export async function assertEditionAdmitsRequest(tenant: TenantRef, req: NextReq
         ? editionAdmitsTenantPath(edition, pathname)
         : editionAdmitsFlatApiPath(edition, pathname);
     if (!admitted) throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+}
+
+/**
+ * Whether a workspace's edition refuses this side door. A surface that already
+ * reads the workspace row selects `organization.productEdition` there and asks
+ * `editionAdmitsSideDoor`, or spreads `sideDoorTenantWhere` into its lookup;
+ * this reads the edition for one that has neither.
+ *
+ * Fails closed: an edition that cannot be read refuses, and is logged.
+ */
+export async function tenantRefusesSideDoor(tenant: TenantRef, door: EditionSideDoor): Promise<boolean> {
+    try {
+        return !editionAdmitsSideDoor(await readTenantEdition(tenant), door);
+    } catch (err) {
+        logger.warn('edition: unreadable at a side door, refused', {
+            component: 'edition',
+            door,
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return true;
+    }
 }

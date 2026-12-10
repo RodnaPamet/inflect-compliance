@@ -39,6 +39,7 @@
  *     refuses the acceptance (`INVITER_NOT_AUTHORISED`) rather than lending the
  *     write an authority nobody holds.
  */
+import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { z } from 'zod';
 
 import type { RequestContext } from '../types';
@@ -597,7 +598,7 @@ export async function acceptPeerInvitationAtInviter(
     }
 
     const tenant = await runInGlobalContext((db) =>
-        db.tenant.findFirst({ where: { slug: input.tenantSlug, deletedAt: null }, select: { id: true, slug: true } }),
+        db.tenant.findFirst({ where: { slug: input.tenantSlug, deletedAt: null, ...sideDoorTenantWhere('a2a') }, select: { id: true, slug: true } }),
     );
     if (!tenant) return no(404, 'TENANT_UNKNOWN');
     const sys = buildSystemContext({ tenantId: tenant.id, tenantSlug: tenant.slug, job: 'peer-invitation-accept' });
