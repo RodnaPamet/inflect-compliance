@@ -46,7 +46,10 @@ describe('a kill deletes no sandbox while the constant is false', () => {
     it('the constant is false, and it is a plain literal', () => {
         expect(KILL_DELETES_SANDBOXES_ACTIVE).toBe(false);
         const src = read(CONSTANT_FILE);
-        expect(src).toContain(`export const ${CONSTANT} = false;`);
+        // A LITERAL needle, not a template — #6204's sibling lesson. A needle
+        // built in a template is the un-analysable shape the Class D ratchet
+        // bounds, and this file tripped its ceiling by exactly this one site.
+        expect(src).toContain('export const KILL_DELETES_SANDBOXES_ACTIVE = false;');
         // Not an env var, a template or a tenant setting: each of those would
         // let the first real deletion happen with no diff to review.
         expect(src).not.toMatch(/process\.env|from '@\/env'|prisma|TenantSecuritySettings/);
@@ -84,7 +87,6 @@ describe('a kill deletes no sandbox while the constant is false', () => {
         // observable claim there is, and it is the one the sweep depends on:
         // no deleter means `transport-absent` with the count it would have
         // reached, rather than a deletion nobody authorised.
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
         const mod = require('@/app-layer/integrations/cloud-posture/sandboxed-collector-exec') as {
             killSandboxDeleterFromEnv: () => unknown;
         };
