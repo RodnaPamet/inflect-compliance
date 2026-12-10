@@ -62,6 +62,7 @@ on:
                     - rollback
                     - retire-lab-containers
                     - recreate-legacy-mcp-proving
+                    - retire-legacy-mcp-proving
                     - retire-capacity-recorder
                     - refresh-env-prod-example
                     - retire-tei-embed
