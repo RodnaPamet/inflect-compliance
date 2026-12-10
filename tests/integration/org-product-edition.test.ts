@@ -9,7 +9,7 @@ import { NextRequest } from 'next/server';
 import { randomUUID } from 'crypto';
 
 import { prismaTestClient } from '../helpers/db';
-import { deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
+import { deleteAuditRowsForTenants, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { POST } from '@/app/api/admin/organizations/[slug]/edition/route';
 import { setOrganizationEditionAsPlatform } from '@/app-layer/usecases/org-product-edition';
 import { assertEditionAdmitsRequest, readTenantEdition, tenantEditionAdmitsPage } from '@/lib/edition/tenant-edition';
@@ -71,6 +71,7 @@ beforeAll(async () => {
 afterAll(async () => {
     if (savedKey === undefined) delete process.env.PLATFORM_ADMIN_API_KEY;
     else process.env.PLATFORM_ADMIN_API_KEY = savedKey;
+    await deleteAuditRowsForTenants(prisma, Object.values(T));
     await prisma.tenant.deleteMany({ where: { id: { in: Object.values(T) } } });
     await deleteOrgAuditRowsForOrganizations(prisma, Object.values(orgIds));
     await prisma.organization.deleteMany({ where: { id: { in: Object.values(orgIds) } } });
