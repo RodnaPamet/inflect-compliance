@@ -545,6 +545,9 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    Nis2ExternalEvaluationItem:
+        'getNis2ExternalEvaluation (#6288) reads one run\'s items by [tenantId, runId], take 200 ' +
+        '(one per gap question); the [tenantId, runId] index leads the read, and the order is applied in memory.',
     Nis2ExternalAssessmentChunk:
         "The embedding pass (#6288) pages one file's or one assessment's passages by id, take 200; " +
         'the [tenantId, fileId] index leads every read, and an assessment holds at most 500 files.',

@@ -2109,6 +2109,24 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'admin.manage',
         note: 'Read a file again after its read failed (#6287).',
     },
+    // #6288 — the evaluation: Claude drafts a verdict per gap question from the
+    // assessment's passages. Reading the drafts takes audits.view; starting a
+    // run sends the client's documents to the model, so it takes admin.manage.
+    {
+        path: new RegExp(`^${T}\\/audits\\/nis2-gap\\/external\\/[^/]+\\/evaluation$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'The latest evaluation run of an external NIS2 assessment and its drafted verdicts (#6288). Read-only.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/nis2-gap\\/external\\/[^/]+\\/evaluation$`),
+        methods: ['POST'],
+        permission: 'admin.manage',
+        note:
+            'Start an evaluation of an external NIS2 assessment (#6288): sends its passages to ' +
+            'the evaluation model, so startNis2ExternalEvaluation asks the Admin tier, the AI ' +
+            'gate and quota, residency and the business-data acknowledgement first.',
+    },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client
     // side under evidence.upload. The usecase asks which side the caller is

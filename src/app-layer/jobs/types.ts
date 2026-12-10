@@ -1009,6 +1009,20 @@ export interface JobPayloadMap {
     'agent-fingerprint': AgentFingerprintPayload;
     'knowledge-index': KnowledgeIndexPayload;
     'nis2-external-extract': Nis2ExternalExtractPayload;
+    'nis2-external-evaluate': Nis2ExternalEvaluatePayload;
+}
+
+/**
+ * nis2-external-evaluate — evaluate an external NIS2 assessment's evidence
+ * against the 116 gap questions (#6288). The payload names the run and
+ * carries nothing else: the job reads the run, the assessment's passages and
+ * the workspace's settings when it runs, and does nothing when the run is no
+ * longer QUEUED.
+ */
+export interface Nis2ExternalEvaluatePayload {
+    tenantId: string;
+    runId: string;
+    requestId?: string;
 }
 
 /**
@@ -1566,6 +1580,16 @@ export const JOB_DEFAULTS: Record<JobName, {
         // retry would find the scored days and write nothing — but it would
         // add an execution row per tenant. Tomorrow's tick scores tomorrow's
         // day; a missed night is re-run by hand with `tenantId`.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 1000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'nis2-external-evaluate': {
+        // ONE attempt. The run claims itself QUEUED → RUNNING and every ending
+        // is written on it with its reason; a retry would find it RUNNING and
+        // do nothing, and a re-run is the person's decision (it costs a model
+        // call per domain).
         attempts: 1,
         backoff: { type: 'fixed', delay: 1000 },
         removeOnComplete: 100,

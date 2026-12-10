@@ -306,6 +306,7 @@ export const CACHE_KEYS = {
         /** External (evidence-based) NIS2 assessments (#6286): the list, and one with its files. */
         nis2External: () => '/audits/nis2-gap/external' as const,
         nis2ExternalDetail: (id: string) => `/audits/nis2-gap/external/${id}` as const,
+        nis2ExternalEvaluation: (id: string) => `/audits/nis2-gap/external/${id}/evaluation` as const,
         /**
          * Propose-not-commit remediation suggestions for the latest NIS2 run.
          * The criticality floor is a SERVER-side filter, so it belongs in the

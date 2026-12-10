@@ -142,8 +142,10 @@ describe('an executor that computes a refusal must report one', () => {
             // reminder scan like `task-due-notification` that refuses nothing.
             // 59 since `nis2-external-extract` (#6287), which carries its
             // outcome as `outcome` and reports ERROR on every non-read file.
-            callSites: 59,
-            carryingASignal: 13,
+            // 60 since `nis2-external-evaluate` (#6288), which carries the
+            // run's status and reports ERROR on a FAILED run.
+            callSites: 60,
+            carryingASignal: 14,
             withoutASignal: 46,
         });
     });

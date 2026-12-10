@@ -11,6 +11,8 @@
  *
  * The page sends one file per request, so each file has its own progress and
  * its own refusal, and a refused file does not stop the rest of a folder.
+ *
+ * Two tabs: the evidence, and its evaluation (#6288, `ExternalEvaluationPanel`).
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -32,6 +34,9 @@ import { extractMutationError } from '@/lib/mutations';
 import { apiErrorMessage } from '@/lib/api-error';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { uploadWithProgress, UploadHttpError } from '@/lib/upload/upload-with-progress';
+import { ExternalEvaluationPanel } from './ExternalEvaluationPanel';
+
+type DetailTab = 'evidence' | 'evaluation';
 
 /** The types the server reads into text. The server is the authority. */
 export const EXTERNAL_ASSESSMENT_ACCEPT = '.pdf,.doc,.docx,.txt,.csv';
@@ -96,6 +101,7 @@ export function ExternalAssessmentDetailClient({
     const triggerUndoToast = useToastWithUndo();
     const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
     const [rereading, setRereading] = useState<ReadonlySet<string>>(new Set());
+    const [tab, setTab] = useState<DetailTab>('evidence');
 
     const path = CACHE_KEYS.audits.nis2ExternalDetail(assessmentId);
     const { data, error, isLoading, mutate } = useTenantSWR<ExternalAssessmentDetail>(path, {
@@ -311,8 +317,17 @@ export function ExternalAssessmentDetailClient({
                     : null
             }
             id="nis2-external-detail"
+            tabs={[
+                { key: 'evidence', label: t('nis2External.tabEvidence'), count: files.length },
+                { key: 'evaluation', label: t('nis2External.tabEvaluation') },
+            ]}
+            activeTab={tab}
+            onTabChange={setTab}
         >
-            {data ? (
+            {data && tab === 'evaluation' ? (
+                <ExternalEvaluationPanel assessmentId={assessmentId} canRun={canRun} readyCount={readyCount} />
+            ) : null}
+            {data && tab === 'evidence' ? (
                 <div className="space-y-section" data-testid="nis2-external-detail">
                     <InlineNotice variant="info">{t('nis2External.detailAbout')}</InlineNotice>
                     {mayWrite ? (

@@ -188,6 +188,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     Nis2ExternalAssessment: 'tests/integration/nis2-external-assessment-two-tenant.test.ts',
     Nis2ExternalAssessmentFile: 'tests/integration/nis2-external-assessment-two-tenant.test.ts',
     Nis2ExternalAssessmentChunk: 'tests/integration/nis2-external-assessment-two-tenant.test.ts',
+    // #6288 — tenant B starts no evaluation of A's assessment, reads none of
+    // A's runs or verdicts, and the composite FKs refuse a B row naming A's.
+    Nis2ExternalEvaluationRun: 'tests/integration/nis2-external-evaluation-two-tenant.test.ts',
+    Nis2ExternalEvaluationItem: 'tests/integration/nis2-external-evaluation-two-tenant.test.ts',
 };
 
 /**

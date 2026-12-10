@@ -360,6 +360,16 @@ assertion.
   > neither is reached, so they honour nothing yet and are not counted among the
   > five.
   >
+  > The external NIS2 assessment's evaluation (#6288) honours it in three
+  > places, each before anything is sent: the evaluator factory,
+  > `src/app-layer/ai/nis2-external-evaluation/index.ts`, returns no model for a
+  > `LOCAL_ONLY` workspace; the start usecase,
+  > `src/app-layer/usecases/nis2-external-evaluation.ts`, refuses the run before
+  > it is queued; and the job body, `src/app-layer/services/nis2-external-evaluate.ts`,
+  > asks again when the run starts and fails it `LOCAL_ONLY_RESIDENCY` before any
+  > passage is read. It is pinned by
+  > `tests/unit/ai/nis2-external-evaluator.test.ts`.
+  >
   > The last two features arrived with steps 6c and 3b and the
   > bullet was not updated, which is criterion 11 unmet for those steps — the
   > same silent-staleness this section suffered in #3480, in the opposite

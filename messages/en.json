@@ -5318,6 +5318,76 @@
         "UNREACHABLE": "The document reader could not be reached. Read it again in a few minutes.",
         "TIMEOUT": "Reading the document took too long. Read it again.",
         "unknown": "The document could not be read ({code})."
+      },
+      "tabEvidence": "Evidence",
+      "tabEvaluation": "Evaluation"
+    },
+    "nis2Evaluation": {
+      "about": "Claude reads the passages closest to each of the 116 gap questions and drafts a verdict, the gap and remediation steps, citing the passages it relied on. Every verdict is a draft until an assessor confirms it.",
+      "evaluate": "Evaluate evidence",
+      "evaluateAgain": "Evaluate again",
+      "needsReadFile": "Add at least one file that has been read before evaluating.",
+      "queued": "The evaluation is queued and will start shortly.",
+      "progress": "Evaluating: domain {done} of {total}.",
+      "failed": "The evaluation did not run: {reason}",
+      "partial": "{count, plural, one {# question could not be assessed} other {# questions could not be assessed}}: {reason}",
+      "stub": "No evaluation model is configured in this deployment, so the passages were not read. These results are placeholders.",
+      "startFailed": "The evaluation could not be started.",
+      "draftNotice": "These are AI drafts. An assessor confirms or changes each verdict before it is reported.",
+      "filesRead": "Files read",
+      "emptyTitle": "No evaluation yet",
+      "emptyDesc": "Evaluate the evidence to draft a verdict for each gap question.",
+      "emptyDescReader": "An administrator can evaluate the evidence once files have been read.",
+      "colQuestion": "Question",
+      "colVerdict": "Draft verdict",
+      "colCitations": "Citations",
+      "colGap": "Gap",
+      "aiDraft": "AI draft",
+      "resourceSingular": "question",
+      "resourcePlural": "questions",
+      "legalBasis": "Legal basis",
+      "lowered": "The model answered {verdict}, but none of its citations was found in the documents, so the draft says no evidence.",
+      "rationale": "Why",
+      "gap": "What is missing",
+      "remediation": "Remediation steps",
+      "citations": "Citations",
+      "citationsNone": "This verdict cites no passage.",
+      "citationsDropped": "{count, plural, one {# citation was left out because its quote was not found in the passage it named.} other {# citations were left out because their quotes were not found in the passages they named.}}",
+      "page": "page {page}",
+      "verdict": {
+        "MET": "Met",
+        "PARTIAL": "Partly met",
+        "NOT_MET": "Not met",
+        "NO_EVIDENCE": "No evidence",
+        "NOT_ASSESSED": "Not assessed"
+      },
+      "reason": {
+        "unknown": "Unexpected reason ({code}).",
+        "LOCAL_ONLY_RESIDENCY": "this workspace keeps AI inside the deployment, so its evidence cannot be sent to the evaluation model.",
+        "EXTERNAL_AI_BUSINESS_DATA_UNACKNOWLEDGED": "an administrator must first acknowledge sending business data to an external AI model (Admin, AI features).",
+        "MODEL_NOT_CONFIGURED": "no evaluation model is configured in this deployment.",
+        "NO_READABLE_FILE": "the assessment holds no file that has been read.",
+        "EMBEDDINGS_UNAVAILABLE": "the passages could not be indexed for search. Try again later.",
+        "EVALUATION_IN_PROGRESS": "an evaluation of this assessment is already running.",
+        "ABANDONED": "the evaluation stopped without finishing. Start it again.",
+        "ENQUEUE_FAILED": "the evaluation could not be queued. Start it again.",
+        "UNEXPECTED": "the evaluation stopped on an unexpected error.",
+        "GUARD_BLOCKED": "the AI guard withheld this domain's passages or answer.",
+        "MODEL_FAILED": "the model did not return a usable answer for this domain.",
+        "MODEL_REFUSED": "the model declined to answer for this domain.",
+        "MODEL_OMITTED": "the model's answer left this question out.",
+        "NO_PASSAGES": "no passage was found for this domain.",
+        "RETRIEVAL_FAILED": "the passages for this domain could not be searched.",
+        "NO_VERIFIED_CITATION": "none of the citations was found in the documents.",
+        "AI_DISABLED": "AI features are switched off in this deployment.",
+        "AI_ROLE_REQUIRED": "your role cannot use AI features.",
+        "AI_TURNED_OFF_FOR_WORKSPACE": "AI features are turned off for this workspace.",
+        "AI_AVAILABILITY_UNCONFIRMED": "the workspace's AI settings could not be read.",
+        "AI_PLAN_REQUIRED": "the workspace's plan does not include AI features.",
+        "AI_PLAN_UNVERIFIED": "the workspace's plan could not be checked.",
+        "AI_NOT_IN_EDITION": "this edition has no AI features.",
+        "AI_DAILY_LIMIT_REACHED": "the workspace's daily AI limit is reached.",
+        "AI_TOO_MANY_REQUESTS": "too many AI requests. Wait a moment and try again."
       }
     }
   },
@@ -20156,7 +20226,8 @@
       "EVIDENCE_REQUESTS_IMPORTED": "Evidence requests imported",
       "NIS2_EXTERNAL_ASSESSMENT_CREATED": "External NIS2 assessment opened",
       "NIS2_EXTERNAL_ASSESSMENT_FILE_ADDED": "Evidence file added to an external NIS2 assessment",
-      "NIS2_EXTERNAL_ASSESSMENT_FILE_REMOVED": "Evidence file removed from an external NIS2 assessment"
+      "NIS2_EXTERNAL_ASSESSMENT_FILE_REMOVED": "Evidence file removed from an external NIS2 assessment",
+      "NIS2_EXTERNAL_EVALUATION_REQUESTED": "External NIS2 assessment evaluation requested"
     },
     "entity": {
       "access_review": "Access review",
@@ -20478,7 +20549,9 @@
       "workflow_step": "Workflow step",
       "nis2_external_assessment": "External NIS2 assessment",
       "nis2_external_assessment_file": "External NIS2 assessment file",
-      "nis2_external_assessment_chunk": "External NIS2 assessment passage"
+      "nis2_external_assessment_chunk": "External NIS2 assessment passage",
+      "nis2_external_evaluation_run": "External NIS2 assessment evaluation",
+      "nis2_external_evaluation_item": "External NIS2 assessment draft verdict"
     }
   },
   "workspaceText": {

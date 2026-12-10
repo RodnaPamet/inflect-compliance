@@ -140,6 +140,8 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'defeat the equality read the admin surface makes while protecting ' +
         'nothing. The free-text sibling on this path IS encrypted — see ' +
         'AgentKillSwitch.reason / liftReason.',
+    'Nis2ExternalEvaluationRun.statusReason': 'Why an evaluation run of an external NIS2 assessment failed or stopped short (#6288): a fixed CODE the job writes (LOCAL_ONLY_RESIDENCY, MODEL_NOT_CONFIGURED, ABANDONED, the commonest item reason, …), never prose and never model output.',
+    'Nis2ExternalEvaluationItem.verdictReason': 'Why one gap question has no model verdict, or a lowered one (#6288): a fixed CODE (GUARD_BLOCKED, MODEL_FAILED, MODEL_OMITTED, NO_VERIFIED_CITATION, …). The model\'s own words are in the encrypted rationale, gap, remediation and citations.',
     'Nis2ExternalAssessmentFile.statusReason': 'Why a file of an external NIS2 assessment was not read (#6287): a fixed CODE the intake and the extraction write (ENQUEUE_FAILED, EMPTY_DOCUMENT, GUARD_WITHHELD, a parser refusal code), never prose and never text from the document.',
     'A2aPushDelivery.failReason': 'Why a push was given up (#6123): a fixed CODE the delivery sweep writes (DELIVERY_FAILED, PEER_KILLED, PUSH_URL_CHANGED, …), never prose and never anything a peer sent.',
     'PeerAgentMessage.bodyDigest': 'The SHA-256 hex of an A2A message body (#3679) — a digest, not content. Plaintext on purpose: it is what the signed statement covers, and a receipt must be checkable against its body without first holding the key that decrypts it.',
