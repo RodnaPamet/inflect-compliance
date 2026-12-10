@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { editionHome, editionRefusalSlug } from '@/lib/edition/edition';
 import { getToken } from 'next-auth/jwt';
 import { checkAuthRateLimit } from '@/lib/rate-limit/authRateLimit';
 import {
@@ -467,6 +468,20 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             // 303: the namespace is read-only, so whatever the method was, the
             // way back is a GET of its home (a 307 would re-send a POST).
             return NextResponse.redirect(new URL(externalAuditHome(refusedIn), req.nextUrl.origin), 303);
+        }
+
+        // ── 5a-bis. Product edition gate (Infleqt Audit 0b) ──
+        // A workspace under an audit-edition organization reaches only the
+        // edition's pages and API routes (`src/lib/edition/edition.ts`). The
+        // edition comes from the claim's entry for the URL's slug; a claim
+        // with no entry defers to the server gates (`getTenantCtx`, the
+        // `(app)` layout), which read it from the database.
+        const outsideEditionIn = editionRefusalSlug(pathname, memberships);
+        if (outsideEditionIn) {
+            if (isApiRoute(pathname)) {
+                return NextResponse.json({ error: 'not_in_edition' }, { status: 403 });
+            }
+            return NextResponse.redirect(new URL(editionHome(outsideEditionIn), req.nextUrl.origin), 303);
         }
     }
 

@@ -10,6 +10,7 @@ import {
     verifyApiKey,
 } from '@/lib/auth/api-key-auth';
 import { badRequest, forbidden, notFound, unauthorized } from '@/lib/errors/types';
+import { assertEditionAdmitsRequest } from '@/lib/edition/tenant-edition';
 import prisma from '@/lib/prisma';
 import { getOrgPermissions, getPermissionsForRole, parsePermissionsJson } from '@/lib/permissions';
 import { logger } from '@/lib/observability/logger';
@@ -166,6 +167,9 @@ export async function getTenantCtx(
     await assertWorkspaceMfaSatisfied(session, ctx.tenant.id, ctx.tenant.slug, req);
     // An External auditor reaches only its own namespace (#6041).
     await assertNotExternalAuditor(ctx.membership.role, ctx.tenant.slug, req);
+    // The workspace's product edition (Infleqt Audit 0b): an API request for a
+    // path outside it is refused here, the authority behind the edge's claim.
+    await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
 
     // Enrich the observability context with tenant and user info
     // so that logs/traces emitted downstream automatically include them.
@@ -265,7 +269,9 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
     // Try API key auth first if Authorization header is present
     if (req) {
         const apiKeyCtx = await tryApiKeyAuth(req);
-        if (apiKeyCtx) return apiKeyCtx;
+        if (apiKeyCtx) {
+            return apiKeyCtx;
+        }
     }
 
     const session = await getSessionOrThrow();
@@ -283,6 +289,7 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
     // Flat legacy routes are never an External auditor's (#6041), MFA included:
     // those APIs are tenant-scoped.
     refuseExternalAuditorOutright(ctx.membership.role);
+    await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
 
     // Enrich the observability context with tenant and user info
     mergeRequestContext({ tenantId: ctx.tenant.id, userId: session.userId });
@@ -464,6 +471,10 @@ async function tryApiKeyAuth(req: NextRequest): Promise<RequestContext | null> {
     // A key other than `*` reaches only the paths its scopes name
     // (`src/lib/auth/api-key-path-scope.ts`); an unmapped path is refused.
     await assertApiKeyMayReachPath(result.ctx, { method: req.method, path: req.nextUrl.pathname });
+    // The workspace's product edition (Infleqt Audit 0b): a key is refused a
+    // path outside it as a session is, read from the organization the key's
+    // own workspace row names.
+    await assertEditionAdmitsRequest({ organizationId: result.apiKey.tenant.organizationId }, req);
 
     // Enrich observability context
     mergeRequestContext({

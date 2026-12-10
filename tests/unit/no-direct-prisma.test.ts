@@ -144,6 +144,11 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // gated by canViewPortfolio, set by canManageAgentSwitches (ORG_ADMIN),
         // audited via ORG_AGENT_TURN_CAPS_CHANGED.
         'org-agent-turn-caps.ts',
+        // Infleqt Audit 0b — the organization's product edition, a column on
+        // the org-scoped Organization row. Set by the platform operator alone
+        // (platform key, no org or tenant context), audited via
+        // ORG_PRODUCT_EDITION_CHANGED.
+        'org-product-edition.ts',
         // Owner decision 2026-11-27 — the LLM evaluation nightlies' switches,
         // rows of the PLATFORM-level EvalNightlySwitch table (no tenantId, no
         // RLS, like PlatformAgentKillSwitch). Read by the org settings card

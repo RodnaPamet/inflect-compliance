@@ -149,6 +149,9 @@ enum OrgAuditAction {
   /// turned an LLM evaluation nightly on or off (owner decision 2026-11-27).
   /// Carries the nightly and its before and after values.
   ORG_EVAL_NIGHTLY_SWITCHED
+  /// An organization's product edition changed (Infleqt Audit 0b). Written by
+  /// `usecases/org-product-edition.ts`, the column's only writer.
+  ORG_PRODUCT_EDITION_CHANGED
 }
 
 enum MembershipStatus {
@@ -2583,4 +2586,14 @@ enum LegacyAliasClassification {
   NON_PERSON
   EXTERNAL
   ORPHAN
+}
+
+/// Which product an organization's people see (Infleqt Audit 0b,
+/// `docs/infleqt-audit-roadmap.md`). `COMPLIANCE` is Inflect Compliance, whole
+/// and unchanged. `AUDIT` is Infleqt Audit: only the pages and API routes on
+/// the edition's allowlist (`src/lib/edition/edition.ts`) are reachable in a
+/// workspace under that organization.
+enum ProductEdition {
+  COMPLIANCE
+  AUDIT
 }
