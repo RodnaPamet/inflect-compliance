@@ -4722,7 +4722,12 @@
       "viewReadiness": "View NIS2 readiness",
       "kpiReadinessHint": "Your NIS2 gap-questionnaire score — distinct from the cycle control-coverage readiness.",
       "continueAnswering": "Continue answering",
-      "externalAssessment": "External assessment"
+      "externalAssessment": "External assessment",
+      "runExternal": "External",
+      "externalStatus": {
+        "REVIEWED": "Reviewed",
+        "DRAFT": "AI draft, not all confirmed"
+      }
     },
     "respond": {
       "loadFailed": "Failed to load your assignment.",
@@ -5339,7 +5344,7 @@
       "emptyDesc": "Evaluate the evidence to draft a verdict for each gap question.",
       "emptyDescReader": "An administrator can evaluate the evidence once files have been read.",
       "colQuestion": "Question",
-      "colVerdict": "Draft verdict",
+      "colVerdict": "Verdict",
       "colCitations": "Citations",
       "colGap": "Gap",
       "aiDraft": "AI draft",
@@ -5387,8 +5392,36 @@
         "AI_PLAN_UNVERIFIED": "the workspace's plan could not be checked.",
         "AI_NOT_IN_EDITION": "this edition has no AI features.",
         "AI_DAILY_LIMIT_REACHED": "the workspace's daily AI limit is reached.",
-        "AI_TOO_MANY_REQUESTS": "too many AI requests. Wait a moment and try again."
-      }
+        "AI_TOO_MANY_REQUESTS": "too many AI requests. Wait a moment and try again.",
+        "OVERRIDE_NEEDS_NOTE": "say why the verdict is overridden.",
+        "NOT_ASSESSED_CANNOT_BE_ACCEPTED": "a question that was not assessed has no verdict to accept. Override it instead.",
+        "OVERRIDE_SAME_AS_DRAFT": "that is the drafted verdict. Accept it instead.",
+        "RUN_NOT_REVIEWABLE": "only a finished evaluation can be reviewed.",
+        "NIS2_EXTERNAL_ASSESSMENT_ADMIN_ONLY": "only administrators can review an external NIS2 assessment."
+      },
+      "filterDomain": "Domain",
+      "filterVerdict": "Verdict",
+      "filterReview": "Review",
+      "reviewState": {
+        "ACCEPTED": "Confirmed by assessor",
+        "OVERRIDDEN": "Overridden by assessor"
+      },
+      "earlierRun": "These verdicts are from the last evaluation that finished. The latest one did not, so it changed nothing here.",
+      "score": "Score",
+      "scoreProvisional": "Score (provisional)",
+      "gaps": "Gaps",
+      "confirmed": "Confirmed",
+      "searchPlaceholder": "Search questions…",
+      "againTitle": "Evaluate again?",
+      "againDesc": "{count, plural, one {# verdict has been reviewed.} other {# verdicts have been reviewed.}} A new evaluation drafts every verdict again; the reviewed ones stay with the earlier evaluation and are no longer shown here.",
+      "reviewTitle": "Assessor’s verdict",
+      "reviewAction": "Review this verdict",
+      "overrideVerdict": "Verdict if you override",
+      "note": "Note",
+      "noteHint": "Required to override: say what the evidence shows. Optional when you accept.",
+      "accept": "Accept draft",
+      "override": "Override",
+      "reviewFailed": "The review could not be saved."
     }
   },
   "findings": {
@@ -20227,7 +20260,8 @@
       "NIS2_EXTERNAL_ASSESSMENT_CREATED": "External NIS2 assessment opened",
       "NIS2_EXTERNAL_ASSESSMENT_FILE_ADDED": "Evidence file added to an external NIS2 assessment",
       "NIS2_EXTERNAL_ASSESSMENT_FILE_REMOVED": "Evidence file removed from an external NIS2 assessment",
-      "NIS2_EXTERNAL_EVALUATION_REQUESTED": "External NIS2 assessment evaluation requested"
+      "NIS2_EXTERNAL_EVALUATION_REQUESTED": "External NIS2 assessment evaluation requested",
+      "NIS2_EXTERNAL_VERDICT_REVIEWED": "External NIS2 assessment verdict reviewed"
     },
     "entity": {
       "access_review": "Access review",

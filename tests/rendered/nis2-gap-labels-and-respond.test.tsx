@@ -157,6 +157,28 @@ describe('NIS2 gap lifecycle page — labels, not codes (#4633)', () => {
         expect(container.textContent).not.toContain('CONTROL_LINK');
     });
 
+    it('lists an external assessment in the history, labelled External, without moving the score (#6289)', async () => {
+        const external = [{
+            id: 'ext-1', source: 'EXTERNAL', title: 'Client evidence review', status: 'DRAFT', runId: 'run-1',
+            createdAt: '2026-02-01T00:00:00.000Z', completedAt: '2026-02-01T01:00:00.000Z',
+            overall: 10, gapCount: 30, answered: 100, total: 116, confirmed: 0,
+        }];
+        route = (url) => {
+            if (url.endsWith('/audits/nis2-gap')) return ok({ ...PAYLOAD, external });
+            if (url.includes('/remediations')) return ok({ suggestions: [] });
+            if (url.includes('/assignments')) return ok([]);
+            return ok(null);
+        };
+        const { container } = mountLifecycle();
+        await waitFor(() => expect(container.querySelector('[data-testid="nis2-gap-history-external-ext-1"]')).toBeTruthy());
+        const history = container.querySelector('#nis2-gap-history-table')?.textContent ?? '';
+        expect(history).toContain('External');
+        expect(history).toContain('Client evidence review');
+        expect(history).not.toContain('DRAFT');
+        // The workspace's own score still comes from its own assessment.
+        expect(container.textContent).toContain('62');
+    });
+
     it("a refused re-run shows the server's reason", async () => {
         const { container, findByText } = mountLifecycle();
         await waitFor(() => expect(container.querySelector('#nis2-gap-rerun-btn')).toBeTruthy());

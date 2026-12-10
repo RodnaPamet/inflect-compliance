@@ -70,9 +70,13 @@ const RICH_TEXT_COVERAGE: Readonly<
     // #6288 — a draft verdict's rationale, gap, remediation steps and cited
     // quotes are MODEL output, read back into the evaluation tab and, in step
     // 4, into a spreadsheet. `checkAnswer` is the only path from a model
-    // answer to a stored item, and it sanitises every string it keeps.
+    // answer to a stored item, and it sanitises every string it keeps. The
+    // assessor's note (#6289) is a person's text, sanitised by the review.
     Nis2ExternalEvaluationItem: {
-        usecases: ['src/app-layer/ai/nis2-external-evaluation/citations.ts'],
+        usecases: [
+            'src/app-layer/ai/nis2-external-evaluation/citations.ts',
+            'src/app-layer/usecases/nis2-external-review.ts',
+        ],
         sanitizer: 'sanitizePlainText',
     },
     // `usecases/issue.ts` was the second write path here

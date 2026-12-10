@@ -315,6 +315,19 @@ model Nis2ExternalEvaluationItem {
   citations        String?
   /// Citations the model gave that were not found in the passage they named.
   citationsDropped Int      @default(0)
+  /// The assessor's review (#6289): ACCEPTED (the draft verdict stands) or
+  /// OVERRIDDEN (another verdict). NULL while the verdict is an AI draft.
+  /// CHECKs hold the review columns together and to the draft.
+  reviewDecision   String?
+  /// MET | PARTIAL | NOT_MET | NO_EVIDENCE: the verdict the assessor
+  /// confirmed. Equal to `verdict` when ACCEPTED, different when OVERRIDDEN.
+  finalVerdict     String?
+  /// ENCRYPTED (Epic B): the assessor's note, sanitised. Required on an
+  /// override, optional on an acceptance.
+  reviewNote       String?
+  /// The member who reviewed it (a user id; no FK, as `requestedById`).
+  reviewedById     String?
+  reviewedAt       DateTime?
   createdAt        DateTime @default(now())
 
   tenant Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)

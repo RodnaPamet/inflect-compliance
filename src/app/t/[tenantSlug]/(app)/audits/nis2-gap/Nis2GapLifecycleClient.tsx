@@ -47,9 +47,13 @@ type Gap = {
 };
 type DomainScore = { domainId: number; code: string; name: Bilingual; score: number; answered: number; total: number };
 type RunSummary = { id: string; source: string; status: string; completedAt: string | null; createdAt: string; overall: number; gapCount: number; answered: number; total: number };
+/** An external (client) assessment's latest evaluation (#6289): listed, never trended. */
+type ExternalRunSummary = RunSummary & { source: 'EXTERNAL'; title: string; confirmed: number };
 type Snapshot = { score: number; gapCount: number; computedAt: string };
 type Payload = {
     history: RunSummary[];
+    /** Absent from a server that predates #6289. */
+    external?: ExternalRunSummary[];
     snapshots: Snapshot[];
     latest: { score: { overall: number; byDomain: DomainScore[] }; gaps: Gap[]; fineExposureGaps: number; answeredTotal: number; questionTotal: number };
 };
@@ -257,22 +261,67 @@ export function Nis2GapLifecycleClient({
         [data],
     );
 
+    // The table lists the workspace's own runs and, labelled, each external
+    // (client) assessment's latest evaluation (owner decision, 2026-12-10).
+    // Only the table: every other read on this page — the trend, the score,
+    // `data.history[0]` for the delegation panel — stays the workspace's own.
+    const historyRows = useMemo<Array<RunSummary | ExternalRunSummary>>(
+        () =>
+            [...(data?.history ?? []), ...(data?.external ?? [])].sort((a, b) =>
+                b.createdAt.localeCompare(a.createdAt),
+            ),
+        [data],
+    );
+
     const historyColumns = useMemo(
-        () => createColumns<RunSummary>([
+        () => createColumns<RunSummary | ExternalRunSummary>([
             {
-                id: 'run', header: tx('nis2Gap.colRun'), cell: ({ row }) => (
-                    <StatusBadge variant={row.original.source === 'WIZARD_BASELINE' ? 'info' : 'neutral'} size="sm">
-                        {row.original.source === 'WIZARD_BASELINE' ? tx('nis2Gap.runBaseline') : tx('nis2Gap.runReassessment')}
-                    </StatusBadge>
-                ),
+                id: 'run', header: tx('nis2Gap.colRun'), cell: ({ row }) => {
+                    const r = row.original;
+                    const external = r.source === 'EXTERNAL' && 'title' in r ? r : null;
+                    return (
+                        <div className="flex flex-wrap items-center gap-tight">
+                            <StatusBadge
+                                variant={external ? 'warning' : r.source === 'WIZARD_BASELINE' ? 'info' : 'neutral'}
+                                size="sm"
+                            >
+                                {external
+                                    ? tx('nis2Gap.runExternal')
+                                    : r.source === 'WIZARD_BASELINE'
+                                      ? tx('nis2Gap.runBaseline')
+                                      : tx('nis2Gap.runReassessment')}
+                            </StatusBadge>
+                            {external ? (
+                                <Link
+                                    href={`/t/${tenantSlug}/audits/nis2-gap/external/${external.id}`}
+                                    className="text-content-emphasis hover:underline"
+                                    data-testid={`nis2-gap-history-external-${external.id}`}
+                                >
+                                    {external.title}
+                                </Link>
+                            ) : null}
+                        </div>
+                    );
+                },
             },
             { accessorKey: 'overall', header: tx('nis2Gap.colScore'), cell: ({ row }) => <span className="tabular-nums">{row.original.overall}</span> },
             { accessorKey: 'gapCount', header: tx('nis2Gap.colGaps'), cell: ({ row }) => <span className="tabular-nums text-content-muted">{row.original.gapCount}</span> },
             { id: 'answered', header: tx('nis2Gap.colAnswered'), cell: ({ row }) => <span className="tabular-nums text-content-muted">{row.original.answered}/{row.original.total}</span> },
-            { accessorKey: 'status', header: tx('nis2Gap.colStatus'), cell: ({ row }) => <span className="text-content-muted">{codeLabel(tx, 'runStatus', row.original.status)}</span> },
+            {
+                accessorKey: 'status', header: tx('nis2Gap.colStatus'), cell: ({ row }) => {
+                    const r = row.original;
+                    return (
+                        <span className="text-content-muted">
+                            {r.source === 'EXTERNAL' && 'confirmed' in r
+                                ? codeLabel(tx, 'externalStatus', r.status)
+                                : codeLabel(tx, 'runStatus', r.status)}
+                        </span>
+                    );
+                },
+            },
             { id: 'date', header: tx('nis2Gap.colDate'), cell: ({ row }) => <span className="text-content-muted">{formatDate(new Date(row.original.createdAt))}</span> },
         ]),
-        [tx],
+        [tx, tenantSlug],
     );
 
     const gapColumns = useMemo(
@@ -429,7 +478,7 @@ export function Nis2GapLifecycleClient({
 
                     <div className="space-y-tight">
                         <Heading level={3}>{tx('nis2Gap.histTitle')}</Heading>
-                        <DataTable data={data.history} columns={historyColumns} getRowId={(r) => r.id} data-testid="nis2-gap-history-table" />
+                        <DataTable data={historyRows} columns={historyColumns} getRowId={(r) => `${r.source}:${r.id}`} data-testid="nis2-gap-history-table" />
                     </div>
 
                     {/* Delegation. The assign→respond→review backend

@@ -2127,6 +2127,14 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'the evaluation model, so startNis2ExternalEvaluation asks the Admin tier, the AI ' +
             'gate and quota, residency and the business-data acknowledgement first.',
     },
+    // #6289 — the assessor's review of one drafted verdict (owner decision
+    // 2026-12-10: administrators review).
+    {
+        path: new RegExp(`^${T}\\/audits\\/nis2-gap\\/external\\/[^/]+\\/evaluation\\/items\\/[^/]+\\/review$`),
+        methods: ['PUT'],
+        permission: 'admin.manage',
+        note: 'Accept or override one drafted verdict of an external NIS2 assessment (#6289).',
+    },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client
     // side under evidence.upload. The usecase asks which side the caller is

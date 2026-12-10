@@ -39,6 +39,12 @@ import { EXTERNAL_AI_ACK_SELECT, acknowledgementFrom, isAcknowledged } from '@/l
 import { getNis2Evaluator, type VerifiedCitation } from '@/app-layer/ai/nis2-external-evaluation';
 import { Nis2GapAssessmentRepository } from '@/app-layer/repositories/Nis2GapAssessmentRepository';
 import { enqueue } from '@/app-layer/jobs/queue';
+import {
+    scoreExternalItems,
+    type ExternalReadiness,
+    type ReviewDecision,
+    type ReviewableVerdict,
+} from './nis2-external-review';
 import { logger } from '@/lib/observability/logger';
 
 /** A live run with no progress for this long is taken as abandoned. */
@@ -78,11 +84,28 @@ export interface Nis2EvaluationItemView {
     remediation: string[];
     citations: VerifiedCitation[];
     citationsDropped: number;
+    /** The assessor's review (#6289): null while the verdict is an AI draft. */
+    review: {
+        decision: ReviewDecision;
+        finalVerdict: ReviewableVerdict;
+        note: string | null;
+        reviewedAt: Date;
+        reviewerName: string | null;
+    } | null;
 }
 
 export interface Nis2EvaluationView {
+    /** The latest run, whatever its status: what the progress and notices describe. */
     run: Nis2EvaluationRunView | null;
+    /**
+     * The run the verdicts are from: the latest FINISHED one (COMPLETED or
+     * PARTIAL). A later run that failed or is still going does not hide them,
+     * and it is the run a review applies to.
+     */
+    reviewedRunId: string | null;
     items: Nis2EvaluationItemView[];
+    /** The score over each question's final verdict (#6289); null with no items. */
+    readiness: ExternalReadiness | null;
 }
 
 const RUN_SELECT = {
@@ -249,17 +272,36 @@ export async function getNis2ExternalEvaluation(
             orderBy: { createdAt: 'desc' },
             select: RUN_SELECT,
         });
-        if (!run) return { run: null, items: [] };
+        if (!run) return { run: null, reviewedRunId: null, items: [], readiness: null };
+        const finished =
+            run.status === 'COMPLETED' || run.status === 'PARTIAL'
+                ? run
+                : await db.nis2ExternalEvaluationRun.findFirst({
+                      where: { tenantId: ctx.tenantId, assessmentId, status: { in: ['COMPLETED', 'PARTIAL'] } },
+                      orderBy: { createdAt: 'desc' },
+                      select: { id: true },
+                  });
+        if (!finished) return { run: toRunView(run), reviewedRunId: null, items: [], readiness: null };
 
         const [rows, domains, questions] = await Promise.all([
             db.nis2ExternalEvaluationItem.findMany({
-                where: { tenantId: ctx.tenantId, runId: run.id },
+                where: { tenantId: ctx.tenantId, runId: finished.id },
                 take: MAX_ITEMS_PER_RUN,
                 orderBy: { questionId: 'asc' },
             }),
             Nis2GapAssessmentRepository.listDomains(db),
             Nis2GapAssessmentRepository.listQuestions(db),
         ]);
+        const reviewerIds = [...new Set(rows.map((r) => r.reviewedById).filter((id): id is string => !!id))];
+        const reviewers =
+            reviewerIds.length > 0
+                ? await db.user.findMany({
+                      where: { id: { in: reviewerIds } },
+                      select: { id: true, name: true },
+                      take: reviewerIds.length,
+                  })
+                : [];
+        const reviewerName = new Map(reviewers.map((u) => [u.id, u.name]));
         const domainById = new Map(domains.map((d) => [d.id, d]));
         const order = new Map(questions.map((q, i) => [q.id, i]));
         const questionById = new Map(questions.map((q) => [q.id, q]));
@@ -282,9 +324,24 @@ export async function getNis2ExternalEvaluation(
                     remediation: parseList<string>(r.remediation),
                     citations: parseList<VerifiedCitation>(r.citations),
                     citationsDropped: r.citationsDropped,
+                    review:
+                        r.reviewDecision && r.finalVerdict && r.reviewedAt
+                            ? {
+                                  decision: r.reviewDecision as ReviewDecision,
+                                  finalVerdict: r.finalVerdict as ReviewableVerdict,
+                                  note: r.reviewNote,
+                                  reviewedAt: r.reviewedAt,
+                                  reviewerName: (r.reviewedById && reviewerName.get(r.reviewedById)) || null,
+                              }
+                            : null,
                 };
             })
             .sort((a, b) => (order.get(a.questionId) ?? 0) - (order.get(b.questionId) ?? 0));
-        return { run: toRunView(run), items };
+        return {
+            run: toRunView(run),
+            reviewedRunId: finished.id,
+            items,
+            readiness: rows.length > 0 ? scoreExternalItems(rows, questions, domains) : null,
+        };
     });
 }
