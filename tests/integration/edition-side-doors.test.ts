@@ -139,7 +139,7 @@ describe('MCP', () => {
     it('refuses an audit-edition workspace’s key at the endpoint and at the token exchange', async () => {
         await expect(verifyMcpCredential(mcpReq(apiKeys[T.audit]))).rejects.toMatchObject({ details: { reason: 'NOT_IN_EDITION' } });
         await expect(
-            exchangeMcpToken(apiKeys[T.audit], { method: 'POST', path: '/api/mcp/token' }),
+            exchangeMcpToken(apiKeys[T.audit], { audience: ['get_harness_register'] }, { method: 'POST', path: '/api/mcp/token' }),
         ).rejects.toMatchObject({ details: { reason: 'NOT_IN_EDITION' } });
     });
 
