@@ -17238,6 +17238,9 @@
       "emptyFilteredDesc": "No entry in the log has this action. Choose All actions to see every entry.",
       "forbiddenMessage": "Only organization owners and admins read the audit log. Ask one of this organization's owners or admins.",
       "actionEvalNightlySwitched": "Evaluation switched",
+      "actionProductEditionChanged": "Product edition changed",
+      "productEditionCompliance": "Inflect Compliance",
+      "productEditionAudit": "Infleqt Audit",
       "deniedEvalsSwitchNotOperator": "Tried to switch an evaluation outside the platform operator's organization",
       "evalNightly": {
         "ragas": "Ragas",

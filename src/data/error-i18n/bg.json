@@ -619,6 +619,7 @@
   "OrangeHRM connection not found": "Връзката с OrangeHRM не е намерена",
   "Org membership not found": "Членството в организацията не е намерено",
   "Organization not found or access not permitted": "Организацията не е намерена или достъпът не е разрешен",
+  "Organization not found: {0}": "Организацията не е намерена: {0}",
   "Override targets unknown risk {0}": "Промяната е насочена към неизвестен риск {0}",
   "Owner is not an active member of this tenant": "Отговорникът не е активен член на това работно пространство",
   "Owner must be an active member of this tenant": "Отговорникът трябва да е активен член на това работно пространство",
