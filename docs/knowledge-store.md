@@ -68,6 +68,17 @@ vectors from its stored chunk text (`reindexTenantKnowledge`). It is also how a
 new embedding model is introduced: configure the model, run the script per
 tenant, and the old model's rows are left as they are.
 
+`scripts/knowledge-backfill.ts` offers the index the rows stored BEFORE it was
+turned on, which no write path revisits: approved versions of live policies and
+files a live evidence record holds, where the row has no chunk
+(`backfillTenantKnowledge`). It enqueues the same `knowledge-index` job the
+write paths enqueue (versions at once, files in the nightly parser window) and
+the job decides, per row, whether it belongs in the index. Without `--confirm`
+it only plans. It prints tenant slugs and counts, and it stops at 500 rows of
+each source per tenant per run, saying so (`truncated`). The production image
+carries it bundled: `node dist/knowledge-backfill.mjs --all [--confirm]` in the
+`worker` container.
+
 ## Search: `search_knowledge`
 
 `search_knowledge` is an MCP read tool (`src/lib/mcp/tools/knowledge-tools.ts`)

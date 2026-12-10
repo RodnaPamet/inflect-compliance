@@ -199,4 +199,13 @@ await build({
     outfile: 'dist/dsar-erase.mjs',
 });
 
-console.log('✓ built dist/dsar-erase.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');
+// The knowledge backfill command: offers the index the policy versions and
+// evidence files stored before it was turned on. Run by hand in the `worker`
+// container as `node dist/knowledge-backfill.mjs --all [--confirm]`.
+await build({
+    ...common,
+    entryPoints: ['scripts/knowledge-backfill-main.ts'],
+    outfile: 'dist/knowledge-backfill.mjs',
+});
+
+console.log('✓ built dist/knowledge-backfill.mjs + dist/dsar-erase.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');
