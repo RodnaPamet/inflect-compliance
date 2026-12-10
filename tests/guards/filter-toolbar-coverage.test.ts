@@ -114,6 +114,8 @@ const EXEMPTIONS: Record<string, string> = {
         "Detail-page roster sub-table — fixed scope (decisions in this campaign) with inline per-row decision controls; not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/audits/nis2-gap/external/[assessmentId]/ExternalAssessmentDetailClient.tsx":
         "Detail-page files sub-table (#6287) — fixed scope (the files of one external NIS2 assessment, at most 500); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/audits/nis2-gap/external/[assessmentId]/ExternalEvaluationPanel.tsx":
+        "Detail-page evaluation sub-table (#6288) — fixed scope (one run's draft verdicts, one per gap question, at most 200); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/vendors/[vendorId]/_components/VendorClientControlsPanel.tsx":
         "Detail-page client-side controls sub-table (#6017) — fixed scope (the controls one vendor's SOC report relies on the client for, at most 200); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/vendors/[vendorId]/page.tsx":

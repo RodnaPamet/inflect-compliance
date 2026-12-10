@@ -161,6 +161,15 @@ const AI_GUARD_ENFORCEMENT: Readonly<Record<string, { symbol: string; why: strin
 };
 
 const AI_GUARD_EXEMPT: Readonly<Record<string, string>> = {
+    'src/app-layer/usecases/nis2-external-evaluation.ts':
+        'Imports `ai/nis2-external-evaluation` only to ask whether a model is ' +
+        'configured before a run is queued (#6288), and imports the feature gate ' +
+        'and the rate limiter. It assembles no prompt and calls no model. The ' +
+        "job body, `services/nis2-external-evaluate.ts`, is where the client's " +
+        'passages reach the model: it runs `guardUntrustedInput` and ' +
+        '`guardEgress` over every domain prompt and `guardEgress` over every ' +
+        'answer, and a blocked verdict leaves that domain NOT_ASSESSED ' +
+        'GUARD_BLOCKED, which its unit test asserts.',
     'src/app-layer/usecases/workflow-runs.ts':
         'Imports `ai/decision-log` to stamp `humanOutcome` on a resume (EU AI ' +
         'Act Art 14) and assembles no prompt of its own. The run engines do ' +

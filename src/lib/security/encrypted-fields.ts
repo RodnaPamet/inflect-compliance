@@ -715,6 +715,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // external NIS2 assessment. The text and its headings are the document's
     // own words, encrypted like a knowledge chunk.
     Nis2ExternalAssessmentChunk: ['text', 'sectionPath'],
+    // #6288 — an evaluation's drafted verdict per gap question. Model-written
+    // text about the client's evidence, and quotes from it: business content.
+    Nis2ExternalEvaluationItem: ['rationale', 'gap', 'remediation', 'citations'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

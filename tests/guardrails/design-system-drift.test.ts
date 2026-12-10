@@ -109,6 +109,7 @@ const MIGRATED_PAGES = [
     'audits/nis2-gap/external/ExternalAssessmentsClient.tsx',
     'audits/nis2-gap/external/[assessmentId]/page.tsx',
     'audits/nis2-gap/external/[assessmentId]/ExternalAssessmentDetailClient.tsx',
+    'audits/nis2-gap/external/[assessmentId]/ExternalEvaluationPanel.tsx',
     'audits/nis2-gap/external/[assessmentId]/loading.tsx',
     // #6039 — evidence requests, list and one. PROMOTED ON LANDING, as the
     // workpaper pages were: EntityListPage / EntityDetailLayout / MetaStrip /

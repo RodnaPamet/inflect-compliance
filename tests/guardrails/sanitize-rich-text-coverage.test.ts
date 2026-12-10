@@ -67,6 +67,14 @@ const RICH_TEXT_COVERAGE: Readonly<
         sanitizer: 'sanitizePlainText',
     },
     Task: { usecases: ['src/app-layer/usecases/task.ts'], sanitizer: 'sanitizePlainText' },
+    // #6288 — a draft verdict's rationale, gap, remediation steps and cited
+    // quotes are MODEL output, read back into the evaluation tab and, in step
+    // 4, into a spreadsheet. `checkAnswer` is the only path from a model
+    // answer to a stored item, and it sanitises every string it keeps.
+    Nis2ExternalEvaluationItem: {
+        usecases: ['src/app-layer/ai/nis2-external-evaluation/citations.ts'],
+        sanitizer: 'sanitizePlainText',
+    },
     // `usecases/issue.ts` was the second write path here
     // (`addIssueComment`). Its `/issues` routes were retired, the
     // function was deleted with the rest of that parallel work-item

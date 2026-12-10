@@ -2367,3 +2367,28 @@ export function recordNis2ExternalEmbed(attrs: { outcome: string; reason?: strin
         reason: attrs.reason ?? 'none',
     });
 }
+
+let _nis2ExternalEvaluation: Counter | null = null;
+let _nis2ExternalEvaluationDuration: Histogram | null = null;
+
+/**
+ * One evaluation run of an external NIS2 assessment (#6288), by how it ended:
+ * `completed` (every question assessed), `partial` (every domain attempted,
+ * some questions not assessed; `reason` is the commonest why), `failed`
+ * (`reason` names the gate or fault) or `not_queued` (the run was claimed
+ * elsewhere or is gone). No tenant label: the run row names it.
+ */
+export function recordNis2ExternalEvaluation(attrs: { outcome: string; reason?: string; durationMs: number }): void {
+    const meter = getMeter();
+    _nis2ExternalEvaluation ??= meter.createCounter('nis2_external.evaluation', {
+        description: 'External NIS2 assessment evaluation runs, by outcome and reason',
+        unit: '1',
+    });
+    _nis2ExternalEvaluationDuration ??= meter.createHistogram('nis2_external.evaluation.duration', {
+        description: 'Time to evaluate one external NIS2 assessment',
+        unit: 'ms',
+    });
+    const labels = { outcome: attrs.outcome.toLowerCase(), reason: attrs.reason ?? 'none' };
+    _nis2ExternalEvaluation.add(1, labels);
+    _nis2ExternalEvaluationDuration.record(attrs.durationMs, { outcome: labels.outcome });
+}

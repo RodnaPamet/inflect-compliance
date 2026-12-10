@@ -138,6 +138,9 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     // source row whose text changed, so the job is queued by that row's write
     // path after it commits. A clock would re-read every source to find the
     // few that moved; a rebuild of a whole tenant is scripts/knowledge-reindex.
+    'nis2-external-evaluate': 'dispatched by startNis2ExternalEvaluation '
+        + '(usecases/nis2-external-evaluation.ts) after the run row commits: an assessor asks for an '
+        + 'evaluation, which costs a model call per domain, so it is never on a schedule.',
     'nis2-external-extract': 'dispatched by addNis2ExternalAssessmentFiles and the read-again '
         + 'action (usecases/nis2-external-assessment.ts) after a file row commits: one file of an '
         + 'external NIS2 assessment is read when it is uploaded, never on a schedule.',

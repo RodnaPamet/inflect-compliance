@@ -1815,6 +1815,40 @@ executorRegistry.register('nis2-external-extract', async (payload) => {
     );
 });
 
+// nis2-external-evaluate (#6288): one evaluation run of an external NIS2
+// assessment. On demand — enqueued after the run's row commits — and worker
+// only. FAILED is an ERROR naming its reason, never retried: the reason is on
+// the run, and the page offers to evaluate again. PARTIAL is a result, not an
+// error: every question has an item, some saying why it was not assessed.
+executorRegistry.register('nis2-external-evaluate', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runNis2ExternalEvaluateJob } = await import('./nis2-external-evaluate');
+    const forwarded: NamesEveryField<JobPayload<'nis2-external-evaluate'>> = {
+        tenantId: payload.tenantId,
+        runId: payload.runId,
+        requestId: payload.requestId,
+    };
+    const r = await runNis2ExternalEvaluateJob(forwarded);
+    const ok = r.outcome !== 'FAILED';
+    return makeResult(
+        'nis2-external-evaluate',
+        startedAt,
+        startMs,
+        r.items,
+        r.outcome === 'FAILED' ? 0 : r.items,
+        r.outcome === 'NOT_QUEUED' ? 1 : 0,
+        { ...r, status: r.outcome },
+        ok
+            ? undefined
+            : {
+                  status: 'ERROR',
+                  errorMessage: `nis2-external-evaluate: ${r.outcome}${r.reason ? ` (${r.reason})` : ''}`,
+                  noRetry: true,
+              },
+    );
+});
+
 // agentic-evidence-emission: turn receipts + AI decision records into evidence
 // attached to the agentic controls they discharge. Payload passed THROUGH, both
 // fields NAMED: an absent tenantId is the scheduled sweep and an absent asOf is

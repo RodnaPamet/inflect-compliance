@@ -115,6 +115,7 @@ const EXERCISED = ['compliance-posture', 'questionnaire', 'vendor-doc'] as const
 const COVERED_ELSEWHERE: Readonly<Record<string, string>> = {
     'risk-assessment': 'tests/guards/ai-residency-enforcement.test.ts',
     assistant: 'tests/unit/ai/assistant-residency-concurrency.test.ts',
+    'nis2-external-evaluation': 'tests/unit/ai/nis2-external-evaluator.test.ts',
 };
 
 describe('the residency invariant covers every AI surface that can reach outside', () => {

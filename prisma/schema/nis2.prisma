@@ -161,8 +161,9 @@ model Nis2ExternalAssessment {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  tenant Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  files  Nis2ExternalAssessmentFile[]
+  tenant      Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  files       Nis2ExternalAssessmentFile[]
+  evaluations Nis2ExternalEvaluationRun[]
 
   /// The composite a tenant-scoped child's FK references (#2356).
   @@unique([id, tenantId])
@@ -241,4 +242,84 @@ model Nis2ExternalAssessmentChunk {
 
   @@unique([fileId, position])
   @@index([tenantId, fileId])
+}
+
+/// One evaluation of an external assessment's evidence against the 116 gap
+/// questions (#6288, step 2 of epic #6286): Claude reads, domain by domain,
+/// the passages closest to each question and drafts a verdict per question.
+/// Every verdict is a DRAFT an assessor confirms (owner decision 3).
+model Nis2ExternalEvaluationRun {
+  id             String    @id @default(cuid())
+  tenantId       String
+  assessmentId   String
+  /// QUEUED | RUNNING | COMPLETED | PARTIAL | FAILED (a CHECK holds it).
+  /// PARTIAL: every domain was attempted and at least one question could not
+  /// be assessed. COMPLETED only when every question was.
+  status         String    @default("QUEUED")
+  /// A code, never prose: why a FAILED run failed or a PARTIAL one is partial.
+  statusReason   String?
+  /// `anthropic` or `stub`, once the run has started.
+  provider       String?
+  /// The model that answered (the response's own, so a fallback is visible).
+  model          String?
+  /// The embedding model the passages were retrieved with.
+  embeddingModel String?
+  /// Opaque actor id, as on the assessment: no User FK.
+  requestedById  String?
+  domainsTotal   Int       @default(0)
+  domainsDone    Int       @default(0)
+  /// READY files when the run started.
+  filesRead      Int       @default(0)
+  /// Distinct passages sent to the model across every domain.
+  passagesSent   Int       @default(0)
+  tokensIn       Int       @default(0)
+  tokensOut      Int       @default(0)
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  tenant     Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assessment Nis2ExternalAssessment       @relation(fields: [assessmentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  items      Nis2ExternalEvaluationItem[]
+
+  @@unique([id, tenantId])
+  @@index([tenantId, assessmentId, createdAt])
+}
+
+/// One gap question's drafted verdict in one evaluation run (#6288).
+model Nis2ExternalEvaluationItem {
+  id               String   @id @default(cuid())
+  tenantId         String
+  runId            String
+  /// The gap question (`Nis2GapQuestion.id`, global reference content).
+  questionId       String
+  domainId         Int
+  /// MET | PARTIAL | NOT_MET | NO_EVIDENCE | NOT_ASSESSED (a CHECK holds it).
+  verdict          String
+  /// A code: why NOT_ASSESSED (GUARD_BLOCKED, MODEL_FAILED, MODEL_OMITTED,
+  /// MODEL_REFUSED, NO_PASSAGES), or NO_VERIFIED_CITATION for a verdict the
+  /// citation check lowered to NO_EVIDENCE. NULL otherwise.
+  verdictReason    String?
+  /// What the model answered, when the citation check changed it.
+  modelVerdict     String?
+  /// ENCRYPTED (Epic B): model-written, sanitised. Why the verdict.
+  rationale        String?
+  /// ENCRYPTED (Epic B): model-written, sanitised. What is missing.
+  gap              String?
+  /// ENCRYPTED (Epic B): a JSON array of model-written, sanitised steps.
+  remediation      String?
+  /// ENCRYPTED (Epic B): a JSON array of VERIFIED citations — file id and
+  /// name, page, section and the quoted passage text, each quote found in
+  /// the stored passage it names.
+  citations        String?
+  /// Citations the model gave that were not found in the passage they named.
+  citationsDropped Int      @default(0)
+  createdAt        DateTime @default(now())
+
+  tenant Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run    Nis2ExternalEvaluationRun @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([runId, questionId])
+  @@index([tenantId, runId])
 }
