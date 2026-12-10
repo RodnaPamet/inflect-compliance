@@ -52,21 +52,12 @@ export default async function OrgSettingsPage({ params }: PageProps) {
     // An audit firm keeps no AI features (Infleqt Audit 0d, 1a): its settings
     // page reads none of the agent switches, whose routes the edition refuses,
     // and shows the firm itself.
-    if (ctx.edition === 'AUDIT') {
-        return (
-            <div className="space-y-section" data-testid="org-settings-page">
-                <div>
-                    <Heading level={1}>{t('heading')}</Heading>
-                    <OrgSettingsIntro />
-                </div>
-                <FirmDetailsCard orgSlug={ctx.orgSlug} />
-            </div>
-        );
-    }
-
-    const [switches, turnCaps] = await Promise.all([getOrgAgentSwitches(ctx), getOrgAgentTurnCaps(ctx)]);
+    const audit = ctx.edition === 'AUDIT';
+    const [switches, turnCaps] = audit
+        ? [null, null]
+        : await Promise.all([getOrgAgentSwitches(ctx), getOrgAgentTurnCaps(ctx)]);
     // Both gates on the server; nothing about the opt-out list reaches the client.
-    const showEvaluations = evalsCardVisible({
+    const showEvaluations = !audit && evalsCardVisible({
         orgSlug: ctx.orgSlug,
         orgRole: ctx.orgRole,
         hiddenIn: env.EVALS_CARD_HIDDEN_ORG_SLUGS,
@@ -82,10 +73,14 @@ export default async function OrgSettingsPage({ params }: PageProps) {
                 <Heading level={1}>{t('heading')}</Heading>
                 <OrgSettingsIntro />
             </div>
-            <OrgAgentSwitchesSection
-                initial={JSON.parse(JSON.stringify(switches))}
-                turnCaps={JSON.parse(JSON.stringify(turnCaps))}
-            />
+            {audit ? (
+                <FirmDetailsCard orgSlug={ctx.orgSlug} />
+            ) : (
+                <OrgAgentSwitchesSection
+                    initial={JSON.parse(JSON.stringify(switches))}
+                    turnCaps={JSON.parse(JSON.stringify(turnCaps))}
+                />
+            )}
             {evalSwitches && <OrgEvaluationsCard switches={evalSwitches} formatDateTime={(iso) => formatDateTime(iso)} />}
         </div>
     );

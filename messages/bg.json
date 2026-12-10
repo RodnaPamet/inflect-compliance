@@ -17407,7 +17407,7 @@
     },
     "clients": {
       "title": "Клиенти",
-      "subtitle": "{count, plural, =0 {Все още няма клиенти} one {# клиент} other {# клиенти}}",
+      "subtitle": "{count, plural, one {# клиент} other {# клиенти}}",
       "newClient": "Клиент",
       "colClient": "Клиент",
       "colAddress": "Адрес",

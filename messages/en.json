@@ -17407,7 +17407,7 @@
     },
     "clients": {
       "title": "Clients",
-      "subtitle": "{count, plural, =0 {No clients yet} one {# client} other {# clients}}",
+      "subtitle": "{count, plural, one {# client} other {# clients}}",
       "newClient": "Client",
       "colClient": "Client",
       "colAddress": "Address",
