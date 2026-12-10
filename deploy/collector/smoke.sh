@@ -40,6 +40,21 @@ PROVIDER="${2:-aws}"
 SCRATCH=/var/tmp/powerpipe
 UID_PINNED=65532
 
+# THE PATH A SANDBOX ACTUALLY GIVES THE PROCESS — #6279, measured 2026-12-10 by
+# exec'ing `/usr/bin/env` inside a real one.
+#
+# `docker run` propagates the image's `ENV PATH`, which carries
+# /usr/lib/postgresql/15/bin. A sandbox does not: the supervisor builds the
+# environment itself and this is what it sets. So every check here inherited a
+# PATH the sandbox does not have, and `initdb: command not found` was invisible
+# locally while being fatal in production — the fourth defect of that shape
+# after #6200, #6208 and #6275.
+#
+# Used on the full-setup run below rather than as an extra check, so the one
+# check that exercises initdb/pg_ctl/postgres exercises them the way a sandbox
+# will. The wrapper prepends the Postgres bin itself, so this must still pass.
+SANDBOX_PATH=/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games
+
 # The benchmark this product actually runs for the provider, so the test proves
 # the image can serve the real request rather than merely loading A mod. These
 # are the ids `providerOfBenchmark` parses and the repository's tests use.
@@ -78,6 +93,7 @@ OUT=$(docker run --rm \
     --read-only \
     --tmpfs "${SCRATCH}:rw,exec,size=512m,mode=0700,uid=${UID_PINNED},gid=${UID_PINNED}" \
     --user "${UID_PINNED}:${UID_PINNED}" \
+    --env "PATH=${SANDBOX_PATH}" \
     --network none \
     "${IMAGE}" powerpipe benchmark list --output json 2> "${RUNNER_TEMP:-/tmp}/smoke.err") \
     || fail "the image exited non-zero; stderr follows:$(printf '\n'; cat "${RUNNER_TEMP:-/tmp}/smoke.err")"

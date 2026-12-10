@@ -229,7 +229,6 @@ describe('the collector image is built the way the sandbox will run it', () => {
             scratch: template.environment.COLLECTOR_SCRATCH,
             real: template.environment.POWERPIPE_REAL,
             modDir: template.environment.COLLECTOR_MOD_DIR,
-            path: template.environment.PATH,
             // And the provider comes from the argument, so the image and the
             // cloud it is told it is collecting for cannot disagree.
             provider: template.environment.COLLECTOR_PROVIDER,
@@ -237,7 +236,6 @@ describe('the collector image is built the way the sandbox will run it', () => {
             scratch: envInDockerfile.COLLECTOR_SCRATCH,
             real: envInDockerfile.POWERPIPE_REAL,
             modDir: envInDockerfile.COLLECTOR_MOD_DIR,
-            path: envInDockerfile.PATH,
             provider: 'aws',
         });
 
@@ -253,22 +251,44 @@ describe('the collector image is built the way the sandbox will run it', () => {
         );
     });
 
-    it("the injected PATH carries Postgres's bin, or initdb is not found", () => {
+    it('the WRAPPER owns its PATH, and the template does not pretend to — #6279', () => {
         /*
-            Measured: the sandbox's own PATH is
-            `/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games`, with
-            `/usr/lib/postgresql/15/bin` absent — so `initdb` is not found and
-            the wrapper dies at its first stage. The Dockerfile carries its own
-            measured note about exactly that failure, and a sandbox defeats it,
-            so the template has to carry the directory too.
+            THE INJECTED PATH DID NOTHING, AND A GUARD CERTIFIED IT.
 
-            Asserted separately from the agreement above because the agreement
-            would still hold if BOTH the Dockerfile and the template lost it.
+            Measured 2026-12-10 inside a real sandbox: of the five values
+            `collectorSandboxTemplate` injected, four arrived and `PATH` alone
+            was overridden by the supervisor's own
+
+                PATH=/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games
+
+            so `/usr/lib/postgresql/15/bin` stayed absent and the wrapper still
+            died — `initdb: command not found`, one line past where it had
+            failed before. The previous version of this case asserted the
+            injected PATH carried that directory, which was true of the value
+            and false of the sandbox: a guard over a field with no effect.
+
+            So the assertion moves to the component that can actually fix it.
+            The wrapper prepends the directory itself, and the template is held
+            NOT to claim PATH — because re-adding it would restore a value that
+            looks like a fix and is not.
         */
+        const wrapper = read(WRAPPER);
+        expect({
+            wrapperPrependsPostgresBin:
+                /^PATH="\/usr\/lib\/postgresql\/15\/bin:\$\{PATH\}"$/m.test(wrapper),
+            andExportsIt: /^export PATH$/m.test(wrapper),
+            // Prepended, not replaced: `${REAL}` and the mod install still
+            // resolve through whatever the caller's PATH offers.
+            keepsTheCallersPath: /\$\{PATH\}"$/m.test(wrapper),
+        }).toEqual({
+            wrapperPrependsPostgresBin: true,
+            andExportsIt: true,
+            keepsTheCallersPath: true,
+        });
+
+        // And the template claims no PATH, for every provider.
         for (const provider of COLLECTOR_PROVIDERS) {
-            expect(collectorSandboxTemplate(provider).environment.PATH).toContain(
-                '/usr/lib/postgresql/15/bin',
-            );
+            expect(collectorSandboxTemplate(provider).environment).not.toHaveProperty('PATH');
         }
     });
 
