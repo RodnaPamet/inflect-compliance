@@ -1035,6 +1035,7 @@
   "You do not have permission to create risks.": "Нямате право да създавате рискове.",
   "You do not have permission to create risks. Requires ADMIN or EDITOR role.": "Нямате право да създавате рискове. Необходима е роля АДМИНИСТРАТОР или РЕДАКТОР.",
   "You do not have permission to create tasks.": "Нямате право да създавате задачи.",
+  "You do not have permission to create workspaces in this organization": "Нямате право да създавате работни пространства в тази организация",
   "You do not have permission to decide control exceptions.": "Нямате право да решавате за изключения от контроли.",
   "You do not have permission to download evidence.": "Нямате право да изтегляте доказателства.",
   "You do not have permission to edit assets.": "Нямате право да редактирате активи.",

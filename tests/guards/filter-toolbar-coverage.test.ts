@@ -88,6 +88,8 @@ const EXEMPTIONS: Record<string, string> = {
         "Org-level critical-risk digest — fixed scope (severity >= HIGH) + sort.",
     "src/app/org/[orgSlug]/(app)/tenants/TenantsTable.tsx":
         "Org-level tenant health roll-up — fixed scope, no faceted filtering at portfolio tier.",
+    "src/app/org/[orgSlug]/(app)/tenants/ClientsTable.tsx":
+        "An audit firm's client list (Infleqt Audit 1a) — the TenantsTable's sibling at the same tier: one fixed scope, newest first, no facets to filter on.",
 
     // ── Admin sub-pages with one fixed entity-type ──
     // Each surface owns a small fixed entity list with inline

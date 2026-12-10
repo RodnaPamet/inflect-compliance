@@ -3,6 +3,7 @@
 import { createContext, useContext, useCallback } from 'react';
 import type { OrgRole } from '@prisma/client';
 import type { OrgPermissionSet } from '@/lib/permissions';
+import type { ProductEdition } from '@/lib/edition/edition';
 
 // ─── Org context (Epic O-4) ──────────────────────────────────────────
 //
@@ -18,6 +19,12 @@ export interface OrgContextValue {
     orgName: string;
     role: OrgRole;
     permissions: OrgPermissionSet;
+    /**
+     * The product the organization runs (Infleqt Audit 1a). Optional so a
+     * provider built without it (a test, an older caller) reads as Inflect
+     * Compliance, the whole console.
+     */
+    edition?: ProductEdition;
 }
 
 const OrgContext = createContext<OrgContextValue | null>(null);

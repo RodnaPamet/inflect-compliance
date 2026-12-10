@@ -61,6 +61,7 @@ describeFn('Epic O-2 — full organization lifecycle (DB-backed)', () => {
                 canDrillDown: role === 'ORG_ADMIN',
                 canExportReports: true,
                 canManageTenants: role === 'ORG_ADMIN',
+                canCreateTenants: role === 'ORG_ADMIN',
                 canManageMembers: role === 'ORG_ADMIN',
                 canConfigureDashboard: role === 'ORG_ADMIN',
                 canSetThreatLevel: role === 'ORG_ADMIN',

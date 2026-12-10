@@ -110,6 +110,12 @@ export interface OrgMembershipEntry {
     slug: string;
     role: 'ORG_OWNER' | 'ORG_ADMIN' | 'ORG_READER';
     organizationId: string;
+    /**
+     * Set only for an organization that runs Infleqt Audit (1a), so the edge
+     * can hold its console to the edition's pages with no query. Absent is
+     * the whole product, which is how every existing claim reads.
+     */
+    edition?: 'AUDIT';
 }
 
 declare module 'next-auth' {
@@ -260,7 +266,7 @@ export async function applyMembershipClaims(
             },
             orgMemberships: {
                 orderBy: { createdAt: 'asc' },
-                include: { organization: { select: { slug: true, id: true } } },
+                include: { organization: { select: { slug: true, id: true, productEdition: true } } },
             },
         },
     });
@@ -333,6 +339,7 @@ export async function applyMembershipClaims(
                 slug: m.organization.slug,
                 role: m.role,
                 organizationId: m.organizationId,
+                ...(coerceEdition(m.organization.productEdition) === 'AUDIT' ? { edition: 'AUDIT' as const } : {}),
             }));
         token.orgMembershipsTruncated =
             orgRows.length > MAX_JWT_MEMBERSHIPS;

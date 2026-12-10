@@ -52,6 +52,13 @@
   classification. `tests/integration/edition-side-doors.test.ts` proves each side
   door against the database. Only the platform operator's route writes the
   edition (`tests/guards/product-edition-single-writer.test.ts`).
+- **The firm's console** (1a). An audit firm's organization console keeps
+  Clients, Members, Settings and the audit log; the edge (from the session's
+  organization claim), `getOrgCtx` and the organization layout refuse the
+  rest, and its menu offers only those. Clients lists each client with its
+  financial year end. A firm Owner or Admin opens a client (`canCreateTenants`)
+  with its year end and no framework; removing one stays the Owner's. Settings
+  shows the firm, and none of the AI switches.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -100,6 +107,9 @@ only the requests asked of their company and a dashboard of them.
 | 25 | The product runs on its own domain. The name is not chosen; it stays a setting until Phase 5. |
 | 26 | Analyses run in the product's own Postgres on summary tables filled by background jobs. |
 | 27 | No engagement-closing flow: workspaces stay open across years, and removing a client is the existing workspace deletion. |
+| 28 | (1a) An audit firm's organization console keeps Clients, Members, Settings and the audit log. The portfolio dashboard, the cross-workspace roll-ups and Initiatives are refused for it, as hidden workspace pages are. |
+| 29 | (1a) A firm Owner or Admin may open a client. Removing one stays the Owner's. |
+| 30 | (1a) The new-client form asks the client's financial year end. |
 
 ## Rules every step obeys
 
@@ -137,7 +147,7 @@ issue.
 
 | Sub | What |
 | --- | --- |
-| 1a | An organization page for the firm: its client workspaces, with a "new client" action that creates the workspace and installs the audit frameworks. |
+| 1a | An organization page for the firm: its client workspaces, with a "new client" action that creates the workspace with the client's financial year end and no framework (decision 23). |
 | 1b | Assigning staff auditors to a client workspace from the organization page. |
 | 1c | Role labels for this edition (Partner, Manager, Auditor) in both languages. |
 | 1d | Year-on-year: a new audit each year in the same workspace, with prior-year requests available to copy forward as drafts. |

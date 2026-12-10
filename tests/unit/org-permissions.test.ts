@@ -16,6 +16,7 @@ describe('Epic O-2 — getOrgPermissions', () => {
             canDrillDown: true,
             canExportReports: true,
             canManageTenants: true,
+            canCreateTenants: true,
             canManageMembers: true,
             canConfigureDashboard: true,
             canSetThreatLevel: true,
@@ -34,6 +35,7 @@ describe('Epic O-2 — getOrgPermissions', () => {
             canExportReports: true,
             // Owner-only since #4576 (owner decision, 2026-10-30).
             canManageTenants: false,
+            canCreateTenants: false,
             canManageMembers: true,
             canConfigureDashboard: true,
             canSetThreatLevel: true,
@@ -51,6 +53,7 @@ describe('Epic O-2 — getOrgPermissions', () => {
             canDrillDown: false, // no auto-provisioned ADMIN membership
             canExportReports: true,
             canManageTenants: false,
+            canCreateTenants: false,
             canManageMembers: false,
             canConfigureDashboard: false,
             canSetThreatLevel: false,
@@ -79,5 +82,31 @@ describe('Epic O-2 — getOrgPermissions', () => {
         const p = getOrgPermissions('ORG_READER');
         expect(p.canManageTenants).toBe(false);
         expect(p.canManageMembers).toBe(false);
+    });
+});
+
+describe('Infleqt Audit 1a — opening a client', () => {
+    it('an audit firm’s admin may create a workspace; removing one stays the owner’s', () => {
+        const admin = getOrgPermissions('ORG_ADMIN', 'AUDIT');
+        expect(admin.canCreateTenants).toBe(true);
+        expect(admin.canManageTenants).toBe(false);
+        expect(getOrgPermissions('ORG_OWNER', 'AUDIT')).toMatchObject({ canCreateTenants: true, canManageTenants: true });
+        expect(getOrgPermissions('ORG_READER', 'AUDIT').canCreateTenants).toBe(false);
+    });
+
+    it('outside an audit firm creating stays the owner’s, as before', () => {
+        for (const edition of [undefined, 'COMPLIANCE'] as const) {
+            expect(getOrgPermissions('ORG_ADMIN', edition).canCreateTenants).toBe(false);
+            expect(getOrgPermissions('ORG_OWNER', edition).canCreateTenants).toBe(true);
+            expect(getOrgPermissions('ORG_READER', edition).canCreateTenants).toBe(false);
+        }
+    });
+
+    it('the edition widens nothing else', () => {
+        for (const role of ['ORG_OWNER', 'ORG_ADMIN', 'ORG_READER'] as const) {
+            const { canCreateTenants: _a, ...rest } = getOrgPermissions(role, 'AUDIT');
+            const { canCreateTenants: _b, ...before } = getOrgPermissions(role);
+            expect(rest).toEqual(before);
+        }
     });
 });

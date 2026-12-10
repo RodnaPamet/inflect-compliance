@@ -160,8 +160,12 @@ describeFn('where an agent flow’s boxes sit (real DB)', () => {
         expect(rows).toHaveLength(start + 1);
         const last = rows[rows.length - 1];
         expect(JSON.stringify(last.detailsJson)).toContain('"boxes":1');
-        expect(JSON.stringify(last.detailsJson)).not.toMatch(/"(x|y)":|77|88/);
-        expect(last.details ?? '').not.toMatch(/77|88/);
+        // The coordinates as numbers, never as digits inside a random id
+        // (an agent id ending in "77" once failed this as a substring).
+        const POSITION = /(?<![\w-])(77|88)(?![\w-])/;
+        expect(JSON.stringify(last.detailsJson)).not.toMatch(/"(x|y)":/);
+        expect(JSON.stringify(last.detailsJson)).not.toMatch(POSITION);
+        expect(last.details ?? '').not.toMatch(POSITION);
 
         expect(await saveAgentFlowLayout(author(), AGENTS.a, { risks: { x: 77, y: 88 } })).toEqual({ changed: false, boxes: 1 });
         expect(await layoutRows(TA)).toHaveLength(start + 1);

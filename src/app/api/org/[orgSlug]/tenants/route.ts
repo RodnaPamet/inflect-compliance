@@ -29,12 +29,13 @@ interface RouteContext {
 }
 
 export const POST = withApiErrorHandling(
-    requireOrgPermission<{ orgSlug: string }>('canManageTenants', async (req, _args, ctx) => {
+    requireOrgPermission<{ orgSlug: string }>('canCreateTenants', async (req, _args, ctx) => {
         const body = await parseJsonBody(req, CreateOrgTenantInput);
 
         const result = await createTenantUnderOrg(ctx, {
             name: body.name,
             slug: body.slug,
+            financialYearEnd: body.financialYearEnd ?? null,
         });
 
         return NextResponse.json(

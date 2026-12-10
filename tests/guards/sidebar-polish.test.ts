@@ -83,9 +83,11 @@ describe('Sidebar polish discipline (Roadmap-2 PR-3)', () => {
         expect(fnMatch).not.toBeNull();
         const sections = fnMatch![1]!;
         const head = sections.slice(0, 800);
-        // i18n-aware: eyebrow title resolves `t('nav.portfolio')`.
-        expect(head).toMatch(/title:\s*t\('nav\.portfolio'\)/);
+        // i18n-aware: eyebrow title resolves `t('nav.portfolio')`, or for an
+        // audit firm `t('nav.firm')` (Infleqt Audit 1a).
+        expect(head).toMatch(/title:\s*audit \? t\('nav\.firm'\) : t\('nav\.portfolio'\)/);
         expect(EN_SIDEBAR.org.nav.portfolio).toMatch(/^[A-Z]/);
+        expect(EN_SIDEBAR.org.nav.firm).toMatch(/^[A-Z]/);
     });
 
     it('SidebarContent renders the inline command-palette opener', () => {

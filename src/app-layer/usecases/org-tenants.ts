@@ -22,6 +22,9 @@
  * get fresh ADMIN rows.
  */
 
+import { financialYearEndOf } from '@/lib/financial-year-end';
+import { financialYearEndColumnsForNewWorkspace } from './financial-year-end';
+import type { UpdateFinancialYearEndInput } from '../schemas/financial-year-end.schemas';
 import { Prisma } from '@prisma/client';
 
 import prisma from '@/lib/prisma';
@@ -39,6 +42,8 @@ import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 export interface CreateTenantUnderOrgInput {
     name: string;
     slug: string;
+    /** The client's financial year end, asked by an audit firm (1a). */
+    financialYearEnd?: UpdateFinancialYearEndInput | null;
 }
 
 export interface CreateTenantUnderOrgResult {
@@ -62,8 +67,13 @@ export async function createTenantUnderOrg(
     ctx: OrgContext,
     input: CreateTenantUnderOrgInput,
 ): Promise<CreateTenantUnderOrgResult> {
-    assertCanManageOrgTenants(ctx);
+    // Creating is `canCreateTenants`: an owner, or an audit firm's admin (1a).
+    // Removing stays `canManageTenants`, below.
+    if (!ctx.permissions.canCreateTenants) {
+        throw forbidden('You do not have permission to create workspaces in this organization');
+    }
     const name = input.name.trim();
+    const yearEnd = financialYearEndColumnsForNewWorkspace(input.financialYearEnd);
     const slug = input.slug.trim().toLowerCase();
 
     let tenantId = '';
@@ -79,6 +89,7 @@ export async function createTenantUnderOrg(
                     slug,
                     organizationId: ctx.organizationId,
                     encryptedDek: wrapped,
+                    ...yearEnd,
                 },
                 select: { id: true, name: true, slug: true },
             });
@@ -506,3 +517,58 @@ export async function deleteTenantUnderOrg(
 
     return { tenant };
 }
+
+// ─── An audit firm's clients (Infleqt Audit 1a) ─────────────────────
+
+/** One client of an audit firm, as its Clients page lists it. */
+export interface FirmClientRow {
+    tenantId: string;
+    name: string;
+    slug: string;
+    /** Month 1-12 and day, or null while nobody has set it. */
+    financialYearEnd: { month: number; day: number } | null;
+    createdAt: string;
+}
+
+export interface FirmClientList {
+    rows: FirmClientRow[];
+    /** True when the firm has more clients than one page reads. */
+    truncated: boolean;
+}
+
+/** A firm with more clients than this sees the first page and is told so. */
+export const FIRM_CLIENTS_PAGE = 500;
+
+/**
+ * The workspaces under an audit firm, newest first: its clients. Any member
+ * of the firm reads the list (the organization page is theirs); opening a
+ * client still takes a membership of that workspace.
+ *
+ * Read one past the page so truncation is a fact held, not guessed.
+ */
+export async function listFirmClients(ctx: OrgContext): Promise<FirmClientList> {
+    const found = await prisma.tenant.findMany({
+        where: { organizationId: ctx.organizationId, deletedAt: null },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        take: FIRM_CLIENTS_PAGE + 1,
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+            createdAt: true,
+            financialYearEndMonth: true,
+            financialYearEndDay: true,
+        },
+    });
+    return {
+        truncated: found.length > FIRM_CLIENTS_PAGE,
+        rows: found.slice(0, FIRM_CLIENTS_PAGE).map((t) => ({
+            tenantId: t.id,
+            name: t.name,
+            slug: t.slug,
+            financialYearEnd: financialYearEndOf(t.financialYearEndMonth, t.financialYearEndDay),
+            createdAt: t.createdAt.toISOString(),
+        })),
+    };
+}
+

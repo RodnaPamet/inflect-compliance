@@ -1,4 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
+import { headers } from 'next/headers';
+import { PATHNAME_HEADER } from '@/lib/auth/guard';
+import { editionAdmitsOrgPath, orgEditionHome } from '@/lib/edition/edition';
 import { unstable_noStore as noStore } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
 import { auth } from '@/auth';
@@ -64,6 +67,16 @@ export default async function OrgLayout({
         notFound();
     }
 
+    // An audit firm's console keeps its clients, people, settings and audit
+    // log (Infleqt Audit 1a). With no path to judge, an audit firm's page is
+    // refused, as the workspace layout refuses one.
+    if (orgCtx.edition === 'AUDIT') {
+        const pathname = (await headers()).get(PATHNAME_HEADER);
+        if (!pathname || !editionAdmitsOrgPath(orgCtx.edition, pathname)) {
+            redirect(orgEditionHome(orgCtx.organization.slug));
+        }
+    }
+
     const tc = await getTranslations('common');
 
     return (
@@ -74,6 +87,7 @@ export default async function OrgLayout({
                 orgName: orgCtx.organization.name,
                 role: orgCtx.role,
                 permissions: orgCtx.permissions,
+                edition: orgCtx.edition,
             }}
         >
             <AppShell

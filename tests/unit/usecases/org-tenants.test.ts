@@ -137,21 +137,22 @@ function orgCtx(overrides: Partial<any> = {}): import('@/app-layer/types').OrgCo
         orgRole: 'ORG_ADMIN' as never,
         // The bag has to AGREE with the role above. It was `{}` while the role
         // said ORG_ADMIN, which only went unnoticed because nothing read it —
-        // `createTenantUnderOrg` now asserts `canManageTenants`, and an admin
-        // whose permission bag grants nothing is not a state the app produces.
-        permissions: { canManageTenants: true } as never,
+        // `createTenantUnderOrg` now asserts `canCreateTenants` (Infleqt Audit
+        // 1a split creating from removing), and an admin whose permission bag
+        // grants nothing is not a state the app produces.
+        permissions: { canManageTenants: true, canCreateTenants: true } as never,
         ...overrides,
     };
 }
 
 describe('createTenantUnderOrg — authorization', () => {
-    it('refuses a caller without canManageTenants, before opening the transaction', async () => {
+    it('refuses a caller without canCreateTenants, before opening the transaction', async () => {
         // The route gate refuses over HTTP; this is the check that covers every
         // OTHER caller — a job, a script, the MCP surface. Deleting the assert
         // in the usecase leaves the route test green and this one red, which is
         // the whole point of asserting in both places.
         await expect(
-            createTenantUnderOrg(orgCtx({ permissions: { canManageTenants: false } as never }), {
+            createTenantUnderOrg(orgCtx({ permissions: { canManageTenants: true, canCreateTenants: false } as never }), {
                 name: 'Nope',
                 slug: 'nope',
             }),

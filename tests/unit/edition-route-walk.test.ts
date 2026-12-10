@@ -51,6 +51,7 @@ import { getToken } from 'next-auth/jwt';
 import {
     EDITION_SIDE_DOORS,
     editionAdmitsFlatApiPath,
+    editionAdmitsOrgPath,
     editionAdmitsPage,
     editionAdmitsTenantPath,
     type EditionSideDoor,
@@ -531,5 +532,92 @@ describe('5. the population', () => {
         const refused = new Set([...SIDE_DOORS, ...NON_ROUTE_REFUSALS].map((d) => d.door));
         expect([...refused].sort()).toEqual([...EDITION_SIDE_DOORS].sort());
         for (const { door, refusedIn } of NON_ROUTE_REFUSALS) expect([door, refusesDoor(refusedIn, door)]).toEqual([door, true]);
+    });
+});
+
+// ─── 6. The organization console (Infleqt Audit 1a) ────────────────────
+
+const ORG_API_TREE = 'src/app/api/org/[orgSlug]';
+const ORG_PAGE_TREE = 'src/app/org/[orgSlug]';
+const orgApiRoutes = repoFiles({ under: ORG_API_TREE, extensions: ['route.ts'] }).map(repoRelative).sort();
+const orgPages = repoFiles({ under: ORG_PAGE_TREE, extensions: ['page.tsx'] }).map(repoRelative).sort();
+
+function orgUrlOf(rel: string): string {
+    return rel
+        .replace(/^src\/app/, '')
+        .replace(/\/\([^)]+\)/g, '')
+        .replace(/\/(route\.ts|page\.tsx)$/, '')
+        .replace('[orgSlug]', 'firm')
+        .replace(/\[([^\]]+)\]/g, '$1-1');
+}
+
+const ORG_URLS = [...orgPages.map(orgUrlOf), ...orgApiRoutes.map(orgUrlOf)];
+const ORG_ROLES = ['ORG_OWNER', 'ORG_ADMIN', 'ORG_READER'] as const;
+
+function orgTokenFor(role: (typeof ORG_ROLES)[number], firmEdition?: 'AUDIT') {
+    return {
+        ...tokenFor('READER'),
+        orgMemberships: [{ slug: 'firm', role, organizationId: 'org-1', ...(firmEdition ? { edition: firmEdition } : {}) }],
+    };
+}
+
+async function orgAtEdge(token: object, pathname: string): Promise<EdgeOutcome> {
+    mockGetToken.mockResolvedValue(token);
+    const res = await middleware(req(pathname), {} as any);
+    const passed = res.headers.get('x-middleware-next') === '1';
+    let refusedByEdition = false;
+    if (pathname.startsWith('/api/')) {
+        if (res.status === 403) {
+            const body = await res.clone().json().catch(() => ({}));
+            refusedByEdition = (body as { error?: string }).error === 'not_in_edition';
+        }
+    } else {
+        refusedByEdition =
+            res.status === 303 && new URL(res.headers.get('location') ?? 'http://x/').pathname === '/org/firm/tenants';
+    }
+    return { passed, refusedByEdition };
+}
+
+describe('6. the organization console of an audit firm', () => {
+    it('walks the console on disk', () => {
+        expect(orgPages.length).toBeGreaterThan(5);
+        expect(orgApiRoutes.length).toBeGreaterThan(10);
+        expect(ORG_URLS.filter((u) => editionAdmitsOrgPath('AUDIT', u)).length).toBeGreaterThan(3);
+        expect(ORG_URLS.filter((u) => !editionAdmitsOrgPath('AUDIT', u)).length).toBeGreaterThan(3);
+    });
+
+    it.each(ORG_ROLES)('%s: the edition refuses exactly what is off the list, and nothing else', async (role) => {
+        const wrong: string[] = [];
+        for (const url of ORG_URLS) {
+            const out = await orgAtEdge(orgTokenFor(role, 'AUDIT'), url);
+            const admitted = editionAdmitsOrgPath('AUDIT', url);
+            if (admitted ? out.refusedByEdition || !out.passed : !out.refusedByEdition) wrong.push(url);
+        }
+        expect(wrong).toEqual([]);
+    });
+
+    it.each(ORG_ROLES)('%s: an organization with no edition is refused nowhere', async (role) => {
+        const refused: string[] = [];
+        for (const url of ORG_URLS) {
+            const out = await orgAtEdge(orgTokenFor(role), url);
+            if (out.refusedByEdition || !out.passed) refused.push(url);
+        }
+        expect(refused).toEqual([]);
+    });
+
+    it('every organization API route builds its context from the request, so getOrgCtx asks the edition', () => {
+        const without = orgApiRoutes.filter((rel) => {
+            const code = codeOf(read(rel));
+            return !/\brequireOrgPermission\b/.test(code) && !/getOrgCtx\(.*,\s*req\)/.test(code);
+        });
+        expect(without).toEqual([]);
+        const getOrgCtx = functionBodyOf(read('src/app-layer/context.ts'), 'getOrgCtx');
+        expect(getOrgCtx).toContain('editionAdmitsOrgPath(edition, new URL(req.url).pathname)');
+    });
+
+    it('the organization layout asks it, from the path the middleware stamps', () => {
+        const layout = functionBodyOf(read('src/app/org/[orgSlug]/layout.tsx'), 'OrgLayout');
+        expect(layout).toContain('editionAdmitsOrgPath(orgCtx.edition, pathname)');
+        expect(layout).toContain('.get(PATHNAME_HEADER)');
     });
 });

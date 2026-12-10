@@ -21,6 +21,7 @@
  * real cause; external callers only see 404.
  */
 
+import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
 import prisma from '@/lib/prisma';
 import { getOrgPermissions, type OrgPermissionSet } from '@/lib/permissions';
 import { NotFoundError } from '@/lib/errors/types';
@@ -35,6 +36,8 @@ export interface OrgServerContext {
     };
     role: OrgRole;
     permissions: OrgPermissionSet;
+    /** The product the organization runs (Infleqt Audit 1a). */
+    edition: ProductEdition;
 }
 
 export async function getOrgServerContext(params: {
@@ -73,7 +76,7 @@ export async function getOrgServerContext(params: {
 
     const org = await prisma.organization.findUnique({
         where: { slug },
-        select: { id: true, slug: true, name: true },
+        select: { id: true, slug: true, name: true, productEdition: true },
     });
     if (!org) {
         logger.warn('org-ctx.access_denied', {
@@ -108,8 +111,9 @@ export async function getOrgServerContext(params: {
     }
 
     return {
-        organization: org,
+        organization: { id: org.id, slug: org.slug, name: org.name },
         role: membership.role,
-        permissions: getOrgPermissions(membership.role),
+        permissions: getOrgPermissions(membership.role, coerceEdition(org.productEdition)),
+        edition: coerceEdition(org.productEdition),
     };
 }

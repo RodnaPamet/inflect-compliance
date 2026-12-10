@@ -6,6 +6,7 @@
  * The DB-level unique constraint catches collisions; this schema
  * just enforces the format.
  */
+import { UpdateFinancialYearEndInput } from './financial-year-end.schemas';
 import { z } from 'zod';
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -44,6 +45,13 @@ export const CreateOrgTenantInput = z
     .object({
         name: NameField,
         slug: SlugField,
+        /**
+         * The client's financial year end (Infleqt Audit 1a, owner decision
+         * 2026-12-10): asked when an audit firm opens a client. Optional, and
+         * the same rule as the workspace setting (`UpdateFinancialYearEndInput`):
+         * both or neither, and a day that exists every year.
+         */
+        financialYearEnd: UpdateFinancialYearEndInput.nullable().optional(),
     })
     .strict();
 

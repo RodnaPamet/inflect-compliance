@@ -25,6 +25,7 @@ function orgCtx(perms: Partial<OrgPermissionSet>): OrgContext {
             canDrillDown: true,
             canExportReports: true,
             canManageTenants: true,
+            canCreateTenants: true,
             canManageMembers: true,
             canConfigureDashboard: true,
             canSetThreatLevel: true,

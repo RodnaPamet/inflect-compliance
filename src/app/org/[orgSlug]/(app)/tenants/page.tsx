@@ -4,6 +4,8 @@ import { getOrgCtx } from '@/app-layer/context';
 import { getPortfolioTenantHealth } from '@/app-layer/usecases/portfolio';
 import { toPlainJson } from '@/lib/server/to-plain-json';
 import { TenantsTable } from './TenantsTable';
+import { ClientsTable } from './ClientsTable';
+import { listFirmClients } from '@/app-layer/usecases/org-tenants';
 
 /**
  * Epic O-4 — Tenant Health list page.
@@ -29,6 +31,13 @@ export default async function OrgTenantsPage({ params }: PageProps) {
         ctx = await getOrgCtx({ orgSlug });
     } catch {
         notFound();
+    }
+
+    // An audit firm's workspaces are its clients (Infleqt Audit 1a), listed
+    // with their year end rather than compliance health.
+    if (ctx.edition === 'AUDIT') {
+        const clients = await listFirmClients(ctx);
+        return <ClientsTable rows={toPlainJson(clients.rows)} truncated={clients.truncated} orgSlug={orgSlug} />;
     }
 
     const rows = await getPortfolioTenantHealth(ctx);
