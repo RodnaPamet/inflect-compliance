@@ -17238,6 +17238,9 @@
       "emptyFilteredDesc": "Няма запис в дневника с това действие. Изберете „Всички действия“, за да видите всички записи.",
       "forbiddenMessage": "Само собствениците и администраторите на организацията четат одитния дневник. Помолете някой от тях.",
       "actionEvalNightlySwitched": "Превключена оценка",
+      "actionProductEditionChanged": "Променено издание на продукта",
+      "productEditionCompliance": "Inflect Compliance",
+      "productEditionAudit": "Infleqt Audit",
       "deniedEvalsSwitchNotOperator": "Опит за превключване на оценка извън организацията на оператора на платформата",
       "evalNightly": {
         "ragas": "Ragas",

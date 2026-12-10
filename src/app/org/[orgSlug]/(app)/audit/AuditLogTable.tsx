@@ -37,6 +37,7 @@ export const ORG_AUDIT_ACTIONS = [
     'ORG_AGENT_SWITCHES_CHANGED',
     'ORG_AGENT_TURN_CAPS_CHANGED',
     'ORG_EVAL_NIGHTLY_SWITCHED',
+    'ORG_PRODUCT_EDITION_CHANGED',
 ] as const;
 
 export type OrgAuditActionValue = (typeof ORG_AUDIT_ACTIONS)[number];
@@ -86,6 +87,7 @@ const ACTION_LABEL_KEY: Record<OrgAuditActionValue, string> = {
     ORG_AGENT_SWITCHES_CHANGED: 'audit.actionAgentSwitchesChanged',
     ORG_AGENT_TURN_CAPS_CHANGED: 'audit.actionAgentTurnCapsChanged',
     ORG_EVAL_NIGHTLY_SWITCHED: 'audit.actionEvalNightlySwitched',
+    ORG_PRODUCT_EDITION_CHANGED: 'audit.actionProductEditionChanged',
 };
 
 type OrgTranslate = ReturnType<typeof useTranslations>;
@@ -108,6 +110,7 @@ const ACTION_VARIANT: Record<OrgAuditActionValue, 'success' | 'error' | 'info' |
     ORG_AGENT_SWITCHES_CHANGED: 'warning',
     ORG_AGENT_TURN_CAPS_CHANGED: 'warning',
     ORG_EVAL_NIGHTLY_SWITCHED: 'warning',
+    ORG_PRODUCT_EDITION_CHANGED: 'warning',
 };
 
 function isKnownAction(action: string): action is OrgAuditActionValue {
@@ -170,6 +173,12 @@ const EVAL_NIGHTLY_LABEL_KEY: Record<string, string> = {
     ragas: 'audit.evalNightly.ragas',
     garak: 'audit.evalNightly.garak',
     inspect: 'audit.evalNightly.inspect',
+};
+
+/** The product editions (Infleqt Audit 0b), by the value the audit row stores. */
+const PRODUCT_EDITION_LABEL_KEY: Record<string, string> = {
+    COMPLIANCE: 'audit.productEditionCompliance',
+    AUDIT: 'audit.productEditionAudit',
 };
 
 /**
@@ -291,6 +300,8 @@ export function summarize(t: OrgTranslate, row: AuditRow): string {
         }
         case 'ORG_EVAL_NIGHTLY_SWITCHED':
             return `${word(t, EVAL_NIGHTLY_LABEL_KEY, d.nightly)}: ${onOff(t, d.before)} → ${onOff(t, d.after)}`;
+        case 'ORG_PRODUCT_EDITION_CHANGED':
+            return `${word(t, PRODUCT_EDITION_LABEL_KEY, d.before)} → ${word(t, PRODUCT_EDITION_LABEL_KEY, d.after)}`;
         default:
             return '';
     }
