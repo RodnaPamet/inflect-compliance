@@ -3,18 +3,34 @@
 > **Status: living design** — a product for audit firms, carved out of Inflect
 > Compliance by an edition setting on the firm's organization, in the same app. The **Current state** section is true
 > today. The **Roadmap** section is the plan, one pull request per subphase,
-> with one issue each. If the code contradicts a fact
+> each a sub-issue of tracking issue #6220. If the code contradicts a fact
 > here, the code wins and the pull request that finds it corrects this
 > document.
 
 ## Current state (true today)
 
-Nothing of Infleqt Audit is built. What it stands on exists in Inflect
-Compliance and is described in `docs/auditor-workspace-design.md`: audits and
-their subpages, fieldwork by the Auditor role, findings review, comments,
-and evidence requests with their screens, notifications and due reminders.
-Organizations hold workspaces, and the External auditor role shows how a role
-is confined to its own pages.
+**The edition setting exists, and no organization has the audit edition.**
+
+- **The setting** (0b, #6271). An organization has a product edition,
+  `COMPLIANCE` by default. Only the platform operator changes it, with the
+  platform key (`POST /api/admin/organizations/:slug/edition`), and every change
+  is a row on the organization's audit trail.
+- **The gates** (0b). In a workspace under an `AUDIT` organization only the
+  pages and API routes listed in `src/lib/edition/edition.ts` are reachable. The
+  edge refuses the rest from the session's claim; the API context builders and
+  the app layout refuse it from the database, for a session and an API key.
+- **Navigation** (0c). In such a workspace the side menu, the command palette,
+  the admin hub, search results and the notification list offer only what the
+  edition lists.
+- **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
+  organization, or with no organization, is Inflect Compliance as before.
+
+Everything else in the roadmap below is unbuilt. What it stands on exists in
+Inflect Compliance and is described in `docs/auditor-workspace-design.md`:
+audits and their subpages, fieldwork by the Auditor role, findings review,
+comments, and evidence requests with their screens, notifications and due
+reminders. Organizations hold workspaces, and the External auditor role shows
+how a role is confined to its own pages.
 
 ## What it is
 

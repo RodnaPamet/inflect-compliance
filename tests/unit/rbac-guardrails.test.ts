@@ -194,7 +194,10 @@ describe('RBAC Guardrail Scans', () => {
             // gated entry is added, and the regression it catches is an entry
             // that is NOT gated, which would leave the count behind.
             expect(content.match(/visible:\s*(?:\w+\()?perms\./g)).toHaveLength(2);
-            expect(content).toMatch(/\.filter\(/);
+            // The permission filter itself, on the items array. A bare
+            // `.filter(` also matched the edition filter beside it (Infleqt
+            // Audit 0c), so deleting this one would have left the check green.
+            expect(content).toMatch(/\]\.filter\(item => \{/);
         });
     });
 

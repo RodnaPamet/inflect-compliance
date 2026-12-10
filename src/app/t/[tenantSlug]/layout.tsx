@@ -70,6 +70,7 @@ export default async function TenantLayout({
             permissions: serverCtx.permissions,
             appPermissions: serverCtx.appPermissions,
             modules: serverCtx.modules,
+            edition: serverCtx.edition,
         }}>
             {children}
         </TenantProvider>

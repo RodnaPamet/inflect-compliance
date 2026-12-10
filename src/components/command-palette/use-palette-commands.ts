@@ -57,6 +57,7 @@ import {
 import { signOut } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, type ComponentType, type SVGProps } from 'react';
+import { useEditionAdmits } from '@/lib/edition/use-edition';
 
 import { Robot } from '@inflect/ui/components/ui/icons/glyphs';
 import { useAssistantOpen } from '@/components/assistant/assistant-open-context';
@@ -121,6 +122,7 @@ export function usePaletteCommands(tenantSlug: string | null): PaletteCommand[] 
     const openAssistant = useCallback(() => {
         setAssistantOpen(true);
     }, [setAssistantOpen]);
+    const editionAdmits = useEditionAdmits();
     const doSignOut = useCallback(() => {
         void signOut({ callbackUrl: '/login' });
     }, []);
@@ -128,7 +130,7 @@ export function usePaletteCommands(tenantSlug: string | null): PaletteCommand[] 
     return useMemo<PaletteCommand[]>(() => {
         if (!tenantSlug) return [];
         const href = (path: string) => tenantPath(tenantSlug, path);
-        return [
+        const commands: PaletteCommand[] = [
             // ─── Navigation ───────────────────────────────────────────
             {
                 id: 'nav:dashboard',
@@ -404,7 +406,10 @@ export function usePaletteCommands(tenantSlug: string | null): PaletteCommand[] 
                 perform: doSignOut,
             },
         ];
-    }, [t, tenantSlug, toggleTheme, doSignOut, assistantAvailable, openAssistant]);
+        // The workspace's product edition (Infleqt Audit 0c): a command that
+        // navigates to a page the edition does not list is not offered.
+        return commands.filter((c) => c.href === undefined || editionAdmits(c.href));
+    }, [t, tenantSlug, toggleTheme, doSignOut, assistantAvailable, openAssistant, editionAdmits]);
 }
 
 /**
