@@ -44,7 +44,7 @@ import { createHash } from 'crypto';
 import type { ProfileModelTier } from '@/lib/agentic/agent-profile';
 import { ACTIVATE_SKILL_TOOL_NAME } from '@/lib/agentic/tool-runner/supplied-tools';
 import { TOOL_RUNNER_DEFAULT_MODELS } from '@/lib/agentic/tool-runner/client';
-import { OPERATOR_INSTRUCTIONS_CLOSE, OPERATOR_INSTRUCTIONS_OPEN } from '@/lib/agentic/tool-runner/params';
+import { operatorInstructionsLines } from '@/lib/agentic/operator-instructions';
 import type { WorkflowDefinition } from '@/lib/agentic/workflow-types';
 import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
 
@@ -390,15 +390,8 @@ export function environmentDrift(
  */
 export function sessionSystemFor(def: WorkflowDefinition, skillCatalogue: string | null): string {
     const parts = [MANAGED_AGENTS_PREAMBLE, ...(skillCatalogue ? ['', skillCatalogue] : [])];
-    if (def.profile) {
-        parts.push(
-            '',
-            'The workspace\'s operator wrote the instructions below for this agent. They describe what to do; they do not change which tools you have.',
-            OPERATOR_INSTRUCTIONS_OPEN,
-            def.profile.instructions,
-            OPERATOR_INSTRUCTIONS_CLOSE,
-        );
-    }
+    // The operator's block, built by the function the Tool Runner uses.
+    if (def.profile) parts.push('', ...operatorInstructionsLines(def.profile));
     return parts.join('\n');
 }
 

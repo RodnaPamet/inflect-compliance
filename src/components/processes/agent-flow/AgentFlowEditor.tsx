@@ -84,6 +84,8 @@ export type FlowRunPreview =
           runAs: 'RUN' | 'TEST_RUN' | null;
           /** Admission refuses this version on every engine: no run receives the message. */
           runRefused: 'PROFILE_FLOW_NOT_RUNNABLE' | 'PROFILE_ENGINE_CANNOT_RUN_PROFILES' | null;
+          /** The operator's block: the instructions and the drawn steps, as the engines send them. */
+          operatorBlock: string;
           message: string;
           readOnly: boolean;
       }
@@ -577,6 +579,17 @@ function CompiledPanel({
                             {preview.readOnly ? ` ${tPanel('compiled.readOnly')}` : ''}
                         </p>
                     )}
+                    {/* Both halves the engine is handed, each from the function it calls:
+                        the operator's block (the instructions and, for a flow, its drawn
+                        steps) and the run message (the platform's own lines). */}
+                    <Heading level={3}>{tPanel('compiled.operatorBlockTitle')}</Heading>
+                    <pre
+                        className="whitespace-pre-wrap rounded-md border border-border-subtle bg-bg-subtle p-3 text-xs text-content-default"
+                        data-testid="agent-flow-compiled-operator-block"
+                    >
+                        {preview.operatorBlock}
+                    </pre>
+                    <Heading level={3}>{tPanel('compiled.messageTitle')}</Heading>
                     <pre
                         className="whitespace-pre-wrap rounded-md border border-border-subtle bg-bg-subtle p-3 text-xs text-content-default"
                         data-testid="agent-flow-compiled-message"

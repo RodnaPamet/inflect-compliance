@@ -45,10 +45,12 @@
  * A version carrying a FLOW (Phase 1 of `docs/ai-architecture/langflow.md`) is
  * compiled with it: the content hash recomputed covers the flow, a stored flow
  * this build cannot read or whose tools disagree with `toolNames` resolves to
- * nothing, and a flow with no propose node makes the definition read-only. It
- * RESOLVES but does not RUN: admission refuses it on every engine
- * (`PROFILE_FLOW_NOT_RUNNABLE`, `runsFlows`) until Phase 5 gives an engine a
- * way to perform every step a flow can draw, a `subagent` step included.
+ * nothing, and a flow with no propose node makes the definition read-only.
+ * It RUNS only on an engine that performs every step it draws
+ * (`flowStepKindsNotRun`): admission refuses any other with
+ * `PROFILE_FLOW_NOT_RUNNABLE`, naming the step kinds. Since Phase 5.2 the Tool
+ * Runner performs read, propose and synthesis steps; a `subagent` step runs on
+ * no engine until 5.6.
  *
  * A version carrying SUB-AGENTS (Step 2e) is compiled with them, read back
  * strictly, and its content hash covers them. Admission and resume refuse it
@@ -87,7 +89,7 @@ import {
     parseStoredProfileSubagents,
     profileEngineRequestFor,
     runsDeferrals,
-    runsFlows,
+    flowStepKindsNotRun,
     runsProfiles,
     runsSubagents,
     type ProfileSkillRef,
@@ -95,6 +97,7 @@ import {
     type ProfileTrigger,
 } from '@/lib/agentic/agent-profile';
 import { compileFlow, flowToolsAgree, parseStoredAgentFlow, type CompiledFlow } from '@/lib/agentic/agent-flow';
+import { operatorInstructionsLines } from '@/lib/agentic/operator-instructions';
 import { runMessage } from '@/lib/agentic/flue/run-message';
 import { readRecordedRunDriver, readStoredDriverMode } from '@/lib/agentic/agent-driver-stored-mode';
 import { assertManagedAgentsOn } from '@/lib/agentic/managed-agents-switch';
@@ -117,11 +120,11 @@ export type ProfileRunRefusal =
     | 'PROFILE_TRIGGER_NOT_ALLOWED'
     | 'AD_HOC_QUESTION_USE_QUESTIONS_ROUTE';
 
-function refuse(reason: ProfileRunRefusal, message: string): AppError {
+function refuse(reason: ProfileRunRefusal, message: string, extra: Record<string, unknown> = {}): AppError {
     if (reason === 'PROFILE_AGENT_MISMATCH') {
-        return new AppError(`${reason}: ${message}`, 'FORBIDDEN', 403, true, { reason });
+        return new AppError(`${reason}: ${message}`, 'FORBIDDEN', 403, true, { reason, ...extra });
     }
-    return new ValidationError(`${reason}: ${message}`, { reason });
+    return new ValidationError(`${reason}: ${message}`, { reason, ...extra });
 }
 
 /**
@@ -460,9 +463,12 @@ export async function resolvePinnedRunDefinition(
         testRun: parsed.testRun,
         engine: profileEngineRequestFor(recorded),
     });
-    // Admission refuses a flow version on every engine; a run carrying one was
-    // not admitted by this build, so it continues as nothing.
-    if (!def || (def.profile?.flow && !runsFlows(def.driver ?? 'static'))) return undefined;
+    // A flow whose steps this engine does not all perform: a run carrying one
+    // was not admitted by this build, so it continues as nothing rather than
+    // with a step drawn and never performed.
+    if (!def || (def.profile?.flow && flowStepKindsNotRun(def.driver ?? 'static', def.profile.flow).length > 0)) {
+        return undefined;
+    }
     // Nor a version with sub-agents on an engine that does not run them: a run
     // admitted by a build that did, resumed by one that does not, continues as
     // nothing rather than half-delegated.
@@ -495,14 +501,17 @@ export function assertEngineRunsProfiles(driver: AgentDriver, profile: ProfileRu
                 'instructions is available.',
         );
     }
-    // A drawn flow runs only on an engine that performs every step it can
-    // draw. None does before Phase 5: a `subagent` step would be a line the
-    // model cannot act on, recorded as drawn and never performed.
-    if (profile.flow && !runsFlows(driver)) {
+    // A drawn flow runs only on an engine that performs EVERY step it draws:
+    // a step the engine cannot act on would be a line the model cannot follow,
+    // recorded as drawn and never performed. The kinds it does not perform
+    // are named.
+    const notRun = profile.flow ? flowStepKindsNotRun(driver, profile.flow) : [];
+    if (notRun.length > 0) {
         throw refuse(
             'PROFILE_FLOW_NOT_RUNNABLE',
-            'This version carries a drawn flow, and no engine performs a drawn flow yet. Write a version ' +
-                'without a flow to run this profile.',
+            `This version's flow draws ${notRun.join(', ')} step(s), which the ${driver} engine does not perform. ` +
+                'It is refused rather than run with a step drawn and never performed.',
+            { stepKinds: notRun },
         );
     }
     // A version with sub-agents runs only on an engine that runs them (Step 2e):
@@ -537,9 +546,16 @@ export type ProfileRunPreview =
           /**
            * Set when admission would refuse this version on EVERY engine, so no
            * run — whatever `runAs` says it would be — receives the message.
-           * `PROFILE_FLOW_NOT_RUNNABLE` for any flow version until Phase 5.
+           * `PROFILE_FLOW_NOT_RUNNABLE` for a flow drawing a step no engine
+           * performs (a `subagent` step, until 5.6).
            */
           readonly runRefused: ProfileRunRefusedOnEveryEngine | null;
+          /**
+           * The operator's block, from `operatorInstructionsLines`, the
+           * function both profile engines put in the system prompt: the
+           * instructions and, for a flow version, its drawn steps (5.2).
+           */
+          readonly operatorBlock: string;
           /** The run message, from `runMessage`, the function the engines call. */
           readonly message: string;
           /** The run is offered the read surface only. */
@@ -592,6 +608,7 @@ export async function previewProfileRunMessage(
         version: row.version,
         runAs,
         runRefused: refusedOnEveryEngine(def.profile),
+        operatorBlock: operatorInstructionsLines(def.profile).join('\n'),
         message: runMessage(def),
         readOnly: def.readOnly === true,
     };
@@ -604,7 +621,7 @@ export type ProfileRunRefusedOnEveryEngine = 'PROFILE_FLOW_NOT_RUNNABLE' | 'PROF
  * Would admission refuse this version on every engine there is? Asked through
  * `assertEngineRunsProfiles` itself, once per driver, so the panel cannot say
  * "a run receives this message" for a version admission refuses — which,
- * before Phase 5, is every version carrying a flow.
+ * since Phase 5.2, is a version whose flow draws a step no engine performs.
  *
  * Sub-agents and deferred tools are not named here (#5764): the Tool Runner
  * runs both, so neither refuses a version on every engine. Should a brake on

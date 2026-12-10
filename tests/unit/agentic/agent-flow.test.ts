@@ -18,6 +18,14 @@ import {
     type AgentFlow,
 } from '@/lib/agentic/agent-flow';
 import { runMessage } from '@/lib/agentic/flue/run-message';
+import { flowStepKindsNotRun } from '@/lib/agentic/agent-profile';
+import {
+    OPERATOR_FLOW_INTRO,
+    OPERATOR_INSTRUCTIONS_CLOSE,
+    OPERATOR_INSTRUCTIONS_INTRO,
+    OPERATOR_INSTRUCTIONS_OPEN,
+    operatorInstructionsLines,
+} from '@/lib/agentic/operator-instructions';
 import { AgentProfileVersionSchema } from '@/app-layer/schemas/agent-profile.schemas';
 import type { WorkflowDefinition, ProfileRunSpec } from '@/lib/agentic/workflow-types';
 import { assertEngineRunsProfiles } from '@/app-layer/usecases/agent-profile-runs';
@@ -127,18 +135,49 @@ describe('compileFlow', () => {
         expect(parseStoredAgentFlow(JSON.stringify({ nodes: [READ('a'), READ('b')], edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'a' }] }))).toBeNull();
     });
 
-    it('the run message lists a flow whole, in order, and every other definition exactly as before', () => {
+    it('a flow rides in the operator\'s block, whole and in order; the run message stays the platform\'s own (5.2)', () => {
         const flow = compileFlow(ok({ nodes: [SYNTH('b'), READ('a')], edges: [{ from: 'a', to: 'b' }] }));
         const def = {
             description: 'Run an agent profile.',
             steps: [{ kind: 'SYNTHESIS', label: 'answer', synthesize: () => ({ text: '' }) }],
         } as Pick<WorkflowDefinition, 'description' | 'steps'>;
-        const withFlow = runMessage({ ...def, profile: { flow } as WorkflowDefinition['profile'] });
-        expect(withFlow).toContain('1. [READ] read a (tool: list_risks)\n2. [SYNTHESIS] answer b');
-        expect(withFlow).not.toContain('[SYNTHESIS] answer\n');
-        expect(runMessage(def)).toBe(
-            'Run an agent profile.\n\nCover the following, in order. Use the tools you have been given; do not assume.\n1. [SYNTHESIS] answer',
+        const plain =
+            'Run an agent profile.\n\nCover the following, in order. Use the tools you have been given; do not assume.\n1. [SYNTHESIS] answer';
+        // The operator's labels never reach the run message, whose step list is
+        // the platform's scaffolding: a flow version's message is a plain one's.
+        expect(runMessage({ ...def, profile: { flow } as WorkflowDefinition['profile'] })).toBe(plain);
+        expect(runMessage(def)).toBe(plain);
+        // They ride inside the operator's fence, after the instructions.
+        const block = operatorInstructionsLines({ instructions: 'Do the review.', flow }).join('\n');
+        expect(block).toBe(
+            [
+                OPERATOR_INSTRUCTIONS_INTRO,
+                OPERATOR_INSTRUCTIONS_OPEN,
+                'Do the review.',
+                '',
+                OPERATOR_FLOW_INTRO,
+                '1. [READ] read a (tool: list_risks)',
+                '2. [SYNTHESIS] answer b',
+                OPERATOR_INSTRUCTIONS_CLOSE,
+            ].join('\n'),
         );
+        // A version with no flow keeps its block exactly.
+        expect(operatorInstructionsLines({ instructions: 'Do the review.' })).toEqual([
+            OPERATOR_INSTRUCTIONS_INTRO,
+            OPERATOR_INSTRUCTIONS_OPEN,
+            'Do the review.',
+            OPERATOR_INSTRUCTIONS_CLOSE,
+        ]);
+    });
+
+    it('the Tool Runner performs read, propose and synthesis steps; a sub-agent step runs on no engine yet', () => {
+        const readOnly = compileFlow(ok({ nodes: [READ('a'), SYNTH('b')], edges: [{ from: 'a', to: 'b' }] }));
+        expect(flowStepKindsNotRun('tool-runner', readOnly)).toEqual([]);
+        const withSub = { stepsSpec: [...readOnly.stepsSpec, { kind: 'SUBAGENT' as const, label: 'x' }] };
+        expect(flowStepKindsNotRun('tool-runner', withSub)).toEqual(['SUBAGENT']);
+        for (const driver of ['static', 'flue', 'managed-agents'] as const) {
+            expect(flowStepKindsNotRun(driver, readOnly)).toEqual(['READ', 'SYNTHESIS']);
+        }
     });
 });
 
@@ -202,7 +241,7 @@ describe('what the approver is shown is everything the hash covers', () => {
     });
 });
 
-describe('admission: a drawn flow runs on no engine before Phase 5', () => {
+describe('admission: a drawn flow runs only on an engine that performs every step it draws', () => {
     const spec = (flow?: ProfileRunSpec['flow']): ProfileRunSpec =>
         ({ ...(flow ? { flow } : {}) }) as unknown as ProfileRunSpec;
     const reasonOfCall = (fn: () => void): string => {
@@ -219,5 +258,23 @@ describe('admission: a drawn flow runs on no engine before Phase 5', () => {
         expect(reasonOfCall(() => assertEngineRunsProfiles('tool-runner', spec(compiled)))).toBe('PROFILE_FLOW_NOT_RUNNABLE');
         expect(reasonOfCall(() => assertEngineRunsProfiles('tool-runner', spec()))).toBe('NO_REFUSAL');
         expect(reasonOfCall(() => assertEngineRunsProfiles('static', spec(compiled)))).toBe('PROFILE_NEEDS_REASONING_ENGINE');
+    });
+
+    it('a flow of read, propose and synthesis steps runs on the Tool Runner, and on no other engine (5.2)', () => {
+        const compiled = compileFlow(ok({ nodes: [READ('a'), PROPOSE('b'), SYNTH('c')], edges: [{ from: 'a', to: 'c' }] }));
+        expect(reasonOfCall(() => assertEngineRunsProfiles('tool-runner', spec(compiled)))).toBe('NO_REFUSAL');
+        // Managed Agents runs profiles but performs no flow step yet.
+        expect(reasonOfCall(() => assertEngineRunsProfiles('managed-agents', spec(compiled)))).toBe('PROFILE_FLOW_NOT_RUNNABLE');
+    });
+
+    it('the refusal names the step kinds the engine does not perform', () => {
+        const compiled = compileFlow(ok({ nodes: [READ('a'), { key: 'b', kind: 'subagent', label: 'rate', profileRef: 'p' }], edges: [] }));
+        let details: unknown = null;
+        try {
+            assertEngineRunsProfiles('tool-runner', spec(compiled));
+        } catch (err) {
+            details = (err as { details?: unknown }).details;
+        }
+        expect(details).toMatchObject({ reason: 'PROFILE_FLOW_NOT_RUNNABLE', stepKinds: ['SUBAGENT'] });
     });
 });

@@ -42,6 +42,7 @@ import type { AgentProfileVersionInput } from '@/app-layer/schemas/agent-profile
 import { profileRunKey } from '@/lib/agentic/agent-profile';
 import type { AgentFlow } from '@/lib/agentic/agent-flow';
 import { runMessage } from '@/lib/agentic/flue/run-message';
+import { systemBlocksFor } from '@/lib/agentic/tool-runner/params';
 import { draftFromFlow, flowVersionBody } from '@/lib/processes/agent-flow/agent-flow-document';
 import type { RequestContext } from '@/app-layer/types';
 import { makeRequestContext } from '../helpers/make-context';
@@ -171,22 +172,28 @@ describeFn('the flow editor’s reads, and its one write (real DB)', () => {
         await prisma.$disconnect();
     });
 
-    it('the Compiled panel’s message equals the engine’s, byte for byte', async () => {
+    it('the Compiled panel shows what the engine is handed, byte for byte: the operator’s block and the run message', async () => {
         const preview = await previewProfileRunMessage(author(), AGENTS.ed, 1);
         expect(preview.state).toBe('SHOWN');
         if (preview.state !== 'SHOWN') return;
         expect(preview.runAs).toBe('RUN');
-        // In force, yet no run receives it: admission refuses a flow version
-        // on every engine until Phase 5, and the panel must say so.
-        expect(preview.runRefused).toBe('PROFILE_FLOW_NOT_RUNNABLE');
+        // A flow of read and synthesis steps runs on the Tool Runner (5.2), so
+        // a run of the version in force receives it, and no other engine runs it.
+        expect(preview.runRefused).toBeNull();
         const { def } = await resolveRunDefinition(author(), profileRunKey(edProfileId, 1), { trigger: 'ASK' });
         for (const driver of AGENT_DRIVERS) {
-            expect(() => assertEngineRunsProfiles(driver, def.profile!)).toThrow();
+            if (driver === 'tool-runner') expect(() => assertEngineRunsProfiles(driver, def.profile!)).not.toThrow();
+            else expect(() => assertEngineRunsProfiles(driver, def.profile!)).toThrow();
         }
         expect(preview.message).toBe(runMessage(def));
-        // And it is the flow's specification, steps in run order.
-        expect(preview.message).toContain('1. [READ] Gather the open risks (tool: list_risks)');
-        expect(preview.message).toContain('3. [SYNTHESIS] Summarise by owner');
+        // The Tool Runner's system prompt carries the operator's block exactly.
+        const system = systemBlocksFor(def) as Array<{ text: string }>;
+        expect(system[0].text.endsWith(preview.operatorBlock)).toBe(true);
+        // The drawn steps are the operator's text: in their block, in run order,
+        // and not in the run message, which stays the platform's own.
+        expect(preview.operatorBlock).toContain('1. [READ] Gather the open risks (tool: list_risks)');
+        expect(preview.operatorBlock).toContain('3. [SYNTHESIS] Summarise by owner');
+        expect(preview.message).not.toContain('Gather the open risks');
         expect(preview.readOnly).toBe(true);
     });
 
@@ -228,6 +235,6 @@ describeFn('the flow editor’s reads, and its one write (real DB)', () => {
         // A draft has no run, but the panel still shows the message it would send.
         const preview = await previewProfileRunMessage(author(), AGENTS.ed, 2);
         expect(preview.state === 'SHOWN' && preview.runAs).toBeNull();
-        expect(preview.state === 'SHOWN' && preview.message).toContain('Gather every open risk');
+        expect(preview.state === 'SHOWN' && preview.operatorBlock).toContain('Gather every open risk');
     });
 });

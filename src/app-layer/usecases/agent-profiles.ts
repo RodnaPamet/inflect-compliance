@@ -102,6 +102,8 @@ import {
     PROFILE_REJECTION_REASON_MAX_CHARS,
     checkProfileDeferredTools,
     checkProfileSubagents,
+    flowStepKindsNotRun,
+    profileEngineRequestFor,
     parseStoredProfileSubagents,
     profileNamesNoReadTool,
     profileRunKey,
@@ -121,6 +123,7 @@ import type { AgentProfileVersionInput } from '../schemas/agent-profile.schemas'
 import { getAgentDriverSetting } from './agent-driver-setting';
 import {
     checkAgentFlow,
+    compileFlow,
     flowLabels,
     flowSubagentRefs,
     flowToolNames,
@@ -1309,6 +1312,13 @@ export interface AgentProfileVersionView {
     /** The drawn flow, or null. Read back for the reviewer; never in an audit row. */
     flow: AgentFlow | null;
     /**
+     * The flow's step kinds the engine this workspace runs profiles on does not
+     * perform (`flowStepKindsNotRun`, Phase 5.2): admission refuses a run of
+     * the version while it is non-empty, so the Behaviour tab disables Test
+     * run by it. `[]` for a version with no flow.
+     */
+    flowStepsNotRun: string[];
+    /**
      * The inline sub-agents (Step 2e), in name order, or `[]` for a version
      * with none. Read back for the reviewer, instructions included; never in
      * an audit row. A stored list this build cannot read is `[]` here and is
@@ -1587,14 +1597,20 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             : newest;
         const labels = await memberLabels(db, ctx, rows.flatMap((r) => [r.authoredByUserId, ...(r.decidedByUserId ? [r.decidedByUserId] : [])]));
         const person = (userId: string): AgentProfilePerson => ({ label: labels.get(userId) ?? null, isViewer: userId === ctx.userId });
-        const versions: AgentProfileVersionView[] = rows.map((r) => ({
+        // The engine a run of a version would be asked for (the workspace's
+        // choice), so `flowStepsNotRun` names what admission would refuse.
+        const profileEngine = profileEngineRequestFor(engine.mode);
+        const versions: AgentProfileVersionView[] = rows.map((r) => {
+            const flow = r.flowJson === null ? null : parseStoredAgentFlow(r.flowJson);
+            return {
             id: r.id,
             version: r.version,
             status: r.status,
             instructions: r.instructions,
             instructionsHash: r.instructionsHash,
             toolNames: r.toolNames,
-            flow: r.flowJson === null ? null : parseStoredAgentFlow(r.flowJson),
+            flow,
+            flowStepsNotRun: flow ? flowStepKindsNotRun(profileEngine, compileFlow(flow)) : [],
             subagents:
                 r.subagentsJson === null
                     ? []
@@ -1621,7 +1637,8 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
             retiredAt: r.retiredAt?.toISOString() ?? null,
             createdAt: r.createdAt.toISOString(),
             canDecide: r.status === 'SUBMITTED' && !ctx.apiKeyId && r.authoredByUserId !== ctx.userId,
-        }));
+            };
+        });
         return {
             profile: {
                 profileId: profile.id,

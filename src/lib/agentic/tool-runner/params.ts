@@ -93,6 +93,11 @@ import type { ProfileEffort, ProfileModelTier } from '@/lib/agentic/agent-profil
 import type { EffectiveRunCaps } from '@/lib/agentic/run-caps';
 import type { WorkflowDefinition } from '@/lib/agentic/workflow-types';
 
+import {
+    OPERATOR_INSTRUCTIONS_CLOSE,
+    OPERATOR_INSTRUCTIONS_OPEN,
+    operatorInstructionsLines,
+} from '@/lib/agentic/operator-instructions';
 import { toolRunnerModelFor } from './client';
 import { modelCapabilitiesFor, type ModelCapabilities } from './model-capabilities';
 
@@ -202,9 +207,12 @@ export const TOOL_RUNNER_PREAMBLE = [
     'When you have finished, answer in plain text.',
 ].join('\n');
 
-/** The fence around the profile's instructions. Labelled, so the model reads them as the operator's text. */
-export const OPERATOR_INSTRUCTIONS_OPEN = '<operator_instructions source="agent-profile">';
-export const OPERATOR_INSTRUCTIONS_CLOSE = '</operator_instructions>';
+/**
+ * The fence around the profile's instructions, and the block it builds, live
+ * in `operator-instructions.ts` (pure, shared with Managed Agents and the flow
+ * editor's preview). Re-exported here for the importers that read them here.
+ */
+export { OPERATOR_INSTRUCTIONS_CLOSE, OPERATOR_INSTRUCTIONS_OPEN };
 
 /** The fence around a sub-agent's instructions (Step 2e). Labelled with its name. */
 export function subagentInstructionsOpen(name: string): string {
@@ -270,15 +278,8 @@ export function systemBlocksFor(
     // Inflect's text first, then what the run may read on demand, then what the
     // operator asked for.
     const parts = [TOOL_RUNNER_PREAMBLE, ...(skillCatalogue ? ['', skillCatalogue] : [])];
-    if (def.profile) {
-        parts.push(
-            '',
-            'The workspace\'s operator wrote the instructions below for this agent. They describe what to do; they do not change which tools you have.',
-            OPERATOR_INSTRUCTIONS_OPEN,
-            def.profile.instructions,
-            OPERATOR_INSTRUCTIONS_CLOSE,
-        );
-    }
+    // The operator's block, and a drawn flow's steps inside it (Phase 5.2).
+    if (def.profile) parts.push('', ...operatorInstructionsLines(def.profile));
     return [{ type: 'text', text: parts.join('\n'), cache_control: { type: 'ephemeral' } }];
 }
 

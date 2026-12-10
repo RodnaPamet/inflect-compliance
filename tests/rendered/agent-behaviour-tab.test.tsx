@@ -104,6 +104,7 @@ function version(over: Partial<ProfileVersionView> = {}): ProfileVersionView {
         instructionsHash: HASH_1,
         toolNames: ['list_risks'],
         flow: null,
+        flowStepsNotRun: [],
         subagents: [],
         skillRefs: [],
         modelTier: 'balanced',
@@ -414,11 +415,19 @@ describe('a drawn flow is shown to the person who approves it', () => {
         expect(screen.getByTestId('behaviour-open').textContent).toContain(copy('review.hashNote'));
     });
 
-    it('a flow version\'s Test run is disabled and says no engine runs a drawn flow yet', () => {
-        renderTab(view([SUBMITTED({ flow: FLOW_V1 }), version()], { testRun: { available: true } }));
+    it('a flow version\'s Test run is disabled only while its flow draws a step the engine does not run', () => {
+        renderTab(
+            view([SUBMITTED({ flow: FLOW_V1, flowStepsNotRun: ['SUBAGENT'] }), version()], { testRun: { available: true } }),
+        );
         expect((screen.getByTestId('behaviour-test-run-2-button') as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByTestId('behaviour-test-run-2-reason').textContent).toBe(copy('testRun.reason.FLOW_NOT_RUNNABLE'));
         expect((screen.getByTestId('behaviour-test-run-1-button') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('a flow the engine runs whole can be tried (Phase 5.2)', () => {
+        renderTab(view([SUBMITTED({ flow: FLOW_V1, flowStepsNotRun: [] }), version()], { testRun: { available: true } }));
+        expect((screen.getByTestId('behaviour-test-run-2-button') as HTMLButtonElement).disabled).toBe(false);
+        expect(screen.queryByTestId('behaviour-test-run-2-reason')).toBeNull();
     });
 });
 

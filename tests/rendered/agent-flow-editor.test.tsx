@@ -123,7 +123,8 @@ function props(over: Partial<AgentFlowEditorProps> = {}): AgentFlowEditorProps {
             version: 2,
             runAs: null,
             runRefused: null,
-            message: 'THE SERVER MESSAGE\n1. [READ] Read posture',
+            operatorBlock: 'THE OPERATOR BLOCK\n1. [READ] Read posture',
+            message: 'THE SERVER MESSAGE',
             readOnly: true,
         },
         toolStates: [
@@ -264,11 +265,14 @@ describe('the one write', () => {
 });
 
 describe('the Compiled panel (Phase 4)', () => {
-    it('shows the server’s run message and tool verdicts verbatim', () => {
+    it('shows the server’s operator block, run message and tool verdicts verbatim', () => {
         render(<AgentFlowEditor {...props()} />);
-        expect(screen.getByTestId('agent-flow-compiled-message').textContent).toBe(
-            'THE SERVER MESSAGE\n1. [READ] Read posture',
+        // Both halves the engine is handed (5.2): the drawn steps ride in the
+        // operator's block, the run message is the platform's own.
+        expect(screen.getByTestId('agent-flow-compiled-operator-block').textContent).toBe(
+            'THE OPERATOR BLOCK\n1. [READ] Read posture',
         );
+        expect(screen.getByTestId('agent-flow-compiled-message').textContent).toBe('THE SERVER MESSAGE');
         expect(screen.getByTestId('agent-flow-compiled-tool-list_risks').textContent).toMatch(
             /no longer granted this tool/,
         );
@@ -284,7 +288,7 @@ describe('the Compiled panel (Phase 4)', () => {
             />,
         );
         expect(screen.getByTestId('agent-flow-compiled-refused').textContent).toMatch(
-            /no engine performs a drawn flow yet/,
+            /draws a sub-agent step, which no engine performs yet/,
         );
         expect(screen.queryByTestId('agent-flow-compiled-run-as')).toBeNull();
         expect(screen.getByTestId('agent-flow-editor').textContent).not.toMatch(/a run receives this message/);
@@ -294,10 +298,11 @@ describe('the Compiled panel (Phase 4)', () => {
         render(<AgentFlowEditor {...props()} />);
         fireEvent.click(screen.getByTestId('agent-flow-add-synthesis'));
         expect(screen.getByTestId('agent-flow-compiled-stale')).toBeTruthy();
-        // The message shown is still the server's, never one computed here.
-        expect(screen.getByTestId('agent-flow-compiled-message').textContent).toBe(
-            'THE SERVER MESSAGE\n1. [READ] Read posture',
+        // What is shown is still the server's, never computed here.
+        expect(screen.getByTestId('agent-flow-compiled-operator-block').textContent).toBe(
+            'THE OPERATOR BLOCK\n1. [READ] Read posture',
         );
+        expect(screen.getByTestId('agent-flow-compiled-message').textContent).toBe('THE SERVER MESSAGE');
     });
 });
 

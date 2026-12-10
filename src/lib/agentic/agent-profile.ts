@@ -18,6 +18,7 @@
 import { MCP_PROPOSE_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 
 import type { AgentDriver } from './agent-driver';
+import type { FlowStepSpec } from './agent-flow';
 import { ENGINE_CAPS } from './workflow-types';
 
 /**
@@ -216,31 +217,62 @@ export function profileEngineRequestFor(mode: string | null | undefined): AgentD
 }
 
 /**
- * DOES THIS ENGINE PERFORM A PROFILE VERSION'S DRAWN FLOW — every step of it,
- * including a `subagent` step, which hands work to another profile?
+ * WHICH STEPS OF A DRAWN FLOW DOES THIS ENGINE PERFORM (Phase 5 of
+ * `docs/ai-architecture/langflow.md`)?
  *
- * FALSE FOR EVERY ENGINE until Phase 5 of `docs/ai-architecture/langflow.md`.
- * No engine has a delegation tool, so a `subagent` step would reach the model
- * as a line it cannot act on, and the run would settle COMPLETED with the
- * delegation recorded as drawn and never performed: a step that looks enforced
+ * Per engine AND per step kind, because a flow runs only on an engine that
+ * performs EVERY step it draws: a step the engine cannot act on would reach the
+ * model as a line it cannot follow, and the run would settle COMPLETED with
+ * that step recorded as drawn and never performed — a step that looks enforced
  * and is not, the rule `agent-flow.ts` refuses a checkpoint by. So admission
- * refuses a flow version (`PROFILE_FLOW_NOT_RUNNABLE`) on every engine, before
- * the run row exists, and a version with a flow is created, approved and
- * resolved but never run. Turning an entry on is Phase 5's diff, beside the
- * engine support that makes every node kind real.
+ * refuses a flow carrying any step its engine does not perform
+ * (`PROFILE_FLOW_NOT_RUNNABLE`, naming the kinds), before the run row exists.
  *
- * A `Record<AgentDriver, boolean>`, as `RUNS_PROFILES` is, so a new driver is
- * a compile error until it is classified here.
+ *   - READ, PROPOSE and SYNTHESIS on the Tool Runner (5.2, 2026-12-10): a read
+ *     or propose step names a tool the version is granted, which the run is
+ *     offered and calls through the funnel like any other, and the drawn steps
+ *     reach the model inside the operator's block (`operator-instructions.ts`).
+ *   - SUBAGENT on no engine yet: it names another profile, and no engine hands
+ *     work to one. 5.6 makes it name one of the version's own inline
+ *     sub-agents, which the Tool Runner's `delegate` runs.
+ *   - Managed Agents, Flue and the static engine: none. Turning an entry on is
+ *     a reviewed diff, beside the engine support that makes the step real.
+ *
+ * A `Record` over the drivers and the step kinds, so a new driver or a new
+ * step kind is a compile error until it is classified here.
  */
-const RUNS_FLOWS: Readonly<Record<AgentDriver, boolean>> = {
-    static: false,
-    flue: false,
-    'tool-runner': false,
-    'managed-agents': false,
+const NO_FLOW_STEPS: Readonly<Record<FlowStepSpec['kind'], boolean>> = {
+    READ: false,
+    PROPOSE: false,
+    SYNTHESIS: false,
+    SUBAGENT: false,
 };
 
-export function runsFlows(driver: AgentDriver): boolean {
-    return RUNS_FLOWS[driver];
+const RUNS_FLOW_STEPS: Readonly<Record<AgentDriver, Readonly<Record<FlowStepSpec['kind'], boolean>>>> = {
+    static: NO_FLOW_STEPS,
+    flue: NO_FLOW_STEPS,
+    'tool-runner': {
+        READ: true,
+        PROPOSE: true,
+        SYNTHESIS: true,
+        SUBAGENT: false,
+    },
+    'managed-agents': NO_FLOW_STEPS,
+};
+
+/**
+ * The step kinds of `flow` this engine does not perform, each named once, in
+ * the order they first appear. Empty means the engine runs the whole flow.
+ */
+export function flowStepKindsNotRun(
+    driver: AgentDriver,
+    flow: { readonly stepsSpec: readonly Pick<FlowStepSpec, 'kind'>[] },
+): FlowStepSpec['kind'][] {
+    const out: FlowStepSpec['kind'][] = [];
+    for (const step of flow.stepsSpec) {
+        if (!RUNS_FLOW_STEPS[driver][step.kind] && !out.includes(step.kind)) out.push(step.kind);
+    }
+    return out;
 }
 
 /*
