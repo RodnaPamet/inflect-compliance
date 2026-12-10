@@ -26,6 +26,11 @@
  * zero chunks is not a read file (a CHECK holds that too). Nothing here logs a
  * byte of the document.
  *
+ * A READY file's passages are then embedded (#6288,
+ * `nis2-external-passages.ts`). That is best effort: a refused route or a
+ * failed call leaves the file READY with passages the evaluation embeds
+ * before it reads them, and is logged with its reason, never thrown.
+ *
  * @module app-layer/services/nis2-external-extract
  */
 import { buildSystemContext } from '@/app-layer/context-system';
@@ -33,6 +38,8 @@ import { chunkStoredFile, type FileChunkDeps } from './knowledge-file-chunks';
 import { runInTenantContext } from '@/lib/db-context';
 import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { recordNis2ExternalExtract } from '@/lib/observability/integration-metrics';
+import { logger } from '@/lib/observability/logger';
+import { embedAssessmentPassages, type PassageEmbedDeps } from './nis2-external-passages';
 import type { RequestContext } from '@/app-layer/types';
 
 export type Nis2ExternalExtractOutcome =
@@ -74,9 +81,13 @@ async function settle(
     return updated.count > 0;
 }
 
+export interface Nis2ExternalExtractDeps extends FileChunkDeps {
+    readonly embed?: PassageEmbedDeps;
+}
+
 export async function extractNis2ExternalFile(
     input: { tenantId: string; fileId: string },
-    deps: FileChunkDeps = {},
+    deps: Nis2ExternalExtractDeps = {},
 ): Promise<Nis2ExternalExtractResult> {
     const started = performance.now();
     const result = await extract(input, deps);
@@ -85,7 +96,29 @@ export async function extractNis2ExternalFile(
         reason: result.reason,
         durationMs: performance.now() - started,
     });
+    if (result.outcome === 'READY') await embedReadFile(input, deps.embed);
     return result;
+}
+
+/** Embed a file just read. Best effort: the evaluation catches up whatever this leaves. */
+async function embedReadFile(input: { tenantId: string; fileId: string }, deps?: PassageEmbedDeps): Promise<void> {
+    try {
+        const embedded = await embedAssessmentPassages(extractContext(input.tenantId), { fileId: input.fileId }, deps);
+        if (!embedded.ok) {
+            logger.warn('nis2-external: passages not embedded', {
+                component: 'nis2-external-extract',
+                fileId: input.fileId,
+                reason: embedded.reason === 'ROUTE_REFUSED' ? embedded.refusal : embedded.failure,
+                embedded: embedded.embedded,
+            });
+        }
+    } catch (err) {
+        logger.warn('nis2-external: embedding pass threw', {
+            component: 'nis2-external-extract',
+            fileId: input.fileId,
+            error: err instanceof Error ? err.name : 'unknown',
+        });
+    }
 }
 
 async function extract(

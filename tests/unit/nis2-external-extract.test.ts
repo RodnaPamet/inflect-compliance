@@ -7,14 +7,19 @@
 jest.mock('@/app-layer/services/knowledge-file-chunks', () => ({ chunkStoredFile: jest.fn() }));
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 jest.mock('@/lib/observability/integration-metrics', () => ({ recordNis2ExternalExtract: jest.fn() }));
+jest.mock('@/app-layer/services/nis2-external-passages', () => ({
+    embedAssessmentPassages: jest.fn(async () => ({ ok: true, embedded: 1, calls: 1, model: 'm' })),
+}));
 
 import { extractNis2ExternalFile } from '@/app-layer/services/nis2-external-extract';
 import { chunkStoredFile } from '@/app-layer/services/knowledge-file-chunks';
 import { runInTenantContext } from '@/lib/db-context';
 import { recordNis2ExternalExtract } from '@/lib/observability/integration-metrics';
+import { embedAssessmentPassages } from '@/app-layer/services/nis2-external-passages';
 
 const cut = chunkStoredFile as jest.MockedFunction<typeof chunkStoredFile>;
 const run = runInTenantContext as jest.MockedFunction<typeof runInTenantContext>;
+const embed = embedAssessmentPassages as jest.MockedFunction<typeof embedAssessmentPassages>;
 
 function fakeDb(status = 'PENDING') {
     const row = { status, statusReason: null as string | null };
@@ -85,5 +90,39 @@ describe('extractNis2ExternalFile', () => {
         fakeDb('READY');
         expect(await extractNis2ExternalFile(input)).toEqual({ outcome: 'NOT_PENDING', chunks: 0, chars: 0 });
         expect(cut).not.toHaveBeenCalled();
+    });
+
+    describe('embedding the passages of a READY file (#6288)', () => {
+        it('embeds the file it just read, and only that file', async () => {
+            fakeDb();
+            cut.mockResolvedValueOnce({ ok: true, chunks: [located('Policy text')] } as never);
+            await extractNis2ExternalFile(input);
+            expect(embed).toHaveBeenCalledTimes(1);
+            expect(embed.mock.calls[0][1]).toEqual({ fileId: 'f1' });
+        });
+
+        it('keeps the file READY when the embedding route is refused', async () => {
+            const { row } = fakeDb();
+            embed.mockResolvedValueOnce({ ok: false, reason: 'ROUTE_REFUSED', refusal: 'EMBED_ROUTE_NOT_CONFIGURED', embedded: 0, calls: 0 });
+            cut.mockResolvedValueOnce({ ok: true, chunks: [located('Policy text')] } as never);
+            const result = await extractNis2ExternalFile(input);
+            expect(result.outcome).toBe('READY');
+            expect(row.status).toBe('READY');
+        });
+
+        it('keeps the file READY when the embedding pass throws', async () => {
+            const { row } = fakeDb();
+            embed.mockRejectedValueOnce(new Error('db down'));
+            cut.mockResolvedValueOnce({ ok: true, chunks: [located('Policy text')] } as never);
+            await expect(extractNis2ExternalFile(input)).resolves.toMatchObject({ outcome: 'READY' });
+            expect(row.status).toBe('READY');
+        });
+
+        it('embeds nothing for a file that did not become READY', async () => {
+            fakeDb();
+            cut.mockResolvedValueOnce(failed('PARSE_FAILED', 'UNSUPPORTED_MEDIA'));
+            await extractNis2ExternalFile(input);
+            expect(embed).not.toHaveBeenCalled();
+        });
     });
 });
