@@ -57,7 +57,7 @@ import {
 } from '@/lib/edition/edition';
 import { assertEditionAdmitsRequest } from '@/lib/edition/tenant-edition';
 import { repoFiles, repoRelative, REPO_ROOT } from '../helpers/repo-files';
-import { codeOf } from '../helpers/source-blocks';
+import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 
 const mockGetToken = getToken as jest.Mock;
 
@@ -286,9 +286,11 @@ describe('4. the (app) layout', () => {
     });
 
     it('the layout asks it, from the path the middleware stamps', () => {
-        const layout = codeOf(read(`${PAGE_TREE}/(app)/layout.tsx`));
+        // Bound to the layout's own function, so a mention elsewhere in the
+        // file cannot stand in for the call.
+        const layout = functionBodyOf(read('src/app/t/[tenantSlug]/(app)/layout.tsx'), 'AppLayout');
         expect(layout).toContain('editionAdmitsPage(edition, pathname)');
-        expect(layout).toContain('PATHNAME_HEADER');
+        expect(layout).toContain('.get(PATHNAME_HEADER)');
     });
 });
 
