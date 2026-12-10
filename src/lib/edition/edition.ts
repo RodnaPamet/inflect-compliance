@@ -147,6 +147,14 @@ export const AUDIT_EDITION_FLAT_API_ROOTS: readonly string[] = [
     'evidence',
 ];
 
+/**
+ * Flat API paths admitted by their first TWO segments, where the first alone
+ * names a family the edition does not keep. The calendar's OAuth callbacks
+ * live under `/api/integrations/calendar/`; Calendar is in the edition, the
+ * rest of `/api/integrations/` is not (0H found the callbacks refused).
+ */
+export const AUDIT_EDITION_FLAT_API_PREFIXES: readonly string[] = ['integrations/calendar'];
+
 interface TenantPath {
     readonly api: boolean;
     /** Segments after the slug; empty for the workspace root. */
@@ -195,8 +203,10 @@ export function editionAdmitsTenantPath(edition: ProductEdition, pathname: strin
 export function editionAdmitsFlatApiPath(edition: ProductEdition, pathname: string): boolean {
     if (edition === 'COMPLIANCE') return true;
     if (/[%\\]/.test(pathname)) return false;
-    const match = pathname.match(/^\/api\/([^/]+)(?:\/|$)/);
-    return match !== null && AUDIT_EDITION_FLAT_API_ROOTS.includes(match[1]);
+    const match = pathname.match(/^\/api\/([^/]+)(?:\/([^/]+))?(?:\/|$)/);
+    if (match === null) return false;
+    if (AUDIT_EDITION_FLAT_API_ROOTS.includes(match[1])) return true;
+    return match[2] !== undefined && AUDIT_EDITION_FLAT_API_PREFIXES.includes(`${match[1]}/${match[2]}`);
 }
 
 /** Where a refused page request is sent: the workspace's dashboard. */
@@ -231,4 +241,55 @@ export function editionAdmitsPage(edition: ProductEdition, pathname: string | nu
     if (edition === 'COMPLIANCE') return true;
     if (!pathname) return false;
     return editionAdmitsTenantPath(edition, pathname);
+}
+
+/**
+ * The surfaces that reach a workspace WITHOUT a tenant context builder, and so
+ * without `assertEditionAdmitsRequest` (Infleqt Audit 0H). Each authenticates
+ * its own way — a device token, an API key at `/api/mcp`, a peer's signature,
+ * a public slug or share token, an integration's own credential — and finds
+ * the workspace from that, so the edition has to be asked at that point.
+ *
+ * Infleqt Audit admits none of them (owner decision 2026-12-10, roadmap 0H):
+ * they serve modules the edition hides (devices, the trust center, vendors,
+ * integrations) or are AI features (MCP, A2A). A brand-new audit firm cannot
+ * set any of them up; the refusal is for an organization switched to the
+ * audit edition with them already configured.
+ *
+ * `tests/unit/edition-route-walk.test.ts` holds the population: every route
+ * and page outside the tenant tree that names a workspace is either here or
+ * classified there with a reason.
+ */
+export const EDITION_SIDE_DOORS = [
+    'mcp',
+    'a2a',
+    'agent-run',
+    'device-report',
+    'trust-center',
+    'vendor-assessment',
+    'integration-inbound',
+] as const;
+export type EditionSideDoor = (typeof EDITION_SIDE_DOORS)[number];
+
+/** Whether an edition admits a side door. Pure, so every surface asks the same rule. */
+export function editionAdmitsSideDoor(edition: ProductEdition, _door: EditionSideDoor): boolean {
+    return edition === 'COMPLIANCE';
+}
+
+
+/**
+ * A `Tenant` where-fragment that finds only workspaces whose edition admits a
+ * side door. A surface that looks its workspace up by slug or id and answers
+ * an unknown one with "not found" spreads this into that lookup, so an
+ * audit-edition workspace gets exactly the answer an unknown slug gets and
+ * nothing tells a caller the workspace exists.
+ *
+ * Positive, not negative: it names the editions that admit the door, so an
+ * edition added later admits nothing until somebody says it does.
+ */
+export function sideDoorTenantWhere(door: EditionSideDoor): {
+    OR: [{ organizationId: null }, { organization: { productEdition: { in: ProductEdition[] } } }];
+} {
+    const admitting = PRODUCT_EDITIONS.filter((edition) => editionAdmitsSideDoor(edition, door));
+    return { OR: [{ organizationId: null }, { organization: { productEdition: { in: [...admitting] } } }] };
 }

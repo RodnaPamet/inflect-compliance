@@ -53,6 +53,8 @@
  * request — so the property is tested as "no further tool executed after the
  * revoke", with a spy on the tool itself.
  */
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { tenantRefusesSideDoor } from '@/lib/edition/tenant-edition';
 import { createHash } from 'node:crypto';
 import { WorkflowRunStatus } from '@prisma/client';
 
@@ -238,6 +240,12 @@ function scannableInput(input: Record<string, unknown>): string {
     return out.join('\n');
 }
 
+async function assertEditionAdmitsAgentRuns(ctx: RequestContext): Promise<void> {
+    if (await tenantRefusesSideDoor({ tenantId: ctx.tenantId }, 'agent-run')) {
+        throw forbidden('Agent runs are not part of Infleqt Audit.', { reason: NOT_IN_EDITION });
+    }
+}
+
 /**
  * Refuse a run whose definition declares `requiredInput` keys the caller did
  * not supply (#3600).
@@ -328,6 +336,11 @@ export async function startWorkflowRun(
         profileTrigger?: ProfileTrigger;
     } = {},
 ): Promise<StartWorkflowResult> {
+    // Infleqt Audit has no agents (0H). Every start passes here — a person, a
+    // key, an automation rule, a scheduled dispatcher, an A2A delivery — so a
+    // workspace switched to that edition with agents already registered starts
+    // none of their runs. Before anything else, so nothing is written.
+    await assertEditionAdmitsAgentRuns(ctx);
     if (ctx.apiKeyId) {
         enforceMcpCapability(ctx, 'orchestrate');
         // A key that requires the exchange starts no run (#5004): every tool

@@ -13,6 +13,7 @@
  * Runs through the prisma singleton without a tenant context (superuser_bypass
  * RLS applies under the table-owner role, like getPublicTrustCenter).
  */
+import { coerceEdition, editionAdmitsSideDoor, sideDoorTenantWhere } from '@/lib/edition/edition';
 import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 
@@ -28,7 +29,7 @@ function hashToken(plaintext: string): string {
 
 /** Documents published on an ENABLED trust center (labels + gating only — never fileRecordId). */
 export async function listPublicTrustCenterDocuments(slug: string): Promise<PublicGatedDocument[]> {
-    const tc = await prisma.trustCenter.findFirst({ where: { slug, enabled: true }, select: { id: true } });
+    const tc = await prisma.trustCenter.findFirst({ where: { slug, enabled: true, tenant: sideDoorTenantWhere('trust-center') }, select: { id: true } });
     if (!tc) return [];
     const docs = await prisma.trustCenterDocument.findMany({
         where: { trustCenterId: tc.id },
@@ -52,7 +53,7 @@ export interface PublicGatedListing {
  * missing or disabled slug, like every read here.
  */
 export async function getPublicGatedDocuments(slug: string): Promise<PublicGatedListing | null> {
-    const tc = await prisma.trustCenter.findFirst({ where: { slug, enabled: true }, select: { id: true, ndaRequired: true } });
+    const tc = await prisma.trustCenter.findFirst({ where: { slug, enabled: true, tenant: sideDoorTenantWhere('trust-center') }, select: { id: true, ndaRequired: true } });
     if (!tc) return null;
     const documents = await prisma.trustCenterDocument.findMany({
         where: { trustCenterId: tc.id, gated: true },
@@ -102,7 +103,7 @@ export interface AccessRequestResult {
  * endpoint can't be used as an allowlist-probing oracle.
  */
 export async function requestTrustCenterAccess(slug: string, documentId: string, input: AccessRequestInput, now: Date = new Date()): Promise<AccessRequestResult | null> {
-    const tc = await prisma.trustCenter.findFirst({ where: { slug, enabled: true }, select: { id: true, tenantId: true, ndaRequired: true } });
+    const tc = await prisma.trustCenter.findFirst({ where: { slug, enabled: true, tenant: sideDoorTenantWhere('trust-center') }, select: { id: true, tenantId: true, ndaRequired: true } });
     if (!tc) return null;
 
     // The NDA is a SERVER rule (#5613). `ndaRequired` was selected here and
@@ -178,7 +179,17 @@ export async function resolveDownloadToken(token: string, now: Date = new Date()
             status: true,
             expiresAt: true,
             downloadedAt: true,
-            document: { select: { fileRecordId: true, trustCenter: { select: { enabled: true } } } },
+            document: {
+                select: {
+                    fileRecordId: true,
+                    trustCenter: {
+                        select: {
+                            enabled: true,
+                            tenant: { select: { organization: { select: { productEdition: true } } } },
+                        },
+                    },
+                },
+            },
         },
     });
     if (!req || req.status !== 'APPROVED') return null;
@@ -187,6 +198,17 @@ export async function resolveDownloadToken(token: string, now: Date = new Date()
     // was live. The token is not spent, so it works again if the trust center
     // is republished before it expires.
     if (!req.document.trustCenter.enabled) return null;
+    // Infleqt Audit has no trust center (0H): a token issued before the
+    // workspace's organization moved to that edition serves nothing, and is
+    // not spent.
+    if (
+        !editionAdmitsSideDoor(
+            coerceEdition(req.document.trustCenter.tenant?.organization?.productEdition ?? null),
+            'trust-center',
+        )
+    ) {
+        return null;
+    }
     if (req.downloadedAt) return null; // single-use — already consumed
     if (req.expiresAt && req.expiresAt < now) return null;
 

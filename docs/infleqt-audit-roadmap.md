@@ -35,6 +35,23 @@
 - **No AI** (0d). Every AI route is outside the edition, the app shows no
   assistant to such a workspace, and the AI feature gate refuses it
   (`AI_NOT_IN_EDITION`) whatever its own AI switches say.
+- **Side doors** (0H). The surfaces that reach a workspace without a tenant
+  context — MCP and its token exchange, A2A, device-agent reports, the public
+  trust center and its download links, public vendor questionnaires,
+  integration webhooks, OAuth callbacks and grant endpoints — refuse an
+  audit-edition workspace, and so does every agent-run start
+  (`EDITION_SIDE_DOORS`). A slug or token lookup finds no such workspace, so it
+  gets the answer an unknown one gets. This matters for an organization
+  switched to the audit edition with these already set up; a new firm cannot
+  set any of them up. The calendar's OAuth callbacks stay open: Calendar is in
+  the edition.
+- **Proof** (0H). `tests/unit/edition-route-walk.test.ts` walks every page and
+  API route on disk through the real middleware as each role, with and without
+  the edition, and through the API and layout gates; it holds every tenant route
+  to a context builder and every other API directory and public page tree to a
+  classification. `tests/integration/edition-side-doors.test.ts` proves each side
+  door against the database. Only the platform operator's route writes the
+  edition (`tests/guards/product-edition-single-writer.test.ts`).
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 

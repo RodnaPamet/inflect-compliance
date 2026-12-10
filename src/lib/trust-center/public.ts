@@ -19,6 +19,7 @@
  * the table-owner role the `superuser_bypass` RLS policy applies, so the read
  * resolves the single curated row by its public slug. It is read-only.
  */
+import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { prisma } from '@/lib/prisma';
 
 export interface PublishedFramework {
@@ -70,7 +71,7 @@ function asDocuments(json: unknown): PublishedDocument[] {
  */
 export async function getPublicTrustCenter(slug: string): Promise<PublicTrustCenter | null> {
     const row = await prisma.trustCenter.findFirst({
-        where: { slug, enabled: true },
+        where: { slug, enabled: true, tenant: sideDoorTenantWhere('trust-center') },
         // Explicit publishable-field allowlist. Adding a field here is the
         // ONLY way it reaches the public page — never select tenantId / id /
         // enabled / publishedByUserId / any relation.

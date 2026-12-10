@@ -100,6 +100,8 @@ import { loadPolicyCardInForce } from '@/lib/agentic/policy-card-store';
 import { appendAuditEntry } from '@/lib/audit';
 import { logger } from '@/lib/observability/logger';
 import { unauthorized, forbidden, badRequest } from '@/lib/errors/types';
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { tenantRefusesSideDoor } from '@/lib/edition/tenant-edition';
 import type { RequestContext } from '@/app-layer/types';
 
 import { denyToolCall, type McpInvocation } from './authorize';
@@ -279,6 +281,18 @@ export interface VerifiedMcpCredential {
 }
 
 /**
+ * Infleqt Audit has no MCP (0H): a key in an audit-edition workspace is
+ * refused at `/api/mcp` and at the token exchange, whatever its scopes. The
+ * key's tenant row is already loaded, so a workspace with no organization
+ * costs no query.
+ */
+async function assertEditionAdmitsMcp(organizationId: string | null | undefined): Promise<void> {
+    if (await tenantRefusesSideDoor({ organizationId }, 'mcp')) {
+        throw forbidden('MCP is not part of Infleqt Audit.', { reason: NOT_IN_EDITION });
+    }
+}
+
+/**
  * Step one: verify the Bearer credential and its MCP capability scope. Cheap:
  * a key lookup and, for an exchanged token, a signature check. Throws
  * `unauthorized` if the key is missing or invalid, and `forbidden` if it lacks
@@ -331,6 +345,7 @@ export async function verifyMcpCredential(
     if (!admitsMcpEndpoint(scopes)) {
         throw forbidden('API key does not have an MCP capability scope (mcp:read / mcp:propose).');
     }
+    await assertEditionAdmitsMcp(result.apiKey.tenant.organizationId);
 
     return {
         keyCtx: result.ctx,
@@ -711,6 +726,7 @@ export async function exchangeMcpToken(
     if (!admitsMcpEndpoint(scopes)) {
         throw forbidden('API key does not have an MCP capability scope (mcp:read / mcp:propose).');
     }
+    await assertEditionAdmitsMcp(result.apiKey.tenant.organizationId);
 
     // The registration gate, unchanged — and it audits its own refusal.
     const verdict = await assertRegisteredAgent(result.ctx, surface);

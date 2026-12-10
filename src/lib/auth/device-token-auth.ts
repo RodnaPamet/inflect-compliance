@@ -6,6 +6,7 @@
  * (high-entropy token, like TenantApiKey), single-use lookup by hash. Cloned
  * from `api-key-auth.ts`.
  */
+import { coerceEdition, editionAdmitsSideDoor } from '@/lib/edition/edition';
 import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 
@@ -79,12 +80,21 @@ export interface DeviceReportAuth {
 export async function authorizeDeviceReport(bearerToken: string, tenantSlug: string, clientIp?: string | null, now: Date = new Date()): Promise<DeviceReportAuth> {
     const verified = await verifyDeviceToken(bearerToken, clientIp, now);
     if (!verified.valid || !verified.tenantId) return { ok: false, status: 401 };
-    const tenant = await prisma.tenant.findUnique({ where: { slug: tenantSlug }, select: { id: true, deletedAt: true } });
+    const tenant = await prisma.tenant.findUnique({
+        where: { slug: tenantSlug },
+        select: { id: true, deletedAt: true, organization: { select: { productEdition: true } } },
+    });
     if (!tenant || tenant.id !== verified.tenantId) return { ok: false, status: 403 };
     // A soft-deleted (offboarded) tenant is "inaccessible immediately,
     // everywhere": its agents' tokens are not revoked by the deletion, so the
     // credential is refused here, as `tenant_deleted` refuses an API key and a
     // SCIM token (#5306). 401, as those do — the credential no longer counts.
     if (tenant.deletedAt) return { ok: false, status: 401 };
+    // Infleqt Audit has no devices (0H): a device token issued before the
+    // organization moved to that edition reports nothing into it. Refused as
+    // an authenticated caller refused, never as a bad token.
+    if (!editionAdmitsSideDoor(coerceEdition(tenant.organization?.productEdition ?? null), 'device-report')) {
+        return { ok: false, status: 403 };
+    }
     return { ok: true, tenantId: verified.tenantId };
 }

@@ -50,6 +50,7 @@
  * belongs in. Those are logged and counted, not audited, and the asymmetry is
  * recorded here so nobody later reads the gap as an oversight.
  */
+import { coerceEdition, editionAdmitsSideDoor } from '@/lib/edition/edition';
 import { timingSafeEqual } from 'node:crypto';
 
 import { prisma } from '@/lib/prisma';
@@ -86,6 +87,11 @@ export type GrantAuthRefusal =
     | { readonly kind: 'wrong_provider'; readonly attributable: true; readonly tenantId: string }
     /** Found and disabled. An operator turned it off; the token still exists. */
     | { readonly kind: 'disabled'; readonly attributable: true; readonly tenantId: string }
+    /**
+     * Found, in a workspace whose organization runs Infleqt Audit, which has
+     * no integrations (0H). Asked before the secret is opened.
+     */
+    | { readonly kind: 'not_in_edition'; readonly attributable: true; readonly tenantId: string }
     /** Found, enabled, and carries no token to compare against. */
     | { readonly kind: 'no_stored_token'; readonly attributable: true; readonly tenantId: string }
     /**
@@ -165,6 +171,8 @@ export function describeGrantAuthRefusal(r: GrantAuthRefusal): string {
             return 'The credential names a connection that is not an MCP server connection.';
         case 'disabled':
             return 'That connection is disabled, so it cannot be written through.';
+        case 'not_in_edition':
+            return "That connection's workspace runs Infleqt Audit, which has no integrations.";
         case 'no_stored_token':
             return (
                 'That connection has no authorization secret stored, so there is nothing to '
@@ -225,6 +233,7 @@ export async function authenticateGrantCaller(
             isEnabled: true,
             configJson: true,
             secretEncrypted: true,
+            tenant: { select: { organization: { select: { productEdition: true } } } },
         },
     });
     if (!row) {
@@ -240,6 +249,12 @@ export async function authenticateGrantCaller(
         return {
             ok: false,
             refusal: { kind: 'disabled', attributable: true, tenantId: row.tenantId },
+        };
+    }
+    if (!editionAdmitsSideDoor(coerceEdition(row.tenant?.organization?.productEdition ?? null), 'integration-inbound')) {
+        return {
+            ok: false,
+            refusal: { kind: 'not_in_edition', attributable: true, tenantId: row.tenantId },
         };
     }
 
