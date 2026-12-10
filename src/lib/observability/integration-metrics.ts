@@ -2345,3 +2345,25 @@ export function recordNis2ExternalExtract(attrs: { outcome: string; reason?: str
     _nis2ExternalExtract.add(1, labels);
     _nis2ExternalExtractDuration.record(attrs.durationMs, { outcome: labels.outcome });
 }
+
+let _nis2ExternalEmbed: Counter | null = null;
+
+/**
+ * One pass embedding an external NIS2 assessment's passages (#6288), by how
+ * it ended: `embedded` (every passage in scope now has a vector of the
+ * configured model, `passages` of them written by this pass), `route_refused`
+ * (no embedding route for the tenant; `reason` names it) or `embed_failed`
+ * (the service refused or failed; `reason` names it). A refusal stops the pass
+ * and leaves the rest for the evaluation's catch-up.
+ */
+export function recordNis2ExternalEmbed(attrs: { outcome: string; reason?: string; passages: number }): void {
+    const meter = getMeter();
+    _nis2ExternalEmbed ??= meter.createCounter('nis2_external.embed', {
+        description: 'External NIS2 assessment passages embedded, by outcome and reason',
+        unit: '1',
+    });
+    _nis2ExternalEmbed.add(attrs.passages > 0 ? attrs.passages : 0, {
+        outcome: attrs.outcome.toLowerCase(),
+        reason: attrs.reason ?? 'none',
+    });
+}

@@ -225,6 +225,16 @@ model Nis2ExternalAssessmentChunk {
   page        Int?
   /// ENCRYPTED (Epic B): the headings the chunk sits under are document text.
   sectionPath String?
+  /// The embedding model `embedding` was computed by, exactly as configured
+  /// (`AI_EMBED_LOCAL_MODEL`). NULL until the passage is embedded; a CHECK
+  /// holds it and `embedding` NULL together. Vectors of two models are never
+  /// compared: retrieval filters on the configured model (#6288).
+  embeddingModel String?
+  /// pgvector `vector` of `text`, from the deployment's own embedding service.
+  /// A plaintext derivative of encrypted text, held only in Postgres, as
+  /// `KnowledgeChunkEmbedding.embedding` is. Written and read by raw SQL only
+  /// (`services/nis2-external-passages.ts`).
+  embedding      Unsupported("vector")?
 
   tenant Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   file   Nis2ExternalAssessmentFile @relation(fields: [fileId, tenantId], references: [id, tenantId], onDelete: Cascade)

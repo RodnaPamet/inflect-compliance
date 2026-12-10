@@ -6,15 +6,15 @@
  */
 import { runJob } from '@/lib/observability/job-runner';
 import type { Nis2ExternalExtractPayload } from './types';
-import type { FileChunkDeps } from '@/app-layer/services/knowledge-file-chunks';
 import {
     extractNis2ExternalFile,
+    type Nis2ExternalExtractDeps,
     type Nis2ExternalExtractResult,
 } from '@/app-layer/services/nis2-external-extract';
 
 export async function runNis2ExternalExtractJob(
     payload: Nis2ExternalExtractPayload,
-    deps: FileChunkDeps = {},
+    deps: Nis2ExternalExtractDeps = {},
 ): Promise<Nis2ExternalExtractResult> {
     return runJob(
         'nis2-external-extract',
