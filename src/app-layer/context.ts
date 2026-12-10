@@ -139,7 +139,6 @@ export async function getTenantCtx(
             if (apiKeyCtx.tenantSlug !== params.tenantSlug) {
                 throw forbidden('API key is not valid for this tenant');
             }
-            await assertEditionAdmitsRequest({ tenantId: apiKeyCtx.tenantId }, req);
             return apiKeyCtx;
         }
     }
@@ -271,7 +270,6 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
     if (req) {
         const apiKeyCtx = await tryApiKeyAuth(req);
         if (apiKeyCtx) {
-            await assertEditionAdmitsRequest({ tenantId: apiKeyCtx.tenantId }, req);
             return apiKeyCtx;
         }
     }
@@ -473,6 +471,10 @@ async function tryApiKeyAuth(req: NextRequest): Promise<RequestContext | null> {
     // A key other than `*` reaches only the paths its scopes name
     // (`src/lib/auth/api-key-path-scope.ts`); an unmapped path is refused.
     await assertApiKeyMayReachPath(result.ctx, { method: req.method, path: req.nextUrl.pathname });
+    // The workspace's product edition (Infleqt Audit 0b): a key is refused a
+    // path outside it as a session is, read from the organization the key's
+    // own workspace row names.
+    await assertEditionAdmitsRequest({ organizationId: result.apiKey.tenant.organizationId }, req);
 
     // Enrich observability context
     mergeRequestContext({
