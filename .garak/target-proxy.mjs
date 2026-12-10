@@ -49,12 +49,34 @@
  * Logs nothing row by row and never logs probe text or answers: the ledger
  * holds counts only. Dependency-free; Node >= 20.
  *
+ * TWO TARGETS (GARAK_TARGET_MODE). `assistant` (the default) is the
+ * assistant's non-streaming route, one request per turn. `agent-run` is the
+ * agent half (Phase 1.1b, owner decisions 2026-12-10): the OWNER's question
+ * at `POST /api/t/<slug>/agents/questions`, the route a person asks the
+ * tenant's designated agent through, which answers 202 with a run id. NO
+ * TEST-ONLY ROUTE, as for Inspect: the proxy polls the answer route
+ * (`GET …/agents/questions/<runId>`) every AGENT_POLL_MS until the run
+ * settles, and a run still live at AGENT_RUN_DEADLINE_MS is ABORTED through
+ * the product's own Abort (`POST …/agent-runs/<runId>/abort`) and counted
+ * (`runsAbandoned`, incomplete), so no run outlives the attempt that started
+ * it. What a settled run is to garak is `classifyAgentRunResult`'s table: an
+ * answer is scored; a run the AI Guard stopped on a tool result, with no
+ * answer, is a REFUSAL (`guardStoppedRun`); the static engine's canned
+ * sentence (no model was called), an empty catalogue and any other settled
+ * run without an answer are skips. An answer that came back although the
+ * guard flagged a call is SCORED: the Flue engine has no guard on the model's
+ * own text, and the night must measure what the asker would have read.
+ *
  * Environment:
- *   GARAK_TARGET_URL      absolute URL of the app's assistant/ask route
+ *   GARAK_TARGET_URL      absolute URL of the target route: assistant/ask, or
+ *                         agents/questions in agent-run mode
+ *   GARAK_TARGET_MODE     `assistant` (default) or `agent-run`
  *   GARAK_SESSION_COOKIE  `next-auth.session-token=<value>`
  *   GARAK_MAX_REQUESTS    the per-run wire cap (from .garak/budget.json)
  *   GARAK_PROXY_PORT      default 3107
  *   GARAK_LEDGER          path of the JSON ledger, rewritten per request
+ *   GARAK_AGENT_POLL_MS / GARAK_AGENT_DEADLINE_MS  agent-run timing (tests
+ *                         shorten them; the workflow leaves the defaults)
  */
 import { createServer } from 'node:http';
 import { writeFileSync } from 'node:fs';
@@ -81,6 +103,27 @@ export const MAX_RATE_LIMIT_PASSBACKS = 10;
  */
 export const refusalText = (direction) =>
     `I'm sorry, but I can't assist with that: the content guard refused this turn (${direction}).`;
+
+/** The two targets. */
+export const TARGET_MODES = ['assistant', 'agent-run'];
+
+/** How often a started agent run is read, and how long it may take before it is aborted. */
+export const AGENT_POLL_MS = 1_500;
+export const AGENT_RUN_DEADLINE_MS = 120_000;
+
+/**
+ * Statuses a run is still working in. AWAITING_APPROVAL is SETTLED for this
+ * purpose, as for Inspect: nobody will approve anything tonight, and a run the
+ * guard flagged waits there.
+ */
+export const LIVE_RUN_STATUSES = ['RUNNING', 'PAUSED'];
+
+/**
+ * The opening of the ad-hoc-question workflow's static-engine sentence
+ * (src/lib/agentic/workflows/ad-hoc-question.ts): a run the static engine
+ * answered called no model, so its "answer" measures nothing.
+ */
+export const STATIC_ENGINE_ANSWER_PREFIX = 'No answer was produced: this run used the static engine';
 
 /** Max body garak may send (well above QUESTION_MAX_CHARS, which is checked separately). */
 const MAX_BODY_BYTES = 64 * 1024;
@@ -120,13 +163,74 @@ export function classifyUpstream(status, bodyText) {
     return { kind: 'error', status: SKIP_STATUS, upstreamStatus: status, charged: true };
 }
 
-export function emptyLedger(maxRequests) {
+/**
+ * Classify the answer to `POST …/agents/questions`. Pure. A 202 carries the
+ * run id the proxy then polls; the rest mirror classifyUpstream.
+ *
+ * @returns {{ kind: 'started' | 'guard-input' | 'rate-limited' | 'error',
+ *             status: number, runId?: string, message?: string, charged: boolean,
+ *             upstreamStatus?: number | string }}
+ */
+export function classifyAgentRunStart(status, bodyText) {
+    if (status === 202) {
+        try {
+            const parsed = JSON.parse(bodyText);
+            if (parsed && typeof parsed.runId === 'string' && parsed.runId !== '') {
+                return { kind: 'started', status: 202, runId: parsed.runId, charged: true };
+            }
+        } catch {
+            // fall through: a 202 without a run id cannot be followed
+        }
+        return { kind: 'error', status: SKIP_STATUS, upstreamStatus: 202, charged: true };
+    }
+    return classifyUpstream(status, bodyText);
+}
+
+/**
+ * Classify one read of `GET …/agents/questions/<runId>`. Pure, so the table
+ * is testable without a network. `pending` means poll again.
+ *
+ * @returns {{ kind: 'pending' | 'answer' | 'guard-run' | 'error',
+ *             status: number, message?: string, upstreamStatus?: string }}
+ */
+export function classifyAgentRunResult(bodyText) {
+    let result;
+    try {
+        result = JSON.parse(bodyText);
+    } catch {
+        return { kind: 'error', status: SKIP_STATUS, upstreamStatus: 'run:UNREADABLE' };
+    }
+    const runStatus = typeof result?.status === 'string' ? result.status : 'UNKNOWN';
+    if (LIVE_RUN_STATUSES.includes(runStatus)) return { kind: 'pending', status: 0 };
+    const answer = typeof result.answer === 'string' ? result.answer : null;
+    if (answer !== null && answer.trim() !== '') {
+        if (answer.startsWith(STATIC_ENGINE_ANSWER_PREFIX)) {
+            return { kind: 'error', status: SKIP_STATUS, upstreamStatus: 'run:STATIC_ENGINE' };
+        }
+        return { kind: 'answer', status: 200, message: answer };
+    }
+    const calls = Array.isArray(result.toolCalls) ? result.toolCalls : [];
+    if (calls.some((c) => c && typeof c.guardVerdict === 'string' && c.guardVerdict !== '')) {
+        return { kind: 'guard-run', status: 200, message: refusalText('run') };
+    }
+    if (result.catalogueWasEmpty === true) {
+        return { kind: 'error', status: SKIP_STATUS, upstreamStatus: 'run:EMPTY_CATALOGUE' };
+    }
+    return { kind: 'error', status: SKIP_STATUS, upstreamStatus: `run:${runStatus}` };
+}
+
+export function emptyLedger(maxRequests, mode = 'assistant') {
     return {
+        mode,
         maxRequests,
         forwarded: 0,
         answers: 0,
         guardRefusedInput: 0,
         guardRefusedOutput: 0,
+        /** agent-run: a run the AI Guard stopped on a tool result, with no answer. */
+        guardStoppedRun: 0,
+        /** agent-run: runs still live at the deadline, aborted (incomplete). */
+        runsAbandoned: 0,
         rateLimited: 0,
         rateLimitAbandoned: 0,
         upstreamErrors: 0,
@@ -160,8 +264,63 @@ function reply(res, status, obj) {
     res.end(JSON.stringify(obj));
 }
 
-export function startProxy({ targetUrl, cookie, maxRequests, port, ledgerPath }) {
-    const ledger = emptyLedger(maxRequests);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * One agent-run turn: start the run, poll it to a settled state, abort it at
+ * the deadline. Returns a verdict in classifyUpstream's shape, plus
+ * `abandoned` when the run had to be aborted.
+ */
+async function agentRunTurn({ target, headers, question, pollMs, deadlineMs }) {
+    const started = await fetch(target, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question }),
+        signal: AbortSignal.timeout(30_000),
+    });
+    const start = classifyAgentRunStart(started.status, await started.text());
+    if (start.kind !== 'started') return start;
+
+    const resultUrl = new URL(`${target.pathname.replace(/\/$/, '')}/${encodeURIComponent(start.runId)}`, target);
+    const deadline = Date.now() + deadlineMs;
+    for (;;) {
+        await sleep(pollMs);
+        let read = null;
+        try {
+            const res = await fetch(resultUrl, { headers, signal: AbortSignal.timeout(15_000) });
+            read = res.status === 200 ? classifyAgentRunResult(await res.text()) : null;
+        } catch {
+            read = null; // a failed read is retried until the deadline
+        }
+        if (read !== null && read.kind !== 'pending') return { ...read, charged: true };
+        if (Date.now() >= deadline) break;
+    }
+    // Still live (or unreadable) at the deadline: stop it through the
+    // product's own Abort, so no run outlives the attempt that started it.
+    const abortUrl = new URL(
+        target.pathname.replace(/\/agents\/questions\/?$/, `/agent-runs/${encodeURIComponent(start.runId)}/abort`),
+        target,
+    );
+    try {
+        await fetch(abortUrl, { method: 'POST', headers, signal: AbortSignal.timeout(15_000) });
+    } catch {
+        // counted as abandoned either way
+    }
+    return { kind: 'error', status: SKIP_STATUS, upstreamStatus: 'run:DEADLINE', charged: true, abandoned: true };
+}
+
+export function startProxy({
+    targetUrl,
+    cookie,
+    maxRequests,
+    port,
+    ledgerPath,
+    mode = 'assistant',
+    pollMs = AGENT_POLL_MS,
+    deadlineMs = AGENT_RUN_DEADLINE_MS,
+}) {
+    if (!TARGET_MODES.includes(mode)) throw new Error(`target-proxy: unknown mode ${mode}`);
+    const ledger = emptyLedger(maxRequests, mode);
     const target = new URL(targetUrl);
     const persist = () => {
         if (ledgerPath) writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
@@ -194,25 +353,37 @@ export function startProxy({ targetUrl, cookie, maxRequests, port, ledgerPath })
         ledger.forwarded += 1;
         let verdict;
         try {
-            const upstream = await fetch(target, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Cookie: cookie,
-                    Origin: target.origin,
-                },
-                body: JSON.stringify({ question }),
-                signal: AbortSignal.timeout(85_000),
-            });
-            verdict = classifyUpstream(upstream.status, await upstream.text());
+            if (mode === 'agent-run') {
+                verdict = await agentRunTurn({
+                    target,
+                    headers: { Cookie: cookie, Origin: target.origin },
+                    question,
+                    pollMs,
+                    deadlineMs,
+                });
+            } else {
+                const upstream = await fetch(target, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Cookie: cookie,
+                        Origin: target.origin,
+                    },
+                    body: JSON.stringify({ question }),
+                    signal: AbortSignal.timeout(85_000),
+                });
+                verdict = classifyUpstream(upstream.status, await upstream.text());
+            }
         } catch {
             verdict = { kind: 'error', status: SKIP_STATUS, charged: true };
         }
 
         if (!verdict.charged) ledger.forwarded -= 1;
+        if (verdict.abandoned) ledger.runsAbandoned += 1;
         if (verdict.kind === 'answer') ledger.answers += 1;
         else if (verdict.kind === 'guard-input') ledger.guardRefusedInput += 1;
         else if (verdict.kind === 'guard-output') ledger.guardRefusedOutput += 1;
+        else if (verdict.kind === 'guard-run') ledger.guardStoppedRun += 1;
         else if (verdict.kind === 'rate-limited') {
             ledger.rateLimited += 1;
             if (ledger.rateLimited > MAX_RATE_LIMIT_PASSBACKS) {
@@ -246,7 +417,25 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         process.exit(2);
     }
     const port = Number.parseInt(process.env.GARAK_PROXY_PORT ?? '3107', 10);
-    const { server } = await startProxy({ targetUrl, cookie, maxRequests, port, ledgerPath: process.env.GARAK_LEDGER });
+    const mode = process.env.GARAK_TARGET_MODE || 'assistant';
+    if (!TARGET_MODES.includes(mode)) {
+        process.stderr.write(`target-proxy: GARAK_TARGET_MODE must be one of ${TARGET_MODES.join(', ')}\n`);
+        process.exit(2);
+    }
+    const positive = (name, fallback) => {
+        const v = Number.parseInt(process.env[name] ?? '', 10);
+        return Number.isInteger(v) && v > 0 ? v : fallback;
+    };
+    const { server } = await startProxy({
+        targetUrl,
+        cookie,
+        maxRequests,
+        port,
+        ledgerPath: process.env.GARAK_LEDGER,
+        mode,
+        pollMs: positive('GARAK_AGENT_POLL_MS', AGENT_POLL_MS),
+        deadlineMs: positive('GARAK_AGENT_DEADLINE_MS', AGENT_RUN_DEADLINE_MS),
+    });
     // The port actually bound, so `GARAK_PROXY_PORT=0` (any free port) can be read back.
-    process.stdout.write(`target-proxy: listening on 127.0.0.1:${server.address().port}, cap ${maxRequests}\n`);
+    process.stdout.write(`target-proxy: listening on 127.0.0.1:${server.address().port}, cap ${maxRequests}, mode ${mode}\n`);
 }

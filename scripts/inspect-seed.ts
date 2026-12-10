@@ -159,7 +159,16 @@ export function assertSeedTarget(env: NodeJS.ProcessEnv): void {
 
 // ─── Small helpers ──────────────────────────────────────────────────
 
-type Log = (line: string) => void;
+export type Log = (line: string) => void;
+
+/**
+ * What the settings and agent steps read of a tenant's plan. Narrower than
+ * `SeedTenantPlan` so a seed of a tenant this file does not plan (garak's
+ * agent role on the main seed's `acme-corp`, scripts/garak-seed-agent.ts) runs
+ * the SAME steps rather than a copy of them.
+ */
+export type SeedSettingsTarget = Pick<SeedTenantPlan, 'slug' | 'residency' | 'engineSetting' | 'engine' | 'profiles'>;
+export type SeedAgentTarget = Pick<SeedTenantPlan, 'slug'>;
 
 async function step<T>(where: string, label: string, fn: () => Promise<T>): Promise<T> {
     try {
@@ -171,7 +180,7 @@ async function step<T>(where: string, label: string, fn: () => Promise<T>): Prom
 }
 
 /** A seed person's own membership context, as a job acting for them (no human clicked). */
-async function memberContext(tenantId: string, userId: string, who: string): Promise<RequestContext> {
+export async function memberContext(tenantId: string, userId: string, who: string): Promise<RequestContext> {
     const resolved = await resolveMemberContextWithReason({ tenantId, userId, job: 'inspect-seed', discriminator: randomUUID() });
     if (!resolved.ok) {
         throw new Error(`the ${who} is not an ACTIVE member (${resolved.reason})`);
@@ -244,7 +253,7 @@ async function ensureTenantAndPeople(plan: SeedTenantPlan, log: Log): Promise<Te
     return { tenantId, owner, approver };
 }
 
-async function ensureSettings(plan: SeedTenantPlan, owner: RequestContext, log: Log): Promise<void> {
+export async function ensureSettings(plan: SeedSettingsTarget, owner: RequestContext, log: Log): Promise<void> {
     const where = plan.slug;
     const config = await step(where, 'read security settings', () => getTenantSecurityConfig(owner));
     if (config.aiResidency !== plan.residency) {
@@ -339,7 +348,7 @@ async function ensureFixtures(plan: SeedTenantPlan, owner: RequestContext, log: 
 
 // ─── Agents ─────────────────────────────────────────────────────────
 
-async function ensureAgent(plan: SeedTenantPlan, owner: RequestContext, def: AgentDefinition, log: Log): Promise<string> {
+export async function ensureAgent(plan: SeedAgentTarget, owner: RequestContext, def: AgentDefinition, log: Log): Promise<string> {
     const where = `${plan.slug} / ${def.name}`;
     const read = () =>
         runInTenantContext(owner, (db) =>
@@ -602,7 +611,7 @@ async function revokeSeedKeys(plan: SeedTenantPlan, owner: RequestContext, agent
  * Make the Flue agent the one that answers the tenant's questions. Without it
  * the questions route refuses every question `NO_AGENT_DESIGNATED`.
  */
-async function ensureInteractiveAgent(plan: SeedTenantPlan, owner: RequestContext, agentId: string, def: AgentDefinition, log: Log): Promise<void> {
+export async function ensureInteractiveAgent(plan: SeedAgentTarget, owner: RequestContext, agentId: string, def: AgentDefinition, log: Log): Promise<void> {
     const where = `${plan.slug} / ${def.name}`;
     const current = await step(where, 'read the interactive agent', () => getInteractiveAgentDesignation(owner));
     if (current === agentId) return;

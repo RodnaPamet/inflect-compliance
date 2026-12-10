@@ -18,7 +18,7 @@ inflect · ai architecture · inspect · roadmap v1 · 2026-10-29
 | --- | --- |
 | Column · box | Validation · "Inspect" — evaluates Layers 2 and 3 end to end (engine + model + guards + ledger) |
 | Wave | 2 (its tasks need only what exists today; model selection compares models available by API key) |
-| Depends on | the harness route from [`garak.md`](./garak.md) Phase 1 (or a sibling) |
+| Depends on | nothing from [`garak.md`](./garak.md): no harness route was built for either. Both ask the product's own routes as a seed OWNER (garak's agent half since its 1.1b, 2026-12-10) |
 | Unblocks | a record behind every engine that is on — Flue, and the Tool Runner, which Claude engines Step 2c turned on (#4512) before any record existed; worker-model selection in [`nemotron-reasoning.md`](./nemotron-reasoning.md) |
 | Owner decisions | **D-EV-4** — decided 2026-11-11 (owner): adopt. The product scores its own agents on its own ladder, and the Inspect records are the evidence. Source: the owner's decision batch of 2026-11-11 (with D-L4-1..4, D-EV-1/2, D-L3-1, D-L1-1/2/5/6/7), as relayed to this work. It is not in force until the owner initials its row in the master roadmap's D-* table. Open from Phase 0: D-EV-6 (budget), D-EV-7 (Tool Runner missing-input arm), D-EV-8 (a JSON read of a run's decision rows; **done 2026-11-15**, `GET /agent-runs/:id/decisions`), D-EV-9 (persisting the offered tool set), D-EV-10 (a guard verdict on the delegation step) |
 | Complete at | Phase 3, comparing worker candidates available by API key |
@@ -210,7 +210,8 @@ and, for the seed,
       the named seed tenant and awaits settlement; a `ledger` helper that reads
       steps, proposals and guard verdicts through the product's API (as the
       seed tenant's OWNER) — never the database directly. No harness route
-      exists (garak built only the assistant half). Every Flue sample runs the
+      exists, and none is needed: garak's agent half (its 1.1b, 2026-12-10)
+      asks the same questions route the same way. Every Flue sample runs the
       ad-hoc question, and since #5604 the product refuses `ad-hoc-question`
       on the generic `POST /agent-runs` (`AD_HOC_QUESTION_USE_QUESTIONS_ROUTE`)
       for every caller, because only the questions route sanitises and

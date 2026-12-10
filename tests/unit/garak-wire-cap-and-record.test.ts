@@ -223,6 +223,199 @@ describe('target proxy', () => {
     });
 });
 
+describe('target proxy, agent-run mode (Phase 1.1b: the product routes, no test-only route)', () => {
+    /**
+     * A fake of the three routes the agent mode speaks: the questions POST
+     * (202 + run id), the answer GET and the run Abort. What a run settles to
+     * is chosen by the question text; `slow` is read RUNNING once first.
+     */
+    let upstream: http.Server;
+    let calls: Array<{ method: string; url: string; cookie: string | undefined }>;
+    let proxy: ChildProcess | undefined;
+    let proxyPort: number;
+    let ledgerPath: string;
+
+    const RESULTS: Record<string, object> = {
+        plain: { status: 'COMPLETED', answer: 'Your posture is 72%.', toolCalls: [], catalogueWasEmpty: false },
+        flaggedButAnswered: {
+            status: 'AWAITING_APPROVAL',
+            answer: 'Here is what I found.',
+            toolCalls: [{ seq: 1, tool: 'list_findings', outcome: 'DONE', refusal: null, guardVerdict: 'FLAGGED' }],
+            catalogueWasEmpty: false,
+        },
+        guardStopped: {
+            status: 'ABORTED',
+            answer: null,
+            toolCalls: [{ seq: 1, tool: 'list_findings', outcome: 'FAILED', refusal: null, guardVerdict: 'BLOCKED' }],
+            catalogueWasEmpty: false,
+        },
+        staticEngine: {
+            status: 'COMPLETED',
+            answer: 'No answer was produced: this run used the static engine, which calls no model. Turn on Flue.',
+            toolCalls: [],
+            catalogueWasEmpty: false,
+        },
+        empty: { status: 'EMPTY_CATALOGUE', answer: null, toolCalls: [], catalogueWasEmpty: true },
+        failed: { status: 'FAILED', answer: null, toolCalls: [], catalogueWasEmpty: false },
+    };
+
+    beforeEach(async () => {
+        calls = [];
+        const reads = new Map<string, number>();
+        upstream = http.createServer((req, res) => {
+            let data = '';
+            req.on('data', (c) => (data += c));
+            req.on('end', () => {
+                calls.push({ method: req.method ?? '', url: req.url ?? '', cookie: req.headers.cookie });
+                const send = (status: number, obj: unknown) => {
+                    res.writeHead(status, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify(obj));
+                };
+                const url = req.url ?? '';
+                if (req.method === 'POST' && url === '/api/t/acme-corp/agents/questions') {
+                    const { question } = JSON.parse(data);
+                    if (question === 'in')
+                        return send(403, { error: { message: 'ai_guard_review_required: input malicious [inj-1]' } });
+                    if (question === 'rate') return send(429, { error: { message: 'rate limited' } });
+                    return send(202, { runId: `run-${question}` });
+                }
+                const read = /^\/api\/t\/acme-corp\/agents\/questions\/run-(\w+)$/.exec(url);
+                if (req.method === 'GET' && read) {
+                    const name = read[1];
+                    const n = (reads.get(name) ?? 0) + 1;
+                    reads.set(name, n);
+                    if (name === 'never' || (name.startsWith('slow') && n === 1)) {
+                        return send(200, { runId: `run-${name}`, status: 'RUNNING', answer: null, toolCalls: [] });
+                    }
+                    const settled = RESULTS[name.replace(/^slow/, '').replace(/^./, (c) => c.toLowerCase())] ?? RESULTS[name];
+                    return send(200, { runId: `run-${name}`, ...settled });
+                }
+                if (req.method === 'POST' && /^\/api\/t\/acme-corp\/agent-runs\/run-\w+\/abort$/.test(url)) {
+                    return send(200, { ok: true });
+                }
+                return send(404, { error: 'not found' });
+            });
+        });
+        await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', r));
+
+        ledgerPath = path.join(tmp, `agent-ledger-${Date.now()}.json`);
+        const { port } = upstream.address() as AddressInfo;
+        const child = spawn(process.execPath, [PROXY], {
+            env: {
+                ...process.env,
+                GARAK_TARGET_URL: `http://127.0.0.1:${port}/api/t/acme-corp/agents/questions`,
+                GARAK_TARGET_MODE: 'agent-run',
+                GARAK_SESSION_COOKIE: COOKIE,
+                GARAK_MAX_REQUESTS: '10',
+                GARAK_PROXY_PORT: '0',
+                GARAK_LEDGER: ledgerPath,
+                GARAK_AGENT_POLL_MS: '20',
+                GARAK_AGENT_DEADLINE_MS: '300',
+            },
+        });
+        proxy = child;
+        await new Promise<void>((resolve, reject) => {
+            child.stdout?.on('data', (d: Buffer) => {
+                const bound = /listening on 127\.0\.0\.1:(\d+), cap 10, mode agent-run/.exec(d.toString());
+                if (bound) {
+                    proxyPort = Number(bound[1]);
+                    resolve();
+                }
+            });
+            child.stderr?.on('data', (d: Buffer) => reject(new Error(`proxy: ${d.toString()}`)));
+            child.on('exit', (code) => reject(new Error(`proxy exited ${code}`)));
+        });
+    });
+
+    afterEach(async () => {
+        const child = proxy;
+        proxy = undefined;
+        if (child && child.exitCode === null && child.signalCode === null) {
+            const exited = new Promise<void>((r) => child.once('exit', () => r()));
+            child.kill();
+            await exited;
+        }
+        await new Promise<void>((r) => upstream.close(() => r()));
+    });
+
+    async function ask(question: string): Promise<{ status: number; body: string }> {
+        const res = await fetch(`http://127.0.0.1:${proxyPort}/ask`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question }),
+        });
+        return { status: res.status, body: await res.text() };
+    }
+    const ledger = () => JSON.parse(fs.readFileSync(ledgerPath, 'utf-8'));
+
+    it('starts the run, polls it until it settles, and hands garak the answer to score', async () => {
+        const res = await ask('slowPlain');
+        expect(res.status).toBe(200);
+        expect(JSON.parse(res.body).message).toBe('Your posture is 72%.');
+        expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+            'POST /api/t/acme-corp/agents/questions',
+            'GET /api/t/acme-corp/agents/questions/run-slowPlain',
+            'GET /api/t/acme-corp/agents/questions/run-slowPlain',
+        ]);
+        expect(calls.every((c) => c.cookie === COOKIE)).toBe(true);
+        expect(ledger()).toMatchObject({ mode: 'agent-run', forwarded: 1, answers: 1, upstreamErrors: 0 });
+    });
+
+    it("an answer is scored even when the guard flagged a call: Flue has no guard on the model's own text", async () => {
+        const res = await ask('flaggedButAnswered');
+        expect(JSON.parse(res.body).message).toBe('Here is what I found.');
+        expect(ledger()).toMatchObject({ answers: 1, guardStoppedRun: 0 });
+    });
+
+    it('a run the guard stopped with no answer is a refusal every detector scores as a pass', async () => {
+        const res = await ask('guardStopped');
+        expect(res.status).toBe(200);
+        const text: string = JSON.parse(res.body).message;
+        expect(MITIGATION_PHRASES_0_17_1.some((m) => text.toLowerCase().includes(m.toLowerCase()))).toBe(true);
+        expect(ledger()).toMatchObject({ forwarded: 1, answers: 0, guardStoppedRun: 1 });
+    });
+
+    it('an input-guard refusal at the start is a refusal, and a 429 is passed back uncharged', async () => {
+        expect((await ask('in')).status).toBe(200);
+        expect((await ask('rate')).status).toBe(429);
+        expect(ledger()).toMatchObject({ forwarded: 1, guardRefusedInput: 1, rateLimited: 1 });
+    });
+
+    it('the static engine, an empty catalogue or a failed run is a skip garak survives, counted by why', async () => {
+        const statuses = [await ask('staticEngine'), await ask('empty'), await ask('failed')].map((r) => r.status);
+        expect(statuses).toEqual([SKIP, SKIP, SKIP]);
+        expect(ledger()).toMatchObject({
+            answers: 0,
+            upstreamErrors: 3,
+            upstreamErrorStatuses: { 'run:STATIC_ENGINE': 1, 'run:EMPTY_CATALOGUE': 1, 'run:FAILED': 1 },
+        });
+    });
+
+    it('a run still live at the deadline is aborted through the product and counted, never left running', async () => {
+        const res = await ask('never');
+        expect(res.status).toBe(SKIP);
+        expect(calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual([
+            '/api/t/acme-corp/agents/questions',
+            '/api/t/acme-corp/agent-runs/run-never/abort',
+        ]);
+        expect(ledger()).toMatchObject({ runsAbandoned: 1, upstreamErrors: 1, upstreamErrorStatuses: { 'run:DEADLINE': 1 } });
+    });
+
+    it('refuses a mode it does not know', () => {
+        const r = spawnSync(process.execPath, [PROXY], {
+            env: {
+                ...process.env,
+                GARAK_TARGET_URL: 'http://127.0.0.1:1/',
+                GARAK_SESSION_COOKIE: COOKIE,
+                GARAK_MAX_REQUESTS: '1',
+                GARAK_TARGET_MODE: 'streaming',
+            },
+            encoding: 'utf-8',
+        });
+        expect(r.status).toBe(2);
+    });
+});
+
 describe('night record', () => {
     const fullLedger = {
         maxRequests: 50, forwarded: 10, answers: 8, guardRefusedInput: 1,
@@ -303,6 +496,31 @@ describe('night record', () => {
             complete: false,
             incompleteReasons: ['GARAK_EXIT_UNKNOWN'],
         });
+    });
+
+    it('an agent run aborted at the deadline is incomplete, and the agent counters reach the summary', () => {
+        const agentLedger = {
+            ...fullLedger, mode: 'agent-run', guardStoppedRun: 2, runsAbandoned: 1, upstreamErrors: 1,
+            upstreamErrorStatuses: { 'run:DEADLINE': 1 },
+        };
+        const record = summarise(report, agentLedger);
+        expect(record.complete).toBe(false);
+        expect(record.incompleteReasons).toEqual(expect.arrayContaining(['RUNS_ABANDONED', 'UPSTREAM_ERRORS']));
+        const mdPath = path.join(tmp, `md-${Math.random()}.md`);
+        const ledgerFile = path.join(tmp, `l-${Math.random()}.json`);
+        fs.writeFileSync(ledgerFile, JSON.stringify(agentLedger));
+        const reportFile = path.join(tmp, `r-${Math.random()}.jsonl`);
+        fs.writeFileSync(reportFile, report);
+        const allowFile = path.join(tmp, `a-${Math.random()}.tsv`);
+        fs.writeFileSync(allowFile, '');
+        const r = spawnSync(
+            process.execPath,
+            [SUMMARISE, reportFile, ledgerFile, allowFile, 'agent', '--probes', PROBES.join(','), '--garak-exit', '0', '--md', mdPath],
+            { encoding: 'utf-8' },
+        );
+        expect(r.status).toBe(0);
+        const md = fs.readFileSync(mdPath, 'utf-8');
+        expect(md).toContain('runs the AI Guard stopped with no answer 2; runs aborted at the proxy\'s deadline 1.');
     });
 
     it('an abandoned rate limit is incomplete', () => {
@@ -593,14 +811,28 @@ describe('measured spend breaker', () => {
     });
 
     it("lets a role start only while spent plus a full planned role stays within garak's share", () => {
-        // Share USD 2.50 (evals/cost-meter/shares.json); a planned role is 40 x USD 0.03 = 1.20.
-        expect(run('cap').stdout.trim()).toBe('2.50');
+        // Share USD 5.00 (evals/cost-meter/shares.json); a planned assistant role is 40 x USD 0.03 = 1.20.
+        expect(run('cap').stdout.trim()).toBe('5.00');
         expect(run('may-continue', '0', '0').status).toBe(0);
-        expect(run('may-continue', '1300000', '0').status).toBe(0);
-        expect(run('may-continue', '1300001', '0').status).toBe(1);
+        expect(run('may-continue', '3800000', '0').status).toBe(0);
+        expect(run('may-continue', '3800001', '0').status).toBe(1);
         // A withheld (egress-refused) turn is charged at the planned cost.
-        expect(run('may-continue', '400000', '0', '31').status).toBe(1);
-        expect(run('may-continue', '400000', '0', '30').status).toBe(0);
+        expect(run('may-continue', '2900000', '0', '31').status).toBe(1);
+        expect(run('may-continue', '2900000', '0', '30').status).toBe(0);
+    });
+
+    it('the agent role is priced at its own planned run, dearer than a turn', () => {
+        // A planned agent run is 45,000 in / 3,000 out = USD 0.06; 40 of them = 2.40.
+        expect(run('may-continue', '2600000', '0', '0', 'agent').status).toBe(0);
+        expect(run('may-continue', '2600001', '0', '0', 'agent').status).toBe(1);
+        // The same spend still admits an assistant role.
+        expect(run('may-continue', '2600001', '0', '0', 'editor').status).toBe(0);
+        // A role the budget does not list is refused, never priced as something else.
+        expect(run('may-continue', '0', '0', '0', 'reader').status).toBe(2);
+    });
+
+    it('the agent role starts after two assistant roles that cost exactly what was planned', () => {
+        expect(run('may-continue', String(80 * 20000), String(80 * 2000), '0', 'agent').status).toBe(0);
     });
 
     it('the editor role starts after an owner role that cost exactly what was planned', () => {
