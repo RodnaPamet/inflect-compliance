@@ -6,7 +6,8 @@
 # workflow runs (.github/workflows/vm-apply.yml). It carries the eight actions
 # `deploy/apply.sh` has no mode for, from the capacity budget C1 runbook
 # (docs/implementation-notes/2026-11-12-capacity-c1.md), C1b, #5308, the
-# tei-embed rollback, the DSAR erasure (#5940) and the image prune (#6178):
+# tei-embed rollback, the DSAR erasure (#5940), the image prune (#6178) and
+# the proving server's retirement:
 #
 #   remote.sh <action> <stage-dir>
 #
@@ -15,6 +16,10 @@
 #   recreate-legacy-mcp-proving  runbook step 5: install the repo's proving
 #                                overlay (staged in <stage-dir>) and recreate
 #                                that one service with its limits
+#   retire-legacy-mcp-proving    the reverse: stop and remove that one
+#                                container, keeping its overlay, bundle, token
+#                                and vhost; by compose if the overlay is on
+#                                the VM, by its compose labels if not
 #   retire-capacity-recorder     C1b's rollback: stop and disable the capacity
 #                                recorder's timer, remove its unit files, its
 #                                script and its recorded rows. apply.sh's
@@ -303,6 +308,62 @@ recreate-legacy-mcp-proving)
     echo "$SERVICE: state $(docker inspect -f '{{.State.Status}}' "$id"), health $health"
     echo "$SERVICE: memory limit $(docker inspect -f '{{.HostConfig.Memory}}' "$id") bytes, CPU limit $(docker inspect -f '{{.HostConfig.NanoCpus}}' "$id") nano-CPUs"
     [ "$health" = "healthy" ] || { echo "$SERVICE is not healthy" >&2; exit 1; }
+    ;;
+
+retire-legacy-mcp-proving)
+    # The proving server's removal, the reverse of the action above (owner
+    # request 2026-12-10): its container is an orphan of the canonical file, so
+    # every `up` the Scanner VM workflow runs warns about it. Like tei-embed:
+    # `rm --stop --force` of that ONE service, never `down` (it would take the
+    # project's network, and with it every production container), never
+    # `up -d --remove-orphans` (the scanner overlay shares the project), and
+    # without `-v`. Only the container goes. The overlay file, the bundle
+    # directory, LEGACY_MCP_PROVING_TOKEN and the Caddy vhost stay, so
+    # `recreate-legacy-mcp-proving` brings it back as it was.
+    SERVICE=legacy-mcp-proving
+    OVERLAY=docker-compose.legacy-mcp-proving.yml
+    PROJECT="$(basename "$PWD")"
+    proving_ids() {
+        docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" \
+            --filter "label=com.docker.compose.service=$SERVICE"
+    }
+    # Each list is a plain assignment, so a `docker ps` that fails stops the
+    # run (set -e) rather than reading as "no container".
+    proving_report() {
+        local id n name
+        n=0
+        for id in $2; do
+            n=$((n + 1))
+            name="$(docker inspect -f '{{.Name}}' "$id")"
+            echo "  ${name#/} $(docker inspect -f '{{.State.Status}}' "$id")"
+        done
+        echo "  $1: $n $SERVICE container(s)"
+    }
+    ids="$(proving_ids)"
+    proving_report before "$ids"
+    if [ -z "$ids" ]; then
+        echo "nothing to retire: no $SERVICE container exists"
+    else
+        rc=0
+        if [ -f "$OVERLAY" ]; then
+            compose -f docker-compose.prod.yml -f "$OVERLAY" rm --stop --force "$SERVICE" 2>&1 | shape || rc=$?
+        else
+            rc=absent
+        fi
+        ids="$(proving_ids)"
+        if [ -n "$ids" ]; then
+            # No overlay on the VM, or one that does not interpolate (its
+            # token gone from .env.prod): compose cannot name the service, so
+            # the same containers, by the same two labels.
+            echo "compose did not remove it (overlay or exit: $rc): removing the container by its compose project and service labels"
+            # shellcheck disable=SC2086  # one id per word is the point
+            docker rm --force $ids >/dev/null
+        fi
+    fi
+    ids="$(proving_ids)"
+    proving_report after "$ids"
+    echo "kept for recreate-legacy-mcp-proving: overlay file $([ -f "$OVERLAY" ] && echo present || echo absent), bundle $([ -s "$SERVICE/app.mjs" ] && echo present || echo absent)"
+    [ -z "$ids" ] || { echo "a $SERVICE container is still present" >&2; exit 1; }
     ;;
 
 retire-capacity-recorder)

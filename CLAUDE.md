@@ -125,7 +125,7 @@ workflow (`.github/workflows/vm-apply.yml`), the write-side sibling
 of `VM check` — dispatch it from `main` with one action from its fixed
 list (`deploy/vm-apply/vm.sh`: `apply.sh`'s preflight / apply, the
 Caddy-only and host-config-only modes, the OrangeHRM lab's vhost and
-container retirement, the proving server's recreation, a rollback to
+container retirement, the proving server's recreation and removal, a rollback to
 the newest compose backup that differs from the live file), the owner
 approves the run in `production`, and the job uses the same identity.
 The in-file `main`-only `if` and the action list bind only an

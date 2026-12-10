@@ -64,7 +64,8 @@
 #   [ ] the Caddy vhost present (see deploy/caddy/Caddyfile)
 #
 # ── TEARDOWN ──────────────────────────────────────────────────────────
-#   docker compose ... down legacy-mcp-proving
+#   the `VM apply` workflow's `retire-legacy-mcp-proving` action (never
+#   `down`: this overlay shares the production Compose project)
 #   remove the Caddy vhost and reload
 #   delete the connection row it was created for
 #

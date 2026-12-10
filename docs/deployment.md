@@ -645,7 +645,7 @@ Neither is in the canonical set: `apply.sh` does not push them and
 | overlay | services | how it reaches the VM |
 | --- | --- | --- |
 | `deploy/docker-compose.harness-scanner.yml` | `harness-scanner`, `harness-egress` | the `Scanner VM` workflow's `configure` action copies it; `start` runs it |
-| `deploy/docker-compose.legacy-mcp-proving.yml` | `legacy-mcp-proving` | the `VM apply` workflow's `recreate-legacy-mcp-proving` action validates, installs and recreates it (or by hand: copy it, then `up -d legacy-mcp-proving` with both `-f` files) |
+| `deploy/docker-compose.legacy-mcp-proving.yml` | `legacy-mcp-proving` | the `VM apply` workflow's `recreate-legacy-mcp-proving` action validates, installs and recreates it, and `retire-legacy-mcp-proving` removes its container (or by hand: copy it, then `up -d legacy-mcp-proving` with both `-f` files) |
 
 The OrangeHRM lab overlay (`docker-compose.orangehrm-lab.yml`: `orangehrm`,
 `orangehrm-db`, `orangehrm-mcp`) was **retired by owner decision on
@@ -1330,6 +1330,7 @@ owner's to make.
 | `rollback-preflight` / `rollback` | the same with `ROLLBACK=1`: the newest compose backup that differs from the live file, back into service |
 | `retire-lab-containers` | `deploy/vm-apply/remote.sh`: `docker compose rm --stop --force` of the lab's three services, volumes kept, never `down` |
 | `recreate-legacy-mcp-proving` | `deploy/vm-apply/remote.sh`: checks the bundle and the token are present, validates the repo overlay, keeps the previous one, installs it and recreates that one service |
+| `retire-legacy-mcp-proving` | `deploy/vm-apply/remote.sh`: the reverse of the row above. `docker compose rm --stop --force legacy-mcp-proving` with both `-f` files while the overlay is on the VM, or `docker rm --force` of the container carrying the `inflect` project's and the `legacy-mcp-proving` service's compose labels when it is absent or does not interpolate; never `down` or `--remove-orphans`, no `-v`. Only the container goes: the overlay file, the bundle, `LEGACY_MCP_PROVING_TOKEN` and the Caddy vhost stay, so `recreate-legacy-mcp-proving` brings it back. A no-op when no such container exists, and fails if one is left |
 | `retire-capacity-recorder` | `deploy/vm-apply/remote.sh`: stops and disables the capacity recorder's timer and removes its units, script and rows (installed by `host-config-apply`) |
 | `refresh-env-prod-example` | `deploy/vm-apply/remote.sh`: replaces `/opt/inflect/.env.prod.example`, the VM's copy of the public template, with the repository's, keeping the previous copy root-only; it writes no other file, and prints hashes, never content |
 | `retire-tei-embed` | `deploy/vm-apply/remote.sh`: `docker compose rm --stop --force tei-embed`, or, when the live compose file no longer defines it, `docker rm --force` of the container carrying the `inflect` project's and the `tei-embed` service's compose labels; the `inflect_tei-embed-data` volume kept, never `down` or `--remove-orphans`; a no-op when no such container exists, and fails if one is left |
