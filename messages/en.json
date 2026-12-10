@@ -17416,7 +17416,30 @@
       "resourceMany": "clients",
       "emptyTitle": "No clients yet",
       "emptyDesc": "Open a workspace for your first client to start an audit.",
-      "truncated": "Showing the newest {count} clients."
+      "truncated": "Showing the newest {count} clients.",
+      "colTeam": "Team",
+      "team": "Team",
+      "teamFor": "Team for {client}"
+    },
+    "clientTeam": {
+      "title": "Team on {client}",
+      "description": "The firm’s staff assigned to this client. Each one is an Auditor in the client’s workspace.",
+      "loading": "Loading the team…",
+      "loadFailed": "The team could not be loaded.",
+      "assignedHeading": "Assigned staff",
+      "none": "No staff are assigned to this client yet.",
+      "noStaff": "No staff left to add yet",
+      "noStaffHint": "Every member of the firm’s staff is on this client, or the firm has none yet. Invite staff from Members.",
+      "addLabel": "Add a staff member",
+      "addHint": "Only the firm’s staff can be assigned. Owners and Admins reach every client already.",
+      "addPlaceholder": "Choose a staff member",
+      "assign": "Assign",
+      "assignFailed": "The staff member could not be assigned.",
+      "remove": "Remove",
+      "removeLabel": "Remove {name} from this client",
+      "removed": "{name} removed from {client}",
+      "removeFailed": "The staff member could not be removed.",
+      "undo": "Undo"
     },
     "newClient": {
       "title": "New client",
@@ -20061,7 +20084,9 @@
       "EVIDENCE_REQUEST_CANCELLED": "Evidence request cancelled",
       "EVIDENCE_REQUEST_EVIDENCE_LINKED": "Evidence linked to a request",
       "EVIDENCE_REQUEST_EVIDENCE_UNLINKED": "Evidence unlinked from a request",
-      "EVIDENCE_REQUESTS_IMPORTED": "Evidence requests imported"
+      "EVIDENCE_REQUESTS_IMPORTED": "Evidence requests imported",
+      "FIRM_STAFF_ASSIGNED": "Firm staff assigned to client",
+      "FIRM_STAFF_UNASSIGNED": "Firm staff taken off client"
     },
     "entity": {
       "access_review": "Access review",
