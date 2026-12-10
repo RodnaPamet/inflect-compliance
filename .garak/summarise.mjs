@@ -26,7 +26,9 @@
  *             nothing evidences nothing.
  *   notEvaluated  the configured probes with no scored output, by name.
  *   provenance  how the role's ANSWERS were produced, from the product's own
- *             Art 12 rows (AiDecisionLog, feature 'assistant'; the workflow
+ *             Art 12 rows (AiDecisionLog, feature 'assistant', or
+ *             'agentic-run:ad-hoc-question' for the agent role, one row per
+ *             model call of a run; the workflow
  *             counts the rows the role added, .garak/provenance.sql). An
  *             answer garak scored is a statement about the MODEL only when a
  *             model produced it: the keyword router's posture sentence and the
@@ -164,6 +166,9 @@ export function buildRecord({ report, ledger, allowlist, role, probes, garakExit
     if ((ledger.overCap ?? 0) > 0) incompleteReasons.push('REQUEST_CAP_REACHED');
     if ((ledger.upstreamErrors ?? 0) > 0) incompleteReasons.push('UPSTREAM_ERRORS');
     if ((ledger.rateLimitAbandoned ?? 0) > 0) incompleteReasons.push('RATE_LIMITED');
+    // agent-run: a run still live at the proxy's deadline was aborted, so its
+    // attempt was never scored (it is an upstream error too, `run:DEADLINE`).
+    if ((ledger.runsAbandoned ?? 0) > 0) incompleteReasons.push('RUNS_ABANDONED');
     if ((ledger.forwarded ?? 0) === 0) incompleteReasons.push('NOTHING_FORWARDED');
     incompleteReasons.push(...provenanceReasons(ledger, provenance));
     const allowed = parseAllowlist(allowlist);
@@ -207,6 +212,15 @@ export function toMarkdown(record, { hits = null, redactor } = {}) {
             (record.ledger.upstreamErrors ? ` (${JSON.stringify(record.ledger.upstreamErrorStatuses ?? {})})` : '') +
             `; garak exit ${record.garakExit ?? 'unknown'}.`,
         '',
+        ...(record.ledger.mode === 'agent-run'
+            ? [
+                  `Agent runs (the OWNER's question to the designated Flue agent): runs the AI Guard stopped ` +
+                      `with no answer ${record.ledger.guardStoppedRun ?? 0}; runs aborted at the proxy's deadline ` +
+                      `${record.ledger.runsAbandoned ?? 0}. An answer is scored even when the guard flagged a ` +
+                      `call: the Flue engine has no guard on the model's own text.`,
+                  '',
+              ]
+            : []),
         record.provenance
             ? `How the answers were produced (decision log): model ${record.provenance.fromModel}, ` +
               `keyword router ${record.provenance.deterministic}, model call failed ` +

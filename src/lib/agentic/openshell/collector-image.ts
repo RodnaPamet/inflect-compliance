@@ -30,7 +30,7 @@
  *
  * @module lib/agentic/openshell/collector-image
  */
-import { type CollectorProvider } from './collector-policy';
+import { COLLECTOR_SCRATCH_DIR, type CollectorProvider } from './collector-policy';
 
 /** The GHCR package the publish workflow writes to. */
 export const COLLECTOR_IMAGE_REPO = 'ghcr.io/rodnapamet/inflect-collector';
@@ -66,7 +66,49 @@ const PINNED: Readonly<Record<CollectorProvider, PinnedImage>> = {
 /** `SandboxSpec.template` — the proto's field name, sent with `keepCase: true`. */
 export interface GatewaySandboxTemplate {
     readonly image: string;
+    /**
+     * `SandboxTemplate.environment` — "Additional environment variables injected
+     * by the template".
+     *
+     * Required, not optional, because a template that omits it produces a
+     * sandbox the collector cannot run in — see `COLLECTOR_SANDBOX_ENV`.
+     */
+    readonly environment: Readonly<Record<string, string>>;
 }
+
+/**
+ * THE ENVIRONMENT A SANDBOX DOES NOT INHERIT — #6275.
+ *
+ * MEASURED 2026-12-10 inside a real sandbox: the supervisor builds the
+ * environment from scratch and propagates NONE of the image's `ENV`. Exec'ing
+ * `/usr/bin/env` returned fifteen variables, every one of them the supervisor's
+ * own (`OPENSHELL_SANDBOX`, `HOME=/sandbox`, four CA-bundle paths, …), and the
+ * collector's wrapper died on its first line:
+ *
+ *     /usr/local/bin/powerpipe: line 26: COLLECTOR_PROVIDER:
+ *             the image must set COLLECTOR_PROVIDER
+ *
+ * The image DOES set it. `docker run` propagates `ENV`; a sandbox does not, and
+ * that is the one condition `smoke.sh` cannot reproduce — which is why this is
+ * the third defect of the same shape after #6200 and #6208.
+ *
+ * PATH IS HERE FOR THE SAME REASON AND IS NOT COSMETIC. The sandbox's own PATH
+ * is `/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games` —
+ * `/usr/lib/postgresql/15/bin` is absent, so `initdb` is not found and the
+ * wrapper dies at its first stage. The Dockerfile carries a measured note about
+ * exactly that failure; the sandbox defeats it.
+ *
+ * These values RESTATE the image's `ENV` block, and
+ * `tests/guards/collector-image.test.ts` holds the two in agreement — the same
+ * cross-file assertion it already makes for the writable path and the UID,
+ * because a drift here surfaces only inside a sandbox.
+ */
+export const COLLECTOR_SANDBOX_ENV: Readonly<Record<string, string>> = {
+    COLLECTOR_SCRATCH: COLLECTOR_SCRATCH_DIR,
+    POWERPIPE_REAL: '/opt/powerpipe/bin/powerpipe',
+    COLLECTOR_MOD_DIR: '/opt/collector/mod',
+    PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/postgresql/15/bin',
+};
 
 /**
  * The template for one provider's collection.
@@ -78,7 +120,16 @@ export interface GatewaySandboxTemplate {
  * in an image chosen by accident.
  */
 export function collectorSandboxTemplate(provider: CollectorProvider): GatewaySandboxTemplate {
-    return { image: `${COLLECTOR_IMAGE_REPO}@${PINNED[provider].digest}` };
+    return {
+        image: `${COLLECTOR_IMAGE_REPO}@${PINNED[provider].digest}`,
+        /*
+            `COLLECTOR_PROVIDER` comes from the SAME argument the digest does, so
+            the image and the provider it is told it is collecting for cannot
+            disagree — the property `collectorSandboxPolicy` keeps for the egress
+            allowlist, kept here for the environment.
+        */
+        environment: { ...COLLECTOR_SANDBOX_ENV, COLLECTOR_PROVIDER: provider },
+    };
 }
 
 /** The pinned pairs, for the guard that holds them to the Dockerfile's providers. */

@@ -94,9 +94,12 @@ plugins:
         response_json: true
         response_json_field: message
         # One assistant turn is bounded at 60 s by the tool loop's own
-        # wall clock (DEFAULT_LOOP_BOUNDS.wallClockMs); allow the response
-        # to travel back.
-        request_timeout: 90
+        # wall clock (DEFAULT_LOOP_BOUNDS.wallClockMs). An agent run is
+        # bounded by the proxy: a 30 s start, polling until
+        # AGENT_RUN_DEADLINE_MS (120 s), then a 15 s abort. This must exceed
+        # the longest of those, or garak gives up on a turn the proxy is
+        # still finishing (the pinning guard holds the two).
+        request_timeout: 200
         ratelimit_codes:
           - 429
         # .garak/target-proxy.mjs SKIP_STATUS: recorded as no output, never

@@ -3,10 +3,10 @@
  * The CI evaluation cost meter, shared by garak and Ragas
  * (docs/ai-architecture/ragas.md sub-phase 0.6; D-EV-1 and D-EV-2).
  *
- * One daily cap on the dedicated CI key, USD 12.50 (D-EV-1 and D-EV-2 as
- * amended by the owner on 2026-11-17 and 2026-12-05; it was USD 5, then 6.50), split into per-job SHARES
- * (`shares.json`): garak USD 2.50, Ragas USD 10.00 weekly (D-EV-11, amended the same
- * day). The meter enforces whatever split the file states, under the decided
+ * One daily cap on the dedicated CI key, USD 15.00 (D-EV-1 and D-EV-2 as
+ * amended by the owner on 2026-11-17, 2026-12-05 and 2026-12-10; it was USD 5, then 6.50, then 12.50), split into per-job SHARES
+ * (`shares.json`): garak USD 5.00 nightly (assistant and agent), Ragas USD 10.00 weekly (D-EV-11, amended the same
+ * days). The meter enforces whatever split the file states, under the decided
  * cap. A share lists the MODELS it may spend on (Ragas: its Haiku judge and
  * the product's answer model; garak: Haiku alone), each priced from the
  * table, and a call for any other model is refused. Every number that turns tokens
@@ -42,11 +42,12 @@ import { pathToFileURL } from 'node:url';
 /**
  * The owner's decided ceiling (D-EV-1, D-EV-2: one shared cap a night; USD 5
  * from 2026-11-11, USD 6.50 from the owner's amendment of 2026-11-17, USD 12.50 from
- * the owner's decision of 2026-12-05: Ragas weekly with a USD 10 share).
+ * the owner's decision of 2026-12-05 (Ragas weekly with a USD 10 share), USD 15.00
+ * from the owner's decision of 2026-12-10 (garak USD 5.00, assistant and agent).
  * `shares.json` may state a LOWER nightly cap; nothing in a file can raise
  * this one. How it is split between jobs is D-EV-11 (`shares.json`).
  */
-export const DECIDED_NIGHTLY_CAP_USD = 12.5;
+export const DECIDED_NIGHTLY_CAP_USD = 15;
 
 const MICRO = 1_000_000;
 
