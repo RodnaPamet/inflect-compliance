@@ -134,12 +134,15 @@ import {
     type CapBesideKill,
 } from '@/lib/agentic/drivers/run-settlement';
 import {
+    countApprovedCheckpoints,
+    FLOW_CHECKPOINT_WINDOW_MS,
     markDeferralResumedInTx,
     parkRun,
     readCallProposals,
     readDecidedDeferral,
     readDeferredProposal,
 } from '@/lib/agentic/drivers/deferral-store';
+import { checkpointApprovedResult, checkpointTool, type RunCheckpoints } from './checkpoint';
 import {
     keepCallResults,
     keepsCheckpoint,
@@ -950,12 +953,18 @@ export function transcriptOfTurn(turn: ParkedTurn, toolUseId: string): DeferralT
     };
 }
 
-/** A DECIDED deferral, opened for the resume: its transcript, and the result its open slot takes. */
+/**
+ * A DECIDED deferral, opened for the resume: its transcript, and the result its
+ * open slot takes. A flow checkpoint's result (canvas 5.1) names the tools the
+ * approval opened, which only the segment's offer knows, so it is null here and
+ * written once the offer is built.
+ */
 interface OpenedResume {
     readonly ok: true;
     readonly deferralId: string;
+    readonly kind: 'PROPOSAL' | 'CHECKPOINT';
     readonly transcript: DeferralTranscript;
-    readonly result: { content: string; isError: boolean };
+    readonly result: { content: string; isError: boolean } | null;
     readonly elapsedMsAtPark: number;
 }
 
@@ -982,11 +991,25 @@ async function openResume(
     if (opened.transcript.model !== deferral.model || opened.transcript.toolUseId !== deferral.toolUseId) {
         return { ok: false, message: DEFERRAL_UNREADABLE_MESSAGE };
     }
+    // A FLOW CHECKPOINT (canvas 5.1) was decided by a person's resume, which
+    // the row records; there is no proposal to read.
+    if (deferral.kind === 'CHECKPOINT') {
+        return {
+            ok: true,
+            deferralId: deferral.id,
+            kind: 'CHECKPOINT',
+            transcript: opened.transcript,
+            result: null,
+            elapsedMsAtPark: deferral.elapsedMsAtPark,
+        };
+    }
+    if (deferral.proposalId === null) return { ok: false, message: DEFERRAL_UNREADABLE_MESSAGE };
     const proposal = await readDeferredProposal(ctx, deferral.proposalId);
     if (!proposal || proposal.status !== deferral.decision) return { ok: false, message: DEFERRAL_UNREADABLE_MESSAGE };
     return {
         ok: true,
         deferralId: deferral.id,
+        kind: 'PROPOSAL',
         transcript: opened.transcript,
         result: decisionResult(proposal),
         elapsedMsAtPark: deferral.elapsedMsAtPark,
@@ -1504,9 +1527,23 @@ export async function executeToolRunnerRun(
     // A queue that keeps the checkpoint names each call in flight before it
     // runs and keeps its result once it settled (#5854 item 3).
     const queue = new SerialQueue(keepsCheckpoint(ctx) ? checkpointHooks : undefined);
+    // A DRAWN FLOW'S CHECKPOINTS (canvas 5.1) HOLD LATER TOOLS BACK. The run is
+    // offered its current segment's tools: those of the steps no unapproved
+    // checkpoint reaches. Each approval opens the next segment, and the count
+    // is read from the run's own deferrals, never from the conversation.
+    const flowCheckpoints = def.profile?.flow?.checkpoints ?? [];
+    const runCheckpoints: RunCheckpoints | null =
+        flowCheckpoints.length > 0 && def.profile?.flow
+            ? { keys: flowCheckpoints, approved: await countApprovedCheckpoints(ctx, runId) }
+            : null;
+    const profileTools = def.profile
+        ? runCheckpoints && def.profile.flow
+            ? def.profile.flow.segmentTools[Math.min(runCheckpoints.approved, flowCheckpoints.length)]
+            : def.profile.toolNames
+        : undefined;
     const offered = toolRunnerToolsFor(invocation, binding, {
         readOnly: def.readOnly === true,
-        ...(def.profile ? { profileTools: def.profile.toolNames } : {}),
+        ...(profileTools ? { profileTools } : {}),
         observe: noteVerdict,
         queue,
     });
@@ -1527,7 +1564,7 @@ export async function executeToolRunnerRun(
                 permittedTools: invocation.policyCard?.inForce.value.permittedTools ?? null,
                 offeredTools: invocation.offeredTools,
                 omitted: offered.omitted,
-                ...(def.profile ? { profileTools: def.profile.toolNames } : {}),
+                ...(profileTools ? { profileTools } : {}),
             }),
         });
         // Not written over an operator's abort (#5366), and not reported as
@@ -1599,7 +1636,28 @@ export async function executeToolRunnerRun(
         },
         queue,
     );
-    const runTools = [...offered.tools, ...(skillTool ? [skillTool] : []), ...(delegation ? [delegation] : [])];
+    // The parent's stop at a checkpoint (canvas 5.1), beside `delegate`: never a
+    // sub-agent's, whose set is a filter of the resolved offer.
+    const stopTool = checkpointTool(binding, runCheckpoints, queue);
+    const runTools = [
+        ...offered.tools,
+        ...(skillTool ? [skillTool] : []),
+        ...(delegation ? [delegation] : []),
+        ...(stopTool ? [stopTool] : []),
+    ];
+    // A RESUME FROM A CHECKPOINT ADDS what the approval opened: the tools this
+    // segment offers that the parked conversation did not hold. Every other
+    // resume only narrows (Step 2f). Its answer names them, in Inflect's words.
+    const storedToolNames = new Set(
+        (resume ? resume.transcript.tools : []).flatMap((t) => {
+            const n = (t as { name?: unknown }).name;
+            return typeof n === 'string' ? [n] : [];
+        }),
+    );
+    const openedByCheckpoint = resume?.kind === 'CHECKPOINT' ? runTools.filter((t) => !storedToolNames.has(t.name)) : [];
+    const resumeResult = resume
+        ? (resume.result ?? checkpointApprovedResult(openedByCheckpoint.map((t) => t.name)))
+        : null;
     const params = lockedParams({
         def,
         // A resumed segment sends the transcript's tool definitions, each with
@@ -1610,7 +1668,7 @@ export async function executeToolRunnerRun(
         // (#5854 item 3): a tool withdrawn while the run was interrupted
         // refuses, `TOOL_WITHDRAWN_BEFORE_CONTINUATION`.
         tools: resume
-            ? resumedToolsFor(resume.transcript.tools, runTools, binding, queue)
+            ? [...resumedToolsFor(resume.transcript.tools, runTools, binding, queue), ...openedByCheckpoint]
             : continuation
               ? resumedToolsFor(continuation.checkpoint.tools, runTools, binding, queue, WITHDRAWN_BEFORE_CONTINUATION)
               : runTools,
@@ -1624,7 +1682,7 @@ export async function executeToolRunnerRun(
                   resume: {
                       model: resume.transcript.model,
                       system: resume.transcript.system,
-                      messages: resumedMessages(resume.transcript, resume.result),
+                      messages: resumedMessages(resume.transcript, resumeResult ?? checkpointApprovedResult([])),
                   },
               }
             : continuation
@@ -1756,9 +1814,14 @@ export async function executeToolRunnerRun(
             const status = await failRun(ctx, runId, DEFERRAL_NOT_PARKED_MESSAGE);
             return { status, stepFailures: stepFailures + 1 };
         }
-        const proposal = (await readCallProposals(ctx, runId, state.deferral.stepSeq)).find(
-            (p) => p.id === state.deferral?.proposalId,
-        );
+        const target = state.deferral.target;
+        // The wait's one clock: the proposal's own window, or a flow
+        // checkpoint's seven days (owner decision 2026-12-10).
+        const approvalExpiresAt =
+            target.kind === 'PROPOSAL'
+                ? ((await readCallProposals(ctx, runId, state.deferral.stepSeq)).find((p) => p.id === target.proposalId)
+                      ?.expiresAt ?? null)
+                : new Date(Date.now() + FLOW_CHECKPOINT_WINDOW_MS);
         const sealed = sealTranscript(transcriptOfTurn(state.parkedTurn, state.deferral.toolUseId));
         const parked = await parkRun(ctx, {
             deferralId: randomUUID(),
@@ -1767,12 +1830,12 @@ export async function executeToolRunnerRun(
             checkpointSeq: binding.nextSeq(),
             toolUseId: state.deferral.toolUseId,
             toolCalled: state.deferral.toolCalled,
-            proposalId: state.deferral.proposalId,
+            target,
             transcriptJson: sealed.json,
             transcriptHash: sealed.hash,
             model: state.parkedTurn.reply.model,
             elapsedMsAtPark: Math.max(Date.now() - clockStartMs, 0),
-            approvalExpiresAt: proposal?.expiresAt ?? null,
+            approvalExpiresAt,
             costTokens,
         });
         return { status: parked === 'PARKED' ? 'AWAITING_APPROVAL' : 'ABORTED', stepFailures };

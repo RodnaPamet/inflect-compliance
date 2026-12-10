@@ -363,9 +363,13 @@ describeFn('the flow inside the profile version (real DB)', () => {
             ],
         };
         expect(await reasonOf(createAgentProfileVersion(authorA(), AGENTS.flow, version({ flow: cyclic })))).toBe('FLOW_CYCLE');
-        const checkpoint = { nodes: [...READ_FLOW.nodes, { key: 'gate', kind: 'checkpoint', label: 'a human approves' }], edges: [] };
-        expect(await reasonOf(createAgentProfileVersion(authorA(), AGENTS.flow, version({ flow: checkpoint })))).toBe(
-            'FLOW_CHECKPOINT_UNENFORCED',
+        // A checkpoint before any tool (5.1): the run would have nothing to do before it stops.
+        const earlyGate = {
+            nodes: [{ key: 'gate', kind: 'checkpoint', label: 'a human approves' }, READ_FLOW.nodes[0]],
+            edges: [{ from: 'gate', to: READ_FLOW.nodes[0].key }],
+        };
+        expect(await reasonOf(createAgentProfileVersion(authorA(), AGENTS.flow, version({ flow: earlyGate })))).toBe(
+            'FLOW_CHECKPOINT_BEFORE_ANY_TOOL',
         );
         expect(await prisma.agentProfileVersion.count({ where: { tenantId: TA } })).toBe(before);
     });

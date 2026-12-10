@@ -4,7 +4,7 @@ route: /t/[tenantSlug]/processes/agents/[agentId]/flow
 
 # An agent's flow
 
-The flow editor draws an agent's written behaviour as steps on the process canvas: what it reads, what it proposes, which other agent it hands work to, and where it writes its answer. Saving a flow writes a new draft version of the agent's behaviour, which a second person approves as on the agent's {{ui:admin.agentDetail.tabBehaviour}} tab.
+The flow editor draws an agent's written behaviour as steps on the process canvas: what it reads, what it proposes, which other agent it hands work to, where it stops for a person, and where it writes its answer. Saving a flow writes a new draft version of the agent's behaviour, which a second person approves as on the agent's {{ui:admin.agentDetail.tabBehaviour}} tab.
 
 ## Where to find it
 
@@ -26,7 +26,9 @@ Use it when the order an agent works in is easier to draw than to write. The flo
 
 **The bar at the top.** The version the editor opened and its status; **{{ui:agentFlow.save}}**; **{{ui:agentFlow.submit}}**, on a draft with no unsaved changes; and, when another version is in force, a button to compare the flow with it. A line below says whether the flow has unsaved changes.
 
-**A row of buttons to add a step**, one for each of the four kinds of step: **{{ui:agentFlow.kind.read}}**, **{{ui:agentFlow.kind.propose}}**, **{{ui:agentFlow.kind.subagent}}** and **{{ui:agentFlow.kind.synthesis}}**.
+**A row of buttons to add a step**, one for each of the five kinds of step: **{{ui:agentFlow.kind.read}}**, **{{ui:agentFlow.kind.propose}}**, **{{ui:agentFlow.kind.subagent}}**, **{{ui:agentFlow.kind.synthesis}}** and **{{ui:agentFlow.kind.checkpoint}}**.
+
+A **{{ui:agentFlow.kind.checkpoint}}** step stops the run there until a person approves it. The steps after a checkpoint cannot be reached before then: the run is not offered their tools until somebody clicks **{{ui:agents.runs.resume}}** on the run's page. {{ui:agentFlow.diagnostic.FLOW_CHECKPOINTS_UNORDERED}} {{ui:agentFlow.diagnostic.FLOW_CHECKPOINT_BEFORE_ANY_TOOL}}
 
 **The canvas**, with the steps and the connections between them.
 
@@ -34,7 +36,7 @@ Use it when the order an agent works in is easier to draw than to write. The flo
 
 **Problems**, beside the step they are about or above the canvas, such as {{ui:agentFlow.diagnostic.FLOW_STEP_NEEDS_TOOL}} or {{ui:agentFlow.diagnostic.FLOW_CYCLE}} The flow cannot be saved while any remain.
 
-**{{ui:agentFlow.compiled.title}}.** The message an engine is handed for the saved version, and which tools a run of it is offered. When the flow has unsaved changes, it says it shows the saved version. A version that carries a drawn flow is refused by every engine in this build, and the panel says so above the message.
+**{{ui:agentFlow.compiled.title}}.** The message an engine is handed for the saved version, and which tools a run of it is offered. When the flow has unsaved changes, it says it shows the saved version. A version whose flow draws a kind of step the workspace's engine does not perform is refused, and the panel says so above the message.
 
 ## What you can do
 

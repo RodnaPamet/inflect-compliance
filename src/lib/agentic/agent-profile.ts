@@ -238,6 +238,11 @@ export function profileEngineRequestFor(mode: string | null | undefined): AgentD
  *     tool takes. A step that still names another profile (the retired
  *     `profileRef`) is never run by any engine, whatever this table says
  *     (`flowStepKindsNotRun`).
+ *   - CHECKPOINT on no engine yet (5.1, deploy 1 of 2): the Tool Runner holds a
+ *     later segment's tools back and parks at the `checkpoint` tool, and every
+ *     reader of a parked checkpoint ships with this entry false, so a run that
+ *     parks at one never meets a build that cannot continue it. Deploy 2 flips
+ *     the Tool Runner's entry in a pull request of its own.
  *   - Managed Agents, Flue and the static engine: none. Turning an entry on is
  *     a reviewed diff, beside the engine support that makes the step real.
  *
@@ -249,6 +254,7 @@ const NO_FLOW_STEPS: Readonly<Record<FlowStepSpec['kind'], boolean>> = {
     PROPOSE: false,
     SYNTHESIS: false,
     SUBAGENT: false,
+    CHECKPOINT: false,
 };
 
 const RUNS_FLOW_STEPS: Readonly<Record<AgentDriver, Readonly<Record<FlowStepSpec['kind'], boolean>>>> = {
@@ -259,6 +265,7 @@ const RUNS_FLOW_STEPS: Readonly<Record<AgentDriver, Readonly<Record<FlowStepSpec
         PROPOSE: true,
         SYNTHESIS: true,
         SUBAGENT: true,
+        CHECKPOINT: false,
     },
     'managed-agents': NO_FLOW_STEPS,
 };

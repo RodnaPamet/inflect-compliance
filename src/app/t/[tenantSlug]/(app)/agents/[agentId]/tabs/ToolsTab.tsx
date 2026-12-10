@@ -103,7 +103,7 @@ interface AgentToolsPayload {
      */
     runtimeProvided?: Array<{
         name: string;
-        appearsWhen: 'always' | 'when-skills-mounted' | 'when-subagents-defined';
+        appearsWhen: 'always' | 'when-skills-mounted' | 'when-subagents-defined' | 'when-flow-has-checkpoints';
         boundedBy: string;
     }>;
     /**
@@ -816,7 +816,9 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
                                             ? t('agentDetail.tools.runtimeAlways')
                                             : rt.appearsWhen === 'when-subagents-defined'
                                               ? t('agentDetail.tools.runtimeWhenSubagents')
-                                              : t('agentDetail.tools.runtimeWhenSkills')}
+                                              : rt.appearsWhen === 'when-flow-has-checkpoints'
+                                                ? t('agentDetail.tools.runtimeWhenCheckpoints')
+                                                : t('agentDetail.tools.runtimeWhenSkills')}
                                     </span>
                                 </div>
                                 {/* WHY IT IS NOT A HOLE, in the terms the

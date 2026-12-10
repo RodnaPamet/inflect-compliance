@@ -240,13 +240,19 @@ describe('reported to the register as engine-supplied', () => {
         // `delegate` (Step 2e) only when the version defines sub-agents.
         expect(toolRunnerSuppliedToolNamesFor({ skillsMounted: false, subagentsDefined: true })).toEqual(['delegate']);
         expect(toolRunnerSuppliedToolNamesFor({ skillsMounted: true, subagentsDefined: true })).toEqual([added!.name, 'delegate']);
-        expect(TOOL_RUNNER_SUPPLIED_TOOLS.map((t) => t.appearsWhen)).toEqual(['when-skills-mounted', 'when-subagents-defined']);
+        // `checkpoint` (canvas 5.1) only when the version's flow draws one.
+        expect(toolRunnerSuppliedToolNamesFor({ skillsMounted: false, flowHasCheckpoints: true })).toEqual(['checkpoint']);
+        expect(TOOL_RUNNER_SUPPLIED_TOOLS.map((t) => t.appearsWhen)).toEqual([
+            'when-skills-mounted',
+            'when-subagents-defined',
+            'when-flow-has-checkpoints',
+        ]);
     });
 
     it('the exposure report carries activate_skill as supplied by both engines, beside Flue\'s own task', () => {
         const rows = engineSuppliedTools();
         const byName = new Map(rows.map((r) => [r.name, r]));
-        expect(rows.map((r) => r.name).sort()).toEqual(['activate_skill', 'delegate', 'task']);
+        expect(rows.map((r) => r.name).sort()).toEqual(['activate_skill', 'checkpoint', 'delegate', 'task']);
         expect(byName.get('delegate')).toMatchObject({ appearsWhen: 'when-subagents-defined', engines: ['tool-runner'] });
         expect(byName.get('activate_skill')).toMatchObject({
             appearsWhen: 'when-skills-mounted',

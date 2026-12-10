@@ -11,13 +11,24 @@
  * specification, and a reasoning engine reads its order as advice while the
  * funnel enforces its tools.
  *
+ * ── CHECKPOINTS (Phase 5.1, owner decisions 2026-12-10) ────────────────────
+ *
+ * A `checkpoint` node splits the flow into SEGMENTS, and the split is enforced
+ * by what the run is OFFERED, not by the model reading the order: a step
+ * reachable from a checkpoint is in a later segment, and its tool is held back
+ * until a person approves that checkpoint. The run reaches one by calling the
+ * engine's `checkpoint` tool (`FLOW_CHECKPOINT_TOOL_NAME`), which parks it.
+ * The kind entered the schema in the same pull request as that enforcement
+ * (D-L2-2); an engine that does not park says so at admission
+ * (`flowStepKindsNotRun`), so no checkpoint is ever drawn and ignored.
+ *
  * ── WHAT THE SCHEMA REFUSES, AND WHY ────────────────────────────────────────
  *
- *   • A `checkpoint` kind. No reasoning engine parks a run at a human
- *     checkpoint yet (owner decision D-L2-2: enforcement lands BEFORE any
- *     checkpoint node, Phase 5.1). A node the engine would ignore is a node
- *     that looks enforced and is not, so the schema has no such kind and a save
- *     naming one is refused (`FLOW_CHECKPOINT_UNENFORCED`).
+ *   • Checkpoints that are not one chain (`FLOW_CHECKPOINTS_UNORDERED`): each
+ *     must be reachable from the one before it, so "the next checkpoint" means
+ *     one thing and each approval opens exactly one segment.
+ *   • A checkpoint before any tool (`FLOW_CHECKPOINT_BEFORE_ANY_TOOL`): a run
+ *     whose first segment reaches no tool has nothing to do before it stops.
  *   • More nodes than `ENGINE_CAPS.MAX_STEPS`. A flow can only describe work a
  *     run could do within the engine's own step bound.
  *   • A cycle. A specification that loops has no order to hand the model, the
@@ -46,8 +57,15 @@ import { z } from 'zod';
 import { mcpToolCapabilityClass } from '@/lib/mcp/tool-catalogue';
 import { ENGINE_CAPS } from './workflow-types';
 
-/** The node kinds a flow may hold. No `checkpoint` until Phase 5.1 (D-L2-2). */
-export const FLOW_NODE_KINDS = ['read', 'propose', 'synthesis', 'subagent'] as const;
+/** The node kinds a flow may hold. `checkpoint` since Phase 5.1, beside its enforcement (D-L2-2). */
+export const FLOW_NODE_KINDS = ['read', 'propose', 'synthesis', 'subagent', 'checkpoint'] as const;
+
+/**
+ * The engine's tool a run calls to stop at the flow's next checkpoint (Phase
+ * 5.1). Named here, in the pure module, so the operator's block, the engine and
+ * the supplied-tools list say the same word.
+ */
+export const FLOW_CHECKPOINT_TOOL_NAME = 'checkpoint';
 export type FlowNodeKind = (typeof FLOW_NODE_KINDS)[number];
 
 /** At most as many nodes as a run may take steps. */
@@ -80,6 +98,7 @@ const tool = z.string().min(1).max(100);
 const ReadNode = z.object({ key, kind: z.literal('read'), label, tool }).strict();
 const ProposeNode = z.object({ key, kind: z.literal('propose'), label, tool }).strict();
 const SynthesisNode = z.object({ key, kind: z.literal('synthesis'), label }).strict();
+const CheckpointNode = z.object({ key, kind: z.literal('checkpoint'), label }).strict();
 /**
  * A `subagent` step names EXACTLY ONE target: `subagent`, one of the version's
  * own sub-agents, or the retired `profileRef`. "Exactly one" is a graph rule
@@ -95,7 +114,13 @@ const SubagentNode = z
     })
     .strict();
 
-export const AgentFlowNodeSchema = z.discriminatedUnion('kind', [ReadNode, ProposeNode, SynthesisNode, SubagentNode]);
+export const AgentFlowNodeSchema = z.discriminatedUnion('kind', [
+    ReadNode,
+    ProposeNode,
+    SynthesisNode,
+    SubagentNode,
+    CheckpointNode,
+]);
 export type AgentFlowNode = z.infer<typeof AgentFlowNodeSchema>;
 
 export const AgentFlowEdgeSchema = z.object({ from: key, to: key }).strict();
@@ -117,7 +142,6 @@ export type AgentFlow = z.infer<typeof AgentFlowSchema>;
 /** Why a flow is refused. Each is a `details.reason` the writer returns. */
 export type AgentFlowRefusal =
     | 'FLOW_INVALID'
-    | 'FLOW_CHECKPOINT_UNENFORCED'
     | 'FLOW_TOO_MANY_NODES'
     | 'FLOW_DUPLICATE_KEY'
     | 'FLOW_UNKNOWN_EDGE_END'
@@ -126,7 +150,9 @@ export type AgentFlowRefusal =
     | 'FLOW_CYCLE'
     | 'FLOW_TOOL_KIND_MISMATCH'
     | 'FLOW_NAMES_NO_TOOL'
-    | 'FLOW_SUBAGENT_TARGET';
+    | 'FLOW_SUBAGENT_TARGET'
+    | 'FLOW_CHECKPOINTS_UNORDERED'
+    | 'FLOW_CHECKPOINT_BEFORE_ANY_TOOL';
 
 export type AgentFlowCheck =
     | { readonly ok: true; readonly flow: AgentFlow }
@@ -134,13 +160,6 @@ export type AgentFlowCheck =
 
 function fail(reason: AgentFlowRefusal, message: string, detail?: readonly string[]): AgentFlowCheck {
     return detail ? { ok: false, reason, message, detail } : { ok: false, reason, message };
-}
-
-/** Does any node in a raw value claim the `checkpoint` kind? Asked before the shape, to name it. */
-function namesCheckpoint(raw: unknown): boolean {
-    if (!raw || typeof raw !== 'object') return false;
-    const nodes = (raw as { nodes?: unknown }).nodes;
-    return Array.isArray(nodes) && nodes.some((n) => !!n && typeof n === 'object' && (n as { kind?: unknown }).kind === 'checkpoint');
 }
 
 /**
@@ -178,13 +197,6 @@ export function topologicalOrder(flow: Pick<AgentFlow, 'nodes' | 'edges'>): Agen
  * stored and hashed.
  */
 export function checkAgentFlow(raw: unknown): AgentFlowCheck {
-    if (namesCheckpoint(raw)) {
-        return fail(
-            'FLOW_CHECKPOINT_UNENFORCED',
-            'A checkpoint step cannot be drawn yet: no reasoning engine stops a run at one, so it would look ' +
-                'enforced and not be. It is offered once checkpoints are enforced.',
-        );
-    }
     if (raw && typeof raw === 'object' && Array.isArray((raw as { nodes?: unknown }).nodes)
         && ((raw as { nodes: unknown[] }).nodes.length > FLOW_MAX_NODES)) {
         return fail('FLOW_TOO_MANY_NODES', `A flow has at most ${FLOW_MAX_NODES} steps, the most a run may take.`);
@@ -235,6 +247,20 @@ export function checkAgentFlow(raw: unknown): AgentFlowCheck {
     if (flowToolNames(flow).length === 0) {
         return fail('FLOW_NAMES_NO_TOOL', 'A flow uses at least one tool: a run that can read nothing would answer anyway.');
     }
+    const segments = flowSegments(flow);
+    if (!segments.ok) {
+        return fail(
+            'FLOW_CHECKPOINTS_UNORDERED',
+            'Every checkpoint must follow the one before it, so the run passes them one at a time in one order.',
+            segments.unordered,
+        );
+    }
+    if (segments.checkpoints.length > 0 && segments.segmentTools[0].length === 0) {
+        return fail(
+            'FLOW_CHECKPOINT_BEFORE_ANY_TOOL',
+            'A step before the first checkpoint uses a tool: otherwise the run has nothing to do before it stops.',
+        );
+    }
     return { ok: true, flow: canonicalFlow(flow) };
 }
 
@@ -251,6 +277,7 @@ export function canonicalFlow(flow: AgentFlow): AgentFlow {
             case 'propose':
                 return { key: n.key, kind: n.kind, label: n.label, tool: n.tool };
             case 'synthesis':
+            case 'checkpoint':
                 return { key: n.key, kind: n.kind, label: n.label };
             case 'subagent':
                 return n.subagent !== undefined
@@ -309,6 +336,55 @@ export function flowToolsAgree(flow: Pick<AgentFlow, 'nodes'>, toolNames: readon
 /** The version's own sub-agents a flow hands work to, deduplicated and sorted. */
 export function flowSubagentNames(flow: Pick<AgentFlow, 'nodes'>): string[] {
     return [...new Set(flow.nodes.flatMap((n) => (n.kind === 'subagent' && n.subagent ? [n.subagent] : [])))].sort();
+}
+
+/**
+ * THE FLOW'S SEGMENTS (Phase 5.1). The checkpoints in their one order, and the
+ * tools offered in each segment: segment `k` is what the run holds after `k`
+ * approved checkpoints, cumulative, so a tool once offered stays offered. A
+ * step belongs to the segment after every checkpoint it is reachable from; a
+ * step no checkpoint reaches is in the first. A flow with no checkpoint has
+ * one segment holding every tool.
+ *
+ * Checkpoints that do not form one chain (two neither of which reaches the
+ * other) are `ok: false`, naming the pair: which one "the next" is would be a
+ * guess.
+ */
+export function flowSegments(
+    flow: Pick<AgentFlow, 'nodes' | 'edges'>,
+):
+    | { readonly ok: true; readonly checkpoints: readonly string[]; readonly segmentTools: readonly (readonly string[])[] }
+    | { readonly ok: false; readonly unordered: readonly string[] } {
+    const out = new Map<string, string[]>(flow.nodes.map((n) => [n.key, []]));
+    for (const e of flow.edges) out.get(e.from)?.push(e.to);
+    const reachableFrom = (start: string): Set<string> => {
+        const seen = new Set<string>();
+        const stack = [...(out.get(start) ?? [])];
+        while (stack.length > 0) {
+            const k = stack.pop() as string;
+            if (seen.has(k)) continue;
+            seen.add(k);
+            stack.push(...(out.get(k) ?? []));
+        }
+        return seen;
+    };
+    const order = topologicalOrder(flow) ?? flow.nodes;
+    const checkpoints = order.filter((n) => n.kind === 'checkpoint').map((n) => n.key);
+    const reach = new Map(checkpoints.map((c) => [c, reachableFrom(c)]));
+    for (let i = 0; i + 1 < checkpoints.length; i++) {
+        const [a, b] = [checkpoints[i], checkpoints[i + 1]];
+        if (!reach.get(a)?.has(b)) return { ok: false, unordered: [a, b] };
+    }
+    const segmentOf = (key: string): number => checkpoints.filter((c) => c !== key && reach.get(c)?.has(key)).length;
+    const segmentTools: string[][] = [];
+    for (let k = 0; k <= checkpoints.length; k++) {
+        const tools = new Set<string>();
+        for (const n of flow.nodes) {
+            if ((n.kind === 'read' || n.kind === 'propose') && segmentOf(n.key) <= k) tools.add(n.tool);
+        }
+        segmentTools.push([...tools].sort());
+    }
+    return { ok: true, checkpoints, segmentTools };
 }
 
 /** Why a flow and a version's sub-agents do not match (Phase 5.6). */
@@ -377,7 +453,7 @@ export function flowLabels(flow: Pick<AgentFlow, 'nodes'>): string[] {
 
 /** One step of the specification a reasoning engine receives. */
 export interface FlowStepSpec {
-    readonly kind: 'READ' | 'PROPOSE' | 'SYNTHESIS' | 'SUBAGENT';
+    readonly kind: 'READ' | 'PROPOSE' | 'SYNTHESIS' | 'SUBAGENT' | 'CHECKPOINT';
     readonly label: string;
     /** The tool a read or propose step uses. */
     readonly tool?: string;
@@ -390,6 +466,13 @@ export interface CompiledFlow {
     readonly stepsSpec: readonly FlowStepSpec[];
     /** No propose node anywhere: the run is offered the read surface only. */
     readonly readOnly: boolean;
+    /** The checkpoints' keys, in the one order the run passes them (Phase 5.1). */
+    readonly checkpoints: readonly string[];
+    /**
+     * The tools offered after `k` approved checkpoints, cumulative: index 0 is
+     * the first segment's, the last holds every tool of the flow.
+     */
+    readonly segmentTools: readonly (readonly string[])[];
 }
 
 const SPEC_KIND: Record<FlowNodeKind, FlowStepSpec['kind']> = {
@@ -397,6 +480,7 @@ const SPEC_KIND: Record<FlowNodeKind, FlowStepSpec['kind']> = {
     propose: 'PROPOSE',
     synthesis: 'SYNTHESIS',
     subagent: 'SUBAGENT',
+    checkpoint: 'CHECKPOINT',
 };
 
 /**
@@ -408,9 +492,13 @@ const SPEC_KIND: Record<FlowNodeKind, FlowStepSpec['kind']> = {
 export function compileFlow(flow: AgentFlow): CompiledFlow {
     const order = topologicalOrder(flow);
     if (order === null) throw new Error('compileFlow: the flow has a cycle; checkAgentFlow refuses it first.');
+    const segments = flowSegments(flow);
+    if (!segments.ok) throw new Error('compileFlow: the checkpoints are not one chain; checkAgentFlow refuses it first.');
     return {
         stepsSpec: order.map(stepSpecOf),
         readOnly: !flow.nodes.some((n) => n.kind === 'propose'),
+        checkpoints: segments.checkpoints,
+        segmentTools: segments.segmentTools,
     };
 }
 
@@ -423,10 +511,17 @@ function stepSpecOf(n: AgentFlowNode): FlowStepSpec {
 /**
  * One spec step as the operator's block lists it. A `subagent` step names the
  * sub-agent by the name the `delegate` tool takes, so the model reads the step
- * and the tool's argument as one word.
+ * and the tool's argument as one word; a `checkpoint` step names the engine's
+ * tool that stops the run there.
  */
 export function renderFlowStep(step: FlowStepSpec, position: number): string {
-    const target = step.tool ? ` (tool: ${step.tool})` : step.subagent ? ` (sub-agent: ${step.subagent})` : '';
+    const target = step.tool
+        ? ` (tool: ${step.tool})`
+        : step.subagent
+          ? ` (sub-agent: ${step.subagent})`
+          : step.kind === 'CHECKPOINT'
+            ? ` (call ${FLOW_CHECKPOINT_TOOL_NAME} and wait for a person; the later steps' tools are offered once they approve)`
+            : '';
     return `${position}. [${step.kind}] ${step.label}${target}`;
 }
 

@@ -29,6 +29,15 @@
  *     continues unattended days later (owner decision 4a). A retirement does the
  *     same inside the cascade's transaction (`settleRetiredAgentDeferralsInTx`).
  *
+ * A DRAWN FLOW'S CHECKPOINT (canvas 5.1, owner decisions 2026-12-10) parks
+ * the run the same way, on a deferral of kind `CHECKPOINT` that waits on no
+ * proposal. Its decision is the run page's: `resumeWorkflowRun` approves it
+ * (`decideCheckpointOnResumeInTx`, in the resume's own claim transaction) and
+ * `abortWorkflowRun` rejects it (the abort settles every open deferral). Left
+ * undecided past its seven-day window it settles FAILED
+ * (`settleExpiredCheckpoint`, from the nightly sweep), as an expired proposal's
+ * run does.
+ *
  * The table's other writer is the engine's store (`drivers/deferral-store.ts`);
  * `tests/guards/workflow-run-deferral-single-write-seam.test.ts` holds the two.
  *
@@ -53,6 +62,16 @@ export const DEFERRAL_EXPIRED_MESSAGE =
 export const DEFERRAL_AGENT_RETIRED_MESSAGE =
     'tool_runner_deferral_agent_retired: the agent was retired while this run waited for a person, so the ' +
     'proposal it waited on expired and the run does not continue.';
+
+/** A run stopped at a flow checkpoint that nobody approved before its window closed (canvas 5.1). */
+export const CHECKPOINT_EXPIRED_MESSAGE =
+    'tool_runner_checkpoint_expired: nobody approved the checkpoint this run stopped at before its seven-day ' +
+    'window closed, so the run does not continue.';
+
+/** A run stopped at a flow checkpoint whose agent was retired while it waited (canvas 5.1). */
+export const CHECKPOINT_AGENT_RETIRED_MESSAGE =
+    'tool_runner_checkpoint_agent_retired: the agent was retired while this run waited at a checkpoint, so the ' +
+    'run does not continue.';
 
 /** How one call of the hook ended. For the callers' logs and the tests; nothing branches on it. */
 export type DeferralSettlement =
@@ -288,18 +307,115 @@ export async function settleRetiredAgentDeferralsInTx(
         orderBy: { parkedAt: 'asc' },
         take: idCap + 1,
     });
-    const runs = await db.workflowRun.updateMany({
+    // Each run's reason names what it waited on: a proposal the cascade expired,
+    // or a flow checkpoint (canvas 5.1) nobody can now approve.
+    const proposalRuns = await db.workflowRun.updateMany({
         where: {
             tenantId: ctx.tenantId,
             agentId,
             status: 'AWAITING_APPROVAL',
-            deferrals: { some: { status: 'WAITING' } },
+            deferrals: { some: { status: 'WAITING', kind: 'PROPOSAL' } },
         },
         data: { status: 'FAILED', completedAt: now, errorMessage: DEFERRAL_AGENT_RETIRED_MESSAGE },
     });
+    const checkpointRuns = await db.workflowRun.updateMany({
+        where: {
+            tenantId: ctx.tenantId,
+            agentId,
+            status: 'AWAITING_APPROVAL',
+            deferrals: { some: { status: 'WAITING', kind: 'CHECKPOINT' } },
+        },
+        data: { status: 'FAILED', completedAt: now, errorMessage: CHECKPOINT_AGENT_RETIRED_MESSAGE },
+    });
+    const runs = { count: proposalRuns.count + checkpointRuns.count };
     await db.workflowRunDeferral.updateMany({
         where: waiting,
         data: { status: 'SETTLED', decision: 'EXPIRED', settledAt: now, transcriptJson: null },
     });
     return { count: runs.count, ids: rows.map((r) => r.runId) };
+}
+
+// ─── A DRAWN FLOW'S CHECKPOINT (canvas 5.1) ─────────────────────────
+
+/**
+ * THE APPROVAL, inside `resumeWorkflowRun`'s claim transaction: the run's
+ * WAITING checkpoint moves to DECIDED, `ACCEPTED`, by the person resuming.
+ * Conditional, so of two resumes only the one whose run claim won reaches here
+ * and the row is decided once. Returns whether a checkpoint was decided; a run
+ * that parked at a static checkpoint or a guard hold has none, and returns
+ * false.
+ */
+export async function decideCheckpointOnResumeInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    runId: string,
+    now: Date,
+): Promise<boolean> {
+    const decided = await db.workflowRunDeferral.updateMany({
+        where: { tenantId: ctx.tenantId, runId, kind: 'CHECKPOINT', status: 'WAITING' },
+        data: { status: 'DECIDED', decision: 'ACCEPTED', decidedAt: now, decidedByUserId: ctx.userId },
+    });
+    return decided.count > 0;
+}
+
+/**
+ * A flow checkpoint left undecided past its window (owner decision 2026-12-10:
+ * fail after seven days). The deferral settles `EXPIRED` with its transcript
+ * cleared, its HUMAN_CHECKPOINT closes SKIPPED, and the run, if still parked,
+ * settles FAILED by name. An operator's ABORTED stands. Never throws to the
+ * sweep: a failure is logged, and the next night asks again.
+ */
+export async function settleExpiredCheckpoint(
+    ctx: RequestContext,
+    deferral: { id: string; runId: string; stepSeq: number },
+): Promise<'SETTLED_EXPIRED' | 'ALREADY_TAKEN' | 'ERROR'> {
+    try {
+        const now = new Date();
+        const failed = await runInTenantContext(ctx, async (db) => {
+            // Only a run still parked AND past its window: a resume that came in
+            // time took the row first, and the window is the run's own column.
+            const run = await db.workflowRun.findFirst({
+                where: { id: deferral.runId, tenantId: ctx.tenantId },
+                select: { status: true, approvalExpiresAt: true },
+            });
+            if (!run?.approvalExpiresAt || run.approvalExpiresAt.getTime() > now.getTime()) return null;
+            const settled = await db.workflowRunDeferral.updateMany({
+                where: { id: deferral.id, tenantId: ctx.tenantId, kind: 'CHECKPOINT', status: 'WAITING' },
+                data: { status: 'SETTLED', decision: 'EXPIRED', settledAt: now, transcriptJson: null },
+            });
+            if (settled.count === 0) return null;
+            await closeCheckpointInTx(db, ctx, deferral, {
+                status: 'SKIPPED',
+                actorUserId: null,
+                output: { decision: 'EXPIRED' },
+            });
+            const moved = await db.workflowRun.updateMany({
+                where: { id: deferral.runId, tenantId: ctx.tenantId, status: 'AWAITING_APPROVAL' },
+                data: { status: 'FAILED', completedAt: now, errorMessage: CHECKPOINT_EXPIRED_MESSAGE },
+            });
+            return moved.count > 0;
+        });
+        if (failed === null) return 'ALREADY_TAKEN';
+        if (failed) {
+            await appendAuditEntry({
+                tenantId: ctx.tenantId,
+                userId: null,
+                actorType: 'SYSTEM',
+                entity: 'WorkflowRun',
+                entityId: deferral.runId,
+                action: 'WORKFLOW_RUN_FAILED',
+                requestId: ctx.requestId,
+                detailsJson: { category: 'access', reason: 'tool_runner_checkpoint_expired', deferralId: deferral.id },
+            }).catch(() => undefined);
+        }
+        return 'SETTLED_EXPIRED';
+    } catch (err) {
+        logger.warn('workflow run deferral: a checkpoint expiry failed; the next sweep asks again', {
+            component: 'workflow-run-deferrals',
+            tenantId: ctx.tenantId,
+            runId: deferral.runId,
+            error: err instanceof Error ? err.message : 'a non-Error value was thrown',
+        });
+        return 'ERROR';
+    }
 }

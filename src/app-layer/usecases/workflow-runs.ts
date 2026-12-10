@@ -136,6 +136,7 @@ import {
     settleOpenDeferrals,
     settleOpenDeferralsInTx,
 } from '@/lib/agentic/drivers/deferral-store';
+import { decideCheckpointOnResumeInTx } from './workflow-run-deferrals';
 import { recordDecisionOutcome, recordRunDecisionsUnreviewed } from '@/app-layer/ai/decision-log';
 import { logger } from '@/lib/observability/logger';
 import { captureReviewAttributionAfterRun } from './agent-harness-attribution';
@@ -823,8 +824,13 @@ export async function resumeWorkflowRun(
     // Resume would continue it with no decision at all, and the conversation
     // it resumes from would have nothing to tell the model. So it is refused,
     // naming the proposal, before anything is claimed or dispatched.
+    //
+    // A run stopped at a drawn flow's CHECKPOINT (canvas 5.1) is the opposite
+    // case: no proposal decides it, and THIS resume is its approval (owner
+    // decision 2026-12-10). It goes on, and the claim below records the
+    // decision on its deferral.
     const waitingOn = await readWaitingDeferral(ctx, runId);
-    if (waitingOn) {
+    if (waitingOn && waitingOn.kind !== 'CHECKPOINT') {
         throw badRequest(
             `RUN_WAITS_ON_A_PROPOSAL: this run is waiting for a decision on proposal ${waitingOn.proposalId}. ` +
                 'Decide the proposal in the proposal queue; the decision continues the run.',
@@ -958,6 +964,11 @@ export async function resumeWorkflowRun(
             where: { runId, tenantId: ctx.tenantId, status: 'PENDING' },
             orderBy: { seq: 'desc' },
         });
+        // A FLOW CHECKPOINT'S APPROVAL (canvas 5.1): in the claim's own
+        // transaction, so the run is RUNNING exactly when its checkpoint is
+        // decided, by this person. The resumed segment continues the parked
+        // conversation from it and is offered the next segment's tools.
+        await decideCheckpointOnResumeInTx(db, ctx, runId, new Date());
         if (pending) {
             await db.workflowStep.update({
                 where: { id: pending.id },
