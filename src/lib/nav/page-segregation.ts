@@ -274,6 +274,8 @@ export const SUBPAGES: readonly string[] = [
     '/audits/cycles/[cycleId]/readiness',
     '/audits/nis2-gap',
     '/audits/nis2-gap/respond/[assignmentId]',
+    '/audits/nis2-gap/external', // #6287 — external (evidence-based) NIS2 assessments
+    '/audits/nis2-gap/external/[assessmentId]', // #6287 — one external assessment
 
     '/audits/new',
     '/audits/packs/[packId]',

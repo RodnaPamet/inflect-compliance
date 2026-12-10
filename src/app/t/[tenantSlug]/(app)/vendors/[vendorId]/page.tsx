@@ -1675,7 +1675,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                         <div className="flex items-center gap-tight justify-end">
                             <Input className="w-48" placeholder={tx('detail.bundleNamePlaceholder')} value={bundleName}
                                 onChange={e => setBundleName(e.target.value)} id="bundle-name-input" />
-                            <Button variant="primary" disabled={!bundleName} id="create-bundle-btn" onClick={async () => {
+                            <Button variant="secondary" disabled={!bundleName} id="create-bundle-btn" onClick={async () => {
                                 const res = await fetch(apiUrl(`/vendors/${params.vendorId}/bundles`), {
                                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                                     body: JSON.stringify({ name: bundleName }),

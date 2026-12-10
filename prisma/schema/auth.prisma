@@ -378,6 +378,9 @@ model Tenant {
   nis2SelfAssessments               Nis2SelfAssessment[]
   nis2SelfAssessmentAnswers         Nis2SelfAssessmentAnswer[]
   nis2GapAssignments                Nis2GapAssignment[]
+  nis2ExternalAssessments           Nis2ExternalAssessment[]
+  nis2ExternalAssessmentFiles       Nis2ExternalAssessmentFile[]
+  nis2ExternalAssessmentChunks      Nis2ExternalAssessmentChunk[]
   aiGovSelfAssessments              AiGovSelfAssessment[]
   aiGovSelfAssessmentAnswers        AiGovSelfAssessmentAnswer[]
   // Hub-and-spoke (Epic O-1).

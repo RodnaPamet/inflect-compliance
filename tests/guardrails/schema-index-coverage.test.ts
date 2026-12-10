@@ -434,6 +434,12 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         justification:
             'Nis2GapAssessmentRepository.listAnswers filters by [tenantId, assessmentId]',
     },
+    {
+        model: 'Nis2ExternalAssessment',
+        fields: ['tenantId', 'createdAt'],
+        justification:
+            "listNis2ExternalAssessments filters by tenantId, orderBy { createdAt: 'desc' } (#6287)",
+    },
     // ── AI-governance self-assessment (ai-gov-self-assessment usecase) ──
     {
         model: 'AiGovSelfAssessment',

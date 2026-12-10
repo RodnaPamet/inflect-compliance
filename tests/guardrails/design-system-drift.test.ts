@@ -101,6 +101,15 @@ const MIGRATED_PAGES = [
     'audits/workpapers/[workpaperId]/page.tsx',
     'audits/workpapers/[workpaperId]/WorkpaperDetailClient.tsx',
     'audits/workpapers/[workpaperId]/loading.tsx',
+    // #6287 — external NIS2 assessments, list and one. PROMOTED ON LANDING, as
+    // the workpaper pages were: EntityListPage / EntityDetailLayout / MetaStrip
+    // / StatusBadge / InlineNotice / EmptyState / FileDropzone / DataTable and
+    // the shared Modal and FormField, semantic tokens only.
+    'audits/nis2-gap/external/page.tsx',
+    'audits/nis2-gap/external/ExternalAssessmentsClient.tsx',
+    'audits/nis2-gap/external/[assessmentId]/page.tsx',
+    'audits/nis2-gap/external/[assessmentId]/ExternalAssessmentDetailClient.tsx',
+    'audits/nis2-gap/external/[assessmentId]/loading.tsx',
     // #6039 — evidence requests, list and one. PROMOTED ON LANDING, as the
     // workpaper pages were: EntityListPage / EntityDetailLayout / MetaStrip /
     // StatusBadge / InlineNotice / EmptyState, the shared Modal, FormField and

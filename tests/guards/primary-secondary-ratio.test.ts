@@ -512,6 +512,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Generate PDF", one per template card beside its PPTX and CSV siblings: a row
 // action (the R7-PR1 rule). The pane's header button, the grant sheet's Save
 // and the default's Save are secondary. Net change: zero.
+// 2026-12-10 — #6287 external NIS2 assessments: 173 stays, PAID FOR. The new-
+// assessment dialog creates from its LAST action, which `modal-action-order`
+// requires to be primary. It is bought by the vendor Bundles tab's "Create
+// bundle", an inline add inside a section (the #6039 precedent). The list
+// page's header trigger only opens that dialog and is secondary (the #3687
+// key-dialog trigger precedent). Net change: zero.
 const MAX_PRIMARY_COUNT = 173;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));

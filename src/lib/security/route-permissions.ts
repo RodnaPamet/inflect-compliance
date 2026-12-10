@@ -2065,6 +2065,50 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'One workpaper with its stored narrative and the auditor agent that wrote it ' +
             '(#6034). Same keys as the list; getAuditWorkpaperDetail asserts them. Read-only.',
     },
+    // #6287 — external (evidence-based) NIS2 gap assessments. Reading takes
+    // audits.view; opening one and uploading, removing or re-reading its files
+    // take admin.manage, and the usecase asks the Admin tier again.
+    {
+        path: new RegExp(`^${T}\\/audits\\/nis2-gap\\/external$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'The external NIS2 assessments, newest first and capped (#6287). Read-only.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/nis2-gap\\/external$`),
+        methods: ['POST'],
+        permission: 'admin.manage',
+        note:
+            'Open an external NIS2 assessment (#6287). admin.manage, the key OWNER and ADMIN ' +
+            'hold; createNis2ExternalAssessment asserts the Admin tier again.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/nis2-gap\\/external\\/[^/]+$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'One external NIS2 assessment with its files and their read state (#6287). Read-only.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/nis2-gap\\/external\\/[^/]+\\/files$`),
+        methods: ['POST'],
+        permission: 'admin.manage',
+        note:
+            'Upload a client\'s evidence into an external NIS2 assessment (#6287): type, size, ' +
+            'virus scan and hash checked per file, each refused by name. The files stay with ' +
+            'the assessment and never enter the evidence register.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/nis2-gap\\/external\\/[^/]+\\/files\\/[^/]+$`),
+        methods: ['DELETE'],
+        permission: 'admin.manage',
+        note: 'Remove one file and its passages from an external NIS2 assessment (#6287).',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/nis2-gap\\/external\\/[^/]+\\/files\\/[^/]+\\/read$`),
+        methods: ['POST'],
+        permission: 'admin.manage',
+        note: 'Read a file again after its read failed (#6287).',
+    },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client
     // side under evidence.upload. The usecase asks which side the caller is
