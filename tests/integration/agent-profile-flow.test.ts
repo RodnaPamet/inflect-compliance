@@ -41,8 +41,7 @@ import {
     profileInstructionsHash,
     submitAgentProfileVersion,
 } from '@/app-layer/usecases/agent-profiles';
-import { resolveRunDefinition } from '@/app-layer/usecases/agent-profile-runs';
-import { startWorkflowRun } from '@/app-layer/usecases/workflow-runs';
+import { assertEngineRunsProfiles, resolveRunDefinition } from '@/app-layer/usecases/agent-profile-runs';
 import type { AgentProfileVersionInput } from '@/app-layer/schemas/agent-profile.schemas';
 import { profileRunKey } from '@/lib/agentic/agent-profile';
 import { serializeAgentFlow } from '@/lib/agentic/agent-flow';
@@ -283,8 +282,11 @@ describeFn('the flow inside the profile version (real DB)', () => {
             { kind: 'SUBAGENT', label: 'Ask the rater to rate each risk', subagent: 'rater' },
         ]);
         expect(def.profile?.subagents?.map((s) => s.name)).toEqual(['rater']);
-        expect(await reasonOf(startWorkflowRun(authorA({ agentId: AGENTS.runner }), key, {}, { profileTrigger: 'ASK' }))).toBe('PROFILE_FLOW_NOT_RUNNABLE');
-        expect(await prisma.workflowRun.count({ where: { tenantId: TA, workflowKey: key } })).toBe(0);
+        // The Tool Runner performs every step it draws; Managed Agents none yet.
+        expect(() => assertEngineRunsProfiles('tool-runner', def.profile!)).not.toThrow();
+        expect(await reasonOf(Promise.resolve().then(() => assertEngineRunsProfiles('managed-agents', def.profile!)))).toBe(
+            'PROFILE_FLOW_NOT_RUNNABLE',
+        );
     });
 
     it('a flow with no propose node runs read-only, even when the version may propose', async () => {

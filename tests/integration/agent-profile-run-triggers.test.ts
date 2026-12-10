@@ -305,7 +305,7 @@ describeFn("a profile version's allowedTriggers decides every start path (real D
             expect(def?.readOnly).toBe(true);
         });
 
-        it('a flow with a sub-agent step is refused by name, before any run row', async () => {
+        it("a flow with a step naming the version's own sub-agent starts a run, and the worker re-resolves both (5.6)", async () => {
             const key = await approveNext(
                 flowVersion(
                     [
@@ -316,9 +316,20 @@ describeFn("a profile version's allowedTriggers decides every start path (real D
                     { subagents: [RATER] },
                 ),
             );
-            const before = await runsOf(key);
-            expect(await reasonOf(invoke(AGENTS.automation, key))).toBe('PROFILE_FLOW_NOT_RUNNABLE');
-            expect(await runsOf(key)).toBe(before);
+            const out = await invoke(AGENTS.automation, key);
+            expect(out.refusal).toBeNull();
+            expect(out.runId).not.toBeNull();
+            const run = await prisma.workflowRun.findUniqueOrThrow({
+                where: { id: out.runId! },
+                select: { id: true, workflowKey: true, profileVersionId: true, profileInstructionsHash: true, driver: true },
+            });
+            expect(run.driver).toBe('TOOL_RUNNER');
+            const def = await resolvePinnedRunDefinition(author(), run);
+            expect(def?.profile?.flow?.stepsSpec.map((st) => [st.kind, st.subagent ?? null])).toEqual([
+                ['READ', null],
+                ['SUBAGENT', 'rater'],
+            ]);
+            expect(def?.profile?.subagents?.map((s) => s.name)).toEqual(['rater']);
         });
     });
 });

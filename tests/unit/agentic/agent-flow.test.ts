@@ -220,11 +220,12 @@ describe('compileFlow', () => {
         ]);
     });
 
-    it('the Tool Runner performs read, propose and synthesis steps; a sub-agent step runs on no engine yet', () => {
+    it("the Tool Runner performs read, propose, synthesis and sub-agent steps; a step naming another profile runs nowhere", () => {
         const readOnly = compileFlow(ok({ nodes: [READ('a'), SYNTH('b')], edges: [{ from: 'a', to: 'b' }] }));
         expect(flowStepKindsNotRun('tool-runner', readOnly)).toEqual([]);
         const withSub = { stepsSpec: [...readOnly.stepsSpec, { kind: 'SUBAGENT' as const, label: 'x', subagent: 'rater' }] };
-        expect(flowStepKindsNotRun('tool-runner', withSub)).toEqual(['SUBAGENT']);
+        expect(flowStepKindsNotRun('tool-runner', withSub)).toEqual([]);
+        expect(flowStepKindsNotRun('managed-agents', withSub)).toEqual(['READ', 'SYNTHESIS', 'SUBAGENT']);
         // A step naming another profile (pre-5.6) is run by no engine, whatever the table says.
         const retired = { stepsSpec: [...readOnly.stepsSpec, { kind: 'SUBAGENT' as const, label: 'x' }] };
         expect(flowStepKindsNotRun('tool-runner', retired)).toEqual(['SUBAGENT']);
@@ -324,6 +325,12 @@ describe('admission: a drawn flow runs only on an engine that performs every ste
         const compiled = compileFlow(ok({ nodes: [READ('a'), PROPOSE('b'), SYNTH('c')], edges: [{ from: 'a', to: 'c' }] }));
         expect(reasonOfCall(() => assertEngineRunsProfiles('tool-runner', spec(compiled)))).toBe('NO_REFUSAL');
         // Managed Agents runs profiles but performs no flow step yet.
+        expect(reasonOfCall(() => assertEngineRunsProfiles('managed-agents', spec(compiled)))).toBe('PROFILE_FLOW_NOT_RUNNABLE');
+    });
+
+    it("a step naming one of the version's own sub-agents runs on the Tool Runner (5.6)", () => {
+        const compiled = compileFlow(ok({ nodes: [READ('a'), SUBAGENT('b')], edges: [{ from: 'a', to: 'b' }] }));
+        expect(reasonOfCall(() => assertEngineRunsProfiles('tool-runner', spec(compiled)))).toBe('NO_REFUSAL');
         expect(reasonOfCall(() => assertEngineRunsProfiles('managed-agents', spec(compiled)))).toBe('PROFILE_FLOW_NOT_RUNNABLE');
     });
 

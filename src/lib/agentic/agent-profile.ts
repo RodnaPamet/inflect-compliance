@@ -232,10 +232,12 @@ export function profileEngineRequestFor(mode: string | null | undefined): AgentD
  *     or propose step names a tool the version is granted, which the run is
  *     offered and calls through the funnel like any other, and the drawn steps
  *     reach the model inside the operator's block (`operator-instructions.ts`).
- *   - SUBAGENT on no engine yet. Since 5.6 it names one of the version's own
- *     inline sub-agents, which the Tool Runner's `delegate` runs; a step that
- *     still names another profile (the retired `profileRef`) is never run by
- *     any engine, whatever this table says (`flowStepKindsNotRun`).
+ *   - SUBAGENT on the Tool Runner (5.6, 2026-12-10): the step names one of the
+ *     version's own inline sub-agents, which the run's `delegate` tool runs
+ *     (`RUNS_SUBAGENTS`), and the operator's block names it by the word the
+ *     tool takes. A step that still names another profile (the retired
+ *     `profileRef`) is never run by any engine, whatever this table says
+ *     (`flowStepKindsNotRun`).
  *   - Managed Agents, Flue and the static engine: none. Turning an entry on is
  *     a reviewed diff, beside the engine support that makes the step real.
  *
@@ -256,7 +258,7 @@ const RUNS_FLOW_STEPS: Readonly<Record<AgentDriver, Readonly<Record<FlowStepSpec
         READ: true,
         PROPOSE: true,
         SYNTHESIS: true,
-        SUBAGENT: false,
+        SUBAGENT: true,
     },
     'managed-agents': NO_FLOW_STEPS,
 };
