@@ -44,6 +44,8 @@
  */
 
 import type { RequestContext } from '../types';
+import { editionAdmitsTenantPath } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { runInTenantContext } from '@/lib/db-context';
 import { prisma } from '@/lib/prisma';
 import {
@@ -364,7 +366,12 @@ export async function getUnifiedSearch(
     // Rank + cap. Capping happens AFTER sort so a strong substring
     // match within a kind survives even when the DB returned more
     // rows than the cap.
-    const sorted = sortHits(allHits);
+    // The workspace's product edition (Infleqt Audit 0c): a hit whose page the
+    // edition does not list is not returned, so search never offers a link
+    // the server would refuse.
+    const edition = await readTenantEdition({ tenantId: ctx.tenantId });
+    const inEdition = allHits.filter((hit) => editionAdmitsTenantPath(edition, hit.href.split(/[?#]/)[0]));
+    const sorted = sortHits(inEdition);
     const { kept, perTypeCounts, truncated } = capPerType(sorted, limit);
 
     return {

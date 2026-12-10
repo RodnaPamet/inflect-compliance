@@ -47,6 +47,7 @@ import { NavItem } from './nav-item';
 // that can satisfy the assertion after the real import is deleted.
 import type { NavGlyph } from './nav-item';
 import { NavSection } from './nav-section';
+import { useEditionAdmits } from '@/lib/edition/use-edition';
 import { useSidebarCollapsed } from './sidebar-collapse-context';
 
 // ─── Types ───
@@ -81,6 +82,7 @@ export function useNavSections(): NavSectionDef[] {
     const t = useTranslations('nav');
     // Live badge — fetched lazily; undefined when count is 0 or load fails.
     const calendarBadge = useCalendarBadge(tenant.tenantSlug);
+    const editionAdmits = useEditionAdmits();
 
     // R13-PR7 — tenant sidebar restructure.
     //
@@ -92,7 +94,7 @@ export function useNavSections(): NavSectionDef[] {
     // Renames carry forward to labels only — hrefs (and therefore
     // `data-testid="nav-<slug>"`) stay stable so existing E2E,
     // onboarding-tour, and analytics selectors keep working.
-    return [
+    const sections: NavSectionDef[] = [
         {
             // Board is the home link. No eyebrow — it reads as a
             // single anchor above the grouped nav, mirroring the
@@ -210,6 +212,13 @@ export function useNavSections(): NavSectionDef[] {
             }),
         },
     ];
+
+    // The workspace's product edition (Infleqt Audit 0c): a page the edition
+    // does not list is not offered, and a section left with nothing is not
+    // drawn. Navigation only; the server refuses the page either way.
+    return sections
+        .map((section) => ({ ...section, items: section.items.filter((item) => editionAdmits(item.href)) }))
+        .filter((section) => section.items.length > 0);
 }
 
 // ─── Sidebar content (shared between desktop sidebar and mobile drawer) ───

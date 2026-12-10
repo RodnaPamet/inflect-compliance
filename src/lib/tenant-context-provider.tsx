@@ -53,6 +53,12 @@ export interface TenantContextValue {
         /** The process canvas surface. Default OFF — see `process-canvas-module`. */
         processCanvas: boolean;
     };
+    /**
+     * The workspace's product edition (Infleqt Audit 0c), for navigation only.
+     * Absent reads as `COMPLIANCE`, the whole product. Read it through
+     * `src/lib/edition/use-edition.ts`; the gates are on the server.
+     */
+    edition?: 'COMPLIANCE' | 'AUDIT';
 }
 
 const TenantContext = createContext<TenantContextValue | null>(null);
@@ -77,6 +83,14 @@ export function TenantProvider({
  */
 export function useModules(): TenantContextValue['modules'] {
     return useTenantContext().modules;
+}
+
+/**
+ * The stored edition, or `undefined` outside a tenant (the command palette
+ * also mounts on organization pages). See `src/lib/edition/use-edition.ts`.
+ */
+export function useStoredEdition(): TenantContextValue['edition'] {
+    return useContext(TenantContext)?.edition;
 }
 
 export function useTenantContext(): TenantContextValue {

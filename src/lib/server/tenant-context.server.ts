@@ -14,6 +14,8 @@
  * @module server/tenant-context.server
  */
 import prisma from '@/lib/prisma';
+import type { ProductEdition } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { forbidden, notFound } from '@/lib/errors/types';
 import { isOutsideSsoScope, SSO_SCOPE_REFUSAL } from '@/lib/auth/sso-session';
@@ -69,6 +71,8 @@ export interface TenantServerContext {
      * an absent module look like a denied user.
      */
     modules: TenantModules;
+    /** The workspace's product edition, read from its organization (Infleqt Audit 0b). */
+    edition: ProductEdition;
 }
 
 /** @see TenantServerContext.modules */
@@ -191,5 +195,6 @@ export async function getTenantServerContext(params: {
         permissions: ctx.permissions,
         appPermissions: ctx.appPermissions,
         modules: { processCanvas: settings?.processCanvasEnabled === true },
+        edition: await readTenantEdition({ organizationId: ctx.tenant.organizationId }),
     };
 }

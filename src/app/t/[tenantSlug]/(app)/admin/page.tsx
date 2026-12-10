@@ -8,6 +8,8 @@ import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Eyebrow } from '@/components/ui/typography';
 import { gateAdminPage } from './_lib/admin-page-gate';
+import { editionAdmitsTenantPath } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { getWorkspaceLanguage } from '@/app-layer/usecases/workspace-language';
 import { WorkspaceLanguageToggle } from './WorkspaceLanguageToggle';
 import { getFinancialYearEnd } from '@/app-layer/usecases/financial-year-end';
@@ -54,7 +56,7 @@ export default async function AdminPage({
     const tenantHref = (path: string) => `/t/${tenantSlug}${path}`;
 
     const iconCls = 'w-3.5 h-3.5';
-    const sections: {
+    const allSections: {
         title: string;
         pills: { href: string; id: string; icon: React.ReactNode; label: string }[];
     }[] = [
@@ -164,6 +166,16 @@ export default async function AdminPage({
             ],
         },
     ];
+
+    // The workspace's product edition (Infleqt Audit 0c): a destination the
+    // edition does not list is not offered, and a group left empty is not drawn.
+    const edition = await readTenantEdition({ tenantId: gate.ctx.tenantId });
+    const sections = allSections
+        .map((section) => ({
+            ...section,
+            pills: section.pills.filter((pill) => editionAdmitsTenantPath(edition, tenantHref(pill.href))),
+        }))
+        .filter((section) => section.pills.length > 0);
 
     return (
         <div className="space-y-section animate-fadeIn">

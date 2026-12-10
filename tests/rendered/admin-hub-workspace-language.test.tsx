@@ -25,6 +25,12 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/_lib/admin-page-gate', () => ({
     gateAdminPage: async () => ({ allowed: true, ctx: gateCtx.current, tenantSlug: 'acme' }),
 }));
 
+// The hub reads the workspace's product edition to decide which destinations
+// to offer; here it is the whole product, and the reader's database client
+// stays out of the DOM test.
+jest.mock('@/lib/edition/tenant-edition', () => ({
+    readTenantEdition: async () => 'COMPLIANCE',
+}));
 jest.mock('@/components/theme/ThemeToggle', () => ({
     ThemeToggle: ({ id }: { id?: string }) => <button type="button" id={id} aria-label="theme" />,
 }));

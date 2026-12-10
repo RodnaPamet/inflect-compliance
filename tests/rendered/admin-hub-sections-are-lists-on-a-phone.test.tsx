@@ -18,6 +18,13 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/_lib/admin-page-gate', () => ({
     gateAdminPage: async () => ({ allowed: true, ctx: makeRequestContext('OWNER'), tenantSlug: 'acme' }),
 }));
 
+// The hub reads the workspace's product edition to decide which destinations
+// to offer; the whole product unless a case says otherwise, and the reader's
+// database client stays out of the DOM test.
+const mockEdition = { value: 'COMPLIANCE' };
+jest.mock('@/lib/edition/tenant-edition', () => ({
+    readTenantEdition: async () => mockEdition.value,
+}));
 jest.mock('@/components/theme/ThemeToggle', () => ({ ThemeToggle: () => null }));
 
 // The workspace-language toggle the hub's header shows an `admin.manage`
@@ -88,5 +95,36 @@ describe('the admin hub on a phone', () => {
             }
         }
         expect(document.getElementById('members-pill-btn')?.getAttribute('href')).toBe('/t/acme/admin/members');
+    });
+});
+
+describe('the admin hub in an audit-edition workspace (Infleqt Audit 0c)', () => {
+    afterEach(() => {
+        mockEdition.value = 'COMPLIANCE';
+    });
+
+    const hubLinks = () =>
+        screen
+            .getAllByTestId('admin-hub-section-links')
+            .flatMap((group) => within(group).getAllByRole('link').map((a) => a.getAttribute('href') ?? ''));
+
+    it('offers only destinations the edition lists, and draws no empty section', async () => {
+        mockEdition.value = 'AUDIT';
+        await renderHub();
+        const links = hubLinks();
+        expect(links).toEqual(expect.arrayContaining(['/t/acme/admin/members', '/t/acme/admin/external-auditors']));
+        for (const hidden of ['integrations', 'ai-features', 'billing', 'mcp', 'trust-center', 'vendor-templates']) {
+            expect(links).not.toContain(`/t/acme/admin/${hidden}`);
+        }
+        for (const group of screen.getAllByTestId('admin-hub-section-links')) {
+            expect(group.children.length).toBeGreaterThan(0);
+        }
+    });
+
+    it('offers every destination in any other workspace', async () => {
+        await renderHub();
+        expect(hubLinks()).toEqual(
+            expect.arrayContaining(['/t/acme/admin/integrations', '/t/acme/admin/ai-features', '/t/acme/admin/billing']),
+        );
     });
 });

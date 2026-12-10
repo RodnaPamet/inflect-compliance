@@ -61,7 +61,7 @@ describe('Sidebar polish discipline (Roadmap-2 PR-3)', () => {
         // "Workspace" to "Govern". Assert the new label.
         const src = read('src/components/layout/SidebarNav.tsx');
         const fnMatch = src.match(
-            /export function useNavSections[\s\S]+?return\s*\[([\s\S]+?)\];/,
+            /export function useNavSections[\s\S]+?const sections: NavSectionDef\[\] = \[([\s\S]+?)\];/,
         );
         expect(fnMatch).not.toBeNull();
         const sections = fnMatch![1]!;
