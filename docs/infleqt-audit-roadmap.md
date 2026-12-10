@@ -1,7 +1,7 @@
 # Infleqt Audit
 
 > **Status: living design** — a product for audit firms, carved out of Inflect
-> Compliance by an edition setting. The **Current state** section is true
+> Compliance by an edition setting on the firm's organization, in the same app. The **Current state** section is true
 > today. The **Roadmap** section is the plan, one pull request per subphase,
 > with one issue each. If the code contradicts a fact
 > here, the code wins and the pull request that finds it corrects this
@@ -27,12 +27,12 @@ only the requests asked of their company and a dashboard of them.
 
 | # | Decision |
 | --- | --- |
-| 1 | Same codebase. A per-deployment edition setting hides everything outside the audit product. No fork. |
-| 2 | Its own deployment: a new VM (2 CPUs, about 12 GB) in the same GCP project, its own database and domain. |
+| 1 | Same codebase, same repository, same running app as Inflect Compliance. An edition setting on the firm's organization hides everything outside the audit product for that firm's people. No fork and no second deployment. |
+| 2 | Same VM and database as Inflect Compliance (decided 2026-12-10, replacing an earlier choice of a new VM). Clients are kept apart as every workspace already is, by tenant isolation in the database. A second domain points at the same app. Accepted with it: an Inflect outage or bad deploy takes Infleqt Audit down too, the AI features are switched off for audit firms and not absent, and moving a firm to its own server later is a data migration. |
 | 3 | The audit firm is the organization. Each client is one workspace, kept open across years with a new audit each year. |
 | 4 | Inflect Compliance keeps its audit features unchanged. Both products get the same fixes. |
 | 5 | Financial and operational audits. Auditors keep Audits (all subpages), Controls, Risks, Frameworks, Inventory, Evidence, Findings, Tasks, Calendar and Reports. |
-| 6 | Hidden in this edition: AI agents and Ask, AI systems, Vulnerabilities, NIS2, Assets, Policies, Vendors, Incidents, Processes and the rest of the security pages. |
+| 6 | Hidden for an audit-edition organization: AI agents and Ask, AI systems, Vulnerabilities, NIS2, Assets, Policies, Vendors, Incidents, Processes and the rest of the security pages. |
 | 7 | Firm staff reuse existing roles, relabelled: Owner and Admin (partner, manager), Auditor (staff). |
 | 8 | A new Client role in its own frame, at two levels. A Client manager sees all of the company's requests and reassigns among colleagues. A Client contributor sees only requests asked of them. |
 | 9 | Client users always enrol MFA. Only a firm Owner or Admin invites them. |
@@ -60,7 +60,7 @@ only the requests asked of their company and a dashboard of them.
 
 1. One pull request per subphase, each with tests that fail when the behaviour regresses.
 2. Hidden means refused by the server: at the edge, in the page layout and in the API. Never only a missing menu item.
-3. Inflect Compliance behaves exactly as before with the edition unset. Every phase's hardening proves it.
+3. Inflect Compliance behaves exactly as before for every organization and workspace without the audit edition, including a workspace with no organization. Every phase's hardening proves it.
 4. A new role or enum value lands in two deploys: every reader first, the writer second.
 5. Client data is untrusted input: size-capped, validated, virus-scanned, rendered as text, never logged row by row.
 6. An import or analysis that is partial, truncated or empty is recorded as such with a named reason. It is never reported as complete, and zero rows is never a clean result.
@@ -79,13 +79,13 @@ issue.
 | Sub | What |
 | --- | --- |
 | 0a | This document committed as the design, a tracking issue and one issue per subphase. |
-| 0b | The edition setting: one server-side reader, a page and API allowlist per edition, enforced at the edge, in the app layout and in the API. |
+| 0b | The edition setting on the organization: one writer (the platform operator), one server-side reader, and a page and API allowlist per edition, enforced at the edge, in the app layout and in the API for every workspace under that organization. |
 | 0c | The sidebar, command palette, search and notifications follow the allowlist. |
-| 0d | Branding as configuration: name, logo, email sender, login page. Public registration off and AI features off in this edition. |
-| 0H | Hardening: a test walks every page and API route on disk as each role and asserts the edition refuses everything off the allowlist; the full suite passes with the edition unset. |
+| 0d | Branding by edition and by host: name, logo, email sender and login page for the Infleqt Audit domain. AI features refused for an audit-edition organization, and no public sign-up on the Infleqt Audit domain. |
+| 0H | Hardening: a test walks every page and API route on disk as each role in an audit-edition workspace and asserts everything off the allowlist is refused; a workspace of another organization, and one with no organization, is unchanged; the edition cannot be changed by a firm's own people. |
 
 **Prompt:**
-> Read `docs/infleqt-audit-roadmap.md`. Build Phase 0, one pull request per subphase, in order. Add a deployment-level product edition with a single reader. In the `audit` edition, only the pages and API routes on the edition's allowlist are reachable; everything else is refused at the edge, in the `(app)` layout and in the API, and absent from navigation, the command palette and notifications. Make the product name, logo and email sender configuration. Switch off public registration and every AI feature in this edition. Finish with 0H: a test that enumerates every route on disk and proves the refusals, and proof that nothing changes with the edition unset.
+> Read `docs/infleqt-audit-roadmap.md`. Build Phase 0, one pull request per subphase, in order. Add a product edition on `Organization`, written only by the platform operator and read through a single reader. In a workspace whose organization has the `audit` edition, only the pages and API routes on the edition's allowlist are reachable; everything else is refused at the edge, in the `(app)` layout and in the API, and absent from navigation, the command palette and notifications. Brand the product by edition and by request host (name, logo, email sender, login page). Refuse every AI feature for an audit-edition organization and offer no public registration on the Infleqt Audit host. Finish with 0H: a test that enumerates every route on disk and proves the refusals, and proof that nothing changes for any other organization.
 
 ### Phase 1: firms and client workspaces
 
@@ -143,13 +143,13 @@ issue.
 
 | Sub | What |
 | --- | --- |
-| 5a | The new VM and its deployment: a second deploy target, its own database, backups, domain and certificates, monitoring. |
+| 5a | The Infleqt Audit domain on the existing deployment: DNS, a certificate and a host entry in the web server, the email sender for that domain, and the virus scanner and upload limits checked for client files. |
 | 5b | Help pages for auditors and for clients, in both languages. |
 | 5c | Setting up the first firm by hand: a written runbook. |
-| 5H | Hardening: a security review of the edition and the Client role, the security scans run against the new deployment, a restore-from-backup drill, and two recorded walkthroughs on the live product (an auditor's and a client's). |
+| 5H | Hardening: a security review of the edition and the Client role, a Client added to the security scans, a check that the existing backups cover the new data, memory and CPU measured on the shared VM with the exchange in use, and two recorded walkthroughs on the live product (an auditor's and a client's). |
 
 **Prompt:**
-> Build Phase 5 of `docs/infleqt-audit-roadmap.md`. Add a second deployment target for the audit edition: its own Compose file without the AI services, its own VM, database, backups and domain, reachable through the existing check and apply workflows with a target input. Write the help guides for auditors and clients and the runbook for setting up a firm. Finish with 5H: a security review, the scans against the new deployment, a restore drill, and both walkthroughs recorded on the tracking issue.
+> Build Phase 5 of `docs/infleqt-audit-roadmap.md`. Serve Infleqt Audit from the existing deployment on its own domain: add the host to the repo-canonical web server configuration and apply it through the `VM apply` workflow, and set the email sender for that domain. Write the help guides for auditors and clients and the runbook for setting up a firm. Finish with 5H: a security review, the scans with a Client role, the capacity measurement on the shared VM, and both walkthroughs recorded on the tracking issue.
 
 ### Phase 6: client data intake
 
@@ -159,7 +159,7 @@ issue.
 | 6b | Import from a file linked to a request: CSV and Excel, a column-mapping screen with saved mappings per client, validation with a row-by-row refusal report. |
 | 6c | Background import for millions of rows, with progress, a hard row limit and a clean refusal above it. |
 | 6d | Summary tables per snapshot, filled by a job, that the later analyses read. |
-| 6H | Hardening: malformed, huge, duplicate and hostile files; an interrupted import leaves no partial snapshot; a re-import gives the same hash; import time and memory measured at three million rows on the new VM's limits. |
+| 6H | Hardening: malformed, huge, duplicate and hostile files; an interrupted import leaves no partial snapshot; a re-import gives the same hash; import time, memory and the effect on Inflect Compliance's response times measured at three million rows inside the worker's existing limits on the shared VM. If it does not fit, stop and put the options to the owner. |
 
 **Prompt:**
 > Build Phase 6 of `docs/infleqt-audit-roadmap.md`. Add audit datasets: immutable, hashed snapshots imported from a CSV or Excel file that a client linked to an evidence request. Provide column mapping with saved mappings, validation that reports each refused row, and a background import that handles several million rows within the worker's memory limit. A snapshot is complete or it does not exist. Fill per-snapshot summary tables in a job. Finish with 6H, including a measured three-million-row import.
