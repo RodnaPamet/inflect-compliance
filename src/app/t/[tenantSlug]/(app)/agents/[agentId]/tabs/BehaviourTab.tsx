@@ -202,7 +202,9 @@ export function BehaviourTab({ agentId, refreshToken, retired, onOpenRuns, canva
               // version's agent, so a version under review has none to run.
               state.approvedVersionOnly === true && v.status !== 'APPROVED'
               ? t('testRun.reason.NEEDS_APPROVED_VERSION')
-              : v.flow !== null
+              : // A flow drawing a step this workspace's engine does not
+                // perform (Phase 5.2): admission refuses it by name.
+                v.flow !== null && v.flowStepsNotRun.length > 0
               ? t('testRun.reason.FLOW_NOT_RUNNABLE')
               : !v.allowedTriggers.includes('TEST_RUN')
                 ? t('testRun.reason.TRIGGER_NOT_ALLOWED')

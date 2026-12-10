@@ -15141,7 +15141,7 @@
           "ENGINE_NOT_IN_FORCE": "This workspace has chosen the Tool Runner engine, but it is not running yet. Admin → AI features → Agent engines shows what it still needs.",
           "AGENT_NOT_READY": "A Test run runs as this agent, so the agent must be active and risk-assessed first.",
           "TRIGGER_NOT_ALLOWED": "This version does not allow Test runs. Write a version that allows them.",
-          "FLOW_NOT_RUNNABLE": "This version carries a drawn flow, and no engine runs a drawn flow yet. Write a version without a flow to try it.",
+          "FLOW_NOT_RUNNABLE": "This version's flow draws a step this workspace's engine does not run yet (a sub-agent step). Write a version without it to try it.",
           "NO_READ_TOOL": "A Test run is read-only, so it is offered no propose tool, and this version names only propose tools. Write a version that names a read tool to try it.",
           "MANAGED_AGENTS_NOT_IN_FORCE": "This workspace has chosen the Managed Agents engine, but it is not running yet. Admin → AI features → Agent engines shows what it still needs.",
           "NEEDS_APPROVED_VERSION": "On the Managed Agents engine a Test run tries the approved version: approving a version is what creates its agent in your Anthropic workspace."
@@ -19359,7 +19359,7 @@
       "NOT_FOUND": "There is no saved version to compile.",
       "UNRUNNABLE": "This version cannot run: its stored content no longer matches the hash its approval pinned, or this build cannot read it.",
       "refused": {
-        "PROFILE_FLOW_NOT_RUNNABLE": "Version {version} carries a drawn flow, and no engine performs a drawn flow yet, so a run of it is refused. This is the message an engine would be handed once one does.",
+        "PROFILE_FLOW_NOT_RUNNABLE": "Version {version}'s flow draws a sub-agent step, which no engine performs yet, so a run of it is refused. This is what an engine would be handed once one does.",
         "PROFILE_ENGINE_CANNOT_RUN_PROFILES": "No engine in this build runs version {version}, so a run of it is refused. This is the message an engine would be handed."
       },
       "runAs": {
@@ -19368,6 +19368,8 @@
         "NONE": "Version {version} has no run until it is submitted or approved; this is the message it would send."
       },
       "readOnly": "The run is offered read tools only.",
+      "operatorBlockTitle": "The operator's block, in the system prompt",
+      "messageTitle": "The run message",
       "offered": "offered"
     }
   },
