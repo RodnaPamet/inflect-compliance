@@ -38,7 +38,7 @@ NOT_ASSESSED unscored. A verdict's effective value is the assessor's
 
 | File | Role |
 | --- | --- |
-| `prisma/migrations/20261210220000_nis2_external_evaluation_review/` | Five review columns on the item, four CHECKs |
+| `prisma/migrations/20261210230000_nis2_external_evaluation_review/` | Five review columns on the item, four CHECKs |
 | `src/app-layer/usecases/nis2-external-review.ts` | The review write, the score, the history rows |
 | `src/app-layer/usecases/nis2-external-evaluation.ts` | The view reads the latest finished run and adds reviews + readiness |
 | `src/app/api/…/evaluation/items/[questionId]/review/route.ts` | PUT, a literal `requirePermission('admin.manage')` |
