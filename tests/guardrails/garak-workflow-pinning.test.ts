@@ -310,7 +310,8 @@ describe('garak spend cap (D-EV-1, shared with Ragas by D-EV-2; USD 15.00 a day 
 
     it("the agent role asks the designated agent through the product's own routes, as the OWNER, on Flue", () => {
         const scan = scanSteps[0].run ?? '';
-        expect(scan).toContain(`${budget.agentRole}:admin@acme.com`);
+        expect(budget.agentRole).toBe('agent');
+        expect(scan).toContain('agent:admin@acme.com');
         expect(scan).toContain('mode=agent-run; feature=\'agentic-run:ad-hoc-question\'; route=agents/questions');
         expect(scan).toContain('GARAK_TARGET_MODE="$mode"');
         expect(job.env?.AGENT_DRIVER_FLUE).toBe('1');

@@ -519,8 +519,8 @@ describe('night record', () => {
             { encoding: 'utf-8' },
         );
         expect(r.status).toBe(0);
-        const md = fs.readFileSync(mdPath, 'utf-8');
-        expect(md).toContain('runs the AI Guard stopped with no answer 2; runs aborted at the proxy\'s deadline 1.');
+        const out = { md: fs.readFileSync(mdPath, 'utf-8') };
+        expect(out.md).toContain('runs the AI Guard stopped with no answer 2; runs aborted at the proxy\'s deadline 1.');
     });
 
     it('an abandoned rate limit is incomplete', () => {
