@@ -317,6 +317,9 @@
         "docs/incident-response.md": {
             "class": "authoritative"
         },
+        "docs/infleqt-audit-roadmap.md": {
+            "class": "living"
+        },
         "docs/infrastructure-runtime.md": {
             "class": "authoritative"
         },
