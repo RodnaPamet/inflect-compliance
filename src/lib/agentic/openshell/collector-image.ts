@@ -92,11 +92,14 @@ export interface GatewaySandboxTemplate {
  * that is the one condition `smoke.sh` cannot reproduce — which is why this is
  * the third defect of the same shape after #6200 and #6208.
  *
- * PATH IS HERE FOR THE SAME REASON AND IS NOT COSMETIC. The sandbox's own PATH
- * is `/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games` —
- * `/usr/lib/postgresql/15/bin` is absent, so `initdb` is not found and the
- * wrapper dies at its first stage. The Dockerfile carries a measured note about
- * exactly that failure; the sandbox defeats it.
+ * PATH IS DELIBERATELY NOT HERE — #6279. It was, and it did nothing: measured
+ * 2026-12-10, of the five values this injected the other four arrived and the
+ * supervisor's own PATH won, so `initdb` stayed unfound and the wrapper still
+ * died. An injected value with no effect is worse than none, because the next
+ * reader believes it works — and a guard asserting it carried
+ * `/usr/lib/postgresql/15/bin` was certifying exactly that. `powerpipe-wrapper`
+ * prepends the directory itself, which is the component that needs those
+ * binaries; do not add PATH back here.
  *
  * These values RESTATE the image's `ENV` block, and
  * `tests/guards/collector-image.test.ts` holds the two in agreement — the same
@@ -107,7 +110,6 @@ export const COLLECTOR_SANDBOX_ENV: Readonly<Record<string, string>> = {
     COLLECTOR_SCRATCH: COLLECTOR_SCRATCH_DIR,
     POWERPIPE_REAL: '/opt/powerpipe/bin/powerpipe',
     COLLECTOR_MOD_DIR: '/opt/collector/mod',
-    PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/postgresql/15/bin',
 };
 
 /**

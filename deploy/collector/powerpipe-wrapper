@@ -22,6 +22,31 @@
 # image would have to run as the UID that built it.
 set -euo pipefail
 
+# THE WRAPPER OWNS ITS OWN PATH — #6279, and this is not belt-and-braces.
+#
+# MEASURED 2026-12-10 inside a real sandbox: the supervisor builds the
+# environment itself and sets
+#
+#     PATH=/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games
+#
+# `/usr/lib/postgresql/15/bin` is absent, and the template cannot put it back:
+# of the five variables `collectorSandboxTemplate` injected, the other four
+# arrive and `PATH` alone is overridden. So `initdb`, `pg_ctl` and `postgres`
+# below — all called by bare name — resolved to nothing:
+#
+#     [collector] initdb into /var/tmp/powerpipe/pgdata (uid 65532)
+#     initdb.log: /usr/local/bin/powerpipe: line 47: initdb: command not found
+#
+# The image's own `ENV PATH` carries the directory and is enough for
+# `docker run`, which is why every local check passed. A sandbox does not
+# inherit it. This component is the one that needs those binaries, so it names
+# where they are rather than trusting an ambient variable it does not control.
+#
+# PREPENDED, not replaced: `${REAL}` and the mod install still resolve through
+# whatever the caller's PATH offers.
+PATH="/usr/lib/postgresql/15/bin:${PATH}"
+export PATH
+
 SCRATCH="${COLLECTOR_SCRATCH:-/var/tmp/powerpipe}"
 PROVIDER="${COLLECTOR_PROVIDER:?the image must set COLLECTOR_PROVIDER}"
 REAL="${POWERPIPE_REAL:?the image must set POWERPIPE_REAL}"
