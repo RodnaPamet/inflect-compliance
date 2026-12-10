@@ -108,6 +108,7 @@
   "Agent not found": "Агентът не е намерен",
   "Agent oversight settings are changed by a person in their own session, never by an API key or an agent.": "Настройките за надзор на агентите се променят от човек в собствената му сесия, никога от API ключ или агент.",
   "Agent risk assessment not found": "Оценката на риска на агента не е намерена",
+  "Agent runs are not part of Infleqt Audit.": "Изпълненията на агенти не са част от Infleqt Audit.",
   "An A2A host consumer is created and revoked by a person, not by an API key": "Хост потребител за A2A се създава и отменя от човек, а не от API ключ",
   "An A2A peer credential is issued and revoked by a person, not by an API key": "Идентификационни данни на партньор за A2A се издават и отменят от човек, а не от API ключ",
   "An A2A peer invitation is created and accepted by a person, not by an API key": "Покана към партньор за A2A се създава и приема от човек, а не от API ключ",
