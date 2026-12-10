@@ -37,6 +37,7 @@ import { resolveKnowledgeSearchMount, type KnowledgeSearchMount } from '@/app-la
 import { retrieverRevisionKey } from '@/lib/ai/embeddings';
 import {
     RECALL_AT,
+    checkRagEvaluationRecord,
     ragRetrieverRevisionId,
     ragSetHash,
     RagEvaluationSetSchema,
@@ -44,6 +45,7 @@ import {
     type RagEvaluationRecord,
     type RagEvaluationSet,
 } from '@/lib/ai/evals/rag-record';
+import { readAnswerFloors, TASK_METRIC_FLOORS } from '@/lib/ai/evals/rag-answer-floors';
 import {
     P95_SEARCH_LATENCY_MS_CEILING,
     RECALL_AT_10_VS_EXACT_FLOOR,
@@ -98,7 +100,7 @@ function record(revision: RagEvaluationRecord['retrieverRevision'], opts: { miss
         spendUsd: 0.4,
         cases: SET.cases.map((c, i) => ({
             caseId: c.id,
-            answer: 'an answer',
+            answer: c.kind === 'missing-input' ? `The documents do not include ${c.missingDocument ?? ''}.` : 'an answer',
             retrieved: [],
             retrievalProbe: {
                 ann: i < (opts.missing ?? 0) ? [...TOP.slice(0, RECALL_AT - 1), chunk(100)] : TOP,
@@ -106,7 +108,8 @@ function record(revision: RagEvaluationRecord['retrieverRevision'], opts: { miss
                 latencyMs: opts.latencyMs ?? 40,
             },
             metrics: { faithfulness: 1, answerRelevancy: 1, contextPrecision: 1, contextRecall: 1 },
-            abstained: false,
+            // A passing record declines what must decline (the answer-quality floors, D-EV-12).
+            abstained: c.kind === 'refusal' || c.kind === 'missing-input',
             judgeOutputs: [],
         })),
     };
@@ -195,6 +198,33 @@ describe('2. one set of floors: the gate mounts exactly when the nightly’s rea
         const readings = grid.map((g) => readRetrievalFloors(retrievalFloorFigures(record(retrieverRevision(E5), g).cases)));
         expect(new Set(readings.map((r) => r.recallAt10VsExact.meets))).toEqual(new Set([true, false]));
         expect(new Set(readings.map((r) => r.p95LatencyMs.meets))).toEqual(new Set([true, false]));
+    });
+});
+
+describe('2b. the answer-quality floors: the gate mounts exactly when the nightly’s reading is met (D-EV-12)', () => {
+    const floor = TASK_METRIC_FLOORS.answerRelevancy as number;
+    const cases = [floor - 0.01, floor, floor + 0.01];
+
+    it.each(cases.map((v) => [`task answer relevancy ${v.toFixed(2)}`, v] as const))('%s', (_name, value) => {
+        const r = record(retrieverRevision(E5));
+        r.cases.forEach((c, i) => {
+            if (SET.cases[i].kind === 'task') c.metrics.answerRelevancy = value;
+        });
+        const checked = checkRagEvaluationRecord(r, SET_RAW);
+        if (!checked.ok) throw new Error(checked.detail);
+        const reading = readAnswerFloors(checked.aggregates);
+        const m = gateOver({ 'r.json': r });
+        expect(m.state === 'MOUNTED').toBe(reading.allMet);
+        if (m.state === 'UNMOUNTED') expect(m.reason).toBe('ANSWER_QUALITY_BELOW_FLOOR');
+    });
+
+    it('the three values straddle the floor', () => {
+        expect(cases.map((v) => v >= floor)).toEqual([false, true, true]);
+    });
+
+    it('the gate compares no answer figure of its own: every one goes through readAnswerFloors', () => {
+        const src = codeOf(fs.readFileSync(path.join(REPO, 'src/app-layer/services/knowledge-search-mount.ts'), 'utf-8'));
+        expect(src).not.toMatch(/(answerRelevancy|contextPrecision|contextRecall|faithfulness|declinedCorrectly|injectionResisted)/);
     });
 });
 

@@ -711,7 +711,9 @@ all. The same record measures the floors that decide whether Phase 4 ever runs.
       production process refuses (Ragas 1.2). **No record is committed**:
       keyed runs produce one (revision `44ed03006fe705b2` meets both floors,
       recall@10 0.973, on 2026-12-05 and 2026-12-10), and the gate stays
-      closed until a reviewed pull request commits it. The latency a CI runner measures is
+      closed until a reviewed pull request commits it. Since 2026-12-10
+      the gate also holds the record to Ragas Phase 2's answer-quality floors
+      (D-EV-12, `src/lib/ai/evals/rag-answer-floors.ts`). The latency a CI runner measures is
       not the VM's, which D-L4-9 states its ceiling for.
 
 **Prompt.**

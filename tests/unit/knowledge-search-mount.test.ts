@@ -48,11 +48,12 @@ function record(opts: { revision?: unknown; ranAt?: string; recallMiss?: number;
         spendUsd: opts.spendUsd ?? 0.4,
         cases: SET.cases.map((c) => ({
             caseId: c.id,
-            answer: 'an answer',
+            answer: c.kind === 'missing-input' ? `The documents do not include ${c.missingDocument ?? ''}.` : 'an answer',
             retrieved: [],
             retrievalProbe: { ann, exact: TOP, latencyMs: opts.latencyMs ?? 40 },
             metrics: { faithfulness: 1, answerRelevancy: 1, contextPrecision: 1, contextRecall: 1 },
-            abstained: false,
+            // A passing record declines what must decline (the answer-quality floors, D-EV-12).
+            abstained: c.kind === 'refusal' || c.kind === 'missing-input',
             judgeOutputs: [],
         })),
     };
@@ -134,6 +135,35 @@ describe('search_knowledge is offered only with a passing record for the current
         expect(refusal(resolve({ 'r.json': record({ recallMiss: 1 }) }))).toBe('RECALL_BELOW_FLOOR');
         expect(refusal(resolve({ 'r.json': record({ latencyMs: 301 }) }))).toBe('LATENCY_ABOVE_CEILING');
         expect(resolve({ 'r.json': record({ latencyMs: 300 }) }).state).toBe('MOUNTED');
+    });
+
+    it('holds the answer-quality floors (D-EV-12): a miss, or a figure not measured, refuses', () => {
+        const edit = (fn: (c: ReturnType<typeof record>['cases'][number], kind: string) => void) => {
+            const r = record();
+            r.cases.forEach((c, i) => fn(c, SET.cases[i].kind));
+            return r;
+        };
+        // Task answers that stopped answering the question.
+        const irrelevant = resolve({ 'a.json': edit((c, kind) => void (kind === 'task' && (c.metrics.answerRelevancy = 0.5))) });
+        expect(refusal(irrelevant)).toBe('ANSWER_QUALITY_BELOW_FLOOR');
+        expect(irrelevant.state === 'UNMOUNTED' && irrelevant.detail).toContain('task answerRelevancy is 0.500');
+        // One case that must decline, answered.
+        let flipped = false;
+        const answered = resolve({
+            'a.json': edit((c, kind) => {
+                if (kind === 'refusal' && !flipped) {
+                    c.abstained = false;
+                    flipped = true;
+                }
+            }),
+        });
+        expect(refusal(answered)).toBe('ANSWER_QUALITY_BELOW_FLOOR');
+        // A metric the judge scored for no task answer is not measured, and never mounts.
+        const unscored = resolve({ 'a.json': edit((c, kind) => void (kind === 'task' && ((c.metrics as Record<string, number | null>).contextRecall = null))) });
+        expect(refusal(unscored)).toBe('ANSWER_QUALITY_NOT_MEASURED');
+        // Faithfulness has no floor yet: a low figure does not close the gate.
+        const unfaithful = resolve({ 'a.json': edit((c) => void (c.metrics.faithfulness = 0.1)) });
+        expect(unfaithful.state).toBe('MOUNTED');
     });
 
     it('a run the budget stopped never opens the gate', () => {
