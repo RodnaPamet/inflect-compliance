@@ -153,6 +153,8 @@ model FileRecord {
   uploadedBy           User             @relation("FileUploader", fields: [uploadedByUserId], references: [id])
   // Epic G-4 — campaigns whose evidence PDF this row carries.
   accessReviews        AccessReview[]   @relation("AccessReviewEvidence")
+  // #6286 — evidence uploaded into an external NIS2 assessment.
+  nis2ExternalAssessmentFiles Nis2ExternalAssessmentFile[]
 
   @@index([tenantId])
   @@index([tenantId, status])

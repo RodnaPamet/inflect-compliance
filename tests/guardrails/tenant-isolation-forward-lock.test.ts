@@ -181,6 +181,13 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // checkpoint and cannot write one for A's run; each tenant's continued
     // conversation carries only its own content.
     WorkflowRunCheckpoint: "tests/integration/tool-runner-continues-its-conversation.test.ts",
+    // #6287 — external NIS2 assessment intake: through the real usecases and
+    // the real extraction with RLS live, B cannot list, read, upload into,
+    // remove from or re-read A's assessment, reads none of A's passages, and
+    // the composite FKs refuse a B row pointing at A's file or assessment.
+    Nis2ExternalAssessment: 'tests/integration/nis2-external-assessment-two-tenant.test.ts',
+    Nis2ExternalAssessmentFile: 'tests/integration/nis2-external-assessment-two-tenant.test.ts',
+    Nis2ExternalAssessmentChunk: 'tests/integration/nis2-external-assessment-two-tenant.test.ts',
 };
 
 /**

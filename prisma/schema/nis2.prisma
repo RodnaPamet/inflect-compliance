@@ -140,3 +140,95 @@ model Nis2GapAssignment {
   @@index([tenantId, assessmentId])
   @@index([tenantId, assigneeUserId])
 }
+
+/// Tenant-scoped: one EXTERNAL (evidence-based) NIS2 gap assessment (#6286).
+/// Where a self-assessment asks people the 116 gap questions, an external one
+/// takes the client's evidence documents and judges them against the same
+/// questions. Its files are its own, kept apart from the evidence register
+/// (owner decision 2 of #6286).
+model Nis2ExternalAssessment {
+  id          String   @id @default(cuid())
+  tenantId    String
+  /// Plain text, sanitised on write. Names the engagement, not its content.
+  title       String
+  /// Lifecycle, a string enum like the self-assessment's `status`:
+  /// DRAFT (collecting evidence). Later steps of #6286 add the evaluation
+  /// and review states.
+  status      String   @default("DRAFT")
+  /// Opaque actor id, as on `Nis2SelfAssessment`: no User FK, so the record
+  /// does not follow a person's lifecycle.
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  files  Nis2ExternalAssessmentFile[]
+
+  /// The composite a tenant-scoped child's FK references (#2356).
+  @@unique([id, tenantId])
+  @@index([tenantId, createdAt])
+}
+
+/// Tenant-scoped: one evidence file uploaded into an external assessment, and
+/// how reading its text went. The bytes are a `FileRecord` (scanned, stored,
+/// deduplicated like every upload); this row is the assessment's claim on it.
+model Nis2ExternalAssessmentFile {
+  id           String    @id @default(cuid())
+  tenantId     String
+  assessmentId String
+  fileRecordId String
+  /// The name it was uploaded under, sanitised. Shown in the file list and,
+  /// later, cited beside a verdict.
+  originalName String
+  /// PENDING (queued for reading) | READY (text stored as chunks) |
+  /// UNREADABLE (the bytes could not be read, were too large or did not hash
+  /// to the record) | WITHHELD (the AI Guard held the text) | FAILED (the
+  /// parser refused it). Every state but READY names its reason.
+  status       String    @default("PENDING")
+  /// The named reason for any state but READY; NULL while PENDING or READY.
+  statusReason String?
+  chunkCount   Int       @default(0)
+  charCount    Int       @default(0)
+  extractedAt  DateTime?
+  uploadedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant     Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assessment Nis2ExternalAssessment        @relation(fields: [assessmentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  fileRecord FileRecord                    @relation(fields: [fileRecordId, tenantId], references: [id, tenantId])
+  chunks     Nis2ExternalAssessmentChunk[]
+
+  /// One claim per file per assessment: uploading the same bytes twice is the
+  /// same evidence.
+  @@unique([assessmentId, fileRecordId])
+  @@unique([id, tenantId])
+  @@index([tenantId, assessmentId])
+  @@index([tenantId, fileRecordId])
+}
+
+/// Tenant-scoped: one chunk of an assessment file's text, cut by the same
+/// parser and chunkers as the knowledge store. These rows are the ONLY text the
+/// evaluation reads and the only text a verdict may cite. They are not the
+/// knowledge store: a client's raw evidence dump is never searchable from the
+/// assistant or an agent.
+model Nis2ExternalAssessmentChunk {
+  id          String  @id @default(cuid())
+  tenantId    String
+  fileId      String
+  /// 0-based position in the file.
+  position    Int
+  /// `text` | `table`, as the chunker labels it.
+  kind        String
+  /// ENCRYPTED (Epic B): the document's own text.
+  text        String
+  page        Int?
+  /// ENCRYPTED (Epic B): the headings the chunk sits under are document text.
+  sectionPath String?
+
+  tenant Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  file   Nis2ExternalAssessmentFile @relation(fields: [fileId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([fileId, position])
+  @@index([tenantId, fileId])
+}

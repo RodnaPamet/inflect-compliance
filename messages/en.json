@@ -330,7 +330,8 @@
       "riskRegister": "Risk Register",
       "soa": "SoA",
       "vendorTemplates": "Vendor templates",
-      "auditEvidenceRequests": "Evidence requests"
+      "auditEvidenceRequests": "Evidence requests",
+      "nis2External": "External assessments"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -4720,7 +4721,8 @@
       "baselineDelegateAction": "Start re-assessment",
       "viewReadiness": "View NIS2 readiness",
       "kpiReadinessHint": "Your NIS2 gap-questionnaire score — distinct from the cycle control-coverage readiness.",
-      "continueAnswering": "Continue answering"
+      "continueAnswering": "Continue answering",
+      "externalAssessment": "External assessment"
     },
     "respond": {
       "loadFailed": "Failed to load your assignment.",
@@ -5233,6 +5235,90 @@
       "title": "The auditor list has moved",
       "body": "External auditors are now invited from Admin → External auditors, where each invitation sets what the auditor can see and until when. Ask an administrator to invite one. Share links for audit packs are unchanged and stay on each pack's page.",
       "back": "Back to audits"
+    },
+    "nis2External": {
+      "crumb": "External assessments",
+      "title": "External NIS2 assessments",
+      "count": "{total, plural, one {# assessment} other {# assessments}}",
+      "newButton": "Assessment",
+      "searchPlaceholder": "Search assessments…",
+      "about": "An external assessment holds a client's NIS2 evidence. Upload their documents and each one is read; the files stay with the assessment and do not enter your evidence register.",
+      "colTitle": "Title",
+      "colStatus": "Status",
+      "colFiles": "Files",
+      "colCreated": "Opened",
+      "statusDraft": "Collecting evidence",
+      "loadFailed": "The external assessments could not be loaded.",
+      "resourceSingular": "assessment",
+      "resourcePlural": "assessments",
+      "emptyTitle": "No external assessments yet",
+      "emptyDesc": "Open one for a client, then drop in their NIS2 evidence.",
+      "emptyDescReader": "An administrator opens an external assessment for a client.",
+      "newTitle": "New external assessment",
+      "newDescription": "Name the assessment after the client or the engagement. You add the evidence on the next page.",
+      "fieldTitle": "Title",
+      "fieldTitleHint": "For example: Acme Ltd — NIS2 readiness, Q1 2027",
+      "cancel": "Cancel",
+      "create": "Create assessment",
+      "creating": "Creating…",
+      "createFailed": "The assessment could not be created.",
+      "detailTitle": "External assessment",
+      "detailAbout": "Drop in every NIS2 document the client gave you: policies, procedures, registers, reports. Each file is virus-scanned, stored with this assessment and read in the background. A file that cannot be read says why.",
+      "metaRead": "Read",
+      "dropTitle": "Drop the client's NIS2 evidence here",
+      "dropHint": "PDF, Word, text or CSV — up to {mb} MB per file. Select a whole folder's files at once.",
+      "readingCount": "{count, plural, one {# file is being read…} other {# files are being read…}}",
+      "filesEmptyTitle": "No evidence yet",
+      "filesEmptyDesc": "Drop the client's documents above.",
+      "filesEmptyDescReader": "An administrator uploads the client's evidence.",
+      "colFile": "File",
+      "colReading": "Reading",
+      "colPassages": "Passages",
+      "colSize": "Size",
+      "colAdded": "Added",
+      "fileResourceSingular": "file",
+      "fileResourcePlural": "files",
+      "reread": "Read again",
+      "remove": "Remove",
+      "removed": "{name} removed",
+      "undo": "Undo",
+      "removeFailed": "The file could not be removed.",
+      "rereadFailed": "The file could not be queued to be read again.",
+      "uploadFailed": "The file could not be uploaded.",
+      "duplicate": "This file is already in the assessment.",
+      "fileStatus": {
+        "PENDING": "Reading…",
+        "READY": "Read",
+        "UNREADABLE": "Could not be read",
+        "WITHHELD": "Held back",
+        "FAILED": "Read failed"
+      },
+      "reason": {
+        "FILE_TYPE_NOT_ALLOWED": "This type of file cannot be read. Upload PDF, Word, text or CSV.",
+        "FILE_TOO_LARGE": "The file is larger than the upload limit.",
+        "FILE_INFECTED": "The virus scan rejected this file.",
+        "EMPTY_FILE": "The file is empty.",
+        "ASSESSMENT_FULL": "The assessment already holds the most files it can.",
+        "STORE_FAILED": "The file could not be stored. Try again.",
+        "ENQUEUE_FAILED": "The file was stored but could not be queued to be read. Read it again.",
+        "EMPTY_DOCUMENT": "No text was found in the file. A scanned document needs to be text-searchable.",
+        "GUARD_WITHHELD": "The text was held back by the AI safety check and will not be used.",
+        "PARSE_FAILED": "The document could not be parsed.",
+        "PARSE_WITHHELD": "The document's text was held back by the AI safety check.",
+        "SOURCE_UNREADABLE": "The stored file could not be read back. Read it again.",
+        "READ_FAILED": "The stored file could not be read back. Read it again.",
+        "SCAN_GATE": "The file is quarantined by the virus scan and cannot be read.",
+        "TOO_LARGE": "The file is too large to read.",
+        "HASH_MISMATCH": "The stored file does not match what was uploaded and will not be read.",
+        "UNSUPPORTED_MEDIA": "The reader does not handle this type of file.",
+        "INPUT_TOO_LARGE": "The file is too large to read.",
+        "UNDECODABLE_TEXT": "The text file is not in a readable encoding. Save it as UTF-8.",
+        "PARTIAL_PARSE": "Only part of the document could be read, so none of it is used.",
+        "UPSTREAM_UNAVAILABLE": "The document reader is busy. Read it again in a few minutes.",
+        "UNREACHABLE": "The document reader could not be reached. Read it again in a few minutes.",
+        "TIMEOUT": "Reading the document took too long. Read it again.",
+        "unknown": "The document could not be read ({code})."
+      }
     }
   },
   "findings": {
@@ -20067,7 +20153,10 @@
       "EVIDENCE_REQUEST_CANCELLED": "Evidence request cancelled",
       "EVIDENCE_REQUEST_EVIDENCE_LINKED": "Evidence linked to a request",
       "EVIDENCE_REQUEST_EVIDENCE_UNLINKED": "Evidence unlinked from a request",
-      "EVIDENCE_REQUESTS_IMPORTED": "Evidence requests imported"
+      "EVIDENCE_REQUESTS_IMPORTED": "Evidence requests imported",
+      "NIS2_EXTERNAL_ASSESSMENT_CREATED": "External NIS2 assessment opened",
+      "NIS2_EXTERNAL_ASSESSMENT_FILE_ADDED": "Evidence file added to an external NIS2 assessment",
+      "NIS2_EXTERNAL_ASSESSMENT_FILE_REMOVED": "Evidence file removed from an external NIS2 assessment"
     },
     "entity": {
       "access_review": "Access review",
@@ -20386,7 +20475,10 @@
       "workflow_run": "Workflow run",
       "workflow_run_checkpoint": "Workflow run checkpoint",
       "workflow_run_deferral": "Workflow run deferral",
-      "workflow_step": "Workflow step"
+      "workflow_step": "Workflow step",
+      "nis2_external_assessment": "External NIS2 assessment",
+      "nis2_external_assessment_file": "External NIS2 assessment file",
+      "nis2_external_assessment_chunk": "External NIS2 assessment passage"
     }
   },
   "workspaceText": {

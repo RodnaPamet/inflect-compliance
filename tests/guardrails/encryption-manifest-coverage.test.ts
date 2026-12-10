@@ -140,6 +140,7 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'defeat the equality read the admin surface makes while protecting ' +
         'nothing. The free-text sibling on this path IS encrypted — see ' +
         'AgentKillSwitch.reason / liftReason.',
+    'Nis2ExternalAssessmentFile.statusReason': 'Why a file of an external NIS2 assessment was not read (#6287): a fixed CODE the intake and the extraction write (ENQUEUE_FAILED, EMPTY_DOCUMENT, GUARD_WITHHELD, a parser refusal code), never prose and never text from the document.',
     'A2aPushDelivery.failReason': 'Why a push was given up (#6123): a fixed CODE the delivery sweep writes (DELIVERY_FAILED, PEER_KILLED, PUSH_URL_CHANGED, …), never prose and never anything a peer sent.',
     'PeerAgentMessage.bodyDigest': 'The SHA-256 hex of an A2A message body (#3679) — a digest, not content. Plaintext on purpose: it is what the signed statement covers, and a receipt must be checkable against its body without first holding the key that decrypts it.',
     'AgentKillSwitch.reasonCode': "A closed vocabulary pinned by a CHECK to one literal ('OWNER_DEPARTED'), written only by the owner-orphan pass's system actor (#3670). Plaintext because reports and the lift trigger filter on it; it carries no tenant content — the free-text reason beside it is the encrypted column.",

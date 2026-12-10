@@ -327,6 +327,21 @@ export function Nis2GapLifecycleClient({
                                 {tx('nis2Gap.viewReadiness')}
                             </Link>
                         </OverflowAction>
+                        {/* The evidence-based twin of this page (#6287): a client's
+                            documents judged against the same questions. */}
+                        <OverflowAction
+                            label={tx('nis2Gap.externalAssessment')}
+                            href={`/t/${tenantSlug}/audits/nis2-gap/external`}
+                            data-testid="nis2-gap-external-menu-item"
+                        >
+                            <Link
+                                href={`/t/${tenantSlug}/audits/nis2-gap/external`}
+                                className={cn(buttonVariants({ variant: 'secondary' }))}
+                                id="nis2-gap-external-link"
+                            >
+                                {tx('nis2Gap.externalAssessment')}
+                            </Link>
+                        </OverflowAction>
                         {/* The self-assessment page answers the latest run. Offered
                             while that run takes answers, to the roles it admits,
                             so it is reachable at all (#4734). */}

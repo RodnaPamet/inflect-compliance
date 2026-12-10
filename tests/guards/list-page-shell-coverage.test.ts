@@ -171,6 +171,9 @@ const EXEMPTIONS: Record<string, string> = {
     // documents sub-table. Detail page (EntityDetailLayout).
     'vendors/[vendorId]/page.tsx':
         'detail page — DataTable is the inner documents sub-table (R11-PR7)',
+    // #6287 — one external NIS2 assessment's files.
+    'audits/nis2-gap/external/[assessmentId]/ExternalAssessmentDetailClient.tsx':
+        'detail page — DataTable is the inner files sub-table (#6287)',
     // #6017 — the vendor detail page's Client controls tab.
     'vendors/[vendorId]/_components/VendorClientControlsPanel.tsx':
         'detail page — DataTable is the inner client-side controls sub-table (#6017)',

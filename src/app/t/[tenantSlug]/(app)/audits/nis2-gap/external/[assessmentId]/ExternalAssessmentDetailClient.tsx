@@ -1,0 +1,358 @@
+'use client';
+
+/**
+ * ONE EXTERNAL NIS2 GAP ASSESSMENT (#6287, epic #6286).
+ *
+ * Where a client's NIS2 evidence is dropped in. Each file is stored (virus
+ * scanned, deduplicated by hash) and then read in the background; the table
+ * shows where each one is: reading, read (with how many passages), or why it
+ * could not be read. The files belong to the assessment alone and never enter
+ * the evidence register (owner decision 2 of #6286).
+ *
+ * The page sends one file per request, so each file has its own progress and
+ * its own refusal, and a refused file does not stop the rest of a folder.
+ */
+import { useCallback, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
+
+import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
+import { FileDropzone, type FileUploadHandler } from '@/components/ui/FileDropzone';
+import { DataTable, createColumns } from '@/components/ui/table';
+import { Button } from '@/components/ui/button';
+import { InlineEmptyState } from '@/components/ui/inline-empty-state';
+import { InlineNotice } from '@/components/ui/inline-notice';
+import { MetaStrip } from '@/components/ui/meta-strip';
+import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
+import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { formatDate } from '@inflect/ui/lib/format-date';
+import { formatBytes } from '@/lib/format-bytes';
+import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { extractMutationError } from '@/lib/mutations';
+import { apiErrorMessage } from '@/lib/api-error';
+import { CACHE_KEYS } from '@/lib/swr-keys';
+import { uploadWithProgress, UploadHttpError } from '@/lib/upload/upload-with-progress';
+
+/** The types the server reads into text. The server is the authority. */
+export const EXTERNAL_ASSESSMENT_ACCEPT = '.pdf,.doc,.docx,.txt,.csv';
+/** Client-side size cap; the server enforces the canonical limit. */
+export const EXTERNAL_ASSESSMENT_MAX_FILE_MB = 25;
+/** How often the page re-reads while a file is still being read. */
+const READING_POLL_MS = 3000;
+
+export type ExternalFileStatus = 'PENDING' | 'READY' | 'UNREADABLE' | 'WITHHELD' | 'FAILED';
+
+export interface ExternalAssessmentFile {
+    id: string;
+    originalName: string;
+    status: ExternalFileStatus;
+    statusReason: string | null;
+    chunkCount: number;
+    charCount: number;
+    sizeBytes: number;
+    extractedAt: string | null;
+    createdAt: string;
+}
+
+export interface ExternalAssessmentDetail {
+    id: string;
+    title: string;
+    status: string;
+    createdAt: string;
+    files: ExternalAssessmentFile[];
+}
+
+interface UploadResult {
+    added: Array<{ id: string; originalName: string }>;
+    duplicates: Array<{ originalName: string }>;
+    refused: Array<{ originalName: string; code: string }>;
+}
+
+const STATUS_VARIANT: Record<ExternalFileStatus, StatusBadgeVariant> = {
+    PENDING: 'info',
+    READY: 'success',
+    UNREADABLE: 'warning',
+    WITHHELD: 'warning',
+    FAILED: 'error',
+};
+
+/** A file whose read can be tried again (mirrors `REREADABLE_STATUSES`). */
+export function isRereadable(status: ExternalFileStatus): boolean {
+    return status === 'FAILED' || status === 'UNREADABLE';
+}
+
+export function ExternalAssessmentDetailClient({
+    tenantSlug,
+    assessmentId,
+    canRun,
+}: {
+    tenantSlug: string;
+    assessmentId: string;
+    canRun: boolean;
+}) {
+    const t = useTranslations('audits');
+    const apiUrl = useTenantApiUrl();
+    const toast = useToast();
+    const triggerUndoToast = useToastWithUndo();
+    const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+    const [rereading, setRereading] = useState<ReadonlySet<string>>(new Set());
+
+    const path = CACHE_KEYS.audits.nis2ExternalDetail(assessmentId);
+    const { data, error, isLoading, mutate } = useTenantSWR<ExternalAssessmentDetail>(path, {
+        // Files are read in the background: keep asking while any is reading.
+        refreshInterval: (latest?: ExternalAssessmentDetail) =>
+            latest?.files.some((f) => f.status === 'PENDING') ? READING_POLL_MS : 0,
+    });
+
+    const collecting = data?.status === 'DRAFT';
+    const mayWrite = canRun && collecting;
+    const files = useMemo(() => (data?.files ?? []).filter((f) => !hidden.has(f.id)), [data, hidden]);
+    const readyCount = files.filter((f) => f.status === 'READY').length;
+    const readingCount = files.filter((f) => f.status === 'PENDING').length;
+
+    const reasonText = useCallback(
+        (code: string) =>
+            typeof t.has === 'function' && t.has(`nis2External.reason.${code}`)
+                ? t(`nis2External.reason.${code}`)
+                : t('nis2External.reason.unknown', { code }),
+        [t],
+    );
+
+    const onUpload = useCallback<FileUploadHandler>(
+        async (file, { onProgress, signal }) => {
+            const form = new FormData();
+            form.append('file', file);
+            let result: UploadResult;
+            try {
+                result = await uploadWithProgress<UploadResult>(
+                    apiUrl(`${path}/files`),
+                    form,
+                    { onProgress: (p) => onProgress(p.percent), signal },
+                );
+            } catch (err) {
+                if (err instanceof UploadHttpError) {
+                    throw new Error(apiErrorMessage(err.parsedBody, t('nis2External.uploadFailed')));
+                }
+                throw err;
+            }
+            const refused = result.refused[0];
+            if (refused) throw new Error(reasonText(refused.code));
+            if (result.duplicates.length > 0) throw new Error(t('nis2External.duplicate'));
+            return result;
+        },
+        [apiUrl, path, t, reasonText],
+    );
+
+    const removeFile = (file: ExternalAssessmentFile) => {
+        setHidden((prev) => new Set(prev).add(file.id));
+        const restore = () =>
+            setHidden((prev) => {
+                const next = new Set(prev);
+                next.delete(file.id);
+                return next;
+            });
+        triggerUndoToast({
+            message: t('nis2External.removed', { name: file.originalName }),
+            undoMessage: t('nis2External.undo'),
+            action: async () => {
+                const res = await fetch(apiUrl(`${path}/files/${file.id}`), { method: 'DELETE' });
+                if (!res.ok) {
+                    const body = await res.json().catch(() => null);
+                    throw new Error(apiErrorMessage(body, t('nis2External.removeFailed')));
+                }
+                await mutate();
+                restore();
+            },
+            undoAction: restore,
+            onError: (err) => {
+                restore();
+                toast.error(err instanceof Error ? err.message : t('nis2External.removeFailed'));
+            },
+        });
+    };
+
+    const rereadFile = useCallback(
+        async (file: ExternalAssessmentFile) => {
+            setRereading((prev) => new Set(prev).add(file.id));
+            try {
+                const res = await fetch(apiUrl(`${path}/files/${file.id}/read`), { method: 'POST' });
+                if (!res.ok) {
+                    const body = await res.json().catch(() => null);
+                    toast.error(apiErrorMessage(body, t('nis2External.rereadFailed')));
+                }
+                await mutate();
+            } finally {
+                setRereading((prev) => {
+                    const next = new Set(prev);
+                    next.delete(file.id);
+                    return next;
+                });
+            }
+        },
+        [apiUrl, path, mutate, toast, t],
+    );
+
+    // Rebuilt each render: the row actions read the current state.
+    const columns = createColumns<ExternalAssessmentFile>([
+        {
+            id: 'name',
+            header: t('nis2External.colFile'),
+            cell: ({ row }) => (
+                <span className="break-all text-content-default" data-testid={`nis2-external-file-${row.original.id}`}>
+                    {row.original.originalName}
+                </span>
+            ),
+        },
+        {
+            id: 'status',
+            header: t('nis2External.colReading'),
+            cell: ({ row }) => (
+                <div className="space-y-tight">
+                    <StatusBadge variant={STATUS_VARIANT[row.original.status]}>
+                        {t(`nis2External.fileStatus.${row.original.status}`)}
+                    </StatusBadge>
+                    {row.original.statusReason ? (
+                        <p className="text-xs text-content-muted">{reasonText(row.original.statusReason)}</p>
+                    ) : null}
+                </div>
+            ),
+        },
+        {
+            id: 'passages',
+            header: t('nis2External.colPassages'),
+            cell: ({ row }) => (
+                <span className="text-content-muted">
+                    {row.original.status === 'READY' ? row.original.chunkCount : '—'}
+                </span>
+            ),
+        },
+        {
+            id: 'size',
+            header: t('nis2External.colSize'),
+            cell: ({ row }) => (
+                <span className="whitespace-nowrap text-content-muted">{formatBytes(row.original.sizeBytes)}</span>
+            ),
+        },
+        {
+            id: 'added',
+            header: t('nis2External.colAdded'),
+            cell: ({ row }) => (
+                <span className="whitespace-nowrap text-content-muted">{formatDate(row.original.createdAt)}</span>
+            ),
+        },
+        ...(mayWrite
+            ? [
+                  {
+                      id: 'actions',
+                      header: '',
+                      cell: ({ row }: { row: { original: ExternalAssessmentFile } }) => (
+                          <div className="flex flex-wrap justify-end gap-tight">
+                              {isRereadable(row.original.status) ? (
+                                  <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      onClick={() => void rereadFile(row.original)}
+                                      disabled={rereading.has(row.original.id)}
+                                      data-testid={`nis2-external-reread-${row.original.id}`}
+                                  >
+                                      {t('nis2External.reread')}
+                                  </Button>
+                              ) : null}
+                              <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => removeFile(row.original)}
+                                  data-testid={`nis2-external-remove-${row.original.id}`}
+                              >
+                                  {t('nis2External.remove')}
+                              </Button>
+                          </div>
+                      ),
+                  },
+              ]
+            : []),
+    ]);
+
+    return (
+        <EntityDetailLayout
+            back={{ smart: true }}
+            breadcrumbs={[
+                { label: t('crumb.dashboard'), href: `/t/${tenantSlug}/dashboard` },
+                { label: t('crumb.audits'), href: `/t/${tenantSlug}/audits` },
+                { label: t('nav.nis2Gap'), href: `/t/${tenantSlug}/audits/nis2-gap` },
+                { label: t('nis2External.crumb'), href: `/t/${tenantSlug}/audits/nis2-gap/external` },
+                { label: data?.title ?? t('nis2External.detailTitle') },
+            ]}
+            title={data?.title ?? t('nis2External.detailTitle')}
+            meta={
+                data ? (
+                    <MetaStrip
+                        items={[
+                            {
+                                kind: 'status',
+                                label: t('nis2External.colStatus'),
+                                value: collecting ? t('nis2External.statusDraft') : data.status,
+                                variant: collecting ? 'info' : 'neutral',
+                            },
+                            { kind: 'metric', label: t('nis2External.colFiles'), value: files.length },
+                            { kind: 'metric', label: t('nis2External.metaRead'), value: readyCount },
+                            { label: t('nis2External.colCreated'), value: formatDate(data.createdAt) },
+                        ]}
+                    />
+                ) : undefined
+            }
+            loading={isLoading || (!data && !error)}
+            error={
+                error
+                    ? {
+                          message: extractMutationError(error, t('nis2External.loadFailed')),
+                          onRetry: () => void mutate(),
+                      }
+                    : null
+            }
+            id="nis2-external-detail"
+        >
+            {data ? (
+                <div className="space-y-section" data-testid="nis2-external-detail">
+                    <InlineNotice variant="info">{t('nis2External.detailAbout')}</InlineNotice>
+                    {mayWrite ? (
+                        <FileDropzone
+                            id="nis2-external-dropzone"
+                            inputId="nis2-external-file-input"
+                            data-testid="nis2-external-dropzone"
+                            accept={EXTERNAL_ASSESSMENT_ACCEPT}
+                            maxFileSizeMB={EXTERNAL_ASSESSMENT_MAX_FILE_MB}
+                            multiple
+                            onUpload={onUpload}
+                            onAllSettled={() => void mutate()}
+                            title={t('nis2External.dropTitle')}
+                            hint={t('nis2External.dropHint', { mb: EXTERNAL_ASSESSMENT_MAX_FILE_MB })}
+                        />
+                    ) : null}
+                    {readingCount > 0 ? (
+                        <p className="text-sm text-content-muted" data-testid="nis2-external-reading">
+                            {t('nis2External.readingCount', { count: readingCount })}
+                        </p>
+                    ) : null}
+                    {files.length === 0 ? (
+                        <InlineEmptyState
+                            title={t('nis2External.filesEmptyTitle')}
+                            description={mayWrite ? t('nis2External.filesEmptyDesc') : t('nis2External.filesEmptyDescReader')}
+                        />
+                    ) : (
+                        <DataTable
+                            data-testid="nis2-external-files-table"
+                            data={files}
+                            columns={columns}
+                            getRowId={(f) => f.id}
+                            selectionEnabled={false}
+                            resourceName={(plural) =>
+                                plural ? t('nis2External.fileResourcePlural') : t('nis2External.fileResourceSingular')
+                            }
+                        />
+                    )}
+                </div>
+            ) : null}
+        </EntityDetailLayout>
+    );
+}
