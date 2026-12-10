@@ -35,6 +35,14 @@ let userId = '';
 const ctxFor = (tenantId: string) => makeRequestContext('OWNER', { tenantId, tenantSlug: tenantId, userId });
 const hitTypes = async (tenantId: string) =>
     (await getUnifiedSearch(ctxFor(tenantId), WORD)).hits.map((h) => h.type).sort();
+const serverContext = (tenantSlug: string) =>
+    getTenantServerContext({
+        tenantSlug,
+        userId,
+        ssoTenantId: null,
+        signInMethod: 'credentials',
+        entraGateDeniedTenantIds: null,
+    });
 const notificationTitles = async (tenantId: string) =>
     (await listMyNotifications(ctxFor(tenantId))).map((n) => n.title).sort();
 
@@ -82,8 +90,8 @@ afterAll(async () => {
 
 describe('the server context', () => {
     it('carries the edition of the workspace\'s organization', async () => {
-        expect((await getTenantServerContext({ tenantSlug: T.client, userId })).edition).toBe('AUDIT');
-        expect((await getTenantServerContext({ tenantSlug: T.other, userId })).edition).toBe('COMPLIANCE');
+        expect((await serverContext(T.client)).edition).toBe('AUDIT');
+        expect((await serverContext(T.other)).edition).toBe('COMPLIANCE');
     });
 });
 
