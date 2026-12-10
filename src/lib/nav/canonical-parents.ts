@@ -62,6 +62,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.integrations',
     'parentLabels.nis2',
     'parentLabels.nis2Gap',
+    'parentLabels.nis2External',
     'parentLabels.riskRegister',
     'parentLabels.soa',
     'parentLabels.vendorTemplates',
