@@ -138,10 +138,9 @@ describe('layout and logic kept apart', () => {
     });
 });
 
-describe('the palette offers the flow kinds and no checkpoint', () => {
-    it('is exactly read, propose, synthesis and subagent', () => {
-        expect([...AGENT_FLOW_PALETTE]).toEqual(['read', 'propose', 'synthesis', 'subagent']);
-        expect(AGENT_FLOW_PALETTE).not.toContain('checkpoint');
+describe('the palette offers the flow kinds, the checkpoint among them since its enforcement (5.1)', () => {
+    it('is exactly read, propose, synthesis, subagent and checkpoint', () => {
+        expect([...AGENT_FLOW_PALETTE]).toEqual(['read', 'propose', 'synthesis', 'subagent', 'checkpoint']);
     });
 
     it('a new step gets a free key the server accepts', () => {

@@ -108,6 +108,9 @@ const WRITERS: Readonly<Record<string, Writer>> = {
             'which the rule treats alike',
     },
     'src/app-layer/usecases/sso.ts': { unable: 'SSO JIT creates a new row, with no custom role' },
+    'src/app-layer/usecases/firm-client-team.ts': {
+        unable: 'Infleqt Audit 1b: creates a firm staff member’s AUDITOR row on a client, with no custom role, and otherwise only deletes',
+    },
     'src/app-layer/usecases/org-provisioning.ts': { unable: 'creates new ADMIN rows, with no custom role' },
     'src/app-layer/usecases/org-tenants.ts': { unable: 'creates a new tenant’s OWNER row, with no custom role' },
     'src/app/api/auth/register/route.ts': { unable: 'creates a new tenant’s OWNER row, with no custom role' },

@@ -7,7 +7,10 @@
  * `usecases/workflow-run-deferrals.ts` (the decision hook), and
  * `tests/guards/workflow-run-deferral-single-write-seam.test.ts` holds them.
  *
- * A deferral is a proposal the run waits on. Its row moves one way (a trigger
+ * A deferral is a proposal the run waits on (kind `PROPOSAL`, Step 2f), or a
+ * drawn flow's checkpoint the run stopped at (kind `CHECKPOINT`, canvas 5.1),
+ * which no proposal decides: the run page's Resume approves it and Abort ends
+ * the run. Its row moves one way (a trigger
  * holds it): WAITING while the proposal is undecided, DECIDED once a person
  * decides it in the queue, RESUMED when the run's next segment has sent its
  * first request from the transcript, or SETTLED when the run ended without
@@ -37,13 +40,23 @@ export function isPersonDecision(value: string | null | undefined): value is Per
     return (PERSON_DECISIONS as readonly string[]).includes(value ?? '');
 }
 
+/** The two things a run can wait on (canvas 5.1 added the second). */
+export type DeferralKind = 'PROPOSAL' | 'CHECKPOINT';
+
+/** How long a person has to decide a flow checkpoint (owner decision, 2026-12-10). */
+export const FLOW_CHECKPOINT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** What a reader shows of one deferral: never its transcript. */
 export interface DeferralView {
     readonly id: string;
     readonly runId: string;
     readonly stepSeq: number;
     readonly toolCalled: string;
-    readonly proposalId: string;
+    readonly kind: string;
+    /** The proposal waited on; null for a CHECKPOINT. */
+    readonly proposalId: string | null;
+    /** The flow checkpoint stopped at; null for a PROPOSAL. */
+    readonly checkpointKey: string | null;
     readonly status: string;
     readonly decision: string | null;
     readonly parkedAt: Date;
@@ -58,7 +71,9 @@ const VIEW_SELECT = {
     runId: true,
     stepSeq: true,
     toolCalled: true,
+    kind: true,
     proposalId: true,
+    checkpointKey: true,
     status: true,
     decision: true,
     parkedAt: true,
@@ -83,7 +98,11 @@ export async function readLatestDeferral(ctx: RequestContext, runId: string): Pr
     );
 }
 
-/** The run's WAITING deferral, or null: a run that waits on a proposal no generic resume may continue. */
+/**
+ * The run's WAITING deferral, or null. One that waits on a PROPOSAL no generic
+ * resume may continue; one stopped at a CHECKPOINT is continued by exactly that
+ * resume (canvas 5.1).
+ */
 export async function readWaitingDeferral(ctx: RequestContext, runId: string): Promise<DeferralView | null> {
     return runInTenantContext(ctx, (db) =>
         db.workflowRunDeferral.findFirst({
@@ -103,12 +122,14 @@ export async function readWaitingDeferralsForRuns(
     runIds: readonly string[],
 ): Promise<Map<string, string>> {
     if (runIds.length === 0) return new Map();
+    // A run stopped at a flow checkpoint is resumed like any parked run, so
+    // only a PROPOSAL deferral replaces Resume.
     const rows = await db.workflowRunDeferral.findMany({
-        where: { tenantId: ctx.tenantId, runId: { in: [...runIds] }, status: 'WAITING' },
+        where: { tenantId: ctx.tenantId, runId: { in: [...runIds] }, status: 'WAITING', kind: 'PROPOSAL' },
         select: { runId: true, proposalId: true },
         take: runIds.length,
     });
-    return new Map(rows.map((r) => [r.runId, r.proposalId]));
+    return new Map(rows.flatMap((r) => (r.proposalId ? [[r.runId, r.proposalId] as const] : [])));
 }
 
 /**
@@ -126,7 +147,7 @@ export async function readWaitingRunsForProposals(
         select: { runId: true, proposalId: true },
         take: proposalIds.length,
     });
-    return new Map(rows.map((r) => [r.proposalId, r.runId]));
+    return new Map(rows.flatMap((r) => (r.proposalId ? [[r.proposalId, r.runId] as const] : [])));
 }
 
 /** A DECIDED deferral, as the resumed segment reads it: the transcript and the decision. */
@@ -135,7 +156,10 @@ export interface DecidedDeferral {
     readonly stepSeq: number;
     readonly toolUseId: string;
     readonly toolCalled: string;
-    readonly proposalId: string;
+    readonly kind: DeferralKind;
+    /** The proposal decided; null for a CHECKPOINT, which a person's resume decided. */
+    readonly proposalId: string | null;
+    readonly checkpointKey: string | null;
     readonly decision: PersonDecision;
     readonly transcriptJson: string;
     readonly transcriptHash: string;
@@ -162,7 +186,9 @@ export async function readDecidedDeferral(
                 stepSeq: true,
                 toolUseId: true,
                 toolCalled: true,
+                kind: true,
                 proposalId: true,
+                checkpointKey: true,
                 decision: true,
                 transcriptJson: true,
                 transcriptHash: true,
@@ -173,7 +199,34 @@ export async function readDecidedDeferral(
     );
     if (!row) return null;
     if (!isPersonDecision(row.decision) || row.transcriptJson === null) return 'UNREADABLE';
-    return { ...row, decision: row.decision, transcriptJson: row.transcriptJson };
+    // A CHECKPOINT is decided only by a resume, which records ACCEPTED, and a
+    // PROPOSAL always names its proposal: any other row was not written here.
+    if (row.kind === 'CHECKPOINT') {
+        if (row.decision !== 'ACCEPTED' || row.checkpointKey === null) return 'UNREADABLE';
+    } else if (row.kind !== 'PROPOSAL' || row.proposalId === null) {
+        return 'UNREADABLE';
+    }
+    return { ...row, kind: row.kind, decision: row.decision, transcriptJson: row.transcriptJson };
+}
+
+/**
+ * How many of the run's flow checkpoints a person has approved (canvas 5.1):
+ * the run's segment. A checkpoint counts once it is DECIDED (approved, about to
+ * resume) or RESUMED; one that expired or was aborted never did. Bounded by
+ * the flow's own step cap, read as a count.
+ */
+export async function countApprovedCheckpoints(ctx: RequestContext, runId: string): Promise<number> {
+    return runInTenantContext(ctx, (db) =>
+        db.workflowRunDeferral.count({
+            where: {
+                tenantId: ctx.tenantId,
+                runId,
+                kind: 'CHECKPOINT',
+                status: { in: ['DECIDED', 'RESUMED'] },
+                decision: 'ACCEPTED',
+            },
+        }),
+    );
 }
 
 /** The proposal a resumed segment reports to the model, read from the queue's own row. */
@@ -254,22 +307,27 @@ export async function readCallProposals(
     );
 }
 
+/** What the run waits on: the proposal its deferred call queued, or the flow checkpoint it reached. */
+export type ParkTarget =
+    | { readonly kind: 'PROPOSAL'; readonly proposalId: string }
+    | { readonly kind: 'CHECKPOINT'; readonly checkpointKey: string };
+
 /** What parking writes, beside the checkpoint step. */
 export interface ParkInput {
     readonly deferralId: string;
     readonly runId: string;
-    /** The deferred call's TOOL_CALL seq. */
+    /** The deferred (or `checkpoint`) call's TOOL_CALL seq. */
     readonly stepSeq: number;
     /** The HUMAN_CHECKPOINT's seq: the step after the run's last. */
     readonly checkpointSeq: number;
     readonly toolUseId: string;
     readonly toolCalled: string;
-    readonly proposalId: string;
+    readonly target: ParkTarget;
     readonly transcriptJson: string;
     readonly transcriptHash: string;
     readonly model: string;
     readonly elapsedMsAtPark: number;
-    /** The proposal's own window: the wait's one clock. */
+    /** The wait's one clock: the proposal's own window, or a checkpoint's seven days. */
     readonly approvalExpiresAt: Date | null;
     readonly costTokens: number;
 }
@@ -284,12 +342,13 @@ class RunNoLongerRunning extends Error {
 /**
  * PARK THE RUN, in ONE transaction ("2. The deferred call, and the parked
  * run"): the transcript is written; the HUMAN_CHECKPOINT step is recorded
- * PENDING, labelled `deferral`, naming the deferral, the proposal, the tool and
- * the call (never the transcript); and the run moves RUNNING → AWAITING_APPROVAL
- * CONDITIONALLY, with `approvalExpiresAt` the proposal's own deadline. An
- * operator's ABORTED stands: then nothing is written and this returns
- * `ABORTED`. `WORKFLOW_RUN_DEFERRED` is audited after the commit, carrying the
- * proposal id, the tool and the step seq only.
+ * PENDING, labelled `deferral` (or `flow-checkpoint`), naming the deferral,
+ * the proposal or checkpoint, the tool and the call (never the transcript);
+ * and the run moves RUNNING → AWAITING_APPROVAL CONDITIONALLY, with
+ * `approvalExpiresAt` the wait's deadline. An operator's ABORTED stands: then
+ * nothing is written and this returns `ABORTED`. `WORKFLOW_RUN_DEFERRED` is
+ * audited after the commit, carrying the kind, the proposal id or checkpoint
+ * key, the tool and the step seq only.
  */
 export async function parkRun(ctx: RequestContext, input: ParkInput): Promise<'PARKED' | 'ABORTED'> {
     try {
@@ -300,10 +359,11 @@ export async function parkRun(ctx: RequestContext, input: ParkInput): Promise<'P
             'HUMAN_CHECKPOINT',
             {
                 status: 'PENDING',
-                label: 'deferral',
+                label: input.target.kind === 'CHECKPOINT' ? 'flow-checkpoint' : 'deferral',
                 input: {
                     deferralId: input.deferralId,
-                    proposalId: input.proposalId,
+                    proposalId: input.target.kind === 'PROPOSAL' ? input.target.proposalId : null,
+                    checkpointKey: input.target.kind === 'CHECKPOINT' ? input.target.checkpointKey : null,
                     toolCalled: input.toolCalled,
                     toolUseId: input.toolUseId,
                 },
@@ -318,7 +378,9 @@ export async function parkRun(ctx: RequestContext, input: ParkInput): Promise<'P
                         stepSeq: input.stepSeq,
                         toolUseId: input.toolUseId,
                         toolCalled: input.toolCalled,
-                        proposalId: input.proposalId,
+                        kind: input.target.kind,
+                        proposalId: input.target.kind === 'PROPOSAL' ? input.target.proposalId : null,
+                        checkpointKey: input.target.kind === 'CHECKPOINT' ? input.target.checkpointKey : null,
                         transcriptJson: input.transcriptJson,
                         transcriptHash: input.transcriptHash,
                         model: input.model,
@@ -355,7 +417,9 @@ export async function parkRun(ctx: RequestContext, input: ParkInput): Promise<'P
         requestId: ctx.requestId,
         detailsJson: {
             category: 'access',
-            proposalId: input.proposalId,
+            kind: input.target.kind,
+            proposalId: input.target.kind === 'PROPOSAL' ? input.target.proposalId : null,
+            checkpointKey: input.target.kind === 'CHECKPOINT' ? input.target.checkpointKey : null,
             tool: input.toolCalled,
             stepSeq: input.stepSeq,
             deferralId: input.deferralId,

@@ -49,7 +49,7 @@ import { logger } from '@/lib/observability/logger';
 import { UNCARDED_PROPOSAL_WINDOW_DAYS } from '@/lib/agentic/proposal-expiry';
 import { recordRunsDecisionsUnreviewed } from '@/app-layer/ai/decision-log';
 import { buildSystemContext } from '@/app-layer/context-system';
-import { settleDeferralForProposal } from '@/app-layer/usecases/workflow-run-deferrals';
+import { settleDeferralForProposal, settleExpiredCheckpoint } from '@/app-layer/usecases/workflow-run-deferrals';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -187,6 +187,8 @@ export async function runAgentProposalExpiry(
         if (outcome === 'SETTLED_EXPIRED') deferralsSettled += 1;
     }
     deferralsSettled += await healDecidedDeferrals(db, tenantScope);
+    // ── 3b. Flow checkpoints nobody approved in seven days (canvas 5.1). ──
+    deferralsSettled += await expireFlowCheckpoints(db, tenantScope, now);
 
     // ── 3. The runs those proposals came from (#4896). ──
     // A finished run whose last pending proposal expired undecided was never
@@ -219,14 +221,18 @@ export async function runAgentProposalExpiry(
  */
 async function healDecidedDeferrals(db: PrismaClient, tenantScope: { tenantId?: string }): Promise<number> {
     const waiting = await db.workflowRunDeferral.findMany({
-        where: { ...tenantScope, status: 'WAITING' },
+        // A checkpoint waits on no proposal; its expiry is below.
+        where: { ...tenantScope, status: 'WAITING', kind: 'PROPOSAL' },
         select: { tenantId: true, proposalId: true },
         orderBy: { parkedAt: 'asc' },
         take: EXPIRY_BATCH_LIMIT,
     });
     if (waiting.length === 0) return 0;
     const decided = await db.agentProposal.findMany({
-        where: { id: { in: waiting.map((w) => w.proposalId) }, status: { not: 'PENDING' } },
+        where: {
+            id: { in: waiting.flatMap((w) => (w.proposalId ? [w.proposalId] : [])) },
+            status: { not: 'PENDING' },
+        },
         select: { id: true, tenantId: true },
         take: waiting.length,
     });
@@ -270,4 +276,34 @@ async function settleExpiredProposalRuns(
         db,
         finished.filter((r) => !waiting.has(r.id)).map((r) => ({ tenantId: r.tenantId, runId: r.id })),
     );
+}
+
+/**
+ * Flow checkpoints (canvas 5.1) still WAITING whose run's window has closed:
+ * owner decision 2026-12-10, a checkpoint nobody approved in seven days fails
+ * the run. One bounded read, then the settlement per row, which re-reads the
+ * run's window under the tenant and claims conditionally, so a resume that
+ * came in time keeps its run.
+ */
+async function expireFlowCheckpoints(db: PrismaClient, tenantScope: { tenantId?: string }, now: Date): Promise<number> {
+    const due = await db.workflowRunDeferral.findMany({
+        where: {
+            ...tenantScope,
+            kind: 'CHECKPOINT',
+            status: 'WAITING',
+            run: { approvalExpiresAt: { lte: now } },
+        },
+        select: { id: true, tenantId: true, runId: true, stepSeq: true },
+        orderBy: { parkedAt: 'asc' },
+        take: EXPIRY_BATCH_LIMIT,
+    });
+    let settled = 0;
+    for (const d of due) {
+        const outcome = await settleExpiredCheckpoint(
+            buildSystemContext({ tenantId: d.tenantId, job: 'agent-proposal-expiry', discriminator: d.id }),
+            d,
+        );
+        if (outcome === 'SETTLED_EXPIRED') settled += 1;
+    }
+    return settled;
 }

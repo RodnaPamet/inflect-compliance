@@ -9,6 +9,9 @@ import {
     checkAgentFlow,
     checkFlowSubagentMatch,
     compileFlow,
+    FLOW_CHECKPOINT_TOOL_NAME,
+    flowSegments,
+    renderFlowStep,
     FLOW_SUBAGENT_NAME_PATTERN,
     describeFlowForReview,
     flowToolNames,
@@ -35,6 +38,7 @@ import { assertEngineRunsProfiles } from '@/app-layer/usecases/agent-profile-run
 const READ = (key: string, tool = 'list_risks') => ({ key, kind: 'read' as const, label: `read ${key}`, tool });
 const PROPOSE = (key: string, tool = 'propose_risks') => ({ key, kind: 'propose' as const, label: `propose ${key}`, tool });
 const SYNTH = (key: string) => ({ key, kind: 'synthesis' as const, label: `answer ${key}` });
+const CHECK = (key: string) => ({ key, kind: 'checkpoint' as const, label: `a person approves ${key}` });
 const SUBAGENT = (key: string, subagent = 'rater') => ({ key, kind: 'subagent' as const, label: `delegate ${key}`, subagent });
 /** A step stored before Phase 5.6, naming another profile. */
 const RETIRED = (key: string, profileRef = 'prof-rater') => ({ key, kind: 'subagent' as const, label: `delegate ${key}`, profileRef });
@@ -72,10 +76,10 @@ describe('a flow is a bounded acyclic graph', () => {
         expect(reason({ nodes: [...at, READ('one-more')], edges: [] })).toBe('FLOW_TOO_MANY_NODES');
     });
 
-    it('offers no checkpoint kind until an engine enforces one (D-L2-2)', () => {
-        expect(reason({ nodes: [READ('a'), { key: 'gate', kind: 'checkpoint', label: 'a human approves' }], edges: [] })).toBe(
-            'FLOW_CHECKPOINT_UNENFORCED',
-        );
+    it('a checkpoint is a step a flow may draw, beside its enforcement (5.1, D-L2-2)', () => {
+        expect(reason({ nodes: [READ('a'), CHECK('gate')], edges: [{ from: 'a', to: 'gate' }] })).toBe('OK');
+        // Nothing beyond its key, kind and label.
+        expect(reason({ nodes: [READ('a'), { ...CHECK('gate'), tool: 'list_risks' }], edges: [] })).toBe('FLOW_INVALID');
     });
 
     it('anything the flow does not name is refused, never dropped', () => {
@@ -99,6 +103,73 @@ describe('a flow is a bounded acyclic graph', () => {
     it("the flow's sub-agent name pattern is the version's", () => {
         expect(FLOW_SUBAGENT_NAME_PATTERN.source).toBe(SUBAGENT_NAME_PATTERN.source);
         expect(FLOW_SUBAGENT_NAME_PATTERN.flags).toBe(SUBAGENT_NAME_PATTERN.flags);
+    });
+});
+
+describe('checkpoints split a flow into segments whose tools are held back (5.1)', () => {
+    // a (list_risks) → g1 → b (list_controls) → g2 → c (propose_risks); x (get_framework_status) reached by no checkpoint.
+    const FLOW = {
+        nodes: [READ('a'), CHECK('g1'), READ('b', 'list_controls'), CHECK('g2'), PROPOSE('c'), READ('x', 'get_framework_status')],
+        edges: [
+            { from: 'a', to: 'g1' },
+            { from: 'g1', to: 'b' },
+            { from: 'b', to: 'g2' },
+            { from: 'g2', to: 'c' },
+        ],
+    };
+
+    it('each segment offers the tools of the steps no unapproved checkpoint reaches, cumulative', () => {
+        const segments = flowSegments(ok(FLOW));
+        expect(segments).toEqual({
+            ok: true,
+            checkpoints: ['g1', 'g2'],
+            segmentTools: [
+                ['get_framework_status', 'list_risks'],
+                ['get_framework_status', 'list_controls', 'list_risks'],
+                ['get_framework_status', 'list_controls', 'list_risks', 'propose_risks'],
+            ],
+        });
+        const compiled = compileFlow(ok(FLOW));
+        expect(compiled.checkpoints).toEqual(['g1', 'g2']);
+        expect(compiled.segmentTools).toEqual(segments.ok ? segments.segmentTools : []);
+        // The version's tools are every segment's: the last segment holds them all.
+        expect(compiled.segmentTools.at(-1)).toEqual(flowToolNames(ok(FLOW)));
+    });
+
+    it('a flow with no checkpoint is one segment holding every tool', () => {
+        const compiled = compileFlow(ok({ nodes: [READ('a'), PROPOSE('b')], edges: [] }));
+        expect(compiled.checkpoints).toEqual([]);
+        expect(compiled.segmentTools).toEqual([['list_risks', 'propose_risks']]);
+    });
+
+    it('checkpoints that are not one chain are refused, naming the pair', () => {
+        const parallel = {
+            nodes: [READ('a'), CHECK('g1'), CHECK('g2'), READ('b', 'list_controls')],
+            edges: [
+                { from: 'a', to: 'g1' },
+                { from: 'a', to: 'g2' },
+                { from: 'g1', to: 'b' },
+            ],
+        };
+        const r = checkAgentFlow(parallel);
+        expect(r.ok ? 'OK' : [r.reason, r.detail]).toEqual(['FLOW_CHECKPOINTS_UNORDERED', ['g1', 'g2']]);
+    });
+
+    it('a checkpoint before any tool is refused: the run would have nothing to do before it stops', () => {
+        expect(reason({ nodes: [CHECK('g'), READ('a')], edges: [{ from: 'g', to: 'a' }] })).toBe('FLOW_CHECKPOINT_BEFORE_ANY_TOOL');
+    });
+
+    it('the operator\'s block tells the model to call `checkpoint` there', () => {
+        expect(renderFlowStep({ kind: 'CHECKPOINT', label: 'A person confirms' }, 2)).toBe(
+            `2. [CHECKPOINT] A person confirms (call ${FLOW_CHECKPOINT_TOOL_NAME} and wait for a person; the later steps' tools are offered once they approve)`,
+        );
+    });
+
+    it('no engine performs a checkpoint until deploy 2 flips the Tool Runner\'s entry', () => {
+        const compiled = compileFlow(ok(FLOW));
+        for (const driver of ['tool-runner', 'managed-agents', 'flue', 'static'] as const) {
+            expect(flowStepKindsNotRun(driver, compiled)).toContain('CHECKPOINT');
+        }
     });
 });
 
