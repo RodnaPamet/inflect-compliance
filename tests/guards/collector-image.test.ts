@@ -36,7 +36,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { COLLECTOR_EGRESS_BINARIES } from '@/lib/agentic/openshell/collector-egress-binaries';
-import { COLLECTOR_IMAGE_REPO, PINNED_COLLECTOR_IMAGES } from '@/lib/agentic/openshell/collector-image';
+import { COLLECTOR_IMAGE_REPO, PINNED_COLLECTOR_IMAGES, collectorSandboxTemplate } from '@/lib/agentic/openshell/collector-image';
 import { COLLECTOR_PROVIDERS, COLLECTOR_RUN_AS_USER, COLLECTOR_SCRATCH_DIR } from '@/lib/agentic/openshell/collector-policy';
 import { REPO_ROOT } from '../helpers/repo-files';
 
@@ -192,6 +192,84 @@ describe('the collector image is built the way the sandbox will run it', () => {
             wrapperDefaultScratch: COLLECTOR_SCRATCH_DIR,
             uid: COLLECTOR_RUN_AS_USER,
         });
+    });
+
+    it('the TEMPLATE injects the environment the sandbox does not inherit', () => {
+        /*
+            A SANDBOX PROPAGATES NONE OF THE IMAGE'S `ENV` — #6275, measured
+            2026-12-10 inside a real one. The supervisor builds the environment
+            from scratch; exec'ing `/usr/bin/env` returned fifteen variables,
+            all its own, and the wrapper died on its first line:
+
+                /usr/local/bin/powerpipe: line 26: COLLECTOR_PROVIDER:
+                        the image must set COLLECTOR_PROVIDER
+
+            The image does set it. `docker run` propagates `ENV` and a sandbox
+            does not, which is the one condition `smoke.sh` cannot reproduce —
+            the third defect of this shape after #6200 and #6208.
+
+            So the template restates them, and THIS is the cross-file assertion
+            that keeps the restatement honest: the same job the writable-path
+            and UID case does, because a drift between the Dockerfile's `ENV`
+            and the template surfaces only inside a sandbox.
+        */
+        const df = read(DOCKERFILE);
+        // Every `KEY=VALUE` the Dockerfile's ENV instructions declare, across
+        // their line continuations.
+        const envInDockerfile: Record<string, string> = {};
+        for (const m of df.matchAll(/^ENV\s+([\s\S]*?)(?=\n(?:[A-Z]{3,}\s|#|$))/gm)) {
+            for (const pair of m[1].matchAll(/([A-Z_][A-Z0-9_]*)=(\S+)/g)) {
+                envInDockerfile[pair[1]] = pair[2];
+            }
+        }
+        const template = collectorSandboxTemplate('aws');
+
+        expect({
+            // Each value the wrapper reads, as the IMAGE declares it.
+            scratch: template.environment.COLLECTOR_SCRATCH,
+            real: template.environment.POWERPIPE_REAL,
+            modDir: template.environment.COLLECTOR_MOD_DIR,
+            path: template.environment.PATH,
+            // And the provider comes from the argument, so the image and the
+            // cloud it is told it is collecting for cannot disagree.
+            provider: template.environment.COLLECTOR_PROVIDER,
+        }).toEqual({
+            scratch: envInDockerfile.COLLECTOR_SCRATCH,
+            real: envInDockerfile.POWERPIPE_REAL,
+            modDir: envInDockerfile.COLLECTOR_MOD_DIR,
+            path: envInDockerfile.PATH,
+            provider: 'aws',
+        });
+
+        // The denominator: the Dockerfile really was parsed. An empty map would
+        // make every comparison above pass against `undefined`.
+        expect(Object.keys(envInDockerfile).sort()).toEqual(
+            expect.arrayContaining([
+                'COLLECTOR_MOD_DIR',
+                'COLLECTOR_SCRATCH',
+                'PATH',
+                'POWERPIPE_REAL',
+            ]),
+        );
+    });
+
+    it("the injected PATH carries Postgres's bin, or initdb is not found", () => {
+        /*
+            Measured: the sandbox's own PATH is
+            `/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games`, with
+            `/usr/lib/postgresql/15/bin` absent — so `initdb` is not found and
+            the wrapper dies at its first stage. The Dockerfile carries its own
+            measured note about exactly that failure, and a sandbox defeats it,
+            so the template has to carry the directory too.
+
+            Asserted separately from the agreement above because the agreement
+            would still hold if BOTH the Dockerfile and the template lost it.
+        */
+        for (const provider of COLLECTOR_PROVIDERS) {
+            expect(collectorSandboxTemplate(provider).environment.PATH).toContain(
+                '/usr/lib/postgresql/15/bin',
+            );
+        }
     });
 
     it('the image CREATES the scratch directory it names, owned by the pinned UID', () => {
