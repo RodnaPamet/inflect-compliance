@@ -30,6 +30,7 @@
  */
 
 import type { NextAuthOptions, Session } from 'next-auth';
+import { coerceEdition } from '@/lib/edition/edition';
 import type { JWT } from 'next-auth/jwt';
 import { getServerSession } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
@@ -90,6 +91,12 @@ export interface MembershipEntry {
     slug: string;
     role: Role;
     tenantId: string;
+    /**
+     * The workspace's product edition, present only when it is not
+     * `COMPLIANCE` (Infleqt Audit 0b), so an ordinary claim is no larger. The
+     * edge refuses a path outside it; the server gates read the database.
+     */
+    edition?: 'AUDIT';
 }
 
 /**
@@ -241,7 +248,15 @@ export async function applyMembershipClaims(
                 // never enter the JWT fast-path / tenant switcher.
                 where: { status: 'ACTIVE', tenant: { deletedAt: null } },
                 orderBy: { createdAt: 'asc' },
-                include: { tenant: { select: { slug: true, id: true } } },
+                include: {
+                    tenant: {
+                        select: {
+                            slug: true,
+                            id: true,
+                            organization: { select: { productEdition: true } },
+                        },
+                    },
+                },
             },
             orgMemberships: {
                 orderBy: { createdAt: 'asc' },
@@ -303,6 +318,9 @@ export async function applyMembershipClaims(
                 slug: m.tenant.slug,
                 role: m.role,
                 tenantId: m.tenantId,
+                ...(coerceEdition(m.tenant.organization?.productEdition ?? null) === 'AUDIT'
+                    ? { edition: 'AUDIT' as const }
+                    : {}),
             }));
         token.membershipsTruncated =
             tenantRows.length > MAX_JWT_MEMBERSHIPS;

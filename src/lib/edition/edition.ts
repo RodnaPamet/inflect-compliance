@@ -1,0 +1,223 @@
+/**
+ * Product editions (Infleqt Audit 0b, `docs/infleqt-audit-roadmap.md`).
+ *
+ * An organization has an edition, and every workspace under it shows that
+ * product. `COMPLIANCE` is Inflect Compliance, whole. `AUDIT` is Infleqt
+ * Audit: only the tenant pages and API routes listed here are reachable.
+ *
+ * Pure and client-safe: no server import, so the edge, the server gates and
+ * the navigation all ask this one module. The lists are ALLOWLISTS. A page or
+ * route added to the product is outside the audit edition until it is listed
+ * here, so a new feature never reaches an audit firm by accident.
+ */
+
+export const PRODUCT_EDITIONS = ['COMPLIANCE', 'AUDIT'] as const;
+export type ProductEdition = (typeof PRODUCT_EDITIONS)[number];
+
+/** The refusal code every server gate uses for a path outside the edition. */
+export const NOT_IN_EDITION = 'NOT_IN_EDITION' as const;
+
+/**
+ * A stored or claimed value as an edition. No organization (null, undefined)
+ * is `COMPLIANCE`: a workspace with no organization is the product as it has
+ * always been. Any value this build does not know is read as `AUDIT`, the
+ * narrower product, so an unknown edition never widens what is reachable.
+ */
+export function coerceEdition(value: unknown): ProductEdition {
+    if (value === null || value === undefined || value === 'COMPLIANCE') return 'COMPLIANCE';
+    return 'AUDIT';
+}
+
+/** First segments under `/t/[slug]/` an audit-edition workspace reaches. */
+export const AUDIT_EDITION_PAGE_ROOTS: readonly string[] = [
+    'dashboard',
+    'audits',
+    'controls',
+    'tests',
+    'risks',
+    'frameworks',
+    'clauses',
+    'coverage',
+    'framework-updates',
+    'evidence',
+    'findings',
+    'tasks',
+    'calendar',
+    'reports',
+    'notifications',
+    // A person's own security pages (MFA enrolment and challenge, sessions).
+    'security',
+    'auth',
+    // The External auditor's read-only namespace.
+    'external-audit',
+    'admin',
+];
+
+/** Second segments under `/t/[slug]/admin/`. The admin index itself is admitted. */
+export const AUDIT_EDITION_ADMIN_PAGE_ROOTS: readonly string[] = [
+    'members',
+    'roles',
+    'rbac',
+    'security',
+    'sso',
+    'scim',
+    'entra',
+    'audit-log',
+    'notifications',
+    'external-auditors',
+    'api-keys',
+    'privacy',
+    'dsar-requests',
+    'risk-appetite',
+    'risk-matrix',
+];
+
+/** First segments under `/api/t/[slug]/`. */
+export const AUDIT_EDITION_API_ROOTS: readonly string[] = [
+    'audit-log',
+    'audits',
+    'calendar',
+    'clauses',
+    'comments',
+    'content-translations',
+    'controls',
+    'coverage',
+    'dashboard',
+    'evidence',
+    'external-audit',
+    'files',
+    'findings',
+    'framework-updates',
+    'frameworks',
+    'loss-events',
+    'mapping',
+    'notification-settings',
+    'notifications',
+    'reports',
+    'risk-appetite',
+    'risk-matrix-config',
+    'risks',
+    'search',
+    'security',
+    'sso',
+    'tasks',
+    'tests',
+    'traceability',
+    'users',
+    'admin',
+];
+
+/** Second segments under `/api/t/[slug]/admin/`. The bare prefix is not a route. */
+export const AUDIT_EDITION_ADMIN_API_ROOTS: readonly string[] = [
+    'api-keys',
+    'av-rescan',
+    'calendar',
+    'dsar-requests',
+    'external-auditors',
+    'files',
+    'financial-year-end',
+    'invites',
+    'key-rotation',
+    'members',
+    'risk-matrix-config',
+    'roles',
+    'rotate-dek',
+    'scim',
+    'security-settings',
+    'sessions',
+    'settings',
+    'tenant-dek-rotation',
+    'workspace-language',
+];
+
+/**
+ * The flat API routes (`/api/<root>`, no tenant in the path) an audit-edition
+ * workspace's session reaches. They resolve the session's primary workspace.
+ */
+export const AUDIT_EDITION_FLAT_API_ROOTS: readonly string[] = [
+    'tasks',
+    'files',
+    'notifications',
+    'audit-log',
+    'audits',
+    'mapping',
+    'findings',
+    'clauses',
+    'dashboard',
+    'evidence',
+];
+
+interface TenantPath {
+    readonly api: boolean;
+    /** Segments after the slug; empty for the workspace root. */
+    readonly segments: readonly string[];
+}
+
+/**
+ * A tenant path's segments, or `null` when it is not one or is not canonical
+ * (a `%`, a backslash, an empty or dot segment). A path that cannot be read
+ * is never admitted on a guess.
+ */
+function parseTenantPath(pathname: string): TenantPath | null {
+    if (/[%\\]/.test(pathname)) return null;
+    const match = pathname.match(/^(\/api)?\/t\/([^/]+)(\/.*)?$/);
+    if (!match) return null;
+    const raw = (match[3] ?? '').split('/').slice(1);
+    const segments = raw.length > 0 && raw[raw.length - 1] === '' ? raw.slice(0, -1) : raw;
+    if ([match[2], ...segments].some((s) => s === '' || s === '.' || s === '..')) return null;
+    return { api: match[1] === '/api', segments };
+}
+
+/** Whether `pathname` is a `/t/…` or `/api/t/…` path at all. */
+export function isEditionGatedTenantPath(pathname: string): boolean {
+    return /^(\/api)?\/t\/[^/]+(\/|$)/.test(pathname);
+}
+
+/**
+ * Whether an edition admits a tenant page or tenant API path. `COMPLIANCE`
+ * admits everything. `AUDIT` admits a path only when its first segment is
+ * listed, and under `admin` only when its second is.
+ */
+export function editionAdmitsTenantPath(edition: ProductEdition, pathname: string): boolean {
+    if (edition === 'COMPLIANCE') return true;
+    const path = parseTenantPath(pathname);
+    if (!path) return false;
+    const [first, second] = path.segments;
+    if (first === undefined) return !path.api;
+    const roots = path.api ? AUDIT_EDITION_API_ROOTS : AUDIT_EDITION_PAGE_ROOTS;
+    if (!roots.includes(first)) return false;
+    if (first !== 'admin') return true;
+    if (second === undefined) return !path.api;
+    return (path.api ? AUDIT_EDITION_ADMIN_API_ROOTS : AUDIT_EDITION_ADMIN_PAGE_ROOTS).includes(second);
+}
+
+/** Whether an edition admits a flat `/api/<root>/…` path. */
+export function editionAdmitsFlatApiPath(edition: ProductEdition, pathname: string): boolean {
+    if (edition === 'COMPLIANCE') return true;
+    if (/[%\\]/.test(pathname)) return false;
+    const match = pathname.match(/^\/api\/([^/]+)(?:\/|$)/);
+    return match !== null && AUDIT_EDITION_FLAT_API_ROOTS.includes(match[1]);
+}
+
+/** Where a refused page request is sent: the workspace's dashboard. */
+export function editionHome(tenantSlug: string): string {
+    return `/t/${tenantSlug}/dashboard`;
+}
+
+/**
+ * The edge's question for one request: the workspace to send a refused
+ * request home to, or `null` when this gate has nothing to say (not a tenant
+ * path, no claim entry for its workspace, or a path the edition admits). A
+ * capped claim with no entry defers to the server gates, which read the
+ * edition from the database.
+ */
+export function editionRefusalSlug(
+    pathname: string,
+    memberships: ReadonlyArray<{ slug: string; edition?: string }> | null | undefined,
+): string | null {
+    const match = pathname.match(/^(?:\/api)?\/t\/([^/]+)(?:\/|$)/);
+    if (!match) return null;
+    const here = memberships?.find((m) => m.slug === match[1]);
+    if (!here || here.edition === undefined) return null;
+    return editionAdmitsTenantPath(coerceEdition(here.edition), pathname) ? null : match[1];
+}

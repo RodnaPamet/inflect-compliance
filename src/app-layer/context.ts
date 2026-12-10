@@ -10,6 +10,7 @@ import {
     verifyApiKey,
 } from '@/lib/auth/api-key-auth';
 import { badRequest, forbidden, notFound, unauthorized } from '@/lib/errors/types';
+import { assertEditionAdmitsRequest } from '@/lib/edition/tenant-edition';
 import prisma from '@/lib/prisma';
 import { getOrgPermissions, getPermissionsForRole, parsePermissionsJson } from '@/lib/permissions';
 import { logger } from '@/lib/observability/logger';
@@ -138,6 +139,7 @@ export async function getTenantCtx(
             if (apiKeyCtx.tenantSlug !== params.tenantSlug) {
                 throw forbidden('API key is not valid for this tenant');
             }
+            await assertEditionAdmitsRequest(apiKeyCtx.tenantId, req);
             return apiKeyCtx;
         }
     }
@@ -166,6 +168,9 @@ export async function getTenantCtx(
     await assertWorkspaceMfaSatisfied(session, ctx.tenant.id, ctx.tenant.slug, req);
     // An External auditor reaches only its own namespace (#6041).
     await assertNotExternalAuditor(ctx.membership.role, ctx.tenant.slug, req);
+    // The workspace's product edition (Infleqt Audit 0b): an API request for a
+    // path outside it is refused here, the authority behind the edge's claim.
+    await assertEditionAdmitsRequest(ctx.tenant.id, req);
 
     // Enrich the observability context with tenant and user info
     // so that logs/traces emitted downstream automatically include them.
@@ -265,7 +270,10 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
     // Try API key auth first if Authorization header is present
     if (req) {
         const apiKeyCtx = await tryApiKeyAuth(req);
-        if (apiKeyCtx) return apiKeyCtx;
+        if (apiKeyCtx) {
+            await assertEditionAdmitsRequest(apiKeyCtx.tenantId, req);
+            return apiKeyCtx;
+        }
     }
 
     const session = await getSessionOrThrow();
@@ -283,6 +291,7 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
     // Flat legacy routes are never an External auditor's (#6041), MFA included:
     // those APIs are tenant-scoped.
     refuseExternalAuditorOutright(ctx.membership.role);
+    await assertEditionAdmitsRequest(ctx.tenant.id, req);
 
     // Enrich the observability context with tenant and user info
     mergeRequestContext({ tenantId: ctx.tenant.id, userId: session.userId });

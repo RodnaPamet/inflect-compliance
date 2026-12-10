@@ -10,7 +10,10 @@ import { AssistantTopBarButton } from '@/components/assistant/AssistantTopBarBut
 import { CommandPaletteTopBarButton } from '@/components/command-palette';
 import { AssistantPageContextProvider } from '@/components/assistant/assistant-page-context';
 import { appFrameRefusesViewer } from '@/lib/server/external-auditor-frame.server';
-import { externalAuditHome } from '@/lib/auth/guard';
+import { headers } from 'next/headers';
+import { externalAuditHome, PATHNAME_HEADER } from '@/lib/auth/guard';
+import { editionHome } from '@/lib/edition/edition';
+import { tenantEditionAdmitsPage } from '@/lib/edition/tenant-edition';
 
 /**
  * Tenant app layout — Server Component.
@@ -49,6 +52,13 @@ export default async function AppLayout({
         (await appFrameRefusesViewer({ userId: session.user.id, tenantSlug, memberships: session.user.memberships }))
     ) {
         redirect(externalAuditHome(tenantSlug));
+    }
+
+    // The workspace's product edition (Infleqt Audit 0b): a page outside it is
+    // not rendered, whatever the session's claim said at the edge.
+    const pathname = (await headers()).get(PATHNAME_HEADER);
+    if (!(await tenantEditionAdmitsPage(tenantSlug, pathname))) {
+        redirect(editionHome(tenantSlug));
     }
 
     // Resolve translations server-side — passed as plain string to AppShell

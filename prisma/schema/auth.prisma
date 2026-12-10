@@ -446,6 +446,14 @@ model Organization {
   agentMaxSubagentsPerTurn Int @default(3)
   agentMaxToolCallsPerTurn Int @default(1)
 
+  /// The product edition of every workspace under this organization (Infleqt
+  /// Audit 0b). `COMPLIANCE` by default, so nothing moved on deploy. Read only
+  /// through `src/lib/edition/tenant-edition.ts` and the sign-in claims;
+  /// written only by `usecases/org-product-edition.ts`, on the platform
+  /// operator's key, which audits ORG_PRODUCT_EDITION_CHANGED. A firm's own
+  /// people cannot change it.
+  productEdition ProductEdition @default(COMPLIANCE)
+
   tenants                      Tenant[]
   memberships                  OrgMembership[]
   invites                      OrgInvite[]
