@@ -58,7 +58,7 @@ import {
 } from '@/lib/agentic/turn-caps';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import { isProposeTool, proposedItemCount } from '@/lib/mcp/tools/propose-tools';
-import { readCallProposals } from '@/lib/agentic/drivers/deferral-store';
+import { readCallProposals, type ParkTarget } from '@/lib/agentic/drivers/deferral-store';
 
 import { HELD_BEHIND_DEFERRAL_MESSAGE } from './transcript';
 
@@ -107,9 +107,13 @@ export type RunStop =
      */
     | { readonly kind: 'DEFER' };
 
-/** A deferred call, latched: what the run parks on (Step 2f). */
+/**
+ * A deferred call, latched: what the run parks on (Step 2f). Its target is the
+ * proposal the call queued, or (canvas 5.1) the flow checkpoint the engine's
+ * `checkpoint` tool reached.
+ */
 export interface LatchedDeferral {
-    readonly proposalId: string;
+    readonly target: ParkTarget;
     /** The model's `tool_use` id: the slot the decision fills at the resume. */
     readonly toolUseId: string;
     /** The deferred call's TOOL_CALL seq. */
@@ -364,7 +368,14 @@ async function ledgeredCall(
         await recordExternalToolDecision(ctx, { runId, toolName: name, status: 'DONE', latencyMs: Date.now() - startedAt });
         // Latched after the step is in the ledger: no request leaves after it,
         // and a later call of this turn is held, not run.
-        if (waitOn) binding.latchDeferral({ proposalId: waitOn, toolUseId: toolCallId, stepSeq: seq, toolCalled: name });
+        if (waitOn) {
+            binding.latchDeferral({
+                target: { kind: 'PROPOSAL', proposalId: waitOn },
+                toolUseId: toolCallId,
+                stepSeq: seq,
+                toolCalled: name,
+            });
+        }
         return result;
     } catch (err) {
         binding.onFailure();

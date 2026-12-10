@@ -4166,6 +4166,18 @@ each one careless edit from being undone:
   every other stop outranks it at settlement. A quarantined item waits for
   nothing. Only the parent parks: a child's binding defers nothing, and
   compaction never summarises the turn a run parks on (`DEFERRAL_LATCHED`).
+- **A flow checkpoint parks on the same row, and holds the later tools back**
+  (langflow 5.1, owner decisions 2026-12-10). `WorkflowRunDeferral.kind` is
+  `PROPOSAL` or `CHECKPOINT` (a CHECK pairs each with its `proposalId` /
+  `checkpointKey`). The run is offered only the tools of the steps before the
+  next unapproved checkpoint (`flowSegments`); calling the engine-supplied
+  `checkpoint` tool parks it. A person's Resume decides it in the resume's
+  claim (`decideCheckpointOnResumeInTx`) and the next segment's tools join the
+  same conversation; Abort ends it; nobody deciding in seven days fails it
+  (`tool_runner_checkpoint_expired`, the proposal-expiry job). Never offer a
+  later segment's tool before its checkpoint is approved: the hold-back IS the
+  enforcement, the operator's block is only guidance. `RUNS_FLOW_STEPS`'s
+  `CHECKPOINT` is the brake, flipped for the Tool Runner in a deploy of its own.
 
 **The customer's own Anthropic workspace is a connection with a FIXED host, and
 its Test writes nothing** (Step 5a, #4164; `providers/anthropic-workspace/`).

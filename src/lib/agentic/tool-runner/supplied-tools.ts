@@ -13,6 +13,7 @@
  * must not load the engine.
  */
 import type { RuntimeToolCondition } from '@/lib/agentic/flue/runtime-tools';
+import { FLOW_CHECKPOINT_TOOL_NAME } from '@/lib/agentic/agent-flow';
 
 export interface EngineSuppliedTool {
     /** The tool name exactly as it reaches the model. */
@@ -47,16 +48,30 @@ export const TOOL_RUNNER_SUPPLIED_TOOLS: readonly EngineSuppliedTool[] = [
             + 'under the same agent\'s identity and caps. A sub-agent is never offered it, so delegation is one '
             + 'level deep.',
     },
+    {
+        name: FLOW_CHECKPOINT_TOOL_NAME,
+        appearsWhen: 'when-flow-has-checkpoints',
+        boundedBy:
+            'On the Tool Runner engine it is Inflect\'s own tool, offered only to the parent of a run whose approved '
+            + 'profile version draws a checkpoint. It reads nothing and reaches nothing: calling it stops the run '
+            + 'for a person, and the tools of the steps after the checkpoint are offered only once that person '
+            + 'approves on the run page.',
+    },
 ];
 
 /** The names a Tool Runner run is handed beyond its resolved tools, given what its run carries. */
-export function toolRunnerSuppliedToolNamesFor(opts: { skillsMounted: boolean; subagentsDefined?: boolean }): string[] {
+export function toolRunnerSuppliedToolNamesFor(opts: {
+    skillsMounted: boolean;
+    subagentsDefined?: boolean;
+    flowHasCheckpoints?: boolean;
+}): string[] {
     return TOOL_RUNNER_SUPPLIED_TOOLS
         .filter(
             (t) =>
                 t.appearsWhen === 'always'
                 || (t.appearsWhen === 'when-skills-mounted' && opts.skillsMounted)
-                || (t.appearsWhen === 'when-subagents-defined' && opts.subagentsDefined === true),
+                || (t.appearsWhen === 'when-subagents-defined' && opts.subagentsDefined === true)
+                || (t.appearsWhen === 'when-flow-has-checkpoints' && opts.flowHasCheckpoints === true),
         )
         .map((t) => t.name)
         .sort();

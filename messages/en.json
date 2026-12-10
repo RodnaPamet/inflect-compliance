@@ -6636,6 +6636,7 @@
         "runtimeAlways": "On every run",
         "runtimeWhenSkills": "Only with a skill mounted",
         "runtimeWhenSubagents": "Only when the version defines sub-agents",
+        "runtimeWhenCheckpoints": "Only when the version draws a flow with a checkpoint",
         "widensRead": "{tool} can READ this workspace's data. It cannot propose or change anything.",
         "widensPropose": "{tool} can PROPOSE changes. Proposals land in the approval queue for a human — granting this does not let the agent commit anything on its own.",
         "widensBlocked": "The tool boundary is refusing this tool right now because its definition changed and no one has accepted the new one. Granting it will have no effect until that pin is approved.",
@@ -13407,7 +13408,11 @@
           "decidedApproved": "{who} approved the proposal this run waited on, {when}.",
           "decidedApprovedUnnamed": "The proposal this run waited on was approved, {when}.",
           "decidedRejected": "{who} rejected the proposal this run waited on, {when}.",
-          "decidedRejectedUnnamed": "The proposal this run waited on was rejected, {when}."
+          "decidedRejectedUnnamed": "The proposal this run waited on was rejected, {when}.",
+          "flowCheckpoint": "Checkpoint in the flow",
+          "checkpointWaiting": "This run stopped at a checkpoint in its flow and waits for a person. Resume approves the checkpoint and the run goes on with the steps after it; Abort ends the run.",
+          "checkpointApproved": "{who} approved the checkpoint this run stopped at, {when}.",
+          "checkpointApprovedUnnamed": "The checkpoint this run stopped at was approved, {when}."
         },
         "metaStatus": "Status",
         "metaDriver": "Engine",
@@ -19341,13 +19346,15 @@
       "read": "Read",
       "propose": "Propose",
       "synthesis": "Answer",
-      "subagent": "Subagent"
+      "subagent": "Subagent",
+      "checkpoint": "Checkpoint"
     },
     "detail": {
       "noTool": "No tool chosen",
       "noSubagent": "No sub-agent chosen",
       "retiredProfile": "Names another profile; choose a sub-agent",
-      "synthesis": "Writes the answer"
+      "synthesis": "Writes the answer",
+      "checkpoint": "Waits for a person to approve"
     },
     "field": {
       "label": "What this step does",
@@ -19365,7 +19372,6 @@
     "diagnostic": {
       "FLOW_EMPTY": "Add at least one step.",
       "FLOW_INVALID": "The flow is not one this version of the product can read.",
-      "FLOW_CHECKPOINT_UNENFORCED": "A checkpoint step cannot be drawn yet: no engine stops a run at one.",
       "FLOW_TOO_MANY_NODES": "A flow has too many steps for one run.",
       "FLOW_DUPLICATE_KEY": "Two steps share a key.",
       "FLOW_UNKNOWN_EDGE_END": "A connection names a step the flow does not have.",
@@ -19378,6 +19384,8 @@
       "FLOW_STEP_NEEDS_TOOL": "Choose the tool this step uses.",
       "FLOW_STEP_NEEDS_SUBAGENT": "Choose the sub-agent this step hands work to.",
       "FLOW_SUBAGENT_TARGET": "A sub-agent step names the one sub-agent it hands work to.",
+      "FLOW_CHECKPOINTS_UNORDERED": "Every checkpoint must follow the one before it, so the run passes them one at a time.",
+      "FLOW_CHECKPOINT_BEFORE_ANY_TOOL": "A step before the first checkpoint must use a tool, or the run has nothing to do before it stops.",
       "FLOW_SUBAGENT_PROFILE_RETIRED": "This step names another agent's profile, which no engine runs. Choose one of this version's own sub-agents instead.",
       "FLOW_SUBAGENT_UNKNOWN": "This version has no sub-agent by that name.",
       "SUBAGENT_NOT_IN_FLOW": "Sub-agent {subagent} is not named by any step. Draw a sub-agent step for it, or remove it on the Behaviour tab.",

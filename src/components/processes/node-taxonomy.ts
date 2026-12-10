@@ -79,6 +79,7 @@ import {
     Globe,
     ShieldCheck,
     AlertTriangle,
+    UserCheck,
     StickyNote,
     Group as GroupIcon,
     // VR-1 — automation node kinds.
@@ -541,8 +542,9 @@ export const AGENT_VIEW_NODE_TAXONOMY: Record<AgentViewNodeKind, { icon: LucideI
 
 /**
  * THE AGENT-FLOW EDITOR'S NODE KINDS (Phase 3 of
- * `docs/ai-architecture/langflow.md`): the four kinds a flow may hold and the
- * palette offers, and no checkpoint (D-L2-2). A record of their own for the
+ * `docs/ai-architecture/langflow.md`): the five kinds a flow may hold and the
+ * palette offers, the checkpoint since Phase 5.1, beside its enforcement
+ * (D-L2-2). A record of their own for the
  * reason the agent-view kinds have one: a flow step is stored in a profile
  * version's `flowJson`, never in `ProcessNode.nodeType`.
  */
@@ -551,4 +553,5 @@ export const AGENT_FLOW_NODE_TAXONOMY: Record<FlowNodeKind, { icon: LucideIcon; 
     propose: { icon: Send, accent: 'warning' },
     synthesis: { icon: Sparkles, accent: 'success' },
     subagent: { icon: GitFork, accent: 'brand-secondary' },
+    checkpoint: { icon: UserCheck, accent: 'neutral' },
 };

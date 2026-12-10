@@ -271,7 +271,7 @@ describeFn('deferring a tool call to a person on the Tool Runner engine (real DB
             { seq: 2, kind: 'HUMAN_CHECKPOINT', toolCalled: null, status: 'PENDING' },
         ]);
         const deferral = await deferralOf(runId);
-        const proposal = await prisma.agentProposal.findUniqueOrThrow({ where: { id: deferral.proposalId } });
+        const proposal = await prisma.agentProposal.findUniqueOrThrow({ where: { id: deferral.proposalId! } });
         expect(proposal).toMatchObject({ status: 'PENDING', runId, stepSeq: 1 });
         expect(deferral).toMatchObject({ status: 'WAITING', toolCalled: 'propose_risks', toolUseId: 'toolu_a1', stepSeq: 1 });
         // Encrypted at rest.
@@ -289,7 +289,7 @@ describeFn('deferring a tool call to a person on the Tool Runner engine (real DB
 
         // The decision, in the queue, by its own usecase.
         enqueued.length = 0;
-        const approved = await approveAgentProposal(ctx('A', 'reviewer'), deferral.proposalId, {});
+        const approved = await approveAgentProposal(ctx('A', 'reviewer'), deferral.proposalId!, {});
         const createdId = (approved as { createdEntityId: string }).createdEntityId;
         expect(enqueued).toHaveLength(1);
         script([done]);
@@ -338,7 +338,7 @@ describeFn('deferring a tool call to a person on the Tool Runner engine (real DB
 
         const deferral = await deferralOf(runId);
         enqueued.length = 0;
-        await rejectAgentProposal(ctx('B', 'reviewer'), deferral.proposalId);
+        await rejectAgentProposal(ctx('B', 'reviewer'), deferral.proposalId!);
         script([done]);
         expect(await executeQueuedWorkflowRun(TENANTS.B, runId, { clockBase: Number(enqueued[0].payload.clockBase) })).toMatchObject({
             status: 'COMPLETED',
@@ -363,7 +363,7 @@ describeFn('deferring a tool call to a person on the Tool Runner engine (real DB
         try {
             const deferral = await deferralOf(runId);
             enqueued.length = 0;
-            await rejectAgentProposal(ctx('A', 'reviewer'), deferral.proposalId);
+            await rejectAgentProposal(ctx('A', 'reviewer'), deferral.proposalId!);
             script([done]);
             const outcome = await executeQueuedWorkflowRun(TENANTS.A, runId, { clockBase: Number(enqueued[0].payload.clockBase) });
             expect(outcome).toMatchObject({ status: 'ABORTED' });

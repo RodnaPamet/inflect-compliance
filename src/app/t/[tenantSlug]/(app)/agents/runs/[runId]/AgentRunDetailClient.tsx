@@ -43,9 +43,12 @@ export type RunStepRow = RunStepFeedRow;
  * null for a run that never deferred one. Never the transcript.
  */
 export interface RunDeferral {
+    /** `PROPOSAL`, or `CHECKPOINT` for a drawn flow's checkpoint (canvas 5.1). */
+    kind: string;
     status: string;
     decision: string | null;
-    proposalId: string;
+    /** Null for a CHECKPOINT, which no proposal decides. */
+    proposalId: string | null;
     proposalKind: string | null;
     toolCalled: string;
     /** The deferred call's TOOL_CALL seq; its checkpoint is the next step. */
@@ -400,7 +403,13 @@ export function AgentRunDetailClient({
     // A run WAITING on a proposal (Step 2f) is continued by the decision on it,
     // never by Resume, which the server refuses (`RUN_WAITS_ON_A_PROPOSAL`): the
     // page offers the proposal in its place.
-    const waitsOnProposal = deferral?.status === 'WAITING' && run.status === 'AWAITING_APPROVAL';
+    const waitsOnProposal =
+        deferral?.kind !== 'CHECKPOINT' && deferral?.status === 'WAITING' && run.status === 'AWAITING_APPROVAL';
+    // A run stopped at a drawn flow's CHECKPOINT (canvas 5.1) is the other way
+    // round: Resume approves it and Abort ends the run, so the page keeps both
+    // and says so.
+    const waitsAtCheckpoint =
+        deferral?.kind === 'CHECKPOINT' && deferral.status === 'WAITING' && run.status === 'AWAITING_APPROVAL';
     const proposalHref = deferral ? `${tenantHref('/agents/proposals')}#proposal-${deferral.proposalId}` : '';
     // The checkpoint the deferral parked at: the step after the deferred call.
     const deferralCheckpointSeq = deferral ? deferral.stepSeq + 1 : null;
@@ -532,6 +541,24 @@ export function AgentRunDetailClient({
                             {t('runs.detail.deferral.openProposal')}
                         </a>
                     </InlineNotice>
+                ) : deferral && waitsAtCheckpoint ? (
+                    <InlineNotice variant="warning" data-testid="run-checkpoint-waiting">
+                        {t('runs.detail.deferral.checkpointWaiting')}{' '}
+                        {deferral.deadline
+                            ? t('runs.detail.deferral.deadline', { deadline: formatDateTime(deferral.deadline) })
+                            : null}
+                    </InlineNotice>
+                ) : deferral && deferral.kind === 'CHECKPOINT' && deferral.decidedAt ? (
+                    <p className="text-sm text-content-muted" data-testid="run-checkpoint-decided">
+                        {deferral.decidedBy
+                            ? t('runs.detail.deferral.checkpointApproved', {
+                                  who: deferral.decidedBy,
+                                  when: formatDateTime(deferral.decidedAt),
+                              })
+                            : t('runs.detail.deferral.checkpointApprovedUnnamed', {
+                                  when: formatDateTime(deferral.decidedAt),
+                              })}
+                    </p>
                 ) : deferral && deferral.decidedAt ? (
                     <p className="text-sm text-content-muted" data-testid="run-deferral-decided">
                         {deferral.decidedBy
@@ -773,7 +800,9 @@ export function AgentRunDetailClient({
                                         {s.compaction !== null
                                             ? t('runs.detail.compaction.label')
                                             : s.kind === 'HUMAN_CHECKPOINT' && s.seq === deferralCheckpointSeq
-                                              ? t('runs.detail.deferral.checkpoint')
+                                              ? t(deferral?.kind === 'CHECKPOINT'
+                                                    ? 'runs.detail.deferral.flowCheckpoint'
+                                                    : 'runs.detail.deferral.checkpoint')
                                               : t(`runs.detail.kind.${s.kind}`)}
                                     </span>
                                     {/* A COMPACTION (Step 2g): the sizes of the

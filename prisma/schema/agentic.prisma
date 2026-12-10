@@ -3273,11 +3273,19 @@ model WorkflowRunDeferral {
   toolUseId       String
   /// The tool the model called, a propose tool the version named.
   toolCalled      String
-  /// The one proposal waited for; unique with `tenantId`, so it is waited for once.
-  proposalId      String
+  /// `PROPOSAL` (a deferred tool call, Step 2f) or `CHECKPOINT` (a drawn
+  /// flow's checkpoint, canvas 5.1). CHECK; frozen at insert.
+  kind            String    @default("PROPOSAL")
+  /// The one proposal waited for; unique with `tenantId`, so it is waited for
+  /// once. Present exactly on a PROPOSAL deferral (CHECK).
+  proposalId      String?
+  /// The flow's checkpoint node the run stopped at, by key. Present exactly on
+  /// a CHECKPOINT deferral (CHECK). A slug, not business content: not encrypted.
+  checkpointKey   String?
   /// `WAITING`, `DECIDED`, `RESUMED` or `SETTLED` (CHECK; one way, trigger).
   status          String    @default("WAITING")
   /// `ACCEPTED`, `EDITED`, `REJECTED`, `EXPIRED` or `NOT_RESUMED` (CHECK), set once.
+  /// A CHECKPOINT is only ever `ACCEPTED` (resumed), `EXPIRED` or `NOT_RESUMED` (aborted).
   decision        String?
   /// The request the run would send next, with the deferred call's result left
   /// open: exact API bytes, never sanitised or re-serialised (a thinking

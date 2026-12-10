@@ -144,7 +144,7 @@ beforeEach(() => {
 });
 
 describe('the palette', () => {
-    it('offers the four flow kinds and no checkpoint', () => {
+    it('offers the five flow kinds, the checkpoint last', () => {
         render(<AgentFlowEditor {...props()} />);
         const palette = screen.getByTestId('agent-flow-palette');
         const kinds = within(palette)
@@ -155,8 +155,8 @@ describe('the palette', () => {
             'agent-flow-add-propose',
             'agent-flow-add-synthesis',
             'agent-flow-add-subagent',
+            'agent-flow-add-checkpoint',
         ]);
-        expect(screen.queryByTestId('agent-flow-add-checkpoint')).toBeNull();
     });
 
     it('adding a step draws it and selects it in the inspector, with what is missing named', () => {

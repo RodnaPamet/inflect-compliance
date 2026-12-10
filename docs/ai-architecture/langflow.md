@@ -230,7 +230,7 @@ no element that the engine would ignore.
 | A subagent node | since 5.6 the node names one of the version's own inline sub-agents, which the Tool Runner's `delegate` runs over a subset of the version's tools; save, approval and the run's compile hold the exact match (`checkFlowSubagentMatch`: every sub-agent named by a step, every step naming one). A node stored before 5.6 naming another profile is refused at approval (`FLOW_SUBAGENT_PROFILE_RETIRED`) and run by no engine | enforced on the Tool Runner (2026-12-10) |
 | A skill | the skill mount gate: a skill mounts only with an evaluation record | enforced |
 | Node order and edges | the operator's block lists the steps in order (5.2); the model may deviate | **advisory** — drawn dashed, and deviations shown on replay |
-| A checkpoint node | nothing today: no reasoning engine parks a run at a checkpoint | **not offered** until Phase 5.1 (D-L2-2, decided 2026-11-11) |
+| A checkpoint node | the Tool Runner offers a run only the tools of the steps before the next unapproved checkpoint (`flowSegments`); the run calls the engine-supplied `checkpoint` tool, which parks it `AWAITING_APPROVAL` on a `WorkflowRunDeferral` row of kind `CHECKPOINT`; a person's Resume adds the next segment's tools and continues the same conversation, Abort ends it, and nobody deciding within seven days fails it (`tool_runner_checkpoint_expired`) | built (5.1, 2026-12-10); performed by no engine until the Tool Runner's `CHECKPOINT` brake is flipped (deploy 2 of 2) |
 
 ## Roadmap (future direction)
 
@@ -242,8 +242,8 @@ recorded in the master's decision table; § Updating the master), adopting the
 recommended answer: reasoning engines must enforce flow checkpoints before the
 canvas offers a checkpoint node. Enforcement is built in Phase 5.1, and the
 `checkpoint` kind enters the schema and the palette in the same pull request.
-Until then the palette offers no checkpoint node, and save refuses one with
-`FLOW_CHECKPOINT_UNENFORCED`. The decision closes the other branch: a
+Until then the palette offered no checkpoint node, and save refused one with
+`FLOW_CHECKPOINT_UNENFORCED` (retired by 5.1). The decision closes the other branch: a
 checkpoint drawn as advisory guidance, which an engine would ignore, is never
 offered.
 
@@ -293,7 +293,8 @@ build and its review settled that the sub-phases below did not say:
       - At most `ENGINE_CAPS.MAX_STEPS` nodes.
       - Acyclic: a cycle is refused, as the canvas cycle guard already does for
         rule chains.
-      - No `checkpoint` kind until Phase 5.1.
+      - No `checkpoint` kind until Phase 5.1 (it arrived there, with its
+        enforcement).
 - [x] 1.2 Migration: `AgentProfileVersion.flowJson` (nullable).
       - The freeze trigger covers it.
       - It is in the hash the resolver recomputes, so a tampered flow is
@@ -758,7 +759,7 @@ surface exists because approvals that mean nothing are a known failure here.
 same canvas. A checkpoint can be drawn only once an engine will honour it.
 
 **Sub-phases.**
-- [ ] 5.1 **Checkpoint enforcement on the reasoning engine (D-L2-2, decided
+- [x] 5.1 **Checkpoint enforcement on the reasoning engine (D-L2-2, decided
       2026-11-11).**
       - A flow's checkpoint node splits the run into segments.
       - The engine ends a segment there and parks the run `AWAITING_APPROVAL`,
@@ -767,6 +768,28 @@ same canvas. A checkpoint can be drawn only once an engine will honour it.
         the invocation after a human checkpoint.
       - The `checkpoint` kind enters the schema and the palette in the same
         pull request as the enforcement, never before.
+      - Built 2026-12-10 (owner decisions that day). **The later tools are
+        held back**: a node belongs to the segment counted by the checkpoints
+        it is reachable from, and the run is offered only the tools of the
+        segments up to the next unapproved checkpoint (`flowSegments`,
+        `CompiledFlow.segmentTools`), so the model cannot reach past a
+        checkpoint whatever it does. Checkpoints must form one chain
+        (`FLOW_CHECKPOINTS_UNORDERED`) and the first segment must use a tool
+        (`FLOW_CHECKPOINT_BEFORE_ANY_TOOL`). The run stops by calling the
+        engine-supplied `checkpoint` tool; the park is a deferred call's
+        (`WorkflowRunDeferral`, now with `kind` PROPOSAL | CHECKPOINT and a
+        `checkpointKey`; encrypted, sealed transcript, cleared when it
+        resumes or settles). **Approval is the run page's Resume**, by any
+        person who may resume (never a key or an agent); it decides the
+        checkpoint in the resume's claim transaction, and the next segment's
+        tools are added to the same conversation. Abort ends the run. **Nobody
+        deciding in seven days fails the run** (`tool_runner_checkpoint_expired`,
+        the nightly proposal-expiry job), and a retirement fails it
+        `tool_runner_checkpoint_agent_retired`. The kind rides behind its
+        brake: `RUNS_FLOW_STEPS[*].CHECKPOINT` is false on every engine in
+        this deploy, and the Tool Runner's is flipped in a pull request of its
+        own (deploy 2 of 2), so a container without the reader never meets a
+        CHECKPOINT row it cannot read.
 - [x] 5.2 The engine that runs profiles: the Tool Runner, since Claude
       engines Step 2c (#4512), renders the pinned instructions as the
       operator's fenced block, and the Anthropic sub-processor row names

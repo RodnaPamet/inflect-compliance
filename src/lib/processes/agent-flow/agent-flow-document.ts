@@ -92,6 +92,7 @@ export function draftFromFlow(flow: AgentFlow | null): FlowDraft {
                 case 'propose':
                     return { key: n.key, kind: n.kind, label: n.label, tool: n.tool };
                 case 'synthesis':
+                case 'checkpoint':
                     return { key: n.key, kind: n.kind, label: n.label };
                 case 'subagent':
                     return n.subagent !== undefined
@@ -122,6 +123,7 @@ export function flowFromDraft(draft: FlowDraft): unknown {
                 case 'propose':
                     return { key: n.key, kind: n.kind, label, tool: n.tool ?? '' };
                 case 'synthesis':
+                case 'checkpoint':
                     return { key: n.key, kind: n.kind, label };
                 case 'subagent':
                     return n.subagent || !n.profileRef
