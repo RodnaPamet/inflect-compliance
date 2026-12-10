@@ -41,6 +41,13 @@ jest.mock('@/app-layer/usecases/org-provisioning', () => ({
     provisionOrgAdminToTenants: (...a: unknown[]) => provisionOrgAdminMock(...a),
     deprovisionOrgAdmin: (...a: unknown[]) => deprovisionOrgAdminMock(...a),
 }));
+// Infleqt Audit 1b: a firm's client assignments are released with the
+// membership change, in the same transaction.
+const releaseFirmStaffAssignmentsMock = jest.fn().mockResolvedValue([]);
+jest.mock('@/app-layer/usecases/firm-client-team', () => ({
+    __esModule: true,
+    releaseFirmStaffAssignments: (...a: unknown[]) => releaseFirmStaffAssignmentsMock(...a),
+}));
 
 jest.mock('@/lib/audit', () => ({
     __esModule: true,

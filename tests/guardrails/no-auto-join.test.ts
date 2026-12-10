@@ -118,6 +118,19 @@ const ALLOWLISTED_MEMBERSHIP_SITES: ReadonlyArray<AllowlistedSite> = [
             'where the OrgContext is in scope.',
     },
     {
+        file: 'src/app-layer/usecases/firm-client-team.ts',
+        reason:
+            'Infleqt Audit 1b: a partner or manager (an audit firm\'s ' +
+            'Owner or Admin, canManageMembers, audit edition only) assigns ' +
+            'a member of the firm\'s staff to a client. Creates ONLY an ' +
+            'AUDITOR row, tagged provisionedByOrgId, for a user who already ' +
+            'holds OrgMembership(role=ORG_READER) in the firm that owns ' +
+            'the workspace; refuses anybody else, and anybody the workspace ' +
+            'already holds another way. Leaving the firm or promotion to its ' +
+            'Admin releases the tagged rows (releaseFirmStaffAssignments). ' +
+            'Audited FIRM_STAFF_ASSIGNED / FIRM_STAFF_UNASSIGNED.',
+    },
+    {
         file: 'src/app-layer/usecases/org-tenants.ts',
         reason:
             'Epic O-2 createTenantUnderOrg. Creates the OWNER ' +

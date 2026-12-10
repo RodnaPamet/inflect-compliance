@@ -59,6 +59,13 @@
   financial year end. A firm Owner or Admin opens a client (`canCreateTenants`)
   with its year end and no framework; removing one stays the Owner's. Settings
   shows the firm, and none of the AI switches.
+- **Staff on clients** (1b). A firm's staff are its members with the Reader
+  role. A firm Owner or Admin puts one on a client from the client's Team
+  panel in Clients, which makes them an Auditor in the client's workspace,
+  tagged with the firm (`usecases/firm-client-team.ts`). A staff member sees
+  only the clients they are on. Taking them off ends their membership at once
+  (after the panel's undo window), and so do leaving the firm and promotion to
+  Owner or Admin, which gives every client through the organization instead.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -110,6 +117,9 @@ only the requests asked of their company and a dashboard of them.
 | 28 | (1a) An audit firm's organization console keeps Clients, Members, Settings and the audit log. The portfolio dashboard, the cross-workspace roll-ups and Initiatives are refused for it, as hidden workspace pages are. |
 | 29 | (1a) A firm Owner or Admin may open a client. Removing one stays the Owner's. |
 | 30 | (1a) The new-client form asks the client's financial year end. |
+| 31 | (1b) A staff auditor is a member of the firm with the Reader role. Assigning one to a client makes them an Auditor in that client's workspace. |
+| 32 | (1b) A firm Owner or Admin assigns staff from a Team panel on the client's row in Clients, picking from the firm's staff. |
+| 33 | (1b) Taking a staff member off a client removes their access at once. So do leaving the firm and promotion to its Owners or Admins, who reach every client through the organization. |
 
 ## Rules every step obeys
 
