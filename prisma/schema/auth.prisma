@@ -234,6 +234,7 @@ model Tenant {
   tenantSkills                      TenantSkill[]
   tenantSkillVersions               TenantSkillVersion[]
   agentProfiles                     AgentProfile[]
+  agentProfileFlowLayouts           AgentProfileFlowLayout[]
   agentProfileVersions              AgentProfileVersion[]
   agentProfileProvisions            AgentProfileProvision[]
   managedAgentsCleanups             ManagedAgentsCleanup[]

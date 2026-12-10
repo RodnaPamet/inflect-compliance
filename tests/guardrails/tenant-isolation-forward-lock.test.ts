@@ -166,6 +166,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantSkillVersion: "tests/integration/tenant-skills.test.ts",
     AgentProfile: "tests/integration/agent-profiles.test.ts",
     AgentProfileVersion: "tests/integration/agent-profiles.test.ts",
+    AgentProfileFlowLayout: "tests/integration/agent-profile-flow-layout.test.ts",
     PeerAgentMessage: "tests/integration/a2a-peer-messaging.test.ts",
     A2aPushSubscription: "tests/integration/a2a-peer-messaging.test.ts",
     A2aPushDelivery: "tests/integration/a2a-peer-messaging.test.ts",

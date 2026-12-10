@@ -19291,6 +19291,7 @@
     "noChangesBody": "No changes to the flow. Moving a step changes only the layout and writes no version.",
     "saveFailed": "The flow could not be saved.",
     "submitFailed": "The version could not be submitted.",
+    "layoutSaveFailed": "Where the boxes sit was not saved. Move a box again to retry; the flow itself is unaffected.",
     "palette": "Add a step",
     "diffSame": "The flow is the same as the version in force.",
     "change": {
@@ -19510,6 +19511,7 @@
       "AGENT_PROBER_KEY_REVOKED": "Agent prober key revoked",
       "AGENT_PROFILE_APPROVED": "Agent profile approved",
       "AGENT_PROFILE_CREATED": "Agent profile created",
+      "AGENT_PROFILE_FLOW_LAYOUT_SAVED": "Agent flow layout saved",
       "AGENT_PROFILE_PROVISIONED": "Agent profile provisioned",
       "AGENT_PROFILE_REJECTED": "Agent profile rejected",
       "AGENT_PROFILE_RETIRED": "Agent profile retired",
@@ -20057,6 +20059,7 @@
       "agent_policy_card_version": "Agent policy card version",
       "agent_prober_key": "Agent prober key",
       "agent_profile": "Agent profile",
+      "agent_profile_flow_layout": "Agent flow layout",
       "agent_profile_provision": "Agent profile provision",
       "agent_profile_version": "Agent profile version",
       "agent_proposal": "Agent proposal",

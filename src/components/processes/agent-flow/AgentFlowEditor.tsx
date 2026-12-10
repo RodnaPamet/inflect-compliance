@@ -5,16 +5,21 @@
  *
  * A palette, a tldraw canvas, an inspector and a Compiled panel over ONE draft.
  *
- * ═══ ONE WRITE PATH ═══
+ * ═══ ONE GOVERNED WRITE, AND THE LAYOUT BESIDE IT ═══
  *
- * The editor writes exactly one thing: a new profile version, through the
- * EXISTING version route (`POST …/admin/agents/:id/profile/versions`), which
- * calls `createAgentProfileVersion` under `admin.agent_registry`. That version
- * is a DRAFT that a second person approves. There is no flow route, no layout
- * route and no other request here. The body is `flowVersionBody`, which takes
- * no layout, so moving a box cannot reach the governed write — and moving a box
- * creates no version, because the Save button reads `draftChangesFlow`, which
- * compares the flow's stored text and nothing else.
+ * The editor writes the FLOW in exactly one way: a new profile version, through
+ * the EXISTING version route (`POST …/admin/agents/:id/profile/versions`),
+ * which calls `createAgentProfileVersion` under `admin.agent_registry`. That
+ * version is a DRAFT that a second person approves. There is no flow route.
+ * The body is `flowVersionBody`, which takes no layout, so moving a box cannot
+ * reach the governed write — and moving a box creates no version, because the
+ * Save button reads `draftChangesFlow`, which compares the flow's stored text
+ * and nothing else.
+ *
+ * Where the boxes sit is saved apart (Phase 3.2; owner decisions 2026-12-10):
+ * a moment after a box stops moving, the whole displayed layout goes to
+ * `PUT …/profile/flow-layout`, one record per profile that no version carries.
+ * Its body is `{ layout }` and nothing else, so it carries no logic either.
  *
  * Submission goes through the existing submit route; approval stays on the
  * Behaviour tab and stays a different person.
@@ -30,7 +35,7 @@
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
@@ -100,16 +105,23 @@ export interface AgentFlowEditorProps {
     preview: FlowRunPreview;
     /** `offerToolSet`'s verdict on each of the opened version's tools, or null when not shown. */
     toolStates: AgentCanvasProfileToolState[] | null;
+    /** Where the profile's boxes were left (`getAgentFlowLayout`); `{}` when never arranged. */
+    savedLayout: FlowLayout;
 }
+
+/** How long after the last move the layout is saved. */
+export const LAYOUT_SAVE_DELAY_MS = 800;
 
 type Mode = 'edit' | 'diff';
 
 export function AgentFlowEditor(props: AgentFlowEditorProps) {
-    const { tenantSlug, agentId, profileId, opened, inForce, grants, subagentOptions, preview, toolStates } = props;
+    const { tenantSlug, agentId, profileId, opened, inForce, grants, subagentOptions, preview, toolStates, savedLayout } = props;
     const t = useTranslations('agentFlow');
     const router = useRouter();
     const [draft, setDraft] = useState<FlowDraft>(() => draftFromFlow(opened.flow));
-    const [held, setHeld] = useState<FlowLayout>({});
+    // Seeded from the saved layout: a box stays where it was left.
+    const [held, setHeld] = useState<FlowLayout>(() => savedLayout);
+    const [layoutError, setLayoutError] = useState(false);
     const [selected, setSelected] = useState<string | null>(null);
     // The draft is SEEDED from the opened version, and re-seeded whenever a
     // different version opens — which is what a save does: the server writes
@@ -190,7 +202,7 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                     const k = `${e.from}->${e.to}`;
                     return { ...e, change: diff.edgesAdded.includes(k) ? 'added' : diff.edgesRemoved.includes(k) ? 'removed' : '' };
                 }),
-                layout: layoutForDraft(union),
+                layout: layoutForDraft(union, held),
             };
         }
         return {
@@ -205,7 +217,50 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
             edges: draft.edges.map((e) => ({ ...e, change: '' })),
             layout,
         };
-    }, [mode, inForce, opened.flow, diff, draft, layout, detailOf, problemsOf, t]);
+    }, [mode, inForce, opened.flow, diff, draft, held, layout, detailOf, problemsOf, t]);
+
+    // ─── The layout (not the version) ───────────────────────────────
+    // A move schedules ONE save of the whole displayed layout, LAYOUT_SAVE_DELAY_MS
+    // after the last move; a pending save is sent on leaving the page.
+    const pending = useRef<{ timer: ReturnType<typeof setTimeout>; body: string } | null>(null);
+    const layoutUrl = `/api/t/${tenantSlug}/admin/agents/${agentId}/profile/flow-layout`;
+    const sendLayout = useCallback(
+        async (body: string, keepalive = false) => {
+            try {
+                const res = await fetch(layoutUrl, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body,
+                    keepalive,
+                });
+                setLayoutError(!res.ok);
+            } catch {
+                setLayoutError(true);
+            }
+        },
+        [layoutUrl],
+    );
+    const moveBox = (key: string, at: { x: number; y: number }) => {
+        const nextHeld = { ...held, [key]: at };
+        setHeld(nextHeld);
+        const body = JSON.stringify({ layout: layoutForDraft(draft, nextHeld) });
+        if (pending.current) clearTimeout(pending.current.timer);
+        const timer = setTimeout(() => {
+            pending.current = null;
+            void sendLayout(body);
+        }, LAYOUT_SAVE_DELAY_MS);
+        pending.current = { timer, body };
+    };
+    useEffect(
+        () => () => {
+            const left = pending.current;
+            if (left) {
+                clearTimeout(left.timer);
+                void sendLayout(left.body, true);
+            }
+        },
+        [sendLayout],
+    );
 
     // ─── Logic edits (the inspector and the palette) ────────────────
     const addStep = (kind: FlowNodeKind) => {
@@ -301,6 +356,11 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                     {error}
                 </InlineNotice>
             )}
+            {layoutError && (
+                <InlineNotice variant="warning" data-testid="agent-flow-layout-error">
+                    {t('layoutSaveFailed')}
+                </InlineNotice>
+            )}
 
             {mode === 'edit' && (
                 <div className="flex flex-wrap gap-tight" data-testid="agent-flow-palette" role="toolbar" aria-label={t('palette')}>
@@ -347,7 +407,7 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                         edges={canvas.edges}
                         layout={canvas.layout}
                         readOnly={mode === 'diff'}
-                        onMove={(key, at) => setHeld((h) => ({ ...h, [key]: at }))}
+                        onMove={moveBox}
                         onSelect={setSelected}
                     />
                 </div>

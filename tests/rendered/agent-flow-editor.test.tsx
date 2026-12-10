@@ -6,9 +6,10 @@
  * given and can play a person's move of a box. What this file owns is the
  * editor around it: the palette offers the flow kinds and no checkpoint, the
  * inspector's pickers list the agent's grants and approved profiles, the
- * server's rules show inline before save, the ONE write goes to the existing
- * version route carrying the flow and no position, a move writes nothing, and
- * the Compiled panel shows the server's message rather than computing one.
+ * server's rules show inline before save, the ONE governed write goes to the
+ * existing version route carrying the flow and no position, a move writes no
+ * version and saves only the layout (Phase 3.2), carrying no logic, and the
+ * Compiled panel shows the server's message rather than computing one.
  */
 import { installTldrawJsdomShims } from '../helpers/tldraw-jsdom';
 
@@ -65,6 +66,7 @@ type ProbeProps = {
     nodes: Array<{ key: string; change: string; problems: string[] }>;
     edges: Array<{ from: string; to: string; change: string }>;
     readOnly?: boolean;
+    layout?: Record<string, { x: number; y: number }>;
     onMove?: (key: string, at: { x: number; y: number }) => void;
     onSelect?: (key: string | null) => void;
 };
@@ -128,6 +130,7 @@ function props(over: Partial<AgentFlowEditorProps> = {}): AgentFlowEditorProps {
             { name: 'get_compliance_posture', offered: true },
             { name: 'list_risks', offered: false, reason: 'PROFILE_TOOL_NOT_GRANTED' },
         ],
+        savedLayout: {},
         ...over,
     };
 }
@@ -194,10 +197,11 @@ describe('the one write', () => {
         expect(screen.getByTestId('agent-flow-save')).toHaveProperty('disabled', true);
     });
 
-    it('moving a step writes nothing and leaves the flow unchanged', () => {
+    it('moving a step writes no version and leaves the flow unchanged', () => {
         render(<AgentFlowEditor {...props()} />);
         act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
         expect(screen.getByTestId('agent-flow-save')).toHaveProperty('disabled', true);
+        // Nothing is sent at the move itself: the layout waits for the moves to stop.
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
@@ -315,5 +319,62 @@ describe('the approver’s diff (Phase 4.3)', () => {
         expect(edges).toEqual({ 'read-9->read-1': 'removed', 'read-1->synthesis-1': 'added' });
         expect(screen.queryByTestId('agent-flow-palette')).toBeNull();
         expect(screen.getByTestId('agent-flow-diff-read-9').textContent).toMatch(/Step removed/);
+    });
+});
+
+describe('the layout (Phase 3.2: saved apart from every version)', () => {
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    it('opens with each box where it was left, and auto-places a step the saved layout does not name', () => {
+        render(<AgentFlowEditor {...props({ savedLayout: { 'read-1': { x: 900, y: 40 } } })} />);
+        expect(probe.last?.layout?.['read-1']).toEqual({ x: 900, y: 40 });
+        expect(probe.last?.layout?.['synthesis-1']).toEqual(expect.objectContaining({ x: expect.any(Number) }));
+    });
+
+    it('a moment after the moves stop, ONE request saves the whole layout to its own route, with no logic in it', async () => {
+        jest.useFakeTimers();
+        render(<AgentFlowEditor {...props()} />);
+        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
+        act(() => probe.last?.onMove?.('read-1', { x: 950, y: 60 }));
+        expect(fetchMock).not.toHaveBeenCalled();
+        await act(async () => {
+            jest.advanceTimersByTime(800);
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe('/api/t/acme/admin/agents/agent-1/profile/flow-layout');
+        expect(init.method).toBe('PUT');
+        const body = JSON.parse(String(init.body));
+        expect(Object.keys(body)).toEqual(['layout']);
+        expect(body.layout['read-1']).toEqual({ x: 950, y: 60 });
+        expect(Object.keys(body.layout).sort()).toEqual(['read-1', 'synthesis-1']);
+        // No step, connection, label or tool rides in a layout.
+        expect(String(init.body)).not.toMatch(/"(nodes|edges|label|tool|kind|flow)":/);
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('a layout that does not save says so, and the flow is untouched', async () => {
+        jest.useFakeTimers();
+        fetchMock.mockImplementation(async () => ({ ok: false, json: async () => ({}) }));
+        render(<AgentFlowEditor {...props()} />);
+        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
+        await act(async () => {
+            jest.advanceTimersByTime(800);
+        });
+        expect(screen.getByTestId('agent-flow-layout-error')).toBeTruthy();
+        expect(screen.getByTestId('agent-flow-save')).toHaveProperty('disabled', true);
+    });
+
+    it('a move still pending when the editor closes is sent, not lost', () => {
+        jest.useFakeTimers();
+        const { unmount } = render(<AgentFlowEditor {...props()} />);
+        act(() => probe.last?.onMove?.('read-1', { x: 900, y: 40 }));
+        unmount();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit & { keepalive?: boolean }];
+        expect(url).toBe('/api/t/acme/admin/agents/agent-1/profile/flow-layout');
+        expect(init.keepalive).toBe(true);
     });
 });

@@ -3807,6 +3807,8 @@ model AgentProfile {
   /// no longer exists describe nothing.
   agent    RegisteredAgent       @relation(fields: [agentId, tenantId], references: [id, tenantId], onDelete: Cascade)
   versions AgentProfileVersion[]
+  /// Where its flow's boxes sit on the canvas (Phase 3.2 of langflow.md).
+  flowLayout AgentProfileFlowLayout?
 
   @@unique([id, tenantId])
   /// One profile per agent. Declared twice for the reason `AgentPolicyCard`
@@ -3837,6 +3839,42 @@ model AgentProfile {
 /// Strings pinned by CHECKs rather than Postgres enums, for the reason
 /// `RegisteredAgentTool.toolName` gives: widening one is a CHECK change, not an
 /// `ALTER TYPE` that fails still-running containers mid-deploy.
+/// WHERE AN AGENT PROFILE'S FLOW BOXES SIT on the canvas editor (Phase 3.2 of
+/// `docs/ai-architecture/langflow.md`; owner decisions 2026-12-10).
+///
+/// LAYOUT, never logic. It is not part of any version and not hashed, so moving
+/// a box creates no version and changes nothing an approver approved; the flow
+/// itself lives in `AgentProfileVersion.flowJson`. One record per PROFILE,
+/// keyed by step key, so the boxes stay where they were left as new versions
+/// are drafted; a step with no stored position is placed by the auto-layout.
+///
+/// Written only by `usecases/agent-profile-flow-layout.ts`, under
+/// `admin.agent_registry` (the editor's key), and every save is audited with
+/// the number of boxes, never a position.
+model AgentProfileFlowLayout {
+  id        String @id @default(cuid())
+  tenantId  String
+  profileId String
+
+  /// `{ "<stepKey>": { "x": number, "y": number }, ... }`, validated by the
+  /// writer: step keys only, finite numbers in range, at most the flow's
+  /// node bound. Not encrypted: a position says nothing.
+  layoutJson Json
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Composite FK, so a layout never points at another tenant's profile.
+  /// CASCADE: a layout of a profile that no longer exists places nothing.
+  profile AgentProfile @relation(fields: [profileId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// One layout per profile; tenant-leading for RLS reads.
+  @@unique([tenantId, profileId])
+  /// The exact field list of the 1:1 relation, which Prisma needs to type it.
+  @@unique([profileId, tenantId])
+}
+
 model AgentProfileVersion {
   id        String @id @default(cuid())
   tenantId  String
