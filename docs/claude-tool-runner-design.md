@@ -1022,7 +1022,8 @@ design below is drawn to them.
   `propose_finding`" is part of what is approved.
 - Each rule is a refusal by name at save and again at approval, never a silent
   drop: `DEFERRED_TOOL_NOT_IN_VERSION`, `DEFERRED_TOOL_NOT_A_PROPOSE_TOOL`,
-  `DEFERRED_TOOLS_WITH_FLOW` (a flow carries its own checkpoints) and
+  `DEFERRED_TOOLS_WITH_FLOW` (a flow carries its own checkpoints, which
+  park on the same row with `kind = 'CHECKPOINT'`, langflow 5.1) and
   `SUBAGENT_TOOL_DEFERRED` (see **5. Sub-agents**).
 - `RUNS_DEFERRALS`, a `Record<AgentDriver, boolean>` beside `RUNS_SUBAGENTS`,
   is true for this engine alone. Admission refuses a version with deferred

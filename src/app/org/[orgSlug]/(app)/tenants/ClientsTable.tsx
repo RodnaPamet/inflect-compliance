@@ -8,19 +8,23 @@
  * API, not offered here yet.
  */
 import Link from 'next/link';
-import { useMemo } from 'react';
+import dynamic from 'next/dynamic';
+import { useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Building2, Plus } from 'lucide-react';
+import { Building2, Plus, Users } from 'lucide-react';
 import { ListPageShell } from '@/components/layout/ListPageShell';
 import { DataTable, createColumns } from '@/components/ui/table';
 import { TableEmptyState } from '@/components/ui/table';
 import { TableTitleCell } from '@/components/ui/table-title-cell';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Heading } from '@/components/ui/typography';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { useOrgPermissions } from '@/lib/org-context-provider';
 import type { FirmClientRow } from '@/app-layer/usecases/org-tenants';
+
+// A client's team (1b) is opened from its row, so the sheet loads on demand.
+const ClientTeamSheet = dynamic(() => import('./ClientTeamSheet'), { ssr: false });
 
 interface Props {
     rows: FirmClientRow[];
@@ -33,6 +37,7 @@ export function ClientsTable({ rows, truncated, orgSlug }: Props) {
     const tYearEnd = useTranslations('financialYearEnd');
     const locale = useLocale();
     const perms = useOrgPermissions();
+    const [teamOf, setTeamOf] = useState<FirmClientRow | null>(null);
 
     const yearEndLabel = useMemo(() => {
         const fmt = new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' });
@@ -71,8 +76,32 @@ export function ClientsTable({ rows, truncated, orgSlug }: Props) {
                     header: t('clients.colOpened'),
                     cell: ({ row }) => formatDate(row.original.createdAt),
                 },
+                // A partner or manager puts the firm's staff on a client (1b).
+                ...(perms.canManageMembers
+                    ? [
+                          {
+                              id: 'team',
+                              header: t('clients.colTeam'),
+                              cell: ({ row }: { row: { original: FirmClientRow } }) => (
+                                  <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      icon={<Users className="size-4" aria-hidden="true" />}
+                                      onClick={(e) => {
+                                          e.stopPropagation();
+                                          setTeamOf(row.original);
+                                      }}
+                                      aria-label={t('clients.teamFor', { client: row.original.name })}
+                                      data-testid={`org-client-team-${row.original.tenantId}`}
+                                  >
+                                      {t('clients.team')}
+                                  </Button>
+                              ),
+                          },
+                      ]
+                    : []),
             ]),
-        [t, tYearEnd, yearEndLabel],
+        [t, tYearEnd, yearEndLabel, perms.canManageMembers],
     );
 
     return (
@@ -117,6 +146,14 @@ export function ClientsTable({ rows, truncated, orgSlug }: Props) {
                     data-testid="org-clients-table"
                 />
             </ListPageShell.Body>
+            {teamOf && (
+                <ClientTeamSheet
+                    orgSlug={orgSlug}
+                    tenantId={teamOf.tenantId}
+                    clientName={teamOf.name}
+                    onClose={() => setTeamOf(null)}
+                />
+            )}
         </ListPageShell>
     );
 }

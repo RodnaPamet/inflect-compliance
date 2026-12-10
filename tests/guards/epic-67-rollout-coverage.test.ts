@@ -89,6 +89,14 @@ const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
         name: 'Org dashboard widget removal (PortfolioDashboard)',
         handlers: ['handleDelete'],
     },
+    {
+        // Infleqt Audit 1b — taking a staff member off a client. The row leaves
+        // the team at once; the DELETE (which ends their access to the client)
+        // is sent when the window closes, and Undo or a refusal restores it.
+        file: 'src/app/org/[orgSlug]/(app)/tenants/ClientTeamSheet.tsx',
+        name: 'Firm staff removal from a client (ClientTeamSheet)',
+        handlers: ['handleRemove'],
+    },
     // ── Audits ──────────────────────────────────────────────────────
     // This surface had NO entry here at all, which meant two things went
     // unnoticed: BiaDetailClient's correct adoption was unprotected (a

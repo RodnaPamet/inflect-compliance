@@ -38,6 +38,13 @@ jest.mock('@/app-layer/usecases/org-provisioning', () => ({
     provisionOrgAdminToTenants: (...a: unknown[]) => provisionOrgAdminMock(...a),
     deprovisionOrgAdmin: (...a: unknown[]) => deprovisionOrgAdminMock(...a),
 }));
+// Infleqt Audit 1b: a firm's client assignments are released with the
+// membership change, in the same transaction.
+const releaseFirmStaffAssignmentsMock = jest.fn().mockResolvedValue([]);
+jest.mock('@/app-layer/usecases/firm-client-team', () => ({
+    __esModule: true,
+    releaseFirmStaffAssignments: (...a: unknown[]) => releaseFirmStaffAssignmentsMock(...a),
+}));
 
 jest.mock('@/lib/audit', () => ({
     __esModule: true,
@@ -371,6 +378,19 @@ describe('removeOrgMember', () => {
         expect(appendAuditEntryMock).not.toHaveBeenCalled();
         expect(result.wasOrgAdmin).toBe(false);
         expect(result.deprovision).toBeUndefined();
+    });
+
+    it('releases the person’s client assignments inside the removal’s transaction (Infleqt Audit 1b)', async () => {
+        orgMembershipFindUniqueMock.mockResolvedValue({ id: 'mem-2', role: 'ORG_READER' });
+        orgMembershipDeleteMock.mockResolvedValue({ id: 'mem-2' });
+        releaseFirmStaffAssignmentsMock.mockClear();
+
+        await removeOrgMember(ctxFor(), { userId: 'user-3' });
+
+        expect(releaseFirmStaffAssignmentsMock).toHaveBeenCalledTimes(1);
+        const [tx, organizationId, userId] = releaseFirmStaffAssignmentsMock.mock.calls[0];
+        expect(tx).toHaveProperty('orgMembership');
+        expect([organizationId, userId]).toEqual([ctxFor().organizationId, 'user-3']);
     });
 
     it('writes one ORG_ADMIN_DEPROVISIONED audit row per affected tenant on ORG_ADMIN remove', async () => {

@@ -82,6 +82,7 @@ const RUN: RunHeader = {
 };
 
 const WAITING: RunDeferral = {
+    kind: 'PROPOSAL',
     status: 'WAITING',
     decision: null,
     proposalId: 'prop-1',

@@ -22,6 +22,7 @@
  * get fresh ADMIN rows.
  */
 
+import { isOrgAdminTier } from '@/lib/org-roles';
 import { financialYearEndOf } from '@/lib/financial-year-end';
 import { financialYearEndColumnsForNewWorkspace } from './financial-year-end';
 import type { UpdateFinancialYearEndInput } from '../schemas/financial-year-end.schemas';
@@ -540,15 +541,23 @@ export interface FirmClientList {
 export const FIRM_CLIENTS_PAGE = 500;
 
 /**
- * The workspaces under an audit firm, newest first: its clients. Any member
- * of the firm reads the list (the organization page is theirs); opening a
+ * The workspaces under an audit firm, newest first: its clients. A partner
+ * or manager (the firm's Owners and Admins) reads every client; a staff
+ * member reads only the clients they hold a membership of (1b). Opening a
  * client still takes a membership of that workspace.
  *
  * Read one past the page so truncation is a fact held, not guessed.
  */
 export async function listFirmClients(ctx: OrgContext): Promise<FirmClientList> {
+    // A staff auditor sees the clients they are on and no others (owner
+    // decision 20, Infleqt Audit 1b); a partner or manager sees every client.
+    const staffOnly = !isOrgAdminTier(ctx.orgRole);
     const found = await prisma.tenant.findMany({
-        where: { organizationId: ctx.organizationId, deletedAt: null },
+        where: {
+            organizationId: ctx.organizationId,
+            deletedAt: null,
+            ...(staffOnly ? { memberships: { some: { userId: ctx.userId, status: 'ACTIVE' } } } : {}),
+        },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         take: FIRM_CLIENTS_PAGE + 1,
         select: {

@@ -171,7 +171,9 @@ export function AgentFlowEditor(props: AgentFlowEditorProps) {
                       : n.profileRef
                         ? t('detail.retiredProfile')
                         : t('detail.noSubagent')
-                  : t('detail.synthesis'),
+                  : n.kind === 'checkpoint'
+                    ? t('detail.checkpoint')
+                    : t('detail.synthesis'),
         [t],
     );
 

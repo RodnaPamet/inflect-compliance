@@ -50,7 +50,13 @@ export type RuntimeToolCondition =
      * Present only when the run's profile version defines inline sub-agents
      * (Step 2e, the Tool Runner's `delegate`). No Flue runtime tool has it.
      */
-    | 'when-subagents-defined';
+    | 'when-subagents-defined'
+    /**
+     * Present only when the run's profile version draws a flow with a
+     * checkpoint (canvas 5.1, the Tool Runner's `checkpoint`). No Flue runtime
+     * tool has it.
+     */
+    | 'when-flow-has-checkpoints';
 
 export interface FlueRuntimeTool {
     /** The tool name exactly as it reaches the model. */

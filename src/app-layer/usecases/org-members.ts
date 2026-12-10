@@ -52,6 +52,7 @@
  * counted the other as still an owner and both committed (#5373).
  */
 
+import { releaseFirmStaffAssignments } from './firm-client-team';
 import prisma from '@/lib/prisma';
 import {
     provisionOrgAdminToTenants,
@@ -558,6 +559,10 @@ export async function removeOrgMember(
             // if the org-admin status goes too.
             fanIn = await deprovisionOrgAdmin(ctx.organizationId, userId, tx);
         }
+        // An audit firm's staff leave their clients with the firm (Infleqt
+        // Audit 1b): only the assignments the firm tagged, in this
+        // transaction, so a refused removal takes no client access with it.
+        await releaseFirmStaffAssignments(tx, ctx.organizationId, userId);
         await tx.orgMembership.delete({
             where: { id: membership.id },
         });
@@ -763,6 +768,11 @@ export async function changeOrgMemberRole(
         let deprovision: DeprovisionResult | undefined;
 
         if (transition === 'reader_to_admin' || transition === 'reader_to_owner') {
+            // A staff member of an audit firm promoted to its Admin gives up
+            // their client assignments (Infleqt Audit 1b), so the fan-out
+            // below gives ADMIN on every client, those included; without this
+            // skipDuplicates would keep the assigned ones at Auditor.
+            await releaseFirmStaffAssignments(tx, ctx.organizationId, userId);
             // Fan out ADMIN rows into every child tenant. Idempotent
             // — pre-existing manual memberships are preserved by the
             // unique-on-(tenantId, userId) skipDuplicates path.
