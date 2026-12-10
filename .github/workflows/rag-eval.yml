@@ -65,11 +65,14 @@ name: RAG eval (Ragas, weekly)
 #     amended 2026-11-17) before it is sent, and refuses a model the share does
 #     not list; neither the answer stage nor the judge container holds it.
 #     Seed data only.
-#   - NON-BLOCKING until the date below, under a dated marker that
-#     tests/guardrails/rag-eval-workflow-pinning.test.ts PARSES and compares to
-#     today. Phase 2 sets floors (evals/rag/floors.json) and turns a regression
-#     below them into a failure.
-#     RAG-EVAL-NON-BLOCKING-UNTIL: 2027-02-28
+#   - BLOCKING since Ragas Phase 2 (2026-12-10): the run fails when the
+#     answers or the judge produced no valid record, and when a record is
+#     under a floor. The floors are D-L4-9's two retrieval floors
+#     (src/lib/ai/evals/rag-retrieval-floors.ts) and the answer-quality floors
+#     of D-EV-12 (src/lib/ai/evals/rag-answer-floors.ts), the same two modules
+#     the search_knowledge mount gate reads. No step carries
+#     continue-on-error; tests/guardrails/rag-eval-workflow-pinning.test.ts
+#     refuses one without a dated deferral marker it parses.
 #   - RECORDS are validated by scripts/rag-eval/check.ts (every figure
 #     recomputed from raw values, a stated figure refused, the price table and
 #     the share checked) and uploaded; committing one under evals/rag/records/
@@ -278,15 +281,13 @@ jobs:
           docker build --target test evals/rag
           docker build -t inflect-ragas:ci evals/rag
 
-      # NON-BLOCKING: continue-on-error is allowed here ONLY beside the dated
-      # RAG-EVAL-NON-BLOCKING-UNTIL marker in this file's header, which the
-      # pinning guard parses. The step still exits non-zero when the answers or
-      # the judge ran and produced no valid record, so a night that measured
-      # nothing shows.
+      # BLOCKING (Ragas 2.3): the step exits non-zero when the answers or the
+      # judge ran and produced no valid record, and that fails the run. The
+      # floors are held by their own step below, after the outputs are
+      # uploaded.
       - name: Answer and judge (Ragas record)
         id: judge
         if: steps.key.outputs.present == 'true'
-        continue-on-error: true
         env:
           ANTHROPIC_API_KEY: ${{ secrets.RAGAS_ANTHROPIC_API_KEY || secrets.ANTHROPIC_API_KEY }}
           # The repository's key is organisation-level and needs a workspace
@@ -367,6 +368,17 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      # Ragas 2.3: a night under a floor fails. D-L4-9's two retrieval floors
+      # and D-EV-12's answer-quality floors, read from the two verdicts the
+      # steps above wrote; a verdict that is missing or a figure that was not
+      # measured fails too, because nothing measured is never nothing
+      # regressed. Runs after the upload so the outputs are kept either way.
+      - name: Hold the floors (D-L4-9, D-EV-12)
+        if: steps.key.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record rag-out/record-verdict.json | tee -a "$GITHUB_STEP_SUMMARY"
+
       # ── Auto-issue on a regression (dast.yml's issue_title pattern, by hand) ──
       # One open issue, updated nightly while a retrieval figure misses its
       # D-L4-9 floor (two consecutive misses after tuning is the Weaviate
@@ -380,9 +392,9 @@ jobs:
           JUDGE_OUTCOME: ${{ steps.judge.outcome }}
         run: |
           set -euo pipefail
-          missed="$(node -e 'try{const v=require("./rag-out/retrieval-verdict.json");process.stdout.write(v.retrieval&&v.retrieval.anyMissed?"true":"false")}catch{process.stdout.write("unread")}')"
-          if [ "$missed" = "false" ] && [ "$JUDGE_OUTCOME" = "success" ]; then echo "Nothing to report tonight."; exit 0; fi
-          body="$(cat rag-out/retrieval.md 2>/dev/null || echo 'The retrieval stage wrote no figures.')"$'\n\n'"Judge stage: ${JUDGE_OUTCOME}"$'\n\n'"Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          # The same reading the hold step makes: retrieval and answer-quality floors.
+          if held="$(npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record rag-out/record-verdict.json)" && [ "$JUDGE_OUTCOME" = "success" ]; then echo "Nothing to report tonight."; exit 0; fi
+          body="$(cat rag-out/retrieval.md 2>/dev/null || echo 'The retrieval stage wrote no figures.')"$'\n\n'"${held}"$'\n\n'"Judge stage: ${JUDGE_OUTCOME}"$'\n\n'"Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           existing="$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number,title --jq ".[] | select(.title == \"${TITLE}\") | .number" | head -n 1)"
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"

@@ -83,6 +83,24 @@ describe('the dated deferral', () => {
     });
 });
 
+describe('the night is blocking (Ragas 2.3)', () => {
+    it('carries no deferral: no step continues on error', () => {
+        expect(nonBlockingUntil(WORKFLOW_SRC)).toBeNull();
+        expect(JOB.steps.filter((s) => s['continue-on-error'] === true)).toEqual([]);
+    });
+
+    it('holds both verdicts to their floors, after the outputs are uploaded and without always()', () => {
+        const names = JOB.steps.map((s) => s.name);
+        const hold = step('Hold the floors (D-L4-9, D-EV-12)');
+        expect(hold?.run).toContain(
+            'npx tsx scripts/rag-eval/check.ts --hold-retrieval rag-out/retrieval-verdict.json --hold-record rag-out/record-verdict.json',
+        );
+        expect(hold?.run).toContain('set -euo pipefail');
+        expect(hold?.if).toBe("steps.key.outputs.present == 'true'");
+        expect(names.indexOf('Hold the floors (D-L4-9, D-EV-12)')).toBeGreaterThan(names.indexOf("Upload the night's outputs"));
+    });
+});
+
 describe('off unless switched on', () => {
     it('decides in the first step and conditions every later step on it', () => {
         const first = JOB.steps[0];

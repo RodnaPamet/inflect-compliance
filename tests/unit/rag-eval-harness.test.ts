@@ -41,7 +41,7 @@ import {
     librarySentences,
     slugOf,
 } from '../../scripts/rag-eval/corpus';
-import { checkProbeFile, checkRecordFile, meterFacts, metricCell } from '../../scripts/rag-eval/check';
+import { checkProbeFile, checkRecordFile, holdFloors, meterFacts, metricCell, type PrintedVerdict } from '../../scripts/rag-eval/check';
 import { chunkParagraphs } from '@/lib/knowledge/paragraph-chunker';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -76,6 +76,42 @@ describe('the Python harness writes records the TypeScript schema accepts', () =
         // Key order does not move it: canonical JSON.
         const reordered = Object.fromEntries(Object.entries(GOLDEN.retrieverRevision).reverse());
         expect(ragRetrieverRevisionId(reordered as typeof GOLDEN.retrieverRevision)).toBe(id);
+    });
+});
+
+describe('the night is held to its floors (Ragas 2.3)', () => {
+    const met = { value: 0.97, floor: 0.95, meets: true };
+    const retrieval = { decision: 'D-L4-9' as const, recallAt10VsExact: met, p95LatencyMs: { value: 15, floor: 300, meets: true }, allMet: true, anyMissed: false };
+    const answers = { decision: 'D-EV-12' as const, readings: [], allMet: true, underFloor: [] };
+    const probe: PrintedVerdict = { ok: true, retrieval };
+    const rec: PrintedVerdict = { ok: true, retrieval, answers, floorEligible: true };
+
+    it('holds when both verdicts were written and every floor is met', () => {
+        expect(holdFloors(probe, rec)).toEqual({ held: true, reasons: [] });
+    });
+
+    it('a missing verdict is not held: nothing measured is never nothing regressed', () => {
+        expect(holdFloors(null, rec).reasons).toEqual(['retrieval stage: no verdict was written']);
+        expect(holdFloors(probe, null).reasons).toEqual(['record: no verdict was written']);
+        expect(holdFloors(null, null).held).toBe(false);
+    });
+
+    it('a retrieval miss, and a figure that was not measured, are each not held', () => {
+        const low = { ...retrieval, recallAt10VsExact: { value: 0.93, floor: 0.95, meets: false } };
+        expect(holdFloors({ ok: true, retrieval: low }, rec).reasons).toEqual(['retrieval stage: recall@10 is 0.930, the floor (D-L4-9) is 0.95']);
+        const unmeasured = { ...retrieval, p95LatencyMs: { value: null, floor: 300, meets: null } };
+        expect(holdFloors(probe, { ...rec, retrieval: unmeasured }).held).toBe(false);
+    });
+
+    it('an answer-quality reading under floor is not held, and is named', () => {
+        const under = { kind: 'task' as const, measure: 'answerRelevancy' as const, value: 0.5, bound: 0.75, direction: 'AT_LEAST' as const, meets: false, covered: 37, cases: 37 };
+        const h = holdFloors(probe, { ...rec, answers: { ...answers, allMet: false, readings: [under], underFloor: [under] } });
+        expect(h.reasons).toEqual(['record: task answerRelevancy is 0.500, the bound is at least 0.75 (D-EV-12)']);
+    });
+
+    it('a run the budget stopped, and a record with no answer reading, are not held', () => {
+        expect(holdFloors(probe, { ...rec, floorEligible: false }).reasons).toEqual(['record: the budget stopped the run, so no answer-quality floor was read']);
+        expect(holdFloors(probe, { ok: true, retrieval, floorEligible: true }).reasons).toEqual(['record: no answer-quality reading was written']);
     });
 });
 
