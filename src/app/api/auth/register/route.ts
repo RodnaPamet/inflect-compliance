@@ -35,6 +35,7 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { TENANT_CREATE_LIMIT } from '@/lib/security/rate-limit';
 import { logger } from '@/lib/observability/logger';
 import { jsonResponse } from '@/lib/api-response';
+import { brandForRequest, type RequestBrand } from '@/lib/edition/request-brand';
 import { recordTenantCreated, recordUserSignup } from '@/lib/observability/business-metrics';
 
 // NOTE for whoever owns signup policy: this route has NO AUTH_TEST_MODE
@@ -64,10 +65,21 @@ import { recordTenantCreated, recordUserSignup } from '@/lib/observability/busin
 // and sends mail to an attacker-chosen recipient from our sending
 // domain. 3,600/hour from one IP was the ceiling.
 export const POST = withApiErrorHandling(
-    withValidatedBody(AuthActionSchema, async (_req, _ctx, body) => {
+    withValidatedBody(AuthActionSchema, async (req, _ctx, body) => {
         // Zod's discriminated union already rejects anything but
         // `register`, so there are no else branches to guard.
-        return await handleRegister(body);
+        // Infleqt Audit's hosts are invitation-only: an account for a pending
+        // invitation still registers there, a new workspace does not. Asked
+        // before anything else, so a refused request costs no HIBP call.
+        const brand = brandForRequest(req.headers);
+        if (body.orgName?.trim() && !brand.selfSignUpOffered) {
+            return refuse(
+                'SIGN_UP_BY_INVITATION_ONLY',
+                'New organizations are set up by invitation here.',
+                403,
+            );
+        }
+        return await handleRegister(body, brand);
     }),
     { rateLimit: { config: TENANT_CREATE_LIMIT, scope: 'self-service-register' } },
 );
@@ -104,7 +116,10 @@ function refuse(code: RegisterRefusal, error: string, status = 400) {
     return jsonResponse({ error, code }, { status });
 }
 
-async function handleRegister(body: { email: string; password: string; name: string; orgName?: string }) {
+async function handleRegister(
+    body: { email: string; password: string; name: string; orgName?: string },
+    brand: RequestBrand,
+) {
     const { email: rawEmail, password, name } = body;
     const orgName = body.orgName?.trim() || null;
     if (!rawEmail || !password || !name) {
@@ -181,7 +196,7 @@ async function handleRegister(body: { email: string; password: string; name: str
             throw err;
         }
         recordUserSignup({ signupSource: 'credentials' });
-        await issueEmailVerification(email, { userId: user.id }).catch(() => undefined);
+        await issueEmailVerification(email, { userId: user.id, brand }).catch(() => undefined);
         return jsonResponse({
             user: { id: user.id, email: user.email, name: user.name, role: null },
             // The sign-in that follows redeems the invitation; no workspace
@@ -263,7 +278,7 @@ async function handleRegister(body: { email: string; password: string; name: str
     // send the email; mailer failures are swallowed inside
     // issueEmailVerification so the register response is not held up
     // by SMTP latency or outages.
-    await issueEmailVerification(email, { userId: user.id }).catch(() => undefined);
+    await issueEmailVerification(email, { userId: user.id, brand }).catch(() => undefined);
 
     // The legacy `token` cookie that used to be minted here is gone. It
     // was a second session credential that bypassed every revocation

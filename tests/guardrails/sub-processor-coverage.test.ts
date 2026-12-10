@@ -285,6 +285,11 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     FILE_STORAGE_ROOT: 'local storage root config',
     FILE_ALLOWED_MIME: 'upload MIME allowlist config',
     FILE_MAX_SIZE_BYTES: 'upload size limit config',
+    // Infleqt Audit: which of this deployment's OWN hosts carry that name, and
+    // the sender address its workspaces' email defaults to. Both are sent
+    // through the SMTP relay already listed; neither names a new service.
+    AUDIT_EDITION_HOSTS: 'own-host list for the Infleqt Audit edition',
+    AUDIT_EDITION_SMTP_FROM: 'sender address config (same SMTP relay)',
     // Feature flags.
     AUTH_REQUIRE_EMAIL_VERIFICATION: 'feature flag',
     AUTH_TEST_MODE: 'test-only flag',

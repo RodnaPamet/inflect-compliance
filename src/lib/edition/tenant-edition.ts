@@ -13,6 +13,7 @@ import {
     NOT_IN_EDITION,
     coerceEdition,
     editionAdmitsFlatApiPath,
+    editionAdmitsPage,
     editionAdmitsTenantPath,
     isEditionGatedTenantPath,
     type ProductEdition,
@@ -49,12 +50,7 @@ export async function readTenantEdition(tenant: TenantRef): Promise<ProductEditi
 
 /** Whether the workspace's edition admits a tenant page path. */
 export async function tenantEditionAdmitsPage(tenantSlug: string, pathname: string | null | undefined): Promise<boolean> {
-    const edition = await readTenantEdition({ tenantSlug });
-    if (edition === 'COMPLIANCE') return true;
-    // No path to judge (the header is stamped by the middleware on every
-    // request): refuse, since nothing shows the page is in the edition.
-    if (!pathname) return false;
-    return editionAdmitsTenantPath(edition, pathname);
+    return editionAdmitsPage(await readTenantEdition({ tenantSlug }), pathname);
 }
 
 /**

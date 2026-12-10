@@ -47,7 +47,9 @@ import { NavItem } from './nav-item';
 // that can satisfy the assertion after the real import is deleted.
 import type { NavGlyph } from './nav-item';
 import { NavSection } from './nav-section';
-import { useEditionAdmits } from '@/lib/edition/use-edition';
+import { useEdition, useEditionAdmits } from '@/lib/edition/use-edition';
+import { brandNameFor } from '@/lib/edition/brand';
+import { InfleqtAuditMark } from './InfleqtAuditMark';
 import { useSidebarCollapsed } from './sidebar-collapse-context';
 
 // ─── Types ───
@@ -234,6 +236,10 @@ interface SidebarContentProps {
 export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }: SidebarContentProps) {
     const pathname = usePathname();
     const tc = useTranslations('common');
+    // The product this workspace's organization runs. The name is the same
+    // in every language, so it is not a message key.
+    const edition = useEdition();
+    const appName = edition === 'AUDIT' ? brandNameFor(edition) : tc('appName');
     const tn = useTranslations('nav');
     // The role under the user's name, by its label as the workspace switcher
     // shows it — the stored value only where no label exists (#5309).
@@ -270,7 +276,7 @@ export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }:
                         aria-label={
                             collapsed
                                 ? tn('expandSidebar')
-                                : tn('collapseSidebarNamed', { app: tc('appName') })
+                                : tn('collapseSidebarNamed', { app: appName })
                         }
                         aria-pressed={collapsed}
                         data-testid="sidebar-collapse-toggle"
@@ -282,17 +288,21 @@ export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }:
                         <Menu3 className="h-5 w-5 shrink-0" aria-hidden="true" />
                         {!collapsed && (
                             <span className="text-sm font-semibold text-content-emphasis truncate">
-                                {tc('appName')}
+                                {appName}
                             </span>
                         )}
                     </button>
                 ) : (
                     <div className="flex items-center gap-tight">
                         <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[var(--brand-emphasis)] to-[var(--brand-default)] flex items-center justify-center flex-shrink-0">
-                            <span className="text-content-inverted text-sm font-bold">IC</span>
+                            {edition === 'AUDIT' ? (
+                                <InfleqtAuditMark className="h-5 w-5 text-content-inverted" />
+                            ) : (
+                                <span className="text-content-inverted text-sm font-bold">IC</span>
+                            )}
                         </div>
                         <span className="text-sm font-semibold text-content-emphasis truncate">
-                            {tc('appName')}
+                            {appName}
                         </span>
                     </div>
                 )}

@@ -295,3 +295,65 @@ describe('the settings PUT body schema', () => {
         expect(() => UpdateNotificationSettingsSchema.parse({ tenantId: 'other-tenant' })).toThrow();
     });
 });
+
+describe('an Infleqt Audit workspace sends as Infleqt Audit (0d)', () => {
+    const saved = { from: process.env.SMTP_FROM, audit: process.env.AUDIT_EDITION_SMTP_FROM };
+    afterEach(() => {
+        for (const [k, v] of [['SMTP_FROM', saved.from], ['AUDIT_EDITION_SMTP_FROM', saved.audit]] as const) {
+            if (v === undefined) delete process.env[k];
+            else process.env[k] = v;
+        }
+    });
+
+    function dbFor(productEdition: 'AUDIT' | 'COMPLIANCE' | null): SettingsDb {
+        return {
+            tenantNotificationSettings: { findUnique: async () => null },
+            tenant: {
+                findUnique: async () => ({ organization: productEdition ? { productEdition } : null }),
+            },
+        } as unknown as SettingsDb;
+    }
+
+    it('defaults to its own name and the audit sender address', async () => {
+        process.env.SMTP_FROM = 'noreply@inflect.example';
+        process.env.AUDIT_EDITION_SMTP_FROM = 'noreply@audit.example';
+        const s = await getTenantNotificationSettings(dbFor('AUDIT'), 't1');
+        expect(s.defaultFromName).toBe('Infleqt Audit');
+        expect(s.defaultFromEmail).toBe('noreply@audit.example');
+    });
+
+    it('falls back to the deployment sender while no audit address is configured', async () => {
+        process.env.SMTP_FROM = 'noreply@inflect.example';
+        delete process.env.AUDIT_EDITION_SMTP_FROM;
+        const s = await getTenantNotificationSettings(dbFor('AUDIT'), 't1');
+        expect(s.defaultFromName).toBe('Infleqt Audit');
+        expect(s.defaultFromEmail).toBe('noreply@inflect.example');
+    });
+
+    it('leaves every other workspace as it was, even with an audit address set', async () => {
+        process.env.SMTP_FROM = 'noreply@inflect.example';
+        process.env.AUDIT_EDITION_SMTP_FROM = 'noreply@audit.example';
+        for (const edition of ['COMPLIANCE', null] as const) {
+            const s = await getTenantNotificationSettings(dbFor(edition), 't1');
+            expect(s.defaultFromName).toBe('Inflect Compliance');
+            expect(s.defaultFromEmail).toBe('noreply@inflect.example');
+        }
+    });
+
+    it('a saved sender wins over the defaults', async () => {
+        const db = {
+            tenantNotificationSettings: {
+                findUnique: async () => ({
+                    enabled: true,
+                    defaultFromName: 'Acme Audit LLP',
+                    defaultFromEmail: 'audit@acme.example',
+                    complianceMailbox: null,
+                    mutedInAppTypes: [],
+                }),
+            },
+            tenant: { findUnique: async () => ({ organization: { productEdition: 'AUDIT' } }) },
+        } as unknown as SettingsDb;
+        const s = await getTenantNotificationSettings(db, 't1');
+        expect(s).toMatchObject({ defaultFromName: 'Acme Audit LLP', defaultFromEmail: 'audit@acme.example' });
+    });
+});

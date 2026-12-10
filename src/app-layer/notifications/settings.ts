@@ -9,7 +9,10 @@ import type { NotificationType } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '../types';
-import { deploymentSenderAddress } from '@/lib/email/sender-identity';
+import { auditEditionSenderAddress, deploymentSenderAddress } from '@/lib/email/sender-identity';
+import { logger } from '@/lib/observability/logger';
+import { brandNameFor } from '@/lib/edition/brand';
+import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
 
 export interface TenantNotificationSettingsData {
     enabled: boolean;
@@ -39,17 +42,41 @@ export interface TenantNotificationSettingsData {
  * `550 ... domain is not verified`. See `@/lib/email/sender-identity` for the
  * full account; the point of importing it is that there is now one thing to set.
  */
-function defaults(): TenantNotificationSettingsData {
+function defaults(edition: ProductEdition): TenantNotificationSettingsData {
     return {
         enabled: true,
-        defaultFromName: 'Inflect Compliance',
-        defaultFromEmail: deploymentSenderAddress(),
+        // The product the workspace's organization runs: an Infleqt Audit
+        // firm's clients must not get their requests from "Inflect Compliance".
+        defaultFromName: brandNameFor(edition),
+        defaultFromEmail: edition === 'AUDIT' ? auditEditionSenderAddress() : deploymentSenderAddress(),
         complianceMailbox: null,
         // Nothing muted. A tenant that has never opened the page is notified
         // about everything, which is the behaviour every row had before the
         // column existed.
         mutedInAppTypes: [],
     };
+}
+
+/**
+ * The edition the defaults are worded for. A read that fails keeps the
+ * sender every workspace had before editions existed, and says so in the
+ * log: a branding read must not stop a workspace's email.
+ */
+async function editionForDefaults(db: PrismaTx, tenantId: string): Promise<ProductEdition> {
+    try {
+        // Through the caller's handle, so the read is inside its transaction.
+        const row = await db.tenant.findUnique({
+            where: { id: tenantId },
+            select: { organization: { select: { productEdition: true } } },
+        });
+        return coerceEdition(row?.organization?.productEdition ?? null);
+    } catch (err) {
+        logger.warn('notification settings: edition unreadable, default sender kept', {
+            component: 'notifications',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return 'COMPLIANCE';
+    }
 }
 
 /**
@@ -85,7 +112,7 @@ export async function getTenantNotificationSettings(
     const row = await db.tenantNotificationSettings.findUnique({
         where: { tenantId },
     });
-    if (!row) return defaults();
+    if (!row) return defaults(await editionForDefaults(db, tenantId));
     return {
         enabled: row.enabled,
         defaultFromName: row.defaultFromName,
@@ -149,7 +176,7 @@ export async function updateTenantNotificationSettings(
         where: { tenantId: ctx.tenantId },
         create: {
             tenantId: ctx.tenantId,
-            ...defaults(),
+            ...defaults(await editionForDefaults(db, ctx.tenantId)),
             ...supplied,
         },
         update: supplied,

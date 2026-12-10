@@ -16,6 +16,7 @@ import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/lib/auth/password-li
 import { EMAIL_NOT_VERIFIED_SIGN_IN_ERROR, isRegisterRefusal } from '@/lib/auth/register-refusals';
 import { loginErrorKey, ssoRequiredWorkspace } from './login-error';
 import { SsoSignIn } from './SsoSignIn';
+import { InfleqtAuditMark } from '@/components/layout/InfleqtAuditMark';
 
 function extractErrorMessage(value: unknown, fallback: string): string {
     if (typeof value === 'string') return value;
@@ -65,6 +66,11 @@ function LoginForm() {
     // + register toggle. `true` = credentials is registered (dev, or prod
     // with AUTH_TEST_MODE=1), show the form.
     const [credentialsEnabled, setCredentialsEnabled] = useState<boolean | null>(null);
+    // Which product this HOST is (/api/auth/ui-config). Until it answers the
+    // page reads as Inflect Compliance and offers no sign-up: a host that is
+    // invitation-only must never flash a "create your organization" link.
+    const [auditHost, setAuditHost] = useState(false);
+    const [selfSignUpOffered, setSelfSignUpOffered] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -81,6 +87,9 @@ function LoginForm() {
                 .catch(() => null),
         ]).then(([providers, uiConfig]) => {
             if (cancelled) return;
+            setAuditHost(uiConfig?.brand === 'AUDIT');
+            // Absent (an older server) reads as offered, as it always was.
+            setSelfSignUpOffered(uiConfig?.selfSignUpOffered !== false);
             if (uiConfig?.credentialsFormHidden === true) {
                 setCredentialsEnabled(false);
                 return;
@@ -205,10 +214,15 @@ function LoginForm() {
                 {/* Logo wordmark — the shield mark moved to the AISVS L2
                     compliance badge below the sign-in options. */}
                 <div className="text-center mb-8 animate-fadeIn">
+                    {auditHost && (
+                        <InfleqtAuditMark className="mx-auto mb-3 h-10 w-10 text-[var(--brand-default)]" />
+                    )}
                     <Heading level={1}>
-                        {t('title')}
+                        {auditHost ? t('titleAudit') : t('title')}
                     </Heading>
-                    <p className="text-content-muted text-sm mt-1">{t('subtitle')}</p>
+                    <p className="text-content-muted text-sm mt-1">
+                        {auditHost ? t('subtitleAudit') : t('subtitle')}
+                    </p>
                 </div>
 
                 {/* Form */}
@@ -355,7 +369,14 @@ function LoginForm() {
 
                             <div className="mt-6 text-center text-sm text-content-muted">
                                 {mode === 'login' ? (
-                                    <span>{t('noAccount')} <TextButton onClick={() => setMode('register')} tone="underline" className="text-content-emphasis">{t('registerLink')}</TextButton></span>
+                                    // An invitation's account registers on any
+                                    // host; a new organization only where the
+                                    // host offers sign-up.
+                                    selfSignUpOffered || forInvite ? (
+                                        <span>{t('noAccount')} <TextButton onClick={() => setMode('register')} tone="underline" className="text-content-emphasis">{t('registerLink')}</TextButton></span>
+                                    ) : (
+                                        <span id="login-invitation-only">{t('invitationOnly')}</span>
+                                    )
                                 ) : (
                                     <span>{t('hasAccount')} <TextButton onClick={() => setMode('login')} tone="underline" className="text-content-emphasis">{t('signInLink')}</TextButton></span>
                                 )}

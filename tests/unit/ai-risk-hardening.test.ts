@@ -27,7 +27,11 @@
 */
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: async (_ctx: unknown, fn: (db: unknown) => unknown) =>
-        fn({ tenantSecuritySettings: { findUnique: async () => null } }),
+        fn({
+            tenantSecuritySettings: { findUnique: async () => null },
+            // A workspace with no organization: Inflect Compliance.
+            tenant: { findUnique: async () => ({ organization: null }) },
+        }),
 }));
 
 import { sanitizeAsset, sanitizeProviderInput, describePayload } from '@/app-layer/ai/risk-assessment/privacy-sanitizer';

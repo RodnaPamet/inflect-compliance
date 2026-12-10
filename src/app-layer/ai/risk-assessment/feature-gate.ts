@@ -13,6 +13,7 @@
  * `checkFeatureGate` remains synchronous and evaluates gates 1-3 only;
  * it is an advisory pre-check, never the enforcement seam.
  */
+import { coerceEdition } from '@/lib/edition/edition';
 import { forbidden } from '@/lib/errors/types';
 import type { RequestContext } from '@/app-layer/types';
 import { env } from '@/env';
@@ -92,6 +93,8 @@ export const AI_GATE_REFUSAL = {
     PLAN_REQUIRED: 'AI_PLAN_REQUIRED',
     /** The plan gate could not be applied (misconfigured or unreadable). */
     PLAN_UNVERIFIED: 'AI_PLAN_UNVERIFIED',
+    /** The workspace's organization runs Infleqt Audit, which has no AI features. */
+    NOT_IN_EDITION: 'AI_NOT_IN_EDITION',
 } as const;
 export type AiGateRefusal = (typeof AI_GATE_REFUSAL)[keyof typeof AI_GATE_REFUSAL];
 
@@ -217,12 +220,37 @@ async function checkTenantToggle(
 ): Promise<FeatureGateResult> {
     const column = columnForFeature(feature);
     try {
-        const row = await runInTenantContext(ctx, (db) =>
-            db.tenantSecuritySettings.findUnique({
+        // Infleqt Audit has no AI features (owner decision 2026-12-10). The
+        // edition gate already refuses every AI route; this refuses an AI
+        // usecase reached from a section the edition keeps. The edition rides
+        // on the same read as the switches, and is read from the workspace
+        // row when there is no settings row, so no workspace escapes it.
+        const { row, edition } = await runInTenantContext(ctx, async (db) => {
+            const settings = await db.tenantSecuritySettings.findUnique({
                 where: { tenantId: ctx.tenantId },
-                select: { [AI_MASTER_COLUMN]: true, [column]: true } as Record<string, true>,
-            }),
-        );
+                select: {
+                    [AI_MASTER_COLUMN]: true,
+                    [column]: true,
+                    tenant: { select: { organization: { select: { productEdition: true } } } },
+                } as Record<string, unknown>,
+            });
+            if (settings !== null) {
+                const nested = (settings as { tenant?: { organization?: { productEdition?: string } | null } }).tenant;
+                return { row: settings, edition: coerceEdition(nested?.organization?.productEdition ?? null) };
+            }
+            const workspace = await db.tenant.findUnique({
+                where: { id: ctx.tenantId },
+                select: { organization: { select: { productEdition: true } } },
+            });
+            return { row: null, edition: coerceEdition(workspace?.organization?.productEdition ?? null) };
+        });
+        if (edition === 'AUDIT') {
+            return {
+                allowed: false,
+                reason: 'AI features are not part of Infleqt Audit',
+                code: AI_GATE_REFUSAL.NOT_IN_EDITION,
+            };
+        }
         // NO ROW is not a refusal. A tenant that has never opened the settings
         // page has no row, and the schema defaults are all `true` — so the
         // absence means "inherits whatever env allows", which is what the

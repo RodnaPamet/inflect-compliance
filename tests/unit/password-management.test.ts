@@ -120,6 +120,29 @@ describe('issuePasswordReset', () => {
         expect(recordPasswordResetRequested).toHaveBeenCalledTimes(1);
     });
 
+    it('speaks in the request host brand and links to the Infleqt Audit host (0d)', async () => {
+        mockPrisma.user.findUnique.mockResolvedValue({
+            id: 'u1',
+            email: 'real@example.com',
+            passwordHash: '$2b$12$abcdefghijklmnopqrstuv',
+        });
+        mockPrisma.passwordResetToken.deleteMany.mockResolvedValue({ count: 0 });
+        mockPrisma.passwordResetToken.create.mockResolvedValue({});
+
+        await issuePasswordReset('real@example.com', {
+            brand: { name: 'Infleqt Audit', origin: 'https://audit.infleqt.io' },
+        });
+        const mail = mockSendEmail.mock.calls[0][0];
+        expect(mail.text).toContain('reset your Infleqt Audit password');
+        expect(mail.text).not.toContain('Inflect Compliance');
+        expect(mail.text).toMatch(/https:\/\/audit\.infleqt\.io\/reset-password\?token=[a-f0-9]+/);
+        expect(mail.html).toContain('href="https://audit.infleqt.io/reset-password?token=');
+
+        mockSendEmail.mockClear();
+        await issuePasswordReset('real@example.com');
+        expect(mockSendEmail.mock.calls[0][0].text).toContain('reset your Inflect Compliance password');
+    });
+
     it('swallows a mailer failure — the token row is already committed', async () => {
         mockPrisma.user.findUnique.mockResolvedValue({
             id: 'u1',

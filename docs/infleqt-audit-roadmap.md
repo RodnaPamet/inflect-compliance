@@ -22,6 +22,19 @@
 - **Navigation** (0c). In such a workspace the side menu, the command palette,
   the admin hub, search results and the notification list offer only what the
   edition lists.
+- **Branding and sign-up** (0d). Such a workspace's side menu shows the
+  Infleqt Audit name and mark, and its own email defaults to that name and to
+  `AUDIT_EDITION_SMTP_FROM` (the deployment sender while that is unset). On an
+  Infleqt Audit host (`AUDIT_EDITION_HOSTS`, `audit.infleqt.io` by default) the
+  sign-in page carries that name and mark and offers no "create your
+  organization": the register route refuses one there
+  (`SIGN_UP_BY_INVITATION_ONLY`), and an invitation's account still registers.
+  Verification and password-reset emails asked for on that host carry its name
+  and link to it. The host picks wording only; what a signed-in person reaches
+  is the organization's edition. DNS and the proxy for the domain are 5a.
+- **No AI** (0d). Every AI route is outside the edition, the app shows no
+  assistant to such a workspace, and the AI feature gate refuses it
+  (`AI_NOT_IN_EDITION`) whatever its own AI switches say.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -223,5 +236,9 @@ issue.
 
 ## Open decisions
 
-1. The domain's name and the logo (needed by Phase 5).
-2. Which ERP comes first (Phase 9).
+1. Which ERP comes first (Phase 9).
+
+Settled on 2026-12-10: the domain is `audit.infleqt.io`; the logo is a "Q"
+whose tail is a tick; the sign-in methods are Inflect's own, with no public
+sign-up on that domain; the audit firms' email sender is a setting, with the
+deployment sender as its placeholder until the domain's mail is verified.

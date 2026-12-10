@@ -80,11 +80,11 @@ import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/lib/auth/passwords';
 const en = jest.requireActual('../../messages/en.json');
 const bg = jest.requireActual('../../messages/bg.json');
 
-function post(body: Record<string, unknown>) {
+function post(body: Record<string, unknown>, extraHeaders: Record<string, string> = {}) {
     return POST(
         new NextRequest('http://localhost/api/auth/register', {
             method: 'POST',
-            headers: { 'content-type': 'application/json' },
+            headers: { 'content-type': 'application/json', ...extraHeaders },
             body: JSON.stringify({ action: 'register', ...body }),
         }),
         { params: Promise.resolve({}) } as never,
@@ -180,6 +180,35 @@ describe('POST /api/auth/register without a workspace name (#4689)', () => {
         expect(mockCreateUser).toHaveBeenCalledTimes(1);
         expect(mockCreateTenant).not.toHaveBeenCalled();
         expect(mockCreateMembership).not.toHaveBeenCalled();
+    });
+});
+
+describe('POST /api/auth/register on an Infleqt Audit host (0d)', () => {
+    const auditHost = { 'x-forwarded-host': 'audit.infleqt.io' };
+
+    it('refuses a new organization there, before any password work or write', async () => {
+        const res = await post({ ...base, orgName: 'Acme' }, auditHost);
+        expect(res.status).toBe(403);
+        expect((await res.json()).code).toBe('SIGN_UP_BY_INVITATION_ONLY');
+        expect(mockHibp).not.toHaveBeenCalled();
+        expect(mockFindUser).not.toHaveBeenCalled();
+        expect(mockCreateTenant).not.toHaveBeenCalled();
+        expect(mockCreateUser).not.toHaveBeenCalled();
+    });
+
+    it('still registers the account for a live invitation there', async () => {
+        cookie.value = 'tok-1';
+        mockPreview.mockResolvedValue({ matchesSession: true });
+        const res = await post(base, auditHost);
+        expect(res.status).toBe(200);
+        expect((await res.json()).tenant).toBeNull();
+        expect(mockCreateUser).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves every other host as it was', async () => {
+        const res = await post({ ...base, orgName: 'Acme' }, { 'x-forwarded-host': 'inflect.example.com' });
+        expect(res.status).toBe(200);
+        expect(mockCreateTenant).toHaveBeenCalledTimes(1);
     });
 });
 

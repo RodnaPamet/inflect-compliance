@@ -45,6 +45,8 @@ jest.mock('@/lib/db-context', () => ({
                 // below assert something other than what it says. `null` = no
                 // settings row = the schema defaults = all four toggles on.
                 tenantSecuritySettings: { findUnique: async () => null },
+                // A workspace with no organization: Inflect Compliance.
+                tenant: { findUnique: async () => ({ organization: null }) },
             });
         },
     ),

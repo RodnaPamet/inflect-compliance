@@ -406,6 +406,9 @@
   "login": {
     "title": "Inflect Compliance",
     "subtitle": "ISO 27001 · SOC 2 · NIS2",
+    "titleAudit": "Infleqt Audit",
+    "subtitleAudit": "Audit requests, evidence and findings in one place",
+    "invitationOnly": "Accounts are created by invitation from your audit firm.",
     "signIn": "Sign in to your account",
     "register": "Create your organization",
     "email": "Email",
@@ -486,7 +489,8 @@
       "EMAIL_ALREADY_REGISTERED": "An account with this email already exists. Sign in instead, or reset your password.",
       "WORKSPACE_NAME_REQUIRED": "Enter a name for your organization.",
       "INVITE_UNAVAILABLE": "Your invitation is no longer available. Ask your admin to send a new one.",
-      "INVITE_EMAIL_MISMATCH": "Register with the email address your invitation was sent to."
+      "INVITE_EMAIL_MISMATCH": "Register with the email address your invitation was sent to.",
+      "SIGN_UP_BY_INVITATION_ONLY": "Accounts here are created by invitation. Ask your audit firm to invite you."
     }
   },
   "nav": {
