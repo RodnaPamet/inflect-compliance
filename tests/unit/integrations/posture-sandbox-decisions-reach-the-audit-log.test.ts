@@ -101,7 +101,12 @@ import type { SandboxDecision } from '@/lib/agentic/openshell/sandbox-decisions'
  * occur. `tsc` caught it. Asserting the action below is what keeps it caught
  * even where a future reader loosens the type.
  */
-const CREATED: SandboxDecision = { kind: 'sandbox-created', sandboxId: 'sbx-1' };
+// name !== id, deliberately — #6204/#6207.
+const CREATED: SandboxDecision = {
+    kind: 'sandbox-created',
+    sandboxId: 'sbx-1',
+    sandboxName: 'posture-quail',
+};
 const CREATED_ACTION = 'OPENSHELL_SANDBOX_CREATED';
 
 function checkInput(provider: string, tenantId: string, jobRunId?: string): CheckInput {

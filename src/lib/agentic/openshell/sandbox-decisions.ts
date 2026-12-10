@@ -65,7 +65,19 @@ export type RefusalReason =
  * what row it writes.
  */
 export type SandboxDecision =
-    | { readonly kind: 'sandbox-created'; readonly sandboxId: string }
+    | {
+          readonly kind: 'sandbox-created';
+          /** What a RECORD names. The audit row writes this one. */
+          readonly sandboxId: string;
+          /**
+           * The gateway's CANONICAL NAME for it — #6207.
+           *
+           * Carried so the LEASE can store it, because a lease is what the kill
+           * switch's sweep deletes from and the gateway resolves only the name
+           * (#6204). Not written to the audit row: a record names the id.
+           */
+          readonly sandboxName: string;
+      }
     | {
           readonly kind: 'execution-refused';
           readonly reason: RefusalReason;

@@ -44,6 +44,7 @@
  */
 import { runInTenantContext } from '@/lib/db-context';
 import { sweepOpenSandboxLeases } from '@/app-layer/integrations/openshell-sandbox-leases';
+import { killSandboxDeleterFromEnv } from '@/app-layer/integrations/cloud-posture/sandboxed-collector-exec';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, conflict, forbidden, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
@@ -194,11 +195,17 @@ export async function engageKillSwitch(
     ctx: RequestContext,
     input: { agentId?: string | null; reason: string },
     /**
-     * Injected sandbox deletion — #4568. Absent in production today, because
-     * nothing constructs a transport yet; a test supplies one to drive the
-     * sweep's arms. Optional and third, so every existing caller is unchanged.
+     * Injected sandbox deletion — #4568, and it takes the gateway's NAME
+     * rather than its id (#6204/#6207): a delete addressed by id matches
+     * nothing, answers ALREADY_ABSENT and leaves the container running.
+     *
+     * Still optional and still third, so every existing caller is unchanged
+     * and a test can drive the sweep's arms. What changed is that there is
+     * now a PRODUCTION supplier behind it — see the call site, where
+     * `killSandboxDeleterFromEnv()` fills it in and returns `undefined`
+     * while `KILL_DELETES_SANDBOXES_ACTIVE` is false, which it is.
      */
-    deps?: { readonly deleteSandbox?: (sandboxId: string) => Promise<void> },
+    deps?: { readonly deleteSandbox?: (sandboxName: string) => Promise<void> },
 ): Promise<KillSwitchRecord> {
     assertAgentGovernanceWrite(ctx, 'agent_kill_switch');
     const reason = requireReason(input.reason, 'reason');
@@ -297,7 +304,15 @@ export async function engageKillSwitch(
         const sweep = await sweepOpenSandboxLeases(db, {
             tenantId: ctx.tenantId,
             agentId,
-            deleteSandbox: deps?.deleteSandbox,
+            /*
+                An injected deleter still wins, so a test drives the arms
+                exactly as before. Otherwise the production supplier, which is
+                `undefined` unless the source constant is flipped AND the deploy
+                holds a client identity — so today this is still a sweep that
+                enumerates and deletes nothing, recorded as `transport-absent`
+                with the count it would have reached (#6207).
+            */
+            deleteSandbox: deps?.deleteSandbox ?? killSandboxDeleterFromEnv(),
         });
         /*
             Resolved into locals BEFORE the sink, the same reason the engage

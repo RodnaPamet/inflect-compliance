@@ -374,6 +374,14 @@ describe('D4 — OpenShell carries no MCP rules, pipelock stays the only mediato
         // rule. A pin is a statement about which bytes the sandbox boots, not
         // about what the agent may do; pipelock stays the only mediator.
         'src/lib/agentic/openshell/collector-image.ts',
+        // #6207: whether a KILL may delete the sandboxes it finds. A leaf module
+        // holding one boolean literal and importing nothing, so it mediates no
+        // tool and carries no MCP rule — and deliberately not a mediator even
+        // when flipped: it gates an act of the KILL SWITCH, the control that
+        // stops an agent, not a channel an agent can reach. pipelock stays the
+        // only mediator of what the agent may DO. Caught by the completeness
+        // test below rather than by review, for the sixth time.
+        'src/lib/agentic/openshell/kill-deletes-sandboxes.ts',
         // 5/4.2 (#4561): the production transport — gRPC over mTLS. A pure
         // wire client: it mediates no tool and carries no MCP rule, and the
         // only thing it can reach is the gateway it was given a certificate

@@ -41,7 +41,17 @@ import { DELETION_IS_SETTLED } from '@/lib/agentic/openshell/transport';
 import type { SandboxDecision } from '@/lib/agentic/openshell/sandbox-decisions';
 
 export interface SandboxLease {
+    /** What a RECORD names — this row, a decision row, an execution. */
     readonly sandboxId: string;
+    /**
+     * The gateway's CANONICAL NAME — what a delete call must send (#6207).
+     *
+     * `sandboxId` carried a comment saying it was "what a delete call takes".
+     * Measured against the live 0.1.10 gateway: it is not. A get by NAME finds
+     * the sandbox and a get by id does not, so a deleter wired to the id
+     * no-ops, answers ALREADY_ABSENT and leaves the container running (#6204).
+     */
+    readonly sandboxName: string;
     readonly providerName: string;
     readonly ownerJob: string;
     readonly openedAt: Date;
@@ -60,6 +70,8 @@ export interface SandboxLease {
 export async function openSandboxLease(db: PrismaTx, input: {
     readonly tenantId: string;
     readonly sandboxId: string;
+    /** The gateway's canonical name, for the sweep's delete — #6207. */
+    readonly sandboxName: string;
     readonly providerName: string;
     readonly ownerJob: string;
 }): Promise<void> {
@@ -75,6 +87,7 @@ export async function openSandboxLease(db: PrismaTx, input: {
         create: {
             tenantId: input.tenantId,
             sandboxId: input.sandboxId,
+            sandboxName: input.sandboxName,
             providerName: input.providerName,
             ownerJob: input.ownerJob,
         },
@@ -118,7 +131,15 @@ export async function listOpenSandboxLeases(db: PrismaTx, tenantId: string): Pro
     const rows = await db.openShellSandboxLease.findMany({
         where: { tenantId },
         orderBy: { openedAt: 'asc' },
-        select: { sandboxId: true, providerName: true, ownerJob: true, openedAt: true },
+        select: {
+            sandboxId: true,
+            // Selected because the sweep deletes by it. A lease read without
+            // it is a lease nobody can delete — #6207.
+            sandboxName: true,
+            providerName: true,
+            ownerJob: true,
+            openedAt: true,
+        },
     });
     return rows;
 }
@@ -150,6 +171,7 @@ export async function maintainSandboxLease(db: PrismaTx, input: {
         await openSandboxLease(db, {
             tenantId: input.tenantId,
             sandboxId: decision.sandboxId,
+            sandboxName: decision.sandboxName,
             providerName: input.providerName,
             ownerJob: input.ownerJob,
         });
@@ -204,7 +226,7 @@ export async function sweepOpenSandboxLeases(db: PrismaTx, input: {
     /** Null for a TENANT or PLATFORM kill; an id narrows it. */
     readonly agentId: string | null;
     /** Absent in production today. Without one, nothing is deleted. */
-    readonly deleteSandbox?: (sandboxId: string) => Promise<void>;
+    readonly deleteSandbox?: (sandboxName: string) => Promise<void>;
 }): Promise<SandboxSweep> {
     /*
         AGENT-SCOPED KILLS REACH NOTHING, and that is stated rather than
@@ -232,7 +254,9 @@ export async function sweepOpenSandboxLeases(db: PrismaTx, input: {
     let failed = 0;
     for (const lease of leases) {
         try {
-            await input.deleteSandbox(lease.sandboxId);
+            // THE NAME. Addressed by id this deletes nothing, answers
+            // ALREADY_ABSENT and leaves the container running — #6204/#6207.
+            await input.deleteSandbox(lease.sandboxName);
             // The LEASE is closed by the delete's own decision, through the
             // same hook that opened it — not from here. Two writers for one row
             // is how a lease gets closed for a sandbox that is still running.

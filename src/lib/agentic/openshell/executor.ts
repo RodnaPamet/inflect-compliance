@@ -161,7 +161,7 @@ export function openShellToolExecutor(
             await record({ kind: 'execution-refused', reason: 'creation-failed' });
             throw e;
         }
-        await record({ kind: 'sandbox-created', sandboxId: sandbox.id });
+        await record({ kind: 'sandbox-created', sandboxId: sandbox.id, sandboxName: sandbox.name });
 
         try {
             // Before the exec, and allowed to throw: see the hook's own note.
