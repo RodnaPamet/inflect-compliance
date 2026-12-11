@@ -118,6 +118,19 @@
   the members page or by a campaign (`CLIENT_MEMBERSHIP_STAYS_CLIENT`). Nothing
   writes the value: no invitation, role change, SCIM, Entra mapping or JIT path
   accepts it. Its one writer, the firm's invitation, is step 2c.
+- **Client levels and scope** (2b). A Client's membership carries a level,
+  `MANAGER` or `CONTRIBUTOR` (`TenantMembership.clientLevel`, set exactly when
+  the role is `CLIENT`, held by a CHECK), which `getClientCtx` reads fresh onto
+  `ctx.client`. One module decides what a Client reads and does
+  (`src/lib/client/scope-rules.ts`, thrown on by
+  `src/app-layer/policies/client-scope.ts`): it reads only requests out with
+  the company (Open, Submitted, Returned, Accepted); a manager reads all of
+  them and a contributor only those asked of it; linking, submitting and
+  commenting are for the person a request is asked of; a manager adds
+  colleagues to a request while the company is answering, and adding never
+  takes anyone off. A request a Client does not see reads as missing. An
+  active Client is a person a request can be sent to, without holding the
+  evidence permissions. The Client's pages and actions come in Phase 3.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -182,6 +195,10 @@ only the requests asked of their company and a dashboard of them.
 | 41 | (1H) A partner who opened clients leaves the firm without them: the partner or manager removing them becomes each such client's Owner, and the leaver's membership goes. |
 | 42 | (2a) A Client's pages live at `/t/<slug>/client`, and their API at `/api/t/<slug>/client`. |
 | 43 | (2a) The role is labelled Client, in Bulgarian Клиент. |
+| 44 | (2b) A Client sees a request from Open onward: Open, Submitted, Returned and Accepted. A draft stays the auditors' own, and a cancelled request disappears from the client's view. |
+| 45 | (2b) Anyone on the client side a request is asked of may submit it, contributor or manager. |
+| 46 | (2b) On a request not asked of them, a Client manager reads it and adds colleagues to it; to act on it, they add themselves. |
+| 47 | (2b) A manager's reassignment only adds people: nobody already on the request is taken off. |
 
 ## Rules every step obeys
 

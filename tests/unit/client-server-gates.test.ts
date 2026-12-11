@@ -23,6 +23,7 @@ jest.mock('@/lib/auth', () => ({
 
 let membershipRole = 'CLIENT';
 let orgEdition = 'COMPLIANCE';
+let clientLevel: string | null | undefined = 'CONTRIBUTOR';
 jest.mock('@/lib/tenant-context', () => {
     const actual = jest.requireActual('@/lib/tenant-context');
     return {
@@ -44,6 +45,7 @@ jest.mock('@/lib/prisma', () => {
         userSession: { findUnique: jest.fn(async () => null) },
         tenantIdentityProvider: { findMany: jest.fn(async () => []) },
         organization: { findUnique: jest.fn(async () => ({ productEdition: orgEdition })) },
+        tenantMembership: { findFirst: jest.fn(async () => (clientLevel === undefined ? null : { clientLevel })) },
     };
     return { __esModule: true, default: prisma, prisma };
 });
@@ -67,13 +69,14 @@ jest.mock('@/lib/observability/context', () => ({
 }));
 
 import { NextRequest } from 'next/server';
-import { CLIENT_SCOPE, NOT_CLIENT, getClientCtx, getLegacyCtx, getTenantCtx } from '@/app-layer/context';
+import { CLIENT_LEVEL_UNREADABLE, CLIENT_SCOPE, NOT_CLIENT, getClientCtx, getLegacyCtx, getTenantCtx } from '@/app-layer/context';
 import { appFrameRefusalHome } from '@/lib/server/external-auditor-frame.server';
 
 const api = (path: string) => new NextRequest(`http://localhost${path}`);
 
 beforeEach(() => {
     membershipRole = 'CLIENT';
+    clientLevel = 'CONTRIBUTOR';
     orgEdition = 'COMPLIANCE';
     stampedPath = null;
     redirectMock.mockClear();
@@ -187,6 +190,25 @@ describe('getClientCtx, the namespace\'s own builder', () => {
     it('admits a CLIENT in an audit firm\'s workspace', async () => {
         orgEdition = 'AUDIT';
         await expect(getClientCtx({ tenantSlug: 'acme' })).resolves.toMatchObject({ role: 'CLIENT', tenantId: 'tenant-a' });
+    });
+
+    it.each(['MANAGER', 'CONTRIBUTOR'])('carries the membership\'s level (%s) on ctx.client, read fresh', async (level) => {
+        orgEdition = 'AUDIT';
+        clientLevel = level;
+        await expect(getClientCtx({ tenantSlug: 'acme' })).resolves.toMatchObject({ client: { level } });
+    });
+
+    it.each([
+        ['no ACTIVE membership row', undefined],
+        ['no level', null],
+        ['a level this build does not know', 'OBSERVER'],
+    ])('refuses a CLIENT with %s (CLIENT_LEVEL_UNREADABLE), never guessing a level', async (_label, level) => {
+        orgEdition = 'AUDIT';
+        clientLevel = level as string | null | undefined;
+        await expect(getClientCtx({ tenantSlug: 'acme' })).rejects.toMatchObject({
+            status: 403,
+            message: CLIENT_LEVEL_UNREADABLE,
+        });
     });
 
     it('refuses a CLIENT membership outside the audit edition', async () => {

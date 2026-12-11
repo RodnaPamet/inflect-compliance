@@ -301,7 +301,10 @@ interface Eligibility {
 /**
  * Who among `userIds` may stand on each side, from their own permissions: a
  * requester is an ACTIVE member on the audit fieldwork floor, a requestee an
- * ACTIVE member holding `evidence.upload`. One read for any number of people.
+ * ACTIVE member holding `evidence.upload`, or an ACTIVE Client (Infleqt Audit
+ * 2b): a Client holds no permission key and answers only the requests asked of
+ * it, through its own namespace (`src/lib/client/scope-rules.ts`). One read
+ * for any number of people.
  */
 async function readEligibility(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Eligibility> {
     const ids = [...new Set(userIds)];
@@ -318,7 +321,7 @@ async function readEligibility(db: PrismaTx, ctx: RequestContext, userIds: reado
         if (mayDoAuditFieldwork({ permissions: computePermissions(m.customRole?.baseRole ?? m.role), appPermissions })) {
             requester.add(m.userId);
         }
-        if (appPermissions.evidence.upload === true) requestee.add(m.userId);
+        if (appPermissions.evidence.upload === true || m.role === 'CLIENT') requestee.add(m.userId);
     }
     return { requester, requestee };
 }
@@ -349,7 +352,7 @@ function assertPeopleFit(
         });
     }
     if (requesteeIds.some((id) => !eligibility.requestee.has(id))) {
-        throw badRequest('Every person a request is sent to must be an active member who can upload evidence.', {
+        throw badRequest('Every person a request is sent to must be an active member who can upload evidence, or a client.', {
             reason: 'REQUESTEE_NOT_ELIGIBLE',
         });
     }

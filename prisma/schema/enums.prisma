@@ -189,6 +189,22 @@ enum LineOfDefence {
   THIRD
 }
 
+/// A Client's level in an audit firm's client workspace (Infleqt Audit 2b,
+/// #6232; owner decisions 8 and 19). Stored on
+/// `TenantMembership.clientLevel`, set exactly when the role is `CLIENT`
+/// (CHECK "TenantMembership_client_level_iff_client").
+///
+///   MANAGER     sees every request of the company that is out with it, and
+///               adds colleagues to one; acts (links, submits, comments) only
+///               on a request asked of them.
+///   CONTRIBUTOR sees and acts on the requests asked of them only.
+///
+/// The rules are `src/lib/client/scope-rules.ts`.
+enum ClientLevel {
+  MANAGER
+  CONTRIBUTOR
+}
+
 /// Epic 41 — configurable org dashboard widget categories.
 ///
 /// Drives the React component dispatched on the org overview page.

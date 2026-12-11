@@ -1,3 +1,4 @@
+import type { ClientLevel } from '@/lib/client/scope-rules';
 import type { ExternalAuditAuthority } from '@/lib/external-audit/authority';
 import type { ProductEdition } from '@/lib/edition/edition';
 import type { Role, OrgRole } from '@prisma/client';
@@ -197,6 +198,20 @@ export interface RequestContext {
      * that module. It grants nothing beyond itself; it only ever narrows.
      */
     externalAudit?: ExternalAuditAuthority;
+    /**
+     * A Client's level (Infleqt Audit 2b, #6232), read FRESH from its
+     * membership by `getClientCtx` on every request and set on no other
+     * context. The role holds no permission key, so this and the person's own
+     * place on a request are the whole of what it may reach, applied by
+     * `src/app-layer/policies/client-scope.ts`. ABSENCE IS NOT PERMISSION: a
+     * context without it reads nothing through that module.
+     */
+    client?: ClientAuthority;
+}
+
+/** What `getClientCtx` loads for a Client: its level, and nothing else. */
+export interface ClientAuthority {
+    level: ClientLevel;
 }
 
 /**

@@ -975,6 +975,12 @@ model TenantMembership {
   /// audit row. A line its holder declared would be a claim, not a control.
   /// Every membership-creating path leaves it NULL.
   lineOfDefence         LineOfDefence?
+  /// A Client's level (Infleqt Audit 2b, #6232): set exactly when `role` is
+  /// `CLIENT`, NULL on every other membership. CHECK
+  /// "TenantMembership_client_level_iff_client", which Prisma does not model.
+  /// Read fresh by `getClientCtx` onto `ctx.client`; the rules that read it
+  /// are `src/lib/client/scope-rules.ts`.
+  clientLevel           ClientLevel?
   customRole            TenantCustomRole?      @relation(fields: [customRoleId, tenantId], references: [id, tenantId])
   invitedBy             User?                  @relation("MembershipInviter", fields: [invitedByUserId], references: [id])
   tenant                Tenant                 @relation(fields: [tenantId], references: [id])
