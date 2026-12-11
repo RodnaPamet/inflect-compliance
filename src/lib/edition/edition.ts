@@ -80,7 +80,6 @@ export const AUDIT_EDITION_API_ROOTS: readonly string[] = [
     'audits',
     'calendar',
     'clauses',
-    'client',
     'comments',
     'content-translations',
     'controls',

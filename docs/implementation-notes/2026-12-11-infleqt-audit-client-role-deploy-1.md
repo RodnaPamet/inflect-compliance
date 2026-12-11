@@ -74,9 +74,10 @@ CLIENT ───▶ /t/:slug/client/**      ok       getTenantCtx  → 403      
 - **Label Client / Клиент** (owner decision 43).
 - **A Client exists only in the audit edition, and the builder says so.**
   `getClientCtx` refuses a Compliance workspace even though no Compliance
-  writer can make the role. The edition allowlists add `client` to the audit
-  edition's page and API roots, so the namespace is also not part of Inflect
-  Compliance at the edge.
+  writer can make the role. The audit edition's page allowlist adds `client`,
+  so the namespace is not part of Inflect Compliance at the edge. Its API
+  allowlist does not yet: the allowlist names only routes that exist, and 2a
+  has no Client API route. The step that adds the first one lists it.
 - **The rbac page's Client column is audit edition only**, so Inflect
   Compliance's page is unchanged (rule 3).
 - **`appFrameRefusesViewer` stays.** The layout now asks
