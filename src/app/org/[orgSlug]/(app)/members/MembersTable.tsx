@@ -1,7 +1,6 @@
 'use client';
 
-import { useOrgEdition } from '@/lib/org-context-provider';
-import { orgRoleLabel } from '@/lib/edition/roles';
+import { useFirmOrgRoleLabel } from '@/lib/edition/use-firm-role-label';
 import { useMemo, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -68,19 +67,13 @@ const ROLE_LABEL_KEY: Record<MemberRow['role'], string> = {
 };
 
 /**
- * A role's name on this page. An audit firm names its roles Partner, Manager
- * and Auditor (Infleqt Audit 1c); every other organization keeps the page's
- * own words.
+ * A role's name on this page: the firm's word in an audit firm (Infleqt Audit
+ * 1c), the page's own word everywhere else.
  */
 function useOrgRoleLabel(): (role: MemberRow['role']) => string {
     const t = useTranslations('org');
-    const tOrgRoles = useTranslations('orgRoles');
-    const edition = useOrgEdition();
-    return useCallback(
-        (role: MemberRow['role']) =>
-            edition === 'AUDIT' ? orgRoleLabel(tOrgRoles, edition, role) : t(ROLE_LABEL_KEY[role]),
-        [edition, t, tOrgRoles],
-    );
+    const firmRole = useFirmOrgRoleLabel();
+    return useCallback((role: MemberRow['role']) => firmRole(role) ?? t(ROLE_LABEL_KEY[role]), [firmRole, t]);
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

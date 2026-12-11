@@ -51,10 +51,11 @@ describeFn('roles in an audit firm’s workspace (real DB)', () => {
         compliance = await tenant('comp', 'COMPLIANCE');
     });
 
-    // No teardown deletes, as the sibling role suites: every row is under a
-    // per-run slug, the last-OWNER trigger refuses a bare membership delete,
-    // and `resetDatabase` truncates.
+    // Every row is under a per-run slug, and the last-OWNER trigger refuses a
+    // bare membership delete, so the workspaces stay, as in the sibling role
+    // suites. The identity provider is not truncated between runs, so it goes.
     afterAll(async () => {
+        await prisma.tenantIdentityProvider.deleteMany({ where: { tenantId: { in: [audit.tenantId, compliance.tenantId] } } });
         await prisma.$disconnect();
     });
 
