@@ -58,6 +58,7 @@ import { BackAffordance } from '@/components/nav/BackAffordance';
 import { apiErrorMessage } from '@/lib/api-error';
 import { FormField } from '@/components/ui/form-field';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { ClientPeopleSection } from './ClientPeopleSection';
 
 // ─── Types ───
 
@@ -198,6 +199,8 @@ export default function MembersAdminPage() {
     );
     // Moving a member into or out of AI_ADMIN is an OWNER's change (#3699).
     const canManageOwnerRoles = usePermissions().admin.owner_management;
+    // The Client people section's routes take admin.members (Infleqt Audit 2c).
+    const canManageMembers = usePermissions().admin.members;
     // A member's line of defence (#3675, #3807) is set by an OWNER — the key
     // AND the built-in role, as `setMembershipLineOfDefence` asks — and never
     // on their own membership. The server refuses all three again.
@@ -1455,6 +1458,9 @@ export default function MembersAdminPage() {
                     </div>
                 </div>
             )}
+
+            {/* Infleqt Audit 2c — the people at the audited company (owner decision 48) */}
+            {edition === 'AUDIT' && canManageMembers && <ClientPeopleSection />}
 
             {/* Epic C.3 — sessions modal (Epic 54 Modal primitive) */}
             <Modal

@@ -17,8 +17,9 @@
  */
 import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
 import { editionAdmitsTenantRole } from '@/lib/edition/roles';
-import { assertEditionAdmitsTenantRole, readTenantEditions } from '@/lib/edition/tenant-edition';
+import { assertEditionAdmitsTenantRole, readTenantEdition, readTenantEditions } from '@/lib/edition/tenant-edition';
 import { randomBytes } from 'crypto';
+import { isClientLevel, type ClientLevel } from '@/lib/client/scope-rules';
 import type { Role, TenantInvite } from '@prisma/client';
 import { RequestContext } from '../types';
 import {
@@ -131,6 +132,9 @@ export async function createInviteToken(
             if (existing?.status === 'ACTIVE') {
                 throw badRequest('User is already a member of this tenant');
             }
+            // A Client's membership is never moved into a firm role (2a), and
+            // an invitation is a deferred move (Infleqt Audit 2c).
+            refuseClientMembershipMove(existing?.role);
             if (existing?.customRoleId && !mayCarryCustomRole(input.role)) {
                 throw new ConflictError(builtInScopeRoleMessage(input.role, 'invite'), {
                     reason: BUILT_IN_SCOPE_REFUSAL,
@@ -159,6 +163,7 @@ export async function createInviteToken(
                 { reason: INVITE_PENDING_FOR_ANOTHER_ROLE },
             );
         }
+        refusePendingClientInvite(prior, new Date());
         if (prior) {
             // A grant left on a revoked or expired External auditor invitation
             // must never ride along with the row this invite reuses.
@@ -183,6 +188,9 @@ export async function createInviteToken(
             },
             update: {
                 role: input.role,
+                // A reused row of a closed Client invitation keeps no level
+                // (CHECK "TenantInvite_client_level_iff_client").
+                clientLevel: null,
                 token,
                 invitedById: ctx.userId,
                 expiresAt,
@@ -219,6 +227,146 @@ export async function createInviteToken(
 
     recordInviteSent();
     return { invite, url: `/invite/${invite.token}` };
+}
+
+// ─── Client invitations (Infleqt Audit 2c, #6233) ─────────────────────
+
+/** The role value a Client's invitation carries. */
+const CLIENT = 'CLIENT' as const satisfies Role;
+
+/** A Client's membership is never moved into another role, by any invitation (2a, 2c). */
+export const CLIENT_MEMBERSHIP_STAYS_CLIENT = 'CLIENT_MEMBERSHIP_STAYS_CLIENT' as const;
+/** A Client invitation for somebody whose membership here is in another role (owner decision 51). */
+export const CLIENT_INVITE_OTHER_ROLE = 'CLIENT_INVITE_OTHER_ROLE' as const;
+/** Redemption: the person is already an ACTIVE member of the workspace. */
+export const CLIENT_INVITE_ACTIVE_MEMBER = 'CLIENT_INVITE_ACTIVE_MEMBER' as const;
+/** Redemption: the workspace has left the audit edition since the invitation. */
+export const CLIENT_INVITE_NOT_IN_EDITION = 'CLIENT_INVITE_NOT_IN_EDITION' as const;
+
+function refuseClientMembershipMove(existingRole: Role | null | undefined): void {
+    if (existingRole === CLIENT) {
+        throw new ConflictError(
+            'This person’s membership here is a client’s. Remove it on the Members page first.',
+            { reason: CLIENT_MEMBERSHIP_STAYS_CLIENT },
+        );
+    }
+}
+
+function refusePendingClientInvite(
+    prior: { role: Role; acceptedAt: Date | null; revokedAt: Date | null; expiresAt: Date } | null,
+    now: Date,
+): void {
+    if (prior && prior.role === CLIENT && isPendingInvite(prior, now)) {
+        throw new ConflictError(
+            'A pending client invitation exists for this address. Revoke it on the Members page first.',
+            { reason: INVITE_PENDING_FOR_ANOTHER_ROLE },
+        );
+    }
+}
+
+/**
+ * Write the invitation of a Client, inside the caller's tenant transaction
+ * (Infleqt Audit 2c). Its only caller is `inviteClientPerson`
+ * (`usecases/client-people.ts`), which has already refused a workspace
+ * outside the audit edition. The role never travels through
+ * `createInviteToken`, whose writers' list still refuses it.
+ *
+ * The invitation carries the Client's level to the membership. Refuses,
+ * before anything is written (owner decision 51):
+ *   - an address whose membership here, ACTIVE or not, is in another role:
+ *     somebody is never both the firm's and the client's in one workspace;
+ *   - an ACTIVE Client;
+ *   - a pending invitation for another role.
+ * A pending Client invitation for the address is re-issued with the new level.
+ */
+export async function writeClientInviteInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    email: string,
+    level: ClientLevel,
+    now: Date,
+): Promise<TenantInvite> {
+    assertCanManageMembers(ctx);
+    if (!isClientLevel(level)) throw badRequest('Choose a level for this person: manager or contributor.');
+    const normalizedEmail = email.toLowerCase().trim();
+
+    const existingUser = await db.user.findUnique({
+        where: { emailHash: hashForLookup(normalizedEmail) },
+        select: { id: true },
+    });
+    if (existingUser) {
+        const existing = await db.tenantMembership.findUnique({
+            where: { tenantId_userId: { tenantId: ctx.tenantId, userId: existingUser.id } },
+            select: { status: true, role: true },
+        });
+        if (existing && existing.role !== CLIENT) {
+            throw new ConflictError(
+                'This person already belongs to this workspace in another role, so they cannot be invited as a client.',
+                { reason: CLIENT_INVITE_OTHER_ROLE },
+            );
+        }
+        if (existing?.status === 'ACTIVE') {
+            throw badRequest('User is already a member of this tenant');
+        }
+    }
+
+    const prior = await db.tenantInvite.findUnique({
+        where: { tenantId_email: { tenantId: ctx.tenantId, email: normalizedEmail } },
+        select: { id: true, role: true, acceptedAt: true, revokedAt: true, expiresAt: true },
+    });
+    if (prior && prior.role !== CLIENT && isPendingInvite(prior, now)) {
+        throw new ConflictError(
+            'A pending invitation for this address is for another role. Revoke it on the Members page first.',
+            { reason: INVITE_PENDING_FOR_ANOTHER_ROLE },
+        );
+    }
+    if (prior) {
+        // A grant left on a closed External auditor invitation never rides
+        // along with the row this one reuses.
+        await db.externalAuditorGrant.deleteMany({ where: { tenantId: ctx.tenantId, inviteId: prior.id } });
+    }
+
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(now.getTime() + INVITE_TTL_MS);
+    const inv = await db.tenantInvite.upsert({
+        where: { tenantId_email: { tenantId: ctx.tenantId, email: normalizedEmail } },
+        create: {
+            tenantId: ctx.tenantId,
+            email: normalizedEmail,
+            role: CLIENT,
+            clientLevel: level,
+            token,
+            invitedById: ctx.userId,
+            expiresAt,
+        },
+        update: {
+            role: CLIENT,
+            clientLevel: level,
+            token,
+            invitedById: ctx.userId,
+            expiresAt,
+            revokedAt: null,
+            acceptedAt: null,
+        },
+    });
+
+    await logEvent(db, ctx, {
+        action: 'MEMBER_INVITED',
+        entityType: 'TenantInvite',
+        entityId: inv.id,
+        // No address (#5950): the row names the invite.
+        details: `Invited as ${CLIENT}`,
+        detailsJson: {
+            category: 'entity_lifecycle',
+            entityName: 'TenantInvite',
+            operation: 'created',
+            after: { inviteId: inv.id, role: CLIENT, clientLevel: level, expiresAt: expiresAt.toISOString() },
+            summary: `Invited as ${CLIENT}`,
+        },
+    });
+
+    recordInviteSent();
+    return inv;
 }
 
 // ─── External auditor invitations (#6044) ────────────────────────────
@@ -280,6 +428,7 @@ export async function writeExternalAuditorInviteInTx(
         if (existing?.status === 'ACTIVE') {
             throw badRequest('User is already a member of this tenant');
         }
+        refuseClientMembershipMove(existing?.role);
         if (existing?.customRoleId) {
             throw new ConflictError(
                 'This person’s earlier membership carries a custom role, which an External auditor cannot hold. Remove it on the Members page first.',
@@ -322,6 +471,7 @@ export async function writeExternalAuditorInviteInTx(
         },
         update: {
             role: EXTERNAL_AUDITOR,
+            clientLevel: null,
             token,
             invitedById: ctx.userId,
             expiresAt,
@@ -630,6 +780,7 @@ export async function redeemInvite(input: {
             tenantId: true,
             email: true,
             role: true,
+            clientLevel: true,
             invitedById: true,
             createdAt: true,
         },
@@ -680,6 +831,7 @@ async function finalizeInviteRedemption(
         id: string;
         tenantId: string;
         role: Role;
+        clientLevel: ClientLevel | null;
         invitedById: string | null;
         createdAt: Date;
     },
@@ -692,8 +844,22 @@ async function finalizeInviteRedemption(
     // An External auditor's invitation is the one exception (#6044): it is
     // written only with its grant, and redeems only while that grant stands.
     const externalAuditor = invite.role === EXTERNAL_AUDITOR;
-    if (!externalAuditor && !isAssignableTenantRole(invite.role)) {
+    // A Client's invitation is the second (Infleqt Audit 2c): written only by
+    // `writeClientInviteInTx`, with its level, and redeemed only in a
+    // workspace of the audit edition.
+    const client = invite.role === CLIENT;
+    if (!externalAuditor && !client && !isAssignableTenantRole(invite.role)) {
         throw badRequest(unassignableRoleMessage(invite.role));
+    }
+    if (client) {
+        if (!invite.clientLevel || !isClientLevel(invite.clientLevel)) {
+            throw badRequest('This invitation carries no level. Ask for a new invitation.');
+        }
+        if ((await readTenantEdition({ tenantId: invite.tenantId })) !== 'AUDIT') {
+            throw new ConflictError('This workspace no longer takes clients. Ask for a new invitation.', {
+                reason: CLIENT_INVITE_NOT_IN_EDITION,
+            });
+        }
     }
     // An invite written before the firm moved to the audit edition still
     // writes only the edition's roles (1c).
@@ -734,6 +900,26 @@ async function finalizeInviteRedemption(
                 );
             }
             grantId = grant.id;
+        }
+        // A Client's invitation never lands on an ACTIVE member, nor on a
+        // membership in another role (owner decision 51): somebody is never
+        // both the firm's and the client's in one workspace. And no other
+        // invitation moves a Client's membership into a firm role (2a).
+        if (client) {
+            if (current?.status === 'ACTIVE') {
+                throw new ConflictError(
+                    'You are already a member of this workspace, so this client invitation cannot be used.',
+                    { reason: CLIENT_INVITE_ACTIVE_MEMBER },
+                );
+            }
+            if (current && current.role !== CLIENT) {
+                throw new ConflictError(
+                    'You already belong to this workspace in another role, so this client invitation cannot be used.',
+                    { reason: CLIENT_INVITE_OTHER_ROLE },
+                );
+            }
+        } else if (current && current.role === CLIENT && current.status !== 'ACTIVE') {
+            refuseClientMembershipMove(current.role);
         }
         if (current?.status === 'ACTIVE') {
             const tenant = await tx.tenant.findUnique({
@@ -794,12 +980,16 @@ async function finalizeInviteRedemption(
                 tenantId: invite.tenantId,
                 userId,
                 role: invite.role,
+                // Set exactly when the role is CLIENT
+                // (CHECK "TenantMembership_client_level_iff_client").
+                clientLevel: client ? invite.clientLevel : null,
                 status: 'ACTIVE',
                 invitedByUserId: invite.invitedById,
                 invitedAt: new Date(),
             },
             update: {
                 role: invite.role,
+                clientLevel: client ? invite.clientLevel : null,
                 status: 'ACTIVE',
                 deactivatedAt: null,
                 invitedByUserId: invite.invitedById,
@@ -922,6 +1112,7 @@ export async function redeemPendingInvitesByEmail(input: {
             id: true,
             tenantId: true,
             role: true,
+            clientLevel: true,
             invitedById: true,
             createdAt: true,
         },
@@ -942,7 +1133,7 @@ export async function redeemPendingInvitesByEmail(input: {
     const customRoleTenantIds = pending
         .filter(
             (invite) =>
-                (isAssignableTenantRole(invite.role) || invite.role === EXTERNAL_AUDITOR) &&
+                (isAssignableTenantRole(invite.role) || invite.role === EXTERNAL_AUDITOR || invite.role === CLIENT) &&
                 invite.role !== 'ADMIN',
         )
         .map((invite) => invite.tenantId);
@@ -969,20 +1160,25 @@ export async function redeemPendingInvitesByEmail(input: {
     // An External auditor's invitation never lands on an ACTIVE member
     // (#6044): skipped before the claim, so it stays redeemable if the person
     // leaves, instead of being spent by a refusal that stops the loop.
+    // A Client's invitation likewise (2c), and also when the person holds a
+    // membership here in another role, ACTIVE or not; and a firm invitation
+    // onto an inactive Client membership, which would refuse after its claim.
     const externalAuditorTenantIds = pending
-        .filter((invite) => invite.role === EXTERNAL_AUDITOR)
+        .filter(
+            (invite) =>
+                isAssignableTenantRole(invite.role) || invite.role === EXTERNAL_AUDITOR || invite.role === CLIENT,
+        )
         .map((invite) => invite.tenantId);
-    const activeIn = new Set(
+    const scopedMemberships =
         externalAuditorTenantIds.length === 0
             ? []
-            : (
-                  await prisma.tenantMembership.findMany({
-                      where: { userId: input.userId, tenantId: { in: externalAuditorTenantIds }, status: 'ACTIVE' },
-                      select: { tenantId: true },
-                      take: 50,
-                  })
-              ).map((m) => m.tenantId),
-    );
+            : await prisma.tenantMembership.findMany({
+                  where: { userId: input.userId, tenantId: { in: externalAuditorTenantIds } },
+                  select: { tenantId: true, status: true, role: true },
+                  take: 50,
+              });
+    const activeIn = new Set(scopedMemberships.filter((m) => m.status === 'ACTIVE').map((m) => m.tenantId));
+    const roleIn = new Map(scopedMemberships.map((m) => [m.tenantId, m.role] as const));
 
     // The workspaces whose edition does not hold an invite's role (Infleqt
     // Audit 1c): an Editor or Reader invite written before the firm moved to
@@ -995,10 +1191,18 @@ export async function redeemPendingInvitesByEmail(input: {
         // edition cannot honour is not burnt at sign-in.
         if (!editionAdmitsTenantRole(editionOf.get(invite.tenantId) ?? 'AUDIT', invite.role)) continue;
         if (invite.role === EXTERNAL_AUDITOR && activeIn.has(invite.tenantId)) continue;
+        if (invite.role === CLIENT) {
+            if (editionOf.get(invite.tenantId) !== 'AUDIT') continue;
+            if (activeIn.has(invite.tenantId)) continue;
+            const held = roleIn.get(invite.tenantId);
+            if (held && held !== CLIENT) continue;
+        } else if (roleIn.get(invite.tenantId) === CLIENT && !activeIn.has(invite.tenantId)) {
+            continue;
+        }
         // Skipped BEFORE the claim, so it neither burns the invite nor stops
         // the loop: a role no invite may write (AI_ADMIN, #3699) materialises
         // no membership, and the invite is left unclaimed.
-        if (!isAssignableTenantRole(invite.role) && invite.role !== EXTERNAL_AUDITOR) continue;
+        if (!isAssignableTenantRole(invite.role) && invite.role !== EXTERNAL_AUDITOR && invite.role !== CLIENT) continue;
         // Likewise an OWNER invite onto a membership carrying a custom role
         // (#3720), and an invite whose role may not carry the custom role
         // the membership carries when its old role could (2026-10-30): left

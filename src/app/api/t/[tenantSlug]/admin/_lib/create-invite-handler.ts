@@ -25,6 +25,12 @@ import { enforceRateLimit, getClientIp, isRateLimitBypassed } from '@/lib/securi
 import { jsonResponse } from '@/lib/api-response';
 import { publicBaseUrl } from '@/lib/http/public-base-url';
 import { sendInviteEmail } from '@/lib/email/invite-email';
+import { LOCALE_COOKIE, resolveLocale, type Locale } from '@/lib/locale-constants';
+
+/** The inviter's language: the `inflect_locale` cookie of the request that invited. */
+export function inviterLocale(req: NextRequest): Locale {
+    return resolveLocale(req.cookies.get(LOCALE_COOKIE)?.value);
+}
 
 type CreateInviteInput = Parameters<typeof createInviteToken>[1];
 
@@ -35,6 +41,7 @@ const TENANT_ROLE_LABEL: Record<string, string> = {
     AUDITOR: 'Auditor',
     READER: 'Reader',
     EXTERNAL_AUDITOR: 'External auditor',
+    CLIENT: 'Client',
 };
 
 /**
@@ -67,6 +74,8 @@ export async function emailInviteLink(
     invite: { email: string; expiresAt: Date },
     url: string,
     role: Role,
+    /** The inviter's language, when the invitation is written in it (a Client's, 2c). */
+    locale?: Locale,
 ): Promise<boolean> {
     const { sent } = await sendInviteEmail({
         to: invite.email,
@@ -78,8 +87,10 @@ export async function emailInviteLink(
         kind: 'workspace',
         spaceName: ctx.tenantSlug ?? 'your workspace',
         roleLabel: TENANT_ROLE_LABEL[role] ?? role,
-        // Written in the workspace's default language (#5996).
+        // Written in the workspace's default language (#5996), unless the
+        // caller names the inviter's.
         role,
+        locale,
         tenantId: ctx.tenantId,
         expiresAt: invite.expiresAt,
     });

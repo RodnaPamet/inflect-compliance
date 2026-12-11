@@ -524,6 +524,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // Subprocessors tab's inline "Add", an add inside a section (the #6039 and
 // #6287 precedent). The panel's "Copy from a prior audit" trigger only opens
 // the dialog and is ghost. Net change: zero.
+// 2026-12-11 — Infleqt Audit 2c Client people: 173 stays, PAID FOR. The client
+// invitation dialog sends from its LAST action, the primary `modal-action-order`
+// requires. It is bought by the vendor assessment review's "Prefill" in the
+// prefill panel, a helper inside a section of a page whose own primary is the
+// review's decision. The section's "Client" trigger only opens the dialog and
+// is secondary (the #3687 key-dialog trigger precedent). Net change: zero.
 const MAX_PRIMARY_COUNT = 173;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));

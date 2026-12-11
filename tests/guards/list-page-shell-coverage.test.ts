@@ -114,6 +114,9 @@ const EXEMPTIONS: Record<string, string> = {
     // static — unhelpful UX.
     'admin/members/page.tsx':
         'multi-table page (members + pending invites stacked)',
+    // Infleqt Audit 2c: a section stacked on that same page, not a page.
+    'admin/members/ClientPeopleSection.tsx':
+        'sub-table section of the members page (Client people + their invitations, stacked)',
 
     // Tabbed admin settings page. The "stats" tab shows a fixed
     // 3-row table that doesn't need internal scroll; the "settings"

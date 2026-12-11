@@ -103,7 +103,7 @@
   (`FIRM_CLIENT_OWNERSHIP_HANDED_OVER`). A partner who owns clients cannot
   remove themselves (`CLIENT_OWNERSHIP_NEEDS_HANDOVER`). Inflect Compliance
   behaves as before.
-- **The Client role, read but not written** (2a, deploy 1 of 2). `Role` has a
+- **The Client role** (2a, deploy 1 of 2; 2c, deploy 2). `Role` has a
   `CLIENT` value, last in the enum, for a person at the audited company. It
   holds no permission and sits on rung 0, as the External auditor does. It
   reaches only `/t/<slug>/client` and GET `/api/t/<slug>/client/**` (plus the
@@ -115,9 +115,19 @@
   and its own frame: the workspace's name, a sign-out, and nothing shared yet.
   It is in both built-in-scope CHECKs (so never a custom role), never group
   mapped, picked by no job actor picker, and never moved into a firm role on
-  the members page or by a campaign (`CLIENT_MEMBERSHIP_STAYS_CLIENT`). Nothing
-  writes the value: no invitation, role change, SCIM, Entra mapping or JIT path
-  accepts it. Its one writer, the firm's invitation, is step 2c.
+  the members page or by a campaign (`CLIENT_MEMBERSHIP_STAYS_CLIENT`). No
+  role change, SCIM, Entra mapping or JIT path accepts it, and a firm
+  invitation never lands on a Client's membership.
+- **The client invitation** (2c, the one writer). A partner or manager of the
+  firm invites a person at the audited company from the Client people section
+  of the client workspace's Members page, choosing their level; only an audit
+  edition workspace offers or accepts it. `TenantInvite.clientLevel` carries
+  the level (set exactly when the role is `CLIENT`, held by a CHECK) and
+  redemption, by the link or at sign-in, makes the CLIENT membership at that
+  level. Somebody who already belongs to the workspace in another role is
+  refused, at the invitation and again at redemption. The same section changes
+  a Client's level in place, audited. The invitation email is written in the
+  inviter's language.
 - **Client levels and scope** (2b). A Client's membership carries a level,
   `MANAGER` or `CONTRIBUTOR` (`TenantMembership.clientLevel`, set exactly when
   the role is `CLIENT`, held by a CHECK), which `getClientCtx` reads fresh onto
@@ -199,6 +209,10 @@ only the requests asked of their company and a dashboard of them.
 | 45 | (2b) Anyone on the client side a request is asked of may submit it, contributor or manager. |
 | 46 | (2b) On a request not asked of them, a Client manager reads it and adds colleagues to it; to act on it, they add themselves. |
 | 47 | (2b) A manager's reassignment only adds people: nobody already on the request is taken off. |
+| 48 | (2c) Clients are invited, and listed, in a Client people section of the client workspace's Members page. |
+| 49 | (2c) A partner or manager changes a Client's level, manager or contributor, in place, and the change is audited. |
+| 50 | (2c) The client invitation email is written in the inviter's language, not the workspace's default. |
+| 51 | (2c) Somebody who already belongs to the workspace in another role is refused a client invitation: one person is never both the firm's and the client's in one workspace. |
 
 ## Rules every step obeys
 

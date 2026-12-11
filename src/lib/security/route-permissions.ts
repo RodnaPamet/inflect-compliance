@@ -1486,6 +1486,14 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'Inviting External auditors and changing or revoking what each may read, ' +
             'and the default for a new one. Changes who can read the tenant — the members key.',
     },
+    // ── Client people (Infleqt Audit 2c, #6233) ──────────────────────
+    {
+        path: new RegExp(`^${T}\\/admin\\/client-people(\\/.*)?$`),
+        permission: 'admin.members',
+        note:
+            'Inviting the people at an audited company as Clients, with their level, ' +
+            'and changing a Client’s level. Changes who can reach the client namespace — the members key.',
+    },
 
     // ── Trust Center — publish toggle (OWNER) ───────────────────────
     // MUST precede the compose rule below — first-match wins and this is the

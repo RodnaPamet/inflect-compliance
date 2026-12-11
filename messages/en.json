@@ -10303,6 +10303,53 @@
         "failed": "The default could not be saved."
       },
       "movedNotice": "The auditor list under Audits has been retired. Invite External auditors here: an invitation sets what they can see and until when. Share links for audit packs are unchanged."
+    },
+    "clientPeople": {
+      "title": "Client people",
+      "description": "People at the audited company. They see only the client area, and only what is asked of them.",
+      "inviteButton": "Client",
+      "empty": "No client people yet.",
+      "loadFailed": "Client people could not be loaded.",
+      "resource": "client",
+      "resourcePlural": "clients",
+      "inviteResource": "invitation",
+      "inviteResourcePlural": "invitations",
+      "pendingTitle": "Waiting to accept",
+      "levelChanged": "{name} is now a {level}.",
+      "levelFailed": "The level could not be changed.",
+      "columns": {
+        "person": "Person",
+        "level": "Level",
+        "status": "Status",
+        "email": "Email",
+        "expires": "Expires"
+      },
+      "status": {
+        "active": "Active",
+        "inactive": "Inactive"
+      },
+      "level": {
+        "MANAGER": "Client manager",
+        "CONTRIBUTOR": "Client contributor"
+      },
+      "levelHint": {
+        "MANAGER": "Sees every request to the company, reassigns them and adds colleagues.",
+        "CONTRIBUTOR": "Sees and answers only the requests sent to them."
+      },
+      "invite": {
+        "title": "Invite a client",
+        "description": "The invitation email is written in your language.",
+        "email": "Email",
+        "level": "Level",
+        "submit": "Send invitation",
+        "cancel": "Cancel",
+        "done": "Done",
+        "failed": "The invitation could not be sent.",
+        "emailed": "The invitation was emailed.",
+        "notEmailed": "The invitation was not emailed. Copy the link below and send it yourself.",
+        "link": "Invitation link",
+        "copyLink": "Copy invitation link"
+      }
     }
   },
   "riskManager": {
@@ -20009,6 +20056,7 @@
       "CALENDAR_CONNECT_FAILED": "Personal calendar connection failed",
       "CALENDAR_CONNECTED": "Personal calendar connected",
       "CALENDAR_DISCONNECTED": "Personal calendar disconnected",
+      "CLIENT_LEVEL_CHANGED": "Client level changed",
       "COMMENT_ADDED": "Comment added",
       "COMMENT_EDITED": "Comment edited",
       "COMMENT_REMOVED": "Comment removed",
@@ -21122,7 +21170,8 @@
           "EDITOR": "Editor",
           "READER": "Reader",
           "AUDITOR": "Auditor",
-          "EXTERNAL_AUDITOR": "External auditor"
+          "EXTERNAL_AUDITOR": "External auditor",
+          "CLIENT": "Client"
         },
         "roleAudit": {
           "OWNER": "Partner",

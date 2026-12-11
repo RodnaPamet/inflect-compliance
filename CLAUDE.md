@@ -1062,8 +1062,9 @@ new tenant-membership creation path).
   display name is the ONE person the namespace names. Areas are read-only
   `EntityListPage` lists (no selection) with a side sheet; a pack opens
   `SharedPackView`, the share page's rendering, over the people-free payload.
-- **`CLIENT` holds nothing, reaches one namespace, and has no writer yet**
-  (Infleqt Audit 2a, #6231, deploy 1 of 2; `docs/infleqt-audit-roadmap.md`).
+- **`CLIENT` holds nothing, reaches one namespace, and has one writer**
+  (Infleqt Audit 2a, #6231, deploy 1 of 2; 2c, #6233, deploy 2;
+  `docs/infleqt-audit-roadmap.md`).
   A person at an audited company, in an audit-edition workspace. It is built
   exactly as `EXTERNAL_AUDITOR` above: the enum's LAST value, rung 0, an
   all-false set (`noPermissions()`), in `BUILT_IN_SCOPE_ROLES` (both CHECKs
@@ -1077,8 +1078,22 @@ new tenant-membership creation path).
   (`appFrameRefusalHome` sends each confined role to its own home). The
   namespace's builder is `getClientCtx`: a Client only (`NOT_CLIENT`), an
   audit-edition workspace only (`NOT_IN_EDITION`), never an API key.
-  `tests/unit/client-role-writers.test.ts` is the census, with an EMPTY
-  `WRITERS`; the firm's client invitation (2c) is the one writer to add there.
+  `tests/unit/client-role-writers.test.ts` is the census; its one `WRITERS`
+  entry is `tenant-invites.ts`.
+  **Its writer** (2c, #6233): the Client people section of the Members page
+  (audit edition only, `admin.members`), `inviteClientPerson` /
+  `setClientLevel` in `usecases/client-people.ts`, which every verb refuses
+  outside the audit edition by NAME (`editionAdmitsTenantRole` admits every
+  role in the whole product). The invitation is `writeClientInviteInTx` in
+  `tenant-invites.ts`, its only caller `client-people.ts`; it carries the level
+  (`TenantInvite.clientLevel`, CHECK `TenantInvite_client_level_iff_client`)
+  and refuses anybody whose membership here is in another role, any status
+  (`CLIENT_INVITE_OTHER_ROLE`, owner decision). Redemption (link or sign-in)
+  makes the membership at that level, refuses an ACTIVE member, another role
+  and a workspace that left the edition, and every other invitation refuses a
+  Client's membership (`CLIENT_MEMBERSHIP_STAYS_CLIENT`) and a pending Client
+  invitation. A level change is in place, audited `CLIENT_LEVEL_CHANGED`; the
+  email is in the inviter's language (`inflect_locale` cookie).
   **Its level and scope** (2b, #6232): `TenantMembership.clientLevel`
   (`MANAGER` / `CONTRIBUTOR`), set exactly when the role is CLIENT (CHECK
   `TenantMembership_client_level_iff_client`), read fresh by `getClientCtx`

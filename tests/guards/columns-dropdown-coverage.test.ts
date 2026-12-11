@@ -121,6 +121,8 @@ const EXEMPTIONS: Record<string, string> = {
         '(b) multi-table page — active + revoked stacked tables; a per-table gear would noise the chrome.',
     'admin/members/page.tsx':
         '(b) multi-table page — members + pending invites stacked; per-table gear unnecessary at this scale.',
+    'admin/members/ClientPeopleSection.tsx':
+        '(a) sub-component — the Client people section of the members page (Infleqt Audit 2c): three columns, a client company’s few people.',
     'admin/notifications/page.tsx':
         '(b) tabbed admin settings page — small fixed table + a form tab; column visibility isn\'t the user need.',
     'admin/integrations/page.tsx':
