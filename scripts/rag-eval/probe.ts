@@ -52,9 +52,9 @@ import { runInTenantContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import type { PrismaTx } from '@/lib/db-context';
 import { buildSearchQuery } from '@/app-layer/repositories/vector/pgvector-store';
 import type { VectorMatch, VectorSearchQuery } from '@/app-layer/repositories/VectorRepository';
-import { KNOWLEDGE_RETRIEVAL_K } from '@/app-layer/services/knowledge-search-revision';
+import { knowledgeRetrievalDepth } from '@/app-layer/services/knowledge-search-revision';
 import { indexContext, readResidency, type KnowledgeIndexDeps } from '@/app-layer/services/knowledge-index';
-import { getEmbeddingProvider, type EmbeddingProvider } from '@/lib/ai/embeddings';
+import { deploymentRerankModel, getEmbeddingProvider, type EmbeddingProvider } from '@/lib/ai/embeddings';
 import {
     checkRagEvaluationSet,
     RECALL_AT,
@@ -362,7 +362,8 @@ export async function measureRetrieval(opts: ProbeOptions): Promise<{
     const hnswNames = new Set(hnsw.map((i) => i.indexname));
     // The product's own call, per question: the depth and source filter
     // `searchKnowledge` sends, pinned to the index path.
-    const annQueries = queryVectors.map((v) => annQuery(productQuery(ctx, model, v)));
+    const rerankModel = deploymentRerankModel();
+    const annQueries = queryVectors.map((v) => annQuery(productQuery(ctx, model, v, rerankModel)));
     // Untimed: the first search on a fresh pool pays for the connection.
     await vectors.search(ctx, annQueries[0]);
 
@@ -370,7 +371,8 @@ export async function measureRetrieval(opts: ProbeOptions): Promise<{
     const plans: QuestionPlan[] = [];
     for (let i = 0; i < cases.length; i++) {
         plans.push(await annPlanOf(ctx, annQueries[i], dims, hnsw));
-        // The latency sample is the whole 20-deep call; recall reads its first 10.
+        // The latency sample is the whole call at the revision's depth (20, or
+        // the rerank pool's 50); recall reads its first 10.
         const started = performance.now();
         const ann = await vectors.search(ctx, annQueries[i]);
         const latencyMs = performance.now() - started;
@@ -391,8 +393,9 @@ export async function measureRetrieval(opts: ProbeOptions): Promise<{
 
 export async function runRetrievalProbe(opts: ProbeOptions): Promise<ProbeOutput> {
     const { model, dims, probeCorpus, plans, cases: out } = await measureRetrieval(opts);
-    const observed = indexParamsFromPlans(plans, searchSettings(KNOWLEDGE_RETRIEVAL_K));
-    const revision = retrieverRevision({ model, dimensions: dims });
+    const rerankModel = deploymentRerankModel();
+    const observed = indexParamsFromPlans(plans, searchSettings(knowledgeRetrievalDepth(rerankModel)));
+    const revision = retrieverRevision({ model, dimensions: dims }, rerankModel);
     assertPlansMatchRevision(revision.indexParams, observed, plans);
     return {
         kind: PROBE_OUTPUT_KIND,

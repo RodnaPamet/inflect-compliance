@@ -134,7 +134,7 @@ describe('1. the nightly keys its record by the revision the gate compares', () 
     it.each(ROUTES.map((r) => [`${r.model} (${r.dimensions})`, r] as const))('%s: the harness’s revision IS the gate’s', (_name, route) => {
         const gate = gateOver({}, route);
         if (gate.state !== 'UNMOUNTED') throw new Error(`expected the empty tree to leave the gate unmounted, got ${gate.state}`);
-        const harness = retrieverRevision(route);
+        const harness = retrieverRevision(route, null);
         expect(harness).toEqual(gate.revision);
         expect(retrieverRevisionKey(harness)).toBe(retrieverRevisionKey(gate.revision));
         // The file name the nightly gives the record it uploads.
@@ -142,13 +142,13 @@ describe('1. the nightly keys its record by the revision the gate compares', () 
     });
 
     it('a passing record the nightly would write opens the gate', () => {
-        const harness = retrieverRevision(E5);
+        const harness = retrieverRevision(E5, null);
         const m = gateOver({ [`${ragRetrieverRevisionId(harness)}.json`]: record(harness) });
         expect(m.state).toBe('MOUNTED');
     });
 
     it('the probe reads its plans under exactly the settings the revision states, on the index the migration builds', () => {
-        const revision = retrieverRevision(E5);
+        const revision = retrieverRevision(E5, null);
         // What the probe computes from its plans (`runRetrievalProbe`), given every question planned on that index.
         // At the depth the probe calls at: the product's, the revision's k.
         const plans = [{ hnswIndex: MIGRATION_INDEX, maxScanTuples: String(searchSettings(revision.k).maxScanTuples) }];
@@ -158,7 +158,7 @@ describe('1. the nightly keys its record by the revision the gate compares', () 
     });
 
     it('a record keyed the way the harness keyed it before the wiring is not this deployment’s', () => {
-        const revision = retrieverRevision(E5);
+        const revision = retrieverRevision(E5, null);
         if (revision.indexParams.method !== 'hnsw') throw new Error('the deployment revision is an HNSW search');
         const unwired = { ...revision, k: RECALL_AT, indexParams: { ...revision.indexParams, iterativeScan: 'strict_order' as const } };
         const m = gateOver({ 'unwired.json': record(unwired) });
@@ -185,7 +185,7 @@ describe('2. one set of floors: the gate mounts exactly when the nightly’s rea
     );
 
     it.each(grid.map((g) => [`${g.missing} case(s) missing a hit, p95 ${g.latencyMs} ms`, g] as const))('%s', (_name, g) => {
-        const r = record(retrieverRevision(E5), g);
+        const r = record(retrieverRevision(E5, null), g);
         const reading = readRetrievalFloors(retrievalFloorFigures(r.cases));
         const m = gateOver({ 'r.json': r });
         expect(m.state === 'MOUNTED').toBe(reading.allMet);
@@ -195,7 +195,7 @@ describe('2. one set of floors: the gate mounts exactly when the nightly’s rea
     });
 
     it('the grid straddles both floors', () => {
-        const readings = grid.map((g) => readRetrievalFloors(retrievalFloorFigures(record(retrieverRevision(E5), g).cases)));
+        const readings = grid.map((g) => readRetrievalFloors(retrievalFloorFigures(record(retrieverRevision(E5, null), g).cases)));
         expect(new Set(readings.map((r) => r.recallAt10VsExact.meets))).toEqual(new Set([true, false]));
         expect(new Set(readings.map((r) => r.p95LatencyMs.meets))).toEqual(new Set([true, false]));
     });
@@ -206,7 +206,7 @@ describe('2b. the answer-quality floors: the gate mounts exactly when the nightl
     const cases = [floor - 0.01, floor, floor + 0.01];
 
     it.each(cases.map((v) => [`task answer relevancy ${v.toFixed(2)}`, v] as const))('%s', (_name, value) => {
-        const r = record(retrieverRevision(E5));
+        const r = record(retrieverRevision(E5, null));
         r.cases.forEach((c, i) => {
             if (SET.cases[i].kind === 'task') c.metrics.answerRelevancy = value;
         });
@@ -239,7 +239,7 @@ describe('3. the probe issues the product’s own store call', () => {
         const provider = new StubEmbeddingProvider(DIMS);
         const mount = {
             state: 'MOUNTED' as const,
-            revision: retrieverRevision(route),
+            revision: retrieverRevision(route, null),
             record: { file: 'r.json', ranAt: '2026-11-16T00:00:00.000Z' },
             figures: { recallAt10VsExact: 1, recallScored: 1, p95LatencyMs: 1, latencySamples: 1 },
         };
@@ -252,9 +252,9 @@ describe('3. the probe issues the product’s own store call', () => {
     it.each([1, 5, 20])('at a caller’s limit of %i, the store is asked the revision’s depth, and the probe asks the same', async (limit) => {
         const reader = makeRequestContext('READER');
         const call = await productCall(reader, limit);
-        expect(call.k).toBe(retrieverRevision(route).k);
+        expect(call.k).toBe(retrieverRevision(route, null).k);
         expect(call.sourceModels?.length).toBeGreaterThan(0);
-        const probe = productQuery(reader, call.embeddingRevision, call.embedding);
+        const probe = productQuery(reader, call.embeddingRevision, call.embedding, null);
         expect(probe).toEqual(call);
         expect(annQuery(probe)).toEqual({ ...call, strategy: 'index' });
     });
@@ -264,17 +264,51 @@ describe('3. the probe issues the product’s own store call', () => {
         // searched for the write tier only: the probe measures the index over
         // every source a caller can be searched over.
         const call = await productCall(makeRequestContext('EDITOR'), 5);
-        expect(productQuery(indexContext('probe-tenant'), call.embeddingRevision, call.embedding)).toEqual(call);
+        expect(productQuery(indexContext('probe-tenant'), call.embeddingRevision, call.embedding, null)).toEqual(call);
     });
 
     it('the plans are read at the depth the call is made at, under the settings the revision states', () => {
-        const call = annQuery(productQuery(makeRequestContext('READER'), STUB_EMBEDDING_MODEL, [1, 0]));
-        const revision = retrieverRevision(E5);
+        const call = annQuery(productQuery(makeRequestContext('READER'), STUB_EMBEDDING_MODEL, [1, 0], null));
+        const revision = retrieverRevision(E5, null);
         if (revision.indexParams.method !== 'hnsw') throw new Error('the deployment revision is an HNSW search');
         expect(searchSettings(call.k)).toEqual({
             iterativeScan: revision.indexParams.iterativeScan,
             efSearch: revision.indexParams.efSearch,
             maxScanTuples: revision.indexParams.maxScanTuples,
         });
+    });
+});
+
+describe('3. a reranker is part of the revision both sides key by (Retriever 2.2)', () => {
+    const RERANK = 'BAAI/bge-reranker-base';
+
+    function gateWithRerank(records: Record<string, unknown>): KnowledgeSearchMount {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rag-gate-rerank-'));
+        roots.push(root);
+        fs.mkdirSync(path.join(root, 'evals/rag/records'), { recursive: true });
+        for (const [file, body] of Object.entries(records)) fs.writeFileSync(path.join(root, 'evals/rag/records', file), JSON.stringify(body));
+        return resolveKnowledgeSearchMount({ storeEnabled: true, route: E5, root, rerankModel: RERANK });
+    }
+
+    it('the harness’s revision with a reranker IS the gate’s, and differs from the one without', () => {
+        const gate = gateWithRerank({});
+        if (gate.state !== 'UNMOUNTED') throw new Error(`expected the empty tree to leave the gate unmounted, got ${gate.state}`);
+        expect(retrieverRevision(E5, RERANK)).toEqual(gate.revision);
+        expect(retrieverRevisionKey(retrieverRevision(E5, RERANK))).not.toBe(retrieverRevisionKey(retrieverRevision(E5, null)));
+    });
+
+    it('a record measured without the reranker does not open a gate that has one', () => {
+        const without = retrieverRevision(E5, null);
+        const m = gateWithRerank({ [`${ragRetrieverRevisionId(without)}.json`]: record(without) });
+        expect(m.state === 'UNMOUNTED' && m.reason).toBe('NO_RECORD');
+    });
+
+    it('the probe asks the store at the rerank pool’s depth, as the product does, and reads its plans there', () => {
+        const reader = makeRequestContext('READER');
+        const probe = productQuery(reader, STUB_EMBEDDING_MODEL, [1, 0], RERANK);
+        expect(probe.k).toBe(50);
+        const revision = retrieverRevision(E5, RERANK);
+        if (revision.indexParams.method !== 'hnsw') throw new Error('the deployment revision is an HNSW search');
+        expect(searchSettings(probe.k).efSearch).toBe(revision.indexParams.efSearch);
     });
 });

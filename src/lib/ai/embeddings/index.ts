@@ -6,6 +6,7 @@
  */
 export * from './types';
 export {
+    deploymentRerankModel,
     getEmbeddingProvider,
     getRerankProvider,
     resolveEmbeddingRoute,

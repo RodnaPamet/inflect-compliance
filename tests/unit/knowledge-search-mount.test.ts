@@ -34,7 +34,7 @@ function record(opts: { revision?: unknown; ranAt?: string; recallMiss?: number;
     return {
         setHash: ragSetHash(SET),
         corpus: 'seed',
-        retrieverRevision: opts.revision ?? knowledgeRetrieverRevision(ROUTE, null),
+        retrieverRevision: opts.revision ?? knowledgeRetrieverRevision(ROUTE, null, null),
         judgeRevision: {
             provider: 'anthropic',
             model: 'claude-haiku-4-5',
@@ -99,12 +99,12 @@ describe('search_knowledge is offered only with a passing record for the current
     });
 
     it('refuses a record for another revision — another model, another k, another index setting', () => {
-        const other = knowledgeRetrieverRevision({ model: 'BAAI/bge-m3', dimensions: 1024 }, null);
+        const other = knowledgeRetrieverRevision({ model: 'BAAI/bge-m3', dimensions: 1024 }, null, null);
         const m = resolve({
             'a.json': record({ revision: other }),
-            'b.json': record({ revision: { ...knowledgeRetrieverRevision(ROUTE, null), k: 10 } }),
+            'b.json': record({ revision: { ...knowledgeRetrieverRevision(ROUTE, null, null), k: 10 } }),
             'c.json': record({
-                revision: { ...knowledgeRetrieverRevision(ROUTE, null), indexParams: { method: 'exact', distance: 'cosine' } },
+                revision: { ...knowledgeRetrieverRevision(ROUTE, null, null), indexParams: { method: 'exact', distance: 'cosine' } },
             }),
         });
         expect(refusal(m)).toBe('NO_RECORD');
@@ -122,10 +122,10 @@ describe('search_knowledge is offered only with a passing record for the current
         const withParser = (records: Record<string, unknown>) =>
             resolveKnowledgeSearchMount({ storeEnabled: true, route: ROUTE, root: tree(records), parserRevision: parser });
         expect(refusal(withParser({ 'r.json': record() }))).toBe('NO_RECORD');
-        expect(withParser({ 'r.json': record({ revision: knowledgeRetrieverRevision(ROUTE, parser) }) }).state).toBe('MOUNTED');
+        expect(withParser({ 'r.json': record({ revision: knowledgeRetrieverRevision(ROUTE, parser, null) }) }).state).toBe('MOUNTED');
         // Another release of the parser is another revision again.
         expect(
-            refusal(withParser({ 'r.json': record({ revision: knowledgeRetrieverRevision(ROUTE, 'docling-serve@1.39.0+stitch@1') }) })),
+            refusal(withParser({ 'r.json': record({ revision: knowledgeRetrieverRevision(ROUTE, 'docling-serve@1.39.0+stitch@1', null) }) })),
         ).toBe('NO_RECORD');
     });
 

@@ -33,7 +33,7 @@ import { AnswerStageError, CapturingTurnProvider, readSearchResult } from '../..
 
 const ROOT = path.resolve(__dirname, '../..');
 const CONTRACT = JSON.parse(fs.readFileSync(path.join(ROOT, 'evals/rag/fixtures/answer-contract.json'), 'utf-8'));
-const REVISION = knowledgeRetrieverRevision({ model: 'intfloat/multilingual-e5-small', dimensions: 384 }, null);
+const REVISION = knowledgeRetrieverRevision({ model: 'intfloat/multilingual-e5-small', dimensions: 384 }, null, null);
 const MOUNT: RagEvaluationMount = {
     state: 'MOUNTED',
     revision: REVISION,

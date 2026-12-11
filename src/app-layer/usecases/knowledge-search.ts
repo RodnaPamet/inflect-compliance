@@ -9,7 +9,22 @@
  *              restricted to the source models the caller may READ
  *            ─ hydrate under RLS: the chunk's text from `KnowledgeChunk`
  *              (decrypted by the manifest), the citation from the source row
+ *            ─ with a reranker (Retriever Phase 2.2-2.3): the store is asked
+ *              for the rerank pool (`KNOWLEDGE_RERANK_POOL`, 50), the WHOLE
+ *              pool is hydrated as above, and only the passages that survive
+ *              hydration are sent to the cross-encoder, which orders them
  *            → hits: { sourceModel, sourceId, chunkIndex, score, text, citation }
+ *
+ * ── The reranker sees only what the caller may read ────────────────────────
+ *
+ * Hydration happens BEFORE the rerank and under RLS, through the repositories
+ * (G7): a passage reaches the cross-encoder only once its chunk read in this
+ * tenant's context, its text still hashes to the vector's, and its source
+ * cites, i.e. exactly the passages the caller would be shown. Nothing is ever
+ * read from the vector store's side for it. A reranker that is down, refuses,
+ * or answers for another model leaves the dense order in place (the
+ * provider's WARN and outcome label; `rerank.applied: false` with the reason
+ * here), never an empty result.
  *
  * ── Who may read what ───────────────────────────────────────────────────────
  *
@@ -53,6 +68,7 @@ import {
     KNOWLEDGE_RETRIEVAL_K,
     KNOWLEDGE_SEARCH_DEFAULT_K,
     KNOWLEDGE_SEARCH_MAX_K,
+    knowledgeRetrievalDepth,
 } from '@/app-layer/services/knowledge-search-revision';
 import {
     KNOWLEDGE_CITATIONS,
@@ -61,7 +77,15 @@ import {
     type KnowledgeSourceModel,
 } from '@/app-layer/services/knowledge-sources';
 import type { RequestContext } from '@/app-layer/types';
-import { getEmbeddingProvider, type EmbeddingProviderChoice, type EmbeddingSelection } from '@/lib/ai/embeddings';
+import {
+    getEmbeddingProvider,
+    getRerankProvider,
+    rerankOrKeepHybridOrder,
+    type EmbeddingProviderChoice,
+    type EmbeddingSelection,
+    type RerankOrder,
+    type RerankProviderChoice,
+} from '@/lib/ai/embeddings';
 import { runInTenantContext } from '@/lib/db/rls-middleware';
 import { chunkContentHash } from '@/lib/knowledge/paragraph-chunker';
 
@@ -112,6 +136,15 @@ export type KnowledgeSearchUnavailable =
     | 'EMBED_FAILED'
     | 'STORE_REFUSED';
 
+/**
+ * Whether the hits are in the cross-encoder's order. Present only when the
+ * revision names a reranker; `applied: false` is the dense order, kept because
+ * the reranker could not answer (`reason`).
+ */
+export type KnowledgeRerankOutcome =
+    | { readonly model: string; readonly applied: true }
+    | { readonly model: string; readonly applied: false; readonly reason: string };
+
 export type KnowledgeSearchResult =
     | {
           readonly available: true;
@@ -119,6 +152,7 @@ export type KnowledgeSearchResult =
           readonly hits: readonly KnowledgeHit[];
           /** Hits the index named that did not survive hydration (see the header). */
           readonly droppedStale: number;
+          readonly rerank?: KnowledgeRerankOutcome;
       }
     | { readonly available: false; readonly reason: KnowledgeSearchUnavailable; readonly detail?: string };
 
@@ -126,6 +160,7 @@ export type KnowledgeSearchResult =
 export interface KnowledgeSearchDeps {
     readonly vectors?: VectorRepository | null;
     readonly embedder?: (sel: EmbeddingSelection) => EmbeddingProviderChoice;
+    readonly reranker?: (sel: EmbeddingSelection) => RerankProviderChoice;
     readonly mount?: KnowledgeSearchMount;
 }
 
@@ -147,8 +182,9 @@ export function readableSourceModels(ctx: RequestContext): KnowledgeSourceModel[
 
 /**
  * THE store query `searchKnowledge` issues for a caller: the revision's depth
- * (`KNOWLEDGE_RETRIEVAL_K`, whatever `k` the caller asked for) over the
- * source models the caller may read, on the store's default strategy. The
+ * (`knowledgeRetrievalDepth`: `KNOWLEDGE_RETRIEVAL_K` without a reranker, the
+ * rerank pool with one, whatever `k` the caller asked for) over the source
+ * models the caller may read, on the store's default strategy. The
  * Ragas probe builds its ANN arm from this function
  * (`scripts/rag-eval/search-seam.ts`), so the figures a record carries are
  * measured on the product's own call; `tests/unit/rag-eval-gate-agreement.test.ts`
@@ -158,8 +194,9 @@ export function knowledgeVectorQuery(
     ctx: RequestContext,
     embeddingRevision: string,
     embedding: readonly number[],
+    rerankModel: string | null,
 ): VectorSearchQuery & { readonly sourceModels: readonly KnowledgeSourceModel[] } {
-    return { embeddingRevision, embedding, k: KNOWLEDGE_RETRIEVAL_K, sourceModels: readableSourceModels(ctx) };
+    return { embeddingRevision, embedding, k: knowledgeRetrievalDepth(rerankModel), sourceModels: readableSourceModels(ctx) };
 }
 
 export async function searchKnowledge(
@@ -200,27 +237,87 @@ export async function searchKnowledge(
     }
 
     let matches: VectorMatch[];
+    const rerankModel = mount.revision.rerankModel;
     try {
-        matches = await vectors.search(ctx, knowledgeVectorQuery(ctx, provider.model, embedded.vectors[0]));
+        matches = await vectors.search(ctx, knowledgeVectorQuery(ctx, provider.model, embedded.vectors[0], rerankModel));
     } catch (err) {
         if (!(err instanceof VectorStoreError)) throw err;
         return { available: false, reason: 'STORE_REFUSED', detail: err.reason };
     }
-    // Every search retrieves the revision's k and keeps the caller's first k,
-    // so the answer is a prefix of what the record evaluated.
-    const top = matches.slice(0, k);
-    if (top.length === 0) return { available: true, embeddingModel: provider.model, hits: [], droppedStale: 0 };
 
-    const hits = await runInTenantContext(ctx, async (db) => {
-        const chunks = await KnowledgeChunkRepository.findByKeys(db, ctx, top);
+    if (rerankModel === null) {
+        // Every search retrieves the revision's k and keeps the caller's first k,
+        // so the answer is a prefix of what the record evaluated.
+        const top = matches.slice(0, k);
+        if (top.length === 0) return { available: true, embeddingModel: provider.model, hits: [], droppedStale: 0 };
+        const hits = await hydrateUnderRls(ctx, sourceModels, top);
+        return { available: true, embeddingModel: provider.model, hits, droppedStale: top.length - hits.length };
+    }
+
+    // ── With a reranker: hydrate the WHOLE pool under RLS, then rerank ─────
+    // The cross-encoder needs the passages, and it is sent only the ones that
+    // survived hydration, in dense order (header).
+    const pool = await hydrateUnderRls(ctx, sourceModels, matches);
+    const droppedStale = matches.length - pool.length;
+    const order = await rerankPool(ctx, deps, rerankModel, query, pool);
+    // The cross-encoder ranks the pool down to the revision's k; the caller
+    // keeps a prefix of that ranking.
+    const hits = order.order.slice(0, k).map((i) => pool[i]);
+    const rerank: KnowledgeRerankOutcome = order.reranked
+        ? { model: rerankModel, applied: true }
+        : { model: rerankModel, applied: false, reason: order.reason };
+    return { available: true, embeddingModel: provider.model, hits, droppedStale, rerank };
+}
+
+/**
+ * The cross-encoder's order over the hydrated pool, or the dense order with the
+ * reason. A route that refuses, or one that now serves another model than the
+ * revision names, is the dense order too: the revision's record was measured
+ * with THIS model, and no other model's order may stand in for it.
+ */
+async function rerankPool(
+    ctx: RequestContext,
+    deps: KnowledgeSearchDeps,
+    rerankModel: string,
+    query: string,
+    pool: readonly KnowledgeHit[],
+): Promise<{ readonly order: readonly number[]; readonly reranked: true } | { readonly order: readonly number[]; readonly reranked: false; readonly reason: string }> {
+    const keepDense = (reason: string) => ({
+        reranked: false as const,
+        order: pool.slice(0, KNOWLEDGE_RETRIEVAL_K).map((_, i) => i),
+        reason,
+    });
+    if (pool.length === 0) return { reranked: false, order: [], reason: 'EMPTY_INPUT' };
+    const choice = (deps.reranker ?? getRerankProvider)(await readResidency(ctx));
+    if (!choice.ok) return keepDense(choice.reason);
+    if (choice.provider.model !== rerankModel) return keepDense('SERVED_MODEL_MISMATCH');
+    const ranked: RerankOrder = await rerankOrKeepHybridOrder(choice.provider, query, pool.map((h) => h.text), {
+        topN: KNOWLEDGE_RETRIEVAL_K,
+    });
+    return ranked;
+}
+
+/**
+ * The hits that read under RLS, in the order given: the chunk's text from
+ * `KnowledgeChunk`, the citation from its source. A hit whose chunk no longer
+ * reads, whose text no longer hashes to the vector's, or whose source has no
+ * citation is dropped (the header).
+ */
+async function hydrateUnderRls(
+    ctx: RequestContext,
+    sourceModels: readonly KnowledgeSourceModel[],
+    matches: readonly VectorMatch[],
+): Promise<KnowledgeHit[]> {
+    return runInTenantContext(ctx, async (db) => {
+        const chunks = await KnowledgeChunkRepository.findByKeys(db, ctx, matches);
         const byKey = new Map(chunks.map((c) => [`${c.sourceModel}\u0000${c.sourceId}\u0000${c.chunkIndex}`, c]));
         const citations = new Map<string, KnowledgeCitation>();
         for (const model of sourceModels) {
-            const ids = [...new Set(top.filter((m) => m.sourceModel === model).map((m) => m.sourceId))];
+            const ids = [...new Set(matches.filter((m) => m.sourceModel === model).map((m) => m.sourceId))];
             for (const [id, c] of await KNOWLEDGE_CITATIONS[model](db, ctx, ids)) citations.set(`${model}\u0000${id}`, c);
         }
         const out: KnowledgeHit[] = [];
-        for (const m of top) {
+        for (const m of matches) {
             const chunk = byKey.get(`${m.sourceModel}\u0000${m.sourceId}\u0000${m.chunkIndex}`);
             const citation = citations.get(`${m.sourceModel}\u0000${m.sourceId}`);
             // The vector was computed from this text, or the hit is not cited.
@@ -237,5 +334,4 @@ export async function searchKnowledge(
         }
         return out;
     });
-    return { available: true, embeddingModel: provider.model, hits, droppedStale: top.length - hits.length };
 }

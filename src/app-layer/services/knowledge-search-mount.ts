@@ -57,7 +57,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { vectorStoreEnabled } from '@/app-layer/repositories/vector-store-switch';
-import { modelOf, resolveEmbeddingRoute, retrieverRevisionKey, type RetrieverRevision } from '@/lib/ai/embeddings';
+import { deploymentRerankModel, modelOf, resolveEmbeddingRoute, retrieverRevisionKey, type RetrieverRevision } from '@/lib/ai/embeddings';
 import {
     checkRagEvaluationRecord,
     checkRagEvaluationSet,
@@ -126,6 +126,8 @@ export interface ResolveKnowledgeSearchMountOptions {
     readonly root?: string;
     /** Overrides the deployment's parser revision (`deploymentParserRevision()`); `null` = no parser. */
     readonly parserRevision?: string | null;
+    /** Overrides the deployment's rerank model (`deploymentRerankModel()`); `null` = no reranker. */
+    readonly rerankModel?: string | null;
 }
 
 /** Every `.json` file in a directory, parsed. Throws on an unreadable one: one is never skipped. */
@@ -164,7 +166,10 @@ export function resolveKnowledgeSearchMount(opts: ResolveKnowledgeSearchMountOpt
     // configuring one, or moving it to another release, is a new revision, so
     // the gate refuses until a record measured under it lands.
     const parserRevision = 'parserRevision' in opts ? (opts.parserRevision ?? null) : deploymentParserRevision();
-    const revision = knowledgeRetrieverRevision(route, parserRevision);
+    // So does the reranker (Retriever Phase 2.2): configuring one is a new
+    // revision, refused until a record measured with it lands.
+    const rerankModel = 'rerankModel' in opts ? (opts.rerankModel ?? null) : deploymentRerankModel();
+    const revision = knowledgeRetrieverRevision(route, parserRevision, rerankModel);
     const key = retrieverRevisionKey(revision);
     const unmounted = (reason: KnowledgeSearchMountRefusal, detail: string): KnowledgeSearchMount => ({
         state: 'UNMOUNTED',

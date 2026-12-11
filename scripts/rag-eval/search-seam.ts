@@ -61,9 +61,20 @@ export interface SearchSettings {
     readonly maxScanTuples: number | null;
 }
 
-/** The store query `searchKnowledge` would send for this context, model and question vector. */
-export function productQuery(ctx: RequestContext, embeddingRevision: string, embedding: readonly number[]): VectorSearchQuery {
-    return knowledgeVectorQuery(ctx, embeddingRevision, embedding);
+/**
+ * The store query `searchKnowledge` would send for this context, model,
+ * question vector and rerank model. With a reranker it is the rerank pool's
+ * depth: the probe measures the DENSE stage the reranker is handed, and its
+ * recall@10 reads the first 10 of that call, so D-L4-9's floor stays a
+ * statement about the index whatever ranks after it.
+ */
+export function productQuery(
+    ctx: RequestContext,
+    embeddingRevision: string,
+    embedding: readonly number[],
+    rerankModel: string | null,
+): VectorSearchQuery {
+    return knowledgeVectorQuery(ctx, embeddingRevision, embedding, rerankModel);
 }
 
 /** The ANN arm's query: the product's, on the index path, never an exact shortcut. */
@@ -81,6 +92,6 @@ export function searchSettings(k: number): SearchSettings {
 }
 
 /** The revision a record is keyed by: the one the mount gate compares, for the embedding route the probe ran. */
-export function retrieverRevision(route: EmbeddingRouteFacts): RetrieverRevision {
-    return knowledgeRetrieverRevision(route, deploymentParserRevision());
+export function retrieverRevision(route: EmbeddingRouteFacts, rerankModel: string | null): RetrieverRevision {
+    return knowledgeRetrieverRevision(route, deploymentParserRevision(), rerankModel);
 }

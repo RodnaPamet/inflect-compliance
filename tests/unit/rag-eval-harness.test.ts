@@ -240,7 +240,7 @@ describe('the retrieval stage', () => {
         expect(annQuery(q)).toEqual({ ...q, strategy: 'index' });
         expect(searchSettings(10)).toEqual({ iterativeScan: 'relaxed_order', efSearch: 400, maxScanTuples: 20000 });
         expect(searchSettings(500).efSearch).toBe(500);
-        expect(retrieverRevision({ model: 'm', dimensions: 2 })).toMatchObject({
+        expect(retrieverRevision({ model: 'm', dimensions: 2 }, null)).toMatchObject({
             embeddingModel: 'm', rerankModel: null, chunker: 'paragraph@1', k: 20, dimensions: 2, indexParams: { method: 'hnsw' },
         });
     });
