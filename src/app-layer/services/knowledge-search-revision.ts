@@ -13,18 +13,23 @@
  *   embeddingModel  the route's model id (never the provider id: where a model
  *                   runs is not part of what it is)
  *   dimensions      the route's dimension count
- *   rerankModel     null — the query path has no reranker yet
- *                   (`nemotron-retriever.md` Phase 2 changes this, and with it
- *                   the key, which forces a new record)
+ *   rerankModel     the deployment's rerank route's model (`AI_RERANK_LOCAL_MODEL`,
+ *                   `deploymentRerankModel()`), or null while none is
+ *                   configured (Retriever Phase 2.2). An ARGUMENT, like the
+ *                   parser term: configuring a reranker is a new revision, so
+ *                   the gate refuses until a record measured with it lands
  *   chunker         the index job's chunkers: `paragraph@1` while no parser
  *                   is configured, and with one also `sections@1` under the
  *                   parser's backend, version and table-stitch rule
  *                   (document parsing Phase 2.3, `knowledgeIndexChunkerRevision`).
  *                   The parser term is an ARGUMENT (`deploymentParserRevision()`
  *                   in production), never read here
- *   k               `KNOWLEDGE_RETRIEVAL_K`: every search retrieves this many
- *                   and returns the first `k` the caller asked for, so any
- *                   smaller `k` is a prefix of exactly what the record measured
+ *   k               `KNOWLEDGE_RETRIEVAL_K`: every search ranks this many and
+ *                   returns the first `k` the caller asked for, so any smaller
+ *                   `k` is a prefix of exactly what the record measured. With a
+ *                   reranker the store is asked for `KNOWLEDGE_RERANK_POOL`
+ *                   first, and the cross-encoder ranks that pool down to `k`
+ *                   (`knowledgeRetrievalDepth`)
  *   indexParams     the HNSW index as the store searches it: cosine, the build
  *                   parameters of the migration, and the per-transaction search
  *                   settings (`HNSW_SEARCH`)
@@ -39,6 +44,7 @@
  */
 import { HNSW_BUILD, HNSW_SEARCH } from '@/app-layer/repositories/vector-search-params';
 import type { RetrieverRevision } from '@/lib/ai/embeddings/revision';
+import { MAX_RERANK_PASSAGES } from '@/lib/ai/embeddings/types';
 import { knowledgeIndexChunkerRevision } from '@/lib/knowledge/section-chunker';
 
 /** The most hits `search_knowledge` returns in one call, and the bound on its `k` argument. */
@@ -54,6 +60,21 @@ export const KNOWLEDGE_SEARCH_DEFAULT_K = 5;
  */
 export const KNOWLEDGE_RETRIEVAL_K = KNOWLEDGE_SEARCH_MAX_K;
 
+/**
+ * How many dense hits a search hands the reranker (Retriever Phase 2.2): the
+ * seam's own bound on what a reranker is ever sent.
+ */
+export const KNOWLEDGE_RERANK_POOL = MAX_RERANK_PASSAGES;
+
+/**
+ * How deep the store is asked: the revision's `k` without a reranker, the
+ * rerank pool with one. `searchKnowledge`, the Ragas probe's ANN arm and the
+ * revision's `efSearch` all read it, so they cannot disagree.
+ */
+export function knowledgeRetrievalDepth(rerankModel: string | null): number {
+    return rerankModel === null ? KNOWLEDGE_RETRIEVAL_K : KNOWLEDGE_RERANK_POOL;
+}
+
 /** The embedding route's two facts the revision names. */
 export interface EmbeddingRouteFacts {
     readonly model: string;
@@ -61,15 +82,20 @@ export interface EmbeddingRouteFacts {
 }
 
 /**
- * The revision for an embedding route and a parser revision (`null` = no parser
- * configured). Both are required: the mount gate, the query path and the Ragas
- * harness must each say which parser they mean.
+ * The revision for an embedding route, a parser revision (`null` = no parser
+ * configured) and a rerank model (`null` = no reranker). All three are
+ * required: the mount gate, the query path and the Ragas harness must each say
+ * which parser and which reranker they mean.
  */
-export function knowledgeRetrieverRevision(route: EmbeddingRouteFacts, parserRevision: string | null): RetrieverRevision {
+export function knowledgeRetrieverRevision(
+    route: EmbeddingRouteFacts,
+    parserRevision: string | null,
+    rerankModel: string | null,
+): RetrieverRevision {
     return {
         embeddingModel: route.model,
         dimensions: route.dimensions,
-        rerankModel: null,
+        rerankModel,
         chunker: knowledgeIndexChunkerRevision(parserRevision),
         k: KNOWLEDGE_RETRIEVAL_K,
         indexParams: {
@@ -77,8 +103,8 @@ export function knowledgeRetrieverRevision(route: EmbeddingRouteFacts, parserRev
             distance: 'cosine',
             m: HNSW_BUILD.m,
             efConstruction: HNSW_BUILD.efConstruction,
-            // The store sets ef_search to at least k (`pgvector-store.ts`).
-            efSearch: Math.max(HNSW_SEARCH.efSearch, KNOWLEDGE_RETRIEVAL_K),
+            // The store sets ef_search to at least the depth it is asked for (`pgvector-store.ts`).
+            efSearch: Math.max(HNSW_SEARCH.efSearch, knowledgeRetrievalDepth(rerankModel)),
             iterativeScan: HNSW_SEARCH.iterativeScan,
             maxScanTuples: HNSW_SEARCH.maxScanTuples,
         },

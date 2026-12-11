@@ -54,7 +54,7 @@ import { env } from '@/env';
 
 import { checkPerimeterUrl } from '@/lib/ai/in-deployment-service';
 import { TeiEmbeddingProvider, TeiRerankProvider, type TeiEmbeddingRoute, type TeiRerankRoute } from './tei-provider';
-import { EMBEDDING_PROVIDER_IDS, type EmbeddingProvider, type RerankProvider } from './types';
+import { EMBEDDING_PROVIDER_IDS, modelOf, type EmbeddingProvider, type RerankProvider } from './types';
 
 /** The per-tenant term: the tenant's `aiResidency`. Absent reads as EXTERNAL. */
 export interface EmbeddingSelection {
@@ -152,6 +152,17 @@ export function resolveRerankRoute(sel?: EmbeddingSelection): RerankRouteChoice 
         return localRerankRoute('LOCAL_RERANK_ROUTE_NOT_CONFIGURED');
     }
     return localRerankRoute('RERANK_ROUTE_NOT_CONFIGURED');
+}
+
+/**
+ * The rerank model this deployment's search runs, or `null` when no rerank
+ * route is configured (Retriever Phase 2.2). The route is one for every
+ * residency, so no selection is needed; the model is the revision's
+ * `rerankModel`, never the provider id.
+ */
+export function deploymentRerankModel(): string | null {
+    const route = resolveRerankRoute();
+    return route.ok ? modelOf(route.specifier) : null;
 }
 
 export type EmbeddingProviderChoice =

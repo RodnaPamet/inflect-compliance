@@ -43,13 +43,15 @@ jest.mock('@/app-layer/services/knowledge-search-mount', () => {
     };
 });
 
-import { knowledgeRetrieverRevision } from '@/app-layer/services/knowledge-search-revision';
+import { knowledgeRetrieverRevision, KNOWLEDGE_RERANK_POOL } from '@/app-layer/services/knowledge-search-revision';
+import { searchKnowledge } from '@/app-layer/usecases/knowledge-search';
+import type { VectorMatch, VectorRepository, VectorSearchQuery } from '@/app-layer/repositories/VectorRepository';
 import { runKnowledgeIndexJob } from '@/app-layer/jobs/knowledge-index';
 import { createPolicy, decidePolicyApproval, requestPolicyApproval } from '@/app-layer/usecases/policy';
 import { purgeSoftDeletedTenants } from '@/app-layer/usecases/tenant-purge';
 import { POST } from '@/app/api/mcp/route';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
-import { STUB_EMBEDDING_MODEL } from '@/lib/ai/embeddings';
+import { STUB_EMBEDDING_MODEL, STUB_RERANK_MODEL, StubRerankProvider, type RerankOptions, type RerankResult } from '@/lib/ai/embeddings';
 import { hashForLookup } from '@/lib/security/encryption';
 import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 import { prisma as appPrisma } from '@/lib/prisma';
@@ -68,7 +70,7 @@ const TENANTS = [A, B];
 
 const MOUNTED: KnowledgeSearchMount = {
     state: 'MOUNTED',
-    revision: knowledgeRetrieverRevision({ model: STUB_EMBEDDING_MODEL, dimensions: DIMS }, null),
+    revision: knowledgeRetrieverRevision({ model: STUB_EMBEDDING_MODEL, dimensions: DIMS }, null, null),
     record: { file: 'fixture.json', ranAt: '2026-11-16T00:00:00.000Z' },
     figures: { recallAt10VsExact: 1, recallScored: 1, p95LatencyMs: 10, latencySamples: 1 },
 };
@@ -240,6 +242,46 @@ describeFn('search_knowledge through the tool keeps two tenants apart (real rout
             params: { name: 'search_knowledge', arguments: { query: 'signing keys' } },
         });
         expect(JSON.stringify(json)).not.toContain('ninety days');
+    });
+
+    it("with a reranker, the cross-encoder is sent only passages A may read, even when the store names one of B's (Retriever 2.3)", async () => {
+        // The store is a seam that names B's chunk FIRST, beside A's: hydration
+        // under A's RLS must drop it before anything reaches the reranker.
+        const select = { sourceModel: true, sourceId: true, chunkIndex: true, contentHash: true } as const;
+        const bChunks = await prisma.knowledgeChunk.findMany({ where: { tenantId: B }, select });
+        const aChunks = await prisma.knowledgeChunk.findMany({ where: { tenantId: A }, select, orderBy: { chunkIndex: 'asc' } });
+        expect(bChunks.length).toBeGreaterThan(0);
+        expect(aChunks.length).toBeGreaterThan(0);
+        const asked: VectorSearchQuery[] = [];
+        const vectors = {
+            backend: 'pgvector',
+            search: async (_c: unknown, q: VectorSearchQuery): Promise<VectorMatch[]> => {
+                asked.push(q);
+                return [...bChunks, ...aChunks].map((c, i) => ({ ...c, score: 0.99 - i / 100 }));
+            },
+        } as unknown as VectorRepository;
+        const seen: string[][] = [];
+        class Recording extends StubRerankProvider {
+            async rerank(query: string, passages: readonly string[], opts: RerankOptions): Promise<RerankResult> {
+                seen.push([...passages]);
+                return super.rerank(query, passages, opts);
+            }
+        }
+        const ctxA = makeRequestContext('OWNER', { tenantId: A, tenantSlug: A, userId: fx[A].ownerId });
+        const r = await searchKnowledge(ctxA, { query: 'how often are signing keys rotated', k: 10 }, {
+            mount: { ...MOUNTED, revision: knowledgeRetrieverRevision({ model: STUB_EMBEDDING_MODEL, dimensions: DIMS }, null, STUB_RERANK_MODEL) },
+            vectors,
+            reranker: () => ({ ok: true, provider: new Recording() }),
+        });
+        expect(asked.map((q) => q.k)).toEqual([KNOWLEDGE_RERANK_POOL]);
+        expect(seen).toHaveLength(1);
+        expect(seen[0]).toHaveLength(aChunks.length);
+        expect(seen[0].some((p) => p.includes('thirty days') || p.includes('Tenant B'))).toBe(false);
+        expect(seen[0].some((p) => p.includes('ninety days'))).toBe(true);
+        if (!r.available) throw new Error(r.reason);
+        expect(r.rerank).toEqual({ model: STUB_RERANK_MODEL, applied: true });
+        expect(r.droppedStale).toBe(bChunks.length);
+        expect(new Set(r.hits.map((h) => h.sourceId))).toEqual(new Set([fx[A].versionId]));
     });
 
     it('with the mount gate closed the tool is absent from tools/list and a call to it is an unknown tool', async () => {

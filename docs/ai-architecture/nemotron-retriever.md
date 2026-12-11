@@ -514,17 +514,59 @@ the mount gate can see.
       no passage to a reranker whose `model_id` is not the configured one.
       `rerankOrKeepHybridOrder` bounds the pool
       to 50 and returns the hybrid order, with the reason, on any failure.
-- [ ] 2.2 `VectorRepository.search` gains `rerank: true` → hybrid top-50 then
+- [x] 2.2 `VectorRepository.search` gains `rerank: true` → hybrid top-50 then
       rerank to k; the revision key for the mount gate includes the rerank
       model id. The key exists (`revision.ts`: the RAG record's own
       `{ embeddingModel, dimensions, rerankModel, chunker, k, indexParams }`
       since 2026-11-16, with no `alpha` because the store is dense-only;
       models never provider ids, so the CPU and GPU arms share one revision);
       the search and its mount gate are built ([`weaviate.md`](./weaviate.md)
-      Phase 3.1–3.5) and carry `rerankModel: null` until this step.
-- [ ] 2.3 Text hydration happens **before** rerank (the cross-encoder needs the
+      Phase 3.1–3.5).
+      **Built 2026-12-11**, as a property of the revision rather than a
+      search flag: `knowledgeRetrieverRevision` takes the rerank model as a
+      required argument, and every caller passes the deployment's
+      (`deploymentRerankModel()`: `AI_RERANK_LOCAL_MODEL`, or `null` while the
+      rerank route is unset), so the gate, the query path and the Ragas
+      harness cannot disagree about it. With one, `searchKnowledge` asks the
+      store for `KNOWLEDGE_RERANK_POOL` (50, the seam's own bound;
+      `knowledgeRetrievalDepth`) and the cross-encoder ranks the pool down to
+      the revision's k (20), whose first `k` the caller keeps. The Ragas probe
+      asks the store at the same depth and still reads recall@10 from the
+      DENSE call, so D-L4-9's floor stays a statement about the index. Unset,
+      nothing changes: the depth, the order and the revision are what they
+      were, and the result carries no `rerank` member.
+- [x] 2.3 Text hydration happens **before** rerank (the cross-encoder needs the
       passage) and **under RLS** — never from the vector store.
+      **Built 2026-12-11.** The whole pool is hydrated through
+      `KnowledgeChunkRepository` and the citation readers in the tenant's
+      context, and only the passages that survive (readable, text still
+      hashing to the vector's, cited) are sent, in dense order. A reranker
+      that is down, refuses, or serves another model than the revision names
+      keeps the dense order, and the result says so (`rerank.applied: false`
+      and the reason), never an empty answer. The integration test names one
+      of tenant B's chunks to tenant A's search and shows the cross-encoder
+      never receives it.
 - [ ] 2.4 Seed-set eval re-run; the record is refreshed or the gate refuses.
+      **Held: no `tei-rerank` service runs, and on the deployment's CPU it
+      cannot serve this pool.** Measured 2026-12-11 on CI runners with
+      `tei-embed`'s patched image and flags at 1.0 CPU (a temporary workflow on
+      an orphan branch, never merged: run 48803054932), `bge-reranker-base` at
+      `2cfc18c9`:
+
+      | Limit | Outcome | `memory.peak` (MiB) | 50 passages p50 / p95 | 10 passages p50 / p95 |
+      | --- | --- | ---: | --- | --- |
+      | 2 GB | OOM-killed while loading | — | — | — |
+      | 3 GB | healthy in 25 s; held at the limit (anon 1,712, page cache 935) | 3,072 | 20.3 s / 20.7 s | 4.1 s / 4.3 s |
+      | 6 GB | healthy in 11 s | 3,218 (anon 1,710, page cache 1,077) | 23.6 s / 23.9 s | 4.7 s / 4.9 s |
+
+      Passages were 1,200 characters (the chunker's `MAX_CHUNK_CHARS`), English
+      and Bulgarian words. One core ranks about 2.2 passages a second, so the
+      50-passage pool cannot finish inside the seam's 15 s deadline
+      (`TEI_DEADLINE_MS`): configured as built, every search would fall back to
+      the dense order. The memory is twice the capacity budget's 1.5 GB
+      estimate and takes the canonical file over the line (the master's
+      capacity budget). Both go to the owner with D-L4-10's open latency
+      budget and D-CAP-1, before any service is added.
 
 **Prompt.**
 ```text

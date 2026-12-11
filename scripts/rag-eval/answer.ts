@@ -78,7 +78,7 @@ import type { AssistantTurnProvider, ProviderRequest, ProviderTurn } from '@/app
 import { knowledgeRetrieverRevision, type EmbeddingRouteFacts } from '@/app-layer/services/knowledge-search-revision';
 import { withRagEvaluationMount, type RagEvaluationMount } from '@/app-layer/services/rag-evaluation-mount';
 import { SEARCH_KNOWLEDGE_TOOL } from '@/lib/mcp/knowledge-search-descriptor';
-import { modelOf, resolveEmbeddingRoute, retrieverRevisionKey } from '@/lib/ai/embeddings';
+import { deploymentRerankModel, modelOf, resolveEmbeddingRoute, retrieverRevisionKey } from '@/lib/ai/embeddings';
 import { checkRagEvaluationSet, ragSetHash, type RagEvaluationRecord, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
 import {
     MAX_TOOL_RESULT_CHARS,
@@ -485,7 +485,7 @@ export async function runAnswerStage(opts: AnswerStageOptions): Promise<RagAnswe
 
     // The answers must be retrieved under the revision the retrieval stage
     // measured, which is the gate's key for this deployment.
-    const revision = knowledgeRetrieverRevision(opts.route ?? deploymentRoute(), deploymentParserRevision());
+    const revision = knowledgeRetrieverRevision(opts.route ?? deploymentRoute(), deploymentParserRevision(), deploymentRerankModel());
     if (retrieverRevisionKey(revision) !== retrieverRevisionKey(opts.retrieval.retrieverRevision)) {
         throw new AnswerStageError('REVISION_MISMATCH', 'this deployment’s retriever revision is not the one the retrieval stage measured');
     }
