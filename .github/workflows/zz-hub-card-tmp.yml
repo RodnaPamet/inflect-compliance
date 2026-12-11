@@ -1,5 +1,4 @@
-# TEMPORARY, never merged: reads MS MARCO's published terms, which the
-# authoring session cannot reach. Runs only on a push to this orphan branch.
+# TEMPORARY, never merged: reads two model cards' licence and training data.
 name: zz hub card (temporary)
 on:
   push:
@@ -11,18 +10,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: MS MARCO terms as published
+      - name: Cards
         run: |
-          for u in https://microsoft.github.io/msmarco/ https://microsoft.github.io/msmarco/Datasets https://raw.githubusercontent.com/microsoft/MSMARCO-Passage-Ranking/master/README.md; do
-            echo "==== $u"
-            curl -fsSL -m 30 "$u" | python3 -c '
-          import sys,re,html
-          t=html.unescape(re.sub(r"\s+"," ",re.sub(r"<[^>]+>"," ",sys.stdin.read())))
-          seen=set()
-          for m in re.finditer(r"(?i)non[- ]commercial|terms and conditions|terms of use|licen[cs]e", t):
-              s=t[max(0,m.start()-350):m.end()+350]
-              k=s[:80]
-              if k in seen: continue
-              seen.add(k); print("…"+s+"…\n")
-          ' | head -40 || echo "(unreadable)"
+          for m in "BAAI/bge-reranker-base 2cfc18c9415c912f9d8155881c133215df768a70" "intfloat/multilingual-e5-small 614241f622f53c4eeff9890bdc4f31cfecc418b3"; do
+            set -- $m
+            echo "==== $1@$2"
+            curl -fsS "https://huggingface.co/api/models/$1/revision/$2" | python3 -c 'import json,sys; d=json.load(sys.stdin); c=d.get("cardData") or {}; print("license:", c.get("license")); print("datasets:", c.get("datasets"))'
+            curl -fsS "https://huggingface.co/$1/raw/$2/README.md" | grep -n -i -E "ms ?marco|msmarco|training data|fine-?tun|licen" | head -25
           done
