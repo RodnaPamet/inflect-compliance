@@ -11,6 +11,12 @@
  *
  * A row opens a sheet with the rationale, the gap, the remediation steps and
  * the citations: the file, page and passage each quote was found in.
+ *
+ * Step 3 (#6289): an administrator ACCEPTS a draft or OVERRIDES it with
+ * another verdict and a note, from the sheet. The table shows each
+ * question's final verdict and whether it is an AI draft or confirmed, and
+ * the strip above it the score over the final verdicts, provisional until
+ * every scored question is confirmed. Filters: domain, verdict, review.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -23,11 +29,20 @@ import { MetaStrip } from '@/components/ui/meta-strip';
 import { Sheet } from '@/components/ui/sheet';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Textarea } from '@/components/ui/textarea';
+import { FormField } from '@/components/ui/form-field';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
+import { createTypedFilterDefs, optionsFromEnum } from '@/components/ui/filter/filter-definitions';
+import { FilterToolbar } from '@/components/filters/FilterToolbar';
+import { CircleDot, Layers, UserCheck } from 'lucide-react';
 import { useToast } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { apiErrorMessage } from '@/lib/api-error';
 import { CACHE_KEYS } from '@/lib/swr-keys';
+import { formatDate } from '@inflect/ui/lib/format-date';
 
 /** How often the panel re-reads while a run is queued or running. */
 const RUNNING_POLL_MS = 5000;
@@ -58,6 +73,28 @@ export interface EvaluationItem {
     remediation: string[];
     citations: EvaluationCitation[];
     citationsDropped: number;
+    /** The assessor's review (#6289); null while the verdict is an AI draft. */
+    review: EvaluationReview | null;
+}
+
+export type ReviewableVerdict = 'MET' | 'PARTIAL' | 'NOT_MET' | 'NO_EVIDENCE';
+
+export interface EvaluationReview {
+    decision: 'ACCEPTED' | 'OVERRIDDEN';
+    finalVerdict: ReviewableVerdict;
+    note: string | null;
+    reviewedAt: string;
+    reviewerName: string | null;
+}
+
+export interface EvaluationReadiness {
+    overall: number;
+    gapCount: number;
+    fineExposureGaps: number;
+    answered: number;
+    total: number;
+    confirmed: number;
+    provisional: boolean;
 }
 
 export interface EvaluationRun {
@@ -77,8 +114,25 @@ export interface EvaluationRun {
 
 export interface EvaluationView {
     run: EvaluationRun | null;
+    /** The run the verdicts are from: the latest finished one (#6289). */
+    reviewedRunId?: string | null;
     items: EvaluationItem[];
+    readiness?: EvaluationReadiness | null;
 }
+
+const REVIEWABLE: readonly ReviewableVerdict[] = ['MET', 'PARTIAL', 'NOT_MET', 'NO_EVIDENCE'];
+
+/** The verdict that counts: the assessor's where there is one, else the draft. */
+export function finalVerdictOf(item: EvaluationItem): EvaluationVerdict {
+    return item.review?.finalVerdict ?? item.verdict;
+}
+
+type ReviewState = 'DRAFT' | 'ACCEPTED' | 'OVERRIDDEN';
+function reviewStateOf(item: EvaluationItem): ReviewState {
+    return item.review?.decision ?? 'DRAFT';
+}
+
+const FILTER_KEYS = ['domain', 'verdict', 'review'] as const;
 
 export const VERDICT_VARIANT: Record<EvaluationVerdict, StatusBadgeVariant> = {
     MET: 'success',
@@ -98,6 +152,46 @@ function localized(value: Record<string, string>, locale: string): string {
     return value[locale] || value.en || Object.values(value)[0] || '';
 }
 
+type Translate = ReturnType<typeof useTranslations>;
+
+function buildFilterDefs(t: Translate, items: readonly EvaluationItem[], locale: string) {
+    const domains: Record<string, string> = {};
+    for (const item of items) {
+        if (!(item.domainCode in domains)) {
+            domains[item.domainCode] = `${item.domainCode} · ${localized(item.domainName, locale)}`;
+        }
+    }
+    return createTypedFilterDefs()({
+        domain: {
+            label: t('nis2Evaluation.filterDomain'),
+            icon: Layers,
+            options: optionsFromEnum(domains),
+            multiple: true,
+            resetBehavior: 'clearable',
+        },
+        verdict: {
+            label: t('nis2Evaluation.filterVerdict'),
+            icon: CircleDot,
+            options: optionsFromEnum(
+                Object.fromEntries(VERDICT_ORDER.map((v) => [v, t(`nis2Evaluation.verdict.${v}`)])),
+            ),
+            multiple: true,
+            resetBehavior: 'clearable',
+        },
+        review: {
+            label: t('nis2Evaluation.filterReview'),
+            icon: UserCheck,
+            options: optionsFromEnum({
+                DRAFT: t('nis2Evaluation.aiDraft'),
+                ACCEPTED: t('nis2Evaluation.reviewState.ACCEPTED'),
+                OVERRIDDEN: t('nis2Evaluation.reviewState.OVERRIDDEN'),
+            }),
+            multiple: true,
+            resetBehavior: 'clearable',
+        },
+    } as const).filters;
+}
+
 export function ExternalEvaluationPanel({
     assessmentId,
     canRun,
@@ -109,25 +203,90 @@ export function ExternalEvaluationPanel({
 }) {
     const t = useTranslations('audits');
     const locale = useLocale();
-    const apiUrl = useTenantApiUrl();
-    const toast = useToast();
-    const [starting, setStarting] = useState(false);
-    const [openId, setOpenId] = useState<string | null>(null);
-
     const path = CACHE_KEYS.audits.nis2ExternalEvaluation(assessmentId);
     const { data, mutate } = useTenantSWR<EvaluationView>(path, {
         refreshInterval: (latest?: EvaluationView) => (isRunLive(latest?.run) ? RUNNING_POLL_MS : 0),
     });
-    const run = data?.run ?? null;
     const items = useMemo(() => data?.items ?? [], [data]);
+    const filters = useMemo(() => buildFilterDefs(t, items, locale), [t, items, locale]);
+    // The panel is a tab of a detail page: its filters live in the panel, not the URL.
+    const filterCtx = useFilterContext(filters, [...FILTER_KEYS], { syncUrl: false });
+    return (
+        <FilterProvider value={filterCtx}>
+            <EvaluationBody
+                assessmentId={assessmentId}
+                path={path}
+                canRun={canRun}
+                readyCount={readyCount}
+                data={data}
+                items={items}
+                filters={filters}
+                refresh={async () => {
+                    await mutate();
+                }}
+            />
+        </FilterProvider>
+    );
+}
+
+function EvaluationBody({
+    assessmentId,
+    path,
+    canRun,
+    readyCount,
+    data,
+    items,
+    filters,
+    refresh,
+}: {
+    assessmentId: string;
+    path: string;
+    canRun: boolean;
+    readyCount: number;
+    data: EvaluationView | undefined;
+    items: EvaluationItem[];
+    filters: ReturnType<typeof buildFilterDefs>;
+    refresh: () => Promise<void>;
+}) {
+    const t = useTranslations('audits');
+    const locale = useLocale();
+    const apiUrl = useTenantApiUrl();
+    const toast = useToast();
+    const { state, search } = useFilters();
+    const [starting, setStarting] = useState(false);
+    const [confirmAgain, setConfirmAgain] = useState(false);
+    const [openId, setOpenId] = useState<string | null>(null);
+
+    const run = data?.run ?? null;
+    const readiness = data?.readiness ?? null;
     const live = isRunLive(run);
     const open = items.find((i) => i.questionId === openId) ?? null;
+    const reviewedCount = items.filter((i) => i.review !== null).length;
 
     const tally = useMemo(() => {
         const counts = new Map<EvaluationVerdict, number>();
-        for (const item of items) counts.set(item.verdict, (counts.get(item.verdict) ?? 0) + 1);
+        for (const item of items) {
+            const v = finalVerdictOf(item);
+            counts.set(v, (counts.get(v) ?? 0) + 1);
+        }
         return counts;
     }, [items]);
+
+    const visible = useMemo(() => {
+        const domains = (state.domain ?? []) as string[];
+        const verdicts = (state.verdict ?? []) as string[];
+        const reviews = (state.review ?? []) as string[];
+        const q = search.trim().toLowerCase();
+        return items.filter(
+            (i) =>
+                (domains.length === 0 || domains.includes(i.domainCode)) &&
+                (verdicts.length === 0 || verdicts.includes(finalVerdictOf(i))) &&
+                (reviews.length === 0 || reviews.includes(reviewStateOf(i))) &&
+                (q === '' ||
+                    i.questionId.toLowerCase().includes(q) ||
+                    localized(i.question, locale).toLowerCase().includes(q)),
+        );
+    }, [items, state.domain, state.verdict, state.review, search, locale]);
 
     const reasonText = useCallback(
         (code: string) =>
@@ -146,11 +305,11 @@ export function ExternalEvaluationPanel({
                 const reason = (body as { error?: { details?: { reason?: string } } } | null)?.error?.details?.reason;
                 toast.error(reason ? reasonText(reason) : apiErrorMessage(body, t('nis2Evaluation.startFailed')));
             }
-            await mutate();
+            await refresh();
         } finally {
             setStarting(false);
         }
-    }, [apiUrl, path, mutate, toast, t, reasonText]);
+    }, [apiUrl, path, refresh, toast, t, reasonText]);
 
     const columns = createColumns<EvaluationItem>([
         {
@@ -168,14 +327,18 @@ export function ExternalEvaluationPanel({
         {
             id: 'verdict',
             header: t('nis2Evaluation.colVerdict'),
-            cell: ({ row }) => (
-                <div className="space-y-tight">
-                    <StatusBadge variant={VERDICT_VARIANT[row.original.verdict]}>
-                        {t(`nis2Evaluation.verdict.${row.original.verdict}`)}
-                    </StatusBadge>
-                    <p className="text-xs text-content-muted">{t('nis2Evaluation.aiDraft')}</p>
-                </div>
-            ),
+            cell: ({ row }) => {
+                const final = finalVerdictOf(row.original);
+                const state = reviewStateOf(row.original);
+                return (
+                    <div className="space-y-tight">
+                        <StatusBadge variant={VERDICT_VARIANT[final]}>{t(`nis2Evaluation.verdict.${final}`)}</StatusBadge>
+                        <p className="text-xs text-content-muted" data-testid={`nis2-evaluation-review-${row.original.questionId}`}>
+                            {state === 'DRAFT' ? t('nis2Evaluation.aiDraft') : t(`nis2Evaluation.reviewState.${state}`)}
+                        </p>
+                    </div>
+                );
+            },
         },
         {
             id: 'citations',
@@ -196,6 +359,12 @@ export function ExternalEvaluationPanel({
     ]);
 
     const startLabel = run ? t('nis2Evaluation.evaluateAgain') : t('nis2Evaluation.evaluate');
+    const onStart = () => {
+        // Evaluating again drafts new verdicts: the reviewed ones stay with the
+        // earlier run, out of view. Say so before it happens.
+        if (reviewedCount > 0) setConfirmAgain(true);
+        else void start();
+    };
 
     return (
         <div className="space-y-section" data-testid="nis2-evaluation-panel">
@@ -204,7 +373,7 @@ export function ExternalEvaluationPanel({
                 {canRun ? (
                     <Button
                         variant="secondary"
-                        onClick={() => void start()}
+                        onClick={onStart}
                         disabled={starting || live || readyCount === 0}
                         data-testid="nis2-evaluation-start"
                     >
@@ -232,7 +401,7 @@ export function ExternalEvaluationPanel({
             {run?.status === 'PARTIAL' ? (
                 <InlineNotice variant="warning" data-testid="nis2-evaluation-partial">
                     {t('nis2Evaluation.partial', {
-                        count: tally.get('NOT_ASSESSED') ?? 0,
+                        count: items.filter((i) => i.verdict === 'NOT_ASSESSED').length,
                         reason: reasonText(run.statusReason ?? 'UNEXPECTED'),
                     })}
                 </InlineNotice>
@@ -240,11 +409,33 @@ export function ExternalEvaluationPanel({
             {run?.provider === 'stub' && !live ? (
                 <InlineNotice variant="warning">{t('nis2Evaluation.stub')}</InlineNotice>
             ) : null}
+            {items.length > 0 && data?.reviewedRunId && run && data.reviewedRunId !== run.id ? (
+                <InlineNotice variant="info" data-testid="nis2-evaluation-earlier-run">
+                    {t('nis2Evaluation.earlierRun')}
+                </InlineNotice>
+            ) : null}
 
             {items.length > 0 ? (
                 <>
                     <MetaStrip
                         items={[
+                            ...(readiness
+                                ? [
+                                      {
+                                          kind: 'metric' as const,
+                                          label: readiness.provisional
+                                              ? t('nis2Evaluation.scoreProvisional')
+                                              : t('nis2Evaluation.score'),
+                                          value: readiness.overall,
+                                      },
+                                      { kind: 'metric' as const, label: t('nis2Evaluation.gaps'), value: readiness.gapCount },
+                                      {
+                                          kind: 'metric' as const,
+                                          label: t('nis2Evaluation.confirmed'),
+                                          value: `${readiness.confirmed}/${readiness.answered}`,
+                                      },
+                                  ]
+                                : []),
                             ...VERDICT_ORDER.filter((v) => (tally.get(v) ?? 0) > 0).map((v) => ({
                                 kind: 'metric' as const,
                                 label: t(`nis2Evaluation.verdict.${v}`),
@@ -253,10 +444,17 @@ export function ExternalEvaluationPanel({
                             { kind: 'metric' as const, label: t('nis2Evaluation.filesRead'), value: run?.filesRead ?? 0 },
                         ]}
                     />
-                    <InlineNotice variant="info">{t('nis2Evaluation.draftNotice')}</InlineNotice>
+                    {readiness?.provisional ? (
+                        <InlineNotice variant="info">{t('nis2Evaluation.draftNotice')}</InlineNotice>
+                    ) : null}
+                    <FilterToolbar
+                        filters={filters}
+                        searchId="nis2-evaluation-search"
+                        searchPlaceholder={t('nis2Evaluation.searchPlaceholder')}
+                    />
                     <DataTable
                         data-testid="nis2-evaluation-table"
-                        data={items}
+                        data={visible}
                         columns={columns}
                         getRowId={(i) => i.questionId}
                         selectionEnabled={false}
@@ -303,6 +501,16 @@ export function ExternalEvaluationPanel({
                                               })
                                             : reasonText(open.verdictReason)}
                                     </InlineNotice>
+                                ) : null}
+                                {open.review ? <ReviewSummary review={open.review} /> : null}
+                                {canRun && !live && data?.reviewedRunId ? (
+                                    <ReviewForm
+                                        key={`${open.questionId}:${open.review?.reviewedAt ?? 'draft'}`}
+                                        assessmentId={assessmentId}
+                                        item={open}
+                                        reasonText={reasonText}
+                                        onSaved={refresh}
+                                    />
                                 ) : null}
                                 {open.rationale ? (
                                     <section className="space-y-tight">
@@ -357,6 +565,143 @@ export function ExternalEvaluationPanel({
                     </>
                 ) : null}
             </Sheet>
+
+            <ConfirmDialog
+                showModal={confirmAgain}
+                setShowModal={(v) => {
+                    if (typeof v === 'function') {
+                        if (!v(confirmAgain)) setConfirmAgain(false);
+                    } else setConfirmAgain(v);
+                }}
+                title={t('nis2Evaluation.againTitle')}
+                description={t('nis2Evaluation.againDesc', { count: reviewedCount })}
+                confirmLabel={t('nis2Evaluation.evaluateAgain')}
+                onConfirm={async () => {
+                    setConfirmAgain(false);
+                    await start();
+                }}
+            />
         </div>
+    );
+}
+
+function ReviewSummary({ review }: { review: EvaluationReview }) {
+    const t = useTranslations('audits');
+    return (
+        <section className="space-y-tight" data-testid="nis2-evaluation-review-summary">
+            <Heading level={3}>{t('nis2Evaluation.reviewTitle')}</Heading>
+            <div className="flex flex-wrap items-center gap-tight">
+                <StatusBadge variant={VERDICT_VARIANT[review.finalVerdict]}>
+                    {t(`nis2Evaluation.verdict.${review.finalVerdict}`)}
+                </StatusBadge>
+                <span className="text-xs text-content-muted">
+                    {t(`nis2Evaluation.reviewState.${review.decision}`)}
+                    {review.reviewerName ? ` · ${review.reviewerName}` : ''}
+                    {` · ${formatDate(new Date(review.reviewedAt))}`}
+                </span>
+            </div>
+            {review.note ? <p className="text-sm text-content-default">{review.note}</p> : null}
+        </section>
+    );
+}
+
+/** Accept the draft, or override it with another verdict and a note. */
+function ReviewForm({
+    assessmentId,
+    item,
+    reasonText,
+    onSaved,
+}: {
+    assessmentId: string;
+    item: EvaluationItem;
+    reasonText: (code: string) => string;
+    onSaved: () => Promise<void>;
+}) {
+    const t = useTranslations('audits');
+    const apiUrl = useTenantApiUrl();
+    const toast = useToast();
+    const options = REVIEWABLE.filter((v) => v !== item.verdict);
+    const [chosen, setVerdict] = useState<ReviewableVerdict>(
+        item.review?.decision === 'OVERRIDDEN' ? item.review.finalVerdict : options[0],
+    );
+    // A choice equal to a newer run's draft is not an override; fall back to the first option.
+    const verdict = options.includes(chosen) ? chosen : options[0];
+    const [note, setNote] = useState(item.review?.note ?? '');
+    const [saving, setSaving] = useState<'ACCEPT' | 'OVERRIDE' | null>(null);
+
+    const send = async (decision: 'ACCEPT' | 'OVERRIDE') => {
+        setSaving(decision);
+        try {
+            const body =
+                decision === 'ACCEPT'
+                    ? { decision, note: note.trim() || null }
+                    : { decision, verdict, note: note.trim() };
+            const res = await fetch(
+                apiUrl(
+                    `/audits/nis2-gap/external/${encodeURIComponent(assessmentId)}/evaluation/items/${encodeURIComponent(item.questionId)}/review`,
+                ),
+                { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+            );
+            if (!res.ok) {
+                const payload = await res.json().catch(() => null);
+                const reason = (payload as { error?: { details?: { reason?: string } } } | null)?.error?.details?.reason;
+                toast.error(reason ? reasonText(reason) : apiErrorMessage(payload, t('nis2Evaluation.reviewFailed')));
+                return;
+            }
+            await onSaved();
+        } finally {
+            setSaving(null);
+        }
+    };
+
+    const canAccept = item.verdict !== 'NOT_ASSESSED';
+    return (
+        <section className="space-y-default rounded-lg border border-border-subtle p-3" data-testid="nis2-evaluation-review-form">
+            <Heading level={3}>{t('nis2Evaluation.reviewAction')}</Heading>
+            <FormField label={t('nis2Evaluation.overrideVerdict')}>
+                <RadioGroup
+                    value={verdict}
+                    onValueChange={(v) => setVerdict(v as ReviewableVerdict)}
+                    aria-label={t('nis2Evaluation.overrideVerdict')}
+                    className="space-y-1.5"
+                >
+                    {options.map((v) => (
+                        <label key={v} className="flex items-center gap-compact text-sm">
+                            <RadioGroupItem id={`nis2-review-verdict-${v}`} value={v} size="sm" />
+                            {t(`nis2Evaluation.verdict.${v}`)}
+                        </label>
+                    ))}
+                </RadioGroup>
+            </FormField>
+            <FormField label={t('nis2Evaluation.note')} hint={t('nis2Evaluation.noteHint')}>
+                <Textarea
+                    id="nis2-review-note"
+                    rows={3}
+                    maxLength={2000}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                />
+            </FormField>
+            <div className="flex flex-wrap gap-tight">
+                {canAccept ? (
+                    <Button
+                        variant="secondary"
+                        disabled={saving !== null}
+                        onClick={() => void send('ACCEPT')}
+                        data-testid="nis2-evaluation-accept"
+                    >
+                        {t('nis2Evaluation.accept')}
+                    </Button>
+                ) : null}
+                <Button
+                    variant="secondary"
+                    disabled={saving !== null || note.trim().length === 0}
+                    onClick={() => void send('OVERRIDE')}
+                    data-testid="nis2-evaluation-override"
+                >
+                    {t('nis2Evaluation.override')}
+                </Button>
+            </div>
+        </section>
     );
 }

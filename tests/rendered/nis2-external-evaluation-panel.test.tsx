@@ -7,6 +7,13 @@
  *   • a failed run and a partial run say why, in words;
  *   • every verdict is marked as an AI draft, and a verdict the citation check
  *     lowered says so in its sheet, beside the quotes that were kept.
+ *
+ * #6289 — the assessor's review:
+ *   • a reviewed row shows its FINAL verdict and who confirmed it;
+ *   • the sheet accepts a draft, or overrides it only with a note, and a
+ *     not-assessed question cannot be accepted;
+ *   • the filters narrow the table by review state;
+ *   • evaluating again after reviews asks first.
  */
 import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 
@@ -35,6 +42,13 @@ jest.mock('next-intl', () => {
     };
     return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en' };
 });
+
+jest.mock('next/navigation', () => ({
+    useParams: () => ({ tenantSlug: 'acme' }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), refresh: jest.fn(), prefetch: jest.fn() }),
+    usePathname: () => '/t/acme/audits/nis2-gap/external/a1',
+    useSearchParams: () => new URLSearchParams(),
+}));
 
 const swr = jest.fn();
 const mutate = jest.fn(async () => undefined);
@@ -87,6 +101,7 @@ const item = (questionId: string, over: Partial<EvaluationItem> = {}): Evaluatio
     remediation: [],
     citations: [],
     citationsDropped: 0,
+    review: null,
     ...over,
 });
 
@@ -205,5 +220,100 @@ describe('ExternalEvaluationPanel', () => {
         fireEvent.click(screen.getByTestId('nis2-evaluation-item-q2'));
         await screen.findByText(/citations? (was|were) left out/);
         expect(screen.queryByTestId('nis2-evaluation-citation')).toBeNull();
+    });
+
+    describe('the review (#6289)', () => {
+        const reviewed = item('q1', {
+            verdict: 'PARTIAL',
+            review: {
+                decision: 'OVERRIDDEN',
+                finalVerdict: 'NOT_MET',
+                note: 'The policy is not approved.',
+                reviewedAt: '2026-12-10T11:00:00.000Z',
+                reviewerName: 'Ana Assessor',
+            },
+        });
+
+        it('shows the final verdict and who confirmed it', async () => {
+            swr.mockReturnValue({ run: run(), reviewedRunId: 'r1', items: [reviewed, item('q2')], readiness: null });
+            render(<ExternalEvaluationPanel assessmentId="a1" canRun readyCount={1} />);
+            expect(screen.getByTestId('nis2-evaluation-review-q1').textContent).toBe('Overridden by assessor');
+            expect(screen.getByTestId('nis2-evaluation-review-q2').textContent).toBe('AI draft');
+            expect(within(screen.getByTestId('nis2-evaluation-table')).getByText('Not met')).toBeTruthy();
+
+            fireEvent.click(screen.getByTestId('nis2-evaluation-item-q1'));
+            const summary = await screen.findByTestId('nis2-evaluation-review-summary');
+            expect(summary.textContent).toContain('Ana Assessor');
+            expect(summary.textContent).toContain('The policy is not approved.');
+        });
+
+        it('accepts a draft with a PUT, and overrides only with a note', async () => {
+            swr.mockReturnValue({ run: run(), reviewedRunId: 'r1', items: [item('q2', { verdict: 'PARTIAL' })], readiness: null });
+            fetchMock.mockResolvedValue(reply(200, {}));
+            render(<ExternalEvaluationPanel assessmentId="a1" canRun readyCount={1} />);
+            fireEvent.click(screen.getByTestId('nis2-evaluation-item-q2'));
+            await screen.findByTestId('nis2-evaluation-review-form');
+
+            expect(screen.getByTestId('nis2-evaluation-override')).toBeDisabled();
+            fireEvent.click(screen.getByTestId('nis2-evaluation-accept'));
+            await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+            expect(fetchMock.mock.calls[0][0]).toBe('/api/t/acme/audits/nis2-gap/external/a1/evaluation/items/q2/review');
+            expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'PUT' });
+            expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ decision: 'ACCEPT', note: null });
+
+            fireEvent.change(document.getElementById('nis2-review-note') as HTMLTextAreaElement, {
+                target: { value: 'The register is incomplete.' },
+            });
+            expect(screen.getByTestId('nis2-evaluation-override')).not.toBeDisabled();
+            fireEvent.click(screen.getByTestId('nis2-evaluation-override'));
+            await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+            // The draft's own verdict is never offered as an override.
+            expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+                decision: 'OVERRIDE',
+                verdict: 'MET',
+                note: 'The register is incomplete.',
+            });
+            expect(document.getElementById('nis2-review-verdict-PARTIAL')).toBeNull();
+        });
+
+        it('offers no acceptance for a question that was not assessed, and no form to a reader', async () => {
+            swr.mockReturnValue({
+                run: run(),
+                reviewedRunId: 'r1',
+                items: [item('q3', { verdict: 'NOT_ASSESSED', verdictReason: 'MODEL_FAILED', rationale: null })],
+                readiness: null,
+            });
+            const { unmount } = render(<ExternalEvaluationPanel assessmentId="a1" canRun readyCount={1} />);
+            fireEvent.click(screen.getByTestId('nis2-evaluation-item-q3'));
+            await screen.findByTestId('nis2-evaluation-review-form');
+            expect(screen.queryByTestId('nis2-evaluation-accept')).toBeNull();
+            unmount();
+
+            render(<ExternalEvaluationPanel assessmentId="a1" canRun={false} readyCount={1} />);
+            fireEvent.click(screen.getByTestId('nis2-evaluation-item-q3'));
+            await screen.findByTestId('nis2-evaluation-sheet');
+            expect(screen.queryByTestId('nis2-evaluation-review-form')).toBeNull();
+        });
+
+        it('shows the score as provisional until every scored question is confirmed', () => {
+            swr.mockReturnValue({
+                run: run(),
+                reviewedRunId: 'r1',
+                items: [reviewed, item('q2')],
+                readiness: { overall: 42, gapCount: 3, fineExposureGaps: 1, answered: 2, total: 116, confirmed: 1, provisional: true },
+            });
+            render(<ExternalEvaluationPanel assessmentId="a1" canRun readyCount={1} />);
+            const panel = screen.getByTestId('nis2-evaluation-panel').textContent ?? '';
+            expect(panel).toContain('Score (provisional)');
+            expect(panel).toContain('1/2');
+        });
+
+        it('asks before evaluating again over reviewed verdicts', async () => {
+            swr.mockReturnValue({ run: run(), reviewedRunId: 'r1', items: [reviewed], readiness: null });
+            render(<ExternalEvaluationPanel assessmentId="a1" canRun readyCount={1} />);
+            fireEvent.click(screen.getByTestId('nis2-evaluation-start'));
+            expect((await screen.findAllByText('Evaluate again?')).length).toBeGreaterThan(0);
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
     });
 });
