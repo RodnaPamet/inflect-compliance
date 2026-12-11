@@ -264,6 +264,60 @@ async function main() {
         `✅ Auto-provisioned AUDITOR memberships in ${provisioned} tenant(s)`,
     );
 
+    // ─── An audit firm and its client (Infleqt Audit 2H, #6235) ───
+    //
+    // A Client exists only in an audit-edition workspace, so the nightly
+    // security scan's Client (`client@acme.com`) needs one: an audit firm
+    // (`acme-audit`) with one client workspace (`acme-client`), owned by
+    // the firm's own partner. It is a firm of its own, away from `acme-org`,
+    // so the four other scan roles reach exactly what they reached before.
+    // In production the membership is made only by redeeming a firm's
+    // client invitation (`writeClientInviteInTx`); this seed never runs
+    // there. The census in tests/unit/client-role-writers.test.ts lists it.
+    const partner = await prisma.user.upsert({
+        where: { emailHash: hashForLookup('partner@acme.com') },
+        update: {},
+        create: { email: 'partner@acme.com', emailHash: hashForLookup('partner@acme.com'), passwordHash: pwd, name: 'Paula Partner' },
+    });
+    const clientUser = await prisma.user.upsert({
+        where: { emailHash: hashForLookup('client@acme.com') },
+        update: {},
+        create: { email: 'client@acme.com', emailHash: hashForLookup('client@acme.com'), passwordHash: pwd, name: 'Chris Client' },
+    });
+    const firm = await prisma.organization.upsert({
+        where: { slug: 'acme-audit' },
+        update: { productEdition: 'AUDIT' },
+        create: { name: 'Acme Audit', slug: 'acme-audit', productEdition: 'AUDIT' },
+    });
+    await prisma.orgMembership.upsert({
+        where: { organizationId_userId: { organizationId: firm.id, userId: partner.id } },
+        update: {},
+        create: { organizationId: firm.id, userId: partner.id, role: 'ORG_OWNER' },
+    });
+    let clientWorkspace = await prisma.tenant.findUnique({ where: { slug: 'acme-client' } });
+    if (!clientWorkspace) {
+        const result = await createTenantWithOwner({
+            name: 'Acme Client Ltd',
+            slug: 'acme-client',
+            ownerEmail: partner.email,
+            requestId: `seed-${randomUUID()}`,
+        });
+        clientWorkspace = await prisma.tenant.findUnique({ where: { id: result.tenant.id } });
+    }
+    if (!clientWorkspace) {
+        throw new Error('seed: failed to create or load acme-client tenant');
+    }
+    await prisma.tenant.update({
+        where: { id: clientWorkspace.id },
+        data: { organizationId: firm.id },
+    });
+    await prisma.tenantMembership.upsert({
+        where: { tenantId_userId: { tenantId: clientWorkspace.id, userId: clientUser.id } },
+        update: {},
+        create: { tenantId: clientWorkspace.id, userId: clientUser.id, role: 'CLIENT', clientLevel: 'MANAGER' },
+    });
+    console.log('✅ Audit firm:', firm.name, '— client workspace', clientWorkspace.slug, '(Client:', clientUser.email + ')');
+
     // ─── Seed clauses ───
     const clauseData = [
         { number: '4', title: 'Context of the Organization', sortOrder: 4 },

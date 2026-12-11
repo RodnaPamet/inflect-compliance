@@ -239,10 +239,25 @@ describe('DAST workflow scope', () => {
         expect(yml).toMatch(/ZAP_AUTH_HEADER_VALUE=next-auth\.session-token=/);
     });
 
-    it('the baseline scans the full role matrix (owner/editor/reader/auditor)', () => {
-        for (const role of ['owner', 'editor', 'reader', 'auditor']) {
+    it('the baseline scans the full role matrix (owner/editor/reader/auditor/client)', () => {
+        for (const role of ['owner', 'editor', 'reader', 'auditor', 'client']) {
             expect(nightly).toMatch(new RegExp(`role:\\s*${role}\\b`));
         }
+    });
+
+    it('the Client passes its MFA challenge before it scans (Infleqt Audit 2H)', () => {
+        // A Client always owes an MFA code (2d). Its matrix entry names the
+        // workspace whose challenge it passes, the login step runs the pass,
+        // and the step fails unless the namespace home then answers 200 —
+        // without that, a Client scan would cover only the MFA pages and
+        // still go green. Read through a constant path, so every needle
+        // below is checked for being the only place it matches.
+        const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/dast.yml'), 'utf8');
+        expect(workflow).toMatch(/role: client, email: 'client@acme\.com', mfaSlug: 'acme-client'/);
+        expect(workflow).toMatch(/MFA_SLUG: \$\{\{ matrix\.user\.mfaSlug \}\}/);
+        expect(workflow).toMatch(/node \.zap\/pass-mfa\.mjs http:\/\/localhost:3006 "\$MFA_SLUG" "\$SESSION"/);
+        expect(workflow).toMatch(/if \[ "\$home" != "200" \]/);
+        expect(fs.existsSync(path.join(ROOT, '.zap/pass-mfa.mjs'))).toBe(true);
     });
 
     it('the full scan publishes to its own SARIF category + shares the allowlist', () => {

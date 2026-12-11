@@ -46,11 +46,21 @@ Postgres, no real data, no SMTP, rate-limiting off) — never a real env.
   unauthenticated scan.
 - **Multi-role matrix.** The scan runs once per seeded role
   (OWNER `admin@acme.com`, EDITOR `editor@acme.com`, READER
-  `viewer@acme.com`, AUDITOR `auditor@acme.com`) — each logs in
-  separately and scans that role's reachable surface, with a per-role
-  SARIF category (`zap-baseline-<role>`), issue title, and artifact.
-  The four jobs run in parallel (≈ single-scan wall-clock, ~4× runner
-  minutes). No distinct ADMIN-role seed user exists, so OWNER covers
+  `viewer@acme.com`, AUDITOR `auditor@acme.com`, CLIENT
+  `client@acme.com`) — each logs in separately and scans that role's
+  reachable surface, with a per-role SARIF category
+  (`zap-baseline-<role>`), issue title, and artifact. The five jobs run
+  in parallel (≈ single-scan wall-clock, ~5× runner minutes).
+- **The Client scan** (Infleqt Audit 2H). A Client exists only in an
+  audit firm's workspace, so the seed creates one apart from
+  `acme-corp`: the audit-edition organization `acme-audit`, its client
+  workspace `acme-client` (owned by the firm's `partner@acme.com`) and
+  the Client `client@acme.com`, a manager. A Client always owes an MFA
+  code, so its login step runs `.zap/pass-mfa.mjs`, which enrols an
+  authenticator and passes the challenge through the app's own MFA APIs
+  and returns the refreshed session cookie. The step then fails unless
+  `/t/acme-client/client` answers 200, so a Client scan that could see
+  only the MFA pages never goes green. No distinct ADMIN-role seed user exists, so OWNER covers
   the admin tier. **This is per-role PASSIVE surface coverage, NOT
   automated broken-access-control detection** — a READER session here
   scans what a READER can reach, but ZAP baseline does not assert "a

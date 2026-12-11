@@ -1103,6 +1103,23 @@ new tenant-membership creation path).
   let a Client through, after every sign-in method, SSO included (owner
   decision). A partner or manager resets it from the Client people section
   through the existing `DELETE /security/mfa/enroll`.
+  **Its hardening** (2H, #6235). The census also reads `prisma/` and
+  `scripts/` (a migration counts as a writer only on an UPDATE…SET or an
+  INSERT; a CHECK comparing the role is a reader), and its one entry there is
+  the dev and CI seed's Client, which no build or deploy runs.
+  `tests/unit/client-confinement-every-route.test.ts` runs the real
+  middleware as a Client over every route and page OUTSIDE the tenant
+  populations: each one reached is public, refused on the server (every
+  handler reaches `getTenantCtx` or `getLegacyCtx`, read per handler through
+  `route-authorization-graph`), or a named `OWN_ACCOUNT` entry with its reason.
+  `tests/guards/client-evidence-through-request.test.ts` holds that a
+  declaration the Client namespace reaches reads evidence or a file only
+  beside `clientEvidenceRequestWhere` / `assertClientMay`, and that the edge
+  refuses a Client every tenant evidence and file route; the upload behaviour
+  is 3H's. The nightly DAST matrix has a `client` role (`client@acme.com` in
+  the seed's audit firm, workspace `acme-client`), whose login passes its MFA
+  challenge with `.zap/pass-mfa.mjs` and fails unless the namespace home
+  answers 200.
   **Its level and scope** (2b, #6232): `TenantMembership.clientLevel`
   (`MANAGER` / `CONTRIBUTOR`), set exactly when the role is CLIENT (CHECK
   `TenantMembership_client_level_iff_client`), read fresh by `getClientCtx`

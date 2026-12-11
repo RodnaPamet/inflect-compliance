@@ -149,6 +149,18 @@
   takes anyone off. A request a Client does not see reads as missing. An
   active Client is a person a request can be sent to, without holding the
   evidence permissions. The Client's pages and actions come in Phase 3.
+- **The Client role is hardened** (2H). The census of who writes the role
+  reads `prisma/` and `scripts/` as well as `src/`, so the only writer outside
+  the invitation is the dev and CI seed, never built into the image. A test
+  runs the real middleware as a Client over every route and page on disk,
+  including the organization console and the top-level APIs: everything it
+  reaches outside its namespace is public, refused on the server by the
+  context it builds (checked per handler, through the call graph), or a named
+  page about the caller's own account. The nightly security scan signs in as
+  a Client of the seed's audit firm (`client@acme.com`, workspace
+  `acme-client`), passing its MFA challenge first. A guard holds that any code
+  the Client's namespace reaches reads evidence only beside the request scope,
+  and that the edge refuses a Client every general evidence and file route.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -223,6 +235,9 @@ only the requests asked of their company and a dashboard of them.
 | 51 | (2c) Somebody who already belongs to the workspace in another role is refused a client invitation: one person is never both the firm's and the client's in one workspace. |
 | 52 | (2d) A Client is asked for Inflect's own MFA code after every sign-in method, SSO included. |
 | 53 | (2d) A partner or manager (anyone holding the members key) resets a Client's MFA, from the Client people section. |
+| 54 | (2H) The nightly security scan's Client belongs to an audit firm the seed creates for it, apart from the compliance seed workspace, so the other roles scan what they scanned before. |
+| 55 | (2H) Evidence reaching a Client only through its request is a guard now; the behaviour (an upload, and who can and cannot read it) is proved in 3H, once uploads exist. |
+| 56 | (2H) The confinement test covers every route and page on disk, not only the tenant ones: whatever a Client reaches outside its namespace is public or checks its own credential. |
 
 ## Rules every step obeys
 
@@ -291,7 +306,7 @@ issue.
 | 3c | A Client manager reassigns a request among the company's client users. |
 | 3d | Auditor side: a "Request" button on the all-requests list that asks which audit; requestee pickers offer client users. |
 | 3e | Emails and bell notifications for client users, in both languages; due-date reminders and the digest. |
-| 3H | Hardening: a browser test of the whole exchange with two client users and two auditors; drafts, findings and controls proven unreachable from the client frame; upload limits and virus-scan refusals shown to the client clearly. |
+| 3H | Hardening: a browser test of the whole exchange with two client users and two auditors; drafts, findings and controls proven unreachable from the client frame; upload limits and virus-scan refusals shown to the client clearly; a file a Client uploads to one request proved unreadable through any other request, by another Client, or by the general evidence routes (decision 55). |
 
 **Prompt:**
 > Build Phase 3 of `docs/infleqt-audit-roadmap.md`. Give the Client role its own frame and pages: a request list and a request page where a client user uploads or links evidence, comments and submits, all through the existing evidence-request usecase. Let a Client manager reassign a request among the company's client users. On the auditor side add a create button to `/audits/requests` and make client users selectable as requestees. Send the existing request notifications and reminders to client users in English and Bulgarian. Finish with 3H: a Playwright test of the full exchange and proof the client reaches nothing else.
