@@ -32,7 +32,7 @@ Use the page to measure your NIS2 position, find the gaps that carry fines or pe
 
 ## What you see
 
-**The header.** **{{ui:audits.nis2Gap.viewReadiness}}** opens [{{ui:frameworks.readiness.heading}}](../govern/nis2-readiness.md), which scores the latest run's answers by domain and lists its gaps in priority order. The NIS2 control coverage, how many NIS2 requirements your controls cover, is on an audit cycle's readiness page instead. Owners and Admins also see **{{ui:audits.nis2Gap.rerun}}**.
+**The header.** **{{ui:audits.nis2Gap.viewReadiness}}** opens [{{ui:frameworks.readiness.heading}}](../govern/nis2-readiness.md), which scores the latest run's answers by domain and lists its gaps in priority order. The NIS2 control coverage, how many NIS2 requirements your controls cover, is on an audit cycle's readiness page instead. Owners and Admins also see **{{ui:audits.nis2Gap.rerun}}**. **{{ui:audits.nis2Gap.externalAssessment}}** opens [{{ui:audits.nis2External.title}}](nis2-external-assessments.md), where you assess a client from the documents they give you instead of from your own answers.
 
 **The scores.** Three cards for the latest run:
 
@@ -46,7 +46,7 @@ Use the page to measure your NIS2 position, find the gaps that carry fines or pe
 
 **{{ui:audits.nis2Gap.maturityByDomain}}.** A radar chart with the score of each of the questionnaire's 15 domains. Until the run has answers, it reads **{{ui:audits.nis2Gap.radarEmpty}}**
 
-**{{ui:audits.nis2Gap.histTitle}}.** Every run, newest first: whether it was the **{{ui:audits.nis2Gap.runBaseline}}** taken during onboarding or a **{{ui:audits.nis2Gap.runReassessment}}**, its score, its gaps, how many questions were answered, its status, such as {{ui:audits.nis2Gap.runStatus.COMPLETED}}, and its date.
+**{{ui:audits.nis2Gap.histTitle}}.** Every run, newest first: whether it was the **{{ui:audits.nis2Gap.runBaseline}}** taken during onboarding or a **{{ui:audits.nis2Gap.runReassessment}}**, its score, its gaps, how many questions were answered, its status, such as {{ui:audits.nis2Gap.runStatus.COMPLETED}}, and its date. An external assessment of a client with a finished evaluation is listed too, labelled **{{ui:audits.nis2Gap.runExternal}}** and named after the assessment, with its status: **{{ui:audits.nis2Gap.externalStatus.REVIEWED}}**, or **{{ui:audits.nis2Gap.externalStatus.DRAFT}}**. External assessments are never part of **{{ui:audits.nis2Gap.readinessOverTime}}** or the score cards, which describe your own workspace.
 
 **{{ui:audits.nis2Gap.prioritisedGaps}}.** The latest run's gaps, most urgent first:
 
@@ -109,5 +109,6 @@ In **{{ui:audits.nis2Gap.createThese}}**, tick the suggestions you want, then cl
 ## Related
 
 - [{{ui:audits.title}}](audits.md), the page that links here.
+- [{{ui:audits.nis2External.title}}](nis2-external-assessments.md), to assess a client from their documents.
 - [{{ui:frameworks.list.heading}}](../govern/frameworks.md), where the NIS2 framework's control coverage is shown.
 - [{{ui:incidents.title}}](../manage/incidents.md), for NIS2 incident reporting.

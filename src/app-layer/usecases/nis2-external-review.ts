@@ -102,11 +102,11 @@ type QuestionRow = {
 };
 type DomainRow = { id: number; code: string; name: unknown };
 
-export function scoreExternalItems(
-    items: ReadonlyArray<{ questionId: string; verdict: string; finalVerdict: string | null; reviewDecision: string | null }>,
+function scoreExternal(
+    items: ReadonlyArray<{ questionId: string; verdict: string; finalVerdict: string | null }>,
     questions: readonly QuestionRow[],
     domains: readonly DomainRow[],
-): ExternalReadiness {
+) {
     const sq: ScoringQuestion[] = questions.map((q) => ({
         id: q.id,
         domainId: q.domainId,
@@ -118,7 +118,39 @@ export function scoreExternalItems(
         plainText: q.plainText as Bilingual,
     }));
     const sd: ScoringDomain[] = domains.map((d) => ({ id: d.id, code: d.code, name: d.name as Bilingual }));
-    const readiness = scoreNis2Assessment(sq, sd, externalAnswers(items));
+    return scoreNis2Assessment(sq, sd, externalAnswers(items));
+}
+
+/** One external gap, ranked by the self-assessment's own priority formula. */
+export interface ExternalGapRank {
+    questionId: string;
+    priority: number;
+    priorityTier: 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW';
+}
+
+/**
+ * The gaps (a final verdict of PARTIAL, NOT_MET or NO_EVIDENCE), highest
+ * priority first (#6290). The ranking is `scoreNis2Assessment`'s, so a gap
+ * ranks here exactly as the same answer would in a self-assessment.
+ */
+export function prioritizedExternalGaps(
+    items: ReadonlyArray<{ questionId: string; verdict: string; finalVerdict: string | null }>,
+    questions: readonly QuestionRow[],
+    domains: readonly DomainRow[],
+): ExternalGapRank[] {
+    return scoreExternal(items, questions, domains).gaps.map(({ questionId, priority, priorityTier }) => ({
+        questionId,
+        priority,
+        priorityTier,
+    }));
+}
+
+export function scoreExternalItems(
+    items: ReadonlyArray<{ questionId: string; verdict: string; finalVerdict: string | null; reviewDecision: string | null }>,
+    questions: readonly QuestionRow[],
+    domains: readonly DomainRow[],
+): ExternalReadiness {
+    const readiness = scoreExternal(items, questions, domains);
     const scored = items.filter((i) => VERDICT_ANSWER[effectiveVerdict(i)]);
     const confirmed = scored.filter((i) => i.reviewDecision !== null).length;
     return {

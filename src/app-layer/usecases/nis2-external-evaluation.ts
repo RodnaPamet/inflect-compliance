@@ -30,7 +30,7 @@ import type { RequestContext } from '../types';
 import { assertCanRead } from '../policies/common';
 import { assertCanRunNis2ExternalAssessment } from '../policies/nis2-external-assessment.policies';
 import { logEvent } from '../events/audit';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { enforceFeatureGate } from '@/app-layer/ai/risk-assessment/feature-gate';
 import { checkRateLimit } from '@/app-layer/ai/risk-assessment/rate-limiter';
@@ -92,6 +92,8 @@ export interface Nis2EvaluationItemView {
         reviewedAt: Date;
         reviewerName: string | null;
     } | null;
+    /** The opt-in remediation task made for this gap in this workspace (#6290), if any. */
+    gapTask: { id: string; key: string | null } | null;
 }
 
 export interface Nis2EvaluationView {
@@ -254,6 +256,40 @@ function parseList<T>(json: string | null): T[] {
     }
 }
 
+/** The marker an external gap's remediation task carries in `metadataJson` (#6290). */
+export const NIS2_EXTERNAL_GAP_TASK_SOURCE = 'NIS2_EXTERNAL_GAP';
+/** Tasks read to find an assessment's: at most one per question is kept. */
+const MAX_GAP_TASKS = 1000;
+
+/**
+ * The opt-in tasks already made for an assessment's gaps, by question: the
+ * oldest live one per question. Matched on the marker in `metadataJson`,
+ * which is not encrypted, so the database filters on it.
+ */
+async function readGapTasks(
+    db: PrismaTx,
+    tenantId: string,
+    assessmentId: string,
+): Promise<Map<string, { id: string; key: string | null }>> {
+    const rows = await db.task.findMany({
+        where: {
+            tenantId,
+            deletedAt: null,
+            metadataJson: { path: ['assessmentId'], equals: assessmentId },
+        },
+        select: { id: true, key: true, metadataJson: true },
+        orderBy: { createdAt: 'asc' },
+        take: MAX_GAP_TASKS,
+    });
+    const byQuestion = new Map<string, { id: string; key: string | null }>();
+    for (const row of rows) {
+        const m = row.metadataJson as { source?: unknown; questionId?: unknown } | null;
+        if (m?.source !== NIS2_EXTERNAL_GAP_TASK_SOURCE || typeof m.questionId !== 'string') continue;
+        if (!byQuestion.has(m.questionId)) byQuestion.set(m.questionId, { id: row.id, key: row.key });
+    }
+    return byQuestion;
+}
+
 /** The assessment's latest evaluation run and its items, in the bank's order. */
 export async function getNis2ExternalEvaluation(
     ctx: RequestContext,
@@ -302,6 +338,7 @@ export async function getNis2ExternalEvaluation(
                   })
                 : [];
         const reviewerName = new Map(reviewers.map((u) => [u.id, u.name]));
+        const gapTasks = await readGapTasks(db, ctx.tenantId, assessmentId);
         const domainById = new Map(domains.map((d) => [d.id, d]));
         const order = new Map(questions.map((q, i) => [q.id, i]));
         const questionById = new Map(questions.map((q) => [q.id, q]));
@@ -334,6 +371,7 @@ export async function getNis2ExternalEvaluation(
                                   reviewerName: (r.reviewedById && reviewerName.get(r.reviewedById)) || null,
                               }
                             : null,
+                    gapTask: gapTasks.get(r.questionId) ?? null,
                 };
             })
             .sort((a, b) => (order.get(a.questionId) ?? 0) - (order.get(b.questionId) ?? 0));
