@@ -30,6 +30,7 @@ import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { MetaStrip } from '@/components/ui/meta-strip';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { Heading } from '@/components/ui/typography';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -434,9 +435,9 @@ function ArchiveList({
     const t = useTranslations('audits');
     return (
         <section className="space-y-default" aria-labelledby="nis2-external-archives-heading" data-testid="nis2-external-archives">
-            <h2 id="nis2-external-archives-heading" className="text-sm font-semibold text-content-emphasis">
+            <Heading level={2} id="nis2-external-archives-heading">
                 {t('nis2External.archive.heading')}
-            </h2>
+            </Heading>
             <ul className="space-y-compact">
                 {archives.map((a) => {
                     const notTaken = a.entries.filter((e) => e.outcome !== 'ADDED');

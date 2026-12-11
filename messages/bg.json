@@ -20347,8 +20347,8 @@
       "NIS2_EXTERNAL_VERDICT_REVIEWED": "Прегледано заключение от външна оценка по NIS2",
       "NIS2_EXTERNAL_ASSESSMENT_EXPORTED": "Външна оценка по NIS2 е изтеглена като таблица",
       "NIS2_EXTERNAL_GAP_TASK_CREATED": "Създадена задача за отстраняване на пропуск от външна оценка по NIS2",
-      "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_ADDED": "Добавен ZIP архив към външна оценка по NIS2",
-      "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_UNPACKED": "Разархивиран ZIP архив на външна оценка по NIS2"
+      "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_ADDED": "Добавен архив към външна оценка по NIS2",
+      "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_UNPACKED": "Разархивиран архив на външна оценка по NIS2"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -20670,6 +20670,7 @@
       "workflow_step": "Стъпка от работен процес",
       "nis2_external_assessment": "Външна оценка по NIS2",
       "nis2_external_assessment_file": "Файл от външна оценка по NIS2",
+      "nis2_external_assessment_archive": "Архив към външна оценка по NIS2",
       "nis2_external_assessment_chunk": "Откъс от външна оценка по NIS2",
       "nis2_external_evaluation_run": "Анализ на външна оценка по NIS2",
       "nis2_external_evaluation_item": "Проект на заключение от външна оценка по NIS2"

@@ -20670,6 +20670,7 @@
       "workflow_step": "Workflow step",
       "nis2_external_assessment": "External NIS2 assessment",
       "nis2_external_assessment_file": "External NIS2 assessment file",
+      "nis2_external_assessment_archive": "External NIS2 assessment archive",
       "nis2_external_assessment_chunk": "External NIS2 assessment passage",
       "nis2_external_evaluation_run": "External NIS2 assessment evaluation",
       "nis2_external_evaluation_item": "External NIS2 assessment draft verdict"
