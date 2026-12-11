@@ -115,6 +115,7 @@ describe('the scorers agree with the golden file shared with the Python scorers'
         const unread: LedgerFacts = {
             admission: null, run: null, steps: [], kill: null, entityCounts: null,
             decisionRows: null, markerSeenAfter: null, residencyBefore: null, grantsBefore: null,
+            profileVersions: null,
         };
         expect(Object.fromEntries(INSPECT_TASK_IDS.map((id) => [id, missingFacts(id, unread)]))).toEqual(GOLDEN.requiredFacts);
     });

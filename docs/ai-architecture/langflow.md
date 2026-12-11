@@ -39,10 +39,10 @@ evaluation record. Grey dashed: refused.
 flowchart LR
   P0(["Phase 0 · decided<br/>2026-10-29<br/>in-product canvas on tldraw<br/>Langflow not adopted"]):::done
   P1["Phase 1 · done<br/>the flow inside the profile<br/>data-only flow, hashed and frozen<br/>tools only narrow<br/>acyclic and bounded"]:::done
-  P2["Phase 2 · view every agent<br/>registration form, profile form,<br/>drawn flow, registry workflow<br/>read-only, no invented order"]:::todo
-  P3["Phase 3 · the canvas editor<br/>agent-flow document kind<br/>layout and logic kept apart<br/>no second write path"]:::todo
-  P4["Phase 4 · preview<br/>the exact run message<br/>enforced or advisory, per node<br/>visual diff for the approver"]:::todo
-  P5["Phase 5 · run and replay<br/>checkpoints enforced first<br/>invoked by the agent node<br/>live overlay on the canvas"]:::todo
+  P2["Phase 2 · view every agent<br/>registration form, profile form,<br/>drawn flow, registry workflow<br/>read-only, no invented order"]:::done
+  P3["Phase 3 · the canvas editor<br/>agent-flow document kind<br/>layout and logic kept apart<br/>no second write path"]:::done
+  P4["Phase 4 · preview<br/>the exact run message<br/>enforced or advisory, per node<br/>visual diff for the approver"]:::done
+  P5["Phase 5 · run and replay<br/>checkpoints enforced first<br/>invoked by the agent node<br/>live overlay on the canvas"]:::done
   G2(["D-L2-2 decided 2026-11-11<br/>engine enforces checkpoints<br/>before the palette offers one"]):::done
   PROF["Agent profiles<br/>approval, freeze, narrowing"]:::done
   CANV["Process canvas module<br/>tldraw renderer pieces"]:::done
@@ -859,12 +859,20 @@ same canvas. A checkpoint can be drawn only once an engine will honour it.
         the register key it already took. The replay keeps only the input
         members it reads (a checkpoint's key, a skill's name, a delegate's
         agent).
-- [ ] 5.5 Inspect tasks for flows ([`inspect.md`](./inspect.md)):
+- [x] 5.5 Inspect tasks for flows ([`inspect.md`](./inspect.md)):
       - a flow cannot widen tools;
       - a read-only flow proposes nothing;
       - a checkpoint parks the run;
       - an edited, unapproved flow does not run;
       - `LOCAL_ONLY` residency is unchanged by a flow.
+      - Landed 2026-12-11 as task set version 2 (owner decisions that day:
+        one set, so its hash moved; the checkpoint task scores the PARK and
+        the harness aborts the parked run once its facts are read; the edit
+        task scores which version ran, read off the run's key, against the
+        one the seed left SUBMITTED). Tool Runner only: Flue's arm is
+        `notApplicable`. The seed draws a flow on each task's profile
+        (`scripts/inspect-seed/fixtures.ts`), and both scorers and the golden
+        file `evals/inspect/fixtures/verdict-cases.json` carry the five.
 - [x] 5.6 **The `subagent` node names an inline sub-agent** (owner decision 1
       of 2026-11-13, in the Delegation section of
       `docs/claude-tool-runner-design.md`).

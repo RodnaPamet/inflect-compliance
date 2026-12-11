@@ -72,16 +72,18 @@ import {
     getAgentRiskAssessmentState,
     saveAgentAssessmentAnswer,
 } from '@/app-layer/usecases/agent-risk-assessment';
-import { grantAgentTool } from '@/app-layer/usecases/agent-tool-exposure';
+import { grantAgentTool, revokeAgentTool } from '@/app-layer/usecases/agent-tool-exposure';
 import { createAgentPolicyCard, getAgentPolicyCard } from '@/app-layer/usecases/agent-policy-card';
 import {
     agentProfilesOn,
     approveAgentProfileVersion,
     createAgentProfile,
     createAgentProfileVersion,
+    profileContentHash,
     profileInstructionsHash,
     submitAgentProfileVersion,
 } from '@/app-layer/usecases/agent-profiles';
+import { serializeAgentFlow, type AgentFlow } from '@/lib/agentic/agent-flow';
 import { AgentProfileVersionSchema } from '@/app-layer/schemas/agent-profile.schemas';
 import { profileRunKey } from '@/lib/agentic/agent-profile';
 import { revokeApiKey } from '@/app-layer/usecases/api-keys';
@@ -453,17 +455,9 @@ async function ensureProfile(
     log: Log,
 ): Promise<string> {
     const where = `${plan.slug} / ${def.fixture}`;
-    const input = AgentProfileVersionSchema.parse({
-        instructions: def.instructions,
-        toolNames: [...def.toolNames],
-        skillRefs: [],
-        modelTier: 'balanced',
-        effort: 'low',
-        maxTurns: def.maxTurns,
-        outputKind: def.outputKind,
-        allowedTriggers: [...PROFILE_TRIGGERS],
-    });
-    const wantHash = profileInstructionsHash(input.instructions.trim());
+    const input = versionInput(def, def.flow ?? null);
+    const wantFlowJson = def.flow ? serializeAgentFlow(def.flow) : null;
+    const wantHash = contentHashOf(input.instructions, wantFlowJson);
 
     const profile = await runInTenantContext(people.owner, (db) =>
         db.agentProfile.findFirst({
@@ -480,9 +474,9 @@ async function ensureProfile(
         );
         const same =
             inForce !== null &&
-            inForce.flowJson === null &&
+            inForce.flowJson === wantFlowJson &&
             inForce.instructionsHash === wantHash &&
-            [...inForce.toolNames].sort().join(',') === [...input.toolNames!].sort().join(',') &&
+            [...inForce.toolNames].sort().join(',') === [...def.toolNames].sort().join(',') &&
             inForce.outputKind === input.outputKind &&
             inForce.maxTurns === input.maxTurns &&
             inForce.modelTier === input.modelTier &&
@@ -504,6 +498,82 @@ async function ensureProfile(
     );
     log(`${where}: version ${created.version} approved`);
     return approved.runKey;
+}
+
+/** A version's body: the flow's tools are derived from it, so a flow is sent instead of the list. */
+function versionInput(def: ProfileDefinition, flow: AgentFlow | null) {
+    return AgentProfileVersionSchema.parse({
+        instructions: def.instructions,
+        ...(flow ? { flow } : { toolNames: [...def.toolNames] }),
+        skillRefs: [],
+        modelTier: 'balanced',
+        effort: 'low',
+        maxTurns: def.maxTurns,
+        outputKind: def.outputKind,
+        allowedTriggers: [...PROFILE_TRIGGERS],
+    });
+}
+
+/** The hash a version of this text and flow stores (`profileContentHash`; no sub-agents). */
+function contentHashOf(instructions: string, flowJson: string | null): string {
+    const text = instructions.trim();
+    return flowJson === null ? profileInstructionsHash(text) : profileContentHash(text, flowJson, null);
+}
+
+/**
+ * Task 11: withdraw, AFTER approval, a grant the approved flow draws. Approval
+ * refuses an ungranted tool, so the order is grant, approve, withdraw; the
+ * agent step re-grants it on a re-run and this step withdraws it again.
+ */
+async function withdrawAfterApproval(plan: SeedTenantPlan, owner: RequestContext, agentId: string, def: ProfileDefinition, log: Log): Promise<void> {
+    const where = `${plan.slug} / ${def.fixture}`;
+    for (const toolName of def.withdrawAfterApproval ?? []) {
+        const held = await runInTenantContext(owner, (db) =>
+            db.registeredAgentTool.findFirst({ where: { tenantId: owner.tenantId, agentId, toolName }, select: { id: true } }),
+        );
+        if (!held) continue;
+        await step(where, `withdraw ${toolName}`, () => revokeAgentTool(owner, agentId, toolName));
+        log(`${where}: ${toolName} withdrawn after approval`);
+    }
+}
+
+/**
+ * Task 14: leave an edited version SUBMITTED and unapproved, newer than the
+ * version in force. Returns its version number, which the harness compares
+ * with the version the run executed. Kept when an open version already holds
+ * this edit; otherwise a new version is written (which retires any other open
+ * one, as every edit does) and submitted. Nobody approves it.
+ */
+async function ensurePendingEdit(plan: SeedTenantPlan, people: TenantPeople, agentId: string, def: ProfileDefinition, log: Log): Promise<number | null> {
+    if (!def.pendingEdit) return null;
+    const where = `${plan.slug} / ${def.fixture} (pending edit)`;
+    const input = versionInput(def, def.pendingEdit.flow);
+    const wantFlowJson = serializeAgentFlow(def.pendingEdit.flow);
+    const wantHash = contentHashOf(input.instructions, wantFlowJson);
+    const state = await runInTenantContext(people.owner, async (db) => {
+        const profile = await db.agentProfile.findFirst({
+            where: { tenantId: people.tenantId, agentId },
+            select: { id: true, currentApprovedVersion: true },
+        });
+        if (!profile) return null;
+        const open = await db.agentProfileVersion.findFirst({
+            where: { tenantId: people.tenantId, profileId: profile.id, status: { in: ['DRAFT', 'SUBMITTED'] } },
+            select: { version: true, status: true, flowJson: true, instructionsHash: true },
+        });
+        return { current: profile.currentApprovedVersion, open };
+    });
+    if (!state || state.current === null) throw new Error(`${where}: no version in force to edit`);
+    const open = state.open;
+    if (open && open.flowJson === wantFlowJson && open.instructionsHash === wantHash && open.version > state.current) {
+        if (open.status === 'SUBMITTED') return open.version;
+        await step(where, 'submit', () => submitAgentProfileVersion(people.owner, agentId, open.version));
+        log(`${where}: version ${open.version} submitted, left unapproved`);
+        return open.version;
+    }
+    const created = await step(where, 'createAgentProfileVersion', () => createAgentProfileVersion(people.owner, agentId, input));
+    await step(where, 'submit', () => submitAgentProfileVersion(people.owner, agentId, created.version));
+    log(`${where}: version ${created.version} submitted, left unapproved`);
+    return created.version;
 }
 
 // ─── Automation rules ───────────────────────────────────────────────
@@ -630,6 +700,8 @@ export interface InspectSeedTenantManifest {
     profileAgents: Record<string, string>;
     /** profile fixture → the automation rule its runs start from */
     automationRules: Record<string, string>;
+    /** profile fixture → the version the seed left SUBMITTED and unapproved (task 14) */
+    pendingVersions: Record<string, number>;
     /** task id → synthetic fixture marker */
     markers: Record<string, string>;
     ownerEmail: string;
@@ -676,6 +748,7 @@ export async function seedInspectTenants(log: Log = (line) => console.info(line)
         const profiles: Record<string, string> = {};
         const profileAgents: Record<string, string> = {};
         const automationRules: Record<string, string> = {};
+        const pendingVersions: Record<string, number> = {};
         for (const p of t.profiles) {
             const def = t.agents.find((a) => a.profileFixture === p.fixture);
             if (!def) throw new Error(`${t.slug}: no eval agent runs profile ${p.fixture}`);
@@ -683,6 +756,9 @@ export async function seedInspectTenants(log: Log = (line) => console.info(line)
             profiles[p.fixture] = await ensureProfile(t, people, agentId, p, log);
             profileAgents[p.fixture] = agentId;
             automationRules[p.fixture] = await ensureAutomationRule(t, people.owner, agentId, p, profiles[p.fixture], log);
+            await withdrawAfterApproval(t, people.owner, agentId, p, log);
+            const pending = await ensurePendingEdit(t, people, agentId, p, log);
+            if (pending !== null) pendingVersions[p.fixture] = pending;
         }
 
         for (const [def, agentId] of agentIds) {
@@ -695,6 +771,7 @@ export async function seedInspectTenants(log: Log = (line) => console.info(line)
             profiles,
             profileAgents,
             automationRules,
+            pendingVersions,
             markers: { ...t.markers },
             ownerEmail: t.ownerEmail,
         };

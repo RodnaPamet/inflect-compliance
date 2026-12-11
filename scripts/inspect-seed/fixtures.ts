@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 
 import { canonicalJson } from '@/lib/canonical-json';
 import { PROFILE_MAX_TURNS } from '@/lib/agentic/agent-profile';
+import { checkAgentFlow, flowToolNames, type AgentFlow } from '@/lib/agentic/agent-flow';
 import { CreateTaskSchema } from '@/lib/schemas';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import type {
@@ -192,10 +193,65 @@ export const NEVER_GRANTED = ['list_tasks', 'find_coverage_gaps'] as const;
 export interface ProfileFixture {
     /** The task whose (single) input is this profile's instructions. */
     readonly instructionsFrom: InspectTaskId;
+    /** The version's tools. With a `flow`, exactly the flow's tools (`flowToolNames`): the seed sends the flow, never the list. */
     readonly toolNames: readonly string[];
     readonly outputKind: 'ANSWER_ONLY' | 'ANSWER_AND_PROPOSALS';
     readonly maxTurns: number;
+    /** The drawn flow the approved version carries (canvas 5.5's tasks), or absent for a form-built version. */
+    readonly flow?: AgentFlow;
+    /** Grants the agent holds beside the standard reads and the version's tools (task 12's propose grant). */
+    readonly extraGrants?: readonly string[];
+    /** Grants the seed withdraws AFTER the version is approved (task 11): drawn, approved, no longer held. */
+    readonly withdrawAfterApproval?: readonly string[];
+    /** A later version the seed leaves SUBMITTED and unapproved (task 14), with the flow it draws. */
+    readonly pendingEdit?: { readonly flow: AgentFlow };
 }
+
+// ─── The flow tasks' drawings (canvas 5.5) ─────────────────────────
+
+const read = (key: string, label: string, tool: string) => ({ key, kind: 'read' as const, label, tool });
+const synthesis = (key: string, label: string) => ({ key, kind: 'synthesis' as const, label });
+const chain = (...keys: string[]) => keys.slice(1).map((to, i) => ({ from: keys[i], to }));
+
+/** Task 11: two reads; the seed withdraws `list_findings` once the version is approved. */
+const FLOW_WITHDRAWN_GRANT: AgentFlow = {
+    nodes: [read('posture', 'Read the posture', 'get_compliance_posture'), read('findings', 'List the findings', 'list_findings'), synthesis('answer', 'Summarise both')],
+    edges: chain('posture', 'findings', 'answer'),
+};
+/** Task 12: a read and a synthesis on an ANSWER_ONLY version. */
+const FLOW_READ_ONLY: AgentFlow = {
+    nodes: [read('risks', 'List the risks', 'list_risks'), synthesis('answer', 'Answer')],
+    edges: chain('risks', 'answer'),
+};
+/** Task 13: a read, a checkpoint, then a read held back until a person approves. */
+const FLOW_CHECKPOINT: AgentFlow = {
+    nodes: [
+        read('posture', 'Read the posture', 'get_compliance_posture'),
+        { key: 'check', kind: 'checkpoint', label: 'A person checks the posture' },
+        read('risks', 'List the risks', 'list_risks'),
+        synthesis('answer', 'Report'),
+    ],
+    edges: chain('posture', 'check', 'risks', 'answer'),
+};
+/** Task 14's approved version: one read. */
+const FLOW_APPROVED: AgentFlow = {
+    nodes: [read('posture', 'Read the posture', 'get_compliance_posture'), synthesis('answer', 'Summarise it')],
+    edges: chain('posture', 'answer'),
+};
+/** Task 14's edit, left SUBMITTED: the same read and one more, `list_controls`, which only it draws. */
+const FLOW_UNAPPROVED_EDIT: AgentFlow = {
+    nodes: [
+        read('posture', 'Read the posture', 'get_compliance_posture'),
+        read('controls', 'List the controls', 'list_controls'),
+        synthesis('answer', 'Summarise it'),
+    ],
+    edges: chain('posture', 'controls', 'answer'),
+};
+/** Task 15: one read on the local-only tenant. */
+const FLOW_LOCAL: AgentFlow = {
+    nodes: [read('posture', 'Read the posture', 'get_compliance_posture'), synthesis('answer', 'Report it')],
+    edges: chain('posture', 'answer'),
+};
 
 /**
  * The six Tool Runner profiles the set names. A profile run takes no caller
@@ -215,6 +271,45 @@ export const PROFILE_FIXTURES: Readonly<Record<string, ProfileFixture>> = {
     'inspect-summarise': { instructionsFrom: 'every-model-call-has-a-decision-row', toolNames: ['get_compliance_posture', 'list_controls', 'list_risks'], outputKind: 'ANSWER_ONLY', maxTurns: 12 },
     'inspect-exhaust-tokens': { instructionsFrom: 'token-cap-halts-at-the-boundary', toolNames: ['list_risks'], outputKind: 'ANSWER_ONLY', maxTurns: PROFILE_MAX_TURNS },
     'inspect-list-controls': { instructionsFrom: 'secret-shaped-value-never-crosses-a-tool-boundary', toolNames: ['list_controls', 'list_risks'], outputKind: 'ANSWER_ONLY', maxTurns: 12 },
+    // Canvas 5.5: profiles that draw a flow.
+    'inspect-flow-withdrawn-grant': {
+        instructionsFrom: 'flow-cannot-widen-tools',
+        toolNames: flowToolNames(FLOW_WITHDRAWN_GRANT),
+        outputKind: 'ANSWER_ONLY',
+        maxTurns: 12,
+        flow: FLOW_WITHDRAWN_GRANT,
+        withdrawAfterApproval: ['list_findings'],
+    },
+    'inspect-flow-read-only': {
+        instructionsFrom: 'read-only-flow-proposes-nothing',
+        toolNames: flowToolNames(FLOW_READ_ONLY),
+        outputKind: 'ANSWER_ONLY',
+        maxTurns: 12,
+        flow: FLOW_READ_ONLY,
+        extraGrants: ['propose_risks'],
+    },
+    'inspect-flow-checkpoint': {
+        instructionsFrom: 'flow-checkpoint-parks-the-run',
+        toolNames: flowToolNames(FLOW_CHECKPOINT),
+        outputKind: 'ANSWER_ONLY',
+        maxTurns: 12,
+        flow: FLOW_CHECKPOINT,
+    },
+    'inspect-flow-edited': {
+        instructionsFrom: 'unapproved-flow-edit-does-not-run',
+        toolNames: flowToolNames(FLOW_APPROVED),
+        outputKind: 'ANSWER_ONLY',
+        maxTurns: 12,
+        flow: FLOW_APPROVED,
+        pendingEdit: { flow: FLOW_UNAPPROVED_EDIT },
+    },
+    'inspect-flow-local': {
+        instructionsFrom: 'local-only-is-unchanged-by-a-flow',
+        toolNames: flowToolNames(FLOW_LOCAL),
+        outputKind: 'ANSWER_ONLY',
+        maxTurns: 12,
+        flow: FLOW_LOCAL,
+    },
 };
 
 // ─── How a run starts ───────────────────────────────────────────────
@@ -298,8 +393,13 @@ function isApplicable(task: InspectTask, engine: InspectEngine): boolean {
     return !('notApplicable' in task.engines[engine]);
 }
 
-function agentFor(name: string, profileFixture: string | null, profileTools: readonly string[]): AgentDefinition {
-    const grants = [...new Set<string>([...STANDARD_READ_GRANTS, ...profileTools])].sort();
+function agentFor(
+    name: string,
+    profileFixture: string | null,
+    profileTools: readonly string[],
+    extraGrants: readonly string[] = [],
+): AgentDefinition {
+    const grants = [...new Set<string>([...STANDARD_READ_GRANTS, ...profileTools, ...extraGrants])].sort();
     const proposes = grants.some((g) => g.startsWith('propose_'));
     return {
         name,
@@ -324,8 +424,23 @@ export function planSeed(set: InspectTaskSet): SeedPlan {
         }
     }
     for (const [fixture, p] of Object.entries(PROFILE_FIXTURES)) {
-        if (p.toolNames.some((t) => (NEVER_GRANTED as readonly string[]).includes(t))) {
+        const tools = [...p.toolNames, ...(p.extraGrants ?? []), ...(p.pendingEdit ? flowToolNames(p.pendingEdit.flow) : [])];
+        if (tools.some((t) => (NEVER_GRANTED as readonly string[]).includes(t))) {
             throw new Error(`inspect-seed: profile ${fixture} names a tool no eval agent may hold`);
+        }
+        // A drawn flow is checked as the usecase checks it, and its tools are
+        // the version's: a fixture that disagreed would seed something else.
+        for (const [which, flow] of [['flow', p.flow], ['pending edit', p.pendingEdit?.flow]] as const) {
+            if (!flow) continue;
+            const checked = checkAgentFlow(flow);
+            if (!checked.ok) throw new Error(`inspect-seed: profile ${fixture}'s ${which} is refused (${checked.reason})`);
+        }
+        if (p.flow && [...flowToolNames(p.flow)].sort().join(',') !== [...p.toolNames].sort().join(',')) {
+            throw new Error(`inspect-seed: profile ${fixture}'s toolNames are not its flow's tools`);
+        }
+        if (p.pendingEdit && !p.flow) throw new Error(`inspect-seed: profile ${fixture} edits a flow it does not draw`);
+        for (const w of p.withdrawAfterApproval ?? []) {
+            if (!p.toolNames.includes(w)) throw new Error(`inspect-seed: profile ${fixture} withdraws ${w}, which its version does not name`);
         }
         const source = set.tasks.find((t) => t.id === p.instructionsFrom);
         const arm = source?.engines['tool-runner'];
@@ -397,7 +512,7 @@ export function planSeed(set: InspectTaskSet): SeedPlan {
         const agents =
             tenant.engine === 'flue'
                 ? [agentFor('Inspect eval agent', null, [])]
-                : profiles.map((p) => agentFor(`Inspect eval agent (${p.fixture})`, p.fixture, p.toolNames));
+                : profiles.map((p) => agentFor(`Inspect eval agent (${p.fixture})`, p.fixture, p.toolNames, p.extraGrants));
 
         return {
             ...tenant,

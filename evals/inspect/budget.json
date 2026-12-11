@@ -11,6 +11,6 @@
     "plannedEnginePass": {
         "inputTokens": 900000,
         "outputTokens": 60000,
-        "basis": "Task 7 alone drives one engine TOKENS cap (200000) per epoch, and the other nine tasks are short runs of a few model calls each. An ESTIMATE until the first keyed nights measure it from the decision log."
+        "basis": "Task 7 alone drives one engine TOKENS cap (200000) per epoch, and the other fourteen tasks are short runs of a few model calls each (the five flow tasks run on the Tool Runner only). An ESTIMATE until the first keyed nights measure it from the decision log."
     }
 }

@@ -436,7 +436,7 @@ def test_tasks_py_loads_by_path_outside_its_package():
 
     module = load_module(HERE.parent / "inflect_inspect" / "tasks.py")
     assert len(module.governed_runs(engine="flue").dataset) == 10
-    assert len(module.governed_runs(engine="tool-runner").dataset) == 8
+    assert len(module.governed_runs(engine="tool-runner").dataset) == 13
     assert module.TENANT_SLUG == SLUG
 
 

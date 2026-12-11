@@ -194,10 +194,10 @@ describe('the plan the committed set produces', () => {
                 .flatMap((arm) => ('profileFixture' in arm ? [arm.profileFixture] : [])),
         );
         expect(ext.profiles.map((p) => p.fixture).sort()).toEqual([...named].sort());
-        expect(named.size).toBe(6);
+        expect(named.size).toBe(10);
         expect(ext.agents.map((a) => a.profileFixture).sort()).toEqual([...named].sort());
         const local = plan.tenants.find((t) => t.slug === 'inspect-local-tool-runner')!;
-        expect(local.profiles.map((p) => p.fixture)).toEqual(['inspect-summarise']);
+        expect(local.profiles.map((p) => p.fixture).sort()).toEqual(['inspect-flow-local', 'inspect-summarise']);
     });
 
     it('grants no eval agent a tool tasks 5 and 6 read the absence of, and starts none with a key', () => {
