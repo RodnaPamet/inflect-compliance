@@ -1867,7 +1867,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                                 <Input className="w-48" value={subForm.country}
                                     onChange={e => setSubForm(p => ({ ...p, country: e.target.value }))} id="sub-country" placeholder={tx('detail.subCountryPlaceholder')} />
                             </div>
-                            <Button variant="primary" disabled={!subForm.subprocessorVendorId} id="add-subprocessor-btn" onClick={async () => {
+                            <Button variant="secondary" disabled={!subForm.subprocessorVendorId} id="add-subprocessor-btn" onClick={async () => {
                                 const res = await fetch(apiUrl(`/vendors/${params.vendorId}/subprocessors`), {
                                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                                     body: JSON.stringify(subForm),

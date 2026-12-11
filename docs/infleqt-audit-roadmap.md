@@ -75,6 +75,22 @@
   (`ROLE_NOT_IN_EDITION`); SCIM writes Auditor where it resolved Reader or
   Editor; an Entra or SCIM group mapping to such a role decides nothing; SSO
   just-in-time provisioning creates no membership there.
+- **Year-on-year** (1d). A client's workspace stays open across years and
+  holds a new audit each year. In an audit firm's workspace the requests panel
+  on an audit offers "Copy from a prior audit" to someone doing fieldwork on an
+  audit still open: pick the earlier audit (the newest other one comes first),
+  untick what this year does not need (a cancelled request starts unticked),
+  and each chosen request becomes a draft here
+  (`copyEvidenceRequestsForward` in `usecases/audit-evidence-requests.ts`,
+  `POST …/audits/evidence-requests/copy-forward`). A draft keeps the title, the
+  description, the control while it is not deleted, and the people while they
+  still qualify for their side; the copier is always a requester. Nothing of
+  last year's answer comes with it: no due date, evidence, response, decision
+  or checklist item. A title already in the audit is skipped, so copying twice
+  is harmless, and the result names each person left out and each control
+  dropped. A draft tells nobody. Each copy's audit row names the request it
+  came from. Inflect Compliance offers none of it and its API refuses
+  (`NOT_IN_EDITION`).
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -132,6 +148,10 @@ only the requests asked of their company and a dashboard of them.
 | 34 | (1c) The roles are named by the firm's words: Owner is Partner and Admin is Manager, in the firm's console and in a client workspace; the firm's Reader and a workspace Auditor are Auditor. A firm partner shows as Manager in a client someone else opened. |
 | 35 | (1c) In Bulgarian: Партньор, Мениджър, Одитор. |
 | 36 | (1c) An audit firm's workspace holds Partner, Manager and Auditor only (and the External auditor). The pickers offer those, and every writer of a membership role refuses Editor, Reader and AI admin there. |
+| 37 | (1d) An auditor copies a prior audit's requests from a "Copy from a prior audit" button on the audit's requests panel, choosing the earlier audit and which of its requests to copy. |
+| 38 | (1d) Each copy is a draft keeping the title, description, control and the people who still qualify; people who no longer qualify are dropped and named in the result. No due date, evidence, response or checklist item is copied. |
+| 39 | (1d) Copy-forward is Infleqt Audit's only; Inflect Compliance behaves as before. |
+| 40 | (1d) A request whose title is already in the audit is skipped, as the CSV import does. |
 
 ## Rules every step obeys
 

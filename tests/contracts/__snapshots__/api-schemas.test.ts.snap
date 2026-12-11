@@ -2907,6 +2907,41 @@ exports[`API contract — per-schema snapshots schema: EvidenceListItem 1`] = `
 }"
 `;
 
+exports[`API contract — per-schema snapshots schema: EvidenceRequestCopyForwardRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "fromAuditId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "toAuditId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "requestIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "minItems": 1,
+      "maxItems": 500
+    }
+  },
+  "required": [
+    "fromAuditId",
+    "toAuditId",
+    "requestIds"
+  ],
+  "additionalProperties": false,
+  "description": "Infleqt Audit only: copy chosen evidence requests of a prior audit into another audit of the same workspace as drafts. Each draft keeps the title, description, the control while it exists, and the people while they still qualify. A title already in the audit is skipped."
+}"
+`;
+
 exports[`API contract — per-schema snapshots schema: EvidenceRequestCreateRequest 1`] = `
 "{
   "type": "object",

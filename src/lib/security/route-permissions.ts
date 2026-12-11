@@ -2183,6 +2183,12 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note: 'Import evidence requests for one audit from parsed CSV rows, as drafts or opened (9c).',
     },
     {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/copy-forward$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: "Infleqt Audit 1d: copy a prior audit's chosen requests into another audit as drafts; audit edition only.",
+    },
+    {
         path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/export$`),
         methods: ['GET'],
         permission: 'audits.view',

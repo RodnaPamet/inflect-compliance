@@ -5,9 +5,12 @@
  *
  * How many are still with the client or awaiting a decision, the first few
  * with their status, a link to all of them, and a Request button for someone
- * doing audit fieldwork while the audit is not completed or cancelled.
+ * doing audit fieldwork while the audit is not completed or cancelled. In
+ * Infleqt Audit, beside it, "Copy from a prior audit" (1d) copies an earlier
+ * audit's requests in as drafts.
  */
 import { useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
@@ -17,6 +20,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import { Plus } from '@inflect/ui/components/ui/icons/glyphs';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { useEdition } from '@/lib/edition/use-edition';
 
 import { RequestFormModal, type ChecklistItemChoice } from './RequestFormModal';
 import {
@@ -26,6 +30,9 @@ import {
     type EvidenceRequestListPayload,
     type RequestStatus,
 } from './request-types';
+
+// Infleqt Audit 1d: loaded only when opened, so no other audit pane carries it.
+const CopyForwardModal = dynamic(() => import('./CopyForwardModal').then((m) => m.CopyForwardModal), { ssr: false });
 
 /** Requests still in play: with the client, or awaiting the auditor's decision. */
 export const OUTSTANDING: readonly RequestStatus[] = ['OPEN', 'RETURNED', 'SUBMITTED'];
@@ -49,6 +56,8 @@ export function AuditRequestsPanel({
     const t = useTranslations('audits');
     const statusLabel = useRequestStatusLabel();
     const [formOpen, setFormOpen] = useState(false);
+    const [copyOpen, setCopyOpen] = useState(false);
+    const mayCopyForward = useEdition() === 'AUDIT' && mayDoFieldwork && !readOnly;
     const query = useTenantSWR<EvidenceRequestListPayload>(
         `${EVIDENCE_REQUESTS_ENDPOINT}?auditId=${encodeURIComponent(auditId)}`,
     );
@@ -67,6 +76,11 @@ export function AuditRequestsPanel({
                     >
                         {t('evidenceRequests.panel.viewAll')}
                     </Link>
+                    {mayCopyForward && (
+                        <Button variant="ghost" size="sm" onClick={() => setCopyOpen(true)} id="copy-forward-evidence-requests-btn">
+                            {t('evidenceRequests.panel.copyForward')}
+                        </Button>
+                    )}
                     {mayDoFieldwork && !readOnly && (
                         <Button
                             variant="secondary"
@@ -108,6 +122,9 @@ export function AuditRequestsPanel({
                 checklistItems={checklistItems}
                 onSaved={() => void query.mutate()}
             />
+            {mayCopyForward && copyOpen && (
+                <CopyForwardModal open={copyOpen} setOpen={setCopyOpen} auditId={auditId} onCopied={() => void query.mutate()} />
+            )}
         </div>
     );
 }
