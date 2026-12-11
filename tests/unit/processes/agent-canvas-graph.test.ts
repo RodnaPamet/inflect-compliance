@@ -52,6 +52,7 @@ const formBuiltProfile: AgentCanvasProjection['profile'] = {
         { origin: 'tenant', name: 'house-style', mountable: false },
     ],
     instructions: 'Summarise the posture.',
+    flow: null,
 };
 
 describe('the agent view graph', () => {

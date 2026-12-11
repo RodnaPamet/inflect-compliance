@@ -100,6 +100,7 @@ const SHOWN: AgentCanvasProjection['profile'] = {
     ],
     skills: [],
     instructions: 'Summarise the posture in one line.',
+    flow: null,
 };
 
 describe('AgentCanvasClient', () => {

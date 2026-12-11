@@ -37,6 +37,7 @@ const IN_FORCE: AgentCanvasProfileLayer = {
     ],
     skills: [{ origin: 'repository', name: 'posture-review', mountable: true }],
     instructions: 'Summarise the posture.',
+    flow: null,
 };
 
 const UNDER_REVIEW: AgentCanvasProfileLayer = {
