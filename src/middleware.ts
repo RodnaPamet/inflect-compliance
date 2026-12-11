@@ -26,6 +26,8 @@ import {
     checkOrgAccess,
     externalAuditorRefusalSlug,
     externalAuditHome,
+    clientRefusalSlug,
+    clientHome,
     PATHNAME_HEADER,
 } from '@/lib/auth/guard';
 import { generateNonce, buildCspHeader, CSP_NONCE_HEADER, CSP_REPORT_PATH, LEGACY_CSP_REPORT_PATH, CSP_REPORT_GROUP, getCspHeaderName, isCspReportOnly } from '@/lib/security/csp';
@@ -468,6 +470,20 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             // 303: the namespace is read-only, so whatever the method was, the
             // way back is a GET of its home (a 307 would re-send a POST).
             return NextResponse.redirect(new URL(externalAuditHome(refusedIn), req.nextUrl.origin), 303);
+        }
+
+        // ── 5a-client. Client gate (Infleqt Audit 2a) ──
+        // A `CLIENT` in THIS tenant reaches its own namespace and the MFA
+        // paths, nothing else (`checkClientAccess`), read from the claim as
+        // above; a capped claim defers to the server gates, which refuse the
+        // role too.
+        const clientRefusedIn = clientRefusalSlug(pathname, req.method, memberships);
+        if (clientRefusedIn) {
+            if (isApiRoute(pathname)) {
+                return NextResponse.json({ error: 'client_scope' }, { status: 403 });
+            }
+            // 303: whatever the method was, the way back is a GET of its home.
+            return NextResponse.redirect(new URL(clientHome(clientRefusedIn), req.nextUrl.origin), 303);
         }
 
         // ── 5a-bis. Product edition gate (Infleqt Audit 0b) ──

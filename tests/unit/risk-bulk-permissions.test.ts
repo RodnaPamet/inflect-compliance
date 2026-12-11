@@ -33,6 +33,7 @@ describe('riskBulkPermissions — built-in roles', () => {
         AUDITOR: { canEdit: false, canDelete: false },
         AI_ADMIN: { canEdit: false, canDelete: false },
         EXTERNAL_AUDITOR: { canEdit: false, canDelete: false },
+        CLIENT: { canEdit: false, canDelete: false },
     };
 
     it('covers every tenant role', () => {
@@ -82,6 +83,7 @@ describe('riskCanCreate — the create and import routes and their usecases', ()
         AUDITOR: false,
         AI_ADMIN: false,
         EXTERNAL_AUDITOR: false,
+        CLIENT: false,
     };
 
     it.each(TENANT_ROLES.map((r) => [r]))('%s', (role) => {

@@ -3711,7 +3711,8 @@
         "READER": "Reader",
         "AUDITOR": "Auditor",
         "AI_ADMIN": "AI admin",
-        "EXTERNAL_AUDITOR": "External auditor"
+        "EXTERNAL_AUDITOR": "External auditor",
+        "CLIENT": "Client"
       },
       "audienceUsers": "Specific users",
       "usersLabel": "Users",
@@ -6211,6 +6212,7 @@
       "clickToChangeRole": "Click to change role",
       "ownerOnlyRoleChange": "Only an owner can change the {role} role",
       "externalAuditorRoleChange": "An External auditor's role isn't changed here",
+      "clientRoleChange": "A Client's role isn't changed here",
       "builtInScopeNoCustomRole": "{role} cannot carry a custom role. Remove this member's custom role and save, then change the role.",
       "legacyCustomRoleOnBuiltInScope": "{role} cannot carry a custom role. This one predates that rule: remove it to restore the built-in {role} scope.",
       "removeCustomRole": "Remove custom role",
@@ -16103,7 +16105,8 @@
       "READER": "Reader",
       "AUDITOR": "Auditor",
       "AI_ADMIN": "AI admin",
-      "EXTERNAL_AUDITOR": "External auditor"
+      "EXTERNAL_AUDITOR": "External auditor",
+      "CLIENT": "Client"
     },
     "refused": {
       "CAMPAIGN_NEVER_PROMOTES_TO_OWNER": "A review never makes anyone an Owner. An Owner assigns that role on the members page.",
@@ -16111,7 +16114,8 @@
       "OWNER_SUBJECT_NEEDS_OWNER_CLOSER": "This review revokes or changes an Owner's access, which only an Owner can do. Ask an Owner to close it.",
       "AI_ADMIN_SUBJECT_NEEDS_OWNER_CLOSER": "This review revokes or changes an AI admin's access, which only an Owner can do, as on the members page. Ask an Owner to close it.",
       "CAMPAIGN_SUBJECT_MAY_NOT_DECIDE_OWN_ACCESS": "You can't decide on your own access. The review's reviewer, or another Owner or Admin, decides that row.",
-      "EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE": "An External auditor's role is never changed in a review. Revoke their access instead."
+      "EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE": "An External auditor's role is never changed in a review. Revoke their access instead.",
+      "CLIENT_MEMBERSHIP_STAYS_CLIENT": "A Client's role is never changed in a review. Revoke their access instead."
     },
     "resource": {
       "agentOne": "agent",
@@ -17123,7 +17127,8 @@
       "OWNER": "Partner",
       "ADMIN": "Manager",
       "AUDITOR": "Auditor"
-    }
+    },
+    "CLIENT": "Client"
   },
   "orgRoles": {
     "ORG_ADMIN": "Org admin",
@@ -22176,5 +22181,11 @@
       "scope": "Scope",
       "criteria": "Criteria"
     }
+  },
+  "clientArea": {
+    "title": "Your audit",
+    "homeTitle": "Requests from your auditors",
+    "nothingYet": "Your auditors have not asked you for anything yet. When they do, their requests will appear here.",
+    "signOut": "Sign out"
   }
 }

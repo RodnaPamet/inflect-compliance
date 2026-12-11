@@ -863,6 +863,14 @@ export function getPermissionsForRole(role: Role): PermissionSet {
             // `getTenantCtx` and the `(app)` layout keep it out of everything
             // but `/t/:slug/external-audit/**` besides.
             return noPermissions();
+        case 'CLIENT':
+            // Infleqt Audit 2a (#6231) — a person at the audited company holds
+            // NO permission key. What a Client may read and do is its own
+            // scope (the evidence requests asked of it, Phase 2b), never a
+            // `<domain>.view` key: one would admit it to every route reading
+            // that key. The edge, `getTenantCtx` and the `(app)` layout keep it
+            // out of everything but `/t/:slug/client/**` besides.
+            return noPermissions();
         default: {
             // Exhaustive: a new `Role` is a type error here rather than a
             // silent READER. At runtime an unrecognised value (a stale claim,

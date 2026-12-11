@@ -81,12 +81,14 @@ describe('SubmitDecisionSchema — what a MODIFY may name', () => {
         ]);
     });
 
-    it('the roles a MODIFY may set are every built-in role except OWNER, AI_ADMIN and EXTERNAL_AUDITOR', () => {
+    it('the roles a MODIFY may set are every built-in role except OWNER, AI_ADMIN, EXTERNAL_AUDITOR and CLIENT', () => {
         expect([...CAMPAIGN_MODIFY_ROLES].sort()).toEqual(
-            TENANT_ROLES.filter((r) => r !== 'OWNER' && r !== 'AI_ADMIN' && r !== 'EXTERNAL_AUDITOR').sort(),
+            TENANT_ROLES.filter((r) => r !== 'OWNER' && r !== 'AI_ADMIN' && r !== 'EXTERNAL_AUDITOR' && r !== 'CLIENT').sort(),
         );
         // EXTERNAL_AUDITOR (#6041) is written only by its own invitation (#6044), never a campaign.
         expect(SubmitDecisionSchema.safeParse({ decision: 'MODIFY', modifiedToRole: 'EXTERNAL_AUDITOR' }).success).toBe(false);
+        // CLIENT (Infleqt Audit 2a) is written only by the firm's client invitation (2c), never a campaign.
+        expect(SubmitDecisionSchema.safeParse({ decision: 'MODIFY', modifiedToRole: 'CLIENT' }).success).toBe(false);
         // AI_ADMIN stays an enum refusal (#3699) — unchanged by #3727.
         expect(SubmitDecisionSchema.safeParse({ decision: 'MODIFY', modifiedToRole: 'AI_ADMIN' }).success).toBe(false);
     });

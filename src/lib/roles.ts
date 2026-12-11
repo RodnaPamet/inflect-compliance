@@ -48,6 +48,7 @@ export const TENANT_ROLES = [
     'AUDITOR',
     'AI_ADMIN',
     'EXTERNAL_AUDITOR',
+    'CLIENT',
 ] as const satisfies readonly Role[];
 
 /**
@@ -223,8 +224,12 @@ export function ownerManagedSessionRevokeMessage(role: string): string {
  * EXTERNAL_AUDITOR (#6041): its reach is its own grant, never a permission set,
  * and a custom role would hand an outside party the role's base. Both CHECKs
  * were widened by `20261202120100_built_in_scope_roles_external_auditor`.
+ *
+ * CLIENT (Infleqt Audit 2a): its reach is its own scope, and a custom role
+ * would hand the audited company's people the role's base. Both CHECKs were
+ * widened by `20261211160100_built_in_scope_roles_client`.
  */
-export const BUILT_IN_SCOPE_ROLES = ['OWNER', 'AI_ADMIN', 'EXTERNAL_AUDITOR'] as const satisfies readonly Role[];
+export const BUILT_IN_SCOPE_ROLES = ['OWNER', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT'] as const satisfies readonly Role[];
 
 export function mayCarryCustomRole(role: string): boolean {
     return !(BUILT_IN_SCOPE_ROLES as readonly string[]).includes(role);
@@ -288,6 +293,11 @@ export function unassignableRoleMessage(role: string): string {
     // invitation in its own admin pane, written with its grant.
     if (role === 'EXTERNAL_AUDITOR') {
         return 'The EXTERNAL_AUDITOR role cannot be assigned here. Invite an External auditor from the External auditors page.';
+    }
+    // Infleqt Audit 2a — no writer assigns it yet: a Client's membership will
+    // come only from the audit firm's invitation (2c).
+    if (role === 'CLIENT') {
+        return 'The CLIENT role cannot be assigned here, or anywhere yet.';
     }
     return (
         `The ${role} role cannot be assigned here. An OWNER assigns it to an existing ` +

@@ -1,0 +1,333 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test doubles that stand
+ * in for a Prisma client; the file-level disable is this repo's standard for
+ * the shape. */
+/**
+ * Who writes the CLIENT role (Infleqt Audit 2a, deploy 1 of 2, #6231).
+ *
+ * `Role` is a database enum, so the value lands in two deploys, as AI_ADMIN
+ * and EXTERNAL_AUDITOR did: a container whose Prisma client predates a value
+ * fails every read that meets it. Deploy 1 ships the value, every reader and
+ * the gates, and NO writer. Deploy 2 (2c) adds the one writer: the audit
+ * firm's client invitation. Until then this census has an empty `WRITERS`,
+ * and adding the writer is a reviewed change to it.
+ *
+ * Two halves:
+ *
+ *   STRUCTURE — every file whose CODE (comments stripped) names the value is
+ *   listed with its reason; no file writes it to a membership in any spelling;
+ *   no writers' list carries it; it is in every list that REFUSES (built-in
+ *   scope, never group-mapped).
+ *
+ *   BEHAVIOUR — every membership-role writer refuses it, and a membership that
+ *   holds it is never moved into a firm role (members page, campaign).
+ */
+import { strictMock } from '../helpers/strict-mock';
+
+jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
+jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('@/lib/audit', () =>
+    strictMock('@/lib/audit', jest.requireActual('@/lib/audit'), {
+        appendAuditEntry: jest.fn().mockResolvedValue({ id: 'a', entryHash: 'h', previousHash: null }),
+        appendAuditEntryOrQueue: jest.fn().mockResolvedValue({ recorded: 'chain', auditId: 'a' }),
+    }),
+);
+const prismaMock = {
+    tenantInvite: { updateMany: jest.fn(), findUnique: jest.fn(), findMany: jest.fn() },
+    $transaction: jest.fn(),
+};
+jest.mock('@/lib/prisma', () => ({ __esModule: true, prisma: prismaMock, default: prismaMock }));
+
+import { readFileSync } from 'fs';
+
+import { repoFiles, repoRelative } from '../helpers/repo-files';
+import { codeOf } from '../helpers/source-blocks';
+import { makeRequestContext } from '../helpers/make-context';
+import {
+    ASSIGNABLE_TENANT_ROLES,
+    BUILT_IN_SCOPE_ROLES,
+    CAMPAIGN_MODIFY_ROLES,
+    MEMBER_ROLE_CHANGE_ROLES,
+    OWNER_MANAGED_ROLES,
+    TENANT_ROLES,
+    mayCarryCustomRole,
+} from '@/lib/roles';
+import { runInTenantContext } from '@/lib/db-context';
+import { CLIENT_ROLE_CHANGE_REFUSAL, updateTenantMemberRole } from '@/app-layer/usecases/tenant-admin';
+import { createInviteToken, redeemInvite } from '@/app-layer/usecases/tenant-invites';
+import { SubmitDecisionSchema } from '@/app-layer/schemas/access-review.schemas';
+import { closeAccessReview, submitDecision } from '@/app-layer/usecases/access-review';
+import { createCustomRole } from '@/app-layer/usecases/custom-roles';
+import { getPermissionsForRole } from '@/lib/permissions';
+import { SCIM_ASSIGNABLE_ROLES, SCIM_GROUP_ASSIGNABLE_ROLES, isScimStatusProtectedRole } from '@/lib/scim/roles';
+import { resolveScimRole } from '@/app-layer/usecases/scim-users';
+import { ENTRA_MAPPABLE_ROLES, EntraGroupMappingCreateSchema } from '@/app-layer/schemas/entra-group-mapping.schemas';
+import { NEVER_GROUP_MAPPED_ROLES, resolveRoleFromGroups } from '@/lib/auth/entra-role-mapping';
+import { TRANSFER_RECIPIENT_MEMBERSHIP_ROLES } from '@/lib/agentic/ownership-transfer';
+import { UpsertSsoConfigInput } from '@/app-layer/schemas/sso-config.schemas';
+import { MEMBER_DECISION_REFUSAL } from '@/lib/access-review/member-decision-rules';
+
+const mockRunInTx = runInTenantContext as jest.MockedFunction<any>;
+
+// ─── STRUCTURE ─────────────────────────────────────────────────────
+
+/** Files whose code names CLIENT, and why. None of them writes it. */
+const NAMING_FILES: Readonly<Record<string, string>> = {
+    'src/lib/roles.ts': 'TENANT_ROLES (readers), BUILT_IN_SCOPE_ROLES, and its unassignable wording',
+    'src/lib/permissions.ts': 'getPermissionsForRole: noPermissions()',
+    'src/lib/tenant-context.ts': 'ROLE_ORDER: rung 0',
+    'src/lib/auth.ts': 'ROLE_HIERARCHY: rung 0',
+    'src/lib/agentic/agent-authority.ts': 'ROLE_RANK: rung 0, a label only',
+    'src/lib/auth/entra-role-mapping.ts': 'ROLE_SENIORITY, and NEVER_GROUP_MAPPED_ROLES',
+    'src/lib/auth/guard.ts': 'clientRefusalSlug: the edge gate (middleware step 5a-client) reads the role from the claim',
+    'src/app-layer/context.ts': 'getTenantCtx and getLegacyCtx refuse it; getClientCtx admits only it',
+    'src/lib/server/external-auditor-frame.server.ts': 'the (app) frame refuses it, home to its namespace',
+    'src/lib/auth/sign-in-destinations.ts': 'workspaceHome: its front door is its namespace',
+    'src/lib/edition/roles.ts': 'AUDIT_EDITION_TENANT_ROLES: an audit firm’s workspace holds it; reads only',
+    'src/app-layer/usecases/tenant-admin.ts': 'updateTenantMemberRole refuses a change OUT of it',
+    'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
+    'src/app-layer/jobs/agent-kill-switch-drill.ts': 'resolveDrillActor never picks it',
+    'src/app-layer/jobs/agentic-evidence-emission.ts': 'resolveEmissionActor never picks it',
+    'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'an all-false column in the permission matrix (audit edition only)',
+    'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on its row',
+};
+
+/** Files that WRITE CLIENT to an invitation or a membership. None until deploy 2 (2c). */
+const WRITERS: Readonly<Record<string, string>> = {};
+
+const namesClient = (code: string) => /(['"`])CLIENT\1|\.CLIENT\b|(?<![\w.$])CLIENT\s*:/.test(code);
+
+/** A membership-role write of the value, in any spelling this repo uses. */
+const WRITES_CLIENT: readonly RegExp[] = [
+    /\brole\s*:\s*(?:Role\.CLIENT|\$Enums\.Role\.CLIENT|(['"`])CLIENT\1|CLIENT\b)/,
+    /\bmodifiedToRole\s*:\s*(?:Role\.CLIENT|(['"`])CLIENT\1)/,
+    /"role"\s*=\s*'CLIENT'/i,
+    /'CLIENT'\s*::\s*"Role"/,
+];
+
+const srcFiles = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((abs) => ({
+    rel: repoRelative(abs),
+    code: codeOf(readFileSync(abs, 'utf8')),
+}));
+
+describe('STRUCTURE — no writer of CLIENT yet', () => {
+    it('the population is real', () => {
+        expect(srcFiles.length).toBeGreaterThan(1000);
+    });
+
+    it('every file whose code names CLIENT is listed — and every listed file still does', () => {
+        const naming = srcFiles.filter((f) => namesClient(f.code)).map((f) => f.rel).sort();
+        expect(naming).toEqual(Object.keys(NAMING_FILES).sort());
+    });
+
+    it('no file writes it to a membership or an invitation, in any spelling', () => {
+        const writes = srcFiles
+            .filter((f) => !(f.rel in WRITERS))
+            .filter((f) => WRITES_CLIENT.some((re) => re.test(f.code)))
+            .map((f) => f.rel);
+        expect(writes).toEqual([]);
+        expect(Object.keys(WRITERS)).toEqual([]);
+    });
+
+    it('the write detector is not blind (each spelling is caught)', () => {
+        for (const sample of [
+            "data: { role: 'CLIENT' }",
+            'data: { role: Role.CLIENT }',
+            'data: { role: CLIENT }',
+            "modifiedToRole: 'CLIENT'",
+            `UPDATE "TenantMembership" SET "role" = 'CLIENT'`,
+            `VALUES ('CLIENT'::"Role")`,
+        ]) {
+            expect({ sample, caught: WRITES_CLIENT.some((re) => re.test(sample)) }).toEqual({ sample, caught: true });
+        }
+        // A reader's comparison is not a write.
+        expect(WRITES_CLIENT.some((re) => re.test("if (m.role === 'CLIENT')"))).toBe(false);
+    });
+
+    it('no writers’ list carries it; every refusing list does', () => {
+        expect(TENANT_ROLES).toContain('CLIENT');
+        for (const writersList of [
+            ASSIGNABLE_TENANT_ROLES,
+            MEMBER_ROLE_CHANGE_ROLES,
+            CAMPAIGN_MODIFY_ROLES,
+            SCIM_ASSIGNABLE_ROLES,
+            SCIM_GROUP_ASSIGNABLE_ROLES,
+            ENTRA_MAPPABLE_ROLES,
+            TRANSFER_RECIPIENT_MEMBERSHIP_ROLES,
+            OWNER_MANAGED_ROLES,
+        ]) {
+            expect(writersList as readonly string[]).not.toContain('CLIENT');
+        }
+        expect(BUILT_IN_SCOPE_ROLES as readonly string[]).toContain('CLIENT');
+        expect(NEVER_GROUP_MAPPED_ROLES).toContain('CLIENT');
+    });
+});
+
+// ─── BEHAVIOUR ─────────────────────────────────────────────────────
+
+const owner = () => makeRequestContext('OWNER', { tenantId: 'tenant-1', userId: 'owner-1' });
+const NOT_HERE = /CLIENT role cannot be assigned here/;
+
+beforeEach(() => {
+    jest.clearAllMocks();
+    mockRunInTx.mockImplementation(async () => {
+        throw new Error('the database was reached');
+    });
+});
+
+describe('BEHAVIOUR — every writer refuses it', () => {
+    it('the members-page role change refuses it as a target, for an OWNER, before the database', async () => {
+        await expect(updateTenantMemberRole(owner(), { membershipId: 'm-1', role: 'CLIENT' })).rejects.toThrow(NOT_HERE);
+        expect(mockRunInTx).not.toHaveBeenCalled();
+    });
+
+    it('createInviteToken refuses it before touching the database', async () => {
+        await expect(createInviteToken(owner(), { email: 'x@example.com', role: 'CLIENT' as never })).rejects.toThrow(NOT_HERE);
+        expect(mockRunInTx).not.toHaveBeenCalled();
+    });
+
+    it('redeemInvite materialises no membership from a CLIENT invite row', async () => {
+        prismaMock.tenantInvite.updateMany.mockResolvedValue({ count: 1 });
+        prismaMock.tenantInvite.findUnique.mockResolvedValue({
+            id: 'inv-1',
+            tenantId: 'tenant-1',
+            email: 'x@example.com',
+            role: 'CLIENT',
+            invitedById: 'owner-1',
+            createdAt: new Date(),
+        });
+        await expect(redeemInvite({ token: 't', userId: 'u-1', userEmail: 'x@example.com' })).rejects.toThrow(NOT_HERE);
+        expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('an access review MODIFY cannot target it', () => {
+        expect(SubmitDecisionSchema.safeParse({ decision: 'MODIFY', modifiedToRole: 'CLIENT' }).success).toBe(false);
+    });
+
+    it('a custom role cannot be built on it', async () => {
+        await expect(
+            createCustomRole(owner(), {
+                name: 'Outside',
+                baseRole: 'CLIENT' as never,
+                permissionsJson: getPermissionsForRole('READER'),
+            }),
+        ).rejects.toThrow(/Invalid base role: CLIENT/);
+    });
+
+    it('it never carries a custom role', () => {
+        expect(mayCarryCustomRole('CLIENT')).toBe(false);
+    });
+
+    it('SCIM: an IdP asking for it gets the default role, flagged blocked; a deprovision never touches it', () => {
+        expect(resolveScimRole('CLIENT')).toEqual({ role: 'READER', blocked: true, requestedRole: 'CLIENT' });
+        expect(isScimStatusProtectedRole('CLIENT')).toBe(true);
+    });
+
+    it('Entra: the schema refuses a mapping to it, and a stored one never wins', () => {
+        const aadGroupId = '00000000-0000-4000-8000-000000000001';
+        expect(EntraGroupMappingCreateSchema.safeParse({ aadGroupId, role: 'CLIENT' }).success).toBe(false);
+        const r = resolveRoleFromGroups(
+            ['g-x', 'g-r'],
+            [
+                { aadGroupId: 'g-x', role: 'CLIENT', priority: 1000 },
+                { aadGroupId: 'g-r', role: 'READER', priority: 0 },
+            ] as never,
+        );
+        expect(JSON.stringify(r)).not.toContain('"CLIENT"');
+    });
+
+    it('SSO JIT: the default role cannot be it', () => {
+        const base = { name: 'IdP', type: 'OIDC', config: {}, allowJitProvisioning: true };
+        expect(UpsertSsoConfigInput.safeParse({ ...base, jitDefaultRole: 'CLIENT' }).success).toBe(false);
+    });
+
+    it('an agent is never transferred to it', () => {
+        expect(TRANSFER_RECIPIENT_MEMBERSHIP_ROLES as readonly string[]).not.toContain('CLIENT');
+    });
+});
+
+describe('BEHAVIOUR — a membership holding it is never moved into a firm role', () => {
+    it('the members-page role change refuses a change OUT of it, with a named reason, writing nothing', async () => {
+        const update = jest.fn();
+        const db = {
+            $executeRawUnsafe: jest.fn().mockResolvedValue(0),
+            tenantMembership: {
+                findFirst: jest.fn().mockResolvedValue({
+                    id: 'm-1',
+                    userId: 'u-1',
+                    role: 'CLIENT',
+                    customRoleId: null,
+                    user: { id: 'u-1', email: 'u@x' },
+                }),
+                update,
+            },
+        };
+        mockRunInTx.mockImplementation(async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn(db));
+        await expect(updateTenantMemberRole(owner(), { membershipId: 'm-1', role: 'AUDITOR' })).rejects.toMatchObject({
+            status: 409,
+            details: { reason: CLIENT_ROLE_CHANGE_REFUSAL },
+        });
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it('a campaign MODIFY of one is refused at submission, on the snapshot role', async () => {
+        const updateMany = jest.fn();
+        const db = {
+            $executeRawUnsafe: jest.fn().mockResolvedValue(0),
+            accessReviewDecision: {
+                findFirst: jest.fn().mockResolvedValue({
+                    id: 'd-1',
+                    subjectUserId: 'u-2',
+                    snapshotRole: 'CLIENT',
+                    decision: null,
+                    accessReview: { id: 'ar-1', tenantId: 'tenant-1', status: 'OPEN', reviewerUserId: 'owner-1', deletedAt: null },
+                }),
+                updateMany,
+            },
+        };
+        mockRunInTx.mockImplementation(async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn(db));
+        await expect(submitDecision(owner(), 'd-1', { decision: 'MODIFY', modifiedToRole: 'READER' })).rejects.toMatchObject({
+            status: 409,
+            details: { reason: MEMBER_DECISION_REFUSAL.CLIENT_STAYS_CLIENT },
+        });
+        expect(updateMany).not.toHaveBeenCalled();
+    });
+
+    it('a stored MODIFY of a LIVE one refuses the whole close before any row executes', async () => {
+        const db = {
+            $executeRawUnsafe: jest.fn().mockResolvedValue(0),
+            accessReview: {
+                findFirst: jest.fn().mockResolvedValue({
+                    id: 'ar-1',
+                    tenantId: 'tenant-1',
+                    scope: 'ALL_USERS',
+                    status: 'IN_REVIEW',
+                    deletedAt: null,
+                    reviewer: { email: 'r@x' },
+                    createdBy: { email: 'c@x' },
+                }),
+            },
+            accessReviewDecision: {
+                findMany: jest.fn().mockResolvedValue([
+                    {
+                        id: 'd-1',
+                        membershipId: 'm-1',
+                        subjectUserId: 'u-1',
+                        snapshotRole: 'READER',
+                        snapshotMembershipStatus: 'ACTIVE',
+                        decision: 'MODIFY',
+                        modifiedToRole: 'EDITOR',
+                        modifiedToCustomRoleId: null,
+                        decidedByUserId: 'owner-1',
+                        executedAt: null,
+                        membership: { id: 'm-1', userId: 'u-1', role: 'CLIENT', status: 'ACTIVE', customRoleId: null },
+                        subjectUser: { id: 'u-1', email: 'u@x', name: null },
+                    },
+                ]),
+            },
+            tenantMembership: { findMany: jest.fn(), update: jest.fn() },
+        };
+        mockRunInTx.mockImplementation(async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn(db));
+        await expect(closeAccessReview(owner(), 'ar-1')).rejects.toThrow(MEMBER_DECISION_REFUSAL.CLIENT_STAYS_CLIENT);
+        expect(db.tenantMembership.update).not.toHaveBeenCalled();
+    });
+});

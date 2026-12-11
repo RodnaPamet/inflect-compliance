@@ -357,6 +357,10 @@ async function findActiveMembership(
 /** Every refusal of a role change that reads the membership or the tenant. Writes nothing. */
 /** The named reason an External auditor's role change is refused with (#6041). */
 export const EXTERNAL_AUDITOR_ROLE_CHANGE_REFUSAL = 'EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE' as const;
+/** The named reason a Client's role change is refused with (Infleqt Audit 2a). */
+export const CLIENT_ROLE_CHANGE_REFUSAL = 'CLIENT_MEMBERSHIP_STAYS_CLIENT' as const;
+const CLIENT_ROLE_CHANGE_MESSAGE =
+    'A Client’s role is not changed on the members page: remove the membership to end their access.';
 const EXTERNAL_AUDITOR_ROLE_CHANGE_MESSAGE =
     'An External auditor’s role is not changed on the members page: remove the membership to end their access.';
 
@@ -377,6 +381,13 @@ async function assertRoleChangeAllowedInTx(
         throw new ConflictError(EXTERNAL_AUDITOR_ROLE_CHANGE_MESSAGE, {
             reason: EXTERNAL_AUDITOR_ROLE_CHANGE_REFUSAL,
         });
+    }
+    // A Client's membership is never moved into a firm role (Infleqt Audit
+    // 2a): a person at the audited company is let in by the firm's invitation
+    // (2c) and reaches only their own scope. Nor is it the way in: the role is
+    // not in `MEMBER_ROLE_CHANGE_ROLES`.
+    if (membership.role === 'CLIENT') {
+        throw new ConflictError(CLIENT_ROLE_CHANGE_MESSAGE, { reason: CLIENT_ROLE_CHANGE_REFUSAL });
     }
 
     // An audit firm's workspace holds Partner, Manager and Auditor only

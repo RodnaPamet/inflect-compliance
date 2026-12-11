@@ -140,7 +140,7 @@ describe('who holds admin.agent_registry_view', () => {
     });
 
     it('the table covers every built-in role', () => {
-        expect([...TENANT_ROLES].sort()).toEqual(['ADMIN', 'AI_ADMIN', 'AUDITOR', 'EDITOR', 'EXTERNAL_AUDITOR', 'OWNER', 'READER']);
+        expect([...TENANT_ROLES].sort()).toEqual(['ADMIN', 'AI_ADMIN', 'AUDITOR', 'CLIENT', 'EDITOR', 'EXTERNAL_AUDITOR', 'OWNER', 'READER']);
     });
 
     it('is a real admin key and an AGENT key (so AI_ADMIN holds it by construction)', () => {

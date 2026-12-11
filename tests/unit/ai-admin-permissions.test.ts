@@ -156,6 +156,7 @@ describe('admin.agent_ownership — who holds it by default', () => {
         ['AUDITOR', false],
         ['AI_ADMIN', true],
         ['EXTERNAL_AUDITOR', false],
+        ['CLIENT', false],
     ] as const)('%s → %s', (role, expected) => {
         expect(getPermissionsForRole(role).admin.agent_ownership).toBe(expected);
     });
@@ -163,7 +164,7 @@ describe('admin.agent_ownership — who holds it by default', () => {
     it('the table above covers every built-in role', () => {
         // TENANT_ROLES is compile-time exhaustive over `Role`.
         expect([...TENANT_ROLES].sort()).toEqual(
-            ['ADMIN', 'AI_ADMIN', 'AUDITOR', 'EDITOR', 'EXTERNAL_AUDITOR', 'OWNER', 'READER'].sort(),
+            ['ADMIN', 'AI_ADMIN', 'AUDITOR', 'CLIENT', 'EDITOR', 'EXTERNAL_AUDITOR', 'OWNER', 'READER'].sort(),
         );
     });
 
@@ -216,11 +217,11 @@ describe('AI_ADMIN sorts after every role with tenant authority — never as mor
     it('is the last Role member with tenant authority, in prisma/schema AND in a freshly-migrated database', () => {
         const r = enumOrderReport();
         const declared = r.declared.find((e) => e.prismaName === 'Role');
-        expect(declared?.members).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR']);
+        expect(declared?.members).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT']);
         expect(r.reconstructed.get(declared?.physicalName ?? 'Role')).toEqual(declared?.members);
     });
 
     it('TENANT_ROLES is in that same declaration order', () => {
-        expect([...TENANT_ROLES]).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR']);
+        expect([...TENANT_ROLES]).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT']);
     });
 });

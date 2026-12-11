@@ -427,6 +427,13 @@ function assertModifyLeavesExternalAuditorsAlone(subjectRole: Role): void {
     throw new ConflictError(`${reason}: ${MEMBER_DECISION_REFUSAL_MESSAGE[reason]}`, { reason });
 }
 
+/** Nor a Client's (Infleqt Audit 2a), for the same reason. A REVOKE stays allowed. */
+function assertModifyLeavesClientsAlone(subjectRole: Role): void {
+    if (subjectRole !== 'CLIENT') return;
+    const reason = MEMBER_DECISION_REFUSAL.CLIENT_STAYS_CLIENT;
+    throw new ConflictError(`${reason}: ${MEMBER_DECISION_REFUSAL_MESSAGE[reason]}`, { reason });
+}
+
 /** A close refusal naming its reason and the decisions that carry it. */
 function closeRefusal(
     kind: 'conflict' | 'forbidden',
@@ -517,6 +524,7 @@ export async function submitDecision(
         }
         assertNotDecidingOwnAccess(ctx, decision.subjectUserId);
         if (parsed.decision === 'MODIFY') assertModifyLeavesExternalAuditorsAlone(decision.snapshotRole);
+        if (parsed.decision === 'MODIFY') assertModifyLeavesClientsAlone(decision.snapshotRole);
 
         if (decision.decision !== null) {
             throw badRequest(
@@ -930,6 +938,17 @@ export async function closeAccessReview(
                 MEMBER_DECISION_REFUSAL.EXTERNAL_AUDITOR_HAS_ITS_OWN_PANE,
                 MEMBER_DECISION_REFUSAL_MESSAGE.EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE,
                 modifiesAnExternalAuditor.map((d) => d.id),
+                RE_RECORD,
+            );
+        }
+        // 2c. Nor a Client's (Infleqt Audit 2a), on the live role.
+        const modifiesAClient = modifies.filter((d) => d.membership?.role === 'CLIENT');
+        if (modifiesAClient.length > 0) {
+            throw closeRefusal(
+                'conflict',
+                MEMBER_DECISION_REFUSAL.CLIENT_STAYS_CLIENT,
+                MEMBER_DECISION_REFUSAL_MESSAGE.CLIENT_MEMBERSHIP_STAYS_CLIENT,
+                modifiesAClient.map((d) => d.id),
                 RE_RECORD,
             );
         }

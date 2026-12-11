@@ -112,6 +112,8 @@ export class PrincipalUnresolvedError extends Error {
 const ROLE_RANK: Record<Role, number> = {
     // #6041 — rung 0, as in `ROLE_ORDER`.
     EXTERNAL_AUDITOR: 0,
+    // Infleqt Audit 2a — rung 0, as in `ROLE_ORDER`.
+    CLIENT: 0,
     // #3699 — READER's rung, as in `ROLE_ORDER`. A label only: the intersected
     // permission sets below are what decide.
     AI_ADMIN: 1,

@@ -112,8 +112,9 @@ describeFn('a custom role is never built on OWNER or AI_ADMIN (real DB, two tena
     it('the CHECK refuses OWNER and AI_ADMIN on INSERT and UPDATE — raw SQL, no usecase in front — and admits every other base', async () => {
         const a = await tenant('sql');
 
-        // EXTERNAL_AUDITOR joined in #6041 (20261202120100, the CHECK widened).
-        for (const base of ['OWNER', 'AI_ADMIN', 'EXTERNAL_AUDITOR']) {
+        // EXTERNAL_AUDITOR joined in #6041 (20261202120100, the CHECK widened);
+        // CLIENT in #6231 (20261211160100).
+        for (const base of ['OWNER', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT']) {
             const tag = base.toLowerCase();
             expect(await sqlError(() => insertRole(prisma, `cr-${tag}-ins-${stamp}`, a.tenantId, base))).toContain(CHECK);
 

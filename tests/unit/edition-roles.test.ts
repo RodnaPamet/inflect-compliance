@@ -37,9 +37,9 @@ function translatorOver(catalogue: Record<string, unknown>): RoleLabelTranslator
 }
 
 describe('which roles an audit workspace holds', () => {
-    it('holds the firm roles and the External auditor, and nothing else', () => {
+    it('holds the firm roles, the External auditor and the Client, and nothing else', () => {
         const held = ALL_ROLES.filter((role) => editionAdmitsTenantRole('AUDIT', role));
-        expect(held.sort()).toEqual(['ADMIN', 'AUDITOR', 'EXTERNAL_AUDITOR', 'OWNER']);
+        expect(held.sort()).toEqual(['ADMIN', 'AUDITOR', 'CLIENT', 'EXTERNAL_AUDITOR', 'OWNER']);
         expect([...AUDIT_EDITION_TENANT_ROLES].sort()).toEqual(held.sort());
     });
 

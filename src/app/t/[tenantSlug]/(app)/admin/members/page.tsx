@@ -167,6 +167,7 @@ const ROLE_VARIANT: Record<string, 'error' | 'info' | 'warning' | 'neutral'> = {
     READER: 'neutral',
     AI_ADMIN: 'info',
     EXTERNAL_AUDITOR: 'warning',
+    CLIENT: 'neutral',
 };
 const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'error' | 'neutral'> = {
     ACTIVE: 'success',
@@ -773,10 +774,12 @@ export default function MembersAdminPage() {
     // One rule for both ways into the editor — the role badge and the row
     // menu's "Change role" — so neither offers what the other refuses.
     // An External auditor's role is never changed here (#6041): the server
-    // refuses it (`EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE`).
+    // refuses it (`EXTERNAL_AUDITOR_MEMBERSHIP_HAS_ITS_OWN_PANE`). Nor a
+    // Client's (Infleqt Audit 2a, `CLIENT_MEMBERSHIP_STAYS_CLIENT`).
     const mayChangeRole = (m: Member) =>
         m.status === 'ACTIVE' &&
         m.role !== 'EXTERNAL_AUDITOR' &&
+        m.role !== 'CLIENT' &&
         (canManageOwnerRoles || !isOwnerManagedRole(m.role));
 
     // Seed the editor from the member's CURRENT role and custom role. A
@@ -944,7 +947,9 @@ export default function MembersAdminPage() {
                                     m.status === 'ACTIVE' && !editable
                                         ? m.role === 'EXTERNAL_AUDITOR'
                                             ? t('members.externalAuditorRoleChange')
-                                            : t('members.ownerOnlyRoleChange', { role: roleLabel(m.role) })
+                                            : m.role === 'CLIENT'
+                                              ? t('members.clientRoleChange')
+                                              : t('members.ownerOnlyRoleChange', { role: roleLabel(m.role) })
                                         : t('members.clickToChangeRole')
                                 }
                                 disabled={m.status !== 'ACTIVE'}

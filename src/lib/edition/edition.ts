@@ -50,6 +50,8 @@ export const AUDIT_EDITION_PAGE_ROOTS: readonly string[] = [
     'auth',
     // The External auditor's read-only namespace.
     'external-audit',
+    // The Client's namespace (Phase 2): its frame refuses every other role.
+    'client',
     'admin',
 ];
 
@@ -78,6 +80,7 @@ export const AUDIT_EDITION_API_ROOTS: readonly string[] = [
     'audits',
     'calendar',
     'clauses',
+    'client',
     'comments',
     'content-translations',
     'controls',

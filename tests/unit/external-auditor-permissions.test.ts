@@ -6,7 +6,9 @@
  * (`ctx.externalAudit`, Step 14), never a permission key — were it a
  * `<domain>.view` key, every route reading that key would admit it without
  * the grant's cycle scope. And it is the enum's LAST value, because job actor
- * pickers sort `TenantMembership.role` ascending.
+ * pickers sort `TenantMembership.role` ascending. CLIENT (Infleqt Audit 2a,
+ * #6231) was appended after it on the same terms, so it now sorts after every
+ * role with tenant authority, with only the other confined role behind it.
  */
 import { TENANT_ROLES } from '@/lib/roles';
 import { PERMISSION_SCHEMA, getPermissionsForRole, noPermissions } from '@/lib/permissions';
@@ -51,25 +53,26 @@ describe('EXTERNAL_AUDITOR — no permission at all', () => {
     });
 
     it('is below every other role on the agent-authority label ladder', () => {
+        // CLIENT shares rung 0; the tie keeps the first argument.
         for (const r of TENANT_ROLES) expect(lowerRole('EXTERNAL_AUDITOR', r)).toBe('EXTERNAL_AUDITOR');
     });
 
-    it('every other role still reads (rung 1 or above)', () => {
-        for (const r of TENANT_ROLES.filter((x) => x !== 'EXTERNAL_AUDITOR')) {
+    it('every role but the two confined ones still reads (rung 1 or above)', () => {
+        for (const r of TENANT_ROLES.filter((x) => x !== 'EXTERNAL_AUDITOR' && x !== 'CLIENT')) {
             expect({ r, canRead: computePermissions(r).canRead }).toEqual({ r, canRead: true });
         }
     });
 });
 
-describe('EXTERNAL_AUDITOR sorts LAST', () => {
-    it('is the last Role member in prisma/schema AND in a freshly-migrated database', () => {
+describe('EXTERNAL_AUDITOR sorts after every role with tenant authority', () => {
+    it('is followed only by CLIENT, in prisma/schema AND in a freshly-migrated database', () => {
         const r = enumOrderReport();
         const declared = r.declared.find((e) => e.prismaName === 'Role');
-        expect(declared?.members.at(-1)).toBe('EXTERNAL_AUDITOR');
+        expect(declared?.members.slice(-2)).toEqual(['EXTERNAL_AUDITOR', 'CLIENT']);
         expect(r.reconstructed.get(declared?.physicalName ?? 'Role')).toEqual(declared?.members);
     });
 
-    it('TENANT_ROLES ends with it, in declaration order', () => {
-        expect(TENANT_ROLES.at(-1)).toBe('EXTERNAL_AUDITOR');
+    it('TENANT_ROLES ends with it and CLIENT, in declaration order', () => {
+        expect(TENANT_ROLES.slice(-2)).toEqual(['EXTERNAL_AUDITOR', 'CLIENT']);
     });
 });
