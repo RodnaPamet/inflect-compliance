@@ -3,11 +3,11 @@
 # NAMED CHANGES TO THE PRODUCTION VM — the VM half.
 #
 # Runs ON the VM, as root, from `vm.sh`, which the dispatch-only `VM apply`
-# workflow runs (.github/workflows/vm-apply.yml). It carries the eight actions
+# workflow runs (.github/workflows/vm-apply.yml). It carries the ten actions
 # `deploy/apply.sh` has no mode for, from the capacity budget C1 runbook
-# (docs/implementation-notes/2026-11-12-capacity-c1.md), C1b, #5308, the
-# tei-embed rollback, the DSAR erasure (#5940), the image prune (#6178) and
-# the proving server's retirement:
+# (docs/implementation-notes/2026-11-12-capacity-c1.md), C1b, #5308, the two
+# TEI services' rollbacks, the DSAR erasure (#5940), the image prune (#6178)
+# and the proving server's recreation and retirement:
 #
 #   remote.sh <action> <stage-dir>
 #
@@ -36,6 +36,8 @@
 #                                tei-embed-data volume; by compose if the live
 #                                file still defines it, by its compose labels
 #                                if not
+#   retire-tei-rerank            the same for the tei-rerank service and its
+#                                tei-rerank-data volume (Retriever 2.4)
 #   dsar-erase-preflight         #5940: in the app container, the DSAR
 #                                erasure's plan for the ONE due erasure
 #                                request (`node dist/dsar-erase.mjs --due`).
@@ -159,64 +161,25 @@ dsar_erase_present() {
     echo "precondition: the app container carries dist/dsar-erase.mjs"
 }
 
-case "$ACTION" in
-retire-lab-containers)
-    # NEVER `docker compose down`. The lab runs in the production Compose
-    # project, so `down` would also remove the project's networks, starting with
-    # `inflect_default`, which every production container is attached to; with
-    # docker-compose.prod.yml in the -f list it stops the whole stack. `rm
-    # --stop --force` acts on the three named services only, and without `-v`
-    # removes no volume: the lab's data is kept for the runbook's 30 days.
-    LAB_SERVICES=(orangehrm-mcp orangehrm orangehrm-db)
-    lab_count() {
-        local s total=0
-        for s in "${LAB_SERVICES[@]}"; do
-            total=$((total + $(docker ps -aq --filter "label=com.docker.compose.service=$s" | wc -l)))
-        done
-        echo "$total"
-    }
-    before="$(lab_count)"
-    echo "lab containers before: $before"
-    if [ "$before" -eq 0 ]; then
-        echo "nothing to retire: no container of ${LAB_SERVICES[*]} exists"
-    elif [ -f docker-compose.orangehrm-lab.yml ]; then
-        compose -f docker-compose.prod.yml -f docker-compose.orangehrm-lab.yml \
-            rm --stop --force "${LAB_SERVICES[@]}" 2>&1 | shape
-    else
-        # The overlay is gone from the VM, so compose cannot name the services.
-        # The same three, by the service label compose stamped on them.
-        echo "no lab overlay on the VM: removing the containers by their compose service label"
-        for s in "${LAB_SERVICES[@]}"; do
-            ids="$(docker ps -aq --filter "label=com.docker.compose.service=$s")"
-            # shellcheck disable=SC2086  # one id per word is the point
-            [ -z "$ids" ] || docker rm --force $ids >/dev/null
-        done
-    fi
-    after="$(lab_count)"
-    echo "lab containers after: $after"
-    echo "lab volumes kept:"
-    docker volume ls --format '{{.Name}}' | grep -F orangehrm | sed 's/^/  /' || echo "  (none)"
-    [ "$after" -eq 0 ] || { echo "a lab container is still present" >&2; exit 1; }
-    ;;
-
-retire-tei-embed)
-    # The rollback of the tei-embed service (owner decision 2026-11-15): a
+retire_tei_service() {
+    # The rollback of a TEI service: tei-embed (owner decision 2026-11-15) and
+    # tei-rerank (Retriever 2.4), one function so the two cannot drift. A
     # revert of its compose entry is not enough, because `up -d` leaves a
     # service that has left the file running. Like the lab: `rm --stop
     # --force` of that ONE service, never `down` (it would take the project's
     # network, and with it every production container), and never
     # `up -d --remove-orphans` (the scanner and proving-server overlays share
     # this Compose project, so their containers are orphans of the canonical
-    # file and would go too). Without `-v`: the tei-embed-data volume, the
+    # file and would go too). Without `-v`: the <service>-data volume, the
     # model weights fetched on first start, is kept, so a re-apply does not
     # fetch them again.
     #
     # The project is compose's default, the directory's name, which is why the
     # live containers are named inflect-<service>-1 and the volume
-    # inflect_tei-embed-data. A container is the service's when it carries
+    # inflect_<service>-data. A container is the service's when it carries
     # BOTH compose labels: the identity `compose rm` itself selects on, and
     # stricter than a name, which compose only derives by default.
-    SERVICE=tei-embed
+    local SERVICE="$1" PROJECT VOLUME ids rc vol_before vol_after
     PROJECT="$(basename "$PWD")"
     VOLUME="${PROJECT}_${SERVICE}-data"
     tei_ids() {
@@ -261,6 +224,54 @@ retire-tei-embed)
     echo "volume $VOLUME present: before $vol_before, after $vol_after"
     [ -z "$ids" ] || { echo "a $SERVICE container is still present" >&2; exit 1; }
     [ "$vol_after" = "$vol_before" ] || { echo "the $VOLUME volume changed" >&2; exit 1; }
+}
+
+case "$ACTION" in
+retire-lab-containers)
+    # NEVER `docker compose down`. The lab runs in the production Compose
+    # project, so `down` would also remove the project's networks, starting with
+    # `inflect_default`, which every production container is attached to; with
+    # docker-compose.prod.yml in the -f list it stops the whole stack. `rm
+    # --stop --force` acts on the three named services only, and without `-v`
+    # removes no volume: the lab's data is kept for the runbook's 30 days.
+    LAB_SERVICES=(orangehrm-mcp orangehrm orangehrm-db)
+    lab_count() {
+        local s total=0
+        for s in "${LAB_SERVICES[@]}"; do
+            total=$((total + $(docker ps -aq --filter "label=com.docker.compose.service=$s" | wc -l)))
+        done
+        echo "$total"
+    }
+    before="$(lab_count)"
+    echo "lab containers before: $before"
+    if [ "$before" -eq 0 ]; then
+        echo "nothing to retire: no container of ${LAB_SERVICES[*]} exists"
+    elif [ -f docker-compose.orangehrm-lab.yml ]; then
+        compose -f docker-compose.prod.yml -f docker-compose.orangehrm-lab.yml \
+            rm --stop --force "${LAB_SERVICES[@]}" 2>&1 | shape
+    else
+        # The overlay is gone from the VM, so compose cannot name the services.
+        # The same three, by the service label compose stamped on them.
+        echo "no lab overlay on the VM: removing the containers by their compose service label"
+        for s in "${LAB_SERVICES[@]}"; do
+            ids="$(docker ps -aq --filter "label=com.docker.compose.service=$s")"
+            # shellcheck disable=SC2086  # one id per word is the point
+            [ -z "$ids" ] || docker rm --force $ids >/dev/null
+        done
+    fi
+    after="$(lab_count)"
+    echo "lab containers after: $after"
+    echo "lab volumes kept:"
+    docker volume ls --format '{{.Name}}' | grep -F orangehrm | sed 's/^/  /' || echo "  (none)"
+    [ "$after" -eq 0 ] || { echo "a lab container is still present" >&2; exit 1; }
+    ;;
+
+retire-tei-embed)
+    retire_tei_service tei-embed
+    ;;
+
+retire-tei-rerank)
+    retire_tei_service tei-rerank
     ;;
 
 recreate-legacy-mcp-proving)

@@ -246,7 +246,7 @@ describe('production never runs the unpatched upstream TEI image', () => {
         expect(services.filter((s) => s.image.startsWith(UPSTREAM_REPO)).map((s) => `${s.rel}: ${s.name}`)).toEqual([]);
     });
 
-    it('a tei-embed service, wherever it appears, runs our image by digest', () => {
+    it('every TEI service (tei-embed, tei-rerank), wherever it appears, runs our image by digest', () => {
         // Split and compare as strings: the repository part must be ours
         // (with or without a tag) and the digest a full sha256.
         const ours = (image: string): boolean => {
@@ -255,8 +255,14 @@ describe('production never runs the unpatched upstream TEI image', () => {
             return rest.length === 0 && repoOk && /^sha256:[0-9a-f]{64}$/.test(digest ?? '');
         };
         const bad = services
-            .filter((s) => s.name === 'tei-embed')
+            .filter((s) => s.name.startsWith('tei-'))
             .filter((s) => !ours(s.image));
         expect(bad.map((s) => `${s.rel}: ${s.image}`)).toEqual([]);
+    });
+
+    it('the canonical file runs both TEI services on ONE digest, so the image moves once', () => {
+        const tei = services.filter((s) => s.rel === 'deploy/docker-compose.prod.yml' && s.name.startsWith('tei-'));
+        expect(tei.map((s) => s.name).sort()).toEqual(['tei-embed', 'tei-rerank']);
+        expect(new Set(tei.map((s) => s.image)).size).toBe(1);
     });
 });

@@ -243,7 +243,7 @@ jobs:
         if: steps.key.outputs.present == 'true'
         run: |
           docker run -d --name tei-embed -p 127.0.0.1:8080:8080 \
-            ghcr.io/rodnapamet/tei-embed@sha256:90f7be794f9451e84381b385ad1d4c16883035686dfa658b1d1ccb3c7ed53b55 \
+            ghcr.io/rodnapamet/tei-embed@sha256:f091b2adb8533c189da31cb32bc54c82fd31d0b049fa56afddf94749474d0aba \
             --model-id intfloat/multilingual-e5-small --revision 614241f622f53c4eeff9890bdc4f31cfecc418b3 \
             --port 8080 --max-client-batch-size 64 --auto-truncate
           for i in $(seq 1 120); do
