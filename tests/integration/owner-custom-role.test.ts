@@ -156,13 +156,17 @@ describeFn('an OWNER never carries a custom role (real DB, two tenants)', () => 
         const a = await tenant('sql');
         const insert = (id: string, userId: string, role: string, customRoleId: string | null) =>
             prisma.$executeRawUnsafe(
-                `INSERT INTO "TenantMembership" (id, "tenantId", "userId", role, status, "customRoleId", "updatedAt")
-                 VALUES ($1, $2, $3, $4::"Role", 'ACTIVE', $5, NOW())`,
+                // A CLIENT row carries its level (2b, #6232: the CHECK
+                // "TenantMembership_client_level_iff_client"), so the only
+                // CHECK each case can trip is the one under test here.
+                `INSERT INTO "TenantMembership" (id, "tenantId", "userId", role, status, "customRoleId", "clientLevel", "updatedAt")
+                 VALUES ($1, $2, $3, $4::"Role", 'ACTIVE', $5, $6::"ClientLevel", NOW())`,
                 id,
                 a.tenantId,
                 userId,
                 role,
                 customRoleId,
+                role === 'CLIENT' ? 'CONTRIBUTOR' : null,
             );
         const update = (id: string, set: string, ...values: unknown[]) =>
             prisma.$executeRawUnsafe(`UPDATE "TenantMembership" SET ${set} WHERE id = $1`, id, ...values);
@@ -186,7 +190,9 @@ describeFn('an OWNER never carries a custom role (real DB, two tenants)', () => 
             // A member who carries a custom role, UPDATEd into the role: refused.
             const carrier = `m-${tag}-promote-${stamp}`;
             await insert(carrier, (await user(`sql-promote-${tag}`)).id, 'EDITOR', a.customRoleId);
-            expect(await sqlError(() => update(carrier, `role = $2::"Role"`, role))).toContain(CHECK);
+            const promote =
+                role === 'CLIENT' ? `role = $2::"Role", "clientLevel" = 'CONTRIBUTOR'` : `role = $2::"Role"`;
+            expect(await sqlError(() => update(carrier, promote, role))).toContain(CHECK);
             expect(await stateOf(carrier)).toMatchObject({ role: 'EDITOR', customRoleId: a.customRoleId });
         }
 
