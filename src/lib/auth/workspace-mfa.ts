@@ -20,9 +20,34 @@
  * (`mfaPassedTenantIds`). Comparing the enrolment's `lastChallengeAt` with the
  * token's issue time, as this used to, let any session's pass clear every older
  * session of the same person.
+ *
+ * A Client always owes a code (Infleqt Audit 2d, owner decisions 2026-12-11):
+ * a CLIENT membership reads its workspace's policy as REQUIRED whatever the
+ * workspace says, through `effectiveMfaPolicy`, whatever the sign-in method,
+ * SSO included. Every reader of the policy asks it.
  */
 import type { MfaPolicy } from '@prisma/client';
 import prisma from '@/lib/prisma';
+
+/** The role whose membership always owes a code, whatever its workspace's policy. */
+const ALWAYS_ASKED_ROLE = 'CLIENT';
+
+/**
+ * The policy a membership is held to: its workspace's, except that a Client's
+ * is always REQUIRED (2d). A workspace's own setting can never lower it.
+ */
+export function effectiveMfaPolicy(policy: MfaPolicy, membershipRole: string | null | undefined): MfaPolicy {
+    return membershipRole === ALWAYS_ASKED_ROLE ? 'REQUIRED' : policy;
+}
+
+/**
+ * The workspaces in a membership claim that always owe a code: the Client
+ * ones. Read off the claim itself, so sign-in holds a Client at the challenge
+ * even when the policy read fails.
+ */
+export function alwaysAskedTenantIds(memberships: ReadonlyArray<{ tenantId: string; role: string }> | undefined): string[] {
+    return (memberships ?? []).filter((m) => m.role === ALWAYS_ASKED_ROLE).map((m) => m.tenantId);
+}
 
 /** Whether a workspace's policy asks this person for a code at sign-in. */
 export function policyAsksForCode(policy: MfaPolicy, hasVerifiedEnrollment: boolean): boolean {
@@ -38,7 +63,7 @@ export async function workspacesAskingForCode(
 ): Promise<string[]> {
     if (tenantIds.length === 0) return [];
     const ids = [...tenantIds];
-    const [settings, enrollments] = await Promise.all([
+    const [settings, enrollments, memberships] = await Promise.all([
         prisma.tenantSecuritySettings.findMany({
             where: { tenantId: { in: ids } },
             select: { tenantId: true, mfaPolicy: true },
@@ -49,10 +74,19 @@ export async function workspacesAskingForCode(
             select: { tenantId: true, isVerified: true },
             take: ids.length,
         }),
+        // The membership's role: a Client's always owes a code (2d).
+        prisma.tenantMembership.findMany({
+            where: { userId, tenantId: { in: ids } },
+            select: { tenantId: true, role: true },
+            take: ids.length,
+        }),
     ]);
     const policyOf = new Map(settings.map((s) => [s.tenantId, s.mfaPolicy]));
+    const roleOf = new Map(memberships.map((m) => [m.tenantId, m.role]));
     const verified = new Set(enrollments.filter((e) => e.isVerified).map((e) => e.tenantId));
-    return ids.filter((id) => policyAsksForCode(policyOf.get(id) ?? 'DISABLED', verified.has(id)));
+    return ids.filter((id) =>
+        policyAsksForCode(effectiveMfaPolicy(policyOf.get(id) ?? 'DISABLED', roleOf.get(id)), verified.has(id)),
+    );
 }
 
 /**

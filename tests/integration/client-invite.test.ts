@@ -34,6 +34,7 @@ import {
     setClientLevel,
 } from '@/app-layer/usecases/client-people';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { workspacesAskingForCode } from '@/lib/auth/workspace-mfa';
 import type { RequestContext } from '@/app-layer/types';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -285,5 +286,14 @@ describe('only the audit edition takes a Client', () => {
         } finally {
             await prisma.organization.update({ where: { id: ORG_B }, data: { productEdition: 'AUDIT' } });
         }
+    });
+});
+
+describe('a Client always owes an MFA code (2d)', () => {
+    it('a Client is asked in a workspace whose policy is DISABLED; a firm member there is not', async () => {
+        // Workspace A has no security settings row, so its policy reads DISABLED.
+        expect(await prisma.tenantSecuritySettings.count({ where: { tenantId: A } })).toBe(0);
+        expect(await workspacesAskingForCode(people.clerk, [A])).toEqual([A]);
+        expect(await workspacesAskingForCode(people.staffer, [A])).toEqual([]);
     });
 });

@@ -127,6 +127,24 @@ describe('members page — Client people (2c)', () => {
         );
     });
 
+    it('a manager resets a Client’s MFA after confirming (2d)', async () => {
+        renderIn('AUDIT');
+        await waitFor(() => expect(document.getElementById('client-reset-mfa-cm-1')).not.toBeNull());
+        fireEvent.click(document.getElementById('client-reset-mfa-cm-1')!);
+        await waitFor(() => expect(document.body.textContent).toContain("Reset this client's MFA?"));
+        const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).filter(
+            (b) => b.textContent?.trim() === 'Reset MFA',
+        );
+        fireEvent.click(confirm[confirm.length - 1]);
+        await waitFor(() =>
+            expect(calls.find((c) => c.method === 'DELETE')).toEqual({
+                url: expect.stringContaining('/security/mfa/enroll'),
+                method: 'DELETE',
+                body: { targetUserId: 'cu-1' },
+            }),
+        );
+    });
+
     it('an Inflect Compliance workspace has no Client people section and never asks for one', async () => {
         renderIn(undefined);
         await waitFor(() => expect((global.fetch as jest.Mock).mock.calls.length).toBeGreaterThanOrEqual(3));

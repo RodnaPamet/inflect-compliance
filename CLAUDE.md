@@ -1094,6 +1094,15 @@ new tenant-membership creation path).
   Client's membership (`CLIENT_MEMBERSHIP_STAYS_CLIENT`) and a pending Client
   invitation. A level change is in place, audited `CLIENT_LEVEL_CHANGED`; the
   email is in the inviter's language (`inflect_locale` cookie).
+  **Its MFA** (2d): a Client always owes a code. `effectiveMfaPolicy` in
+  `src/lib/auth/workspace-mfa.ts` reads a CLIENT membership's policy as
+  REQUIRED, and every reader asks it (`workspacesAskingForCode`, so the
+  refresh and the beyond-the-claim gate too; `getUserMfaStatus`). Sign-in also
+  adds the Client workspaces from the token's own claim
+  (`alwaysAskedTenantIds`) AFTER the policy reads, so a failed read cannot
+  let a Client through, after every sign-in method, SSO included (owner
+  decision). A partner or manager resets it from the Client people section
+  through the existing `DELETE /security/mfa/enroll`.
   **Its level and scope** (2b, #6232): `TenantMembership.clientLevel`
   (`MANAGER` / `CONTRIBUTOR`), set exactly when the role is CLIENT (CHECK
   `TenantMembership_client_level_iff_client`), read fresh by `getClientCtx`

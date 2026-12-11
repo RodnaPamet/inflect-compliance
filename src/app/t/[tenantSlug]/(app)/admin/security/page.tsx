@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useCallback, type Dispatch, type SetStateAction } from 'react';
 import { useTranslations } from 'next-intl';
+import { useEdition } from '@/lib/edition/use-edition';
 import { Card, cardVariants } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useTenantApiUrl, useTenantHref, useTenantContext, usePermissions } from '@/lib/tenant-context-provider';
@@ -51,6 +52,7 @@ export default function AdminSecurityPage() {
     const t = useTranslations('admin');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
+    const edition = useEdition();
     const { tenantSlug, userId: currentUserId } = useTenantContext();
     // Only an Owner signs out an Owner or an AI admin (owner decision,
     // 2026-10-25); the picker cannot see roles, so the server refuses and the
@@ -291,6 +293,13 @@ export default function AdminSecurityPage() {
                         {t('security.mfaPolicyDesc')}
                     </p>
                 </div>
+
+                {/* Infleqt Audit 2d: a Client always owes a code, whatever this says. */}
+                {edition === 'AUDIT' && (
+                    <InlineNotice variant="info" icon={null}>
+                        <span id="security-mfa-clients-always">{t('security.mfaClientsAlwaysRequired')}</span>
+                    </InlineNotice>
+                )}
 
                 {/* The shared RadioGroup (#4972): arrow keys move between the
                     three policies, and it carries the product's focus ring

@@ -384,6 +384,21 @@ describe('getTenantSecuritySettings', () => {
 // ─── getUserMfaStatus ───────────────────────────────────────────────
 
 describe('getUserMfaStatus', () => {
+    it('a Client is told MFA is required whatever the workspace policy (Infleqt Audit 2d)', async () => {
+        mockEnrollFind.mockResolvedValue(null as never);
+        for (const policy of ['DISABLED', 'OPTIONAL'] as const) {
+            mockSettingsFind.mockResolvedValue({ ...settingsRow, mfaPolicy: policy } as never);
+            const client = await getUserMfaStatus(makeRequestContext('CLIENT' as never));
+            expect({ policy, mfaRequired: client.mfaRequired, tenantMfaPolicy: client.tenantMfaPolicy }).toEqual({
+                policy,
+                mfaRequired: true,
+                tenantMfaPolicy: policy,
+            });
+            const member = await getUserMfaStatus(makeRequestContext('EDITOR'));
+            expect({ policy, mfaRequired: member.mfaRequired }).toEqual({ policy, mfaRequired: false });
+        }
+    });
+
     it('reports not-enrolled when the user has no enrollment row', async () => {
         mockEnrollFind.mockResolvedValue(null as never);
         mockSettingsFind.mockResolvedValue(null as never);

@@ -55,6 +55,14 @@ jest.mock('@/lib/prisma', () => {
             findUnique: jest.fn(async () => null),
             findMany: jest.fn(async () => []),
         },
+        tenantMembership: {
+            // The membership's role: a Client always owes a code (2d).
+            findMany: jest.fn(async ({ where }: any) =>
+                db.memberships
+                    .filter((m) => (where.tenantId.in as string[]).includes(m.tenantId))
+                    .map((m) => ({ tenantId: m.tenantId, role: m.role })),
+            ),
+        },
         userSession: {
             findUnique: jest.fn(async ({ where }: any) =>
                 db.sessionPasses[where.sessionId]
@@ -157,6 +165,52 @@ describe('sign-in asks every workspace, not only the oldest', () => {
     it('nothing is pending when no other workspace asks for a code', async () => {
         db.policies = { 't-alpha': 'DISABLED', 't-beta': 'OPTIONAL' };
         const token = await signIn();
+        expect(token.mfaPendingTenantIds).toEqual([]);
+    });
+});
+
+describe('a Client always owes a code (Infleqt Audit 2d)', () => {
+    const asClient = (tenantId: string) =>
+        BOTH_WORKSPACES.map((m) => (m.tenantId === tenantId ? { ...m, role: 'CLIENT' } : m));
+
+    it('a Client primary workspace is pending though its policy is DISABLED', async () => {
+        db.policies = { 't-alpha': 'DISABLED', 't-beta': 'DISABLED' };
+        db.memberships = asClient('t-alpha');
+        const token = await signIn();
+        expect(token.mfaPending).toBe(true);
+        expect(token.mfaPendingTenantIds).toEqual([]);
+    });
+
+    it('an OPTIONAL policy with no authenticator still holds a Client', async () => {
+        db.policies = { 't-alpha': 'OPTIONAL', 't-beta': 'DISABLED' };
+        db.memberships = asClient('t-alpha');
+        expect((await signIn()).mfaPending).toBe(true);
+    });
+
+    it('a Client workspace joined later is pending, and the firm workspace is not', async () => {
+        db.policies = { 't-alpha': 'DISABLED', 't-beta': 'DISABLED' };
+        db.memberships = asClient('t-beta');
+        const token = await signIn();
+        expect(token.mfaPending).toBe(false);
+        expect(token.mfaPendingTenantIds).toEqual(['t-beta']);
+    });
+
+    it('a policy read that fails cannot let a Client through, primary or not', async () => {
+        const prisma = jest.requireMock('@/lib/prisma').prisma;
+        db.memberships = asClient('t-alpha');
+        prisma.tenantSecuritySettings.findUnique.mockRejectedValueOnce(new Error('db down')); // flag read
+        prisma.tenantSecuritySettings.findUnique.mockRejectedValueOnce(new Error('db down')); // policy read
+        expect((await signIn()).mfaPending).toBe(true);
+
+        db.memberships = asClient('t-beta');
+        prisma.tenantSecuritySettings.findMany.mockRejectedValueOnce(new Error('db down'));
+        expect((await signIn()).mfaPendingTenantIds).toEqual(['t-beta']);
+    });
+
+    it('a non-Client under DISABLED is still asked nothing', async () => {
+        db.policies = { 't-alpha': 'DISABLED', 't-beta': 'DISABLED' };
+        const token = await signIn();
+        expect(token.mfaPending).toBe(false);
         expect(token.mfaPendingTenantIds).toEqual([]);
     });
 });

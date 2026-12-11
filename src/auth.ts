@@ -54,6 +54,7 @@ import type { SignInMethod } from '@/lib/auth/sso-enforcement';
 import {
     pendingAfterMembershipRefresh,
     workspacesAskingForCode,
+    alwaysAskedTenantIds,
     workspacesPassedBySession,
     workspacesStillAskingForCode,
 } from '@/lib/auth/workspace-mfa';
@@ -1072,6 +1073,14 @@ export const authOptions: NextAuthOptions = {
                             token.error = 'MfaDependencyFailure';
                         }
                     }
+
+                    // A Client always owes a code (Infleqt Audit 2d), whatever
+                    // the workspace's policy and whatever the sign-in method,
+                    // SSO included. Read off the claim, so a failed policy read
+                    // above cannot let a Client through.
+                    if (alwaysAskedTenantIds(token.memberships).includes(activeTenantId)) {
+                        token.mfaPending = true;
+                    }
                 }
 
                 // ── MFA for every OTHER workspace the session can reach ──
@@ -1090,6 +1099,12 @@ export const authOptions: NextAuthOptions = {
                         // Fails open, as the primary workspace does unless it
                         // is set to fail closed.
                     }
+                    // Except for a Client's workspace, which always owes a code
+                    // (2d): added from the claim whatever the read above did.
+                    const alwaysAsked = alwaysAskedTenantIds(token.memberships).filter((id) =>
+                        otherTenantIds.includes(id),
+                    );
+                    token.mfaPendingTenantIds = [...new Set([...token.mfaPendingTenantIds, ...alwaysAsked])];
                 }
 
                 // ── Epic C.3 — record operational session row ──
