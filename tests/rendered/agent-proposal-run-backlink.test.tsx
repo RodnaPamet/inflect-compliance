@@ -120,6 +120,14 @@ jest.mock('@/app-layer/usecases/workflow-run-deferral-views', () => ({
     readRunDeferralView: async () => null,
 }));
 
+// Whether the tenant has the process-canvas module, which decides whether the
+// run is offered on its agent's canvas (langflow 5.4): a database read too.
+const canvasEnabledMock = jest.fn(async () => false);
+jest.mock('@/app-layer/usecases/process-canvas-module', () => ({
+    __esModule: true,
+    isProcessCanvasEnabled: () => canvasEnabledMock(),
+}));
+
 jest.mock('next-intl/server', () => ({
     __esModule: true,
     getTranslations: async () => (key: string) => key,
@@ -381,7 +389,7 @@ describe('the run page groups a flat proposal list onto the steps that made them
         createdAt: new Date('2026-09-01T10:00:06.000Z'),
     });
 
-    async function mountRunPage(proposals: ReturnType<typeof dbProposal>[]) {
+    async function mountRunPage(proposals: ReturnType<typeof dbProposal>[], agentId: string | null = null) {
         getTenantCtxMock.mockResolvedValue({
             tenantId: 't-acme',
             tenantSlug: 'acme',
@@ -394,6 +402,7 @@ describe('the run page groups a flat proposal list onto the steps that made them
             // a counter of steps recorded and indexes no declared array. The
             // grouping must not depend on a definition being available.
             workflowKey: 'unregistered-for-this-test',
+            agentId,
             status: 'AWAITING_APPROVAL',
             driver: 'STATIC',
             stepCount: 4,
@@ -428,6 +437,22 @@ describe('the run page groups a flat proposal list onto the steps that made them
     afterEach(() => {
         getTenantCtxMock.mockReset();
         getWorkflowRunMock.mockReset();
+        canvasEnabledMock.mockReset();
+        canvasEnabledMock.mockImplementation(async () => false);
+    });
+
+    it("offers an agent's run on its canvas only where the tenant has the module (langflow 5.4)", async () => {
+        await mountRunPage([], 'agent-7');
+        expect(document.getElementById('run-detail-replay-on-canvas')).toBeNull();
+    });
+
+    it("links an agent's run to the replay on its canvas when the module is on", async () => {
+        canvasEnabledMock.mockImplementation(async () => true);
+        await mountRunPage([], 'agent-7');
+        expect(document.getElementById('run-detail-replay-on-canvas')).toHaveAttribute(
+            'href',
+            `/t/acme/processes/agents/agent-7?run=${RUN_ID}`,
+        );
     });
 
     it('puts each proposal on its OWN step, with two propose steps to tell them apart', async () => {
