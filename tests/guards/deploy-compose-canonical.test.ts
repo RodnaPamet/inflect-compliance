@@ -37,8 +37,9 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 
 import { repoRelativeFiles } from '../helpers/repo-files';
-import { EMBED_CANDIDATES } from '../../scripts/retriever-benchmark/candidates';
-import { MAX_EMBED_BATCH } from '@/lib/ai/embeddings/types';
+import { EMBED_CANDIDATES, RERANK_CANDIDATES } from '../../scripts/retriever-benchmark/candidates';
+import { MAX_EMBED_BATCH, MAX_RERANK_PASSAGES } from '@/lib/ai/embeddings/types';
+import { KNOWLEDGE_RERANK_POOL } from '@/app-layer/services/knowledge-search-revision';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
@@ -225,6 +226,10 @@ describe('deploy compose — pipelock stays in the opt-in overlay', () => {
         // file again in #5687 until its patched image had a digest (D-L4-11),
         // and returned pinned to that digest (Retriever 1.1b).
         //
+        // `tei-rerank` was added by Retriever 2.4 (owner, 2026-12-11): the
+        // rerank seam's backend, on tei-embed's image and digest, held by its
+        // own block below.
+        //
         // `docling` was added by document parsing Phase 1.3: the parser seam's
         // backend, a NIGHTLY batch under the `parser` profile, which a plain
         // `up -d` never starts. Held by its own block below.
@@ -242,6 +247,7 @@ describe('deploy compose — pipelock stays in the opt-in overlay', () => {
             'postgres',
             'redis',
             'tei-embed',
+            'tei-rerank',
             'watchtower',
             'worker',
         ]);
@@ -472,8 +478,11 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
     const MEMORY_BUDGET_MIB = 14848;
     /** The VM's vCPU count: a cap above it is no cap at all. */
     const HOST_CPUS = 2;
-    /** Batch-shaped: capped at one core so the request path keeps the other. */
-    const BATCH_SERVICES = ['clamav', 'worker', 'harness-scanner', 'tei-embed', 'docling'] as const;
+    /**
+     * Batch-shaped, or CPU-bound like the reranker (one core for about 4 s a
+     * search): capped at one core so the request path keeps the other.
+     */
+    const BATCH_SERVICES = ['clamav', 'worker', 'harness-scanner', 'tei-embed', 'tei-rerank', 'docling'] as const;
     /**
      * The window rule (owner, 2026-11-13): a batch service that runs only
      * inside a scheduled window, started and stopped by a host timer, is not
@@ -510,8 +519,8 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
         for (const rel of BUDGETED_FILES) {
             expect(Object.keys(servicesOf(rel)).length).toBeGreaterThan(0);
         }
-        // Eleven canonical services, the scanner and its proxy, the proving server.
-        expect(all.length).toBe(14);
+        // Twelve canonical services, the scanner and its proxy, the proving server.
+        expect(all.length).toBe(15);
     });
 
     it('the byte parser reads the units Compose accepts', () => {
@@ -757,6 +766,113 @@ describe('deploy compose — tei-embed is pinned, private and holds nothing of o
     it('no service waits for it: an embedder outage never holds another container', () => {
         const waiting = Object.entries(doc.services)
             .filter(([, s]) => JSON.stringify(s.depends_on ?? {}).includes('tei-embed'))
+            .map(([name]) => name);
+        expect(waiting).toEqual([]);
+    });
+});
+
+/**
+ * `tei-rerank` (Retriever 2.4, owner 2026-12-11): the rerank seam's backend, a
+ * sibling of tei-embed on the same image. The same edits a "make it start"
+ * change would plausibly make are refused as for tei-embed, plus two of its
+ * own: a revision or batch size that drifts from what search sends (a /rerank
+ * over 32 texts is refused by TEI's default), and an image that leaves
+ * tei-embed's digest (the two would then be patched on different weeks).
+ */
+describe('deploy compose — tei-rerank is pinned, private and holds nothing of ours', () => {
+    type TeiService = {
+        image?: string;
+        command?: unknown;
+        ports?: unknown;
+        env_file?: unknown;
+        environment?: unknown;
+        labels?: unknown;
+        volumes?: unknown;
+        healthcheck?: { test?: unknown };
+        depends_on?: unknown;
+        read_only?: unknown;
+        cap_drop?: unknown;
+        security_opt?: unknown;
+        pids_limit?: unknown;
+        profiles?: unknown;
+    };
+    const doc = yaml.load(read(CANONICAL)) as {
+        services: Record<string, TeiService>;
+        volumes?: Record<string, unknown>;
+    };
+    const svc = doc.services['tei-rerank'];
+    const command = (svc?.command ?? []) as unknown[];
+    const arg = (flag: string): string | undefined => {
+        const i = command.indexOf(flag);
+        return i === -1 ? undefined : String(command[i + 1]);
+    };
+
+    it('exists, with its command as a list (the scan is not vacuous)', () => {
+        expect(svc).toBeDefined();
+        expect(Array.isArray(svc.command)).toBe(true);
+    });
+
+    it("runs tei-embed's patched image by the same digest", () => {
+        const parts = String(svc.image).split('@');
+        expect(parts).toHaveLength(2);
+        expect(parts[0]).toBe('ghcr.io/rodnapamet/tei-embed');
+        expect(parts[1]).toMatch(/^sha256:[0-9a-f]{64}$/);
+        expect(svc.image).toBe(doc.services['tei-embed'].image);
+    });
+
+    it("serves D-L4-3's reranker, as amended, at the commit the benchmark pins", () => {
+        const chosen = RERANK_CANDIDATES.find((c) => c.id === 'mmarco-minilm-l12');
+        expect(chosen?.revision).toMatch(/^[0-9a-f]{40}$/);
+        expect(arg('--model-id')).toBe(chosen?.model);
+        expect(arg('--revision')).toBe(chosen?.revision);
+    });
+
+    it("listens on 8080 and admits search's whole pool in one /rerank", () => {
+        expect(arg('--port')).toBe('8080');
+        expect(KNOWLEDGE_RERANK_POOL).toBeLessThanOrEqual(MAX_RERANK_PASSAGES);
+        expect(Number(arg('--max-client-batch-size'))).toBeGreaterThanOrEqual(MAX_RERANK_PASSAGES);
+    });
+
+    it('is always on (no profile): search calls it on the request path', () => {
+        expect(svc.profiles).toBeUndefined();
+    });
+
+    it('publishes no port, and no Caddy site names it', () => {
+        expect(svc.ports).toBeUndefined();
+        expect(read('deploy/caddy/Caddyfile').split('tei-rerank').length - 1).toBe(0);
+    });
+
+    it('receives no environment file, no environment and interpolates nothing', () => {
+        expect(svc.env_file).toBeUndefined();
+        expect(svc.environment).toBeUndefined();
+        const block = serviceBlock(read(CANONICAL), 'tei-rerank');
+        expect(block.length).toBeGreaterThan(10);
+        expect(codeLines(block.join('\n')).filter((l) => l.includes('${'))).toEqual([]);
+    });
+
+    it('is not auto-updated: Watchtower watches only app and worker', () => {
+        expect(JSON.stringify(svc.labels ?? {})).not.toContain('watchtower');
+    });
+
+    it("keeps its weights in its OWN named volume, never tei-embed's", () => {
+        expect(svc.volumes).toEqual(['tei-rerank-data:/data']);
+        expect(Object.keys(doc.volumes ?? {})).toContain('tei-rerank-data');
+    });
+
+    it('runs read-only, with every capability dropped and no privilege gain', () => {
+        expect(svc.read_only).toBe(true);
+        expect(svc.cap_drop).toEqual(['ALL']);
+        expect(svc.security_opt).toEqual(['no-new-privileges:true']);
+        expect(Number(svc.pids_limit)).toBeGreaterThan(0);
+    });
+
+    it('carries a healthcheck on its own /health', () => {
+        expect(svc.healthcheck?.test).toEqual(expect.arrayContaining(['http://127.0.0.1:8080/health']));
+    });
+
+    it('no service waits for it: a reranker outage keeps the dense order, never holds a container', () => {
+        const waiting = Object.entries(doc.services)
+            .filter(([, s]) => JSON.stringify(s.depends_on ?? {}).includes('tei-rerank'))
             .map(([name]) => name);
         expect(waiting).toEqual([]);
     });

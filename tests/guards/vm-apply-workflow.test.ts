@@ -161,7 +161,7 @@ describe('the action list is the same in the workflow and the script', () => {
 });
 
 describe('every write is preceded by its preflight, in the same run', () => {
-    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'dsar-erase-preflight', 'dsar-erase', 'prune-images'];
+    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'prune-images'];
     const isPreflight = (a: string) => a === 'preflight' || a.endsWith('-preflight');
 
     it('a preflight action never writes', () => {
@@ -1215,15 +1215,15 @@ describe('refresh-env-prod-example replaces the VM copy of the public template, 
  * /opt/inflect, against a fake `docker` holding a container table and a volume
  * list, with the live compose file either still defining the service or not.
  */
-describe('retire-tei-embed removes the one tei-embed container, and keeps its volume', () => {
-    const ACTION = 'retire-tei-embed';
+describe.each(['tei-embed', 'tei-rerank'])('retire-%s removes the one container of that service, and keeps its volume', (SERVICE) => {
+    const ACTION = `retire-${SERVICE}`;
     const SECRET = 'sekret';
-    const TEI = 'c-tei inflect-tei-embed-1 inflect tei-embed running';
+    const TEI = `c-tei inflect-${SERVICE}-1 inflect ${SERVICE} running`;
     // The same service in ANOTHER compose project, and a production neighbour:
     // neither may be touched.
-    const OTHER_PROJECT = 'c-other scratch-tei-embed-1 scratch tei-embed running';
+    const OTHER_PROJECT = `c-other scratch-${SERVICE}-1 scratch ${SERVICE} running`;
     const APP = 'c-app inflect-app-1 inflect app running';
-    const VOLUMES = ['inflect_postgres-data', 'inflect_tei-embed-data'];
+    const VOLUMES = ['inflect_postgres-data', `inflect_${SERVICE}-data`];
 
     /** remote.sh's branch for the action, to its `;;`, comments dropped. */
     const branch = () => {
@@ -1280,19 +1280,19 @@ docker() {
         ;;
     compose)
         echo "WARN[0000] The \"PW=${SECRET}\" variable is not set. Defaulting to a blank string."
-        [ "$*" = "compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml rm --stop --force tei-embed" ] \
+        [ "$*" = "compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml rm --stop --force ${SERVICE}" ] \
             || { echo "fake docker: compose $*" >&2; return 2; }
-        [ -e "$FAKE/defines" ] || { echo "no such service: tei-embed"; return 1; }
-        awk '$3 == "inflect" && $4 == "tei-embed" { print " Container " $2 "  Stopping"; print " Container " $2 "  Removed" }' "$t"
+        [ -e "$FAKE/defines" ] || { echo "no such service: ${SERVICE}"; return 1; }
+        awk '$3 == "inflect" && $4 == "${SERVICE}" { print " Container " $2 "  Stopping"; print " Container " $2 "  Removed" }' "$t"
         [ -e "$FAKE/stuck" ] && return 0
-        awk '!($3 == "inflect" && $4 == "tei-embed")' "$t" > "$t.new" && mv "$t.new" "$t"
+        awk '!($3 == "inflect" && $4 == "${SERVICE}")' "$t" > "$t.new" && mv "$t.new" "$t"
         ;;
     *) echo "fake docker: $1" >&2; return 2 ;;
     esac
 }`;
 
     function runBranch(opts: { containers: string[]; defines: boolean; stuck?: boolean; psFails?: boolean }) {
-        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-apply-tei-'));
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), `vm-apply-${SERVICE}-`));
         const dir = path.join(root, 'inflect');
         const fake = path.join(root, 'fake');
         fs.mkdirSync(dir);
@@ -1311,6 +1311,7 @@ docker() {
             FAKE_DOCKER,
             shellFunction(REMOTE_SH, 'shape'),
             helper[0],
+            shellFunction(REMOTE_SH, 'retire_tei_service'),
             `cd '${dir}'`,
             ...branch(),
         ].join('\n');
@@ -1339,9 +1340,13 @@ docker() {
 
     it('runs on the VM through remote.sh, with the lab’s compose arguments and no -v', () => {
         expect(dispatch().get(ACTION)).toBe('on_vm');
-        const rm = branch().filter((l) => /\bcompose\b.*\brm\b/.test(l)).map((l) => l.trim());
+        const fn = shellFunction(REMOTE_SH, 'retire_tei_service').split('\n').filter((l) => l.trim() !== '' && !/^\s*#/.test(l));
+        const rm = fn.filter((l) => /\bcompose\b.*\brm\b/.test(l)).map((l) => l.trim());
         expect(rm).toEqual(['compose -f docker-compose.prod.yml rm --stop --force "$SERVICE" 2>&1 | shape || rc=$?']);
-        expect(branch().filter((l) => l.trim().startsWith('SERVICE=')).map((l) => l.trim())).toEqual(['SERVICE=tei-embed']);
+        // The branch is one call naming its own service; the function holds the
+        // body both services share.
+        expect(branch().map((l) => l.trim())).toEqual([`retire_tei_service ${SERVICE}`]);
+        expect(code(REMOTE_SH).filter((l) => l.trim() === 'local SERVICE="$1" PROJECT VOLUME ids rc vol_before vol_after')).toHaveLength(1);
         // The lab's first compose file is the same one, through the same helper
         // (and so the same two env files).
         const lab = commands(REMOTE_SH).filter((l) => l.includes('rm --stop --force "${LAB_SERVICES[@]}"'));
@@ -1355,11 +1360,11 @@ docker() {
         expect(r.left).toEqual([APP, OTHER_PROJECT]);
         expect(r.calls.filter((c) => c.startsWith('compose '))).toHaveLength(1);
         expect(r.calls.filter((c) => c.startsWith('rm '))).toEqual([]);
-        expect(r.lines).toContain('inflect-tei-embed-1 running');
-        expect(r.lines).toContain('before: 1 tei-embed container(s)');
-        expect(r.lines).toContain('after: 0 tei-embed container(s)');
-        expect(r.lines).toContain('Container inflect-tei-embed-1 Removed');
-        expect(r.lines).toContain('volume inflect_tei-embed-data present: before yes, after yes');
+        expect(r.lines).toContain(`inflect-${SERVICE}-1 running`);
+        expect(r.lines).toContain(`before: 1 ${SERVICE} container(s)`);
+        expect(r.lines).toContain(`after: 0 ${SERVICE} container(s)`);
+        expect(r.lines).toContain(`Container inflect-${SERVICE}-1 Removed`);
+        expect(r.lines).toContain(`volume inflect_${SERVICE}-data present: before yes, after yes`);
         expect(r.lines.filter((l) => l.includes(SECRET))).toEqual([]);
         volumeUntouched(r);
     });
@@ -1370,18 +1375,18 @@ docker() {
         expect(r.left).toEqual([APP, OTHER_PROJECT]);
         expect(r.calls.filter((c) => c.startsWith('rm '))).toEqual(['rm --force c-tei']);
         expect(r.lines).toContain('compose did not remove it (exit 1): removing the container by its compose project and service labels');
-        expect(r.lines).toContain('after: 0 tei-embed container(s)');
+        expect(r.lines).toContain(`after: 0 ${SERVICE} container(s)`);
         expect(r.lines.filter((l) => l.includes(SECRET))).toEqual([]);
         volumeUntouched(r);
     });
 
-    it('is a no-op when no tei-embed container exists', () => {
+    it(`is a no-op when no ${SERVICE} container exists`, () => {
         for (const defines of [true, false]) {
             const r = runBranch({ containers: [APP, OTHER_PROJECT], defines });
             expect(r.status).toBe(0);
             expect(r.left).toEqual([APP, OTHER_PROJECT]);
             expect(r.calls.filter((c) => c.startsWith('compose ') || c.startsWith('rm '))).toEqual([]);
-            expect(r.lines).toContain('nothing to retire: no tei-embed container exists');
+            expect(r.lines).toContain(`nothing to retire: no ${SERVICE} container exists`);
             volumeUntouched(r);
         }
     });
@@ -1394,10 +1399,10 @@ docker() {
         volumeUntouched(r);
     });
 
-    it('fails when a tei-embed container is still present afterwards', () => {
+    it(`fails when a ${SERVICE} container is still present afterwards`, () => {
         const r = runBranch({ containers: [APP, TEI], defines: true, stuck: true });
         expect(r.status).toBe(1);
-        expect(r.lines).toContain('a tei-embed container is still present');
+        expect(r.lines).toContain(`a ${SERVICE} container is still present`);
         volumeUntouched(r);
     });
 });

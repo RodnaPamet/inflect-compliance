@@ -66,6 +66,7 @@ on:
                     - retire-capacity-recorder
                     - refresh-env-prod-example
                     - retire-tei-embed
+                    - retire-tei-rerank
                     - dsar-erase-preflight
                     - dsar-erase
                     - prune-images

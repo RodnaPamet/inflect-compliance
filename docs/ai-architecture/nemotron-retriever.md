@@ -620,6 +620,43 @@ the mount gate can see.
       dataset on its card. Should counsel object, both models are swapped
       together.
 
+      **The service (owner, 2026-12-11: a 2,048 MiB limit).** The patched TEI
+      image moved to upstream `cpu-1.10.1` (`tei-embed-image.yml` run
+      48878915273, tag `cpu-1.10.1-20261211-f683cfef4`, digest
+      `sha256:f091b2ad…0aba`, 0 findings under the gate where the `cpu-1.9.4`
+      build it replaces scored 16 HIGH that day), and `tei-rerank` entered the
+      canonical Compose file on that digest, beside `tei-embed`, which moved
+      with it. Measured on CI runners with the service's exact flags at 1.0 CPU
+      (a temporary workflow on an orphan branch, never merged: runs
+      48879307915 and 48881844800), 30 requests of 50 passages and 50 of 10 at
+      1,200 characters:
+
+      | Limit | Healthy | `memory.peak` (MiB) | anonymous / page cache | 50 passages p50 / p95 | 10 passages p50 / p95 |
+      | --- | --- | ---: | --- | --- | --- |
+      | 6 GB | 17 s | 1,592 | 871 / 465 | 4.05 s / 4.12 s | 0.79 s / 0.82 s |
+      | 2 GB | 14 s | 1,602 | 880 / 465 | 4.02 s / 4.23 s | 0.80 s / 0.83 s |
+      | 1,792 MiB | 19 s | 1,591 | 872 / 465 | 6.75 s / 6.90 s | 1.36 s / 1.39 s |
+      | 1,536 MiB | 17 s | 1,536 (held at the limit) | 876 / 411 | 3.92 s / 4.03 s | 0.75 s / 0.78 s |
+
+      No run was OOM-killed. The 1,792 MiB run landed on a slower runner CPU
+      (AMD EPYC 7763; the others ran on a Xeon 6975P), which is above D-L4-10's
+      6 s budget; the run under the tightest limit was the fastest, so memory
+      did not slow it. The VM's own CPU decides which of the two it is like,
+      and is read there. The new image's scores were identical to the
+      benchmark's upstream image's (largest difference 0.0, same order), and
+      the embedder on it returned the pinned image's vectors to 1e-8 per
+      component (cosine 1 − 1e-15) at a peak of 1,611 MiB under its 2,560.
+      The limit is 1.5 times the working set plus the 465 MiB model file
+      (1,785), rounded up to 2,048: `memory.peak` counts the model file in the
+      page cache, which the 1,536 MiB run showed is given back under pressure.
+
+      Still open in 2.4: the owner's `VM apply`; the operator's
+      `AI_RERANK_LOCAL_BASE_URL=http://tei-rerank:8080` and
+      `AI_RERANK_LOCAL_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, set
+      together with the RAG record measured under the reranked revision (the
+      RAG evaluation then runs `tei-rerank` beside the embedder), never before
+      it, since the variables alone make the mount gate refuse.
+
 **Prompt.**
 ```text
 Context (main 3.338.0): the embedding seam (Phase 1) and VectorRepository.search (weaviate

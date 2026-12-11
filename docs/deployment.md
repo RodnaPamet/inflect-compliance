@@ -723,12 +723,15 @@ Mondays.
 **The service and its pin.** The service is in the canonical Compose file,
 pinned to a digest the publish workflow printed, as the scanner overlay pins
 its image (Retriever 1.1b: run 43715894440 of 2026-11-15, tag
-`cpu-1.9.4-20261115-046ef5cc8`, after its smoke test and Trivy gate passed).
+`cpu-1.9.4-20261115-046ef5cc8`; moved by Retriever 2.4 to run 48878915273 of
+2026-12-11, tag `cpu-1.10.1-20261211-f683cfef4`, 0 findings under the gate,
+where the image it replaced scored 16 HIGH that day). `tei-rerank` runs the
+same digest, so the two move together.
 The pin moves by pull request, never by a tag. Its definition:
 
 | | |
 | --- | --- |
-| Image | `ghcr.io/rodnapamet/tei-embed@sha256:90f7be794f9451e84381b385ad1d4c16883035686dfa658b1d1ccb3c7ed53b55` |
+| Image | `ghcr.io/rodnapamet/tei-embed@sha256:f091b2adb8533c189da31cb32bc54c82fd31d0b049fa56afddf94749474d0aba` |
 | Model | `--model-id intfloat/multilingual-e5-small --revision 614241f622f53c4eeff9890bdc4f31cfecc418b3` |
 | Weights | fetched from the Hugging Face Hub on the first start into the `tei-embed-data` volume (465 MiB: `onnx/model.onnx`, the tokenizer and configs), read from the volume on every later start, with no network needed |
 | Network | the project's default network, `http://tei-embed:8080`; no published port, no Caddy site |
@@ -791,6 +794,66 @@ signed-in session, removes the weights as well.
 
 The measurements behind the limit and the record of the pins are in
 [`implementation-notes/2026-11-15-retriever-tei-embed.md`](implementation-notes/2026-11-15-retriever-tei-embed.md).
+
+### `tei-rerank`: the in-deployment reranker
+
+`tei-rerank` is the same patched TEI image as `tei-embed`, by the same digest,
+serving `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, the cross-encoder D-L4-3
+chose as amended on 2026-12-11, as the backend of the rerank seam in
+`src/lib/ai/embeddings/` (Retriever Phase 2). Knowledge search asks the vector
+store for 50 passages and has this service re-order them. It is a sibling
+container rather than a second model in `tei-embed`: TEI serves one model per
+router, and its own limit keeps a rerank burst from starving indexing.
+
+| | |
+| --- | --- |
+| Image | `tei-embed`'s, by the same digest |
+| Model | `--model-id cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 --revision 1427fd652930e4ba29e8149678df786c240d8825` |
+| Weights | fetched from the Hugging Face Hub on the first start into the `tei-rerank-data` volume (466 MB: `onnx/model.onnx`, the tokenizer and configs) |
+| Batch | `--max-client-batch-size 64`: one `/rerank` carries the whole pool of 50 (TEI's default of 32 would refuse it) |
+| Network | the project's default network, `http://tei-rerank:8080`; no published port, no Caddy site |
+| Limits | `mem_limit: 2048m`, `cpus: 1.0`, `cpu_shares: 512` |
+| Hardening | `tei-embed`'s: read-only root, `/tmp` on tmpfs, every capability dropped, `no-new-privileges`, `pids_limit: 256` |
+| Secrets | none: no `env_file`, no `environment`, nothing interpolated |
+| Updates | not Watchtower's |
+
+**The limit** (owner, 2026-12-11) is 1.5 times its working set plus the model
+file, rounded up: measured on CI runners with these flags at 1.0 CPU, on this
+digest, after 30 requests of 50 passages and 50 of 10 at 1,200 characters,
+`memory.peak` was 1,592–1,602 MiB, of which 871–880 anonymous and 465 the
+model file in the page cache; under a 1,536 MiB limit it held at the limit by
+trimming the page cache, at the same speed and with no OOM kill. One
+50-passage `/rerank` took 3.9–4.1 s p50 on one core (6.7 s on a slower runner
+CPU), inside the seam's 15 s deadline.
+
+**Reaching the VM** is the `tei-embed` order: `VM apply` → `preflight` (the
+diff and `up -d --dry-run`, which should create `tei-rerank` and its volume and
+recreate `tei-embed` on the new digest), `VM apply` → `apply`, then `VM check`
+→ `containers`. The first start needs outbound HTTPS to `huggingface.co` for
+about 466 MB.
+
+**Running it does not switch anything on.** The app dials it only while
+`.env.prod` sets both of:
+
+```
+AI_RERANK_LOCAL_BASE_URL=http://tei-rerank:8080
+AI_RERANK_LOCAL_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+```
+
+Setting them changes the retriever revision, so knowledge search refuses
+(the mount gate) until a RAG record measured under the reranked revision is
+committed. Set them together with that record, never before. Unset, search
+keeps the vector store's order. `AI_RERANK_LOCAL_MODEL` must equal
+`--model-id`: the client reads `/info` first and sends no passage to a
+reranker that names another model.
+
+**Removing it** is `tei-embed`'s procedure with its own action: unset the two
+variables first (search returns to the vector store's order and the revision
+without a reranker, whose own record in `evals/rag/records/` the gate reads
+again), dispatch `VM apply` →
+`retire-tei-rerank`, which stops and removes the one `tei-rerank` container and
+keeps the `inflect_tei-rerank-data` volume, then merge the revert and run
+`VM apply` → `apply`.
 
 ### `docling`: the nightly document parser
 
@@ -1334,6 +1397,7 @@ owner's to make.
 | `retire-capacity-recorder` | `deploy/vm-apply/remote.sh`: stops and disables the capacity recorder's timer and removes its units, script and rows (installed by `host-config-apply`) |
 | `refresh-env-prod-example` | `deploy/vm-apply/remote.sh`: replaces `/opt/inflect/.env.prod.example`, the VM's copy of the public template, with the repository's, keeping the previous copy root-only; it writes no other file, and prints hashes, never content |
 | `retire-tei-embed` | `deploy/vm-apply/remote.sh`: `docker compose rm --stop --force tei-embed`, or, when the live compose file no longer defines it, `docker rm --force` of the container carrying the `inflect` project's and the `tei-embed` service's compose labels; the `inflect_tei-embed-data` volume kept, never `down` or `--remove-orphans`; a no-op when no such container exists, and fails if one is left |
+| `retire-tei-rerank` | the same, for the `tei-rerank` service and its `inflect_tei-rerank-data` volume (one function, `retire_tei_service`, carries both) |
 | `dsar-erase-preflight` | `deploy/vm-apply/remote.sh`: checks the running app image carries `dist/dsar-erase.mjs`, then `docker compose exec -T app node dist/dsar-erase.mjs --due`: the DSAR erasure's plan for the ONE erasure request the register holds as due, writing nothing but the preflight stamp on that request, and failing unless exactly one is due and the erasure would be admitted (#5940) |
 | `dsar-erase` | the same image check, then `--due --check` (the erase's own decision, writing nothing), then — only if it passed — `--due --confirm`: the erasure of that request's subject, which completes the request. Both refuse a request the preflight did not stamp in the last 24 hours. The runbook is `docs/runbooks/dsar-erasure.md` |
 | `prune-images` | `deploy/vm-apply/remote.sh` (#6178): `docker image rm` of each image no container, running or stopped, uses, by its own reference (`repo:tag`, or the id of an untagged image), never `--force` and never `image prune` / `system prune`, so docker refuses one a container took up meanwhile; Docling's image (`ghcr.io/docling-project/docling-serve-cpu`) is kept, because its container exists only in the nightly parser window. It walks `docker images --all`, so images the default listing hides are included: docker refuses one that a used image is built on, and one already removed with the image above it is reported as gone. Prints the disk use before and after and each image's outcome. The `VM check` action `images` lists what it would remove. A removed image is pulled again by the next `up` that names it. Unnamed leftovers are also removed daily by the unnamed-image prune timer; this action is for the named ones |
