@@ -101,6 +101,9 @@ export const EMBED_CANDIDATES: readonly EmbedCandidate[] = [
     },
 ];
 
+/** The embedder D-L4-3 kept (owner, 2026-11-13); the smaller-pieces table compares rerankers for it. */
+export const DECIDED_EMBED_MODEL = 'intfloat/multilingual-e5-small';
+
 export const RERANK_CANDIDATES: readonly RerankCandidate[] = [
     {
         id: 'bge-reranker-base',
@@ -113,12 +116,20 @@ export const RERANK_CANDIDATES: readonly RerankCandidate[] = [
         multilingual: false,
     },
     {
-        id: 'bge-reranker-v2-m3',
-        model: 'BAAI/bge-reranker-v2-m3',
+        // The smaller piece (owner, 2026-12-11: D-CAP-1's "smaller pieces"
+        // before a resize). A multilingual MiniLM cross-encoder trained on
+        // mMARCO: 12 layers at hidden size 384 against bge-reranker-base's 768,
+        // so about a quarter of its compute per passage. Most of its 118M
+        // parameters are the multilingual vocabulary's embeddings.
+        id: 'mmarco-minilm-l12',
+        model: 'cross-encoder/mmarco-mMiniLMv2-L12-H384-v1',
         revision: null,
-        parametersM: 568,
+        parametersM: 118,
         multilingual: true,
     },
+    // `BAAI/bge-reranker-v2-m3` (568M) was compared on 2026-11-13 (recall@10
+    // 0.960, the best) and is not a smaller piece: D-L4-3 keeps it as the
+    // alternative should the VM ever be resized for another reason.
 ];
 
 /**
@@ -163,8 +174,33 @@ export function teiCpuRefusal(facts: HubModelFacts): string | null {
     return onnx ? null : `${refusal} (model_type ${facts.modelType}, no ONNX export in the repository)`;
 }
 
-/** Embed hits the reranker re-orders (nemotron-retriever.md Phase 2: ≤ 50). */
-export const RERANK_DEPTH = 50;
+/**
+ * The pools a reranker is scored at (owner, 2026-12-11): the seam's bound (50)
+ * and two smaller ones, because one CPU core reranks about 2.2 passages a
+ * second with bge-reranker-base, so 50 cannot finish inside the seam's 15 s
+ * deadline. A pool of 10 cannot change recall@10 (it re-orders the same ten);
+ * it is here for MRR@10 and for its latency.
+ */
+export const RERANK_DEPTHS: readonly number[] = [10, 20, 50];
+
+/** Embed hits retrieved for the deepest pool (nemotron-retriever.md Phase 2: ≤ 50). */
+export const RERANK_DEPTH = Math.max(...RERANK_DEPTHS);
+
+/**
+ * The deployment-shaped probe each reranker gets after its quality stage: the
+ * limits `tei-embed` runs under in production (1.0 CPU, a read-only root,
+ * every capability dropped), a generous memory limit so the peak is measured
+ * rather than capped, and passages at the chunker's `MAX_CHUNK_CHARS`. The
+ * quality stage runs unconstrained, so its latencies are the runner's, not the
+ * VM's; these are the nearest a runner gives to the VM's.
+ */
+export const DEPLOYMENT_PROBE = {
+    cpus: 1,
+    memoryMiB: 6144,
+    passageChars: 1200,
+    warmup: 1,
+    samples: 5,
+} as const;
 
 /**
  * D-L4-3's margin, as an absolute drop in recall@10, overall and on the

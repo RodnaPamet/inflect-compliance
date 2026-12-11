@@ -112,6 +112,21 @@ export interface Aggregates {
     readonly probes: Readonly<Record<string, { readonly p50: number; readonly p95: number; readonly samples: number }>>;
 }
 
+/**
+ * A reranker measured under production's limits (`DEPLOYMENT_PROBE`): its
+ * latency per pool depth on one CPU core, and its memory high-water mark.
+ * Optional: a record made before 2026-12-11, or one whose probe could not
+ * run, has none.
+ */
+export interface DeploymentProbe {
+    readonly cpus: number;
+    readonly memoryLimitMiB: number;
+    /** The container's cgroup `memory.peak` after the probes; null if the runner could not read it. */
+    readonly memoryPeakMiB: number | null;
+    /** `rerank-1cpu-<depth>`: one request of `depth` passages per sample. */
+    readonly probes: readonly LatencyProbe[];
+}
+
 export interface BenchmarkRecord {
     readonly schema: string;
     readonly set: { readonly id: string; readonly version: string; readonly contentHash: string };
@@ -131,6 +146,7 @@ export interface BenchmarkRecord {
     readonly ranAt: string;
     readonly answers: readonly RecordedAnswer[];
     readonly probes: readonly LatencyProbe[];
+    readonly deployment?: DeploymentProbe | null;
     readonly aggregates?: Aggregates;
 }
 
@@ -292,6 +308,17 @@ export function scoreRecord(set: RetrieverSeedSet, record: BenchmarkRecord): Sco
             add('PROBE_INVALID', p.name);
         }
     }
+    const dep = record.deployment;
+    if (dep !== undefined && dep !== null) {
+        if (!hasRerank) add('PROBE_INVALID', 'deployment: a probe of a reranker on a record with none');
+        if (!(dep.cpus > 0) || !(dep.memoryLimitMiB > 0)) add('PROBE_INVALID', 'deployment: limits');
+        if (dep.memoryPeakMiB !== null && !(Number.isInteger(dep.memoryPeakMiB) && dep.memoryPeakMiB > 0)) {
+            add('PROBE_INVALID', 'deployment: memoryPeakMiB');
+        }
+        for (const p of dep.probes) {
+            if (p.samplesMs.length === 0 || !p.samplesMs.every(validTime) || !(p.batch > 0)) add('PROBE_INVALID', `deployment: ${p.name}`);
+        }
+    }
 
     if (problems.length > 0) return { ok: false, problems, aggregates: null };
 
@@ -306,6 +333,8 @@ export function scoreRecord(set: RetrieverSeedSet, record: BenchmarkRecord): Sco
 export interface ScoredPipeline {
     readonly embedModel: string;
     readonly rerankModel: string | null;
+    /** The pool the reranker re-ordered; absent or null without one. */
+    readonly rerankDepth?: number | null;
     readonly parametersM: number;
     readonly recallAt10: number;
     /** recall@10 on the Bulgarian slice; null when the set has none. */
@@ -389,4 +418,57 @@ export function decideD_L4_3(
         const chosen = chooseSmallest(eligible);
         return { rerankModel, status: missing.length > 0 ? gap : 'DECIDED', missing, blockedBy, best, bestBg, chosen, margin };
     });
+}
+
+
+/** One reranker at one pool depth, for the embedder D-L4-3 kept. */
+export interface RerankChoice {
+    readonly rerankModel: string;
+    readonly rerankDepth: number;
+    readonly rerankParametersM: number;
+    readonly recallAt10: number;
+    readonly bgRecallAt10: number | null;
+    /** Within the margin of the best reranked pipeline, overall AND on the Bulgarian slice. */
+    readonly withinMargin: boolean;
+}
+
+/**
+ * The smaller-pieces question (owner, 2026-12-11): for one embedder, every
+ * reranker at every pool depth against the best of them, by D-L4-3's margin
+ * overall and on the Bulgarian slice. Smallest reranker first, then the
+ * smaller pool. It proposes nothing: the latency budget a pool must meet is
+ * D-L4-10's, which the owner has not set, so the summary prints this beside
+ * each pipeline's one-core latency and leaves the choice to a person.
+ */
+export function rerankChoices(
+    pipelines: readonly ScoredPipeline[],
+    embedModel: string,
+    rerankParametersM: Readonly<Record<string, number>>,
+    margin: number,
+): RerankChoice[] {
+    const group = pipelines.filter(
+        (p): p is ScoredPipeline & { rerankModel: string; rerankDepth: number } =>
+            p.embedModel === embedModel && p.rerankModel !== null && typeof p.rerankDepth === 'number',
+    );
+    if (group.length === 0) return [];
+    const best = Math.max(...group.map((p) => p.recallAt10));
+    const bgs = group.map((p) => p.bgRecallAt10).filter((x): x is number => typeof x === 'number');
+    const bestBg = bgs.length > 0 ? Math.max(...bgs) : null;
+    const within = (x: number, top: number) => x + 1e-9 >= top - margin;
+    return group
+        .map((p) => ({
+            rerankModel: p.rerankModel,
+            rerankDepth: p.rerankDepth,
+            rerankParametersM: rerankParametersM[p.rerankModel] ?? Number.NaN,
+            recallAt10: p.recallAt10,
+            bgRecallAt10: p.bgRecallAt10,
+            withinMargin:
+                within(p.recallAt10, best) && (bestBg === null || (typeof p.bgRecallAt10 === 'number' && within(p.bgRecallAt10, bestBg))),
+        }))
+        .sort(
+            (a, b) =>
+                a.rerankParametersM - b.rerankParametersM ||
+                a.rerankDepth - b.rerankDepth ||
+                (a.rerankModel < b.rerankModel ? -1 : a.rerankModel > b.rerankModel ? 1 : 0),
+        );
 }
