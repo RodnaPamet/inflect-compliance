@@ -17,7 +17,7 @@
  */
 import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
 import { editionAdmitsTenantRole } from '@/lib/edition/roles';
-import { assertEditionAdmitsTenantRole } from '@/lib/edition/tenant-edition';
+import { assertEditionAdmitsTenantRole, readTenantEditions } from '@/lib/edition/tenant-edition';
 import { randomBytes } from 'crypto';
 import type { Role, TenantInvite } from '@prisma/client';
 import { RequestContext } from '../types';
@@ -987,17 +987,7 @@ export async function redeemPendingInvitesByEmail(input: {
     // The workspaces whose edition does not hold an invite's role (Infleqt
     // Audit 1c): an Editor or Reader invite written before the firm moved to
     // the audit edition. Read once, for every pending invite.
-    const editionOf = new Map(
-        pending.length === 0
-            ? []
-            : (
-                  await prisma.tenant.findMany({
-                      where: { id: { in: [...new Set(pending.map((invite) => invite.tenantId))] } },
-                      select: { id: true, organization: { select: { productEdition: true } } },
-                      take: 50,
-                  })
-              ).map((t) => [t.id, coerceEdition(t.organization?.productEdition ?? null)] as const),
-    );
+    const editionOf = await readTenantEditions(pending.map((invite) => invite.tenantId));
 
     const redeemed: RedeemResult[] = [];
     for (const invite of pending) {

@@ -52,6 +52,21 @@ export async function readTenantEdition(tenant: TenantRef): Promise<ProductEditi
     return coerceEdition(row?.organization?.productEdition ?? null);
 }
 
+/**
+ * Several workspaces' editions in one read, for a writer that handles a batch
+ * (the sign-in redemption of pending invites). A workspace the read does not
+ * return is absent from the map; the caller decides what absence means.
+ */
+export async function readTenantEditions(tenantIds: readonly string[]): Promise<Map<string, ProductEdition>> {
+    if (tenantIds.length === 0) return new Map();
+    const rows = await prisma.tenant.findMany({
+        where: { id: { in: [...new Set(tenantIds)] } },
+        select: { id: true, organization: { select: { productEdition: true } } },
+        take: 100,
+    });
+    return new Map(rows.map((t) => [t.id, coerceEdition(t.organization?.productEdition ?? null)] as const));
+}
+
 /** Whether the workspace's edition admits a tenant page path. */
 export async function tenantEditionAdmitsPage(tenantSlug: string, pathname: string | null | undefined): Promise<boolean> {
     return editionAdmitsPage(await readTenantEdition({ tenantSlug }), pathname);

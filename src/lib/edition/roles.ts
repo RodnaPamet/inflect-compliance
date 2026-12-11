@@ -62,7 +62,7 @@ export function orgRoleLabelKey(edition: ProductEdition, role: string): string {
 /** The slice of a next-intl translator the label functions use, client or server. */
 export interface RoleLabelTranslator {
     (key: string): string;
-    has(key: string): boolean;
+    has?(key: string): boolean;
 }
 
 /**
@@ -71,11 +71,11 @@ export interface RoleLabelTranslator {
  */
 export function tenantRoleLabel(t: RoleLabelTranslator, edition: ProductEdition, role: string): string {
     const key = tenantRoleLabelKey(edition, role);
-    return t.has(key) ? t(key) : role;
+    return t.has?.(key) ? t(key) : role;
 }
 
 /** An organization role's display name in this edition, from the `orgRoles` namespace. */
 export function orgRoleLabel(t: RoleLabelTranslator, edition: ProductEdition, role: string): string {
     const key = orgRoleLabelKey(edition, role);
-    return t.has(key) ? t(key) : role;
+    return t.has?.(key) ? t(key) : role;
 }
