@@ -122,9 +122,74 @@ const srcFiles = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((a
     code: codeOf(readFileSync(abs, 'utf8')),
 }));
 
+/**
+ * Outside `src/` (Infleqt Audit 2H, #6235): the seeds, the scripts and the
+ * migrations. A migration or a script that wrote the value would be a writer
+ * in production as surely as a usecase, so they are counted too. The one
+ * listed is the dev and CI seed's Client, which the nightly security scan
+ * signs in as; it is a fixture, never built into the image, never run in
+ * production (asserted below).
+ */
+const OUTSIDE_SRC_WRITERS: Readonly<Record<string, string>> = {
+    'prisma/seed.ts': 'the dev and CI seed’s Client in its audit firm, for the nightly security scan (2H); never run in production',
+};
+
+/** SQL comments are `--` to end of line; JavaScript's are stripped by `codeOf`. */
+const sqlCode = (text: string) => text.replace(/--[^\n]*/g, '');
+
+/**
+ * A write of the value in a migration: an UPDATE that SETs it or an INSERT
+ * naming it, within one statement. A CHECK comparing the role
+ * (`("role" = 'CLIENT') = …`, 2b and 2c) is a reader, not a write.
+ */
+const SQL_WRITES_CLIENT: readonly RegExp[] = [
+    /\bUPDATE\b[^;]*\bSET\b[^;]*"role"\s*=\s*'CLIENT'/i,
+    /\bINSERT\b[^;]*'CLIENT'/i,
+];
+const writesClient = (f: { rel: string; code: string }) =>
+    (f.rel.endsWith('.sql') ? SQL_WRITES_CLIENT : WRITES_CLIENT).some((re) => re.test(f.code));
+
+const outsideFiles = [
+    ...repoFiles({ under: 'prisma', extensions: ['.ts', '.mjs', '.js', '.sql'] }),
+    ...repoFiles({ under: 'scripts', extensions: ['.ts', '.mjs', '.js', '.cjs', '.sql'] }),
+].map((abs) => {
+    const text = readFileSync(abs, 'utf8');
+    return { rel: repoRelative(abs), code: abs.endsWith('.sql') ? sqlCode(text) : codeOf(text) };
+});
+
 describe('STRUCTURE — one writer of CLIENT', () => {
     it('the population is real', () => {
         expect(srcFiles.length).toBeGreaterThan(1000);
+        expect(outsideFiles.filter((f) => f.rel.endsWith('/migration.sql')).length).toBeGreaterThan(100);
+        expect(outsideFiles.filter((f) => f.rel.startsWith('scripts/')).length).toBeGreaterThan(50);
+    });
+
+    it('outside src, only the listed fixture writes it, in any spelling — and it still does', () => {
+        const writes = outsideFiles.filter(writesClient).map((f) => f.rel);
+        expect(writes).toEqual(Object.keys(OUTSIDE_SRC_WRITERS));
+    });
+
+    it('the migration write detector is not blind, and reads a CHECK as a reader', () => {
+        const sql = (code: string) => writesClient({ rel: 'x/migration.sql', code });
+        expect(sql(`UPDATE "TenantMembership" SET "role" = 'CLIENT' WHERE id = 'm'`)).toBe(true);
+        expect(sql(`INSERT INTO "TenantMembership" ("role") VALUES ('CLIENT')`)).toBe(true);
+        expect(sql(`ALTER TABLE "TenantMembership" ADD CONSTRAINT c CHECK (("role" = 'CLIENT') = ("clientLevel" IS NOT NULL))`)).toBe(false);
+        expect(sql(`ALTER TYPE "Role" ADD VALUE 'CLIENT'`)).toBe(false);
+        // Statements end at the semicolon: a CHECK after an unrelated UPDATE is still a reader.
+        expect(sql(`UPDATE t SET x = 1; ALTER TABLE t ADD CHECK (("role" = 'CLIENT'))`)).toBe(false);
+    });
+
+    it('the seed that writes it is not built into the image, nor run by a deploy', () => {
+        const shipped = [
+            ...repoFiles({ under: 'scripts', extensions: ['.mjs'] }).filter((f) => /\/build-[\w-]+\.mjs$/.test(f)),
+            ...repoFiles({ under: 'deploy' }),
+            repoFiles().find((f) => repoRelative(f) === 'Dockerfile')!,
+        ].map((abs) => ({ rel: repoRelative(abs), text: readFileSync(abs, 'utf8') }));
+        expect(shipped.length).toBeGreaterThan(3);
+        for (const fixture of Object.keys(OUTSIDE_SRC_WRITERS)) {
+            const named = shipped.filter((f) => f.text.includes(fixture) || /\bdb:seed\b(?!-)/.test(f.text)).map((f) => f.rel);
+            expect({ fixture, named }).toEqual({ fixture, named: [] });
+        }
     });
 
     it('every file whose code names CLIENT is listed — and every listed file still does', () => {

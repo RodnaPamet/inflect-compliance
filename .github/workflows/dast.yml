@@ -10,7 +10,7 @@ name: DAST (ZAP Baseline)
 #   - Baseline (passive) only. The Full/active scan (destructive request
 #     mutation — XSS/SQLi probes) is a separate WEEKLY workflow follow-up.
 #   - AUTHENTICATED, MULTI-ROLE. A per-role matrix logs in as each seeded
-#     role (OWNER/EDITOR/READER/AUDITOR) via the real NextAuth credentials
+#     role (OWNER/EDITOR/READER/AUDITOR/CLIENT) via the real NextAuth credentials
 #     flow and scans that role's reachable surface. NOTE: this is per-role
 #     PASSIVE surface coverage, NOT automated broken-access-control
 #     detection (BAC is enforced + tested at the app layer:
@@ -50,9 +50,9 @@ jobs:
     timeout-minutes: 20
 
     # One scan per seeded role. fail-fast: false so one role's scan
-    # failing never cancels the others. The four jobs run in parallel
+    # failing never cancels the others. The five jobs run in parallel
     # (isolated runners + services), so wall-clock ≈ a single scan;
-    # runner-minutes are ~4×. (No distinct ADMIN-role seed user exists —
+    # runner-minutes are ~5×. (No distinct ADMIN-role seed user exists —
     # OWNER covers the admin tier; add an admin@ seed if ADMIN-specific
     # surface coverage is later needed.)
     strategy:
@@ -63,6 +63,11 @@ jobs:
           - { role: editor, email: 'editor@acme.com' }
           - { role: reader, email: 'viewer@acme.com' }
           - { role: auditor, email: 'auditor@acme.com' }
+          # A Client (Infleqt Audit 2H, #6235), in the seed's audit firm's
+          # client workspace. A Client always owes an MFA code (2d), so its
+          # login step passes the challenge in `mfaSlug` (.zap/pass-mfa.mjs);
+          # otherwise its scan would reach nothing but the MFA pages.
+          - { role: client, email: 'client@acme.com', mfaSlug: 'acme-client' }
 
     services:
       postgres:
@@ -179,6 +184,7 @@ jobs:
       - name: Log in as ${{ matrix.user.role }} (capture NextAuth session cookie)
         env:
           LOGIN_EMAIL: ${{ matrix.user.email }}
+          MFA_SLUG: ${{ matrix.user.mfaSlug }}
         run: |
           set -euo pipefail
           JAR="$(mktemp)"
@@ -196,6 +202,17 @@ jobs:
             echo "::error::No next-auth.session-token captured — login failed for $LOGIN_EMAIL (cookie jar below)"; cat "$JAR"; exit 1
           fi
           echo "::add-mask::$SESSION"
+          # A role that always owes an MFA code passes its challenge first,
+          # through the app's own enrolment and challenge APIs, and scans with
+          # the session the refreshed cookie names.
+          if [ -n "${MFA_SLUG:-}" ]; then
+            SESSION="$(node .zap/pass-mfa.mjs http://localhost:3006 "$MFA_SLUG" "$SESSION")"
+            if [ -z "$SESSION" ]; then echo "::error::The MFA pass for $LOGIN_EMAIL returned no session"; exit 1; fi
+            echo "::add-mask::$SESSION"
+            home="$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: next-auth.session-token=$SESSION" "http://localhost:3006/t/$MFA_SLUG/client")"
+            echo "/t/$MFA_SLUG/client as $LOGIN_EMAIL → HTTP $home"
+            if [ "$home" != "200" ]; then echo "::error::After the MFA pass the namespace home answered HTTP $home, not 200"; exit 1; fi
+          fi
           # Sanity: the cookie must actually authenticate an API call.
           code="$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: next-auth.session-token=$SESSION" http://localhost:3006/api/auth/me)"
           echo "/api/auth/me as $LOGIN_EMAIL → HTTP $code"
@@ -227,7 +244,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           issue_title: 'ZAP Baseline Findings — ${{ matrix.user.role }} (nightly)'
           allow_issue_writing: true
-          # Per-role artifact name so the four matrix jobs don't collide.
+          # Per-role artifact name so the matrix jobs don't collide.
           artifact_name: 'zap_scan_${{ matrix.user.role }}'
           # BLOCKING (mirrors the Trivy HIGH+ gate posture). zap-baseline.py
           # exits 1 when a rules.tsv FAIL rule matched and 2 when an alert
