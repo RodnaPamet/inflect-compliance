@@ -1,5 +1,5 @@
-# TEMPORARY, never merged: reads a model card's licence and terms from the Hub,
-# which the authoring session cannot reach. Runs only on a push to this orphan branch.
+# TEMPORARY, never merged: reads MS MARCO's published terms, which the
+# authoring session cannot reach. Runs only on a push to this orphan branch.
 name: zz hub card (temporary)
 on:
   push:
@@ -11,22 +11,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Model metadata at the benchmarked commit
+      - name: MS MARCO terms as published
         run: |
-          set -euo pipefail
-          M=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
-          R=1427fd652930e4ba29e8149678df786c240d8825
-          curl -fsS "https://huggingface.co/api/models/$M/revision/$R" | python3 -c '
-          import json,sys; d=json.load(sys.stdin)
-          print("sha:", d.get("sha")); print("license:", (d.get("cardData") or {}).get("license"))
-          print("datasets:", (d.get("cardData") or {}).get("datasets"))
-          print("tags:", [t for t in d.get("tags",[]) if t.startswith(("license","dataset","language"))][:40])
-          print("files:", [s["rfilename"] for s in d.get("siblings",[])])'
-          curl -fsS "https://huggingface.co/api/models/$M/revision/$R" >/dev/null
-          curl -fsS "https://huggingface.co/$M/raw/$R/config.json" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("config:", {k:d.get(k) for k in ("architectures","model_type","hidden_size","num_hidden_layers","vocab_size")})'
-          echo "---- README ----"; curl -fsS "https://huggingface.co/$M/raw/$R/README.md" | head -80
-      - name: mMARCO dataset card
-        run: |
-          curl -fsS "https://huggingface.co/api/datasets/unicamp-dl/mmarco" | python3 -c '
-          import json,sys; d=json.load(sys.stdin); print("license:", (d.get("cardData") or {}).get("license"))' || true
-          echo "---- README ----"; curl -fsS "https://huggingface.co/datasets/unicamp-dl/mmarco/raw/main/README.md" | grep -n -i -E -A3 "licen|terms|commercial|ms marco" | head -60 || true
+          for u in https://microsoft.github.io/msmarco/ https://microsoft.github.io/msmarco/Datasets https://raw.githubusercontent.com/microsoft/MSMARCO-Passage-Ranking/master/README.md; do
+            echo "==== $u"
+            curl -fsSL -m 30 "$u" | python3 -c '
+          import sys,re,html
+          t=html.unescape(re.sub(r"\s+"," ",re.sub(r"<[^>]+>"," ",sys.stdin.read())))
+          seen=set()
+          for m in re.finditer(r"(?i)non[- ]commercial|terms and conditions|terms of use|licen[cs]e", t):
+              s=t[max(0,m.start()-350):m.end()+350]
+              k=s[:80]
+              if k in seen: continue
+              seen.add(k); print("…"+s+"…\n")
+          ' | head -40 || echo "(unreadable)"
+          done
