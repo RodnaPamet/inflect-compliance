@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server';
 import { getSessionOrThrow } from '@/lib/auth';
 import { resolveTenantContext, computePermissions } from '@/lib/tenant-context';
-import { RequestContext, OrgContext } from './types';
+import { RequestContext, OrgContext, type ClientAuthority } from './types';
+import { isClientLevel } from '@/lib/client/scope-rules';
 import { randomUUID } from 'crypto';
 import { mergeRequestContext } from '@/lib/observability/context';
 import {
@@ -302,6 +303,26 @@ function refuseUnlessClient(membershipRole: string): void {
     }
 }
 
+/**
+ * A Client's level, read FRESH from its own ACTIVE membership (Infleqt Audit
+ * 2b). A CHECK makes a CLIENT membership without one unrepresentable, but a
+ * value this build does not know is refused rather than read as either level.
+ */
+export const CLIENT_LEVEL_UNREADABLE = 'CLIENT_LEVEL_UNREADABLE' as const;
+
+async function readClientAuthority(tenantId: string, userId: string): Promise<ClientAuthority> {
+    const row = await prisma.tenantMembership.findFirst({
+        // The role was refused above unless it is CLIENT; the CHECK pairs a
+        // level with that role, so the level alone is read here.
+        where: { tenantId, userId, status: 'ACTIVE' },
+        select: { clientLevel: true },
+    });
+    if (!row || !isClientLevel(row.clientLevel)) {
+        throw forbidden(CLIENT_LEVEL_UNREADABLE, { reason: CLIENT_LEVEL_UNREADABLE });
+    }
+    return { level: row.clientLevel };
+}
+
 /** An API key never reaches the Client's namespace: a Client is a person. */
 function refuseApiKeyForClient(req: NextRequest | undefined): void {
     const header = req?.headers.get('authorization') ?? '';
@@ -341,6 +362,7 @@ export async function getClientCtx(params: { tenantSlug: string }, req?: NextReq
     await assertWorkspaceMfaSatisfied(session, ctx.tenant.id, ctx.tenant.slug, req);
     refuseUnlessClient(ctx.membership.role);
     refuseOutsideAuditEdition(await readTenantEdition({ organizationId: ctx.tenant.organizationId }));
+    const client = await readClientAuthority(ctx.tenant.id, session.userId);
     mergeRequestContext({ tenantId: ctx.tenant.id, userId: session.userId });
 
     return {
@@ -352,6 +374,7 @@ export async function getClientCtx(params: { tenantSlug: string }, req?: NextReq
         membershipRole: ctx.membership.role,
         permissions: ctx.permissions,
         appPermissions: ctx.appPermissions,
+        client,
     };
 }
 

@@ -1079,6 +1079,20 @@ new tenant-membership creation path).
   audit-edition workspace only (`NOT_IN_EDITION`), never an API key.
   `tests/unit/client-role-writers.test.ts` is the census, with an EMPTY
   `WRITERS`; the firm's client invitation (2c) is the one writer to add there.
+  **Its level and scope** (2b, #6232): `TenantMembership.clientLevel`
+  (`MANAGER` / `CONTRIBUTOR`), set exactly when the role is CLIENT (CHECK
+  `TenantMembership_client_level_iff_client`), read fresh by `getClientCtx`
+  onto `ctx.client` (an unreadable level is `CLIENT_LEVEL_UNREADABLE`, never a
+  guess). `src/lib/client/scope-rules.ts` is the ONE rule set and
+  `src/app-layer/policies/client-scope.ts` the ONE reader (`assertClientMay`,
+  `assertClientMayAddColleagues`, `clientEvidenceRequestWhere`): visible
+  statuses are an allowlist (Open, Submitted, Returned, Accepted); a contributor
+  reads only requests asked of it, a manager all of them; link, submit and
+  comment need the request asked of the person; adding colleagues is the
+  manager's, only adds, and keeps the five-person cap. An unseen request is a
+  404, a WHO refusal writes `AUTHZ_DENIED`, a WHEN refusal does not, and no
+  `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
+  `readEligibility` without `evidence.upload`.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two
