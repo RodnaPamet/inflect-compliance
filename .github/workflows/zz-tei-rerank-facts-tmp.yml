@@ -1,0 +1,81 @@
+# TEMPORARY, never merged: measures the reranker the capacity budget holds at an
+# estimate (Retriever Phase 2, BAAI/bge-reranker-base on our patched TEI image),
+# the way zz-tei-embed-facts-tmp.yml measured the embedder on 2026-11-15.
+# Runs only on a push to this orphan branch. Prints names and figures only.
+name: zz tei-rerank facts (temporary)
+on:
+  push:
+    branches: [claude/tei-rerank-facts-tmp]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        limit: [6g, 3g, 2g]
+    steps:
+      - name: Pull the patched TEI image tei-embed runs
+        run: docker pull ghcr.io/rodnapamet/tei-embed@sha256:90f7be794f9451e84381b385ad1d4c16883035686dfa658b1d1ccb3c7ed53b55
+      - name: Start bge-reranker-base with tei-embed's flags at ${{ matrix.limit }}
+        run: |
+          set -euo pipefail
+          docker volume create tei-rerank-data
+          docker run -d --name tei-rerank \
+            --memory ${{ matrix.limit }} --memory-swap ${{ matrix.limit }} --cpus 1.0 --cpu-shares 512 \
+            --read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 256 \
+            -v tei-rerank-data:/data -p 127.0.0.1:8080:8080 \
+            ghcr.io/rodnapamet/tei-embed@sha256:90f7be794f9451e84381b385ad1d4c16883035686dfa658b1d1ccb3c7ed53b55 \
+            --model-id BAAI/bge-reranker-base --revision 2cfc18c9415c912f9d8155881c133215df768a70 \
+            --port 8080 --max-client-batch-size 64 --auto-truncate
+          start=$(date +%s)
+          for i in $(seq 1 600); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8080/health; then echo "healthy after $(( $(date +%s) - start )) s"; break; fi
+            state=$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}} oom={{.State.OOMKilled}}' tei-rerank)
+            case "$state" in running*) ;; *) echo "container left running: $state"; docker logs --tail 30 tei-rerank; exit 1;; esac
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/info | python3 -c 'import json,sys; d=json.load(sys.stdin); print({k:d.get(k) for k in ("model_id","model_sha","model_type","max_input_length","max_client_batch_size","version")})'
+          docker exec tei-rerank sh -c 'du -sm /data 2>/dev/null' || true
+      - name: Memory after start
+        run: |
+          id=$(docker inspect -f '{{.Id}}' tei-rerank)
+          cg=$(find /sys/fs/cgroup -maxdepth 3 -type d -name "*${id}*" | head -1)
+          echo "cgroup: $cg"
+          echo "memory.peak MiB after start: $(( $(cat $cg/memory.peak) / 1048576 ))"
+          echo "$cg" > /tmp/cg
+      - name: Load — 30 requests of 50 passages (the rerank pool), then 50 of 10
+        run: |
+          python3 - <<'PY'
+          import json, time, urllib.request, random, statistics
+          random.seed(7)
+          words = ("access review control evidence policy supplier risk register signing key rotation "
+                   "incident retention encryption backup recovery audit sample approval privileged account "
+                   "заявка достъп контрол доказателство политика доставчик риск регистър ключ").split()
+          def passage(n_chars=1200):
+              s = []
+              while sum(len(w)+1 for w in s) < n_chars: s.append(random.choice(words))
+              return " ".join(s)[:n_chars]
+          def call(n):
+              body = json.dumps({"query": "how often are signing keys rotated and who approves it",
+                                 "texts": [passage() for _ in range(n)], "raw_scores": False, "return_text": False, "truncate": True}).encode()
+              req = urllib.request.Request("http://127.0.0.1:8080/rerank", data=body, headers={"content-type": "application/json"})
+              t = time.perf_counter(); r = urllib.request.urlopen(req, timeout=120); out = json.load(r)
+              assert len(out) == n, len(out)
+              return (time.perf_counter() - t) * 1000
+          for n, reps in ((50, 30), (10, 50)):
+              ms = sorted(call(n) for _ in range(reps))
+              p = lambda q: ms[min(len(ms)-1, int(q*len(ms)))]
+              print(f"{n} passages x {reps}: p50 {p(0.5):.0f} ms, p95 {p(0.95):.0f} ms, max {ms[-1]:.0f} ms")
+          PY
+      - name: Memory after load
+        if: always()
+        run: |
+          cg=$(cat /tmp/cg 2>/dev/null || true)
+          [ -n "$cg" ] || { echo "no cgroup recorded"; docker inspect -f '{{.State.Status}} {{.State.ExitCode}} oom={{.State.OOMKilled}}' tei-rerank || true; exit 0; }
+          echo "memory.peak MiB after load: $(( $(cat $cg/memory.peak) / 1048576 ))"
+          awk '$1=="anon"||$1=="file"{printf "%s %d MiB\n",$1,$2/1048576}' $cg/memory.stat
+          docker inspect -f 'state={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' tei-rerank
+          echo "runner: $(nproc) cpus, $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"
