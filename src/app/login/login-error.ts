@@ -18,7 +18,7 @@ export type LoginErrorKey =
     | 'errors.ssoDomainNotAllowed'
     | 'errors.ssoUnavailable';
 
-const SSO_NO_ACCOUNT = new Set(['no_user', 'no_membership', 'jit_disabled', 'user_not_found']);
+const SSO_NO_ACCOUNT = new Set(['no_user', 'no_membership', 'jit_disabled', 'jit_not_in_edition', 'user_not_found']);
 const SSO_UNAVAILABLE = new Set(['provider_disabled', 'config_error', 'discovery_error', 'tenant_not_found']);
 const SSO_INCOMPLETE = new Set([
     'sso_error',

@@ -8,6 +8,17 @@
  */
 const mockAppend = jest.fn();
 const mockMetric = jest.fn();
+// Infleqt Audit 1c: this suite's workspaces are Inflect Compliance ones, and
+// its mocked client has no organization to read the edition from. The
+// edition's role rule is proven against the database in
+// tests/integration/edition-roles.test.ts.
+jest.mock('@/lib/edition/tenant-edition', () => ({
+    ...jest.requireActual('@/lib/edition/tenant-edition'),
+    tenantEditionAdmitsRole: async () => true,
+    assertEditionAdmitsTenantRole: async () => undefined,
+    readTenantEditions: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'COMPLIANCE'])),
+}));
+
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: {} }));
 jest.mock('@/lib/audit', () => ({ __esModule: true, appendAuditEntry: (...a: unknown[]) => mockAppend(...a) }));
 jest.mock('@/lib/observability/metrics', () => ({

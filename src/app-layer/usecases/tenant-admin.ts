@@ -17,6 +17,7 @@
  *
  * @module usecases/tenant-admin
  */
+import { assertEditionAdmitsTenantRole } from '@/lib/edition/tenant-edition';
 import { RequestContext } from '../types';
 import {
     assertCanManageMembers,
@@ -377,6 +378,10 @@ async function assertRoleChangeAllowedInTx(
             reason: EXTERNAL_AUDITOR_ROLE_CHANGE_REFUSAL,
         });
     }
+
+    // An audit firm's workspace holds Partner, Manager and Auditor only
+    // (Infleqt Audit 1c): Editor, Reader and AI admin are refused there.
+    await assertEditionAdmitsTenantRole({ tenantId: ctx.tenantId }, role);
 
     // Safety: OWNER-boundary checks — only OWNERs can touch OWNER memberships
     // or promote to OWNER. The DB trigger is the backstop; these checks are

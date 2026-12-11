@@ -901,6 +901,7 @@ export function recordEntraRoleSync(attrs: {
         | 'no_mappings'
         | 'ambiguous_tie'
         | 'custom_role_held'
+        | 'role_not_in_edition'
         | 'foreign_directory'
         | 'domain_not_allowed'
         /**

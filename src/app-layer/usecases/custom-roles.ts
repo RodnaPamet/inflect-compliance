@@ -11,6 +11,7 @@
  *
  * @module usecases/custom-roles
  */
+import { assertEditionAdmitsTenantRole } from '@/lib/edition/tenant-edition';
 import { RequestContext } from '../types';
 import { assertCanManageMembers } from '../policies/admin.policies';
 import { logEvent } from '../events/audit';
@@ -617,6 +618,10 @@ export async function assertCustomRoleAssignableInTx(
         if (!customRole) {
             throw notFound('Custom role not found or inactive.');
         }
+        // A custom role's base replaces the membership's role at resolution,
+        // so one built on Editor or Reader makes its carrier one: refused in
+        // an audit firm's workspace as the role itself is (Infleqt Audit 1c).
+        await assertEditionAdmitsTenantRole({ tenantId: ctx.tenantId }, customRole.baseRole);
         // Handing an existing role to someone is a grant too. Without
         // this, an ADMIN blocked from AUTHORING an over-privileged
         // role could still assign one that already exists (seeded,

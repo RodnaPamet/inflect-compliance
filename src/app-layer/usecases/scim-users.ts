@@ -45,6 +45,7 @@
  * 4. Historical records (audit, evidence, tasks) remain intact after deprovisioning
  * 5. All mutations emit structured audit events (SCIM_USER_*)
  */
+import { tenantEditionAdmitsRole } from '@/lib/edition/tenant-edition';
 import prisma from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 import { logger } from '@/lib/observability/logger';
@@ -190,6 +191,21 @@ async function noticeAiAdminDeprovision(
 // ─── Role Resolution ─────────────────────────────────────────────────
 
 /**
+ * The role SCIM writes in this workspace (Infleqt Audit 1c). An audit firm's
+ * workspace holds Partner, Manager and Auditor only, and SCIM writes none of
+ * the first two, so a Reader or Editor it resolved (its default is Reader) is
+ * written as Auditor, the firm's staff role, and logged. Refusing instead
+ * would fail every default push from a firm's identity provider.
+ */
+async function scimRoleForEdition(tenantId: string, role: ScimAssignableRole): Promise<ScimAssignableRole> {
+    if (await tenantEditionAdmitsRole({ tenantId }, role)) return role;
+    logger.warn('SCIM role outside the edition, written as AUDITOR', {
+        component: 'scim', tenantId, requestedRole: role,
+    });
+    return 'AUDITOR';
+}
+
+/**
  * Safely resolve a SCIM role value to a local Role enum.
  *
  * If the value is not in the allow-list (or is "admin"), returns
@@ -331,7 +347,9 @@ export async function scimCreateUser(
 
     // Resolve role from SCIM input (safe allow-list)
     const roleInput = input.roles?.[0]?.value;
-    const { role, blocked, requestedRole } = resolveScimRole(roleInput);
+    const resolved = resolveScimRole(roleInput);
+    const { blocked, requestedRole } = resolved;
+    const role = await scimRoleForEdition(ctx.tenantId, resolved.role);
 
     if (blocked) {
         // A hash of the address, never the address (#5318): these lines go to
@@ -527,8 +545,8 @@ export async function scimPatchUser(
                         });
                         changes.push(`role_blocked=${requestedRole}`);
                     } else {
-                        roleUpdate = role;
-                        changes.push(`role=${role}`);
+                        roleUpdate = await scimRoleForEdition(ctx.tenantId, role);
+                        changes.push(`role=${roleUpdate}`);
                     }
                 }
             } else if (!path) {
@@ -768,7 +786,7 @@ export async function scimPutUser(
         if (!blocked) {
             await prisma.tenantMembership.update({
                 where: { id: membership.id },
-                data: { role },
+                data: { role: await scimRoleForEdition(ctx.tenantId, role) },
             });
         }
     }

@@ -52,6 +52,7 @@
  * client (RLS `superuser_bypass`), so reads/writes go direct — consistent with
  * `applyMembershipClaims`. Every query still filters by `tenantId` explicitly.
  */
+import { tenantEditionAdmitsRole } from '@/lib/edition/tenant-edition';
 import type { Role } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { appendAuditEntry } from '@/lib/audit';
@@ -277,6 +278,19 @@ export async function syncEntraMembershipRole(
 
     if (!mappedRole) {
         recordEntraRoleSync({ outcome: 'no_match' });
+        return NO_OP;
+    }
+    // An audit firm's workspace holds Partner, Manager and Auditor only
+    // (Infleqt Audit 1c). A mapping to Editor, Reader or AI admin there
+    // decides nothing: the membership keeps its role, and a sign-in is never
+    // refused for a mapping the firm cannot fix in the product.
+    if (!(await tenantEditionAdmitsRole({ tenantId }, mappedRole))) {
+        recordEntraRoleSync({ outcome: 'role_not_in_edition' });
+        edgeLogger.warn('Entra role mapping outside the edition left undecided', {
+            component: 'entra',
+            tenantId,
+            reason: 'role_not_in_edition',
+        });
         return NO_OP;
     }
     if (!membership) {

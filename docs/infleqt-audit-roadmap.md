@@ -66,6 +66,15 @@
   only the clients they are on. Taking them off ends their membership at once
   (after the panel's undo window), and so do leaving the firm and promotion to
   Owner or Admin, which gives every client through the organization instead.
+- **Role names** (1c). In an audit firm the roles read Partner, Manager and
+  Auditor (Партньор, Мениджър, Одитор): the user menu, the switchers, the
+  members pages and pickers, the permission matrix, the invitation pages and
+  emails, and the firm's audit log (`src/lib/edition/roles.ts`). A firm's
+  workspace holds only those roles and the External auditor: the role change,
+  invitations and custom-role assignment refuse Editor, Reader and AI admin
+  (`ROLE_NOT_IN_EDITION`); SCIM writes Auditor where it resolved Reader or
+  Editor; an Entra or SCIM group mapping to such a role decides nothing; SSO
+  just-in-time provisioning creates no membership there.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -120,6 +129,9 @@ only the requests asked of their company and a dashboard of them.
 | 31 | (1b) A staff auditor is a member of the firm with the Reader role. Assigning one to a client makes them an Auditor in that client's workspace. |
 | 32 | (1b) A firm Owner or Admin assigns staff from a Team panel on the client's row in Clients, picking from the firm's staff. |
 | 33 | (1b) Taking a staff member off a client removes their access at once. So do leaving the firm and promotion to its Owners or Admins, who reach every client through the organization. |
+| 34 | (1c) The roles are named by the firm's words: Owner is Partner and Admin is Manager, in the firm's console and in a client workspace; the firm's Reader and a workspace Auditor are Auditor. A firm partner shows as Manager in a client someone else opened. |
+| 35 | (1c) In Bulgarian: Партньор, Мениджър, Одитор. |
+| 36 | (1c) An audit firm's workspace holds Partner, Manager and Auditor only (and the External auditor). The pickers offer those, and every writer of a membership role refuses Editor, Reader and AI admin there. |
 
 ## Rules every step obeys
 

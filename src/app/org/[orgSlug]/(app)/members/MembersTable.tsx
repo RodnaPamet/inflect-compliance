@@ -1,5 +1,6 @@
 'use client';
 
+import { useFirmOrgRoleLabel } from '@/lib/edition/use-firm-role-label';
 import { useMemo, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -65,6 +66,16 @@ const ROLE_LABEL_KEY: Record<MemberRow['role'], string> = {
     ORG_READER: 'members.roleOrgReader',
 };
 
+/**
+ * A role's name on this page: the firm's word in an audit firm (Infleqt Audit
+ * 1c), the page's own word everywhere else.
+ */
+function useOrgRoleLabel(): (role: MemberRow['role']) => string {
+    const t = useTranslations('org');
+    const firmRole = useFirmOrgRoleLabel();
+    return useCallback((role: MemberRow['role']) => firmRole(role) ?? t(ROLE_LABEL_KEY[role]), [firmRole, t]);
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
@@ -99,6 +110,7 @@ async function refusalMessage(res: Response, t: OrgTranslate, fallbackKey: strin
 export function MembersTable({ orgSlug, currentUserId, viewerRole, rows, invites }: Props) {
     const router = useRouter();
     const t = useTranslations('org');
+    const roleLabel = useOrgRoleLabel();
 
     const [addOpen, setAddOpen] = useState(false);
     const [inviteOpen, setInviteOpen] = useState(false);
@@ -132,7 +144,7 @@ export function MembersTable({ orgSlug, currentUserId, viewerRole, rows, invites
                     header: t('members.colRole'),
                     cell: ({ row }) => (
                         <StatusBadge variant={ROLE_VARIANT[row.original.role]}>
-                            {t(ROLE_LABEL_KEY[row.original.role])}
+                            {roleLabel(row.original.role)}
                         </StatusBadge>
                     ),
                 },
@@ -205,7 +217,7 @@ export function MembersTable({ orgSlug, currentUserId, viewerRole, rows, invites
                     },
                 },
             ]),
-        [currentUserId, viewerRole, t],
+        [currentUserId, viewerRole, t, roleLabel],
     );
 
     return (
@@ -330,6 +342,7 @@ interface AddMemberModalProps {
 
 function AddMemberModal({ orgSlug, open, onClose, onSuccess }: AddMemberModalProps) {
     const t = useTranslations('org');
+    const roleLabel = useOrgRoleLabel();
     const [email, setEmail] = useState('');
     const [role, setRole] = useState<MemberRow['role']>('ORG_READER');
     const [submitting, setSubmitting] = useState(false);
@@ -445,7 +458,7 @@ function AddMemberModal({ orgSlug, open, onClose, onSuccess }: AddMemberModalPro
                                         />
                                         <div className="min-w-0">
                                             <p className="text-sm font-medium text-content-emphasis">
-                                                {t(ROLE_LABEL_KEY[opt])}
+                                                {roleLabel(opt)}
                                             </p>
                                             <p className="text-xs text-content-muted">
                                                 {opt === 'ORG_ADMIN'
@@ -643,6 +656,7 @@ function ChangeRoleModal({
     onSuccess,
 }: ChangeRoleModalProps) {
     const t = useTranslations('org');
+    const roleLabel = useOrgRoleLabel();
     // Cache the chosen role independently of the target prop so the
     // radio's controlled state survives re-renders while the modal
     // is open. Defaults to "the OTHER role" so the obvious action
@@ -761,7 +775,7 @@ function ChangeRoleModal({
                                         />
                                         <div className="min-w-0">
                                             <p className="text-sm font-medium text-content-emphasis">
-                                                {t(ROLE_LABEL_KEY[opt])}
+                                                {roleLabel(opt)}
                                             </p>
                                             <p className="text-xs text-content-muted">
                                                 {opt === 'ORG_OWNER'
@@ -858,6 +872,7 @@ interface InviteMemberModalProps {
 
 function InviteMemberModal({ orgSlug, open, onClose, onSuccess }: InviteMemberModalProps) {
     const t = useTranslations('org');
+    const roleLabel = useOrgRoleLabel();
     const [email, setEmail] = useState('');
     const [role, setRole] = useState<MemberRow['role']>('ORG_READER');
     const [submitting, setSubmitting] = useState(false);
@@ -1030,7 +1045,7 @@ function InviteMemberModal({ orgSlug, open, onClose, onSuccess }: InviteMemberMo
                                             />
                                             <div className="min-w-0">
                                                 <p className="text-sm font-medium text-content-emphasis">
-                                                    {t(ROLE_LABEL_KEY[opt])}
+                                                    {roleLabel(opt)}
                                                 </p>
                                                 <p className="text-xs text-content-muted">
                                                     {opt === 'ORG_ADMIN'
@@ -1110,6 +1125,7 @@ interface PendingInvitesSectionProps {
 
 function PendingInvitesSection({ orgSlug, invites, onMutate }: PendingInvitesSectionProps) {
     const t = useTranslations('org');
+    const roleLabel = useOrgRoleLabel();
     const [revokingId, setRevokingId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     // Revoking asks first (#4848): the link stops working at once, and there
@@ -1158,7 +1174,7 @@ function PendingInvitesSection({ orgSlug, invites, onMutate }: PendingInvitesSec
                     header: t('members.colRole'),
                     cell: ({ row }) => (
                         <StatusBadge variant={ROLE_VARIANT[row.original.role]}>
-                            {t(ROLE_LABEL_KEY[row.original.role])}
+                            {roleLabel(row.original.role)}
                         </StatusBadge>
                     ),
                 },
@@ -1205,7 +1221,7 @@ function PendingInvitesSection({ orgSlug, invites, onMutate }: PendingInvitesSec
                     ),
                 },
             ]),
-        [revokingId, t],
+        [revokingId, t, roleLabel],
     );
 
     return (

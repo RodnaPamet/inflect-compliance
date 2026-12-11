@@ -10,6 +10,7 @@
  * when their JWT carry an invite token. This page is the canonical place
  * for invite UX — do not inline invite acceptance anywhere else.
  */
+import { tenantRoleLabel, tenantRoleLabelKey } from '@/lib/edition/roles';
 import { auth } from '@/auth';
 import { getTranslations } from 'next-intl/server';
 import { previewInviteByToken } from '@/app-layer/usecases/tenant-invites';
@@ -57,8 +58,8 @@ export default async function InvitePage({ params }: InvitePageProps) {
         );
     }
 
-    const roleLabel = tRoles.has(preview.role)
-        ? tRoles(preview.role)
+    const roleLabel = tRoles.has(tenantRoleLabelKey(preview.edition, preview.role))
+        ? tenantRoleLabel(tRoles, preview.edition, preview.role)
         : preview.role.charAt(0) + preview.role.slice(1).toLowerCase();
     const expiryLabel = formatDateLong(preview.expiresAt);
 

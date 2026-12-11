@@ -20,6 +20,7 @@
  * server component with no Edge constraint and must show EVERY
  * workspace the user belongs to.
  */
+import { tenantRoleLabel } from '@/lib/edition/roles';
 import { auth, signOut } from '@/auth';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
@@ -91,7 +92,7 @@ export default async function TenantsPage() {
                                     {/* The name a person gave it; the slug can read like `acme-corp-mf3x9p`. */}
                                     <p className="font-medium text-content-default">{m.name}</p>
                                     <p className="text-sm text-content-muted">
-                                        {tRoles.has(m.role) ? tRoles(m.role) : m.role}
+                                        {tenantRoleLabel(tRoles, m.edition ?? 'COMPLIANCE', m.role)}
                                     </p>
                                 </div>
                                 {chevron}

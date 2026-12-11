@@ -18,6 +18,7 @@
  * that parameter was the `accept-redirect` route, and it is gone; a refusal is
  * now shown by the Accept button, from the reason the redemption names.
  */
+import { orgRoleLabel } from '@/lib/edition/roles';
 import { auth } from '@/auth';
 import { getTranslations } from 'next-intl/server';
 import { previewOrgInviteByToken } from '@/app-layer/usecases/org-invites';
@@ -59,9 +60,7 @@ export default async function OrgInvitePage({ params }: InvitePageProps) {
         );
     }
 
-    const roleLabel = tOrgRoles.has(preview.role)
-        ? tOrgRoles(preview.role)
-        : preview.role;
+    const roleLabel = orgRoleLabel(tOrgRoles, preview.edition, preview.role);
     const expiryLabel = formatDateLong(preview.expiresAt);
     const isReady = session && preview.matchesSession;
     const isWrongAccount = session && !preview.matchesSession;

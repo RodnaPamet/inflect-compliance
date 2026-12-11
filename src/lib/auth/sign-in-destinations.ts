@@ -20,6 +20,7 @@
  * a destination for the session (#4869, `src/lib/auth/entra-gate-scope.ts`):
  * it is named in `entraRefusedWorkspaces` instead, so the page can say why.
  */
+import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
 import prisma from '@/lib/prisma';
 import type { Role } from '@prisma/client';
 import { externalAuditHome } from '@/lib/auth/external-audit-paths';
@@ -28,6 +29,8 @@ export interface WorkspaceDestination {
     slug: string;
     name: string;
     role: Role;
+    /** The workspace's product edition: an audit firm's names its roles Partner, Manager and Auditor (1c). Absent reads as the whole product. */
+    edition?: ProductEdition;
 }
 
 export interface OrganizationDestination {
@@ -56,7 +59,11 @@ export async function readSignInDestinations(
             where: { userId, status: 'ACTIVE', tenant: { deletedAt: null }, ...ssoScope },
             orderBy: { createdAt: 'asc' },
             // No `take`: the picker lists every workspace the person holds.
-            include: { tenant: { select: { id: true, slug: true, name: true } } },
+            include: {
+                tenant: {
+                    select: { id: true, slug: true, name: true, organization: { select: { productEdition: true } } },
+                },
+            },
         }),
         prisma.tenantMembership.findMany({
             where: { userId, status: 'DEACTIVATED', tenant: { deletedAt: null }, ...ssoScope },
@@ -76,7 +83,12 @@ export async function readSignInDestinations(
     return {
         workspaces: active
             .filter((m) => !entraDenied.has(m.tenant.id))
-            .map((m) => ({ slug: m.tenant.slug, name: m.tenant.name, role: m.role })),
+            .map((m) => ({
+                slug: m.tenant.slug,
+                name: m.tenant.name,
+                role: m.role,
+                edition: coerceEdition(m.tenant.organization?.productEdition ?? null),
+            })),
         entraRefusedWorkspaces: active.filter((m) => entraDenied.has(m.tenant.id)).map((m) => m.tenant.name),
         organizations: orgs.map((m) => ({ slug: m.organization.slug, name: m.organization.name })),
         deactivatedWorkspaces: deactivated.map((m) => m.tenant.name),

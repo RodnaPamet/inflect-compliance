@@ -1,5 +1,6 @@
 'use client';
 
+import { tenantRoleLabel } from '@/lib/edition/roles';
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -430,7 +431,7 @@ export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }:
                                 the role line is informational, not a brand
                                 accent. */}
                             <p className="text-xs text-content-muted">
-                                {tRoles.has?.(tenant.role) ? tRoles(tenant.role) : tenant.role}
+                                {tenantRoleLabel(tRoles, edition, tenant.role)}
                             </p>
                         </div>
                     )}

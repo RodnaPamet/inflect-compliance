@@ -17069,12 +17069,22 @@
     "READER": "Reader",
     "AUDITOR": "Auditor",
     "AI_ADMIN": "AI admin",
-    "EXTERNAL_AUDITOR": "External auditor"
+    "EXTERNAL_AUDITOR": "External auditor",
+    "audit": {
+      "OWNER": "Partner",
+      "ADMIN": "Manager",
+      "AUDITOR": "Auditor"
+    }
   },
   "orgRoles": {
     "ORG_ADMIN": "Org admin",
     "ORG_READER": "Org reader",
-    "ORG_OWNER": "Org owner"
+    "ORG_OWNER": "Org owner",
+    "audit": {
+      "ORG_OWNER": "Partner",
+      "ORG_ADMIN": "Manager",
+      "ORG_READER": "Auditor"
+    }
   },
   "errorPage": {
     "title": "Something went wrong",
@@ -21028,6 +21038,14 @@
           "READER": "Reader",
           "AUDITOR": "Auditor",
           "EXTERNAL_AUDITOR": "External auditor"
+        },
+        "roleAudit": {
+          "OWNER": "Partner",
+          "ADMIN": "Manager",
+          "AUDITOR": "Auditor",
+          "ORG_OWNER": "Partner",
+          "ORG_ADMIN": "Manager",
+          "ORG_READER": "Auditor"
         }
       },
       "riskReport": {

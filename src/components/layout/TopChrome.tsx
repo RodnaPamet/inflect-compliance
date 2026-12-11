@@ -107,6 +107,8 @@ interface TopChromeProps {
             slug: string;
             role: string;
             tenantId: string;
+            /** The workspace's edition when it is not the whole product (Infleqt Audit 1c labels). */
+            edition?: 'AUDIT';
         }>;
         /**
          * B4 — organization memberships threaded into the workspace
@@ -119,6 +121,7 @@ interface TopChromeProps {
             slug: string;
             role: string;
             organizationId: string;
+            edition?: 'AUDIT';
         }>;
     };
 }

@@ -27,6 +27,17 @@
  */
 import { strictMock } from '../helpers/strict-mock';
 
+// Infleqt Audit 1c: this suite's workspaces are Inflect Compliance ones, and
+// its mocked client has no organization to read the edition from. The
+// edition's role rule is proven against the database in
+// tests/integration/edition-roles.test.ts.
+jest.mock('@/lib/edition/tenant-edition', () => ({
+    ...jest.requireActual('@/lib/edition/tenant-edition'),
+    tenantEditionAdmitsRole: async () => true,
+    assertEditionAdmitsTenantRole: async () => undefined,
+    readTenantEditions: async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'COMPLIANCE'])),
+}));
+
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn().mockResolvedValue(undefined) }));
 // `strictMock`: `@/lib/audit` is a guarded barrel (see partial-mock-of-a-guarded-barrel).

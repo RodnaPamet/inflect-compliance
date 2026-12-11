@@ -17069,12 +17069,22 @@
     "READER": "Читател",
     "AUDITOR": "Одитор",
     "AI_ADMIN": "AI администратор",
-    "EXTERNAL_AUDITOR": "Външен одитор"
+    "EXTERNAL_AUDITOR": "Външен одитор",
+    "audit": {
+      "OWNER": "Партньор",
+      "ADMIN": "Мениджър",
+      "AUDITOR": "Одитор"
+    }
   },
   "orgRoles": {
     "ORG_ADMIN": "Администратор на организация",
     "ORG_READER": "Читател на организация",
-    "ORG_OWNER": "Собственик на организацията"
+    "ORG_OWNER": "Собственик на организацията",
+    "audit": {
+      "ORG_OWNER": "Партньор",
+      "ORG_ADMIN": "Мениджър",
+      "ORG_READER": "Одитор"
+    }
   },
   "errorPage": {
     "title": "Нещо се обърка",
@@ -21028,6 +21038,14 @@
           "READER": "читател",
           "AUDITOR": "одитор",
           "EXTERNAL_AUDITOR": "външен одитор"
+        },
+        "roleAudit": {
+          "OWNER": "Партньор",
+          "ADMIN": "Мениджър",
+          "AUDITOR": "Одитор",
+          "ORG_OWNER": "Партньор",
+          "ORG_ADMIN": "Мениджър",
+          "ORG_READER": "Одитор"
         }
       },
       "riskReport": {
