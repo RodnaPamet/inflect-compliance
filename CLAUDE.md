@@ -4177,7 +4177,8 @@ each one careless edit from being undone:
   (`tool_runner_checkpoint_expired`, the proposal-expiry job). Never offer a
   later segment's tool before its checkpoint is approved: the hold-back IS the
   enforcement, the operator's block is only guidance. `RUNS_FLOW_STEPS`'s
-  `CHECKPOINT` is the brake, flipped for the Tool Runner in a deploy of its own.
+  `CHECKPOINT` is the brake, true for the Tool Runner alone since its own deploy
+  (2026-12-11); reverting that commit is the rollback.
 
 **The customer's own Anthropic workspace is a connection with a FIXED host, and
 its Test writes nothing** (Step 5a, #4164; `providers/anthropic-workspace/`).

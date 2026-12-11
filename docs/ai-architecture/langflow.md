@@ -230,7 +230,7 @@ no element that the engine would ignore.
 | A subagent node | since 5.6 the node names one of the version's own inline sub-agents, which the Tool Runner's `delegate` runs over a subset of the version's tools; save, approval and the run's compile hold the exact match (`checkFlowSubagentMatch`: every sub-agent named by a step, every step naming one). A node stored before 5.6 naming another profile is refused at approval (`FLOW_SUBAGENT_PROFILE_RETIRED`) and run by no engine | enforced on the Tool Runner (2026-12-10) |
 | A skill | the skill mount gate: a skill mounts only with an evaluation record | enforced |
 | Node order and edges | the operator's block lists the steps in order (5.2); the model may deviate | **advisory** — drawn dashed, and deviations shown on replay |
-| A checkpoint node | the Tool Runner offers a run only the tools of the steps before the next unapproved checkpoint (`flowSegments`); the run calls the engine-supplied `checkpoint` tool, which parks it `AWAITING_APPROVAL` on a `WorkflowRunDeferral` row of kind `CHECKPOINT`; a person's Resume adds the next segment's tools and continues the same conversation, Abort ends it, and nobody deciding within seven days fails it (`tool_runner_checkpoint_expired`) | built (5.1, 2026-12-10); performed by no engine until the Tool Runner's `CHECKPOINT` brake is flipped (deploy 2 of 2) |
+| A checkpoint node | the Tool Runner offers a run only the tools of the steps before the next unapproved checkpoint (`flowSegments`); the run calls the engine-supplied `checkpoint` tool, which parks it `AWAITING_APPROVAL` on a `WorkflowRunDeferral` row of kind `CHECKPOINT`; a person's Resume adds the next segment's tools and continues the same conversation, Abort ends it, and nobody deciding within seven days fails it (`tool_runner_checkpoint_expired`) | enforced on the Tool Runner (5.1: readers and migration 2026-12-10, the `CHECKPOINT` brake flipped 2026-12-11) |
 
 ## Roadmap (future direction)
 
@@ -788,8 +788,9 @@ same canvas. A checkpoint can be drawn only once an engine will honour it.
         `tool_runner_checkpoint_agent_retired`. The kind rides behind its
         brake: `RUNS_FLOW_STEPS[*].CHECKPOINT` is false on every engine in
         this deploy, and the Tool Runner's is flipped in a pull request of its
-        own (deploy 2 of 2), so a container without the reader never meets a
-        CHECKPOINT row it cannot read.
+        own (deploy 2 of 2, 2026-12-11, once deploy 1 was in production), so a
+        container without the reader never meets a CHECKPOINT row it cannot
+        read.
 - [x] 5.2 The engine that runs profiles: the Tool Runner, since Claude
       engines Step 2c (#4512), renders the pinned instructions as the
       operator's fenced block, and the Anthropic sub-processor row names

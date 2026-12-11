@@ -165,9 +165,10 @@ describe('checkpoints split a flow into segments whose tools are held back (5.1)
         );
     });
 
-    it('no engine performs a checkpoint until deploy 2 flips the Tool Runner\'s entry', () => {
+    it('the Tool Runner performs a checkpoint, and no other engine does', () => {
         const compiled = compileFlow(ok(FLOW));
-        for (const driver of ['tool-runner', 'managed-agents', 'flue', 'static'] as const) {
+        expect(flowStepKindsNotRun('tool-runner', compiled)).toEqual([]);
+        for (const driver of ['managed-agents', 'flue', 'static'] as const) {
             expect(flowStepKindsNotRun(driver, compiled)).toContain('CHECKPOINT');
         }
     });
