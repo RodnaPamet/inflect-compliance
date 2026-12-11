@@ -2334,6 +2334,11 @@ model TenantInvite {
   tenant      Tenant    @relation(fields: [tenantId], references: [id])
   // #6042 — the grant an External auditor's invite carries to redemption.
   externalAuditorGrant ExternalAuditorGrant?
+  /// A Client's level, carried from the invitation to the membership
+  /// (Infleqt Audit 2c, #6233): set exactly when `role` is `CLIENT`, NULL on
+  /// every other invitation. CHECK "TenantInvite_client_level_iff_client",
+  /// which Prisma does not model. Written only by `writeClientInviteInTx`.
+  clientLevel ClientLevel?
 
   @@unique([tenantId, email])
   @@index([token])

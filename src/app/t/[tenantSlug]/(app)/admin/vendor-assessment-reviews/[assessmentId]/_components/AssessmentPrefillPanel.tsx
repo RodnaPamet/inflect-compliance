@@ -204,7 +204,7 @@ export function AssessmentPrefillPanel({
                         buttonProps={{ className: 'w-full' }}
                     />
                 </div>
-                <Button variant="primary" size="sm" onClick={runExtract} disabled={busy || !selectedDoc}>
+                <Button variant="secondary" size="sm" onClick={runExtract} disabled={busy || !selectedDoc}>
                     {busy ? tx('prefill.reading') : tx('prefill.prefillBtn')}
                 </Button>
             </div>

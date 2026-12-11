@@ -431,6 +431,9 @@ const ADMIN_ONLY_ROUTES = [
     'admin/external-auditors/[grantId]/route.ts',
     'admin/external-auditors/[grantId]/revoke/route.ts',
     'admin/external-auditors/template/route.ts',
+    // Infleqt Audit 2c (#6233) — the Client people section (admin.members)
+    'admin/client-people/route.ts',
+    'admin/client-people/[membershipId]/route.ts',
 
     // Epic 44 — risk matrix configuration
     'admin/risk-matrix-config/route.ts',

@@ -145,6 +145,8 @@ const EXEMPTIONS: Record<string, string> = {
     // page a real <FilterToolbar>, so the entry is gone rather than reworded.
     "src/app/t/[tenantSlug]/(app)/admin/members/page.tsx":
         "Members admin — single tenant's roster with inline role + invite controls; faceting belongs to the org-level view.",
+    "src/app/t/[tenantSlug]/(app)/admin/members/ClientPeopleSection.tsx":
+        "Sub-table — the Client people section stacked on the Members page (Infleqt Audit 2c): a client company's few people, with an inline level control.",
     "src/app/t/[tenantSlug]/(app)/admin/notifications/page.tsx":
         "Notifications admin — small fixed channel list with inline rule controls.",
     "src/app/t/[tenantSlug]/(app)/admin/roles/page.tsx":

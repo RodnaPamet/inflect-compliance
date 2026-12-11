@@ -2,21 +2,22 @@
  * in for a Prisma client; the file-level disable is this repo's standard for
  * the shape. */
 /**
- * Who writes the CLIENT role (Infleqt Audit 2a, deploy 1 of 2, #6231).
+ * Who writes the CLIENT role (Infleqt Audit 2a #6231, 2c #6233).
  *
- * `Role` is a database enum, so the value lands in two deploys, as AI_ADMIN
+ * `Role` is a database enum, so the value landed in two deploys, as AI_ADMIN
  * and EXTERNAL_AUDITOR did: a container whose Prisma client predates a value
- * fails every read that meets it. Deploy 1 ships the value, every reader and
- * the gates, and NO writer. Deploy 2 (2c) adds the one writer: the audit
- * firm's client invitation. Until then this census has an empty `WRITERS`,
- * and adding the writer is a reviewed change to it.
+ * fails every read that meets it. Deploy 1 (2a) shipped the value, every
+ * reader and the gates, and no writer. Deploy 2 (2c) added the ONE writer:
+ * the audit firm's client invitation (`writeClientInviteInTx`), which
+ * redemption turns into the membership. A second writer is a reviewed change
+ * to `WRITERS`.
  *
  * Two halves:
  *
  *   STRUCTURE — every file whose CODE (comments stripped) names the value is
- *   listed with its reason; no file writes it to a membership in any spelling;
- *   no writers' list carries it; it is in every list that REFUSES (built-in
- *   scope, never group-mapped).
+ *   listed with its reason; only `WRITERS` writes it to a membership or an
+ *   invitation, in any spelling; no writers' list carries it; it is in every
+ *   list that REFUSES (built-in scope, never group-mapped).
  *
  *   BEHAVIOUR — every membership-role writer refuses it, and a membership that
  *   holds it is never moved into a firm role (members page, campaign).
@@ -90,10 +91,20 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/jobs/agentic-evidence-emission.ts': 'resolveEmissionActor never picks it',
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'an all-false column in the permission matrix (audit edition only)',
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on its row',
+    'src/app-layer/usecases/client-people.ts': 'the Client people section: lists Clients and changes a level, never the role (2c)',
+    'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the email’s English role label',
+    'src/lib/email/invite-email.ts': 'the role the invitation email words',
 };
 
-/** Files that WRITE CLIENT to an invitation or a membership. None until deploy 2 (2c). */
-const WRITERS: Readonly<Record<string, string>> = {};
+/**
+ * Files that WRITE CLIENT to an invitation or a membership: the one writer
+ * (2c). `tenant-invites.ts` holds `writeClientInviteInTx` (the invitation,
+ * with its level) and the redemption that turns it into the membership.
+ */
+const WRITERS: Readonly<Record<string, string>> = {
+    'src/app-layer/usecases/tenant-invites.ts':
+        'writeClientInviteInTx (the firm’s client invitation) and its redemption; every other invitation refuses a Client’s membership',
+};
 
 const namesClient = (code: string) => /(['"`])CLIENT\1|\.CLIENT\b|(?<![\w.$])CLIENT\s*:/.test(code);
 
@@ -110,23 +121,27 @@ const srcFiles = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((a
     code: codeOf(readFileSync(abs, 'utf8')),
 }));
 
-describe('STRUCTURE — no writer of CLIENT yet', () => {
+describe('STRUCTURE — one writer of CLIENT', () => {
     it('the population is real', () => {
         expect(srcFiles.length).toBeGreaterThan(1000);
     });
 
     it('every file whose code names CLIENT is listed — and every listed file still does', () => {
         const naming = srcFiles.filter((f) => namesClient(f.code)).map((f) => f.rel).sort();
-        expect(naming).toEqual(Object.keys(NAMING_FILES).sort());
+        expect(naming).toEqual([...Object.keys(NAMING_FILES), ...Object.keys(WRITERS)].sort());
     });
 
-    it('no file writes it to a membership or an invitation, in any spelling', () => {
-        const writes = srcFiles
-            .filter((f) => !(f.rel in WRITERS))
-            .filter((f) => WRITES_CLIENT.some((re) => re.test(f.code)))
-            .map((f) => f.rel);
-        expect(writes).toEqual([]);
-        expect(Object.keys(WRITERS)).toEqual([]);
+    it('only the listed writer writes it to a membership or an invitation, in any spelling — and it still does', () => {
+        const writes = srcFiles.filter((f) => WRITES_CLIENT.some((re) => re.test(f.code))).map((f) => f.rel);
+        expect(writes).toEqual(Object.keys(WRITERS));
+    });
+
+    it('the one writer is the client invitation, and only the client-people usecase calls it', () => {
+        const callers = srcFiles
+            .filter((f) => /\bwriteClientInviteInTx\b/.test(f.code))
+            .map((f) => f.rel)
+            .sort();
+        expect(callers).toEqual(['src/app-layer/usecases/client-people.ts', 'src/app-layer/usecases/tenant-invites.ts']);
     });
 
     it('the write detector is not blind (each spelling is caught)', () => {
@@ -186,7 +201,7 @@ describe('BEHAVIOUR — every writer refuses it', () => {
         expect(mockRunInTx).not.toHaveBeenCalled();
     });
 
-    it('redeemInvite materialises no membership from a CLIENT invite row', async () => {
+    it('redeemInvite materialises no membership from a CLIENT invite row that carries no level', async () => {
         prismaMock.tenantInvite.updateMany.mockResolvedValue({ count: 1 });
         prismaMock.tenantInvite.findUnique.mockResolvedValue({
             id: 'inv-1',
@@ -194,9 +209,12 @@ describe('BEHAVIOUR — every writer refuses it', () => {
             email: 'x@example.com',
             role: 'CLIENT',
             invitedById: 'owner-1',
+            clientLevel: null,
             createdAt: new Date(),
         });
-        await expect(redeemInvite({ token: 't', userId: 'u-1', userEmail: 'x@example.com' })).rejects.toThrow(NOT_HERE);
+        await expect(redeemInvite({ token: 't', userId: 'u-1', userEmail: 'x@example.com' })).rejects.toThrow(
+            /carries no level/,
+        );
         expect(prismaMock.$transaction).not.toHaveBeenCalled();
     });
 

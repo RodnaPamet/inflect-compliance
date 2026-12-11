@@ -47,6 +47,12 @@ export interface InviteEmailParams {
      * catalogue does not word falls back to `roleLabel`.
      */
     role?: string;
+    /**
+     * The language to write in, when the caller chose one: a Client's
+     * invitation is written in the inviter's language (Infleqt Audit 2c,
+     * owner decision 50), not the workspace's default.
+     */
+    locale?: Locale;
     /** The space's product edition, when the caller already holds it (an organization invite). */
     edition?: ProductEdition;
     /** Display name of the inviting admin, if known. */
@@ -79,7 +85,15 @@ async function inviteLocale(tenantId: string | undefined): Promise<Locale> {
  * The roles an invite can grant, worded by the catalogue
  * (`workspaceText.emails.invite.role`). An invite never grants any other.
  */
-const WORDED_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'EXTERNAL_AUDITOR']);
+const WORDED_ROLES: ReadonlySet<string> = new Set([
+    'OWNER',
+    'ADMIN',
+    'EDITOR',
+    'READER',
+    'AUDITOR',
+    'EXTERNAL_AUDITOR',
+    'CLIENT',
+]);
 
 /** The roles an audit firm's invite names in the firm's words (`invite.roleAudit`). */
 const AUDIT_WORDED_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'AUDITOR', 'ORG_OWNER', 'ORG_ADMIN', 'ORG_READER']);
@@ -126,7 +140,7 @@ export async function sendInviteEmail(
         role,
     } = params;
 
-    const locale = await inviteLocale(tenantId);
+    const locale = params.locale ?? (await inviteLocale(tenantId));
     const { t } = await emailWording(locale);
     // An audit firm names its roles Partner, Manager and Auditor (Infleqt
     // Audit 1c). A workspace invite's edition is its workspace's; an
