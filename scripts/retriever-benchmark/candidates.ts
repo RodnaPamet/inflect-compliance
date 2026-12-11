@@ -123,7 +123,10 @@ export const RERANK_CANDIDATES: readonly RerankCandidate[] = [
         // parameters are the multilingual vocabulary's embeddings.
         id: 'mmarco-minilm-l12',
         model: 'cross-encoder/mmarco-mMiniLMv2-L12-H384-v1',
-        revision: null,
+        // D-L4-3's reranker since the owner's amendment of 2026-12-11: the
+        // commit run 48808696371 resolved and measured. The service that
+        // deploys it (Retriever 2.4) is pinned to the same commit.
+        revision: '1427fd652930e4ba29e8149678df786c240d8825',
         parametersM: 118,
         multilingual: true,
     },

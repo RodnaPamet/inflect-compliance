@@ -20,7 +20,7 @@ inflect · ai architecture · nemotron retriever · roadmap v1 · 2026-10-29
 | Wave | 1 for the CPU embedding and rerank arms (Phases 0–2, zero-GPU). The GPU arm (Phase 3) is optional Layer 5 work, after every other roadmap is complete |
 | Depends on | nothing for Phases 0–2; Layer 5 ([`modal-inference.md`](./modal-inference.md)), optional and last, for Phase 3 |
 | Unblocks | [`weaviate.md`](./weaviate.md) Phase 2 (nothing to index without a vector), [`ragas.md`](./ragas.md) |
-| Owner decisions | **D-L4-3** (**decided 2026-11-11, amended and decided 2026-11-13**, owner: the pipeline is `intfloat/multilingual-e5-small` + `BAAI/bge-reranker-base`, chosen by the benchmark of 2026-11-13; the rule: Layer 4 compares small open models only, English and multilingual, on CPU, and keeps the smallest unless recall@10 drops by more than the margin overall or on the Bulgarian slice; Nemotron is not a Layer 4 candidate and stays only in Phase 3, optional Layer 5; open weights on an open engine, never the NIM container), **D-L4-1** (**decided 2026-11-11**, owner: pgvector first, in the existing Postgres under RLS), **D-L5-1** (decided 2026-10-31: no self-hosting now; Layer 5 optional and last), **D-L4-10** (decided 2026-11-12: the margin is 0.05 absolute recall@10; the latency budgets are open), **D-L4-11** (decided 2026-11-15, following the owner's decision of that day: the VM runs a patched TEI image built in the repository, rebuilt weekly and on each upstream release, pinned by digest) |
+| Owner decisions | **D-L4-3** (**decided 2026-11-11, amended and decided 2026-11-13, reranker amended 2026-12-11**, owner: the pipeline is `intfloat/multilingual-e5-small` + `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` at a 50-passage pool, the reranker replacing `BAAI/bge-reranker-base` after the one-core measurement of Phase 2.4; chosen by the benchmark of 2026-11-13; the rule: Layer 4 compares small open models only, English and multilingual, on CPU, and keeps the smallest unless recall@10 drops by more than the margin overall or on the Bulgarian slice; Nemotron is not a Layer 4 candidate and stays only in Phase 3, optional Layer 5; open weights on an open engine, never the NIM container), **D-L4-1** (**decided 2026-11-11**, owner: pgvector first, in the existing Postgres under RLS), **D-L5-1** (decided 2026-10-31: no self-hosting now; Layer 5 optional and last), **D-L4-10** (decided 2026-11-12: the margin is 0.05 absolute recall@10; the rerank budget decided 2026-12-11: about 6 s p50 on one core for the 50-passage pool; the other latency budgets are open), **D-L4-11** (decided 2026-11-15, following the owner's decision of that day: the VM runs a patched TEI image built in the repository, rebuilt weekly and on each upstream release, pinned by digest) |
 | Complete at | Phase 2: embeddings and rerank on CPU, in the deployment. Phase 3 is optional Layer 5 work |
 
 ## At a glance
@@ -90,8 +90,11 @@ flowchart LR
   `AI_RERANK_LOCAL_*` unset — every deployment today — the factory refuses
   by name and constructs nothing. Nothing calls it yet; see
   [`weaviate.md`](./weaviate.md) § Current state for the store.
-- **The models are chosen (D-L4-3, owner, 2026-11-13): `intfloat/multilingual-e5-small`
-  embeds and `BAAI/bge-reranker-base` reranks.** The retriever benchmark
+- **The models are chosen (D-L4-3, owner, 2026-11-13, reranker amended
+  2026-12-11): `intfloat/multilingual-e5-small` embeds and
+  `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` reranks a 50-passage pool.**
+  The amendment replaced `BAAI/bge-reranker-base` after the reranker was
+  measured on one core (Phase 2.4). The 2026-11-13 choice reads: The retriever benchmark
   (`.github/workflows/retriever-benchmark.yml`, run 43413063708 on `main`
   `32d3038`) scored nine pipelines on the seed set
   (`sha256:297f425a247bb6f6800528187765f404fee8e9f879c41f2727897fe11573e92f`,
@@ -306,8 +309,9 @@ the measurements are still to run.
         `mem_limit` **stays 2,560 MiB until a full day of the capacity
         recorder's figures is read on 2026-11-16 at 17:30 UTC**, with 2,048 the
         likely target.
-      - [ ] 0.5b The reranker (`bge-reranker-base`, a 1 × 50 rerank), when its
-        service exists (Phase 2).
+      - [ ] 0.5b The reranker (`mmarco-mMiniLMv2-L12-H384-v1` since D-L4-3's
+        amendment of 2026-12-11, a 1 × 50 rerank), when its service exists
+        (Phase 2).
 - [x] 0.6 Dependency governance: TEI is a runtime image (digest), the model
       weights are a volume (`deploy/` volume + a checksum of the snapshot
       recorded in the note); no Python enters the app image.
@@ -547,11 +551,10 @@ the mount gate can see.
       of tenant B's chunks to tenant A's search and shows the cross-encoder
       never receives it.
 - [ ] 2.4 Seed-set eval re-run; the record is refreshed or the gate refuses.
-      **Held: no `tei-rerank` service runs, and on the deployment's CPU it
-      cannot serve this pool.** Measured 2026-12-11 on CI runners with
-      `tei-embed`'s patched image and flags at 1.0 CPU (a temporary workflow on
-      an orphan branch, never merged: run 48803054932), `bge-reranker-base` at
-      `2cfc18c9`:
+      **`bge-reranker-base` could not serve this pool on the deployment's
+      CPU.** Measured 2026-12-11 on CI runners with `tei-embed`'s patched image
+      and flags at 1.0 CPU (a temporary workflow on an orphan branch, never
+      merged: run 48803054932), at `2cfc18c9`:
 
       | Limit | Outcome | `memory.peak` (MiB) | 50 passages p50 / p95 | 10 passages p50 / p95 |
       | --- | --- | ---: | --- | --- |
@@ -559,14 +562,63 @@ the mount gate can see.
       | 3 GB | healthy in 25 s; held at the limit (anon 1,712, page cache 935) | 3,072 | 20.3 s / 20.7 s | 4.1 s / 4.3 s |
       | 6 GB | healthy in 11 s | 3,218 (anon 1,710, page cache 1,077) | 23.6 s / 23.9 s | 4.7 s / 4.9 s |
 
-      Passages were 1,200 characters (the chunker's `MAX_CHUNK_CHARS`), English
-      and Bulgarian words. One core ranks about 2.2 passages a second, so the
-      50-passage pool cannot finish inside the seam's 15 s deadline
-      (`TEI_DEADLINE_MS`): configured as built, every search would fall back to
-      the dense order. The memory is twice the capacity budget's 1.5 GB
-      estimate and takes the canonical file over the line (the master's
-      capacity budget). Both go to the owner with D-L4-10's open latency
-      budget and D-CAP-1, before any service is added.
+      Passages were 1,200 characters (the chunker's `MAX_CHUNK_CHARS`). One
+      core ranked about 2.2 passages a second, so the 50-passage pool could not
+      finish inside the seam's 15 s deadline (`TEI_DEADLINE_MS`).
+
+      **The smaller pieces (owner, 2026-12-11: D-CAP-1's order, before any
+      resize).** The retriever benchmark was extended (#6314) to score every
+      reranker at pools of 10, 20 and 50 and to run each once more under
+      production's limits (1 CPU, `tei-embed`'s hardening, the benchmark's
+      upstream TEI `cpu-1.10.1` image) for its one-core latency per pool and
+      its `memory.peak`. Run 48808696371 on `claude/retriever-smaller-pieces`
+      (`9772228b`), seed set `sha256:297f425a…3e92f`, embedder
+      `multilingual-e5-small`; figures recomputed from each record's raw
+      answers:
+
+      | Reranker | Pool | R@10 | R@10 (bg) | MRR@10 | 1-CPU p50 / p95 | Peak MiB |
+      | --- | ---: | ---: | ---: | ---: | --- | ---: |
+      | none | — | 0.899 | 0.733 | 0.774 | — | — |
+      | `mmarco-mMiniLMv2-L12-H384-v1` (118M) | 10 | 0.899 | 0.733 | 0.875 | 0.76 s / 0.76 s | 1,148 |
+      | `mmarco-mMiniLMv2-L12-H384-v1` | 20 | 0.928 | 0.800 | 0.889 | 1.56 s / 1.57 s | 1,148 |
+      | **`mmarco-mMiniLMv2-L12-H384-v1`** | **50** | **0.949** | **0.853** | **0.895** | **4.60 s / 4.63 s** | **1,148** |
+      | `bge-reranker-base` (278M) | 10 | 0.899 | 0.733 | 0.853 | 2.34 s / 2.35 s | 2,103 |
+      | `bge-reranker-base` | 20 | 0.926 | 0.800 | 0.863 | 4.79 s / 4.81 s | 2,103 |
+      | `bge-reranker-base` | 50 | 0.946 | 0.840 | 0.863 | 13.8 s / 13.9 s | 2,103 |
+
+      The smaller cross-encoder is better on every quality figure, about three
+      times faster and half the memory. On the upstream `cpu-1.10.1` image
+      `bge-reranker-base` also ran faster and lighter than on production's
+      patched `cpu-1.9.4` (13.8 s and 2,103 MiB against 20.3 s and 3,072 MiB),
+      so the service is measured again on the image it ships in (below). At a
+      pool of 20 the Bulgarian figure (0.800) falls just past D-L4-3's margin
+      of the best (0.853).
+
+      **Decided (owner, 2026-12-11): D-L4-3's reranker is amended to
+      `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` at a pool of 50**, pinned at
+      `1427fd652930e4ba29e8149678df786c240d8825`, and **D-L4-10's rerank
+      budget is about 6 s p50 on one core** for the 50-passage pool. Then: the
+      patched TEI image moved to `cpu-1.10.1` and the reranker measured on it;
+      `tei-rerank` in the canonical Compose file with a limit sized from that
+      measurement (no resize: about 1.8 GB fits the line, the master's
+      capacity budget); the operator's `AI_RERANK_LOCAL_*`; and the RAG record
+      under the reranked revision that opens the gate.
+
+      **Its provenance (owner, 2026-12-11: proceed and record it).** Read on a
+      runner from the Hub at the pinned commit: licence Apache-2.0; trained on
+      mMARCO (`unicamp-dl/mmarco`, whose card also says Apache-2.0), a machine
+      translation of MS MARCO into 14 languages, Bulgarian not among them; an
+      XLM-RoBERTa sequence classifier (hidden size 384, 12 layers) whose
+      repository carries `onnx/model.onnx`. MS MARCO's own terms
+      (microsoft.github.io/msmarco) read: "The MS MARCO datasets are intended
+      for non-commercial research purposes only … If you have questions about
+      use of the dataset or any research outputs in your products or
+      services, we encourage you to undertake your own independent legal
+      review." The embedder already in production carries the same exposure:
+      `multilingual-e5-small` (MIT) lists MS MARCO (500k, English) in its
+      supervised fine-tuning data. `bge-reranker-base` (MIT) names no training
+      dataset on its card. Should counsel object, both models are swapped
+      together.
 
 **Prompt.**
 ```text
