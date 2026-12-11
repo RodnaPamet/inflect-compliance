@@ -20169,6 +20169,7 @@
       "OPENSHELL_SANDBOX_DELETED": "Изтриване на изолирана среда в OpenShell",
       "ORANGEHRM_CONNECTION_AUTHORIZED": "Упълномощаване на връзка с OrangeHRM",
       "ORG_ADMIN_DEPROVISIONED": "Премахване на администратор от организацията",
+      "FIRM_CLIENT_OWNERSHIP_HANDED_OVER": "Предаване на собствеността на клиент",
       "ORG_ADMIN_PROVISIONED": "Добавяне на администратор от организацията",
       "OTHER_SESSIONS_REVOKED": "Прекратяване на другите сесии",
       "PEER_AGENT_CARD_APPROVED": "Одобрение на картата на партньорски агент",

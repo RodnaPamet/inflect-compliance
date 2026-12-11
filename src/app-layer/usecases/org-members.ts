@@ -52,7 +52,7 @@
  * counted the other as still an owner and both committed (#5373).
  */
 
-import { releaseFirmStaffAssignments } from './firm-client-team';
+import { handOverLeaverClientOwnership, releaseFirmStaffAssignments, type ClientOwnershipHandover } from './firm-client-team';
 import prisma from '@/lib/prisma';
 import {
     provisionOrgAdminToTenants,
@@ -75,7 +75,7 @@ import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 // Per-tenant fan-out action strings written into the per-tenant
 // AuditLog chain. Distinct from the Epic B `OrgAuditAction` Prisma
 // enum (imported above), which targets the org-scoped `OrgAuditLog`.
-type TenantFanoutAuditAction = 'ORG_ADMIN_PROVISIONED' | 'ORG_ADMIN_DEPROVISIONED';
+type TenantFanoutAuditAction = 'ORG_ADMIN_PROVISIONED' | 'ORG_ADMIN_DEPROVISIONED' | 'FIRM_CLIENT_OWNERSHIP_HANDED_OVER';
 type OrgAuditSource =
     | 'org_member_added'
     | 'org_member_removed'
@@ -105,6 +105,8 @@ async function emitOrgMembershipAudit(
         tenantIds: ReadonlyArray<string>;
         previousOrgRole?: OrgRole;
         newOrgRole?: OrgRole;
+        /** Per-tenant details beside the shared ones (the 1H handover's new owner). */
+        perTenant?: ReadonlyMap<string, Record<string, unknown>>;
     },
 ): Promise<void> {
     if (args.tenantIds.length === 0) return;
@@ -130,7 +132,7 @@ async function emitOrgMembershipAudit(
                 entity: 'TenantMembership',
                 entityId: args.targetUserId,
                 action: args.action,
-                detailsJson,
+                detailsJson: { ...detailsJson, ...(args.perTenant?.get(tenantId) ?? {}) },
                 requestId: ctx.requestId,
             }).catch((err: unknown) => {
                 logger.warn('org-members.audit_emit_failed', {
@@ -409,6 +411,8 @@ export interface RemoveOrgMemberResult {
     wasOrgAdmin: boolean;
     /** Deprovision fan-in result, populated only when wasOrgAdmin. */
     deprovision?: DeprovisionResult;
+    /** Audit firm only (1H): the clients the leaver owned, now owned by the remover or another Owner. */
+    handedOver?: ClientOwnershipHandover[];
 }
 
 /**
@@ -548,6 +552,7 @@ export async function removeOrgMember(
     // The fan-in and the delete commit together (#5373). The fan-in used to
     // commit on its own before a delete the last-owner trigger could still
     // refuse, leaving the member with the org role and no tenant access.
+    let handedOver: ClientOwnershipHandover[] = [];
     const deprovision = await prisma.$transaction(async (tx) => {
         let fanIn: DeprovisionResult | undefined;
         if (isOrgAdminTier(membership.role)) {
@@ -563,11 +568,31 @@ export async function removeOrgMember(
         // Audit 1b): only the assignments the firm tagged, in this
         // transaction, so a refused removal takes no client access with it.
         await releaseFirmStaffAssignments(tx, ctx.organizationId, userId);
+        // A partner who opened clients leaves an audit firm without them
+        // (Infleqt Audit 1H, decision 41): the remover takes each client the
+        // leaver was the only Owner of, and the leaver's Owner rows go, in
+        // this transaction. Inflect Compliance behaves as before.
+        if (ctx.edition === 'AUDIT') {
+            handedOver = await handOverLeaverClientOwnership(tx, ctx.organizationId, userId, ctx.userId);
+        }
         await tx.orgMembership.delete({
             where: { id: membership.id },
         });
         return fanIn;
     });
+
+    if (handedOver.length > 0) {
+        await emitOrgMembershipAudit(ctx, {
+            action: 'FIRM_CLIENT_OWNERSHIP_HANDED_OVER',
+            sourceAction: 'org_member_removed',
+            targetUserId: userId,
+            tenantIds: handedOver.map((h) => h.tenantId),
+            previousOrgRole: membership.role,
+            perTenant: new Map(
+                handedOver.map((h) => [h.tenantId, { newOwnerUserId: h.promoted ? ctx.userId : null }]),
+            ),
+        });
+    }
 
     if (deprovision && deprovision.tenantIds.length > 0) {
         await emitOrgMembershipAudit(ctx, {
@@ -588,6 +613,7 @@ export async function removeOrgMember(
         detailsJson: {
             previousRole: membership.role,
             deprovisionedTenantCount: deprovision?.deleted ?? 0,
+            ...(handedOver.length > 0 ? { handedOverClientCount: handedOver.length } : {}),
         },
     });
     if (deprovision && deprovision.deleted > 0) {
@@ -616,6 +642,7 @@ export async function removeOrgMember(
         deletedMembershipId: membership.id,
         wasOrgAdmin: isOrgAdminTier(membership.role),
         deprovision,
+        ...(handedOver.length > 0 ? { handedOver } : {}),
     };
 }
 

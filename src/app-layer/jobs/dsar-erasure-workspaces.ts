@@ -104,6 +104,9 @@ export const MEMBERSHIP_RECORD_ACTIONS: Readonly<Record<string, string>> = Objec
     // whose ADMIN row `org-provisioning.ts` created or deleted.
     ORG_ADMIN_PROVISIONED: 'org-members.ts: addOrgMember / changeOrgMemberRole fan-out (org-provisioning.ts)',
     ORG_ADMIN_DEPROVISIONED: 'org-members.ts: removeOrgMember / changeOrgMemberRole fan-in (org-provisioning.ts)',
+    // usecases/org-members.ts — an audit firm partner leaving takes no client
+    // with them (Infleqt Audit 1H): their Owner row in each client is deleted.
+    FIRM_CLIENT_OWNERSHIP_HANDED_OVER: 'org-members.ts: removeOrgMember handover (firm-client-team.ts)',
     // usecases/tenant-lifecycle.ts — `createTenantWithOwner`.
     TENANT_MEMBERSHIP_GRANTED: 'tenant-lifecycle.ts: createTenantWithOwner (also an OWN_ACTION row)',
 });
