@@ -60,6 +60,8 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantHref: () => (path: string) => `/t/acme${path}`,
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
     useCurrentUserId: () => 'auditor-1',
+    // Inflect Compliance: the panel offers no copy-forward (Infleqt Audit 1d).
+    useStoredEdition: () => undefined,
 }));
 
 const toast = { success: jest.fn(), error: jest.fn(), info: jest.fn(), warning: jest.fn(), dismiss: jest.fn() };
@@ -282,6 +284,7 @@ describe('the audit pane', () => {
         expect(swr).toHaveBeenCalledWith('/audits/evidence-requests?auditId=a-1');
         expect(screen.getByText('Evidence requests (2 open)')).toBeTruthy();
         expect(document.getElementById('new-audit-evidence-request-btn')).not.toBeNull();
+        expect(document.getElementById('copy-forward-evidence-requests-btn')).toBeNull();
         expect(document.getElementById('audit-evidence-request-link-c')?.getAttribute('href')).toBe('/t/acme/audits/requests/c');
     });
 

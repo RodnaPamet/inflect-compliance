@@ -5180,7 +5180,8 @@
         "heading": "Evidence requests ({open} open)",
         "new": "Request",
         "viewAll": "View all",
-        "none": "No evidence requests yet."
+        "none": "No evidence requests yet.",
+        "copyForward": "Copy from a prior audit"
       },
       "import": {
         "crumb": "Import",
@@ -5234,6 +5235,26 @@
           "REQUESTER_NOT_ELIGIBLE": "a requester does not do audit fieldwork",
           "REQUESTEE_NOT_ELIGIBLE": "someone asked cannot upload evidence"
         }
+      },
+      "copyForward": {
+        "title": "Copy requests from a prior audit",
+        "description": "Copy an earlier audit's evidence requests into this audit as drafts. Each draft keeps the title, description, control and people; nothing of last year's answer comes with it.",
+        "from": "Prior audit",
+        "noPriorAudit": "No other audit yet",
+        "noneInAudit": "That audit has no evidence requests.",
+        "chosen": "{count} of {total} chosen",
+        "all": "All",
+        "clear": "None",
+        "truncated": "Only the first {count} requests of that audit are listed.",
+        "submit": "Copy ({count})",
+        "created": "Drafts created: {count}",
+        "skippedHeading": "Skipped, as the title is already in this audit: {count}",
+        "adjustedHeading": "Copied with changes",
+        "peopleDropped": "left out, as they no longer qualify: {names}",
+        "controlDropped": "its control has been deleted",
+        "unnamed": "a person with no name",
+        "done": "Done",
+        "failed": "The requests could not be copied. Try again."
       }
     },
     "auditorsMoved": {
@@ -20338,6 +20359,7 @@
       "EVIDENCE_REQUEST_EVIDENCE_LINKED": "Evidence linked to a request",
       "EVIDENCE_REQUEST_EVIDENCE_UNLINKED": "Evidence unlinked from a request",
       "EVIDENCE_REQUESTS_IMPORTED": "Evidence requests imported",
+      "EVIDENCE_REQUESTS_COPIED_FORWARD": "Evidence requests copied forward",
       "FIRM_STAFF_ASSIGNED": "Firm staff assigned to client",
       "FIRM_STAFF_UNASSIGNED": "Firm staff taken off client",
       "NIS2_EXTERNAL_ASSESSMENT_CREATED": "External NIS2 assessment opened",

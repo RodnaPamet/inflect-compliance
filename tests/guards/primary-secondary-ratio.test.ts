@@ -518,6 +518,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // bundle", an inline add inside a section (the #6039 precedent). The list
 // page's header trigger only opens that dialog and is secondary (the #3687
 // key-dialog trigger precedent). Net change: zero.
+// 2026-12-11 — Infleqt Audit 1d copy-forward: 173 stays, PAID FOR. The copy
+// dialog's LAST action (Copy, and Done once it has copied: one button) is the
+// primary `modal-action-order` requires. It is bought by the vendor
+// Subprocessors tab's inline "Add", an add inside a section (the #6039 and
+// #6287 precedent). The panel's "Copy from a prior audit" trigger only opens
+// the dialog and is ghost. Net change: zero.
 const MAX_PRIMARY_COUNT = 173;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));

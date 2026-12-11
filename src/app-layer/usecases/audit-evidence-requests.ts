@@ -30,7 +30,9 @@ import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
-import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
+import { NOT_IN_EDITION } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { hashForLookup } from '@/lib/security/encryption';
 import { logger } from '@/lib/observability/logger';
@@ -42,6 +44,7 @@ import {
     EVIDENCE_REQUEST_TEXT_MAX,
     EVIDENCE_REQUEST_TITLE_MAX,
     evidenceRequestLabel,
+    MAX_PEOPLE_PER_SIDE,
     maySeeEvidenceRequest,
     TRANSITION_RULES,
     offeredActions,
@@ -406,6 +409,8 @@ export interface CreateEvidenceRequestInput {
     open?: boolean;
     /** When opening: email the people it is sent to. */
     notifyByEmail?: boolean;
+    /** Year-on-year (1d): the prior audit's request this draft was copied from, recorded on its audit row. */
+    copiedFrom?: { auditId: string; requestId: string };
 }
 
 async function assertAuditWritable(db: PrismaTx, ctx: RequestContext, auditId: string) {
@@ -500,6 +505,9 @@ export async function createEvidenceRequestInTx(
             status,
             requesterCount: requesterIds.length,
             requesteeCount: requesteeIds.length,
+            ...(input.copiedFrom
+                ? { copiedFromAuditId: input.copiedFrom.auditId, copiedFromRequestId: input.copiedFrom.requestId }
+                : {}),
         },
     });
     return row.id;
@@ -1212,6 +1220,169 @@ export async function importEvidenceRequests(
         await notifyEvidenceRequestStep(ctx, result.createdIds, 'EVIDENCE_REQUEST_OPENED');
     }
     return result;
+}
+
+// ─── Copy forward (Infleqt Audit 1d) ────────────────────────────────
+
+/** At most this many requests are copied in one act (as an import). */
+export const EVIDENCE_REQUEST_COPY_MAX = EVIDENCE_REQUEST_IMPORT_MAX_ROWS;
+
+export interface EvidenceRequestCopyResult {
+    created: number;
+    createdIds: string[];
+    /** Requests whose title is already in the audit (any case), or earlier in this copy. */
+    skipped: Array<{ label: string; title: string; reason: 'DUPLICATE_TITLE' }>;
+    /** Copies that left out a person who no longer qualifies, or a control since deleted. */
+    adjusted: Array<{
+        label: string;
+        title: string;
+        peopleDropped: Array<{ id: string; name: string | null }>;
+        controlDropped: boolean;
+    }>;
+}
+
+/**
+ * Year-on-year (Infleqt Audit 1d; owner decisions 37-40): copy chosen
+ * requests of a prior audit into another audit of the same workspace, every
+ * one as a DRAFT. Each draft keeps the title, the description, the control
+ * while it is not deleted, and the people while they still qualify for their
+ * side: the copier is always a requester, the prior requesters follow up to
+ * five, and the prior requestees who can still upload evidence. Nothing of the
+ * prior year's answer is copied — no due date, evidence, response, decision or
+ * checklist item (a checklist item belongs to its own audit). A title already
+ * in the audit is skipped, so copying twice is harmless. Only in the audit
+ * edition: Inflect Compliance behaves as before (roadmap rule 3). A draft
+ * tells nobody, so this sends no email and rings no bell.
+ */
+export async function copyEvidenceRequestsForward(
+    ctx: RequestContext,
+    input: { fromAuditId: string; toAuditId: string; requestIds: string[] },
+): Promise<EvidenceRequestCopyResult> {
+    await assertCanCreateEvidenceRequest(ctx, input.toAuditId);
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+    const ids = [...new Set(input.requestIds)];
+    if (ids.length === 0) throw badRequest('Choose at least one request to copy.', { reason: 'NOTHING_TO_COPY' });
+    if (ids.length > EVIDENCE_REQUEST_COPY_MAX) {
+        throw badRequest('At most 500 evidence requests can be copied at once.', { reason: 'TOO_MANY_REQUESTS' });
+    }
+    if (input.fromAuditId === input.toAuditId) {
+        throw badRequest('Copy requests from a different audit.', { reason: 'SAME_AUDIT' });
+    }
+
+    return runInTenantContext(ctx, async (db) => {
+        await assertAuditWritable(db, ctx, input.toAuditId);
+        const source = await db.audit.findFirst({
+            where: { id: input.fromAuditId, tenantId: ctx.tenantId, deletedAt: null },
+            select: { id: true },
+        });
+        if (!source) throw notFound('Audit not found');
+
+        const rows = await db.auditEvidenceRequest.findMany({
+            where: { tenantId: ctx.tenantId, auditId: input.fromAuditId, id: { in: ids } },
+            select: {
+                id: true,
+                number: true,
+                title: true,
+                description: true,
+                controlId: true,
+                control: { select: { deletedAt: true } },
+                requesters: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
+                requestees: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
+            },
+            orderBy: { number: 'asc' },
+            take: ids.length,
+        });
+        // Every id must be one of the prior audit's requests: one that is not
+        // reads as missing, and nothing is copied.
+        if (rows.length !== ids.length) throw notFound('Evidence request not found');
+
+        const existing = await db.auditEvidenceRequest.findMany({
+            where: { tenantId: ctx.tenantId, auditId: input.toAuditId },
+            select: { title: true },
+            take: IMPORT_EXISTING_TITLES_CAP + 1,
+        });
+        if (existing.length > IMPORT_EXISTING_TITLES_CAP) {
+            throw new ConflictError('This audit has too many evidence requests to check a copy against.', {
+                reason: 'AUDIT_TOO_LARGE_TO_COPY',
+            });
+        }
+        const seen = new Set(existing.map((r) => r.title.trim().toLowerCase()));
+
+        const people = rows.flatMap((r) => [...r.requesters, ...r.requestees].map((p) => p.userId));
+        const eligibility = await readEligibility(db, ctx, [ctx.userId, ...people]);
+
+        const out: EvidenceRequestCopyResult = { created: 0, createdIds: [], skipped: [], adjusted: [] };
+        const dropsByRow: Array<{ label: string; title: string; dropped: string[]; controlDropped: boolean }> = [];
+        for (const row of rows) {
+            const label = evidenceRequestLabel(row.number);
+            const key = row.title.trim().toLowerCase();
+            if (seen.has(key)) {
+                out.skipped.push({ label, title: row.title, reason: 'DUPLICATE_TITLE' });
+                continue;
+            }
+            seen.add(key);
+
+            const priorRequesters = row.requesters.map((p) => p.userId).filter((id) => id !== ctx.userId);
+            const requesterIds = [ctx.userId, ...priorRequesters.filter((id) => eligibility.requester.has(id))].slice(
+                0,
+                MAX_PEOPLE_PER_SIDE,
+            );
+            const requesteeIds = row.requestees
+                .map((p) => p.userId)
+                .filter((id) => eligibility.requestee.has(id) && !requesterIds.includes(id))
+                .slice(0, MAX_PEOPLE_PER_SIDE);
+            const kept = new Set([...requesterIds, ...requesteeIds]);
+            const dropped = [...new Set([...priorRequesters, ...row.requestees.map((p) => p.userId)])].filter(
+                (id) => !kept.has(id) && id !== ctx.userId,
+            );
+            const controlDropped = row.controlId !== null && (row.control === null || row.control.deletedAt !== null);
+
+            const id = await createEvidenceRequestInTx(db, ctx, {
+                auditId: input.toAuditId,
+                title: row.title,
+                description: row.description,
+                controlId: controlDropped ? null : row.controlId,
+                requesterIds: requesterIds.filter((u) => u !== ctx.userId),
+                requesteeIds,
+                open: false,
+                copiedFrom: { auditId: input.fromAuditId, requestId: row.id },
+            });
+            out.createdIds.push(id);
+            if (dropped.length > 0 || controlDropped) dropsByRow.push({ label, title: row.title, dropped, controlDropped });
+        }
+        out.created = out.createdIds.length;
+
+        const droppedIds = [...new Set(dropsByRow.flatMap((d) => d.dropped))];
+        const users = droppedIds.length
+            ? await db.user.findMany({ where: { id: { in: droppedIds } }, select: { id: true, name: true }, take: droppedIds.length })
+            : [];
+        const nameOf = new Map(users.map((u) => [u.id, u.name]));
+        out.adjusted = dropsByRow.map((d) => ({
+            label: d.label,
+            title: d.title,
+            peopleDropped: d.dropped.map((id) => ({ id, name: nameOf.get(id) ?? null })),
+            controlDropped: d.controlDropped,
+        }));
+
+        await logEvent(db, ctx, {
+            action: 'EVIDENCE_REQUESTS_COPIED_FORWARD',
+            entityType: 'Audit',
+            entityId: input.toAuditId,
+            details: `Evidence requests copied forward: ${out.created} created, ${out.skipped.length} skipped`,
+            detailsJson: {
+                category: 'custom',
+                event: 'evidence_requests_copied_forward',
+                fromAuditId: input.fromAuditId,
+                chosen: ids.length,
+                created: out.created,
+                skipped: out.skipped.length,
+                adjusted: out.adjusted.length,
+            },
+        });
+        return out;
+    });
 }
 
 /** The columns of an export, in order. Fixed English keys, so a file reads the same in every language. */

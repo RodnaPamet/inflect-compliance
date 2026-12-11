@@ -989,6 +989,18 @@ export const ImportEvidenceRequestsSchema = z
             'Import evidence requests for one audit from parsed CSV rows, as drafts or opened. People are named by email; a control by its code. A title already in the audit is skipped. Each refused row is reported with a code; it never stops the others.',
     });
 
+export const CopyEvidenceRequestsForwardSchema = z
+    .object({
+        fromAuditId: z.string().min(1).max(64),
+        toAuditId: z.string().min(1).max(64),
+        requestIds: z.array(z.string().min(1).max(64)).min(1).max(500),
+    })
+    .strict()
+    .openapi('EvidenceRequestCopyForwardRequest', {
+        description:
+            "Infleqt Audit only: copy chosen evidence requests of a prior audit into another audit of the same workspace as drafts. Each draft keeps the title, description, the control while it exists, and the people while they still qualify. A title already in the audit is skipped.",
+    });
+
 export const EvidenceRequestExportQuerySchema = z.object({ auditId: z.string().min(1).max(64) }).strict();
 
 export const LinkEvidenceToRequestSchema = z
