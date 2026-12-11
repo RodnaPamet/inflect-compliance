@@ -31,7 +31,7 @@
  */
 import 'tldraw/tldraw.css';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { createShapeId, type Editor, type TLComponents, Tldraw } from 'tldraw';
 
@@ -43,9 +43,11 @@ import {
     layoutAgentViewGraph,
 } from '@/lib/processes/agent-view/agent-canvas-graph';
 import type { AgentViewDiff } from '@/lib/processes/agent-view/agent-canvas-diff';
+import type { RunReplay } from '@/lib/processes/agent-view/agent-run-replay';
 
-import { AGENT_VIEW_NODE_SHAPE_TYPE, AgentViewNodeShapeUtil } from './AgentViewNodeShapeUtil';
+import { AGENT_VIEW_NODE_SHAPE_TYPE, AgentViewNodeShapeUtil, type AgentViewNodeShape } from './AgentViewNodeShapeUtil';
 import { useAgentViewNodeText } from './agent-view-text';
+import { reachOrder, replayMarkOf } from './replay-marks';
 import { TLDRAW_ASSET_URLS } from '../tldraw/asset-urls';
 import { TldrawReaderLanguage, TLDRAW_READER_OVERRIDES } from '../tldraw/reader-language';
 
@@ -62,39 +64,61 @@ export interface AgentCanvasViewProps {
      * (`buildAgentViewDiff`). When given, its graph is drawn, marked.
      */
     diff?: AgentViewDiff | null;
+    /**
+     * A run replayed on the view (Phase 5.4): each tool and skill node it
+     * reached is marked with the order it reached it in. Updated in place
+     * while the run is live, never by remounting the editor.
+     */
+    replay?: RunReplay | null;
     /** Test seam: the mounted editor. */
     onEditorReady?: (editor: Editor) => void;
 }
 
-export function AgentCanvasView({ projection, diff = null, onEditorReady }: AgentCanvasViewProps) {
+export function AgentCanvasView({ projection, diff = null, replay = null, onEditorReady }: AgentCanvasViewProps) {
     const textFor = useAgentViewNodeText();
     const t = useTranslations('agentCanvas');
     const graph = useMemo(() => diff?.graph ?? buildAgentViewGraph(projection), [diff, projection]);
     const positions = useMemo(() => layoutAgentViewGraph(graph), [graph]);
+    const [editor, setEditor] = useState<Editor | null>(null);
+
+    // Each node's replay mark and the badges it is drawn with. A tool or a
+    // skill can be reached by a call; the rest of the drawing is not marked.
+    const marked = useMemo(() => {
+        const order = replay ? reachOrder(replay) : {};
+        return graph.nodes.map((n) => {
+            const text = textFor(n);
+            const change = diff?.changeOf[n.id] ?? '';
+            const state = replay?.nodes[n.id];
+            const mark = replay ? replayMarkOf(state, n.kind === 'tool' || n.kind === 'skill') : '';
+            const replayBadge =
+                mark === '' || mark === 'unreached'
+                    ? []
+                    : [t('replay.note', { order: order[n.id] ?? 0, calls: state?.calls ?? 0 })];
+            const changeBadge = change === '' ? [] : [t(`diff.mark.${change}`)];
+            return { node: n, text, change, mark, badges: [...replayBadge, ...changeBadge, ...text.badges] };
+        });
+    }, [graph, textFor, diff, replay, t]);
 
     const handleMount = useCallback(
         (editor: Editor) => {
             const at = (id: string) => positions[id] ?? { x: 0, y: 0 };
             editor.createShapes(
-                graph.nodes.map((n) => {
-                    const text = textFor(n);
-                    const change = diff?.changeOf[n.id] ?? '';
-                    return {
-                        id: createShapeId(n.id),
-                        type: AGENT_VIEW_NODE_SHAPE_TYPE,
-                        x: at(n.id).x,
-                        y: at(n.id).y,
-                        props: {
-                            w: AGENT_VIEW_NODE_W,
-                            h: AGENT_VIEW_NODE_H,
-                            kind: n.kind,
-                            label: n.label,
-                            ...text,
-                            badges: change === '' ? text.badges : [t(`diff.mark.${change}`), ...text.badges],
-                            change,
-                        },
-                    };
-                }),
+                marked.map(({ node: n, text, change, mark, badges }) => ({
+                    id: createShapeId(n.id),
+                    type: AGENT_VIEW_NODE_SHAPE_TYPE,
+                    x: at(n.id).x,
+                    y: at(n.id).y,
+                    props: {
+                        w: AGENT_VIEW_NODE_W,
+                        h: AGENT_VIEW_NODE_H,
+                        kind: n.kind,
+                        label: n.label,
+                        ...text,
+                        badges,
+                        change,
+                        replay: mark,
+                    },
+                })),
             );
             editor.createShapes(
                 graph.edges.map((e) => {
@@ -119,10 +143,37 @@ export function AgentCanvasView({ projection, diff = null, onEditorReady }: Agen
             );
             editor.updateInstanceState({ isReadonly: true });
             editor.zoomToFit();
+            setEditor(editor);
             onEditorReady?.(editor);
         },
-        [graph, positions, textFor, diff, t, onEditorReady],
+        // tldraw calls `onMount` once, so a new `marked` does not remount the
+        // editor: later marks reach the shapes through the effect below.
+        [graph, positions, marked, onEditorReady],
     );
+
+    // A live replay's new marks, written onto the shapes already drawn. The
+    // instance is read-only, and tldraw drops every update while it is, so
+    // the write is bracketed exactly as the flow canvas brackets its sync.
+    useEffect(() => {
+        if (!editor) return;
+        editor.updateInstanceState({ isReadonly: false });
+        try {
+            editor.run(() => {
+                for (const { node: n, mark, badges } of marked) {
+                    const shape = editor.getShape<AgentViewNodeShape>(createShapeId(n.id));
+                    if (!shape) continue;
+                    if (shape.props.replay === mark && JSON.stringify(shape.props.badges) === JSON.stringify(badges)) continue;
+                    editor.updateShape<AgentViewNodeShape>({
+                        id: shape.id,
+                        type: AGENT_VIEW_NODE_SHAPE_TYPE,
+                        props: { replay: mark, badges },
+                    });
+                }
+            });
+        } finally {
+            editor.updateInstanceState({ isReadonly: true });
+        }
+    }, [editor, marked]);
 
     return (
         <div className="h-full w-full" data-tldraw-agent-view="true" data-process-canvas="true">

@@ -3,6 +3,8 @@ import { getTranslations } from 'next-intl/server';
 import { localizedRunSummary, localizedWorkflowName } from '@/lib/agentic/workflow-labels';
 
 import { getTenantCtx } from '@/app-layer/context';
+import { isProcessCanvasEnabled } from '@/app-layer/usecases/process-canvas-module';
+import { agentCanvasHref } from '@/lib/processes/agent-view/agent-canvas-link';
 import { getWorkflowRun } from '@/app-layer/usecases/workflow-runs';
 import { readWorkflowRunProvenance } from '@/app-layer/usecases/workflow-run-provenance';
 import { readRunDeferralView } from '@/app-layer/usecases/workflow-run-deferral-views';
@@ -134,6 +136,15 @@ export default async function AgentRunDetailPage({
             }}
             steps={steps}
             deferral={deferral}
+            // The run replayed on its agent's drawing (Phase 5.4): an agent's
+            // run only, and only where the tenant has the process-canvas
+            // module, whose segment the view lives in. A failed read offers
+            // no link, which is the module-off answer.
+            replayHref={
+                run.agentId && (await isProcessCanvasEnabled(ctx).catch(() => false))
+                    ? agentCanvasHref(tenantSlug, run.agentId, { run: run.id })
+                    : null
+            }
             // Resume and abort open with `assertCanWrite`, as on the runs list.
             canOperate={ctx.permissions?.canWrite === true}
         />

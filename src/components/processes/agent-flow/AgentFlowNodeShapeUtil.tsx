@@ -20,6 +20,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import type { FlowNodeKind } from '@/lib/agentic/agent-flow';
 
 import { AGENT_FLOW_NODE_TAXONOMY, NODE_ACCENT_BORDER, NODE_ACCENT_ICON_TONE } from '../node-taxonomy';
+import { REPLAY_BORDER } from '../agent-view/AgentViewNodeShapeUtil';
 
 export const AGENT_FLOW_NODE_SHAPE_TYPE = 'agent-flow-node' as const;
 
@@ -37,6 +38,13 @@ export type AgentFlowNodeShapeProps = {
     problems: string[];
     /** The approver's diff: 'added' | 'changed' | 'removed' | '' (unchanged or no diff). */
     change: string;
+    /**
+     * A run replayed on the flow (Phase 5.4): 'reached' | 'deviation' |
+     * 'failed' | 'unreached', or '' when no run is replayed.
+     */
+    replay: string;
+    /** The replay's translated line for this step ("2nd · 3 calls"), or ''. */
+    replayNote: string;
 };
 
 export type AgentFlowNodeShape = TLBaseShape<typeof AGENT_FLOW_NODE_SHAPE_TYPE, AgentFlowNodeShapeProps>;
@@ -50,6 +58,8 @@ export const agentFlowNodeShapeProps: RecordProps<AgentFlowNodeShape> = {
     detail: T.string,
     problems: T.arrayOf(T.string),
     change: T.string,
+    replay: T.string,
+    replayNote: T.string,
 };
 
 function metaFor(kind: string) {
@@ -70,12 +80,13 @@ export function AgentFlowNodeBody({ shape }: { shape: AgentFlowNodeShape }) {
     const broken = shape.props.problems.length > 0;
     const border = broken
         ? 'border-[color:var(--content-error)]'
-        : CHANGE_BORDER[shape.props.change] ?? NODE_ACCENT_BORDER[meta.accent];
+        : CHANGE_BORDER[shape.props.change] ?? REPLAY_BORDER[shape.props.replay] ?? NODE_ACCENT_BORDER[meta.accent];
     return (
         <HTMLContainer
             data-testid={`agent-flow-node-${shape.props.stepKey}`}
             data-kind={shape.props.kind}
             data-change={shape.props.change || 'none'}
+            data-replay={shape.props.replay || 'none'}
             data-broken={broken ? 'true' : 'false'}
             className={`flex flex-col gap-0.5 overflow-hidden rounded-md border bg-bg-default px-3 py-2 text-left ${border}`}
             style={{ width: shape.props.w, height: shape.props.h, pointerEvents: 'all' }}
@@ -85,6 +96,14 @@ export function AgentFlowNodeBody({ shape }: { shape: AgentFlowNodeShape }) {
                 <span className="truncate text-sm font-medium text-content-emphasis">{shape.props.label}</span>
             </span>
             <span className="truncate text-xs text-content-muted">{shape.props.detail}</span>
+            {shape.props.replayNote !== '' && (
+                <span
+                    data-testid={`agent-flow-replay-${shape.props.stepKey}`}
+                    className="truncate text-xs text-content-emphasis"
+                >
+                    {shape.props.replayNote}
+                </span>
+            )}
             {broken && (
                 <Tooltip content={shape.props.problems.join(' ')}>
                     <span className="truncate text-xs text-[color:var(--content-error)]">{shape.props.problems[0]}</span>
@@ -99,7 +118,7 @@ export class AgentFlowNodeShapeUtil extends ShapeUtil<AgentFlowNodeShape> {
     static override props = agentFlowNodeShapeProps;
 
     override getDefaultProps(): AgentFlowNodeShapeProps {
-        return { w: 220, h: 72, stepKey: '', kind: 'read', label: '', detail: '', problems: [], change: '' };
+        return { w: 220, h: 72, stepKey: '', kind: 'read', label: '', detail: '', problems: [], change: '', replay: '', replayNote: '' };
     }
 
     override getGeometry(shape: AgentFlowNodeShape): Rectangle2d {

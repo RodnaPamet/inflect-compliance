@@ -17,6 +17,7 @@ jest.mock('next-intl', () => ({
     useLocale: () => 'en',
 }));
 
+import type * as React from 'react';
 import { act, render } from '@testing-library/react';
 import { createShapeId, type Editor } from 'tldraw';
 
@@ -25,6 +26,7 @@ import { AGENT_VIEW_NODE_SHAPE_TYPE } from '@/components/processes/agent-view/Ag
 import type { AgentCanvasProjection } from '@/lib/agentic/agent-canvas-projection';
 import { buildAgentViewGraph } from '@/lib/processes/agent-view/agent-canvas-graph';
 import { buildAgentViewDiff, type AgentViewDiff } from '@/lib/processes/agent-view/agent-canvas-diff';
+import { replayOnTools } from '@/lib/processes/agent-view/agent-run-replay';
 
 const PROJECTION: AgentCanvasProjection = {
     agent: { id: 'a1', name: 'Posture agent', status: 'ACTIVE', autonomyLevel: 2, riskTier: 'LOW', effectiveCeiling: 2 },
@@ -55,6 +57,7 @@ const PROJECTION: AgentCanvasProjection = {
         ],
         skills: [],
         instructions: 'x',
+        flow: null,
     },
     workflows: [
         {
@@ -153,6 +156,50 @@ describe('the approver\'s diff on a live editor (Phase 2.4)', () => {
         expect(same.props.change).toBe('');
         expect(same.props.badges as string[]).not.toContain('diff.mark.removed');
         // A diff is drawn read-only, like the view.
+        expect(editor.getInstanceState().isReadonly).toBe(true);
+    });
+});
+
+describe('a run replayed on a live editor (Phase 5.4)', () => {
+    const replayOf = (...tools: string[]) =>
+        replayOnTools(
+            buildAgentViewGraph(PROJECTION).nodes.map((n) => n.id),
+            tools.map((tool, i) => ({
+                seq: i + 1,
+                kind: 'TOOL_CALL',
+                status: 'DONE',
+                tool,
+                subagent: null,
+                delegation: null,
+                inputJson: null,
+            })),
+        );
+
+    it('marks each tool the run called and the ones it did not, and keeps the editor read-only', async () => {
+        let editor: Editor | undefined;
+        const tree = (replay: ReturnType<typeof replayOf>) => (
+            <div style={{ width: 800, height: 600 }}>
+                <AgentCanvasView projection={PROJECTION} replay={replay} onEditorReady={(e) => (editor = e)} />
+            </div>
+        );
+        let rerender: ((ui: React.ReactElement) => void) | undefined;
+        await act(async () => {
+            rerender = render(tree(replayOf('get_compliance_posture'))).rerender;
+        });
+        if (!editor) throw new Error('the view did not finish mounting');
+        const mark = (id: string) => (editor!.getShape(createShapeId(id)) as unknown as Shape).props.replay;
+        expect(mark('tool:get_compliance_posture')).toBe('reached');
+        expect(mark('tool:propose_controls')).toBe('unreached');
+        // A node no call can reach carries no mark.
+        expect(mark('hub')).toBe('');
+        const reached = editor.getShape(createShapeId('tool:get_compliance_posture')) as unknown as Shape;
+        expect((reached.props.badges as string[])[0]).toBe('replay.note');
+
+        // A live run's next call is written onto the drawing in place.
+        await act(async () => {
+            rerender?.(tree(replayOf('get_compliance_posture', 'propose_controls')));
+        });
+        expect(mark('tool:propose_controls')).toBe('reached');
         expect(editor.getInstanceState().isReadonly).toBe(true);
     });
 });

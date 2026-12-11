@@ -66,6 +66,10 @@ The buttons appear in the header only while the run can take them.
 
 The page reloads with the run's new status.
 
+### Replay the run on the canvas
+
+**{{ui:agents.runs.replayOnCanvas}}**, in the header of an agent's run, opens the [agent on the canvas](agent-canvas.md#replaying-a-run) with this run drawn on it: each step of the agent's flow, or each tool it called, marked in the order the run reached it, and any step it went back to marked out of order. It is shown only where the workspace has the process canvas.
+
 ### Step through a run
 
 Above the steps, **{{ui:agents.runs.detail.scrubber.next}}** and **{{ui:agents.runs.detail.scrubber.prev}}** highlight one step at a time; the arrow keys do the same. **{{ui:agents.runs.detail.scrubber.clear}}** removes the highlight. Every step stays on the page; the highlight only marks one.

@@ -625,7 +625,7 @@ export function AgentDetailClient({
             {tab === 'coverage' && <CoverageTab {...props} />}
             {/* Read-only, and no `onChanged`: resuming or aborting a run
                 happens on the run itself, where the steps are. */}
-            {tab === 'runs' && <RunsTab {...props} />}
+            {tab === 'runs' && <RunsTab {...props} canvasHref={canvasHref} />}
             {tab === 'breaker' && (
                 <CircuitBreakerTab
                     {...props}

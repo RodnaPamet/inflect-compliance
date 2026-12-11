@@ -29,6 +29,11 @@ import { buildAgentViewGraph } from '@/lib/processes/agent-view/agent-canvas-gra
 import type { AgentViewDiff } from '@/lib/processes/agent-view/agent-canvas-diff';
 import { ShadedRow } from '@/components/ui/shaded-row';
 
+import { AgentRunReplay, type AgentRunReplayInput } from './AgentRunReplay';
+
+/** Why a replay asked for by `?run=` cannot be drawn. Said, never hidden. */
+export type ReplayUnavailable = 'NOT_PERMITTED' | 'NOT_FOUND' | 'NOT_THIS_AGENT';
+
 /** tldraw needs `window`; the editor loads in the browser only, inside this segment. */
 const AgentCanvasView = dynamic(
     () => import('@/components/processes/agent-view/AgentCanvasView').then((m) => m.AgentCanvasView),
@@ -42,6 +47,8 @@ export function AgentCanvasClient({
     projection,
     diff = null,
     compareUnavailable = false,
+    replay = null,
+    replayUnavailable = null,
 }: {
     tenantSlug: string;
     projection: AgentCanvasProjection;
@@ -49,6 +56,10 @@ export function AgentCanvasClient({
     diff?: AgentViewDiff | null;
     /** A comparison was asked for and there is none to draw: said, not hidden. */
     compareUnavailable?: boolean;
+    /** A run replayed on the drawing (Phase 5.4), when the page was opened with `?run=`. */
+    replay?: AgentRunReplayInput | null;
+    /** A replay was asked for and cannot be drawn. */
+    replayUnavailable?: ReplayUnavailable | null;
 }) {
     const t = useTranslations('agentCanvas');
     const tAdmin = useTranslations('admin');
@@ -106,6 +117,11 @@ export function AgentCanvasClient({
                         {t(`profileAbsent.${profile.state}`)}
                     </InlineNotice>
                 )}
+                {replayUnavailable !== null && (
+                    <InlineNotice variant="warning" data-testid="agent-canvas-replay-unavailable">
+                        {t(`replay.unavailable.${replayUnavailable}`)}
+                    </InlineNotice>
+                )}
                 {compareUnavailable && (
                     <InlineNotice variant="warning" data-testid="agent-canvas-diff-unavailable">
                         {t('diff.unavailable')}
@@ -139,14 +155,16 @@ export function AgentCanvasClient({
                         )}
                     </div>
                 )}
-                {diff === null && profile.state === 'SHOWN' && !profile.inForce && (
+                {diff === null && replay === null && profile.state === 'SHOWN' && !profile.inForce && (
                     <InlineNotice variant="warning" data-testid="agent-canvas-version-not-in-force">
                         {t('versionNotInForce', { version: profile.version, status: profile.status })}
                     </InlineNotice>
                 )}
-                <p className="text-sm text-content-muted">{t('legend')}</p>
+                {replay === null && <p className="text-sm text-content-muted">{t('legend')}</p>}
 
-                {tab === 'canvas' && (
+                {tab === 'canvas' && replay !== null && <AgentRunReplay projection={projection} input={replay} />}
+
+                {tab === 'canvas' && replay === null && (
                     <div
                         className="h-[70vh] min-h-96 overflow-hidden rounded-lg border border-border-default"
                         data-testid="agent-canvas-surface"
