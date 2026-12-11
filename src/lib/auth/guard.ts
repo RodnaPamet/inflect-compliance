@@ -719,6 +719,61 @@ export function checkExternalAuditorAccess(
         : 'deny';
 }
 
+// ── Client gate (Infleqt Audit 2a, #6231) ────────────────────────────
+
+/**
+ * The only tenant paths the edge admits a `CLIENT` to — tenant templates, each
+ * matched as the path itself or a sub-path on a SEGMENT boundary, GET or HEAD
+ * only in deploy 1:
+ *
+ *   - `/t/[slug]/client`      the Client's screens, in their own frame beside
+ *     `(app)` (owner decision 2026-12-11, as for the External auditor);
+ *   - `/api/t/[slug]/client`  their API (Phase 3).
+ *
+ * Plus the MFA challenge and enrolment paths (`isMfaAllowedPath`), any method,
+ * for the reason the External auditor's gate gives. The role is rung 0 with an
+ * all-false permission set, so every other route refuses it anyway; this list
+ * keeps a route added later from leaking to it. GET/HEAD only until Phase 3
+ * adds the namespace's writes, each with its own test. A non-canonical path is
+ * refused.
+ *
+ * The edge only PRE-FILTERS: `getTenantCtx`, `getLegacyCtx` and the `(app)`
+ * layout refuse the role on the server. Pinned by
+ * `tests/unit/client-edge-allowlist.test.ts`.
+ */
+import { CLIENT_PATH_PREFIXES } from './client-paths';
+export { CLIENT_PATH_PREFIXES };
+export { clientHome } from './client-paths';
+
+/**
+ * The tenant to send a refused Client home to, or `null` when this gate has
+ * nothing to say: not a tenant path, no claim entry for its tenant (a capped
+ * claim defers to the server gates), another role there, or a path the role
+ * may reach.
+ */
+export function clientRefusalSlug(
+    pathname: string,
+    method: string | null | undefined,
+    memberships: ReadonlyArray<{ slug: string; role: string }> | null | undefined,
+): string | null {
+    const urlSlug = extractTenantSlugFromPath(pathname);
+    if (!urlSlug) return null;
+    const here = memberships?.find((m) => m.slug === urlSlug);
+    if (here?.role !== 'CLIENT') return null;
+    return checkClientAccess(pathname, method) === 'deny' ? urlSlug : null;
+}
+
+export function checkClientAccess(pathname: string, method: string | null | undefined): 'allow' | 'deny' {
+    if (isMfaAllowedPath(pathname)) return 'allow';
+    const m = (method ?? '').toUpperCase();
+    if (m !== 'GET' && m !== 'HEAD') return 'deny';
+    const template = tenantPathTemplate(pathname);
+    if (!template) return 'deny';
+    return CLIENT_PATH_PREFIXES.some((prefix) => template === prefix || template.startsWith(`${prefix}/`))
+        ? 'allow'
+        : 'deny';
+}
+
 /**
  * The static directories beside `[agentId]` under
  * `src/app/api/t/[tenantSlug]/admin/agents/`. A single segment after

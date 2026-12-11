@@ -103,6 +103,9 @@ const EXEMPT_FILES = new Set<string>([
     // no product navigation for a trail to point into — the role reaches
     // nothing above it.
     "src/app/t/[tenantSlug]/external-audit/page.tsx",
+    // The Client's home (Infleqt Audit 2a): its own frame beside `(app)`, as
+    // the External auditor's, with no product navigation above it.
+    "src/app/t/[tenantSlug]/client/page.tsx",
 
     // ── Resource-scoped sub-pages ───────────────────────────────
     // The parent detail page already owns the breadcrumb context;

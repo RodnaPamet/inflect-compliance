@@ -1,0 +1,19 @@
+-- CLIENT tenant role (Infleqt Audit 2a, #6231), deploy 1 of 2.
+--
+-- A Prisma client generated before a value of an enum it reads fails the whole
+-- read when it meets a row carrying it (measured for AI_ADMIN, #3699). This
+-- deploy only ADDS the value: every reader of TenantMembership.role handles it,
+-- and nothing writes it until deploy 2 (2c, a firm Owner or Admin's
+-- invitation), so no running container can read a role its Prisma client does
+-- not know.
+--
+-- ADD VALUE, never RENAME or DROP: an added value breaks no cast an old
+-- container emits. APPENDED (no BEFORE/AFTER) on purpose: job actor pickers
+-- sort TenantMembership.role ascending to find the most senior member, and
+-- this role holds no tenant authority at all (rung 0, an all-false permission
+-- set), so it must sort last. enums.prisma declares it last too.
+--
+-- Alone in its migration: a value added by ADD VALUE cannot be used in the
+-- same transaction that adds it. The CHECKs that name it are widened by
+-- 20261211160100_built_in_scope_roles_client.
+ALTER TYPE "Role" ADD VALUE IF NOT EXISTS 'CLIENT';

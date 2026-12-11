@@ -9,9 +9,9 @@ import { AssistantLauncher } from '@/components/assistant/AssistantLauncher';
 import { AssistantTopBarButton } from '@/components/assistant/AssistantTopBarButton';
 import { CommandPaletteTopBarButton } from '@/components/command-palette';
 import { AssistantPageContextProvider } from '@/components/assistant/assistant-page-context';
-import { appFrameRefusesViewer } from '@/lib/server/external-auditor-frame.server';
+import { appFrameRefusalHome } from '@/lib/server/external-auditor-frame.server';
 import { headers } from 'next/headers';
-import { externalAuditHome, PATHNAME_HEADER } from '@/lib/auth/guard';
+import { PATHNAME_HEADER } from '@/lib/auth/guard';
 import { editionAdmitsPage, editionHome } from '@/lib/edition/edition';
 import { AUDIT_BRAND_INITIALS } from '@/lib/edition/brand';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
@@ -44,16 +44,14 @@ export default async function AppLayout({
         redirect('/login');
     }
 
-    // An External auditor's screens have their own frame (#6041, owner
-    // decision 2026-12-02); this one is never theirs, MFA pages aside. Before
-    // anything renders, so no shell component calls an API it is refused.
+    // An External auditor's and a Client's screens have their own frames
+    // (#6041, Infleqt Audit 2a); this one is never theirs, MFA pages aside.
+    // Before anything renders, so no shell component calls an API it is refused.
     const { tenantSlug } = await params;
-    if (
-        session.user.id &&
-        (await appFrameRefusesViewer({ userId: session.user.id, tenantSlug, memberships: session.user.memberships }))
-    ) {
-        redirect(externalAuditHome(tenantSlug));
-    }
+    const confinedHome = session.user.id
+        ? await appFrameRefusalHome({ userId: session.user.id, tenantSlug, memberships: session.user.memberships })
+        : null;
+    if (confinedHome) redirect(confinedHome);
 
     // The workspace's product edition (Infleqt Audit 0b): a page outside it is
     // not rendered, whatever the session's claim said at the edge.

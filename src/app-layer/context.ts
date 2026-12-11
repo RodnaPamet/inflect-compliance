@@ -10,7 +10,7 @@ import {
     verifyApiKey,
 } from '@/lib/auth/api-key-auth';
 import { badRequest, forbidden, notFound, unauthorized } from '@/lib/errors/types';
-import { assertEditionAdmitsRequest } from '@/lib/edition/tenant-edition';
+import { assertEditionAdmitsRequest, readTenantEdition } from '@/lib/edition/tenant-edition';
 import { NOT_IN_EDITION, coerceEdition, editionAdmitsOrgPath } from '@/lib/edition/edition';
 import prisma from '@/lib/prisma';
 import { getOrgPermissions, getPermissionsForRole, parsePermissionsJson } from '@/lib/permissions';
@@ -20,7 +20,7 @@ import { assertSsoEnforcementAdmits } from '@/lib/auth/sso-enforcement';
 import { ENTRA_GATE_REFUSAL, isRefusedByEntraGate } from '@/lib/auth/entra-gate-scope';
 import { assertAgentKeyMayActAtRest } from '@/lib/agentic/agent-key-rest-gate';
 import { WORKSPACE_MFA_REQUIRED, workspaceStillAsksThisSession } from '@/lib/auth/workspace-mfa';
-import { externalAuditHome, isMfaAllowedPath } from '@/lib/auth/guard';
+import { clientHome, externalAuditHome, isMfaAllowedPath } from '@/lib/auth/guard';
 import { assertApiKeyMayReachPath } from '@/lib/auth/api-key-path-scope';
 import { resolveExternalAuditAuthority } from '@/lib/external-audit/authority';
 
@@ -112,6 +112,37 @@ function refuseExternalAuditorOutright(membershipRole: string): void {
     }
 }
 
+/** The refusal a Client gets from the product's own contexts (Infleqt Audit 2a). */
+export const CLIENT_SCOPE = 'CLIENT_SCOPE' as const;
+
+/**
+ * A Client never gets the product's tenant context (Infleqt Audit 2a, #6231),
+ * for the External auditor's reason: its reach is its own scope, read through
+ * its own namespace (Phase 3), and refusing it here keeps a route that forgot
+ * to check a key from serving it anything. The MFA APIs are the one exception,
+ * by the request's own path. An API request gets a 403; a page is sent to the
+ * namespace's home. A helper taking the role as a value, for the reason
+ * `refuseExternalAuditorOutright` gives.
+ */
+async function assertNotClient(
+    membershipRole: string,
+    tenantSlug: string,
+    req: NextRequest | undefined,
+): Promise<void> {
+    if (membershipRole !== 'CLIENT') return;
+    if (req && isMfaAllowedPath(new URL(req.url).pathname)) return;
+    if (req) throw forbidden(CLIENT_SCOPE, { reason: CLIENT_SCOPE });
+    const { redirect } = await import('next/navigation');
+    redirect(clientHome(tenantSlug));
+}
+
+/** `getLegacyCtx`'s half: no exception at all. */
+function refuseClientOutright(membershipRole: string): void {
+    if (membershipRole === 'CLIENT') {
+        throw forbidden(CLIENT_SCOPE, { reason: CLIENT_SCOPE });
+    }
+}
+
 export async function getTenantCtx(
     params: { tenantSlug: string },
     req?: NextRequest
@@ -168,6 +199,8 @@ export async function getTenantCtx(
     await assertWorkspaceMfaSatisfied(session, ctx.tenant.id, ctx.tenant.slug, req);
     // An External auditor reaches only its own namespace (#6041).
     await assertNotExternalAuditor(ctx.membership.role, ctx.tenant.slug, req);
+    // A Client reaches only its own namespace (Infleqt Audit 2a).
+    await assertNotClient(ctx.membership.role, ctx.tenant.slug, req);
     // The workspace's product edition (Infleqt Audit 0b): an API request for a
     // path outside it is refused here, the authority behind the edge's claim.
     await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
@@ -260,6 +293,68 @@ export async function getExternalAuditCtx(
     };
 }
 
+/** `getClientCtx`'s refusal of every other role and of an API key (Infleqt Audit 2a). */
+export const NOT_CLIENT = 'NOT_CLIENT' as const;
+
+function refuseUnlessClient(membershipRole: string): void {
+    if (membershipRole !== 'CLIENT') {
+        throw forbidden(NOT_CLIENT, { reason: NOT_CLIENT });
+    }
+}
+
+/** An API key never reaches the Client's namespace: a Client is a person. */
+function refuseApiKeyForClient(req: NextRequest | undefined): void {
+    const header = req?.headers.get('authorization') ?? '';
+    if (/^Bearer\s+iflk_/i.test(header)) {
+        throw forbidden(NOT_CLIENT, { reason: NOT_CLIENT });
+    }
+}
+
+/** A Client exists only in an audit firm's client workspace. */
+function refuseOutsideAuditEdition(edition: string): void {
+    if (edition !== 'AUDIT') {
+        throw forbidden(NOT_IN_EDITION, { reason: NOT_IN_EDITION });
+    }
+}
+
+/**
+ * The context of the Client's own namespace (Infleqt Audit 2a, #6231; read by
+ * Phase 3's routes and pages): the tenant gates `getTenantCtx` applies, then
+ * the membership MUST be a `CLIENT`'s and the workspace an audit firm's.
+ * Refuses an API key and every other role (`NOT_CLIENT`), and a workspace
+ * outside the audit edition (`NOT_IN_EDITION`). `getTenantCtx` refuses this
+ * role, so the two builders never admit the same caller. What a Client may
+ * read is its scope (Phase 2b), not anything on this context.
+ */
+export async function getClientCtx(params: { tenantSlug: string }, req?: NextRequest): Promise<RequestContext> {
+    refuseApiKeyForClient(req);
+    const session = await getSessionOrThrow();
+    const requestId = getRequestId(req);
+    const ctx = await resolveTenantContext(params, session.userId);
+    if (isOutsideSsoScope(session.ssoTenantId, ctx.tenant.id)) {
+        throw forbidden(SSO_SCOPE_REFUSAL);
+    }
+    if (isRefusedByEntraGate(session.entraGateDeniedTenantIds, ctx.tenant.id)) {
+        throw forbidden(ENTRA_GATE_REFUSAL);
+    }
+    await assertSsoEnforcementAdmits(session, ctx.tenant.id, ctx.membership.role);
+    await assertWorkspaceMfaSatisfied(session, ctx.tenant.id, ctx.tenant.slug, req);
+    refuseUnlessClient(ctx.membership.role);
+    refuseOutsideAuditEdition(await readTenantEdition({ organizationId: ctx.tenant.organizationId }));
+    mergeRequestContext({ tenantId: ctx.tenant.id, userId: session.userId });
+
+    return {
+        requestId,
+        userId: session.userId,
+        tenantId: ctx.tenant.id,
+        tenantSlug: ctx.tenant.slug,
+        role: ctx.role,
+        membershipRole: ctx.membership.role,
+        permissions: ctx.permissions,
+        appPermissions: ctx.appPermissions,
+    };
+}
+
 /**
  * Builds a RequestContext for legacy API routes that don't have tenantSlug in params.
  * Resolves tenant from the session JWT's tenantId field.
@@ -290,6 +385,7 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
     // Flat legacy routes are never an External auditor's (#6041), MFA included:
     // those APIs are tenant-scoped.
     refuseExternalAuditorOutright(ctx.membership.role);
+    refuseClientOutright(ctx.membership.role);
     await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
 
     // Enrich the observability context with tenant and user info

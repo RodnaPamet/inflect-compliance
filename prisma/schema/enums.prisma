@@ -58,6 +58,19 @@ enum Role {
   /// from the External auditors pane, written with its grant;
   /// `external-auditor-role-writers.test.ts` holds the census.
   EXTERNAL_AUDITOR
+  /// CLIENT — a person at the audited company, in an audit firm's client
+  /// workspace (Infleqt Audit Phase 2, #6231). Rung 0 with an all-false
+  /// permission set: what it may read and do is its own scope (the evidence
+  /// requests asked of it, Phase 2b), never a permission key, and it reaches
+  /// only `/t/:slug/client/**` (the edge, `getTenantCtx` and the `(app)` layout
+  /// refuse everything else).
+  ///
+  /// LAST on purpose, as the two above: job actor pickers order by `role asc`,
+  /// and this role holds no tenant authority at all.
+  ///
+  /// Added in two deploys. Deploy 1 (this value) has NO writer;
+  /// `client-role-writers.test.ts` holds the census.
+  CLIENT
 }
 
 /// Hub-and-spoke organization roles (Epic O-1).

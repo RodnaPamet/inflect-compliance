@@ -24,6 +24,7 @@ import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
 import prisma from '@/lib/prisma';
 import type { Role } from '@prisma/client';
 import { externalAuditHome } from '@/lib/auth/external-audit-paths';
+import { clientHome } from '@/lib/auth/client-paths';
 
 export interface WorkspaceDestination {
     slug: string;
@@ -97,11 +98,14 @@ export async function readSignInDestinations(
 
 /**
  * A workspace's front door for the role held there: the dashboard, except for
- * an External auditor, whose screens are its own namespace (#6041) — the edge
- * would refuse the dashboard and redirect anyway.
+ * an External auditor and a Client, whose screens are their own namespaces
+ * (#6041, Infleqt Audit 2a) — the edge would refuse the dashboard and redirect
+ * anyway.
  */
 export function workspaceHome(w: Pick<WorkspaceDestination, 'slug' | 'role'>): string {
-    return w.role === 'EXTERNAL_AUDITOR' ? externalAuditHome(w.slug) : `/t/${w.slug}/dashboard`;
+    if (w.role === 'EXTERNAL_AUDITOR') return externalAuditHome(w.slug);
+    if (w.role === 'CLIENT') return clientHome(w.slug);
+    return `/t/${w.slug}/dashboard`;
 }
 
 /**

@@ -103,6 +103,21 @@
   (`FIRM_CLIENT_OWNERSHIP_HANDED_OVER`). A partner who owns clients cannot
   remove themselves (`CLIENT_OWNERSHIP_NEEDS_HANDOVER`). Inflect Compliance
   behaves as before.
+- **The Client role, read but not written** (2a, deploy 1 of 2). `Role` has a
+  `CLIENT` value, last in the enum, for a person at the audited company. It
+  holds no permission and sits on rung 0, as the External auditor does. It
+  reaches only `/t/<slug>/client` and GET `/api/t/<slug>/client/**` (plus the
+  MFA challenge and enrolment), held three times: the edge
+  (`checkClientAccess`), `getTenantCtx` / `getLegacyCtx` (`CLIENT_SCOPE`), and
+  the `(app)` layout, which sends it to its own namespace. The namespace has its
+  own context builder, `getClientCtx`, which admits only a Client of an audit
+  edition workspace (`NOT_CLIENT`, `NOT_IN_EDITION`) and refuses an API key,
+  and its own frame: the workspace's name, a sign-out, and nothing shared yet.
+  It is in both built-in-scope CHECKs (so never a custom role), never group
+  mapped, picked by no job actor picker, and never moved into a firm role on
+  the members page or by a campaign (`CLIENT_MEMBERSHIP_STAYS_CLIENT`). Nothing
+  writes the value: no invitation, role change, SCIM, Entra mapping or JIT path
+  accepts it. Its one writer, the firm's invitation, is step 2c.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -165,6 +180,8 @@ only the requests asked of their company and a dashboard of them.
 | 39 | (1d) Copy-forward is Infleqt Audit's only; Inflect Compliance behaves as before. |
 | 40 | (1d) A request whose title is already in the audit is skipped, as the CSV import does. |
 | 41 | (1H) A partner who opened clients leaves the firm without them: the partner or manager removing them becomes each such client's Owner, and the leaver's membership goes. |
+| 42 | (2a) A Client's pages live at `/t/<slug>/client`, and their API at `/api/t/<slug>/client`. |
+| 43 | (2a) The role is labelled Client, in Bulgarian Клиент. |
 
 ## Rules every step obeys
 

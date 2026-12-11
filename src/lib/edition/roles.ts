@@ -21,7 +21,7 @@ import type { ProductEdition } from './edition';
 export const ROLE_NOT_IN_EDITION = 'ROLE_NOT_IN_EDITION' as const;
 
 /** The tenant roles an audit-edition workspace holds. An ALLOWLIST: a new role is outside it. */
-export const AUDIT_EDITION_TENANT_ROLES: readonly string[] = ['OWNER', 'ADMIN', 'AUDITOR', 'EXTERNAL_AUDITOR'];
+export const AUDIT_EDITION_TENANT_ROLES: readonly string[] = ['OWNER', 'ADMIN', 'AUDITOR', 'EXTERNAL_AUDITOR', 'CLIENT'];
 
 /** Whether a workspace of this edition may hold a membership with this role. */
 export function editionAdmitsTenantRole(edition: ProductEdition, role: string): boolean {

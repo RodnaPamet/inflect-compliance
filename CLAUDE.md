@@ -1062,6 +1062,23 @@ new tenant-membership creation path).
   display name is the ONE person the namespace names. Areas are read-only
   `EntityListPage` lists (no selection) with a side sheet; a pack opens
   `SharedPackView`, the share page's rendering, over the people-free payload.
+- **`CLIENT` holds nothing, reaches one namespace, and has no writer yet**
+  (Infleqt Audit 2a, #6231, deploy 1 of 2; `docs/infleqt-audit-roadmap.md`).
+  A person at an audited company, in an audit-edition workspace. It is built
+  exactly as `EXTERNAL_AUDITOR` above: the enum's LAST value, rung 0, an
+  all-false set (`noPermissions()`), in `BUILT_IN_SCOPE_ROLES` (both CHECKs
+  widened by `20261211160100`) and `NEVER_GROUP_MAPPED_ROLES`, in no writers'
+  list, excluded by the two job actor pickers that exclude the External
+  auditor, and never moved into a firm role (members page, campaign MODIFY:
+  409 `CLIENT_MEMBERSHIP_STAYS_CLIENT`). It reaches only `/t/:slug/client/**`
+  and GET `/api/t/:slug/client/**` (plus MFA), held three times: the edge
+  (`checkClientAccess` / `clientRefusalSlug`, `src/lib/auth/client-paths.ts`),
+  `getTenantCtx` / `getLegacyCtx` (`CLIENT_SCOPE`), and the `(app)` layout
+  (`appFrameRefusalHome` sends each confined role to its own home). The
+  namespace's builder is `getClientCtx`: a Client only (`NOT_CLIENT`), an
+  audit-edition workspace only (`NOT_IN_EDITION`), never an API key.
+  `tests/unit/client-role-writers.test.ts` is the census, with an EMPTY
+  `WRITERS`; the firm's client invitation (2c) is the one writer to add there.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two

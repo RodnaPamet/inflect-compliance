@@ -143,6 +143,8 @@ const ROLE_HIERARCHY: Record<Role, number> = {
     AI_ADMIN: 1,
     // #6041 — below the chain: `hasMinRole(x, 'READER')` is false.
     EXTERNAL_AUDITOR: 0,
+    // Infleqt Audit 2a — below the chain, as EXTERNAL_AUDITOR.
+    CLIENT: 0,
 };
 
 export function hasMinRole(userRole: Role, minRole: Role): boolean {

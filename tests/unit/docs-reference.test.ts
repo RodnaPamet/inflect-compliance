@@ -44,7 +44,7 @@ describe('roles and permissions — agrees with the permission code', () => {
     };
 
     it('lists every role of the enum and every key of PERMISSION_SCHEMA, once each', () => {
-        expect(matrix.roles).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR']);
+        expect(matrix.roles).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT']);
         const keys = matrix.rows.map((r) => `${r.area}.${r.action}`);
         const expected = Object.entries(PERMISSION_SCHEMA).flatMap(([a, actions]) => actions.map((x) => `${a}.${x}`));
         expect(keys).toEqual(expected);

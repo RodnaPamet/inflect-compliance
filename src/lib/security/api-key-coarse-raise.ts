@@ -66,8 +66,8 @@ import type { PermissionMode } from './assert-permission';
  * lowest coarse rung first. A tie (READER and AI_ADMIN
  * share rung 1) keeps the enum's order; it never matters, because a raise needs
  * a rung strictly above the baseline and every key context starts at rung 1 or
- * higher. EXTERNAL_AUDITOR (#6041) sorts first, on rung 0, and holds no key, so
- * `lowestBuiltInRoleHolding` never returns it.
+ * higher. EXTERNAL_AUDITOR (#6041) and CLIENT (Infleqt Audit 2a) sort first,
+ * on rung 0, and hold no key, so `lowestBuiltInRoleHolding` never returns them.
  */
 const BUILT_IN_ROLES_ASCENDING: readonly Role[] = TENANT_ROLES
     .map((role, index) => ({ role, index }))

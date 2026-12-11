@@ -115,7 +115,8 @@ export async function resolveEmissionActor(tenantId: string): Promise<string | n
     const member = await prisma.tenantMembership.findFirst({
         // Never an outside party (#6041): an External auditor is not the
         // tenant's accountable person, even in a tenant with nobody else.
-        where: { tenantId, status: 'ACTIVE', role: { not: 'EXTERNAL_AUDITOR' } },
+        // Nor a Client (Infleqt Audit 2a): a person at the audited company.
+        where: { tenantId, status: 'ACTIVE', role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT'] } },
         orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
         select: { userId: true },
     });

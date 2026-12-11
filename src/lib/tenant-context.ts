@@ -49,6 +49,9 @@ const ROLE_ORDER: Record<Role, number> = {
     // auditor's reach is its own grant on the request context
     // (`ctx.externalAudit`), never this ladder or a permission key.
     EXTERNAL_AUDITOR: 0,
+    // Infleqt Audit 2a — rung 0, as the External auditor: a Client's reach is
+    // its own scope, never this ladder or a permission key.
+    CLIENT: 0,
 };
 
 /**
