@@ -109,6 +109,7 @@ import { runMessage } from '@/lib/agentic/flue/run-message';
 import { readRecordedRunDriver, readStoredDriverMode } from '@/lib/agentic/agent-driver-stored-mode';
 import { assertManagedAgentsOn } from '@/lib/agentic/managed-agents-switch';
 import { agentProfilesOn, assertMayManageProfiles, profileContentHash } from './agent-profiles';
+import { profileIdOfRuleTarget } from '@/lib/agentic/profile-rule-target';
 
 export type ProfileRunRefusal =
     | 'PROFILES_DISABLED'
@@ -125,6 +126,7 @@ export type ProfileRunRefusal =
     | 'PROFILE_TEST_RUN_KEY'
     | 'PROFILE_TRIGGER_REQUIRED'
     | 'PROFILE_TRIGGER_NOT_ALLOWED'
+    | 'PROFILE_NO_VERSION_IN_FORCE'
     | 'AD_HOC_QUESTION_USE_QUESTIONS_ROUTE';
 
 function refuse(reason: ProfileRunRefusal, message: string, extra: Record<string, unknown> = {}): AppError {
@@ -444,6 +446,38 @@ export async function resolveRunDefinition(
         throw refuse('PROFILE_VERSION_NOT_APPROVED', 'This version carries a setting this build does not recognise.');
     }
     return { def };
+}
+
+/**
+ * The run key an automation rule's target starts NOW (langflow 5.3, owner
+ * decision 2026-12-11): a rule FOLLOWS its profile's version in force.
+ *
+ * A rule names `agent-profile:<profileId>` (or, saved before 5.3, a versioned
+ * key); either becomes the run key of the version approved and in force at
+ * this moment, which the resolver then admits with every check it makes of any
+ * profile key (approval, hash, trigger, engine). Anything that is not a
+ * profile target (a registered workflow, a malformed or Test-run key) is
+ * returned unchanged, for the resolver to start or refuse by name. A profile
+ * with no version in force is refused here by name, before a run row exists.
+ */
+export async function profileRunKeyInForce(ctx: RequestContext, ruleTarget: string): Promise<string> {
+    if (!isProfileRunKey(ruleTarget)) return ruleTarget;
+    const profileId = profileIdOfRuleTarget(ruleTarget);
+    if (profileId === null) return ruleTarget;
+    const profile = await runInTenantContext(ctx, (db) =>
+        db.agentProfile.findFirst({
+            where: { id: profileId, tenantId: ctx.tenantId },
+            select: { currentApprovedVersion: true },
+        }),
+    );
+    if (!profile) throw refuse('PROFILE_NOT_FOUND', 'No agent profile answers to this key in this workspace.');
+    if (profile.currentApprovedVersion === null) {
+        throw refuse(
+            'PROFILE_NO_VERSION_IN_FORCE',
+            'The rule follows this profile\'s approved version in force, and no version is in force. Approve one.',
+        );
+    }
+    return profileRunKey(profileId, profile.currentApprovedVersion);
 }
 
 /**

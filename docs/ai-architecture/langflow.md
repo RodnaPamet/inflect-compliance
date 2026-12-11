@@ -811,9 +811,24 @@ same canvas. A checkpoint can be drawn only once an engine will honour it.
       tab's Test run is disabled for a flow only while it draws a step the
       workspace's engine does not perform (`flowStepsNotRun`). The Anthropic
       row names the step labels.
-- [ ] 5.3 Invocation from the canvas: the existing `agent` node's
+- [x] 5.3 Invocation from the canvas: the existing `agent` node's
       `INVOKE_AGENT` rule takes `workflowKey = agent-profile:<id>@v<n>`, and
       its picker lists approved versions. No new action type.
+      - The picker has offered the agent's approved version in force since
+        #3752, which only runs when that version allows the Automation
+        trigger. Built 2026-12-11 with the owner's decision that day: **a
+        rule follows the version in force.** It stores the version-free key
+        `agent-profile:<profileId>` (`src/lib/agentic/profile-rule-target.ts`),
+        and the dispatcher turns it into the run key of the version approved
+        when the rule fires (`profileRunKeyInForce`), which the resolver then
+        admits with every check it makes of a profile key; the run records the
+        exact version. A rule pinned to a version before this stopped running
+        the day a newer one was approved, and said so nowhere on the canvas;
+        such a key follows too, and the builder shows and re-saves it as the
+        follow key. Following never widens the trigger: a version in force
+        that does not allow Automation is refused by name
+        (`PROFILE_TRIGGER_NOT_ALLOWED`), and a profile with none in force is
+        `PROFILE_NO_VERSION_IN_FORCE`.
 - [ ] 5.4 Replay on every agent view, not only drawn flows.
       - For a drawn flow, the overlay highlights the node each step
         corresponds to, and a step taken out of the drawn order is shown as a

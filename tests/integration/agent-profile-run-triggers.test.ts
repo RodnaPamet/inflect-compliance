@@ -56,6 +56,7 @@ import {
 import { resolvePinnedRunDefinition } from '@/app-layer/usecases/agent-profile-runs';
 import type { AgentProfileVersionInput } from '@/app-layer/schemas/agent-profile.schemas';
 import { profileRunKey, type ProfileTrigger } from '@/lib/agentic/agent-profile';
+import { profileFollowKey } from '@/lib/agentic/profile-rule-target';
 import type { RequestContext } from '@/app-layer/types';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
@@ -330,6 +331,50 @@ describeFn("a profile version's allowedTriggers decides every start path (real D
                 ['SUBAGENT', 'rater'],
             ]);
             expect(def?.profile?.subagents?.map((s) => s.name)).toEqual(['rater']);
+        });
+    });
+
+    // Phase 5.3 (owner decision 2026-12-11): a rule FOLLOWS its profile's
+    // version in force. It names the profile; the run records the version.
+    describe('an automation rule follows the version in force (Phase 5.3)', () => {
+        const approveNextPlain = async (): Promise<number> => {
+            const created = await createAgentProfileVersion(author(), AGENTS.automation, version(['AUTOMATION']));
+            await submitAgentProfileVersion(author(), AGENTS.automation, created.version);
+            await approveAgentProfileVersion(reviewer(), AGENTS.automation, created.version, {
+                instructionsHash: created.instructionsHash,
+            });
+            return created.version;
+        };
+        const runKeyOf = async (runId: string) =>
+            (await prisma.workflowRun.findUniqueOrThrow({ where: { id: runId }, select: { workflowKey: true } })).workflowKey;
+
+        it('the version-free key starts the version in force, and the run records that version', async () => {
+            const inForce = await approveNextPlain();
+            const out = await invoke(AGENTS.automation, profileFollowKey(PROFILE_IDS.automation));
+            expect(out.refusal).toBeNull();
+            expect(await runKeyOf(out.runId!)).toBe(profileRunKey(PROFILE_IDS.automation, inForce));
+        });
+
+        it('a rule saved with a superseded version follows too, instead of being refused', async () => {
+            const inForce = await approveNextPlain();
+            expect(inForce).toBeGreaterThan(1);
+            const out = await invoke(AGENTS.automation, profileRunKey(PROFILE_IDS.automation, 1));
+            expect(out.refusal).toBeNull();
+            expect(await runKeyOf(out.runId!)).toBe(profileRunKey(PROFILE_IDS.automation, inForce));
+        });
+
+        it('following does not widen the trigger: a version in force that does not allow AUTOMATION is refused', async () => {
+            const follow = profileFollowKey(PROFILE_IDS.testRunOnly);
+            expect(await reasonOf(invoke(AGENTS.testRunOnly, follow))).toBe('PROFILE_TRIGGER_NOT_ALLOWED');
+            expect(await runsOf(KEYS.testRunOnly)).toBe(0);
+        });
+
+        it('a profile this workspace does not hold is refused by name, before any run row', async () => {
+            expect(await reasonOf(invoke(AGENTS.automation, profileFollowKey('nosuchprofile')))).toBe('PROFILE_NOT_FOUND');
+        });
+
+        it('another agent\'s profile is refused: a profile runs as its own agent', async () => {
+            expect(await reasonOf(invoke(AGENTS.ask, profileFollowKey(PROFILE_IDS.automation)))).toBe('PROFILE_AGENT_MISMATCH');
         });
     });
 });

@@ -71,7 +71,7 @@ export interface ProfileVersionView {
 }
 
 export interface ProfileView {
-    profile: { profileId: string; currentApprovedVersion: number | null; runKey: string | null } | null;
+    profile: { profileId: string; currentApprovedVersion: number | null; runKey: string | null; followKey: string } | null;
     versions: ProfileVersionView[];
     options: { tools: string[]; skills: ProfileSkillOption[] };
     /** The server's `ProfileTestRunState` (Step 2c): available, or why not. */
