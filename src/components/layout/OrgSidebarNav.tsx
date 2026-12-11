@@ -1,5 +1,6 @@
 'use client';
 
+import { orgRoleLabel } from '@/lib/edition/roles';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
@@ -276,7 +277,7 @@ export function OrgSidebarContent({ user, onLogout, onNavClick, onToggleCollapse
                             rationale — brand orange on cream is below AA for
                             small text. */}
                         <p className="text-xs text-content-muted">
-                            {tOrgRoles.has?.(org.role) ? tOrgRoles(org.role) : org.role}
+                            {orgRoleLabel(tOrgRoles, org.edition ?? 'COMPLIANCE', org.role)}
                         </p>
                     </div>
                 )}

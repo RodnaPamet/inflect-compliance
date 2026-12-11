@@ -60,6 +60,8 @@ export const POST = withApiErrorHandling(
             kind: 'organization',
             spaceName: ctx.orgSlug,
             roleLabel: ORG_ROLE_LABEL[body.role] ?? body.role,
+            // An audit firm's email names the role in the firm's words (1c).
+            ...(ctx.edition === 'AUDIT' ? { role: body.role, edition: ctx.edition } : {}),
             expiresAt: result.invite.expiresAt,
         });
 

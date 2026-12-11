@@ -47,6 +47,15 @@ export function useOrgContext(): OrgContextValue {
     return ctx;
 }
 
+/**
+ * The organization's product edition, for wording only (Infleqt Audit 1c role
+ * names). Outside a provider it reads as the whole product, never throws:
+ * the gates are on the server.
+ */
+export function useOrgEdition(): ProductEdition {
+    return useContext(OrgContext)?.edition ?? 'COMPLIANCE';
+}
+
 /** Granular org permission flags for UI rendering logic. */
 export function useOrgPermissions(): OrgPermissionSet {
     return useOrgContext().permissions;

@@ -21022,6 +21022,14 @@
           "READER": "Reader",
           "AUDITOR": "Auditor",
           "EXTERNAL_AUDITOR": "External auditor"
+        },
+        "roleAudit": {
+          "OWNER": "Partner",
+          "ADMIN": "Manager",
+          "AUDITOR": "Auditor",
+          "ORG_OWNER": "Partner",
+          "ORG_ADMIN": "Manager",
+          "ORG_READER": "Auditor"
         }
       },
       "riskReport": {

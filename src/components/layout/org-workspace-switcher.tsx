@@ -32,6 +32,7 @@
  * the popover are link targets only.
  */
 
+import { orgRoleLabel, tenantRoleLabel } from '@/lib/edition/roles';
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { Check, ChevronsUpDown } from 'lucide-react';
@@ -78,8 +79,8 @@ export function OrgWorkspaceSwitcher({
     // Roles as words (#4842): rows read "org · admin" from the stored value.
     const tOrgRoles = useTranslations('orgRoles');
     const tRoles = useTranslations('roles');
-    const orgRoleLabel = (role: string) => (tOrgRoles.has(role) ? tOrgRoles(role) : role);
-    const roleLabel = (role: string) => (tRoles.has(role) ? tRoles(role) : role);
+    const orgRoleLabelOf = (role: string, edition?: 'AUDIT') => orgRoleLabel(tOrgRoles, edition ?? 'COMPLIANCE', role);
+    const roleLabel = (role: string, edition?: 'AUDIT') => tenantRoleLabel(tRoles, edition ?? 'COMPLIANCE', role);
     const { orgName, orgSlug } = useOrgContext();
     const [open, setOpen] = useState(false);
     const close = useCallback(() => setOpen(false), []);
@@ -128,7 +129,7 @@ export function OrgWorkspaceSwitcher({
                                                 {isActive && orgName ? orgName : o.slug}
                                             </span>
                                             <span className="break-words text-xs text-content-subtle">
-                                                {orgRoleLabel(o.role)}
+                                                {orgRoleLabelOf(o.role, o.edition)}
                                             </span>
                                         </span>
                                     </span>
@@ -169,7 +170,7 @@ export function OrgWorkspaceSwitcher({
                                             {m.slug}
                                         </span>
                                         <span className="break-words text-xs text-content-subtle">
-                                            {roleLabel(m.role)}
+                                            {roleLabel(m.role, m.edition)}
                                         </span>
                                     </span>
                                 </span>

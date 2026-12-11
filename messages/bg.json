@@ -21022,6 +21022,14 @@
           "READER": "читател",
           "AUDITOR": "одитор",
           "EXTERNAL_AUDITOR": "външен одитор"
+        },
+        "roleAudit": {
+          "OWNER": "Партньор",
+          "ADMIN": "Мениджър",
+          "AUDITOR": "Одитор",
+          "ORG_OWNER": "Партньор",
+          "ORG_ADMIN": "Мениджър",
+          "ORG_READER": "Одитор"
         }
       },
       "riskReport": {

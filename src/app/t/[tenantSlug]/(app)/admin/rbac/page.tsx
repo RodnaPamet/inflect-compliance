@@ -1,4 +1,6 @@
 import { getTranslations } from 'next-intl/server';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { editionTenantRoleOptions, tenantRoleLabelKey } from '@/lib/edition/roles';
 import { getPermissionsForRole, type PermissionSet } from '@/lib/permissions';
 import prisma from '@/lib/prisma';
 import type { Role } from '@prisma/client';
@@ -42,7 +44,12 @@ export default async function RbacPage({
     // A key with no catalogue string falls back legibly, never to a dotted path.
     const has = (tr: { has?: (k: string) => boolean }, key: string) =>
         typeof tr.has === 'function' && tr.has(key);
-    const roleLabel = (role: string) => (has(tRoles, role) ? tRoles(role as Parameters<typeof tRoles>[0]) : role);
+    // An audit firm's workspace shows its three roles, in the firm's words (1c).
+    const edition = await readTenantEdition({ tenantId: ctx.tenantId });
+    const roleLabel = (role: string) => {
+        const key = tenantRoleLabelKey(edition, role);
+        return has(tRoles, key) ? tRoles(key as Parameters<typeof tRoles>[0]) : role;
+    };
     const resourceLabel = (domain: string) =>
         has(t, `resourceLabels.${domain}`) ? t(`resourceLabels.${domain}` as Parameters<typeof t>[0]) : domain;
     const actionLabel = (action: string) =>
@@ -80,7 +87,15 @@ export default async function RbacPage({
     // A READER of roles, so every built-in role has a column — AI_ADMIN
     // (#3699) included: the matrix documents what a role grants. EXTERNAL_AUDITOR
     // (#6041) is an all-false column: its reach is its own grant, not a key.
-    const roles: Role[] = ['OWNER', 'ADMIN', 'EDITOR', 'AUDITOR', 'READER', 'AI_ADMIN', 'EXTERNAL_AUDITOR'];
+    const roles: Role[] = editionTenantRoleOptions(edition, [
+        'OWNER',
+        'ADMIN',
+        'EDITOR',
+        'AUDITOR',
+        'READER',
+        'AI_ADMIN',
+        'EXTERNAL_AUDITOR',
+    ] as Role[]);
     const permissionMatrix: Record<Role, PermissionSet> = {
         OWNER: getPermissionsForRole('OWNER'),
         ADMIN: getPermissionsForRole('ADMIN'),

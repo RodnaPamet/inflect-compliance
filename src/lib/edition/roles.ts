@@ -58,3 +58,24 @@ export function tenantRoleLabelKey(edition: ProductEdition, role: string): strin
 export function orgRoleLabelKey(edition: ProductEdition, role: string): string {
     return (edition === 'AUDIT' && AUDIT_ORG_ROLE_LABELS[role]) || role;
 }
+
+/** The slice of a next-intl translator the label functions use, client or server. */
+export interface RoleLabelTranslator {
+    (key: string): string;
+    has(key: string): boolean;
+}
+
+/**
+ * A tenant role's display name in this edition, from the `roles` namespace;
+ * the stored value when this build has no word for it.
+ */
+export function tenantRoleLabel(t: RoleLabelTranslator, edition: ProductEdition, role: string): string {
+    const key = tenantRoleLabelKey(edition, role);
+    return t.has(key) ? t(key) : role;
+}
+
+/** An organization role's display name in this edition, from the `orgRoles` namespace. */
+export function orgRoleLabel(t: RoleLabelTranslator, edition: ProductEdition, role: string): string {
+    const key = orgRoleLabelKey(edition, role);
+    return t.has(key) ? t(key) : role;
+}

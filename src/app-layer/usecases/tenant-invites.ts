@@ -15,7 +15,7 @@
  *
  * @module usecases/tenant-invites
  */
-import { coerceEdition } from '@/lib/edition/edition';
+import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
 import { editionAdmitsTenantRole } from '@/lib/edition/roles';
 import { assertEditionAdmitsTenantRole } from '@/lib/edition/tenant-edition';
 import { randomBytes } from 'crypto';
@@ -442,6 +442,8 @@ export interface InvitePreview {
     tenantName: string;
     tenantSlug: string;
     role: Role;
+    /** The workspace's product edition, for the role's name (Infleqt Audit 1c). */
+    edition: ProductEdition;
     expiresAt: Date;
     /** True iff the signed-in user's email matches the invite email. */
     matchesSession: boolean;
@@ -464,7 +466,7 @@ export async function previewInviteByToken(
     const invite = await prisma.tenantInvite.findUnique({
         where: { token },
         include: {
-            tenant: { select: { name: true, slug: true } },
+            tenant: { select: { name: true, slug: true, organization: { select: { productEdition: true } } } },
         },
     });
 
@@ -481,6 +483,7 @@ export async function previewInviteByToken(
         tenantName: invite.tenant.name,
         tenantSlug: invite.tenant.slug,
         role: invite.role,
+        edition: coerceEdition(invite.tenant.organization?.productEdition ?? null),
         expiresAt: invite.expiresAt,
         matchesSession,
     };

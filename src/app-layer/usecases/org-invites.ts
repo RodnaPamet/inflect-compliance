@@ -25,6 +25,7 @@
  *
  * @module usecases/org-invites
  */
+import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
 import { randomBytes } from 'crypto';
 import type { OrgInvite, OrgRole } from '@prisma/client';
 import { OrgAuditAction } from '@prisma/client';
@@ -63,6 +64,8 @@ export interface OrgInvitePreview {
     organizationName: string;
     organizationSlug: string;
     role: OrgRole;
+    /** The organization's product edition, for the role's name (Infleqt Audit 1c). */
+    edition: ProductEdition;
     expiresAt: Date;
     /** True iff the signed-in user's email matches the invite email. */
     matchesSession: boolean;
@@ -298,7 +301,7 @@ export async function previewOrgInviteByToken(
     const invite = await prisma.orgInvite.findUnique({
         where: { token },
         include: {
-            organization: { select: { name: true, slug: true } },
+            organization: { select: { name: true, slug: true, productEdition: true } },
         },
     });
 
@@ -315,6 +318,7 @@ export async function previewOrgInviteByToken(
         organizationName: invite.organization.name,
         organizationSlug: invite.organization.slug,
         role: invite.role,
+        edition: coerceEdition(invite.organization.productEdition),
         expiresAt: invite.expiresAt,
         matchesSession,
     };

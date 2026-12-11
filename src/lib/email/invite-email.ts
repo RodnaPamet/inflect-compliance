@@ -15,6 +15,8 @@
  *
  * Mirrors the send shape of `src/lib/auth/email-verification.ts`.
  */
+import type { ProductEdition } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { sendEmail } from '@/lib/mailer';
 import { logger } from '@/lib/observability/logger';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/locale-constants';
@@ -45,6 +47,8 @@ export interface InviteEmailParams {
      * catalogue does not word falls back to `roleLabel`.
      */
     role?: string;
+    /** The space's product edition, when the caller already holds it (an organization invite). */
+    edition?: ProductEdition;
     /** Display name of the inviting admin, if known. */
     invitedByName?: string | null;
     /** Invite expiry, for the "expires in N days" line. */
@@ -77,6 +81,22 @@ async function inviteLocale(tenantId: string | undefined): Promise<Locale> {
  */
 const WORDED_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'EXTERNAL_AUDITOR']);
 
+/** The roles an audit firm's invite names in the firm's words (`invite.roleAudit`). */
+const AUDIT_WORDED_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN', 'AUDITOR', 'ORG_OWNER', 'ORG_ADMIN', 'ORG_READER']);
+
+/** The workspace's edition, or the whole product when it cannot be read: wording only. */
+async function inviteEdition(tenantId: string): Promise<ProductEdition> {
+    try {
+        return await readTenantEdition({ tenantId });
+    } catch (err) {
+        logger.warn('invite.email_edition_unreadable', {
+            component: 'invite-email',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return 'COMPLIANCE';
+    }
+}
+
 function daysUntil(expiresAt: Date, now: Date): number {
     return Math.max(
         1,
@@ -108,7 +128,16 @@ export async function sendInviteEmail(
 
     const locale = await inviteLocale(tenantId);
     const { t } = await emailWording(locale);
-    const roleText = role && WORDED_ROLES.has(role) ? t(`invite.role.${role}`) : roleLabel;
+    // An audit firm names its roles Partner, Manager and Auditor (Infleqt
+    // Audit 1c). A workspace invite's edition is its workspace's; an
+    // organization invite says its own.
+    const audit = (params.edition ?? (tenantId ? await inviteEdition(tenantId) : 'COMPLIANCE')) === 'AUDIT';
+    const roleText =
+        role && audit && AUDIT_WORDED_ROLES.has(role)
+            ? t(`invite.roleAudit.${role}`)
+            : role && WORDED_ROLES.has(role)
+              ? t(`invite.role.${role}`)
+              : roleLabel;
     const inviter = invitedByName?.trim();
     const days = daysUntil(expiresAt, now);
     const subject = t('invite.subject', { space: spaceName });

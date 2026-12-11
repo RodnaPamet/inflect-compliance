@@ -26,6 +26,8 @@
  * preset-${role}, roles-error, roles-success.
  */
 
+import { useEdition } from '@/lib/edition/use-edition';
+import { editionTenantRoleOptions, tenantRoleLabel } from '@/lib/edition/roles';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { apiErrorMessage } from '@/lib/api-error';
@@ -140,6 +142,7 @@ function catalogueLabel(t: Translator, key: string, fallback: string): string {
 function useRolesPageText() {
     const t = useTranslations('admin');
     const tRoles = useTranslations('roles');
+    const edition = useEdition();
     return useMemo(() => {
         const resource = (domain: string) =>
             catalogueLabel(t as Translator, `resourceLabels.${domain}`, domain);
@@ -153,10 +156,13 @@ function useRolesPageText() {
             return t('roles.permissionLabel', { resource: resource(domain), action: action(act) });
         };
         /** A built-in role's display label (`roles.*`), falling back to the code. */
-        const roleLabel = (role: string) =>
-            typeof tRoles.has === 'function' && tRoles.has(role) ? tRoles(role) : role;
-        return { t, resource, action, permission, roleLabel };
-    }, [t, tRoles]);
+        const roleLabel = (role: string) => tenantRoleLabel(tRoles, edition, role);
+        // An audit firm's workspace builds custom roles on Manager or Auditor
+        // only; the server refuses to assign one built on another (1c).
+        const baseRoles = editionTenantRoleOptions(edition, BASE_ROLES);
+        const defaultBase: Role = edition === 'AUDIT' ? 'AUDITOR' : 'READER';
+        return { t, resource, action, permission, roleLabel, baseRoles, defaultBase };
+    }, [t, tRoles, edition]);
 }
 
 const BASE_ROLES: Role[] = ['ADMIN', 'EDITOR', 'AUDITOR', 'READER'];
@@ -395,7 +401,7 @@ function RoleForm({
     submitLabel: string;
 }) {
     const labels = useRolesPageText();
-    const { t, roleLabel } = labels;
+    const { t, roleLabel, baseRoles, defaultBase } = labels;
     // The editor's own permissions, as the server resolved them for this
     // request's tenant (custom-role aware). The server refuses a role that
     // grants more than these (`assertGrantWithinOwnAuthority`).
@@ -409,18 +415,18 @@ function RoleForm({
     const baseAdminLocked = nonAdminCarriers > 0 && initial?.baseRole !== 'ADMIN';
     const baseRoleOptions: ComboboxOption[] = useMemo(
         () =>
-            BASE_ROLES.map((r) => ({
+            baseRoles.map((r) => ({
                 value: r,
                 label: roleLabel(r),
                 ...(r === 'ADMIN' && baseAdminLocked ? { disabledTooltip: t('roles.baseAdminMembershipOnly') } : {}),
             })),
-        [roleLabel, baseAdminLocked, t],
+        [roleLabel, baseAdminLocked, t, baseRoles],
     );
     const [name, setName] = useState(initial?.name ?? '');
     const [description, setDescription] = useState(initial?.description ?? '');
-    const [baseRole, setBaseRole] = useState<Role>(initial?.baseRole ?? 'READER');
+    const [baseRole, setBaseRole] = useState<Role>(initial?.baseRole ?? defaultBase);
     const [permissions, setPermissions] = useState<PermissionSet>(
-        () => initial?.permissionsJson ?? withinHeld(getPermissionsForRole('READER'), held),
+        () => initial?.permissionsJson ?? withinHeld(getPermissionsForRole(defaultBase), held),
     );
     const [showGrid, setShowGrid] = useState(!!initial);
 

@@ -43,6 +43,7 @@
  *     simpler list rendering for clarity.
  */
 
+import { orgRoleLabel, tenantRoleLabel } from '@/lib/edition/roles';
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -60,6 +61,8 @@ export interface TenantSwitcherMembership {
     slug: string;
     role: string;
     tenantId: string;
+    /** The workspace's edition when it is not the whole product: its roles carry the firm's names (1c). */
+    edition?: 'AUDIT';
 }
 
 /**
@@ -73,6 +76,7 @@ export interface TenantSwitcherOrgMembership {
     slug: string;
     role: string;
     organizationId: string;
+    edition?: 'AUDIT';
 }
 
 export interface TenantSwitcherProps {
@@ -128,8 +132,8 @@ export function TenantSwitcher({
     // value. A role this build has no word for is shown as stored.
     const tOrgRoles = useTranslations('orgRoles');
     const tRoles = useTranslations('roles');
-    const orgRoleLabel = (role: string) => (tOrgRoles.has(role) ? tOrgRoles(role) : role);
-    const roleLabel = (role: string) => (tRoles.has(role) ? tRoles(role) : role);
+    const orgRoleLabelOf = (role: string, edition?: 'AUDIT') => orgRoleLabel(tOrgRoles, edition ?? 'COMPLIANCE', role);
+    const roleLabel = (role: string, edition?: 'AUDIT') => tenantRoleLabel(tRoles, edition ?? 'COMPLIANCE', role);
     const { tenantName, tenantSlug } = useTenantContext();
     const [open, setOpen] = useState(false);
     const close = useCallback(() => setOpen(false), []);
@@ -171,7 +175,7 @@ export function TenantSwitcher({
                                                 {o.slug}
                                             </span>
                                             <span className="break-words text-xs text-content-subtle">
-                                                {orgRoleLabel(o.role)}
+                                                {orgRoleLabelOf(o.role, o.edition)}
                                             </span>
                                         </span>
                                     </span>
@@ -213,7 +217,7 @@ export function TenantSwitcher({
                                                 {m.slug}
                                             </span>
                                             <span className="break-words text-xs text-content-subtle">
-                                                {roleLabel(m.role)}
+                                                {roleLabel(m.role, m.edition)}
                                             </span>
                                         </span>
                                     </span>

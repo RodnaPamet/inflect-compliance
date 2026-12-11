@@ -1,5 +1,7 @@
 'use client';
 
+import { useOrgEdition } from '@/lib/org-context-provider';
+import { orgRoleLabel, tenantRoleLabel } from '@/lib/edition/roles';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ScrollText } from 'lucide-react';
@@ -224,28 +226,44 @@ function onOff(t: OrgTranslate, value: unknown): string {
  * the details payload is authoritative; this is just a glance-friendly
  * projection, with stored role, level and status values put into words.
  */
-export function summarize(t: OrgTranslate, row: AuditRow): string {
+/**
+ * How the summary names roles. The page's own words by default; an audit firm
+ * passes its own (Partner, Manager, Auditor — Infleqt Audit 1c).
+ */
+export interface RoleWords {
+    org(role: unknown): string;
+    workspace(role: unknown): string;
+}
+
+function pageRoleWords(t: OrgTranslate): RoleWords {
+    return {
+        org: (role) => word(t, ORG_ROLE_LABEL_KEY, role),
+        workspace: (role) => word(t, WORKSPACE_ROLE_LABEL_KEY, role),
+    };
+}
+
+export function summarize(t: OrgTranslate, row: AuditRow, roles: RoleWords = pageRoleWords(t)): string {
     const d = row.detailsJson as Record<string, unknown> | null;
     if (!d) return '';
     switch (row.action) {
         case 'ORG_MEMBER_ADDED':
-            return t('audit.roleSummary', { role: word(t, ORG_ROLE_LABEL_KEY, d.role) }) +
+            return t('audit.roleSummary', { role: roles.org(d.role) }) +
                 (typeof d.provisionedTenantCount === 'number' && d.provisionedTenantCount > 0
                     ? t('audit.provisionedSuffix', { count: d.provisionedTenantCount })
                     : '');
         case 'ORG_MEMBER_REMOVED':
-            return t('audit.wasSummary', { role: word(t, ORG_ROLE_LABEL_KEY, d.previousRole) }) +
+            return t('audit.wasSummary', { role: roles.org(d.previousRole) }) +
                 (typeof d.deprovisionedTenantCount === 'number' && d.deprovisionedTenantCount > 0
                     ? t('audit.deprovisionedSuffix', { count: d.deprovisionedTenantCount })
                     : '');
         case 'ORG_MEMBER_ROLE_CHANGED':
-            return `${word(t, ORG_ROLE_LABEL_KEY, d.previousRole)} → ${word(t, ORG_ROLE_LABEL_KEY, d.newRole)}`;
+            return `${roles.org(d.previousRole)} → ${roles.org(d.newRole)}`;
         case 'ORG_ADMIN_PROVISIONED_TO_TENANTS':
         case 'ORG_ADMIN_DEPROVISIONED_FROM_TENANTS':
             return typeof d.tenantCount === 'number'
                 ? t('audit.tenantCountSummary', {
                       count: d.tenantCount,
-                      role: word(t, WORKSPACE_ROLE_LABEL_KEY, d.role ?? 'ADMIN'),
+                      role: roles.workspace(d.role ?? 'ADMIN'),
                   })
                 : '';
         case 'ORG_INVITE_CREATED':
@@ -258,10 +276,10 @@ export function summarize(t: OrgTranslate, row: AuditRow): string {
                     readableField(row.invitee?.email ?? null) ??
                     readableField(typeof d.email === 'string' ? d.email : null) ??
                     '—',
-                role: word(t, ORG_ROLE_LABEL_KEY, d.role),
+                role: roles.org(d.role),
             });
         case 'ORG_INVITE_REDEEMED':
-            return t('audit.joinedAsSummary', { role: word(t, ORG_ROLE_LABEL_KEY, d.role) });
+            return t('audit.joinedAsSummary', { role: roles.org(d.role) });
         case 'ORG_THREAT_LEVEL_SET':
             return t('audit.levelSummary', { level: word(t, THREAT_TIER_KEY, d.level) });
         case 'ORG_MATURITY_RATING_SET':
@@ -309,6 +327,18 @@ export function summarize(t: OrgTranslate, row: AuditRow): string {
 
 export function AuditLogTable({ orgSlug, initialRows, initialNextCursor }: Props) {
     const t = useTranslations('org');
+    const tOrgRoles = useTranslations('orgRoles');
+    const tRoles = useTranslations('roles');
+    const edition = useOrgEdition();
+    // An audit firm's log names its roles Partner, Manager and Auditor (1c).
+    const roleWords = useMemo<RoleWords | undefined>(() => {
+        if (edition !== 'AUDIT') return undefined;
+        const asText = (role: unknown) => (typeof role === 'string' && role ? role : '');
+        return {
+            org: (role) => (asText(role) ? orgRoleLabel(tOrgRoles, edition, asText(role)) : '—'),
+            workspace: (role) => (asText(role) ? tenantRoleLabel(tRoles, edition, asText(role)) : '—'),
+        };
+    }, [edition, tOrgRoles, tRoles]);
     const [rows, setRows] = useState<AuditRow[]>(initialRows);
     const [cursor, setCursor] = useState<string | null>(initialNextCursor);
     const [loading, setLoading] = useState(false);
@@ -437,12 +467,12 @@ export function AuditLogTable({ orgSlug, initialRows, initialNextCursor }: Props
                     header: t('audit.colSummary'),
                     cell: ({ row }) => (
                         <span className="text-sm text-content-muted">
-                            {summarize(t, row.original)}
+                            {summarize(t, row.original, roleWords)}
                         </span>
                     ),
                 },
             ]),
-        [t],
+        [t, roleWords],
     );
 
     return (

@@ -18,6 +18,8 @@
  * the viewport-clamp pattern that ListPageShell exists for.
  */
 
+import { useEdition } from '@/lib/edition/use-edition';
+import { editionTenantRoleOptions, tenantRoleLabel } from '@/lib/edition/roles';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { Card, cardVariants } from '@/components/ui/card';
 import { useMemo, useState, useEffect, useCallback } from 'react';
@@ -180,13 +182,18 @@ export default function MembersAdminPage() {
     const tenantHref = useTenantHref();
     // A role's display label (`roles.*`), falling back to the raw value for one
     // the catalogue does not know rather than throwing.
+    // In an audit firm's workspace the roles carry the firm's names, and only
+    // Partner, Manager and Auditor are offered (Infleqt Audit 1c; the server
+    // refuses the rest, `ROLE_NOT_IN_EDITION`).
+    const edition = useEdition();
+    const defaultInviteRole = edition === 'AUDIT' ? 'AUDITOR' : 'READER';
     const roleLabel = useCallback(
-        (role: string) => (tRoles.has(role) ? tRoles(role) : role),
-        [tRoles],
+        (role: string) => tenantRoleLabel(tRoles, edition, role),
+        [tRoles, edition],
     );
     const roleOptions: ComboboxOption[] = useMemo(
-        () => ROLES.map((r) => ({ value: r, label: roleLabel(r) })),
-        [roleLabel],
+        () => editionTenantRoleOptions(edition, ROLES).map((r) => ({ value: r, label: roleLabel(r) })),
+        [roleLabel, edition],
     );
     // Moving a member into or out of AI_ADMIN is an OWNER's change (#3699).
     const canManageOwnerRoles = usePermissions().admin.owner_management;
@@ -205,11 +212,14 @@ export default function MembersAdminPage() {
     );
     const roleChangeOptions: ComboboxOption[] = useMemo(
         () =>
-            [...ROLES, ...(canManageOwnerRoles ? OWNER_ONLY_ROLE_CHANGE_ROLES : [])].map((r) => ({
+            editionTenantRoleOptions(edition, [
+                ...ROLES,
+                ...(canManageOwnerRoles ? OWNER_ONLY_ROLE_CHANGE_ROLES : []),
+            ]).map((r) => ({
                 value: r,
                 label: roleLabel(r),
             })),
-        [roleLabel, canManageOwnerRoles],
+        [roleLabel, canManageOwnerRoles, edition],
     );
 
     // ─── State ───
@@ -236,7 +246,7 @@ export default function MembersAdminPage() {
     // Invite form
     const [showInvite, setShowInvite] = useState(false);
     const [inviteEmail, setInviteEmail] = useState('');
-    const [inviteRole, setInviteRole] = useState<string>('READER');
+    const [inviteRole, setInviteRole] = useState<string>(defaultInviteRole);
     const [inviting, setInviting] = useState(false);
 
     // Role change
@@ -356,7 +366,7 @@ export default function MembersAdminPage() {
                 typeof data?.url === 'string' ? `${window.location.origin}${data.url}` : null,
             );
             setInviteEmail('');
-            setInviteRole('READER');
+            setInviteRole(defaultInviteRole);
             setShowInvite(false);
             await fetchMembers();
         } catch (err) {
@@ -1328,7 +1338,7 @@ export default function MembersAdminPage() {
                                 hideSearch
                                 id="invite-role-select"
                                 selected={roleOptions.find(o => o.value === inviteRole) ?? null}
-                                setSelected={(opt) => setInviteRole(opt?.value ?? 'READER')}
+                                setSelected={(opt) => setInviteRole(opt?.value ?? defaultInviteRole)}
                                 options={roleOptions}
                                 matchTriggerWidth
                             />
