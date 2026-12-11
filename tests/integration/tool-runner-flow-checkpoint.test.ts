@@ -17,10 +17,6 @@
  *   • B: Abort rejects a parked checkpoint and ends the run; a checkpoint left
  *     past its window is failed by the nightly sweep, and cannot be resumed.
  *   • Neither tenant's instructions reach the other's model.
- *
- * `RUNS_FLOW_STEPS` performs CHECKPOINT on no engine until deploy 2 flips the
- * Tool Runner's entry, so this suite runs the engine with that one entry on
- * (the mock below); everything else is the build's own.
  */
 const envOverride: Record<string, string | undefined> = {
     AGENT_PROFILES: '1',
@@ -43,18 +39,6 @@ jest.mock('@/app-layer/jobs/queue', () => ({
         return undefined;
     }),
 }));
-// Deploy 2's flip, for this suite only: the Tool Runner performs CHECKPOINT.
-jest.mock('@/lib/agentic/agent-profile', () => {
-    const actual = jest.requireActual('@/lib/agentic/agent-profile') as typeof import('@/lib/agentic/agent-profile');
-    return {
-        ...actual,
-        flowStepKindsNotRun: (driver: Parameters<typeof actual.flowStepKindsNotRun>[0], flow: Parameters<typeof actual.flowStepKindsNotRun>[1]) =>
-            actual.flowStepKindsNotRun(
-                driver,
-                driver === 'tool-runner' ? { stepsSpec: flow.stepsSpec.filter((s) => s.kind !== 'CHECKPOINT') } : flow,
-            ),
-    };
-});
 
 import { PrismaClient, type Role } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
