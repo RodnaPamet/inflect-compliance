@@ -50,12 +50,15 @@ import { performance } from 'node:perf_hooks';
 import { readSeedSet } from './build-seed-set';
 import {
     D_L4_3_RECALL_MARGIN,
+    DEPLOYMENT_PROBE,
     EMBED_CANDIDATES,
     PROBE_BATCH,
     PROBE_SAMPLES,
     PROBE_WARMUP,
     RERANK_CANDIDATES,
     RERANK_DEPTH,
+    RERANK_DEPTHS,
+    DECIDED_EMBED_MODEL,
     TEI_CPU_IMAGE,
     embedCandidate,
     teiCpuRefusal,
@@ -69,8 +72,12 @@ import {
     RECORD_SCHEMA,
     computeAggregates,
     decideD_L4_3,
+    percentile,
+    rerankChoices,
     scoreRecord,
     type BenchmarkRecord,
+    type DeploymentProbe,
+    type RerankChoice,
     type LatencyProbe,
     type RecordedAnswer,
     type RetrieverSeedSet,
@@ -197,6 +204,44 @@ export function teiArgs(model: string, revision: string, cacheDir: string, withT
     return args;
 }
 
+/**
+ * The `docker run` arguments for the deployment-shaped probe: the same engine
+ * and model, under the limits and hardening `tei-embed` runs with in
+ * production (`deploy/docker-compose.prod.yml`) and its port 8080, since a
+ * container with every capability dropped cannot bind port 80. The memory
+ * limit is generous on purpose: the probe measures the peak, it does not cap
+ * it. The weights are already in the cache from the quality stage.
+ */
+export function teiDeploymentArgs(model: string, revision: string, cacheDir: string): string[] {
+    if (!COMMIT.test(revision)) throw new Error(`refusing to start TEI for ${model} without a commit (got ${revision})`);
+    const mem = `${DEPLOYMENT_PROBE.memoryMiB}m`;
+    return [
+        'run', '-d', '--name', CONTAINER,
+        '--cpus', String(DEPLOYMENT_PROBE.cpus), '--cpu-shares', '512',
+        '--memory', mem, '--memory-swap', mem,
+        '--read-only', '--tmpfs', '/tmp:size=64m',
+        '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--pids-limit', '256',
+        '-p', `127.0.0.1:${HOST_PORT}:8080`,
+        '-v', `${cacheDir}:/data`,
+        TEI_CPU_IMAGE, '--model-id', model, '--revision', revision, '--port', '8080',
+        '--auto-truncate', '--max-client-batch-size', '64',
+    ];
+}
+
+/** The container's cgroup v2 `memory.peak` in MiB, or null where the runner does not expose it. */
+function memoryPeakMiB(): number | null {
+    try {
+        const id = docker(['inspect', '-f', '{{.Id}}', CONTAINER]).trim();
+        for (const dir of [`/sys/fs/cgroup/system.slice/docker-${id}.scope`, `/sys/fs/cgroup/docker/${id}`]) {
+            const file = path.join(dir, 'memory.peak');
+            if (fs.existsSync(file)) return Math.round(Number(fs.readFileSync(file, 'utf-8').trim()) / 1048576);
+        }
+    } catch {
+        // Unreadable: reported as null, never as zero.
+    }
+    return null;
+}
+
 /** Thrown before any container starts, for a candidate TEI CPU refuses by its own source. */
 class EngineRefusedError extends Error {}
 
@@ -208,9 +253,14 @@ async function commitFor(model: string, pinned: string | null): Promise<string> 
     return hub.sha;
 }
 
-async function startTei(model: string, revision: string, cacheDir: string): Promise<{ tei: Tei; info: TeiInfo }> {
+async function startTei(
+    model: string,
+    revision: string,
+    cacheDir: string,
+    args: readonly string[] = teiArgs(model, revision, cacheDir, Boolean(process.env.HF_TOKEN)),
+): Promise<{ tei: Tei; info: TeiInfo }> {
     stopContainer();
-    docker(teiArgs(model, revision, cacheDir, Boolean(process.env.HF_TOKEN)));
+    docker([...args]);
 
     const tei = new Tei();
     const deadline = Date.now() + READY_TIMEOUT_MS;
@@ -294,6 +344,45 @@ function finalise(set: RetrieverSeedSet, record: Omit<BenchmarkRecord, 'aggregat
     return { ...record, aggregates: computeAggregates(set, record) };
 }
 
+/** About `chars` characters of the set's own policy text: the chunker's largest passage. */
+export function passageOfChars(set: RetrieverSeedSet, start: number, chars: number): string {
+    let out = '';
+    for (let i = start; out.length < chars; i++) out += `${set.corpus[i % set.corpus.length].text} `;
+    return out.slice(0, chars).trim();
+}
+
+/**
+ * The reranker under production's limits (`DEPLOYMENT_PROBE`): one request of
+ * `depth` passages per sample at each depth, then its memory high-water mark.
+ * A probe that cannot run returns null and says why on stderr: the quality
+ * records stand without it, and the summary shows the gap.
+ */
+async function deploymentProbe(
+    rr: RerankCandidate,
+    revision: string,
+    cacheDir: string,
+    set: RetrieverSeedSet,
+): Promise<DeploymentProbe | null> {
+    try {
+        const { tei } = await startTei(rr.model, revision, cacheDir, teiDeploymentArgs(rr.model, revision, cacheDir));
+        const question = set.cases[0].question;
+        const probes: LatencyProbe[] = [];
+        for (const depth of RERANK_DEPTHS) {
+            const texts = Array.from({ length: depth }, (_, i) => passageOfChars(set, i * 7, DEPLOYMENT_PROBE.passageChars));
+            for (let i = 0; i < DEPLOYMENT_PROBE.warmup; i++) await tei.rerank(question, texts);
+            const samplesMs: number[] = [];
+            for (let i = 0; i < DEPLOYMENT_PROBE.samples; i++) samplesMs.push((await timed(() => tei.rerank(question, texts))).ms);
+            probes.push({ name: `rerank-1cpu-${depth}`, batch: depth, tokensPerInput: await tei.tokens(texts[0]), samplesMs });
+        }
+        return { cpus: DEPLOYMENT_PROBE.cpus, memoryLimitMiB: DEPLOYMENT_PROBE.memoryMiB, memoryPeakMiB: memoryPeakMiB(), probes };
+    } catch (err) {
+        process.stderr.write(`deployment probe of ${rr.model} could not run: ${(err as Error).message}\n${logTail()}\n`);
+        return null;
+    } finally {
+        stopContainer();
+    }
+}
+
 async function bench(embedId: string, outDir: string, failDir: string, cacheDir: string): Promise<number> {
     const root = path.resolve(__dirname, '../..');
     const set = readSeedSet(root);
@@ -374,36 +463,50 @@ async function bench(embedId: string, outDir: string, failDir: string, cacheDir:
     }
     stopContainer();
 
-    // ── Stage 2: each reranker over this embedder's top RERANK_DEPTH ─────
+    // ── Stage 2: each reranker over this embedder's top hits, at each depth ─
+    // One record per (reranker, depth). A cross-encoder scores each passage
+    // against the question alone, so the pools are prefixes of one another;
+    // each depth is still asked and timed on its own, because its latency is
+    // what the decision weighs.
     for (const rr of RERANK_CANDIDATES as readonly RerankCandidate[]) {
         try {
             const commit = await commitFor(rr.model, rr.revision);
             const { tei, info } = await startTei(rr.model, commit, cacheDir);
             const rerankRef = { model: rr.model, revision: revisionOf(info, rr.model, commit), parametersM: rr.parametersM };
-            const answers: RecordedAnswer[] = [];
-            for (const r of embedRanked) {
-                const c = set.cases.find((x) => x.id === r.caseId)!;
-                const pool = r.indices.slice(0, RERANK_DEPTH);
-                const { value, ms } = await timed(() => tei.rerank(c.question, pool.map((i) => set.corpus[i].text)));
-                if (value.length !== pool.length) throw new Error(`reranker returned ${value.length} of ${pool.length} for ${c.id}`);
-                const order = [...value].sort((a, b) => b.score - a.score || a.index - b.index);
-                answers.push({
-                    caseId: r.caseId,
-                    ranked: order.map((o) => set.corpus[pool[o.index]].id),
-                    stageMs: { embed: r.embedMs, rerank: ms },
-                });
+            const byDepth = new Map<number, RecordedAnswer[]>();
+            for (const depth of RERANK_DEPTHS) {
+                const answers: RecordedAnswer[] = [];
+                for (const r of embedRanked) {
+                    const c = set.cases.find((x) => x.id === r.caseId)!;
+                    const pool = r.indices.slice(0, depth);
+                    const { value, ms } = await timed(() => tei.rerank(c.question, pool.map((i) => set.corpus[i].text)));
+                    if (value.length !== pool.length) throw new Error(`reranker returned ${value.length} of ${pool.length} for ${c.id}`);
+                    const order = [...value].sort((a, b) => b.score - a.score || a.index - b.index);
+                    answers.push({
+                        caseId: r.caseId,
+                        ranked: order.map((o) => set.corpus[pool[o.index]].id),
+                        stageMs: { embed: r.embedMs, rerank: ms },
+                    });
+                }
+                byDepth.set(depth, answers);
             }
             const probeQuery = set.cases[0].question;
             const probeTexts = set.corpus.slice(0, PROBE_BATCH).map((x) => x.text);
             const probes = [await probe('rerank-32', PROBE_BATCH, null, () => tei.rerank(probeQuery, probeTexts))];
-            const record = finalise(set, {
-                ...embedRecordBase,
-                ranAt: new Date().toISOString(),
-                pipeline: { embed: embedRef, rerank: rerankRef, rerankDepth: RERANK_DEPTH },
-                answers,
-                probes,
-            });
-            process.stdout.write(`wrote ${writeJson(outDir, `${embedId}+${rr.id}`, record)} recall@10=${record.aggregates?.recallAt10}\n`);
+            stopContainer();
+
+            const deployment = await deploymentProbe(rr, rerankRef.revision, cacheDir, set);
+            for (const depth of RERANK_DEPTHS) {
+                const record = finalise(set, {
+                    ...embedRecordBase,
+                    ranAt: new Date().toISOString(),
+                    pipeline: { embed: embedRef, rerank: rerankRef, rerankDepth: depth },
+                    answers: byDepth.get(depth)!,
+                    probes,
+                    deployment,
+                });
+                process.stdout.write(`wrote ${writeJson(outDir, `${embedId}+${rr.id}@${depth}`, record)} recall@10=${record.aggregates?.recallAt10}\n`);
+            }
         } catch (err) {
             fail(rr.id, rr.model, err);
         }
@@ -437,8 +540,17 @@ export interface Summary {
         readonly embedP95: number | null;
         readonly rerankP50: number | null;
         readonly rerankP95: number | null;
+        /** The pool the reranker re-ordered; null without one. */
+        readonly rerankDepth: number | null;
+        /** The deployment-shaped probe at this record's depth: one CPU core, `DEPLOYMENT_PROBE`. */
+        readonly rerank1CpuP50: number | null;
+        readonly rerank1CpuP95: number | null;
+        readonly memoryPeakMiB: number | null;
     }>;
-    readonly decisions: ReturnType<typeof decideD_L4_3>;
+    /** D-L4-3 per reranker group; a reranked group is one reranker at one pool depth. */
+    readonly decisions: ReadonlyArray<ReturnType<typeof decideD_L4_3>[number] & { readonly rerankDepth: number | null }>;
+    /** The smaller-pieces table for the embedder D-L4-3 kept (owner, 2026-12-11). */
+    readonly rerankChoices: { readonly embedModel: string; readonly choices: readonly RerankChoice[] };
 }
 
 export function summarise(
@@ -449,17 +561,20 @@ export function summarise(
     const pipelines: ScoredPipeline[] = [];
     const records = files.map(({ file, record }) => {
         const scored = scoreRecord(set, record);
-        const name = `${record.pipeline.embed.model}${record.pipeline.rerank ? ` + ${record.pipeline.rerank.model}` : ''}`;
+        const depth = record.pipeline.rerank ? record.pipeline.rerankDepth : null;
+        const name = `${record.pipeline.embed.model}${record.pipeline.rerank ? ` + ${record.pipeline.rerank.model} @${String(depth)}` : ''}`;
         const a = scored.aggregates;
         if (scored.ok && a) {
             pipelines.push({
                 embedModel: record.pipeline.embed.model,
                 rerankModel: record.pipeline.rerank?.model ?? null,
+                rerankDepth: depth,
                 parametersM: record.pipeline.embed.parametersM + (record.pipeline.rerank?.parametersM ?? 0),
                 recallAt10: a.recallAt10,
                 bgRecallAt10: a.byLocale.bg?.recallAt10 ?? null,
             });
         }
+        const deployed = scored.ok && depth !== null ? record.deployment?.probes.find((p) => p.name === `rerank-1cpu-${depth}`) : undefined;
         return {
             file,
             ok: scored.ok,
@@ -472,16 +587,43 @@ export function summarise(
             embedP95: a?.embedMs.p95 ?? null,
             rerankP50: a?.rerankMs?.p50 ?? null,
             rerankP95: a?.rerankMs?.p95 ?? null,
+            rerankDepth: depth,
+            rerank1CpuP50: deployed ? percentile(deployed.samplesMs, 50) : null,
+            rerank1CpuP95: deployed ? percentile(deployed.samplesMs, 95) : null,
+            memoryPeakMiB: scored.ok ? (record.deployment?.memoryPeakMiB ?? null) : null,
         };
     });
-    const decisions = decideD_L4_3(
+    const embedModels = EMBED_CANDIDATES.map((c) => c.model);
+    const refused = new Set(failures.filter((x) => x.code === 'ENGINE_REFUSES_ON_CPU').map((x) => x.model));
+    const rerankModels = RERANK_CANDIDATES.map((r) => r.model);
+    // D-L4-3's rule, unchanged, once without a reranker and once per pool depth.
+    const decisions = [
+        ...decideD_L4_3(pipelines.filter((p) => p.rerankModel === null), embedModels, [null], D_L4_3_RECALL_MARGIN, refused).map((d) => ({
+            ...d,
+            rerankDepth: null,
+        })),
+        ...RERANK_DEPTHS.flatMap((depth) =>
+            decideD_L4_3(
+                pipelines.filter((p) => p.rerankModel !== null && p.rerankDepth === depth),
+                embedModels,
+                rerankModels,
+                D_L4_3_RECALL_MARGIN,
+                refused,
+            ).map((d) => ({ ...d, rerankDepth: depth })),
+        ),
+    ];
+    const choices = rerankChoices(
         pipelines,
-        EMBED_CANDIDATES.map((c) => c.model),
-        [null, ...RERANK_CANDIDATES.map((r) => r.model)],
+        DECIDED_EMBED_MODEL,
+        Object.fromEntries(RERANK_CANDIDATES.map((r) => [r.model, r.parametersM])),
         D_L4_3_RECALL_MARGIN,
-        new Set(failures.filter((x) => x.code === 'ENGINE_REFUSES_ON_CPU').map((x) => x.model)),
     );
-    return { set: { id: set.id, contentHash: set.contentHash }, records, decisions };
+    return {
+        set: { id: set.id, contentHash: set.contentHash },
+        records,
+        decisions,
+        rerankChoices: { embedModel: DECIDED_EMBED_MODEL, choices },
+    };
 }
 
 export function summaryMarkdown(s: Summary): string {
@@ -491,16 +633,26 @@ export function summaryMarkdown(s: Summary): string {
         ``,
         `Set \`${s.set.id}\` \`${s.set.contentHash}\`. Figures recomputed from each record's raw answers.`,
         ``,
-        `| pipeline | ok | recall@10 | recall@10 (bg) | MRR@10 | embed p50 ms | embed p95 ms | rerank p50 ms | rerank p95 ms |`,
-        `| --- | --- | --- | --- | --- | --- | --- | --- | --- |`,
+        `| pipeline | ok | recall@10 | recall@10 (bg) | MRR@10 | embed p50 ms | embed p95 ms | rerank p50 ms | rerank p95 ms | 1-CPU rerank p50 ms | 1-CPU rerank p95 ms | peak MiB |`,
+        `| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |`,
         ...s.records.map((r) =>
-            `| ${r.pipeline} | ${r.ok ? 'yes' : `no: ${r.problems[0] ?? ''}`} | ${f(r.recallAt10)} | ${f(r.bgRecallAt10)} | ${f(r.mrrAt10)} | ${f(r.embedP50, 1)} | ${f(r.embedP95, 1)} | ${f(r.rerankP50, 1)} | ${f(r.rerankP95, 1)} |`,
+            `| ${r.pipeline} | ${r.ok ? 'yes' : `no: ${r.problems[0] ?? ''}`} | ${f(r.recallAt10)} | ${f(r.bgRecallAt10)} | ${f(r.mrrAt10)} | ${f(r.embedP50, 1)} | ${f(r.embedP95, 1)} | ${f(r.rerankP50, 1)} | ${f(r.rerankP95, 1)} | ${f(r.rerank1CpuP50, 0)} | ${f(r.rerank1CpuP95, 0)} | ${r.memoryPeakMiB ?? '—'} |`,
+        ),
+        ``,
+        `### Smaller pieces: every reranker and pool for ${s.rerankChoices.embedModel}`,
+        ``,
+        `Within the margin of the best reranked pipeline, overall and on the Bulgarian slice; the one-core latency each pool must meet is D-L4-10's, which the owner sets.`,
+        ``,
+        `| reranker | pool | params M | recall@10 | recall@10 (bg) | within margin |`,
+        `| --- | --- | --- | --- | --- | --- |`,
+        ...s.rerankChoices.choices.map((c) =>
+            `| ${c.rerankModel} | ${c.rerankDepth} | ${c.rerankParametersM} | ${f(c.recallAt10)} | ${f(c.bgRecallAt10)} | ${c.withinMargin ? 'yes' : 'no'} |`,
         ),
         ``,
         `### Decision rule: the smallest pipeline within ${s.decisions[0]?.margin ?? D_L4_3_RECALL_MARGIN} recall@10 of the best, overall and on the Bulgarian slice`,
         ``,
         ...s.decisions.map((d) =>
-            `- reranker ${d.rerankModel ?? 'none'}: **${d.status}**` +
+            `- reranker ${d.rerankModel ?? 'none'}${d.rerankDepth === null ? '' : ` @${d.rerankDepth}`}: **${d.status}**` +
             (d.chosen ? ` — choose ${d.chosen.embedModel} (${f(d.chosen.recallAt10)}, bg ${f(d.chosen.bgRecallAt10)}); best ${d.best?.embedModel} (${f(d.best?.recallAt10 ?? null)}), best bg ${f(d.bestBg)}` : '') +
             (d.missing.length ? `; no scored record for ${d.missing.join(', ')}` : '') +
             (d.blockedBy.length ? `; the engine refuses ${d.blockedBy.join(', ')} on CPU, so this comparison needs another engine` : ''),
@@ -540,12 +692,16 @@ export function summaryLogView(
                 bgRecallAt10: r.bgRecallAt10,
                 embedMs: { p50: r.embedP50, p95: r.embedP95 },
                 rerankMs: r.rerankP50 === null && r.rerankP95 === null ? null : { p50: r.rerankP50, p95: r.rerankP95 },
+                rerank1CpuMs: r.rerank1CpuP50 === null ? null : { p50: r.rerank1CpuP50, p95: r.rerank1CpuP95 },
+                memoryPeakMiB: r.memoryPeakMiB,
                 parametersM: rec ? rec.pipeline.embed.parametersM + (rec.pipeline.rerank?.parametersM ?? 0) : null,
                 runner: rec ? { cpuModel: rec.environment.cpuModel, cpus: rec.environment.cpus, memoryGb: rec.environment.memoryGb } : null,
             };
         }),
+        rerankChoices: s.rerankChoices,
         kept: s.decisions.map((d) => ({
             reranker: d.rerankModel ?? 'none',
+            rerankDepth: d.rerankDepth,
             status: d.status,
             kept: d.chosen ? name(d.chosen.embedModel, d.chosen.rerankModel) : null,
             recallAt10: d.chosen?.recallAt10 ?? null,
@@ -607,7 +763,7 @@ async function main(): Promise<void> {
         const v = summaryLogView(summary, recordsByFile);
         const J = (x: unknown) => JSON.stringify(x);
         process.stdout.write(
-            `{"set": ${J(v.set)},\n"pipelines": [\n${v.pipelines.map(J).join(',\n')}\n],\n"kept": [\n${v.kept.map(J).join(',\n')}\n]}\n`,
+            `{"set": ${J(v.set)},\n"pipelines": [\n${v.pipelines.map(J).join(',\n')}\n],\n"rerankChoices": {"embedModel": ${J(v.rerankChoices.embedModel)}, "choices": [\n${v.rerankChoices.choices.map(J).join(',\n')}\n]},\n"kept": [\n${v.kept.map(J).join(',\n')}\n]}\n`,
         );
         return;
     }

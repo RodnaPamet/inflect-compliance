@@ -15,9 +15,12 @@ import * as path from 'node:path';
 import * as yaml from 'js-yaml';
 
 import {
+    DECIDED_EMBED_MODEL,
+    DEPLOYMENT_PROBE,
     EMBED_CANDIDATES,
     RERANK_CANDIDATES,
     RERANK_DEPTH,
+    RERANK_DEPTHS,
     TEI_CPU_IMAGE,
     teiCpuRefusal,
 } from '../../scripts/retriever-benchmark/candidates';
@@ -39,6 +42,7 @@ import {
     summarise,
     summaryLogView,
     teiArgs,
+    teiDeploymentArgs,
     teiUrl,
     topByCosine,
     type StageFailure,
@@ -52,6 +56,7 @@ import {
     percentile,
     recallAtK,
     reciprocalRankAtK,
+    rerankChoices,
     scoreRecord,
     setContentHash,
     type BenchmarkRecord,
@@ -467,10 +472,12 @@ describe('the runner sends benchmark text to the loopback engine only', () => {
             bgRecallAt10: null,
             embedMs: { p50: s.records[0].embedP50, p95: s.records[0].embedP95 },
             rerankMs: null,
+            rerank1CpuMs: null,
+            memoryPeakMiB: null,
             parametersM: 33,
             runner: { cpuModel: 'x', cpus: 4, memoryGb: 16 },
         });
-        expect(rr.pipeline).toBe('m/embed + m/rerank');
+        expect(rr.pipeline).toBe('m/embed + m/rerank @12');
         expect(rr.parametersM).toBe(33 + 278);
         expect(rr.rerankMs).toEqual({ p50: s.records[1].rerankP50, p95: s.records[1].rerankP95 });
         // A refused record keeps its reason; an unreadable record file leaves
@@ -574,8 +581,17 @@ describe('the benchmark compares what D-L4-3 names, on a pinned engine', () => {
         }
     });
 
-    it('reranks no more than 50 embed hits (Phase 2 bound)', () => {
+    it('reranks no more than 50 embed hits (Phase 2 bound), at pools no smaller than recall@10 reads', () => {
         expect(RERANK_DEPTH).toBeLessThanOrEqual(50);
+        expect(RERANK_DEPTH).toBe(Math.max(...RERANK_DEPTHS));
+        for (const d of RERANK_DEPTHS) expect(d).toBeGreaterThanOrEqual(10);
+        expect(RERANK_DEPTHS).toContain(50);
+    });
+
+    it('carries a multilingual reranker smaller than the one D-L4-3 chose (owner, 2026-12-11: smaller pieces)', () => {
+        const chosen = RERANK_CANDIDATES.find((c) => c.model === 'BAAI/bge-reranker-base')!;
+        expect(RERANK_CANDIDATES.some((c) => c.multilingual && c.parametersM < chosen.parametersM)).toBe(true);
+        expect(EMBED_CANDIDATES.map((c) => c.model)).toContain(DECIDED_EMBED_MODEL);
     });
 });
 
@@ -616,5 +632,104 @@ describe('the workflow runs on a GitHub runner, by dispatch, and commits nothing
     it('uploads records as an artifact and never pushes them', () => {
         expect(text).toMatch(/uses: actions\/upload-artifact@v\d+\n\s+with:\n\s+name: retriever-records-/);
         expect(text).not.toMatch(/git (push|commit)|contents: write|pull-requests: write/);
+    });
+});
+
+
+// ─── Smaller pieces: pool depth, the one-core probe, the table (2026-12-11) ──
+
+describe('the deployment-shaped probe runs a reranker as production runs tei-embed', () => {
+    const SHA = 'a'.repeat(40);
+
+    it('limits it to one CPU and the hardening the canonical Compose file gives tei-embed', () => {
+        const args = teiDeploymentArgs('m/rerank', SHA, '/cache');
+        const flag = (name: string) => args[args.indexOf(name) + 1];
+        expect(flag('--cpus')).toBe(String(DEPLOYMENT_PROBE.cpus));
+        expect(flag('--memory')).toBe(`${DEPLOYMENT_PROBE.memoryMiB}m`);
+        expect(flag('--memory-swap')).toBe(`${DEPLOYMENT_PROBE.memoryMiB}m`);
+        expect(args).toEqual(expect.arrayContaining(['--read-only', '--cap-drop', 'ALL', '--pids-limit', '256']));
+        // Every capability dropped, so the engine listens on 8080, not 80.
+        expect(flag('--port')).toBe('8080');
+        expect(args.some((a) => a.endsWith(':8080') && a.startsWith('127.0.0.1:'))).toBe(true);
+        expect(flag('--revision')).toBe(SHA);
+        expect(args).not.toContain('HF_TOKEN');
+    });
+
+    it('refuses to start without a commit', () => {
+        expect(() => teiDeploymentArgs('m/rerank', 'main', '/cache')).toThrow(/without a commit/);
+    });
+});
+
+describe('a record carries its reranker\'s deployment probe, checked like every probe', () => {
+    const probe = (depth: number, ms: number[]) => ({ name: `rerank-1cpu-${depth}`, batch: depth, tokensPerInput: 280, samplesMs: ms });
+    const deployment = { cpus: 1, memoryLimitMiB: 6144, memoryPeakMiB: 3218, probes: [probe(12, [4000, 4200, 4100])] };
+
+    it('scores a reranked record with one', () => {
+        const set = tinySet();
+        expect(scoreRecord(set, { ...validRecord(set, true), deployment }).ok).toBe(true);
+    });
+
+    it('refuses one on a record with no reranker, an invalid peak, or a bad sample', () => {
+        const set = tinySet();
+        const codes = (r: BenchmarkRecord) => scoreRecord(set, r).problems.map((p) => p.code);
+        expect(codes({ ...validRecord(set), deployment })).toContain('PROBE_INVALID');
+        expect(codes({ ...validRecord(set, true), deployment: { ...deployment, memoryPeakMiB: -1 } })).toContain('PROBE_INVALID');
+        expect(codes({ ...validRecord(set, true), deployment: { ...deployment, probes: [probe(12, [])] } })).toContain('PROBE_INVALID');
+        // Unmeasured is null, not zero, and passes.
+        expect(scoreRecord(set, { ...validRecord(set, true), deployment: { ...deployment, memoryPeakMiB: null } }).ok).toBe(true);
+    });
+
+    it('the summary reads the probe AT the record\'s own depth, and its peak', () => {
+        const set = tinySet();
+        const rec = { ...validRecord(set, true), deployment: { ...deployment, probes: [probe(50, [20000]), probe(12, [4000, 4400])] } };
+        const s = summarise(set, [{ file: 'rr.json', record: rec }]);
+        expect(s.records[0].rerankDepth).toBe(12);
+        expect(s.records[0].rerank1CpuP50).toBe(4000);
+        expect(s.records[0].rerank1CpuP95).toBe(4400);
+        expect(s.records[0].memoryPeakMiB).toBe(3218);
+    });
+
+    it('applies D-L4-3 once without a reranker and once per pool depth, never mixing depths', () => {
+        const set = tinySet();
+        const s = summarise(set, [{ file: 'p.json', record: validRecord(set) }, { file: 'rr.json', record: validRecord(set, true) }]);
+        expect(s.decisions.map((d) => d.rerankDepth)).toEqual([null, ...RERANK_DEPTHS.flatMap((d) => RERANK_CANDIDATES.map(() => d))]);
+    });
+});
+
+describe('rerankChoices: every reranker and pool for the kept embedder, against the best', () => {
+    const p = (rerankModel: string, rerankDepth: number, recallAt10: number, bgRecallAt10: number | null) => ({
+        embedModel: 'e',
+        rerankModel,
+        rerankDepth,
+        parametersM: 0,
+        recallAt10,
+        bgRecallAt10,
+    });
+    const sizes = { big: 278, small: 118 };
+
+    it('marks each within the margin overall AND on the Bulgarian slice, smallest model and pool first', () => {
+        const rows = rerankChoices(
+            [p('big', 50, 0.95, 0.85), p('big', 20, 0.93, 0.8), p('small', 50, 0.92, 0.82), p('small', 20, 0.9, 0.81), p('small', 10, 0.89, 0.79)],
+            'e',
+            sizes,
+            0.05,
+        );
+        expect(rows.map((r) => `${r.rerankModel}@${r.rerankDepth}:${r.withinMargin}`)).toEqual([
+            'small@10:false',
+            'small@20:true',
+            'small@50:true',
+            'big@20:true',
+            'big@50:true',
+        ]);
+    });
+
+    it('fails a pool that keeps up overall and falls past the margin on Bulgarian questions', () => {
+        const [row] = rerankChoices([p('big', 50, 0.95, 0.85), p('small', 20, 0.94, 0.7)], 'e', sizes, 0.05);
+        expect(row).toMatchObject({ rerankModel: 'small', withinMargin: false });
+    });
+
+    it('ignores other embedders and pipelines without a reranker, and is empty with nothing to compare', () => {
+        expect(rerankChoices([{ ...p('big', 50, 0.9, null), embedModel: 'other' }], 'e', sizes, 0.05)).toEqual([]);
+        expect(rerankChoices([{ embedModel: 'e', rerankModel: null, rerankDepth: null, parametersM: 1, recallAt10: 0.9, bgRecallAt10: null }], 'e', sizes, 0.05)).toEqual([]);
     });
 });
