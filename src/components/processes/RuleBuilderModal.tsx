@@ -15,6 +15,7 @@
  * list cache. Server-side Zod (automation.schemas.ts) is the authoritative
  * validation; the modal does light client-side gating to drive Next/Save.
  */
+import { followingRuleTarget } from '@/lib/agentic/profile-rule-target';
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslations } from 'next-intl';
 import { useSWRConfig } from 'swr';
@@ -340,7 +341,10 @@ export function detailToBuilderState(d: RuleDetail): BuilderState {
             d.actionType === 'INVOKE_AGENT'
                 ? {
                       agentId: str(ac.agentId),
-                      workflowKey: str(ac.workflowKey),
+                      // A profile target saved with a version (before 5.3) is
+                      // shown, and re-saved, as the key that follows the
+                      // version in force: the dispatcher follows it anyway.
+                      workflowKey: followingRuleTarget(str(ac.workflowKey)),
                       inputMappingText: stringifyHeaders(
                           ac.inputMapping as Record<string, string> | undefined,
                       ),
@@ -626,18 +630,21 @@ export function RuleBuilderModal({ tenantSlug, open, setOpen, editRule }: RuleBu
             ? CACHE_KEYS.agents.profile(form.agent.agentId)
             : null;
     const { data: agentProfile } = useTenantSWR<{
-        profile: { runKey: string | null; currentApprovedVersion: number | null } | null;
+        profile: { followKey: string; currentApprovedVersion: number | null } | null;
         versions?: Array<{ version: number; allowedTriggers: string[] }>;
     }>(profilePath, { shouldRetryOnError: false });
     const inForce = agentProfile?.profile?.currentApprovedVersion ?? null;
-    const inForceRunKey = agentProfile?.profile?.runKey ?? null;
+    // The rule FOLLOWS the version in force (langflow 5.3, owner decision
+    // 2026-12-11): it stores the profile's version-free key, and the
+    // dispatcher starts whichever version is approved when the rule fires.
+    const inForceRunKey = agentProfile?.profile && inForce !== null ? agentProfile.profile.followKey : null;
     const inForceAllowsAutomation =
         inForce !== null &&
         (agentProfile?.versions ?? []).some((v) => v.version === inForce && v.allowedTriggers.includes('AUTOMATION'));
     const agentWorkflowOptions: ComboboxOption[] = useMemo(() => {
         const options: ComboboxOption[] = [];
         if (inForceRunKey && inForce !== null && inForceAllowsAutomation) {
-            options.push({ value: inForceRunKey, label: t('agentProfileOption', { version: inForce }) });
+            options.push({ value: inForceRunKey, label: t('agentProfileFollowOption', { version: inForce }) });
         }
         options.push(
             ...WORKFLOWS.map((w) => ({ value: w.key, label: localizedWorkflowName(w.key, w.name, tWorkflows) })),

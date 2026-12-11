@@ -12014,6 +12014,7 @@
       "elseRule": "Правило при друго",
       "agentId": "Агент",
       "agentWorkflow": "Работен процес",
+      "agentProfileInForce": "Профилът на този агент (одобрената версия в сила)",
       "agentInputMapping": "Съответствие на входните данни",
       "onCanvas": "На платното",
       "openOnCanvas": "Отвори на платното",
@@ -17974,7 +17975,7 @@
       "agentInputMappingPlaceholder": "riskId: id\nseverity: severity",
       "detailLoading": "Правилото се зарежда…",
       "detailLoadFailed": "Правилото не можа да се зареди. Затворете конструктора и го отворете отново, преди да запазите.",
-      "agentProfileOption": "Профилът на този агент (одобрена версия {version})",
+      "agentProfileFollowOption": "Профилът на този агент (одобрената версия в сила, сега v{version})",
       "triggerNoLongerEmitted": "{label} (вече не се излъчва)",
       "agentProfileStored": "Записана цел: {key}",
       "agentProfileNeedsAutomation": "Одобреният профил на този агент (версия {version}) не позволява „Стартиран от автоматизация“, така че правило не може да го стартира. Разрешете този механизъм в нова версия на профила."

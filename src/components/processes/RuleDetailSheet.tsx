@@ -11,6 +11,7 @@
  * The execution history comes from Epic 6; the Edit button opens the
  * builder modal from Epic 3.
  */
+import { isProfileFollowKey } from '@/lib/agentic/profile-rule-target';
 import { useCallback, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { Sheet } from '@/components/ui/sheet';
@@ -522,7 +523,13 @@ export function RuleDetailSheet({ rule, open, onOpenChange, onEdit, canManage = 
                                                     {asStr(actionConfig.workflowKey) && (
                                                         <ConfigRow
                                                             label={t('ruleDetail.agentWorkflow')}
-                                                            value={asStr(actionConfig.workflowKey)}
+                                                            value={
+                                                                // A rule that follows its profile's
+                                                                // version in force (langflow 5.3).
+                                                                isProfileFollowKey(asStr(actionConfig.workflowKey))
+                                                                    ? t('ruleDetail.agentProfileInForce')
+                                                                    : asStr(actionConfig.workflowKey)
+                                                            }
                                                         />
                                                     )}
                                                     {agentInputMapping.length > 0 && (

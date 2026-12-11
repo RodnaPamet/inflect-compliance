@@ -81,6 +81,7 @@
  * rule ids, never the instructions, a sub-agent's instructions or a flow's
  * labels.
  */
+import { profileFollowKey } from '@/lib/agentic/profile-rule-target';
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
 
@@ -1326,7 +1327,7 @@ export interface AgentProfileVersionView {
 
 export interface AgentProfileView {
     /** Null before the agent's first version. */
-    profile: { profileId: string; currentApprovedVersion: number | null; runKey: string | null } | null;
+    profile: { profileId: string; currentApprovedVersion: number | null; runKey: string | null; followKey: string } | null;
     /** Newest first. */
     versions: AgentProfileVersionView[];
     /**
@@ -1610,6 +1611,9 @@ export async function getAgentProfile(ctx: RequestContext, agentId: string): Pro
                 profileId: profile.id,
                 currentApprovedVersion: profile.currentApprovedVersion,
                 runKey: profile.currentApprovedVersion === null ? null : profileRunKey(profile.id, profile.currentApprovedVersion),
+                // What an automation rule stores to start this profile: it
+                // follows the version in force (langflow 5.3).
+                followKey: profileFollowKey(profile.id),
             },
             versions,
             options,

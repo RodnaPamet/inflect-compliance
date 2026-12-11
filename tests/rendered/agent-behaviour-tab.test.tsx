@@ -129,7 +129,7 @@ function view(versions: ProfileVersionView[], over: Partial<ProfileView> = {}): 
     const approved = versions.find((v) => v.status === 'APPROVED');
     return {
         profile: versions.length
-            ? { profileId: 'prof-1', currentApprovedVersion: approved?.version ?? null, runKey: approved ? `agent-profile:prof-1@v${approved.version}` : null }
+            ? { profileId: 'prof-1', currentApprovedVersion: approved?.version ?? null, runKey: approved ? `agent-profile:prof-1@v${approved.version}` : null, followKey: 'agent-profile:prof-1' }
             : null,
         versions,
         options: {
