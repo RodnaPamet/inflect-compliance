@@ -554,6 +554,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     Nis2ExternalAssessmentChunk:
         "The embedding pass (#6288) pages one file's or one assessment's passages by id, take 200; " +
         'the [tenantId, fileId] index leads every read, and an assessment holds at most 500 files.',
+    Nis2ExternalAssessmentFile:
+        "The spreadsheet's evidence index (#6290) reads one assessment's files by [tenantId, assessmentId], " +
+        'take 500, ordered by createdAt; the [tenantId, assessmentId] index leads the read, and the order ' +
+        'sorts at most 500 rows.',
     // #6044 — the External auditors pane lists the tenant's grants.
     ExternalAuditorGrant:
         'The one list read is listExternalAuditors: filter tenantId alone, ordered by ' +

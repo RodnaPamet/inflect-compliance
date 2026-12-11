@@ -17,11 +17,17 @@
  * question's final verdict and whether it is an AI draft or confirmed, and
  * the strip above it the score over the final verdicts, provisional until
  * every scored question is confirmed. Filters: domain, verdict, review.
+ *
+ * Step 4 (#6290): "Download spreadsheet" is the deliverable to the client
+ * (summary, verdicts, ranked gaps with remediation steps, evidence index;
+ * sources named, never quoted). From the sheet an administrator may also make
+ * a task in this workspace for a confirmed gap: opt-in, one per gap.
  */
 import { useCallback, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { DataTable, createColumns } from '@/components/ui/table';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -39,7 +45,7 @@ import { FilterToolbar } from '@/components/filters/FilterToolbar';
 import { CircleDot, Layers, UserCheck } from 'lucide-react';
 import { useToast } from '@/components/ui/hooks';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
-import { useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { apiErrorMessage } from '@/lib/api-error';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -75,6 +81,8 @@ export interface EvaluationItem {
     citationsDropped: number;
     /** The assessor's review (#6289); null while the verdict is an AI draft. */
     review: EvaluationReview | null;
+    /** The opt-in remediation task made for this gap (#6290), if any. */
+    gapTask?: { id: string; key: string | null } | null;
 }
 
 export type ReviewableVerdict = 'MET' | 'PARTIAL' | 'NOT_MET' | 'NO_EVIDENCE';
@@ -121,6 +129,8 @@ export interface EvaluationView {
 }
 
 const REVIEWABLE: readonly ReviewableVerdict[] = ['MET', 'PARTIAL', 'NOT_MET', 'NO_EVIDENCE'];
+/** The final verdicts that make a question a gap. */
+const GAP_VERDICTS: ReadonlySet<EvaluationVerdict> = new Set(['PARTIAL', 'NOT_MET', 'NO_EVIDENCE']);
 
 /** The verdict that counts: the assessor's where there is one, else the draft. */
 export function finalVerdictOf(item: EvaluationItem): EvaluationVerdict {
@@ -447,6 +457,19 @@ function EvaluationBody({
                     {readiness?.provisional ? (
                         <InlineNotice variant="info">{t('nis2Evaluation.draftNotice')}</InlineNotice>
                     ) : null}
+                    {data?.reviewedRunId ? (
+                        <div className="flex flex-wrap items-center gap-default">
+                            <a
+                                href={apiUrl(`/audits/nis2-gap/external/${encodeURIComponent(assessmentId)}/export`)}
+                                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                                id="nis2-evaluation-download"
+                                download
+                            >
+                                {t('nis2Evaluation.download')}
+                            </a>
+                            <p className="max-w-prose text-xs text-content-muted">{t('nis2Evaluation.downloadHint')}</p>
+                        </div>
+                    ) : null}
                     <FilterToolbar
                         filters={filters}
                         searchId="nis2-evaluation-search"
@@ -506,6 +529,14 @@ function EvaluationBody({
                                 {canRun && !live && data?.reviewedRunId ? (
                                     <ReviewForm
                                         key={`${open.questionId}:${open.review?.reviewedAt ?? 'draft'}`}
+                                        assessmentId={assessmentId}
+                                        item={open}
+                                        reasonText={reasonText}
+                                        onSaved={refresh}
+                                    />
+                                ) : null}
+                                {canRun && !live && data?.reviewedRunId && GAP_VERDICTS.has(finalVerdictOf(open)) ? (
+                                    <GapTaskSection
                                         assessmentId={assessmentId}
                                         item={open}
                                         reasonText={reasonText}
@@ -702,6 +733,86 @@ function ReviewForm({
                     {t('nis2Evaluation.override')}
                 </Button>
             </div>
+        </section>
+    );
+}
+
+/** The opt-in remediation task for one confirmed gap, in this workspace (#6290). */
+function GapTaskSection({
+    assessmentId,
+    item,
+    reasonText,
+    onSaved,
+}: {
+    assessmentId: string;
+    item: EvaluationItem;
+    reasonText: (code: string) => string;
+    onSaved: () => Promise<void>;
+}) {
+    const t = useTranslations('audits');
+    const apiUrl = useTenantApiUrl();
+    const tenantHref = useTenantHref();
+    const toast = useToast();
+    const [saving, setSaving] = useState(false);
+    const task = item.gapTask ?? null;
+
+    const create = async () => {
+        setSaving(true);
+        try {
+            const res = await fetch(
+                apiUrl(
+                    `/audits/nis2-gap/external/${encodeURIComponent(assessmentId)}/evaluation/items/${encodeURIComponent(item.questionId)}/task`,
+                ),
+                { method: 'POST' },
+            );
+            const payload = await res.json().catch(() => null);
+            if (!res.ok) {
+                const reason = (payload as { error?: { details?: { reason?: string } } } | null)?.error?.details?.reason;
+                toast.error(reason ? reasonText(reason) : apiErrorMessage(payload, t('nis2Evaluation.taskFailed')));
+                return;
+            }
+            const key = (payload as { key?: string | null } | null)?.key ?? '';
+            toast.success(t('nis2Evaluation.taskCreated', { key }));
+            await onSaved();
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <section className="space-y-tight rounded-lg border border-border-subtle p-3" data-testid="nis2-evaluation-task">
+            <Heading level={3}>{t('nis2Evaluation.taskTitle')}</Heading>
+            {task ? (
+                <div className="flex flex-wrap items-center gap-tight">
+                    <p className="text-sm text-content-default" data-testid="nis2-evaluation-task-exists">
+                        {t('nis2Evaluation.taskExists', { key: task.key ?? '' })}
+                    </p>
+                    <Link
+                        href={tenantHref(`/tasks/${encodeURIComponent(task.id)}`)}
+                        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                    >
+                        {t('nis2Evaluation.taskOpen')}
+                    </Link>
+                </div>
+            ) : (
+                <>
+                    <p className="text-sm text-content-muted">{t('nis2Evaluation.taskAbout')}</p>
+                    {item.review ? (
+                        <Button
+                            variant="secondary"
+                            disabled={saving}
+                            onClick={() => void create()}
+                            data-testid="nis2-evaluation-task-create"
+                        >
+                            {t('nis2Evaluation.taskCreate')}
+                        </Button>
+                    ) : (
+                        <p className="text-xs text-content-muted" data-testid="nis2-evaluation-task-needs-confirmation">
+                            {t('nis2Evaluation.taskNeedsConfirmation')}
+                        </p>
+                    )}
+                </>
+            )}
         </section>
     );
 }

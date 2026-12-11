@@ -14,6 +14,12 @@
  *     not-assessed question cannot be accepted;
  *   • the filters narrow the table by review state;
  *   • evaluating again after reviews asks first.
+ *
+ * #6290 — the deliverable and the opt-in task:
+ *   • "Download spreadsheet" links to the export once a run has finished;
+ *   • a confirmed gap offers "Create task" to an administrator and POSTs it;
+ *     a draft gap asks for confirmation first; a met verdict offers nothing;
+ *   • a gap that already has a task links to it instead.
  */
 import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 
@@ -57,11 +63,13 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({
 }));
 jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
+    useTenantHref: () => (path: string) => `/t/acme${path}`,
 }));
 const toastError = jest.fn();
+const toastSuccess = jest.fn();
 jest.mock('@/components/ui/hooks', () => ({
     ...jest.requireActual('@/components/ui/hooks'),
-    useToast: () => ({ error: toastError, success: jest.fn() }),
+    useToast: () => ({ error: toastError, success: toastSuccess }),
 }));
 
 import {
@@ -314,6 +322,75 @@ describe('ExternalEvaluationPanel', () => {
             fireEvent.click(screen.getByTestId('nis2-evaluation-start'));
             expect((await screen.findAllByText('Evaluate again?')).length).toBeGreaterThan(0);
             expect(fetchMock).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('the spreadsheet and the opt-in task (#6290)', () => {
+        const confirmedGap = item('q5', {
+            verdict: 'PARTIAL',
+            gap: 'No review cycle.',
+            review: {
+                decision: 'ACCEPTED',
+                finalVerdict: 'PARTIAL',
+                note: null,
+                reviewedAt: '2026-12-10T11:00:00.000Z',
+                reviewerName: 'Ana Assessor',
+            },
+        });
+
+        it('links to the spreadsheet once a run has finished, and not before', () => {
+            swr.mockReturnValue({ run: run(), reviewedRunId: 'r1', items: [item('q1')], readiness: null });
+            const { unmount } = render(<ExternalEvaluationPanel assessmentId="a1" canRun={false} readyCount={1} />);
+            const link = document.getElementById('nis2-evaluation-download') as HTMLAnchorElement;
+            expect(link.getAttribute('href')).toBe('/api/t/acme/audits/nis2-gap/external/a1/export');
+            expect(link.textContent).toBe('Download spreadsheet');
+            unmount();
+
+            swr.mockReturnValue({ run: run({ status: 'RUNNING' }), reviewedRunId: null, items: [], readiness: null });
+            render(<ExternalEvaluationPanel assessmentId="a1" canRun readyCount={1} />);
+            expect(document.getElementById('nis2-evaluation-download')).toBeNull();
+        });
+
+        it('creates a task for a confirmed gap with a POST', async () => {
+            swr.mockReturnValue({ run: run(), reviewedRunId: 'r1', items: [confirmedGap], readiness: null });
+            fetchMock.mockResolvedValue(reply(201, { taskId: 't1', key: 'TSK-7', created: true }));
+            render(<ExternalEvaluationPanel assessmentId="a1" canRun readyCount={1} />);
+            fireEvent.click(screen.getByTestId('nis2-evaluation-item-q5'));
+            fireEvent.click(await screen.findByTestId('nis2-evaluation-task-create'));
+            await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+            expect(fetchMock.mock.calls[0][0]).toBe('/api/t/acme/audits/nis2-gap/external/a1/evaluation/items/q5/task');
+            expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST' });
+            await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Task TSK-7 created.'));
+            expect(mutate).toHaveBeenCalled();
+        });
+
+        it('asks for confirmation before a task, offers none for a met verdict or a reader, and links an existing task', async () => {
+            swr.mockReturnValue({
+                run: run(),
+                reviewedRunId: 'r1',
+                items: [item('q6', { verdict: 'NOT_MET' }), item('q7'), { ...confirmedGap, gapTask: { id: 't9', key: 'TSK-9' } }],
+                readiness: null,
+            });
+            const { unmount } = render(<ExternalEvaluationPanel assessmentId="a1" canRun readyCount={1} />);
+            fireEvent.click(screen.getByTestId('nis2-evaluation-item-q6'));
+            await screen.findByTestId('nis2-evaluation-task-needs-confirmation');
+            expect(screen.queryByTestId('nis2-evaluation-task-create')).toBeNull();
+
+            fireEvent.click(screen.getByTestId('nis2-evaluation-item-q7'));
+            // The sheet now describes q7 (its question shows in the table and the sheet).
+            await waitFor(() => expect(screen.getAllByText('Question q7?').length).toBeGreaterThan(1));
+            expect(screen.queryByTestId('nis2-evaluation-task')).toBeNull();
+
+            fireEvent.click(screen.getByTestId('nis2-evaluation-item-q5'));
+            const exists = await screen.findByTestId('nis2-evaluation-task-exists');
+            expect(exists.textContent).toBe('Task TSK-9 tracks this gap.');
+            expect(screen.getByText('Open task').closest('a')?.getAttribute('href')).toBe('/t/acme/tasks/t9');
+            unmount();
+
+            render(<ExternalEvaluationPanel assessmentId="a1" canRun={false} readyCount={1} />);
+            fireEvent.click(screen.getByTestId('nis2-evaluation-item-q6'));
+            await screen.findByTestId('nis2-evaluation-sheet');
+            expect(screen.queryByTestId('nis2-evaluation-task')).toBeNull();
         });
     });
 });

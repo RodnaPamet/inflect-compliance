@@ -2135,6 +2135,25 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'admin.manage',
         note: 'Accept or override one drafted verdict of an external NIS2 assessment (#6289).',
     },
+    // #6290 — the deliverable: the assessment as a spreadsheet (read access),
+    // and the opt-in remediation task for one confirmed gap (owner decision
+    // 2026-12-11: spreadsheet by default, tasks as opt-in).
+    {
+        path: new RegExp(`^${T}\\/audits\\/nis2-gap\\/external\\/[^/]+\\/export$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note:
+            'An external NIS2 assessment as a spreadsheet (#6290): verdicts, ranked gaps with ' +
+            'remediation steps and the evidence index. Sources named, never quoted.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/nis2-gap\\/external\\/[^/]+\\/evaluation\\/items\\/[^/]+\\/task$`),
+        methods: ['POST'],
+        permission: 'admin.manage',
+        note:
+            'Make a remediation task in this workspace for one confirmed gap of an external ' +
+            'NIS2 assessment (#6290). Idempotent; createNis2ExternalGapTask asks the Admin tier again.',
+    },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client
     // side under evidence.upload. The usecase asks which side the caller is

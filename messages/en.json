@@ -5397,7 +5397,10 @@
         "NOT_ASSESSED_CANNOT_BE_ACCEPTED": "a question that was not assessed has no verdict to accept. Override it instead.",
         "OVERRIDE_SAME_AS_DRAFT": "that is the drafted verdict. Accept it instead.",
         "RUN_NOT_REVIEWABLE": "only a finished evaluation can be reviewed.",
-        "NIS2_EXTERNAL_ASSESSMENT_ADMIN_ONLY": "only administrators can review an external NIS2 assessment."
+        "NIS2_EXTERNAL_ASSESSMENT_ADMIN_ONLY": "only administrators can review an external NIS2 assessment.",
+        "VERDICT_NOT_CONFIRMED": "confirm the verdict before creating a task for it.",
+        "NOT_A_GAP": "only a gap can have a remediation task.",
+        "NO_FINISHED_EVALUATION": "the assessment has no finished evaluation."
       },
       "filterDomain": "Domain",
       "filterVerdict": "Verdict",
@@ -5421,7 +5424,17 @@
       "noteHint": "Required to override: say what the evidence shows. Optional when you accept.",
       "accept": "Accept draft",
       "override": "Override",
-      "reviewFailed": "The review could not be saved."
+      "reviewFailed": "The review could not be saved.",
+      "download": "Download spreadsheet",
+      "downloadHint": "Summary, verdicts, ranked gaps with remediation steps and the evidence index. Sources are named, not quoted.",
+      "taskTitle": "Remediation task",
+      "taskAbout": "Optional: track this gap as a task in this workspace. The spreadsheet already carries the remediation steps to the client.",
+      "taskCreate": "Create task",
+      "taskCreated": "Task {key} created.",
+      "taskExists": "Task {key} tracks this gap.",
+      "taskNeedsConfirmation": "Confirm the verdict before creating a task for it.",
+      "taskFailed": "The task could not be created.",
+      "taskOpen": "Open task"
     }
   },
   "findings": {
@@ -20294,7 +20307,9 @@
       "NIS2_EXTERNAL_ASSESSMENT_FILE_ADDED": "Evidence file added to an external NIS2 assessment",
       "NIS2_EXTERNAL_ASSESSMENT_FILE_REMOVED": "Evidence file removed from an external NIS2 assessment",
       "NIS2_EXTERNAL_EVALUATION_REQUESTED": "External NIS2 assessment evaluation requested",
-      "NIS2_EXTERNAL_VERDICT_REVIEWED": "External NIS2 assessment verdict reviewed"
+      "NIS2_EXTERNAL_VERDICT_REVIEWED": "External NIS2 assessment verdict reviewed",
+      "NIS2_EXTERNAL_ASSESSMENT_EXPORTED": "External NIS2 assessment exported as a spreadsheet",
+      "NIS2_EXTERNAL_GAP_TASK_CREATED": "Remediation task created for an external NIS2 gap"
     },
     "entity": {
       "access_review": "Access review",
@@ -21209,6 +21224,80 @@
         "colCategory": "Category",
         "colAle": "ALE",
         "badYear": "{mean} · bad yr {p90}"
+      },
+      "nis2External": {
+        "sheetSummary": "Summary",
+        "sheetAssessment": "Assessment",
+        "sheetGaps": "Gaps & remediation",
+        "sheetEvidence": "Evidence index",
+        "measure": "Measure",
+        "value": "Value",
+        "assessment": "Assessment",
+        "overall": "Overall score (0–100)",
+        "scoreStatus": "Score status",
+        "provisional": "Provisional — some verdicts are AI drafts not yet confirmed by an assessor",
+        "final": "Final — every scored verdict is confirmed by an assessor",
+        "questionsScored": "Questions scored",
+        "questionsConfirmed": "Verdicts confirmed by an assessor",
+        "ofTotal": "{count} of {total}",
+        "gapCount": "Gaps",
+        "fineExposureGaps": "Gaps with fine exposure",
+        "filesRead": "Evidence files read",
+        "domain": "Domain",
+        "score": "Score",
+        "questionId": "Question",
+        "question": "Requirement",
+        "legalBasis": "Legal basis",
+        "criticalityHeader": "Criticality",
+        "finalVerdict": "Verdict",
+        "reviewStatus": "Status",
+        "draftVerdict": "AI draft verdict",
+        "rationale": "Rationale",
+        "gap": "Gap",
+        "assessorNote": "Assessor note",
+        "sources": "Sources (file, page, section)",
+        "rank": "#",
+        "priority": "Priority",
+        "fineExposure": "Fine exposure",
+        "remediation": "Remediation steps",
+        "file": "File",
+        "fileStatusHeader": "Read status",
+        "fileStatusReason": "Reason",
+        "passages": "Passages",
+        "citedBy": "Cited by questions",
+        "citations": "Citations",
+        "page": "p. {page}",
+        "yes": "Yes",
+        "no": "No",
+        "reviewDraft": "AI draft",
+        "reviewConfirmed": "Confirmed by assessor",
+        "reviewOverridden": "Overridden by assessor",
+        "verdict": {
+          "MET": "Met",
+          "PARTIAL": "Partly met",
+          "NOT_MET": "Not met",
+          "NO_EVIDENCE": "No evidence",
+          "NOT_ASSESSED": "Not assessed"
+        },
+        "criticality": {
+          "CRITICAL": "Critical",
+          "HIGH": "High",
+          "MEDIUM": "Medium",
+          "LOW": "Low"
+        },
+        "tier": {
+          "URGENT": "Urgent",
+          "HIGH": "High",
+          "MEDIUM": "Medium",
+          "LOW": "Low"
+        },
+        "fileStatus": {
+          "PENDING": "Waiting",
+          "READY": "Read",
+          "UNREADABLE": "Unreadable",
+          "WITHHELD": "Withheld",
+          "FAILED": "Failed"
+        }
       }
     }
   },
