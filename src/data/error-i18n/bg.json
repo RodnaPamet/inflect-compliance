@@ -1149,6 +1149,7 @@
   "You started this transfer, so you cannot complete it. Only the person it names can accept it.": "Вие сте започнали това прехвърляне, затова не можете да го приключите. Само посоченият в него човек може да го приеме.",
   "Your account has been deactivated by a tenant administrator. Contact your admin for access.": "Акаунтът ви е деактивиран от администратор на работното пространство. Свържете се с администратора си за достъп.",
   "Your administrator has not yet authorised calendar access for this organisation.": "Администраторът ви все още не е разрешил достъп до календара за тази организация.",
+  "Your membership in a client this person owns carries a custom role, which an Owner cannot hold. Remove it first.": "Членството ви в клиент, който този човек притежава, носи персонализирана роля, която собственик не може да има. Първо я премахнете.",
   "`action` must be `rotate-secret` or `revoke`": "`action` трябва да е `rotate-secret` или `revoke`",
   "`section` must be one of: {0}": "`section` трябва да е едно от: {0}",
   "`{0}` is required.": "`{0}` е задължително.",

@@ -295,6 +295,25 @@ describe('a partner who opened clients leaves without them (decision 41)', () =>
         expect(await prisma.orgMembership.count({ where: { organizationId: orgIds.a, userId: U.aManager } })).toBe(1);
     });
 
+    it('refuses a remover whose membership carries a custom role, and changes nothing', async () => {
+        const role = await prisma.tenantCustomRole.create({
+            data: { tenantId: clients.b2.id, name: `Lead ${SUITE}`, baseRole: 'ADMIN', permissionsJson: {} },
+        });
+        const remover = (await membership('b2', U.bPartner2))!;
+        await prisma.tenantMembership.update({ where: { id: remover.id }, data: { customRoleId: role.id } });
+        const b = await orgCtx(FIRM_B, U.bPartner2);
+        await expect(removeOrgMember(b, { userId: U.bPartner })).rejects.toMatchObject({
+            status: 409,
+            details: { reason: 'BUILT_IN_SCOPE_ROLE_CARRIES_NO_CUSTOM_ROLE' },
+        });
+        // The whole removal rolled back: the leaver is still in the firm and owns both clients.
+        expect(await prisma.orgMembership.count({ where: { organizationId: orgIds.b, userId: U.bPartner } })).toBe(1);
+        for (const client of ['b1', 'b2']) expect((await membership(client, U.bPartner))?.role).toBe('OWNER');
+        expect((await membership('b1', U.bPartner2))?.role).toBe('ADMIN');
+        await prisma.tenantMembership.update({ where: { id: remover.id }, data: { customRoleId: null } });
+        await prisma.tenantCustomRole.delete({ where: { id: role.id } });
+    });
+
     it('the remover takes each client the leaver was the only Owner of, and the leaver keeps none', async () => {
         const b = await orgCtx(FIRM_B, U.bPartner2);
         const result = await removeOrgMember(b, { userId: U.bPartner });

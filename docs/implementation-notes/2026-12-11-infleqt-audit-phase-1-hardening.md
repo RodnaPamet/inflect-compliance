@@ -30,8 +30,9 @@ removeOrgMember (audit firm), in its transaction, after the fan-in and the staff
       leaver's untagged OWNER rows in the firm's clients, by tenant id
       remover is the leaver → 409 CLIENT_OWNERSHIP_NEEDS_HANDOVER
       per client: lockTenantOwners → count other ACTIVE owners
-         none → remover's ACTIVE row becomes OWNER, untagged, no custom role
-                (no ACTIVE row → 409 CLIENT_OWNERSHIP_NEEDS_HANDOVER)
+         none → remover's ACTIVE row becomes OWNER, untagged
+                (no ACTIVE row → 409 CLIENT_OWNERSHIP_NEEDS_HANDOVER;
+                 a row carrying a custom role → 409 BUILT_IN_SCOPE_ROLE_CARRIES_NO_CUSTOM_ROLE)
          delete the leaver's OWNER row
 after commit: FIRM_CLIENT_OWNERSHIP_HANDED_OVER on each client's trail
 ```
@@ -62,7 +63,9 @@ after commit: FIRM_CLIENT_OWNERSHIP_HANDED_OVER on each client's trail
   row's `newOwnerUserId` is null).
 - **Refuse rather than invent an owner.** Self-removal, or a remover with no
   ACTIVE membership in the client, refuses the whole removal and writes
-  nothing. Creating a membership for the remover would be a new membership
+  nothing. So does a remover whose row carries a custom role: an Owner holds
+  none, and every other promotion to Owner refuses rather than clearing it, so
+  the handover never writes `customRoleId`. Creating a membership for the remover would be a new membership
   creation path (`no-auto-join`).
 - **A removal row for DSAR.** The handover deletes the leaver's membership, so
   its tenant row names them (`detailsJson.targetUserId`) and its action is in

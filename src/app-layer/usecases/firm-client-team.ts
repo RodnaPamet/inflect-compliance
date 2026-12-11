@@ -31,6 +31,7 @@ import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import type { OrgContext } from '../types';
 import { lockTenantOwners } from './tenant-owner-lock';
+import { BUILT_IN_SCOPE_REFUSAL } from '@/lib/roles';
 
 /** The workspace role a firm's staff hold on a client (decision 7). */
 export const FIRM_STAFF_CLIENT_ROLE = Role.AUDITOR;
@@ -235,16 +236,18 @@ export const CLIENT_OWNERSHIP_NEEDS_HANDOVER = 'CLIENT_OWNERSHIP_NEEDS_HANDOVER'
  * A partner or manager who opened a client holds its Owner membership, and
  * that row is not the firm's (`provisionedByOrgId` is unset), so the fan-in
  * never takes it. When such a person leaves an audit firm (decision 41), the
- * person removing them takes each client they were the only Owner of — their
+ * person removing them takes each client they were the only Owner of (their
  * own ACTIVE membership there becomes Owner, and stops being the firm's
- * fan-out row so it outlives their own role — and the leaver's Owner
+ * fan-out row so it outlives their own role), and the leaver's Owner
  * membership goes. Nobody who left keeps a client, and no client is left
  * without an Owner. Runs in `removeOrgMember`'s transaction, which has
  * already taken the organization's lock; each client's owner lock is taken
  * in id order before its rows are read.
  *
  * Refused, writing nothing, when the remover is the leaver (somebody else must
- * take the clients) or holds no ACTIVE membership in a client to promote.
+ * take the clients), holds no ACTIVE membership in a client to promote, or
+ * holds one carrying a custom role: an Owner carries none, and this never
+ * clears one, as no other promotion to Owner does.
  */
 export async function handOverLeaverClientOwnership(
     db: Prisma.TransactionClient,
@@ -280,7 +283,7 @@ export async function handOverLeaverClientOwnership(
         if (otherOwners === 0) {
             const remover = await db.tenantMembership.findUnique({
                 where: { tenantId_userId: { tenantId: row.tenantId, userId: removerId } },
-                select: { id: true, status: true },
+                select: { id: true, status: true, customRoleId: true },
             });
             if (!remover || remover.status !== 'ACTIVE') {
                 throw new ConflictError(
@@ -288,11 +291,19 @@ export async function handOverLeaverClientOwnership(
                     { reason: CLIENT_OWNERSHIP_NEEDS_HANDOVER, tenantIds: [row.tenantId] },
                 );
             }
-            // An Owner carries no custom role (CHECK), and an Owner row is
-            // never the firm's fan-out, which leaving the firm would delete.
+            // An Owner carries no custom role, so a remover who holds one is
+            // refused, as every other promotion to Owner is, and the custom
+            // role is never cleared here.
+            if (remover.customRoleId) {
+                throw new ConflictError(
+                    'Your membership in a client this person owns carries a custom role, which an Owner cannot hold. Remove it first.',
+                    { reason: BUILT_IN_SCOPE_REFUSAL, tenantIds: [row.tenantId] },
+                );
+            }
+            // An Owner row is never the firm's fan-out, which leaving the firm would delete.
             await db.tenantMembership.update({
                 where: { id: remover.id },
-                data: { role: Role.OWNER, customRoleId: null, provisionedByOrgId: null },
+                data: { role: Role.OWNER, provisionedByOrgId: null },
             });
             promoted = true;
         }
