@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
@@ -335,6 +336,7 @@ export function AgentRunDetailClient({
     steps,
     deferral = null,
     canOperate = false,
+    replayHref = null,
 }: {
     tenantSlug: string;
     run: RunHeader;
@@ -347,6 +349,8 @@ export function AgentRunDetailClient({
      * anybody else, never hidden.
      */
     canOperate?: boolean;
+    /** The run replayed on its agent's canvas (Phase 5.4), or null. */
+    replayHref?: string | null;
 }) {
     const t = useTranslations('agents');
     const tenantHref = useTenantHref();
@@ -427,8 +431,17 @@ export function AgentRunDetailClient({
             back={{ smart: true }}
             title={run.workflowName}
             actions={
-                RESUMABLE.has(run.status) || ABORTABLE.has(run.status) ? (
+                replayHref !== null || RESUMABLE.has(run.status) || ABORTABLE.has(run.status) ? (
                     <div className="flex items-center gap-tight">
+                        {replayHref !== null && (
+                            <Link
+                                href={replayHref}
+                                id="run-detail-replay-on-canvas"
+                                className="text-sm font-medium text-content-info hover:underline"
+                            >
+                                {t('runs.replayOnCanvas')}
+                            </Link>
+                        )}
                         {waitsOnProposal && (
                             <a
                                 className="text-sm font-medium text-content-info hover:underline"

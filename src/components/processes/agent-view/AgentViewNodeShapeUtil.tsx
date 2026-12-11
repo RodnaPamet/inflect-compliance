@@ -47,6 +47,12 @@ export type AgentViewNodeShapeProps = {
      * translated as the first badge; this drives the border and the test hook.
      */
     change: string;
+    /**
+     * A run replayed on the view (Phase 5.4): 'reached' | 'failed' |
+     * 'unreached', or '' when no run is replayed. Its words arrive translated
+     * as the first badge; this drives the border and the test hook.
+     */
+    replay: string;
 };
 
 export type AgentViewNodeShape = TLBaseShape<typeof AGENT_VIEW_NODE_SHAPE_TYPE, AgentViewNodeShapeProps>;
@@ -59,6 +65,7 @@ export const agentViewNodeShapeProps: RecordProps<AgentViewNodeShape> = {
     badges: T.arrayOf(T.string),
     reason: T.string.nullable(),
     change: T.string,
+    replay: T.string,
 };
 
 /** The diff's border, which wins over the accent and the narrowing tone. */
@@ -66,6 +73,14 @@ const CHANGE_BORDER: Record<string, string> = {
     added: 'border-2 border-[color:var(--content-success)]',
     removed: 'border-2 border-dashed border-[color:var(--content-error)] opacity-70',
     changed: 'border-2 border-[color:var(--content-warning)]',
+};
+
+/** A replayed run's mark: a node the run reached stands out, one it did not recedes. */
+export const REPLAY_BORDER: Record<string, string> = {
+    reached: 'border-2 border-[color:var(--content-info)]',
+    deviation: 'border-2 border-dashed border-[color:var(--content-warning)]',
+    failed: 'border-2 border-[color:var(--content-error)]',
+    unreached: 'border-dashed opacity-60',
 };
 
 function metaFor(kind: string) {
@@ -84,8 +99,10 @@ export function AgentViewNodeBody({ shape }: { shape: AgentViewNodeShape }) {
             data-kind={shape.props.kind}
             data-narrowed={narrowed ? 'true' : 'false'}
             data-change={shape.props.change || 'none'}
+            data-replay={shape.props.replay || 'none'}
             className={`flex flex-col gap-0.5 overflow-hidden rounded-md border bg-bg-default px-3 py-2 text-left ${
                 CHANGE_BORDER[shape.props.change] ??
+                REPLAY_BORDER[shape.props.replay] ??
                 (narrowed ? 'border-[color:var(--content-warning)] opacity-80' : NODE_ACCENT_BORDER[meta.accent])
             }`}
             style={{ width: shape.props.w, height: shape.props.h, pointerEvents: 'all' }}
@@ -116,7 +133,7 @@ export class AgentViewNodeShapeUtil extends ShapeUtil<AgentViewNodeShape> {
     static override props = agentViewNodeShapeProps;
 
     override getDefaultProps(): AgentViewNodeShapeProps {
-        return { w: 220, h: 80, kind: 'tool', label: '', badges: [], reason: null, change: '' };
+        return { w: 220, h: 80, kind: 'tool', label: '', badges: [], reason: null, change: '', replay: '' };
     }
 
     override getGeometry(shape: AgentViewNodeShape): Rectangle2d {

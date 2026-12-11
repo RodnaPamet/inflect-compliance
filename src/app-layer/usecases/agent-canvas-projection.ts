@@ -195,6 +195,7 @@ async function profileLayer(
         tools: await profileToolStates(ctx, agentId, agentStatus, v, runAs, readOnly),
         skills: v.skillRefs.map((s) => ({ origin: s.origin, name: s.name, mountable: mountable.has(`${s.origin}:${s.name}`) })),
         instructions: v.instructions,
+        flow: v.flow,
     };
     return layer;
 }

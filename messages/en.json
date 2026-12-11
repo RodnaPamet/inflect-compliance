@@ -7183,7 +7183,8 @@
         "pendingProposals": "{count, plural, one {# awaiting review} other {# awaiting review}}",
         "emptyTitle": "No runs yet",
         "emptyDescription": "This agent has not started a workflow run. Runs a person started are not listed here — a run records which agent authorised it, and a human-started run names none.",
-        "loadFailed": "Could not load this agent’s runs"
+        "loadFailed": "Could not load this agent’s runs",
+        "replayOnCanvas": "Replay on canvas"
       },
       "spLink": {
         "heading": "Entra service principal",
@@ -13759,7 +13760,8 @@
       "profileRun": {
         "run": "Behaviour v{version}",
         "testRun": "Behaviour v{version} — Test run"
-      }
+      },
+      "replayOnCanvas": "Replay on canvas"
     },
     "quarantine": {
       "crumb": "Quarantine",
@@ -19572,6 +19574,32 @@
         "outputKind": {
           "changed": "Output changed: {from} → {to}"
         }
+      }
+    },
+    "replay": {
+      "heading": "Replay of {workflow}",
+      "live": "Live: updates as the run goes on",
+      "openRun": "Open the run",
+      "atCheckpoint": "The run stopped at a checkpoint in its flow. Resume approves the checkpoint; Abort ends the run.",
+      "waitsOnProposal": "The run is waiting for a decision on its proposal.",
+      "summary": "Tool calls: {calls} · out of the drawn order: {deviations} · not on the drawing: {notDrawn}",
+      "legendFlow": "Each step the run reached is marked with the order it reached it in. A step it went back to is marked out of order: the drawn order is advisory, so the run may deviate. A synthesis step makes no tool call and is never marked.",
+      "legendTools": "This version has no drawn flow, so the agent is drawn with no order: each tool and skill the run called is marked with the order it first called it.",
+      "note": "#{order} · {calls, plural, one {# call} other {# calls}}",
+      "noteDeviation": "#{order} · {calls, plural, one {# call} other {# calls}} · out of order",
+      "noCalls": "No tool calls yet",
+      "step": "Step {seq}",
+      "lit": "→ {node}",
+      "unplaced": {
+        "NOT_DRAWN": "not on the drawing",
+        "ENGINE_TOOL": "the engine's own tool"
+      },
+      "failed": "Failed",
+      "deviation": "Out of the drawn order: this step comes before one the run had already reached.",
+      "unavailable": {
+        "NOT_PERMITTED": "You cannot read this agent's runs, so the run is not replayed.",
+        "NOT_FOUND": "That run was not found, so it is not replayed.",
+        "NOT_THIS_AGENT": "That run is not this agent's, so it is not replayed."
       }
     }
   },

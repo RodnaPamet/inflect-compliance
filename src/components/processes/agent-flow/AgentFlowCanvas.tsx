@@ -51,6 +51,10 @@ export interface AgentFlowCanvasNode {
     problems: string[];
     /** The approver's diff: 'added' | 'changed' | 'removed', or '' for none. */
     change: string;
+    /** A replayed run's mark (Phase 5.4), or absent / '' when no run is replayed. */
+    replay?: string;
+    /** The replay's translated line for this step, or absent / ''. */
+    replayNote?: string;
 }
 
 export interface AgentFlowCanvasEdge {
@@ -137,6 +141,8 @@ export function AgentFlowCanvas({ nodes, edges, layout, onMove, onSelect, readOn
                         detail: n.detail,
                         problems: n.problems,
                         change: n.change,
+                        replay: n.replay ?? '',
+                        replayNote: n.replayNote ?? '',
                     };
                     const existing = editor.getShape<AgentFlowNodeShape>(id);
                     if (!existing) {

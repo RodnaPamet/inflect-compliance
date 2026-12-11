@@ -18,6 +18,7 @@ import { localizedWorkflowName } from '@/lib/agentic/workflow-labels';
 import { runStatusLabelKey } from '@/lib/agentic/run-labels';
 import { profileRunLabel } from '@/lib/agentic/agent-profile';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { withAgentCanvasVersions } from '@/lib/processes/agent-view/agent-canvas-link';
 
 import type { AgentTabProps } from './types';
 
@@ -86,7 +87,14 @@ const TONE: Record<string, StatusBadgeVariant> = {
     EMPTY_CATALOGUE: 'error',
 };
 
-export function RunsTab({ agentId, refreshToken }: AgentTabProps) {
+export function RunsTab({
+    agentId,
+    refreshToken,
+    canvasHref = null,
+}: AgentTabProps & {
+    /** The agent's canvas link, or null without the process-canvas module. */
+    canvasHref?: string | null;
+}) {
     // ADMIN, not AGENTS. Every `agentDetail.*` key lives under the `admin`
     // namespace — `CoverageTab` and the shell's own tab labels both read it
     // that way — and the one time a tab's string was filed under
@@ -174,6 +182,17 @@ export function RunsTab({ agentId, refreshToken }: AgentTabProps) {
                                     : ''}
                             </p>
                         </div>
+                        {/* The run replayed on the agent's drawing (Phase 5.4),
+                            offered only with the process-canvas module. */}
+                        {canvasHref !== null && (
+                            <Link
+                                href={withAgentCanvasVersions(canvasHref, { run: run.id })}
+                                className="shrink-0 text-sm text-content-info hover:underline"
+                                data-testid={`agent-run-replay-link-${run.id}`}
+                            >
+                                {t('agentDetail.runs.replayOnCanvas')}
+                            </Link>
+                        )}
                         {/* PENDING PROPOSALS, because AWAITING_APPROVAL does not
                             mean there is something to approve: a human
                             checkpoint pauses a run whether or not it queued

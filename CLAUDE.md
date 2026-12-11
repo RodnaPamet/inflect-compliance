@@ -3804,6 +3804,12 @@ edit from being undone:
     `startWorkflowRun`, which admits it with every usual check. The run keeps
     the exact version. The follow key is never a run key: the resolver refuses
     it `PROFILE_KEY_INVALID`, so only the dispatcher may translate it.
+  - **A run replays on the version it pinned** (langflow 5.4, owner decisions
+    2026-12-11). The agent view's `?run=` draws `run.profileVersionId`, never
+    the version in force; the mapping is the pure `agent-run-replay.ts`, and a
+    deviation is a call lighting an ANCESTOR of a step already reached, never
+    a skip, a repeat or a parallel branch. Its inline Resume and Abort post to
+    the run page's own routes: do not add a second approval path on the canvas.
   - **The worker executes what admission PINNED.** `executeQueuedWorkflowRun`
     and resume rebuild a profile run's definition from the run's own
     `profileVersionId` while its instructions hash to `profileInstructionsHash`

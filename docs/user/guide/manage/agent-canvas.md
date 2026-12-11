@@ -43,6 +43,19 @@ The badges say what each element is. The agent's box carries its status, its aut
 
 Opened with **{{ui:agents.behaviour.canvas.compare}}**, the page draws the version under review against the version in force. A heading names both versions, and the changes are listed in words above the drawing, for example *Tool added*, *Trigger removed* or *Model tier changed*: each tool, skill and trigger the version adds or removes, and its model tier, effort, turn limit and output when they change. On the drawing and in **{{ui:agentCanvas.tabElements}}**, each changed element is marked **{{ui:agentCanvas.diff.mark.added}}**, **{{ui:agentCanvas.diff.mark.removed}}** or **{{ui:agentCanvas.diff.mark.changed}}**. What the version removes is still drawn, so you see it go. {{ui:agentCanvas.diff.none}} appears when the version changes none of these; read the instructions on the **{{ui:admin.agentDetail.tabBehaviour}}** tab, where the text changes are shown.
 
+### Replaying a run
+
+On a run's page, or on the agent's **{{ui:admin.agentDetail.tabRuns}}** tab, **{{ui:agents.runs.replayOnCanvas}}** opens this page with that run drawn on it. The page draws the version the run used, not the version in force. A heading names the run, with its status, and **{{ui:agentCanvas.replay.openRun}}** goes back to it. While the run is still going, **{{ui:agentCanvas.replay.live}}** is shown and new steps appear as they happen.
+
+- **A version with a drawn flow** is drawn as its flow. Each step the run reached is marked with the order it reached it in and how many calls it made. A step the run went back to, one that comes before a step it had already reached, is marked out of order; the drawn order is a guide, so an agent may do this, and the page shows it rather than hiding it. A step the run did not reach is faded. A synthesis step makes no tool call and is never marked.
+- **A version with no drawn flow** is drawn as above, with no order: each tool and skill the run called is marked.
+
+Below the drawing, every tool call is listed in the order it was made, with the step it belongs to. A call the drawing has no box for is listed as {{ui:agentCanvas.replay.unplaced.NOT_DRAWN}}.
+
+When the run is stopped at a checkpoint in its flow, the page says so and offers **{{ui:agents.runs.resume}}**, which approves the checkpoint, and **{{ui:agents.runs.abort}}**, which ends the run: the same buttons as on the run's page, for the same roles (Owner and Admin). When the run is waiting for a decision on a proposal, the page links to the proposal instead.
+
+Replaying a run needs a role that can read agent runs (Owner, Admin, AI admin, Auditor). When the run cannot be replayed, a note says why and the agent is drawn without it.
+
 **{{ui:agentCanvas.instructions}}**, folded away below, holds every word of the drawn version's instructions, when the behaviour is shown.
 
 ## What you can do
@@ -56,6 +69,8 @@ Read it. To change the agent, go back to its page. To change its written behavio
 | **{{ui:agentCanvas.forbiddenTitle}}** | Your role cannot open the agent register | Ask an Owner or Admin |
 | The page was not found | The workspace does not have the process canvas, or the agent does not exist | Open the agent from the register |
 | {{ui:agentCanvas.profileAbsent.NONE}} | Only the register entry can be drawn | Write the agent's first version on its {{ui:admin.agentDetail.tabBehaviour}} tab |
+| {{ui:agentCanvas.replay.unavailable.NOT_FOUND}} | The link names a run that does not exist in this workspace | Open the run again from the agent's {{ui:admin.agentDetail.tabRuns}} tab |
+| {{ui:agentCanvas.replay.unavailable.NOT_THIS_AGENT}} | The link names another agent's run | Open that agent instead |
 | {{ui:agentCanvas.diff.unavailable}} | You cannot read the agent's written behaviour, or the link names a version this agent does not have | Ask an Owner, Admin or AI admin, or open the comparison again from the {{ui:admin.agentDetail.tabBehaviour}} tab |
 
 ## Related

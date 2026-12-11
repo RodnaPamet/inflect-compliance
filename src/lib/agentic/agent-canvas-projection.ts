@@ -24,6 +24,7 @@
  * There is no layout here and no write anywhere: the view stores nothing.
  */
 import type { ToolOmissionReason } from '@/lib/agentic/engine-tools/offer-tools';
+import type { AgentFlow } from '@/lib/agentic/agent-flow';
 
 /** Why a profile tool is not offered to a run of this agent. */
 export type AgentCanvasNarrowingReason =
@@ -99,6 +100,12 @@ export interface AgentCanvasProfileLayer {
     skills: Array<{ origin: 'repository' | 'tenant'; name: string; mountable: boolean }>;
     /** Business content: shown collapsed, and only to readers who hold the profile key. */
     instructions: string;
+    /**
+     * The version's drawn flow, or null for a form-built version. Behind the
+     * same key as the rest of the layer; a run of this version is replayed on
+     * it (Phase 5.4).
+     */
+    flow: AgentFlow | null;
 }
 
 export interface AgentCanvasWorkflow {

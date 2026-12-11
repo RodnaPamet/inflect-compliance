@@ -22,6 +22,9 @@ import type { Editor } from 'tldraw';
 
 import { AgentFlowCanvas, stepShapeId, type AgentFlowCanvasProps } from '@/components/processes/agent-flow/AgentFlowCanvas';
 import { AGENT_FLOW_NODE_SHAPE_TYPE } from '@/components/processes/agent-flow/AgentFlowNodeShapeUtil';
+import { AgentFlowReplayCanvas } from '@/components/processes/agent-flow/AgentFlowReplayCanvas';
+import type { AgentFlow } from '@/lib/agentic/agent-flow';
+import { replayOnFlow } from '@/lib/processes/agent-view/agent-run-replay';
 
 const BASE: Omit<AgentFlowCanvasProps, 'onEditorReady'> = {
     nodes: [
@@ -138,5 +141,44 @@ describe('the agent-flow canvas on a live editor', () => {
         await rerenderCanvas({ readOnly: true, nodes: [{ ...BASE.nodes[0], change: 'changed' }, BASE.nodes[1]] });
         expect(editor.getInstanceState().isReadonly).toBe(true);
         expect((editor.getShape(stepShapeId('read-1')) as unknown as Shape).props.change).toBe('changed');
+    });
+});
+
+describe('a run replayed on its drawn flow, on a live editor (Phase 5.4)', () => {
+    it('marks the steps the run reached, the one it went back to, and recedes the rest', async () => {
+        const flow: AgentFlow = {
+            nodes: [
+                { key: 'read-1', kind: 'read', label: 'Read posture', tool: 'get_compliance_posture' },
+                { key: 'propose-1', kind: 'propose', label: 'Propose', tool: 'propose_controls' },
+                { key: 'read-2', kind: 'read', label: 'Read risks', tool: 'list_risks' },
+                { key: 'synthesis-1', kind: 'synthesis', label: 'Answer' },
+            ],
+            edges: [
+                { from: 'read-1', to: 'propose-1' },
+                { from: 'propose-1', to: 'read-2' },
+                { from: 'read-2', to: 'synthesis-1' },
+            ],
+        };
+        const step = (seq: number, tool: string) => ({
+            seq, kind: 'TOOL_CALL', status: 'DONE', tool, subagent: null, delegation: null, inputJson: null,
+        });
+        const replay = replayOnFlow(flow, [step(1, 'propose_controls'), step(2, 'get_compliance_posture')]);
+        let editor: Editor | undefined;
+        await act(async () => {
+            render(
+                <div style={{ width: 800, height: 600 }}>
+                    <AgentFlowReplayCanvas flow={flow} replay={replay} onEditorReady={(e) => (editor = e)} />
+                </div>,
+            );
+        });
+        if (!editor) throw new Error('the canvas did not finish mounting');
+        const props = (key: string) => (editor!.getShape(stepShapeId(key)) as unknown as Shape).props;
+        expect(props('propose-1').replay).toBe('reached');
+        expect(props('read-1').replay).toBe('deviation');
+        expect(props('read-1').replayNote).toBe('replay.noteDeviation');
+        expect(props('read-2').replay).toBe('unreached');
+        // A synthesis makes no call and is never marked.
+        expect(props('synthesis-1').replay).toBe('');
+        expect(editor.getInstanceState().isReadonly).toBe(true);
     });
 });

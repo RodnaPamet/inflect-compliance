@@ -829,13 +829,36 @@ same canvas. A checkpoint can be drawn only once an engine will honour it.
         that does not allow Automation is refused by name
         (`PROFILE_TRIGGER_NOT_ALLOWED`), and a profile with none in force is
         `PROFILE_NO_VERSION_IN_FORCE`.
-- [ ] 5.4 Replay on every agent view, not only drawn flows.
+- [x] 5.4 Replay on every agent view, not only drawn flows.
       - For a drawn flow, the overlay highlights the node each step
         corresponds to, and a step taken out of the drawn order is shown as a
         deviation, not hidden.
       - For a form-built agent, each step lights the tool node it called.
       - Inline checkpoint review on the canvas (2026-10-15) works for flow
         checkpoints.
+      - Built 2026-12-11 (owner decisions that day). **The replay lives on the
+        agent view**, opened with `?run=<id>` from the run page and the agent's
+        Runs tab ("Replay on canvas", offered only with the process-canvas
+        module), and draws the version THE RUN pinned: its flow, read-only, or
+        the hub-and-spoke view for a form-built version, a registry workflow
+        or a reader the profile layer is not shown to. The mapping is the pure
+        `agent-run-replay.ts`: a read or propose call lights the step naming
+        its tool, a `checkpoint` call the checkpoint it stopped at, a
+        delegation and every step inside it the `subagent` step; a synthesis
+        makes no call and is never lit. **A deviation is going back**: a call
+        lighting a step that is an ancestor, through the edges, of a step
+        already reached. Parallel branches, repeats and skipped steps are not
+        deviations; a step never reached recedes. **It is live**: while the
+        run can still produce steps the page reads the step feed from its
+        cursor every few seconds (`GET /agent-runs/:id/steps`, the run page's
+        route and gate, `mayReadAgentActivity`), and re-reads itself when the
+        status moves, so a run parked at a flow checkpoint offers Resume and
+        Abort inline, posting to the run page's own routes under the same
+        `canWrite`; a run waiting on a proposal links to the queue. The
+        projection's profile layer now carries the version's `flow`, behind
+        the register key it already took. The replay keeps only the input
+        members it reads (a checkpoint's key, a skill's name, a delegate's
+        agent).
 - [ ] 5.5 Inspect tasks for flows ([`inspect.md`](./inspect.md)):
       - a flow cannot widen tools;
       - a read-only flow proposes nothing;

@@ -20,6 +20,11 @@ export interface AgentCanvasLinkOptions {
      * `version` against this one, normally the version in force.
      */
     compare?: string | null;
+    /**
+     * A run of this agent to replay on the drawing (Phase 5.4). The page draws
+     * the version the run pinned, so `version` and `compare` are ignored beside it.
+     */
+    run?: string | null;
 }
 
 /** `/t/:slug/processes/agents/:agentId`, with the versions asked for. */
@@ -39,6 +44,7 @@ export function withAgentCanvasVersions(href: string, opts: AgentCanvasLinkOptio
     const params = new URLSearchParams();
     if (opts.version) params.set('version', opts.version);
     if (opts.compare) params.set('compare', opts.compare);
+    if (opts.run) params.set('run', opts.run);
     const query = params.toString();
     return query.length > 0 ? `${href}?${query}` : href;
 }
