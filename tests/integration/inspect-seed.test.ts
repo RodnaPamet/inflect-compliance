@@ -170,7 +170,12 @@ describeFn('scripts/inspect-seed', () => {
                 expect(await prisma.agentPolicyCard.count({ where: { tenantId, agentId: a.id } })).toBe(1);
                 const tools = await prisma.registeredAgentTool.findMany({ where: { tenantId, agentId: a.id }, select: { toolName: true } });
                 const grants = tools.map((g) => g.toolName).sort();
-                expect(grants).toEqual([...def.grants].sort());
+                // Task 11's seed withdraws a drawn step's grant once its version
+                // is approved, so the agent holds its plan's grants less those.
+                const profile = t.profiles.find((p) => p.fixture === def.profileFixture);
+                const withdrawn = new Set(profile?.withdrawAfterApproval ?? []);
+                expect(grants).toEqual(def.grants.filter((g) => !withdrawn.has(g)).sort());
+                if (withdrawn.size > 0) for (const w of withdrawn) expect(grants).not.toContain(w);
                 for (const never of NEVER_GRANTED) expect(grants).not.toContain(never);
             }
         }
