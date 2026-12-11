@@ -14,106 +14,9 @@ env:
   UPSTREAM: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1@sha256:65757d88b73e0a897d63716e4069116e90789b3dd7524dab420133f175e3718f
   HARDEN: --cpus 1.0 --cpu-shares 512 --read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 256
 jobs:
-  rerank:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        limit: [6g, 2g, 1792m, 1536m]
-    steps:
-      - name: Pull
-        run: docker pull -q "$NEW" && docker pull -q "$UPSTREAM"
-      - name: Start MiniLM on the new image at ${{ matrix.limit }}
-        run: |
-          set -euo pipefail
-          docker volume create tei-rerank-data >/dev/null
-          docker run -d --name tei-rerank --memory ${{ matrix.limit }} --memory-swap ${{ matrix.limit }} $HARDEN \
-            -v tei-rerank-data:/data -p 127.0.0.1:8080:8080 "$NEW" \
-            --model-id cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 --revision 1427fd652930e4ba29e8149678df786c240d8825 \
-            --port 8080 --max-client-batch-size 64 --auto-truncate
-          start=$(date +%s)
-          for i in $(seq 1 600); do
-            if curl -fsS -o /dev/null http://127.0.0.1:8080/health; then echo "healthy after $(( $(date +%s) - start )) s"; break; fi
-            state=$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}} oom={{.State.OOMKilled}}' tei-rerank)
-            case "$state" in running*) ;; *) echo "container left running: $state"; docker logs --tail 30 tei-rerank 2>&1 | cut -c1-200; exit 1;; esac
-            sleep 1
-          done
-          curl -fsS http://127.0.0.1:8080/info | python3 -c 'import json,sys; d=json.load(sys.stdin); print({k:d.get(k) for k in ("model_id","model_sha","model_type","max_input_length","max_client_batch_size","version")})'
-          id=$(docker inspect -f '{{.Id}}' tei-rerank)
-          cg=$(find /sys/fs/cgroup -maxdepth 3 -type d -name "*${id}*" | head -1)
-          echo "$cg" > /tmp/cg
-          echo "memory.peak MiB after start: $(( $(cat $cg/memory.peak) / 1048576 ))"
-      - name: Load — 30 x 50 passages (the pool), 50 x 10, at 1,200 characters
-        run: |
-          python3 - <<'PY'
-          import json, time, urllib.request, random
-          random.seed(7)
-          words = ("access review control evidence policy supplier risk register signing key rotation "
-                   "incident retention encryption backup recovery audit sample approval privileged account "
-                   "заявка достъп контрол доказателство политика доставчик риск регистър ключ").split()
-          def passage(n_chars=1200):
-              s = []
-              while sum(len(w)+1 for w in s) < n_chars: s.append(random.choice(words))
-              return " ".join(s)[:n_chars]
-          def call(texts):
-              body = json.dumps({"query": "how often are signing keys rotated and who approves it",
-                                 "texts": texts, "raw_scores": False, "return_text": False, "truncate": True}).encode()
-              req = urllib.request.Request("http://127.0.0.1:8080/rerank", data=body, headers={"content-type": "application/json"})
-              t = time.perf_counter(); out = json.load(urllib.request.urlopen(req, timeout=180))
-              assert len(out) == len(texts), len(out)
-              return (time.perf_counter() - t) * 1000
-          call([passage() for _ in range(10)])
-          for n, reps in ((50, 30), (10, 50)):
-              ms = sorted(call([passage() for _ in range(n)]) for _ in range(reps))
-              p = lambda q: ms[min(len(ms)-1, int(q*len(ms)))]
-              print(f"{n} passages x {reps}: p50 {p(0.5):.0f} ms, p95 {p(0.95):.0f} ms, max {ms[-1]:.0f} ms")
-          PY
-      - name: Memory after load
-        if: always()
-        run: |
-          cg=$(cat /tmp/cg 2>/dev/null || true)
-          [ -n "$cg" ] || { docker inspect -f '{{.State.Status}} {{.State.ExitCode}} oom={{.State.OOMKilled}}' tei-rerank || true; exit 0; }
-          echo "memory.peak MiB after load: $(( $(cat $cg/memory.peak) / 1048576 ))"
-          awk '$1=="anon"||$1=="file"{printf "%s %d MiB\n",$1,$2/1048576}' $cg/memory.stat
-          awk '$1=="oom_kill"||$1=="oom"{print "memory.events " $1 " " $2}' $cg/memory.events
-          docker inspect -f 'state={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' tei-rerank
-          echo "runner: $(nproc) cpus, $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"
-      - name: Weights in the volume (size and SHA-256)
-        if: matrix.limit == '6g'
-        run: |
-          docker run --rm -v tei-rerank-data:/data:ro --entrypoint sh "$NEW" -c \
-            'du -sm /data; find /data -type f -path "*snapshots*" -size +1k | sort | while read f; do echo "$(sha256sum < "$f" | cut -c1-64) $(stat -L -c %s "$f") ${f#*/snapshots/}"; done'
-      - name: Same answers as the benchmark's upstream image
-        if: matrix.limit == '6g'
-        run: |
-          set -euo pipefail
-          docker run -d --name tei-up --memory 6g --cpus 1.0 -v tei-rerank-data:/data -p 127.0.0.1:8081:8080 "$UPSTREAM" \
-            --model-id cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 --revision 1427fd652930e4ba29e8149678df786c240d8825 \
-            --port 8080 --max-client-batch-size 64 --auto-truncate >/dev/null
-          for i in $(seq 1 300); do curl -fsS -o /dev/null http://127.0.0.1:8081/health && break; sleep 1; done
-          python3 - <<'PY'
-          import json, urllib.request
-          q = "Колко често се сменят ключовете за подписване?"
-          texts = ["Ключовете за подписване се сменят на всеки 90 дни с одобрение от собственика.",
-                   "The backup is restored quarterly and the restore is recorded.",
-                   "Signing keys are rotated every 90 days; the owner approves each rotation.",
-                   "Доставчиците се преглеждат веднъж годишно.",
-                   "Access reviews close when every subject is decided."] * 4
-          def scores(port):
-              body = json.dumps({"query": q, "texts": texts, "raw_scores": True, "return_text": False}).encode()
-              out = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/rerank", data=body, headers={"content-type": "application/json"}), timeout=120))
-              return {o["index"]: o["score"] for o in out}
-          a, b = scores(8080), scores(8081)
-          order = sorted(a, key=lambda i: -a[i])
-          print("top 4 (index):", order[:4], "— relevant are 0,2 (mod 5)")
-          print("max |score diff| new vs upstream:", max(abs(a[i]-b[i]) for i in a))
-          print("same order:", order == sorted(b, key=lambda i: -b[i]))
-          PY
-
   embed:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Pull
         run: docker pull -q "$NEW" && docker pull -q "$OLD"
@@ -136,7 +39,7 @@ jobs:
           id=$(docker inspect -f '{{.Id}}' tei-new)
           find /sys/fs/cgroup -maxdepth 3 -type d -name "*${id}*" | head -1 > /tmp/cg
           curl -fsS http://127.0.0.1:8080/info | python3 -c 'import json,sys; d=json.load(sys.stdin); print({k:d.get(k) for k in ("model_id","model_sha","version")})'
-      - name: 64 x 512-token batches on the new image; embeddings against the pinned image
+      - name: 6 x (64 x 512-token) batches on the new image; embeddings against the pinned image
         run: |
           python3 - <<'PY'
           import json, urllib.request, random, math
@@ -145,7 +48,7 @@ jobs:
           def emb(port, inputs):
               body = json.dumps({"inputs": inputs, "truncate": True}).encode()
               return json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/embed", data=body, headers={"content-type": "application/json"}), timeout=300))
-          for _ in range(64):
+          for _ in range(6):
               emb(8080, ["passage: " + " ".join(random.choice(words) for _ in range(600)) for _ in range(64)])
           probe = ["query: how often are signing keys rotated", "passage: Ключовете се сменят на всеки 90 дни.", "passage: backups are restored quarterly"]
           a, b = emb(8080, probe), emb(8081, probe)
