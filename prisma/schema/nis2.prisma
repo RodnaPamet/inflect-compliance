@@ -163,6 +163,7 @@ model Nis2ExternalAssessment {
 
   tenant      Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   files       Nis2ExternalAssessmentFile[]
+  archives    Nis2ExternalAssessmentArchive[]
   evaluations Nis2ExternalEvaluationRun[]
 
   /// The composite a tenant-scoped child's FK references (#2356).
@@ -203,6 +204,47 @@ model Nis2ExternalAssessmentFile {
   /// One claim per file per assessment: uploading the same bytes twice is the
   /// same evidence.
   @@unique([assessmentId, fileRecordId])
+  @@unique([id, tenantId])
+  @@index([tenantId, assessmentId])
+  @@index([tenantId, fileRecordId])
+}
+
+/// Tenant-scoped: one ZIP archive of a client's evidence uploaded into an
+/// external assessment (#6294). The archive is stored and virus-scanned like
+/// any upload; the `nis2-external-unpack` job then takes each entry through
+/// the same checks as a file uploaded on its own, one
+/// `Nis2ExternalAssessmentFile` per entry taken, and records here what became
+/// of every entry, by name.
+model Nis2ExternalAssessmentArchive {
+  id             String    @id @default(cuid())
+  tenantId       String
+  assessmentId   String
+  fileRecordId   String
+  /// The name it was uploaded under, sanitised.
+  originalName   String
+  /// PENDING (queued to unpack) | UNPACKED | FAILED. A CHECK holds the set;
+  /// FAILED names its reason, the others none. An archive that yielded no
+  /// usable entry is FAILED (NO_USABLE_ENTRY): zero is never complete.
+  status         String    @default("PENDING")
+  statusReason   String?
+  /// Entries read from the archive's directory (folders and OS metadata left out).
+  entryCount     Int       @default(0)
+  addedCount     Int       @default(0)
+  duplicateCount Int       @default(0)
+  refusedCount   Int       @default(0)
+  /// JSON array, one object per entry: `{ name, outcome, code? }`, where
+  /// outcome is ADDED, DUPLICATE or REFUSED and code names a refusal. Names
+  /// are the entries' paths inside the archive, as the files are named.
+  entriesJson    String?
+  uploadedById   String?
+  finishedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assessment Nis2ExternalAssessment @relation(fields: [assessmentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  fileRecord FileRecord             @relation(fields: [fileRecordId, tenantId], references: [id, tenantId])
+
   @@unique([id, tenantId])
   @@index([tenantId, assessmentId])
   @@index([tenantId, fileRecordId])

@@ -8,7 +8,9 @@
  *   • "Read again" is offered only for a read that failed or could not reach
  *     the file, never for one that was read or held back by the guard;
  *   • removing a file goes through the undo window (Epic 67), with no DELETE
- *     sent at the click.
+ *     sent at the click;
+ *   • a ZIP shows unpacking, then names every file it held that was not taken,
+ *     with its reason (#6294).
  */
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 
@@ -152,5 +154,79 @@ describe('ExternalAssessmentDetailClient', () => {
         render(<ExternalAssessmentDetailClient tenantSlug="acme" assessmentId="a1" canRun />);
         expect(screen.queryByTestId('nis2-external-dropzone')).toBeNull();
         expect(screen.queryByTestId('nis2-external-remove-ready')).toBeNull();
+    });
+
+    it('shows each archive unpacking, then names every file it did not take and why', () => {
+        swr.mockReturnValue({
+            data: {
+                ...detail,
+                archives: [
+                    {
+                        id: 'z1',
+                        originalName: 'client-dump.zip',
+                        status: 'UNPACKED',
+                        statusReason: null,
+                        entryCount: 3,
+                        addedCount: 1,
+                        duplicateCount: 1,
+                        refusedCount: 1,
+                        entries: [
+                            { name: 'policies/isms.pdf', outcome: 'ADDED' },
+                            { name: 'old/isms.pdf', outcome: 'DUPLICATE' },
+                            { name: 'inner/more.zip', outcome: 'REFUSED', code: 'NESTED_ARCHIVE' },
+                        ],
+                        createdAt: '2026-12-11T09:00:00.000Z',
+                        finishedAt: '2026-12-11T09:01:00.000Z',
+                    },
+                    {
+                        id: 'z2',
+                        originalName: 'pending.zip',
+                        status: 'PENDING',
+                        statusReason: null,
+                        entryCount: 0,
+                        addedCount: 0,
+                        duplicateCount: 0,
+                        refusedCount: 0,
+                        entries: [],
+                        createdAt: '2026-12-11T09:02:00.000Z',
+                        finishedAt: null,
+                    },
+                    {
+                        id: 'z3',
+                        originalName: 'images.zip',
+                        status: 'FAILED',
+                        statusReason: 'NO_USABLE_ENTRY',
+                        entryCount: 1,
+                        addedCount: 0,
+                        duplicateCount: 0,
+                        refusedCount: 1,
+                        entries: [{ name: 'photo.png', outcome: 'REFUSED', code: 'FILE_TYPE_NOT_ALLOWED' }],
+                        createdAt: '2026-12-11T09:03:00.000Z',
+                        finishedAt: '2026-12-11T09:03:10.000Z',
+                    },
+                ],
+            },
+            error: undefined,
+            isLoading: false,
+            mutate: jest.fn(),
+        });
+        render(<ExternalAssessmentDetailClient tenantSlug="acme" assessmentId="a1" canRun />);
+        const unpacked = screen.getByTestId('nis2-external-archive-z1');
+        expect(unpacked).toHaveTextContent('client-dump.zip');
+        expect(unpacked).toHaveTextContent('Unpacked');
+        expect(unpacked).toHaveTextContent('inner/more.zip — An archive inside the archive');
+        expect(unpacked).toHaveTextContent('old/isms.pdf — already in the assessment');
+        // A file that was taken is in the table below, not in the not-taken list.
+        expect(unpacked).not.toHaveTextContent('policies/isms.pdf');
+        expect(screen.getByTestId('nis2-external-archive-z2')).toHaveTextContent('Unpacking…');
+        expect(screen.getByTestId('nis2-external-unpacking')).toBeInTheDocument();
+        const failed = screen.getByTestId('nis2-external-archive-z3');
+        expect(failed).toHaveTextContent('Not unpacked');
+        expect(failed).toHaveTextContent('No document in the archive could be taken.');
+    });
+
+    it('shows no archives section for an assessment without one', () => {
+        render(<ExternalAssessmentDetailClient tenantSlug="acme" assessmentId="a1" canRun />);
+        expect(screen.queryByTestId('nis2-external-archives')).toBeNull();
     });
 });

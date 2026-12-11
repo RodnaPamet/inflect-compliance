@@ -188,6 +188,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Evidence.fileName': 'An uploaded file name.',
     'FileRecord.originalName': 'An uploaded file name.',
     'Nis2ExternalAssessmentFile.originalName': 'An uploaded file name (#6287).',
+    'Nis2ExternalAssessmentArchive.originalName': 'An uploaded archive name (#6294).',
 };
 
 /** The person columns of one model, as a set; empty for a model with none. */

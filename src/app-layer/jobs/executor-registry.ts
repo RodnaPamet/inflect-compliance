@@ -1815,6 +1815,38 @@ executorRegistry.register('nis2-external-extract', async (payload) => {
     );
 });
 
+// nis2-external-unpack (#6294): one ZIP uploaded into an external NIS2
+// assessment, opened and its documents taken in. On demand — enqueued after the
+// archive's row commits — and worker only. FAILED is an ERROR naming its reason,
+// never retried: the reason and every entry are on the archive's row.
+executorRegistry.register('nis2-external-unpack', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runNis2ExternalUnpackJob } = await import('./nis2-external-unpack');
+    const forwarded: NamesEveryField<JobPayload<'nis2-external-unpack'>> = {
+        tenantId: payload.tenantId,
+        archiveId: payload.archiveId,
+        requestId: payload.requestId,
+    };
+    const r = await runNis2ExternalUnpackJob(forwarded);
+    return makeResult(
+        'nis2-external-unpack',
+        startedAt,
+        startMs,
+        r.entries,
+        r.added,
+        r.duplicates + r.refused,
+        { ...r, status: r.outcome },
+        r.outcome === 'FAILED'
+            ? {
+                  status: 'ERROR',
+                  errorMessage: `nis2-external-unpack: FAILED${r.reason ? ` (${r.reason})` : ''}`,
+                  noRetry: true,
+              }
+            : undefined,
+    );
+});
+
 // nis2-external-evaluate (#6288): one evaluation run of an external NIS2
 // assessment. On demand — enqueued after the run's row commits — and worker
 // only. FAILED is an ERROR naming its reason, never retried: the reason is on
