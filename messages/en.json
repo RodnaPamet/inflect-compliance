@@ -20169,6 +20169,7 @@
       "OPENSHELL_SANDBOX_DELETED": "OpenShell sandbox deleted",
       "ORANGEHRM_CONNECTION_AUTHORIZED": "OrangeHRM connection authorized",
       "ORG_ADMIN_DEPROVISIONED": "Org admin deprovisioned",
+      "FIRM_CLIENT_OWNERSHIP_HANDED_OVER": "Client ownership handed over",
       "ORG_ADMIN_PROVISIONED": "Org admin provisioned",
       "OTHER_SESSIONS_REVOKED": "Other sessions revoked",
       "PEER_AGENT_CARD_APPROVED": "Peer agent card approved",

@@ -91,6 +91,18 @@
   dropped. A draft tells nobody. Each copy's audit row names the request it
   came from. Inflect Compliance offers none of it and its API refuses
   (`NOT_IN_EDITION`).
+- **Isolation and owners** (1H). `tests/integration/edition-firm-isolation.test.ts`
+  holds two audit firms with two clients each against the database: a firm's
+  people reach neither the other firm's console, nor its workspaces, teams or
+  records; a staff auditor reaches only the clients they are on, and loses one
+  the moment they are taken off; the last firm owner and each client's last
+  Owner cannot be demoted or removed. A partner or manager who opened clients
+  leaves the firm without them: the person removing them becomes Owner of each
+  client the leaver was the only Owner of, and the leaver's Owner membership
+  goes, in the removal's transaction, audited per client
+  (`FIRM_CLIENT_OWNERSHIP_HANDED_OVER`). A partner who owns clients cannot
+  remove themselves (`CLIENT_OWNERSHIP_NEEDS_HANDOVER`). Inflect Compliance
+  behaves as before.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -152,6 +164,7 @@ only the requests asked of their company and a dashboard of them.
 | 38 | (1d) Each copy is a draft keeping the title, description, control and the people who still qualify; people who no longer qualify are dropped and named in the result. No due date, evidence, response or checklist item is copied. |
 | 39 | (1d) Copy-forward is Infleqt Audit's only; Inflect Compliance behaves as before. |
 | 40 | (1d) A request whose title is already in the audit is skipped, as the CSV import does. |
+| 41 | (1H) A partner who opened clients leaves the firm without them: the partner or manager removing them becomes each such client's Owner, and the leaver's membership goes. |
 
 ## Rules every step obeys
 

@@ -30,6 +30,7 @@ import { appendAuditEntry } from '@/lib/audit';
 import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import type { OrgContext } from '../types';
+import { lockTenantOwners } from './tenant-owner-lock';
 
 /** The workspace role a firm's staff hold on a client (decision 7). */
 export const FIRM_STAFF_CLIENT_ROLE = Role.AUDITOR;
@@ -218,4 +219,85 @@ export async function releaseFirmStaffAssignments(
     if (rows.length === 0) return [];
     await db.tenantMembership.deleteMany({ where });
     return rows.map((r) => r.tenantId);
+}
+
+/** A client's ownership moved when a partner left the firm (Infleqt Audit 1H, decision 41). */
+export interface ClientOwnershipHandover {
+    tenantId: string;
+    /** The remover was made the client's Owner: the leaver was its only one. */
+    promoted: boolean;
+}
+
+/** Why a partner's leaving is refused until somebody can take their clients. */
+export const CLIENT_OWNERSHIP_NEEDS_HANDOVER = 'CLIENT_OWNERSHIP_NEEDS_HANDOVER' as const;
+
+/**
+ * A partner or manager who opened a client holds its Owner membership, and
+ * that row is not the firm's (`provisionedByOrgId` is unset), so the fan-in
+ * never takes it. When such a person leaves an audit firm (decision 41), the
+ * person removing them takes each client they were the only Owner of — their
+ * own ACTIVE membership there becomes Owner, and stops being the firm's
+ * fan-out row so it outlives their own role — and the leaver's Owner
+ * membership goes. Nobody who left keeps a client, and no client is left
+ * without an Owner. Runs in `removeOrgMember`'s transaction, which has
+ * already taken the organization's lock; each client's owner lock is taken
+ * in id order before its rows are read.
+ *
+ * Refused, writing nothing, when the remover is the leaver (somebody else must
+ * take the clients) or holds no ACTIVE membership in a client to promote.
+ */
+export async function handOverLeaverClientOwnership(
+    db: Prisma.TransactionClient,
+    organizationId: string,
+    leaverId: string,
+    removerId: string,
+): Promise<ClientOwnershipHandover[]> {
+    const owned = await db.tenantMembership.findMany({
+        where: {
+            userId: leaverId,
+            role: Role.OWNER,
+            provisionedByOrgId: null,
+            tenant: { organizationId },
+        },
+        select: { id: true, tenantId: true },
+        orderBy: { tenantId: 'asc' },
+    });
+    if (owned.length === 0) return [];
+    if (removerId === leaverId) {
+        throw new ConflictError(
+            'You own clients of this firm. Another partner or manager must remove you, and takes your clients.',
+            { reason: CLIENT_OWNERSHIP_NEEDS_HANDOVER, tenantIds: owned.map((o) => o.tenantId) },
+        );
+    }
+
+    const out: ClientOwnershipHandover[] = [];
+    for (const row of owned) { // guardrail-allow: n+1 — each client's owners are counted only after its own owner lock (#5388); one pass per client the leaver opened
+        await lockTenantOwners(db, row.tenantId);
+        const otherOwners = await db.tenantMembership.count({
+            where: { tenantId: row.tenantId, role: Role.OWNER, status: 'ACTIVE', userId: { not: leaverId } },
+        });
+        let promoted = false;
+        if (otherOwners === 0) {
+            const remover = await db.tenantMembership.findUnique({
+                where: { tenantId_userId: { tenantId: row.tenantId, userId: removerId } },
+                select: { id: true, status: true },
+            });
+            if (!remover || remover.status !== 'ACTIVE') {
+                throw new ConflictError(
+                    'You hold no active membership in a client this person owns, so it cannot be handed to you.',
+                    { reason: CLIENT_OWNERSHIP_NEEDS_HANDOVER, tenantIds: [row.tenantId] },
+                );
+            }
+            // An Owner carries no custom role (CHECK), and an Owner row is
+            // never the firm's fan-out, which leaving the firm would delete.
+            await db.tenantMembership.update({
+                where: { id: remover.id },
+                data: { role: Role.OWNER, customRoleId: null, provisionedByOrgId: null },
+            });
+            promoted = true;
+        }
+        await db.tenantMembership.delete({ where: { id: row.id } });
+        out.push({ tenantId: row.tenantId, promoted });
+    }
+    return out;
 }
