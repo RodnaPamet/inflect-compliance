@@ -9,7 +9,7 @@
 import { logger } from '@/lib/observability/logger';
 import type { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { forbidden } from '@/lib/errors/types';
+import { ConflictError, forbidden } from '@/lib/errors/types';
 import {
     NOT_IN_EDITION,
     coerceEdition,
@@ -21,6 +21,7 @@ import {
     type EditionSideDoor,
     type ProductEdition,
 } from './edition';
+import { ROLE_NOT_IN_EDITION, editionAdmitsTenantRole } from './roles';
 
 /**
  * A workspace, named by id or slug, or by the organization its row names. The
@@ -92,4 +93,36 @@ export async function tenantRefusesSideDoor(tenant: TenantRef, door: EditionSide
         });
         return true;
     }
+}
+
+/** The sentence a writer refuses a role outside the workspace's edition with. */
+export const ROLE_NOT_IN_EDITION_MESSAGE = 'That role is not part of Infleqt Audit. Choose Partner, Manager or Auditor.';
+
+/**
+ * Refuse a membership role the workspace's edition does not hold (Infleqt
+ * Audit 1c): Editor, Reader and AI admin in an audit firm's workspace. Every
+ * writer of a membership role asks this before it writes, the people-facing
+ * ones as a 409 (`ROLE_NOT_IN_EDITION`); the directory writers ask
+ * `tenantEditionAdmitsRole` and skip instead, so a sign-in is never refused
+ * for a mapping the firm cannot fix in the product.
+ */
+export async function assertEditionAdmitsTenantRole(tenant: TenantRef, role: string): Promise<void> {
+    if (!(await tenantEditionAdmitsRole(tenant, role))) {
+        throw new ConflictError(ROLE_NOT_IN_EDITION_MESSAGE, { reason: ROLE_NOT_IN_EDITION, role });
+    }
+}
+
+/** Whether the workspace's edition holds this membership role. An edition that cannot be read holds only the audit edition's roles. */
+export async function tenantEditionAdmitsRole(tenant: TenantRef, role: string): Promise<boolean> {
+    let edition: ProductEdition;
+    try {
+        edition = await readTenantEdition(tenant);
+    } catch (err) {
+        logger.warn('edition: unreadable at a role writer, narrowed', {
+            component: 'edition',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        edition = 'AUDIT';
+    }
+    return editionAdmitsTenantRole(edition, role);
 }

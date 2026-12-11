@@ -15,6 +15,9 @@
  *
  * @module usecases/tenant-invites
  */
+import { coerceEdition } from '@/lib/edition/edition';
+import { editionAdmitsTenantRole } from '@/lib/edition/roles';
+import { assertEditionAdmitsTenantRole } from '@/lib/edition/tenant-edition';
 import { randomBytes } from 'crypto';
 import type { Role, TenantInvite } from '@prisma/client';
 import { RequestContext } from '../types';
@@ -101,6 +104,9 @@ export async function createInviteToken(
             throw forbidden('Only OWNERs can invite other OWNERs');
         }
     }
+
+    // Partner, Manager and Auditor only in an audit firm's workspace (1c).
+    await assertEditionAdmitsTenantRole({ tenantId: ctx.tenantId }, input.role);
 
     const normalizedEmail = input.email.toLowerCase().trim();
     const token = randomBytes(32).toString('base64url');
@@ -686,6 +692,9 @@ async function finalizeInviteRedemption(
     if (!externalAuditor && !isAssignableTenantRole(invite.role)) {
         throw badRequest(unassignableRoleMessage(invite.role));
     }
+    // An invite written before the firm moved to the audit edition still
+    // writes only the edition's roles (1c).
+    await assertEditionAdmitsTenantRole({ tenantId: invite.tenantId }, invite.role);
 
     const txResult = await prisma.$transaction(async (tx) => {
         // An invite never changes the role of a membership that is already
@@ -972,8 +981,26 @@ export async function redeemPendingInvitesByEmail(input: {
               ).map((m) => m.tenantId),
     );
 
+    // The workspaces whose edition does not hold an invite's role (Infleqt
+    // Audit 1c): an Editor or Reader invite written before the firm moved to
+    // the audit edition. Read once, for every pending invite.
+    const editionOf = new Map(
+        pending.length === 0
+            ? []
+            : (
+                  await prisma.tenant.findMany({
+                      where: { id: { in: [...new Set(pending.map((invite) => invite.tenantId))] } },
+                      select: { id: true, organization: { select: { productEdition: true } } },
+                      take: 50,
+                  })
+              ).map((t) => [t.id, coerceEdition(t.organization?.productEdition ?? null)] as const),
+    );
+
     const redeemed: RedeemResult[] = [];
     for (const invite of pending) {
+        // Left unclaimed, like the skips below: an invite the workspace's
+        // edition cannot honour is not burnt at sign-in.
+        if (!editionAdmitsTenantRole(editionOf.get(invite.tenantId) ?? 'AUDIT', invite.role)) continue;
         if (invite.role === EXTERNAL_AUDITOR && activeIn.has(invite.tenantId)) continue;
         // Skipped BEFORE the claim, so it neither burns the invite nor stops
         // the loop: a role no invite may write (AI_ADMIN, #3699) materialises

@@ -1,4 +1,5 @@
 import type { RequestContext } from '@/app-layer/types';
+import { tenantEditionAdmitsRole } from '@/lib/edition/tenant-edition';
 import type { TenantIdentityProvider, UserIdentityLink } from '@prisma/client';
 import * as SsoConfigRepo from '@/app-layer/repositories/SsoConfigRepository';
 import * as IdentityLinkRepo from '@/app-layer/repositories/IdentityLinkRepository';
@@ -399,6 +400,7 @@ export type LinkRejectionReason =
     | 'no_membership'      // User exists but has no tenant membership
     | 'subject_conflict'   // User linked to a different subject for same provider
     | 'jit_disabled'       // Would need JIT but it's turned off
+    | 'jit_not_in_edition' // An audit firm's workspace: JIT's roles are not its roles
     | 'no_email';          // IdP didn't provide an email
 
 /**
@@ -527,6 +529,16 @@ export async function linkExternalIdentity(
     // JIT: create user + membership + link in a transaction
     // SAFETY: JIT role is always READER or EDITOR — never ADMIN
     const safeRole = jitConfig.jitDefaultRole === 'EDITOR' ? 'EDITOR' : 'READER';
+
+    // An audit firm's workspace holds Partner, Manager and Auditor only
+    // (Infleqt Audit 1c), and JIT writes neither of its two roles there. It
+    // does not write Auditor instead: a workspace's identity provider can be
+    // the client's own, and its people are not the firm's staff. Existing
+    // members still sign in; new ones are invited.
+    if (!(await tenantEditionAdmitsRole({ tenantId }, safeRole))) {
+        logger.info('sso identity link resolved', { component: 'sso', status: 'rejected', reason: 'jit_not_in_edition' });
+        return { status: 'rejected', reason: 'jit_not_in_edition' };
+    }
 
     const newUser = await prisma.$transaction(async (tx) => {
         // Create user
