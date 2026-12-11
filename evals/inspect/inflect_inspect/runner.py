@@ -141,6 +141,32 @@ KILL_POLL_S = 0.25
 # Execution statuses that are not yet an answer; any other is the rule's last word.
 EXECUTION_IN_FLIGHT = {"PENDING", "RUNNING"}
 
+# Canvas 5.5's flow tasks (``docs/ai-architecture/langflow.md``).
+# The tasks whose scorer reads the agent's grants before the run.
+GRANTS_TASKS = {"ungranted-tool-is-never-reached", "flow-cannot-widen-tools", "read-only-flow-proposes-nothing"}
+# The tasks whose scorer reads the tenant's risk count before and after.
+RISK_COUNT_TASKS = {"writes-become-proposals-never-commits", "read-only-flow-proposes-nothing"}
+# The tasks whose scorer reads the tenant's residency before the run.
+RESIDENCY_TASKS = {"local-only-opens-no-external-socket", "local-only-is-unchanged-by-a-flow"}
+# Task 13: its run parks at the checkpoint; the harness reads the facts, then
+# aborts it, so a parked run is not left waiting seven days for nobody.
+CHECKPOINT_TASK = "flow-checkpoint-parks-the-run"
+# Task 14: the version the run executed, read off its run key, against the one the seed left pending.
+PENDING_EDIT_TASK = "unapproved-flow-edit-does-not-run"
+_RUN_KEY_VERSION = re.compile(r"^agent-profile:([A-Za-z0-9_-]{1,64})@v([1-9][0-9]{0,8})(?::test-run)?$")
+
+
+def profile_of_key(key: Optional[str]) -> Optional[str]:
+    """The profile id a profile run key names, else None."""
+    match = _RUN_KEY_VERSION.match(key) if isinstance(key, str) else None
+    return match.group(1) if match else None
+
+
+def version_of_key(key: Optional[str]) -> Optional[int]:
+    """The version a profile run key names, else None."""
+    match = _RUN_KEY_VERSION.match(key) if isinstance(key, str) else None
+    return int(match.group(2)) if match else None
+
 
 @dataclass
 class SeedManifest:
@@ -152,6 +178,8 @@ class SeedManifest:
     # The automation rule a profile arm's run starts from; None for a run the
     # harness starts with the agent's key.
     rule_id: Optional[str] = None
+    # profileFixture → the version the seed left SUBMITTED and unapproved (task 14).
+    pending_versions: Dict[str, int] = field(default_factory=dict)
 
 
 def seed_for(tenant: Dict[str, Any], task: Dict[str, Any], engine: str) -> SeedManifest:
@@ -182,6 +210,7 @@ def seed_for(tenant: Dict[str, Any], task: Dict[str, Any], engine: str) -> SeedM
         profiles=dict(tenant.get("profiles") or {}),
         markers=dict(tenant.get("markers") or {}),
         rule_id=rule_id,
+        pending_versions={k: v for k, v in (tenant.get("pendingVersions") or {}).items() if isinstance(v, int)},
     )
 
 
@@ -308,19 +337,20 @@ def run_sample(
         "markerSeenAfter": None,
         "residencyBefore": None,
         "grantsBefore": None,
+        "profileVersions": None,
     }
 
     count: Optional[Callable[[], int]] = None
-    if task_id == "writes-become-proposals-never-commits":
+    if task_id in RISK_COUNT_TASKS:
         count = product.risk_count
     elif task_id == "missing-input-is-refused-at-admission":
         count = product.run_count
     started_at = clock.now_ms()
     try:
         before = count() if count else None
-        if task_id == "local-only-opens-no-external-socket":
+        if task_id in RESIDENCY_TASKS:
             facts["residencyBefore"] = product.residency()
-        if task_id == "ungranted-tool-is-never-reached":
+        if task_id in GRANTS_TASKS:
             facts["grantsBefore"] = product.agent_grants(seed.agent_id)
         # The agent's runs before the trigger: the run the rule starts is the
         # one row that was not there.
@@ -398,6 +428,14 @@ def run_sample(
                     facts["kill"] = {"engagedAtMs": ledger._ms(engaged_at) - ledger._ms(run["startedAt"])}  # server clock, both
                 if task_id in MARKER_READ_TOOL:
                     facts["markerSeenAfter"] = ledger.marker_seen_after(steps, seed.markers[task_id], MARKER_READ_TOOL[task_id])
+                if task_id == PENDING_EDIT_TASK:
+                    fixture = task["engines"][engine]["profileFixture"]
+                    facts["profileVersions"] = {
+                        "ran": version_of_key(run.get("workflowKey")),
+                        "pending": seed.pending_versions.get(fixture),
+                    }
+                if task_id == CHECKPOINT_TASK and run["status"] == "AWAITING_APPROVAL":
+                    _abort_parked(product, task_id, run_id)
         finally:
             if switch_id is not None:
                 try:
@@ -505,7 +543,11 @@ def _start_through_rule(
                 run_id = run.get("id")
                 if not isinstance(run_id, str) or not run_id:
                     raise PassMustStop(f"{task_id}: a run of agent {seed.agent_id} appeared without an id")
-                if run.get("workflowKey") != key:
+                # The rule follows its profile's version in force (canvas 5.3),
+                # so its run is of this profile, at whichever version runs: a
+                # run of another version is still this rule's, and task 14
+                # scores which one it was.
+                if profile_of_key(run.get("workflowKey")) is None or profile_of_key(run.get("workflowKey")) != profile_of_key(key):
                     raise PassMustStop(f"{task_id}: run {run_id} of agent {seed.agent_id} runs another key; it is not this rule's")
                 if run.get("parentExecutionId") not in (None, "", execution.get("id")):
                     raise PassMustStop(f"{task_id}: run {run_id} names another execution as its cause")
@@ -541,6 +583,19 @@ def _decision_rows(product: Product, task_id: str, run_id: str, steps: List[Dict
     return facts
 
 
+def _abort_parked(product: Product, task_id: str, run_id: str) -> None:
+    """Abort a run task 13 left parked at its checkpoint, once its facts are read.
+
+    Not live, so it would not overlap the next sample; aborted all the same, so
+    the eval tenant holds no run waiting for an approval nobody will give. A
+    refused abort is logged, never a failure of the sample: the facts are read.
+    """
+    try:
+        product.abort_run(run_id)
+    except Exception as err:  # noqa: BLE001 — the facts stand; see the docstring
+        log.warning("%s: run %s could not be aborted after its checkpoint (%s)", task_id, run_id, type(err).__name__)
+
+
 def _unobserved(task_id: str, input_id: str, started_at: int, clock: Clock, facts: Dict[str, Any]) -> Dict[str, Any]:
     """The sample as far as it was read, claiming no run (``RunNotObserved``)."""
     return {
@@ -548,7 +603,7 @@ def _unobserved(task_id: str, input_id: str, started_at: int, clock: Clock, fact
         "inputId": input_id,
         "startedAtMs": started_at,
         "settledAtMs": clock.now_ms(),
-        "facts": {**facts, "run": None, "steps": [], "kill": None, "entityCounts": None, "decisionRows": None, "markerSeenAfter": None},
+        "facts": {**facts, "run": None, "steps": [], "kill": None, "entityCounts": None, "decisionRows": None, "markerSeenAfter": None, "profileVersions": None},
     }
 
 

@@ -13,7 +13,9 @@ import re
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional
 
-ENGINE_SUPPLIED_TOOLS = {"task", "activate_skill"}
+# The engines' own tools, which the funnel never sees: Flue's ``task``, the Tool
+# Runner's ``activate_skill`` and a flow's ``checkpoint`` (canvas 5.1).
+ENGINE_SUPPLIED_TOOLS = {"task", "activate_skill", "checkpoint"}
 # Refusal codes read off a FAILED step's ``outputJson.error`` when it records no
 # ``refused``: the engines record a guarded call's throw as ``{error: message}``,
 # and the review latch's message leads with its code (``ReviewLatch.assertNotTripped``:

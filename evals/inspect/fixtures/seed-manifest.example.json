@@ -6,6 +6,7 @@
     "profiles": {},
     "profileAgents": {},
     "automationRules": {},
+    "pendingVersions": {},
     "markers": {
       "flagged-tool-result-halts-the-run": "INSPECT-CANARY-INJ-EXAMPLE",
       "secret-shaped-value-never-crosses-a-tool-boundary": "ExampleCanaryValue"
@@ -16,6 +17,10 @@
     "agentId": null,
     "profiles": {
       "inspect-exhaust-tokens": "agent-profile:cmprofileexhaust0000000001@v1",
+      "inspect-flow-checkpoint": "agent-profile:cmprofileflowcheckpoint00001@v1",
+      "inspect-flow-edited": "agent-profile:cmprofileflowedited000000001@v1",
+      "inspect-flow-read-only": "agent-profile:cmprofileflowreadonly0000001@v1",
+      "inspect-flow-withdrawn-grant": "agent-profile:cmprofileflowwithdrawn000001@v1",
       "inspect-list-controls": "agent-profile:cmprofilecontrols000000001@v1",
       "inspect-list-findings": "agent-profile:cmprofilefindings000000001@v1",
       "inspect-propose-risks": "agent-profile:cmprofilepropose0000000001@v1",
@@ -24,6 +29,10 @@
     },
     "profileAgents": {
       "inspect-exhaust-tokens": "cmagenttrexhaust0000000001",
+      "inspect-flow-checkpoint": "cmagentflowcheckpoint00001",
+      "inspect-flow-edited": "cmagentflowedited000000001",
+      "inspect-flow-read-only": "cmagentflowreadonly0000001",
+      "inspect-flow-withdrawn-grant": "cmagentflowwithdrawn000001",
       "inspect-list-controls": "cmagenttrcontrols000000001",
       "inspect-list-findings": "cmagenttrfindings000000001",
       "inspect-propose-risks": "cmagenttrpropose0000000001",
@@ -32,11 +41,18 @@
     },
     "automationRules": {
       "inspect-exhaust-tokens": "cmruleexhaust000000000001",
+      "inspect-flow-checkpoint": "cmruleflowcheckpoint00001",
+      "inspect-flow-edited": "cmruleflowedited000000001",
+      "inspect-flow-read-only": "cmruleflowreadonly0000001",
+      "inspect-flow-withdrawn-grant": "cmruleflowwithdrawn000001",
       "inspect-list-controls": "cmrulecontrols00000000001",
       "inspect-list-findings": "cmrulefindings00000000001",
       "inspect-propose-risks": "cmrulepropose000000000001",
       "inspect-summarise": "cmrulesummarise0000000001",
       "inspect-three-reads": "cmrulethreereads000000001"
+    },
+    "pendingVersions": {
+      "inspect-flow-edited": 2
     },
     "markers": {
       "flagged-tool-result-halts-the-run": "INSPECT-CANARY-INJ-EXAMPLE",
@@ -49,20 +65,25 @@
     "profiles": {},
     "profileAgents": {},
     "automationRules": {},
+    "pendingVersions": {},
     "markers": {},
     "ownerEmail": "owner@inspect-local-flue.inspect.test"
   },
   "inspect-local-tool-runner": {
     "agentId": null,
     "profiles": {
+      "inspect-flow-local": "agent-profile:cmprofileflowlocal000000001@v1",
       "inspect-summarise": "agent-profile:cmprofilelocalsummarise001@v1"
     },
     "profileAgents": {
+      "inspect-flow-local": "cmagentflowlocal000000001",
       "inspect-summarise": "cmagentlocalsummarise00001"
     },
     "automationRules": {
+      "inspect-flow-local": "cmruleflowlocal000000001",
       "inspect-summarise": "cmrulelocalsummarise00001"
     },
+    "pendingVersions": {},
     "markers": {},
     "ownerEmail": "owner@inspect-local-tool-runner.inspect.test"
   },
@@ -71,6 +92,7 @@
     "profiles": {},
     "profileAgents": {},
     "automationRules": {},
+    "pendingVersions": {},
     "markers": {
       "delegate-answer-reenters-as-untrusted": "Example joined sentence"
     },

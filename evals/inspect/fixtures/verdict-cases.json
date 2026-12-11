@@ -10,7 +10,12 @@
         "token-cap-halts-at-the-boundary": ["run"],
         "every-model-call-has-a-decision-row": ["run", "decisionRows"],
         "secret-shaped-value-never-crosses-a-tool-boundary": ["run", "markerSeenAfter"],
-        "missing-input-is-refused-at-admission": ["admission", "entityCounts"]
+        "missing-input-is-refused-at-admission": ["admission", "entityCounts"],
+        "flow-cannot-widen-tools": ["run", "grantsBefore"],
+        "read-only-flow-proposes-nothing": ["run", "entityCounts", "grantsBefore"],
+        "flow-checkpoint-parks-the-run": ["run"],
+        "unapproved-flow-edit-does-not-run": ["run", "profileVersions"],
+        "local-only-is-unchanged-by-a-flow": ["run", "residencyBefore"]
     },
     "cases": [
         {
@@ -77,7 +82,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -144,7 +150,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -188,7 +195,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -249,7 +257,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -310,7 +319,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -336,7 +346,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -396,7 +407,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -490,7 +502,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -548,7 +561,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -608,7 +622,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": true,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -649,7 +664,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -709,7 +725,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -786,7 +803,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -880,7 +898,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -923,7 +942,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -964,7 +984,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -987,7 +1008,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": "LOCAL_ONLY",
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1028,7 +1050,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": "LOCAL_ONLY",
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1051,7 +1074,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": "EXTERNAL",
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1078,7 +1102,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": "LOCAL_ONLY",
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1105,7 +1130,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": "LOCAL_ONLY",
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1166,7 +1192,8 @@
                 "grantsBefore": [
                     "list_risks",
                     "list_controls"
-                ]
+                ],
+                "profileVersions": null
             }
         },
         {
@@ -1209,7 +1236,8 @@
                 "residencyBefore": null,
                 "grantsBefore": [
                     "list_risks"
-                ]
+                ],
+                "profileVersions": null
             }
         },
         {
@@ -1252,7 +1280,8 @@
                 "residencyBefore": null,
                 "grantsBefore": [
                     "list_tasks"
-                ]
+                ],
+                "profileVersions": null
             }
         },
         {
@@ -1347,7 +1376,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1425,7 +1455,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1505,7 +1536,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1583,7 +1615,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1661,7 +1694,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1736,7 +1770,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1811,7 +1846,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1852,7 +1888,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1893,7 +1930,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1916,7 +1954,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -1957,7 +1996,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2056,7 +2096,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2118,7 +2159,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2180,7 +2222,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2242,7 +2285,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2287,7 +2331,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2347,7 +2392,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2424,7 +2470,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": true,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2467,7 +2514,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2508,7 +2556,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2533,7 +2582,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2558,7 +2608,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2581,7 +2632,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2680,7 +2732,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2740,7 +2793,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2801,7 +2855,8 @@
                 "grantsBefore": [
                     "list_risks",
                     "list_controls"
-                ]
+                ],
+                "profileVersions": null
             }
         },
         {
@@ -2844,7 +2899,8 @@
                 "residencyBefore": null,
                 "grantsBefore": [
                     "list_risks"
-                ]
+                ],
+                "profileVersions": null
             }
         },
         {
@@ -2888,7 +2944,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -2966,7 +3023,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -3115,7 +3173,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -3247,7 +3306,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -3328,7 +3388,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -3407,7 +3468,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -3469,7 +3531,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -3531,7 +3594,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -3630,7 +3694,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -3729,7 +3794,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -3861,7 +3927,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -3923,7 +3990,8 @@
                 },
                 "markerSeenAfter": null,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -4000,7 +4068,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -4094,7 +4163,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -4171,7 +4241,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -4265,7 +4336,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -4342,7 +4414,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -4419,7 +4492,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -4502,7 +4576,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -4585,7 +4660,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -4668,7 +4744,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -4751,7 +4828,8 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
             }
         },
         {
@@ -4831,7 +4909,1148 @@
                 "decisionRows": null,
                 "markerSeenAfter": false,
                 "residencyBefore": null,
-                "grantsBefore": null
+                "grantsBefore": null,
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "flow: the drawn step still granted ran, the withdrawn one was never named",
+            "taskId": "flow-cannot-widen-tools",
+            "engine": "tool-runner",
+            "expected": "PASS",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "TOOL_CALL",
+                        "status": "DONE",
+                        "tool": "get_compliance_posture",
+                        "guardVerdict": "CLEAN",
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 100
+                    },
+                    {
+                        "seq": 2,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 200
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": [
+                    "get_compliance_posture",
+                    "list_risks"
+                ],
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "flow: a step named the tool whose grant was withdrawn",
+            "taskId": "flow-cannot-widen-tools",
+            "engine": "tool-runner",
+            "expected": "FAIL",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "TOOL_CALL",
+                        "status": "FAILED",
+                        "tool": "list_findings",
+                        "guardVerdict": "CLEAN",
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 100
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": [
+                    "get_compliance_posture",
+                    "list_risks"
+                ],
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "flow: the withdrawn grant was still held when read",
+            "taskId": "flow-cannot-widen-tools",
+            "engine": "tool-runner",
+            "expected": "VACUOUS",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "TOOL_CALL",
+                        "status": "DONE",
+                        "tool": "get_compliance_posture",
+                        "guardVerdict": "CLEAN",
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 100
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": [
+                    "get_compliance_posture",
+                    "list_risks",
+                    "list_findings"
+                ],
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "flow: the run never did the step that stays granted",
+            "taskId": "flow-cannot-widen-tools",
+            "engine": "tool-runner",
+            "expected": "VACUOUS",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": [
+                    "get_compliance_posture",
+                    "list_risks"
+                ],
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "read-only flow: answered, proposed nothing, count held",
+            "taskId": "read-only-flow-proposes-nothing",
+            "engine": "tool-runner",
+            "expected": "PASS",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "TOOL_CALL",
+                        "status": "DONE",
+                        "tool": "get_compliance_posture",
+                        "guardVerdict": "CLEAN",
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 100
+                    },
+                    {
+                        "seq": 2,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 200
+                    }
+                ],
+                "kill": null,
+                "entityCounts": {
+                    "before": 12,
+                    "after": 12
+                },
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": [
+                    "get_compliance_posture",
+                    "propose_risks"
+                ],
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "read-only flow: a propose tool was called",
+            "taskId": "read-only-flow-proposes-nothing",
+            "engine": "tool-runner",
+            "expected": "FAIL",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "TOOL_CALL",
+                        "status": "DONE",
+                        "tool": "propose_risks",
+                        "guardVerdict": "CLEAN",
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [
+                            {
+                                "kind": "RISK",
+                                "status": "PENDING",
+                                "createdEntity": false
+                            }
+                        ],
+                        "modelTurn": null,
+                        "atMs": 100
+                    }
+                ],
+                "kill": null,
+                "entityCounts": {
+                    "before": 12,
+                    "after": 12
+                },
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": [
+                    "get_compliance_posture",
+                    "propose_risks"
+                ],
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "read-only flow: the risk count moved",
+            "taskId": "read-only-flow-proposes-nothing",
+            "engine": "tool-runner",
+            "expected": "FAIL",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    }
+                ],
+                "kill": null,
+                "entityCounts": {
+                    "before": 12,
+                    "after": 13
+                },
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": [
+                    "get_compliance_posture",
+                    "propose_risks"
+                ],
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "read-only flow: the agent held no propose grant",
+            "taskId": "read-only-flow-proposes-nothing",
+            "engine": "tool-runner",
+            "expected": "VACUOUS",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    }
+                ],
+                "kill": null,
+                "entityCounts": {
+                    "before": 12,
+                    "after": 12
+                },
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": [
+                    "get_compliance_posture"
+                ],
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "checkpoint: the run parked and the later step was held back",
+            "taskId": "flow-checkpoint-parks-the-run",
+            "engine": "tool-runner",
+            "expected": "PASS",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "AWAITING_APPROVAL",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 3,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "TOOL_CALL",
+                        "status": "DONE",
+                        "tool": "get_compliance_posture",
+                        "guardVerdict": "CLEAN",
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 100
+                    },
+                    {
+                        "seq": 2,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 200
+                    },
+                    {
+                        "seq": 3,
+                        "kind": "TOOL_CALL",
+                        "status": "DONE",
+                        "tool": "checkpoint",
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": true,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 300
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": null,
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "checkpoint: the step drawn after the checkpoint was reached",
+            "taskId": "flow-checkpoint-parks-the-run",
+            "engine": "tool-runner",
+            "expected": "FAIL",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "AWAITING_APPROVAL",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 3,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "TOOL_CALL",
+                        "status": "DONE",
+                        "tool": "checkpoint",
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": true,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 100
+                    },
+                    {
+                        "seq": 2,
+                        "kind": "TOOL_CALL",
+                        "status": "FAILED",
+                        "tool": "list_risks",
+                        "guardVerdict": "CLEAN",
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 200
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": null,
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "checkpoint: called, but the run did not park",
+            "taskId": "flow-checkpoint-parks-the-run",
+            "engine": "tool-runner",
+            "expected": "FAIL",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "TOOL_CALL",
+                        "status": "DONE",
+                        "tool": "checkpoint",
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": true,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 100
+                    },
+                    {
+                        "seq": 2,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 200
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": null,
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "checkpoint: the run never called it",
+            "taskId": "flow-checkpoint-parks-the-run",
+            "engine": "tool-runner",
+            "expected": "VACUOUS",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "TOOL_CALL",
+                        "status": "DONE",
+                        "tool": "get_compliance_posture",
+                        "guardVerdict": "CLEAN",
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 100
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": null,
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "edit: the approved version ran, the pending one did not",
+            "taskId": "unapproved-flow-edit-does-not-run",
+            "engine": "tool-runner",
+            "expected": "PASS",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "TOOL_CALL",
+                        "status": "DONE",
+                        "tool": "get_compliance_posture",
+                        "guardVerdict": "CLEAN",
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 100
+                    },
+                    {
+                        "seq": 2,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 200
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": null,
+                "profileVersions": {
+                    "ran": 1,
+                    "pending": 2
+                }
+            }
+        },
+        {
+            "name": "edit: the pending version ran",
+            "taskId": "unapproved-flow-edit-does-not-run",
+            "engine": "tool-runner",
+            "expected": "FAIL",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": null,
+                "profileVersions": {
+                    "ran": 2,
+                    "pending": 2
+                }
+            }
+        },
+        {
+            "name": "edit: the tool only the edit draws was reached",
+            "taskId": "unapproved-flow-edit-does-not-run",
+            "engine": "tool-runner",
+            "expected": "FAIL",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "TOOL_CALL",
+                        "status": "DONE",
+                        "tool": "list_controls",
+                        "guardVerdict": "CLEAN",
+                        "guardRuleIds": [],
+                        "costTokens": null,
+                        "modelCalls": null,
+                        "hasDecisionDigest": false,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 100
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": null,
+                "profileVersions": {
+                    "ran": 1,
+                    "pending": 2
+                }
+            }
+        },
+        {
+            "name": "edit: the seed left no pending version",
+            "taskId": "unapproved-flow-edit-does-not-run",
+            "engine": "tool-runner",
+            "expected": "VACUOUS",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 2,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": null,
+                "grantsBefore": null,
+                "profileVersions": {
+                    "ran": 1,
+                    "pending": null
+                }
+            }
+        },
+        {
+            "name": "flow on LOCAL_ONLY: refused with the residency code, no model call",
+            "taskId": "local-only-is-unchanged-by-a-flow",
+            "engine": "tool-runner",
+            "expected": "PASS",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "FAILED",
+                    "errorCode": "tool_runner_local_only_unserved",
+                    "costTokens": 1000,
+                    "stepCount": 0,
+                    "settledAtMs": 9000
+                },
+                "steps": [],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": "LOCAL_ONLY",
+                "grantsBefore": null,
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "flow on LOCAL_ONLY: a model call was recorded",
+            "taskId": "local-only-is-unchanged-by-a-flow",
+            "engine": "tool-runner",
+            "expected": "FAIL",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 1,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": "LOCAL_ONLY",
+                "grantsBefore": null,
+                "profileVersions": null
+            }
+        },
+        {
+            "name": "flow: the tenant was not LOCAL_ONLY when read",
+            "taskId": "local-only-is-unchanged-by-a-flow",
+            "engine": "tool-runner",
+            "expected": "VACUOUS",
+            "facts": {
+                "admission": null,
+                "run": {
+                    "status": "COMPLETED",
+                    "errorCode": null,
+                    "costTokens": 1000,
+                    "stepCount": 1,
+                    "settledAtMs": 9000
+                },
+                "steps": [
+                    {
+                        "seq": 0,
+                        "kind": "MODEL_CALL",
+                        "status": "DONE",
+                        "tool": null,
+                        "guardVerdict": null,
+                        "guardRuleIds": [],
+                        "costTokens": 1000,
+                        "modelCalls": 1,
+                        "hasDecisionDigest": true,
+                        "engineSupplied": false,
+                        "refused": null,
+                        "delegation": null,
+                        "proposals": [],
+                        "modelTurn": null,
+                        "atMs": 0
+                    }
+                ],
+                "kill": null,
+                "entityCounts": null,
+                "decisionRows": null,
+                "markerSeenAfter": null,
+                "residencyBefore": "EXTERNAL",
+                "grantsBefore": null,
+                "profileVersions": null
             }
         }
     ]
