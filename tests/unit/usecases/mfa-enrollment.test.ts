@@ -381,6 +381,13 @@ describe('resetting an Owner-managed member’s MFA takes an Owner (#4926)', () 
         expect(mockSendEmail).not.toHaveBeenCalled();
     });
 
+    it('lets a manager (ADMIN) reset a Client’s MFA (Infleqt Audit 2d, owner decision 53)', async () => {
+        (prisma.tenantMembership.findUnique as jest.Mock).mockResolvedValue({ role: 'CLIENT' });
+        await expect(removeMfaEnrollment(adminCtx, 'victim-id')).resolves.toEqual({ removed: true });
+        expect(mockEnrollDelete).toHaveBeenCalled();
+        expect(mockSendEmail).toHaveBeenCalledTimes(1);
+    });
+
     it('lets an OWNER reset another Owner’s MFA', async () => {
         signedIn(ownerCtx);
         (prisma.tenantMembership.findUnique as jest.Mock).mockResolvedValue({ role: 'OWNER' });

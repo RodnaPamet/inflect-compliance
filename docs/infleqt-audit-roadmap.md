@@ -128,6 +128,14 @@
   refused, at the invitation and again at redemption. The same section changes
   a Client's level in place, audited. The invitation email is written in the
   inviter's language.
+- **A Client always signs in with MFA** (2d). A Client membership is held to
+  a Required MFA policy whatever its workspace's own setting says, after every
+  sign-in method, SSO included: sign-in holds the session at the workspace's
+  challenge, and a Client with no authenticator enrols first. The rule is read
+  off the session's own membership claim, so a failed policy read cannot let a
+  Client through. A partner or manager resets a Client's authenticator from
+  the Client people section, and the Security page says the setting does not
+  apply to Clients.
 - **Client levels and scope** (2b). A Client's membership carries a level,
   `MANAGER` or `CONTRIBUTOR` (`TenantMembership.clientLevel`, set exactly when
   the role is `CLIENT`, held by a CHECK), which `getClientCtx` reads fresh onto
@@ -213,6 +221,8 @@ only the requests asked of their company and a dashboard of them.
 | 49 | (2c) A partner or manager changes a Client's level, manager or contributor, in place, and the change is audited. |
 | 50 | (2c) The client invitation email is written in the inviter's language, not the workspace's default. |
 | 51 | (2c) Somebody who already belongs to the workspace in another role is refused a client invitation: one person is never both the firm's and the client's in one workspace. |
+| 52 | (2d) A Client is asked for Inflect's own MFA code after every sign-in method, SSO included. |
+| 53 | (2d) A partner or manager (anyone holding the members key) resets a Client's MFA, from the Client people section. |
 
 ## Rules every step obeys
 

@@ -11,6 +11,7 @@ import { prisma } from '@/lib/prisma';
 import type { RequestContext } from '../types';
 import type { UpdateMfaPolicyInputType } from '../schemas/mfa.schemas';
 import type { MfaPolicy } from '@prisma/client';
+import { effectiveMfaPolicy } from '@/lib/auth/workspace-mfa';
 import { forbidden, badRequest } from '@/lib/errors/types';
 import { logEvent } from '../events/audit';
 
@@ -223,6 +224,7 @@ export async function getUserMfaStatus(
         enrolledAt: enrollment?.createdAt ?? null,
         verifiedAt: enrollment?.verifiedAt ?? null,
         tenantMfaPolicy: policy,
-        mfaRequired: policy === 'REQUIRED',
+        // A Client is always held to REQUIRED (Infleqt Audit 2d).
+        mfaRequired: effectiveMfaPolicy(policy, ctx.role) === 'REQUIRED',
     };
 }

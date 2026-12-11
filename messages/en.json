@@ -6314,6 +6314,7 @@
       "mfaPolicyTooltipAria": "About the MFA policy",
       "mfaPolicyTooltip": "Applies tenant-wide on the next login. Switching to Required forces everyone who isn't enrolled into the enrolment flow before they can access any page.",
       "mfaPolicyDesc": "Configure whether MFA is required, optional, or disabled for your organization.",
+      "mfaClientsAlwaysRequired": "Client people always sign in with MFA, whatever this setting says.",
       "policy": {
         "DISABLED": {
           "label": "Disabled",
@@ -10317,6 +10318,7 @@
       "pendingTitle": "Waiting to accept",
       "levelChanged": "{name} is now a {level}.",
       "levelFailed": "The level could not be changed.",
+      "resetMfaTitle": "Reset this client's MFA?",
       "columns": {
         "person": "Person",
         "level": "Level",

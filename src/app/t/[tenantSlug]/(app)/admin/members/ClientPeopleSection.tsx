@@ -9,12 +9,17 @@
  * inviter's language (decision 50); the server reads it from the request.
  * The server decides every refusal, including somebody who belongs to the
  * workspace in another role (decision 51); this section shows its reason.
+ *
+ * A Client always owes an MFA code (2d), so a lost authenticator is reset here
+ * by a partner or manager (owner decision 53), through the Members page's own
+ * route: the person enrols again at their next sign-in and is emailed.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { UserPlus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { CopyText } from '@/components/ui/copy-text';
 import { DataTable, createColumns } from '@/components/ui/table';
@@ -62,6 +67,7 @@ export function ClientPeopleSection() {
     const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
     const [inviting, setInviting] = useState(false);
     const [changing, setChanging] = useState<string | null>(null);
+    const [resettingMfa, setResettingMfa] = useState<ClientPerson | null>(null);
 
     const levelLabel = useCallback((level: ClientLevel | null) => (level ? t(`clientPeople.level.${level}`) : '—'), [t]);
     const levelOptions: ComboboxOption[] = useMemo(
@@ -122,6 +128,32 @@ export function ClientPeopleSection() {
         [apiUrl, levelLabel, load, t],
     );
 
+    const resetMfa = useCallback(
+        async (person: ClientPerson) => {
+            setNotice(null);
+            const email = person.email ?? '';
+            try {
+                const res = await fetch(apiUrl('/security/mfa/enroll'), {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ targetUserId: person.userId }),
+                });
+                if (res.status === 404) {
+                    setNotice({ tone: 'success', text: t('members.mfaResetNothing', { email }) });
+                    return;
+                }
+                if (!res.ok) {
+                    setNotice({ tone: 'error', text: await refusalOf(res, t('members.mfaResetFailed')) });
+                    return;
+                }
+                setNotice({ tone: 'success', text: t('members.mfaResetToast', { email }) });
+            } catch {
+                setNotice({ tone: 'error', text: t('members.mfaResetFailed') });
+            }
+        },
+        [apiUrl, t],
+    );
+
     const peopleColumns = useMemo(
         () =>
             createColumns<ClientPerson>([
@@ -162,6 +194,20 @@ export function ClientPeopleSection() {
                         <StatusBadge variant={row.original.status === 'ACTIVE' ? 'success' : 'neutral'}>
                             {row.original.status === 'ACTIVE' ? t('clientPeople.status.active') : t('clientPeople.status.inactive')}
                         </StatusBadge>
+                    ),
+                },
+                {
+                    id: 'actions',
+                    header: '',
+                    cell: ({ row }) => (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            id={`client-reset-mfa-${row.original.membershipId}`}
+                            onClick={() => setResettingMfa(row.original)}
+                        >
+                            {t('members.resetMfa')}
+                        </Button>
                     ),
                 },
             ]),
@@ -229,6 +275,23 @@ export function ClientPeopleSection() {
                     />
                 </div>
             )}
+
+            <ConfirmDialog
+                showModal={resettingMfa !== null}
+                setShowModal={(open) => {
+                    if (!open) setResettingMfa(null);
+                }}
+                tone="warning"
+                title={t('clientPeople.resetMfaTitle')}
+                description={resettingMfa ? t('members.resetMfaBody', { email: resettingMfa.email ?? '' }) : undefined}
+                confirmLabel={t('members.resetMfa')}
+                onConfirm={async () => {
+                    const person = resettingMfa;
+                    setResettingMfa(null);
+                    if (person) await resetMfa(person);
+                }}
+                onCancel={() => setResettingMfa(null)}
+            />
 
             {inviting && (
                 <InviteClientModal
