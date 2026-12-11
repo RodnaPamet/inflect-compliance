@@ -2346,6 +2346,44 @@ export function recordNis2ExternalExtract(attrs: { outcome: string; reason?: str
     _nis2ExternalExtractDuration.record(attrs.durationMs, { outcome: labels.outcome });
 }
 
+let _nis2ExternalUnpack: Counter | null = null;
+let _nis2ExternalUnpackEntries: Histogram | null = null;
+let _nis2ExternalUnpackDuration: Histogram | null = null;
+
+/**
+ * One ZIP uploaded into an external NIS2 assessment, unpacked, by how it ended
+ * and why (#6294). `unpacked` is the success; `failed` names its reason; and
+ * `not_pending` (the archive was already settled) is neither. The entry count
+ * is a histogram, so a surge of thousand-entry archives shows without a label
+ * per archive.
+ *
+ * No tenant or archive label: which archive failed is on its row.
+ */
+export function recordNis2ExternalUnpack(attrs: {
+    outcome: string;
+    reason?: string;
+    entries: number;
+    durationMs: number;
+}): void {
+    const meter = getMeter();
+    _nis2ExternalUnpack ??= meter.createCounter('nis2_external.unpack', {
+        description: 'External NIS2 assessment archives unpacked, by outcome and reason',
+        unit: '1',
+    });
+    _nis2ExternalUnpackEntries ??= meter.createHistogram('nis2_external.unpack.entries', {
+        description: 'Entries in one unpacked external NIS2 assessment archive',
+        unit: '1',
+    });
+    _nis2ExternalUnpackDuration ??= meter.createHistogram('nis2_external.unpack.duration', {
+        description: 'Time to unpack one external NIS2 assessment archive',
+        unit: 'ms',
+    });
+    const labels = { outcome: attrs.outcome.toLowerCase(), reason: attrs.reason ?? 'none' };
+    _nis2ExternalUnpack.add(1, labels);
+    _nis2ExternalUnpackEntries.record(attrs.entries, { outcome: labels.outcome });
+    _nis2ExternalUnpackDuration.record(attrs.durationMs, { outcome: labels.outcome });
+}
+
 let _nis2ExternalEmbed: Counter | null = null;
 
 /**

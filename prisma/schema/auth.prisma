@@ -380,6 +380,7 @@ model Tenant {
   nis2GapAssignments                Nis2GapAssignment[]
   nis2ExternalAssessments           Nis2ExternalAssessment[]
   nis2ExternalAssessmentFiles       Nis2ExternalAssessmentFile[]
+  nis2ExternalAssessmentArchives    Nis2ExternalAssessmentArchive[]
   nis2ExternalAssessmentChunks      Nis2ExternalAssessmentChunk[]
   nis2ExternalEvaluationRuns        Nis2ExternalEvaluationRun[]
   nis2ExternalEvaluationItems       Nis2ExternalEvaluationItem[]

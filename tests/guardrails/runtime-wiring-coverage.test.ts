@@ -144,6 +144,9 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'nis2-external-extract': 'dispatched by addNis2ExternalAssessmentFiles and the read-again '
         + 'action (usecases/nis2-external-assessment.ts) after a file row commits: one file of an '
         + 'external NIS2 assessment is read when it is uploaded, never on a schedule.',
+    'nis2-external-unpack': 'dispatched by addNis2ExternalAssessmentFiles '
+        + '(usecases/nis2-external-assessment.ts) after an archive row commits: one ZIP uploaded into an '
+        + 'external NIS2 assessment is unpacked when it is uploaded, never on a schedule.',
     'knowledge-index': 'dispatched by enqueueKnowledgeIndex (app-layer/jobs/knowledge-index-enqueue.ts), the '
         + 'job\'s only enqueue site, which a source\'s write path calls after its transaction '
         + 'commits (an approved PolicyVersion: decidePolicyApproval, and a policy\'s soft delete '

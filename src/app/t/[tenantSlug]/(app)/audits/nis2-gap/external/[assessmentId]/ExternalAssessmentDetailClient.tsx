@@ -12,6 +12,11 @@
  * The page sends one file per request, so each file has its own progress and
  * its own refusal, and a refused file does not stop the rest of a folder.
  *
+ * A ZIP is stored as it is and unpacked in the background (#6294): the
+ * Archives section shows each one unpacking, then what it held, with every
+ * file that was not taken named with its reason. Its documents join the table
+ * below as files of their own.
+ *
  * Two tabs: the evidence, and its evaluation (#6288, `ExternalEvaluationPanel`).
  */
 import { useCallback, useMemo, useState } from 'react';
@@ -24,6 +29,8 @@ import { Button } from '@/components/ui/button';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { MetaStrip } from '@/components/ui/meta-strip';
+import { ShadedRow } from '@/components/ui/shaded-row';
+import { Heading } from '@/components/ui/typography';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -39,9 +46,9 @@ import { ExternalEvaluationPanel } from './ExternalEvaluationPanel';
 type DetailTab = 'evidence' | 'evaluation';
 
 /** The types the server reads into text. The server is the authority. */
-export const EXTERNAL_ASSESSMENT_ACCEPT = '.pdf,.doc,.docx,.txt,.csv';
+export const EXTERNAL_ASSESSMENT_ACCEPT = '.pdf,.doc,.docx,.txt,.csv,.zip';
 /** Client-side size cap; the server enforces the canonical limit. */
-export const EXTERNAL_ASSESSMENT_MAX_FILE_MB = 25;
+export const EXTERNAL_ASSESSMENT_MAX_FILE_MB = 50;
 /** How often the page re-reads while a file is still being read. */
 const READING_POLL_MS = 3000;
 
@@ -59,19 +66,44 @@ export interface ExternalAssessmentFile {
     createdAt: string;
 }
 
+export type ExternalArchiveStatus = 'PENDING' | 'UNPACKED' | 'FAILED';
+
+export interface ExternalAssessmentArchive {
+    id: string;
+    originalName: string;
+    status: ExternalArchiveStatus;
+    statusReason: string | null;
+    entryCount: number;
+    addedCount: number;
+    duplicateCount: number;
+    refusedCount: number;
+    entries: Array<{ name: string; outcome: 'ADDED' | 'DUPLICATE' | 'REFUSED'; code?: string }>;
+    createdAt: string;
+    finishedAt: string | null;
+}
+
 export interface ExternalAssessmentDetail {
     id: string;
     title: string;
     status: string;
     createdAt: string;
     files: ExternalAssessmentFile[];
+    /** Absent from a response of a build before #6294. */
+    archives?: ExternalAssessmentArchive[];
 }
 
 interface UploadResult {
     added: Array<{ id: string; originalName: string }>;
     duplicates: Array<{ originalName: string }>;
     refused: Array<{ originalName: string; code: string }>;
+    archives?: Array<{ id: string; originalName: string }>;
 }
+
+const ARCHIVE_VARIANT: Record<ExternalArchiveStatus, StatusBadgeVariant> = {
+    PENDING: 'info',
+    UNPACKED: 'success',
+    FAILED: 'error',
+};
 
 const STATUS_VARIANT: Record<ExternalFileStatus, StatusBadgeVariant> = {
     PENDING: 'info',
@@ -105,9 +137,13 @@ export function ExternalAssessmentDetailClient({
 
     const path = CACHE_KEYS.audits.nis2ExternalDetail(assessmentId);
     const { data, error, isLoading, mutate } = useTenantSWR<ExternalAssessmentDetail>(path, {
-        // Files are read in the background: keep asking while any is reading.
+        // Files are read, and archives unpacked, in the background: keep
+        // asking while any is still going.
         refreshInterval: (latest?: ExternalAssessmentDetail) =>
-            latest?.files.some((f) => f.status === 'PENDING') ? READING_POLL_MS : 0,
+            latest?.files.some((f) => f.status === 'PENDING') ||
+            latest?.archives?.some((a) => a.status === 'PENDING')
+                ? READING_POLL_MS
+                : 0,
     });
 
     const collecting = data?.status === 'DRAFT';
@@ -115,6 +151,8 @@ export function ExternalAssessmentDetailClient({
     const files = useMemo(() => (data?.files ?? []).filter((f) => !hidden.has(f.id)), [data, hidden]);
     const readyCount = files.filter((f) => f.status === 'READY').length;
     const readingCount = files.filter((f) => f.status === 'PENDING').length;
+    const archives = data?.archives ?? [];
+    const unpackingCount = archives.filter((a) => a.status === 'PENDING').length;
 
     const reasonText = useCallback(
         (code: string) =>
@@ -144,9 +182,11 @@ export function ExternalAssessmentDetailClient({
             const refused = result.refused[0];
             if (refused) throw new Error(reasonText(refused.code));
             if (result.duplicates.length > 0) throw new Error(t('nis2External.duplicate'));
+            const archive = result.archives?.[0];
+            if (archive) toast.info(t('nis2External.archive.queued', { name: archive.originalName }));
             return result;
         },
-        [apiUrl, path, t, reasonText],
+        [apiUrl, path, t, reasonText, toast],
     );
 
     const removeFile = (file: ExternalAssessmentFile) => {
@@ -344,6 +384,14 @@ export function ExternalAssessmentDetailClient({
                             hint={t('nis2External.dropHint', { mb: EXTERNAL_ASSESSMENT_MAX_FILE_MB })}
                         />
                     ) : null}
+                    {archives.length > 0 ? (
+                        <ArchiveList archives={archives} reasonText={reasonText} />
+                    ) : null}
+                    {unpackingCount > 0 ? (
+                        <p className="text-sm text-content-muted" data-testid="nis2-external-unpacking">
+                            {t('nis2External.archive.unpackingCount', { count: unpackingCount })}
+                        </p>
+                    ) : null}
                     {readingCount > 0 ? (
                         <p className="text-sm text-content-muted" data-testid="nis2-external-reading">
                             {t('nis2External.readingCount', { count: readingCount })}
@@ -369,5 +417,79 @@ export function ExternalAssessmentDetailClient({
                 </div>
             ) : null}
         </EntityDetailLayout>
+    );
+}
+
+/**
+ * Each ZIP uploaded into the assessment: unpacking, or what it held. A file
+ * that was not taken is named with its reason, so a document missing from the
+ * table below is never a mystery.
+ */
+function ArchiveList({
+    archives,
+    reasonText,
+}: {
+    archives: readonly ExternalAssessmentArchive[];
+    reasonText: (code: string) => string;
+}) {
+    const t = useTranslations('audits');
+    return (
+        <section className="space-y-default" aria-labelledby="nis2-external-archives-heading" data-testid="nis2-external-archives">
+            <Heading level={2} id="nis2-external-archives-heading">
+                {t('nis2External.archive.heading')}
+            </Heading>
+            <ul className="space-y-compact">
+                {archives.map((a) => {
+                    const notTaken = a.entries.filter((e) => e.outcome !== 'ADDED');
+                    return (
+                        <ShadedRow
+                            as="li"
+                            key={a.id}
+                            className="space-y-tight"
+                            data-testid={`nis2-external-archive-${a.id}`}
+                        >
+                            <div className="flex flex-wrap items-center gap-tight">
+                                <span className="break-all text-content-default">{a.originalName}</span>
+                                <StatusBadge variant={ARCHIVE_VARIANT[a.status]}>
+                                    {t(`nis2External.archive.status.${a.status}`)}
+                                </StatusBadge>
+                            </div>
+                            {a.status !== 'PENDING' ? (
+                                <p className="text-sm text-content-muted">
+                                    {t('nis2External.archive.counts', {
+                                        added: a.addedCount,
+                                        duplicates: a.duplicateCount,
+                                        refused: a.refusedCount,
+                                    })}
+                                </p>
+                            ) : null}
+                            {a.statusReason ? (
+                                <p className="text-sm text-content-muted">{reasonText(a.statusReason)}</p>
+                            ) : null}
+                            {notTaken.length > 0 ? (
+                                <details className="text-sm">
+                                    <summary className="cursor-pointer text-content-muted">
+                                        {t('nis2External.archive.refusedList', { count: notTaken.length })}
+                                    </summary>
+                                    <ul className="mt-2 space-y-tight">
+                                        {notTaken.map((e, i) => (
+                                            <li key={`${e.name}-${i}`} className="break-all">
+                                                <span className="text-content-default">{e.name}</span>
+                                                <span className="text-content-muted">
+                                                    {' — '}
+                                                    {e.outcome === 'DUPLICATE'
+                                                        ? t('nis2External.archive.entryDuplicate')
+                                                        : reasonText(e.code ?? 'unknown')}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </details>
+                            ) : null}
+                        </ShadedRow>
+                    );
+                })}
+            </ul>
+        </section>
     );
 }

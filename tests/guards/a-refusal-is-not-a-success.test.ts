@@ -144,8 +144,10 @@ describe('an executor that computes a refusal must report one', () => {
             // outcome as `outcome` and reports ERROR on every non-read file.
             // 60 since `nis2-external-evaluate` (#6288), which carries the
             // run's status and reports ERROR on a FAILED run.
-            callSites: 60,
-            carryingASignal: 14,
+            // 61 since `nis2-external-unpack` (#6294), which carries the
+            // archive's outcome as `status` and reports ERROR on a FAILED one.
+            callSites: 61,
+            carryingASignal: 15,
             withoutASignal: 46,
         });
     });

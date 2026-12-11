@@ -1009,6 +1009,7 @@ export interface JobPayloadMap {
     'agent-fingerprint': AgentFingerprintPayload;
     'knowledge-index': KnowledgeIndexPayload;
     'nis2-external-extract': Nis2ExternalExtractPayload;
+    'nis2-external-unpack': Nis2ExternalUnpackPayload;
     'nis2-external-evaluate': Nis2ExternalEvaluatePayload;
 }
 
@@ -1022,6 +1023,19 @@ export interface JobPayloadMap {
 export interface Nis2ExternalEvaluatePayload {
     tenantId: string;
     runId: string;
+    requestId?: string;
+}
+
+/**
+ * nis2-external-unpack — open one ZIP uploaded into an external NIS2
+ * assessment and take each document in it into the assessment (#6294). The
+ * payload names the archive row and carries nothing else: the job reads the
+ * row, its uploader and its stored bytes when it runs, and does nothing when
+ * the archive is no longer PENDING.
+ */
+export interface Nis2ExternalUnpackPayload {
+    tenantId: string;
+    archiveId: string;
     requestId?: string;
 }
 
@@ -1603,6 +1617,16 @@ export const JOB_DEFAULTS: Record<JobName, {
         attempts: 1,
         backoff: { type: 'fixed', delay: 1000 },
         removeOnComplete: 200,
+        removeOnFail: 500,
+    },
+    'nis2-external-unpack': {
+        // ONE attempt. Every way an unpacking can end is written on the
+        // archive's row with its reason, and an entry already taken would be
+        // found again as a duplicate by a retry, reporting the archive wrongly.
+        // Uploading the archive again is the person's decision.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 1000 },
+        removeOnComplete: 100,
         removeOnFail: 500,
     },
     'knowledge-index': {

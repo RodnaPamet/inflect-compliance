@@ -6,7 +6,10 @@
  * assessment; B's extraction of A's file finds nothing to do; B reads none of
  * A's passages; and the database refuses a B row that points at A's stored
  * file or A's assessment even when the usecase is bypassed. The passages A's
- * file yields are encrypted at rest.
+ * file yields are encrypted at rest. An archive (#6294) is held the same way:
+ * B's unpack of A's archive does nothing, B reads none of A's archives, the
+ * database refuses a B archive naming A's file or assessment, and A's own
+ * unpack takes the documents in through the upload intake.
  */
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -21,6 +24,8 @@ import {
     rereadNis2ExternalAssessmentFile,
 } from '@/app-layer/usecases/nis2-external-assessment';
 import { extractNis2ExternalFile } from '@/app-layer/services/nis2-external-extract';
+import { unpackNis2ExternalArchive } from '@/app-layer/services/nis2-external-unpack';
+import JSZip from 'jszip';
 import { runInTenantContext } from '@/lib/db-context';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
@@ -80,6 +85,8 @@ describeFn('External NIS2 assessment — tenant isolation', () => {
         }
         USER_A = (await globalPrisma.user.create({ data: { email: `${TAG}-a@example.test`, emailHash: `${TAG}-a` } })).id;
         USER_B = (await globalPrisma.user.create({ data: { email: `${TAG}-b@example.test`, emailHash: `${TAG}-b` } })).id;
+        // The unpack job acts as the archive's uploader, read again from their membership.
+        await globalPrisma.tenantMembership.create({ data: { tenantId: A, userId: USER_A, role: 'ADMIN', status: 'ACTIVE' } });
 
         assessA = (await createNis2ExternalAssessment(ctxOf(A, USER_A), { title: 'Client A' })).id;
         assessB = (await createNis2ExternalAssessment(ctxOf(B, USER_B), { title: 'Client B' })).id;
@@ -95,6 +102,7 @@ describeFn('External NIS2 assessment — tenant isolation', () => {
     afterAll(async () => {
         if (USER_A) {
             await globalPrisma.nis2ExternalAssessment.deleteMany({ where: { tenantId: { in: [A, B] } } });
+            await globalPrisma.tenantMembership.deleteMany({ where: { tenantId: { in: [A, B] } } });
             await globalPrisma.fileRecord.deleteMany({ where: { tenantId: { in: [A, B] } } });
             await deleteAuditRowsForTenants(globalPrisma, A);
             await deleteAuditRowsForTenants(globalPrisma, B);
@@ -201,5 +209,105 @@ describeFn('External NIS2 assessment — tenant isolation', () => {
         expect(await globalPrisma.nis2ExternalAssessmentFile.count({ where: { id: fileA } })).toBe(0);
         expect(await globalPrisma.nis2ExternalAssessmentChunk.count({ where: { fileId: fileA } })).toBe(0);
         expect(await globalPrisma.fileRecord.count({ where: { id: recordA } })).toBe(1);
+    });
+
+    describe('archives (#6294)', () => {
+        let archiveA = '';
+        let zipRecordA = '';
+        let zipBytes: Buffer = Buffer.alloc(0);
+
+        beforeAll(async () => {
+            const zip = new JSZip();
+            zip.file('policies/incident-procedure.txt', `${TEXT} Archive copy ${TAG}.`);
+            zip.file('photo.png', 'not a document');
+            zipBytes = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+            zipRecordA = (
+                await globalPrisma.fileRecord.create({
+                    data: {
+                        tenantId: A,
+                        pathKey: `${A}/${randomUUID()}.zip`,
+                        originalName: 'dump.zip',
+                        mimeType: 'application/zip',
+                        sizeBytes: zipBytes.byteLength,
+                        sha256: createHash('sha256').update(zipBytes).digest('hex'),
+                        status: 'STORED',
+                        scanStatus: 'CLEAN',
+                        uploadedByUserId: USER_A,
+                    },
+                })
+            ).id;
+            archiveA = (
+                await globalPrisma.nis2ExternalAssessmentArchive.create({
+                    data: { tenantId: A, assessmentId: assessA, fileRecordId: zipRecordA, originalName: 'dump.zip', uploadedById: USER_A },
+                })
+            ).id;
+        });
+
+        it("B's unpack of A's archive finds nothing to do", async () => {
+            const result = await unpackNis2ExternalArchive(
+                { tenantId: B, archiveId: archiveA },
+                { readArchive: async () => zipBytes },
+            );
+            expect(result.outcome).toBe('NOT_PENDING');
+            const row = await globalPrisma.nis2ExternalAssessmentArchive.findUnique({ where: { id: archiveA } });
+            expect(row?.status).toBe('PENDING');
+        });
+
+        it("B reads none of A's archives", async () => {
+            const rows = await runInTenantContext(ctxOf(B, USER_B), (db) =>
+                db.nis2ExternalAssessmentArchive.findMany({ where: { assessmentId: assessA } }),
+            );
+            expect(rows).toEqual([]);
+        });
+
+        it("the database refuses a B archive naming A's stored file or A's assessment", async () => {
+            await expect(
+                runInTenantContext(ctxOf(B, USER_B), (db) =>
+                    db.nis2ExternalAssessmentArchive.create({
+                        data: { tenantId: B, assessmentId: assessB, fileRecordId: zipRecordA, originalName: 'x.zip', uploadedById: USER_B },
+                    }),
+                ),
+            ).rejects.toThrow();
+            await expect(
+                globalPrisma.nis2ExternalAssessmentArchive.create({
+                    data: { tenantId: B, assessmentId: assessA, fileRecordId: recordB, originalName: 'x.zip', uploadedById: USER_B },
+                }),
+            ).rejects.toThrow();
+            expect(await globalPrisma.nis2ExternalAssessmentArchive.count({ where: { tenantId: B } })).toBe(0);
+        });
+
+        it('the database refuses an UNPACKED archive that took nothing, and a FAILED one with no reason', async () => {
+            const row = await globalPrisma.nis2ExternalAssessmentArchive.create({
+                data: { tenantId: B, assessmentId: assessB, fileRecordId: recordB, originalName: 'b.zip', uploadedById: USER_B },
+            });
+            await expect(
+                globalPrisma.nis2ExternalAssessmentArchive.update({ where: { id: row.id }, data: { status: 'UNPACKED' } }),
+            ).rejects.toThrow();
+            await expect(
+                globalPrisma.nis2ExternalAssessmentArchive.update({ where: { id: row.id }, data: { status: 'FAILED' } }),
+            ).rejects.toThrow();
+            await globalPrisma.nis2ExternalAssessmentArchive.delete({ where: { id: row.id } });
+        });
+
+        it("A's unpack takes the document in through the upload intake and names the rest", async () => {
+            const result = await unpackNis2ExternalArchive(
+                { tenantId: A, archiveId: archiveA },
+                { readArchive: async () => zipBytes },
+            );
+            expect(result).toMatchObject({ outcome: 'UNPACKED', entries: 2, added: 1, refused: 1 });
+
+            const detail = await getNis2ExternalAssessment(ctxOf(A, USER_A), assessA);
+            expect(detail.files.map((f) => f.originalName)).toContain('policies/incident-procedure.txt');
+            const archive = detail.archives.find((a) => a.id === archiveA);
+            expect(archive).toMatchObject({ status: 'UNPACKED', addedCount: 1, refusedCount: 1 });
+            expect(archive?.entries).toContainEqual({ name: 'photo.png', outcome: 'REFUSED', code: 'FILE_TYPE_NOT_ALLOWED' });
+
+            // The document's stored file names its uploader, not the job.
+            const taken = await globalPrisma.nis2ExternalAssessmentFile.findFirst({
+                where: { assessmentId: assessA, originalName: 'policies/incident-procedure.txt' },
+                select: { uploadedById: true, fileRecord: { select: { uploadedByUserId: true } } },
+            });
+            expect(taken).toEqual({ uploadedById: USER_A, fileRecord: { uploadedByUserId: USER_A } });
+        });
     });
 });

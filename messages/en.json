@@ -5268,10 +5268,10 @@
       "creating": "Creating…",
       "createFailed": "The assessment could not be created.",
       "detailTitle": "External assessment",
-      "detailAbout": "Drop in every NIS2 document the client gave you: policies, procedures, registers, reports. Each file is virus-scanned, stored with this assessment and read in the background. A file that cannot be read says why.",
+      "detailAbout": "Drop in every NIS2 document the client gave you: policies, procedures, registers, reports — one by one or as a ZIP. Each file is virus-scanned, stored with this assessment and read in the background. A file that cannot be read says why.",
       "metaRead": "Read",
       "dropTitle": "Drop the client's NIS2 evidence here",
-      "dropHint": "PDF, Word, text or CSV — up to {mb} MB per file. Select a whole folder's files at once.",
+      "dropHint": "PDF, Word, text or CSV, or a ZIP of them — up to {mb} MB per file. Select a whole folder's files at once, or drop it as one ZIP.",
       "readingCount": "{count, plural, one {# file is being read…} other {# files are being read…}}",
       "filesEmptyTitle": "No evidence yet",
       "filesEmptyDesc": "Drop the client's documents above.",
@@ -5322,10 +5322,36 @@
         "UPSTREAM_UNAVAILABLE": "The document reader is busy. Read it again in a few minutes.",
         "UNREACHABLE": "The document reader could not be reached. Read it again in a few minutes.",
         "TIMEOUT": "Reading the document took too long. Read it again.",
-        "unknown": "The document could not be read ({code})."
+        "unknown": "The document could not be read ({code}).",
+        "UNSAFE_PATH": "Its path inside the archive could escape its folder, so it was not unpacked.",
+        "ZIP_BOMB_RATIO": "It is compressed far more than a document can be, so it was not unpacked.",
+        "NESTED_ARCHIVE": "An archive inside the archive. Only one level is unpacked: upload it on its own.",
+        "ENTRY_UNREADABLE": "It could not be unpacked from the archive.",
+        "UPLOADER_NOT_ACTIVE": "The person who uploaded the archive is no longer an active member, so it was not unpacked.",
+        "UPLOADER_NOT_AUTHORISED": "The person who uploaded the archive is no longer an administrator, so it was not unpacked.",
+        "NOT_COLLECTING": "The assessment no longer takes evidence.",
+        "ARCHIVE_UNAVAILABLE": "The stored archive could not be read. Upload it again.",
+        "ARCHIVE_UNREADABLE": "This is not a ZIP archive that can be opened.",
+        "TOO_MANY_ENTRIES": "The archive holds more than 1,000 files. Split it into several archives.",
+        "ARCHIVE_TOO_LARGE": "The archive unpacks to more than 500 MB. Split it into several archives.",
+        "SIZE_CLAIM_FALSE": "A file in the archive was larger than the archive said, so unpacking stopped there. Files taken before it are kept.",
+        "NO_USABLE_ENTRY": "No document in the archive could be taken."
       },
       "tabEvidence": "Evidence",
-      "tabEvaluation": "Evaluation"
+      "tabEvaluation": "Evaluation",
+      "archive": {
+        "heading": "Archives",
+        "status": {
+          "PENDING": "Unpacking…",
+          "UNPACKED": "Unpacked",
+          "FAILED": "Not unpacked"
+        },
+        "counts": "{added, plural, one {# document added} other {# documents added}} · {duplicates} already present · {refused} refused",
+        "refusedList": "{count, plural, one {# file not taken} other {# files not taken}}",
+        "unpackingCount": "{count, plural, one {# archive is being unpacked…} other {# archives are being unpacked…}}",
+        "queued": "{name} is being unpacked. Its documents appear below as they are taken.",
+        "entryDuplicate": "already in the assessment"
+      }
     },
     "nis2Evaluation": {
       "about": "Claude reads the passages closest to each of the 116 gap questions and drafts a verdict, the gap and remediation steps, citing the passages it relied on. Every verdict is a draft until an assessor confirms it.",
@@ -20320,7 +20346,9 @@
       "NIS2_EXTERNAL_EVALUATION_REQUESTED": "External NIS2 assessment evaluation requested",
       "NIS2_EXTERNAL_VERDICT_REVIEWED": "External NIS2 assessment verdict reviewed",
       "NIS2_EXTERNAL_ASSESSMENT_EXPORTED": "External NIS2 assessment exported as a spreadsheet",
-      "NIS2_EXTERNAL_GAP_TASK_CREATED": "Remediation task created for an external NIS2 gap"
+      "NIS2_EXTERNAL_GAP_TASK_CREATED": "Remediation task created for an external NIS2 gap",
+      "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_ADDED": "ZIP archive added to an external NIS2 assessment",
+      "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_UNPACKED": "ZIP archive of an external NIS2 assessment unpacked"
     },
     "entity": {
       "access_review": "Access review",
@@ -20642,6 +20670,7 @@
       "workflow_step": "Workflow step",
       "nis2_external_assessment": "External NIS2 assessment",
       "nis2_external_assessment_file": "External NIS2 assessment file",
+      "nis2_external_assessment_archive": "External NIS2 assessment archive",
       "nis2_external_assessment_chunk": "External NIS2 assessment passage",
       "nis2_external_evaluation_run": "External NIS2 assessment evaluation",
       "nis2_external_evaluation_item": "External NIS2 assessment draft verdict"
