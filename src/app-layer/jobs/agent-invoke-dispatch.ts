@@ -218,11 +218,17 @@ export async function runAgentInvokeDispatch(
         };
 
         const { startWorkflowRun } = await import('@/app-layer/usecases/workflow-runs');
+        // A RULE FOLLOWS ITS PROFILE'S VERSION IN FORCE (langflow 5.3, owner
+        // decision 2026-12-11). The rule names the profile; the run is started
+        // under the run key of the version approved now, and records it. A
+        // registered workflow key passes through unchanged.
+        const { profileRunKeyInForce } = await import('@/app-layer/usecases/agent-profile-runs');
+        const runKey = await profileRunKeyInForce(ctx, workflowKey);
         // THE CAUSE REACHES THE ROW (#3537). `parentExecutionId` has been in
         // this payload since #3471 — copied from `subflow-dispatcher`, which
         // carries it for exactly this purpose — and was read by nothing, so the
         // lineage lived in the queue and vanished when the job completed.
-        const started = await startWorkflowRun(ctx, workflowKey, projectInput(payload), {
+        const started = await startWorkflowRun(ctx, runKey, projectInput(payload), {
             parentExecutionId: payload.parentExecutionId,
             // An `INVOKE_AGENT` rule is the AUTOMATION trigger (#5367): a profile
             // key runs from here only when its version allows it. Ignored for a
@@ -233,7 +239,7 @@ export async function runAgentInvokeDispatch(
             component: 'automation', tenantId, agentId, workflowKey, depth, runId: started.runId,
         });
         return {
-            result: done(`Started ${workflowKey} for agent ${agentId}`, true),
+            result: done(`Started ${runKey} for agent ${agentId}`, true),
             runId: started.runId,
         };
     });

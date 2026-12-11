@@ -191,9 +191,13 @@ describe('rule builder — Invoke agent offers the agent\'s approved profile (#3
             actionType: 'INVOKE_AGENT',
             actionConfigJson: { agentId: 'agent-1', workflowKey, inputMapping: {} },
         });
+    let inForce = 1;
+    beforeEach(() => {
+        inForce = 1;
+    });
     const profile = (allowedTriggers: string[]) => ({
-        profile: { runKey: 'agent-profile:prof-1@v1', currentApprovedVersion: 1 },
-        versions: [{ version: 1, allowedTriggers }],
+        profile: { followKey: 'agent-profile:prof1', currentApprovedVersion: inForce },
+        versions: [{ version: inForce, allowedTriggers }],
     });
 
     function openOnStepThree(workflowKey: string, triggers: string[] | null) {
@@ -213,23 +217,32 @@ describe('rule builder — Invoke agent offers the agent\'s approved profile (#3
         return screen.getByLabelText(rb.agentWorkflowPlaceholder) as HTMLSelectElement;
     }
 
-    it('lists the approved profile first when its version allows the automation trigger, and it can be chosen', () => {
+    it('lists the approved profile first when its version allows the automation trigger, and the rule follows the version in force (5.3)', () => {
         const picker = openOnStepThree('diagnostic', ['ASK', 'AUTOMATION']);
         const labels = Array.from(picker.options).map((o) => o.textContent);
-        expect(labels[1]).toBe(rb.agentProfileOption.replace('{version}', '1'));
-        fireEvent.change(picker, { target: { value: 'agent-profile:prof-1@v1' } });
-        expect(picker.value).toBe('agent-profile:prof-1@v1');
+        expect(labels[1]).toBe(rb.agentProfileFollowOption.replace('{version}', '1'));
+        fireEvent.change(picker, { target: { value: 'agent-profile:prof1' } });
+        // The version-free key: no version is pinned into the rule.
+        expect(picker.value).toBe('agent-profile:prof1');
     });
 
     it('does not offer a profile whose version does not allow it, and says why', () => {
         const picker = openOnStepThree('diagnostic', ['ASK', 'TEST_RUN']);
-        expect(Array.from(picker.options).map((o) => o.value)).not.toContain('agent-profile:prof-1@v1');
+        expect(Array.from(picker.options).map((o) => o.value)).not.toContain('agent-profile:prof1');
         expect(screen.getByTestId('rule-agent-profile-needs-automation')).toHaveTextContent('Started by an automation');
     });
 
-    it('keeps a stored profile key selectable when the profile is not loaded', () => {
-        const picker = openOnStepThree('agent-profile:prof-1@v1', null);
-        expect(picker.value).toBe('agent-profile:prof-1@v1');
+    it('keeps a stored profile target selectable when the profile is not loaded, as the key that follows', () => {
+        const picker = openOnStepThree('agent-profile:prof1@v1', null);
+        expect(picker.value).toBe('agent-profile:prof1');
+    });
+
+    it('shows a rule pinned to a superseded version as following the version in force, so saving moves it', () => {
+        inForce = 2;
+        const picker = openOnStepThree('agent-profile:prof1@v1', ['AUTOMATION']);
+        expect(picker.value).toBe('agent-profile:prof1');
+        expect(picker.selectedOptions[0].textContent).toBe(rb.agentProfileFollowOption.replace('{version}', '2'));
+        expect(Array.from(picker.options).map((o) => o.value)).not.toContain('agent-profile:prof1@v1');
     });
 });
 

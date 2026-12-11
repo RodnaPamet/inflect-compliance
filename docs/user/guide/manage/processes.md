@@ -83,6 +83,8 @@ A step that leads to nothing says so: connect it to an Action or Agent step firs
 
 To see the agent an Agent step starts, double-click the step, or select it and click **{{ui:automation.autoInspector.openAgentOnCanvas}}**. The agent opens [on the canvas](agent-canvas.md). A role that cannot open the agent register gets neither. Before the step's rule names an agent there is no link, and a double-click says: {{ui:automation.canvas.openAgentFailed}}
 
+An Agent step can start the agent's written behaviour, including a flow drawn for it. In the rule builder, choose the agent, then the option for this agent's profile, which is offered when the approved version may be **{{ui:agents.behaviour.trigger.AUTOMATION}}**. The step always starts the version approved at the moment it fires, so approving a new version on the agent's {{ui:admin.agentDetail.tabBehaviour}} tab moves every step that starts it, with no edit to the rule. If the version in force may not be started by an automation, or no version is approved, the step starts nothing and the refusal names the reason.
+
 A step inside a group belongs to that group's sub-flow. An **{{ui:automation.autoInspector.actionInvokeSubflow}}** action starts the group's highest-priority enabled rule. Moving a step out of the group, or removing the group, takes its rule out of the sub-flow when the map is saved.
 
 Each Action or Agent step shows its rule's state and how many times it has run: **{{ui:automation.stepRuleStatus.draft}}**, **{{ui:automation.stepRuleStatus.draftNeedsSetup}}**, **{{ui:automation.stepRuleStatus.enabled}}** or **{{ui:automation.stepRuleStatus.disabled}}**.

@@ -12014,6 +12014,7 @@
       "elseRule": "Else rule",
       "agentId": "Agent",
       "agentWorkflow": "Workflow",
+      "agentProfileInForce": "This agent's profile (the approved version in force)",
       "agentInputMapping": "Input mapping",
       "onCanvas": "On canvas",
       "openOnCanvas": "Open on canvas",
@@ -17984,7 +17985,7 @@
       "agentInputMappingPlaceholder": "riskId: id\nseverity: severity",
       "detailLoading": "Loading this rule…",
       "detailLoadFailed": "Couldn't load this rule. Close the builder and open it again before saving.",
-      "agentProfileOption": "This agent's profile (approved version {version})",
+      "agentProfileFollowOption": "This agent's profile (the approved version in force, now v{version})",
       "triggerNoLongerEmitted": "{label} (no longer emitted)",
       "agentProfileStored": "Stored target: {key}",
       "agentProfileNeedsAutomation": "This agent’s approved profile (version {version}) does not allow “Started by an automation”, so a rule cannot start it. Allow that trigger in a new version of the profile."

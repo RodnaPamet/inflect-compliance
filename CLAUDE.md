@@ -3796,6 +3796,14 @@ edit from being undone:
     named one, so a version allowing only `TEST_RUN` ran from an automation
     rule and from the generic route. A new start path names its trigger; do not
     default one.
+  - **An automation rule follows the version in force** (langflow 5.3, owner
+    decision 2026-12-11). An `INVOKE_AGENT` rule stores the version-free
+    `agent-profile:<profileId>` (`src/lib/agentic/profile-rule-target.ts`);
+    `agent-invoke-dispatch` turns it, or a versioned key saved before, into the
+    run key of the version approved NOW (`profileRunKeyInForce`) before
+    `startWorkflowRun`, which admits it with every usual check. The run keeps
+    the exact version. The follow key is never a run key: the resolver refuses
+    it `PROFILE_KEY_INVALID`, so only the dispatcher may translate it.
   - **The worker executes what admission PINNED.** `executeQueuedWorkflowRun`
     and resume rebuild a profile run's definition from the run's own
     `profileVersionId` while its instructions hash to `profileInstructionsHash`
