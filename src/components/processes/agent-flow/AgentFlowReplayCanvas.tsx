@@ -64,10 +64,9 @@ export function AgentFlowReplayCanvas({ flow, replay, savedLayout = EMPTY_LAYOUT
                 replayNote:
                     state === undefined
                         ? ''
-                        : tCanvas(mark === 'deviation' ? 'replay.noteDeviation' : 'replay.note', {
-                              order: order[n.key] ?? 0,
-                              calls: state.calls,
-                          }),
+                        : mark === 'deviation'
+                          ? tCanvas('replay.noteDeviation', { order: order[n.key] ?? 0, calls: state.calls })
+                          : tCanvas('replay.note', { order: order[n.key] ?? 0, calls: state.calls }),
             };
         });
     }, [flow, replay, t, tCanvas]);

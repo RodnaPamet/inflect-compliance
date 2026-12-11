@@ -84,29 +84,10 @@ interface FeedPage {
 
 const ABORTABLE = new Set(['RUNNING', 'AWAITING_APPROVAL', 'PAUSED']);
 
-/**
- * A control the reader may not use: disabled and explained, never hidden, as
- * on the run page (#2456). The span carries the tooltip because a disabled
- * button fires no pointer events, and the label because a tooltip is
- * pointer-only.
- */
-function Gated({ allowed, reason, children }: { allowed: boolean; reason: string; children: ReactNode }) {
-    const t = useTranslations('admin');
-    if (allowed) return <>{children}</>;
-    return (
-        <TooltipProvider>
-            <Tooltip content={reason}>
-                <span className="inline-flex" role="group" aria-label={t('permissionGated.ariaLabel', { reason })}>
-                    {children}
-                </span>
-            </Tooltip>
-        </TooltipProvider>
-    );
-}
-
 export function AgentRunReplay({ projection, input }: { projection: AgentCanvasProjection; input: AgentRunReplayInput }) {
-    const t = useTranslations('agentCanvas');
+    // `agents` first: the run page's vocabulary (Resume, Abort) is shared, not restated.
     const tAgents = useTranslations('agents');
+    const t = useTranslations('agentCanvas');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
     const router = useRouter();
@@ -284,11 +265,11 @@ export function AgentRunReplay({ projection, input }: { projection: AgentCanvasP
                 })}
             </p>
             <p className="text-xs text-content-muted">
-                {t(replay.drawing === 'FLOW' ? 'replay.legendFlow' : 'replay.legendTools')}
+                {replay.drawing === 'FLOW' ? t('replay.legendFlow') : t('replay.legendTools')}
             </p>
 
             <div
-                className="h-[60vh] min-h-96 overflow-hidden rounded-lg border border-border-default"
+                className="h-[60vh] min-h-96 overflow-hidden rounded-lg border border-border-subtle"
                 data-testid="agent-canvas-surface"
             >
                 {flow ? (
@@ -319,7 +300,9 @@ export function AgentRunReplay({ projection, input }: { projection: AgentCanvasP
                             <span className="text-content-muted">
                                 {c.nodeId !== null
                                     ? t('replay.lit', { node: labelOf.get(c.nodeId) ?? c.nodeId })
-                                    : t(`replay.unplaced.${c.unplaced ?? 'NOT_DRAWN'}`)}
+                                    : c.unplaced === 'ENGINE_TOOL'
+                                      ? t('replay.unplaced.ENGINE_TOOL')
+                                      : t('replay.unplaced.NOT_DRAWN')}
                             </span>
                             {c.status === 'FAILED' && (
                                 <span className="block text-xs text-content-error">{t('replay.failed')}</span>
@@ -350,5 +333,25 @@ export function AgentRunReplay({ projection, input }: { projection: AgentCanvasP
                 }}
             />
         </div>
+    );
+}
+
+/**
+ * A control the reader may not use: disabled and explained, never hidden, as
+ * on the run page (#2456). The span carries the tooltip because a disabled
+ * button fires no pointer events, and the label because a tooltip is
+ * pointer-only.
+ */
+function Gated({ allowed, reason, children }: { allowed: boolean; reason: string; children: ReactNode }) {
+    const tAdmin = useTranslations('admin');
+    if (allowed) return <>{children}</>;
+    return (
+        <TooltipProvider>
+            <Tooltip content={reason}>
+                <span className="inline-flex" role="group" aria-label={tAdmin('permissionGated.ariaLabel', { reason })}>
+                    {children}
+                </span>
+            </Tooltip>
+        </TooltipProvider>
     );
 }

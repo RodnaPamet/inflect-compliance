@@ -119,7 +119,11 @@ export function AgentCanvasClient({
                 )}
                 {replayUnavailable !== null && (
                     <InlineNotice variant="warning" data-testid="agent-canvas-replay-unavailable">
-                        {t(`replay.unavailable.${replayUnavailable}`)}
+                        {replayUnavailable === 'NOT_PERMITTED'
+                            ? t('replay.unavailable.NOT_PERMITTED')
+                            : replayUnavailable === 'NOT_FOUND'
+                              ? t('replay.unavailable.NOT_FOUND')
+                              : t('replay.unavailable.NOT_THIS_AGENT')}
                     </InlineNotice>
                 )}
                 {compareUnavailable && (
