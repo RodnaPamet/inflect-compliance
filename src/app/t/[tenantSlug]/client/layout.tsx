@@ -7,8 +7,8 @@
  * It names the two parties (owner decision 57): the client company, which is
  * this workspace, leads, and the audit firm, its organization, stands beside
  * it as the auditor. It carries the language switch (58), a link to the
- * person's own account pages (59) and a sign-out, and nothing else: the
- * navigation arrives with the pages it leads to, in 3b (60).
+ * person's own account pages (59), a sign-out, and the namespace's one
+ * navigation link, Requests (60; 3b, #6237).
  */
 import { getTranslations } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/layout/LocaleSwitcher';
@@ -43,6 +43,11 @@ export default async function ClientLayout({
                             </div>
                         )}
                     </div>
+                    <nav className="flex flex-wrap items-center gap-default" aria-label={t('navLabel')}>
+                        <TextLink href={`/t/${encodeURIComponent(tenantSlug)}/client`} id="client-area-requests" className="text-sm">
+                            {t('requests')}
+                        </TextLink>
+                    </nav>
                     <div className="flex flex-wrap items-center gap-default">
                         <LocaleSwitcher />
                         <TextLink href="/account/profile" id="client-area-account" tone="muted" className="text-sm">

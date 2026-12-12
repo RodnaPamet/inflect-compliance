@@ -44,16 +44,35 @@ import { createAnalyzer, type ReachedBody } from '../helpers/route-authorization
 
 const NAMESPACE_DIRS = ['src/app/t/[tenantSlug]/client/', 'src/app/api/t/[tenantSlug]/client/'];
 
-/** A read of an evidence row, a file record or an evidence link, by the Prisma client. */
+/**
+ * A read of an evidence row, a file record, an evidence link or an item a
+ * Client provided on a request (3b: it holds a file), by the Prisma client.
+ */
 const DIRECT_READ =
-    /\.(evidence\w*|fileRecord|auditEvidenceRequestEvidence|controlEvidenceLink|findingEvidence|incidentEvidence|policyEvidenceItem)\s*\.\s*(find\w*|count|aggregate|groupBy)\b/;
+    /\.(evidence\w*|fileRecord|auditEvidenceRequestEvidence|auditEvidenceRequestClientItem|controlEvidenceLink|findingEvidence|incidentEvidence|policyEvidenceItem)\s*\.\s*(find\w*|count|aggregate|groupBy)\b/;
 
-/** A firm-side evidence or file read: the evidence usecases, the download seam, the repositories. */
+/**
+ * A firm-side evidence or file read: the evidence usecases, the download seam,
+ * the evidence repository, and the file repository's READS (3b: storing a
+ * Client's upload creates a file record through `FileRepository.createPending`
+ * and `markStored`, which return nothing that was already there).
+ */
 const FIRM_SIDE_READ =
-    /\b(getEvidence\w*|listEvidence\w*|listExpiringEvidence|listExpiredEvidence|serveEvidenceFile\w*|downloadEvidence\w*|EvidenceRepository|FileRepository)\s*[.(]/;
+    /\b(getEvidence\w*|listEvidence\w*|listExpiringEvidence|listExpiredEvidence|serveEvidenceFile\w*|downloadEvidence\w*|EvidenceRepository)\s*[.(]|\bFileRepository\s*\.\s*(?:get\w*|find\w*|list\w*)\s*\(/;
 
 /** The request scope (2b): the only way a Client's code may decide which evidence it sees. */
 const REQUEST_SCOPE = /\b(clientEvidenceRequestWhere|assertClientMay)\s*\(/;
+
+/**
+ * Reads an upload makes for SAFETY, not for the Client (3b): each returns
+ * nothing it read to the caller, and refuses the upload on what it found. Keyed
+ * by file and declaration, each with its reason. Not a way round the rule for a
+ * read that answers the caller.
+ */
+const UPLOAD_SAFETY_READS: Readonly<Record<string, string>> = {
+    'src/app-layer/usecases/evidence.ts#refuseIfHashKnownInfected':
+        'Looks the uploaded bytes\' SHA-256 up in the tenant\'s quarantine verdicts to refuse a known-infected file; returns nothing, throws FILE_INFECTED.',
+};
 
 /** A declaration that reads evidence and does not ask the request scope beside it. */
 function unscopedEvidenceRead(text: string): string | null {
@@ -85,9 +104,18 @@ describe('NAMESPACE — every evidence read the Client’s code reaches asks the
         const offenders = namespaceFiles.flatMap((rel) =>
             reachedFrom(rel)
                 .map((b) => ({ from: rel, trail: b.trail, file: repoRelative(b.file), read: unscopedEvidenceRead(b.text) }))
-                .filter((o) => o.read !== null),
+                .filter((o) => o.read !== null)
+                .filter((o) => !UPLOAD_SAFETY_READS[`${o.file}#${o.trail.split('/').pop()}`]),
         );
         expect(offenders).toEqual([]);
+    });
+
+    it('each upload-safety exemption names a declaration that exists and still reads', () => {
+        for (const key of Object.keys(UPLOAD_SAFETY_READS)) {
+            const [file, name] = key.split('#');
+            const src = readFileSync(file, 'utf8');
+            expect({ key, declared: new RegExp(`function\\s+${name}\\b`).test(src) }).toEqual({ key, declared: true });
+        }
     });
 
     it('the detector is not blind: each shape of read is caught, and the scope beside it clears it', () => {
@@ -100,12 +128,17 @@ describe('NAMESPACE — every evidence read the Client’s code reaches asks the
             `await listEvidencePaginated(ctx, {})`,
             `await serveEvidenceFileInTx(tx, ctx, fileId)`,
             `await EvidenceRepository.getById(db, ctx, id)`,
+            `await FileRepository.findBySha256(db, tenantId, sha)`,
+            `await FileRepository.getById(db, ctx, id)`,
+            `tx.auditEvidenceRequestClientItem.findMany({ where: { requestId } })`,
         ]) {
             const body = `async function load(ctx) { return ${read}; }`;
             expect({ read, caught: unscopedEvidenceRead(body) !== null }).toEqual({ read, caught: true });
             const scoped = `async function load(ctx) { const where = clientEvidenceRequestWhere(ctx); return ${read}; }`;
             expect({ read, scoped: unscopedEvidenceRead(scoped) }).toEqual({ read, scoped: null });
         }
+        // Creating a file record reads nothing that was there.
+        expect(unscopedEvidenceRead(`async function f() { return FileRepository.createPending(db, ctx, {}); }`)).toBeNull();
         // A request read is not an evidence read.
         expect(unscopedEvidenceRead(`async function f() { return prisma.auditEvidenceRequest.findMany({}); }`)).toBeNull();
         // A mention in a comment is not a read.

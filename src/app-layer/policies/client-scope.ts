@@ -28,13 +28,16 @@ import type { Prisma } from '@prisma/client';
 import { appendAuditEntryOrQueue } from '@/lib/audit';
 import { ConflictError, badRequest, forbidden, notFound } from '@/lib/errors/types';
 import {
+    CLIENT_ITEM_REFUSAL,
     CLIENT_REASSIGN_REFUSAL,
     CLIENT_REFUSAL,
     CLIENT_VISIBLE_STATUSES,
     CLIENT_WHO_REFUSALS,
+    clientItemRemovalRefusal,
     clientReassignRefusal,
     clientRefusal,
     type ClientAction,
+    type ClientItemFacts,
     type ClientRefusal,
     type ClientRequestFacts,
     type ClientViewer,
@@ -60,26 +63,31 @@ export function clientViewerOf(ctx: RequestContext): ClientViewer | null {
     return ctx.client ? { userId: ctx.userId, level: ctx.client.level } : null;
 }
 
-async function throwClientRefusal(
+/**
+ * The error a refusal throws, after recording a refusal about WHO. Returned,
+ * not thrown, so each assert reads `ctx.client` and throws in its own body:
+ * that is the shape `route-authorization-graph` recognises as a decision.
+ */
+async function clientRefusalError(
     ctx: RequestContext,
     requestId: string,
     action: ClientAction,
     refusal: ClientRefusal,
-): Promise<never> {
+): Promise<Error> {
     if (CLIENT_WHO_REFUSALS.includes(refusal)) await recordDenial(ctx, requestId, action, refusal);
     switch (refusal) {
         case CLIENT_REFUSAL.NOT_VISIBLE:
-            throw notFound('Evidence request not found');
+            return notFound('Evidence request not found');
         case CLIENT_REFUSAL.NOT_ASKED:
-            throw forbidden('Only someone this evidence request was sent to can do that. Add yourself to it first.', {
+            return forbidden('Only someone this evidence request was sent to can do that. Add yourself to it first.', {
                 reason: refusal,
             });
         case CLIENT_REFUSAL.NOT_A_MANAGER:
-            throw forbidden('Only a client manager can add people to an evidence request.', { reason: refusal });
+            return forbidden('Only a client manager can add people to an evidence request.', { reason: refusal });
         case CLIENT_REFUSAL.WRONG_STATUS:
-            throw new ConflictError('This evidence request is not in a state that allows that.', { reason: refusal });
+            return new ConflictError('This evidence request is not in a state that allows that.', { reason: refusal });
         case CLIENT_REFUSAL.AUDIT_READ_ONLY:
-            throw new ConflictError('This audit is completed or cancelled, so its evidence requests can no longer change.', {
+            return new ConflictError('This audit is completed or cancelled, so its evidence requests can no longer change.', {
                 reason: refusal,
             });
     }
@@ -95,9 +103,38 @@ export async function assertClientMay(
     facts: ClientRequestFacts,
     action: ClientAction,
 ): Promise<void> {
-    const viewer = clientViewerOf(ctx);
-    const refusal = viewer ? clientRefusal(viewer, facts, action) : CLIENT_REFUSAL.NOT_VISIBLE;
-    if (refusal) await throwClientRefusal(ctx, requestId, action, refusal);
+    if (!ctx.client) throw await clientRefusalError(ctx, requestId, action, CLIENT_REFUSAL.NOT_VISIBLE);
+    const refusal = clientRefusal({ userId: ctx.userId, level: ctx.client.level }, facts, action);
+    if (refusal) throw await clientRefusalError(ctx, requestId, action, refusal);
+}
+
+/**
+ * Throws unless this Client may remove `item` from the request (3b, decision
+ * 64): the request's own rule for adding first, then the item's. Removing
+ * somebody else's item is a refusal about WHO, and is recorded; an item in the
+ * register is a refusal about WHEN, and is not.
+ */
+export async function assertClientMayRemoveItem(
+    ctx: RequestContext,
+    requestId: string,
+    facts: ClientRequestFacts,
+    item: ClientItemFacts,
+): Promise<void> {
+    if (!ctx.client) throw await clientRefusalError(ctx, requestId, 'LINK', CLIENT_REFUSAL.NOT_VISIBLE);
+    const refusal = clientItemRemovalRefusal({ userId: ctx.userId, level: ctx.client.level }, facts, item);
+    switch (refusal) {
+        case null:
+            return;
+        case CLIENT_ITEM_REFUSAL.NOT_YOURS:
+            await recordDenial(ctx, requestId, 'LINK', refusal);
+            throw forbidden('Only the person who added an item can remove it.', { reason: refusal });
+        case CLIENT_ITEM_REFUSAL.PROMOTED:
+            throw new ConflictError('This item was accepted into the evidence register and can no longer be removed.', {
+                reason: refusal,
+            });
+        default:
+            throw await clientRefusalError(ctx, requestId, 'LINK', refusal);
+    }
 }
 
 /**

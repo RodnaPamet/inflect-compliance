@@ -70,6 +70,7 @@ import {
 } from '../notifications/evidence-request';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
+import { CLIENT_ITEM_CAP, CLIENT_ITEM_FILE_SELECT, serveClientItemFile } from '../services/client-request-files';
 
 /** At most this many requests are read in one list; one more says it was cut. */
 export const EVIDENCE_REQUEST_READ_CAP = 500;
@@ -109,6 +110,20 @@ const requestSelect = {
         orderBy: { createdAt: 'asc' },
         take: EVIDENCE_REQUEST_LINK_CAP,
     },
+    clientItems: {
+        select: {
+            id: true,
+            kind: true,
+            title: true,
+            webAddress: true,
+            addedByUserId: true,
+            createdAt: true,
+            promotedEvidenceId: true,
+            fileRecord: { select: { originalName: true, sizeBytes: true } },
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: CLIENT_ITEM_CAP,
+    },
 } satisfies Prisma.AuditEvidenceRequestSelect;
 
 type RequestRow = Prisma.AuditEvidenceRequestGetPayload<{ select: typeof requestSelect }>;
@@ -129,6 +144,22 @@ export interface EvidenceRequestView {
     requesters: Array<{ id: string; name: string | null }>;
     requestees: Array<{ id: string; name: string | null }>;
     evidence: Array<{ id: string; title: string }>;
+    /**
+     * What the company provided through the Client namespace (Infleqt Audit
+     * 3b): uploads and web links held on the request until an acceptance puts
+     * each into the register (`promotedEvidenceId`).
+     */
+    clientItems: Array<{
+        id: string;
+        kind: 'FILE' | 'LINK';
+        title: string;
+        url: string | null;
+        fileName: string | null;
+        sizeBytes: number | null;
+        addedBy: { id: string; name: string | null };
+        createdAt: string;
+        promotedEvidenceId: string | null;
+    }>;
     createdByUserId: string;
     createdAt: string;
     openedAt: string | null;
@@ -166,7 +197,14 @@ type NameMap = ReadonlyMap<string, string | null>;
  * this tenant's own participant rows, which were written only for its members.
  */
 async function namesFor(db: PrismaTx, rows: readonly RequestRow[]): Promise<NameMap> {
-    const ids = [...new Set(rows.flatMap((r) => [...r.requesters, ...r.requestees].map((p) => p.userId)))];
+    const ids = [
+        ...new Set(
+            rows.flatMap((r) => [
+                ...[...r.requesters, ...r.requestees].map((p) => p.userId),
+                ...r.clientItems.map((i) => i.addedByUserId),
+            ]),
+        ),
+    ];
     if (ids.length === 0) return new Map();
     const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true }, take: ids.length });
     return new Map(users.map((u) => [u.id, u.name]));
@@ -192,6 +230,17 @@ function toView(ctx: RequestContext, row: RequestRow, names: NameMap, now = new 
         requesters: row.requesters.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null })),
         requestees: row.requestees.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null })),
         evidence: row.evidenceLinks.map((l) => ({ id: l.evidenceId, title: l.evidence.title })),
+        clientItems: row.clientItems.map((i) => ({
+            id: i.id,
+            kind: i.kind,
+            title: i.title,
+            url: i.kind === 'LINK' ? i.webAddress : null,
+            fileName: i.fileRecord?.originalName ?? null,
+            sizeBytes: i.fileRecord?.sizeBytes ?? null,
+            addedBy: { id: i.addedByUserId, name: names.get(i.addedByUserId) ?? null },
+            createdAt: i.createdAt.toISOString(),
+            promotedEvidenceId: i.promotedEvidenceId,
+        })),
         createdByUserId: row.createdByUserId,
         createdAt: row.createdAt.toISOString(),
         openedAt: iso(row.openedAt),
@@ -710,7 +759,7 @@ export async function transitionEvidenceRequest(
         switch (input.transition) {
             case 'SUBMIT': {
                 const note = cleanText(input.responseNote);
-                if (row.evidenceLinks.length === 0 && !note) {
+                if (row.evidenceLinks.length === 0 && row.clientItems.length === 0 && !note) {
                     throw badRequest('Link evidence or add a note before submitting.', { reason: 'NOTHING_SUBMITTED' });
                 }
                 data = { status: 'SUBMITTED', submittedAt: now, submittedByUserId: ctx.userId, responseNote: note };
@@ -739,7 +788,8 @@ export async function transitionEvidenceRequest(
             data,
         });
         if (changed.count !== 1) throwChanged();
-        await logTransition(db, ctx, row, input.transition, {});
+        const promoted = input.transition === 'ACCEPT' ? await promoteClientItemsInTx(db, ctx, row) : [];
+        await logTransition(db, ctx, row, input.transition, promoted.length ? { promotedClientItems: promoted.length } : {});
         return viewOf(db, ctx, await loadRequest(db, ctx, requestId));
     });
     await notifyEvidenceRequestStep(ctx, [requestId], TRANSITION_BELL[input.transition]);
@@ -785,6 +835,100 @@ async function logTransition(
             toStatus: TRANSITION_RULES[transition].to,
             ...extra,
         },
+    });
+}
+
+// ─── What the company provided (Infleqt Audit 3b) ───────────────────
+
+/**
+ * An auditor's acceptance puts every item the company provided into the
+ * Evidence register (owner decision 62): one Evidence row per item not yet in
+ * it, linked to the request, the item stamped with it. An upload's Evidence
+ * holds the item's own file record; a link's holds its address. Runs inside
+ * the acceptance's transaction, after its compare-and-set, so a refused or
+ * lost acceptance promotes nothing. Returns the new Evidence ids.
+ */
+async function promoteClientItemsInTx(db: PrismaTx, ctx: RequestContext, row: RequestRow): Promise<string[]> {
+    const pending = await db.auditEvidenceRequestClientItem.findMany({
+        where: { tenantId: ctx.tenantId, requestId: row.id, promotedAt: null },
+        select: {
+            id: true,
+            kind: true,
+            title: true,
+            webAddress: true,
+            addedByUserId: true,
+            fileRecord: { select: { id: true, pathKey: true, originalName: true, sizeBytes: true, status: true } },
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: CLIENT_ITEM_CAP,
+    });
+    const at = new Date();
+    const created: string[] = [];
+    for (const item of pending) {
+        const file = item.kind === 'FILE' ? item.fileRecord : null;
+        // A file that is no longer stored (removed, failed) is not evidence of anything.
+        if (item.kind === 'FILE' && (!file || file.status !== 'STORED')) continue;
+        // guardrail-allow: n+1 — one Evidence row per item; a request holds at most CLIENT_ITEM_CAP
+        const evidence = await db.evidence.create({
+            data: {
+                tenantId: ctx.tenantId,
+                type: item.kind === 'FILE' ? 'FILE' : 'LINK',
+                title: item.title,
+                content: file ? file.pathKey : item.webAddress,
+                fileName: file ? file.originalName : null,
+                fileSize: file ? file.sizeBytes : null,
+                fileRecordId: file ? file.id : null,
+                description: `Provided by the client for evidence request ${evidenceRequestLabel(row.number)}.`,
+                status: 'SUBMITTED',
+            },
+            select: { id: true },
+        });
+        await db.auditEvidenceRequestEvidence.createMany({
+            data: [{ tenantId: ctx.tenantId, requestId: row.id, evidenceId: evidence.id, linkedByUserId: item.addedByUserId }],
+            skipDuplicates: true,
+        });
+        const stamped = await db.auditEvidenceRequestClientItem.updateMany({
+            where: { id: item.id, tenantId: ctx.tenantId, promotedAt: null },
+            data: { promotedEvidenceId: evidence.id, promotedAt: at },
+        });
+        if (stamped.count !== 1) throwChanged();
+        created.push(evidence.id);
+    }
+    if (created.length > 0) {
+        await logEvent(db, ctx, {
+            action: 'EVIDENCE_REQUEST_CLIENT_ITEMS_ACCEPTED',
+            entityType: 'AuditEvidenceRequest',
+            entityId: row.id,
+            details: `${created.length} item(s) provided by the client on ${evidenceRequestLabel(row.number)} added to the evidence register`,
+            detailsJson: {
+                category: 'relationship',
+                event: 'evidence_request_client_items_accepted',
+                sourceEntity: 'AuditEvidenceRequest',
+                sourceId: row.id,
+                targetEntity: 'Evidence',
+                evidenceIds: created,
+                relation: 'answers',
+            },
+        });
+    }
+    return created;
+}
+
+/**
+ * The bytes of a file the company uploaded, for anybody who reads the request
+ * on the auditor side. The item is read beside that read
+ * (`assertCanReadEvidenceRequests` and `loadRequest`, which keeps a draft from
+ * anybody not doing fieldwork); the serving gates are the Client's own.
+ */
+export async function downloadRequestClientFile(ctx: RequestContext, requestId: string, itemId: string) {
+    assertCanReadEvidenceRequests(ctx);
+    return runInTenantContext(ctx, async (db) => {
+        const row = await loadRequest(db, ctx, requestId);
+        const item = await db.auditEvidenceRequestClientItem.findFirst({
+            where: { id: itemId, tenantId: ctx.tenantId, requestId: row.id, kind: 'FILE' },
+            select: CLIENT_ITEM_FILE_SELECT,
+        });
+        return serveClientItemFile(db, ctx, row, item);
     });
 }
 
@@ -883,6 +1027,9 @@ function stepStamp(
             return r.decidedAt;
         case 'EVIDENCE_REQUEST_CANCELLED':
             return r.cancelledAt;
+        case 'EVIDENCE_REQUEST_RECALLED':
+            // A recall clears the submission stamp; its caller names the act.
+            return null;
     }
 }
 

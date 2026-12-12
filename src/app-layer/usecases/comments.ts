@@ -34,7 +34,11 @@ import {
     evidenceRequestLabel,
     MAX_PEOPLE_PER_SIDE,
     maySeeEvidenceRequest,
+    type EvidenceRequestStatus,
 } from '@/lib/audit-evidence-requests/rules';
+import { isAuditReadOnly } from '@/lib/audit-lifecycle';
+import { clientRefusal } from '@/lib/client/scope-rules';
+import { assertClientMay, clientEvidenceRequestWhere, clientViewerOf } from '../policies/client-scope';
 import {
     COMMENT_MAX_LENGTH,
     COMMENT_TARGET_COLUMN,
@@ -312,6 +316,117 @@ export async function addComment(ctx: RequestContext, input: AddCommentInput): P
         return { view: toView(ctx, row), loaded, threadId };
     });
 
+    await notifyCommentRecipients(ctx, target, loaded, view.id, threadId);
+    return view;
+}
+
+// ─── A Client on an evidence request (Infleqt Audit 3b) ─────────────
+
+/**
+ * The request a Client sees, its facts for the 2b scope, and the target the
+ * comment code reads. A request it does not see reads as missing.
+ */
+async function loadClientRequestTarget(db: PrismaTx, ctx: RequestContext, requestId: string) {
+    const r = await db.auditEvidenceRequest.findFirst({
+        where: { AND: [clientEvidenceRequestWhere(ctx), { id: requestId }] },
+        select: {
+            id: true,
+            number: true,
+            status: true,
+            auditId: true,
+            audit: { select: { status: true } },
+            requesters: { select: { userId: true }, take: MAX_PEOPLE_PER_SIDE },
+            requestees: { select: { userId: true }, take: MAX_PEOPLE_PER_SIDE },
+        },
+    });
+    if (!r) throw notFound('Evidence request not found');
+    const facts = {
+        status: r.status as EvidenceRequestStatus,
+        requesteeIds: r.requestees.map((p) => p.userId),
+        auditReadOnly: isAuditReadOnly(r.audit.status),
+    };
+    const loaded: LoadedTarget = {
+        label: evidenceRequestLabel(r.number),
+        path: `/audits?selected=${r.auditId}`,
+        ownerIds: [...r.requesters.map((p) => p.userId), ...r.requestees.map((p) => p.userId)],
+    };
+    return { facts, loaded };
+}
+
+/**
+ * A request's discussion, for a Client who sees the request (Infleqt Audit 3b,
+ * #6237). The thread is the one the auditors write in: a request's comments
+ * are the conversation between the firm and the people it asked. A Client
+ * holds no comment key, so it edits and removes nothing here.
+ */
+export async function listClientRequestComments(ctx: RequestContext, requestId: string) {
+    return runInTenantContext(ctx, async (db) => {
+        const { facts } = await loadClientRequestTarget(db, ctx, requestId);
+        await assertClientMay(ctx, requestId, facts, 'READ');
+        const rows = await db.comment.findMany({
+            where: { tenantId: ctx.tenantId, evidenceRequestId: requestId },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: commentSelect,
+            take: COMMENT_READ_CAP + 1,
+        });
+        const truncated = rows.length > COMMENT_READ_CAP;
+        const threads: CommentThreadView[] = [];
+        const byId = new Map<string, CommentThreadView>();
+        for (const row of rows.slice(0, COMMENT_READ_CAP)) {
+            const view = { ...toView(ctx, row), canEdit: false, canRemove: false };
+            if (row.parentId === null) {
+                const thread = { ...view, replies: [] };
+                threads.push(thread);
+                byId.set(row.id, thread);
+            } else {
+                byId.get(row.parentId)?.replies.push(view);
+            }
+        }
+        const viewer = clientViewerOf(ctx);
+        return { threads, truncated, canComment: viewer !== null && clientRefusal(viewer, facts, 'COMMENT') === null };
+    });
+}
+
+/** A Client posts on a request asked of it, or replies in its thread. */
+export async function addClientRequestComment(
+    ctx: RequestContext,
+    requestId: string,
+    input: { body: string; parentId?: string | null },
+): Promise<CommentView> {
+    const body = cleanBody(input.body);
+    const target: CommentTarget = { type: 'EVIDENCE_REQUEST', id: requestId };
+    const { view, loaded, threadId } = await runInTenantContext(ctx, async (db) => {
+        const { facts, loaded } = await loadClientRequestTarget(db, ctx, requestId);
+        await assertClientMay(ctx, requestId, facts, 'COMMENT');
+        let threadId: string | null = null;
+        if (input.parentId) {
+            const parent = await db.comment.findFirst({
+                where: { id: input.parentId, tenantId: ctx.tenantId, evidenceRequestId: requestId },
+                select: { id: true, parentId: true },
+            });
+            if (!parent) throw notFound('Comment not found');
+            threadId = parent.parentId ?? parent.id;
+        }
+        const row = await db.comment.create({
+            data: { tenantId: ctx.tenantId, evidenceRequestId: requestId, parentId: threadId, body, authorUserId: ctx.userId },
+            select: commentSelect,
+        });
+        await logEvent(db, ctx, {
+            action: 'COMMENT_ADDED',
+            entityType: TARGET_ENTITY.EVIDENCE_REQUEST,
+            entityId: requestId,
+            details: threadId ? 'Reply added' : 'Comment added',
+            detailsJson: {
+                category: 'custom',
+                event: 'comment_added',
+                commentId: row.id,
+                threadId,
+                targetType: 'EVIDENCE_REQUEST',
+                by: 'client',
+            },
+        });
+        return { view: { ...toView(ctx, row), canEdit: false, canRemove: false }, loaded, threadId };
+    });
     await notifyCommentRecipients(ctx, target, loaded, view.id, threadId);
     return view;
 }

@@ -181,6 +181,18 @@ const UNGATED_DESTRUCTIVE_ROUTES: readonly UngatedRoute[] = [
             'refuse. See #2190.',
     },
     {
+        route: 't/[tenantSlug]/client/requests/[requestId]/items/[itemId]/route.ts',
+        disposition: 'exempt',
+        reason:
+            'A Client\'s own item (Infleqt Audit 3b, #6237). The role holds no ' +
+            'permission key, so requirePermission has nothing to grant; the route ' +
+            'builds getClientCtx and removeClientRequestItem asks the request scope ' +
+            '(assertClientMayRemoveItem), which writes the AUTHZ_DENIED row itself ' +
+            'for every refusal about WHO: a request not shared with the caller, not ' +
+            'asked of them, or an item somebody else added. Exempt from the GATE, ' +
+            'not from the audit.',
+    },
+    {
         route: 't/[tenantSlug]/security/mfa/enroll/route.ts',
         disposition: 'exempt',
         reason:

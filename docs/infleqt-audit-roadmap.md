@@ -166,8 +166,23 @@
   company's name and names the audit firm beside it as the auditor; it
   carries the English / Bulgarian switch, a link to the person's own account
   pages and a sign-out, and nothing of the auditor's product: no sidebar,
-  bell, assistant or menu. Navigation arrives with the pages it leads to, in
-  3b.
+  bell, assistant or menu. Its one navigation link is Requests (3b).
+- **The client's requests** (3b). A Client's home is one table of every
+  evidence request it sees, soonest due first, filtered by status, audit,
+  "asked of me" and overdue. A request's page shows what was asked, why it
+  came back if it did, and what the company provided: files it uploaded and
+  web links it added. These stay on the request alone until an auditor
+  accepts it; the acceptance then puts each one into the evidence register,
+  linked to the request. Whoever added an item may remove it while the
+  request is Open or Returned and the item is not in the register yet; a
+  removed upload is deleted. The person asked submits the answer, with an
+  item or a note. Anybody asked, or a client manager, may recall a submitted
+  request the auditors have not decided yet: it goes back to Open and the
+  auditors are told. The request's discussion is the one the auditors write
+  in. The auditor's request page lists the company's items, with download,
+  as "Provided by the client". An upload is scanned and stored like every
+  other, as a file of its own, and is read only by somebody who sees the
+  request, on either side. A link's address is encrypted at rest.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -249,6 +264,12 @@ only the requests asked of their company and a dashboard of them.
 | 58 | (3a) The client frame carries the English / Bulgarian switch in its header. |
 | 59 | (3a) The client frame links to the person's own account pages (name, avatar, password). |
 | 60 | (3a) The client frame gets its navigation in 3b, with the pages it leads to, so no link points at a page that does not exist yet. |
+| 61 | (3b) A Client's "link" is a web link: a URL and a short title, held on the request it answers. |
+| 62 | (3b) What a Client uploads or links is held on the request alone, and reaches the evidence register only when an auditor accepts the request. |
+| 63 | (3b) A Client may recall a submitted request: anybody it is asked of, or a client manager, while it is Submitted. Recalling puts it back to Open, is audited, and tells the auditors. |
+| 64 | (3b) Only the person who added an item removes it, while the request is Open or Returned; a removed upload is deleted. |
+| 65 | (3b) The Client's request list is one table with filters (status, audit, asked of me), sorted by due date. |
+| 66 | (3b) The auditor's request page lists what the client provided, with download, as "Provided by the client"; accepting the request moves each item into the evidence register, linked to the request. |
 
 ## Rules every step obeys
 

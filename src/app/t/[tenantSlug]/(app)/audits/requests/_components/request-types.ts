@@ -43,6 +43,18 @@ export interface EvidenceRequestRow {
     requesters: PersonRef[];
     requestees: PersonRef[];
     evidence: Array<{ id: string; title: string }>;
+    /** What the company provided through the Client namespace (Infleqt Audit 3b). */
+    clientItems?: Array<{
+        id: string;
+        kind: 'FILE' | 'LINK';
+        title: string;
+        url: string | null;
+        fileName: string | null;
+        sizeBytes: number | null;
+        addedBy: PersonRef;
+        createdAt: string;
+        promotedEvidenceId: string | null;
+    }>;
     createdByUserId: string;
     createdAt: string;
     openedAt: string | null;

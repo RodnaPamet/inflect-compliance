@@ -7,6 +7,7 @@
  *
  *   OPENED, RETURNED, REOPENED  → the people asked   ("…was opened for you")
  *   SUBMITTED                   → the requesters     ("…submitted for your review")
+ *   RECALLED (a Client, 3b)     → the requesters     ("…was taken back by the client")
  *   ACCEPTED, CANCELLED         → both sides
  *   DUE_WEEK / DUE_DAY / TODAY  → both sides, for OPEN or RETURNED requests
  *
@@ -42,7 +43,8 @@ export type EvidenceRequestStepKind =
     | 'EVIDENCE_REQUEST_RETURNED'
     | 'EVIDENCE_REQUEST_ACCEPTED'
     | 'EVIDENCE_REQUEST_REOPENED'
-    | 'EVIDENCE_REQUEST_CANCELLED';
+    | 'EVIDENCE_REQUEST_CANCELLED'
+    | 'EVIDENCE_REQUEST_RECALLED';
 
 export type EvidenceRequestDueKind =
     | 'EVIDENCE_REQUEST_DUE_WEEK'
@@ -66,6 +68,7 @@ export const EVIDENCE_REQUEST_AUDIENCE: Record<EvidenceRequestBellKind, Audience
     EVIDENCE_REQUEST_RETURNED: 'REQUESTEES',
     EVIDENCE_REQUEST_REOPENED: 'REQUESTEES',
     EVIDENCE_REQUEST_SUBMITTED: 'REQUESTERS',
+    EVIDENCE_REQUEST_RECALLED: 'REQUESTERS',
     EVIDENCE_REQUEST_ACCEPTED: 'BOTH',
     EVIDENCE_REQUEST_CANCELLED: 'BOTH',
     EVIDENCE_REQUEST_DUE_WEEK: 'BOTH',

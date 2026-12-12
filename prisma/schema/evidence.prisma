@@ -74,6 +74,8 @@ model Evidence {
   comments             Comment[]
   // Auditor step 9 (#6038) — evidence requests this evidence answers.
   evidenceRequestLinks AuditEvidenceRequestEvidence[]
+  /// Infleqt Audit 3b — the client item this record was promoted from.
+  promotedFromClientItems AuditEvidenceRequestClientItem[]
   reviews              EvidenceReview[]
   findingLinks         FindingEvidence[]
   incidentLinks        IncidentEvidence[]
@@ -156,6 +158,8 @@ model FileRecord {
   // #6286 — evidence uploaded into an external NIS2 assessment.
   nis2ExternalAssessmentFiles    Nis2ExternalAssessmentFile[]
   nis2ExternalAssessmentArchives Nis2ExternalAssessmentArchive[]
+  // Infleqt Audit 3b — a file a Client uploaded to an evidence request.
+  auditEvidenceRequestClientItems AuditEvidenceRequestClientItem[]
 
   @@index([tenantId])
   @@index([tenantId, status])

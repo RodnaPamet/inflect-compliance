@@ -1,6 +1,6 @@
 /**
  * A Client's evidence-request rules (Infleqt Audit 2b, #6232; owner decisions
- * 8, 19 and 44-47).
+ * 8, 19 and 44-47; 3b, #6237: decisions 63 and 64).
  *
  * The matrix is checked against an ORACLE written here from the decisions'
  * own words, not from the module, over every level × status × asked-or-not ×
@@ -9,10 +9,12 @@
  */
 import {
     CLIENT_ACTIONS,
+    CLIENT_ITEM_REFUSAL,
     CLIENT_LEVELS,
     CLIENT_REASSIGN_REFUSAL,
     CLIENT_REFUSAL,
     CLIENT_VISIBLE_STATUSES,
+    clientItemRemovalRefusal,
     clientMayRead,
     clientOfferedActions,
     clientReassignRefusal,
@@ -39,6 +41,12 @@ function oracle(level: ClientLevel, status: EvidenceRequestStatus, asked: boolea
         if (readOnly) return CLIENT_REFUSAL.AUDIT_READ_ONLY;
         return status === 'OPEN' || status === 'RETURNED' ? null : CLIENT_REFUSAL.WRONG_STATUS;
     }
+    if (action === 'RECALL') {
+        // 63: anybody it is asked of, or a manager, while it is submitted and undecided.
+        if (level !== 'MANAGER' && !asked) return CLIENT_REFUSAL.NOT_ASKED;
+        if (readOnly) return CLIENT_REFUSAL.AUDIT_READ_ONLY;
+        return status === 'SUBMITTED' ? null : CLIENT_REFUSAL.WRONG_STATUS;
+    }
     // 45 and 46: linking, submitting and commenting are for the person it is asked of, at either level.
     if (!asked) return CLIENT_REFUSAL.NOT_ASKED;
     if (readOnly) return CLIENT_REFUSAL.AUDIT_READ_ONLY;
@@ -57,7 +65,7 @@ describe('the rules match the decisions, cell by cell', () => {
                     for (const action of CLIENT_ACTIONS) cells.push([level, status, asked, readOnly, action]);
 
     it('covers the whole space', () => {
-        expect(cells).toHaveLength(2 * 6 * 2 * 2 * 5);
+        expect(cells).toHaveLength(2 * 6 * 2 * 2 * 6);
     });
 
     it.each(cells)('%s · %s · asked=%s · readOnly=%s · %s', (level, status, asked, readOnly, action) => {
@@ -88,13 +96,62 @@ describe('what a page offers', () => {
     it('a manager on a request not asked of them is offered reassignment and nothing else (decision 46)', () => {
         expect(
             clientOfferedActions({ userId: ME, level: 'MANAGER' }, { status: 'OPEN', requesteeIds: ['other'], auditReadOnly: false }),
-        ).toEqual({ LINK: false, SUBMIT: false, COMMENT: false, REASSIGN: true });
+        ).toEqual({ LINK: false, SUBMIT: false, COMMENT: false, REASSIGN: true, RECALL: false });
     });
 
     it('a contributor asked of an open request may link, submit and comment, never reassign', () => {
         expect(
             clientOfferedActions({ userId: ME, level: 'CONTRIBUTOR' }, { status: 'OPEN', requesteeIds: [ME], auditReadOnly: false }),
-        ).toEqual({ LINK: true, SUBMIT: true, COMMENT: true, REASSIGN: false });
+        ).toEqual({ LINK: true, SUBMIT: true, COMMENT: true, REASSIGN: false, RECALL: false });
+    });
+
+    it('a submitted request offers recall to the person asked and to a manager, and nothing else changes it', () => {
+        const submitted = { status: 'SUBMITTED' as const, requesteeIds: [ME], auditReadOnly: false };
+        expect(clientOfferedActions({ userId: ME, level: 'CONTRIBUTOR' }, submitted)).toEqual({
+            LINK: false,
+            SUBMIT: false,
+            COMMENT: true,
+            REASSIGN: false,
+            RECALL: true,
+        });
+        expect(
+            clientOfferedActions({ userId: ME, level: 'MANAGER' }, { ...submitted, requesteeIds: ['other'] }).RECALL,
+        ).toBe(true);
+    });
+});
+
+describe('removing an item (decision 64)', () => {
+    const open = { status: 'OPEN' as const, requesteeIds: [ME, 'colleague'], auditReadOnly: false };
+    const mine = { addedByUserId: ME, promoted: false };
+
+    it('the person who added it removes it while the request is Open or Returned', () => {
+        expect(clientItemRemovalRefusal({ userId: ME, level: 'CONTRIBUTOR' }, open, mine)).toBeNull();
+        expect(clientItemRemovalRefusal({ userId: ME, level: 'CONTRIBUTOR' }, { ...open, status: 'RETURNED' }, mine)).toBeNull();
+    });
+
+    it('nobody else does, a manager included', () => {
+        const theirs = { addedByUserId: 'colleague', promoted: false };
+        expect(clientItemRemovalRefusal({ userId: ME, level: 'MANAGER' }, open, theirs)).toBe(CLIENT_ITEM_REFUSAL.NOT_YOURS);
+    });
+
+    it('not once it was submitted, decided or put into the register', () => {
+        for (const status of ['SUBMITTED', 'ACCEPTED'] as const) {
+            expect(clientItemRemovalRefusal({ userId: ME, level: 'CONTRIBUTOR' }, { ...open, status }, mine)).toBe(
+                CLIENT_REFUSAL.WRONG_STATUS,
+            );
+        }
+        expect(
+            clientItemRemovalRefusal({ userId: ME, level: 'CONTRIBUTOR' }, { ...open, status: 'RETURNED' }, { ...mine, promoted: true }),
+        ).toBe(CLIENT_ITEM_REFUSAL.PROMOTED);
+    });
+
+    it('a person no longer asked of the request removes nothing, even what they added', () => {
+        expect(
+            clientItemRemovalRefusal({ userId: ME, level: 'CONTRIBUTOR' }, { ...open, requesteeIds: ['colleague'] }, mine),
+        ).toBe(CLIENT_REFUSAL.NOT_VISIBLE);
+        expect(
+            clientItemRemovalRefusal({ userId: ME, level: 'MANAGER' }, { ...open, requesteeIds: ['colleague'] }, mine),
+        ).toBe(CLIENT_REFUSAL.NOT_ASKED);
     });
 });
 

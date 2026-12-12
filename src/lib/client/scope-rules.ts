@@ -18,6 +18,14 @@
  *   • Adding colleagues is the manager's, while the company is answering
  *     (OPEN or RETURNED). It only adds: nobody already on the request is taken
  *     off, and the request still names at most five people to answer it.
+ *   • Recalling a submitted request (3b, owner decision 63) is for anybody it
+ *     is asked of, or a manager, while it is SUBMITTED: once an auditor has
+ *     accepted or returned it, there is nothing to recall. It goes back to
+ *     OPEN. A Client's recall is the Client's own step, not one of the status
+ *     machine's: an auditor-side requestee has no recall.
+ *   • An item a Client added (an upload or a web link) is removed only by the
+ *     person who added it, while the request is OPEN or RETURNED, and never
+ *     once an acceptance put it into the register (owner decision 64).
  *
  * Pure and client-safe: the policy throws on these answers, a where-builder
  * reads the same visibility rule into a query, and a page offers exactly
@@ -43,6 +51,12 @@ export const CLIENT_VISIBLE_STATUSES = ['OPEN', 'SUBMITTED', 'RETURNED', 'ACCEPT
 /** A manager adds colleagues only while the company is answering. */
 export const CLIENT_REASSIGN_STATUSES = ['OPEN', 'RETURNED'] as const satisfies readonly EvidenceRequestStatus[];
 
+/** A Client's recall: a submitted request goes back to the company, still undecided. */
+export const CLIENT_RECALL = { from: ['SUBMITTED'], to: 'OPEN' } as const satisfies {
+    from: readonly EvidenceRequestStatus[];
+    to: EvidenceRequestStatus;
+};
+
 export interface ClientViewer {
     userId: string;
     level: ClientLevel;
@@ -55,7 +69,7 @@ export interface ClientRequestFacts {
     auditReadOnly: boolean;
 }
 
-export const CLIENT_ACTIONS = ['READ', 'LINK', 'SUBMIT', 'COMMENT', 'REASSIGN'] as const;
+export const CLIENT_ACTIONS = ['READ', 'LINK', 'SUBMIT', 'COMMENT', 'REASSIGN', 'RECALL'] as const;
 export type ClientAction = (typeof CLIENT_ACTIONS)[number];
 
 /**
@@ -107,6 +121,11 @@ export function clientRefusal(viewer: ClientViewer, r: ClientRequestFacts, actio
             if (r.auditReadOnly) return CLIENT_REFUSAL.AUDIT_READ_ONLY;
             if (!(CLIENT_REASSIGN_STATUSES as readonly string[]).includes(r.status)) return CLIENT_REFUSAL.WRONG_STATUS;
             return null;
+        case 'RECALL':
+            if (viewer.level !== 'MANAGER' && !isAskedOf(viewer, r)) return CLIENT_REFUSAL.NOT_ASKED;
+            if (r.auditReadOnly) return CLIENT_REFUSAL.AUDIT_READ_ONLY;
+            if (!(CLIENT_RECALL.from as readonly string[]).includes(r.status)) return CLIENT_REFUSAL.WRONG_STATUS;
+            return null;
         case 'LINK':
         case 'SUBMIT':
         case 'COMMENT': {
@@ -131,7 +150,38 @@ export function clientOfferedActions(viewer: ClientViewer, r: ClientRequestFacts
         SUBMIT: clientRefusal(viewer, r, 'SUBMIT') === null,
         COMMENT: clientRefusal(viewer, r, 'COMMENT') === null,
         REASSIGN: clientRefusal(viewer, r, 'REASSIGN') === null,
+        RECALL: clientRefusal(viewer, r, 'RECALL') === null,
     };
+}
+
+export const CLIENT_ITEM_REFUSAL = {
+    /** Only the person who added an item removes it. */
+    NOT_YOURS: 'CLIENT_ITEM_NOT_YOURS',
+    /** An acceptance put the item into the register; it stays. */
+    PROMOTED: 'CLIENT_ITEM_PROMOTED',
+} as const;
+export type ClientItemRefusal = (typeof CLIENT_ITEM_REFUSAL)[keyof typeof CLIENT_ITEM_REFUSAL];
+
+export interface ClientItemFacts {
+    addedByUserId: string;
+    promoted: boolean;
+}
+
+/**
+ * Why `viewer` may not remove `item` from `r`, or null when they may: the
+ * request's own rule for adding (asked of them, Open or Returned, the audit
+ * live), then the item's (theirs, not yet in the register).
+ */
+export function clientItemRemovalRefusal(
+    viewer: ClientViewer,
+    r: ClientRequestFacts,
+    item: ClientItemFacts,
+): ClientRefusal | ClientItemRefusal | null {
+    const onRequest = clientRefusal(viewer, r, 'LINK');
+    if (onRequest) return onRequest;
+    if (item.addedByUserId !== viewer.userId) return CLIENT_ITEM_REFUSAL.NOT_YOURS;
+    if (item.promoted) return CLIENT_ITEM_REFUSAL.PROMOTED;
+    return null;
 }
 
 export const CLIENT_REASSIGN_REFUSAL = {

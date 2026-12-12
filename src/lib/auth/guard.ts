@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server';
 
 import { EDGE_ADMIN_ROLES } from './edge-admin-roles';
 import { sanitizeRedirectPath } from './redirect-path';
+import { shouldBlockAdminRequest } from '@/lib/security/admin-session-guard';
 
 // ─── Public path allowlist ───
 //
@@ -733,16 +734,17 @@ export function checkExternalAuditorAccess(
  * Plus the MFA challenge and enrolment paths (`isMfaAllowedPath`), any method,
  * for the reason the External auditor's gate gives. The role is rung 0 with an
  * all-false permission set, so every other route refuses it anyway; this list
- * keeps a route added later from leaking to it. GET/HEAD only until Phase 3
- * adds the namespace's writes, each with its own test. A non-canonical path is
- * refused.
+ * keeps a route added later from leaking to it. GET/HEAD under the namespace,
+ * and the writes in `CLIENT_WRITE_TEMPLATES` (3b, #6237) by their exact method
+ * and template, never cross-site (`shouldBlockAdminRequest`, the admin API's
+ * Sec-Fetch-Site rule). A non-canonical path is refused.
  *
  * The edge only PRE-FILTERS: `getTenantCtx`, `getLegacyCtx` and the `(app)`
  * layout refuse the role on the server. Pinned by
  * `tests/unit/client-edge-allowlist.test.ts`.
  */
-import { CLIENT_PATH_PREFIXES } from './client-paths';
-export { CLIENT_PATH_PREFIXES };
+import { CLIENT_PATH_PREFIXES, CLIENT_WRITE_TEMPLATES, matchesClientWriteTemplate } from './client-paths';
+export { CLIENT_PATH_PREFIXES, CLIENT_WRITE_TEMPLATES };
 export { clientHome } from './client-paths';
 
 /**
@@ -755,23 +757,35 @@ export function clientRefusalSlug(
     pathname: string,
     method: string | null | undefined,
     memberships: ReadonlyArray<{ slug: string; role: string }> | null | undefined,
+    /** The request's headers: a write is refused from another site (`Sec-Fetch-Site`). */
+    headers?: Pick<Headers, 'get'> | null,
 ): string | null {
     const urlSlug = extractTenantSlugFromPath(pathname);
     if (!urlSlug) return null;
     const here = memberships?.find((m) => m.slug === urlSlug);
     if (here?.role !== 'CLIENT') return null;
-    return checkClientAccess(pathname, method) === 'deny' ? urlSlug : null;
+    return checkClientAccess(pathname, method, headers?.get('sec-fetch-site') ?? null) === 'deny' ? urlSlug : null;
 }
 
-export function checkClientAccess(pathname: string, method: string | null | undefined): 'allow' | 'deny' {
+export function checkClientAccess(
+    pathname: string,
+    method: string | null | undefined,
+    secFetchSite?: string | null,
+): 'allow' | 'deny' {
     if (isMfaAllowedPath(pathname)) return 'allow';
     const m = (method ?? '').toUpperCase();
-    if (m !== 'GET' && m !== 'HEAD') return 'deny';
     const template = tenantPathTemplate(pathname);
     if (!template) return 'deny';
-    return CLIENT_PATH_PREFIXES.some((prefix) => template === prefix || template.startsWith(`${prefix}/`))
-        ? 'allow'
-        : 'deny';
+    if (m === 'GET' || m === 'HEAD') {
+        return CLIENT_PATH_PREFIXES.some((prefix) => template === prefix || template.startsWith(`${prefix}/`))
+            ? 'allow'
+            : 'deny';
+    }
+    // A write (3b): only a named template, and never from another site.
+    if (!CLIENT_WRITE_TEMPLATES.some((w) => w.method === m && matchesClientWriteTemplate(template, w.template))) {
+        return 'deny';
+    }
+    return shouldBlockAdminRequest(secFetchSite, m) ? 'deny' : 'allow';
 }
 
 /**

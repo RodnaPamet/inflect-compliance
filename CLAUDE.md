@@ -1071,8 +1071,9 @@ new tenant-membership creation path).
   widened by `20261211160100`) and `NEVER_GROUP_MAPPED_ROLES`, in no writers'
   list, excluded by the two job actor pickers that exclude the External
   auditor, and never moved into a firm role (members page, campaign MODIFY:
-  409 `CLIENT_MEMBERSHIP_STAYS_CLIENT`). It reaches only `/t/:slug/client/**`
-  and GET `/api/t/:slug/client/**` (plus MFA), held three times: the edge
+  409 `CLIENT_MEMBERSHIP_STAYS_CLIENT`). It reaches only `/t/:slug/client/**`,
+  GET `/api/t/:slug/client/**`, the six writes in `CLIENT_WRITE_TEMPLATES`
+  (3b; exact method and template, never cross-site) and MFA, held three times: the edge
   (`checkClientAccess` / `clientRefusalSlug`, `src/lib/auth/client-paths.ts`),
   `getTenantCtx` / `getLegacyCtx` (`CLIENT_SCOPE`), and the `(app)` layout
   (`appFrameRefusalHome` sends each confined role to its own home). The
@@ -1124,7 +1125,25 @@ new tenant-membership creation path).
   `(app)`. It leads with the client company (the workspace) and names the
   audit firm (its organization) beside it, read by `loadClient` and nothing
   else of the firm; it carries `LocaleSwitcher`, a link to `/account/profile`
-  and a sign-out, and no navigation until 3b's pages.
+  and a sign-out, and one navigation link, Requests (3b).
+  **Its requests** (3b, #6237; owner decisions 61-66):
+  `usecases/client-evidence-requests.ts`, each act behind `getClientCtx` and the
+  2b scope. The home is one table (status, audit, asked of me, overdue); an
+  item is an upload or a web link (`AuditEvidenceRequestClientItem`, `webAddress`
+  encrypted, CHECK `…_kind_shape`, frozen by trigger), held on the request ALONE
+  until an acceptance promotes each into the register (`promoteClientItemsInTx`
+  in the ACCEPT transaction: an Evidence row, the request link, the item
+  stamped). An upload is `storeScannedUploadAlone` (scanned, never deduplicated,
+  so a removal deletes nobody else's bytes); only its adder removes it, Open or
+  Returned, not once promoted (`clientItemRemovalRefusal`). RECALL is the
+  Client's own step, not the status machine's (`CLIENT_RECALL`): a requestee or
+  a manager, SUBMITTED only, back to OPEN, bell `EVIDENCE_REQUEST_RECALLED` to
+  the requesters. Files are served by `serveClientItemFile`
+  (`services/client-request-files.ts`), which reads nothing: each caller reads
+  the item beside its own gate. Comments are the auditors' thread
+  (`listClientRequestComments` / `addClientRequestComment` in `comments.ts`).
+  `ctx.client` is a permission bag to `route-authorization-graph`, so keep the
+  scope asserts reading it inline, as `ctx.externalAudit`'s are.
   **Its level and scope** (2b, #6232): `TenantMembership.clientLevel`
   (`MANAGER` / `CONTRIBUTOR`), set exactly when the role is CLIENT (CHECK
   `TenantMembership_client_level_iff_client`), read fresh by `getClientCtx`
