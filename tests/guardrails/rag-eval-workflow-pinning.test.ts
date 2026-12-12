@@ -22,6 +22,8 @@
  *   4. The embedder is the deployment's: the TEI image digest, model and Hub
  *      revision equal the canonical Compose file's, and the embedding variables
  *      are the ones docs/deployment.md gives the VM (the E5 prefixes, 384).
+ *      So is the reranker, which runs only on a dispatch that asks for it
+ *      (Retriever 2.4): a scheduled run measures the revision production runs.
  *   5. The judge image: the base by digest, ragas and anthropic by exact
  *      version in the Dockerfile, pyproject and the full lock alike, every
  *      requirement of both locks (runtime and test stage) by sha256 hash,
@@ -211,6 +213,50 @@ describe('the embedder is the deployment’s', () => {
     it('runs on the pgvector Postgres image the other evaluation nightlies use', () => {
         const garak = yaml.load(read('.github/workflows/garak.yml')) as { jobs: { garak: { services: { postgres: { image: string } } } } };
         expect(JOB.services.postgres.image).toBe(garak.jobs.garak.services.postgres.image);
+    });
+});
+
+describe('the reranker is the deployment’s, and only a dispatch that asks for it runs it', () => {
+    const compose = yaml.load(read('deploy/docker-compose.prod.yml')) as { services: Record<string, { image: string; command: string[] }> };
+    const tei = compose.services['tei-rerank'];
+    const arg = (name: string) => tei.command[tei.command.indexOf(name) + 1];
+    const start = step('Start TEI (the deployment’s reranker)') ?? step('Start TEI (the deployment\'s reranker)');
+    const dispatch = WORKFLOW.on.workflow_dispatch as { inputs?: Record<string, { type?: string; default?: unknown }> } | null;
+
+    it('exists, against a Compose service that exists (the scan is not vacuous)', () => {
+        expect(tei).toBeDefined();
+        expect(start?.run).toBeDefined();
+    });
+
+    it('runs the canonical image, model, Hub revision and batch size, on loopback', () => {
+        const run = start?.run ?? '';
+        expect(run).toContain(tei.image);
+        expect(run).toContain(`--model-id ${arg('--model-id')} --revision ${arg('--revision')}`);
+        expect(run).toContain(`--max-client-batch-size ${arg('--max-client-batch-size')}`);
+        expect(run).toContain('-p 127.0.0.1:8081:8080');
+    });
+
+    it('hands the later steps the route the VM is given, only once it answers', () => {
+        const lines = (start?.run ?? '').split('\n').map((l) => l.trim()).filter((l) => l.includes('GITHUB_ENV'));
+        expect(lines).toEqual([
+            'echo "AI_RERANK_LOCAL_BASE_URL=http://127.0.0.1:8081" >> "$GITHUB_ENV"',
+            `echo "AI_RERANK_LOCAL_MODEL=${arg('--model-id')}" >> "$GITHUB_ENV"`,
+        ]);
+        expect(start?.run ?? '').toMatch(/if curl -fsS http:\/\/127\.0\.0\.1:8081\/health[^\n]*; then\n\s+echo "The reranker is up/);
+    });
+
+    it('is a boolean input that defaults to off, and a scheduled run never reranks', () => {
+        expect(dispatch?.inputs?.rerank).toMatchObject({ type: 'boolean', default: false });
+        expect(start?.if).toBe("steps.key.outputs.present == 'true' && github.event_name == 'workflow_dispatch' && inputs.rerank");
+        expect(Object.keys(JOB.env).filter((k) => k.startsWith('AI_RERANK_'))).toEqual([]);
+    });
+
+    it('starts before the corpus is built and the retrieval figures are read', () => {
+        const at = (name: string) => JOB.steps.findIndex((s) => s.name === name);
+        const me = JOB.steps.indexOf(start as Step);
+        expect(me).toBeGreaterThan(JOB.steps.findIndex((s) => (s.name ?? '').startsWith('Start TEI (the deployment') && s !== start));
+        expect(me).toBeLessThan(at('Build the corpus (answer, probe and filler tenants)'));
+        expect(me).toBeLessThan(at('Retrieval figures (recall@10 vs exact, p95 latency)'));
     });
 });
 

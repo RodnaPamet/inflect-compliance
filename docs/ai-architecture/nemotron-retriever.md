@@ -653,9 +653,13 @@ the mount gate can see.
       Still open in 2.4: the owner's `VM apply`; the operator's
       `AI_RERANK_LOCAL_BASE_URL=http://tei-rerank:8080` and
       `AI_RERANK_LOCAL_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, set
-      together with the RAG record measured under the reranked revision (the
-      RAG evaluation then runs `tei-rerank` beside the embedder), never before
-      it, since the variables alone make the mount gate refuse.
+      together with the RAG record measured under the reranked revision, never
+      before it, since the variables alone make the mount gate refuse. That
+      record comes from a dispatch of the RAG eval workflow with `rerank`
+      ticked (2026-12-12): it starts `tei-rerank` beside the embedder, on the
+      Compose file's image, model, revision and batch size, and hands the
+      probe and the answer stage the route the VM is given. The Sunday run
+      never reranks, so its record stays on the revision production runs.
 
 **Prompt.**
 ```text
