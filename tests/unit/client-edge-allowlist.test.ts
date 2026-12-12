@@ -304,6 +304,49 @@ describe('in an audit firm\'s workspace', () => {
     it('another role passes the edge into the namespace, whose frame refuses it on the server', async () => {
         expect(passedThrough(await run('AUDITOR', '/t/acme/client', 'GET', audit('AUDITOR')))).toBe(true);
     });
+
+    // `getClientCtx` refuses every workspace outside the audit edition, so a
+    // namespace route this edition refused was reachable nowhere at all: the
+    // list, the uploads and the comments of 3b were 403 `not_in_edition`.
+    it('a CLIENT reaches every namespace route on disk, by GET and by each named write', async () => {
+        const namespace = apiRoutes.filter((r) => r.startsWith('src/app/api/t/[tenantSlug]/client/'));
+        expect(namespace.length).toBeGreaterThan(0);
+        const refused: string[] = [];
+        for (const rel of namespace) {
+            const code = codeOf(readFileSync(rel, 'utf8'));
+            const url = apiUrlOf(rel);
+            if (/export\s+(?:const|async\s+function|function)\s+GET\b/.test(code)) {
+                if (!passedThrough(await run('CLIENT', url, 'GET', audit('CLIENT')))) refused.push(`GET ${url}`);
+            }
+        }
+        for (const { method, template } of CLIENT_WRITE_TEMPLATES) {
+            const url = template.replace('[slug]', 'acme').replace(/\*/g, 'id-1');
+            if (!passedThrough(await run('CLIENT', url, method, audit('CLIENT')))) refused.push(`${method} ${url}`);
+        }
+        expect(refused).toEqual([]);
+    });
+
+    it('a CLIENT is still confined to its namespace there', async () => {
+        const res = await run('CLIENT', '/api/t/acme/audits', 'GET', audit('CLIENT'));
+        expect({ status: res.status, body: await res.json() }).toEqual({ status: 403, body: { error: 'client_scope' } });
+    });
+
+    // The Client people section exists only in this edition (2c), so the same
+    // holds for the Members page's calls to it.
+    it('an OWNER reaches every Client people route on disk, by each method it exports', async () => {
+        const people = apiRoutes.filter((r) => r.startsWith('src/app/api/t/[tenantSlug]/admin/client-people/'));
+        expect(people.length).toBeGreaterThan(0);
+        const refused: string[] = [];
+        for (const rel of people) {
+            const code = codeOf(readFileSync(rel, 'utf8'));
+            const url = apiUrlOf(rel);
+            for (const m of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) {
+                if (!new RegExp(`export\\s+(?:const|async\\s+function|function)\\s+${m}\\b`).test(code)) continue;
+                if (!passedThrough(await run('OWNER', url, m, audit('OWNER')))) refused.push(`${m} ${url}`);
+            }
+        }
+        expect(refused).toEqual([]);
+    });
 });
 
 describe('the other roles are unchanged', () => {
