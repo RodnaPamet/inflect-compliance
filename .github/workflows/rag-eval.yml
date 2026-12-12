@@ -155,6 +155,18 @@ jobs:
       AI_EMBED_LOCAL_DIMENSIONS: '384'
       AI_EMBED_LOCAL_QUERY_PREFIX: 'query: '
       AI_EMBED_LOCAL_PASSAGE_PREFIX: 'passage: '
+      # The parser, as production configures it (owner, 2026-12-12): its
+      # revision is a term of the retriever revision, so a record measured
+      # without it is for a revision production does not run. Docling is
+      # started below from the Compose file's own definition. The corpus holds
+      # one seed template as an evidence PDF it parses (scripts/rag-eval/corpus.ts).
+      DOC_PARSER_BASE_URL: http://127.0.0.1:5001
+      # The evidence PDF's storage and its scan verdict: local disk on the
+      # runner, and the product's AV webhook (no ClamAV runs here), signed with
+      # a value that exists only in this job.
+      STORAGE_PROVIDER: local
+      FILE_STORAGE_ROOT: /tmp/rag-eval-files
+      AV_WEBHOOK_SECRET: ci-rag-eval-av-webhook-signature-only
       # The stated corpus (weaviate.md 3.6: "the seed corpus scaled to a stated
       # multiple"). Owner decision 2026-11-16 (D-L4-9, amended): 5,000 chunks
       # in the probe tenant and 4 times that in the shared index, re-sized once
@@ -261,6 +273,20 @@ jobs:
             sleep 5
           done
           echo "::error::TEI did not become healthy in 10 minutes"; docker logs tei-embed 2>&1 | tail -n 40 | cut -c1-300; exit 1
+
+      # The deployment's parser: the Compose file's own `docling` definition
+      # (image by digest, limits, hardening), started by the same script the
+      # Parse fidelity workflow uses, on loopback. Start-up loads the models.
+      - name: Start Docling (the deployment's parser)
+        if: steps.key.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          npx tsx scripts/parse-fidelity/service.ts start --name docling --publish 127.0.0.1:5001:5001
+          for i in $(seq 1 300); do
+            if curl -fsS -o /dev/null http://127.0.0.1:5001/health; then echo "Docling is up after ${i}s"; exit 0; fi
+            sleep 1
+          done
+          echo "::error::Docling did not become healthy within five minutes"; docker logs --tail 40 docling 2>&1 | cut -c1-300 || true; exit 1
 
       # The deployment's reranker, only on a dispatch that asks for it: the
       # image, model, Hub revision and batch size the canonical Compose file

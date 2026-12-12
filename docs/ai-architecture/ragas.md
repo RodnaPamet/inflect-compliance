@@ -58,7 +58,11 @@ flowchart LR
   2026-11-27, see "The nightly's switch" below — weekly on Sunday and blocking
   on a record under a floor since 2026-12-10, Phase 2) builds
   a corpus through the product's own usecases and index job against the
-  deployment's TEI (`scripts/rag-eval/corpus.ts`), measures D-L4-9's two
+  deployment's TEI and Docling (`scripts/rag-eval/corpus.ts`; since
+  2026-12-12, owner decision, the parser production configures runs too, and
+  the answer tenant holds the incident management policy as an evidence PDF
+  made by the product's policy export and parsed by Docling, so the record is
+  for production's revision, whose parser term names Docling), measures D-L4-9's two
   retrieval figures over `VectorRepository.search` against an exact scan of
   its own (`scripts/rag-eval/probe.ts`), and runs the Ragas judge
   (`evals/rag/`, Ragas 0.4.3, every dependency locked by version and hash)

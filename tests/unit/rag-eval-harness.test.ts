@@ -39,6 +39,9 @@ import {
     DISTRACTOR_MIN_CHARS,
     injectedChunks,
     librarySentences,
+    passagesBySourceKey,
+    passagesMissingFrom,
+    PDF_SOURCE_KEY,
     slugOf,
 } from '../../scripts/rag-eval/corpus';
 import { checkProbeFile, checkRecordFile, holdFloors, meterFacts, metricCell, type PrintedVerdict } from '../../scripts/rag-eval/check';
@@ -274,6 +277,21 @@ describe('the corpus stage', () => {
     it('skips headings, tables and lists when collecting sentences', () => {
         const s = librarySentences(['# A heading that is long enough to be a sentence here.\n| a table row that is long enough to count. |\n- a list item that is long enough to be a sentence.\nA prose sentence that is long enough to be kept as one.']);
         expect(s).toEqual(['A prose sentence that is long enough to be kept as one.']);
+    });
+
+    it('holds one of the set\'s own templates as the parsed PDF', () => {
+        const set = JSON.parse(fs.readFileSync(path.join(ROOT, 'evals/rag/sets/seed-policies.json'), 'utf-8'));
+        expect([...passagesBySourceKey(set).keys()]).toContain(PDF_SOURCE_KEY);
+    });
+
+    it('finds a passage in parsed text however the PDF wrapped it or the template marked it up', () => {
+        const passage = 'Report every **security incident** to the response team\nwithin one hour.';
+        const parsed = ['1. Reporting', 'Report every security incident to the', 'response team within one hour.'];
+        expect(passagesMissingFrom(parsed, [passage])).toEqual([]);
+        expect(passagesMissingFrom(parsed, [passage, 'Contain the incident before eradication.'])).toEqual(['Contain the incident before eradication.']);
+        expect(passagesMissingFrom([], [passage])).toEqual([passage]);
+        // A PDF's ligatures, typographic quotes and dashes are the template's characters.
+        expect(passagesMissingFrom(['The \uFB01rst \u201Creport\u201D is the owner\u2019s \u2014 always.'], ['The first "report" is the owner\'s - always.'])).toEqual([]);
     });
 
     it('refuses one injected key carrying two texts', () => {
