@@ -301,8 +301,12 @@ function read(rel: string): string {
     return fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 }
 
-/** The names that put a request through `assertEditionAdmitsRequest`. */
-const CONTEXT_BUILDERS = /\b(getTenantCtx|getLegacyCtx|getExternalAuditCtx|requirePermission|requireAnyPermission)\b/;
+/**
+ * The names that put a request through `assertEditionAdmitsRequest`, or, for
+ * `getClientCtx`, through the stricter `refuseOutsideAuditEdition` (a Client's
+ * namespace exists only in the audit edition; asserted below).
+ */
+const CONTEXT_BUILDERS = /\b(getTenantCtx|getLegacyCtx|getExternalAuditCtx|getClientCtx|requirePermission|requireAnyPermission)\b/;
 
 /**
  * Tenant API routes that build no context, each with the reason the edition
@@ -457,6 +461,8 @@ describe('5. the population', () => {
     it('the context builders ask the edition', () => {
         const context = codeOf(read('src/app-layer/context.ts'));
         expect(context.split('assertEditionAdmitsRequest(').length - 1).toBeGreaterThanOrEqual(3);
+        const clientBuilder = functionBodyOf(context, 'getClientCtx');
+        expect(clientBuilder).toContain('refuseOutsideAuditEdition(await readTenantEdition(');
     });
 
     it('every flat context route builds a context', () => {
