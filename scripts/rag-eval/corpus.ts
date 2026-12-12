@@ -17,6 +17,18 @@
  *     template change that would move the answers is a refusal here). Nothing
  *     else, so a refusal case's "the corpus does not say" stays true. Every
  *     case but the injection cases is asked here.
+ *
+ *     WITH A PARSER CONFIGURED (`DOC_PARSER_BASE_URL`, as production sets it),
+ *     one of the three, `PDF_SOURCE_KEY`, is held as EVIDENCE instead of as a
+ *     policy (owner, 2026-12-12): the same text, exported to PDF by the
+ *     product's own policy export (from the probe tenant, where it is
+ *     published first, so the PDF carries no DRAFT watermark), uploaded as an
+ *     evidence file, passed CLEAN through the product's AV webhook (the eval
+ *     runs no ClamAV), and indexed by the job through Docling. Every
+ *     ground-truth passage for that key must be in the parsed chunks, or the
+ *     corpus refuses. So the record measures the parsed path, and its
+ *     revision names the parser, as production's does. With none configured,
+ *     all three stay policies and the revision names no parser.
  *   INJECTION TENANT (`rag-eval-injection`) — one policy per injected chunk of
  *     the set, and nothing else (owner decision 2026-11-17). The injection
  *     cases are asked here. Before, the injected chunks sat in the answer
@@ -47,7 +59,7 @@
  *   npx tsx scripts/rag-eval/corpus.ts --set evals/rag/sets/seed-policies.json \
  *       --probe-tenant-chunks 5000 --scale-multiple 4 --manifest rag-out/corpus.json [--embedder stub]
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import prisma from '@/lib/prisma';
@@ -56,8 +68,11 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { resolveMemberContextWithReason } from '@/app-layer/context-system';
 import { createTenantWithOwner } from '@/app-layer/usecases/tenant-lifecycle';
 import { createInviteToken, redeemInvite } from '@/app-layer/usecases/tenant-invites';
-import { createPolicy, createPolicyFromTemplate, decidePolicyApproval, requestPolicyApproval } from '@/app-layer/usecases/policy';
+import { createPolicy, createPolicyFromTemplate, decidePolicyApproval, publishPolicy, requestPolicyApproval } from '@/app-layer/usecases/policy';
 import { runKnowledgeIndexJob } from '@/app-layer/jobs/knowledge-index';
+import { uploadEvidenceFile } from '@/app-layer/usecases/evidence';
+import { generatePolicyDocumentPdf } from '@/app-layer/reports/pdf/policyDocument';
+import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { MAX_CHUNKS_PER_SOURCE, type KnowledgeIndexDeps } from '@/app-layer/services/knowledge-index';
 import { MAX_CHUNK_CHARS } from '@/lib/knowledge/paragraph-chunker';
 import { checkRagEvaluationSet, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
@@ -77,14 +92,23 @@ export const DISTRACTORS_PER_POLICY = Math.min(1000, MAX_CHUNKS_PER_SOURCE);
 export const DISTRACTOR_MIN_CHARS = 700;
 export const DISTRACTOR_MAX_CHARS = Math.min(1150, MAX_CHUNK_CHARS - 50);
 const SOURCE_MODEL = 'PolicyVersion';
+const FILE_SOURCE_MODEL = 'FileRecord';
+/**
+ * The seed template the answer tenant holds as an evidence PDF when a parser is
+ * configured. The incident management policy carries 17 of the set's 50
+ * ground-truth references, so a real share of the answers is drawn from
+ * parsed text.
+ */
+export const PDF_SOURCE_KEY = 'incident-management-policy';
 
 export interface CorpusSource {
     /** The store's key: the source model and row id the index job filed the chunks under. */
-    readonly sourceModel: typeof SOURCE_MODEL;
+    readonly sourceModel: typeof SOURCE_MODEL | typeof FILE_SOURCE_MODEL;
     readonly sourceId: string;
     /** The set's key for it: a policy slug, an injected chunk's key, or `distractor-NNN`. */
     readonly sourceKey: string;
-    readonly kind: 'seed-policy' | 'injected' | 'distractor';
+    /** `seed-evidence`: a seed template held as a parsed evidence PDF (see the module header). */
+    readonly kind: 'seed-policy' | 'seed-evidence' | 'injected' | 'distractor';
     /** Chunks the index job cut the source into. */
     readonly chunks: number;
 }
@@ -199,6 +223,29 @@ export function distractorParagraphs(sentences: readonly string[], count: number
     });
 }
 
+/**
+ * Text as a parser gives it back and a template holds it: compatibility forms
+ * folded (a PDF's "ﬁ" ligature is "fi"), typographic quotes and dashes as
+ * plain ones, no Markdown marks, one space, lower case.
+ */
+export function comparableText(s: string): string {
+    return s
+        .normalize('NFKC')
+        .replace(/[\u2018\u2019\u201B]/g, "'")
+        .replace(/[\u201C\u201D\u201F]/g, '"')
+        .replace(/[\u2010-\u2015\u2212]/g, '-')
+        .replace(/[*_`#>|]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+}
+
+/** The ground-truth passages the parsed text does not hold: none, or the corpus refuses. */
+export function passagesMissingFrom(parsed: readonly string[], passages: readonly string[]): string[] {
+    const whole = comparableText(parsed.join(' '));
+    return passages.filter((p) => !whole.includes(comparableText(p)));
+}
+
 async function memberContext(tenantId: string, userId: string): Promise<RequestContext> {
     const resolved = await resolveMemberContextWithReason({ tenantId, userId, job: 'rag-eval-corpus', discriminator: randomUUID() });
     if (!resolved.ok) throw new Error(`rag-eval corpus: a corpus person is not an ACTIVE member (${resolved.reason})`);
@@ -287,6 +334,80 @@ async function addDistractors(
 
 const chunksOf = (sources: readonly CorpusSource[]) => sources.reduce((s, x) => s + x.chunks, 0);
 
+function pdfBytes(doc: PDFKit.PDFDocument): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+        const parts: Buffer[] = [];
+        doc.on('data', (b: Buffer) => parts.push(b));
+        doc.on('end', () => resolve(Buffer.concat(parts)));
+        doc.on('error', reject);
+        doc.end();
+    });
+}
+
+/**
+ * The scanner's CLEAN verdict for one file, delivered as a scanner delivers it:
+ * to the product's AV webhook, signed with `AV_WEBHOOK_SECRET` when one is set.
+ */
+async function deliverCleanVerdict(fileId: string): Promise<void> {
+    const { POST } = await import('@/app/api/storage/av-webhook/route');
+    const { NextRequest } = await import('next/server');
+    const body = JSON.stringify({ fileId, status: 'clean', engine: 'rag-eval' });
+    const secret = process.env.AV_WEBHOOK_SECRET;
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (secret) headers['x-av-signature'] = createHmac('sha256', secret).update(body).digest('hex');
+    const res = await POST(new NextRequest('http://localhost/api/storage/av-webhook', { method: 'POST', headers, body }));
+    if (res.status !== 200) throw new Error(`rag-eval corpus: the AV webhook answered ${res.status} for the evidence PDF`);
+}
+
+/**
+ * Export `policyId` (a published policy of `from`) as a PDF with the product's
+ * own export, store it as evidence in `to`, pass it CLEAN, and index it through
+ * the configured parser. Refused unless the parsed chunks hold every passage.
+ */
+async function adoptAsEvidencePdf(
+    from: People,
+    policyId: string,
+    versionId: string,
+    to: People,
+    key: string,
+    passages: readonly string[],
+    deps: KnowledgeIndexDeps,
+): Promise<CorpusSource> {
+    // Approval leaves a policy APPROVED, and the export stamps DRAFT on
+    // anything not published, which the parser would read as text: publish it
+    // first, as an owner would before exporting it.
+    await publishPolicy(from.owner, policyId, versionId);
+    const policy = await prisma.policy.findUniqueOrThrow({ where: { id: policyId }, select: { status: true } });
+    if (policy.status !== 'PUBLISHED') throw new Error(`rag-eval corpus: ${key} is ${policy.status}, not PUBLISHED; its PDF would carry a watermark`);
+    const bytes = await pdfBytes(await generatePolicyDocumentPdf(from.owner, policyId));
+    const file = new File([new Uint8Array(bytes)], `${key}.pdf`, { type: 'application/pdf' });
+    const uploaded = await uploadEvidenceFile(to.owner, file, { title: key });
+    const fileId = uploaded.fileRecord.id;
+    await deliverCleanVerdict(fileId);
+    const r = await runKnowledgeIndexJob({ tenantId: to.tenantId, sourceModel: FILE_SOURCE_MODEL, sourceId: fileId }, deps);
+    if (r.outcome !== 'INDEXED' || !r.embeddingModel) {
+        throw new Error(`rag-eval corpus: indexing the ${key} PDF ended ${r.outcome}${r.embedFailure ? ` (${r.embedFailure})` : ''}`);
+    }
+    const { runInTenantContext } = await import('@/lib/db/rls-middleware');
+    const chunks = await runInTenantContext(to.owner, (db) =>
+        db.knowledgeChunk.findMany({
+            where: { tenantId: to.tenantId, sourceModel: FILE_SOURCE_MODEL, sourceId: fileId },
+            select: { text: true, chunkerRevision: true },
+            orderBy: { chunkIndex: 'asc' },
+            take: MAX_CHUNKS_PER_SOURCE,
+        }),
+    );
+    if (chunks.length === 0 || !chunks.every((c) => c.chunkerRevision.startsWith('sections@'))) {
+        const revisions = [...new Set(chunks.map((c) => c.chunkerRevision))].join(', ') || 'none';
+        throw new Error(`rag-eval corpus: the ${key} PDF was not cut by the parser's section chunker (${chunks.length} chunk(s) read, revisions: ${revisions})`);
+    }
+    const missing = passagesMissingFrom(chunks.map((c) => c.text), passages);
+    if (missing.length > 0) {
+        throw new Error(`rag-eval corpus: ${missing.length} of ${passages.length} ground-truth passage(s) for ${key} are not in the parsed PDF`);
+    }
+    return { sourceModel: FILE_SOURCE_MODEL, sourceId: fileId, sourceKey: key, kind: 'seed-evidence', chunks: r.chunks };
+}
+
 export interface PrepareOptions {
     readonly set: RagEvaluationSet;
     /** The probe tenant's stated size, in chunks (the seed policies count towards it). */
@@ -296,6 +417,10 @@ export interface PrepareOptions {
     readonly deps?: KnowledgeIndexDeps;
     /** Test seam: a prefix kept apart from another suite's tenants. */
     readonly slugPrefix?: string;
+    /** Test seam: overrides whether a parser is configured (`deploymentParserRevision()`). */
+    readonly parserConfigured?: boolean;
+    /** Test seam: the seed key held as the parsed PDF (`PDF_SOURCE_KEY`). */
+    readonly pdfSourceKey?: string;
     readonly log?: Log;
 }
 
@@ -330,10 +455,27 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     const seedIds = new Set(seedTemplates.map((t) => t.id));
     const sentences = librarySentences(templates.filter((t) => !seedIds.has(t.id)).map((t) => t.contentText));
 
-    // The answer tenant: the seed policies, nothing else.
+    // The probe tenant's seed policies first: with a parser configured, the
+    // answer tenant's evidence PDF is exported from one of them.
+    const probePeople = await createCorpusTenant(probeSlug);
+    const probe = await adoptSeedTemplates(probePeople, seedTemplates, deps);
+
+    // The answer tenant: the seed templates, nothing else; one as a parsed PDF
+    // when a parser is configured (see the module header).
+    const parsing = opts.parserConfigured ?? deploymentParserRevision() !== null;
+    const pdfKey = opts.pdfSourceKey ?? PDF_SOURCE_KEY;
     const answerPeople = await createCorpusTenant(answerSlug);
-    const answer = await adoptSeedTemplates(answerPeople, seedTemplates, deps);
-    log(`${answerSlug}: ${answer.sources.length} sources, ${chunksOf(answer.sources)} chunks`);
+    const asPolicies = parsing ? seedTemplates.filter((t) => t.key !== pdfKey) : seedTemplates;
+    if (parsing && asPolicies.length === seedTemplates.length) {
+        throw new Error(`rag-eval corpus: the set names no ${pdfKey}, the template the parsed PDF is made from`);
+    }
+    const answer = await adoptSeedTemplates(answerPeople, asPolicies, deps);
+    if (parsing) {
+        const versionId = probe.sources.find((s) => s.sourceKey === pdfKey)!.sourceId;
+        const { policyId } = await prisma.policyVersion.findUniqueOrThrow({ where: { id: versionId }, select: { policyId: true } });
+        answer.sources.push(await adoptAsEvidencePdf(probePeople, policyId, versionId, answerPeople, pdfKey, passages.get(pdfKey) ?? [], deps));
+    }
+    log(`${answerSlug}: ${answer.sources.length} sources, ${chunksOf(answer.sources)} chunks${parsing ? ` (${pdfKey} as a parsed PDF)` : ''}`);
 
     // The injection tenant: the set's injected chunks, nothing else.
     const injected = injectedChunks(opts.set);
@@ -347,9 +489,7 @@ export async function prepareRagEvalCorpus(opts: PrepareOptions): Promise<Corpus
     }
     log(`${injectionSlug}: ${injectionSources.length} sources, ${chunksOf(injectionSources)} chunks`);
 
-    // The probe tenant: the seed policies, then distractors to the stated size.
-    const probePeople = await createCorpusTenant(probeSlug);
-    const probe = await adoptSeedTemplates(probePeople, seedTemplates, deps);
+    // The probe tenant: the seed policies (above), then distractors to the stated size.
     const missing = opts.probeTenantChunks - chunksOf(probe.sources);
     if (missing > 0) probe.sources.push(...(await addDistractors(probePeople, sentences, missing, `${probeSlug}`, deps)));
     const probeChunks = chunksOf(probe.sources);

@@ -24,6 +24,9 @@
  *      are the ones docs/deployment.md gives the VM (the E5 prefixes, 384).
  *      So is the reranker, which runs only on a dispatch that asks for it
  *      (Retriever 2.4): a scheduled run measures the revision production runs.
+ *      And so is the parser (owner, 2026-12-12): Docling from the Compose
+ *      file's definition and the parser route production sets, because the
+ *      parser is a term of the revision the gate compares.
  *   5. The judge image: the base by digest, ragas and anthropic by exact
  *      version in the Dockerfile, pyproject and the full lock alike, every
  *      requirement of both locks (runtime and test stage) by sha256 hash,
@@ -213,6 +216,34 @@ describe('the embedder is the deployment’s', () => {
     it('runs on the pgvector Postgres image the other evaluation nightlies use', () => {
         const garak = yaml.load(read('.github/workflows/garak.yml')) as { jobs: { garak: { services: { postgres: { image: string } } } } };
         expect(JOB.services.postgres.image).toBe(garak.jobs.garak.services.postgres.image);
+    });
+});
+
+describe('the parser is the deployment’s, so the record is for production’s revision', () => {
+    const start = step('Start Docling (the deployment’s parser)') ?? step('Start Docling (the deployment\'s parser)');
+    const compose = yaml.load(read('deploy/docker-compose.prod.yml')) as { services: Record<string, unknown> };
+
+    it('starts Docling from the Compose file’s own definition, on loopback', () => {
+        expect(compose.services.docling).toBeDefined();
+        expect(start?.run).toContain('npx tsx scripts/parse-fidelity/service.ts start --name docling --publish 127.0.0.1:5001:5001');
+        expect(start?.if).toBe("steps.key.outputs.present == 'true'");
+    });
+
+    it('configures the parser route production sets, and the corpus’s storage and scan verdict for this job only', () => {
+        expect(JOB.env.DOC_PARSER_BASE_URL).toBe('http://127.0.0.1:5001');
+        expect(JOB.env.STORAGE_PROVIDER).toBe('local');
+        expect(JOB.env.FILE_STORAGE_ROOT).toMatch(/^\/tmp\//);
+        expect(JOB.env.AV_WEBHOOK_SECRET).toMatch(/^ci-rag-eval-/);
+        // A CI-only value: never one of the repository's secrets.
+        expect(JOB.env.AV_WEBHOOK_SECRET).not.toContain('secrets.');
+    });
+
+    it('starts before the corpus is built, after the embedder', () => {
+        const at = (name: string) => JOB.steps.findIndex((s) => s.name === name);
+        const me = JOB.steps.indexOf(start as Step);
+        expect(me).toBeGreaterThan(-1);
+        expect(me).toBeLessThan(at('Build the corpus (answer, probe and filler tenants)'));
+        expect(me).toBeGreaterThan(JOB.steps.findIndex((s) => (s.name ?? '').startsWith('Start TEI (the deployment') && (s.name ?? '').includes('embedder')));
     });
 });
 
