@@ -22234,9 +22234,10 @@
     }
   },
   "clientArea": {
-    "title": "Your audit",
     "homeTitle": "Requests from your auditors",
     "nothingYet": "Your auditors have not asked you for anything yet. When they do, their requests will appear here.",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "auditedBy": "Audited by {firm}",
+    "account": "Account"
   }
 }

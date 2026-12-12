@@ -1,0 +1,80 @@
+/**
+ * The Client's frame (Infleqt Audit 3a, #6236; owner decisions 57 to 60).
+ *
+ * The client company leads and the audit firm stands beside it as the
+ * auditor; the header carries the language switch, a link to the person's
+ * own account and a sign-out, and nothing of the auditor's product: no
+ * sidebar, no bell, no assistant, no user menu, no navigation yet.
+ */
+import { render, screen, within } from '@testing-library/react';
+
+jest.mock('next-intl/server', () => {
+    const { useTranslations: translatorFor } = jest.requireMock('next-intl') as {
+        useTranslations: (ns: string) => unknown;
+    };
+    return { getTranslations: async (ns: string) => translatorFor(ns) };
+});
+jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
+jest.mock('next-auth/react', () => ({ signOut: jest.fn() }));
+
+const loadClientMock = jest.fn();
+jest.mock('@/app/t/[tenantSlug]/client/load', () => ({
+    loadClient: (...a: unknown[]) => loadClientMock(...a),
+}));
+
+import ClientLayout from '@/app/t/[tenantSlug]/client/layout';
+
+async function renderFrame() {
+    render(
+        await ClientLayout({
+            children: <main>page body</main>,
+            params: Promise.resolve({ tenantSlug: 'acme-client' }),
+        }),
+    );
+    return screen.getByRole('banner');
+}
+
+beforeEach(() => {
+    loadClientMock.mockReset().mockResolvedValue({
+        ctx: {},
+        workspaceName: 'Acme Client Ltd',
+        firmName: 'Acme Audit',
+    });
+});
+
+describe('the client frame', () => {
+    it('reads the workspace of the URL, through the namespace’s own loader', async () => {
+        await renderFrame();
+        expect(loadClientMock).toHaveBeenCalledWith('acme-client');
+    });
+
+    it('leads with the client company, and names the firm beside it as the auditor', async () => {
+        const header = await renderFrame();
+        const company = within(header).getByText('Acme Client Ltd');
+        expect(company.id).toBe('client-area-workspace');
+        expect(within(header).getByText('Audited by Acme Audit').id).toBe('client-area-firm');
+    });
+
+    it('names no firm when the workspace has no organization to name', async () => {
+        loadClientMock.mockResolvedValue({ ctx: {}, workspaceName: 'Acme Client Ltd', firmName: null });
+        const header = await renderFrame();
+        expect(within(header).queryByText(/Audited by/)).toBeNull();
+    });
+
+    it('carries the language switch, the account link and a sign-out', async () => {
+        const header = await renderFrame();
+        expect(within(header).getByRole('radiogroup')).toBeInTheDocument();
+        expect(within(header).getByRole('radio', { name: 'English' })).toBeInTheDocument();
+        expect(within(header).getByRole('radio', { name: 'Български' })).toBeInTheDocument();
+        const account = within(header).getByRole('link', { name: 'Account' });
+        expect(account.getAttribute('href')).toBe('/account/profile');
+        expect(within(header).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    });
+
+    it('holds nothing of the auditor’s product: no navigation and no other link', async () => {
+        await renderFrame();
+        expect(screen.queryByRole('navigation')).toBeNull();
+        expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/account/profile']);
+        expect(screen.getByText('page body')).toBeInTheDocument();
+    });
+});
