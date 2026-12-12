@@ -195,7 +195,9 @@ flowchart LR
   assistant in process with the tool mounted by the evaluation's own scoped
   decision (`services/rag-evaluation-mount.ts`), which no deployed app can
   open; keyed runs produce records (both floors met on 2026-12-05 and
-  2026-12-10), and none is committed, so the gate stays closed
+  2026-12-10), and the 2026-12-10 one is committed
+  (`evals/rag/records/44ed03006fe705b2.json`, 2026-12-12), so the gate opens
+  wherever the store and the embedder are configured
   ([note](../implementation-notes/2026-11-16-rag-eval-gate-wiring.md),
   [answer stage](../implementation-notes/2026-11-16-rag-eval-answer-stage.md)).
   The questionnaire feature still grounds answers from the answer library and
@@ -708,10 +710,10 @@ all. The same record measures the floors that decide whether Phase 4 ever runs.
       the nightly's answer stage asks the real assistant in process, with
       `search_knowledge` mounted for its answer tenant alone by the
       evaluation's scoped decision, which nothing under `src/` can open and a
-      production process refuses (Ragas 1.2). **No record is committed**:
-      keyed runs produce one (revision `44ed03006fe705b2` meets both floors,
-      recall@10 0.973, on 2026-12-05 and 2026-12-10), and the gate stays
-      closed until a reviewed pull request commits it. Since 2026-12-10
+      production process refuses (Ragas 1.2). **The record is committed**
+      (2026-12-12, by a reviewed pull request): revision `44ed03006fe705b2`,
+      run on 2026-12-10, meets both floors (recall@10 0.973, p95 15.4 ms on a
+      runner) and every answer-quality floor, and the gate opens on it. Since 2026-12-10
       the gate also holds the record to Ragas Phase 2's answer-quality floors
       (D-EV-12, `src/lib/ai/evals/rag-answer-floors.ts`). The latency a CI runner measures is
       not the VM's, which D-L4-9 states its ceiling for.
