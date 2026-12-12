@@ -142,6 +142,9 @@ describe('every tenant API segment is classified', () => {
         // The External auditor's namespace (#6043): no key reaches it at all —
         // `getExternalAuditCtx` refuses every API key before reading anything.
         'external-audit',
+        // The Client's namespace (#6237): likewise — `getClientCtx` refuses
+        // every API key before reading anything.
+        'client',
     ]);
 
     it('names each segment once, as mapped or as reachable by * keys only', () => {

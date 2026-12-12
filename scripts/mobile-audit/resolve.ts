@@ -105,6 +105,11 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         });
         return pack ? { area: 'audit-packs', id: pack.id } : { uncaptured: 'the database holds no frozen audit pack', fixture: 'audit share link' };
     },
+    // The Client's request page (#6237) admits a Client alone, in an audit
+    // firm's client workspace, and the audit signs in as no Client: it is
+    // reported, not dropped, until a Client audience is added to the setup.
+    [`${T}/client/requests/[requestId]`]: async () =>
+        ({ uncaptured: 'the audit signs in as no Client', fixture: 'Client' }),
     [`${T}/access-reviews/[reviewId]`]: async ({ db, tenantId }) =>
         one('reviewId', 'access review', (await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/admin/agents/[agentId]`]: async ({ db, tenantId }) =>

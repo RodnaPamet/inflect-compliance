@@ -1,0 +1,142 @@
+'use client';
+
+/**
+ * WHAT THE COMPANY PROVIDED ON AN EVIDENCE REQUEST (Infleqt Audit 3b, #6237):
+ * the uploads and web links a person at the audited company added through the
+ * Client namespace. One list for both sides: the Client's request page (with
+ * Remove on the items it may remove) and the auditor's (owner decision 66,
+ * "Provided by the client", with download).
+ *
+ * A link opens in a new tab with no opener and no referrer; its text is the
+ * item's title and its address is shown beside it, as text, so what it points
+ * at is never hidden behind a label. Nothing is rendered as HTML.
+ */
+import { useTranslations } from 'next-intl';
+import { ExternalLink, Paperclip } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { formatDateTime } from '@inflect/ui/lib/format-date';
+
+export interface RequestItem {
+    id: string;
+    kind: 'FILE' | 'LINK';
+    title: string;
+    url: string | null;
+    fileName: string | null;
+    sizeBytes: number | null;
+    addedBy: { id: string; name: string | null };
+    createdAt: string;
+    /** An acceptance put it into the evidence register. */
+    accepted: boolean;
+    /** The server's own answer: the viewer may remove it now. */
+    canRemove?: boolean;
+}
+
+/** An http(s) address, or null: the server validates a link, and a page links nothing else. */
+export function safeHttpHref(url: string | null): string | null {
+    if (!url) return null;
+    try {
+        const parsed = new URL(url);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null;
+    } catch {
+        return null;
+    }
+}
+
+function sizeLabel(bytes: number | null): string | null {
+    if (bytes === null) return null;
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function RequestItemList({
+    items,
+    downloadHref,
+    onRemove,
+    idPrefix,
+}: {
+    items: readonly RequestItem[];
+    /** The download URL of a FILE item. */
+    downloadHref: (item: RequestItem) => string;
+    /** Offered on items whose `canRemove` is true. */
+    onRemove?: (item: RequestItem) => void;
+    idPrefix: string;
+}) {
+    const t = useTranslations('requestItems');
+    if (items.length === 0) {
+        return (
+            <p className="text-sm text-content-muted" id={`${idPrefix}-empty`}>
+                {t('empty')}
+            </p>
+        );
+    }
+    return (
+        <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle" id={`${idPrefix}-list`}>
+            {items.map((item) => (
+                <li
+                    key={item.id}
+                    className="flex flex-wrap items-start justify-between gap-default px-4 py-3"
+                    data-testid="request-item"
+                    id={`${idPrefix}-item-${item.id}`}
+                >
+                    <div className="min-w-0 flex-1 space-y-tight">
+                        <div className="flex flex-wrap items-center gap-tight">
+                            {item.kind === 'FILE' ? (
+                                <Paperclip className="size-4 shrink-0 text-content-muted" aria-hidden="true" />
+                            ) : (
+                                <ExternalLink className="size-4 shrink-0 text-content-muted" aria-hidden="true" />
+                            )}
+                            {item.kind === 'FILE' ? (
+                                <a
+                                    href={downloadHref(item)}
+                                    className="font-medium text-content-emphasis underline-offset-2 hover:underline wrap-anywhere"
+                                    data-testid="request-item-download"
+                                >
+                                    {item.title}
+                                </a>
+                            ) : safeHttpHref(item.url) ? (
+                                <a
+                                    href={safeHttpHref(item.url)!}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-medium text-content-emphasis underline-offset-2 hover:underline wrap-anywhere"
+                                    data-testid="request-item-link"
+                                >
+                                    {item.title}
+                                </a>
+                            ) : (
+                                <span className="font-medium text-content-default wrap-anywhere">{item.title}</span>
+                            )}
+                            {item.accepted && (
+                                <StatusBadge variant="success" size="sm">
+                                    {t('accepted')}
+                                </StatusBadge>
+                            )}
+                        </div>
+                        <p className="text-xs text-content-muted wrap-anywhere">
+                            {item.kind === 'FILE'
+                                ? [item.fileName, sizeLabel(item.sizeBytes)].filter(Boolean).join(' · ')
+                                : item.url}
+                        </p>
+                        <p className="text-xs text-content-subtle">
+                            {t('addedBy', { name: item.addedBy.name ?? t('someone'), at: formatDateTime(item.createdAt) })}
+                        </p>
+                    </div>
+                    {onRemove && item.canRemove && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => onRemove(item)}
+                            id={`${idPrefix}-remove-${item.id}`}
+                        >
+                            {t('remove')}
+                        </Button>
+                    )}
+                </li>
+            ))}
+        </ul>
+    );
+}

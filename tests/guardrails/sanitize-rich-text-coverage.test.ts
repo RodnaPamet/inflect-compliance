@@ -96,6 +96,13 @@ const RICH_TEXT_COVERAGE: Readonly<
         usecases: ['src/app-layer/usecases/audit-evidence-requests.ts'],
         sanitizer: 'sanitizePlainText',
     },
+    // Infleqt Audit 3b — a Client's web link: validated as http(s) and
+    // refused when `sanitizePlainText` would change it, so what is stored is
+    // exactly what sanitising leaves.
+    AuditEvidenceRequestClientItem: {
+        usecases: ['src/app-layer/usecases/client-evidence-requests.ts'],
+        sanitizer: 'sanitizePlainText',
+    },
     // `protectionReason` is wholly operator-authored: a note saying why an
     // account must never be offboarded. It is read back by the roster page and
     // will be read by anything that later renders the protected set, so it is

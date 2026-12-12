@@ -618,6 +618,13 @@ enum AuditEvidenceRequestStatus {
   CANCELLED
 }
 
+/// What a Client provided on an evidence request (Infleqt Audit 3b): an
+/// uploaded file or a web link.
+enum AuditEvidenceRequestClientItemKind {
+  FILE
+  LINK
+}
+
 /// The audit team's review of a finding raised in an audit (#6036): one
 /// auditor prepares it, another reviews it. Separate from the remediation
 /// `FindingStatus`.

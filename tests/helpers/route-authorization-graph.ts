@@ -166,6 +166,9 @@ const PERMISSION_BAGS: ReadonlySet<string> = new Set([
     // The External auditor's grant (#6042, #6043): its reach is never a
     // permission key, and `assertCanReadExternalAuditArea` decides on it.
     'externalAudit',
+    // A Client's level (Infleqt Audit 2b, 3b, #6237): its reach is never a
+    // permission key either, and `assertClientMay` decides on it.
+    'client',
 ]);
 const DISCRIMINATING_CALLS: ReadonlySet<string> = new Set([
     'includes',

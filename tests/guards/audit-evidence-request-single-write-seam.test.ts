@@ -1,13 +1,17 @@
 /**
- * ONE FILE WRITES AN EVIDENCE REQUEST (#6038).
+ * TWO FILES WRITE AN EVIDENCE REQUEST (#6038; Infleqt Audit 3b, #6237).
  *
- * `src/app-layer/usecases/audit-evidence-requests.ts` is the only writer of
+ * `src/app-layer/usecases/audit-evidence-requests.ts` writes
  * `AuditEvidenceRequest`, its requester and requestee tables, its evidence
- * links and its per-audit sequence. It asks who is on which side, moves the
- * status by compare-and-set, keeps a completed audit's requests read-only and
- * writes the audit rows without the encrypted text. A second writer could skip
- * any of those, so any other file under `src` that writes one of those tables
- * — through a delegate or raw SQL — fails here.
+ * links and its per-audit sequence, for the auditor side and the firm's
+ * requestees. `src/app-layer/usecases/client-evidence-requests.ts` is the
+ * Client's (3b): it submits and recalls a request and adds and removes the
+ * company's items (`AuditEvidenceRequestClientItem`), every act behind the
+ * Client's scope. Both ask who may act, move the status by compare-and-set,
+ * keep a completed audit's requests read-only and write the audit rows without
+ * the encrypted text. A third writer could skip any of those, so any other file
+ * under `src` that writes one of those tables — through a delegate or raw SQL —
+ * fails here.
  */
 import { readFileSync } from 'fs';
 
@@ -15,12 +19,15 @@ import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf } from '../helpers/source-blocks';
 
 const WRITES_EVIDENCE_REQUESTS =
-    /\.auditEvidenceRequest(?:Requester|Requestee|Evidence|Sequence)?\.(?:create|createMany|createManyAndReturn|update|updateMany|upsert|delete|deleteMany)\(|\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+"AuditEvidenceRequest(?:Requester|Requestee|Evidence|Sequence)?"/;
+    /\.auditEvidenceRequest(?:Requester|Requestee|Evidence|Sequence|ClientItem)?\.(?:create|createMany|createManyAndReturn|update|updateMany|upsert|delete|deleteMany)\(|\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+"AuditEvidenceRequest(?:Requester|Requestee|Evidence|Sequence|ClientItem)?"/;
 
-const WRITERS = ['src/app-layer/usecases/audit-evidence-requests.ts'];
+const WRITERS = [
+    'src/app-layer/usecases/audit-evidence-requests.ts',
+    'src/app-layer/usecases/client-evidence-requests.ts',
+];
 
 describe('who writes an evidence request', () => {
-    it('is the evidence-request usecase alone', () => {
+    it('is the evidence-request usecase and the Client\'s, and nothing else', () => {
         const writers = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
             .filter((abs) => WRITES_EVIDENCE_REQUESTS.test(codeOf(readFileSync(abs, 'utf8'))))
             .map(repoRelative)
@@ -28,7 +35,9 @@ describe('who writes an evidence request', () => {
         expect(writers).toEqual(WRITERS);
     });
 
-    it('the pattern sees a write to each of the five tables, and not a read', () => {
+    it('the pattern sees a write to each of the six tables, and not a read', () => {
+        expect(WRITES_EVIDENCE_REQUESTS.test('await db.auditEvidenceRequestClientItem.deleteMany({})')).toBe(true);
+        expect(WRITES_EVIDENCE_REQUESTS.test('DELETE FROM "AuditEvidenceRequestClientItem"')).toBe(true);
         expect(WRITES_EVIDENCE_REQUESTS.test('await db.auditEvidenceRequest.updateMany({ where })')).toBe(true);
         expect(WRITES_EVIDENCE_REQUESTS.test('await db.auditEvidenceRequestRequester.createMany({})')).toBe(true);
         expect(WRITES_EVIDENCE_REQUESTS.test('await db.auditEvidenceRequestRequestee.deleteMany({})')).toBe(true);

@@ -1,0 +1,47 @@
+/**
+ * A Client's evidence requests as its namespace's API returns them (Infleqt
+ * Audit 3b, #6237). The shapes mirror `ClientRequestListRow` and
+ * `ClientRequestView` in `src/app-layer/usecases/client-evidence-requests.ts`;
+ * `actions` is the server's answer to what this person may do, so a page
+ * offers exactly those and computes none.
+ */
+import type { StatusBadgeVariant } from '@/components/ui/status-badge';
+import type { RequestItem } from '@/components/evidence-requests/RequestItemList';
+
+export type ClientRequestStatus = 'OPEN' | 'SUBMITTED' | 'RETURNED' | 'ACCEPTED';
+
+/** The statuses a Client sees, in the machine's order. */
+export const CLIENT_REQUEST_STATUSES: readonly ClientRequestStatus[] = ['OPEN', 'SUBMITTED', 'RETURNED', 'ACCEPTED'];
+
+export interface ClientRequestRow {
+    id: string;
+    label: string;
+    title: string;
+    auditId: string;
+    auditTitle: string;
+    status: ClientRequestStatus;
+    dueDate: string | null;
+    overdue: boolean;
+    askedOfMe: boolean;
+}
+
+export interface ClientRequestDetail extends ClientRequestRow {
+    description: string | null;
+    requestees: Array<{ id: string; name: string | null }>;
+    submittedAt: string | null;
+    responseNote: string | null;
+    returnReason: string | null;
+    items: Array<RequestItem & { addedByMe: boolean; canRemove: boolean }>;
+    actions: { LINK: boolean; SUBMIT: boolean; COMMENT: boolean; REASSIGN: boolean; RECALL: boolean };
+}
+
+export const CLIENT_STATUS_VARIANT: Readonly<Record<ClientRequestStatus, StatusBadgeVariant>> = {
+    OPEN: 'info',
+    SUBMITTED: 'warning',
+    RETURNED: 'warning',
+    ACCEPTED: 'success',
+};
+
+export function clientApi(tenantSlug: string, path = ''): string {
+    return `/api/t/${encodeURIComponent(tenantSlug)}/client/requests${path}`;
+}

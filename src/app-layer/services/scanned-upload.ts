@@ -20,7 +20,7 @@ import type { RequestContext } from '../types';
 import { FileRepository } from '../repositories/FileRepository';
 import { scanUploadOrRefuse } from './file-scan';
 import { refuseIfHashKnownInfected } from '../usecases/evidence';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import {
     buildTenantObjectKey,
     FILE_MAX_SIZE_BYTES,
@@ -38,12 +38,17 @@ export interface ScannedUpload {
     readonly sizeBytes: number;
 }
 
-export async function storeScannedUpload(
-    ctx: RequestContext,
-    file: File,
-    /** MIME types this caller accepts, a subset of the deployment's allowlist. */
-    accept?: ReadonlySet<string>,
-): Promise<ScannedUpload> {
+interface ScannedWrite {
+    readonly pathKey: string;
+    readonly originalName: string;
+    readonly mimeType: string;
+    readonly written: { sha256: string; sizeBytes: number };
+    readonly scan: Awaited<ReturnType<typeof scanUploadOrRefuse>>;
+    readonly storage: ReturnType<typeof getStorageProvider>;
+}
+
+/** Every check before a record: type, size, the scan, the write, the known-infected hash. */
+async function scanAndWrite(ctx: RequestContext, file: File, accept?: ReadonlySet<string>): Promise<ScannedWrite> {
     const mimeType = file.type || 'application/octet-stream';
     if (!isAllowedMime(mimeType) || (accept && !accept.has(mimeType))) {
         throw badRequest('FILE_TYPE_NOT_ALLOWED', `MIME type "${mimeType}" is not allowed`);
@@ -73,6 +78,16 @@ export async function storeScannedUpload(
         { sha256: written.sha256, sizeBytes: written.sizeBytes },
         { pathKey, originalName, via: 're-upload' },
     );
+    return { pathKey, originalName, mimeType, written, scan, storage };
+}
+
+export async function storeScannedUpload(
+    ctx: RequestContext,
+    file: File,
+    /** MIME types this caller accepts, a subset of the deployment's allowlist. */
+    accept?: ReadonlySet<string>,
+): Promise<ScannedUpload> {
+    const { pathKey, originalName, mimeType, written, scan, storage } = await scanAndWrite(ctx, file, accept);
 
     return runInTenantContext(ctx, async (db) => {
         const existing = await FileRepository.findBySha256(db, ctx.tenantId, written.sha256);
@@ -104,4 +119,44 @@ export async function storeScannedUpload(
         await FileRepository.markStored(db, ctx, record.id, scan);
         return { fileRecordId: record.id, deduplicated: false, sizeBytes: written.sizeBytes };
     });
+}
+
+/**
+ * The same checks as `storeScannedUpload`, and ALWAYS a record of its own: the
+ * SHA-256 dedup is skipped, so the record holds only these bytes for this
+ * caller. A Client's upload to an evidence request (Infleqt Audit 3b) uses it,
+ * because the person who added it may remove it and a removal deletes the
+ * file: a record shared with somebody's Evidence would be deleted under them.
+ * `db` is the caller's transaction, so the record and what holds it commit
+ * together; the bytes are already written, and a caller whose transaction
+ * fails drops them with `discardScannedWrite`.
+ */
+export async function storeScannedUploadAlone(
+    ctx: RequestContext,
+    file: File,
+    accept?: ReadonlySet<string>,
+): Promise<{ write: ScannedWrite; create: (db: PrismaTx) => Promise<ScannedUpload> }> {
+    const write = await scanAndWrite(ctx, file, accept);
+    return {
+        write,
+        create: async (db) => {
+            const record = await FileRepository.createPending(db, ctx, {
+                pathKey: write.pathKey,
+                originalName: write.originalName,
+                mimeType: write.mimeType,
+                sizeBytes: write.written.sizeBytes,
+                sha256: write.written.sha256,
+                storageProvider: write.storage.name,
+                bucket: env.S3_BUCKET || null,
+                domain: 'evidence',
+            });
+            await FileRepository.markStored(db, ctx, record.id, write.scan);
+            return { fileRecordId: record.id, deduplicated: false, sizeBytes: write.written.sizeBytes };
+        },
+    };
+}
+
+/** Drop bytes a caller wrote and will not keep. Best-effort: a failure leaves one orphan object. */
+export async function discardScannedWrite(write: Pick<ScannedWrite, 'pathKey' | 'storage'>): Promise<void> {
+    try { await write.storage.delete(write.pathKey); } catch { /* best-effort orphan cleanup, as in uploadEvidenceFile */ }
 }

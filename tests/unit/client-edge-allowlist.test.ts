@@ -9,8 +9,9 @@
  * equality, then asks the REAL middleware about every tenant API route and
  * every `(app)` page on disk — the population is the filesystem
  * (`repoFiles`), not a list here — so a route added later is refused for the
- * role by construction. In deploy 1 the namespace is read-only: Phase 3 adds
- * its writes.
+ * role by construction. The namespace reads by GET and HEAD; its writes (3b,
+ * #6237) are `CLIENT_WRITE_TEMPLATES`, each an exact method and template, held
+ * here against the route handlers on disk in both directions.
  *
  * The edge only pre-filters; `getTenantCtx`, `getLegacyCtx` and the `(app)`
  * layout refuse the role on the server (`tests/unit/client-server-gates.test.ts`).
@@ -29,7 +30,16 @@ jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }));
 
 import middleware from '../../src/middleware';
 import { getToken } from 'next-auth/jwt';
-import { CLIENT_PATH_PREFIXES, checkClientAccess, isMfaAllowedPath, isPublicPath } from '@/lib/auth/guard';
+import { readFileSync } from 'fs';
+import {
+    CLIENT_PATH_PREFIXES,
+    CLIENT_WRITE_TEMPLATES,
+    checkClientAccess,
+    isMfaAllowedPath,
+    isPublicPath,
+} from '@/lib/auth/guard';
+import { matchesClientWriteTemplate } from '@/lib/auth/client-paths';
+import { codeOf } from '../helpers/source-blocks';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 
 const mockGetToken = getToken as jest.Mock;
@@ -52,16 +62,16 @@ function tokenFor(role: string, extra: Record<string, unknown> = {}) {
     };
 }
 
-function req(method: string, pathname: string) {
+function req(method: string, pathname: string, site = 'same-origin') {
     return new NextRequest(`http://localhost:3000${pathname}`, {
         method,
-        headers: new Headers({ 'sec-fetch-site': 'same-origin' }),
+        headers: new Headers({ 'sec-fetch-site': site }),
     });
 }
 
-async function run(role: string, pathname: string, method = 'GET', extra: Record<string, unknown> = {}) {
+async function run(role: string, pathname: string, method = 'GET', extra: Record<string, unknown> = {}, site = 'same-origin') {
     mockGetToken.mockResolvedValue(tokenFor(role, extra));
-    return middleware(req(method, pathname), {} as any);
+    return middleware(req(method, pathname, site), {} as any);
 }
 
 /** The middleware let the request through to the route or page. */
@@ -134,8 +144,8 @@ describe('the real middleware, for a CLIENT in the URL tenant', () => {
                 .sort(),
         );
         expect(admitted.length).toBeGreaterThan(0);
-        // No route of its own exists yet (Phase 3): only the MFA and public ones.
-        expect(admitted.filter((u) => u.startsWith('/api/t/acme/client'))).toEqual([]);
+        // The namespace's own routes (3b) are among them.
+        expect(admitted).toContain('/api/t/acme/client/requests');
     });
 
     it('sends every `(app)` page on disk but the two MFA pages to the namespace home', async () => {
@@ -157,7 +167,7 @@ describe('the real middleware, for a CLIENT in the URL tenant', () => {
         expect(admitted.sort()).toEqual(['/t/acme/auth/mfa', '/t/acme/security/mfa']);
     });
 
-    it('admits GET and HEAD of the namespace, and refuses every write to it', async () => {
+    it('admits GET and HEAD of the namespace, and no write outside the named templates', async () => {
         for (const p of ['/t/acme/client', '/t/acme/client/requests/r-1', '/api/t/acme/client/requests']) {
             expect(passedThrough(await run('CLIENT', p, 'GET'))).toBe(true);
             expect(passedThrough(await run('CLIENT', p, 'HEAD'))).toBe(true);
@@ -167,6 +177,60 @@ describe('the real middleware, for a CLIENT in the URL tenant', () => {
         }
         const write = await run('CLIENT', '/t/acme/client', 'POST');
         expect(write.status).toBe(303); // a GET of the home, never a re-sent POST
+    });
+
+    it('admits each named write, by its own method only, and never from another site (3b)', async () => {
+        const writes: Array<[string, string]> = [
+            ['POST', '/api/t/acme/client/requests/r-1/files'],
+            ['POST', '/api/t/acme/client/requests/r-1/links'],
+            ['DELETE', '/api/t/acme/client/requests/r-1/items/i-1'],
+            ['POST', '/api/t/acme/client/requests/r-1/submit'],
+            ['POST', '/api/t/acme/client/requests/r-1/recall'],
+            ['POST', '/api/t/acme/client/requests/r-1/comments'],
+        ];
+        for (const [method, p] of writes) {
+            expect({ method, p, through: passedThrough(await run('CLIENT', p, method)) }).toEqual({ method, p, through: true });
+            const other = method === 'POST' ? 'DELETE' : 'POST';
+            expect({ other, p, through: passedThrough(await run('CLIENT', p, other)) }).toEqual({ other, p, through: false });
+            const cross = await run('CLIENT', p, method, {}, 'cross-site');
+            expect({ method, p, cross: passedThrough(cross), status: cross.status }).toEqual({ method, p, cross: false, status: 403 });
+        }
+        // A sub-path, a longer id chain, an empty id or the slug's own spelling is not the template.
+        for (const p of [
+            '/api/t/acme/client/requests/r-1/files/x',
+            '/api/t/acme/client/requests/files',
+            '/api/t/acme/client/requests/r-1/items',
+            '/api/t/acme/client/requests//submit',
+            '/api/t/acme/client/requests/r-1/r-2/submit',
+        ]) {
+            expect({ p, through: passedThrough(await run('CLIENT', p, 'POST')) }).toEqual({ p, through: false });
+        }
+    });
+
+    it('the write templates and the namespace\'s write handlers on disk are the same set', () => {
+        const namespaceRoutes = apiRoutes.filter((r) => r.startsWith('src/app/api/t/[tenantSlug]/client/'));
+        const handlers: string[] = [];
+        for (const rel of namespaceRoutes) {
+            const code = codeOf(readFileSync(rel, 'utf8'));
+            const template = rel
+                .replace(/^src\/app/, '')
+                .replace(/\/route\.ts$/, '')
+                .replace(/\[(?!tenantSlug\])[^\]]+\]/g, '*')
+                .replace('[tenantSlug]', '[slug]');
+            for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+                if (new RegExp(`export\\s+(?:const|async\\s+function|function)\\s+${m}\\b`).test(code)) {
+                    handlers.push(`${m} ${template}`);
+                }
+            }
+        }
+        expect(handlers.sort()).toEqual(CLIENT_WRITE_TEMPLATES.map((w) => `${w.method} ${w.template}`).sort());
+        expect(handlers.length).toBe(6);
+    });
+
+    it('the template matcher reads one id per star, and never the slug placeholder', () => {
+        expect(matchesClientWriteTemplate('/api/t/[slug]/client/requests/r-1/files', '/api/t/[slug]/client/requests/*/files')).toBe(true);
+        expect(matchesClientWriteTemplate('/api/t/[slug]/client/requests/[slug]/files', '/api/t/[slug]/client/requests/*/files')).toBe(false);
+        expect(matchesClientWriteTemplate('/api/t/[slug]/client/requests//files', '/api/t/[slug]/client/requests/*/files')).toBe(false);
     });
 
     it('admits the MFA challenge whatever the method, so a pending session can pass it', async () => {

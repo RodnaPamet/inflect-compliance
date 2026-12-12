@@ -360,6 +360,20 @@ const SIGNED_OFF: Array<{ name: string; members: readonly string[] }> = [
             'ALTER TABLE "VendorClientControl" ADD CONSTRAINT "VendorClientControl_controlId_tenantId_fkey" FOREIGN KEY ("controlId", "tenantId") REFERENCES "Control"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
         ],
     },
+    {
+        name: 'group 10 — #6237, a client item\'s promotion pointer',
+        // Same permanent divergence as group 9, for the optional pointer of a
+        // NEW table: `AuditEvidenceRequestClientItem.promotedEvidenceId` ->
+        // Evidence (migration 20261212100000_audit_evidence_request_client_items).
+        // Composite so a cross-tenant pointer is unrepresentable;
+        // `ON DELETE SET NULL ("promotedEvidenceId")` so purging the Evidence
+        // row keeps the item and nulls only the pointer. Prisma renders
+        // RESTRICT; we refuse.
+        members: [
+            'ALTER TABLE "AuditEvidenceRequestClientItem" DROP CONSTRAINT "AuditEvidenceRequestClientItem_promotedEvidenceId_tenantId_fkey";',
+            'ALTER TABLE "AuditEvidenceRequestClientItem" ADD CONSTRAINT "AuditEvidenceRequestClientItem_promotedEvidenceId_tenantId_fkey" FOREIGN KEY ("promotedEvidenceId", "tenantId") REFERENCES "Evidence"("id", "tenantId") ON DELETE RESTRICT ON UPDATE CASCADE;',
+        ],
+    },
 ];
 
 /** Every signed-off statement, flattened. */

@@ -7,11 +7,35 @@
  */
 
 /**
- * The only tenant paths the edge admits a `CLIENT` to, as tenant templates,
- * GET or HEAD only in deploy 1 (see `checkClientAccess` in `./guard`). Phase 3
- * builds the pages and the writes in them.
+ * The only tenant paths the edge admits a `CLIENT` to READ, as tenant
+ * templates, GET or HEAD (see `checkClientAccess` in `./guard`).
  */
 export const CLIENT_PATH_PREFIXES: readonly string[] = ['/t/[slug]/client', '/api/t/[slug]/client'];
+
+/**
+ * The only writes the edge admits a `CLIENT` to (Infleqt Audit 3b, #6237):
+ * each a method and an EXACT template, where `*` is one non-empty segment (an
+ * id). Nothing else in the namespace takes a write — not a page path (a POST
+ * there is a server action), not a sub-path of these. Each route builds its
+ * context with `getClientCtx` and asks the request scope on the server; the
+ * edge only pre-filters. Pinned by `tests/unit/client-edge-allowlist.test.ts`.
+ */
+export const CLIENT_WRITE_TEMPLATES: ReadonlyArray<{ method: 'POST' | 'DELETE'; template: string }> = [
+    { method: 'POST', template: '/api/t/[slug]/client/requests/*/files' },
+    { method: 'POST', template: '/api/t/[slug]/client/requests/*/links' },
+    { method: 'DELETE', template: '/api/t/[slug]/client/requests/*/items/*' },
+    { method: 'POST', template: '/api/t/[slug]/client/requests/*/submit' },
+    { method: 'POST', template: '/api/t/[slug]/client/requests/*/recall' },
+    { method: 'POST', template: '/api/t/[slug]/client/requests/*/comments' },
+];
+
+/** Whether a canonical tenant template matches a write template, segment by segment. */
+export function matchesClientWriteTemplate(template: string, pattern: string): boolean {
+    const a = template.split('/');
+    const b = pattern.split('/');
+    if (a.length !== b.length) return false;
+    return b.every((seg, i) => (seg === '*' ? a[i] !== '' && a[i] !== '[slug]' : seg === a[i]));
+}
 
 /** The page a refused Client is sent to, and where sign-in lands it. */
 export function clientHome(tenantSlug: string): string {

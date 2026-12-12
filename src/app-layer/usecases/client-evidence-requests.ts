@@ -1,0 +1,566 @@
+/**
+ * A CLIENT'S EVIDENCE REQUESTS (Infleqt Audit 3b, #6237; owner decisions
+ * 61-66 in docs/infleqt-audit-roadmap.md).
+ *
+ * Everything a person at the audited company does on a request, through the
+ * Client namespace and `getClientCtx`. Every function asks the 2b scope
+ * (`clientEvidenceRequestWhere` to find the request, `assertClientMay` for the
+ * act) before it reads or writes anything else, so a request the Client does
+ * not see reads as missing (404).
+ *
+ *   • The list is one table of every request the Client sees, filtered by
+ *     status, audit and "asked of me", sorted by due date (decision 65).
+ *   • An item is an upload or a web link, held on the request alone
+ *     (decisions 61, 62). An upload is scanned and stored as a file record of
+ *     its own (`storeScannedUploadAlone`), never one reused by SHA-256 dedup.
+ *   • The person who added an item removes it while the request is Open or
+ *     Returned and the item is not yet in the register (decision 64). A
+ *     removed upload's file record is marked DELETED and its bytes dropped,
+ *     unless something else came to hold the same record.
+ *   • Submitting needs an item or a note. Recalling (decision 63) moves a
+ *     submitted, undecided request back to Open and tells the auditors.
+ *   • The firm's own register is never shown: the page lists the items the
+ *     company provided, not the evidence the auditors linked.
+ *
+ * With `audit-evidence-requests.ts` (which promotes items on acceptance) this
+ * file is a writer of the request tables
+ * (`tests/guards/audit-evidence-request-single-write-seam.test.ts`). No URL,
+ * file name, note or reason goes into an audit row.
+ */
+import type { Prisma } from '@prisma/client';
+
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
+import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
+import { isAuditReadOnly } from '@/lib/audit-lifecycle';
+import {
+    EVIDENCE_REQUEST_STATUSES,
+    EVIDENCE_REQUEST_TEXT_MAX,
+    evidenceRequestLabel,
+    type EvidenceRequestStatus,
+} from '@/lib/audit-evidence-requests/rules';
+import {
+    CLIENT_RECALL,
+    CLIENT_VISIBLE_STATUSES,
+    clientItemRemovalRefusal,
+    clientOfferedActions,
+    type ClientOfferedActions,
+    type ClientRequestFacts,
+} from '@/lib/client/scope-rules';
+import {
+    assertClientMay,
+    assertClientMayRemoveItem,
+    clientEvidenceRequestWhere,
+    clientViewerOf,
+} from '../policies/client-scope';
+import { discardScannedWrite, storeScannedUploadAlone } from '../services/scanned-upload';
+import { CLIENT_ITEM_CAP, CLIENT_ITEM_FILE_SELECT, serveClientItemFile } from '../services/client-request-files';
+
+export { CLIENT_ITEM_CAP };
+import { notifyEvidenceRequestStep } from './audit-evidence-requests';
+import { logEvent } from '../events/audit';
+import type { RequestContext } from '../types';
+
+/** At most this many requests in one list; one more says it was cut. */
+export const CLIENT_REQUEST_READ_CAP = 500;
+export const CLIENT_ITEM_TITLE_MAX = 200;
+export const CLIENT_LINK_URL_MAX = 2048;
+
+// ─── Shapes ─────────────────────────────────────────────────────────
+
+const requestSelect = {
+    id: true,
+    auditId: true,
+    number: true,
+    title: true,
+    description: true,
+    dueDate: true,
+    status: true,
+    submittedAt: true,
+    submittedByUserId: true,
+    responseNote: true,
+    returnReason: true,
+    audit: { select: { title: true, status: true } },
+    requestees: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
+} satisfies Prisma.AuditEvidenceRequestSelect;
+
+type RequestRow = Prisma.AuditEvidenceRequestGetPayload<{ select: typeof requestSelect }>;
+
+const itemSelect = {
+    id: true,
+    kind: true,
+    title: true,
+    webAddress: true,
+    addedByUserId: true,
+    createdAt: true,
+    promotedAt: true,
+    fileRecord: { select: { originalName: true, sizeBytes: true, mimeType: true } },
+} satisfies Prisma.AuditEvidenceRequestClientItemSelect;
+
+type ItemRow = Prisma.AuditEvidenceRequestClientItemGetPayload<{ select: typeof itemSelect }>;
+
+export interface ClientRequestItemView {
+    id: string;
+    kind: 'FILE' | 'LINK';
+    title: string;
+    /** LINK only. */
+    url: string | null;
+    /** FILE only. */
+    fileName: string | null;
+    sizeBytes: number | null;
+    addedBy: { id: string; name: string | null };
+    addedByMe: boolean;
+    createdAt: string;
+    /** An auditor's acceptance put it into the register. */
+    accepted: boolean;
+    canRemove: boolean;
+}
+
+export interface ClientRequestListRow {
+    id: string;
+    label: string;
+    title: string;
+    auditId: string;
+    auditTitle: string;
+    status: EvidenceRequestStatus;
+    dueDate: string | null;
+    overdue: boolean;
+    askedOfMe: boolean;
+}
+
+export interface ClientRequestView extends ClientRequestListRow {
+    description: string | null;
+    requestees: Array<{ id: string; name: string | null }>;
+    submittedAt: string | null;
+    responseNote: string | null;
+    returnReason: string | null;
+    items: ClientRequestItemView[];
+    actions: ClientOfferedActions;
+}
+
+function factsOf(row: Pick<RequestRow, 'status' | 'requestees' | 'audit'>): ClientRequestFacts {
+    return {
+        status: row.status as EvidenceRequestStatus,
+        requesteeIds: row.requestees.map((p) => p.userId),
+        auditReadOnly: isAuditReadOnly(row.audit.status),
+    };
+}
+
+function isOverdue(row: Pick<RequestRow, 'dueDate' | 'status'>, now: Date): boolean {
+    if (!row.dueDate) return false;
+    if (row.status !== 'OPEN' && row.status !== 'RETURNED') return false;
+    return row.dueDate.getTime() < Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+}
+
+function listRowOf(ctx: RequestContext, row: RequestRow, now: Date): ClientRequestListRow {
+    return {
+        id: row.id,
+        label: evidenceRequestLabel(row.number),
+        title: row.title,
+        auditId: row.auditId,
+        auditTitle: row.audit.title,
+        status: row.status as EvidenceRequestStatus,
+        dueDate: row.dueDate ? row.dueDate.toISOString() : null,
+        overdue: isOverdue(row, now),
+        askedOfMe: row.requestees.some((p) => p.userId === ctx.userId),
+    };
+}
+
+/** The request, if this Client sees it; a request it does not see reads as missing. */
+async function loadVisibleRequest(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestRow> {
+    const row = await db.auditEvidenceRequest.findFirst({
+        where: { AND: [clientEvidenceRequestWhere(ctx), { id: requestId }] },
+        select: requestSelect,
+    });
+    if (!row) throw notFound('Evidence request not found');
+    return row;
+}
+
+// ─── Reading ────────────────────────────────────────────────────────
+
+export interface ClientRequestListFilters {
+    status?: EvidenceRequestStatus;
+    auditId?: string;
+    /** Only the requests asked of me. */
+    mine?: boolean;
+}
+
+/**
+ * Every request this Client sees, in one table, soonest due first (a request
+ * with no due date last). The audits it can filter by are those of the rows.
+ */
+export async function listClientEvidenceRequests(
+    ctx: RequestContext,
+    filters: ClientRequestListFilters,
+): Promise<{ requests: ClientRequestListRow[]; truncated: boolean }> {
+    // No Client authority reads nothing; the where-builder would match nothing too.
+    if (!ctx.client) throw notFound('Evidence requests not found');
+    const scope = clientEvidenceRequestWhere(ctx);
+    if (filters.status && !(CLIENT_VISIBLE_STATUSES as readonly string[]).includes(filters.status)) {
+        return { requests: [], truncated: false };
+    }
+    const now = new Date();
+    return runInTenantContext(ctx, async (db) => {
+        const rows = await db.auditEvidenceRequest.findMany({
+            where: {
+                AND: [
+                    scope,
+                    filters.status ? { status: filters.status } : {},
+                    filters.auditId ? { auditId: filters.auditId } : {},
+                    filters.mine ? { requestees: { some: { userId: ctx.userId } } } : {},
+                ],
+            },
+            select: requestSelect,
+            orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { auditId: 'asc' }, { number: 'asc' }],
+            take: CLIENT_REQUEST_READ_CAP + 1,
+        });
+        const truncated = rows.length > CLIENT_REQUEST_READ_CAP;
+        return { requests: rows.slice(0, CLIENT_REQUEST_READ_CAP).map((r) => listRowOf(ctx, r, now)), truncated };
+    });
+}
+
+/** One request, with what the company provided on it and what this Client may do. */
+export async function getClientEvidenceRequest(ctx: RequestContext, requestId: string): Promise<ClientRequestView> {
+    return runInTenantContext(ctx, async (db) => {
+        const row = await loadVisibleRequest(db, ctx, requestId);
+        const facts = factsOf(row);
+        await assertClientMay(ctx, requestId, facts, 'READ');
+        const items = await db.auditEvidenceRequestClientItem.findMany({
+            where: { tenantId: ctx.tenantId, requestId },
+            select: itemSelect,
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: CLIENT_ITEM_CAP,
+        });
+        const peopleIds = [...new Set([...facts.requesteeIds, ...items.map((i) => i.addedByUserId)])];
+        const users = peopleIds.length
+            ? await db.user.findMany({ where: { id: { in: peopleIds } }, select: { id: true, name: true }, take: peopleIds.length })
+            : [];
+        const names = new Map(users.map((u) => [u.id, u.name]));
+        const viewer = clientViewerOf(ctx);
+        const itemView = (i: ItemRow): ClientRequestItemView => ({
+            id: i.id,
+            kind: i.kind,
+            title: i.title,
+            url: i.kind === 'LINK' ? i.webAddress : null,
+            fileName: i.fileRecord?.originalName ?? null,
+            sizeBytes: i.fileRecord?.sizeBytes ?? null,
+            addedBy: { id: i.addedByUserId, name: names.get(i.addedByUserId) ?? null },
+            addedByMe: i.addedByUserId === ctx.userId,
+            createdAt: i.createdAt.toISOString(),
+            accepted: i.promotedAt !== null,
+            canRemove:
+                viewer !== null &&
+                clientItemRemovalRefusal(viewer, facts, { addedByUserId: i.addedByUserId, promoted: i.promotedAt !== null }) === null,
+        });
+        return {
+            ...listRowOf(ctx, row, new Date()),
+            description: row.description,
+            requestees: facts.requesteeIds.map((id) => ({ id, name: names.get(id) ?? null })),
+            submittedAt: row.submittedAt ? row.submittedAt.toISOString() : null,
+            responseNote: row.responseNote,
+            returnReason: row.returnReason,
+            items: items.map(itemView),
+            actions: viewer
+                ? clientOfferedActions(viewer, facts)
+                : { LINK: false, SUBMIT: false, COMMENT: false, REASSIGN: false, RECALL: false },
+        };
+    });
+}
+
+// ─── Adding and removing items ──────────────────────────────────────
+
+function cleanItemTitle(raw: string | null | undefined, fallback: string): string {
+    const title = (sanitizePlainText(raw ?? '').trim() || sanitizePlainText(fallback).trim()).slice(0, CLIENT_ITEM_TITLE_MAX);
+    if (!title) throw badRequest('Give the item a title.', { reason: 'CLIENT_ITEM_TITLE_REQUIRED' });
+    return title;
+}
+
+/**
+ * A web address a Client may give: http or https, at most 2,048 characters,
+ * and unchanged by the URL sanitiser, so what is stored is what was typed.
+ */
+export function cleanClientLinkUrl(raw: string): string {
+    const typed = (raw ?? '').trim();
+    let parsed: URL;
+    try {
+        parsed = new URL(typed);
+    } catch {
+        throw badRequest('Enter a full web address, starting with https://', { reason: 'CLIENT_LINK_INVALID' });
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        throw badRequest('Only web addresses (https:// or http://) can be added.', { reason: 'CLIENT_LINK_INVALID' });
+    }
+    if (typed.length > CLIENT_LINK_URL_MAX || sanitizeUrlText(typed) !== typed) {
+        throw badRequest('This web address cannot be added as it is.', { reason: 'CLIENT_LINK_INVALID' });
+    }
+    return typed;
+}
+
+function assertRoomForItem(count: number): void {
+    if (count >= CLIENT_ITEM_CAP) {
+        throw badRequest(`A request can hold at most ${CLIENT_ITEM_CAP} items from your company.`, {
+            reason: 'CLIENT_ITEM_CAP_REACHED',
+        });
+    }
+}
+
+async function logItem(
+    db: PrismaTx,
+    ctx: RequestContext,
+    row: Pick<RequestRow, 'id' | 'number'>,
+    action: 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED' | 'EVIDENCE_REQUEST_CLIENT_ITEM_REMOVED',
+    itemId: string,
+    kind: 'FILE' | 'LINK',
+): Promise<void> {
+    const added = action === 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED';
+    await logEvent(db, ctx, {
+        action,
+        entityType: 'AuditEvidenceRequest',
+        entityId: row.id,
+        details: `${kind === 'FILE' ? 'File' : 'Link'} ${added ? 'added to' : 'removed from'} ${evidenceRequestLabel(row.number)} by the client`,
+        detailsJson: {
+            category: 'relationship',
+            event: added ? 'evidence_request_client_item_added' : 'evidence_request_client_item_removed',
+            sourceEntity: 'AuditEvidenceRequest',
+            sourceId: row.id,
+            targetEntity: 'AuditEvidenceRequestClientItem',
+            targetId: itemId,
+            relation: 'answers',
+            kind,
+        },
+    });
+}
+
+/**
+ * Upload one file to a request. The act is asked before the bytes are
+ * scanned and stored, and again in the transaction that records the item, so
+ * a request that moved during the upload refuses and the bytes are dropped.
+ */
+export async function uploadClientRequestFile(
+    ctx: RequestContext,
+    requestId: string,
+    file: File,
+    input: { title?: string | null },
+): Promise<ClientRequestItemView> {
+    await runInTenantContext(ctx, async (db) => {
+        const row = await loadVisibleRequest(db, ctx, requestId);
+        await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
+        assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
+    });
+    const title = cleanItemTitle(input.title, file.name || 'File');
+    const stored = await storeScannedUploadAlone(ctx, file);
+    let itemId: string;
+    try {
+        itemId = await runInTenantContext(ctx, async (db) => {
+            const row = await loadVisibleRequest(db, ctx, requestId);
+            await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
+            assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
+            const record = await stored.create(db);
+            const item = await db.auditEvidenceRequestClientItem.create({
+                data: {
+                    tenantId: ctx.tenantId,
+                    requestId,
+                    kind: 'FILE',
+                    fileRecordId: record.fileRecordId,
+                    title,
+                    addedByUserId: ctx.userId,
+                },
+                select: { id: true },
+            });
+            await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'FILE');
+            return item.id;
+        });
+    } catch (err) {
+        await discardScannedWrite(stored.write);
+        throw err;
+    }
+    return itemOf(ctx, requestId, itemId);
+}
+
+/** Add a web link to a request. */
+export async function addClientRequestLink(
+    ctx: RequestContext,
+    requestId: string,
+    input: { url: string; title?: string | null },
+): Promise<ClientRequestItemView> {
+    const url = cleanClientLinkUrl(input.url);
+    const title = cleanItemTitle(input.title, new URL(url).hostname);
+    const itemId = await runInTenantContext(ctx, async (db) => {
+        const row = await loadVisibleRequest(db, ctx, requestId);
+        await assertClientMay(ctx, requestId, factsOf(row), 'LINK');
+        assertRoomForItem(await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } }));
+        const item = await db.auditEvidenceRequestClientItem.create({
+            data: { tenantId: ctx.tenantId, requestId, kind: 'LINK', webAddress: url, title, addedByUserId: ctx.userId },
+            select: { id: true },
+        });
+        await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED', item.id, 'LINK');
+        return item.id;
+    });
+    return itemOf(ctx, requestId, itemId);
+}
+
+async function itemOf(ctx: RequestContext, requestId: string, itemId: string): Promise<ClientRequestItemView> {
+    const view = await getClientEvidenceRequest(ctx, requestId);
+    const item = view.items.find((i) => i.id === itemId);
+    if (!item) throw notFound('Item not found');
+    return item;
+}
+
+/**
+ * Remove an item the caller added, while the request is Open or Returned and
+ * the item is not in the register. A removed upload's file record is marked
+ * DELETED and its bytes dropped after the commit, unless another record came
+ * to hold it (an identical upload elsewhere reuses a STORED record).
+ */
+export async function removeClientRequestItem(ctx: RequestContext, requestId: string, itemId: string): Promise<void> {
+    const dropped = await runInTenantContext(ctx, async (db) => {
+        const row = await loadVisibleRequest(db, ctx, requestId);
+        const facts = factsOf(row);
+        await assertClientMay(ctx, requestId, facts, 'READ');
+        const item = await db.auditEvidenceRequestClientItem.findFirst({
+            where: { id: itemId, tenantId: ctx.tenantId, requestId },
+            select: { id: true, kind: true, addedByUserId: true, promotedAt: true, fileRecordId: true },
+        });
+        if (!item) throw notFound('Item not found');
+        await assertClientMayRemoveItem(ctx, requestId, facts, {
+            addedByUserId: item.addedByUserId,
+            promoted: item.promotedAt !== null,
+        });
+        const removed = await db.auditEvidenceRequestClientItem.deleteMany({
+            where: { id: item.id, tenantId: ctx.tenantId, promotedAt: null, addedByUserId: ctx.userId },
+        });
+        if (removed.count !== 1) {
+            throw new ConflictError('This item changed while you were removing it. Reload the request and try again.', {
+                reason: 'CLIENT_ITEM_CHANGED',
+            });
+        }
+        await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_REMOVED', item.id, item.kind);
+        if (!item.fileRecordId) return null;
+        const fileRecordId = item.fileRecordId;
+        const [evidence, items, nis2Files, nis2Archives, reviews] = await Promise.all([
+            db.evidence.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
+            db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
+            db.nis2ExternalAssessmentFile.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
+            db.nis2ExternalAssessmentArchive.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
+            db.accessReview.count({ where: { tenantId: ctx.tenantId, evidenceFileRecordId: fileRecordId } }),
+        ]);
+        if (evidence + items + nis2Files + nis2Archives + reviews > 0) return null;
+        const record = await db.fileRecord.findFirst({
+            where: { id: fileRecordId, tenantId: ctx.tenantId, uploadedByUserId: ctx.userId, status: 'STORED' },
+            select: { id: true, pathKey: true, storageProvider: true },
+        });
+        if (!record) return null;
+        await db.fileRecord.updateMany({
+            where: { id: record.id, tenantId: ctx.tenantId },
+            data: { status: 'DELETED', deletedAt: new Date(), deletedByUserId: ctx.userId },
+        });
+        return record;
+    });
+    if (dropped) {
+        const { getProviderByName } = await import('@/lib/storage/index');
+        const provider = getProviderByName((dropped.storageProvider || 'local') as import('@/lib/storage/types').StorageProviderType);
+        await discardScannedWrite({ pathKey: dropped.pathKey, storage: provider });
+    }
+}
+
+// ─── Submitting and recalling ───────────────────────────────────────
+
+/** Submit the company's answer: at least one item, or a note. */
+export async function submitClientEvidenceRequest(
+    ctx: RequestContext,
+    requestId: string,
+    input: { responseNote?: string | null },
+): Promise<ClientRequestView> {
+    const note = sanitizePlainText(input.responseNote ?? '').trim().slice(0, EVIDENCE_REQUEST_TEXT_MAX) || null;
+    await runInTenantContext(ctx, async (db) => {
+        const row = await loadVisibleRequest(db, ctx, requestId);
+        await assertClientMay(ctx, requestId, factsOf(row), 'SUBMIT');
+        const items = await db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, requestId } });
+        if (items === 0 && !note) {
+            throw badRequest('Add a file or a link, or write a note, before submitting.', { reason: 'NOTHING_SUBMITTED' });
+        }
+        const changed = await db.auditEvidenceRequest.updateMany({
+            where: { id: requestId, tenantId: ctx.tenantId, status: row.status },
+            data: { status: 'SUBMITTED', submittedAt: new Date(), submittedByUserId: ctx.userId, responseNote: note },
+        });
+        if (changed.count !== 1) throwChanged();
+        await logStep(db, ctx, row, 'EVIDENCE_REQUEST_SUBMITTED', 'SUBMITTED');
+    });
+    await notifyEvidenceRequestStep(ctx, [requestId], 'EVIDENCE_REQUEST_SUBMITTED');
+    return getClientEvidenceRequest(ctx, requestId);
+}
+
+/**
+ * Take a submitted, undecided request back (decision 63): it returns to Open,
+ * its submission stamps are cleared, and the auditors are told.
+ */
+export async function recallClientEvidenceRequest(ctx: RequestContext, requestId: string): Promise<ClientRequestView> {
+    const at = new Date();
+    await runInTenantContext(ctx, async (db) => {
+        const row = await loadVisibleRequest(db, ctx, requestId);
+        await assertClientMay(ctx, requestId, factsOf(row), 'RECALL');
+        const changed = await db.auditEvidenceRequest.updateMany({
+            where: { id: requestId, tenantId: ctx.tenantId, status: { in: [...CLIENT_RECALL.from] } },
+            data: { status: CLIENT_RECALL.to, submittedAt: null, submittedByUserId: null },
+        });
+        if (changed.count !== 1) throwChanged();
+        await logStep(db, ctx, row, 'EVIDENCE_REQUEST_RECALLED', CLIENT_RECALL.to);
+    });
+    await notifyEvidenceRequestStep(ctx, [requestId], 'EVIDENCE_REQUEST_RECALLED', { actAt: at });
+    return getClientEvidenceRequest(ctx, requestId);
+}
+
+function throwChanged(): never {
+    throw new ConflictError('This evidence request changed while you were working on it. Reload it and try again.', {
+        reason: 'EVIDENCE_REQUEST_CHANGED',
+    });
+}
+
+async function logStep(
+    db: PrismaTx,
+    ctx: RequestContext,
+    row: RequestRow,
+    action: 'EVIDENCE_REQUEST_SUBMITTED' | 'EVIDENCE_REQUEST_RECALLED',
+    toStatus: EvidenceRequestStatus,
+): Promise<void> {
+    const step = action === 'EVIDENCE_REQUEST_SUBMITTED' ? 'submit' : 'recall';
+    await logEvent(db, ctx, {
+        action,
+        entityType: 'AuditEvidenceRequest',
+        entityId: row.id,
+        details: `Evidence request ${evidenceRequestLabel(row.number)}: ${step}`,
+        detailsJson: {
+            category: 'status_change',
+            event: `evidence_request_${step}`,
+            auditId: row.auditId,
+            number: row.number,
+            fromStatus: row.status,
+            toStatus,
+            by: 'client',
+        },
+    });
+}
+
+// ─── Downloading ────────────────────────────────────────────────────
+
+/**
+ * The bytes of a file the company uploaded to a request, for a Client who sees
+ * the request. The item is read beside the request scope; `serveClientItemFile`
+ * then passes every gate a file read passes.
+ */
+export async function downloadClientRequestFile(ctx: RequestContext, requestId: string, itemId: string) {
+    return runInTenantContext(ctx, async (db) => {
+        const row = await loadVisibleRequest(db, ctx, requestId);
+        await assertClientMay(ctx, requestId, factsOf(row), 'READ');
+        const item = await db.auditEvidenceRequestClientItem.findFirst({
+            where: { id: itemId, tenantId: ctx.tenantId, requestId: row.id, kind: 'FILE' },
+            select: CLIENT_ITEM_FILE_SELECT,
+        });
+        return serveClientItemFile(db, ctx, row, item);
+    });
+}
+
+/** The statuses a Client's list filter offers, in the machine's order. */
+export const CLIENT_LIST_STATUSES: readonly EvidenceRequestStatus[] = EVIDENCE_REQUEST_STATUSES.filter((s) =>
+    (CLIENT_VISIBLE_STATUSES as readonly string[]).includes(s),
+);

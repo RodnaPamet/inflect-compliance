@@ -71,10 +71,11 @@ describe('the client frame', () => {
         expect(within(header).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
     });
 
-    it('holds nothing of the auditor’s product: no navigation and no other link', async () => {
+    it('holds nothing of the auditor’s product: one navigation link, to its own requests (3b), and the account', async () => {
         await renderFrame();
-        expect(screen.queryByRole('navigation')).toBeNull();
-        expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/account/profile']);
+        const nav = screen.getByRole('navigation');
+        expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/t/acme-client/client']);
+        expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/t/acme-client/client', '/account/profile']);
         expect(screen.getByText('page body')).toBeInTheDocument();
     });
 });

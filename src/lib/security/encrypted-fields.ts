@@ -351,6 +351,15 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // `returnReason` is read for NULL-ness only by the CHECK
     // `AuditEvidenceRequest_returned_has_reason`, never for its value.
     AuditEvidenceRequest: ['description', 'responseNote', 'returnReason'],
+    // Infleqt Audit 3b (#6237) — a web link a Client gave in answer to a
+    // request. A URL's path or query can carry a credential (a share link's
+    // token), so the address is ciphertext; the title stays plaintext because
+    // the request page lists items by it. Validated as http(s) and refused if
+    // sanitising would change it. Read for NULL-ness only by the CHECK
+    // `AuditEvidenceRequestClientItem_kind_shape`.
+    // Named `webAddress`, not `url`: the manifest is keyed by field name and
+    // `ControlEvidenceLink.url` is an indexed lookup column.
+    AuditEvidenceRequestClientItem: ['webAddress'],
 
     // ─── Compliance audits (model: Audit, not AuditLog) ────
     Audit: [

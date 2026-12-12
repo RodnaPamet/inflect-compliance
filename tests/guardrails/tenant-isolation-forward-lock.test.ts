@@ -63,6 +63,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AuditEvidenceRequestRequester: 'tests/integration/audit-evidence-requests.test.ts',
     AuditEvidenceRequestRequestee: 'tests/integration/audit-evidence-requests.test.ts',
     AuditEvidenceRequestEvidence: 'tests/integration/audit-evidence-requests.test.ts',
+    AuditEvidenceRequestClientItem: 'tests/integration/audit-evidence-request-client-items.test.ts',
     AuditEvidenceRequestSequence: 'tests/integration/audit-evidence-requests.test.ts',
     ExternalAuditorGrant: 'tests/integration/external-auditor-grants.test.ts',
     ExternalAuditorGrantArea: 'tests/integration/external-auditor-grants.test.ts',

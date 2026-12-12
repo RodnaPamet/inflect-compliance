@@ -19,6 +19,8 @@ import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
 
+import { RequestItemList } from '@/components/evidence-requests/RequestItemList';
+
 import { EvidenceLinker } from '../_components/EvidenceLinker';
 import { RequestActions } from '../_components/RequestActions';
 import { RequestFormModal } from '../_components/RequestFormModal';
@@ -173,6 +175,22 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                             </div>
                         )}
                     </section>
+
+                    {(r.clientItems?.length ?? 0) > 0 && (
+                        <section className="space-y-default" aria-labelledby="evidence-request-client-items-heading">
+                            <Heading level={2} id="evidence-request-client-items-heading">
+                                {t('evidenceRequests.detail.sectionClientItems')}
+                            </Heading>
+                            <p className="text-sm text-content-muted">{t('evidenceRequests.detail.clientItemsHint')}</p>
+                            <RequestItemList
+                                idPrefix="evidence-request-client-items"
+                                items={(r.clientItems ?? []).map((i) => ({ ...i, accepted: i.promotedEvidenceId !== null }))}
+                                downloadHref={(item) =>
+                                    `/api/t/${encodeURIComponent(tenantSlug)}/audits/evidence-requests/${encodeURIComponent(r.id)}/client-items/${encodeURIComponent(item.id)}/download`
+                                }
+                            />
+                        </section>
+                    )}
 
                     <section className="space-y-default" aria-labelledby="evidence-request-history-heading">
                         <Heading level={2} id="evidence-request-history-heading">

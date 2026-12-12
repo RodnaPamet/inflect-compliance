@@ -887,6 +887,7 @@ model AuditEvidenceRequest {
   requesters         AuditEvidenceRequestRequester[]
   requestees         AuditEvidenceRequestRequestee[]
   evidenceLinks      AuditEvidenceRequestEvidence[]
+  clientItems        AuditEvidenceRequestClientItem[]
   comments           Comment[]
 
   @@unique([id, tenantId])
@@ -945,6 +946,47 @@ model AuditEvidenceRequestEvidence {
 
   @@unique([tenantId, requestId, evidenceId])
   @@index([tenantId, evidenceId])
+}
+
+/// What a person at the audited company provided on a request through the
+/// Client namespace (Infleqt Audit 3b, #6237; owner decisions 61-66): an
+/// uploaded file or a web link, held on the request ALONE. It reaches the
+/// Evidence register only when an auditor accepts the request: the
+/// acceptance creates one Evidence row per item, links it to the request and
+/// stamps `promotedEvidenceId`. Until then the person who added an item may
+/// remove it while the request is Open or Returned; a removed upload is
+/// deleted. Written by `usecases/client-evidence-requests.ts` (add, remove)
+/// and `usecases/audit-evidence-requests.ts` (the promotion stamp).
+///
+/// A FILE holds its own `FileRecord` (never one reused by SHA-256 dedup, so a
+/// removal never deletes bytes somebody else holds); a LINK holds a URL,
+/// encrypted at rest (a URL's path or query can carry a credential). The
+/// title is plaintext, sanitised on write. CHECKs pin each kind's shape.
+model AuditEvidenceRequestClientItem {
+  id                 String                             @id @default(cuid())
+  tenantId           String
+  requestId          String
+  kind               AuditEvidenceRequestClientItemKind
+  /// FILE only: the upload's own record.
+  fileRecordId       String?
+  /// LINK only: the address, encrypted at rest. Not `url`: the encryption
+  /// manifest is keyed by field name, and `ControlEvidenceLink.url` is an index.
+  webAddress         String?
+  title              String
+  addedByUserId      String
+  createdAt          DateTime                           @default(now())
+  /// Set once, when an auditor's acceptance put the item into the register.
+  promotedEvidenceId String?
+  promotedAt         DateTime?
+
+  tenant           Tenant               @relation(fields: [tenantId], references: [id])
+  request          AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  fileRecord       FileRecord?          @relation(fields: [fileRecordId, tenantId], references: [id, tenantId])
+  promotedEvidence Evidence?            @relation(fields: [promotedEvidenceId, tenantId], references: [id, tenantId])
+
+  @@index([tenantId, requestId, createdAt])
+  @@index([tenantId, fileRecordId])
+  @@index([tenantId, promotedEvidenceId])
 }
 
 /// The next request number of one audit: an upsert-increment, the

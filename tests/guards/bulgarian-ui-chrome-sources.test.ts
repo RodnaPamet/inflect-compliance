@@ -447,6 +447,16 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         why: 'the refusal helper carries literal codes its callers pass (read by the scan); the evidence filer takes a union',
     },
     'src/app-layer/usecases/agent-registry.ts': { sites: 1, codes: ['AGENT_ACTIVATED', 'AGENT_SUSPENDED'], why: 'the status writer’s parameter' },
+    'src/app-layer/usecases/client-evidence-requests.ts': {
+        sites: 2,
+        codes: [
+            'EVIDENCE_REQUEST_CLIENT_ITEM_ADDED',
+            'EVIDENCE_REQUEST_CLIENT_ITEM_REMOVED',
+            'EVIDENCE_REQUEST_SUBMITTED',
+            'EVIDENCE_REQUEST_RECALLED',
+        ],
+        why: 'the item and step loggers take a union of their actions (Infleqt Audit 3b)',
+    },
     'src/app-layer/usecases/dsar-register.ts': {
         sites: 2,
         codes: ['DSAR_REQUESTED', 'DSAR_VERIFIED', 'DSAR_STARTED', 'DSAR_CANCELED', 'DSAR_COMPLETED', 'DSAR_REJECTED'],

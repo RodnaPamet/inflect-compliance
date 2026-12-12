@@ -1,0 +1,202 @@
+/**
+ * Infleqt Audit 3b (#6237) — the Client's request pages and the auditor's
+ * "Provided by the client" list (owner decisions 61-66).
+ *
+ * The list is one table over the namespace's GET route, filtered in the page
+ * by status, audit, "Asked of me" and overdue. The request page offers exactly
+ * what the server's `actions` and each item's `canRemove` say: the upload and
+ * link forms only while the request takes items, Submit only while it can be
+ * submitted, Recall only while it can be recalled, Remove only on an item the
+ * person may remove. A link is a link only when it is http(s).
+ */
+import * as React from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+
+jest.mock('next/navigation', () => ({
+    useParams: () => ({ tenantSlug: 'acme' }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    usePathname: () => '/t/acme/client',
+    useSearchParams: () => new URLSearchParams(),
+}));
+jest.mock('@/lib/nav/use-guarded-push', () => ({ useGuardedPush: () => jest.fn() }));
+
+import { ClientRequestDetail } from '@/components/client/ClientRequestDetail';
+import { ClientRequestsClient, filterClientRequests } from '@/components/client/ClientRequestsClient';
+import { RequestItemList, safeHttpHref } from '@/components/evidence-requests/RequestItemList';
+import type { ClientRequestDetail as Detail, ClientRequestRow } from '@/components/client/client-request-types';
+import en from '../../messages/en.json';
+
+const actions = (over: Partial<Detail['actions']> = {}): Detail['actions'] => ({
+    LINK: false,
+    SUBMIT: false,
+    COMMENT: false,
+    REASSIGN: false,
+    RECALL: false,
+    ...over,
+});
+
+function detail(over: Partial<Detail> = {}): Detail {
+    return {
+        id: 'r-1',
+        label: 'R-1',
+        title: 'Leaver list',
+        auditId: 'a-1',
+        auditTitle: 'FY2026 audit',
+        status: 'OPEN',
+        dueDate: null,
+        overdue: false,
+        askedOfMe: true,
+        description: 'The HR leaver list for Q4.',
+        requestees: [{ id: 'me', name: 'Me' }],
+        submittedAt: null,
+        responseNote: null,
+        returnReason: null,
+        items: [
+            {
+                id: 'i-mine',
+                kind: 'FILE',
+                title: 'Leavers Q4',
+                url: null,
+                fileName: 'leavers.csv',
+                sizeBytes: 2048,
+                addedBy: { id: 'me', name: 'Me' },
+                addedByMe: true,
+                createdAt: '2026-12-01T00:00:00.000Z',
+                accepted: false,
+                canRemove: true,
+            },
+            {
+                id: 'i-theirs',
+                kind: 'LINK',
+                title: 'HR share',
+                url: 'https://share.example.test/s/1',
+                fileName: null,
+                sizeBytes: null,
+                addedBy: { id: 'c', name: 'Colleague' },
+                addedByMe: false,
+                createdAt: '2026-12-01T00:00:00.000Z',
+                accepted: false,
+                canRemove: false,
+            },
+        ],
+        actions: actions({ LINK: true, SUBMIT: true, COMMENT: true }),
+        ...over,
+    };
+}
+
+function serve(body: Detail) {
+    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/comments')) {
+            return { ok: true, status: 200, json: async () => ({ threads: [], truncated: false, canComment: body.actions.COMMENT }) } as unknown as Response;
+        }
+        return { ok: true, status: 200, json: async () => body } as unknown as Response;
+    }) as unknown as typeof fetch;
+}
+
+const t = en.clientRequests;
+
+describe('the request page offers what the server takes', () => {
+    it('an open request asked of me: upload, link, submit; Remove only on my own item', async () => {
+        serve(detail());
+        render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
+        expect(await screen.findByText('Leavers Q4')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: t.upload })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: t.addLink })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: t.submit })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: t.recall })).toBeNull();
+        expect(document.getElementById('client-request-items-remove-i-mine')).not.toBeNull();
+        expect(document.getElementById('client-request-items-remove-i-theirs')).toBeNull();
+        // The upload downloads through the namespace; the link opens with no opener.
+        expect(screen.getByText('Leavers Q4').closest('a')?.getAttribute('href')).toBe(
+            '/api/t/acme/client/requests/r-1/items/i-mine/download',
+        );
+        expect(screen.getByText('HR share').closest('a')?.getAttribute('rel')).toBe('noopener noreferrer');
+    });
+
+    it('a submitted request: Recall, and no upload, link or submit', async () => {
+        serve(detail({ status: 'SUBMITTED', submittedAt: '2026-12-02T00:00:00.000Z', actions: actions({ COMMENT: true, RECALL: true }) }));
+        render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
+        expect(await screen.findByRole('button', { name: t.recall })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: t.upload })).toBeNull();
+        expect(screen.queryByRole('button', { name: t.submit })).toBeNull();
+    });
+
+    it('a returned request shows why it came back', async () => {
+        serve(detail({ status: 'RETURNED', returnReason: 'October is missing.' }));
+        render(<ClientRequestDetail tenantSlug="acme" requestId="r-1" />);
+        expect(await screen.findByText('October is missing.')).toBeInTheDocument();
+        expect(screen.getByText(t.returnedTitle)).toBeInTheDocument();
+    });
+
+    it('a request not shared with me reads as not found', async () => {
+        global.fetch = jest.fn(async () => ({ ok: false, status: 404, json: async () => ({}) }) as unknown as Response) as unknown as typeof fetch;
+        render(<ClientRequestDetail tenantSlug="acme" requestId="r-x" />);
+        await waitFor(() => expect(screen.getByText(t.notFound)).toBeInTheDocument());
+    });
+});
+
+describe('the list page', () => {
+    it('renders the namespace\'s rows in one table, with no tenant context of the product mounted', async () => {
+        const list = {
+            requests: [
+                { id: 'r-1', label: 'R-1', title: 'Leaver list', auditId: 'a', auditTitle: 'FY2026', status: 'OPEN', dueDate: null, overdue: false, askedOfMe: true },
+            ],
+            truncated: false,
+        };
+        const seen: string[] = [];
+        global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+            seen.push(String(input));
+            return { ok: true, status: 200, json: async () => list } as unknown as Response;
+        }) as unknown as typeof fetch;
+        render(<ClientRequestsClient tenantSlug="acme" />);
+        expect((await screen.findAllByText('Leaver list')).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(t.askedOfMe).length).toBeGreaterThan(0);
+        // One read: the fetch depends on its URL, not on the translator's identity.
+        await new Promise((r) => setTimeout(r, 50));
+        expect(seen).toEqual(['/api/t/acme/client/requests']);
+    });
+});
+
+describe('the list filters', () => {
+    const rows: ClientRequestRow[] = [
+        { id: '1', label: 'R-1', title: 'Leavers', auditId: 'a', auditTitle: 'A', status: 'OPEN', dueDate: null, overdue: true, askedOfMe: true },
+        { id: '2', label: 'R-2', title: 'Joiners', auditId: 'b', auditTitle: 'B', status: 'SUBMITTED', dueDate: null, overdue: false, askedOfMe: false },
+    ];
+    it('by status, audit, asked of me, overdue and text', () => {
+        expect(filterClientRequests(rows, { status: ['SUBMITTED'] }, '').map((r) => r.id)).toEqual(['2']);
+        expect(filterClientRequests(rows, { audit: ['a'] }, '').map((r) => r.id)).toEqual(['1']);
+        expect(filterClientRequests(rows, { mine: ['MINE'] }, '').map((r) => r.id)).toEqual(['1']);
+        expect(filterClientRequests(rows, { overdue: ['OVERDUE'] }, '').map((r) => r.id)).toEqual(['1']);
+        expect(filterClientRequests(rows, {}, 'join').map((r) => r.id)).toEqual(['2']);
+    });
+});
+
+describe('the shared item list', () => {
+    it('links only an http(s) address, and shows any address as text', () => {
+        render(
+            <RequestItemList
+                idPrefix="x"
+                downloadHref={() => '/d'}
+                items={[
+                    {
+                        id: 'bad',
+                        kind: 'LINK',
+                        title: 'Odd link',
+                        url: 'javascript:alert(1)',
+                        fileName: null,
+                        sizeBytes: null,
+                        addedBy: { id: 'c', name: null },
+                        createdAt: '2026-12-01T00:00:00.000Z',
+                        accepted: true,
+                    },
+                ]}
+            />,
+        );
+        expect(screen.getByText('Odd link').closest('a')).toBeNull();
+        expect(screen.getByText('javascript:alert(1)')).toBeInTheDocument();
+        expect(screen.getByText(en.requestItems.accepted)).toBeInTheDocument();
+        expect(safeHttpHref('https://a.test/x')).toBe('https://a.test/x');
+        expect(safeHttpHref('data:text/html,x')).toBeNull();
+    });
+});

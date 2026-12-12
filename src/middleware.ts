@@ -477,7 +477,7 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
         // paths, nothing else (`checkClientAccess`), read from the claim as
         // above; a capped claim defers to the server gates, which refuse the
         // role too.
-        const clientRefusedIn = clientRefusalSlug(pathname, req.method, memberships);
+        const clientRefusedIn = clientRefusalSlug(pathname, req.method, memberships, req.headers);
         if (clientRefusedIn) {
             if (isApiRoute(pathname)) {
                 return NextResponse.json({ error: 'client_scope' }, { status: 403 });
