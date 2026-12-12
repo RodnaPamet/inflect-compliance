@@ -49,7 +49,8 @@ const prisma: PrismaClient = prismaTestClient();
 const A = 'client-items-it-a';
 const B = 'client-items-it-b';
 const EMAIL = '@client-items-it.test';
-const SECRET_URL = 'https://share.example.com/s/leavers-q4?token=abc123';
+const SECRET_MARKER = 'leavers-q4-a7f3c9';
+const SECRET_URL = `https://share.example.com/s/${SECRET_MARKER}?token=abc123`;
 
 const people: Record<string, string> = {};
 const ctx: Record<string, RequestContext> = {};
@@ -136,9 +137,9 @@ describe('what the company provides is held on the request', () => {
         expect(await prisma.evidence.count({ where: { tenantId: A } })).toBe(0);
         const stored = await prisma.$queryRaw<Array<{ url: string }>>`
             SELECT "webAddress" AS url FROM "AuditEvidenceRequestClientItem" WHERE "id" = ${linkItemId}`;
-        expect(stored[0].url).not.toContain('share.example.com');
+        expect(stored[0].url).not.toContain(SECRET_MARKER);
         const trail = await prisma.auditLog.findMany({ where: { tenantId: A } });
-        expect(trail.some((row) => JSON.stringify(row).includes('share.example.com'))).toBe(false);
+        expect(trail.some((row) => JSON.stringify(row).includes(SECRET_MARKER))).toBe(false);
         expect(trail.map((row) => row.action)).toEqual(expect.arrayContaining(['EVIDENCE_REQUEST_CLIENT_ITEM_ADDED']));
     });
 
