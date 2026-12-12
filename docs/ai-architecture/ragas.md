@@ -92,8 +92,11 @@ flowchart LR
   which nothing under `src/` can open and a production process refuses — there
   is no route and no flag. The answers file (`rag-answers@1`,
   `evals/rag/fixtures/answer-contract.json`) is what the judge scores. Keyed
-  runs produce records (the first COMPLETE one on 2026-12-05), but **none is
-  committed** to `evals/rag/records/`, so the gate stays closed. See
+  runs produce records (the first COMPLETE one on 2026-12-05), and the first
+  for production's revision is **committed** (2026-12-12:
+  `evals/rag/records/efd7c2a61dac7f27.json`, run 48945367108, Docling
+  configured, every retrieval and answer-quality floor met), so the gate opens
+  in production. See
   `docs/implementation-notes/2026-11-16-ragas-phase1-harness.md`,
   `docs/implementation-notes/2026-11-16-rag-eval-gate-wiring.md`,
   `docs/implementation-notes/2026-11-16-rag-eval-answer-stage.md` and
