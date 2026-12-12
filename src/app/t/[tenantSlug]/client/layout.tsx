@@ -1,11 +1,18 @@
 /**
- * The Client's frame (Infleqt Audit 2a, #6231): beside the product's `(app)`
- * frame, never inside it, as the External auditor's is (owner decision
- * 2026-12-11), so the product's sidebar, bell and assistant are never a
- * Client's. It holds the workspace's name and a sign-out; the requests are
- * Phase 3.
+ * The Client's frame (Infleqt Audit 2a, #6231; 3a, #6236): beside the
+ * product's `(app)` frame, never inside it, as the External auditor's is
+ * (owner decision 2026-12-11), so the product's sidebar, bell, assistant and
+ * user menu are never a Client's.
+ *
+ * It names the two parties (owner decision 57): the client company, which is
+ * this workspace, leads, and the audit firm, its organization, stands beside
+ * it as the auditor. It carries the language switch (58), a link to the
+ * person's own account pages (59) and a sign-out, and nothing else: the
+ * navigation arrives with the pages it leads to, in 3b (60).
  */
 import { getTranslations } from 'next-intl/server';
+import { LocaleSwitcher } from '@/components/layout/LocaleSwitcher';
+import { TextLink } from '@/components/ui/text-link';
 import { loadClient } from './load';
 import { SignOutButton } from './SignOutButton';
 
@@ -19,7 +26,7 @@ export default async function ClientLayout({
     params: Promise<{ tenantSlug: string }>;
 }) {
     const { tenantSlug } = await params;
-    const { workspaceName } = await loadClient(tenantSlug);
+    const { workspaceName, firmName } = await loadClient(tenantSlug);
     const t = await getTranslations('clientArea');
 
     return (
@@ -27,12 +34,22 @@ export default async function ClientLayout({
             <header className="border-b border-border-subtle bg-bg-default">
                 <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-default px-4 py-3">
                     <div className="min-w-0">
-                        <div className="text-xs uppercase tracking-wide text-content-subtle">{t('title')}</div>
-                        <div className="truncate font-medium" id="client-area-workspace">
+                        <div className="truncate text-lg font-semibold" id="client-area-workspace">
                             {workspaceName}
                         </div>
+                        {firmName && (
+                            <div className="truncate text-sm text-content-muted" id="client-area-firm">
+                                {t('auditedBy', { firm: firmName })}
+                            </div>
+                        )}
                     </div>
-                    <SignOutButton />
+                    <div className="flex flex-wrap items-center gap-default">
+                        <LocaleSwitcher />
+                        <TextLink href="/account/profile" id="client-area-account" tone="muted" className="text-sm">
+                            {t('account')}
+                        </TextLink>
+                        <SignOutButton />
+                    </div>
                 </div>
             </header>
             <div className="mx-auto max-w-6xl px-4 py-6">{children}</div>

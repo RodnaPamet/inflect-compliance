@@ -161,6 +161,13 @@
   `acme-client`), passing its MFA challenge first. A guard holds that any code
   the Client's namespace reaches reads evidence only beside the request scope,
   and that the edge refuses a Client every general evidence and file route.
+- **The client frame** (3a). A Client's pages sit in a frame of their own,
+  beside the product's and never inside it. Its header leads with the client
+  company's name and names the audit firm beside it as the auditor; it
+  carries the English / Bulgarian switch, a link to the person's own account
+  pages and a sign-out, and nothing of the auditor's product: no sidebar,
+  bell, assistant or menu. Navigation arrives with the pages it leads to, in
+  3b.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -238,6 +245,10 @@ only the requests asked of their company and a dashboard of them.
 | 54 | (2H) The nightly security scan's Client belongs to an audit firm the seed creates for it, apart from the compliance seed workspace, so the other roles scan what they scanned before. |
 | 55 | (2H) Evidence reaching a Client only through its request is a guard now; the behaviour (an upload, and who can and cannot read it) is proved in 3H, once uploads exist. |
 | 56 | (2H) The confinement test covers every route and page on disk, not only the tenant ones: whatever a Client reaches outside its namespace is public or checks its own credential. |
+| 57 | (3a) The client frame leads with the client company's name; the audit firm is named beside it as the auditor. |
+| 58 | (3a) The client frame carries the English / Bulgarian switch in its header. |
+| 59 | (3a) The client frame links to the person's own account pages (name, avatar, password). |
+| 60 | (3a) The client frame gets its navigation in 3b, with the pages it leads to, so no link points at a page that does not exist yet. |
 
 ## Rules every step obeys
 

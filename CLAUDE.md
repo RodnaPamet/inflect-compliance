@@ -1120,6 +1120,11 @@ new tenant-membership creation path).
   the seed's audit firm, workspace `acme-client`), whose login passes its MFA
   challenge with `.zap/pass-mfa.mjs` and fails unless the namespace home
   answers 200.
+  **Its frame** (3a, #6236): `t/[tenantSlug]/client/layout.tsx`, beside
+  `(app)`. It leads with the client company (the workspace) and names the
+  audit firm (its organization) beside it, read by `loadClient` and nothing
+  else of the firm; it carries `LocaleSwitcher`, a link to `/account/profile`
+  and a sign-out, and no navigation until 3b's pages.
   **Its level and scope** (2b, #6232): `TenantMembership.clientLevel`
   (`MANAGER` / `CONTRIBUTOR`), set exactly when the role is CLIENT (CHECK
   `TenantMembership_client_level_iff_client`), read fresh by `getClientCtx`
