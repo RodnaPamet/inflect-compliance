@@ -272,6 +272,56 @@ const DIAL_REFUSAL: Record<Exclude<InDeploymentFailure, 'HTTP_STATUS'>, ParseRef
     RESPONSE_TOO_LARGE: 'RESPONSE_TOO_LARGE',
 };
 
+/**
+ * ONE PARSE AT A TIME, per process (owner, 2026-12-12). Docling holds its
+ * layout and table models in memory and a conversion adds to them; two at once
+ * took the 3,072 MiB container past its limit on two nights running (two PDFs
+ * of 20 KB and 650 KB, whose delayed index jobs both became due at 00:30), and
+ * the kernel killed it, so every attempt that followed while it reloaded read
+ * UNREACHABLE. The gate is a FIFO at module level, because the seam builds a
+ * fresh client for every parse (`resolveDocumentParser`): a gate on the
+ * instance would gate nothing. One worker container runs every index job, so
+ * a process-wide gate is the deployment-wide one.
+ *
+ * A wait is bounded: by `DOCLING_QUEUE_WAIT_MS`, and by the caller's deadline
+ * when it is sooner. A wait that runs out is a `TIMEOUT`, an outage the index
+ * job retries later, and sends nothing. The request's own deadline starts when
+ * its turn comes, so waiting never shortens a parse.
+ */
+export const DOCLING_QUEUE_WAIT_MS = 15 * 60_000;
+
+let doclingQueueTail: Promise<void> = Promise.resolve();
+
+/** Run `work` when every earlier parse in this process has finished, or report that the wait ran out. */
+async function inTurn<T>(maxWaitMs: number, work: () => Promise<T>): Promise<{ ran: true; value: T } | { ran: false; waitedMs: number }> {
+    const earlier = doclingQueueTail;
+    let release!: () => void;
+    const mine = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    doclingQueueTail = earlier.then(() => mine);
+    const startedWaiting = Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const turn = await Promise.race([
+        earlier.then(() => 'TURN' as const),
+        new Promise<'EXPIRED'>((resolve) => {
+            timer = setTimeout(() => resolve('EXPIRED'), Math.max(0, maxWaitMs));
+            timer.unref?.();
+        }),
+    ]);
+    if (timer) clearTimeout(timer);
+    if (turn === 'EXPIRED') {
+        // Keep the queue moving: our place is given up once the parse ahead ends.
+        void earlier.then(release);
+        return { ran: false, waitedMs: Date.now() - startedWaiting };
+    }
+    try {
+        return { ran: true, value: await work() };
+    } finally {
+        release();
+    }
+}
+
 export function createDoclingParser(config: DoclingParserConfig): DocumentParser {
     const limits: ParserLimits = { ...DEFAULT_PARSER_LIMITS, ...config.limits };
     const url = config.baseUrl.replace(/\/+$/, '') + DOCLING_CONVERT_PATH;
@@ -302,18 +352,24 @@ export function createDoclingParser(config: DoclingParserConfig): DocumentParser
             };
             if (config.apiKey) headers['x-api-key'] = config.apiKey;
 
-            // The caller's deadline can only shorten the per-request ceiling.
-            const deadlineMs =
-                opts.deadlineAt === undefined
-                    ? limits.timeoutMs
-                    : Math.min(limits.timeoutMs, opts.deadlineAt - Date.now());
-
-            const res = await inDeploymentRequest(
-                'doc-parser',
-                url,
-                { method: 'POST', headers, body: buildConvertRequest(input.bytes, ext) },
-                { deadlineMs, maxResponseBytes: limits.maxResponseBytes },
-            );
+            const maxWaitMs =
+                opts.deadlineAt === undefined ? DOCLING_QUEUE_WAIT_MS : Math.min(DOCLING_QUEUE_WAIT_MS, opts.deadlineAt - Date.now());
+            const turn = await inTurn(maxWaitMs, () => {
+                // The caller's deadline can only shorten the per-request ceiling,
+                // read when this parse's turn comes.
+                const deadlineMs =
+                    opts.deadlineAt === undefined
+                        ? limits.timeoutMs
+                        : Math.min(limits.timeoutMs, opts.deadlineAt - Date.now());
+                return inDeploymentRequest(
+                    'doc-parser',
+                    url,
+                    { method: 'POST', headers, body: buildConvertRequest(input.bytes, ext) },
+                    { deadlineMs, maxResponseBytes: limits.maxResponseBytes },
+                );
+            });
+            if (!turn.ran) return record('TIMEOUT', { queuedMs: turn.waitedMs });
+            const res = turn.value;
             if (!res.ok) {
                 if (res.reason === 'HTTP_STATUS') {
                     return record(reasonForStatus(res.status ?? 0), { status: res.status });

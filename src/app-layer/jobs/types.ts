@@ -1636,9 +1636,13 @@ export const JOB_DEFAULTS: Record<JobName, {
         // the batches the first stored. Only a transient embedding failure (a
         // timeout, a refused connection, a 5xx) is retried at all; every other
         // failure is named and marked `noRetry`. The backoff gives a busy
-        // `tei-embed` (one CPU, about 0.7 s a passage) room to drain.
+        // `tei-embed` (one CPU, about 0.7 s a passage) room to drain, and is
+        // longer than Docling's restart (about 50 s to load its models after
+        // a crash), so a retry after a parser outage meets the parser back up
+        // rather than reloading (owner, 2026-12-12; it was 30 s, and both
+        // retries of an OOM-killed parse landed while Docling reloaded).
         attempts: 3,
-        backoff: { type: 'exponential', delay: 30_000 },
+        backoff: { type: 'exponential', delay: 120_000 },
         removeOnComplete: 200,
         removeOnFail: 500,
     },

@@ -341,7 +341,11 @@ layout-aware chunks; tables survive as tables.
       back to the plain chunker, labelled `FALLBACK_PLAIN`; on any other file
       it fails the run as `PARSE_FAILED` (retried on an outage, its chunks
       kept), and every parse is counted on `knowledge_index.parse`. File runs
-      are delayed into the parser's nightly window (00:30 UTC). With
+      are delayed into the parser's nightly window (00:30 UTC), and the worker
+      sends Docling one document at a time (owner, 2026-12-12: two PDFs
+      parsed at once took the 3,072 MiB container past its limit on two
+      nights, and the retries, 30 s apart, met it reloading; a wait is
+      bounded at 15 minutes and the retry backoff is now 120 s). With
       `DOC_PARSER_BASE_URL` unset nothing is enqueued and no file is read.
       Searched only by a caller who may download the file (`evidence.view`
       and `evidence.download` on the write tier; `evidence.download` per row
