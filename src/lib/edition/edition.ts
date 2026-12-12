@@ -80,6 +80,11 @@ export const AUDIT_EDITION_API_ROOTS: readonly string[] = [
     'audits',
     'calendar',
     'clauses',
+    // The Client's namespace (3b): its list, request page, uploads, links,
+    // comments and colleagues. Without it every Client call from the
+    // namespace's pages was refused here, in the only edition that has
+    // Clients. `getClientCtx` refuses every other role.
+    'client',
     'comments',
     'content-translations',
     'controls',
@@ -114,6 +119,9 @@ export const AUDIT_EDITION_ADMIN_API_ROOTS: readonly string[] = [
     'api-keys',
     'av-rescan',
     'calendar',
+    // The Members page's Client people section (2c), which exists only in
+    // this edition; its routes take `admin.members`.
+    'client-people',
     'dsar-requests',
     'external-auditors',
     'files',
