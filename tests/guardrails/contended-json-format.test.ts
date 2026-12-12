@@ -378,7 +378,14 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // (#6087), after `docs/coverage-policy.md` and before `docs/dast.md`
         // ('co' < 'cr' < 'da'), +3/-0 against main; the previous
         // digest matched main's file before the insert.
-        keyOrderSha: 'a9614951b8968b6ad392b90ae3472e6673e7e47e7327c640401fcbe3578a92ae',
+        //
+        // Moved 2026-12-12 by six sorted ADDITIONS, the Inflect Business P00
+        // folder docs/inflect-business/ (README, acceptance-cases, journeys,
+        // module-contracts, nap-responsibilities, ownership-map), one block
+        // after `docs/incident-response.md` and before
+        // `docs/infleqt-audit-roadmap.md` ('inflec' < 'infleq'), +18/-0 against
+        // main; the previous digest matched main's file before the insert.
+        keyOrderSha: 'c9d4966da9415b02252d541378035f4d6b44c10b60d32dfd106ecaa2cfb8e033',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

@@ -317,6 +317,24 @@
         "docs/incident-response.md": {
             "class": "authoritative"
         },
+        "docs/inflect-business/README.md": {
+            "class": "living"
+        },
+        "docs/inflect-business/acceptance-cases.md": {
+            "class": "living"
+        },
+        "docs/inflect-business/journeys.md": {
+            "class": "living"
+        },
+        "docs/inflect-business/module-contracts.md": {
+            "class": "living"
+        },
+        "docs/inflect-business/nap-responsibilities.md": {
+            "class": "living"
+        },
+        "docs/inflect-business/ownership-map.md": {
+            "class": "authoritative"
+        },
         "docs/infleqt-audit-roadmap.md": {
             "class": "living"
         },
