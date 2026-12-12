@@ -5814,7 +5814,14 @@
     "open": "Отвори",
     "noNotifications": "Няма известия",
     "crumbDashboard": "Табло",
-    "description": "Скорошна активност във вашата програма за съответствие"
+    "description": "Скорошна активност във вашата програма за съответствие",
+    "requestStatusBells": {
+      "title": "Промени в статуса на исканията",
+      "on": "Уведомявай ме, когато статусът на искане се промени",
+      "off": "Не ме уведомявай, когато статусът на искане се промени",
+      "hint": "За исканията, които сте отправили: изпратени или оттеглени от клиента, колеги, добавени от клиента, и приемания и отмени от други одитори. Коментарите винаги се показват.",
+      "saveFailed": "Не можа да се запази. Опитайте отново."
+    }
   },
   "admin": {
     "permissionGated": {
@@ -19859,6 +19866,7 @@
       "EVIDENCE_REQUEST_REOPENED": "Отново отворено искане за доказателства",
       "EVIDENCE_REQUEST_CANCELLED": "Отменено искане за доказателства",
       "EVIDENCE_REQUEST_RECALLED": "Оттеглено искане за доказателства",
+      "EVIDENCE_REQUEST_COLLEAGUES_ADDED": "Клиентът добави колеги",
       "EVIDENCE_REQUEST_DUE_WEEK": "Искане за доказателства със срок след една седмица",
       "EVIDENCE_REQUEST_DUE_DAY": "Искане за доказателства със срок утре",
       "EVIDENCE_REQUEST_DUE_TODAY": "Искане за доказателства със срок днес"
@@ -20444,6 +20452,7 @@
       "EVIDENCE_REQUEST_REOPENED": "Повторно отваряне на искане за доказателства",
       "EVIDENCE_REQUEST_CANCELLED": "Отмяна на искане за доказателства",
       "EVIDENCE_REQUEST_RECALLED": "Оттегляне на искане за доказателства от клиента",
+      "EVIDENCE_REQUEST_CLIENT_COLLEAGUES_ADDED": "Клиентът добави колеги към искане",
       "EVIDENCE_REQUEST_CLIENT_ITEM_ADDED": "Добавяне на елемент към искане от клиента",
       "EVIDENCE_REQUEST_CLIENT_ITEM_REMOVED": "Премахване на елемент от искане от клиента",
       "EVIDENCE_REQUEST_CLIENT_ITEMS_ACCEPTED": "Добавяне на елементи от клиента в регистъра на доказателствата",
@@ -20462,7 +20471,8 @@
       "NIS2_EXTERNAL_ASSESSMENT_EXPORTED": "Външна оценка по NIS2 е изтеглена като таблица",
       "NIS2_EXTERNAL_GAP_TASK_CREATED": "Създадена задача за отстраняване на пропуск от външна оценка по NIS2",
       "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_ADDED": "Добавен архив към външна оценка по NIS2",
-      "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_UNPACKED": "Разархивиран архив на външна оценка по NIS2"
+      "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_UNPACKED": "Разархивиран архив на външна оценка по NIS2",
+      "REQUEST_STATUS_BELLS_CHANGED": "Промяна на уведомленията за статуса на исканията"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -21601,6 +21611,7 @@
       "EVIDENCE_REQUEST_REOPENED": "{label} беше отворено отново и ви беше върнато.",
       "EVIDENCE_REQUEST_CANCELLED": "{label} беше отменено.",
       "EVIDENCE_REQUEST_RECALLED": "{label} беше оттеглено от клиента за допълване.",
+      "EVIDENCE_REQUEST_COLLEAGUES_ADDED": "Клиентът добави хора, които да отговорят на {label}.",
       "EVIDENCE_REQUEST_DUE_WEEK": "Срокът на {label} е след една седмица.",
       "EVIDENCE_REQUEST_DUE_DAY": "Срокът на {label} е утре.",
       "EVIDENCE_REQUEST_DUE_TODAY": "Срокът на {label} е днес."
@@ -22320,7 +22331,17 @@
     "submitFailed": "Искането не можа да бъде изпратено.",
     "recall": "Оттегляне",
     "recallFailed": "Искането не можа да бъде оттеглено.",
-    "sectionComments": "Обсъждане"
+    "sectionComments": "Обсъждане",
+    "colleagues": "Колеги",
+    "colleaguesTitle": "Добавяне на колеги към това искане",
+    "colleaguesHint": "Те също ще бъдат помолени да отговорят. Никой от вече добавените не се премахва. Можете да добавите още най-много {room}.",
+    "colleaguesLabel": "Колеги",
+    "colleaguesPlaceholder": "Изберете хора от вашата компания…",
+    "colleaguesNone": "Всички от вашата компания вече са в това искане.",
+    "colleaguesLoadFailed": "Колегите не можаха да се заредят. Опитайте отново.",
+    "colleaguesSave": "Добави колеги",
+    "colleaguesFailed": "Тези колеги не можаха да бъдат добавени.",
+    "cancel": "Отказ"
   },
   "requestItems": {
     "empty": "Все още нищо не е предоставено.",

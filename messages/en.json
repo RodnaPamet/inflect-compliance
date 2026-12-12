@@ -5814,7 +5814,14 @@
     "open": "Open",
     "noNotifications": "No notifications",
     "crumbDashboard": "Dashboard",
-    "description": "Recent activity across your compliance program"
+    "description": "Recent activity across your compliance program",
+    "requestStatusBells": {
+      "title": "Request status changes",
+      "on": "Tell me when a request's status changes",
+      "off": "Don't tell me when a request's status changes",
+      "hint": "For requests you raised: submitted or taken back by the client, colleagues the client added, and other auditors' acceptances and cancellations. Comments are always shown.",
+      "saveFailed": "Couldn't save. Try again."
+    }
   },
   "admin": {
     "permissionGated": {
@@ -19859,6 +19866,7 @@
       "EVIDENCE_REQUEST_REOPENED": "Evidence request reopened",
       "EVIDENCE_REQUEST_CANCELLED": "Evidence request cancelled",
       "EVIDENCE_REQUEST_RECALLED": "Evidence request recalled",
+      "EVIDENCE_REQUEST_COLLEAGUES_ADDED": "Client added colleagues",
       "EVIDENCE_REQUEST_DUE_WEEK": "Evidence request due in one week",
       "EVIDENCE_REQUEST_DUE_DAY": "Evidence request due tomorrow",
       "EVIDENCE_REQUEST_DUE_TODAY": "Evidence request due today"
@@ -20444,6 +20452,7 @@
       "EVIDENCE_REQUEST_REOPENED": "Evidence request reopened",
       "EVIDENCE_REQUEST_CANCELLED": "Evidence request cancelled",
       "EVIDENCE_REQUEST_RECALLED": "Evidence request recalled by the client",
+      "EVIDENCE_REQUEST_CLIENT_COLLEAGUES_ADDED": "Client added colleagues to a request",
       "EVIDENCE_REQUEST_CLIENT_ITEM_ADDED": "Client added an item to a request",
       "EVIDENCE_REQUEST_CLIENT_ITEM_REMOVED": "Client removed an item from a request",
       "EVIDENCE_REQUEST_CLIENT_ITEMS_ACCEPTED": "Client items added to the evidence register",
@@ -20462,7 +20471,8 @@
       "NIS2_EXTERNAL_ASSESSMENT_EXPORTED": "External NIS2 assessment exported as a spreadsheet",
       "NIS2_EXTERNAL_GAP_TASK_CREATED": "Remediation task created for an external NIS2 gap",
       "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_ADDED": "ZIP archive added to an external NIS2 assessment",
-      "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_UNPACKED": "ZIP archive of an external NIS2 assessment unpacked"
+      "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_UNPACKED": "ZIP archive of an external NIS2 assessment unpacked",
+      "REQUEST_STATUS_BELLS_CHANGED": "Request status bells changed"
     },
     "entity": {
       "access_review": "Access review",
@@ -21601,6 +21611,7 @@
       "EVIDENCE_REQUEST_REOPENED": "{label} was reopened and returned to you.",
       "EVIDENCE_REQUEST_CANCELLED": "{label} was cancelled.",
       "EVIDENCE_REQUEST_RECALLED": "{label} was taken back by the client to add more.",
+      "EVIDENCE_REQUEST_COLLEAGUES_ADDED": "The client added people to answer {label}.",
       "EVIDENCE_REQUEST_DUE_WEEK": "{label} is due in one week.",
       "EVIDENCE_REQUEST_DUE_DAY": "{label} is due tomorrow.",
       "EVIDENCE_REQUEST_DUE_TODAY": "{label} is due today."
@@ -22320,7 +22331,17 @@
     "submitFailed": "The request could not be submitted.",
     "recall": "Recall",
     "recallFailed": "The request could not be recalled.",
-    "sectionComments": "Discussion"
+    "sectionComments": "Discussion",
+    "colleagues": "Colleagues",
+    "colleaguesTitle": "Add colleagues to this request",
+    "colleaguesHint": "They will be asked to answer it too. Nobody already on it is taken off. You can add up to {room} more.",
+    "colleaguesLabel": "Colleagues",
+    "colleaguesPlaceholder": "Choose people from your company…",
+    "colleaguesNone": "Everyone in your company is already on this request.",
+    "colleaguesLoadFailed": "Couldn't load your colleagues. Try again.",
+    "colleaguesSave": "Add colleagues",
+    "colleaguesFailed": "Couldn't add those colleagues.",
+    "cancel": "Cancel"
   },
   "requestItems": {
     "empty": "Nothing provided yet.",

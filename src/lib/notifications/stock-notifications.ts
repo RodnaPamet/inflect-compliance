@@ -149,6 +149,7 @@ export const STOCK_NOTIFICATIONS = sentences({
     EVIDENCE_REQUEST_REOPENED: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request reopened', body: '{label} was reopened and returned to you.' },
     EVIDENCE_REQUEST_CANCELLED: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request cancelled', body: '{label} was cancelled.' },
     EVIDENCE_REQUEST_RECALLED: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request recalled', body: '{label} was taken back by the client to add more.' },
+    EVIDENCE_REQUEST_COLLEAGUES_ADDED: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Client added colleagues', body: 'The client added people to answer {label}.' },
     EVIDENCE_REQUEST_DUE_WEEK: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request due in one week', body: '{label} is due in one week.' },
     EVIDENCE_REQUEST_DUE_DAY: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request due tomorrow', body: '{label} is due tomorrow.' },
     EVIDENCE_REQUEST_DUE_TODAY: { type: 'EVIDENCE_REQUEST_UPDATE', title: 'Evidence request due today', body: '{label} is due today.' },

@@ -183,6 +183,15 @@
   as "Provided by the client". An upload is scanned and stored like every
   other, as a file of its own, and is read only by somebody who sees the
   request, on either side. A link's address is encrypted at rest.
+- **Colleagues and the auditor's bell** (3c). A client manager adds
+  colleagues to a request from its page: a picker of the company's active
+  client users not on it yet. It only adds, and at most five people answer a
+  request. Each person added is told on their bell. In an audit firm's client
+  workspace, a request's auditors hear its status changes (submitted or taken
+  back by the client, colleagues the client added, another auditor's
+  acceptance or cancellation) only with their own switch on, on the
+  notifications page; it is off by default. A comment's bell and every bell to
+  the client are never held back. Inflect Compliance rings as before.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -270,6 +279,10 @@ only the requests asked of their company and a dashboard of them.
 | 64 | (3b) Only the person who added an item removes it, while the request is Open or Returned; a removed upload is deleted. |
 | 65 | (3b) The Client's request list is one table with filters (status, audit, asked of me), sorted by due date. |
 | 66 | (3b) The auditor's request page lists what the client provided, with download, as "Provided by the client"; accepting the request moves each item into the evidence register, linked to the request. |
+| 67 | (3c) A colleague a client manager adds to a request is told on their bell at once, as an auditor's addition tells them; the email comes with the other client emails in 3e. |
+| 68 | (3c) A client manager adds colleagues on the request page, one request at a time. |
+| 69 | (3c) Each auditor has one switch of their own for request status-change bells, this one included, off by default. A new discussion or a comment, from the client or anybody else, always rings and cannot be switched off. Bells to the client are not held back. |
+| 70 | (3c) The switch belongs to Infleqt Audit only; Inflect Compliance rings its requesters as before. |
 
 ## Rules every step obeys
 

@@ -92,6 +92,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'an all-false column in the permission matrix (audit edition only)',
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on its row',
     'src/app-layer/usecases/client-people.ts': 'the Client people section: lists Clients and changes a level, never the role (2c)',
+    'src/app-layer/usecases/client-evidence-requests.ts': 'a manager adds colleagues: reads the active Clients, writes requestees, never the role (3c)',
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the email’s English role label',
     'src/lib/email/invite-email.ts': 'the role the invitation email words',
     'src/lib/auth/workspace-mfa.ts': 'effectiveMfaPolicy: a Client always owes an MFA code (2d); reads only',

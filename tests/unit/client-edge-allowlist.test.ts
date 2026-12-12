@@ -224,7 +224,7 @@ describe('the real middleware, for a CLIENT in the URL tenant', () => {
             }
         }
         expect(handlers.sort()).toEqual(CLIENT_WRITE_TEMPLATES.map((w) => `${w.method} ${w.template}`).sort());
-        expect(handlers.length).toBe(6);
+        expect(handlers.length).toBe(7);
     });
 
     it('the template matcher reads one id per star, and never the slug placeholder', () => {

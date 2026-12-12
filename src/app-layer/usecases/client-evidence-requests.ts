@@ -19,6 +19,8 @@
  *     unless something else came to hold the same record.
  *   • Submitting needs an item or a note. Recalling (decision 63) moves a
  *     submitted, undecided request back to Open and tells the auditors.
+ *   • A manager adds colleagues to a request (3c, decisions 46, 47, 67): it
+ *     only adds, and each person added is told.
  *   • The firm's own register is never shown: the page lists the items the
  *     company provided, not the evidence the auditors linked.
  *
@@ -36,6 +38,7 @@ import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import {
     EVIDENCE_REQUEST_STATUSES,
     EVIDENCE_REQUEST_TEXT_MAX,
+    MAX_PEOPLE_PER_SIDE,
     evidenceRequestLabel,
     type EvidenceRequestStatus,
 } from '@/lib/audit-evidence-requests/rules';
@@ -49,6 +52,7 @@ import {
 } from '@/lib/client/scope-rules';
 import {
     assertClientMay,
+    assertClientMayAddColleagues,
     assertClientMayRemoveItem,
     clientEvidenceRequestWhere,
     clientViewerOf,
@@ -507,6 +511,100 @@ export async function recallClientEvidenceRequest(ctx: RequestContext, requestId
         await logStep(db, ctx, row, 'EVIDENCE_REQUEST_RECALLED', CLIENT_RECALL.to);
     });
     await notifyEvidenceRequestStep(ctx, [requestId], 'EVIDENCE_REQUEST_RECALLED', { actAt: at });
+    return getClientEvidenceRequest(ctx, requestId);
+}
+
+// ─── Adding colleagues ──────────────────────────────────────────────
+
+/** An active person of the company a manager may add to a request. */
+export interface ClientColleague {
+    id: string;
+    name: string | null;
+}
+
+/** Enough for any company's people; one more says it was cut. */
+export const CLIENT_COLLEAGUE_READ_CAP = 500;
+
+async function readActiveClients(db: PrismaTx, ctx: RequestContext, take: number) {
+    return db.tenantMembership.findMany({
+        where: { tenantId: ctx.tenantId, role: { equals: 'CLIENT' }, status: 'ACTIVE' },
+        select: { userId: true, user: { select: { name: true } } },
+        orderBy: { createdAt: 'asc' },
+        take,
+    });
+}
+
+/**
+ * The company's active people, for a Client manager's "Add colleagues" picker
+ * (3c). Only a manager adds colleagues, so only a manager reads the list; a
+ * contributor is told it is not found.
+ */
+export async function listClientColleagues(
+    ctx: RequestContext,
+): Promise<{ colleagues: ClientColleague[]; truncated: boolean }> {
+    if (ctx.client?.level !== 'MANAGER') throw notFound('Colleagues not found');
+    return runInTenantContext(ctx, async (db) => {
+        const rows = await readActiveClients(db, ctx, CLIENT_COLLEAGUE_READ_CAP + 1);
+        const truncated = rows.length > CLIENT_COLLEAGUE_READ_CAP;
+        return {
+            colleagues: rows.slice(0, CLIENT_COLLEAGUE_READ_CAP).map((m) => ({ id: m.userId, name: m.user.name })),
+            truncated,
+        };
+    });
+}
+
+/**
+ * A Client manager adds colleagues to a request (3c; decisions 46, 47, 67).
+ * It only adds: nobody on the request is taken off, the people added are the
+ * workspace's ACTIVE Clients, and at most five answer the request. Each person
+ * added is told as an auditor's addition tells them; the auditors are told
+ * only if they turned their request-status bell on (decision 69).
+ */
+export async function addClientRequestColleagues(
+    ctx: RequestContext,
+    requestId: string,
+    input: { userIds: readonly string[] },
+): Promise<ClientRequestView> {
+    const at = new Date();
+    const added = await runInTenantContext(ctx, async (db) => {
+        const row = await loadVisibleRequest(db, ctx, requestId);
+        const wanted = [...new Set(input.userIds)];
+        const members = wanted.length
+            ? await db.tenantMembership.findMany({
+                  where: { tenantId: ctx.tenantId, role: { equals: 'CLIENT' }, status: 'ACTIVE', userId: { in: wanted } },
+                  select: { userId: true },
+                  take: wanted.length,
+              })
+            : [];
+        const activeClientIds = new Set(members.map((m) => m.userId));
+        const toAdd = await assertClientMayAddColleagues(ctx, requestId, factsOf(row), wanted, activeClientIds);
+        const inserted = await db.auditEvidenceRequestRequestee.createMany({
+            data: toAdd.map((userId) => ({ tenantId: ctx.tenantId, requestId, userId })),
+            skipDuplicates: true,
+        });
+        // A colleague somebody else added in the meantime is on it already; the
+        // five-person cap was read before, so a race past it is refused here.
+        const now = await db.auditEvidenceRequestRequestee.count({ where: { tenantId: ctx.tenantId, requestId } });
+        if (now > MAX_PEOPLE_PER_SIDE) throwChanged();
+        if (inserted.count !== toAdd.length) throwChanged();
+        await logEvent(db, ctx, {
+            action: 'EVIDENCE_REQUEST_CLIENT_COLLEAGUES_ADDED',
+            entityType: 'AuditEvidenceRequest',
+            entityId: row.id,
+            details: `Evidence request ${evidenceRequestLabel(row.number)}: colleagues added by the client`,
+            detailsJson: {
+                category: 'access',
+                event: 'evidence_request_client_colleagues_added',
+                auditId: row.auditId,
+                number: row.number,
+                addedUserIds: toAdd,
+                by: 'client',
+            },
+        });
+        return toAdd;
+    });
+    await notifyEvidenceRequestStep(ctx, [requestId], 'EVIDENCE_REQUEST_OPENED', { onlyUserIds: added, actAt: at });
+    await notifyEvidenceRequestStep(ctx, [requestId], 'EVIDENCE_REQUEST_COLLEAGUES_ADDED', { actAt: at });
     return getClientEvidenceRequest(ctx, requestId);
 }
 
