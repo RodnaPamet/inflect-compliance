@@ -661,6 +661,16 @@ the mount gate can see.
       probe and the answer stage the route the VM is given. The Sunday run
       never reranks, so its record stays on the revision production runs.
 
+      The first such dispatch (run 48953157681, 2026-12-12) met the
+      retrieval floors (recall@10 0.983) and missed every answer floor: all
+      52 answers saw zero passages, because the result named the reranker
+      and `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` matches the egress
+      guard's `egr.high_entropy_secret.token`, so every search tripped the
+      review latch. `search_knowledge` now hands the model the rerank
+      outcome without the model's name (`applied`, and `reason` when it is
+      false); the guard is unchanged. The record is re-measured by the next
+      dispatch.
+
 **Prompt.**
 ```text
 Context (main 3.338.0): the embedding seam (Phase 1) and VectorRepository.search (weaviate

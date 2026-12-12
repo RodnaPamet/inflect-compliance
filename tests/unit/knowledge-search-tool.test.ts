@@ -237,3 +237,62 @@ describe('4. a table passage reaches the model as Markdown, with its source refe
         expect(review.required).toBe(true);
     });
 });
+
+describe('5. a reranked result reaches the model, and the guard passes it (Retriever 2.4)', () => {
+    // The deployment's reranker. Its name matches `egr.high_entropy_secret.token`,
+    // so a result carrying it tripped the review latch on every search.
+    const RERANK_MODEL = 'cross-encoder/mmarco-mMiniLMv2-L12-H384-v1';
+    const hit = {
+        sourceModel: 'PolicyVersion',
+        sourceId: 'pv-1',
+        chunkIndex: 0,
+        score: 0.91,
+        text: 'Multi-factor authentication is required for every critical system.',
+        citation: { kind: 'policy' as const, id: 'p-1', title: 'Access Management Policy', version: 2 },
+        location: { page: null, sectionPath: 'Authentication', kind: 'text' as const },
+    };
+
+    async function guardedSearch(review: ReviewLatch): Promise<string> {
+        const registry = jest.requireActual('@/lib/mcp/tools/registry') as typeof import('@/lib/mcp/tools/registry');
+        const runRead = jest.spyOn(registry, 'runReadTool').mockImplementation(async (inv, name, args) => {
+            const tool = registry.READ_TOOLS.find((t) => t.name === name)!;
+            const data = await tool.run(inv.ctx, tool.argsSchema.parse(args));
+            return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+        });
+        try {
+            return await runGuardedTool(invocation(), 'search_knowledge', { query: 'mfa' }, { sourcePrefix: 'test', review, toolCallId: 'r1' });
+        } finally {
+            runRead.mockRestore();
+        }
+    }
+
+    it.each([
+        ['applied', { model: RERANK_MODEL, applied: true as const }, { applied: true }],
+        ['kept the dense order', { model: RERANK_MODEL, applied: false as const, reason: 'TIMEOUT' }, { applied: false, reason: 'TIMEOUT' }],
+    ])('rerank %s: the passage reaches the model, the latch stays clear, and the name is not sent', async (_label, rerank, sent) => {
+        mockSearch.mockResolvedValue({ available: true, embeddingModel: 'intfloat/multilingual-e5-small', droppedStale: 0, hits: [hit], rerank });
+        const review = new ReviewLatch();
+        const text = await guardedSearch(review);
+        expect(review.required).toBe(false);
+        expect(text).not.toContain(RERANK_MODEL);
+        const payload = JSON.parse(text) as {
+            hits: (typeof hit)[];
+            rerank: unknown;
+        };
+        expect(payload.hits.map((h) => h.text)).toEqual([hit.text]);
+        expect(payload.rerank).toEqual(sent);
+    });
+
+    it('the name itself still trips the egress rule: the guard was not loosened to let it through', async () => {
+        const { scanEgress } = jest.requireActual('@/app-layer/ai/guard') as typeof import('@/app-layer/ai/guard');
+        expect(scanEgress(JSON.stringify({ rerank: { model: RERANK_MODEL } })).ruleIds).toContain('egr.high_entropy_secret.token');
+    });
+
+    it('a result with no reranker, and an unavailable one, pass through unchanged', async () => {
+        const { modelFacingSearchResult } = jest.requireActual('@/lib/mcp/tools/knowledge-tools') as typeof import('@/lib/mcp/tools/knowledge-tools');
+        const dense = { available: true as const, embeddingModel: 'm', droppedStale: 1, hits: [hit] };
+        const down = { available: false as const, reason: 'NOT_EVALUATED' as const, detail: 'NO_RECORD' };
+        expect(modelFacingSearchResult(dense)).toBe(dense);
+        expect(modelFacingSearchResult(down)).toBe(down);
+    });
+});
