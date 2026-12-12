@@ -61,7 +61,7 @@ import {
     type ParseResult,
     type ParsedDocument,
 } from '@/lib/ai/parsing';
-import { createDoclingParser, DOCLING_CONVERT_PATH } from '@/lib/ai/parsing/docling-provider';
+import { createDoclingParser, DOCLING_CONVERT_PATH, DOCLING_QUEUE_WAIT_MS } from '@/lib/ai/parsing/docling-provider';
 import {
     GuardedParsedDocument,
     guardParsedDocument,
@@ -367,6 +367,73 @@ describe('egress is the in-deployment dial: inside the deployment, deadline-boun
         expect(await parser.parse(PDF)).toMatchObject({ ok: false, reason: 'UNREACHABLE' });
     });
 
+});
+
+/*
+ * One parse at a time (owner, 2026-12-12): two PDFs parsed at once took the
+ * 3,072 MiB Docling container past its limit on two nights, and every attempt
+ * after the OOM kill read UNREACHABLE while it reloaded.
+ */
+describe('Docling is sent one document at a time, per process', () => {
+    /** A response the test releases, and a record of when each request was sent. */
+    function held() {
+        let answer!: (r: Response) => void;
+        const response = new Promise<Response>((resolve) => {
+            answer = resolve;
+        });
+        return { response, answer };
+    }
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+
+    it('a second parse is sent only after the first has its answer, from any client', async () => {
+        const first = held();
+        let n = 0;
+        mockFetch.mockImplementation(async () => (++n === 1 ? first.response : jsonResponse(convertResponse(doclingDoc()))));
+        // Two clients, as the seam builds one per parse: the gate is the process's.
+        const a = createDoclingParser({ baseUrl: BASE });
+        const b = createDoclingParser({ baseUrl: BASE });
+        const one = a.parse(PDF);
+        const two = b.parse(PDF);
+        await tick();
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        first.answer(jsonResponse(convertResponse(doclingDoc())));
+        expect((await one).ok).toBe(true);
+        expect((await two).ok).toBe(true);
+        expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('a parse that fails gives up its turn', async () => {
+        let n = 0;
+        mockFetch.mockImplementation(async () => {
+            if (++n === 1) throw new TypeError('fetch failed');
+            return jsonResponse(convertResponse(doclingDoc()));
+        });
+        const parser = createDoclingParser({ baseUrl: BASE });
+        const [one, two] = await Promise.all([parser.parse(PDF), parser.parse(PDF)]);
+        expect(one).toMatchObject({ ok: false, reason: 'UNREACHABLE' });
+        expect(two.ok).toBe(true);
+    });
+
+    it('a wait that outlasts the caller\'s deadline is a TIMEOUT that sends nothing, and the queue still moves', async () => {
+        const first = held();
+        let n = 0;
+        mockFetch.mockImplementation(async () => (++n === 1 ? first.response : jsonResponse(convertResponse(doclingDoc()))));
+        const parser = createDoclingParser({ baseUrl: BASE });
+        const one = parser.parse(PDF);
+        await tick();
+        expect(await parser.parse(PDF, { deadlineAt: Date.now() + 20 })).toMatchObject({ ok: false, reason: 'TIMEOUT' });
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        const three = parser.parse(PDF);
+        first.answer(jsonResponse(convertResponse(doclingDoc())));
+        expect((await one).ok).toBe(true);
+        expect((await three).ok).toBe(true);
+        expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('the wait is bounded even with no deadline', () => {
+        expect(DOCLING_QUEUE_WAIT_MS).toBeGreaterThan(0);
+        expect(DOCLING_QUEUE_WAIT_MS).toBeLessThanOrEqual(60 * 60_000);
+    });
 });
 
 /*
