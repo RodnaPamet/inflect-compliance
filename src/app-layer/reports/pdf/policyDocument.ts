@@ -378,13 +378,18 @@ export async function generatePolicyDocumentPdf(
             entityType: 'Policy',
             entityId: policyId,
             details: JSON.stringify({ classification, format: 'pdf' }),
+            // The audit schema's own shape for an export (`data_lifecycle`,
+            // as the NIS2 export writes it). It was `category: 'document'`,
+            // which the schema has no member for, so `logEvent` refused the
+            // row with a 400 AFTER the PDF was built: no policy export ever
+            // reached its caller, and none was ever recorded.
             detailsJson: {
-                category: 'document',
-                entityName: 'Policy',
+                category: 'data_lifecycle',
                 operation: 'exported',
-                after: { format: 'pdf', classification },
-                summary: `Policy exported (${classification})`,
+                model: 'Policy',
+                recordCount: 1,
             },
+            metadata: { format: 'pdf', classification },
         });
     });
 
