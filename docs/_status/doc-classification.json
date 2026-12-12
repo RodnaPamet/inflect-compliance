@@ -383,6 +383,9 @@
         "docs/mfa-session-security.md": {
             "class": "authoritative"
         },
+        "docs/microsoft-agent-365-integration-design.md": {
+            "class": "living"
+        },
         "docs/mobile-audit.md": {
             "class": "authoritative"
         },
