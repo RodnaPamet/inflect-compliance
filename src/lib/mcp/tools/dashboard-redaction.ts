@@ -147,9 +147,10 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         // `logEvent` spelling of a readiness report.
         'ReadinessReport',
         // Evidence requests (#6038): a request, its two sides, its evidence
-        // links and its numbering. A row names the entity, id and action only.
+        // links, its numbering and what the client added to it (3b). A row
+        // names the entity, id and action only.
         'AuditEvidenceRequest', 'AuditEvidenceRequestRequester', 'AuditEvidenceRequestRequestee',
-        'AuditEvidenceRequestEvidence', 'AuditEvidenceRequestSequence',
+        'AuditEvidenceRequestEvidence', 'AuditEvidenceRequestSequence', 'AuditEvidenceRequestClientItem',
         // External auditor grants (#6042): what an outside auditor may read.
         // A row names the entity, id and action only.
         'ExternalAuditorGrant', 'ExternalAuditorGrantArea', 'ExternalAuditorGrantCycle',
