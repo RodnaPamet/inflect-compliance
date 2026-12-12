@@ -27,6 +27,7 @@ export const CLIENT_WRITE_TEMPLATES: ReadonlyArray<{ method: 'POST' | 'DELETE'; 
     { method: 'POST', template: '/api/t/[slug]/client/requests/*/submit' },
     { method: 'POST', template: '/api/t/[slug]/client/requests/*/recall' },
     { method: 'POST', template: '/api/t/[slug]/client/requests/*/comments' },
+    { method: 'POST', template: '/api/t/[slug]/client/requests/*/colleagues' },
 ];
 
 /** Whether a canonical tenant template matches a write template, segment by segment. */

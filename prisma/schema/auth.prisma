@@ -982,6 +982,15 @@ model TenantMembership {
   /// Read fresh by `getClientCtx` onto `ctx.client`; the rules that read it
   /// are `src/lib/client/scope-rules.ts`.
   clientLevel           ClientLevel?
+  /// Whether this member's bell rings for evidence-request status changes
+  /// (Infleqt Audit 3c, #6238; owner decision 69): a request submitted or
+  /// recalled by the client, colleagues the client added, and the other
+  /// auditors' acceptances and cancellations. Off by default and the member's
+  /// own: written only by `setRequestStatusBells`
+  /// (`src/app-layer/usecases/request-status-bells.ts`). Read only in an audit
+  /// edition workspace; Inflect Compliance rings as before. Comment bells and
+  /// every bell to a Client are never held back.
+  evidenceRequestStatusBells Boolean          @default(false)
   customRole            TenantCustomRole?      @relation(fields: [customRoleId, tenantId], references: [id, tenantId])
   invitedBy             User?                  @relation("MembershipInviter", fields: [invitedByUserId], references: [id])
   tenant                Tenant                 @relation(fields: [tenantId], references: [id])

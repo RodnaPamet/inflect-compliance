@@ -31,6 +31,7 @@ import { RequestItemList, type RequestItem } from '@/components/evidence-request
 
 import { CLIENT_STATUS_VARIANT, clientApi, type ClientRequestDetail as Detail } from './client-request-types';
 import { ClientCommentThread } from './ClientCommentThread';
+import { AddColleagues } from './AddColleagues';
 
 export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: string; requestId: string }) {
     const t = useTranslations('clientRequests');
@@ -179,9 +180,18 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                         <p className="whitespace-pre-wrap text-sm text-content-default" id="client-request-description">
                             {r.description || t('noDescription')}
                         </p>
-                        <p className="text-sm text-content-muted" id="client-request-requestees">
-                            {t('askedOf', { names: r.requestees.map((p) => p.name ?? t('someone')).join(', ') || t('nobody') })}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-compact">
+                            <p className="min-w-0 flex-1 text-sm text-content-muted" id="client-request-requestees">
+                                {t('askedOf', { names: r.requestees.map((p) => p.name ?? t('someone')).join(', ') || t('nobody') })}
+                            </p>
+                            {r.actions.REASSIGN && (
+                                <AddColleagues
+                                    tenantSlug={tenantSlug}
+                                    onRequest={r.requestees.map((p) => p.id)}
+                                    onAct={act}
+                                />
+                            )}
+                        </div>
                     </section>
 
                     <section className="space-y-default" aria-labelledby="client-request-items-heading">
@@ -225,7 +235,7 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
     );
 }
 
-type Act = (path: string, init: RequestInit, failed: string) => Promise<boolean>;
+export type Act = (path: string, init: RequestInit, failed: string) => Promise<boolean>;
 
 /** Upload a file, or add a web link. Shown only while the request takes them. */
 function AddItems({ onAct }: { onAct: Act }) {

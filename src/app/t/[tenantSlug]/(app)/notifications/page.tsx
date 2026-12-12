@@ -16,6 +16,7 @@ import { resolveNotificationHref } from '@/lib/notifications/notification-href';
 import { localizedNotificationTitle } from '@/lib/notifications/agentic-titles';
 import { localizedNotificationBody } from '@/lib/notifications/agentic-bodies';
 import { localizedStockNotification } from '@/lib/notifications/stock-notifications';
+import { RequestStatusBellsSwitch } from '@/components/notifications/RequestStatusBellsSwitch';
 
 type Notification = {
     id: string;
@@ -115,6 +116,7 @@ export default function NotificationsPage() {
                 title={t('title')}
                 description={t('description')}
             />
+            <RequestStatusBellsSwitch url={apiUrl('/notifications/request-status-bells')} />
             <div className="space-y-tight">
                 {failed ? (
                     <div role="alert" className={cn(cardVariants({ density: 'spacious' }), 'text-center text-content-error')}>{t('loadError')}</div>

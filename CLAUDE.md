@@ -1072,7 +1072,7 @@ new tenant-membership creation path).
   list, excluded by the two job actor pickers that exclude the External
   auditor, and never moved into a firm role (members page, campaign MODIFY:
   409 `CLIENT_MEMBERSHIP_STAYS_CLIENT`). It reaches only `/t/:slug/client/**`,
-  GET `/api/t/:slug/client/**`, the six writes in `CLIENT_WRITE_TEMPLATES`
+  GET `/api/t/:slug/client/**`, the seven writes in `CLIENT_WRITE_TEMPLATES`
   (3b; exact method and template, never cross-site) and MFA, held three times: the edge
   (`checkClientAccess` / `clientRefusalSlug`, `src/lib/auth/client-paths.ts`),
   `getTenantCtx` / `getLegacyCtx` (`CLIENT_SCOPE`), and the `(app)` layout
@@ -1144,6 +1144,15 @@ new tenant-membership creation path).
   (`listClientRequestComments` / `addClientRequestComment` in `comments.ts`).
   `ctx.client` is a permission bag to `route-authorization-graph`, so keep the
   scope asserts reading it inline, as `ctx.externalAudit`'s are.
+  **Its colleagues** (3c, #6238; decisions 67-70): a manager adds colleagues on
+  the request page (`addClientRequestColleagues`, the seventh write template),
+  only adding, ACTIVE Clients only, five at most; each one added gets the
+  OPENED bell. In an audit-edition workspace a request's auditors hear its
+  status changes only with their own switch on
+  (`TenantMembership.evidenceRequestStatusBells`, default off, one writer
+  `setRequestStatusBells`, on the notifications page), applied in
+  `notifyEvidenceRequestStep`; somebody asked to answer is always told, and a
+  comment's bell is never held back.
   **Its level and scope** (2b, #6232): `TenantMembership.clientLevel`
   (`MANAGER` / `CONTRIBUTOR`), set exactly when the role is CLIENT (CHECK
   `TenantMembership_client_level_iff_client`), read fresh by `getClientCtx`

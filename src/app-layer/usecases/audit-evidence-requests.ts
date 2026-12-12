@@ -1028,7 +1028,9 @@ function stepStamp(
         case 'EVIDENCE_REQUEST_CANCELLED':
             return r.cancelledAt;
         case 'EVIDENCE_REQUEST_RECALLED':
-            // A recall clears the submission stamp; its caller names the act.
+        case 'EVIDENCE_REQUEST_COLLEAGUES_ADDED':
+            // A recall clears the submission stamp, and adding people writes
+            // none; their callers name the act.
             return null;
     }
 }
@@ -1077,23 +1079,29 @@ export async function notifyEvidenceRequestStep(
             }));
             const everyone = [...new Set(wanted.flatMap((w) => w.people))];
             if (everyone.length === 0) return;
-            const active = new Set(
-                (
-                    await db.tenantMembership.findMany({
-                        where: { tenantId: ctx.tenantId, userId: { in: everyone }, status: 'ACTIVE' },
-                        select: { userId: true },
-                        take: everyone.length,
-                    })
-                ).map((m) => m.userId),
-            );
+            const memberships = await db.tenantMembership.findMany({
+                where: { tenantId: ctx.tenantId, userId: { in: everyone }, status: 'ACTIVE' },
+                select: { userId: true, evidenceRequestStatusBells: true },
+                take: everyone.length,
+            });
+            const active = new Set(memberships.map((m) => m.userId));
+            // Infleqt Audit 3c (owner decision 69): in an audit edition
+            // workspace an auditor hears a status change only with their own
+            // switch on. Somebody asked to answer is always told.
+            const auditEdition = (await readTenantEdition({ tenantId: ctx.tenantId })) === 'AUDIT';
+            const bellsOn = new Set(memberships.filter((m) => m.evidenceRequestStatusBells).map((m) => m.userId));
             for (const { row, people } of wanted) {
                 const actAt = opts.actAt ?? stepStamp(kind, row) ?? new Date();
+                const askedOf = new Set(row.requestees.map((p) => p.userId));
+                const told = people.filter(
+                    (id) => active.has(id) && (!auditEdition || askedOf.has(id) || bellsOn.has(id)),
+                );
                 // guardrail-allow: n+1 — one insert per request; an act touches one audit's requests
                 await createEvidenceRequestNotifications(
                     db,
                     kind,
                     { tenantId: ctx.tenantId, tenantSlug: ctx.tenantSlug!, requestId: row.id, number: row.number, title: row.title },
-                    people.filter((id) => active.has(id)),
+                    told,
                     (userId) => buildEvidenceRequestStepDedupeKey(ctx.tenantId, kind, row.id, userId, actAt),
                 );
             }
