@@ -86,6 +86,16 @@ name: RAG eval (Ragas, weekly)
 #     registered in tests/guardrails/ci-checks-unreachable-before-merge.json.
 on:
   workflow_dispatch:
+    inputs:
+      # Retriever 2.4: a dispatch may measure the REranked revision, with
+      # tei-rerank beside the embedder, so its record can be committed together
+      # with the operator's AI_RERANK_LOCAL_*. Off by default, and a scheduled
+      # run never reranks: the Sunday record stays on the revision production
+      # runs until the operator turns the reranker on.
+      rerank:
+        description: Measure the reranked revision (tei-rerank beside the embedder)
+        type: boolean
+        default: false
   schedule:
     # 00:40 UTC every SUNDAY (owner decision 2026-12-05: weekly, with a USD 10
     # share, so every case of the set is answered and judged in one run; the
@@ -251,6 +261,31 @@ jobs:
             sleep 5
           done
           echo "::error::TEI did not become healthy in 10 minutes"; docker logs tei-embed 2>&1 | tail -n 40 | cut -c1-300; exit 1
+
+      # The deployment's reranker, only on a dispatch that asks for it: the
+      # image, model, Hub revision and batch size the canonical Compose file
+      # gives tei-rerank (tests/guardrails/rag-eval-workflow-pinning.test.ts
+      # holds all four), on loopback. Its two variables reach every later
+      # step through GITHUB_ENV, so the probe asks the store for the 50-deep
+      # pool and the answers come from the reranked search, as production's
+      # would once the operator sets them.
+      - name: Start TEI (the deployment's reranker)
+        if: steps.key.outputs.present == 'true' && github.event_name == 'workflow_dispatch' && inputs.rerank
+        run: |
+          docker run -d --name tei-rerank -p 127.0.0.1:8081:8080 \
+            ghcr.io/rodnapamet/tei-embed@sha256:f091b2adb8533c189da31cb32bc54c82fd31d0b049fa56afddf94749474d0aba \
+            --model-id cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 --revision 1427fd652930e4ba29e8149678df786c240d8825 \
+            --port 8080 --max-client-batch-size 64 --auto-truncate
+          for i in $(seq 1 120); do
+            if curl -fsS http://127.0.0.1:8081/health > /dev/null 2>&1; then
+              echo "The reranker is up after $((i * 5))s"
+              echo "AI_RERANK_LOCAL_BASE_URL=http://127.0.0.1:8081" >> "$GITHUB_ENV"
+              echo "AI_RERANK_LOCAL_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::the reranker did not become healthy in 10 minutes"; docker logs tei-rerank 2>&1 | tail -n 40 | cut -c1-300; exit 1
 
       - name: Build the corpus (answer, probe and filler tenants)
         if: steps.key.outputs.present == 'true'
