@@ -1,0 +1,33 @@
+# TEMPORARY, never merged: copies the reranked RAG eval run 48953157681's
+# answers and record out of its artifact onto this orphan branch, to diagnose
+# why every answer saw zero passages. Runs only on a push to this branch.
+name: zz rag answers fetch (temporary)
+on:
+  push:
+    branches: [claude/rag-answers-fetch-tmp]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/rag-answers-fetch-tmp
+      - uses: actions/download-artifact@v4
+        with:
+          name: rag-eval-nightly
+          run-id: 48953157681
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: art
+      - name: Commit the answers and record
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp art/answers.json art/record.json art/retrieval.json out/
+          git config user.name "rag-answers-fetch"
+          git config user.email "noreply@github.com"
+          git add out
+          git commit -m "temporary: answers from run 48953157681"
+          git push origin HEAD:claude/rag-answers-fetch-tmp
