@@ -1,0 +1,35 @@
+# TEMPORARY, never merged: copies the reranked RAG eval run 48960609889's
+# record out of its artifact onto this orphan branch, byte for byte, so it can
+# be committed by a reviewed pull request. Runs only on a push to this branch.
+name: zz rag rerank record fetch (temporary)
+on:
+  push:
+    branches: [claude/rag-rerank-record-fetch-tmp]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/rag-rerank-record-fetch-tmp
+      - uses: actions/download-artifact@v4
+        with:
+          name: rag-eval-nightly
+          run-id: 48960609889
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: art
+      - name: Commit the record and its verdict
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp art/commit/evals/rag/records/*.json out/
+          cp art/record.json art/record-verdict.json art/record.md art/retrieval.json out/
+          sha256sum out/* | tee out/SHA256SUMS
+          git config user.name "rag-record-fetch"
+          git config user.email "noreply@github.com"
+          git add out
+          git commit -m "temporary: the record from run 48960609889"
+          git push origin HEAD:claude/rag-rerank-record-fetch-tmp
