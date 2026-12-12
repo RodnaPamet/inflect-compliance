@@ -27,11 +27,36 @@ import {
     KNOWLEDGE_SEARCH_MAX_K,
     MAX_KNOWLEDGE_QUERY_CHARS,
     searchKnowledge,
+    type KnowledgeSearchResult,
 } from '@/app-layer/usecases/knowledge-search';
 import type { RequestContext } from '@/app-layer/types';
 
 import { SEARCH_KNOWLEDGE_KEYS, SEARCH_KNOWLEDGE_TOOL } from '../knowledge-search-descriptor';
 import type { McpReadTool } from './types';
+
+/**
+ * The search result as the model is handed it: the usecase's, with the
+ * reranker's MODEL NAME left out of the rerank outcome.
+ *
+ * Every read result is egress-scanned on its way to the model provider
+ * (`runGuardedTool`), and `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` matches
+ * `egr.high_entropy_secret.token`. With the name in the payload, every search
+ * of a deployment with a reranker tripped the review latch, and the assistant
+ * stopped before any passage reached it: the Ragas run that first measured the
+ * reranker (48953157681) answered all 52 questions with zero passages. The
+ * model has no use for the name; whether the order is the cross-encoder's
+ * (`applied`), and why not (`reason`, a fixed code), is what it may read. The
+ * guard is not loosened: a name of any shape can match an entropy rule, and
+ * the fix is not to send one.
+ */
+export function modelFacingSearchResult(result: KnowledgeSearchResult): unknown {
+    if (!result.available || result.rerank === undefined) return result;
+    const { rerank, ...rest } = result;
+    return {
+        ...rest,
+        rerank: rerank.applied ? { applied: true } : { applied: false, reason: rerank.reason },
+    };
+}
 
 
 const searchArgs = z
@@ -89,5 +114,5 @@ export const searchKnowledgeTool: McpReadTool<z.infer<typeof searchArgs>> = {
             },
         },
     ],
-    run: async (ctx: RequestContext, args) => searchKnowledge(ctx, { query: args.query, k: args.limit }),
+    run: async (ctx: RequestContext, args) => modelFacingSearchResult(await searchKnowledge(ctx, { query: args.query, k: args.limit })),
 };
