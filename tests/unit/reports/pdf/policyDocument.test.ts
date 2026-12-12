@@ -45,6 +45,7 @@ jest.mock('@/lib/prisma', () => ({
 
 import { generatePolicyDocumentPdf } from '@/app-layer/reports/pdf/policyDocument';
 import { logEvent } from '@/app-layer/events/audit';
+import { AuditDetailsJsonSchema } from '@/app-layer/schemas/json-columns.schemas';
 import { assertCanRead } from '@/app-layer/policies/common';
 import { makeRequestContext } from '../../../helpers/make-context';
 
@@ -97,7 +98,10 @@ describe('generatePolicyDocumentPdf — happy path & audit', () => {
         // Audit fires AFTER build with the export action + default classification.
         const call = (logEvent as jest.Mock).mock.calls[0];
         expect(call[2].action).toBe('POLICY_EXPORTED');
-        expect(call[2].detailsJson.after.classification).toBe('INTERNAL');
+        // logEvent is mocked here, so nothing else would check the row: hold
+        // it to the schema logEvent validates against, or a real export 400s.
+        expect(AuditDetailsJsonSchema.safeParse(call[2].detailsJson).success).toBe(true);
+        expect(call[2].metadata.classification).toBe('INTERNAL');
     });
 });
 
@@ -197,7 +201,7 @@ describe('classification arms', () => {
         const doc = await generatePolicyDocumentPdf(ctx, 'pol-1', { classification: 'PUBLIC' });
         const buf = await drain(doc);
         expect(buf.length).toBeGreaterThan(0);
-        expect((logEvent as jest.Mock).mock.calls[0][2].detailsJson.after.classification).toBe('PUBLIC');
+        expect((logEvent as jest.Mock).mock.calls[0][2].metadata.classification).toBe('PUBLIC');
     });
 
     it('CONFIDENTIAL → DRAFT watermark band', async () => {
