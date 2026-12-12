@@ -4,8 +4,8 @@ inflect · microsoft agent 365 · design v1 · 2026-12-12
 
 > **Status: living design** — research into Microsoft Agent 365 (the SDK, the
 > CLI, Entra Agent ID, the observability service and the Work IQ tools) and the
-> plan for how Inflect's agentic engine joins that ecosystem. Nothing is built
-> yet. The **Current state** section is true today; the **Roadmap** section is
+> plan for how Inflect's agentic engine joins that ecosystem. Step 1 (the
+> blueprint connection) is built. The **Current state** section is true today; the **Roadmap** section is
 > the plan, one pull request per step, under the epic issue that links this
 > document. Facts were read on 2026-12-12 from Microsoft Learn
 > (`learn.microsoft.com/en-us/microsoft-agent-365/…`, `…/entra/agent-id/…`,
@@ -51,8 +51,18 @@ nothing the register has not granted.
 
 ## Current state (true today)
 
-- No code, connection, table or setting refers to Agent 365. Nothing is sent
-  to Microsoft by the agentic engine.
+- **The `microsoft-agent-365` connection exists** (Step 1,
+  `src/app-layer/integrations/providers/microsoft-agent-365/`). It stores the
+  customer's Entra tenant id, the blueprint's client id (both GUIDs, held at
+  save) and a client secret. Its Test makes one client-credentials token
+  request to `login.microsoftonline.com` for Microsoft Graph and reads the
+  issued token's `tid`, `appid` / `azp` and `roles`: valid only for this
+  tenant, this application and `AgentIdentity.CreateAsManager`. A token whose
+  claims cannot be read is refused, not passed. It creates nothing in the
+  tenant and writes nothing in Inflect. It uses the generic connection form on
+  Admin → Integrations, because it has no host field to hide.
+- Nothing else refers to Agent 365: no agent identity, export or setting. The
+  agentic engine sends nothing to Microsoft.
 - The building blocks the plan reuses exist:
   - the `entra-id` connection provider
     (`src/app-layer/integrations/providers/entra-id/`), a customer-owned app
@@ -245,9 +255,8 @@ One pull request per step, each with its tests and an implementation note.
 
 - **Step 1 — the `microsoft-agent-365` connection.** A connection provider for
   the customer's own blueprint: Entra tenant id, blueprint client id, client
-  secret. Its Test acquires a blueprint token and reads the blueprint's own
-  principal, and writes nothing. Fixed hosts. Card-owned, like the Anthropic
-  workspace card.
+  secret. Its Test acquires a blueprint token and reads its tenant,
+  application and permission claims, and writes nothing. Fixed hosts. Built.
 - **Step 2 — agent identities.** A tenant-scoped table, one row per registered
   agent, holding the Entra agent identity's object id, app id and blueprint,
   with one write seam. Create, disable and delete go through the external write

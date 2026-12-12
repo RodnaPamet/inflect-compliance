@@ -44,6 +44,7 @@ let _leaverNotification: Counter | null = null;
 let _scannerFindingsTruncated: ReturnType<ReturnType<typeof getMeter>['createCounter']> | undefined;
 let _harnessScan: Counter | null = null;
 let _anthropicWorkspaceValidation: Counter | null = null;
+let _microsoftAgent365Validation: Counter | null = null;
 let _thirdPartyAppScan: Counter | null = null;
 let _agentRuleScan: Counter | null = null;
 let _probeRun: Counter | null = null;
@@ -415,6 +416,23 @@ export function recordAnthropicWorkspaceValidation(attrs: { outcome: string }): 
         });
     }
     _anthropicWorkspaceValidation.add(1, { outcome: attrs.outcome });
+}
+
+/**
+ * One Test of a `microsoft-agent-365` connection (Step 1 of
+ * docs/microsoft-agent-365-integration-design.md), by how it ended: the
+ * provider's own closed vocabulary (`valid`, `secret_invalid`, `not_a_manager`,
+ * `wrong_tenant`, `unreachable`, …). No tenant, application or secret in any
+ * label.
+ */
+export function recordMicrosoftAgent365Validation(attrs: { outcome: string }): void {
+    if (!_microsoftAgent365Validation) {
+        _microsoftAgent365Validation = getMeter().createCounter('agent365.validation.outcome', {
+            description: 'Microsoft Agent 365 blueprint connection tests by outcome',
+            unit: '1',
+        });
+    }
+    _microsoftAgent365Validation.add(1, { outcome: attrs.outcome });
 }
 
 /**
