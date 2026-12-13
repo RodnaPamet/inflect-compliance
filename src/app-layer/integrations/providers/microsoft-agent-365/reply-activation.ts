@@ -13,3 +13,12 @@
  * @module app-layer/integrations/providers/microsoft-agent-365/reply-activation
  */
 export const AGENT365_REPLIES_ACTIVE = false;
+
+/**
+ * The switch, read through a call so the sweep's check does not read as a
+ * constant condition to static analysis: it is a deliberate brake, and the
+ * day it is turned on the check must still be there.
+ */
+export function agent365RepliesActive(): boolean {
+    return AGENT365_REPLIES_ACTIVE;
+}

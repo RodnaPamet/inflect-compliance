@@ -3,7 +3,8 @@
  *
  * `Agent365MessageReply` is INSERTED by the two triggers of migration
  * `20261213230000_agent365_message_reply` alone (app_user holds no INSERT or
- * DELETE, revoked by name), so no writer of a message's decision or of a run's
+ * DELETE, revoked by name; `tests/integration/agent-365-message-replies.test.ts`
+ * proves an insert by that role is refused), so no writer of a message's decision or of a run's
  * status can miss a reply. The reply sweep claims and settles rows, and it is
  * the only code that does. A second writer could mark a reply SENT that was
  * never sent, or re-open one, and the row is the only record of what a person
@@ -41,11 +42,6 @@ describe('the Agent 365 reply outbox has one writer', () => {
     it('writes replies in the reply sweep only', () => {
         const writers = [...code.entries()].filter(([, c]) => WRITE.test(c) || RAW_WRITE.test(c)).map(([f]) => f);
         expect(writers.sort()).toEqual([...SEAMS].sort());
-    });
-
-    it('the migration takes INSERT and DELETE away from the application role by name', () => {
-        const sql = readFileSync('prisma/migrations/20261213230000_agent365_message_reply/migration.sql', 'utf8');
-        expect(sql).toContain('REVOKE INSERT, DELETE ON "Agent365MessageReply" FROM app_user;');
     });
 
     it('the detectors fire on a planted writer, and not on a read', () => {

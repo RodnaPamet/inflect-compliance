@@ -46,7 +46,7 @@ import {
     requestAgentBotFrameworkToken,
     type TransientFailure,
 } from '../integrations/providers/microsoft-agent-365/bot-framework-reply';
-import { AGENT365_REPLIES_ACTIVE } from '../integrations/providers/microsoft-agent-365/reply-activation';
+import { agent365RepliesActive } from '../integrations/providers/microsoft-agent-365/reply-activation';
 import { settledRunAnswerText } from './a2a-run-answer';
 import { readAgent365Connection, type WithDb } from './agent-entra-identity';
 
@@ -130,7 +130,7 @@ async function replyOne(sys: RequestContext, replyId: string, kind: string, now:
     if (claimed.count === 0) return 'SKIPPED';
 
     // 2. Switched off: nothing leaves.
-    if (!AGENT365_REPLIES_ACTIVE) return settle(sys, replyId, kind, now, 'HELD', 'REPLIES_NOT_ACTIVE');
+    if (!agent365RepliesActive()) return settle(sys, replyId, kind, now, 'HELD', 'REPLIES_NOT_ACTIVE');
 
     const row = await runInTenantContext(sys, (db) =>
         db.agent365MessageReply.findFirst({

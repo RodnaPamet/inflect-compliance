@@ -27,6 +27,7 @@ jest.mock('@/app-layer/integrations/providers/microsoft-agent-365/reply-activati
     get AGENT365_REPLIES_ACTIVE() {
         return mockRepliesActive;
     },
+    agent365RepliesActive: () => mockRepliesActive,
 }));
 
 import { MembershipStatus, PrismaClient, Role } from '@prisma/client';
