@@ -35,7 +35,7 @@ import * as path from 'node:path';
 import { Linter } from 'eslint';
 
 import { repoFiles, repoRelative, REPO_ROOT } from '../helpers/repo-files';
-import { READ_TOOLS } from '@/lib/mcp/tools/registry';
+import { MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
 import { PROPOSE_TOOLS } from '@/lib/mcp/tools/propose-tools';
 import { MCP_READ_TOOL_NAMES, MCP_PROPOSE_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { PERMISSION_SCHEMA } from '@/lib/permissions';
@@ -176,6 +176,10 @@ describe('no MCP tool authorizes itself', () => {
 describe('every declared authorization resolves to a real gate', () => {
     const ALL_TOOLS = [
         ...READ_TOOLS.map((t) => ({ name: t.name, authorize: t.authorize })),
+        // A module's agent tools (P02.2b) resolve to a real gate like any other.
+        ...Object.values(MODULE_READ_TOOLS)
+            .flat()
+            .map((t) => ({ name: t.name, authorize: t.authorize })),
         ...PROPOSE_TOOLS.map((t) => ({ name: t.name, authorize: t.authorize })),
     ];
 

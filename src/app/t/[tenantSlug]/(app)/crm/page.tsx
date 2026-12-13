@@ -8,5 +8,5 @@ export const dynamic = 'force-dynamic';
 export default async function CrmOverviewPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
     const { tenantSlug } = await params;
     const ctx = await getTenantCtx({ tenantSlug });
-    return <CrmOverview overview={getCrmPreviewOverview(ctx)} tenantSlug={tenantSlug} />;
+    return <CrmOverview overview={await getCrmPreviewOverview(ctx)} tenantSlug={tenantSlug} />;
 }

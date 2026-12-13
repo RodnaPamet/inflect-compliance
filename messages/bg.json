@@ -6193,7 +6193,10 @@
         "agent_probes_ingest": "Отчети от изпълнения на проби",
         "agent_ownership": "Притежаване на агенти",
         "agent_skill_review": "Преглед на умения на агенти",
-        "agent_skill_author": "Създаване на умения на агенти"
+        "agent_skill_author": "Създаване на умения на агенти",
+        "payroll_view": "Заплати",
+        "bank_view": "Банкови данни",
+        "treasury_view": "Плащания и парични средства"
       },
       "manageRefusedNotice": "Само собственик или администратор, чиято роля му позволява да управлява работното пространство, може да създава, променя или изтрива персонализирани роли. Вашата роля тук или персонализираната роля, която имате, не го позволява.",
       "adminMembershipOnlyNotice": "{count, plural, one {# член с тази роля не е администратор} other {# членове с тази роля не са администратори}}. Докато я имат, тя не може да се основава на {admin} или да дава {permissions}: само член администратор може да има такава роля. Тези настройки са заключени по-долу. Разрешение, което ролята вече дава, все още може да бъде изключено.",
@@ -6313,7 +6316,16 @@
       "removeConfirmBody": "Това го премахва за постоянно от работното пространство. За да запазите записа, деактивирайте го вместо това.",
       "revokeSessionConfirmTitle": "Да се отмени ли тази сесия?",
       "revokeSessionConfirmBody": "Членът се отписва от това устройство при следващата си заявка.",
-      "revokeSessionConfirmLabel": "Отмени сесията"
+      "revokeSessionConfirmLabel": "Отмени сесията",
+      "restrictedAccess": {
+        "column": "Достъп до заплати и банкови данни",
+        "none": "Няма",
+        "change": "Промяна",
+        "title": "Достъп до заплати и банкови данни за {email}",
+        "description": "Никоя роля не дава този достъп, включително собствениците и администраторите. Всяка промяна се записва в одитния дневник.",
+        "failed": "Достъпът до заплати и банкови данни не можа да бъде променен.",
+        "updated": "Достъпът до заплати и банкови данни за {email} е променен."
+      }
     },
     "security": {
       "crumbSelf": "Сигурност и MFA",
@@ -9223,7 +9235,8 @@
       "frameworks": "Рамки",
       "audits": "Одити",
       "reports": "Отчети",
-      "admin": "Администриране"
+      "admin": "Администриране",
+      "erp": "ERP (ограничен достъп)"
     },
     "identityAccounts": {
       "linkLabel": "Синхронизирани самоличности",
@@ -17648,6 +17661,13 @@
       "forbiddenMessage": "Само собствениците и администраторите на организацията четат одитния дневник. Помолете някой от тях.",
       "actionEvalNightlySwitched": "Превключена оценка",
       "actionProductEditionChanged": "Променено издание на продукта",
+      "actionModuleGranted": "Предоставен модул",
+      "actionModuleRevoked": "Оттеглен модул",
+      "actionModuleWorkspaceOptedOut": "Модулът е изключен за работно пространство",
+      "actionModuleWorkspaceOptedIn": "Модулът е включен отново за работно пространство",
+      "actionModulePolicyExplicit": "Работните пространства са ограничени до платформата и предоставените модули",
+      "moduleCrm": "CRM",
+      "moduleErp": "ERP",
       "productEditionCompliance": "Inflect Compliance",
       "productEditionAudit": "Infleqt Audit",
       "deniedEvalsSwitchNotOperator": "Опит за превключване на оценка извън организацията на оператора на платформата",
@@ -20549,7 +20569,8 @@
       "AGENT_ENTRA_IDENTITY_CREATED": "Създаване на агентска идентичност в Entra",
       "AGENT_ENTRA_IDENTITY_DELETED": "Изтриване на агентска идентичност в Entra",
       "AGENT_ENTRA_IDENTITY_DISABLED": "Деактивиране на агентска идентичност в Entra",
-      "AGENT365_TELEMETRY_CHANGED": "Включване или изключване на изпращането на изпълненията на агенти към Microsoft"
+      "AGENT365_TELEMETRY_CHANGED": "Включване или изключване на изпращането на изпълненията на агенти към Microsoft",
+      "MEMBER_RESTRICTED_ACCESS_CHANGED": "Промяна на достъпа на член до заплати и банкови данни"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -20877,7 +20898,9 @@
       "nis2_external_assessment_chunk": "Откъс от външна оценка по NIS2",
       "nis2_external_evaluation_run": "Анализ на външна оценка по NIS2",
       "nis2_external_evaluation_item": "Проект на заключение от външна оценка по NIS2",
-      "agent_entra_identity": "Идентичност на агент в Entra"
+      "agent_entra_identity": "Идентичност на агент в Entra",
+      "organization_module_grant": "Модул, предоставен на организация",
+      "tenant_module_opt_out": "Модул, изключен за работно пространство"
     }
   },
   "workspaceText": {
@@ -22545,6 +22568,19 @@
           "INCOME": "Приходи",
           "EXPENSE": "Разходи"
         }
+      }
+    },
+    "org": {
+      "switcherTrigger": "Смяна на модул в {org}",
+      "nav": {
+        "workspaces": "Работни пространства"
+      },
+      "overview": {
+        "title": "{module} в организацията",
+        "description": "Работните пространства в тази организация, които използват {module}. Отворете едно, за да работите в него.",
+        "open": "Отвори {module}",
+        "emptyTitle": "Няма работно пространство с {module}, което можете да отворите",
+        "emptyDescription": "Администраторът на организацията вижда всяко работно пространство, което го използва."
       }
     }
   }

@@ -194,6 +194,45 @@ describe('cachedListRead — tenant isolation', () => {
     });
 });
 
+describe('cachedListRead — the held modules (Inflect Business P02.2a)', () => {
+    it('a list read while a module was held is never served once it is not', async () => {
+        const holding = { ...fakeCtx('t-M'), heldModules: ['CRM'] } as RequestContext;
+        const notHolding = fakeCtx('t-M');
+        const withCrm = jest.fn(async () => ['legacy task', 'CRM task']);
+        const without = jest.fn(async () => ['legacy task']);
+
+        await cachedListRead({ ctx: holding, entity: 'task', operation: 'list', params: {}, loader: withCrm });
+        const after = await cachedListRead({ ctx: notHolding, entity: 'task', operation: 'list', params: {}, loader: without });
+
+        expect(without).toHaveBeenCalledTimes(1);
+        expect(after).toEqual(['legacy task']);
+    });
+
+    it('the same held set in any order is one entry, and an unknown name is no module', async () => {
+        const a = { ...fakeCtx('t-M'), heldModules: ['ERP', 'CRM'] } as RequestContext;
+        const b = { ...fakeCtx('t-M'), heldModules: ['CRM', 'ERP', 'HR'] } as unknown as RequestContext;
+        const loader = jest.fn(async () => ['both']);
+
+        await cachedListRead({ ctx: a, entity: 'task', operation: 'list', params: {}, loader });
+        await cachedListRead({ ctx: b, entity: 'task', operation: 'list', params: {}, loader });
+
+        expect(loader).toHaveBeenCalledTimes(1);
+    });
+
+    it('the dashboard cache keys on them too', async () => {
+        const holding = { ...fakeCtx('t-M', 'u-1'), heldModules: ['ERP'] } as RequestContext;
+        const notHolding = fakeCtx('t-M', 'u-1');
+        const loader1 = jest.fn(async () => ({ openTasks: 3 }));
+        const loader2 = jest.fn(async () => ({ openTasks: 2 }));
+
+        await cachedDashboardRead({ ctx: holding, operation: 'executive', loader: loader1 });
+        const after = await cachedDashboardRead({ ctx: notHolding, operation: 'executive', loader: loader2 });
+
+        expect(loader2).toHaveBeenCalledTimes(1);
+        expect(after).toEqual({ openTasks: 2 });
+    });
+});
+
 describe('cachedListRead — invalidation via bumpEntityCacheVersion', () => {
     it('a version bump forces the next read to miss', async () => {
         const ctx = fakeCtx('t-1');

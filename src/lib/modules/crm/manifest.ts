@@ -12,6 +12,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
     home: 'crm',
     pages: ['crm', 'crm/accounts'],
     apis: ['crm/access', 'crm/accounts'],
+    orgPages: ['crm'],
     navigation: [
         { href: 'crm', labelKey: 'crm.nav.home' },
         { href: 'crm/accounts', labelKey: 'crm.nav.accounts' },

@@ -13,7 +13,7 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { getPermissionsForRole, PERMISSION_SCHEMA } from '@/lib/permissions';
+import { getPermissionsForRole, isRestrictedPermission, PERMISSION_SCHEMA, RESTRICTED_PERMISSION_KEYS } from '@/lib/permissions';
 import type { RequestContext } from '@/app-layer/types';
 import type { Role } from '@prisma/client';
 
@@ -413,6 +413,19 @@ describe('API Key Management — Revoke', () => {
 
 // ─── Scope coverage of PERMISSION_SCHEMA (#2225) ───
 
+/**
+ * A domain made only of RESTRICTED keys (U20: payroll, bank, treasury) is
+ * the one decision this test admits: no key reaches it, by decision, until
+ * a later phase decides with the owner how a machine may.
+ */
+const restrictedOnly = (domain: string): boolean => {
+    const actions: readonly string[] | undefined =
+        PERMISSION_SCHEMA[domain as keyof typeof PERMISSION_SCHEMA];
+    return actions !== undefined && actions.length > 0 && actions.every((action) =>
+        isRestrictedPermission(domain, action),
+    );
+};
+
 describe('API Key Scopes — every permission domain has a scope decision', () => {
     /**
      * `SCOPE_ACTION_MAP` cannot be DERIVED from `PERMISSION_SCHEMA` —
@@ -441,9 +454,23 @@ describe('API Key Scopes — every permission domain has a scope decision', () =
 
     it('every PermissionSet domain is reachable by a scoped key', () => {
         const unreachable = Object.keys(PERMISSION_SCHEMA).filter(
-            (domain) => !scopeResources.has(domain),
+            (domain) => !scopeResources.has(domain) && !restrictedOnly(domain),
         );
         expect(unreachable).toEqual([]);
+    });
+
+    it('no scope names a restricted key, and none reaches one, `*` included (U20)', () => {
+        const named = VALID_SCOPES.filter((s) => s !== '*' && restrictedOnly(s.split(':')[0]));
+        expect(named).toEqual([]);
+        const reached: string[] = [];
+        for (const scope of VALID_SCOPES) {
+            const perms = scopesToPermissions([scope]) as unknown as Record<string, Record<string, boolean>>;
+            for (const key of RESTRICTED_PERMISSION_KEYS) {
+                const [domain, action] = key.split('.');
+                if (perms[domain]?.[action] === true) reached.push(`${scope} -> ${key}`);
+            }
+        }
+        expect(reached).toEqual([]);
     });
 
     it('the three domains #2225 measured as missing are now scopable', () => {
@@ -536,8 +563,10 @@ describe('API Key Scopes — every domain the auth layer accepts is offerable', 
     });
 
     it('every PermissionSet domain has an operator-facing group', () => {
+        // A domain made only of restricted keys (U20) has no scope, so it has
+        // nothing to offer in a group either.
         const missing = Object.keys(PERMISSION_SCHEMA).filter(
-            (domain) => !declared.includes(domain),
+            (domain) => !declared.includes(domain) && !restrictedOnly(domain),
         );
         expect(missing).toEqual([]);
     });

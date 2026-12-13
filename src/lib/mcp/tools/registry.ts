@@ -56,6 +56,9 @@ import { canSee } from '../tool-visibility';
 import { READ_TOOL_ANNOTATIONS } from '../tool-annotations';
 import { conformsToOutputSchema, READ_TOOL_OUTPUT_SCHEMAS, structuredResultOf } from '../tool-output-schemas';
 import { readToolMounted } from '../mount-gated-tools';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { CRM_AGENT_TOOLS } from '@/lib/modules/crm/agent-tools';
+import { ERP_AGENT_TOOLS } from '@/lib/modules/erp/agent-tools';
 
 /**
  * The registered read tools — the full tenant-inspection suite. Each is a thin
@@ -159,9 +162,38 @@ export function loadableReadTools(inv: McpInvocation): ReadonlyArray<McpReadTool
  * identically.
  */
 function allReadTools(inv: McpInvocation): ReadonlyArray<McpReadTool<unknown>> {
-    const mounted = READ_TOOLS.filter((t) => readToolMounted(t.name));
+    const mounted = [
+        ...READ_TOOLS.filter((t) => readToolMounted(t.name)),
+        ...moduleReadToolsFor(inv.ctx.heldModules),
+    ];
     if (inv.externalTools.length === 0) return mounted;
     return [...mounted, ...(inv.externalTools as ReadonlyArray<McpReadTool<unknown>>)];
+}
+
+/**
+ * Each module's declared agent tools (Inflect Business P02.2b; U25), by the
+ * module that owns them. The dependency points from the engine to the module
+ * (the `SEAMS` entry in `eslint-rules/module-boundaries.js`), never back.
+ */
+export const MODULE_READ_TOOLS: Readonly<Record<GrantedModuleId, ReadonlyArray<McpReadTool<unknown>>>> = {
+    CRM: CRM_AGENT_TOOLS,
+    ERP: ERP_AGENT_TOOLS,
+};
+
+/**
+ * The module tools of the modules this request's workspace holds, and no
+ * other. A workspace that does not hold a module is neither offered its tools
+ * nor able to call one: the name does not resolve, so the call is a protocol
+ * error rather than a refusal (a tool the workspace was never sold is not a
+ * tool it was denied). Behind this, every module tool's key is switched off
+ * where the module is not held (`withHeldModules`), so the funnel's own check
+ * refuses it too. Held modules are read once per request, onto the context
+ * (`RequestContext.heldModules`); a context that names none holds none.
+ */
+export function moduleReadToolsFor(
+    held: readonly GrantedModuleId[] | null | undefined,
+): ReadonlyArray<McpReadTool<unknown>> {
+    return (held ?? []).flatMap((id) => MODULE_READ_TOOLS[id] ?? []);
 }
 
 

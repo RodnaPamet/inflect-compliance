@@ -22,6 +22,7 @@ describe('Epic O-2 — getOrgPermissions', () => {
             canSetThreatLevel: true,
             canSetMaturity: true,
             canManageAgentSwitches: true,
+            canManageModules: true,
             canManageOwners: true,
             canSwitchEvalNightlies: true,
         });
@@ -41,6 +42,7 @@ describe('Epic O-2 — getOrgPermissions', () => {
             canSetThreatLevel: true,
             canSetMaturity: true,
             canManageAgentSwitches: true,
+            canManageModules: true,
             canManageOwners: false,
             canSwitchEvalNightlies: false,
         });
@@ -59,6 +61,7 @@ describe('Epic O-2 — getOrgPermissions', () => {
             canSetThreatLevel: false,
             canSetMaturity: false,
             canManageAgentSwitches: false,
+            canManageModules: false,
             canManageOwners: false,
             canSwitchEvalNightlies: false,
         });

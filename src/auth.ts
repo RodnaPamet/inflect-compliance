@@ -31,6 +31,7 @@
 
 import type { NextAuthOptions, Session } from 'next-auth';
 import { coerceEdition } from '@/lib/edition/edition';
+import { coerceModulePolicy } from '@/lib/modules/policy';
 import type { JWT } from 'next-auth/jwt';
 import { getServerSession } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
@@ -98,6 +99,13 @@ export interface MembershipEntry {
      * edge refuses a path outside it; the server gates read the database.
      */
     edition?: 'AUDIT';
+    /**
+     * The organization's module policy, present only when it is `EXPLICIT`
+     * (Inflect Business P02.1b), so an ordinary claim is no larger. The edge
+     * holds such a workspace to the Platform surfaces and its modules; the
+     * server gates read the database.
+     */
+    modules?: 'EXPLICIT';
 }
 
 /**
@@ -260,7 +268,7 @@ export async function applyMembershipClaims(
                         select: {
                             slug: true,
                             id: true,
-                            organization: { select: { productEdition: true } },
+                            organization: { select: { productEdition: true, modulePolicy: true } },
                         },
                     },
                 },
@@ -327,6 +335,9 @@ export async function applyMembershipClaims(
                 tenantId: m.tenantId,
                 ...(coerceEdition(m.tenant.organization?.productEdition ?? null) === 'AUDIT'
                     ? { edition: 'AUDIT' as const }
+                    : {}),
+                ...(m.tenant.organization && coerceModulePolicy(m.tenant.organization.modulePolicy) === 'EXPLICIT'
+                    ? { modules: 'EXPLICIT' as const }
                     : {}),
             }));
         token.membershipsTruncated =

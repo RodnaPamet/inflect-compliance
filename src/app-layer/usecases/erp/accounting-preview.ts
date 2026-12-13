@@ -6,7 +6,7 @@
  */
 import type { RequestContext } from '@/app-layer/types';
 import { assertCanRead } from '@/app-layer/policies/common';
-import { assertTenantHoldsModule } from '@/lib/modules/tenant-modules';
+import { assertTenantHoldsModule } from '@/lib/server/module-grants.server';
 import { ERP_PREVIEW_TRIAL_BALANCE, type ErpPreviewLedgerAccount } from './preview-fixtures';
 
 export type { ErpPreviewLedgerAccount } from './preview-fixtures';
@@ -18,18 +18,18 @@ export interface ErpPreviewOverview {
     balanced: boolean;
 }
 
-function gate(ctx: RequestContext): void {
+async function gate(ctx: RequestContext): Promise<void> {
     assertCanRead(ctx);
-    assertTenantHoldsModule(ctx, 'ERP');
+    await assertTenantHoldsModule(ctx, 'ERP');
 }
 
-export function listErpPreviewTrialBalance(ctx: RequestContext): ErpPreviewLedgerAccount[] {
-    gate(ctx);
+export async function listErpPreviewTrialBalance(ctx: RequestContext): Promise<ErpPreviewLedgerAccount[]> {
+    await gate(ctx);
     return ERP_PREVIEW_TRIAL_BALANCE.map((a) => ({ ...a, name: { ...a.name } }));
 }
 
-export function getErpPreviewOverview(ctx: RequestContext): ErpPreviewOverview {
-    gate(ctx);
+export async function getErpPreviewOverview(ctx: RequestContext): Promise<ErpPreviewOverview> {
+    await gate(ctx);
     const debitCents = ERP_PREVIEW_TRIAL_BALANCE.reduce((n, a) => n + a.debitCents, 0);
     const creditCents = ERP_PREVIEW_TRIAL_BALANCE.reduce((n, a) => n + a.creditCents, 0);
     return { accounts: ERP_PREVIEW_TRIAL_BALANCE.length, debitCents, creditCents, balanced: debitCents === creditCents };

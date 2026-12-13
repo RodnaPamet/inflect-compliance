@@ -7,10 +7,10 @@
  */
 import type { RequestContext } from '@/app-layer/types';
 import { assertCanRead } from '@/app-layer/policies/common';
-import { assertTenantHoldsModule } from '@/lib/modules/tenant-modules';
+import { assertTenantHoldsModule } from '@/lib/server/module-grants.server';
 
-export function confirmErpAccess(ctx: RequestContext): { module: 'ERP' } {
+export async function confirmErpAccess(ctx: RequestContext): Promise<{ module: 'ERP' }> {
     assertCanRead(ctx);
-    assertTenantHoldsModule(ctx, 'ERP');
+    await assertTenantHoldsModule(ctx, 'ERP');
     return { module: 'ERP' };
 }

@@ -661,10 +661,12 @@ export const env = createEnv({
         // Read through `agentProfilesDecisionFor`.
         AGENT_PROFILES_TENANTS: z.string().optional(),
         // INFLECT BUSINESS MODULE PREVIEW (P01.1, U19 decided 2026-12-12):
-        // comma-separated tenant slugs that hold CRM / ERP before P02 builds
-        // grant rows. Unset names nobody, so CRM and ERP stay closed to every
-        // workspace in production until the operator names an internal one.
-        // Read only through `tenantHoldsModule` (`src/lib/modules/tenant-modules.ts`).
+        // comma-separated tenant slugs the release flag names for CRM / ERP.
+        // Since P02.1 a named workspace still holds a module only when its
+        // organization holds a live grant and it has not opted out. Unset names
+        // nobody, so CRM and ERP stay closed to every workspace in production
+        // until the operator names an internal one. Read only through
+        // `moduleFlagAdmits` (`src/lib/modules/tenant-modules.ts`).
         MODULE_PREVIEW_CRM_TENANTS: z.string().optional(),
         MODULE_PREVIEW_ERP_TENANTS: z.string().optional(),
         // MANAGED AGENTS IN THE CUSTOMER'S OWN ANTHROPIC WORKSPACE — the

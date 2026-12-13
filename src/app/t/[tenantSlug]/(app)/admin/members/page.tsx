@@ -59,6 +59,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { FormField } from '@/components/ui/form-field';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { ClientPeopleSection } from './ClientPeopleSection';
+import { RestrictedAccessCell, RestrictedAccessDialog } from './RestrictedAccessCell';
 
 // ─── Types ───
 
@@ -96,6 +97,8 @@ interface Member {
     activeSessionCount?: number;
     /** #3675 — FIRST / SECOND / THIRD, or null for "not declared". */
     lineOfDefence?: LineOfDefence | null;
+    /** P02.1c (U20) — the payroll, bank and treasury keys an OWNER granted. */
+    restrictedAccess?: string[];
 }
 
 const LINES_OF_DEFENCE = ['FIRST', 'SECOND', 'THIRD'] as const;
@@ -204,8 +207,13 @@ export default function MembersAdminPage() {
     // A member's line of defence (#3675, #3807) is set by an OWNER — the key
     // AND the built-in role, as `setMembershipLineOfDefence` asks — and never
     // on their own membership. The server refuses all three again.
-    const { role: viewerRole, userId: viewerUserId } = useTenantContext();
+    const { role: viewerRole, userId: viewerUserId, modules } = useTenantContext();
     const canSetLineOfDefence = canManageOwnerRoles && viewerRole === 'OWNER';
+    // Payroll, bank and treasury access (P02.1c, U20): shown while the
+    // workspace holds ERP, changed by an OWNER (the same two checks), on any
+    // membership including their own. `setMembershipRestrictedAccess` asks again.
+    const showRestrictedAccess = modules.erp === true;
+    const canSetRestrictedAccess = canSetLineOfDefence;
     const lineOfDefenceOptions: ComboboxOption[] = useMemo(
         () =>
             [UNDECLARED, ...LINES_OF_DEFENCE].map((v) => ({
@@ -287,6 +295,8 @@ export default function MembersAdminPage() {
 
     // Epic C.3 — sessions modal
     const [sessionsModalUser, setSessionsModalUser] = useState<Member | null>(null);
+    // The one payroll and bank access dialog (P02.1c), for the member named.
+    const [restrictedAccessFor, setRestrictedAccessFor] = useState<Member | null>(null);
     const [memberSessions, setMemberSessions] = useState<MemberSession[]>([]);
     const [sessionsLoading, setSessionsLoading] = useState(false);
     const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
@@ -1018,6 +1028,22 @@ export default function MembersAdminPage() {
                     );
                 },
             },
+            ...(showRestrictedAccess
+                ? [
+                      {
+                          id: 'restrictedAccess',
+                          header: t('members.restrictedAccess.column'),
+                          accessorFn: (m: Member) => (m.restrictedAccess ?? []).join(','),
+                          cell: ({ row }: { row: { original: Member } }) => (
+                              <RestrictedAccessCell
+                                  member={row.original}
+                                  canEdit={canSetRestrictedAccess}
+                                  onEdit={() => setRestrictedAccessFor(row.original)}
+                              />
+                          ),
+                      },
+                  ]
+                : []),
             {
                 id: 'status',
                 header: t('members.colStatus'),
@@ -1176,7 +1202,7 @@ export default function MembersAdminPage() {
         // changes — otherwise the inline edit row's combobox would
         // render with a stale selection.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [editingRoleId, pendingRole, pendingCustomRoleId, changingRole, customRoles, openMenuId, t, roleLabel, roleChangeOptions, canManageOwnerRoles, canSetLineOfDefence, viewerUserId, lineOfDefenceOptions, savingLineId, members],
+        [editingRoleId, pendingRole, pendingCustomRoleId, changingRole, customRoles, openMenuId, t, roleLabel, roleChangeOptions, canManageOwnerRoles, canSetLineOfDefence, viewerUserId, lineOfDefenceOptions, savingLineId, members, showRestrictedAccess, canSetRestrictedAccess],
     );
 
     // ─── Invites DataTable columns ───
@@ -1463,6 +1489,20 @@ export default function MembersAdminPage() {
             {edition === 'AUDIT' && canManageMembers && <ClientPeopleSection />}
 
             {/* Epic C.3 — sessions modal (Epic 54 Modal primitive) */}
+            {showRestrictedAccess && canSetRestrictedAccess && (
+                <RestrictedAccessDialog
+                    member={restrictedAccessFor}
+                    apiUrl={apiUrl}
+                    onClose={() => setRestrictedAccessFor(null)}
+                    onSaved={(memberId, next) => {
+                        const email = members.find((m) => m.id === memberId)?.user.email ?? '';
+                        setMembers((ms) => ms.map((m) => (m.id === memberId ? { ...m, restrictedAccess: next } : m)));
+                        setRestrictedAccessFor(null);
+                        setError(null);
+                        setSuccess(t('members.restrictedAccess.updated', { email }));
+                    }}
+                />
+            )}
             <Modal
                 showModal={sessionsModalUser !== null}
                 setShowModal={(open) => {

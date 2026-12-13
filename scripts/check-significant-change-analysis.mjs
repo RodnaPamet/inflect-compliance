@@ -69,6 +69,10 @@ const SIGNIFICANT_PATHS = [
     // staging, so a change here widens or narrows access for every workspace.
     /^src\/lib\/edition\/(?:edition|roles|tenant-edition)\.ts$/,
     /^src\/lib\/modules\/[^/]+$/,
+    // The module grants (P02.1): their one access reader, the organization's
+    // view of it, and their one writer.
+    /^src\/lib\/server\/(?:module-grants|org-modules)\.server\.ts$/,
+    /^src\/app-layer\/usecases\/org-module-grants\.ts$/,
     /^src\/app-layer\/context\.ts$/,
     /^src\/lib\/auth\/guard\.ts$/,
     /^src\/app\/t\/\[tenantSlug\]\/\(app\)\/layout\.tsx$/,
@@ -162,6 +166,8 @@ if (process.argv.includes('--self-test')) {
         ['the (app) layout is significant', isSignificant({ files: ['src/app/t/[tenantSlug]/(app)/layout.tsx'] }).significant, true],
         ['the ownership map is significant', isSignificant({ files: ['docs/inflect-business/ownership-map.json'] }).significant, true],
         ['a module\'s own manifest is NOT significant', isSignificant({ files: ['src/lib/modules/crm/manifest.ts'] }).significant, false],
+        ['the module grant reader is significant', isSignificant({ files: ['src/lib/server/module-grants.server.ts'] }).significant, true],
+        ['the module grant writer is significant', isSignificant({ files: ['src/app-layer/usecases/org-module-grants.ts'] }).significant, true],
         ['a CRM page is NOT significant', isSignificant({ files: ['src/app/t/[tenantSlug]/(app)/crm/layout.tsx'] }).significant, false],
         ['edition branding is NOT significant', isSignificant({ files: ['src/lib/edition/brand.ts'] }).significant, false],
         ['the access baseline is NOT significant (its widening has its own gate)', isSignificant({ files: ['docs/inflect-business/legacy-access-baseline.tsv'] }).significant, false],

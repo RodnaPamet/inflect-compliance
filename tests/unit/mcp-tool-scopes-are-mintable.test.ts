@@ -5,14 +5,19 @@
  * external, to a scope in `VALID_SCOPES`.
  */
 import { VALID_SCOPES } from '@/lib/auth/api-key-auth';
-import { READ_TOOLS } from '@/lib/mcp/tools/registry';
+import { MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
 import { PROPOSE_TOOLS } from '@/lib/mcp/tools/propose-tools';
 import { EXTERNAL_TOOL_RESOURCE_SCOPE } from '@/lib/mcp/tools/external-tools';
 
 const scopeOf = (s: { resource: string; action: string }) => `${s.resource}:${s.action}`;
 
 describe('every MCP tool checks a scope a key can carry', () => {
-    it.each([...READ_TOOLS, ...PROPOSE_TOOLS].map((t) => [t.name, scopeOf(t.resourceScope)]))(
+    it.each(
+        [...READ_TOOLS, ...Object.values(MODULE_READ_TOOLS).flat(), ...PROPOSE_TOOLS].map((t) => [
+            t.name,
+            scopeOf(t.resourceScope),
+        ]),
+    )(
         '%s checks %s',
         (_name, scope) => {
             expect(VALID_SCOPES).toContain(scope);

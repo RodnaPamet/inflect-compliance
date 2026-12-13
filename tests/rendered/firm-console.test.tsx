@@ -45,7 +45,7 @@ jest.mock('@/lib/org-context-provider', () => ({
     useOrgPermissions: () => ({ canDrillDown: true, canManageMembers: true, canCreateTenants: true }),
 }));
 jest.mock('@/components/layout/sidebar-collapse-context', () => ({ useSidebarCollapsed: () => false }));
-jest.mock('@/components/org-switcher', () => ({ OrgSwitcher: () => <div data-testid="org-switcher" /> }));
+jest.mock('@/components/modules/OrgModuleSwitcher', () => ({ OrgModuleSwitcher: () => <div data-testid="org-switcher" />, orgModuleHref: (o: string, m: string) => `/org/${o}/${m.toLowerCase()}` }));
 jest.mock('@/components/ui/tooltip', () => ({
     Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     DynamicTooltipWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
