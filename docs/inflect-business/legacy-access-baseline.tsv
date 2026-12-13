@@ -114,6 +114,8 @@ page	crm	-	REFUSE	REFUSE	REFUSE
 page	crm/[probe]	-	REFUSE	REFUSE	REFUSE
 page	crm/accounts	-	REFUSE	REFUSE	REFUSE
 page	crm/accounts/[accountId]	-	REFUSE	REFUSE	REFUSE
+page	crm/imports	-	REFUSE	REFUSE	REFUSE
+page	crm/imports/[importId]	-	REFUSE	REFUSE	REFUSE
 page	crm/leads	-	REFUSE	REFUSE	REFUSE
 page	crm/leads/[leadId]	-	REFUSE	REFUSE	REFUSE
 page	crm/people/[personId]	-	REFUSE	REFUSE	REFUSE
@@ -481,6 +483,7 @@ api	agent-365/work-iq	DELETE	ADMIT	ADMIT	REFUSE
 api	agent-proposals	GET	ADMIT	ADMIT	REFUSE
 api	agent-proposals/[id]/approve	POST	ADMIT	ADMIT	REFUSE
 api	agent-proposals/[id]/reject	POST	ADMIT	ADMIT	REFUSE
+api	agent-proposals/[id]/work-iq-approve	POST	ADMIT	ADMIT	REFUSE
 api	agent-proposals/bulk/reject	POST	ADMIT	ADMIT	REFUSE
 api	agent-proposals/compose	GET	ADMIT	ADMIT	REFUSE
 api	agent-proposals/compose	POST	ADMIT	ADMIT	REFUSE

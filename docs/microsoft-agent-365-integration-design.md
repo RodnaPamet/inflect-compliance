@@ -196,10 +196,23 @@ nothing the register has not granted.
   read into the journal. DRY_RUN records, PROPOSE_ONLY queues a proposal, and
   AUTOMATIC needs an approved parameter set, opens the row as any unattended
   write does, then sends it inside the run on the run's own token
-  (`sendWorkIqWriteInRun`, with the dispatch pass's claim and settling
+  (`sendWorkIqWrite`, with the dispatch pass's claim and settling
   rules). The dispatch pass never sends a Work IQ row: it leaves a fresh one
-  to its run and settles one never claimed after an hour FAILED. Approving a
-  Work IQ proposal is refused until the approver's sign-in exists (5b4b).
+  to its run and settles one never claimed after an hour FAILED.
+- **A person approving a Work IQ write sends it on their own sign-in** (Step
+  5b4b, `usecases/agent-365-work-iq-write-approval.ts`; owner decisions of
+  2026-12-13). On the proposals page a Work IQ write's Approve signs the
+  approver in with Microsoft through the customer's sign-in app, asking Work
+  IQ's scope directly (`POST /api/t/:slug/agent-proposals/:id/work-iq-approve`,
+  the approve route's gate, a person only). The shared Work IQ callback holds
+  the token to the approver's own account, then calls the ordinary
+  `approveAgentProposal` with it, so every rule of the queue applies; a first
+  signature of a tiered proposal sends nothing. `openApprovedExternalWrite`
+  makes the dispatch pass's PROPOSE_ONLY drift check with that token for an
+  update or a delete, opens the row and sends the write in the approver's
+  name. The token is used for that write and kept nowhere. Without it,
+  approving a Work IQ write is refused before anything is written, and so is
+  approving one whose connection moved off Work IQ or whose record changed.
 - The building blocks the plan reuses exist:
   - the `entra-id` connection provider
     (`src/app-layer/integrations/providers/entra-id/`), a customer-owned app
@@ -436,10 +449,10 @@ One pull request per step, each with its tests and an implementation note.
   the on-behalf-of token, and the claim at run admission. 5b4a is built:
   writes in a run (owner decisions of 2026-12-13): at AUTOMATIC a write is
   sent inside the run as the member, under an approved parameter set; the
-  background external-write dispatch never sends one. 5b4b: at PROPOSE_ONLY
-  it is sent when a person approves it, under the approver's own fresh
-  Microsoft sign-in (Work IQ's scope asked directly, the token used once and
-  never stored) and in their name. The
+  background external-write dispatch never sends one. 5b4b is built: at
+  PROPOSE_ONLY it is sent when a person approves it, under the approver's own
+  fresh Microsoft sign-in (Work IQ's scope asked directly, the token used
+  once and never stored) and in their name. The
   person pinning the tool list signs in with Microsoft for that one
   `tools/list` read, and the token is never stored (5b2).
 - **Step 6 — Teams and Outlook.** A messaging endpoint speaking the Activity

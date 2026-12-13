@@ -562,3 +562,34 @@ describe('a request the viewer composed', () => {
         expect(error.textContent).not.toContain('Server English sentence.');
     });
 });
+
+// ─── a Work IQ write (Agent 365 Step 5b4b) ──────────────────────────────────
+
+describe('a Work IQ write is approved through the approver\'s Microsoft sign-in', () => {
+    it('labels the button, and asks for the sign-in address rather than approving', async () => {
+        const fetchMock = mockFetch({ ok: true, body: { authorizeUrl: 'https://login.microsoftonline.com/authorize?x' } });
+        renderQueue([row({ kind: 'EXTERNAL_WRITE', approveSignsInWithMicrosoft: true })]);
+        const button = screen.getByTestId('proposal-approve-p1');
+        expect(button).toHaveTextContent(en('proposals.approveWithMicrosoft'));
+        await act(async () => {
+            button.click();
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/t/acme/agent-proposals/p1/work-iq-approve');
+        expect(fetchMock.mock.calls[0][0]).not.toMatch(/\/approve$/);
+        // The row stays: nothing was approved here.
+        expect(screen.getByTestId('proposal-approve-p1')).toBeInTheDocument();
+    });
+
+    it('says how the sign-in ended, as a notice or an error', () => {
+        render(
+            <AgentProposalsClient tenantSlug="acme" initialProposals={[]} canOperate workIqWriteOutcome="sent" />,
+        );
+        expect(screen.getByTestId('proposal-awaiting-second')).toHaveTextContent(en('proposals.workIqWrite.sent'));
+        cleanup();
+        render(
+            <AgentProposalsClient tenantSlug="acme" initialProposals={[]} canOperate workIqWriteOutcome="record_changed" />,
+        );
+        expect(screen.getByTestId('proposal-action-error')).toHaveTextContent(en('proposals.workIqWrite.record_changed'));
+    });
+});
