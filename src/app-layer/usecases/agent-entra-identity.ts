@@ -19,6 +19,11 @@
  *      identity row is not gated at all.
  *   4. NO WRITE LADDER. The connection is the consent: create and delete are
  *      direct Graph writes, each audited.
+ *   5. RETIREMENT DISABLES THE IDENTITY (`accountEnabled: false`) right after
+ *      the retirement commits (`disableEntraIdentityAfterRetirement`). It never
+ *      fails the retirement: a disable Graph did not confirm leaves the row
+ *      ACTIVE, and the agent page offers a retry. The identity stays visible,
+ *      disabled, in the customer's admin center.
  *
  * AUTHORITY ONLY NARROWS. The identity grants nothing in Inflect: no tool, no
  * scope, no rung. It can only stop a run.
@@ -40,7 +45,7 @@ import { runInTenantContext, runInGlobalContext } from '@/lib/db-context';
 import { forbidden, notFound, ConflictError } from '@/lib/errors/types';
 import { openTenantSecret } from '@/lib/security/tenant-sealed';
 import { emailKey } from '@/lib/identity/email-key';
-import { assertAgentGovernanceWrite } from '../policies/agent-governance.policies';
+import { assertAgentGovernanceWrite, meetsAgentGovernanceWrite } from '../policies/agent-governance.policies';
 import { assertCanRead } from '../policies/common';
 import { logEvent } from '../events/audit';
 import { ENTRA_GUID_SHAPE } from '../integrations/config-schema';
@@ -52,6 +57,7 @@ import {
 import {
     createAgentIdentity,
     deleteAgentIdentity,
+    disableAgentIdentity,
     readAgentIdentity,
     type AgentIdentityGraphFailure,
 } from '../integrations/providers/microsoft-agent-365/agent-identity';
@@ -202,7 +208,7 @@ export function displayNameFor(agent: { id: string; name: string }): string {
 
 /** What the register page shows about one agent's Entra identity. */
 export interface AgentEntraIdentityView {
-    state: 'NONE' | 'PENDING' | 'ACTIVE' | 'DELETED';
+    state: 'NONE' | 'PENDING' | 'ACTIVE' | 'DISABLED' | 'DELETED';
     entraObjectId: string | null;
     entraAppId: string | null;
     entraTenantId: string | null;
@@ -210,6 +216,19 @@ export interface AgentEntraIdentityView {
     sponsorObjectId: string | null;
     registeredAt: string | null;
     deletedAt: string | null;
+    disabledAt: string | null;
+}
+
+/**
+ * The agent page's whole answer: the identity, whether the workspace has a
+ * blueprint connection, and what THIS viewer is offered, decided here so the
+ * card computes none of it.
+ */
+export interface AgentEntraIdentityPageView {
+    identity: AgentEntraIdentityView;
+    connection: 'CONNECTED' | 'NONE' | 'AMBIGUOUS';
+    agentRetired: boolean;
+    offers: { register: boolean; remove: boolean; retryDisable: boolean };
 }
 
 const VIEW_SELECT = {
@@ -221,6 +240,7 @@ const VIEW_SELECT = {
     sponsorObjectId: true,
     registeredAt: true,
     deletedAt: true,
+    disabledAt: true,
 } as const;
 
 function toView(row: {
@@ -232,11 +252,12 @@ function toView(row: {
     sponsorObjectId: string | null;
     registeredAt: Date | null;
     deletedAt: Date | null;
+    disabledAt: Date | null;
 } | null): AgentEntraIdentityView {
     if (!row) {
         return {
             state: 'NONE', entraObjectId: null, entraAppId: null, entraTenantId: null,
-            blueprintAppId: null, sponsorObjectId: null, registeredAt: null, deletedAt: null,
+            blueprintAppId: null, sponsorObjectId: null, registeredAt: null, deletedAt: null, disabledAt: null,
         };
     }
     return {
@@ -248,24 +269,49 @@ function toView(row: {
         sponsorObjectId: row.sponsorObjectId,
         registeredAt: row.registeredAt?.toISOString() ?? null,
         deletedAt: row.deletedAt?.toISOString() ?? null,
+        disabledAt: row.disabledAt?.toISOString() ?? null,
     };
 }
 
-/** The register's view of one agent's identity. No Graph call. */
-export async function getAgentEntraIdentity(ctx: RequestContext, agentId: string): Promise<AgentEntraIdentityView> {
+/**
+ * The register's view of one agent's identity, and what this viewer may do
+ * with it. No Graph call and no decryption: the connection is counted, not
+ * opened.
+ */
+export async function getAgentEntraIdentity(ctx: RequestContext, agentId: string): Promise<AgentEntraIdentityPageView> {
     assertCanRead(ctx);
-    const row = await runInTenantContext(ctx, async (db) => {
+    const { agent, row, connections } = await runInTenantContext(ctx, async (db) => {
         const agent = await db.registeredAgent.findFirst({
             where: { id: agentId, tenantId: ctx.tenantId, deletedAt: null },
-            select: { id: true },
+            select: { id: true, status: true },
         });
         if (!agent) throw notFound('Agent not found');
-        return db.agentEntraIdentity.findFirst({
+        const row = await db.agentEntraIdentity.findFirst({
             where: { tenantId: ctx.tenantId, registeredAgentId: agentId },
             select: VIEW_SELECT,
         });
+        const connections = await db.integrationConnection.findMany({
+            where: { tenantId: ctx.tenantId, provider: MICROSOFT_AGENT_365_PROVIDER_ID, isEnabled: true },
+            select: { id: true },
+            take: 2,
+        });
+        return { agent, row, connections };
     });
-    return toView(row);
+    const identity = toView(row);
+    const connection = connections.length === 0 ? 'NONE' : connections.length > 1 ? 'AMBIGUOUS' : 'CONNECTED';
+    const agentRetired = agent.status === 'RETIRED';
+    const mayManage = meetsAgentGovernanceWrite(ctx, 'agent_registry') && !ctx.apiKeyId && !ctx.agentId;
+    return {
+        identity,
+        connection,
+        agentRetired,
+        offers: {
+            register: mayManage && !agentRetired && connection === 'CONNECTED'
+                && (identity.state === 'NONE' || identity.state === 'DELETED'),
+            remove: mayManage && (identity.state === 'ACTIVE' || identity.state === 'DISABLED'),
+            retryDisable: mayManage && agentRetired && identity.state === 'ACTIVE',
+        },
+    };
 }
 
 function assertPerson(ctx: RequestContext, act: string): void {
@@ -338,6 +384,7 @@ export async function registerAgentWithAgent365(ctx: RequestContext, agentId: st
                 registeredByUserId: ctx.userId,
                 deletedAt: null,
                 deletedByUserId: null,
+                disabledAt: null,
             },
             select: VIEW_SELECT,
         });
@@ -376,7 +423,7 @@ export async function removeAgentEntraIdentity(ctx: RequestContext, agentId: str
             select: { id: true, state: true, connectionId: true, entraObjectId: true },
         }),
     );
-    if (!row || row.state !== 'ACTIVE' || !row.entraObjectId) {
+    if (!row || (row.state !== 'ACTIVE' && row.state !== 'DISABLED') || !row.entraObjectId) {
         throw new ConflictError('This agent has no Microsoft Agent 365 identity to remove.', { reason: 'NO_ACTIVE_IDENTITY' });
     }
     const conn = await readAgent365Connection(tenantDb(ctx), ctx.tenantId, { connectionId: row.connectionId });
@@ -399,7 +446,7 @@ export async function removeAgentEntraIdentity(ctx: RequestContext, agentId: str
     const updated = await runInTenantContext(ctx, async (db) => {
         const out = await db.agentEntraIdentity.update({
             where: { id: row.id },
-            data: { state: 'DELETED', deletedAt: new Date(), deletedByUserId: ctx.userId },
+            data: { state: 'DELETED', deletedAt: new Date(), deletedByUserId: ctx.userId, disabledAt: null },
             select: VIEW_SELECT,
         });
         await logEvent(db, ctx, {
@@ -444,6 +491,7 @@ async function claim(
         registeredByUserId: ctx.userId,
         deletedAt: null,
         deletedByUserId: null,
+        disabledAt: null,
     };
     return runInTenantContext(ctx, async (db) => {
         const existing = await db.agentEntraIdentity.findFirst({
@@ -489,6 +537,111 @@ async function releaseClaim(ctx: RequestContext, claimId: string): Promise<void>
     await runInTenantContext(ctx, (db) =>
         db.agentEntraIdentity.deleteMany({ where: { id: claimId, tenantId: ctx.tenantId, state: 'PENDING' } }),
     );
+}
+
+// ── Retirement (owner decision 5) ───────────────────────────────────────────
+
+/** How the retirement's disable ended. */
+export type RetirementDisableOutcome = 'NO_IDENTITY' | 'DISABLED' | 'ALREADY_GONE' | 'FAILED';
+
+/**
+ * Disable the agent's Entra identity after its retirement committed. Called by
+ * `retireRegisteredAgent` with the retirement's own context, whose register
+ * key is the authorisation: the disable is part of that act. NEVER THROWS: the
+ * retirement has already happened, and a disable Graph did not confirm leaves
+ * the row ACTIVE for the agent page's retry, never marked DISABLED.
+ */
+export async function disableEntraIdentityAfterRetirement(
+    ctx: RequestContext,
+    agentId: string,
+): Promise<RetirementDisableOutcome> {
+    try {
+        return await disableActiveIdentity(ctx, agentId);
+    } catch {
+        return 'FAILED';
+    }
+}
+
+/**
+ * The agent page's retry of a retirement disable that did not complete: a
+ * person with the register key, on a RETIRED agent whose identity is still
+ * ACTIVE. Refuses by name when Graph does not confirm.
+ */
+export async function retryRetirementDisable(ctx: RequestContext, agentId: string): Promise<AgentEntraIdentityView> {
+    assertAgentGovernanceWrite(ctx, 'agent_registry');
+    assertPerson(ctx, 'Disabling an agent\'s Microsoft Agent 365 identity');
+    const agent = await runInTenantContext(ctx, (db) =>
+        db.registeredAgent.findFirst({
+            where: { id: agentId, tenantId: ctx.tenantId, deletedAt: null },
+            select: { status: true },
+        }),
+    );
+    if (!agent) throw notFound('Agent not found');
+    if (agent.status !== 'RETIRED') {
+        throw new ConflictError('Only a retired agent\'s identity is disabled from here.', { reason: 'AGENT_NOT_RETIRED' });
+    }
+    const outcome = await disableActiveIdentity(ctx, agentId);
+    if (outcome === 'NO_IDENTITY') {
+        throw new ConflictError('This agent has no active Microsoft Agent 365 identity to disable.', { reason: 'NO_ACTIVE_IDENTITY' });
+    }
+    if (outcome === 'FAILED') {
+        throw new ConflictError(
+            'Microsoft Entra did not confirm the disable. Check the Microsoft Agent 365 connection and try again.',
+            { reason: 'DISABLE_NOT_CONFIRMED' },
+        );
+    }
+    const row = await runInTenantContext(ctx, (db) =>
+        db.agentEntraIdentity.findFirst({ where: { tenantId: ctx.tenantId, registeredAgentId: agentId }, select: VIEW_SELECT }),
+    );
+    return toView(row);
+}
+
+async function disableActiveIdentity(ctx: RequestContext, agentId: string): Promise<RetirementDisableOutcome> {
+    const row = await runInTenantContext(ctx, (db) =>
+        db.agentEntraIdentity.findFirst({
+            where: { tenantId: ctx.tenantId, registeredAgentId: agentId, state: 'ACTIVE' },
+            select: { id: true, registeredAgentId: true, connectionId: true, entraObjectId: true },
+        }),
+    );
+    if (!row || !row.entraObjectId) return 'NO_IDENTITY';
+    const conn = await readAgent365Connection(tenantDb(ctx), ctx.tenantId, { connectionId: row.connectionId });
+    if (!conn.ok) return 'FAILED';
+    const issued = await requestBlueprintToken({
+        tenantId: conn.connection.entraTenantId,
+        clientId: conn.connection.blueprintAppId,
+        clientSecret: conn.connection.clientSecret,
+    });
+    if (!issued.ok) return 'FAILED';
+    const disabled = await disableAgentIdentity(issued.token, row.entraObjectId);
+    const gone = !disabled.ok && disabled.failure === 'NOT_FOUND';
+    if (!disabled.ok && !gone) return 'FAILED';
+
+    await runInTenantContext(ctx, async (db) => {
+        // Conditional on ACTIVE: a person removing it meanwhile wins.
+        await db.agentEntraIdentity.updateMany({
+            where: { id: row.id, state: 'ACTIVE' },
+            data: gone
+                ? { state: 'DELETED', deletedAt: new Date(), deletedByUserId: ctx.userId }
+                : { state: 'DISABLED', disabledAt: new Date() },
+        });
+        await logEvent(db, ctx, {
+            action: gone ? 'AGENT_ENTRA_IDENTITY_DELETED' : 'AGENT_ENTRA_IDENTITY_DISABLED',
+            entityType: 'RegisteredAgent',
+            entityId: row.registeredAgentId,
+            details: gone
+                ? 'The retired agent\'s Entra agent identity was already gone from Microsoft Entra'
+                : 'Disabled the retired agent\'s Entra agent identity',
+            detailsJson: {
+                category: 'access',
+                operation: 'revoke',
+                summary: gone
+                    ? 'Entra agent identity found already deleted at retirement'
+                    : 'Entra agent identity disabled after the agent was retired',
+            },
+            metadata: { entraObjectId: row.entraObjectId, alreadyGone: !disabled.ok },
+        });
+    });
+    return gone ? 'ALREADY_GONE' : 'DISABLED';
 }
 
 // ── The run gate (owner decision 3) ─────────────────────────────────────────

@@ -29,6 +29,7 @@
  *    refusals are the ones that put the fix in front of an operator at the
  *    moment they are asking for the thing.
  */
+import { disableEntraIdentityAfterRetirement } from './agent-entra-identity';
 import { AgentDataAccessScope, AgentStatus, SuggestionItemStatus } from '@prisma/client';
 
 import { assertCanRead } from '../policies/common';
@@ -1227,7 +1228,7 @@ function assertCanRetireAgent(ctx: RequestContext) {
 export async function retireRegisteredAgent(ctx: RequestContext, id: string) {
     assertCanRetireAgent(ctx);
     const now = new Date();
-    return runInTenantContext(ctx, async (db) => {
+    const retired = await runInTenantContext(ctx, async (db) => {
         const agent = await RegisteredAgentRepository.getLifecycleState(db, ctx, id);
         // Same shape whether absent or foreign, so a caller learns nothing
         // about another tenant's id space.
@@ -1254,6 +1255,14 @@ export async function retireRegisteredAgent(ctx: RequestContext, id: string) {
 
         return { id, status: 'RETIRED' as const, cascade };
     });
+    // AFTER the retirement commits, never inside it (#6337, owner decision of
+    // 2026-12-12): a registered agent's Entra agent identity is disabled in the
+    // customer's tenant. A Graph call inside the cascade's transaction would
+    // hold its locks across the network and could not be rolled back anyway.
+    // It never throws: the retirement stands, and a disable Graph did not
+    // confirm is reported here and offered as a retry on the agent page.
+    const entraIdentity = await disableEntraIdentityAfterRetirement(ctx, id);
+    return { ...retired, entraIdentity };
 }
 
 /**

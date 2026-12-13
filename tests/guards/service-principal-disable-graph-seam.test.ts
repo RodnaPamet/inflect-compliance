@@ -28,7 +28,9 @@
  *      identities it is the parent of: never an agent's own principal, which
  *      is what links 1-5 protect. Owner decision of 2026-12-12: those writes
  *      take no ladder, because each is a person's explicit act on one agent.
- *      It sends no PATCH (it has no disable), exactly one module imports it
+ *      Its one PATCH only DISABLES an identity (`accountEnabled: false`,
+ *      retirement; owner decision 2026-12-12) and nothing in it enables one;
+ *      exactly one module imports it
  *      (`usecases/agent-entra-identity.ts`), and nothing under `src/lib/mcp/`
  *      reaches either.
  *
@@ -153,9 +155,12 @@ describe('1. one Graph seam for the servicePrincipals resource', () => {
     });
 });
 
-describe('6. the Agent 365 identity client: no disable, one caller, not agent-facing', () => {
-    it('sends no PATCH: it can create, read and delete an agent identity, never disable a principal', () => {
-        expect(codeOf(textOf(AGENT365_CLIENT)).match(/['"]PATCH['"]/g) ?? []).toEqual([]);
+describe('6. the Agent 365 identity client: disables only, one caller, not agent-facing', () => {
+    it('its one PATCH only disables: accountEnabled false, and nothing in it enables an identity', () => {
+        const code = codeOf(textOf(AGENT365_CLIENT));
+        expect(code.match(/['"]PATCH['"]/g) ?? []).toHaveLength(1);
+        expect(code.split('JSON.stringify({ accountEnabled: false })')).toHaveLength(2);
+        expect(code.match(/accountEnabled:\s*true/g) ?? []).toEqual([]);
     });
 
     it('exactly one module imports it: the agent identity usecase', () => {

@@ -1,10 +1,15 @@
 /**
- * The three Graph calls Step 2 makes on an Entra agent identity, each as the
+ * The four Graph calls Step 2 makes on an Entra agent identity, each as the
  * customer's own blueprint (docs/microsoft-agent-365-integration-design.md):
  *
  *   create   POST   /beta/servicePrincipals/microsoft.graph.agentIdentity
  *   read     GET    /v1.0/servicePrincipals/{id}?$select=id,appId,accountEnabled
+ *   disable  PATCH  /beta/servicePrincipals/{id}  { accountEnabled: false }
  *   delete   DELETE /beta/servicePrincipals/{id}
+ *
+ * The PATCH only ever DISABLES (owner decision, 2026-12-12: retiring an agent
+ * disables its identity). Nothing here enables an identity: re-enabling is the
+ * customer's administrator's act in Entra.
  *
  * A blueprint holding `AgentIdentity.CreateAsManager` may create agent
  * identities and read, update and delete the ones it is the parent of, and
@@ -126,6 +131,28 @@ export async function deleteAgentIdentity(
     await res.body?.cancel().catch(() => undefined);
     if (res.status === 204 || res.status === 200) return { ok: true, alreadyGone: false };
     if (res.status === 404) return { ok: true, alreadyGone: true };
+    return { ok: false, failure: failureOf(res.status) };
+}
+
+/**
+ * Disable one agent identity (`accountEnabled: false`). A 404 is reported as
+ * NOT_FOUND, never as disabled: the row then says the identity is gone, which
+ * is a different fact.
+ */
+export async function disableAgentIdentity(
+    token: string,
+    objectId: string,
+): Promise<{ ok: true } | { ok: false; failure: AgentIdentityGraphFailure | 'NOT_FOUND' }> {
+    if (!ENTRA_GUID_SHAPE.test(objectId)) return { ok: false, failure: 'REJECTED' };
+    const res = await send(`${GRAPH_ORIGIN}/beta/servicePrincipals/${objectId}`, {
+        method: 'PATCH',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ accountEnabled: false }),
+    });
+    if (!res) return { ok: false, failure: 'UNREACHABLE' };
+    await res.body?.cancel().catch(() => undefined);
+    if (res.status === 204 || res.status === 200) return { ok: true };
+    if (res.status === 404) return { ok: false, failure: 'NOT_FOUND' };
     return { ok: false, failure: failureOf(res.status) };
 }
 

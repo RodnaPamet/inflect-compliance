@@ -3223,7 +3223,8 @@ model AgentServicePrincipalConfirmation {
 ///
 /// ONE row per agent, written only by `usecases/agent-entra-identity.ts`.
 /// `state` moves PENDING (claimed, Graph not yet answered) → ACTIVE (the
-/// identity exists) → DELETED (a person removed it); a failed create deletes
+/// identity exists) → DISABLED (the agent was retired; owner decision of
+/// 2026-12-12) or DELETED (a person removed it); a failed create deletes
 /// the PENDING row, and a PENDING row older than the claim window may be
 /// claimed again. Re-registering a DELETED row overwrites its ids; the audit
 /// trail keeps every earlier id.
@@ -3237,7 +3238,8 @@ model AgentEntraIdentity {
   /// The `microsoft-agent-365` connection the identity was made through. No
   /// FK: connections are disabled, not deleted, and the row must outlive an edit.
   connectionId       String
-  /// PENDING | ACTIVE | DELETED (CHECK in the migration).
+  /// PENDING | ACTIVE | DISABLED | DELETED (CHECK in the migrations). DISABLED
+  /// is set only after the agent's retirement, once Graph confirmed it.
   state              String
   /// The Entra tenant (GUID) and the blueprint's application id, as configured
   /// on the connection when the identity was created.
@@ -3253,6 +3255,8 @@ model AgentEntraIdentity {
   registeredAt       DateTime?
   deletedByUserId    String?
   deletedAt          DateTime?
+  /// When Graph confirmed the identity disabled (only in DISABLED).
+  disabledAt         DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

@@ -7,6 +7,9 @@
  * POST   — register the agent: create its Entra agent identity through the
  *          workspace's `microsoft-agent-365` blueprint, the owner as sponsor.
  *          201 with the identity. Refusals are 409 with a named `reason`.
+ * PATCH  — retry the retirement's disable of a RETIRED agent's identity, when
+ *          Graph did not confirm it at retirement (owner decision, 2026-12-12:
+ *          retiring disables the identity).
  * DELETE — delete the identity in Entra and mark it removed.
  *
  * ## Why `admin.agent_registry`, at the route
@@ -25,6 +28,7 @@ import {
     getAgentEntraIdentity,
     registerAgentWithAgent365,
     removeAgentEntraIdentity,
+    retryRetirementDisable,
 } from '@/app-layer/usecases/agent-entra-identity';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
@@ -43,6 +47,13 @@ export const POST = withApiErrorHandling(
     requirePermission<Params>('admin.agent_registry', async (_req: NextRequest, { params }, ctx) => {
         const { agentId } = await params;
         return jsonResponse(await registerAgentWithAgent365(ctx, agentId), { status: 201 });
+    }),
+);
+
+export const PATCH = withApiErrorHandling(
+    requirePermission<Params>('admin.agent_registry', async (_req: NextRequest, { params }, ctx) => {
+        const { agentId } = await params;
+        return jsonResponse(await retryRetirementDisable(ctx, agentId));
     }),
 );
 

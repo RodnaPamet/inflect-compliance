@@ -13,6 +13,10 @@
  *      an ACTIVE identity and refuses disabled, deleted and unreadable; an
  *      agent with none is not read.
  *   4. NO LADDER: register and remove are direct Graph writes, audited.
+ *   5. RETIREMENT DISABLES IT: `retireRegisteredAgent` sets the identity's
+ *      `accountEnabled` to false once the retirement commits; a disable Graph
+ *      does not confirm leaves the row ACTIVE for the page's retry, and never
+ *      undoes the retirement.
  * And: a failed create leaves no row; a removed identity can be registered
  * again; one tenant can neither see nor register another's agent.
  */
@@ -31,12 +35,13 @@ import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 import { sealTenantSecret } from '@/lib/security/tenant-sealed';
-import { createRegisteredAgent } from '@/app-layer/usecases/agent-registry';
+import { createRegisteredAgent, retireRegisteredAgent } from '@/app-layer/usecases/agent-registry';
 import {
     agentEntraIdentityRunRefusal,
     getAgentEntraIdentity,
     registerAgentWithAgent365,
     removeAgentEntraIdentity,
+    retryRetirementDisable,
 } from '@/app-layer/usecases/agent-entra-identity';
 import type { RequestContext } from '@/app-layer/types';
 
@@ -64,6 +69,8 @@ interface FauxIdentity { objectId: string; appId: string; accountEnabled: boolea
 const identities = new Map<string, FauxIdentity>();
 let createStatus = 201;
 let readStatus: number | null = null;
+let patchStatus: number | null = null;
+const patchBodies: unknown[] = [];
 const createBodies: unknown[] = [];
 
 function json(status: number, body: unknown): Response {
@@ -90,6 +97,14 @@ mockSafeFetch.mockImplementation(async (url, init) => {
         if (readStatus) return json(readStatus, {});
         const id = identities.get(m[1]);
         return id ? json(200, { id: id.objectId, appId: id.appId, accountEnabled: id.accountEnabled }) : json(404, {});
+    }
+    if (m && method === 'PATCH' && url.startsWith('https://graph.microsoft.com/beta/servicePrincipals/')) {
+        patchBodies.push(JSON.parse(String(init?.body)));
+        if (patchStatus) return json(patchStatus, {});
+        const id = identities.get(m[1]);
+        if (!id) return json(404, {});
+        id.accountEnabled = (JSON.parse(String(init?.body)) as { accountEnabled: boolean }).accountEnabled;
+        return new Response(null, { status: 204 });
     }
     if (m && method === 'DELETE') {
         const existed = identities.delete(m[1]);
@@ -160,7 +175,9 @@ afterAll(async () => {
 beforeEach(() => {
     createStatus = 201;
     readStatus = null;
+    patchStatus = null;
     createBodies.length = 0;
+    patchBodies.length = 0;
 });
 
 const reasonOf = async (p: Promise<unknown>): Promise<string | undefined> => {
@@ -178,7 +195,16 @@ describe('registering an agent with Agent 365', () => {
     it('is not gated before anybody registers it', async () => {
         expect(await agentEntraIdentityRunRefusal(T1, seeded[T1].agentId)).toBeNull();
         expect(mockSafeFetch).not.toHaveBeenCalledWith(expect.stringContaining('graph.microsoft.com'), expect.anything());
-        expect((await getAgentEntraIdentity(ctxFor(T1), seeded[T1].agentId)).state).toBe('NONE');
+        const page = await getAgentEntraIdentity(ctxFor(T1), seeded[T1].agentId);
+        expect(page).toMatchObject({
+            identity: { state: 'NONE' },
+            connection: 'CONNECTED',
+            agentRetired: false,
+            offers: { register: true, remove: false, retryDisable: false },
+        });
+        // A READER sees the state and is offered nothing.
+        expect((await getAgentEntraIdentity(ctxFor(T1, 'READER'), seeded[T1].agentId)).offers)
+            .toEqual({ register: false, remove: false, retryDisable: false });
     });
 
     it('creates the identity with the owner as sponsor, records it ACTIVE and audits it', async () => {
@@ -312,5 +338,73 @@ describe('two tenants', () => {
         expect(await reasonOf(registerAgentWithAgent365(ctxFor(T2), seeded[T1].agentId))).toBe('NotFoundError');
         expect(await agentEntraIdentityRunRefusal(T2, seeded[T1].agentId)).toBeNull();
         expect(createBodies).toHaveLength(0);
+    });
+});
+
+describe('retiring a registered agent disables its identity (decision 5)', () => {
+    const newAgent = async (name: string) => {
+        const host = await prisma.aiSystem.create({ data: { tenantId: T1, name: `Host ${name}`, ownerUserId: seeded[T1].ownerUserId } });
+        return createRegisteredAgent(ctxFor(T1), {
+            aiSystemId: host.id,
+            name,
+            autonomyLevel: 2,
+            dataAccessScope: 'READ_TENANT_DATA',
+            reversibility: 'COMPENSABLE',
+            provenance: 'FIRST_PARTY',
+            ownerUserId: seeded[T1].ownerUserId,
+        });
+    };
+    const rowOf = (agentId: string) =>
+        prisma.agentEntraIdentity.findFirstOrThrow({ where: { tenantId: T1, registeredAgentId: agentId } });
+
+    it('sets accountEnabled to false in Entra once the retirement commits, and audits it', async () => {
+        const agent = await newAgent(`Retiree ${SUITE}`);
+        await registerAgentWithAgent365(ctxFor(T1), agent.id);
+        const result = await retireRegisteredAgent(ctxFor(T1), agent.id);
+        expect(result.entraIdentity).toBe('DISABLED');
+        expect(patchBodies).toEqual([{ accountEnabled: false }]);
+        const row = await rowOf(agent.id);
+        expect(row.state).toBe('DISABLED');
+        expect(row.disabledAt).not.toBeNull();
+        expect(identities.get(row.entraObjectId!)!.accountEnabled).toBe(false);
+        expect(await prisma.auditLog.count({ where: { tenantId: T1, action: 'AGENT_ENTRA_IDENTITY_DISABLED', entityId: agent.id } })).toBe(1);
+        // A disabled identity can still be removed; nothing is offered but that.
+        const page = await getAgentEntraIdentity(ctxFor(T1), agent.id);
+        expect(page).toMatchObject({ agentRetired: true, offers: { register: false, remove: true, retryDisable: false } });
+        expect((await removeAgentEntraIdentity(ctxFor(T1), agent.id)).state).toBe('DELETED');
+    });
+
+    it('a disable Graph refuses never undoes the retirement, leaves the row ACTIVE, and is offered for retry', async () => {
+        const agent = await newAgent(`Unconfirmed ${SUITE}`);
+        await registerAgentWithAgent365(ctxFor(T1), agent.id);
+        patchStatus = 503;
+        const result = await retireRegisteredAgent(ctxFor(T1), agent.id);
+        expect(result.entraIdentity).toBe('FAILED');
+        expect((await prisma.registeredAgent.findUniqueOrThrow({ where: { id: agent.id } })).status).toBe('RETIRED');
+        expect((await rowOf(agent.id)).state).toBe('ACTIVE');
+        expect((await getAgentEntraIdentity(ctxFor(T1), agent.id)).offers.retryDisable).toBe(true);
+
+        expect(await reasonOf(retryRetirementDisable(ctxFor(T1), agent.id))).toBe('DISABLE_NOT_CONFIRMED');
+        patchStatus = null;
+        expect(await reasonOf(retryRetirementDisable(ctxFor(T1, 'READER'), agent.id))).toBe('ForbiddenError');
+        expect(await reasonOf(retryRetirementDisable(ctxFor(T1, 'OWNER', { apiKeyId: 'key_1' }), agent.id))).toBe('AGENT_365_PERSON_ONLY');
+        const retried = await retryRetirementDisable(ctxFor(T1), agent.id);
+        expect(retried.state).toBe('DISABLED');
+        expect(await reasonOf(retryRetirementDisable(ctxFor(T1), agent.id))).toBe('NO_ACTIVE_IDENTITY');
+    });
+
+    it('records an identity already gone from Entra as DELETED', async () => {
+        const agent = await newAgent(`Gone ${SUITE}`);
+        await registerAgentWithAgent365(ctxFor(T1), agent.id);
+        identities.delete((await rowOf(agent.id)).entraObjectId!);
+        expect((await retireRegisteredAgent(ctxFor(T1), agent.id)).entraIdentity).toBe('ALREADY_GONE');
+        expect((await rowOf(agent.id)).state).toBe('DELETED');
+    });
+
+    it('does nothing for an agent with no identity, and refuses the retry on a live agent', async () => {
+        const agent = await newAgent(`Plain ${SUITE}`);
+        expect(await reasonOf(retryRetirementDisable(ctxFor(T1), agent.id))).toBe('AGENT_NOT_RETIRED');
+        expect((await retireRegisteredAgent(ctxFor(T1), agent.id)).entraIdentity).toBe('NO_IDENTITY');
+        expect(patchBodies).toHaveLength(0);
     });
 });
