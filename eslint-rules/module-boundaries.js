@@ -56,6 +56,13 @@
  *      silent import. The task engine is Platform, not GRC, so it is listed
  *      in PLATFORM_APP_LAYER for every module.
  *
+ *   5. The agentic engine is Platform (U25). Module code loads no model or
+ *      agent SDK (AGENT_PACKAGES), and imports nothing from the engine's trees
+ *      (AGENT_ENGINE_TREES) but what AGENT_ENGINE_SEAMS lists: today, types
+ *      from `src/lib/mcp/tools/types` into `src/lib/modules/<m>/agent-tools`,
+ *      where the module declares its agent tools as data. The registry
+ *      imports that file (a SEAM) and the shared engine runs the tools.
+ *
  * `src/app/**` route-local code is already route-private for everybody
  * (`tests/guards/route-import-boundaries.test.ts`), so it is not repeated here.
  *
@@ -83,6 +90,11 @@ const SEAMS = [
         importer: 'src/lib/modules/registry',
         target: 'src/lib/modules/{m}/manifest',
         reason: 'P01.1: the registry imports one manifest per module; navigation, the gate and the switcher read modules only through it.',
+    },
+    {
+        importer: 'src/lib/mcp/tools/registry',
+        target: 'src/lib/modules/{m}/agent-tools',
+        reason: "U25: the one tool registry imports each module's declared agent tools and offers them only while the module's grant holds. The dependency points from the engine to the module, never back.",
     },
 ];
 
@@ -124,6 +136,79 @@ const FOREIGN_APP_LAYER = {
     CRM: [],
     ERP: [],
 };
+
+/**
+ * The agentic engine is Platform, and one (U25, owner decision 2026-12-13): a
+ * module plugs its agent tools in from its manifest, and the shared engine
+ * runs them through the one tool funnel, grants and kill switch. So module
+ * code loads no model or agent SDK of its own (a second runtime, a second key,
+ * a second sub-processor path), and takes from the engine's trees only the
+ * tool types it declares its tools with: enough to declare a tool, never
+ * enough to drive a run around the funnel.
+ */
+const AGENT_PACKAGES = [
+    /^@anthropic-ai\//,
+    /^openai$/,
+    /^@openai\//,
+    /^@google\/(?:genai|generative-ai)$/,
+    /^@google-cloud\/vertexai$/,
+    /^ai$/,
+    /^@ai-sdk\//,
+    /^langchain$/,
+    /^@langchain\//,
+    /^llamaindex$/,
+    /^@mistralai\//,
+    /^cohere-ai$/,
+    /^ollama$/,
+    /^@flue\//,
+    /^@earendil-works\//,
+    /^@modelcontextprotocol\//,
+];
+
+/** The engine's trees: a module imports from them only what AGENT_ENGINE_SEAMS lists. */
+const AGENT_ENGINE_TREES = ['src/lib/agentic/', 'src/lib/mcp/', 'src/lib/ai/'];
+
+/**
+ * What a module file may import from the engine's trees, each a reviewed
+ * decision with its reason. `importer` is a module path with `{m}` for the
+ * module's lower-case name; `path` is in PLATFORM_APP_LAYER's dialect;
+ * `typeOnly` admits `import type` and nothing that carries runtime code.
+ */
+const AGENT_ENGINE_SEAMS = [
+    {
+        importer: 'src/lib/modules/{m}/agent-tools',
+        path: 'src/lib/mcp/tools/types',
+        typeOnly: true,
+        reason: "U25: a module declares its agent tools as data, typed by the shared tool types. The registry imports the file and offers the tools while the module's grant holds; handlers call the module's own usecases.",
+    },
+];
+
+/** True when a bare package specifier is a model or agent SDK. */
+function isAgentPackage(specifier) {
+    if (typeof specifier !== 'string' || specifier.startsWith('.') || specifier.startsWith('@/')) return false;
+    return AGENT_PACKAGES.some((re) => re.test(specifier));
+}
+
+/** The engine tree a repository path lies in, or null. */
+function agentEngineTreeOf(targetRel) {
+    const p = stripExtension(targetRel);
+    return AGENT_ENGINE_TREES.find((tree) => p.startsWith(tree) || p === tree.slice(0, -1)) ?? null;
+}
+
+/**
+ * The AGENT_ENGINE_SEAMS entry that admits this import into the engine's
+ * trees from a file of `module`, or null. `isTypeOnly` says the load brings
+ * in types and no runtime code.
+ */
+function agentEngineSeamFor(module, importerRel, targetRel, isTypeOnly) {
+    const importer = stripExtension(importerRel);
+    const m = String(module).toLowerCase();
+    return (
+        AGENT_ENGINE_SEAMS.find(
+            (e) => importer === e.importer.replace('{m}', m) && matchesEntry(targetRel, e) && (isTypeOnly || !e.typeOnly),
+        ) ?? null
+    );
+}
 
 function toPosix(p) {
     return String(p).split(path.sep).join('/');
@@ -195,6 +280,12 @@ module.exports = {
     SEAMS,
     PLATFORM_APP_LAYER,
     FOREIGN_APP_LAYER,
+    AGENT_PACKAGES,
+    AGENT_ENGINE_TREES,
+    AGENT_ENGINE_SEAMS,
+    isAgentPackage,
+    agentEngineTreeOf,
+    agentEngineSeamFor,
     stripExtension,
     modulesOfPath,
     moduleOfPath,

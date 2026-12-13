@@ -4811,14 +4811,19 @@ job, schema file, role and side door (P00, #6347). A file belongs to a module
 when a segment of its path is `crm` / `erp` or starts `crm-` / `erp-`
 (`eslint-rules/module-boundaries.js`, the ONE rule every check reads); any
 other file is legacy, so misplaced module code can reach neither a module's
-internals nor its tables. Five checks hold the line, none with an allowlist
+internals nor its tables. Seven checks hold the line, none with an allowlist
 beyond the two empty, reviewed grant lists and the task look-alikes:
 
 - **Imports** (`local/module-boundaries`): another module only through its
   contract (`src/lib/modules/<m>/contract.ts` or `contract/**`); a contract
   imports none of its own internals; legacy code imports no module code but
-  through `SEAMS` (the registry reading manifests); a module imports from
-  `src/app-layer/` only `PLATFORM_APP_LAYER`, never a GRC or Audit usecase.
+  through `SEAMS` (the registry reading manifests, the tool registry reading
+  each module's `agent-tools.ts`); a module imports from `src/app-layer/` only
+  `PLATFORM_APP_LAYER`, never a GRC or Audit usecase; a module loads no model
+  or agent SDK (`AGENT_PACKAGES`) and takes from `src/lib/agentic`,
+  `src/lib/mcp` and `src/lib/ai` only `import type` from
+  `src/lib/mcp/tools/types`, in `src/lib/modules/<m>/agent-tools.ts`
+  (`AGENT_ENGINE_SEAMS`).
 - **Data** (`tests/guardrails/module-data-access.test.ts`): module code reads
   and writes its own and Platform models, reads a model shared with it through
   the delegate only (never a write, never raw SQL); legacy code touches no CRM
@@ -4838,6 +4843,24 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   import), never a key from a module model into a task table and never a
   delegate call or raw SQL on one. The engine grows no new key into a domain
   model either. The legacy look-alikes are listed with reasons and only shrink.
+- **One admin console** (`module-admin-console`; U24, owner decision
+  2026-12-13): the console and the Platform settings it names (members, roles,
+  sign-in, keys, security, notifications, integrations, billing, workspace
+  settings, AI) are PLATFORM. A module's settings are a section at
+  `admin/crm…` / `admin/erp…`, never a `settings`, `admin` or `config`
+  segment under the module's own pages, and never nested under another console
+  root (`admin/modules` is OWNER-only by its route rule, and a nested section
+  inherits that by prefix). The organization's module grants (U26) are
+  PLATFORM when P02 adds them.
+- **One agentic engine** (`module-agent-engine`; U25): runs, the proposal
+  queue, the AI settings, the organization's engine switches and the engine
+  jobs are PLATFORM; the full register (`agents`, `admin/agents`) stays GRC,
+  since module users get the lightweight builder (P11), not the register. No
+  module model, enum, job or route is agent machinery of its own (a name that
+  says LLM, prompt, embedding, copilot, MCP, A2A, an agent's run, profile,
+  tool or session, a model or tool call; "agent" alone never matches), and
+  module code touches no `agentic.prisma` table, nor `AiDecisionLog` or
+  `AgentActionReceipt`, whatever the map says their owner is.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
@@ -4847,7 +4870,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   without the module (never declarable). A new profile column must be
   classified in its `PROFILE_MODULES` first.
 
-See `docs/implementation-notes/2026-12-13-module-boundary-checks.md`.
+See `docs/implementation-notes/2026-12-13-module-boundary-checks.md` and
+`docs/implementation-notes/2026-12-13-module-admin-and-agent-engine.md`.
 
 ## Testing Conventions
 
