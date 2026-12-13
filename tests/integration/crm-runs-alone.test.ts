@@ -14,6 +14,12 @@
  *   - LEGACY, a legacy workspace flagged for CRM whose organization holds no
  *     grant.
  *
+ * P04.H adds the deal pipeline: the five-deal fixture through the real deal
+ * routes in ALONE (a move replayed, refused when changed, across a stage
+ * reorder, totals reconciled by currency), a demoted seller refused at the
+ * next request, the deal usecases and routes refused in LEGACY, and in
+ * SWITCHED a move's consumer held back while CRM is switched off.
+ *
  * Every gate is the real one: the API gate the context builders call, the
  * page gates the layouts call, the usecases' own module check, and the route
  * handlers themselves, reached with a workspace API key (`*`, which resolves
@@ -52,6 +58,10 @@ import { submitCrmIntake } from '@/app-layer/usecases/crm/intake-public';
 import { exportCrmImportRejects, getCrmImport, listCrmImports, mapCrmImport, stageCrmImport } from '@/app-layer/usecases/crm/imports';
 import { commitCrmImport } from '@/app-layer/usecases/crm/import-commit';
 import { crmEmailHash } from '@/app-layer/usecases/crm/records';
+import { createCrmDeal, getCrmDeal, listCrmAccountDeals, listCrmDeals, summarizeCrmPipeline } from '@/app-layer/usecases/crm/deals';
+import { moveCrmDeal } from '@/app-layer/usecases/crm/deal-moves';
+import { listCrmPipelines } from '@/app-layer/usecases/crm/pipelines';
+import { dispatchModuleOutbox } from '@/app-layer/jobs/module-outbox-dispatch';
 import * as accountsRoute from '@/app/api/t/[tenantSlug]/crm/accounts/route';
 import * as leadsRoute from '@/app/api/t/[tenantSlug]/crm/leads/route';
 import * as convertRoute from '@/app/api/t/[tenantSlug]/crm/leads/[leadId]/convert/route';
@@ -63,6 +73,13 @@ import * as rejectsRoute from '@/app/api/t/[tenantSlug]/crm/imports/[importId]/r
 import * as erpAccessRoute from '@/app/api/t/[tenantSlug]/erp/access/route';
 import * as controlsRoute from '@/app/api/t/[tenantSlug]/controls/route';
 import * as intakeRoute from '@/app/api/crm-intake/[publicId]/route';
+import * as dealsRoute from '@/app/api/t/[tenantSlug]/crm/deals/route';
+import * as dealRoute from '@/app/api/t/[tenantSlug]/crm/deals/[dealId]/route';
+import * as movesRoute from '@/app/api/t/[tenantSlug]/crm/deals/[dealId]/moves/route';
+import * as pipelinesRoute from '@/app/api/t/[tenantSlug]/crm/pipelines/route';
+import * as reportRoute from '@/app/api/t/[tenantSlug]/crm/reports/pipeline/route';
+import * as adminPipelinesRoute from '@/app/api/t/[tenantSlug]/admin/crm/pipelines/route';
+import * as stageOrderRoute from '@/app/api/t/[tenantSlug]/admin/crm/pipelines/[pipelineId]/stage-order/route';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(240_000);
@@ -81,9 +98,10 @@ const saved = { crm: process.env.MODULE_PREVIEW_CRM_TENANTS, erp: process.env.MO
 const orgId: Record<string, string> = {};
 const owner: Record<string, string> = {};
 const key: Record<string, string> = {};
+/** People added by a test (a seller, later demoted), deleted with the owners. */
+const extraUsers: string[] = [];
 
-async function ctxOf(tenantId: string): Promise<RequestContext> {
-    const userId = owner[tenantId];
+async function ctxOf(tenantId: string, userId: string = owner[tenantId]): Promise<RequestContext> {
     const t = await resolveTenantContext({ tenantId }, userId);
     return makeRequestContext(t.role, {
         requestId: randomUUID(),
@@ -106,9 +124,9 @@ async function call(
     method: string,
     path: string,
     params: Record<string, string>,
-    opts: { key?: string; body?: unknown } = {},
+    opts: { key?: string; body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<Response> {
-    const headers = new Headers();
+    const headers = new Headers(opts.headers);
     if (opts.key) headers.set('authorization', `Bearer ${opts.key}`);
     let body: BodyInit | undefined;
     if (opts.body instanceof FormData) body = opts.body;
@@ -198,6 +216,11 @@ afterAll(async () => {
     }
     const inTenants = { where: { tenantId: { in: TENANTS } } };
     await deleteAuditRowsForTenants(prisma, TENANTS);
+    await prisma.moduleOutboxEvent.deleteMany(inTenants);
+    await prisma.crmStageChange.deleteMany(inTenants);
+    await prisma.crmDeal.deleteMany(inTenants);
+    await prisma.crmStage.deleteMany(inTenants);
+    await prisma.crmPipeline.deleteMany(inTenants);
     await prisma.crmImportJournalEntry.deleteMany(inTenants);
     await prisma.crmImportAlias.deleteMany(inTenants);
     await prisma.crmImportRow.deleteMany(inTenants);
@@ -216,9 +239,11 @@ afterAll(async () => {
     await prisma.tenantModuleOptOut.deleteMany(inTenants);
     await prisma.tenant.updateMany({ where: { id: { in: TENANTS } }, data: { deletedAt: new Date() } });
     await prisma.tenantMembership.deleteMany(inTenants);
+    // The system user a CRM job would act as, if one ran.
+    await prisma.user.deleteMany({ where: { id: { in: TENANTS.map((t) => `sys_${t}`) } } });
     await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } });
     await prisma.organization.deleteMany({ where: { id: { in: Object.values(orgId) } } });
-    const userIds = Object.values(owner);
+    const userIds = [...Object.values(owner), ...extraUsers];
     await deleteAuditRowsForUsers(prisma, userIds);
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.$disconnect();
@@ -343,6 +368,179 @@ describe('a workspace holding CRM and nothing else (GRC, Audit and ERP off)', ()
     });
 });
 
+
+interface MoneyTotal { currency: string; count: number; sumMinor: string; sum: string }
+interface Summary {
+    stages: Array<{ stageId: string; name: string; kind: string; count: number; totals: MoneyTotal[] }>;
+    totals: { all: MoneyTotal[]; open: MoneyTotal[]; won: MoneyTotal[]; lost: MoneyTotal[] };
+    filters: Record<string, string>;
+}
+interface DealBody { id: string; version: number; stageId: string; amountMinor: number; currency: string }
+interface PipelineBody { id: string; version: number; stages: Array<{ id: string; name: string; kind: string }> }
+const eurOf = (totals: MoneyTotal[]) => totals.find((x) => x.currency === 'EUR')?.sum ?? '0.00';
+/** A refusal's reason, from the error envelope every route answers. */
+const reasonOf = async (res: Response) => ((await res.json()) as { error?: { details?: { reason?: string } } }).error?.details?.reason;
+
+describe('the deal pipeline in a workspace holding CRM alone (P04.H)', () => {
+    /** The five deals' ids by title, made through the routes in the first case and read by the next. */
+    const deals: Record<string, string> = {};
+
+    it('runs the five-deal fixture through the real routes: a move replayed, refused when changed, across a reorder, and totals by currency', async () => {
+        const k = key[ALONE];
+        const base = `/api/t/${ALONE}/crm`;
+        const p = { tenantSlug: ALONE };
+        const json = async <T,>(res: Response, status: number): Promise<T> => {
+            expect({ status: res.status }).toEqual({ status });
+            return (await res.json()) as T;
+        };
+
+        const accounts: Record<string, string> = {};
+        for (const name of ['Albatross Holdings', 'Brightwater Supply', 'Cedar Partners']) {
+            accounts[name] = (await json<{ id: string }>(await call(accountsRoute.POST, 'POST', `${base}/accounts`, p, { key: k, body: { name } }), 201)).id;
+        }
+        const { items: pipelines } = await json<{ items: PipelineBody[] }>(await call(pipelinesRoute.GET, 'GET', `${base}/pipelines`, p, { key: k }), 200);
+        const pipeline = pipelines[0];
+        const stage = (name: string) => pipeline.stages.find((x) => x.name === name)!.id;
+        const seed: Array<[string, string, string, string]> = [
+            ['Albatross renewal', 'Albatross Holdings', '1250', 'New'],
+            ['Brightwater fit-out', 'Brightwater Supply', '4800.00', 'Quote'],
+            ['Cedar support', 'Cedar Partners', '3400', 'Negotiation'],
+            ['Albatross licences', 'Albatross Holdings', '12000', 'Negotiation'],
+            ['Brightwater rollout', 'Brightwater Supply', '8500', 'Quote'],
+        ];
+        for (const [title, account, amount, at] of seed) {
+            const body = { accountId: accounts[account], title, amount, stageId: stage(at), expectedCloseDate: '2027-03-31' };
+            const headers = { 'idempotency-key': `create-${SUITE}-${title.replace(/\W/g, '')}` };
+            const made = await json<{ deal: DealBody; replayed: boolean }>(await call(dealsRoute.POST, 'POST', `${base}/deals`, p, { key: k, body, headers }), 201);
+            deals[title] = made.deal.id;
+            // A retried create returns the recorded deal.
+            const again = await json<{ deal: DealBody; replayed: boolean }>(await call(dealsRoute.POST, 'POST', `${base}/deals`, p, { key: k, body, headers }), 200);
+            expect({ id: again.deal.id, replayed: again.replayed }).toEqual({ id: made.deal.id, replayed: true });
+        }
+        const read = async (title: string) =>
+            (await json<{ deal: DealBody }>(await call(dealRoute.GET, 'GET', `${base}/deals/${deals[title]}`, { ...p, dealId: deals[title] }, { key: k }), 200)).deal;
+        const move = (title: string, body: Record<string, unknown>, headers?: Record<string, string>) =>
+            call(movesRoute.POST, 'POST', `${base}/deals/${deals[title]}/moves`, { ...p, dealId: deals[title] }, { key: k, body, headers });
+        for (const title of ['Albatross licences', 'Brightwater rollout']) {
+            const deal = await read(title);
+            await json(await move(title, { stageId: stage('Won'), expectedVersion: deal.version, commandId: `won-${SUITE}-${deal.version}-${title.length}` }), 201);
+        }
+        const report = async () => json<Summary>(await call(reportRoute.GET, 'GET', `${base}/reports/pipeline`, p, { key: k }), 200);
+        const before = await report();
+        expect(before.totals.all).toEqual([{ currency: 'EUR', count: 5, sumMinor: '2995000', sum: '29950.00' }]);
+        expect([eurOf(before.totals.open), eurOf(before.totals.won)]).toEqual(['9450.00', '20500.00']);
+
+        // The gate: €1,250 from New to Negotiation, sent with the Idempotency-Key header.
+        const renewal = await read('Albatross renewal');
+        const command = { 'idempotency-key': `move-${SUITE}-gate` };
+        const toNegotiation = { stageId: stage('Negotiation'), expectedVersion: renewal.version };
+        const first = await json<{ result: unknown; change: { id: string }; replayed: boolean }>(await move('Albatross renewal', toNegotiation, command), 201);
+        expect(first.result).toEqual({ stageId: stage('Negotiation'), version: renewal.version + 1 });
+        // Submitted twice: the first result.
+        const second = await json<typeof first>(await move('Albatross renewal', toNegotiation, command), 200);
+        expect({ change: second.change.id, result: second.result, replayed: second.replayed }).toEqual({ change: first.change.id, result: first.result, replayed: true });
+        // The stages are reordered during the retry (the admin console's own route): still the first result.
+        const open = pipeline.stages.filter((x) => x.kind === 'OPEN').map((x) => x.id);
+        await json(
+            await call(stageOrderRoute.PUT, 'PUT', `/api/t/${ALONE}/admin/crm/pipelines/${pipeline.id}/stage-order`, { ...p, pipelineId: pipeline.id }, {
+                key: k,
+                body: { stageIds: [...open].reverse(), expectedVersion: pipeline.version },
+            }),
+            200,
+        );
+        const third = await json<typeof first>(await move('Albatross renewal', toNegotiation, command), 200);
+        expect(third.change.id).toBe(first.change.id);
+        // The destination changed on a later submission: refused, and the deal stays where the first move put it.
+        const changed = await move('Albatross renewal', { stageId: stage('Quote'), expectedVersion: renewal.version }, command);
+        expect({ status: changed.status, reason: await reasonOf(changed) }).toEqual({
+            status: 409,
+            reason: 'CRM_DEAL_COMMAND_REUSED',
+        });
+        // Two commands reusing one identifier: the same id on another deal is refused too.
+        const cedar = await read('Cedar support');
+        expect((await move('Cedar support', { stageId: stage('Quote'), expectedVersion: cedar.version }, command)).status).toBe(409);
+        expect((await read('Albatross renewal')).stageId).toBe(stage('Negotiation'));
+        // One transition and one outbox event for the command.
+        const changes = await prisma.crmStageChange.findMany({ where: { tenantId: ALONE, commandId: command['idempotency-key'] } });
+        expect(changes).toHaveLength(1);
+        expect(await prisma.moduleOutboxEvent.count({ where: { tenantId: ALONE, entityType: 'CrmStageChange', entityId: changes[0].id } })).toBe(1);
+
+        const after = await report();
+        const column = (name: string) => after.stages.find((x) => x.name === name)!;
+        expect({ count: column('New').count, new: eurOf(column('New').totals), negotiation: eurOf(column('Negotiation').totals) }).toEqual({
+            count: 0,
+            new: '0.00',
+            negotiation: '4650.00',
+        });
+        expect([eurOf(after.totals.won), eurOf(after.totals.open), eurOf(after.totals.all), after.totals.all[0].count]).toEqual([
+            '20500.00',
+            '9450.00',
+            '29950.00',
+            5,
+        ]);
+
+        // A move into another pipeline without an explicit transfer is refused.
+        const other = await json<PipelineBody>(
+            await call(adminPipelinesRoute.POST, 'POST', `/api/t/${ALONE}/admin/crm/pipelines`, p, { key: k, body: { name: `Partners ${SUITE}` } }),
+            201,
+        );
+        const across = await move('Cedar support', { stageId: other.stages[0].id, expectedVersion: cedar.version, commandId: `across-${SUITE}` });
+        expect({ status: across.status, reason: await reasonOf(across) }).toEqual({
+            status: 400,
+            reason: 'CRM_DEAL_MOVE_ACROSS_PIPELINES',
+        });
+
+        // Reconcile by currency: a dollar deal is its own total, and each currency's list sums to its report total.
+        await json(
+            await call(dealsRoute.POST, 'POST', `${base}/deals`, p, {
+                key: k,
+                body: { accountId: accounts['Cedar Partners'], title: 'Cedar US pilot', amount: '2500.50', currency: 'USD', createKey: `usd-${SUITE}` },
+            }),
+            201,
+        );
+        const mixed = await report();
+        expect(mixed.totals.all.map((x) => [x.currency, x.count, x.sum])).toEqual([
+            ['EUR', 5, '29950.00'],
+            ['USD', 1, '2500.50'],
+        ]);
+        for (const total of mixed.totals.all) {
+            const query = new URLSearchParams({ ...mixed.filters, currency: total.currency }).toString();
+            const listed = await json<{ items: DealBody[] }>(await call(dealsRoute.GET, 'GET', `${base}/deals?${query}`, p, { key: k }), 200);
+            expect({ currency: total.currency, count: listed.items.length, sumMinor: String(listed.items.reduce((n, d) => n + d.amountMinor, 0)) }).toEqual({
+                currency: total.currency,
+                count: total.count,
+                sumMinor: total.sumMinor,
+            });
+        }
+    });
+
+    it('a seller demoted to a reader is refused at the next request, and a missing key never moves a deal', async () => {
+        const email = `seller-${SUITE}@example.test`;
+        const seller = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: 'Seller Alone' } })).id;
+        extraUsers.push(seller);
+        const membership = await prisma.tenantMembership.create({ data: { tenantId: ALONE, userId: seller, role: Role.EDITOR } });
+        const asSeller = await ctxOf(ALONE, seller);
+        expect(asSeller.appPermissions.crm.deals_manage).toBe(true);
+        const accountId = (await createCrmAccount(asSeller, { name: 'Demotion Trading' })).id;
+        const { deal } = await createCrmDeal(asSeller, { accountId, title: 'Demotion trial', amount: '700' });
+        const [pipeline] = await listCrmPipelines(asSeller);
+        const quote = pipeline.stages.find((x) => x.name === 'Quote')!.id;
+        const moved = await moveCrmDeal(asSeller, deal.id, { toStageId: quote, expectedVersion: deal.version, commandId: `demote-${SUITE}-1` });
+
+        await prisma.tenantMembership.update({ where: { id: membership.id }, data: { role: Role.READER } });
+        // The next request builds its context from the membership as it is now.
+        const asReader = await ctxOf(ALONE, seller);
+        expect(asReader.appPermissions.crm.deals_manage).toBe(false);
+        const newStage = pipeline.stages.find((x) => x.name === 'New')!.id;
+        await expect(
+            moveCrmDeal(asReader, deal.id, { toStageId: newStage, expectedVersion: moved.result.version, commandId: `demote-${SUITE}-2` }),
+        ).rejects.toMatchObject({ status: 403 });
+        // Seeing stays; working does not.
+        expect((await getCrmDeal(asReader, deal.id)).deal).toMatchObject({ stageId: quote, version: moved.result.version, canWork: false });
+        expect(await prisma.crmStageChange.count({ where: { tenantId: ALONE, dealId: deal.id } })).toBe(2);
+    });
+});
+
 describe('a workspace without CRM', () => {
     it('the API gate refuses every CRM route on disk, and the page gate sends every CRM page home', async () => {
         const admitted: string[] = [];
@@ -377,9 +575,20 @@ describe('a workspace without CRM', () => {
             await expect(exportCrmImportRejects(c, 'missing', { locale: 'en' })).rejects.toMatchObject(notGranted);
             await expect(readCrmConsentEligibility(c, { channel: 'EMAIL', value: 'a@example.test', purposeKey: 'news' } as never)).rejects.toMatchObject(notGranted);
             await expect(createCrmIntakeForm(c, { title: 'Contact' })).rejects.toMatchObject(notGranted);
+            // The deal pipeline (P04.H): reads, writes, the report and the account's Deals tab.
+            await expect(listCrmPipelines(c)).rejects.toMatchObject(notGranted);
+            await expect(listCrmDeals(c, {})).rejects.toMatchObject(notGranted);
+            await expect(summarizeCrmPipeline(c)).rejects.toMatchObject(notGranted);
+            await expect(createCrmDeal(c, { accountId: 'acc-missing', title: 'Nobody', amount: '1' })).rejects.toMatchObject(notGranted);
+            await expect(
+                moveCrmDeal(c, 'deal-missing', { toStageId: 'stage-missing', expectedVersion: 1, commandId: `nobody-${SUITE}` }),
+            ).rejects.toMatchObject(notGranted);
+            await expect(listCrmAccountDeals(c, 'acc-missing')).rejects.toMatchObject(notGranted);
         }
         expect(await prisma.crmAccount.count({ where: { tenantId: LEGACY } })).toBe(0);
         expect(await prisma.crmImportBatch.count({ where: { tenantId: LEGACY } })).toBe(0);
+        expect(await prisma.crmPipeline.count({ where: { tenantId: LEGACY } })).toBe(0);
+        expect(await prisma.crmDeal.count({ where: { tenantId: LEGACY } })).toBe(0);
     });
 
     it('a workspace key holds no CRM key and every CRM route answers 404', async () => {
@@ -392,6 +601,10 @@ describe('a workspace without CRM', () => {
             [accountsRoute.POST, 'POST', 'accounts', { name: 'Nobody Ltd' }],
             [searchRoute.GET, 'GET', 'search?q=x', undefined],
             [importsRoute.GET, 'GET', 'imports', undefined],
+            [pipelinesRoute.GET, 'GET', 'pipelines', undefined],
+            [dealsRoute.GET, 'GET', 'deals', undefined],
+            [dealsRoute.POST, 'POST', 'deals', { accountId: 'acc-missing', title: 'Nobody', amount: '1' }],
+            [reportRoute.GET, 'GET', 'reports/pipeline', undefined],
         ] as const) {
             const res = await call(handler, method, `/api/t/${LEGACY}/crm/${path}`, p, { key: key[LEGACY], body });
             expect({ path, method, status: res.status }).toEqual({ path, method, status: 404 });
@@ -454,6 +667,70 @@ describe('a workspace that switches CRM off, then on', () => {
         expect(await commitCrmImport(back, staged.batch.id)).toMatchObject({ created: 1, remaining: 0 });
         expect(await submitCrmIntake(form.publicId, enquiry)).toEqual({ status: 'RECEIVED' });
         expect(await prisma.crmLead.count({ where: { tenantId: SWITCHED } })).toBe(1);
+    });
+});
+
+describe('a deal moved while CRM is held, then CRM switched off (P04.H)', () => {
+    it('refuses the deal to a context built while held, and its consumer never applies the move: the dispatcher holds it back and the job pauses', async () => {
+        const held = await ctxOf(SWITCHED);
+        const account = await createCrmAccount(held, { name: 'Paused Outcome Ltd' });
+        const { deal } = await createCrmDeal(held, { accountId: account.id, title: 'Paused win', amount: '900' });
+        const [pipeline] = await listCrmPipelines(held);
+        const won = pipeline.stages.find((x) => x.kind === 'WON')!.id;
+        const moved = await moveCrmDeal(held, deal.id, { toStageId: won, expectedVersion: deal.version, commandId: `paused-${SUITE}` });
+        const event = await prisma.moduleOutboxEvent.findFirstOrThrow({ where: { tenantId: SWITCHED, entityId: moved.change.id } });
+
+        await prisma.tenantModuleOptOut.create({ data: { tenantId: SWITCHED, module: 'CRM' } });
+        try {
+            await expect(getCrmDeal(held, deal.id)).rejects.toMatchObject(notGranted);
+            await expect(summarizeCrmPipeline(held)).rejects.toMatchObject(notGranted);
+            await expect(
+                moveCrmDeal(held, deal.id, { toStageId: won, expectedVersion: moved.result.version, commandId: `paused-${SUITE}-2` }),
+            ).rejects.toMatchObject(notGranted);
+            const p = { tenantSlug: SWITCHED };
+            expect((await call(dealsRoute.GET, 'GET', `/api/t/${SWITCHED}/crm/deals`, p, { key: key[SWITCHED] })).status).toBe(404);
+            expect(
+                (
+                    await call(movesRoute.POST, 'POST', `/api/t/${SWITCHED}/crm/deals/${deal.id}/moves`, { ...p, dealId: deal.id }, {
+                        key: key[SWITCHED],
+                        body: { stageId: won, expectedVersion: moved.result.version, commandId: `paused-${SUITE}-3` },
+                    })
+                ).status,
+            ).toBe(404);
+
+            // The job, delivered anyway, pauses: the registry asks the grant when it runs.
+            const payload = {
+                tenantId: SWITCHED,
+                outboxEventId: event.id,
+                entityType: event.entityType,
+                entityId: event.entityId,
+                policyRevision: event.policyRevision,
+            };
+            const ran = await executorRegistry.execute('crm-deal-stage-changed', payload);
+            expect(ran).toMatchObject({ success: true, pausedFor: { module: 'CRM', reason: 'MODULE_NOT_HELD' } });
+            // The dispatcher holds the event back for good, and publishes nothing.
+            const published: string[] = [];
+            const pass = await dispatchModuleOutbox(
+                { tenantId: SWITCHED },
+                { isConsumer: async (name) => executorRegistry.has(name), publish: async (name) => void published.push(name) },
+            );
+            expect({ published, heldBack: pass.heldBack >= 1 }).toEqual({ published: [], heldBack: true });
+            expect(await prisma.moduleOutboxEvent.findUniqueOrThrow({ where: { id: event.id }, select: { heldBackCode: true, publishedAt: true, consumedAt: true } })).toEqual({
+                heldBackCode: 'MODULE_NOT_HELD',
+                publishedAt: null,
+                consumedAt: null,
+            });
+        } finally {
+            await prisma.tenantModuleOptOut.deleteMany({ where: { tenantId: SWITCHED, module: 'CRM' } });
+        }
+
+        // Back on: the deal is as it was, and the held-back event is never published, so the account stays a prospect.
+        const back = await ctxOf(SWITCHED);
+        expect((await getCrmDeal(back, deal.id)).deal).toMatchObject({ stageId: won, version: moved.result.version });
+        const again: string[] = [];
+        await dispatchModuleOutbox({ tenantId: SWITCHED }, { isConsumer: async () => true, publish: async (name) => void again.push(name) });
+        expect(again).toEqual([]);
+        expect((await prisma.crmAccount.findUniqueOrThrow({ where: { id: account.id }, select: { status: true } })).status).toBe('PROSPECT');
     });
 });
 
