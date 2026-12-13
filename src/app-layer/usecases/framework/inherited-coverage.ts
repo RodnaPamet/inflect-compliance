@@ -116,7 +116,9 @@ function classifyRequirement(
 export async function computeInheritedCoverage(
     ctx: RequestContext,
     frameworkKey: string,
+    opts: { now?: Date } = {},
 ): Promise<InheritedCoverageReport> {
+    const now = opts.now ?? new Date();
     assertCanViewFrameworks(ctx);
 
     return runInTenantContext(ctx, async (db) => {
@@ -158,6 +160,7 @@ export async function computeInheritedCoverage(
                     key: r.id,
                     requirementIds: idsByOwnRequirement.get(r.id) ?? [r.id],
                 })),
+                now,
             ),
         ]);
 
@@ -224,7 +227,12 @@ export interface InheritedReachSummary {
      * REVIEW_NEEDED). Only frameworks with at least one are present.
      */
     readonly reach: Readonly<Record<string, number>>;
-    /** TRUE when more frameworks qualified than `INHERITED_REACH_CANDIDATE_CAP`; the rest carry no hint. */
+    /**
+     * TRUE when the hint is built from less than the whole: more frameworks
+     * qualified than `INHERITED_REACH_CANDIDATE_CAP` (the rest carry no hint),
+     * OR a counted framework's own report was cut (its mapping-edge or
+     * requirement read hit its cap, so its count is a lower bound).
+     */
     readonly truncated: boolean;
 }
 
@@ -249,8 +257,12 @@ export interface InheritedReachSummary {
 export async function summariseInheritedReach(
     ctx: RequestContext,
     coverages: Readonly<Record<string, { readonly mapped: number; readonly total: number }>>,
+    opts: { now?: Date } = {},
 ): Promise<InheritedReachSummary> {
     assertCanViewFrameworks(ctx);
+    // One instant for every candidate, so the hints on one render are judged
+    // at the same moment rather than at each computation's own clock.
+    const now = opts.now ?? new Date();
 
     const { catalogue, sets } = await runInTenantContext(ctx, async (db) => ({
         catalogue: await loadFrameworkCatalogue(db),
@@ -286,14 +298,20 @@ export async function summariseInheritedReach(
         .sort();
 
     const chosen = candidates.slice(0, INHERITED_REACH_CANDIDATE_CAP);
-    const settled = await Promise.allSettled(chosen.map((key) => computeInheritedCoverage(ctx, key)));
+    const settled = await Promise.allSettled(
+        chosen.map((key) => computeInheritedCoverage(ctx, key, { now })),
+    );
 
     const reach: Record<string, number> = {};
+    // A counted framework whose own report was cut makes the hint a lower
+    // bound, and the summary says so rather than dropping the report's flag.
+    let reportCut = false;
     settled.forEach((result, i) => {
         if (result.status !== 'fulfilled') return;
+        if (result.value.truncated) reportCut = true;
         const reached = result.value.summary.partiallyCovered + result.value.summary.reviewNeeded;
         if (reached > 0) reach[chosen[i]] = reached;
     });
 
-    return { reach, truncated: candidates.length > chosen.length };
+    return { reach, truncated: candidates.length > chosen.length || reportCut };
 }

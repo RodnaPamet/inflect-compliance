@@ -109,6 +109,11 @@ export interface InheritedCoverageResult {
      * TRUE when more edges landed on the targets than `MAPPING_EDGE_CAP`, so
      * `routes` is built from a subset. Held as a fact rather than inferred: a
      * read capped at N cannot tell "N edges" from "the first N of more".
+     *
+     * The subset is the edges with the LOWEST ids (the read orders by `id`), so
+     * the same database gives the same cut on every run. A consumer that builds
+     * a report from this result must carry the flag into that report: a cut
+     * nobody reports reads as a complete answer.
      */
     readonly truncated: boolean;
 }
@@ -158,12 +163,18 @@ export async function loadControlsByRequirement(
  *
  * Four queries, none of them in a loop. The family expansion in the middle is
  * what makes this work on a seeded database — see the module header.
+ *
+ * `now` is the instant the mapping window (`validTo`) is judged at. It defaults
+ * to the call's own clock; a caller comparing two instants, or holding one
+ * instant across several reads, passes it — as
+ * `EvidenceGapRepository.listMappingsFromSources` already takes one.
  */
 export async function loadInheritedCoverage(
     db: PrismaTx,
     ctx: RequestContext,
     catalogue: readonly FrameworkCatalogueEntry[],
     targets: readonly InheritedCoverageTarget[],
+    now: Date = new Date(),
 ): Promise<InheritedCoverageResult> {
     const targetKeyByRequirementId = new Map<string, string>();
     for (const target of targets) {
@@ -171,7 +182,6 @@ export async function loadInheritedCoverage(
     }
     if (targetKeyByRequirementId.size === 0) return { routes: new Map(), truncated: false };
 
-    const now = new Date();
     const read = await db.requirementMapping.findMany({
         where: {
             targetRequirementId: { in: [...targetKeyByRequirementId.keys()] },
@@ -186,6 +196,10 @@ export async function loadInheritedCoverage(
                 select: { id: true, code: true, title: true, frameworkId: true },
             },
         },
+        // Stated rather than left to the client: Prisma 7 already sends
+        // `ORDER BY "id" ASC` for a `take` with no order, so this changes no
+        // result, but a cut's determinism should be readable in the source.
+        orderBy: { id: 'asc' },
         // One past the cap, so truncation is a fact this function holds.
         take: MAPPING_EDGE_CAP + 1,
     });
