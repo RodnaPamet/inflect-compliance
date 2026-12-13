@@ -582,6 +582,14 @@ relative path:
   bus, the task engine's usecases, …): never a GRC or Audit usecase or
   repository. The task engine is Platform because it is the layer every module
   attaches its work to (`tests/guardrails/module-task-engine.test.ts`);
+- a module loads no model or agent SDK (`AGENT_PACKAGES`: the Anthropic, OpenAI,
+  Google, LangChain, Flue, MCP SDKs and the rest), and imports nothing from the
+  agentic engine's trees (`src/lib/agentic`, `src/lib/mcp`, `src/lib/ai`) but
+  what `AGENT_ENGINE_SEAMS` lists: today, `import type` from
+  `src/lib/mcp/tools/types` in `src/lib/modules/<m>/agent-tools.ts`, where the
+  module declares its agent tools as data. The tool registry imports that file
+  (a `SEAMS` entry), so the dependency points from the engine to the module
+  (U25; `tests/guardrails/module-agent-engine.test.ts` holds the rest);
 - a path naming both modules is refused outright.
 
 **Why.** Each module must be able to ship, and be switched off, without the
@@ -591,8 +599,9 @@ would inherit the GRC permission model. The data line, which tables a module's
 code may read or write, is held by `tests/guardrails/module-data-access.test.ts`,
 and a foreign key across modules by `module-schema-relations.test.ts`.
 
-**What it leaves alone.** `src/lib/**` outside `src/lib/modules/` (shared
-infrastructure every module may use), packages, and tests.
+**What it leaves alone.** `src/lib/**` outside `src/lib/modules/` and the
+engine's three trees (shared infrastructure every module may use), packages
+other than model and agent SDKs, and tests.
 
 **What it cannot see.** A computed specifier, and code placed in a folder that
 does not name its module: such code is legacy to every rule, so it can reach
