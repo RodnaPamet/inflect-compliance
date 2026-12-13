@@ -412,6 +412,30 @@ export async function listCrmDeals(
     });
 }
 
+/**
+ * The deals the caller may see at one account, in every pipeline, newest
+ * first (the account profile's Deals tab, P04.3). The same visibility as the
+ * list: an account the caller cannot see shows no deals.
+ */
+export async function listCrmAccountDeals(
+    ctx: RequestContext,
+    accountId: string,
+    input: { limit?: number } = {},
+): Promise<{ items: CrmDealView[]; truncated: boolean }> {
+    await assertCrm(ctx, 'view', 'CrmDeal');
+    if (!isRecordId(accountId)) return { items: [], truncated: false };
+    const take = pageSize(input.limit);
+    return runInTenantContext(ctx, async (db) => {
+        const rows = await db.crmDeal.findMany({
+            where: { tenantId: ctx.tenantId, accountId, AND: [visibleDealWhere(ctx)] },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: take + 1,
+            select: dealSelect,
+        });
+        return { items: rows.slice(0, take).map((r) => toDealView(ctx, r)), truncated: rows.length > take };
+    });
+}
+
 export interface CrmStageChangeView {
     id: string;
     kind: string;

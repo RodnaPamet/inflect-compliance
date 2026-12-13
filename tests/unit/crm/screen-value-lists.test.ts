@@ -4,7 +4,7 @@
  * offers a value the API refuses, or leaves one out. The screens keep their
  * own copies because a client module may not import the usecases.
  */
-import { CrmAccountStatus, CrmLeadStatus, CrmRecordVisibility } from '@prisma/client';
+import { CrmAccountStatus, CrmDealLostReason, CrmLeadStatus, CrmRecordVisibility, CrmStageKind } from '@prisma/client';
 import { CRM_DISQUALIFY_REASONS, CRM_OPEN_LEAD_STATUSES } from '@/app-layer/usecases/crm/leads';
 import {
     CRM_ACCOUNT_STATUSES,
@@ -12,6 +12,8 @@ import {
     CRM_LEAD_STATUSES,
     type CrmVisibilityValue,
 } from '@/app/t/[tenantSlug]/(app)/crm/_shared/crm-ui';
+import { CRM_DEAL_LOST_REASONS } from '@/app-layer/usecases/crm/deal-moves';
+import { CRM_DEAL_LOST_REASONS as SCREEN_LOST_REASONS, STAGE_KIND_VARIANT } from '@/app/t/[tenantSlug]/(app)/crm/deals/deal-ui';
 
 describe("the CRM screens' value lists are the server's", () => {
     it('account statuses', () => {
@@ -29,6 +31,15 @@ describe("the CRM screens' value lists are the server's", () => {
 
     it('disqualify reasons', () => {
         expect([...CRM_DISQUALIFY_REASON_VALUES]).toEqual([...CRM_DISQUALIFY_REASONS]);
+    });
+
+    it('deal lost reasons (P04.3)', () => {
+        expect([...SCREEN_LOST_REASONS]).toEqual([...CRM_DEAL_LOST_REASONS]);
+        expect([...SCREEN_LOST_REASONS]).toEqual(Object.values(CrmDealLostReason));
+    });
+
+    it('stage kinds (P04.3)', () => {
+        expect(Object.keys(STAGE_KIND_VARIANT).sort()).toEqual(Object.values(CrmStageKind).sort());
     });
 
     it('"open" leads are the new and the qualified, both lead statuses', () => {

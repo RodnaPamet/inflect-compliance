@@ -146,6 +146,7 @@ export const MAIN_PAGES: readonly string[] = [
     // scope: the switcher, not a back link, is the way out of a module.
     '/crm',
     '/crm/accounts',
+    '/crm/deals',
     '/crm/leads',
     '/crm/search',
     '/dashboard',

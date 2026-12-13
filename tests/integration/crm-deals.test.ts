@@ -26,6 +26,7 @@ import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import {
     createCrmDeal,
     getCrmDeal,
+    listCrmAccountDeals,
     listCrmDeals,
     summarizeCrmPipeline,
     updateCrmDeal,
@@ -525,6 +526,19 @@ describe('who may work a deal', () => {
         expect(after.totals.all).toEqual(before.totals.all);
         expect((await listCrmDeals(manager, { q: 'foxglove' })).items).toHaveLength(0);
         expect((await listCrmDeals(seller, { q: 'FOXGLOVE' })).items.map((d) => d.id)).toEqual([deal.id]);
+        // The account's Deals tab (P04.3) reads under the same visibility.
+        expect(await listCrmAccountDeals(manager, secret.id)).toEqual({ items: [], truncated: false });
+        expect((await listCrmAccountDeals(seller, secret.id)).items.map((d) => d.id)).toEqual([deal.id]);
+    });
+
+    it("an account's Deals tab lists its deals newest first, and says when it holds more", async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const account = await createCrmAccount(seller, { name: 'Juniper Tab' });
+        const first = await newDeal(seller, { accountId: account.id, title: 'Juniper first', amount: '100' });
+        const second = await newDeal(seller, { accountId: account.id, title: 'Juniper second', amount: '200' });
+        expect((await listCrmAccountDeals(seller, account.id)).items.map((d) => d.id)).toEqual([second.id, first.id]);
+        expect(await listCrmAccountDeals(seller, account.id, { limit: 1 })).toMatchObject({ items: [{ id: second.id }], truncated: true });
+        expect(await listCrmAccountDeals(seller, "nope'; --")).toEqual({ items: [], truncated: false });
     });
 
     it('amounts keep their currency, and every total is per currency', async () => {
@@ -619,6 +633,7 @@ describe('a workspace without CRM', () => {
         await expect(summarizeCrmPipeline(owner3)).rejects.toMatchObject({ status: 404 });
         await expect(listCrmPipelines(owner3)).rejects.toMatchObject({ status: 404 });
         await expect(getCrmDeal(owner3, fixture['Albatross renewal'].id)).rejects.toMatchObject({ status: 404 });
+        await expect(listCrmAccountDeals(owner3, fixture['Albatross renewal'].id)).rejects.toMatchObject({ status: 404 });
         expect(await prisma.crmPipeline.count({ where: { tenantId: T3 } })).toBe(0);
     });
 });

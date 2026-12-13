@@ -1,15 +1,18 @@
 import { notFound } from 'next/navigation';
 import { getTenantCtx } from '@/app-layer/context';
 import { getCrmAccount } from '@/app-layer/usecases/crm/accounts';
+import { listCrmAccountDeals } from '@/app-layer/usecases/crm/deals';
 import { holdsCrmKey } from '@/app-layer/usecases/crm/policy';
 import { listCrmTimeline } from '@/app-layer/usecases/crm/timeline';
 import { NotFoundError } from '@/lib/errors/types';
 import { accountRowOf, timelineRowOf } from '../../_shared/crm-ui';
+import { dealRowOf } from '../../deals/deal-ui';
 import { AccountProfileClient } from './AccountProfileClient';
 
 export const dynamic = 'force-dynamic';
 
 const TIMELINE_CAP = 100;
+const DEALS_CAP = 100;
 
 /**
  * One CRM account's profile (Inflect Business P03.2b). Read through the
@@ -28,6 +31,7 @@ export default async function CrmAccountPage({ params }: { params: Promise<{ ten
         throw err;
     }
     const timeline = await listCrmTimeline(ctx, { accountId }, { limit: TIMELINE_CAP });
+    const deals = await listCrmAccountDeals(ctx, account.id, { limit: DEALS_CAP });
     const mayEdit =
         holdsCrmKey(ctx, 'accounts_manage') && (account.visibility === 'TEAM' || account.ownerUserId === ctx.userId);
     return (
@@ -46,6 +50,10 @@ export default async function CrmAccountPage({ params }: { params: Promise<{ ten
             timeline={timeline.items.map(timelineRowOf)}
             timelineCapped={timeline.nextCursor !== null}
             mayEdit={mayEdit}
+            deals={deals.items.map(dealRowOf)}
+            dealsTruncated={deals.truncated}
+            mayCreateDeal={holdsCrmKey(ctx, 'deals_manage')}
+            mayAssignDeal={holdsCrmKey(ctx, 'team_manage')}
         />
     );
 }

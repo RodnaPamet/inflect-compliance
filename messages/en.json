@@ -22634,6 +22634,7 @@
         "home": "Overview",
         "leads": "Leads",
         "accounts": "Accounts",
+        "deals": "Deals",
         "search": "Search"
       },
       "common": {
@@ -22855,7 +22856,8 @@
         "originTitle": "Converted from",
         "originLead": "Lead {n}",
         "dealsTitle": "No deals yet",
-        "dealsDesc": "Deals arrive with the sales pipeline.",
+        "dealsDesc": "Deals for this account appear here once one is added.",
+        "dealsTruncated": "Only the latest 100 deals are shown. The pipeline board holds them all.",
         "documentsTitle": "No documents yet",
         "documentsDesc": "Documents for this account will be listed here.",
         "loadingAria": "Loading the account"
@@ -23192,6 +23194,155 @@
         "retireDestination": "Move its deals to",
         "retireDestinationHint": "Used only if deals are still in this stage. Each move is recorded on the deal.",
         "retireConfirm": "Retire stage"
+      },
+      "deals": {
+        "title": "Deals",
+        "description": "Every deal you can see, by stage, with totals per currency.",
+        "newDeal": "Deal",
+        "pipelineLabel": "Pipeline",
+        "searchPlaceholder": "Search deals…",
+        "resourceSingular": "deal",
+        "resourcePlural": "deals",
+        "dealCount": "{count, plural, one {# deal} other {# deals}}",
+        "noDate": "No date",
+        "closesOn": "Expected to close {date}",
+        "colTitle": "Deal",
+        "colStage": "Stage",
+        "colAmount": "Amount",
+        "colOwner": "Owner",
+        "colClose": "Expected close",
+        "emptyTitle": "No deals yet",
+        "emptyDesc": "Add a deal from an account, or with the Deal button.",
+        "emptyMatchingTitle": "No deals match",
+        "emptyMatchingDesc": "Change the filters or the search to see more deals.",
+        "view": {
+          "label": "View",
+          "board": "Board",
+          "list": "List"
+        },
+        "kind": {
+          "OPEN": "Open",
+          "WON": "Won",
+          "LOST": "Lost"
+        },
+        "totals": {
+          "label": "Pipeline totals",
+          "all": "All deals",
+          "open": "Open pipeline",
+          "won": "Won",
+          "none": "No deals",
+          "failed": "The totals couldn't be loaded. Try again."
+        },
+        "column": {
+          "empty": "No deals",
+          "partial": "{shown} of {count} shown. Load more below.",
+          "cards": "Deals in {stage}"
+        },
+        "filters": {
+          "owner": "Owner",
+          "ownerDesc": "Deals one person owns, or nobody",
+          "ownerNone": "Nobody",
+          "stage": "Stage",
+          "stageDesc": "Deals in one stage",
+          "close": "Expected close",
+          "closeDesc": "When the deal is expected to close",
+          "outcome": "Outcome",
+          "outcomeDesc": "Open deals, won deals or lost deals",
+          "currency": "Currency",
+          "currencyDesc": "Deals in one currency"
+        },
+        "close": {
+          "past": "Overdue",
+          "thisMonth": "This month",
+          "nextMonth": "Next month",
+          "thisQuarter": "This quarter"
+        },
+        "outcome": {
+          "open": "Open",
+          "won": "Won",
+          "lost": "Lost"
+        },
+        "field": {
+          "account": "Account",
+          "title": "Title",
+          "stage": "Stage",
+          "amount": "Amount",
+          "currency": "Currency",
+          "owner": "Owner",
+          "expectedClose": "Expected close",
+          "lostReason": "Lost because",
+          "closedAt": "Closed",
+          "created": "Added"
+        },
+        "lostReason": {
+          "PRICE": "Price",
+          "COMPETITOR": "Went with a competitor",
+          "NO_BUDGET": "No budget",
+          "NO_DECISION": "No decision",
+          "TIMING": "Timing",
+          "OTHER": "Other"
+        },
+        "move": {
+          "action": "Move",
+          "menuLabel": "Move {title}",
+          "title": "Move deal",
+          "correctTitle": "Correct the latest move",
+          "description": "{title} is in {stage}.",
+          "toLabel": "Move to",
+          "noteLabel": "Why",
+          "reopenNoteHint": "Reopening a won or lost deal needs a reason.",
+          "correctionNoteHint": "A correction is recorded as a new change, with this reason.",
+          "needStage": "Choose a stage.",
+          "needLostReason": "Choose why the deal was lost.",
+          "needReopenNote": "Say why the deal is being reopened.",
+          "needCorrectionNote": "Say why the move is being corrected.",
+          "save": "Move",
+          "pending": "Moving…",
+          "moved": "{title} moved to {stage}.",
+          "stale": "{title} was changed by someone else. It now shows as it is; move it again if it still needs moving.",
+          "unanswered": "The move of {title} got no answer. Send it again: it will not move twice.",
+          "failed": "The deal couldn't be moved. Try again.",
+          "retry": "Send again",
+          "dismiss": "Dismiss"
+        },
+        "form": {
+          "newTitle": "Add a deal",
+          "newDescription": "The deal starts in the pipeline's first stage.",
+          "editTitle": "Change deal",
+          "accountPlaceholder": "Choose an account",
+          "accountSearch": "Search accounts…",
+          "amountHint": "In the deal's currency, for example 1250 or 1250.50.",
+          "ownerHint": "Leave empty to own it yourself.",
+          "ownerPlaceholder": "Choose an owner",
+          "needAccount": "Choose the account.",
+          "needTitle": "Give the deal a title.",
+          "needAmount": "Enter the amount as a number, with at most two decimals.",
+          "needCurrency": "Enter a three-letter currency code, for example EUR.",
+          "createFailed": "The deal couldn't be added. Try again.",
+          "editFailed": "The deal couldn't be changed. Try again.",
+          "save": "Save",
+          "created": "Deal added."
+        },
+        "sheet": {
+          "loading": "Loading the deal…",
+          "loadFailed": "The deal couldn't be loaded. Try again.",
+          "edit": "Change",
+          "correct": "Correct the latest move"
+        },
+        "history": {
+          "title": "Stage history",
+          "created": "Added in {to}",
+          "moved": "{from} to {to}",
+          "unknownStage": "A stage",
+          "truncated": "Older changes are not shown.",
+          "kind": {
+            "CREATED": "Added",
+            "MOVED": "Moved",
+            "TRANSFERRED": "Transferred",
+            "CORRECTED": "Corrected",
+            "MIGRATED": "Moved when a stage was retired"
+          }
+        }
       }
     },
     "erp": {
