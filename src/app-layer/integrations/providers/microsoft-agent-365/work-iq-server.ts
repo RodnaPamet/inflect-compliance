@@ -46,3 +46,31 @@ export function isWorkIqServerUrl(url: unknown): boolean {
         return false;
     }
 }
+
+/**
+ * The Work IQ tools Inflect counts as reads: the eight Microsoft's tool
+ * reference describes as reads (owner decision 2026-12-13, Step 5b3). Every
+ * other name is a write, so a tool Microsoft adds later is withheld until
+ * somebody classifies it. Exact names, compared as sent.
+ */
+export const WORK_IQ_READ_TOOLS: ReadonlySet<string> = new Set([
+    'fetch',
+    'fetch_blob',
+    'call_function',
+    'ask',
+    'retrieve',
+    'list_agents',
+    'get_schema',
+    'search_paths',
+]);
+
+/**
+ * Whether a Work IQ tool is a read. It must be on Inflect's list, and the
+ * server may narrow that list by declaring `readOnlyHint: false`, never widen
+ * it: Work IQ's annotations are unobserved, so an absent hint does not make a
+ * listed tool a write, but no hint makes an unlisted tool a read.
+ */
+export function workIqToolIsRead(name: string, annotations?: Record<string, unknown> | null): boolean {
+    if (!WORK_IQ_READ_TOOLS.has(name)) return false;
+    return !(annotations && typeof annotations === 'object' && annotations.readOnlyHint === false);
+}

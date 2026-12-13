@@ -153,9 +153,8 @@ nothing the register has not granted.
   unless it is delegated (`scp`), for Work IQ (the URI or its application id
   as `aud`), for the run's member (`oid`), issued to the agent identity
   (`appid`/`azp`) and in the tenant (`tid`). Nothing is stored, and no
-  transaction is held across Entra. Nothing calls it yet: the claim at run
-  admission comes with the reads in 5b3, so no run claims a member's token
-  before something uses it.
+  transaction is held across Entra. The resolver calls it for a run's Work
+  IQ reads (5b3).
 - **Work IQ's tools are reviewed with the reviewer's own sign-in** (Step 5b2,
   `usecases/agent-365-work-iq-tool-review.ts`, the only writer of
   `Agent365WorkIqToolCatalogue`; owner decisions of 2026-12-13). A Work IQ
@@ -170,9 +169,23 @@ nothing the register has not granted.
   the reviewer's own as 5a does, reads `tools/list` ONCE, and keeps only the
   definitions, encrypted, for 15 minutes (a CHECK holds the bound), never the
   token. Approval pins from that list through the ordinary approval; without
-  one the catalogue answers 409 `WORK_IQ_TOOLS_NOT_READ`. Nothing is offered
-  to a run yet: `resolveGrantedExternalTools` skips a Work IQ connection until
-  5b3, and writes stay withheld until 5b4.
+  one the catalogue answers 409 `WORK_IQ_TOOLS_NOT_READ`.
+- **A run reads Work IQ as the member who started it** (Step 5b3; owner
+  decisions of 2026-12-13). Only a run the member starts themselves claims
+  their staged sign-in (`runMayClaimWorkIq`: an Ask, a Test run or a run
+  started by hand; never an automation rule, an API key, an A2A delivery or
+  a job), and only when the agent holds a grant on a Work IQ connection, in
+  the transaction that creates the run (`claimWorkIqAtAdmission`). The run
+  starts whatever the answer. Each engine passes its run id to
+  `resolveMcpInvocation`; for a Work IQ connection the resolver exchanges the
+  run's token (5b1) once per segment, reads `tools/list` with it, and offers
+  only the granted tools whose live definitions still match their pins. A
+  Work IQ tool is a read only when its name is one of Microsoft's eight reads
+  (`WORK_IQ_READ_TOOLS`) and the server does not declare `readOnlyHint:
+  false`; every other tool is withheld until 5b4, and an offered read takes
+  the read path whatever its annotation omits. A build for no run, a run
+  holding no sign-in or a refused exchange offers no Work IQ tool and logs
+  the reason by name.
 - The building blocks the plan reuses exist:
   - the `entra-id` connection provider
     (`src/app-layer/integrations/providers/entra-id/`), a customer-owned app
@@ -405,8 +418,8 @@ One pull request per step, each with its tests and an implementation note.
   member's own sign-in through the customer's app and the per-run token. 5b1
   is built: the agent on-behalf-of exchange. 5b2 is built: the unified Work IQ
   MCP server as an external connection, its tools read and pinned with the
-  reviewer's own sign-in. 5b3: reads in a run behind the funnel, on the
-  on-behalf-of token, and the claim at run admission. 5b4: writes (owner
+  reviewer's own sign-in. 5b3 is built: reads in a run behind the funnel, on
+  the on-behalf-of token, and the claim at run admission. 5b4: writes (owner
   decisions of 2026-12-13): at AUTOMATIC a write
   is sent inside the run as the member; at PROPOSE_ONLY it is sent when a
   person approves it, under the approver's own fresh Work IQ sign-in and in

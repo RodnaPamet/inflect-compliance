@@ -198,7 +198,7 @@ async function executeSteps(
     // re-entered after every human checkpoint with a fresh invocation, so a
     // counter that started at zero here would hand a run one full budget per
     // checkpoint — and a run with three checkpoints would quietly get four.
-    const invocation = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq });
+    const invocation = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId });
 
     // The run's budget, composed from the engine's global ceiling and this
     // agent's own policy card — strictest wins, and an agent with NO card gets

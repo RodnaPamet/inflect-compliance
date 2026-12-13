@@ -460,6 +460,13 @@ export interface BuildInvocationOptions {
      * unoffered (`agent-canvas-projection.ts`).
      */
     externalCatalogues?: 'LIVE' | 'NOT_READ';
+    /**
+     * The workflow run this invocation is built for (Agent 365 Step 5b3). Only
+     * a Work IQ connection reads it: its tools are called with the run's
+     * member token exchanged through the agent identity, so a build for no
+     * run offers no Work IQ tool.
+     */
+    runId?: string;
 }
 
 export async function buildMcpInvocation(
@@ -574,7 +581,7 @@ export async function buildMcpInvocation(
     const externalTools =
         options.externalCatalogues === 'NOT_READ'
             ? []
-            : await resolveExternalReadTools(ctx, grantedTools, pinFromCard(inForce));
+            : await resolveExternalReadTools(ctx, grantedTools, pinFromCard(inForce), { runId: options.runId });
 
     return {
         ctx,
@@ -641,7 +648,7 @@ export async function buildMcpInvocation(
  */
 export async function resolveMcpInvocation(
     ctx: RequestContext,
-    options: { now?: Clock; actionsAlready?: number; externalCatalogues?: 'LIVE' | 'NOT_READ' } = {},
+    options: { now?: Clock; actionsAlready?: number; externalCatalogues?: 'LIVE' | 'NOT_READ'; runId?: string } = {},
 ): Promise<McpInvocation> {
     const verdict = await evaluateAgentRegistration(ctx);
     return buildMcpInvocation(
@@ -663,6 +670,8 @@ export async function resolveMcpInvocation(
             // See `BuildInvocationOptions.externalCatalogues`: only a
             // description of a run (the agent canvas) passes `'NOT_READ'`.
             externalCatalogues: options.externalCatalogues,
+            // The run, so a Work IQ connection can act as its member (5b3).
+            runId: options.runId,
         },
     );
 }

@@ -981,7 +981,11 @@ const SINK_FLOOR = 30;
 // failure the closed outcome code and an error class name of ours. The tool
 // definitions themselves go only to the encrypted column; no name, description
 // or schema from the server reaches a sink.
-const MEASURED_HOLES = 267;
+// 267 -> 268 on 2026-12-13 (#6340, Agent 365 step 5b3). One hole, `identifier
+// bound elsewhere`, in `workflow-runs.ts`: the Work IQ claim's log line carries
+// the new run's id and the claim's closed outcome code. Nothing a member,
+// Microsoft or a model wrote reaches it.
+const MEASURED_HOLES = 268;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field

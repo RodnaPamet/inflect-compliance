@@ -31,6 +31,7 @@ import { createTenantWithDek } from '@/lib/security/tenant-key-manager';
 import { sealTenantSecret } from '@/lib/security/tenant-sealed';
 import { runInTenantContext } from '@/lib/db-context';
 import {
+    claimWorkIqAtAdmission,
     claimWorkIqTokenForRun,
     completeWorkIqConsent,
     deleteExpiredWorkIqTokens,
@@ -42,6 +43,10 @@ import {
 } from '@/app-layer/usecases/agent-365-work-iq';
 import { createRegisteredAgent } from '@/app-layer/usecases/agent-registry';
 import type { RequestContext } from '@/app-layer/types';
+import { resolveGrantedExternalTools } from '@/app-layer/usecases/external-mcp-tools';
+import { WORK_IQ_MCP_URL } from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
+import { externalToolName } from '@/lib/mcp/external-tool-name';
+import { hashToolManifest } from '@/lib/mcp/tool-manifest';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(120_000);
@@ -113,6 +118,8 @@ async function clearOwnRows(): Promise<void> {
     const t = { tenantId: { in: TENANTS } };
     await prisma.agent365WorkIqToken.deleteMany({ where: t });
     await prisma.workflowRun.deleteMany({ where: t });
+    await prisma.mcpToolManifestPin.deleteMany({ where: t });
+    await prisma.registeredAgentTool.deleteMany({ where: t });
     await prisma.agentEntraIdentity.deleteMany({ where: t });
     await prisma.registeredAgent.deleteMany({ where: t });
     await prisma.aiSystemRequirementLink.deleteMany({ where: t });
@@ -451,6 +458,162 @@ describe('the run\'s Work IQ token, on-behalf-of the member (Step 5b1)', () => {
         const agent = await agentWithIdentity(T1);
         const { runId } = await claimedRun(T1, agent.id);
         expect(await workIqTokenForRun(ctxFor(T2), runId)).toEqual({ ok: false, refusal: 'NO_MEMBER_TOKEN' });
+        expect(mockSafeFetch).not.toHaveBeenCalled();
+    });
+});
+
+describe('a run claims its member\'s sign-in and reads Work IQ as them (Step 5b3)', () => {
+    const AGENT_APP = 'cccccccc-dddd-4eee-8fff-000000000000';
+    // Microsoft's tool reference: `ask` is a read, `do_action` a write. Neither
+    // carries annotations, which is the case the read list exists for.
+    const ASK = { name: 'ask', description: 'Ask Microsoft 365 Copilot.', inputSchema: { type: 'object' } };
+    const DO_ACTION = { name: 'do_action', description: 'Send mail, copy or move.', inputSchema: { type: 'object' } };
+
+    async function agentWithWorkIq(t: string, grants: readonly string[] = ['ask', 'do_action']) {
+        const aiSystem = await prisma.aiSystem.create({ data: { tenantId: t, name: `Host ${randomUUID()}`, ownerUserId: seeded[t].userId } });
+        const agent = await createRegisteredAgent(ctxFor(t, 'OWNER'), {
+            aiSystemId: aiSystem.id,
+            name: `Agent ${randomUUID().slice(0, 6)}`,
+            autonomyLevel: 2,
+            dataAccessScope: 'READ_TENANT_DATA',
+            reversibility: 'COMPENSABLE',
+            provenance: 'FIRST_PARTY',
+            ownerUserId: seeded[t].userId,
+        });
+        await prisma.agentEntraIdentity.create({
+            data: {
+                tenantId: t,
+                registeredAgentId: agent.id,
+                connectionId: seeded[t].connectionId,
+                state: 'ACTIVE',
+                entraTenantId: ENTRA_TENANT,
+                blueprintAppId: BLUEPRINT,
+                registeredByUserId: seeded[t].userId,
+                entraObjectId: '99999999-1111-4222-8333-444444444444',
+                entraAppId: AGENT_APP,
+                registeredAt: new Date(),
+            },
+        });
+        const workIq = await prisma.integrationConnection.create({
+            data: {
+                tenantId: t,
+                provider: 'mcp-server',
+                name: `Work IQ ${randomUUID().slice(0, 6)}`,
+                isEnabled: true,
+                externalWriteMode: 'AUTOMATIC',
+                configJson: { url: WORK_IQ_MCP_URL },
+            },
+        });
+        for (const tool of [ASK, DO_ACTION]) {
+            const h = hashToolManifest(tool);
+            await prisma.mcpToolManifestPin.create({
+                data: {
+                    tenantId: t,
+                    toolName: externalToolName(workIq.id, tool.name),
+                    descriptionHash: h.descriptionHash,
+                    schemaHash: h.schemaHash,
+                    manifestHash: h.manifestHash,
+                    annotationsHash: h.annotationsHash ?? null,
+                    approvalSource: 'APPROVED',
+                    approvedByUserId: seeded[t].userId,
+                },
+            });
+        }
+        for (const name of grants) {
+            await prisma.registeredAgentTool.create({
+                data: { tenantId: t, agentId: agent.id, toolName: externalToolName(workIq.id, name), grantedByUserId: seeded[t].userId },
+            });
+        }
+        return { agent, workIqId: workIq.id, granted: new Set(grants.map((n) => externalToolName(workIq.id, n))) };
+    }
+
+    const signIn = async (t: string) => {
+        entraAnswers(OWN_OID);
+        await callback(t);
+        mockSafeFetch.mockReset();
+    };
+    const newRun = (t: string, agentId: string) =>
+        prisma.workflowRun.create({ data: { tenantId: t, workflowKey: 'posture-review', status: 'RUNNING', agentId } });
+    const admit = (t: string, agentId: string, runId: string) => {
+        const c = ctxFor(t, 'EDITOR', { agentId });
+        return runInTenantContext(c, (db) => claimWorkIqAtAdmission(db, c, runId));
+    };
+
+    function oboToken(): string {
+        const b = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+        return `${b({ alg: 'RS256' })}.${b({
+            aud: 'api://workiq.svc.cloud.microsoft',
+            scp: 'WorkIQ.Read',
+            oid: OWN_OID,
+            azp: AGENT_APP,
+            tid: ENTRA_TENANT,
+        })}.sig`;
+    }
+
+    /** Entra's two hops answer, then Work IQ lists ASK and DO_ACTION to the bearer it is shown. */
+    function microsoftAnswers(issued: string): void {
+        mockSafeFetch.mockImplementation(async (url, init) => {
+            if (url.startsWith('https://login.microsoftonline.com/')) {
+                const form = new URLSearchParams(String(init?.body));
+                const token = form.get('requested_token_use') === 'on_behalf_of' ? issued : 'T1-exchange';
+                return new Response(JSON.stringify({ access_token: token, expires_in: 3600 }), { status: 200 });
+            }
+            const body = JSON.parse(String(init?.body ?? '{}')) as { id?: unknown };
+            return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { tools: [ASK, DO_ACTION] } }), {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+            });
+        });
+    }
+
+    it('claims the staged sign-in at admission for an agent that holds a Work IQ grant', async () => {
+        const { agent } = await agentWithWorkIq(T1);
+        await signIn(T1);
+        const run = await newRun(T1, agent.id);
+        expect(await admit(T1, agent.id, run.id)).toBe('CLAIMED');
+        expect((await tokensOf(T1)).map((r) => r.runId)).toEqual([run.id]);
+    });
+
+    it('leaves the sign-in staged for a run whose agent holds no Work IQ grant', async () => {
+        const { agent } = await agentWithWorkIq(T1, []);
+        await signIn(T1);
+        const run = await newRun(T1, agent.id);
+        expect(await admit(T1, agent.id, run.id)).toBe('NO_WORK_IQ_GRANT');
+        expect((await tokensOf(T1)).map((r) => r.runId)).toEqual([null]);
+    });
+
+    it('reports a member who has not signed in, and the run goes on', async () => {
+        const { agent } = await agentWithWorkIq(T1);
+        const run = await newRun(T1, agent.id);
+        expect(await admit(T1, agent.id, run.id)).toBe('NOT_CONNECTED');
+    });
+
+    it('offers the granted Work IQ READ as the member, and withholds the write', async () => {
+        const { agent, granted } = await agentWithWorkIq(T1);
+        await signIn(T1);
+        const run = await newRun(T1, agent.id);
+        await admit(T1, agent.id, run.id);
+        const issued = oboToken();
+        microsoftAnswers(issued);
+
+        const offered = await resolveGrantedExternalTools(ctxFor(T1, 'EDITOR', { agentId: agent.id }), granted, { runId: run.id });
+
+        expect(offered.map((o) => o.def.name)).toEqual(['ask']);
+        expect(offered[0]).toMatchObject({ classifiedRead: true, transport: { url: WORK_IQ_MCP_URL, authorization: `Bearer ${issued}` } });
+        // Work IQ was shown the exchanged token, never the member's own.
+        const toWorkIq = mockSafeFetch.mock.calls.filter(([u]) => u.startsWith(WORK_IQ_MCP_URL));
+        expect(toWorkIq.length).toBeGreaterThan(0);
+        for (const [, init] of toWorkIq) {
+            expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${issued}`);
+        }
+    });
+
+    it('offers no Work IQ tool to a build that is not a run, or to a run holding no sign-in', async () => {
+        const { agent, granted } = await agentWithWorkIq(T1);
+        const c = ctxFor(T1, 'EDITOR', { agentId: agent.id });
+        expect(await resolveGrantedExternalTools(c, granted)).toEqual([]);
+        const run = await newRun(T1, agent.id);
+        expect(await resolveGrantedExternalTools(c, granted, { runId: run.id })).toEqual([]);
         expect(mockSafeFetch).not.toHaveBeenCalled();
     });
 });
