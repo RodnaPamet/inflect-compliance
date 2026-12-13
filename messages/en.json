@@ -6193,7 +6193,10 @@
         "agent_probes_ingest": "Probe run reports",
         "agent_ownership": "Own agents",
         "agent_skill_review": "Review agent skills",
-        "agent_skill_author": "Author agent skills"
+        "agent_skill_author": "Author agent skills",
+        "payroll_view": "Payroll",
+        "bank_view": "Bank details",
+        "treasury_view": "Treasury"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -6313,7 +6316,16 @@
       "removeConfirmBody": "This permanently takes them out of this workspace. To keep their record, deactivate them instead.",
       "revokeSessionConfirmTitle": "Revoke this session?",
       "revokeSessionConfirmBody": "The member is signed out on this device at their next request.",
-      "revokeSessionConfirmLabel": "Revoke session"
+      "revokeSessionConfirmLabel": "Revoke session",
+      "restrictedAccess": {
+        "column": "Payroll and bank access",
+        "none": "None",
+        "change": "Change",
+        "title": "Payroll and bank access for {email}",
+        "description": "No role carries these, owners and admins included. Each change is recorded in the audit log.",
+        "failed": "Could not change payroll and bank access.",
+        "updated": "Payroll and bank access changed for {email}."
+      }
     },
     "security": {
       "crumbSelf": "Security & MFA",
@@ -9223,7 +9235,8 @@
       "frameworks": "Frameworks",
       "audits": "Audits",
       "reports": "Reports",
-      "admin": "Admin"
+      "admin": "Admin",
+      "erp": "ERP (restricted)"
     },
     "identityAccounts": {
       "linkLabel": "Synced identities",
@@ -20533,7 +20546,8 @@
       "REQUEST_STATUS_BELLS_CHANGED": "Request status bells changed",
       "AGENT_ENTRA_IDENTITY_CREATED": "Agent Entra identity created (Agent 365)",
       "AGENT_ENTRA_IDENTITY_DELETED": "Agent Entra identity deleted (Agent 365)",
-      "AGENT_ENTRA_IDENTITY_DISABLED": "Agent Entra identity disabled (Agent 365)"
+      "AGENT_ENTRA_IDENTITY_DISABLED": "Agent Entra identity disabled (Agent 365)",
+      "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed"
     },
     "entity": {
       "access_review": "Access review",

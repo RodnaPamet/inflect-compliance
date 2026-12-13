@@ -309,6 +309,36 @@ workspace.
   (`MODULE_NOT_OFFERED_TO_EDITION`), following the proposed answer to U16
   below until the owner decides it.
 
+### D15. Restricted keys: payroll, bank, treasury
+
+Owner decision U20, 2026-12-13: an OWNER or ADMIN does not see payroll, bank
+or treasury data by default; a person needs the matching key, granted
+explicitly, with an audit row.
+
+- **No role holds them.** `erp.payroll_view`, `erp.bank_view` and
+  `erp.treasury_view` (`RESTRICTED_PERMISSION_KEYS` in
+  `src/lib/permissions.ts`) are false for every built-in role, OWNER and ADMIN
+  stated explicitly. A custom role cannot carry them: saving one that sets a
+  restricted key is refused, and the parser never reads one from a stored
+  role, so no role written before or after can grant them. No API-key scope
+  reaches them, `*` included.
+- **A person holds them by an owner's grant.** The grant is the membership's
+  own list (`TenantMembership.restrictedAccess`), laid over the role's
+  permissions by every context builder. One writer,
+  `src/app-layer/usecases/membership-restricted-access.ts`, behind
+  `PUT /api/t/:slug/admin/members/:membershipId/restricted-access`
+  (`admin.owner_management`): an OWNER in person, by the built-in role, never
+  a custom role, a key, an agent or a job. Adding needs an ACTIVE member who is
+  not an External auditor or a Client, in a workspace that holds ERP; taking
+  away is always allowed. Every change writes `MEMBER_RESTRICTED_ACCESS_CHANGED`
+  naming the member by id. Two database CHECKs hold the list to the known keys
+  and keep it off the two confined roles.
+- **New keys use the same list.** The phases that build the data (P20 bank,
+  P22 to P24 payroll) add their keys (for example preparing or releasing a
+  payroll run) to `RESTRICTED_PERMISSION_KEYS` and the CHECK in one migration,
+  and gate their reads on them. They never add a role default.
+- Built in P02.1c.
+
 ## Module combinations (U16)
 
 U16 asks which combinations may launch together. P00 proposes the pack's
@@ -337,7 +367,7 @@ behaviour; the baseline test is what proves it.
 | Phase | Builds | Gate |
 |---|---|---|
 | P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3); the organization console's module switcher and module pages (D4, P01.4) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
-| P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll and bank keys off for OWNER and ADMIN until granted (U20, decided); task visibility by source module and by link (D11); module sections in the admin console (D12); module agent tools on the shared engine (D13) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
+| P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll, bank and treasury keys off for OWNER and ADMIN until granted (U20, D15); task visibility by source module and by link (D11); module sections in the admin console (D12); module agent tools on the shared engine (D13) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
 | P05 | CRM follow-ups on the shared task engine (D11): account and deal link types, the daily view and reminders | One task list across CRM and GRC for a reader who holds both, and no CRM task for one who holds only GRC |
 | P10, P13 | The CRM → ERP intent contract (D8); the CRM-only release | Contract tests for both directions with each grant revoked |
 | P27 | Native books per entity (D5) | Reconciled cutover; ERP releases with CRM off |

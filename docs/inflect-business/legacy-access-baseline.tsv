@@ -430,6 +430,7 @@ api	admin/members/[membershipId]	PATCH	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]	DELETE	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/deactivate	POST	ADMIT	ADMIT	ADMIT
 api	admin/members/[membershipId]/line-of-defence	PUT	ADMIT	ADMIT	ADMIT
+api	admin/members/[membershipId]/restricted-access	PUT	ADMIT	ADMIT	ADMIT
 api	admin/probe-approver-keys	GET	ADMIT	ADMIT	REFUSE
 api	admin/probe-approver-keys	POST	ADMIT	ADMIT	REFUSE
 api	admin/probe-approver-keys/[keyId]	DELETE	ADMIT	ADMIT	REFUSE

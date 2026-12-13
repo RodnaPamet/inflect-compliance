@@ -45,7 +45,13 @@ jest.mock('next/navigation', () => ({
 import CustomRolesPage from '@/app/t/[tenantSlug]/(app)/admin/roles/page';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { getPermissionsForRole, PERMISSION_SCHEMA, type PermissionSet } from '@/lib/permissions';
+import {
+    getPermissionsForRole,
+    isRestrictedPermission,
+    PERMISSION_SCHEMA,
+    RESTRICTED_PERMISSION_KEYS,
+    type PermissionSet,
+} from '@/lib/permissions';
 import type { Role } from '@prisma/client';
 import { ADMIN_BASE_ONLY_PERMISSIONS } from '@/lib/custom-role-admin-base-rule';
 
@@ -153,6 +159,12 @@ async function openCreateGrid() {
 
 const DOMAINS = Object.keys(PERMISSION_SCHEMA) as (keyof PermissionSet)[];
 const ACTIONS = Array.from(new Set(Object.values(PERMISSION_SCHEMA).flat()));
+// The grid offers no restricted key (U20): a person holds those by an owner's
+// grant on their membership, never by a role.
+const GRID_DOMAINS = DOMAINS.filter((d) => PERMISSION_SCHEMA[d].some((a) => !isRestrictedPermission(d, a)));
+const GRID_ACTIONS = Array.from(
+    new Set(DOMAINS.flatMap((d) => PERMISSION_SCHEMA[d].filter((a) => !isRestrictedPermission(d, a)))),
+);
 const permissionLabel = (domain: string, action: string) =>
     `${en.admin.resourceLabels[domain]}: ${R.actions[action]}`;
 
@@ -252,9 +264,13 @@ describe('custom roles page — labels, not codes', () => {
         await openCreateGrid();
         const grid = byId('perm-controls-view')!.closest('table')!;
         const headings = Array.from(grid.querySelectorAll('thead th')).slice(1).map((th) => th.textContent);
-        expect(headings).toEqual(ACTIONS.map((a) => R.actions[a]));
-        for (const d of DOMAINS) {
-            const first = byId(`perm-${d}-${PERMISSION_SCHEMA[d][0]}`)!;
+        expect(headings).toEqual(GRID_ACTIONS.map((a) => R.actions[a]));
+        for (const key of RESTRICTED_PERMISSION_KEYS) {
+            const [d, a] = key.split('.');
+            expect(byId(`perm-${d}-${a}`)).toBeNull();
+        }
+        for (const d of GRID_DOMAINS) {
+            const first = byId(`perm-${d}-${PERMISSION_SCHEMA[d].find((a) => !isRestrictedPermission(d, a))}`)!;
             expect(first.closest('tr')!.querySelector('td')).toHaveTextContent(en.admin.resourceLabels[d]);
         }
         const cell = byId('perm-access_reviews-decide')!;

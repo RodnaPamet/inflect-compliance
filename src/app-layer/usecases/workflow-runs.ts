@@ -2393,7 +2393,11 @@ export async function rebuildRunContext(row: {
             where: { tenantId: row.tenantId, userId: row.startedByUserId as string, status: 'ACTIVE' },
             // The custom role too: a request from this principal is built from
             // it, so the run that request started is (#4362).
-            select: { role: true, customRole: { select: { baseRole: true, permissionsJson: true } } },
+            select: {
+                role: true,
+                customRole: { select: { baseRole: true, permissionsJson: true } },
+                restrictedAccess: true,
+            },
         }),
     );
     // FAIL CLOSED. No active membership, no context, no execution.

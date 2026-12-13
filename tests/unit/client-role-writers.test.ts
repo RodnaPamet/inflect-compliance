@@ -85,6 +85,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/lib/auth/sign-in-destinations.ts': 'workspaceHome: its front door is its namespace',
     'src/lib/edition/roles.ts': 'AUDIT_EDITION_TENANT_ROLES: an audit firm’s workspace holds it; reads only',
     'src/app-layer/usecases/tenant-admin.ts': 'updateTenantMemberRole refuses a change OUT of it',
+    'src/app-layer/usecases/membership-restricted-access.ts': 'a payroll, bank or treasury grant is refused to it (U20); reads only',
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
     'src/app-layer/usecases/audit-evidence-requests.ts': 'readEligibility: an ACTIVE Client is an eligible requestee (2b); reads only',
     'src/app-layer/jobs/agent-kill-switch-drill.ts': 'resolveDrillActor never picks it',

@@ -17,6 +17,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { JOB_DEFAULTS } from '@/app-layer/jobs/types';
+import { PERMISSION_SCHEMA } from '@/lib/permissions';
 import { GRANTED_MODULE_ROOTS, GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import {
     EDITION_MODULE_MANIFESTS,
@@ -92,6 +93,11 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
     it('names only its own permission keys and search providers', () => {
         const foreign = [...manifest.permissions, ...manifest.search].filter((k) => !k.startsWith(`${manifest.root}.`));
         expect(foreign).toEqual([]);
+    });
+
+    it('declares exactly the permission keys of its own domain (P02.1c)', () => {
+        const domain = PERMISSION_SCHEMA[manifest.root as keyof typeof PERMISSION_SCHEMA] ?? [];
+        expect([...manifest.permissions].sort()).toEqual(domain.map((a) => `${manifest.root}.${a}`).sort());
     });
 
     it('renders every page under its own layout, which asks the gate', () => {
