@@ -57,6 +57,7 @@ import {
     createModuleTaskInTx,
     listModuleTasksInTx,
     moduleTaskFingerprint,
+    moduleTasksChanged,
     readModuleTaskInTx,
     reassignOpenModuleTasksInTx,
     setModuleTaskReaderInTx,
@@ -331,7 +332,7 @@ export async function createCrmTask(
     if (input.createKey != null && !CRM_TASK_CREATE_KEY.test(input.createKey)) {
         throw badRequest('That is not a usable key.', { reason: 'CRM_TASK_CREATE_KEY' });
     }
-    return runInTenantContext(ctx, async (db) => {
+    const created = await runInTenantContext(ctx, async (db) => {
         const account = await readVisibleAccount(db, ctx, input.accountId);
         if (account.visibility === 'PRIVATE' && account.ownerUserId !== ctx.userId) {
             await recordDenial(ctx, account.id, 'CRM_PRIVATE_RECORD');
@@ -389,6 +390,8 @@ export async function createCrmTask(
         }
         return { task: toView(task), replayed };
     });
+    if (!created.replayed) await moduleTasksChanged(ctx);
+    return created;
 }
 
 // ─── Commands ───────────────────────────────────────────────────────
@@ -423,7 +426,7 @@ async function runCommand(
     if (!Number.isInteger(expectedVersion) || expectedVersion < 1) {
         throw badRequest('Name the version of the task you read.', { reason: 'CRM_TASK_VERSION_REQUIRED' });
     }
-    return runInTenantContext(ctx, async (db) => {
+    const result = await runInTenantContext(ctx, async (db): Promise<CrmTaskCommandResult> => {
         const { row, account } = await readTask(db, ctx, taskId);
         await assertMayWork(ctx, row, account);
         if (command.alreadyDone(row)) return { task: toView(row), replayed: true };
@@ -455,6 +458,9 @@ async function runCommand(
         });
         return { task: toView(after), replayed: false };
     });
+    // The legacy task list and its counts see the change at their next read.
+    if (!result.replayed) await moduleTasksChanged(ctx);
+    return result;
 }
 
 function refuseUnlessOpen(row: ModuleTaskRow): void {

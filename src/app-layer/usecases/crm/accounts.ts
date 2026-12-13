@@ -21,6 +21,7 @@ import { companyIdentifierValue, jurisdictionCode, nameKey } from '@/lib/crm/nor
 import { assertCrm, assertMayEditRecord, resolveRecordOwner, visiblePersonWhere, visibleRecordWhere } from './policy';
 import { appendTimeline, crmName, isUniqueViolation, pageSize, staleVersion } from './records';
 import { syncCrmAccountTaskReaders } from './tasks';
+import { moduleTasksChanged } from '@/app-layer/usecases/task-module';
 
 /** At most this many identifiers on one account. */
 export const CRM_IDENTIFIERS_MAX = 10;
@@ -217,7 +218,8 @@ export async function updateCrmAccount(
     input: UpdateCrmAccountInput,
 ): Promise<CrmAccountView> {
     await assertCrm(ctx, 'accounts_manage', 'CrmAccount', accountId);
-    return runInTenantContext(ctx, async (db) => {
+    let tasksFollowed = false;
+    const updated = await runInTenantContext(ctx, async (db) => {
         const account = await readVisibleAccount(db, ctx, accountId);
         await assertMayEditRecord(ctx, 'CrmAccount', account);
         if (account.version !== input.version) throw staleVersion('CrmAccount', account.version);
@@ -250,6 +252,7 @@ export async function updateCrmAccount(
                 visibility: data.visibility as CrmRecordVisibility,
                 ownerUserId: (data.ownerUserId as string | null | undefined) ?? account.ownerUserId,
             });
+            tasksFollowed = true;
         }
         await logEvent(db, ctx, {
             action: 'CRM_ACCOUNT_UPDATED',
@@ -260,6 +263,8 @@ export async function updateCrmAccount(
         });
         return readVisibleAccount(db, ctx, accountId);
     });
+    if (tasksFollowed) await moduleTasksChanged(ctx);
+    return updated;
 }
 
 /** Add an unverified identifier to an account. The same claim twice is one row. */

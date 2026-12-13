@@ -452,11 +452,30 @@ describe('a private task', () => {
         expect(others).toBe(0);
     });
 
-    it('a row naming somebody who cannot see the task is declined, never sent', async () => {
+    it('a row naming somebody who cannot see the task is never sent to them: it goes back to the task’s own person (P05.H)', async () => {
         const seller = await ctxOf(T1, user.seller);
         const privateAccount = (await createCrmAccount(seller, { name: 'Hidden Cove plc', visibility: 'PRIVATE' })).id;
         const due = dueIn(2 * DAY);
         const { task } = await createCrmTask(seller, { accountId: privateAccount, title: 'Only mine', deadline: { kind: 'TIME', at: due } });
+        await prisma.taskReminder.updateMany({ where: { taskId: task.id }, data: { recipientUserId: user.seller2 } });
+
+        const fire = new Date(due.getTime() - HOUR + 1_000);
+        const first = await dispatchTaskReminders({ tenantId: T1, now: fire });
+        expect(first.left).toBeGreaterThanOrEqual(1);
+        expect(await noticesOf(T1, task.id)).toEqual([]);
+        expect((await remindersOf(task.id))[0]).toMatchObject({ status: 'PENDING', recipientUserId: user.seller });
+        await dispatchTaskReminders({ tenantId: T1, now: new Date(fire.getTime() + 60_000) });
+        expect((await noticesOf(T1, task.id)).map((n) => n.userId)).toEqual([user.seller]);
+    });
+
+    it('a row naming somebody who cannot see the task, on a task nobody holds, is declined, never sent', async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const privateAccount = (await createCrmAccount(seller, { name: 'Hidden Bay plc', visibility: 'PRIVATE' })).id;
+        const due = dueIn(2 * DAY);
+        const { task } = await createCrmTask(seller, { accountId: privateAccount, title: 'Nobody’s now', deadline: { kind: 'TIME', at: due } });
+        // A state no command writes (a private task is always its owner's),
+        // made by hand so the decline is the only answer left.
+        await prisma.task.update({ where: { id: task.id }, data: { assigneeUserId: null } });
         await prisma.taskReminder.updateMany({ where: { taskId: task.id }, data: { recipientUserId: user.seller2 } });
 
         await dispatchTaskReminders({ tenantId: T1, now: new Date(due.getTime() - HOUR + 1_000) });

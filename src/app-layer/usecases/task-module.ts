@@ -28,6 +28,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError, internal, notFound } from '@/lib/errors/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { storedDeadline, type TaskDeadline } from '@/lib/tasks/deadline';
+import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import { bindModuleTaskWriter } from './task-module-writer';
 import { syncModuleTaskRemindersInTx } from './task-reminders';
 
@@ -182,6 +183,20 @@ export async function createModuleTaskInTx(
     });
     await syncModuleTaskRemindersInTx(db, ctx, moduleId, [taskId]);
     return { task: await readModuleTaskInTx(db, ctx, moduleId, taskId), replayed: false };
+}
+
+/**
+ * Call AFTER a module's transaction that wrote a task commits. The legacy
+ * task list, its counts and the MCP `list_tasks` read are cached by version
+ * (`cachedListRead` / `cachedAggregationRead`, entity `task`), and every
+ * module task is in them (U23): without this, a task a module created,
+ * completed or moved showed there only once the cache's TTL ran out. The
+ * P05.H review found a completed CRM task still overdue on the legacy list.
+ * Never inside the transaction (a read between the bump and the commit would
+ * cache the old rows under the new version); it never throws.
+ */
+export async function moduleTasksChanged(ctx: RequestContext): Promise<void> {
+    await bumpEntityCacheVersion(ctx, 'task');
 }
 
 /** A module task the caller may see, or a 404. */
