@@ -45,6 +45,17 @@ const fakeDb = {
     mcpToolManifestPin: { findMany: async (a: { take?: number }) => take(rows.pins, a) },
     agentProfile: { findMany: async (a: { take?: number }) => take(rows.profiles, a) },
     workflowRun: { findMany: async (a: { take?: number }) => take(rows.runs, a) },
+    // The operation block's reads (scanent #86), empty: its facts are
+    // `agent-harness-register-operation.test.ts`'s.
+    aiDecisionLog: { groupBy: async () => [] },
+    agentActionReceipt: { groupBy: async () => [] },
+    agentKillSwitchDrill: { findMany: async () => [] },
+    tenantSecuritySettings: { findMany: async () => [] },
+    agenticEvidenceArtefact: { findMany: async () => [] },
+    agentProfileVersion: { findMany: async () => [] },
+    agentProposalSampleAudit: { findMany: async () => [] },
+    auditWorkpaper: { findMany: async () => [] },
+    framework: { findMany: async () => [] },
 };
 
 const READ_DEF: ToolDefinition = { name: 'get_harness_register', description: 'read the register', inputSchema: { type: 'object' } };
