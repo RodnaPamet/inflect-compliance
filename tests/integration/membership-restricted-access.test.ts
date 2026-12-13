@@ -18,7 +18,7 @@ import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
-import { getPermissionsForRole, permissionsForMembership } from '@/lib/permissions';
+import { getPermissionsForRole, permissionsForMembership, withHeldModules } from '@/lib/permissions';
 import {
     RESTRICTED_ACCESS_CONFINED_ROLE,
     RESTRICTED_ACCESS_MEMBER_NOT_ACTIVE,
@@ -229,7 +229,11 @@ describe('an OWNER grants and takes away', () => {
         const resolved = await resolveTenantContext({ tenantId: T1 }, users[T1].editor);
         expect(resolved.appPermissions.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: false });
         // The grant adds the restricted keys and nothing else of the role moves.
-        expect({ ...resolved.appPermissions, erp: null }).toEqual({ ...getPermissionsForRole(Role.EDITOR), erp: null });
+        // The workspace holds ERP alone, so the role's CRM keys read off here.
+        expect({ ...resolved.appPermissions, erp: null }).toEqual({
+            ...withHeldModules(getPermissionsForRole(Role.EDITOR), ['ERP']),
+            erp: null,
+        });
         const row = await prisma.tenantMembership.findUniqueOrThrow({
             where: { id: memberships[T1].editor },
             include: { customRole: true },
