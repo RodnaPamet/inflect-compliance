@@ -112,6 +112,7 @@ const reads = {
     membershipFindMany: jest.fn(async () => []),
     billingAccountFindUnique: jest.fn(async () => null),
     billingEventFindMany: jest.fn(async () => []),
+    listCrmPipelines: jest.fn(async () => []),
 };
 
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
@@ -136,6 +137,11 @@ jest.mock('@/app-layer/usecases/trust-center', () => ({ __esModule: true, getTru
 jest.mock('@/app-layer/usecases/api-keys', () => ({
     __esModule: true,
     listAgentCredentials: () => reads.listAgentCredentials(),
+}));
+// CRM's section of the admin console (P04.2c): the pipelines read.
+jest.mock('@/app-layer/usecases/crm/pipelines', () => ({
+    __esModule: true,
+    listCrmPipelines: () => reads.listCrmPipelines(),
 }));
 jest.mock('@/app-layer/usecases/privacy-posture', () => ({
     __esModule: true,
@@ -183,6 +189,15 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconcil
         return null;
     },
 }));
+// The pipeline settings page's client island is its whole body; stubbed as
+// the reconciliation queue's is, so the gate is what this file reads.
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/PipelineSettingsClient', () => ({
+    __esModule: true,
+    PipelineSettingsClient: function PipelineSettingsClient() {
+        return null;
+    },
+}));
+import CrmPipelineSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/page';
 import ReconciliationPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/page';
 import { ReconciliationQueueClient } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -218,6 +233,7 @@ const PAGES: Record<string, unknown> = {
     '/admin': AdminPage,
     '/admin/audit-log': AuditLogPage,
     '/admin/billing': BillingPage,
+    '/admin/crm': CrmPipelineSettingsPage,
     '/admin/devices': DevicesPage,
     '/admin/integrations/[connectionId]/reconciliation': ReconciliationPage,
     '/admin/dsar-requests': DsarPage,
@@ -437,6 +453,34 @@ describe('audit log — paged, so an entry older than one page can be reached', 
     test('a failed read is an error, never an empty log', async () => {
         reads.listAuditLogPage.mockRejectedValueOnce(new Error('database unavailable'));
         await expect(render('/admin/audit-log', 'ADMIN')).rejects.toThrow('database unavailable');
+    });
+});
+
+describe('CRM pipeline stages — the sales manager key (P04.2c)', () => {
+    test.each(['EDITOR', 'AUDITOR', 'AI_ADMIN'])('a %s gets the forbidden page and no pipeline is read', async (role) => {
+        expectAdminForbidden(await render('/admin/crm', role));
+        expect(reads.listCrmPipelines).not.toHaveBeenCalled();
+    });
+
+    test('an ADMIN whose custom role withholds crm.team_manage gets the forbidden page', async () => {
+        const base = getPermissionsForRole('ADMIN');
+        currentCtx = makeRequestContext('ADMIN', {
+            tenantSlug: 'acme',
+            membershipRole: 'ADMIN',
+            appPermissions: { ...base, crm: { ...base.crm, team_manage: false } },
+        });
+        const el = await (CrmPipelineSettingsPage as unknown as PageFn)({
+            params: Promise.resolve({ tenantSlug: 'acme' }),
+            searchParams: Promise.resolve({}),
+        });
+        expectAdminForbidden(el);
+        expect(reads.listCrmPipelines).not.toHaveBeenCalled();
+    });
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads the pipelines once and gets the page', async (role) => {
+        const el = await render('/admin/crm', role);
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(reads.listCrmPipelines).toHaveBeenCalledTimes(1);
     });
 });
 

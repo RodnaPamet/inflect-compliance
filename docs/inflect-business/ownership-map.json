@@ -191,6 +191,7 @@
     "page:admin/api-keys": {"owner": "PLATFORM"},
     "page:admin/audit-log": {"owner": "PLATFORM"},
     "page:admin/billing": {"owner": "PLATFORM"},
+    "page:admin/crm": {"owner": "CRM", "note": "CRM's section of the one admin console (U24, P04.2c): pipeline stages. Behind the module gate like the CRM root; linked from the admin landing only for a holder of crm.team_manage in a workspace that holds CRM."},
     "page:admin/devices": {"owner": "GRC"},
     "page:admin/dsar-requests": {"owner": "PLATFORM"},
     "page:admin/entra": {"owner": "PLATFORM"},

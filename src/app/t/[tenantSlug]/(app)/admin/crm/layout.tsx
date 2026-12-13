@@ -1,0 +1,24 @@
+import type { ReactNode } from 'react';
+import { redirect } from 'next/navigation';
+import { modulePageRefusalTarget } from '@/lib/modules/module-page';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * CRM's section of the admin console (Inflect Business P04.2c, U24). Asks
+ * the module gate on every server render, as the CRM frame does, so a
+ * workspace that does not hold CRM never reaches its settings. The
+ * console's own frame and navigation stay around it: no module frame here.
+ */
+export default async function CrmAdminSectionLayout({
+    children,
+    params,
+}: {
+    children: ReactNode;
+    params: Promise<{ tenantSlug: string }>;
+}) {
+    const { tenantSlug } = await params;
+    const refusal = await modulePageRefusalTarget('CRM', tenantSlug);
+    if (refusal) redirect(refusal);
+    return <>{children}</>;
+}

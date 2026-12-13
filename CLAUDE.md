@@ -5055,7 +5055,16 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   each route carries a literal `requirePermission` of a key of its own module
   with a rule in `route-permissions.ts`. The console's own role gate still
   applies at the edge (OWNER and ADMIN), so a custom role carrying a module
-  key on a non-admin membership does not open a section.
+  key on a non-admin membership does not open a section. A section's page
+  (P04.2c) sits under `(app)/admin/<root>/`, its layout asks
+  `modulePageRefusalTarget` (the grant) and the page `gateAdminPage` with a
+  row in `ADMIN_PAGE_REQUIREMENTS` naming the module's key. The admin landing
+  links a section only through the manifest's `adminNavigation` (each entry
+  one of its `adminPages`, behind one of its own keys), read by
+  `moduleAdminSections` (`src/lib/modules/admin-sections.ts`): a section
+  titled by the module's name, shown only where the workspace holds the
+  module and the person holds the entry's key. Never hand-write a module
+  pill into the landing's legacy sections.
 - **One agentic engine** (`module-agent-engine`; U25): runs, the proposal
   queue, the AI settings, the organization's engine switches and the engine
   jobs are PLATFORM; the full register (`agents`, `admin/agents`) stays GRC,
@@ -5299,6 +5308,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `stages/[stageId]/retire` POST, each a literal
   `requirePermission('crm.team_manage', …)` with a strict body naming the
   pipeline version it read. Reading pipelines stays the seller API's.
+  The page is `admin/crm` (P04.2c): one name dialog adds a pipeline, adds a
+  stage and renames one; retiring asks a destination for the stage's deals
+  (the previous open stage by default); a 409 `CRM_STALE_VERSION` reloads
+  the pipelines and asks the person to make the change again, never retries
+  it alone. Its client code that both surfaces need lives in `src/lib/crm/`
+  (`send.ts`), because one route surface never imports another's.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

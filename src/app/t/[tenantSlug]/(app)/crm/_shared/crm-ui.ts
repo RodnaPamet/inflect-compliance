@@ -7,7 +7,6 @@
  * Pure, so a server page and a client island import the same shapes.
  */
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
-import { apiErrorMessage } from '@/lib/api-error';
 
 export type CrmLeadStatusValue = 'NEW' | 'QUALIFIED' | 'CONVERTED' | 'DISQUALIFIED';
 export type CrmAccountStatusValue = 'PROSPECT' | 'CUSTOMER' | 'INACTIVE';
@@ -217,41 +216,6 @@ export function leadTitle(l: { personName: string | null; companyName: string | 
     return l.personName?.trim() || l.companyName?.trim() || untitled;
 }
 
-export type CrmSendResult<T> =
-    | { ok: true; body: T }
-    | { ok: false; message: string; status: number; /** The refusal's reason code, when the server gave one. */ reason: string | null };
-
-/** The reason code a refusal from the CRM API carries (`error.details.reason`), if any. */
-export function refusalReasonOf(body: unknown): string | null {
-    if (!body || typeof body !== 'object') return null;
-    const error = (body as { error?: unknown }).error;
-    if (!error || typeof error !== 'object') return null;
-    const details = (error as { details?: unknown }).details;
-    if (!details || typeof details !== 'object' || Array.isArray(details)) return null;
-    const reason = (details as { reason?: unknown }).reason;
-    return typeof reason === 'string' && /^[A-Z][A-Z_]{1,63}$/.test(reason) ? reason : null;
-}
-
-/**
- * Send a change to the CRM API. A refusal comes back with the server's own
- * sentence (a stale version, a reused key, a missing key), never as a throw.
- */
-export async function crmSend<T = unknown>(
-    url: string,
-    method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
-    body: unknown,
-    fallback: string,
-): Promise<CrmSendResult<T>> {
-    try {
-        const res = await fetch(url, {
-            method,
-            headers: { 'Content-Type': 'application/json' },
-            body: body === undefined ? undefined : JSON.stringify(body),
-        });
-        const parsed = await res.json().catch(() => null);
-        if (!res.ok) return { ok: false, message: apiErrorMessage(parsed, fallback), status: res.status, reason: refusalReasonOf(parsed) };
-        return { ok: true, body: parsed as T };
-    } catch {
-        return { ok: false, message: fallback, status: 0, reason: null };
-    }
-}
+// One way to send a change to the CRM API and read its refusal: shared with
+// CRM's admin console section (P04.2c), so it lives in `src/lib/crm/send`.
+export { crmSend, refusalReasonOf, type CrmSendResult } from '@/lib/crm/send';

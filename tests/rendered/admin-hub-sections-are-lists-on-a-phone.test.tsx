@@ -13,9 +13,13 @@
 import { render, screen, within } from '@testing-library/react';
 import { makeRequestContext } from '../helpers/make-context';
 
+// The caller's context; a case may change it (the modules it holds, a key).
+const mockCtx: { shape: (ctx: ReturnType<typeof makeRequestContext>) => ReturnType<typeof makeRequestContext> } = {
+    shape: (ctx) => ctx,
+};
 jest.mock('@/app/t/[tenantSlug]/(app)/admin/_lib/admin-page-gate', () => ({
     __esModule: true,
-    gateAdminPage: async () => ({ allowed: true, ctx: makeRequestContext('OWNER'), tenantSlug: 'acme' }),
+    gateAdminPage: async () => ({ allowed: true, ctx: mockCtx.shape(makeRequestContext('OWNER')), tenantSlug: 'acme' }),
 }));
 
 // The hub reads the workspace's product edition to decide which destinations
@@ -126,5 +130,37 @@ describe('the admin hub in an audit-edition workspace (Infleqt Audit 0c)', () =>
         expect(hubLinks()).toEqual(
             expect.arrayContaining(['/t/acme/admin/integrations', '/t/acme/admin/ai-features', '/t/acme/admin/billing']),
         );
+    });
+});
+
+describe("the admin hub and a module's section of the console (P04.2c, U24)", () => {
+    afterEach(() => {
+        mockCtx.shape = (ctx) => ctx;
+    });
+
+    const crmLink = () => document.getElementById('admin-crm-pill-btn');
+
+    it('offers CRM pipeline stages, under the module name, where the workspace holds CRM and the person holds the key', async () => {
+        mockCtx.shape = (ctx) => ({ ...ctx, heldModules: ['CRM'] });
+        await renderHub();
+        expect(crmLink()?.getAttribute('href')).toBe('/t/acme/admin/crm');
+        expect(crmLink()?.textContent).toBe('Pipeline stages');
+        expect(within(screen.getByRole('region', { name: 'CRM' })).getAllByRole('link')).toHaveLength(1);
+    });
+
+    it('offers nothing of CRM where the workspace does not hold it', async () => {
+        await renderHub();
+        expect(crmLink()).toBeNull();
+        expect(screen.queryByRole('region', { name: 'CRM' })).toBeNull();
+    });
+
+    it('offers nothing of CRM to a person without crm.team_manage', async () => {
+        mockCtx.shape = (ctx) => ({
+            ...ctx,
+            heldModules: ['CRM'],
+            appPermissions: { ...ctx.appPermissions, crm: { ...ctx.appPermissions.crm, team_manage: false } },
+        });
+        await renderHub();
+        expect(crmLink()).toBeNull();
     });
 });

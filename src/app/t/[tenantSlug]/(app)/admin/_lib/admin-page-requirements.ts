@@ -113,6 +113,11 @@ export const ADMIN_PAGE_REQUIREMENTS = {
         keys: ['admin.compliance_dsar_view'],
         roles: DSAR_REGISTER_PAGE_ROLES,
     },
+    // CRM's section of the console (P04.2c): every pipeline stage settings
+    // route takes `crm.team_manage`, which the module mask switches off where
+    // the workspace does not hold CRM. The section's layout asks the module
+    // gate before this.
+    '/admin/crm': { keys: ['admin.view', 'crm.team_manage'] },
     // `listAgentCredentials` asserts `canAdmin`.
     '/admin/mcp': { keys: ['admin.view'], tier: 'canAdmin' },
     // The legacy reconciliation queue (#5695, owner decisions 2026-11-15: the

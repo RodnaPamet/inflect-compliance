@@ -79,6 +79,13 @@ const MIGRATED_PAGES = [
     'crm/search/CrmSearchClient.tsx',
     'crm/search/page.tsx',
     // P03.3c — CRM's import screens.
+    // P04.2c — CRM's section of the admin console, native from birth.
+    'admin/crm/layout.tsx',
+    'admin/crm/page.tsx',
+    'admin/crm/PipelineSettingsClient.tsx',
+    'admin/crm/SettingsNameModal.tsx',
+    'admin/crm/RetireStageModal.tsx',
+    'admin/crm/pipeline-settings-ui.ts',
     'crm/imports/import-ui.ts',
     'crm/imports/page.tsx',
     'crm/imports/ImportsClient.tsx',
