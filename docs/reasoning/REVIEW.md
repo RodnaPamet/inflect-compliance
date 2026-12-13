@@ -20,7 +20,7 @@ The plan's instinct is right — start from offline fixtures, keep domain policy
 switch, extract nothing until two pilots pass — but its measurements would not have told anyone whether anything
 helped. The headline benchmarks are built so the baseline fails by construction; the timing gates contradict all three
 repositories' "count the work, never time it" rule; and the single most important common defect in the three
-codebases — a **silent, often nondeterministic cap on a read** — is missed in every repository while the plan reaches
+codebases — a **silent cap on a read** — is missed in every repository while the plan reaches
 for tensor joins that each codebase already performs as an ordinary semi-join or breadth-first walk. Two of the three
 "first decisions" (Inflect F1 as written, Agrent A4) are not feasible against the current schema and wiring. The
 corrected roadmaps keep the structure and change the measurements and the scope of the first experiments.
@@ -49,10 +49,10 @@ named, reviewed artefact with its own provenance, and "exact" is claimed for the
 | Inkquisitor | 4,000-fact read (`continuity.repository.ts:274`) | ordered `subjectElementId, statedAt ASC`: a cut loses whole later subjects by id and the **newest** facts of the boundary subject |
 | Inkquisitor | rule sweep, 400 facts a subject (`rules.ts:370-392`) | keeps the **oldest** 400; the returned `cut` is never recorded (`continuity-check.ts:495-496`) |
 | Inkquisitor | planner halving (`night-plan.ts:109-114`) | a subject of ≤100 facts halved for budget keeps the **oldest** half; the changed facts and every draft fact go first |
-| Inflect | 2,000 mapping edges (`inherited-requirement-coverage.ts:174-193`) | no `orderBy`: two reads can drop different edges; `now` hard-coded |
+| Inflect | 2,000 mapping edges (`inherited-requirement-coverage.ts:174-193`) | reported (`truncated`), but `now` is hard-coded, so two instants cannot be compared; no explicit `orderBy` (see the correction below) |
 | Inflect | mapping BFS (`mapping-resolution.ts:45-46`) | depth bound reached silently, no truncation marker |
 | Agrent | `TRACE_MAX_DEPTH = 12` (`inventory.ts:1008`) | stops silently |
-| Agrent | 500 links a level (`InventoryRepository.ts:256,266`) | no `orderBy`: a width cut keeps an arbitrary subset, silently |
+| Agrent | 500 links a level (`InventoryRepository.ts:256,266`) | a width cut is reported nowhere (deterministic: see the correction below) |
 
 *Correction:* the first candidate common operation is a **bounded read with a deterministic order, a one-past probe and
 a named truncation reason**, measured as the **false-complete rate** (a result reported as whole that was cut). It is
@@ -102,8 +102,8 @@ Confirmed: two deep calls a night, 100 facts a call, 10-fact minimum, 4,000-fact
   past stamp the retention sweep writes (`jobs/retention.ts:38-78`); the real future dates, `retentionUntil` and
   `nextReviewDate`, are ignored. `evidenceFreshnessBucket` (`evidence-review-currency.ts:105-133`) is a competing
   definition of "current".
-- **F4 The 2,000-edge cap reads an arbitrary subset** with a fixed clock (C4), so a set difference between two reads
-  can invent losses. The mapping BFS has no truncation marker; inherited coverage is one hop, the BFS multi-hop.
+- **F4 The 2,000-edge cap is evaluated at a fixed clock** (C4), so two instants cannot each get their own read; a
+  projection must share ONE read between them. The mapping BFS has no truncation marker; inherited coverage is one hop, the BFS multi-hop.
 - **F5 Overlap.** The expiry monitor, retention notifications, the readiness report's `missingEvidence` and control
   health already cover evidence-level expiry. The new value is the control-level "last support" join and its witness.
 - **F6 F3–F5 are blocked.** No ERP books, VAT ledger, payroll (D1/D6), SAF-T, CRM handoff or audit snapshot receiver
@@ -137,3 +137,11 @@ A repository has shown a measurable benefit from a reusable operation when an op
 outputs, completeness semantics) changed a counted metric against a frozen baseline on frozen fixtures, with every
 existing test unchanged. When two repositories meet it for the same contract, compare the code. Extract only what passes
 both fixture suites unchanged, in the form D6 allows.
+
+## Correction (13 December 2026, after the experiments)
+
+Finding C4 first called the Inflect and Agrent caps **nondeterministic** because their reads name no `orderBy`. The
+Agrent experiment logged the SQL Prisma 7 generates: a `take` read with no order is sent with `ORDER BY "id" ASC`, so
+the cut is deterministic. The defect that stands is that the Agrent cut is **silent**. The Inflect read is the same
+shape on the same Prisma major and was not separately measured; its cap is reported (`truncated`), so its remaining
+defect is the hard-coded clock. A cap's nondeterminism is a claim to check against the generated SQL, not the source.

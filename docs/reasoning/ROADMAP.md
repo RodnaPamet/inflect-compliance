@@ -17,7 +17,8 @@
   this predicate. `evidenceFreshnessBucket` (`src/lib/evidence-review-currency.ts:105-133`) is a second definition.
 - **Bounded reads.** Inherited coverage reads at most 2,000 mapping edges (`MAPPING_EDGE_CAP`,
   `src/app-layer/services/inherited-requirement-coverage.ts:86`), one past the cap, and reports `truncated`; the read
-  has **no `orderBy`** and a hard-coded `now` (:174-193). The multi-hop resolver
+  has no explicit `orderBy` (Prisma 7 orders such a read by id, as measured in agri-saas) and a hard-coded `now`
+  (:174-193). The multi-hop resolver
   (`src/app-layer/services/mapping-resolution.ts:45-46`) stops at its depth bound with **no truncation marker**.
 - **No history.** Evidence↔control links are hard-deleted; mapping strength is overwritten in place by the importer;
   mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
