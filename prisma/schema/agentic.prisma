@@ -2956,9 +2956,11 @@ model DiscoveredThirdPartyApp {
   displayName      String?
   /// The publisher's id for the application, as the latest scan read it: Entra's
   /// application (client) id GUID, a GitHub App's numeric id as a string, an Okta
-  /// app id. Not a secret. Null when the report carried none. Read only to build
-  /// the Integrations tab's links to the vendor's own console
-  /// (`src/lib/agentic/third-party-app-links.ts`).
+  /// app id. Not a secret. Null when the report carried none. Read to build the
+  /// Integrations tab's links to the vendor's own console
+  /// (`src/lib/agentic/third-party-app-links.ts`) and, with `publisherAppSlug`, to
+  /// look up the vendor AI-agent label in the scanent contract's shared list
+  /// (`knownAiAgentAppOf`, `getThirdPartyAppInventory`). A label, never a finding.
   publisherAppId   String?
   /// A GitHub App's slug, as the latest scan read it; null for every other product
   /// and when the report carried none.

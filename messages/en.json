@@ -13300,6 +13300,8 @@
         "aboutLink": "What is this?",
         "manageLink": "Manage / deactivate",
         "opensInNewTab": "(opens the vendor’s own site in a new tab)",
+        "aiAgentLabel": "AI agent: {product}, published by {vendor}",
+        "aiAgentNote": "“AI agent” marks an application its own vendor publishes to run its AI on what it is granted, matched on the vendor’s id for the application, never its name. It is a label, not a finding: what the application may do is judged from its grants, and an application without the label may still run a model.",
         "vendorConsoleNote": "Inflect does not change these applications. “Manage / deactivate” opens an application in its vendor’s own console — Microsoft Entra, Okta or GitHub — where an administrator removes or disables it; the next scan shows the result.",
         "morePermissions": "and {count} more",
         "unknownPermissions": "{count, plural, one {# permission} other {# permissions}} the classification does not know: neither high nor low.",
