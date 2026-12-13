@@ -106,6 +106,9 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
         'phoneNumber',
         'phoneHash',
     ],
+    // P03.3 — an import row's cells as received: whatever names, addresses and
+    // numbers the file carried. Named, never valued, in the audit diff.
+    CrmImportRow: ['stagedCells'],
 } as const;
 
 /**

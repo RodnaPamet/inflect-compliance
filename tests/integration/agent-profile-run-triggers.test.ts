@@ -55,7 +55,7 @@ import {
 } from '@/app-layer/usecases/agent-profiles';
 import { resolvePinnedRunDefinition } from '@/app-layer/usecases/agent-profile-runs';
 import type { AgentProfileVersionInput } from '@/app-layer/schemas/agent-profile.schemas';
-import { profileRunKey, type ProfileTrigger } from '@/lib/agentic/agent-profile';
+import { profileRunKey, type WritableProfileTrigger } from '@/lib/agentic/agent-profile';
 import { profileFollowKey } from '@/lib/agentic/profile-rule-target';
 import type { RequestContext } from '@/app-layer/types';
 import { makeRequestContext } from '../helpers/make-context';
@@ -83,7 +83,7 @@ const ctxFor = (role: Role, userId: string, over: Partial<RequestContext> = {}):
 const author = () => ctxFor('OWNER', USERS.author);
 const reviewer = (over: Partial<RequestContext> = {}) => ctxFor('ADMIN', USERS.reviewer, over);
 
-const version = (allowedTriggers: ProfileTrigger[]): AgentProfileVersionInput => ({
+const version = (allowedTriggers: WritableProfileTrigger[]): AgentProfileVersionInput => ({
     instructions: 'Summarise the open risks for the weekly review in one sentence.',
     toolNames: ['list_risks'],
     skillRefs: [],
@@ -166,7 +166,7 @@ describeFn("a profile version's allowedTriggers decides every start path (real D
         }
         await prisma.tenantSecuritySettings.create({ data: { tenantId: TENANT, agentDriver: 'TOOL_RUNNER' } });
 
-        const triggers: Record<keyof typeof AGENTS, ProfileTrigger[]> = {
+        const triggers: Record<keyof typeof AGENTS, WritableProfileTrigger[]> = {
             testRunOnly: ['TEST_RUN'],
             automation: ['AUTOMATION'],
             ask: ['ASK'],
@@ -375,6 +375,41 @@ describeFn("a profile version's allowedTriggers decides every start path (real D
 
         it('another agent\'s profile is refused: a profile runs as its own agent', async () => {
             expect(await reasonOf(invoke(AGENTS.ask, profileFollowKey(PROFILE_IDS.automation)))).toBe('PROFILE_AGENT_MISMATCH');
+        });
+    });
+
+    describe('a stored MESSAGE trigger is read (Agent 365 Step 6a)', () => {
+        // No request can store MESSAGE yet (the writable list leaves it out
+        // until the messaging endpoint ships), so the row is changed directly,
+        // past the version-freeze trigger. The CHECK is not a trigger, so it
+        // still applies: it is what admits MESSAGE and refuses anything else.
+        const setTriggers = (agentId: string, triggers: string[]) =>
+            prisma.$transaction(async (tx) => {
+                await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+                await tx.$executeRawUnsafe(
+                    `UPDATE "AgentProfileVersion" SET "allowedTriggers" = $1::text[]
+                       WHERE "tenantId" = $2 AND "profileId" = (SELECT "id" FROM "AgentProfile" WHERE "tenantId" = $2 AND "agentId" = $3)`,
+                    triggers,
+                    TENANT,
+                    agentId,
+                );
+            });
+
+        afterAll(async () => {
+            await setTriggers(AGENTS.ask, ['ASK']);
+        });
+
+        it('the database admits MESSAGE and refuses a value no build knows', async () => {
+            await expect(setTriggers(AGENTS.ask, ['ASK', 'MESSAGE'])).resolves.toBeUndefined();
+            await expect(setTriggers(AGENTS.ask, ['ASK', 'NOT_A_TRIGGER'])).rejects.toThrow(/AgentProfileVersion_triggers_allowed/);
+        });
+
+        it('a version allowing ASK and MESSAGE still compiles, so the Ask path starts it', async () => {
+            await setTriggers(AGENTS.ask, ['ASK', 'MESSAGE']);
+            await designateForAsk(AGENTS.ask);
+            const started = await startInteractiveRun(reviewer(), KEYS.ask);
+            expect(await prisma.workflowRun.findUniqueOrThrow({ where: { id: started.runId }, select: { workflowKey: true } }))
+                .toEqual({ workflowKey: KEYS.ask });
         });
     });
 });

@@ -32,13 +32,18 @@
  *     and `requiresTokenExchange` (#5004) — the facts `H2.audience_tokens`
  *     reads;
  *   • `enforcement` (#5004) — what Inflect's gate ENFORCES on the agent, the
- *     facts the scanner's H3 verdicts read. See `HarnessRegisterEnforcement`.
+ *     facts the scanner's H3 verdicts read. See `HarnessRegisterEnforcement`;
+ *   • `operation` (scanent #86) — what the agent's operation has recorded: the
+ *     decision log, receipts, the kill drill, the budget, evidence, skills and
+ *     the two audits, the facts the H4 and H5 verdicts read. See
+ *     `agent-harness-register-operation.ts`.
  *
  * LIVE means not deleted, not RETIRED, and not a legacy placeholder. Every read
  * takes one past its cap, so a register larger than one report may carry is
  * reported `truncated`, and the source reads it as incomplete.
  *
- * READ-ONLY: `findMany` and nothing else, inside the tenant's RLS context.
+ * READ-ONLY: `findMany` (and the operation block's `groupBy` counts) and
+ * nothing else, inside the tenant's RLS context.
  */
 import { Prisma } from '@prisma/client';
 
@@ -56,6 +61,7 @@ import { admitsMcpEndpoint } from '@/lib/mcp/endpoint-scope';
 import { isExternalToolName } from '@/lib/mcp/external-tool-name';
 import { mcpToolCapabilityClass } from '@/lib/mcp/tool-catalogue';
 import { verifyToolManifest, type ToolDefinition } from '@/lib/mcp/tool-manifest';
+import { readHarnessRegisterOperation, type HarnessRegisterOperation } from './agent-harness-register-operation';
 
 /** The agents one read returns: as many as one report may carry. */
 export const HARNESS_REGISTER_AGENT_CAP = MAX_AGENTS;
@@ -119,6 +125,7 @@ export interface HarnessRegisterAgent {
     readonly apiKeys: readonly HarnessRegisterKey[];
     readonly confirmedPrincipals: readonly string[];
     readonly enforcement: HarnessRegisterEnforcement;
+    readonly operation: HarnessRegisterOperation;
 }
 
 export interface HarnessRegisterReadOptions {
@@ -319,6 +326,8 @@ export async function readHarnessRegisterForScanner(
             };
         };
 
+        const operation = await readHarnessRegisterOperation(db, ctx, agents, now);
+
         return {
             asOf: now.toISOString(),
             truncated,
@@ -336,6 +345,7 @@ export async function readHarnessRegisterForScanner(
                 apiKeys: keysBy.get(a.id) ?? [],
                 confirmedPrincipals: principalsBy.get(a.id) ?? [],
                 enforcement: enforcementOf(a),
+                operation: operation.get(a.id)!,
             })),
         };
     });

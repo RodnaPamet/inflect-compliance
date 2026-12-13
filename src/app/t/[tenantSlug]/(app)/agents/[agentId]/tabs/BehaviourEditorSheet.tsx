@@ -65,7 +65,7 @@ import {
     PROFILE_EFFORTS,
     PROFILE_MODEL_TIERS,
     PROFILE_OUTPUT_KINDS,
-    PROFILE_TRIGGERS,
+    WRITABLE_PROFILE_TRIGGERS,
     isProfileProposeTool,
     type ProfileEffort,
     type ProfileModelTier,
@@ -254,7 +254,7 @@ export function BehaviourEditorSheet({
             compactionThresholdTokens:
                 compactionMode === 'default' ? null : compactionMode === 'off' ? 0 : compactionThreshold,
             outputKind,
-            allowedTriggers: PROFILE_TRIGGERS.filter((x) => triggers.includes(x)),
+            allowedTriggers: WRITABLE_PROFILE_TRIGGERS.filter((x) => triggers.includes(x)),
             // The calls that wait for a person (Step 2f): sent only when there are any.
             ...(deferredToSend.length > 0 ? { deferredToolNames: deferredToSend } : {}),
             // Sent only when there are any; beside a flow too since Phase 5.6.
@@ -551,7 +551,7 @@ export function BehaviourEditorSheet({
 
                     <FormField label={t('field.triggers')} description={t('editor.triggersHint')} required>
                         <div className="space-y-tight" role="group" aria-label={t('field.triggers')}>
-                            {PROFILE_TRIGGERS.map((trigger) => (
+                            {WRITABLE_PROFILE_TRIGGERS.map((trigger) => (
                                 <label key={trigger} htmlFor={`behaviour-trigger-${trigger}`} className="flex items-center gap-compact text-sm">
                                     <Checkbox
                                         id={`behaviour-trigger-${trigger}`}

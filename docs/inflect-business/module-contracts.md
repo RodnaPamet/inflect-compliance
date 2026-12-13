@@ -152,6 +152,20 @@ stays isolated, and what each module may assume about the others.
   by part of a contact detail, and never shows a private record to anyone but
   its owner or one workspace's records to another. It is not part of the
   product-wide search yet.
+- **CRM imports customers and contacts from a file (P03.3a).** A file is
+  staged under a stable import key (the same file under the key is the import
+  it made; another file under it is refused), read with its encoding detected
+  or named, and mapped column by column by a person; mapping is the dry run,
+  which plans every row and writes nothing to the records. A row matches an
+  existing record only on strong evidence (the record it became in an earlier
+  import from the same source, a verified company number, or an address with
+  the same name); anything weaker, a shared mailbox included, waits for a
+  person's decision, and a private record of somebody else is never matched
+  or suggested. Committing is resumable and safe to repeat, and an import
+  never verifies a number and never records consent: a file can only withdraw
+  it, and a consent column is refused. Every effect is journalled, so an
+  import can be reversed: what is unchanged since is removed, what was changed
+  since is kept and listed for review, and every withdrawal stays.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
