@@ -5041,7 +5041,21 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   segment under the module's own pages, and never nested under another console
   root (`admin/modules` is OWNER-only by its route rule, and a nested section
   inherits that by prefix). The organization's module grants (U26) are
-  PLATFORM when P02 adds them.
+  PLATFORM when P02 adds them. Since P04.2b the module gate holds a section
+  like the module's root: `classifyModulePath` reads `admin/<root>` and
+  `admin/<root>-…` in the workspace tree as `kind: 'module'` with
+  `adminSection: true` (`moduleOfAdminSection`), so the edge, the context
+  builders and the `(app)` layout refuse it where the workspace does not hold
+  the module, explicit mode admits it to that gate, and legacy profiles are
+  REFUSE in the baseline. `moduleOfPathname` stays the module's PAGES only
+  (the shell keeps the console's navigation in a section); ask
+  `moduleOwningPathname` for "does this path need the grant". A section is
+  declared in the manifest (`adminPages`, `adminApis`, held equal to disk by
+  the registry test), owned by its module in the map (`api:admin/crm`), and
+  each route carries a literal `requirePermission` of a key of its own module
+  with a rule in `route-permissions.ts`. The console's own role gate still
+  applies at the edge (OWNER and ADMIN), so a custom role carrying a module
+  key on a non-admin membership does not open a section.
 - **One agentic engine** (`module-agent-engine`; U25): runs, the proposal
   queue, the AI settings, the organization's engine switches and the engine
   jobs are PLATFORM; the full register (`agents`, `admin/agents`) stays GRC,
@@ -5278,6 +5292,13 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   answers its `filters` for the drill-down. Its `asOf` is answered only when
   no deal the caller may see changed since, because earlier amounts are not
   kept (409 `CRM_REPORT_HISTORY_UNAVAILABLE`, a time to come is a 400).
+  Pipeline stage settings (P04.2b) are CRM's section of the admin console,
+  under `/api/t/:slug/admin/crm/` (`schemas/crm/pipeline-settings.schemas.ts`):
+  `pipelines` POST, `pipelines/[pipelineId]/stages` POST,
+  `pipelines/[pipelineId]/stage-order` PUT, `stages/[stageId]` PATCH and
+  `stages/[stageId]/retire` POST, each a literal
+  `requirePermission('crm.team_manage', …)` with a strict body naming the
+  pipeline version it read. Reading pipelines stays the seller API's.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

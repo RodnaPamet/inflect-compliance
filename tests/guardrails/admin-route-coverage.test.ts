@@ -86,6 +86,14 @@ const ADMIN_ONLY_ROUTES = [
     'admin/legacy-access/queue/latest-run/route.ts',
     'admin/legacy-access/queue/decide/route.ts',
     'admin/legacy-access/queue/bulk-confirm/route.ts',
+    // CRM's section of the admin console (U24, P04.2b): pipeline stage
+    // settings. `crm.team_manage`, the sales manager's key, which the module
+    // mask switches off where the workspace does not hold CRM.
+    'admin/crm/pipelines/route.ts',
+    'admin/crm/pipelines/[pipelineId]/stages/route.ts',
+    'admin/crm/pipelines/[pipelineId]/stage-order/route.ts',
+    'admin/crm/stages/[stageId]/route.ts',
+    'admin/crm/stages/[stageId]/retire/route.ts',
     // /admin/* routes
     'admin/members/route.ts',
     'admin/members/[membershipId]/route.ts',

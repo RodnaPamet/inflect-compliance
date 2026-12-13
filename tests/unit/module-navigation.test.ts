@@ -14,7 +14,7 @@ import {
     rememberedHref,
     switcherEntries,
 } from '@/lib/modules/navigation';
-import { heldGrantedModules, moduleOfPathname } from '@/lib/modules/gate';
+import { heldGrantedModules, moduleOfPathname, moduleOwningPathname } from '@/lib/modules/gate';
 import { CRM_MANIFEST } from '@/lib/modules/crm/manifest';
 import { ERP_MANIFEST } from '@/lib/modules/erp/manifest';
 
@@ -46,6 +46,29 @@ describe('moduleOfPathname', () => {
         expect(moduleOfPathname('/org/acme/crm')).toBeNull();
         expect(moduleOfPathname('')).toBeNull();
         expect(moduleOfPathname(null)).toBeNull();
+    });
+
+    it('is null in a module\'s admin console section, where the console keeps its own navigation (P04.2b)', () => {
+        expect(moduleOfPathname('/t/acme/admin/crm')).toBeNull();
+        expect(moduleOfPathname('/t/acme/admin/crm-pipelines/x')).toBeNull();
+        expect(moduleOfPathname('/api/t/acme/admin/erp')).toBeNull();
+    });
+});
+
+describe('moduleOwningPathname', () => {
+    it('names the module a path needs, its pages and its admin console section alike', () => {
+        expect(moduleOwningPathname('/t/acme/crm/accounts')).toBe('CRM');
+        expect(moduleOwningPathname('/t/acme/admin/crm')).toBe('CRM');
+        expect(moduleOwningPathname('/t/acme/admin/CRM-pipelines?x=1')).toBe('CRM');
+        expect(moduleOwningPathname('/api/t/acme/admin/erp/x')).toBe('ERP');
+    });
+
+    it('is null for the console\'s own sections and outside a module', () => {
+        expect(moduleOwningPathname('/t/acme/admin')).toBeNull();
+        expect(moduleOwningPathname('/t/acme/admin/members')).toBeNull();
+        expect(moduleOwningPathname('/t/acme/admin/crmish')).toBeNull();
+        expect(moduleOwningPathname('/t/acme/members/admin/crm')).toBeNull();
+        expect(moduleOwningPathname(null)).toBeNull();
     });
 });
 

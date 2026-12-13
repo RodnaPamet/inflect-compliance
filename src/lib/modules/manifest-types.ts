@@ -39,6 +39,14 @@ export interface GrantedModuleManifest {
     /** API route templates on disk under the root, relative to `/api/t/[tenantSlug]/`. */
     readonly apis: readonly string[];
     /**
+     * Its section of the one admin console (U24, P04.2b): page and API route
+     * templates on disk under `admin/<root>` or `admin/<root>-…`, relative to
+     * `/t/[tenantSlug]/` and `/api/t/[tenantSlug]/`. Behind the module gate
+     * like its root; the console's own navigation stays around them.
+     */
+    readonly adminPages: readonly string[];
+    readonly adminApis: readonly string[];
+    /**
      * Its organization pages (P01.4): page templates on disk under the root,
      * relative to `/org/[orgSlug]/`. Pages only; an organization API under the
      * root is refused for everybody. The root itself is one of them: the

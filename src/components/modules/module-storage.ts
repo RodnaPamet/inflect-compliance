@@ -18,7 +18,7 @@
  */
 import { loadRecents, recentsStorageKey, serializeRecents } from '@/lib/palette/recents';
 import { moduleLocationKey, rememberedHref } from '@/lib/modules/navigation';
-import { moduleOfPathname, type GrantedModuleId } from '@/lib/modules/gate';
+import { moduleOwningPathname, type GrantedModuleId } from '@/lib/modules/gate';
 
 function session(): Storage | null {
     try {
@@ -69,7 +69,7 @@ export function forgetModule(tenantSlug: string, userId: string, module: Granted
         const raw = store.getItem(key);
         if (raw === null) return;
         const items = loadRecents(JSON.parse(raw));
-        const kept = items.filter((item) => moduleOfPathname(item.href) !== module);
+        const kept = items.filter((item) => moduleOwningPathname(item.href) !== module);
         if (kept.length !== items.length) store.setItem(key, JSON.stringify(serializeRecents(kept)));
     } catch {
         /* an unreadable list is left for loadRecents to reject */

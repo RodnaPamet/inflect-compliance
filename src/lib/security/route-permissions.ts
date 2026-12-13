@@ -274,6 +274,18 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'settings; it changes no one\'s interface language.',
     },
 
+    // ── CRM's section of the admin console (Inflect Business P04.2b, U24) ──
+    {
+        path: new RegExp(`^${T}\\/admin\\/crm(-[^/]+)?(\\/.*)?$`),
+        permission: 'crm.team_manage',
+        note:
+            'Pipeline stage settings: adding a pipeline, adding, renaming, ' +
+            'ordering and retiring stages. The sales manager\'s key, which ' +
+            'every CRM usecase behind these routes asserts too. Behind the ' +
+            'module gate: refused where the workspace does not hold CRM, and ' +
+            'the key is switched off there besides.',
+    },
+
     // ── Risk appetite approval (#5313 item 11) ──────────────────────
     {
         path: new RegExp(`^${T}\\/risk-appetite\\/approve$`),

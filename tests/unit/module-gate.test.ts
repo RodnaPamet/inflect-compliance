@@ -86,8 +86,30 @@ describe('1. which paths need a grant', () => {
         ['/t/acme//crm', 'CRM', false],
         ['/t/acme/crm/', 'CRM', false],
     ])('%s is a %s path', (p, module, api) => {
-        expect(classifyModulePath(p)).toEqual({ kind: 'module', module, tenantSlug: 'acme', api });
+        expect(classifyModulePath(p)).toEqual({ kind: 'module', module, tenantSlug: 'acme', api, adminSection: false });
     });
+
+    it.each([
+        ['/t/acme/admin/crm', 'CRM', false],
+        ['/t/acme/admin/crm-pipelines', 'CRM', false],
+        ['/api/t/acme/admin/crm/pipelines', 'CRM', true],
+        ['/api/t/acme/admin/erp/periods', 'ERP', true],
+        // Case and encoding never hide a section either.
+        ['/t/acme/ADMIN/Crm', 'CRM', false],
+        ['/api/t/acme/admin/%63rm/stages/s1', 'CRM', true],
+        ['/t/acme/admin//crm/', 'CRM', false],
+    ])('%s is a %s admin console section (U24, P04.2b): judged by grant', (p, module, api) => {
+        expect(classifyModulePath(p)).toEqual({ kind: 'module', module, tenantSlug: 'acme', api, adminSection: true });
+        expect(moduleGateRefusal(p, () => false)).not.toBeNull();
+        expect(moduleGateRefusal(p, (m, slug) => m === module && slug === 'acme')).toBeNull();
+    });
+
+    it.each(['/t/acme/admin', '/t/acme/admin/members', '/t/acme/admin/crmish', '/api/t/acme/admin/modules', '/t/acme/settings/crm'])(
+        '%s is not a module section: the console and its Platform settings need no grant',
+        (p) => {
+            expect(classifyModulePath(p)).toEqual({ kind: 'outside' });
+        },
+    );
 
     it.each([
         '/t/acme/%2e%2e/crm',
@@ -297,6 +319,28 @@ describe('3. the real edge middleware', () => {
         }
     });
 
+    it('holds a module’s admin console section like its root (U24, P04.2b)', async () => {
+        // Without the grant: a 404 for the API, the dashboard for the page,
+        // even for the OWNER, whom the edge admits to every other admin path.
+        for (const p of ['admin/crm/pipelines', 'admin/crm/stages/st-1/retire']) {
+            for (const method of ['GET', 'POST', 'PUT', 'PATCH']) {
+                expect({ p, method, status: (await atEdge(`/api/t/acme/${p}`, method)).status }).toEqual({ p, method, status: 404 });
+            }
+        }
+        const page = await atEdge('/t/acme/admin/crm');
+        expect({ status: page.status, location: page.headers.get('location') }).toEqual({
+            status: 303,
+            location: 'http://localhost:3000/t/acme/dashboard',
+        });
+        expect((await atEdge('/api/t/acme/admin/members')).status).toBe(200);
+        // With it, the section reaches the admin gates behind: the OWNER
+        // passes, a READER is refused by the console's own role gate.
+        setAllowlists('acme,beta', undefined);
+        expect((await atEdge('/api/t/acme/admin/crm/pipelines', 'POST')).status).toBe(200);
+        expect((await atEdge('/api/t/beta/admin/crm/pipelines', 'POST')).status).toBe(403);
+        expect((await atEdge('/api/t/acme/admin/erp/periods')).status).toBe(404);
+    });
+
     it('does not judge an API key at the edge: the key’s context builder does', async () => {
         const res = await atEdge('/api/t/acme/crm/accounts', 'GET', { authorization: 'Bearer iflk_test_key' });
         expect(res.status).toBe(200);
@@ -326,6 +370,16 @@ describe('4. the server half', () => {
         await expect(assertModuleAdmitsRequest(ws('beta'), request('/api/t/acme/crm/accounts'))).rejects.toMatchObject({ status: 404 });
         // A flat module root, whatever the context holds.
         await expect(assertModuleAdmitsRequest(ws('acme'), request('/api/crm/accounts'))).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('refuses a module’s admin console section the workspace does not hold, and admits it once held (P04.2b)', async () => {
+        await expect(assertModuleAdmitsRequest(ws('acme'), request('/api/t/acme/admin/crm/pipelines'))).rejects.toMatchObject({
+            status: 404,
+            details: { reason: MODULE_NOT_GRANTED },
+        });
+        setAllowlists('acme', undefined);
+        await expect(assertModuleAdmitsRequest(ws('acme'), request('/api/t/acme/admin/crm/pipelines'))).resolves.toBeUndefined();
+        await expect(assertModuleAdmitsRequest(ws('beta'), request('/api/t/acme/admin/crm/pipelines'))).rejects.toMatchObject({ status: 404 });
     });
 
     it('has nothing to say about other paths, or about a server component with no request', async () => {

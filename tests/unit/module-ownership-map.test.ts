@@ -25,6 +25,7 @@ import {
 } from '@/lib/edition/edition';
 import { JOB_DEFAULTS } from '@/app-layer/jobs/types';
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
+import { moduleOfAdminSection } from '@/lib/modules/gate';
 
 import {
     AUDIT_EDITION_ONLY_GATES,
@@ -192,10 +193,12 @@ describe('owners', () => {
         // the one CRM route outside the reserved root, because it is reached
         // with no session and no workspace in the address. P04.1 gives CRM its
         // first job, the consumer of its deal-stage events. No role or side
-        // door belongs to a module yet. A later phase that adds one widens this
-        // list in the same diff.
+        // door belongs to a module yet. P04.2b gives CRM its section of the
+        // one admin console (U24), behind the module gate like its root. A
+        // later phase that adds one widens this list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-deal-stage-changed',
+            'routes.api:admin/crm',
             'routes.api:crm',
             'routes.api:erp',
             'routes.flat:crm-intake',
@@ -224,6 +227,21 @@ describe('the reserved roots are their modules\' and sit behind the module gate 
             .filter((r) => ownerOf(r)?.owner !== reserved[r.key.split('/')[0]])
             .map((r) => `${r.rel}: ${ownerOf(r)?.owner}`);
         expect(wrong).toEqual([]);
+    });
+
+    it('a module\'s admin console section is its module\'s, and no legacy profile reaches it (U24, P04.2b)', () => {
+        const sections = population.filter(
+            (r) => (r.surface === 'page' || r.surface === 'api') && r.key.startsWith('admin/') && moduleOfAdminSection(r.key.split('/')[1]) !== null,
+        );
+        expect(sections.length).toBeGreaterThanOrEqual(1);
+        const wrong = sections
+            .filter((r) => ownerOf(r)?.owner !== moduleOfAdminSection(r.key.split('/')[1]))
+            .map((r) => `${r.rel}: ${ownerOf(r)?.owner}`);
+        expect(wrong).toEqual([]);
+        const reached = sections.flatMap((r) =>
+            r.methods.flatMap((m) => LEGACY_PROFILES.filter((p) => routeDecision(r, p, m) !== 'REFUSE').map((p) => `${r.rel} ${m} ${p.name}`)),
+        );
+        expect(reached).toEqual([]);
     });
 
     it('no legacy profile reaches any method of a route under a reserved root', () => {

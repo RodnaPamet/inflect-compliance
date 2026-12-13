@@ -33,7 +33,7 @@
 
 import { SEARCH_TYPE_DEFAULTS, type SearchHit, type SearchHitType } from '@/lib/search/types';
 import { uiStorageKey } from '@/lib/ui-storage';
-import { moduleOfPathname, type GrantedModuleId } from '@/lib/modules/gate';
+import { moduleOwningPathname, type GrantedModuleId } from '@/lib/modules/gate';
 
 // ─── Public types ─────────────────────────────────────────────────────
 
@@ -72,14 +72,15 @@ export function legacyRecentsStorageKey(tenantSlug: string): string {
 
 /**
  * The items the palette may show: everything outside a granted module, and a
- * module page only while the workspace holds that module.
+ * module page (or its admin console section) only while the workspace holds
+ * that module.
  */
 export function recentsVisibleFor(
     items: ReadonlyArray<RecentItem>,
     heldModules: ReadonlyArray<GrantedModuleId>,
 ): RecentItem[] {
     return items.filter((item) => {
-        const owner = moduleOfPathname(item.href);
+        const owner = moduleOwningPathname(item.href);
         return owner === null || heldModules.includes(owner);
     });
 }
