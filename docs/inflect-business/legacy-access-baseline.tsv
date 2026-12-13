@@ -720,6 +720,11 @@ api	crm/accounts/[accountId]/timeline	GET	REFUSE	REFUSE	REFUSE
 api	crm/accounts/[accountId]/timeline	POST	REFUSE	REFUSE	REFUSE
 api	crm/consent/eligibility	POST	REFUSE	REFUSE	REFUSE
 api	crm/consent/withdrawals	POST	REFUSE	REFUSE	REFUSE
+api	crm/deals	GET	REFUSE	REFUSE	REFUSE
+api	crm/deals	POST	REFUSE	REFUSE	REFUSE
+api	crm/deals/[dealId]	GET	REFUSE	REFUSE	REFUSE
+api	crm/deals/[dealId]	PATCH	REFUSE	REFUSE	REFUSE
+api	crm/deals/[dealId]/moves	POST	REFUSE	REFUSE	REFUSE
 api	crm/forms	GET	REFUSE	REFUSE	REFUSE
 api	crm/forms	POST	REFUSE	REFUSE	REFUSE
 api	crm/forms/[formId]	GET	REFUSE	REFUSE	REFUSE
@@ -753,6 +758,9 @@ api	crm/people/[personId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/people/[personId]	PATCH	REFUSE	REFUSE	REFUSE
 api	crm/people/[personId]/timeline	GET	REFUSE	REFUSE	REFUSE
 api	crm/people/[personId]/timeline	POST	REFUSE	REFUSE	REFUSE
+api	crm/pipelines	GET	REFUSE	REFUSE	REFUSE
+api	crm/pipelines/[pipelineId]	GET	REFUSE	REFUSE	REFUSE
+api	crm/reports/pipeline	GET	REFUSE	REFUSE	REFUSE
 api	crm/search	GET	REFUSE	REFUSE	REFUSE
 api	dashboard	GET	ADMIT	ADMIT	ADMIT
 api	dashboard/executive	GET	ADMIT	ADMIT	ADMIT

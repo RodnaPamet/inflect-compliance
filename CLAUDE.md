@@ -5261,7 +5261,18 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (`src/lib/modules/crm/jobs.ts`, a SEAM from the executor registry) makes a
   PROSPECT account a CUSTOMER when the deal is in WON when applied; it never
   demotes, never moves INACTIVE, and nothing reaches ERP. An import reversal
-  keeps an account that has deals.
+  keeps an account that has deals. The routes (P04.2a) are `crm/deals`,
+  `crm/deals/[dealId]`, `crm/deals/[dealId]/moves`, `crm/pipelines` and
+  `crm/reports/pipeline`, each a literal `requirePermission` with a strict
+  body (`schemas/crm/deal.schemas.ts`). An amount is decimal TEXT, never a
+  JSON number. A move takes `stageId`, `expectedVersion` and one command id
+  (`commandId`, else the `Idempotency-Key` header; neither is a 400) and
+  answers 201, or 200 for a replay. A transfer flag on a move that is not a
+  transfer is refused, so the flag is part of what a retry repeats. The list
+  and the report take the same filters (currency included), and the report
+  answers its `filters` for the drill-down. Its `asOf` is answered only when
+  no deal the caller may see changed since, because earlier amounts are not
+  kept (409 `CRM_REPORT_HISTORY_UNAVAILABLE`, a time to come is a 400).
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

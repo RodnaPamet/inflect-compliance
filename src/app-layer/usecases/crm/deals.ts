@@ -346,8 +346,17 @@ export interface CrmDealFilters {
     expectedCloseTo?: string | null;
     /** open: in an open stage. won, lost: in that outcome. all (default): every deal. */
     outcome?: 'open' | 'won' | 'lost' | 'all' | null;
+    /** ISO 4217: only deals in that currency. */
+    currency?: string | null;
     /** Words in the deal's title or its account's name, any case, accents folded. */
     q?: string | null;
+}
+
+function filterCurrency(value: string | null | undefined): string | null {
+    if (value === null || value === undefined || value === '') return null;
+    const currency = normaliseCurrency(value);
+    if (!currency) throw badRequest('That is not a currency code.', { reason: 'CRM_DEAL_CURRENCY_INVALID' });
+    return currency;
 }
 
 /**
@@ -367,6 +376,8 @@ export function dealListWhere(ctx: RequestContext, pipelineId: string, f: CrmDea
     if (f.outcome === 'open') and.push({ stage: { kind: 'OPEN' } });
     if (f.outcome === 'won') and.push({ stage: { kind: 'WON' } });
     if (f.outcome === 'lost') and.push({ stage: { kind: 'LOST' } });
+    const currency = filterCurrency(f.currency);
+    if (currency) and.push({ currency });
     const q = nameKey(f.q ?? '');
     if (q) and.push({ OR: [{ titleKey: { contains: q } }, { account: { nameKey: { contains: q } } }] });
     return { tenantId: ctx.tenantId, pipelineId, AND: and };
@@ -542,7 +553,7 @@ export interface CrmPipelineSummary {
     /** Every live stage of the pipeline in board order, and any retired stage still counted. */
     stages: Array<{ stageId: string; name: string; kind: CrmStageKind; count: number; totals: CrmMoneyTotal[] }>;
     totals: { all: CrmMoneyTotal[]; open: CrmMoneyTotal[]; won: CrmMoneyTotal[]; lost: CrmMoneyTotal[] };
-    /** When the totals were read, and the latest change among the deals they count. */
+    /** The time the totals answer for (now, unless an earlier time was asked and nothing changed since), and the latest change among the deals they count. */
     asOf: Date;
     watermark: Date | null;
     /** The filters applied, so a drill-down asks the list for exactly these deals. */
@@ -567,16 +578,54 @@ function totalsOf(m: Map<string, { count: number; sum: bigint }>): CrmMoneyTotal
         }));
 }
 
+/** A report asked for a time a few seconds ahead is the clock's difference, not the future. */
+const AS_OF_CLOCK_SKEW_MS = 5_000;
+
+/**
+ * The time a report answers for. Absent: now. A time still to come is
+ * refused. A time in the past is answered only when no deal the caller may
+ * see has changed since, because then the deals as they are now are the deals
+ * as they were: a deal's earlier amounts are not kept, so an earlier stage
+ * total cannot be rebuilt, and a guess is never shown as history.
+ */
+async function reportAsOf(db: PrismaTx, ctx: RequestContext, requested: Date | null | undefined): Promise<Date> {
+    const now = new Date();
+    if (!requested) return now;
+    if (Number.isNaN(requested.getTime())) {
+        throw badRequest('The report time is not a time.', { reason: 'CRM_REPORT_AS_OF_INVALID' });
+    }
+    if (requested.getTime() > now.getTime() + AS_OF_CLOCK_SKEW_MS) {
+        throw badRequest('A report cannot be asked for a time still to come.', { reason: 'CRM_REPORT_AS_OF_FUTURE' });
+    }
+    if (requested.getTime() >= now.getTime()) return now;
+    const changed = await db.crmDeal.aggregate({
+        where: { tenantId: ctx.tenantId, AND: [visibleDealWhere(ctx)] },
+        _max: { updatedAt: true },
+    });
+    const watermark = changed._max.updatedAt;
+    if (watermark && watermark.getTime() > requested.getTime()) {
+        throw new ConflictError('Deals changed after that time and their earlier amounts are not kept. Ask for the report as of now.', {
+            reason: 'CRM_REPORT_HISTORY_UNAVAILABLE',
+            watermark: watermark.toISOString(),
+        });
+    }
+    return requested;
+}
+
 /**
  * Count and sum per stage and per currency, from the same where clause as the
  * list. EUR first; no currency is converted into another.
  */
-export async function summarizeCrmPipeline(ctx: RequestContext, filters: CrmDealFilters = {}): Promise<CrmPipelineSummary> {
+export async function summarizeCrmPipeline(
+    ctx: RequestContext,
+    input: CrmDealFilters & { asOf?: Date | null } = {},
+): Promise<CrmPipelineSummary> {
     await assertCrm(ctx, 'view', 'CrmDeal');
+    const { asOf: requestedAsOf, ...filters } = input;
     return runInTenantContext(ctx, async (db) => {
         const pipelineId = await pipelineOf(db, ctx, filters.pipelineId);
         const where = dealListWhere(ctx, pipelineId, filters);
-        const asOf = new Date();
+        const asOf = await reportAsOf(db, ctx, requestedAsOf);
         const groups = await db.crmDeal.groupBy({
             by: ['stageId', 'currency'],
             where,
