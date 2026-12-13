@@ -191,8 +191,10 @@ The durable record an auditor can request, all retained for the life of the repo
   - It covers the files that decide which workspace reaches which module
     (Inflect Business): the edition rule (`src/lib/edition/edition.ts`,
     `roles.ts`, `tenant-edition.ts`), the module gate and registry (the files
-    directly in `src/lib/modules/`, not a module's own folder), the context
-    builders in `src/app-layer/context.ts`, the edge tenant gate
+    directly in `src/lib/modules/`, not a module's own folder), the module
+    grants' reader and writer (`src/lib/server/module-grants.server.ts`,
+    `org-modules.server.ts`, `src/app-layer/usecases/org-module-grants.ts`),
+    the context builders in `src/app-layer/context.ts`, the edge tenant gate
     `src/lib/auth/guard.ts`, the `(app)` layout, and
     `docs/inflect-business/ownership-map.json`. A change there moves access for
     every workspace at once, which is the security-affecting-middleware row of

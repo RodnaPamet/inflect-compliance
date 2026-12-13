@@ -1,13 +1,14 @@
 /**
  * Which granted modules an organization holds, and which of its workspaces a
- * person opens a module in (Inflect Business P01.4).
+ * person opens a module in (Inflect Business P01.4, P02.1).
  *
- * Until P02 builds organization grants (U26: an organization is granted a
- * module, inherited by its workspaces, and a workspace may opt out), the grant
- * source is per workspace (`src/lib/modules/tenant-modules.ts`). So an
- * organization holds a module when at least one of its live workspaces does,
- * asked of that one reader for each workspace. P02 swaps the source here and
- * nowhere else.
+ * An organization holds a module when at least one of its live workspaces
+ * holds it: the organization has a live grant for it (U26), the release flag
+ * names the workspace (U19), and the workspace has not opted out. The answer
+ * per workspace is `heldByWorkspace` in `module-grants.server.ts`, the one
+ * reader of the grant tables, so the organization console and the workspace
+ * gate can never disagree. An organization whose every workspace opted out
+ * holds nothing: its module page would list no workspace to open.
  *
  * With no workspace named for any module (production today), nothing is read
  * from the database: every organization holds nothing.
@@ -15,7 +16,8 @@
 import prisma from '@/lib/prisma';
 import { isOrgAdminTier } from '@/lib/org-roles';
 import { GRANTED_MODULES, type GrantedModuleId, type HeldModuleFlags } from '@/lib/modules/gate';
-import { moduleNamesAnyWorkspace, tenantHoldsModule } from '@/lib/modules/tenant-modules';
+import { moduleNamesAnyWorkspace } from '@/lib/modules/tenant-modules';
+import { heldByWorkspace } from './module-grants.server';
 
 /** More live workspaces than any organization runs; a larger one holds nothing it cannot read. */
 const ORG_WORKSPACE_READ_CAP = 500;
@@ -35,12 +37,24 @@ async function liveWorkspaces(organizationId: string): Promise<OrgWorkspaceRow[]
     });
 }
 
+/** Each named module with the organization's live workspaces holding it. */
+async function holdingWorkspaces(
+    organizationId: string,
+    modules: readonly GrantedModuleId[],
+): Promise<Map<GrantedModuleId, OrgWorkspaceRow[]>> {
+    const out = new Map<GrantedModuleId, OrgWorkspaceRow[]>(modules.map((m) => [m, []]));
+    const named = modules.filter(moduleNamesAnyWorkspace);
+    if (named.length === 0) return out;
+    const workspaces = await liveWorkspaces(organizationId);
+    const held = await heldByWorkspace(organizationId, workspaces, named);
+    for (const m of named) out.set(m, workspaces.filter((w) => held.get(w.id)?.includes(m)));
+    return out;
+}
+
 /** The granted modules the organization holds, in registry order. */
 export async function orgGrantedModules(organizationId: string): Promise<GrantedModuleId[]> {
-    const named = GRANTED_MODULES.filter(moduleNamesAnyWorkspace);
-    if (named.length === 0) return [];
-    const workspaces = await liveWorkspaces(organizationId);
-    return named.filter((m) => workspaces.some((w) => tenantHoldsModule(m, w.slug)));
+    const holding = await holdingWorkspaces(organizationId, GRANTED_MODULES);
+    return GRANTED_MODULES.filter((m) => (holding.get(m)?.length ?? 0) > 0);
 }
 
 /** The same answer, in the shape the organization's context carries. */
@@ -51,7 +65,7 @@ export async function orgModuleFlags(organizationId: string): Promise<HeldModule
 
 /** Whether the organization holds `module`. */
 export async function orgHoldsModule(organizationId: string, module: GrantedModuleId): Promise<boolean> {
-    return (await orgGrantedModules(organizationId)).includes(module);
+    return ((await holdingWorkspaces(organizationId, [module])).get(module)?.length ?? 0) > 0;
 }
 
 export interface OrgModuleWorkspace {
@@ -70,8 +84,7 @@ export async function orgModuleWorkspaces(
     viewer: { readonly organizationId: string; readonly userId: string; readonly orgRole: string },
     module: GrantedModuleId,
 ): Promise<OrgModuleWorkspace[]> {
-    if (!moduleNamesAnyWorkspace(module)) return [];
-    const holding = (await liveWorkspaces(viewer.organizationId)).filter((w) => tenantHoldsModule(module, w.slug));
+    const holding = (await holdingWorkspaces(viewer.organizationId, [module])).get(module) ?? [];
     if (holding.length === 0) return [];
     let open = holding;
     if (!isOrgAdminTier(viewer.orgRole)) {

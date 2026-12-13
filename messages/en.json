@@ -17626,6 +17626,12 @@
       "forbiddenMessage": "Only organization owners and admins read the audit log. Ask one of this organization's owners or admins.",
       "actionEvalNightlySwitched": "Evaluation switched",
       "actionProductEditionChanged": "Product edition changed",
+      "actionModuleGranted": "Module granted",
+      "actionModuleRevoked": "Module withdrawn",
+      "actionModuleWorkspaceOptedOut": "Module switched off for a workspace",
+      "actionModuleWorkspaceOptedIn": "Module switched back on for a workspace",
+      "moduleCrm": "CRM",
+      "moduleErp": "ERP",
       "productEditionCompliance": "Inflect Compliance",
       "productEditionAudit": "Infleqt Audit",
       "deniedEvalsSwitchNotOperator": "Tried to switch an evaluation outside the platform operator's organization",
@@ -20853,7 +20859,9 @@
       "nis2_external_assessment_chunk": "External NIS2 assessment passage",
       "nis2_external_evaluation_run": "External NIS2 assessment evaluation",
       "nis2_external_evaluation_item": "External NIS2 assessment draft verdict",
-      "agent_entra_identity": "Agent Entra identity"
+      "agent_entra_identity": "Agent Entra identity",
+      "organization_module_grant": "Organization module grant",
+      "tenant_module_opt_out": "Tenant module opt-out"
     }
   },
   "workspaceText": {

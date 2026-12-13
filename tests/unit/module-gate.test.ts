@@ -6,7 +6,8 @@
  * asked before the edition because the Compliance edition admits every tenant
  * path. Held here:
  *   1. which paths need a grant, including the spellings that try to hide one;
- *   2. the grant source until P02: the deployment's allowlist, read in one place;
+ *   2. the release flag: the deployment's allowlist, read in one place (the
+ *      organization grant behind it is `module-grants-reader.test.ts`'s);
  *   3. the real edge middleware refusing a module path for a workspace without
  *      the grant, admitting it for one with it, and leaving every other path alone;
  *   4. the server half: a context names one workspace, and only that
@@ -24,6 +25,19 @@ jest.mock('../../src/lib/rate-limit/apiReadRateLimit', () => ({
     extractTenantSlug: jest.fn().mockReturnValue(null),
 }));
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn() }));
+// The server half's grant read: every organization holds every module and no
+// workspace has opted out, so these cases judge the flag and the path alone.
+jest.mock('@/lib/prisma', () => ({
+    __esModule: true,
+    default: {
+        organizationModuleGrant: {
+            findMany: jest.fn(async (args: { where: { module: { in: string[] } } }) =>
+                args.where.module.in.map((module) => ({ module })),
+            ),
+        },
+        tenantModuleOptOut: { findMany: jest.fn(async () => []) },
+    },
+}));
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -37,12 +51,8 @@ import {
     moduleTenantAllowlist,
     orgModuleOfPathname,
 } from '@/lib/modules/gate';
-import {
-    assertModuleAdmitsRequest,
-    moduleRefusalFor,
-    tenantGrantedModules,
-    tenantHoldsModule,
-} from '@/lib/modules/tenant-modules';
+import { moduleFlagAdmits, moduleRefusalFor } from '@/lib/modules/tenant-modules';
+import { assertModuleAdmitsRequest } from '@/lib/server/module-grants.server';
 import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 import { repoRelativeFiles } from '../helpers/repo-files';
 
@@ -157,25 +167,27 @@ describe('1. which paths need a grant', () => {
     });
 });
 
-describe('2. the grant source until P02', () => {
+describe('2. the release flag', () => {
     it('reads an allowlist as trimmed, lower-cased slugs, and unset as nobody', () => {
         expect([...moduleTenantAllowlist(' Acme , ,beta ')].sort()).toEqual(['acme', 'beta']);
         expect(moduleTenantAllowlist(undefined).size).toBe(0);
         expect(moduleTenantAllowlist('').size).toBe(0);
     });
 
-    it('holds nothing while the deployment names nobody', () => {
+    it('admits nothing while the deployment names nobody', () => {
         setAllowlists(undefined, undefined);
-        expect(tenantGrantedModules('acme')).toEqual([]);
+        expect(moduleFlagAdmits('CRM', 'acme')).toBe(false);
+        expect(moduleFlagAdmits('ERP', 'acme')).toBe(false);
     });
 
-    it('holds each module only for the slugs its own list names', () => {
+    it('admits each module only for the slugs its own list names', () => {
         setAllowlists('acme', 'beta');
-        expect(tenantGrantedModules('acme')).toEqual(['CRM']);
-        expect(tenantGrantedModules('beta')).toEqual(['ERP']);
-        expect(tenantGrantedModules('ACME')).toEqual(['CRM']);
-        expect(tenantHoldsModule('CRM', '')).toBe(false);
-        expect(tenantHoldsModule('CRM', null)).toBe(false);
+        expect(moduleFlagAdmits('CRM', 'acme')).toBe(true);
+        expect(moduleFlagAdmits('ERP', 'acme')).toBe(false);
+        expect(moduleFlagAdmits('ERP', 'beta')).toBe(true);
+        expect(moduleFlagAdmits('CRM', 'ACME')).toBe(true);
+        expect(moduleFlagAdmits('CRM', '')).toBe(false);
+        expect(moduleFlagAdmits('CRM', null)).toBe(false);
     });
 
     it('is read in one place: no other file under src/ names either variable', () => {
@@ -290,34 +302,32 @@ describe('3. the real edge middleware', () => {
 
 describe('4. the server half', () => {
     const request = (p: string) => new NextRequest(`http://localhost:3000${p}`);
+    const ws = (slug: string) => ({ id: `t-${slug}`, slug, organizationId: 'org-1' });
 
-    it('refuses a module path the context’s workspace does not hold, as a 404 naming the reason', () => {
-        let thrown: unknown;
-        try {
-            assertModuleAdmitsRequest('acme', request('/api/t/acme/crm/accounts'));
-        } catch (err) {
-            thrown = err;
-        }
-        expect(thrown).toMatchObject({ status: 404, details: { reason: MODULE_NOT_GRANTED } });
+    it('refuses a module path the context’s workspace does not hold, as a 404 naming the reason', async () => {
+        await expect(assertModuleAdmitsRequest(ws('acme'), request('/api/t/acme/crm/accounts'))).rejects.toMatchObject({
+            status: 404,
+            details: { reason: MODULE_NOT_GRANTED },
+        });
     });
 
-    it('admits it once the workspace holds the module', () => {
+    it('admits it once the workspace holds the module', async () => {
         setAllowlists('acme', undefined);
-        expect(() => assertModuleAdmitsRequest('acme', request('/api/t/acme/crm/accounts'))).not.toThrow();
-        expect(() => assertModuleAdmitsRequest('acme', request('/api/t/acme/erp/x'))).toThrow();
+        await expect(assertModuleAdmitsRequest(ws('acme'), request('/api/t/acme/crm/accounts'))).resolves.toBeUndefined();
+        await expect(assertModuleAdmitsRequest(ws('acme'), request('/api/t/acme/erp/x'))).rejects.toMatchObject({ status: 404 });
     });
 
-    it('never opens one workspace’s module with another workspace’s grant', () => {
-        setAllowlists('acme', 'acme');
+    it('never opens one workspace’s module with another workspace’s grant', async () => {
+        setAllowlists('acme,beta', 'acme,beta');
         // A key or a session for `beta`, at a path naming `acme`.
-        expect(() => assertModuleAdmitsRequest('beta', request('/api/t/acme/crm/accounts'))).toThrow();
+        await expect(assertModuleAdmitsRequest(ws('beta'), request('/api/t/acme/crm/accounts'))).rejects.toMatchObject({ status: 404 });
         // A flat module root, whatever the context holds.
-        expect(() => assertModuleAdmitsRequest('acme', request('/api/crm/accounts'))).toThrow();
+        await expect(assertModuleAdmitsRequest(ws('acme'), request('/api/crm/accounts'))).rejects.toMatchObject({ status: 404 });
     });
 
-    it('has nothing to say about other paths, or about a server component with no request', () => {
-        expect(() => assertModuleAdmitsRequest('acme', request('/api/t/acme/controls'))).not.toThrow();
-        expect(() => assertModuleAdmitsRequest('acme', undefined)).not.toThrow();
+    it('has nothing to say about other paths, or about a server component with no request', async () => {
+        await expect(assertModuleAdmitsRequest(ws('acme'), request('/api/t/acme/controls'))).resolves.toBeUndefined();
+        await expect(assertModuleAdmitsRequest(ws('acme'), undefined)).resolves.toBeUndefined();
         expect(moduleRefusalFor('/t/acme/risks')).toBeNull();
     });
 });

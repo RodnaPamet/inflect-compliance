@@ -20,7 +20,7 @@ export default async function CRMModuleLayout({
     params: Promise<{ tenantSlug: string }>;
 }) {
     const { tenantSlug } = await params;
-    const refusal = modulePageRefusalTarget('CRM', tenantSlug);
+    const refusal = await modulePageRefusalTarget('CRM', tenantSlug);
     if (refusal) redirect(refusal);
     return (
         <ModuleFrame module="CRM" renderId={randomUUID()}>

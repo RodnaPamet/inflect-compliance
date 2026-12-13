@@ -414,6 +414,8 @@ model Tenant {
   legacyMatchVerdicts      LegacyMatchVerdict[]
   legacyIdentityAliases    LegacyIdentityAlias[]
 
+  /// Modules of its organization this workspace is switched off for (Inflect Business P02, U26).
+  moduleOptOuts                     TenantModuleOptOut[]
 }
 
 // Hub-and-spoke organization layer (Epic O-1).
@@ -477,6 +479,8 @@ model Organization {
   /// The evaluation nightlies last switched from this (operator)
   /// organization (owner decision 2026-11-27). `SET NULL` on the switch side.
   evalNightlySwitchesChanged   EvalNightlySwitch[]
+  /// The modules granted to this organization (Inflect Business P02, U26).
+  moduleGrants                 OrganizationModuleGrant[]
 }
 
 // Per-user, per-org role assignment.

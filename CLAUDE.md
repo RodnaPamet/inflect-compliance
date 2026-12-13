@@ -76,7 +76,7 @@ npm run lint              # eslint . (flat config, eslint.config.mjs)
 # the compliance-domain split (controls, evidence, risk, frameworks, policy,
 # tasks, assets, personnel, findings, incidents, questionnaire, nis2,
 # ai-governance, trust-center, agentic, analytics, legacy-access, knowledge,
-# evals, comments). See the Layer Structure
+# evals, comments, modules). See the Layer Structure
 # section below and prisma/schema/README.md — `compliance.prisma` is an empty
 # stub and `audit.prisma` no longer exists.
 # Prisma reads every `.prisma` file in the folder and concatenates them at
@@ -259,6 +259,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
+                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP granted to an organization, switched off per workspace (Inflect Business P02.1)
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
                           See prisma/schema/README.md and

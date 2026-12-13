@@ -6,7 +6,7 @@
  */
 import type { RequestContext } from '@/app-layer/types';
 import { assertCanRead } from '@/app-layer/policies/common';
-import { assertTenantHoldsModule } from '@/lib/modules/tenant-modules';
+import { assertTenantHoldsModule } from '@/lib/server/module-grants.server';
 import { CRM_PREVIEW_ACCOUNTS, type CrmPreviewAccount } from './preview-fixtures';
 
 export type { CrmPreviewAccount } from './preview-fixtures';
@@ -18,18 +18,18 @@ export interface CrmPreviewOverview {
     openOpportunities: number;
 }
 
-function gate(ctx: RequestContext): void {
+async function gate(ctx: RequestContext): Promise<void> {
     assertCanRead(ctx);
-    assertTenantHoldsModule(ctx, 'CRM');
+    await assertTenantHoldsModule(ctx, 'CRM');
 }
 
-export function listCrmPreviewAccounts(ctx: RequestContext): CrmPreviewAccount[] {
-    gate(ctx);
+export async function listCrmPreviewAccounts(ctx: RequestContext): Promise<CrmPreviewAccount[]> {
+    await gate(ctx);
     return CRM_PREVIEW_ACCOUNTS.map((a) => ({ ...a }));
 }
 
-export function getCrmPreviewOverview(ctx: RequestContext): CrmPreviewOverview {
-    gate(ctx);
+export async function getCrmPreviewOverview(ctx: RequestContext): Promise<CrmPreviewOverview> {
+    await gate(ctx);
     return {
         accounts: CRM_PREVIEW_ACCOUNTS.length,
         active: CRM_PREVIEW_ACCOUNTS.filter((a) => a.status === 'ACTIVE').length,

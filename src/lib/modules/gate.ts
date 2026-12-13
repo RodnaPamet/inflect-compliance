@@ -12,8 +12,9 @@
  * Pure and client-safe, like `src/lib/edition/edition.ts`: the edge, the
  * context builders, the `(app)` layout and the module layouts all ask this one
  * classification. Whether a workspace HOLDS a module is the caller's input
- * (`src/lib/modules/tenant-modules.ts` on the server, the claim-free env
- * allowlist at the edge), so this file decides only which paths need one.
+ * (`src/lib/server/module-grants.server.ts` on the server, the claim-free
+ * release flag in `tenant-modules.ts` at the edge), so this file decides only
+ * which paths need one.
  *
  * Deny by default, in three ways:
  *   1. A module root is matched case-insensitively and after decoding, so
@@ -133,9 +134,10 @@ export function moduleGateRefusal(
 
 /**
  * The slugs an allowlist names: comma-separated, trimmed and lower-cased,
- * empty entries dropped. The grant source until P02 builds grant rows (U19,
- * decided: pre-release work runs behind flags in production on internal
- * workspaces only). Unset names nobody.
+ * empty entries dropped. The release flag's reading (U19, decided: pre-release
+ * work runs behind flags in production on internal workspaces only); since
+ * P02.1 a named workspace also needs its organization's grant. Unset names
+ * nobody.
  */
 export function moduleTenantAllowlist(raw: string | null | undefined): ReadonlySet<string> {
     return new Set(

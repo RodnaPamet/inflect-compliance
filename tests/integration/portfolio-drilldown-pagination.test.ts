@@ -57,6 +57,7 @@ describeFn('Portfolio drill-down — cursor pagination (DB-backed)', () => {
             canSetThreatLevel: true,
             canSetMaturity: true,
             canManageAgentSwitches: true,
+            canManageModules: true,
             canManageOwners: false,
             canSwitchEvalNightlies: false,
             },

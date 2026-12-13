@@ -1134,6 +1134,7 @@ flat	admin/agent-kill-switch	POST	UNGATED	UNGATED	UNGATED
 flat	admin/agent-kill-switch	PATCH	UNGATED	UNGATED	UNGATED
 flat	admin/diagnostics	GET	UNGATED	UNGATED	UNGATED
 flat	admin/organizations/[slug]/edition	POST	UNGATED	UNGATED	UNGATED
+flat	admin/organizations/[slug]/modules	POST	UNGATED	UNGATED	UNGATED
 flat	admin/tenants	POST	UNGATED	UNGATED	UNGATED
 flat	admin/tenants/[slug]/plan	POST	UNGATED	UNGATED	UNGATED
 flat	admin/tenants/[slug]/transfer-ownership	POST	UNGATED	UNGATED	UNGATED
@@ -1274,6 +1275,8 @@ org-api	maturity/trend	GET	N/A	ADMIT	REFUSE
 org-api	members	POST	N/A	ADMIT	ADMIT
 org-api	members	PUT	N/A	ADMIT	ADMIT
 org-api	members	DELETE	N/A	ADMIT	ADMIT
+org-api	modules	GET	N/A	ADMIT	REFUSE
+org-api	modules	PUT	N/A	ADMIT	REFUSE
 org-api	portfolio	GET	N/A	ADMIT	REFUSE
 org-api	portfolio/export	GET	N/A	ADMIT	REFUSE
 org-api	tenants	GET	N/A	ADMIT	ADMIT
