@@ -164,7 +164,7 @@ export function RestrictedAccessDialog({
                         {t('members.cancel')}
                     </Button>
                     <Button
-                        variant="secondary"
+                        variant="primary"
                         onClick={() => void save()}
                         disabled={saving || member === null}
                         loading={saving}
