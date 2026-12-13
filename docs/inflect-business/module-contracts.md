@@ -69,6 +69,17 @@ stays isolated, and what each module may assume about the others.
   a cached copy comes back (client router cache, back-forward cache) until the
   module's access route confirms, and a refusal forgets everything the browser
   kept for the module.
+- **A module's task is seen only where the module is held (P02.2a).**
+  `Task.sourceModule` names the module whose work a task is (NULL is the
+  legacy product's, which is every task today) and is set at creation only
+  (trigger `task_source_module_frozen`). The RESTRICTIVE row policy
+  `module_visibility` shows a module's task, and its links, comments and
+  watchers, only to a transaction whose request holds the module, and refuses
+  writing one otherwise. The request's modules are `RequestContext.heldModules`,
+  filled by `getTenantCtx`, `getLegacyCtx` and an API key's context from
+  `readHeldModules`, and bound as `app.held_modules` by `runInTenantContext` and
+  `runInTenantReadContext`; the list and dashboard caches key on them. A
+  context that binds none (a job, `withTenantDb`) sees no module task.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
@@ -235,6 +246,14 @@ and future, so they belong to Platform and are never forked per module.
 - **Withdrawing a module hides, it does not delete.** Tasks of a module the
   workspace no longer holds return zero rows and their reminders pause; a new
   grant brings them back as they were.
+- **Built in P02.2a.** The source module and its row policy, over `Task`,
+  `TaskLink`, `TaskComment` and `TaskWatcher`, so every surface reading tasks
+  inside a tenant transaction (the list, the board, search, `/api/tasks`, MCP
+  `list_tasks`) is filtered by the database rather than by each reader. Still
+  to build: the per-record read rule of a link, which waits for the first
+  module link type (P05), and reminders, which run as jobs: a job binds no
+  held modules, so inside a tenant transaction it sees no module task, and a
+  job reading through the owning client is re-scoped in P02.3.
 
 ### D12. One admin console that every module plugs into
 
@@ -367,7 +386,7 @@ behaviour; the baseline test is what proves it.
 | Phase | Builds | Gate |
 |---|---|---|
 | P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3); the organization console's module switcher and module pages (D4, P01.4) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
-| P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll, bank and treasury keys off for OWNER and ADMIN until granted (U20, D15); task visibility by source module and by link (D11); module sections in the admin console (D12); module agent tools on the shared engine (D13) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
+| P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll, bank and treasury keys off for OWNER and ADMIN until granted (U20, D15); task visibility by source module (D11, P02.2a), by link with the first link type; module sections in the admin console (D12); module agent tools on the shared engine (D13) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
 | P05 | CRM follow-ups on the shared task engine (D11): account and deal link types, the daily view and reminders | One task list across CRM and GRC for a reader who holds both, and no CRM task for one who holds only GRC |
 | P10, P13 | The CRM → ERP intent contract (D8); the CRM-only release | Contract tests for both directions with each grant revoked |
 | P27 | Native books per entity (D5) | Reconciled cutover; ERP releases with CRM off |

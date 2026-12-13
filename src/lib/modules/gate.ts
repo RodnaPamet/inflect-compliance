@@ -35,6 +35,20 @@ export type GrantedModuleRoot = keyof typeof GRANTED_MODULE_ROOTS;
 export type GrantedModuleId = (typeof GRANTED_MODULE_ROOTS)[GrantedModuleRoot];
 export const GRANTED_MODULES: readonly GrantedModuleId[] = Object.values(GRANTED_MODULE_ROOTS);
 
+/**
+ * The modules a request holds, as the one string the database is told
+ * (Inflect Business P02.2a): `runInTenantContext` binds it as
+ * `app.held_modules`, which the task engine's row policy `module_visibility`
+ * reads, and the list cache keys on it so a list read while a module was held
+ * is never served after it is not. Comma-separated, in registry order, and
+ * only names the registry knows. Holding nothing is the empty string, which
+ * lists nothing: fail closed.
+ */
+export function heldModulesSetting(held: readonly string[] | null | undefined): string {
+    const list = held ?? [];
+    return GRANTED_MODULES.filter((m) => list.includes(m)).join(',');
+}
+
 /** The refusal code every server gate uses for a module the workspace does not hold. */
 export const MODULE_NOT_GRANTED = 'MODULE_NOT_GRANTED' as const;
 

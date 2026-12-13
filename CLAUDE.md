@@ -4898,6 +4898,18 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   builders and in the `(app)` layout. The allowlists in
   `src/lib/modules/policy.ts` are held equal to the map's `PLATFORM` roots
   (`tests/unit/module-policy.test.ts`); a new Platform root is decided there.
+- **A module's task is seen only where the module is held** (P02.2a, U23).
+  `Task.sourceModule` (`GrantedModule`, NULL = the legacy product's) is set at
+  creation and frozen by trigger; the RESTRICTIVE row policy
+  `module_visibility` on `Task` and its three children shows a module's rows,
+  and admits writing them, only when `app.held_modules` lists the module.
+  `runInTenantContext` / `runInTenantReadContext` bind it from
+  `RequestContext.heldModules` (`heldModulesSetting` in
+  `src/lib/modules/gate.ts`), which `getTenantCtx`, `getLegacyCtx` and
+  `finaliseApiKeyAuth` fill from `readHeldModules`, and the list and dashboard
+  caches key on it. A context without it holds nothing: never default it to
+  every module, and never read module tasks through the owning client to get
+  round the policy (jobs are re-scoped in P02.3).
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
