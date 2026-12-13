@@ -42,6 +42,7 @@ model CrmAccount {
   identifiers    CrmIdentifier[]
   convertedLeads CrmLead[]          @relation("CrmLeadConvertedAccount")
   timeline       CrmTimelineEvent[]
+  importAliases  CrmImportAlias[]
 
   @@unique([tenantId, id])
   @@index([tenantId, updatedAt])
@@ -78,6 +79,7 @@ model CrmPerson {
   accounts       CrmAccountPerson[]
   convertedLeads CrmLead[]          @relation("CrmLeadConvertedPerson")
   timeline       CrmTimelineEvent[]
+  importAliases  CrmImportAlias[]
 
   @@unique([tenantId, id])
   @@index([tenantId, updatedAt])
@@ -340,4 +342,154 @@ model CrmConsentEvent {
   @@index([tenantId, channel, contactHash, occurredAt])
   @@index([tenantId, submissionId])
   @@index([tenantId, formVersionId])
+}
+
+// ─── CSV import (P03.3) ─────────────────────────────────────────────────────
+//
+// A file is STAGED (read, every row kept as received, encrypted), MAPPED by a
+// person (which column is which field: a dry run that plans every row), then
+// COMMITTED in chunks a caller can resume. A row that might be an existing
+// record waits for a person's decision. Every write a commit makes is
+// journalled, so the batch can be reversed: a record it created is removed
+// only while unchanged since; one changed since is kept for review; a
+// withdrawal is never undone. An import never records consent: an opt-out
+// column becomes a withdrawal, and nothing becomes a grant.
+
+/// One import of a file into CRM.
+model CrmImportBatch {
+  id                  String          @id @default(cuid())
+  tenantId            String
+  kind                CrmImportKind
+  status              CrmImportStatus @default(STAGED)
+  /// The caller's stable key for this import: the same key with the same file
+  /// is the same import; another file under the key is refused.
+  importKey           String
+  /// SHA-256 of the file's bytes. The file itself is not kept.
+  fileHash            String
+  /// Where the rows come from, as the team names it (a code). Aliases are kept
+  /// per source, so a row is known again only in a file from the same source.
+  sourceCode          String
+  /// How the file was read: its encoding and delimiter.
+  encoding            String
+  delimiter           String
+  /// The header row as read: the names of the columns, never row data.
+  headersJson         Json
+  /// The confirmed mapping: field → column. NULL until mapped.
+  mappingJson         Json?
+  /// The country an identifier is read in when a row names none.
+  defaultJurisdiction String?
+  rowCount            Int
+  createdByUserId     String?
+  committedByUserId   String?
+  committedAt         DateTime?
+  pausedAt            DateTime?
+  reversedAt          DateTime?
+  reversedByUserId    String?
+  version             Int             @default(1)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  tenant  Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rows    CrmImportRow[]
+  journal CrmImportJournalEntry[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, importKey])
+  @@index([tenantId, createdAt])
+}
+
+/// One row of an import file, as received and as planned.
+model CrmImportRow {
+  id              String              @id @default(cuid())
+  tenantId        String
+  batchId         String
+  /// The file line the row starts on; the header is line 1.
+  lineNumber      Int
+  /// The row's cells as received, a JSON array of strings. Encrypted (Epic B).
+  stagedCells     String
+  status          CrmImportRowStatus  @default(STAGED)
+  /// How the source row is known again (`ext:<id>` or `sha:<hash>`). NULL until mapped or when rejected.
+  rowKey          String?
+  plan            CrmImportRowPlan?
+  /// Why the row is not imported: a code (`CRM_IMPORT_REJECT_CODES`), never prose.
+  rejectReason    String?
+  /// Why the plan is what it is: a code (ALIAS, VERIFIED_IDENTIFIER, CONTACT_AND_NAME, DECIDED, NEW).
+  matchBasis      String?
+  /// The record a MATCH attaches to, or the record a commit made. Ids only, no reference:
+  /// the record may be removed later and the row stays as history.
+  targetAccountId String?
+  targetPersonId  String?
+  /// The account a person row is linked to.
+  linkAccountId   String?
+  /// Records a person should consider before deciding: ids only, never a hidden record.
+  suggestedIds    String[]
+  /// Another row of the same file this one may be the same as.
+  sameAsLine      Int?
+  /// A person's identity decision on a row that needed review.
+  decidedByUserId String?
+  decidedAt       DateTime?
+  committedAt     DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  batch  CrmImportBatch @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, batchId, lineNumber])
+  @@index([tenantId, batchId, status, lineNumber])
+}
+
+/// How a source row is known again: the record an import made or matched for
+/// it. One per kind, source and row key; removed with its record.
+model CrmImportAlias {
+  id         String        @id @default(cuid())
+  tenantId   String
+  kind       CrmImportKind
+  sourceCode String
+  rowKey     String
+  accountId  String?
+  personId   String?
+  /// The batch that recorded it.
+  batchId    String
+  createdAt  DateTime      @default(now())
+
+  tenant  Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account CrmAccount? @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade)
+  person  CrmPerson?  @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, kind, sourceCode, rowKey])
+  @@index([tenantId, accountId])
+  @@index([tenantId, personId])
+  @@index([tenantId, batchId])
+}
+
+/// One thing a commit did, written as it was done. Never changed but for the
+/// one-way reversal stamp; never deleted by the application. Ids are plain
+/// columns: the journal outlives what it names.
+model CrmImportJournalEntry {
+  id              String             @id @default(cuid())
+  tenantId        String
+  batchId         String
+  rowId           String
+  effect          CrmImportEffect
+  accountId       String?
+  personId        String?
+  accountPersonId String?
+  identifierId    String?
+  aliasId         String?
+  consentEventId  String?
+  /// The created record's version when it was made: reversal removes it only while it is unchanged.
+  recordVersion   Int?
+  reversal        CrmImportReversal?
+  reversedAt      DateTime?
+  createdAt       DateTime           @default(now())
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  batch  CrmImportBatch @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, batchId, createdAt])
+  @@index([tenantId, rowId])
 }

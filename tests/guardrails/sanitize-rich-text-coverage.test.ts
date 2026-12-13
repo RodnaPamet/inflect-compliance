@@ -273,6 +273,11 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    CrmImportRow:
+        'stagedCells is a CSV row exactly as received (Inflect Business P03.3), a JSON array of strings ' +
+        'kept so the row can be planned again and sent back in the reject list. Sanitising it would change ' +
+        'what the file said; it is rendered only as React text, and every value a commit stores passes ' +
+        'through crmName / crmEmail / crmPhone in usecases/crm/records.ts first.',
     CrmPerson:
         'An e-mail address and a phone number (Inflect Business P03.1): validated to that shape by ' +
         'crmEmail / crmPhone in usecases/crm/records.ts before they are stored, never free text.',

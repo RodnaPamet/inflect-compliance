@@ -20663,7 +20663,16 @@
       "CRM_LEAD_QUALIFIED": "CRM lead qualified",
       "CRM_NOTE_ADDED": "CRM note added",
       "CRM_PERSON_CREATED": "CRM contact created",
-      "CRM_PERSON_UPDATED": "CRM contact updated"
+      "CRM_PERSON_UPDATED": "CRM contact updated",
+      "CRM_IMPORT_STAGED": "CRM import file staged",
+      "CRM_IMPORT_MAPPED": "CRM import columns mapped",
+      "CRM_IMPORT_ROW_DECIDED": "CRM import row decided",
+      "CRM_IMPORT_PAUSED": "CRM import paused",
+      "CRM_IMPORT_RESUMED": "CRM import resumed",
+      "CRM_IMPORT_COMMITTED": "CRM import rows committed",
+      "CRM_IMPORT_REVERSAL_STARTED": "CRM import reversal started",
+      "CRM_IMPORT_REVERSED": "CRM import reversed",
+      "CRM_IMPORT_REJECTS_EXPORTED": "CRM import rejected rows exported"
     },
     "entity": {
       "access_review": "Access review",
@@ -21006,7 +21015,11 @@
       "crm_intake_form": "CRM intake form",
       "crm_intake_form_version": "CRM intake form version",
       "crm_intake_submission": "CRM intake submission",
-      "crm_consent_event": "CRM consent record"
+      "crm_consent_event": "CRM consent record",
+      "crm_import_batch": "CRM import",
+      "crm_import_row": "CRM import row",
+      "crm_import_alias": "CRM import alias",
+      "crm_import_journal_entry": "CRM import journal entry"
     }
   },
   "workspaceText": {
@@ -22856,7 +22869,8 @@
           "LEAD_DISQUALIFIED": "Lead disqualified",
           "LEAD_CONVERTED": "Lead converted",
           "NOTE": "Note",
-          "ENQUIRY_RECEIVED": "Another enquiry received"
+          "ENQUIRY_RECEIVED": "Another enquiry received",
+          "PERSON_UNLINKED": "Person removed from an account"
         }
       },
       "search": {

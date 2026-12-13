@@ -332,6 +332,32 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
             + 'point: equality on tenantId, channel and contactHash, ORDER BY occurredAt DESC (then kind, '
             + 'id), take 1; the purpose terms are residual over that contact point\'s facts.',
     },
+    // ── CRM CSV import (Inflect Business P03.3) ─────────────────────
+    {
+        model: 'CrmImportBatch',
+        fields: ['tenantId', 'createdAt'],
+        justification:
+            'usecases/crm/imports.ts::listCrmImports lists the workspace\'s imports: equality on tenantId, '
+            + 'ORDER BY createdAt DESC, id DESC with a keyset cursor, bounded take pageSize + 1. One import '
+            + 'is read by its id or its unique [tenantId, importKey].',
+    },
+    {
+        model: 'CrmImportRow',
+        fields: ['tenantId', 'batchId', 'status', 'lineNumber'],
+        justification:
+            'usecases/crm/imports.ts::listCrmImportRows and import-commit.ts read one import\'s rows of one '
+            + 'status in file order: equality on tenantId, batchId and status, lineNumber > cursor, ORDER BY '
+            + 'lineNumber, bounded take. Mapping reads every row of the import by the unique '
+            + '[tenantId, batchId, lineNumber], take rowCount (at most 5,000).',
+    },
+    {
+        model: 'CrmImportJournalEntry',
+        fields: ['tenantId', 'batchId', 'createdAt'],
+        justification:
+            'usecases/crm/import-commit.ts reverses an import newest first: equality on tenantId and '
+            + 'batchId, effect and an unstamped reversal as residual predicates, ORDER BY createdAt DESC, '
+            + 'id DESC, bounded take 100.',
+    },
     // ── The Training list, paged (#5764 item 6) ─────────────────────
     {
         model: 'TrainingAssignment',
@@ -602,6 +628,10 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    CrmImportAlias:
+        'An import looks its source rows up by the unique [tenantId, kind, sourceCode, rowKey], in chunks of ' +
+        'a thousand keys; a reversal and the changed-record check read a record\'s aliases by ' +
+        '[tenantId, accountId] or [tenantId, personId], each its own index.',
     CrmIdentifier:
         'An account profile reads its identifiers by [tenantId, accountId], take 10 (the cap an account ' +
         'carries), served by the unique [tenantId, accountId, kind, jurisdiction, value]; the lead ' +
