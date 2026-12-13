@@ -113,6 +113,8 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Vendor.name': 'A vendor organisation name.',
     'Vendor.legalName': 'A vendor organisation legal name.',
     'TrustCenter.displayName': "The workspace's public trust-center name.",
+    'ModuleOutboxEvent.jobName':
+        'The background job that consumes a module event (`crm-…` / `erp-…`): a code, never a person.',
 
     // ─── Groups and directory objects that are not people ───
     'ScimGroup.displayName': 'A directory group name.',
