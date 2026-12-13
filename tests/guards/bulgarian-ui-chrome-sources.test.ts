@@ -425,6 +425,8 @@ const KEPT_LATIN = new Set([
     'A2A', 'API', 'BIA', 'CVE', 'Entra', 'FAIR', 'KRI', 'MCP', 'MFA', 'NDA', 'NIS2', 'OpenShell',
     'OrangeHRM', 'SCIM', 'SLA', 'SharePoint', 'SoA', 'Workday', 'OWASP', 'Agentic', 'Top', 'SAP',
     'service', 'principal',
+    // A product name (Microsoft Agent 365, #6338); "Agent" stays foreign.
+    'Microsoft',
 ]);
 const foreignWords = (text: string): string[] =>
     (text.replace(/\{[^{}]*\}/g, ' ').match(/[A-Za-z][A-Za-z0-9]*/g) ?? []).filter((w) => !KEPT_LATIN.has(w));

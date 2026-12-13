@@ -111,7 +111,7 @@ export function Agent365TelemetrySection() {
             )}
             {setting.enabled && setting.activeIdentities === 0 && (
                 <InlineNotice variant="info">
-                    <span data-testid="agent-365-telemetry-no-identities">{t('agent365Telemetry.noIdentities')}</span>
+                    <span data-testid="agent-365-telemetry-no-identities">{t('agent365Telemetry.identitiesMissing')}</span>
                 </InlineNotice>
             )}
 

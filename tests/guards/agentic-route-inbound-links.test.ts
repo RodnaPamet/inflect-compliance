@@ -245,6 +245,12 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // quarantine. OWNER-only. Linked from Admin → AI features, the section that
     // renders them.
     't/[tenantSlug]/admin/agent-oversight/route.ts',
+    // #6338 — the owner's opt-in to sending agent runs to Microsoft Agent 365
+    // observability, acknowledged. OWNER-only, a person only, audited; turning
+    // it off cancels pending exports. Read by the "Send agent runs to
+    // Microsoft Agent 365" section of Admin → AI features, which renders
+    // nothing for a workspace with no Agent 365 connection.
+    't/[tenantSlug]/admin/agent-365-telemetry/route.ts',
     // Step 6b — the owner's opt-in to agents hosted in Inflect's own Anthropic
     // organisation (shape MA-C1). OWNER-only, a person only, audited; opting
     // out runs the clean-up. Read by the "Agents hosted by Inflect" section of

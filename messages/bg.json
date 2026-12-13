@@ -10428,11 +10428,11 @@
       "turnOff": "Изключване",
       "ambiguous": "Активирани са повече от една връзки с Microsoft Agent 365. Оставете точно една активна.",
       "disconnected": "Няма активна връзка с Microsoft Agent 365, затова нищо не може да бъде изпратено, докато не се активира.",
-      "noIdentities": "Все още няма агент, регистриран в Agent 365, затова не се изпращат изпълнения. Регистрирайте агент от неговата страница.",
       "pending": "{count, plural, one {# изпълнение чака изпращане.} other {# изпълнения чакат изпращане.}}",
       "saveFailedHeading": "Промяната не е запазена",
       "saveFailedBody": "Настройката не можа да бъде запазена. Опитайте отново.",
-      "loadFailed": "Настройката за Agent 365 не можа да бъде заредена."
+      "loadFailed": "Настройката за Agent 365 не можа да бъде заредена.",
+      "identitiesMissing": "Все още няма агент, регистриран в Agent 365, затова не се изпращат изпълнения. Регистрирайте агент от неговата страница."
     }
   },
   "riskManager": {
@@ -20548,7 +20548,7 @@
       "AGENT_ENTRA_IDENTITY_CREATED": "Създаване на агентска идентичност в Entra",
       "AGENT_ENTRA_IDENTITY_DELETED": "Изтриване на агентска идентичност в Entra",
       "AGENT_ENTRA_IDENTITY_DISABLED": "Деактивиране на агентска идентичност в Entra",
-      "AGENT365_TELEMETRY_CHANGED": "Включване или изключване на изпращането към Agent 365"
+      "AGENT365_TELEMETRY_CHANGED": "Включване или изключване на изпращането на изпълненията на агенти към Microsoft"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -20559,6 +20559,7 @@
       "access_review_decision": "Решение от преглед на достъпа",
       "access_review_decision_sample_audit": "Извадкова проверка на решение",
       "account": "Акаунт",
+      "agent365_telemetry_export": "Изпращане на изпълнение на агент към Microsoft",
       "agent_action_receipt": "Разписка за действие на агент",
       "agent_assessment_domain": "Област от оценката на агент",
       "agent_assessment_question": "Въпрос от оценката на агент",
