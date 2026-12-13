@@ -5,6 +5,7 @@
   "routes": {
     "api:access-reviews": {"owner": "GRC"},
     "api:admin/a2a": {"owner": "GRC"},
+    "api:admin/agent-365-telemetry": {"owner": "GRC"},
     "api:admin/agent-driver": {"owner": "GRC"},
     "api:admin/agent-oversight": {"owner": "GRC"},
     "api:admin/agents": {"owner": "GRC"},
