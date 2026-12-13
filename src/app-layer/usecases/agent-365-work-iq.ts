@@ -35,7 +35,18 @@ import {
     workIqUserScopeOf,
     type WorkIqExchangeRefusal,
 } from '../integrations/providers/microsoft-agent-365/work-iq-consent';
-import { resolveOwnerSponsor, type SponsorRefusal, type WithDb } from './agent-entra-identity';
+import {
+    requestWorkIqOboToken,
+    type WorkIqOboRefusal,
+} from '../integrations/providers/microsoft-agent-365/work-iq-obo';
+import type { TransientFailure } from '../integrations/providers/microsoft-agent-365/entra-token-exchange';
+import {
+    readAgent365Connection,
+    resolveOwnerSponsor,
+    type Agent365ConnectionRefusal,
+    type SponsorRefusal,
+    type WithDb,
+} from './agent-entra-identity';
 
 /** Why Work IQ cannot be connected in this workspace. */
 export type WorkIqAvailability =
@@ -348,6 +359,98 @@ export async function readWorkIqTokenForRun(
         select: { tokenEncrypted: true, entraObjectId: true, expiresAt: true },
     });
     return row ? { accessToken: row.tokenEncrypted, entraObjectId: row.entraObjectId, expiresAt: row.expiresAt } : null;
+}
+
+export type WorkIqRunTokenRefusal =
+    | 'NO_MEMBER_TOKEN'
+    | 'RUN_HAS_NO_AGENT'
+    | 'AGENT_IDENTITY_NOT_ACTIVE'
+    | `CONNECTION_${Agent365ConnectionRefusal}`
+    | 'CONNECTION_NOT_THE_IDENTITYS'
+    | WorkIqOboRefusal;
+
+export type WorkIqRunTokenResult =
+    | { ok: true; token: string; memberObjectId: string; memberTokenExpiresAt: Date }
+    | { ok: false; transient: TransientFailure }
+    | { ok: false; refusal: WorkIqRunTokenRefusal };
+
+/**
+ * The Work IQ token a run acts with (Step 5b1): the member's claimed sign-in
+ * token, exchanged on-behalf-of by the run's agent identity.
+ *
+ * Nothing here is stored: the exchanged token lives in the caller's memory for
+ * the call it is asked for, and is asked for again on the next one. The run's
+ * own token row is read, never written, and the reads finish before any
+ * request leaves (no transaction is held across Entra).
+ *
+ * Refused, by name, unless the run holds a live token (the erase trigger
+ * deletes it when the run settles), the run is an agent's, the agent's Entra
+ * identity is ACTIVE, and the blueprint connection is the one the identity was
+ * made through, in the same tenant and with the same blueprint.
+ */
+export async function workIqTokenForRun(
+    ctx: RequestContext,
+    runId: string,
+    now: Date = new Date(),
+): Promise<WorkIqRunTokenResult> {
+    type RunRead =
+        | { refusal: 'NO_MEMBER_TOKEN' | 'RUN_HAS_NO_AGENT' | 'AGENT_IDENTITY_NOT_ACTIVE' }
+        | {
+              member: { accessToken: string; entraObjectId: string; expiresAt: Date };
+              identity: { connectionId: string; entraTenantId: string; blueprintAppId: string; entraAppId: string };
+          };
+    const read = await runInTenantContext(ctx, async (db): Promise<RunRead> => {
+        const member = await readWorkIqTokenForRun(db, ctx.tenantId, runId, now);
+        if (!member) return { refusal: 'NO_MEMBER_TOKEN' };
+        const run = await db.workflowRun.findFirst({
+            where: { id: runId, tenantId: ctx.tenantId },
+            select: { agentId: true },
+        });
+        if (!run?.agentId) return { refusal: 'RUN_HAS_NO_AGENT' };
+        const identity = await db.agentEntraIdentity.findFirst({
+            where: { tenantId: ctx.tenantId, registeredAgentId: run.agentId },
+            select: { state: true, connectionId: true, entraTenantId: true, blueprintAppId: true, entraAppId: true },
+        });
+        if (!identity || identity.state !== 'ACTIVE' || !identity.entraAppId) {
+            return { refusal: 'AGENT_IDENTITY_NOT_ACTIVE' };
+        }
+        return {
+            member,
+            identity: {
+                connectionId: identity.connectionId,
+                entraTenantId: identity.entraTenantId,
+                blueprintAppId: identity.blueprintAppId,
+                entraAppId: identity.entraAppId,
+            },
+        };
+    });
+    if ('refusal' in read) return { ok: false, refusal: read.refusal };
+
+    const withDb: WithDb = (fn) => runInTenantContext(ctx, fn);
+    const conn = await readAgent365Connection(withDb, ctx.tenantId, { connectionId: read.identity.connectionId });
+    if (!conn.ok) return { ok: false, refusal: `CONNECTION_${conn.reason}` };
+    if (
+        conn.connection.entraTenantId.toLowerCase() !== read.identity.entraTenantId.toLowerCase()
+        || conn.connection.blueprintAppId.toLowerCase() !== read.identity.blueprintAppId.toLowerCase()
+    ) {
+        return { ok: false, refusal: 'CONNECTION_NOT_THE_IDENTITYS' };
+    }
+
+    const issued = await requestWorkIqOboToken({
+        entraTenantId: conn.connection.entraTenantId,
+        blueprintAppId: conn.connection.blueprintAppId,
+        clientSecret: conn.connection.clientSecret,
+        agentAppId: read.identity.entraAppId,
+        memberAccessToken: read.member.accessToken,
+        memberObjectId: read.member.entraObjectId,
+    });
+    if (!issued.ok) return issued;
+    return {
+        ok: true,
+        token: issued.token,
+        memberObjectId: read.member.entraObjectId,
+        memberTokenExpiresAt: read.member.expiresAt,
+    };
 }
 
 /** Remove expired tokens, staged or claimed, across every tenant. Run by the data-lifecycle job. */

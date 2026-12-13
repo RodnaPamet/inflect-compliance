@@ -38,7 +38,9 @@ import {
     getWorkIqStatus,
     readWorkIqTokenForRun,
     startWorkIqConsent,
+    workIqTokenForRun,
 } from '@/app-layer/usecases/agent-365-work-iq';
+import { createRegisteredAgent } from '@/app-layer/usecases/agent-registry';
 import type { RequestContext } from '@/app-layer/types';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -111,6 +113,10 @@ async function clearOwnRows(): Promise<void> {
     const t = { tenantId: { in: TENANTS } };
     await prisma.agent365WorkIqToken.deleteMany({ where: t });
     await prisma.workflowRun.deleteMany({ where: t });
+    await prisma.agentEntraIdentity.deleteMany({ where: t });
+    await prisma.registeredAgent.deleteMany({ where: t });
+    await prisma.aiSystemRequirementLink.deleteMany({ where: t });
+    await prisma.aiSystem.deleteMany({ where: t });
     await prisma.connectedIdentityAccount.deleteMany({ where: t });
     await prisma.integrationConnection.deleteMany({ where: t });
     await deleteAuditRowsForTenants(prisma, TENANTS);
@@ -323,5 +329,128 @@ describe('two tenants', () => {
             reason: 'NOT_CONNECTED',
         });
         expect(await tokensOf(T1)).toHaveLength(1);
+    });
+});
+
+describe('the run\'s Work IQ token, on-behalf-of the member (Step 5b1)', () => {
+    const AGENT_APP = 'cccccccc-dddd-4eee-8fff-000000000000';
+
+    /** A registered agent with an ACTIVE Entra identity made through T1's connection. */
+    async function agentWithIdentity(t: string, state: 'ACTIVE' | 'PENDING' = 'ACTIVE') {
+        const ownerCtx = ctxFor(t, 'OWNER');
+        const aiSystem = await prisma.aiSystem.create({ data: { tenantId: t, name: `Host ${randomUUID()}`, ownerUserId: seeded[t].userId } });
+        const agent = await createRegisteredAgent(ownerCtx, {
+            aiSystemId: aiSystem.id,
+            name: `Agent ${randomUUID().slice(0, 6)}`,
+            autonomyLevel: 2,
+            dataAccessScope: 'READ_TENANT_DATA',
+            reversibility: 'COMPENSABLE',
+            provenance: 'FIRST_PARTY',
+            ownerUserId: seeded[t].userId,
+        });
+        await prisma.agentEntraIdentity.create({
+            data: {
+                tenantId: t,
+                registeredAgentId: agent.id,
+                connectionId: seeded[t].connectionId,
+                state,
+                entraTenantId: ENTRA_TENANT,
+                blueprintAppId: BLUEPRINT,
+                registeredByUserId: seeded[t].userId,
+                ...(state === 'ACTIVE'
+                    ? { entraObjectId: '99999999-1111-4222-8333-444444444444', entraAppId: AGENT_APP, registeredAt: new Date() }
+                    : {}),
+            },
+        });
+        return agent;
+    }
+
+    function oboToken(over: Record<string, unknown> = {}): string {
+        const b = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+        return `${b({ alg: 'RS256' })}.${b({
+            aud: 'api://workiq.svc.cloud.microsoft',
+            scp: 'WorkIQ.Read',
+            oid: OWN_OID,
+            azp: AGENT_APP,
+            tid: ENTRA_TENANT,
+            ...over,
+        })}.sig`;
+    }
+
+    /** Sign in, start a run of `agentId`, and let the run claim the token. */
+    async function claimedRun(t: string, agentId: string): Promise<{ runId: string; memberToken: string }> {
+        const memberToken = entraAnswers(OWN_OID);
+        await callback(t);
+        const run = await prisma.workflowRun.create({
+            data: { tenantId: t, workflowKey: 'posture-review', status: 'RUNNING', agentId },
+        });
+        const claim = await runInTenantContext(ctxFor(t), (db) => claimWorkIqTokenForRun(db, ctxFor(t), run.id));
+        expect(claim.ok).toBe(true);
+        mockSafeFetch.mockReset();
+        return { runId: run.id, memberToken };
+    }
+
+    const formOf = (call: [string, RequestInit | undefined]) =>
+        Object.fromEntries(new URLSearchParams(String(call[1]?.body)));
+
+    it('exchanges the member\'s own token through the agent identity, and returns a token for Work IQ', async () => {
+        const agent = await agentWithIdentity(T1);
+        const { runId, memberToken } = await claimedRun(T1, agent.id);
+        const issued = oboToken();
+        mockSafeFetch
+            .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: 'T1-exchange' }), { status: 200 }))
+            .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: issued }), { status: 200 }));
+
+        const result = await workIqTokenForRun(ctxFor(T1), runId);
+
+        expect(result).toMatchObject({ ok: true, token: issued, memberObjectId: OWN_OID });
+        const [hop1, hop2] = mockSafeFetch.mock.calls;
+        expect(formOf(hop1)).toMatchObject({ client_id: BLUEPRINT, fmi_path: AGENT_APP, client_secret: 'fixture' }); // pragma: allowlist secret — a fixture
+        expect(formOf(hop2)).toMatchObject({
+            client_id: AGENT_APP,
+            client_assertion: 'T1-exchange',
+            assertion: memberToken,
+            requested_token_use: 'on_behalf_of',
+            scope: 'api://workiq.svc.cloud.microsoft/.default',
+        });
+        // Nothing new is stored: the run still holds exactly the member's token.
+        expect((await tokensOf(T1)).map((r) => r.runId)).toEqual([runId]);
+    });
+
+    it('refuses a token Entra issued for another member', async () => {
+        const agent = await agentWithIdentity(T1);
+        const { runId } = await claimedRun(T1, agent.id);
+        mockSafeFetch
+            .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: 'T1-exchange' }), { status: 200 }))
+            .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: oboToken({ oid: OTHER_OID }) }), { status: 200 }));
+        expect(await workIqTokenForRun(ctxFor(T1), runId)).toEqual({ ok: false, refusal: 'TOKEN_NOT_FOR_THIS_MEMBER' });
+    });
+
+    it('asks Entra nothing for a run that holds no token, or whose agent identity is not active', async () => {
+        const active = await agentWithIdentity(T1);
+        const bare = await prisma.workflowRun.create({
+            data: { tenantId: T1, workflowKey: 'posture-review', status: 'RUNNING', agentId: active.id },
+        });
+        expect(await workIqTokenForRun(ctxFor(T1), bare.id)).toEqual({ ok: false, refusal: 'NO_MEMBER_TOKEN' });
+
+        const pending = await agentWithIdentity(T1, 'PENDING');
+        const { runId } = await claimedRun(T1, pending.id);
+        expect(await workIqTokenForRun(ctxFor(T1), runId)).toEqual({ ok: false, refusal: 'AGENT_IDENTITY_NOT_ACTIVE' });
+        expect(mockSafeFetch).not.toHaveBeenCalled();
+    });
+
+    it('has nothing to exchange once the run has settled', async () => {
+        const agent = await agentWithIdentity(T1);
+        const { runId } = await claimedRun(T1, agent.id);
+        await prisma.workflowRun.update({ where: { id: runId }, data: { status: 'FAILED' } });
+        expect(await workIqTokenForRun(ctxFor(T1), runId)).toEqual({ ok: false, refusal: 'NO_MEMBER_TOKEN' });
+        expect(mockSafeFetch).not.toHaveBeenCalled();
+    });
+
+    it('never reads another tenant\'s run token', async () => {
+        const agent = await agentWithIdentity(T1);
+        const { runId } = await claimedRun(T1, agent.id);
+        expect(await workIqTokenForRun(ctxFor(T2), runId)).toEqual({ ok: false, refusal: 'NO_MEMBER_TOKEN' });
+        expect(mockSafeFetch).not.toHaveBeenCalled();
     });
 });

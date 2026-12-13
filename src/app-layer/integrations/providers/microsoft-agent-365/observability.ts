@@ -23,7 +23,17 @@
  */
 import { safeFetch } from '@/app-layer/automation/webhook-safety';
 import { ENTRA_GUID_SHAPE } from '../../config-schema';
-import { MICROSOFT_LOGIN_ORIGIN, readCappedJson } from './graph-http';
+import { readCappedJson } from './graph-http';
+import {
+    JWT_BEARER_ASSERTION_TYPE,
+    entraTokenRequest,
+    readIssuedClaims,
+    requestBlueprintExchangeToken,
+    tokenEndpointFor,
+    type TransientFailure,
+} from './entra-token-exchange';
+
+export type { TransientFailure };
 
 /** The Agent 365 observability service. */
 export const AGENT365_OBSERVABILITY_ORIGIN = 'https://agent365.svc.cloud.microsoft';
@@ -31,14 +41,8 @@ export const AGENT365_OBSERVABILITY_ORIGIN = 'https://agent365.svc.cloud.microso
 /** The observability service's application id: the audience of the final token. */
 export const AGENT365_OBSERVABILITY_APP_ID = '9b975845-388f-4429-889e-eab1ef63949c';
 
-/** The token-exchange audience the blueprint's first-hop token is for. */
-const TOKEN_EXCHANGE_SCOPE = 'api://AzureADTokenExchange/.default';
-
 const TIMEOUT_MS = 15_000;
 const MAX_BODY_BYTES = 256 * 1024;
-
-/** Retry later: nothing was decided about the credential or the tenant. */
-export type TransientFailure = 'RATE_LIMITED' | 'UNREACHABLE' | 'SERVICE_UNAVAILABLE';
 
 export type ObservabilityTokenResult =
     | { ok: true; token: string }
@@ -69,31 +73,29 @@ export async function requestAgentObservabilityToken(input: {
     clientSecret: string;
     agentAppId: string;
 }): Promise<ObservabilityTokenResult> {
-    if (![input.entraTenantId, input.blueprintAppId, input.agentAppId].every((v) => ENTRA_GUID_SHAPE.test(v))) {
+    const url = tokenEndpointFor(input.entraTenantId);
+    if (!url || !ENTRA_GUID_SHAPE.test(input.blueprintAppId) || !ENTRA_GUID_SHAPE.test(input.agentAppId)) {
         return { ok: false, refusal: 'UNEXPECTED_RESPONSE' };
     }
-    const url = `${MICROSOFT_LOGIN_ORIGIN}/${input.entraTenantId}/oauth2/v2.0/token`;
 
-    const first = await tokenRequest(url, {
-        grant_type: 'client_credentials',
-        client_id: input.blueprintAppId,
-        client_secret: input.clientSecret,
-        scope: TOKEN_EXCHANGE_SCOPE,
-        fmi_path: input.agentAppId,
-        client_info: '2',
+    const first = await requestBlueprintExchangeToken({
+        tokenUrl: url,
+        blueprintAppId: input.blueprintAppId,
+        clientSecret: input.clientSecret,
+        agentAppId: input.agentAppId,
     });
     if (!first.ok) return 'transient' in first ? first : { ok: false, refusal: 'BLUEPRINT_TOKEN_REFUSED' };
 
-    const second = await tokenRequest(url, {
+    const second = await entraTokenRequest(url, {
         grant_type: 'client_credentials',
         client_id: input.agentAppId,
-        client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+        client_assertion_type: JWT_BEARER_ASSERTION_TYPE,
         client_assertion: first.token,
         scope: `${AGENT365_OBSERVABILITY_APP_ID}/.default`,
     });
     if (!second.ok) return 'transient' in second ? second : { ok: false, refusal: 'AGENT_TOKEN_REFUSED' };
 
-    const claims = readOwnTokenClaims(second.token);
+    const claims = readIssuedClaims(second.token);
     if (!claims) return { ok: false, refusal: 'UNEXPECTED_RESPONSE' };
     const audiences = new Set([AGENT365_OBSERVABILITY_APP_ID, `api://${AGENT365_OBSERVABILITY_APP_ID}`]);
     if (!claims.aud || !audiences.has(claims.aud.toLowerCase()) || claims.scp !== null) {
@@ -106,47 +108,6 @@ export async function requestAgentObservabilityToken(input: {
         return { ok: false, refusal: 'TOKEN_NOT_FOR_THIS_AGENT' };
     }
     return { ok: true, token: second.token };
-}
-
-async function tokenRequest(
-    url: string,
-    form: Record<string, string>,
-): Promise<{ ok: true; token: string } | { ok: false; transient: TransientFailure } | { ok: false; refused: true }> {
-    const res = await send(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-        body: new URLSearchParams(form).toString(),
-    });
-    if (!res) return { ok: false, transient: 'UNREACHABLE' };
-    const body = await readCappedJson(res, 64 * 1024);
-    if (res.ok) {
-        const token = field(body, 'access_token');
-        return typeof token === 'string' && token ? { ok: true, token } : { ok: false, refused: true };
-    }
-    if (res.status === 429) return { ok: false, transient: 'RATE_LIMITED' };
-    if (res.status >= 500) return { ok: false, transient: 'UNREACHABLE' };
-    return { ok: false, refused: true };
-}
-
-/**
- * The claims of a token Entra has JUST ISSUED TO US, read without verifying the
- * signature: it came over TLS from Entra in answer to our own request, and is
- * read only to refuse sending it somewhere it was not meant for. Never reuse
- * this to decide who somebody else is.
- */
-function readOwnTokenClaims(
-    token: string,
-): { aud: string | null; scp: string | null; appId: string | null; tid: string | null } | null {
-    const parts = token.split('.');
-    if (parts.length !== 3) return null;
-    try {
-        const p = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as Record<string, unknown>;
-        const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
-        const aud = Array.isArray(p.aud) ? str(p.aud[0]) : str(p.aud);
-        return { aud, scp: str(p.scp), appId: str(p.appid) ?? str(p.azp), tid: str(p.tid) };
-    } catch {
-        return null;
-    }
 }
 
 export type EligibilityResult =
