@@ -4951,6 +4951,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   older worker then leaves newer work alone (`NEWER_POLICY`, retried). Never
   publish a held-back event, and never re-publish a stale one: whether its
   effect happened is the consumer's to say.
+- **Legacy work about a module's record asks again when it acts** (P02.H).
+  `executeAction` reads a task's `sourceModule` before any automation action
+  (every dispatcher comes through it) and refuses with `MODULE_NOT_HELD` where
+  the workspace no longer holds the module; an email about a module's task
+  names it in `NotificationOutbox.sourceModules`, and `processOutbox` settles
+  it FAILED instead of sending it; a bell about one names it in
+  `Notification.sourceModule`, and the bell list leaves it out while the
+  module is not held. A new legacy side effect that can act or show later
+  about a module's record names the module and asks the same way.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
