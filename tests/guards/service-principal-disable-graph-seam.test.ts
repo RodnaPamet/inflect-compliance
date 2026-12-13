@@ -47,12 +47,13 @@ import * as path from 'node:path';
 import * as ts from 'typescript';
 
 import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
-import { codeOf } from '../helpers/source-blocks';
+import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 
 const CLIENT = 'src/app-layer/integrations/providers/entra-id/service-principal.ts';
 const USECASE = 'src/app-layer/usecases/entra-service-principal-dispatch.ts';
 const ROUTE = 'src/app/api/mcp/entra-service-principal/route.ts';
 const DISPATCH = 'src/app-layer/usecases/external-write-dispatch.ts';
+const WORK_IQ_SENDER = 'src/app-layer/usecases/external-write-work-iq.ts';
 const REQUEST_PATH = 'src/app-layer/usecases/agent-service-principal-disable.ts';
 const ORPHAN_PASS = 'src/app-layer/usecases/agent-owner-orphan-pass.ts';
 const AGENT365_CLIENT = 'src/app-layer/integrations/providers/microsoft-agent-365/agent-identity.ts';
@@ -209,7 +210,17 @@ describe('5. the dispatch is the one sender, and the request path only reads', (
         const senders = SOURCES.filter((f) =>
             callToolSecondArgs(f).some((arg) => arg.includes('advertisedToolName')),
         );
-        expect(senders).toEqual([DISPATCH]);
+        // The second is Work IQ's in-run sender (Agent 365 Step 5b4): Work IQ
+        // answers only the run's delegated token, so a Work IQ write is sent
+        // inside its run. It refuses any other address before it claims a row.
+        expect(senders).toEqual([DISPATCH, WORK_IQ_SENDER]);
+    });
+
+    it('the Work IQ sender refuses every address but Work IQ\'s before it claims a row', () => {
+        const body = functionBodyOf(textOf(WORK_IQ_SENDER), 'sendWorkIqWriteInRun');
+        const guard = body.indexOf('isWorkIqServerUrl(input.transport.url)');
+        expect(guard).toBeGreaterThan(-1);
+        expect(guard).toBeLessThan(body.indexOf('updateMany'));
     });
 
     it('the request path calls callTool only with the paired READ', () => {

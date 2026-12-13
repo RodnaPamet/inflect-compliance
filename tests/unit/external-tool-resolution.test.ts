@@ -53,6 +53,17 @@ jest.mock('@/app-layer/usecases/agent-proposals', () => ({
     createAgentProposal: (...a: unknown[]) => createAgentProposalMock(...a),
 }));
 
+// Work IQ writes (Agent 365 Step 5b4): the AUTOMATIC row is opened as any
+// other, then sent inside the run.
+const openAutomaticExternalWriteMock = jest.fn(async (..._a: unknown[]) => ({ journalId: 'jrn_auto' }));
+jest.mock('@/app-layer/usecases/external-write-automatic', () => ({
+    openAutomaticExternalWrite: (...a: unknown[]) => openAutomaticExternalWriteMock(...a),
+}));
+const sendWorkIqWriteInRunMock = jest.fn();
+jest.mock('@/app-layer/usecases/external-write-work-iq', () => ({
+    sendWorkIqWriteInRun: (...a: unknown[]) => sendWorkIqWriteInRunMock(...a),
+}));
+
 // Work IQ (Agent 365 Step 5b3): the run's member token, exchanged by 5b1.
 const workIqTokenForRunMock = jest.fn();
 jest.mock('@/app-layer/usecases/agent-365-work-iq', () => ({
@@ -728,33 +739,128 @@ describe('a write at PROPOSE_ONLY', () => {
     });
 });
 
-describe('a Work IQ read is called as the run\'s member, and its writes are withheld (Step 5b3)', () => {
+describe('a Work IQ tool is called as the run\'s member (Steps 5b3, 5b4)', () => {
     const WIQ = 'cmworkiqaa';
-    // No annotations: Work IQ's are unobserved, and the read list decides.
+    const WIQ_URL = 'https://workiq.svc.cloud.microsoft/mcp';
+    const OBO = { url: WIQ_URL, authorization: 'Bearer obo-token' };
+    // No annotations: Work IQ's are unobserved, and Inflect's lists decide.
     const ASK: ToolShape = { name: 'ask', description: 'Ask Copilot.', inputSchema: { type: 'object' } };
     const DO_ACTION: ToolShape = { name: 'do_action', description: 'Send mail.', inputSchema: { type: 'object' } };
-    const granted = new Set([externalToolName(WIQ, 'ask'), externalToolName(WIQ, 'do_action')]);
+    const UPDATE: ToolShape = { name: 'update_entity', description: 'Update a record.', inputSchema: { type: 'object' } };
+    const NEW_TOOL: ToolShape = { name: 'brand_new', description: 'Added later.', inputSchema: { type: 'object' } };
+    const ALL = [ASK, DO_ACTION, UPDATE, NEW_TOOL];
+    const granted = new Set(ALL.map((t) => externalToolName(WIQ, t.name)));
+    const withMode = (externalWriteMode: string) =>
+        mockTx.integrationConnection.findMany.mockResolvedValue([
+            { id: WIQ, name: 'Work IQ', configJson: { url: WIQ_URL }, secretEncrypted: null, externalWriteMode },
+        ]);
+    const toolNamed = async (name: string) => {
+        const tools = await resolveExternalReadTools(ctx, granted, NO_POLICY_CARD, { runId: 'run_1' });
+        const tool = tools.find((t) => t.name === externalToolName(WIQ, name));
+        if (!tool) throw new Error(`${name} was not offered`);
+        return tool;
+    };
 
     beforeEach(() => {
-        mockTx.integrationConnection.findMany.mockResolvedValue([
-            { id: WIQ, name: 'Work IQ', configJson: { url: 'https://workiq.svc.cloud.microsoft/mcp' }, secretEncrypted: null, externalWriteMode: 'AUTOMATIC' },
-        ]);
-        mockTx.mcpToolManifestPin.findMany.mockResolvedValue([
-            pinFor(ASK, externalToolName(WIQ, 'ask')),
-            pinFor(DO_ACTION, externalToolName(WIQ, 'do_action')),
-        ]);
-        listToolsMock.mockResolvedValue({ tools: [ASK, DO_ACTION], refusedNames: 0 });
+        withMode('AUTOMATIC');
+        mockTx.mcpToolManifestPin.findMany.mockResolvedValue(ALL.map((t) => pinFor(t, externalToolName(WIQ, t.name))));
+        listToolsMock.mockResolvedValue({ tools: ALL, refusedNames: 0 });
         workIqTokenForRunMock.mockResolvedValue({ ok: true, token: 'obo-token', memberObjectId: 'oid', memberTokenExpiresAt: new Date() });
     });
 
-    it('offers only the read, and calls it on the read path with the exchanged token', async () => {
+    it('offers the listed read and the listed writes, and withholds an unclassified tool', async () => {
+        const tools = await resolveExternalReadTools(ctx, granted, NO_POLICY_CARD, { runId: 'run_1' });
+        expect(tools.map((t) => t.name).sort()).toEqual(
+            [externalToolName(WIQ, 'ask'), externalToolName(WIQ, 'do_action'), externalToolName(WIQ, 'update_entity')].sort(),
+        );
+    });
+
+    it('records that a create or an action has nothing to read, and never asks for a pairing', async () => {
+        withMode('DRY_RUN');
+        const tool = await toolNamed('do_action');
+        await tool.run(ctx, { action: 'send' });
+        expect(getPriorStateReadMock).not.toHaveBeenCalled();
+        expect(callToolMock).not.toHaveBeenCalled();
+        expect(recordIntentMock).toHaveBeenCalledWith(
+            ctx,
+            expect.objectContaining({ priorStateJson: JSON.stringify({ workIq: 'NOTHING_TO_READ', reason: 'ACTS' }) }),
+        );
+    });
+
+    it('reads the prior state of an update with the nominated read, on the member\'s token', async () => {
+        withMode('PROPOSE_ONLY');
+        getPriorStateReadMock.mockResolvedValue({ readToolName: externalToolName(WIQ, 'fetch') });
+        callToolMock.mockResolvedValue({ content: [{ type: 'text', text: 'before' }] });
+        const tool = await toolNamed('update_entity');
+        await tool.run(ctx, { path: '/me/events/1' });
+        expect(callToolMock).toHaveBeenCalledWith(OBO, 'fetch', { path: '/me/events/1' });
+        expect(createAgentProposalMock).toHaveBeenCalledWith(
+            ctx,
+            expect.objectContaining({
+                kind: 'EXTERNAL_WRITE',
+                payload: expect.objectContaining({ priorState: { content: [{ type: 'text', text: 'before' }] } }),
+            }),
+        );
+    });
+
+    it('at AUTOMATIC opens the row as any other, then sends it inside the run on the member\'s token', async () => {
+        sendWorkIqWriteInRunMock.mockResolvedValue({ outcome: 'APPLIED' });
+        const tool = await toolNamed('do_action');
+        const out = (await tool.run(ctx, { action: 'send' })) as { content: Array<{ text: string }>; isError: boolean };
+        expect(openAutomaticExternalWriteMock).toHaveBeenCalledWith(
+            ctx,
+            expect.objectContaining({ advertisedToolName: 'do_action', endpointUrl: WIQ_URL }),
+        );
+        expect(sendWorkIqWriteInRunMock).toHaveBeenCalledWith(ctx, {
+            journalId: 'jrn_auto',
+            transport: OBO,
+            advertisedToolName: 'do_action',
+            args: { action: 'send' },
+        });
+        expect(out.isError).toBe(false);
+        expect(out.content[0].text).toMatch(/^SENT/);
+    });
+
+    it('tells the model when an in-run send did not settle as applied', async () => {
+        sendWorkIqWriteInRunMock.mockResolvedValue({ outcome: 'INDETERMINATE', detail: 'No answer.' });
+        const tool = await toolNamed('do_action');
+        const out = (await tool.run(ctx, { action: 'send' })) as { content: Array<{ text: string }>; isError: boolean };
+        expect(out.isError).toBe(true);
+        expect(out.content[0].text).toMatch(/OUTCOME UNKNOWN/);
+        expect(out.content[0].text).toMatch(/Do not report this as a completed change/);
+    });
+
+    it('never sends a write of any other connection from inside the run', async () => {
+        // The ordinary AUTOMATIC path: the row is opened and left to the pass.
+        mockTx.integrationConnection.findMany.mockResolvedValue([
+            {
+                id: CONN,
+                name: 'Example MCP',
+                configJson: { url: 'https://mcp.example.com' },
+                secretEncrypted: JSON.stringify({ authorization: 'Bearer abc' }),
+                externalWriteMode: 'AUTOMATIC',
+            },
+        ]);
+        const write = { name: 'set_flag', description: 'Set a flag.', inputSchema: { type: 'object' } };
+        const qualified = externalToolName(CONN, 'set_flag');
+        mockTx.mcpToolManifestPin.findMany.mockResolvedValue([pinFor(write, qualified)]);
+        listToolsMock.mockResolvedValue({ tools: [write], refusedNames: 0 });
+        getPriorStateReadMock.mockResolvedValue({ readToolName: externalToolName(CONN, 'get_flag') });
+        callToolMock.mockResolvedValue({ content: [] });
+        const [tool] = await resolveExternalReadTools(ctx, new Set([qualified]), NO_POLICY_CARD);
+        const out = (await tool.run(ctx, {})) as { content: Array<{ text: string }> };
+        expect(openAutomaticExternalWriteMock).toHaveBeenCalled();
+        expect(sendWorkIqWriteInRunMock).not.toHaveBeenCalled();
+        expect(out.content[0].text).toMatch(/QUEUED FOR UNATTENDED DISPATCH/);
+    });
+
+    it('calls a read on the read path with the exchanged token', async () => {
         callToolMock.mockResolvedValue({ content: [] });
         const tools = await resolveExternalReadTools(ctx, granted, NO_POLICY_CARD, { runId: 'run_1' });
-        expect(tools.map((t) => t.name)).toEqual([externalToolName(WIQ, 'ask')]);
         expect(workIqTokenForRunMock).toHaveBeenCalledWith(ctx, 'run_1');
         expect(listToolsMock).toHaveBeenCalledWith({ url: 'https://workiq.svc.cloud.microsoft/mcp', authorization: 'Bearer obo-token' });
 
-        await tools[0].run(ctx, { question: 'q' });
+        await tools.find((t) => t.name === externalToolName(WIQ, 'ask'))!.run(ctx, { question: 'q' });
         // A plain call, never the write ladder: no journal row, no proposal.
         expect(callToolMock).toHaveBeenCalledWith(
             { url: 'https://workiq.svc.cloud.microsoft/mcp', authorization: 'Bearer obo-token' },
