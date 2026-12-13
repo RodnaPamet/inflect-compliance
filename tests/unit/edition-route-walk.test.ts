@@ -405,6 +405,7 @@ const API_DIRS: Record<string, string> = {
     ),
     mcp: 'Side door: `mcp` (API key) and `integration-inbound` (grant endpoints).',
     a2a: 'Side door: `a2a`.',
+    agent365: 'Side door: `agent365-message` (the Agent 365 messaging endpoint).',
     trust: 'Side door: `trust-center`.',
     'vendor-assessment': 'Side door: `vendor-assessment`.',
     'crm-intake':
@@ -507,7 +508,7 @@ describe('5. the population', () => {
 
     it('every route and page of a side-door directory is a side door the edition refuses', () => {
         const population = [
-            ...['mcp', 'a2a', 'trust', 'vendor-assessment', 'webhooks', 'integrations'].flatMap((d) =>
+            ...['mcp', 'a2a', 'agent365', 'trust', 'vendor-assessment', 'webhooks', 'integrations'].flatMap((d) =>
                 repoFiles({ under: `src/app/api/${d}`, extensions: ['route.ts'] }).map(repoRelative),
             ),
             ...['trust', 'vendor-assessment'].flatMap((d) =>

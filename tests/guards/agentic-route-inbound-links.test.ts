@@ -260,6 +260,11 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // in: the redirect URI registered on the customer's own sign-in app. Not
     // linked: the browser reaches it from Microsoft, and it only redirects.
     'integrations/agent-365/work-iq/callback/route.ts',
+    // Agent 365 Step 6b — the workspace's messaging endpoint: Microsoft's Bot
+    // Framework Connector delivers a Teams or Outlook message to an agent here.
+    // Not linked: a machine calls it, never a page. The URL is registered on
+    // the workspace's blueprint.
+    'agent365/[tenantSlug]/messages/route.ts',
     // Step 6b — the owner's opt-in to agents hosted in Inflect's own Anthropic
     // organisation (shape MA-C1). OWNER-only, a person only, audited; opting
     // out runs the clean-up. Read by the "Agents hosted by Inflect" section of

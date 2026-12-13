@@ -501,6 +501,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/a2a-agent-card.ts': reader('DOOR', 'a2a'),
     'src/app-layer/usecases/a2a-host-consumer-token.ts': reader('DOOR', 'a2a'),
     'src/app-layer/usecases/a2a-inbound.ts': reader('DOOR', 'a2a'),
+    'src/app-layer/usecases/agent-365-messages.ts': reader('DOOR', 'agent365-message'),
     'src/app-layer/usecases/audit-evidence-requests.ts': reader('GATE', 'Copying requests forward, audit edition only'),
     'src/app-layer/usecases/client-people.ts': reader('GATE', 'Client people, audit edition only'),
     'src/app-layer/usecases/custom-roles.ts': reader('ROLE', 'A custom role is based only on a role the edition admits'),

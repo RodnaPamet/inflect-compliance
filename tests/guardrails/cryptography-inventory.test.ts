@@ -67,6 +67,7 @@ const CLASSIFIED_SITES: Readonly<Record<string, string>> = {
     'src/lib/security/oidc-client.ts': 'PK-11',
     'src/lib/security/saml-client.ts': 'PK-12',
     'src/app-layer/integrations/providers/google-workspace/index.ts': 'PK-13',
+    'src/app-layer/integrations/providers/microsoft-agent-365/bot-framework-token.ts': 'PK-18',
     // Test data.
     'scripts/mobile-audit/fixtures.ts': 'PK-16',
     // Symmetric, but named by a token library and an algorithm literal.

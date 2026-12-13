@@ -1178,6 +1178,7 @@ flat	admin/organizations/[slug]/modules	POST	UNGATED	UNGATED	UNGATED
 flat	admin/tenants	POST	UNGATED	UNGATED	UNGATED
 flat	admin/tenants/[slug]/plan	POST	UNGATED	UNGATED	UNGATED
 flat	admin/tenants/[slug]/transfer-ownership	POST	UNGATED	UNGATED	UNGATED
+flat	agent365/[tenantSlug]/messages	POST	ADMIT	ADMIT	REFUSE
 flat	audit-log	GET	ADMIT	ADMIT	ADMIT
 flat	audit/shared/[token]	GET	UNGATED	UNGATED	UNGATED
 flat	audit/shared/[token]	POST	UNGATED	UNGATED	UNGATED
@@ -1356,6 +1357,7 @@ public	trust/[slug]	-	ADMIT	ADMIT	REFUSE
 public	vendor-assessment/[assessmentId]	-	ADMIT	ADMIT	REFUSE
 door	a2a	-	ADMIT	ADMIT	REFUSE
 door	agent-run	-	ADMIT	ADMIT	REFUSE
+door	agent365-message	-	ADMIT	ADMIT	REFUSE
 door	device-report	-	ADMIT	ADMIT	REFUSE
 door	integration-inbound	-	ADMIT	ADMIT	REFUSE
 door	mcp	-	ADMIT	ADMIT	REFUSE

@@ -32,6 +32,11 @@ export const SIDE_DOORS: ReadonlyArray<{ readonly route: RegExp; readonly door: 
     },
     { route: /^src\/app\/api\/a2a\/\[tenantSlug\]\/token\/route\.ts$/, door: 'a2a', refusedIn: 'src/app-layer/usecases/a2a-host-consumer-token.ts' },
     {
+        route: /^src\/app\/api\/agent365\/\[tenantSlug\]\/messages\/route\.ts$/,
+        door: 'agent365-message',
+        refusedIn: 'src/app-layer/usecases/agent-365-messages.ts',
+    },
+    {
         route: /^src\/app\/api\/a2a\/\[tenantSlug\]\/invitations\/route\.ts$/,
         door: 'a2a',
         refusedIn: 'src/app-layer/usecases/peer-invitations.ts',

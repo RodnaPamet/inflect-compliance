@@ -154,6 +154,12 @@ export const MACHINE_CALLER_PREFIXES = [
     // the exact body, its card pin and its kill before it reads the body
     // (`handleInboundA2a`).
     '/api/a2a',
+    // The Agent 365 messaging endpoint (Step 6b): Microsoft's Bot Framework
+    // Connector, delivering a Teams or Outlook message to an agent, which has
+    // no cookie by construction. The handler verifies the Connector's signed
+    // token for the addressed agent identity before it acts on anything
+    // (`handleInboundAgent365Message`).
+    '/api/agent365',
     // Browser-sent CSP violation reports. Credential-less by spec — the
     // browser will not attach cookies, so requiring one guarantees zero
     // reports. Protected by a per-IP report limiter and a 16 KB body cap.

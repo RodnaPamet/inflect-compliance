@@ -80,6 +80,7 @@ import { AGENT_DRIVERS, isReasoningEngine, type AgentDriver } from '@/lib/agenti
 import {
     isProfileRunKey,
     parseProfileRunKey,
+    PROFILE_MESSAGE_INPUT_KEY,
     profileRunKey,
     PROFILE_EFFORTS,
     PROFILE_MODEL_TIERS,
@@ -124,6 +125,7 @@ export type ProfileRunRefusal =
     | 'PROFILE_SUBAGENTS_NOT_RUNNABLE'
     | 'PROFILE_DEFERRALS_NOT_RUNNABLE'
     | 'PROFILE_TEST_RUN_KEY'
+    | 'PROFILE_MESSAGE_KEY'
     | 'PROFILE_TRIGGER_REQUIRED'
     | 'PROFILE_TRIGGER_NOT_ALLOWED'
     | 'PROFILE_NO_VERSION_IN_FORCE'
@@ -218,6 +220,13 @@ function compileProfileDefinition(
     opts: {
         testRun: boolean;
         /**
+         * A run started by a message in Teams or Outlook (Agent 365 Step 6b),
+         * read off the key's `:message` suffix: the definition declares the
+         * message as its one input, so the person's words reach the model as
+         * labelled run input and nowhere else.
+         */
+        message: boolean;
+        /**
          * The engine the definition asks for (Step 5d): `profileEngineRequestFor`
          * over the workspace's chosen mode at admission, or the run's recorded
          * one in the worker. Required, so no caller defaults it.
@@ -302,8 +311,11 @@ function compileProfileDefinition(
         key: workflowKey,
         name: opts.testRun
             ? `Agent profile, version ${row.version} (Test run)`
-            : `Agent profile, version ${row.version}`,
+            : opts.message
+              ? `Agent profile, version ${row.version} (message)`
+              : `Agent profile, version ${row.version}`,
         description: PROFILE_RUN_DESCRIPTION,
+        ...(opts.message ? { requiredInput: [PROFILE_MESSAGE_INPUT_KEY] } : {}),
         // A REQUEST for an engine that runs a profile: the Tool Runner (Step
         // 2c), or Managed Agents in a workspace that chose it (Step 5d).
         // Intersected by `selectRunDriver` with what the deployment and the
@@ -383,6 +395,17 @@ export async function resolveRunDefinition(
             'A Test run of an agent profile starts from the agent\'s Behaviour tab, and only a Test run uses its key.',
         );
     }
+    // A message key likewise (Agent 365 Step 6b): only the messaging endpoint
+    // starts one, and it starts nothing else. The key is what makes the
+    // definition carry the message, so a MESSAGE start on a plain key would run
+    // without the person's words, and a plain start on a message key would run
+    // without a message to read.
+    if (parsed.message !== (opts.trigger === 'MESSAGE')) {
+        throw refuse(
+            'PROFILE_MESSAGE_KEY',
+            'A message run of an agent profile starts from a message in Teams or Outlook, and only a message run uses its key.',
+        );
+    }
     // A PROFILE KEY NAMES ITS TRIGGER (#5367). `allowedTriggers` is the
     // version's own statement of what may start it, and it can only be held
     // where the start says which trigger it is. A start that names none was
@@ -441,7 +464,7 @@ export async function resolveRunDefinition(
     // choice, the connection and the provisioned agent are kept, so turning
     // the switch back on starts runs again.
     if (engine === 'managed-agents') await assertManagedAgentsOn({ tenantId: ctx.tenantId });
-    const def = compileProfileDefinition(workflowKey, row, { testRun, engine });
+    const def = compileProfileDefinition(workflowKey, row, { testRun, message: parsed.message, engine });
     if (!def) {
         throw refuse('PROFILE_VERSION_NOT_APPROVED', 'This version carries a setting this build does not recognise.');
     }
@@ -511,6 +534,7 @@ export async function resolvePinnedRunDefinition(
     const recorded = await runInTenantContext(ctx, (db) => readRecordedRunDriver(db, ctx.tenantId, run.id));
     const def = compileProfileDefinition(run.workflowKey, row, {
         testRun: parsed.testRun,
+        message: parsed.message,
         engine: profileEngineRequestFor(recorded),
     });
     // A flow whose steps this engine does not all perform: a run carrying one
@@ -650,6 +674,7 @@ export async function previewProfileRunMessage(
     // whether the run is read-only), and the refusal below asks every engine.
     const def = compileProfileDefinition(profileRunKey(row.profile.id, row.version, { testRun }), row, {
         testRun,
+        message: false,
         engine: 'tool-runner',
     });
     if (!def || !def.profile) return { state: 'UNRUNNABLE' };

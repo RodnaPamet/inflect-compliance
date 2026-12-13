@@ -49,13 +49,13 @@ export const PROFILE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN', 'MESSAGE'] as 
 export type ProfileTrigger = (typeof PROFILE_TRIGGERS)[number];
 
 /**
- * The triggers a version may be saved with: the readable list less `MESSAGE`
- * until the messaging endpoint that starts such a run ships (Step 6b). Readers
- * learn a value one deploy before any writer can store it, so a container
- * still running the build before cannot meet a version it would refuse to
- * compile, and no version can allow a trigger nothing yet sends.
+ * The triggers a version may be saved with. A new trigger joins this list one
+ * deploy AFTER it joins `PROFILE_TRIGGERS`: readers learn a value before any
+ * writer can store it, so a container still running the build before cannot
+ * meet a version it would refuse to compile. `MESSAGE` was read in 6a and is
+ * written since 6b, which ships the messaging endpoint that starts such a run.
  */
-export const WRITABLE_PROFILE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN'] as const satisfies readonly ProfileTrigger[];
+export const WRITABLE_PROFILE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN', 'MESSAGE'] as const satisfies readonly ProfileTrigger[];
 export type WritableProfileTrigger = (typeof WRITABLE_PROFILE_TRIGGERS)[number];
 
 export const PROFILE_OUTPUT_KINDS = ['ANSWER_ONLY', 'ANSWER_AND_PROPOSALS'] as const;
@@ -122,10 +122,29 @@ export const PROFILE_RUN_KEY_PREFIX = 'agent-profile:';
 /** The suffix that marks a profile run as a Test run. */
 export const PROFILE_TEST_RUN_SUFFIX = ':test-run';
 
-const RUN_KEY = /^agent-profile:([a-z0-9]{1,64})@v([1-9][0-9]{0,8})(:test-run)?$/;
+/**
+ * The suffix that marks a profile run as started by a message in Teams or
+ * Outlook (Agent 365 Step 6b). Like the Test run's, the key is where the run
+ * says so: the definition a message run compiles to declares the message as its
+ * one input (`PROFILE_MESSAGE_INPUT_KEY`), and the worker rebuilds that same
+ * definition from the key. Admission accepts it only from the messaging
+ * endpoint's usecase, with the MESSAGE trigger.
+ */
+export const PROFILE_MESSAGE_SUFFIX = ':message';
 
-export function profileRunKey(profileId: string, version: number, opts: { testRun?: boolean } = {}): string {
-    return `${PROFILE_RUN_KEY_PREFIX}${profileId}@v${version}${opts.testRun ? PROFILE_TEST_RUN_SUFFIX : ''}`;
+/** The run input a message run carries: the person's message, as plain text. */
+export const PROFILE_MESSAGE_INPUT_KEY = 'message';
+
+const RUN_KEY = /^agent-profile:([a-z0-9]{1,64})@v([1-9][0-9]{0,8})(:test-run|:message)?$/;
+
+export function profileRunKey(
+    profileId: string,
+    version: number,
+    opts: { testRun?: boolean; message?: boolean } = {},
+): string {
+    if (opts.testRun && opts.message) throw new Error('A profile run is a Test run or a message run, never both.');
+    const suffix = opts.testRun ? PROFILE_TEST_RUN_SUFFIX : opts.message ? PROFILE_MESSAGE_SUFFIX : '';
+    return `${PROFILE_RUN_KEY_PREFIX}${profileId}@v${version}${suffix}`;
 }
 
 /** Does this key ask for a profile, well-formed or not? */
@@ -140,10 +159,15 @@ export function isProfileRunKey(key: string): boolean {
  */
 export function parseProfileRunKey(
     key: string,
-): { profileId: string; version: number; testRun: boolean } | null {
+): { profileId: string; version: number; testRun: boolean; message: boolean } | null {
     const m = RUN_KEY.exec(key);
     if (!m) return null;
-    return { profileId: m[1], version: Number(m[2]), testRun: m[3] === PROFILE_TEST_RUN_SUFFIX };
+    return {
+        profileId: m[1],
+        version: Number(m[2]),
+        testRun: m[3] === PROFILE_TEST_RUN_SUFFIX,
+        message: m[3] === PROFILE_MESSAGE_SUFFIX,
+    };
 }
 
 /**
@@ -156,10 +180,11 @@ export function parseProfileRunKey(
  */
 export function profileRunLabel(
     workflowKey: string,
-): { key: 'runs.profileRun.run' | 'runs.profileRun.testRun'; values: { version: number } } | null {
+): { key: 'runs.profileRun.run' | 'runs.profileRun.testRun' | 'runs.profileRun.message'; values: { version: number } } | null {
     const parsed = parseProfileRunKey(workflowKey);
     if (!parsed) return null;
-    return { key: parsed.testRun ? 'runs.profileRun.testRun' : 'runs.profileRun.run', values: { version: parsed.version } };
+    const key = parsed.testRun ? 'runs.profileRun.testRun' : parsed.message ? 'runs.profileRun.message' : 'runs.profileRun.run';
+    return { key, values: { version: parsed.version } };
 }
 
 // ─── What a Test run can reach ──────────────────────────────────────

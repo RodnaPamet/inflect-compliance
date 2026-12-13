@@ -3702,6 +3702,31 @@ are easy to undo:
   Work IQ connection, because a run has no stored credential to call it with
   and the on-behalf-of token is wired in 5b3.
 
+**A Teams or Outlook message starts a run only as the member who sent it**
+(Step 6b, `usecases/agent-365-messages.ts`, the only writer of
+`Agent365Message`; endpoint `POST /api/agent365/:tenantSlug/messages`; owner
+decisions 2026-12-13). Four rules there are easy to undo:
+
+- **Microsoft's token is checked for the ADDRESSED identity.**
+  `verifyBotFrameworkToken` holds every rule Microsoft documents (issuer,
+  RS256 from the fixed key set, endorsements, five minutes of skew, the
+  `serviceUrl` claim) and accepts as audience only the two ids of the identity
+  `recipient.agenticAppId` names, read from Inflect's own record. Do not accept
+  "any of our blueprints": a token for one agent must not address another.
+- **Members only, matched both ways.** The sender's `aadObjectId` must map to
+  one synced account, one user and an ACTIVE membership in a role that runs
+  agents, and 5a's own rule (`resolveOwnerSponsor`) for that user must give the
+  same object id back. Anyone else gets one fixed reply (6c) and nothing runs.
+- **A message run has its own key, `agent-profile:<id>@v<n>:message`**, which
+  only this usecase starts (with the MESSAGE trigger), and whose definition
+  declares the message as its one input (`PROFILE_MESSAGE_INPUT_KEY`). The
+  worker rebuilds that definition from the key. Do not start a message run on
+  a plain key: it would run without the person's words.
+- **One delivery, one decision.** The usecase claims the activity (`RECEIVED`,
+  unique on identity, conversation and activity id) before it decides, so a
+  redelivery starts nothing; a decided row is frozen by trigger. The message's
+  text is never stored on the row or logged.
+
 ### Claude agent engines
 
 An agent builder that lets a customer set up their own agent with no CLI, and
