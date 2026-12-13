@@ -10,7 +10,7 @@
 import prisma from './prisma';
 import { notFound, forbidden } from '@/lib/errors/types';
 import type { Role, Tenant, TenantMembership, TenantCustomRole } from '@prisma/client';
-import { getPermissionsForRole, parsePermissionsJson, type PermissionSet } from '@/lib/permissions';
+import { getPermissionsForRole, parsePermissionsJson, withRestrictedAccess, type PermissionSet } from '@/lib/permissions';
 
 // ─── Permission shape ───
 
@@ -135,9 +135,14 @@ export async function resolveTenantContext(
 
     // Resolve permissions: custom role overrides enum-based defaults when present
     const effectiveRole = membership.customRole?.baseRole ?? membership.role;
-    const appPermissions = membership.customRole
-        ? parsePermissionsJson(membership.customRole.permissionsJson, membership.customRole.baseRole)
-        : getPermissionsForRole(membership.role);
+    // and the restricted keys an OWNER granted this membership (U20) are laid
+    // over either: no role carries them.
+    const appPermissions = withRestrictedAccess(
+        membership.customRole
+            ? parsePermissionsJson(membership.customRole.permissionsJson, membership.customRole.baseRole)
+            : getPermissionsForRole(membership.role),
+        membership.restrictedAccess,
+    );
 
     return {
         tenant,

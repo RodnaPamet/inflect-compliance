@@ -52,7 +52,6 @@ import type { MembershipStatus, Role } from '@prisma/client';
 import { computePermissions, type Permissions } from '@/lib/tenant-context';
 import {
     getPermissionsForRole,
-    parsePermissionsJson,
     permissionsForMembership,
     type PermissionSet,
 } from '@/lib/permissions';
@@ -399,12 +398,8 @@ export async function resolveMemberContextWithReason(input: {
             tenantSlug: membership.tenant?.slug,
             role: effectiveRole,
             permissions: computePermissions(effectiveRole),
-            appPermissions: membership.customRole
-                ? parsePermissionsJson(
-                      membership.customRole.permissionsJson,
-                      membership.customRole.baseRole,
-                  )
-                : getPermissionsForRole(membership.role),
+            // A request's rule, restricted grants included (U20).
+            appPermissions: permissionsForMembership(membership),
         },
     };
 }
@@ -434,6 +429,9 @@ export async function resolveMemberContextWithReason(input: {
 export function initiatorAuthority(membership: {
     role: Role;
     customRole: { baseRole: Role; permissionsJson: unknown } | null;
+    /** The restricted keys an OWNER granted (U20). A caller that does not
+     *  select it carries none, which only narrows. */
+    restrictedAccess?: readonly string[] | null;
 }): { role: Role; permissions: Permissions; appPermissions: PermissionSet } {
     const role = membership.customRole?.baseRole ?? membership.role;
     return {
@@ -596,6 +594,7 @@ export async function resolveInitiatorContext(input: {
         select: {
             role: true,
             customRole: { select: { baseRole: true, permissionsJson: true } },
+            restrictedAccess: true,
         },
     });
     if (!membership) return null;

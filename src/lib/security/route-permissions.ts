@@ -179,6 +179,17 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'and who may review its workpapers. The usecase also requires the ' +
             "caller's built-in role to be OWNER and refuses their own membership.",
     },
+    // A member's restricted access (Inflect Business P02.1c; U20). ABOVE the
+    // members catch-all for the same reason as the line of defence.
+    {
+        path: new RegExp(`^${T}\\/admin\\/members\\/[^/]+\\/restricted-access$`),
+        methods: ['PUT'],
+        permission: 'admin.owner_management',
+        note:
+            "Grant or take away a member's access to payroll, bank or treasury " +
+            'data, which no role carries (U20). OWNER-only, and the usecase also ' +
+            "requires the caller's built-in role to be OWNER and a person.",
+    },
     {
         path: new RegExp(`^${T}\\/admin\\/members(\\/.*)?$`),
         permission: 'admin.members',

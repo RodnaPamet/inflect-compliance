@@ -1008,6 +1008,20 @@ model TenantMembership {
   /// edition workspace; Inflect Compliance rings as before. Comment bells and
   /// every bell to a Client are never held back.
   evidenceRequestStatusBells Boolean          @default(false)
+  /// The RESTRICTED permission keys an OWNER granted this membership
+  /// (Inflect Business P02.1c; U20, owner decision 2026-12-13): any of
+  /// `erp.payroll_view`, `erp.bank_view`, `erp.treasury_view`. No role holds
+  /// them, OWNER and ADMIN included, and no custom role or API key can carry
+  /// one (`RESTRICTED_PERMISSION_KEYS` in `src/lib/permissions.ts`); the
+  /// request context lays these over the role's set (`withRestrictedAccess`).
+  /// Empty on every new membership. Written by ONE seam,
+  /// `setMembershipRestrictedAccess`
+  /// (`src/app-layer/usecases/membership-restricted-access.ts`): an OWNER in
+  /// person, and every change writes an audit row. CHECKs
+  /// "TenantMembership_restricted_access_known" (only those keys) and
+  /// "TenantMembership_restricted_access_not_confined" (none on an External
+  /// auditor or a Client), which Prisma does not model.
+  restrictedAccess      String[]               @default([])
   customRole            TenantCustomRole?      @relation(fields: [customRoleId, tenantId], references: [id, tenantId])
   invitedBy             User?                  @relation("MembershipInviter", fields: [invitedByUserId], references: [id])
   tenant                Tenant                 @relation(fields: [tenantId], references: [id])

@@ -214,6 +214,18 @@ export type PermissionSet = {
          */
         schedule_external: boolean;
     };
+    /**
+     * ERP's RESTRICTED keys (Inflect Business P02.1c; U20, owner decision
+     * 2026-12-13): salaries and personal identifiers, bank details, and
+     * treasury (cash, payment batches). Every built-in role holds none of
+     * them, OWNER and ADMIN included, and no custom role and no API key can
+     * carry one (`RESTRICTED_PERMISSION_KEYS`). A person gets one only by an
+     * OWNER's grant on their membership (`TenantMembership.restrictedAccess`,
+     * one writer: `usecases/membership-restricted-access.ts`), which writes an
+     * audit row; the request context lays the grant over the role's set
+     * (`withRestrictedAccess`).
+     */
+    erp: { payroll_view: boolean; bank_view: boolean; treasury_view: boolean };
     admin: {
         view: boolean;
         manage: boolean;
@@ -598,6 +610,7 @@ export const PERMISSION_SCHEMA: Record<keyof PermissionSet, string[]> = {
     frameworks: ['view', 'install'],
     audits: ['view', 'manage', 'freeze', 'share', 'workpaper_view', 'fieldwork'],
     reports: ['view', 'export', 'schedule_external'],
+    erp: ['payroll_view', 'bank_view', 'treasury_view'],
     admin: [
         'view', 'manage', 'members', 'sso', 'scim',
         'tenant_lifecycle', 'owner_management',
@@ -638,6 +651,51 @@ export const AGENT_ADMIN_KEYS = [
     'agent_skill_review',
     'agent_skill_author',
 ] as const satisfies readonly (keyof PermissionSet['admin'])[];
+
+/**
+ * The RESTRICTED keys (Inflect Business P02.1c; U20, owner decision
+ * 2026-12-13): payroll, bank and treasury data, which no role carries.
+ *
+ * Every built-in role states them `false`, OWNER and ADMIN included
+ * (`getPermissionsForRole`). A custom role cannot carry one either way round:
+ * `validatePermissionsJson` refuses a blob stating one `true`, and
+ * `parsePermissionsJson` never reads a stored value for one, so a role saved
+ * before the keys existed, a role built on ADMIN, and a hand-written row all
+ * resolve them `false`. That replaces the migration a new key usually needs
+ * (`integrations_ingest`'s): a migration fixes the rows present on the day it
+ * runs, and the parser fixes every row on every read. No API-key scope names
+ * them and `*` is ADMIN's set, so no key reaches them.
+ *
+ * A person holds one only while an OWNER has granted it to their membership
+ * (`TenantMembership.restrictedAccess`), laid over the role's set by
+ * `withRestrictedAccess` wherever a membership is resolved.
+ */
+export const RESTRICTED_PERMISSION_KEYS = ['erp.payroll_view', 'erp.bank_view', 'erp.treasury_view'] as const;
+
+export type RestrictedPermissionKey = (typeof RESTRICTED_PERMISSION_KEYS)[number];
+
+/** Whether `domain.action` is one of the restricted keys. */
+export function isRestrictedPermission(domain: string, action: string): boolean {
+    return (RESTRICTED_PERMISSION_KEYS as readonly string[]).includes(`${domain}.${action}`);
+}
+
+/**
+ * `set` with each restricted key named in `granted` switched on. Anything
+ * else in `granted` is ignored: the column's CHECK admits only the known keys,
+ * and an older build reading a key it does not know grants nothing for it.
+ * Never widens a key that is not restricted.
+ */
+export function withRestrictedAccess(set: PermissionSet, granted: readonly string[] | null | undefined): PermissionSet {
+    if (!granted || granted.length === 0) return set;
+    const out = { ...set } as Record<string, Record<string, boolean>>;
+    for (const key of granted) {
+        if (!(RESTRICTED_PERMISSION_KEYS as readonly string[]).includes(key)) continue;
+        const dot = key.indexOf('.');
+        const domain = key.slice(0, dot);
+        out[domain] = { ...out[domain], [key.slice(dot + 1)]: true };
+    }
+    return out as unknown as PermissionSet;
+}
 
 // The two agent read predicates (#3710) live in `agent-inventory-read.ts` so a
 // client component can hold them without pulling in this module; re-exported
@@ -680,6 +738,9 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 frameworks: { view: true, install: true },
                 audits: { view: true, manage: true, freeze: true, share: true, workpaper_view: true, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: true },
+                // Explicit false (U20): an OWNER or ADMIN sees no payroll, bank or
+                // treasury data until an OWNER grants the key to their membership.
+                erp: { payroll_view: false, bank_view: false, treasury_view: false },
                 admin: {
                     view: true, manage: true, members: true, sso: true, scim: true,
                     tenant_lifecycle: true, owner_management: true,
@@ -717,6 +778,9 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 frameworks: { view: true, install: true },
                 audits: { view: true, manage: true, freeze: true, share: true, workpaper_view: true, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: true },
+                // Explicit false (U20): an OWNER or ADMIN sees no payroll, bank or
+                // treasury data until an OWNER grants the key to their membership.
+                erp: { payroll_view: false, bank_view: false, treasury_view: false },
                 admin: {
                     view: true, manage: true, members: true, sso: true, scim: true,
                     // Explicit false: ADMIN is NOT the tenant owner.
@@ -783,6 +847,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 frameworks: { view: true, install: false },
                 audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: false },
+                erp: { payroll_view: false, bank_view: false, treasury_view: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: false, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: false, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };
         case 'AUDITOR':
@@ -813,6 +878,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 // workpapers for reliance review (owner decision 2026-11-29).
                 audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: true, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: false },
+                erp: { payroll_view: false, bank_view: false, treasury_view: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: true, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: true, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };
         case 'READER':
@@ -923,6 +989,7 @@ function readerPermissions(): PermissionSet {
         frameworks: { view: true, install: false },
         audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false, fieldwork: false },
         reports: { view: true, export: false, schedule_external: false },
+        erp: { payroll_view: false, bank_view: false, treasury_view: false },
         admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: false, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: false, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
     };
 }
@@ -1168,6 +1235,8 @@ export function validatePermissionsJson(json: unknown): string[] {
                 errors.push(`Missing action "${domain}.${action}"`);
             } else if (typeof domainObj[action] !== 'boolean') {
                 errors.push(`"${domain}.${action}" must be boolean, got ${typeof domainObj[action]}`);
+            } else if (domainObj[action] === true && isRestrictedPermission(domain, action)) {
+                errors.push(`"${domain}.${action}" is granted to a person by an owner, never by a role`);
             }
         }
 
@@ -1232,6 +1301,9 @@ export function parsePermissionsJson(json: unknown, baseRole: Role): PermissionS
             const domainResult: Record<string, boolean> = { ...defaults[domain] };
 
             for (const action of actions) {
+                // A restricted key is never read from a role (U20): it keeps
+                // the base role's `false` whatever the blob says.
+                if (isRestrictedPermission(domain, action)) continue;
                 if (action in obj[domain] && typeof obj[domain][action] === 'boolean') {
                     domainResult[action] = obj[domain][action] as boolean;
                     continue;
@@ -1264,10 +1336,13 @@ export function parsePermissionsJson(json: unknown, baseRole: Role): PermissionS
 export function permissionsForMembership(membership: {
     role: Role;
     customRole: { permissionsJson: unknown; baseRole: Role } | null;
+    /** The restricted keys an OWNER granted the membership (U20); absent is none. */
+    restrictedAccess?: readonly string[] | null;
 }): PermissionSet {
-    return membership.customRole
+    const set = membership.customRole
         ? parsePermissionsJson(membership.customRole.permissionsJson, membership.customRole.baseRole)
         : getPermissionsForRole(membership.role);
+    return withRestrictedAccess(set, membership.restrictedAccess);
 }
 
 // ─── Privilege-escalation guard ──────────────────────────────────────

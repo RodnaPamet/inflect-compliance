@@ -1169,6 +1169,27 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload`.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
+- **Payroll, bank and treasury keys are held by a person, never by a role**
+  (Inflect Business P02.1c; U20, owner decision 2026-12-13). `erp.payroll_view`,
+  `erp.bank_view` and `erp.treasury_view` (`RESTRICTED_PERMISSION_KEYS` in
+  `src/lib/permissions.ts`) are false for every built-in role, OWNER and ADMIN
+  stated explicitly; `validatePermissionsJson` refuses a custom role setting one
+  and `parsePermissionsJson` never reads one, so no stored role grants them; no
+  API-key scope reaches them, `*` included. A person holds one only through
+  `TenantMembership.restrictedAccess`, which `withRestrictedAccess` lays over the
+  role's set in `resolveTenantContext`, `permissionsForMembership` and the
+  initiator contexts. Its ONE writer is `setMembershipRestrictedAccess`
+  (`usecases/membership-restricted-access.ts`, PUT
+  `admin/members/:membershipId/restricted-access`, a literal
+  `requirePermission('admin.owner_management')`): an OWNER by the built-in role,
+  a person, never a key, an agent or a job; adding needs an ACTIVE, non-confined
+  member in a workspace that holds ERP, taking away never does; the write is
+  conditional on the stored list (409 `RESTRICTED_ACCESS_CHANGED_MEANWHILE`)
+  and audited `MEMBER_RESTRICTED_ACCESS_CHANGED`. CHECKs
+  `TenantMembership_restricted_access_known` and `…_not_confined` back it, and
+  `tests/guards/membership-restricted-access-single-writer.test.ts` holds the
+  writer. A later phase's restricted key joins the same list and CHECK; it never
+  becomes a role default. The custom-role grid offers none of them.
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two
   deploys, as `AI_ADMIN` did. Deploy 1 added the value and taught every reader:
