@@ -444,6 +444,29 @@ export const NIS2_EXTERNAL_UPLOAD_LIMIT: RateLimitConfig = {
     windowMs: 60 * 1000,
 };
 
+/**
+ * A prospect submitting a CRM intake form: 10 per minute per IP, in its own
+ * scope (Inflect Business P03.1b).
+ *
+ * The endpoint is public and unauthenticated, so the budget is the only bound
+ * on how fast anybody can write leads into a workspace. A person filling a
+ * form submits once; ten covers an office behind one address retrying.
+ */
+export const CRM_INTAKE_SUBMIT_LIMIT: RateLimitConfig = {
+    maxAttempts: 10,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * Reading a published CRM intake form: 60 per minute per IP. A page embedding
+ * the form reads it once per visitor; the budget bounds a scraper probing
+ * form addresses.
+ */
+export const CRM_INTAKE_READ_LIMIT: RateLimitConfig = {
+    maxAttempts: 60,
+    windowMs: 60 * 1000,
+};
+
 // ═══════════════════════════════════════════════════════════════════
 // Progressive rate limit — Epic A.3 auth brute-force protection
 // ═══════════════════════════════════════════════════════════════════

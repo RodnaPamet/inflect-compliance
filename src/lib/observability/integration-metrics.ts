@@ -44,6 +44,8 @@ let _leaverNotification: Counter | null = null;
 let _scannerFindingsTruncated: ReturnType<ReturnType<typeof getMeter>['createCounter']> | undefined;
 let _harnessScan: Counter | null = null;
 let _anthropicWorkspaceValidation: Counter | null = null;
+let _microsoftAgent365Validation: Counter | null = null;
+let _agent365TelemetryExport: Counter | null = null;
 let _thirdPartyAppScan: Counter | null = null;
 let _agentRuleScan: Counter | null = null;
 let _probeRun: Counter | null = null;
@@ -415,6 +417,42 @@ export function recordAnthropicWorkspaceValidation(attrs: { outcome: string }): 
         });
     }
     _anthropicWorkspaceValidation.add(1, { outcome: attrs.outcome });
+}
+
+/**
+ * One Test of a `microsoft-agent-365` connection (Step 1 of
+ * docs/microsoft-agent-365-integration-design.md), by how it ended: the
+ * provider's own closed vocabulary (`valid`, `secret_invalid`, `not_a_manager`,
+ * `wrong_tenant`, `unreachable`, …). No tenant, application or secret in any
+ * label.
+ */
+export function recordMicrosoftAgent365Validation(attrs: { outcome: string }): void {
+    if (!_microsoftAgent365Validation) {
+        _microsoftAgent365Validation = getMeter().createCounter('agent365.validation.outcome', {
+            description: 'Microsoft Agent 365 blueprint connection tests by outcome',
+            unit: '1',
+        });
+    }
+    _microsoftAgent365Validation.add(1, { outcome: attrs.outcome });
+}
+
+/**
+ * One settled Agent 365 telemetry export (Step 3b of
+ * docs/microsoft-agent-365-integration-design.md), by outcome: `sent` (every
+ * Microsoft sink answered sent), `rejected`, `refused` (the token or the
+ * service refused us), `not_eligible`, `failed`, `cancelled`, and `retrying`
+ * for an attempt that will be made again. `reason` is Inflect's own closed
+ * code. A 200 from Microsoft is never counted as ingested by itself: `sent`
+ * means the per-sink answer said so. No tenant, agent or run in any label.
+ */
+export function recordAgent365TelemetryExport(attrs: { outcome: string; reason: string }): void {
+    if (!_agent365TelemetryExport) {
+        _agent365TelemetryExport = getMeter().createCounter('agent365.telemetry.export.outcome', {
+            description: 'Microsoft Agent 365 run exports by outcome',
+            unit: '1',
+        });
+    }
+    _agent365TelemetryExport.add(1, { outcome: attrs.outcome, reason: attrs.reason });
 }
 
 /**
@@ -2429,4 +2467,40 @@ export function recordNis2ExternalEvaluation(attrs: { outcome: string; reason?: 
     const labels = { outcome: attrs.outcome.toLowerCase(), reason: attrs.reason ?? 'none' };
     _nis2ExternalEvaluation.add(1, labels);
     _nis2ExternalEvaluationDuration.record(attrs.durationMs, { outcome: labels.outcome });
+}
+
+let _moduleOutboxDispatch: Counter | null = null;
+
+/**
+ * One pass of the module outbox dispatcher (Inflect Business P02.3b), as a
+ * count of events per `outcome`: `published`, `held_back` (the workspace did
+ * not hold the module, or nothing consumes the job), `deferred_newer_policy`
+ * (written under rules newer than this build), `publish_failed` (left for the
+ * next pass), `stale_unconsumed` (published over an hour ago and never
+ * consumed: alert on a non-zero rate) and `purged`. A pass with nothing to do
+ * records nothing. No tenant label: the rows name it.
+ */
+export function recordModuleOutboxDispatch(result: {
+    published: number;
+    heldBack: number;
+    deferredNewerPolicy: number;
+    publishFailed: number;
+    staleUnconsumed: number;
+    purged: number;
+}): void {
+    _moduleOutboxDispatch ??= getMeter().createCounter('modules.outbox.dispatch', {
+        description: 'Module outbox events per dispatcher pass, by outcome',
+        unit: '1',
+    });
+    const counts: Record<string, number> = {
+        published: result.published,
+        held_back: result.heldBack,
+        deferred_newer_policy: result.deferredNewerPolicy,
+        publish_failed: result.publishFailed,
+        stale_unconsumed: result.staleUnconsumed,
+        purged: result.purged,
+    };
+    for (const [outcome, count] of Object.entries(counts)) {
+        if (count > 0) _moduleOutboxDispatch.add(count, { outcome });
+    }
 }

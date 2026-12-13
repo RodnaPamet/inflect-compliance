@@ -53,6 +53,10 @@ const ADMIN_ONLY_ROUTES = [
     // The owner's agent oversight switches (round 15). `admin.tenant_lifecycle`,
     // because they govern what agents and the roles that operate them may do.
     'admin/agent-oversight/route.ts',
+    // Microsoft Agent 365 telemetry opt-in (#6338). `admin.tenant_lifecycle`:
+    // it decides whether agent run content goes to the customer's Microsoft
+    // tenant, and the usecase refuses a key, an agent and a job.
+    'admin/agent-365-telemetry/route.ts',
     // Hosted Managed Agents opt-in (Step 6b). `admin.tenant_lifecycle`: it
     // decides whether the workspace's data may be stored by Inflect's own
     // sub-processor, and the usecase refuses a key, an agent and a job.
@@ -88,6 +92,7 @@ const ADMIN_ONLY_ROUTES = [
     'admin/members/[membershipId]/deactivate/route.ts',
     // #3675 — a member's line of defence. `admin.owner_management`, OWNER-only.
     'admin/members/[membershipId]/line-of-defence/route.ts',
+    'admin/members/[membershipId]/restricted-access/route.ts',
     'admin/settings/route.ts',
     'admin/scim/route.ts',
     'admin/integrations/route.ts',
@@ -178,6 +183,9 @@ const ADMIN_ONLY_ROUTES = [
     // agent's own (#3671) — the register's key, `admin.agent_registry`: the
     // condition for an unattended disable of that principal.
     'admin/agents/[agentId]/service-principal-link/route.ts',
+    // The agent's Entra agent identity for Microsoft Agent 365 (#6337) — the
+    // register's key, `admin.agent_registry`: register, read, remove.
+    'admin/agents/[agentId]/agent-365/route.ts',
     // An agent's declared spending authority (Agent Pay Phase 1, #5333) — the
     // register's key, `admin.agent_registry`: read, declare, narrow, withdraw,
     // and the second person's review (four eyes held by the writer and a CHECK).
@@ -238,6 +246,9 @@ const ADMIN_ONLY_ROUTES = [
     // a unique index and a trigger enforce — not a different permission.
     'admin/agents/parameter-sets/signatures/route.ts',
     'admin/agents/external-tools/route.ts',
+    // Starts the reviewer's own Microsoft sign-in that reads Work IQ's tools
+    // for approval (Agent 365 Step 5b2): the register key, like the catalogue.
+    'admin/agents/external-tools/work-iq-review/route.ts',
     'admin/integrations/[connectionId]/mcp-consent/route.ts',
     'admin/integrations/[connectionId]/orangehrm-consent/route.ts',
     'admin/integrations/[connectionId]/workday-consent/route.ts',

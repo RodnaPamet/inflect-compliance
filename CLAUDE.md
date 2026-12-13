@@ -76,7 +76,7 @@ npm run lint              # eslint . (flat config, eslint.config.mjs)
 # the compliance-domain split (controls, evidence, risk, frameworks, policy,
 # tasks, assets, personnel, findings, incidents, questionnaire, nis2,
 # ai-governance, trust-center, agentic, analytics, legacy-access, knowledge,
-# evals, comments). See the Layer Structure
+# evals, comments, modules). See the Layer Structure
 # section below and prisma/schema/README.md — `compliance.prisma` is an empty
 # stub and `audit.prisma` no longer exists.
 # Prisma reads every `.prisma` file in the folder and concatenates them at
@@ -259,6 +259,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
+                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP granted to an organization, switched off per workspace (Inflect Business P02.1); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
                           See prisma/schema/README.md and
@@ -1168,6 +1169,27 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload`.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
+- **Payroll, bank and treasury keys are held by a person, never by a role**
+  (Inflect Business P02.1c; U20, owner decision 2026-12-13). `erp.payroll_view`,
+  `erp.bank_view` and `erp.treasury_view` (`RESTRICTED_PERMISSION_KEYS` in
+  `src/lib/permissions.ts`) are false for every built-in role, OWNER and ADMIN
+  stated explicitly; `validatePermissionsJson` refuses a custom role setting one
+  and `parsePermissionsJson` never reads one, so no stored role grants them; no
+  API-key scope reaches them, `*` included. A person holds one only through
+  `TenantMembership.restrictedAccess`, which `withRestrictedAccess` lays over the
+  role's set in `resolveTenantContext`, `permissionsForMembership` and the
+  initiator contexts. Its ONE writer is `setMembershipRestrictedAccess`
+  (`usecases/membership-restricted-access.ts`, PUT
+  `admin/members/:membershipId/restricted-access`, a literal
+  `requirePermission('admin.owner_management')`): an OWNER by the built-in role,
+  a person, never a key, an agent or a job; adding needs an ACTIVE, non-confined
+  member in a workspace that holds ERP, taking away never does; the write is
+  conditional on the stored list (409 `RESTRICTED_ACCESS_CHANGED_MEANWHILE`)
+  and audited `MEMBER_RESTRICTED_ACCESS_CHANGED`. CHECKs
+  `TenantMembership_restricted_access_known` and `…_not_confined` back it, and
+  `tests/guards/membership-restricted-access-single-writer.test.ts` holds the
+  writer. A later phase's restricted key joins the same list and CHECK; it never
+  becomes a role default. The custom-role grid offers none of them.
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two
   deploys, as `AI_ADMIN` did. Deploy 1 added the value and taught every reader:
@@ -2230,6 +2252,13 @@ rules in it are easy to undo:
   decisions (2026-10-18): the asymmetry is deliberate — a REPORTED link still
   closes on any scan — and an intake is never a service-principal link
   confirmation, which stays its own act on the service-principal-link route.
+  The register's SECOND record (Agent 365 Step 4, owner decision 2026-12-13)
+  is the Entra agent identity Inflect created (`AgentEntraIdentity`, ACTIVE),
+  joined into the same intake claims by `registerClaimsFor`
+  (`src/lib/agentic/entra-identity-harness-link.ts`) on the `entra:sp:`
+  object id; when it and the intake name different rows, neither links and
+  `AGENT_ENTRA_IDENTITY_LINK_CONFLICT` is audited. Do not add a second link
+  path beside the planner's.
 - **A scan closes a finding only on positive evidence.** An agent absent from a
   scan resolves nothing about it, and "no unpinned write tool" counts only when
   the source each tool is judged by was read in full: `code` for a tool whose
@@ -3614,6 +3643,65 @@ tenant-wide admin key (see the Epic 1 "Role model" paragraph for its
   `TenantMembership.role` ascending to find the most senior member; an AI_ADMIN
   must never sort ahead of ADMIN. The migration is a plain `ADD VALUE`.
 
+### Microsoft Agent 365
+
+Identities, telemetry, inventory and Work IQ for registered agents.
+**`docs/microsoft-agent-365-integration-design.md` is the source of truth for
+intent**, and the epic is #6344.
+
+**A member's Work IQ sign-in is held for ONE run and is their own** (Step 5a,
+`usecases/agent-365-work-iq.ts`, the only writer of `Agent365WorkIqToken`;
+owner decisions 2026-12-13). Three rules there are easy to undo:
+
+- **No refresh token, by construction.** The authorize URL never asks for
+  `offline_access`, and the exchange never reads `refresh_token`. The row is
+  staged until the member's next run claims it, and the SECURITY DEFINER
+  trigger `agent365_work_iq_token_erase()` deletes it whenever that run
+  settles, whatever writes the status. Do not move the erase into a settle
+  helper: an Abort, the reaper and a raw update would skip it.
+- **The Microsoft account must be the member's own.** The token's `oid` must
+  equal `resolveOwnerSponsor`'s answer for the member: their account in the
+  blueprint tenant's Entra directory sync, by exact email, exactly one account.
+  Otherwise nothing is stored. Do not accept "any account in the tenant".
+- **Signing in is a person's act.** An API key, an agent and a job are refused
+  (`WORK_IQ_NOT_A_PERSON`). The callback files the token under the session
+  user only when that user equals the user in the sealed flow.
+
+**A run's Work IQ token is the member's, exchanged through the agent identity**
+(Step 5b1, `workIqTokenForRun`, the exchange in
+`providers/microsoft-agent-365/work-iq-obo.ts`). Two rules there are easy to
+undo:
+
+- **The issued token is checked before anything sends it.** Delegated (`scp`
+  and `oid`), for Work IQ (`aud` the resource URI or its application id), for
+  the run's member (`oid` equal to the oid 5a stored), issued to the agent
+  identity (`appid`/`azp`) and in the blueprint's tenant (`tid`). Do not drop
+  a check because Entra "would not issue" such a token: it is the token we did
+  not ask for that must never be the one sent.
+- **The connection must still be the identity's.** The identity is used only
+  while ACTIVE, and the connection it was made through must still name the
+  same Entra tenant and blueprint (`CONNECTION_NOT_THE_IDENTITYS`); a
+  re-pointed connection would otherwise exchange a member's token through
+  another directory's blueprint.
+
+**Work IQ's tools are pinned from a list the reviewer read as themselves**
+(Step 5b2, `usecases/agent-365-work-iq-tool-review.ts`, the only writer of
+`Agent365WorkIqToolCatalogue`; owner decisions 2026-12-13). Three rules there
+are easy to undo:
+
+- **A Work IQ server is never called with a stored credential.** It is an
+  `mcp-server` connection recognised by its URL host
+  (`isWorkIqServerUrl`), and `authorizationFor` refuses it, so every path
+  that would send a connection's secret (the Test button, the catalogue, a
+  run) fails rather than reach Work IQ as the workspace.
+- **The list is kept, the token never.** The reviewer's callback reads
+  `tools/list` once and keeps only the definitions, encrypted, for at most 15
+  minutes (a CHECK). Do not keep the token "to refresh the list": a new list
+  is a new sign-in.
+- **Nothing reaches a run until 5b3.** `resolveGrantedExternalTools` skips a
+  Work IQ connection, because a run has no stored credential to call it with
+  and the on-behalf-of token is wired in 5b3.
+
 ### Claude agent engines
 
 An agent builder that lets a customer set up their own agent with no CLI, and
@@ -4802,6 +4890,208 @@ in the opt-in's one-writer file, which can only turn it off and is audited with
 moves runs to Inflect's workspace without an owner opting in again. Never fail
 the save on it, and do not widen the trigger to every save: a re-archive is not
 known to be done.
+
+### Inflect Business module boundaries
+
+CRM and ERP are modules beside the legacy code (GRC, Audit, Platform), and each
+must run alone. `docs/inflect-business/ownership-map.json` owns every route,
+job, schema file, role and side door (P00, #6347). A file belongs to a module
+when a segment of its path is `crm` / `erp` or starts `crm-` / `erp-`
+(`eslint-rules/module-boundaries.js`, the ONE rule every check reads); any
+other file is legacy, so misplaced module code can reach neither a module's
+internals nor its tables. Seven checks hold the line, none with an allowlist
+beyond the two empty, reviewed grant lists and the task look-alikes:
+
+- **Imports** (`local/module-boundaries`): another module only through its
+  contract (`src/lib/modules/<m>/contract.ts` or `contract/**`); a contract
+  imports none of its own internals; legacy code imports no module code but
+  through `SEAMS` (the registry reading manifests, the tool registry reading
+  each module's `agent-tools.ts`); a module imports from `src/app-layer/` only
+  `PLATFORM_APP_LAYER`, never a GRC or Audit usecase; a module loads no model
+  or agent SDK (`AGENT_PACKAGES`) and takes from `src/lib/agentic`,
+  `src/lib/mcp` and `src/lib/ai` only `import type` from
+  `src/lib/mcp/tools/types`, in `src/lib/modules/<m>/agent-tools.ts`
+  (`AGENT_ENGINE_SEAMS`).
+- **Data** (`tests/guardrails/module-data-access.test.ts`): module code reads
+  and writes its own and Platform models, reads a model shared with it through
+  the delegate only (never a write, never raw SQL); legacy code touches no CRM
+  or ERP model. Ownership is the map's `schemaFiles` + `modelOverrides`, so a
+  new `crm.prisma` is judged the moment it is registered.
+- **Relations and placement** (`module-schema-relations`,
+  `module-route-placement`): no foreign key between CRM and ERP or from legacy
+  into a module, none by cascade into a shared GRC/Audit model; a route's path
+  and its owner agree; a schema file is named for its module; a module job is
+  named `crm-…` / `erp-…`.
+- **The task engine is the glue** (`module-task-engine`; owner decision
+  2026-12-13): `tasks.prisma`, every `tasks` route and every `task-…` job are
+  PLATFORM, so every module, current and future, reaches them. No model or
+  enum outside `tasks.prisma` is a task of its own (a name that says task, or
+  a due date plus an assignee); a module's work items are Tasks, attached to
+  its records through `TaskLink` and the task usecases (which every module may
+  import), never a key from a module model into a task table and never a
+  delegate call or raw SQL on one. The engine grows no new key into a domain
+  model either. The legacy look-alikes are listed with reasons and only shrink.
+- **One admin console** (`module-admin-console`; U24, owner decision
+  2026-12-13): the console and the Platform settings it names (members, roles,
+  sign-in, keys, security, notifications, integrations, billing, workspace
+  settings, AI) are PLATFORM. A module's settings are a section at
+  `admin/crm…` / `admin/erp…`, never a `settings`, `admin` or `config`
+  segment under the module's own pages, and never nested under another console
+  root (`admin/modules` is OWNER-only by its route rule, and a nested section
+  inherits that by prefix). The organization's module grants (U26) are
+  PLATFORM when P02 adds them.
+- **One agentic engine** (`module-agent-engine`; U25): runs, the proposal
+  queue, the AI settings, the organization's engine switches and the engine
+  jobs are PLATFORM; the full register (`agents`, `admin/agents`) stays GRC,
+  since module users get the lightweight builder (P11), not the register. No
+  module model, enum, job or route is agent machinery of its own (a name that
+  says LLM, prompt, embedding, copilot, MCP, A2A, an agent's run, profile,
+  tool or session, a model or tool call; "agent" alone never matches), and
+  module code touches no `agentic.prisma` table, nor `AiDecisionLog` or
+  `AgentActionReceipt`, whatever the map says their owner is.
+- **Explicit module policy** (P02.1b): an organization in `EXPLICIT` mode
+  (`Organization.modulePolicy`, one-way, set by the platform operator only
+  while it has no workspace) reaches the Platform surfaces and the modules it
+  holds, nothing of GRC or Audit, asked after the module gate and before the
+  edition at the edge (claim `modules: 'EXPLICIT'`), in the three context
+  builders and in the `(app)` layout. The allowlists in
+  `src/lib/modules/policy.ts` are held equal to the map's `PLATFORM` roots
+  (`tests/unit/module-policy.test.ts`); a new Platform root is decided there.
+- **A module's task is seen only where the module is held** (P02.2a, U23).
+  `Task.sourceModule` (`GrantedModule`, NULL = the legacy product's) is set at
+  creation and frozen by trigger; the RESTRICTIVE row policy
+  `module_visibility` on `Task` and its three children shows a module's rows,
+  and admits writing them, only when `app.held_modules` lists the module.
+  `runInTenantContext` / `runInTenantReadContext` bind it from
+  `RequestContext.heldModules` (`heldModulesSetting` in
+  `src/lib/modules/gate.ts`), which `getTenantCtx`, `getLegacyCtx` and
+  `finaliseApiKeyAuth` fill from `readHeldModules`, and the list and dashboard
+  caches key on it. A context without it holds nothing: never default it to
+  every module, and never read module tasks through the owning client to get
+  round the policy.
+- **A module's keys and agent tools follow the module** (P02.2b, U25). A
+  permission domain named for a module (`erp`, `erp_…`, `crm`, `crm_…`;
+  `moduleOfPermissionDomain` in `src/lib/permissions.ts`) holds only that
+  module's keys, both ways (`tests/unit/module-permission-keys.test.ts`), and
+  `withHeldModules` switches every one of them off where the workspace does not
+  hold the module, AFTER the role and the restricted grant
+  (`resolveTenantContext`, `finaliseApiKeyAuth`), so `requirePermission` needs
+  no module branch. A module's agent tools live in
+  `src/lib/modules/<root>/agent-tools.ts`, are joined to the registry only for
+  a held module (`moduleReadToolsFor`), and each names a key of its own module.
+  Never give a module key to a legacy domain or a legacy key to a module
+  domain: the mask reads the domain name, nothing else.
+- **A module's background work follows the module** (P02.3; contract D16).
+  A job named `crm-…` / `erp-…` runs only for a workspace that holds the module
+  WHEN IT RUNS: the executor registry asks `readModuleJobAdmission` first and
+  pauses it otherwise (`pausedFor`, success, no retry; a payload naming no
+  workspace is `NO_TENANT`; a failed read is a failed run). Job contexts read
+  the workspace's modules when built (`buildTenantSystemJobContext`, the
+  member and initiator resolvers, the automation rule's actor); a context
+  built without that read holds none. A read of `Task` or a child through the
+  owning client (by name, or a parameter or alias typed `PrismaClient`) names
+  `sourceModule` in its argument, as a where term or a selected column filtered
+  by `keepRowsOfHeldModules`, held by
+  `tests/guards/task-engine-owning-client-reads-name-the-module.test.ts` with no
+  allowlist. No session carries an entitlement, so nothing needs invalidating
+  when one changes.
+- **A module's event goes through its transactional outbox** (P02.3b; D16).
+  `appendModuleEvent` (`src/app-layer/automation/module-outbox.ts`) writes a
+  `ModuleOutboxEvent` with the caller's transaction client, beside the change
+  and its audit row, naming a consumer job of the SAME module (a CHECK) and
+  only for a context holding the module (the row policy). The every-minute
+  `module-outbox-dispatch` publishes committed rows once (`FOR UPDATE SKIP
+  LOCKED`, job id `module-event-<id>`), only while the workspace holds the
+  module, and stamps the rest held back for good (`MODULE_NOT_HELD`,
+  `UNKNOWN_JOB`); a consumer applies an event once by stamping it with
+  `consumeModuleEventInTx` in its own effect's transaction. Every event and
+  every registry decision records `MODULE_POLICY_REVISION`; raise it in the
+  change that alters what a grant, an opt-out or a module key admits, and an
+  older worker then leaves newer work alone (`NEWER_POLICY`, retried). Never
+  publish a held-back event, and never re-publish a stale one: whether its
+  effect happened is the consumer's to say.
+- **Legacy work about a module's record asks again when it acts** (P02.H).
+  `executeAction` reads a task's `sourceModule` before any automation action
+  (every dispatcher comes through it) and refuses with `MODULE_NOT_HELD` where
+  the workspace no longer holds the module; an email about a module's task
+  names it in `NotificationOutbox.sourceModules`, and `processOutbox` settles
+  it FAILED instead of sending it; a bell about one names it in
+  `Notification.sourceModule`, and the bell list leaves it out while the
+  module is not held. A new legacy side effect that can act or show later
+  about a module's record names the module and asks the same way.
+- **CRM's records** (P03.1a, `prisma/schema/crm.prisma`,
+  `src/app-layer/usecases/crm/`). Every usecase asks `crmGate` /
+  `assertCrm` first (the module gate, then one `crm.*` key; a WHO refusal
+  writes `AUTHZ_DENIED`). A PRIVATE account or person is its owner's alone:
+  every read, list and suggestion takes `visibleRecordWhere` /
+  `visiblePersonWhere`, and an unseen record is a 404, never named. A lead is
+  its owner's, all leads a `crm.team_manage` holder's. Conversion claims the
+  lead by a version bump FIRST, so a replay or a concurrent loser returns the
+  first result; the database keeps one `LEAD_CONVERTED` per lead (partial
+  unique) and a converted lead converted (trigger). A verified identifier is
+  unique per workspace, kind and jurisdiction (partial unique), never across
+  workspaces. The encrypted contact columns are named `emailAddress` /
+  `phoneNumber` / `enquiry`, never a name other models use in plaintext
+  (`email`, `phone`, `message`): a manifest field NAME is encrypted on every
+  model outside the manifest, so listing `email` would have encrypted
+  `User.email`. Their hashes are
+  `hashForLookup('crm:email:' + v)`, a domain no sign-in lookup computes. The
+  timeline is append-only (trigger admits only a key-rotation re-wrap of a
+  note; `app_user` has no DELETE).
+- **CRM's intake forms and consent** (P03.1b, `usecases/crm/intake-*.ts`,
+  `usecases/crm/consent.ts`, `lib/crm/`). The public endpoint
+  `/api/crm-intake/:publicId` (in `PUBLIC_API_REGEXES`, its own IP limits)
+  takes the workspace, version, source and assignment from the FORM, never
+  from the body, which is strict at every level. It is the one usecase on
+  the global client (`intake-public.ts` in `no-direct-prisma`'s allowlist):
+  it reads the form by its unguessable `publicId`, refuses (one 404) a form
+  not published or a workspace not holding CRM, then works in that
+  workspace's own context. A submission key is held under an advisory lock:
+  the same key and body returns the first result, another body under it is
+  409 `CRM_INTAKE_KEY_REUSED`; a second lock per contact hash makes
+  concurrent enquiries from one person reach ONE open lead (same address or
+  number AND same name key; a shared mailbox under another name is a new
+  lead). A new lead goes to the first listed assignee who can still work
+  leads, else to the review queue (no owner). Consent is a history per
+  contact point (keyed hash) and purpose in `CrmConsentEvent`, never a flag
+  on a person: the latest applicable fact decides (`consentEligibility`, a
+  withdrawal wins a tie, a `*` withdrawal covers every purpose), and one
+  database read returns that fact (`readDecidingConsentFacts`). A grant
+  exists only from a form, with the version and a hash of the words agreed
+  to (CHECK `CrmConsentEvent_grant_evidence`), so an import, a seller or a
+  merge can withdraw and never grant. Versions, submissions and consent are
+  written once (trigger `crm_written_once`; no DELETE for `app_user`). The
+  route is CRM's though it sits outside `crm/`: the baseline helper reads
+  its usecase's module check (`moduleSelfGateOf`), so legacy profiles REFUSE.
+- **CRM's seller API and search** (P03.2a, `src/app/api/t/[tenantSlug]/crm/`,
+  `schemas/crm/seller.schemas.ts`, `usecases/crm/search.ts`). Every route is
+  a literal `requirePermission('crm.<key>', …)`, so a workspace without CRM
+  is a 404 before the key is read, and a body is strict: a `tenantId`,
+  `createdByUserId` or `source` in it is a 400, never ignored. The manifest's
+  `apis` lists every template on disk. A seller's lead takes an idempotency
+  key (body `submissionKey`, else the `Idempotency-Key` header): a replay by
+  the same person with the same input returns the first lead (200), any
+  other input or person under the key is 409 `CRM_LEAD_KEY_REUSED`
+  (`assertSameLeadReplay`), so a key never reveals another seller's lead.
+  `searchCrm` is CRM's own search, asked through `assertCrm(…,'view')` and
+  the same visibility wheres as the lists (a private record is its owner's
+  alone, an OWNER included): names by `contains` on the folded keys (any
+  case, any script, accents folded), an address or number only WHOLE by its
+  keyed hash (never partial, and no contact detail or hash is returned), a
+  company number only exactly, per workspace. Each type reads one past its
+  cap and says `truncated`. It is not in the legacy global search: feeding
+  it there needs a seam in the module-boundary rule.
+- **Change class**: the files that decide module access (edition rule, the
+  files directly in `src/lib/modules/`, `app-layer/context.ts`,
+  `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
+  and `scripts/check-legacy-access-widening.mjs` fails a PR that widens a row
+  of `legacy-access-baseline.tsv` without listing it under a "Legacy access
+  changes" heading, or that adds or widens a module row admitting a workspace
+  without the module (never declarable). A new profile column must be
+  classified in its `PROFILE_MODULES` first.
+
+See `docs/implementation-notes/2026-12-13-module-boundary-checks.md` and
+`docs/implementation-notes/2026-12-13-module-admin-and-agent-engine.md`.
 
 ## Testing Conventions
 

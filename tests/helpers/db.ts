@@ -1117,6 +1117,12 @@ export const RESET_TABLES: readonly string[] = [
     // different mechanisms, one of which is not production at all.
     'HostConsumerMessage',
     'HostConsumerKillSwitch',
+    // A workspace's module opt-out (Inflect Business P02.1a), parented by
+    // `Tenant` alone. Added when the restricted-access suite first wrote one
+    // (P02.2b) and the guard named it.
+    'TenantModuleOptOut',
+    // A module's outbox event (P02.3b), parented by `Tenant` alone.
+    'ModuleOutboxEvent',
     'AuditLog', 'TaskLink', 'TaskComment', 'TaskWatcher', 'Task',
     'EvidenceReview', 'Evidence', 'FileRecord',
     'ControlRequirementLink',

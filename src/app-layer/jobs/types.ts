@@ -22,6 +22,8 @@
  * @module app-layer/jobs/types
  */
 
+import type { GrantedModuleId, ModuleJobRefusal } from '@/lib/modules/gate';
+
 // ─── Unified Job Run Result ───
 
 /**
@@ -52,6 +54,15 @@ export interface JobRunResult {
     itemsSkipped: number;
     /** Optional error message if success=false */
     errorMessage?: string;
+    /**
+     * Set when the job belongs to a module (`crm-…` / `erp-…`) and was NOT run
+     * because the workspace its payload names does not hold that module when
+     * the job came to run, or it named no workspace (Inflect Business P02.3).
+     * The run is a success with nothing done: a module switched off pauses its
+     * work, and retrying would only ask the same question again. (Work written
+     * under newer module rules is not a pause: it fails and is retried, P02.3b.)
+     */
+    pausedFor?: { module: GrantedModuleId; reason: Exclude<ModuleJobRefusal, 'NEWER_POLICY'> };
     /**
      * Set when a failure must NOT be retried by the queue.
      *
@@ -353,6 +364,17 @@ export interface NotificationDispatchPayload {
  * run without editing the schedule.
  */
 export interface NotificationOutboxFlushPayload {
+    tenantId?: string;
+    limit?: number;
+}
+
+/**
+ * Inflect Business P02.3b — publish committed module events to their consumer
+ * jobs (`jobs/module-outbox-dispatch.ts`). The scheduled pass names no
+ * tenant and reads every workspace's unpublished events, oldest first.
+ */
+export interface ModuleOutboxDispatchPayload {
+    /** One workspace's events only (an operator re-run). Absent: every workspace. */
     tenantId?: string;
     limit?: number;
 }
@@ -817,6 +839,17 @@ export interface A2aPushDeliveryPayload {
 }
 
 /**
+ * `agent-365-telemetry-export` — send queued agent runs to Microsoft Agent 365
+ * observability (#6338). Cross-tenant, like the A2A push sweep; `tenantId`
+ * narrows it for an operator re-run.
+ */
+export interface Agent365TelemetryExportPayload {
+    /** Narrow the sweep to one tenant. Absent ⇒ every tenant. */
+    tenantId?: string;
+    requestId?: string;
+}
+
+/**
  * Execute an agent run that has already been CREATED and enqueued.
  *
  * ── WHY THE PAYLOAD IS THIS SMALL ───────────────────────────────────────────
@@ -944,11 +977,13 @@ export interface JobPayloadMap {
     'notification-dispatch': NotificationDispatchPayload;
     'notification-outbox-flush': NotificationOutboxFlushPayload;
     'audit-outbox-flush': AuditOutboxFlushPayload;
+    'module-outbox-dispatch': ModuleOutboxDispatchPayload;
     'sync-pull': SyncPullPayload;
     'compliance-snapshot': ComplianceSnapshotPayload;
     'sla-monitor': SlaMonitorPayload;
     'agent-run-reaper': AgentRunReaperPayload;
     'a2a-push-delivery': A2aPushDeliveryPayload;
+    'agent-365-telemetry-export': Agent365TelemetryExportPayload;
     'rule-chain-dispatch': RuleChainDispatchPayload;
     'subflow-dispatch': SubflowDispatchPayload;
     'agent-invoke-dispatch': AgentInvokeDispatchPayload;
@@ -1781,6 +1816,14 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnComplete: 100,
         removeOnFail: 500,
     },
+    // One attempt, as the A2A push sweep: each export keeps its own attempt
+    // count and back-off in its row, and the next sweep is the retry.
+    'agent-365-telemetry-export': {
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
     'rule-chain-dispatch': {
         attempts: 3,
         backoff: { type: 'exponential', delay: 5000 },
@@ -2001,6 +2044,14 @@ export const JOB_DEFAULTS: Record<JobName, {
         // for the next pass. Per-ROW retry is the separate mechanism that
         // still applies: five attempts with backoff before a row is parked
         // FAILED, and a parked row is never deleted.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 50,
+        removeOnFail: 200,
+    },
+    'module-outbox-dispatch': {
+        // ONE attempt: the next pass is a minute away and claims with SKIP
+        // LOCKED, so a pass that dies leaves its rows unpublished for that one.
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 50,

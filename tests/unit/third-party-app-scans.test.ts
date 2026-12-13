@@ -511,6 +511,25 @@ describe('4. the inventory read', () => {
             manageUrl: 'https://github.com/organizations/acme/settings/installations/41',
             aboutUrl: 'https://github.com/apps/acme-deploy-bot',
         });
+        // None of these is a vendor's own AI agent.
+        expect(section.rows.map((r) => r.aiAgent)).toEqual(section.rows.map(() => null));
+    });
+
+    it('labels a vendor AI agent only when the publisher id AND the slug match the shared list', async () => {
+        const body = integrationsBody(SCANNER, 's1', {
+            sources: [{ kind: 'github-integrations', status: 'COMPLETE', rows: 2, signInActivity: { status: 'NOT_READ' } }],
+            applications: [
+                githubInstallation({ id: 'github:acme:installation:51', appId: 1236702, appSlug: 'claude' }),
+                githubInstallation({ id: 'github:acme:installation:52', appId: 4242, appSlug: 'claude' }),
+            ],
+            webhooks: { read: true, hooks: [] },
+        } as Partial<IntegrationsReportBody>);
+        await ingest(body);
+        const view = await getThirdPartyAppInventory(ctx());
+        const byId = new Map(view.sections[0].rows.map((r) => [r.applicationId, r.aiAgent]));
+        expect(byId.get('github:acme:installation:51')).toEqual({ vendor: 'Anthropic', product: 'Claude Code' });
+        // The same slug under another app id is somebody else's app.
+        expect(byId.get('github:acme:installation:52')).toBeNull();
     });
 
     it('an empty complete scan is EMPTY, never complete', async () => {

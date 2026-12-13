@@ -58,6 +58,7 @@ const RECORDER = 'src/lib/agentic/flue/model-decision.ts';
 const TURN_CALLS = 'src/lib/agentic/flue/turn-tool-calls.ts';
 const A2A_INBOUND = 'src/app-layer/usecases/a2a-inbound.ts';
 const A2A_ANSWER = 'src/app-layer/usecases/a2a-run-answer.ts';
+const AGENT365_EXPORT = 'src/app-layer/usecases/agent-365-telemetry-export.ts';
 
 describe('output that becomes an action was already scanned', () => {
     it('the egress slice runs before the funnel, on the propose path too', () => {
@@ -291,6 +292,9 @@ describe('a reader that sends model prose out of the organisation scans it (#386
         'src/app-layer/usecases/audit-workpaper-narrative.ts',
         // LEAVES: the synchronous answer to a host consumer (#3863).
         A2A_ANSWER,
+        // LEAVES: the Agent 365 telemetry export to the customer's own
+        // Microsoft tenant (#6338), each reply scanned first (below).
+        AGENT365_EXPORT,
     ];
 
     it('the readers are exactly these, so a new one is a reviewed diff', () => {
@@ -331,6 +335,23 @@ describe('a reader that sends model prose out of the organisation scans it (#386
         // the assertion-reach analyser cannot resolve.
         expect([...closures, ...streams].map((body) => body.includes('guardedResultBody(sys, '))).toEqual([true, true, true, true]);
         expect(streams.map((body) => body.includes('emit: async'))).toEqual([true, true]);
+    });
+
+    it('the Agent 365 export sends a reply only through the egress scan (#6338)', () => {
+        const exporter = read(AGENT365_EXPORT);
+        // One scanner, and the only path from a stored text to a TEXT content
+        // goes through it: a scan that blocks or flags is a placeholder.
+        const scanner = functionBodyOf(exporter, 'scannedContent');
+        expect(scanner).toContain('await guardEgress(sys, text,');
+        expect(scanner).toContain("if (outcome.blocked || outcome.reviewRequired) return { kind: 'WITHHELD', reason: 'SECRET_SCAN'");
+        // Every stored text the export carries is handed to that scanner.
+        const facts = functionBodyOf(exporter, 'readRunFacts');
+        for (const text of ['d.outputSummary', 't.inputJson', 'run.contextJson', 'run.summary']) {
+            expect([text, facts.includes(`await scan(${text},`)]).toEqual([text, true]);
+        }
+        // And no TEXT content is built anywhere but the scanner.
+        expect(exporter.split("kind: 'TEXT'").length - 1).toBe(1);
+        expect(scanner).toContain("return { kind: 'TEXT', text }");
     });
 
     it('a push carries only a task that went through the same scan (#6123)', () => {

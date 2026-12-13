@@ -275,6 +275,63 @@ interface CompositeIndex {
 }
 
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
+    // ── CRM records (Inflect Business P03.1a) ───────────────────────
+    {
+        model: 'CrmAccount',
+        fields: ['tenantId', 'updatedAt'],
+        justification:
+            'usecases/crm/accounts.ts::listCrmAccounts pages the accounts list: equality on tenantId, '
+            + 'ORDER BY updatedAt DESC, id DESC with a keyset cursor, bounded take pageSize + 1. The '
+            + 'visibility terms (team or own) and the name search are residual predicates; a status '
+            + 'filter uses @@index([tenantId, status, updatedAt]). The merge suggestions read at most '
+            + '200 candidates by nameKey through @@index([tenantId, nameKey]).',
+    },
+    {
+        model: 'CrmPerson',
+        fields: ['tenantId', 'updatedAt'],
+        justification:
+            'usecases/crm/people.ts::listCrmPeople pages the people list: equality on tenantId, ORDER '
+            + 'BY updatedAt DESC, id DESC with a keyset cursor, bounded take pageSize + 1; visibility and '
+            + 'the name search are residual. The suggestions read by emailHash / phoneHash / nameKey, '
+            + 'each served by its own tenant-leading index, take 5 or 200.',
+    },
+    {
+        model: 'CrmLead',
+        fields: ['tenantId', 'createdAt'],
+        justification:
+            'usecases/crm/leads.ts::listCrmLeads pages the lead queue: equality on tenantId, ORDER BY '
+            + 'createdAt DESC, id DESC with a keyset cursor, bounded take pageSize + 1. "Mine" narrows by '
+            + 'owner (@@index([tenantId, ownerUserId, status])), a status filter by '
+            + '@@index([tenantId, status, createdAt]); an account profile reads its converted leads by '
+            + '@@index([tenantId, convertedAccountId]), take 50.',
+    },
+    {
+        model: 'CrmTimelineEvent',
+        fields: ['tenantId', 'accountId', 'createdAt'],
+        justification:
+            'usecases/crm/timeline.ts::listCrmTimeline reads one subject\'s history: equality on '
+            + 'tenantId and exactly one of accountId / personId / leadId, ORDER BY createdAt DESC, id '
+            + 'DESC with a keyset cursor, bounded take pageSize + 1. Each subject has its own '
+            + '[tenantId, <subject>, createdAt] index; the account one is named here.',
+    },
+    // ── CRM intake forms and consent (Inflect Business P03.1b) ──────
+    {
+        model: 'CrmIntakeForm',
+        fields: ['tenantId', 'createdAt'],
+        justification:
+            'usecases/crm/intake-forms.ts::listCrmIntakeForms lists the workspace\'s forms: equality on '
+            + 'tenantId, ORDER BY createdAt DESC, id DESC, bounded take pageSize. A status filter is a '
+            + 'residual predicate over a handful of forms. The public endpoint reads one form by its '
+            + 'unique publicId.',
+    },
+    {
+        model: 'CrmConsentEvent',
+        fields: ['tenantId', 'channel', 'contactHash', 'occurredAt'],
+        justification:
+            'usecases/crm/consent.ts::readDecidingConsentFacts reads the one fact that decides a contact '
+            + 'point: equality on tenantId, channel and contactHash, ORDER BY occurredAt DESC (then kind, '
+            + 'id), take 1; the purpose terms are residual over that contact point\'s facts.',
+    },
     // ── The Training list, paged (#5764 item 6) ─────────────────────
     {
         model: 'TrainingAssignment',
@@ -545,6 +602,22 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    CrmIdentifier:
+        'An account profile reads its identifiers by [tenantId, accountId], take 10 (the cap an account ' +
+        'carries), served by the unique [tenantId, accountId, kind, jurisdiction, value]; the lead ' +
+        'suggestions look a verified value up by [tenantId, kind, jurisdiction, value], its own index.',
+    CrmAccountPerson:
+        'An account profile reads its people by [tenantId, accountId] (the unique [tenantId, accountId, ' +
+        'personId] leads it) and a person profile its accounts by [tenantId, personId], its own index; ' +
+        'each take 50, sorted by createdAt over that bounded set.',
+    ModuleOutboxEvent:
+        'The module outbox dispatcher (Inflect Business P02.3b) reads across workspaces, never one tenant\'s ' +
+        'list: published-and-unconsumed rows by publishedAt (the [publishedAt, heldBackAt, createdAt] index ' +
+        'leads it, take 1,000) and consumed rows past retention by id, take 1,000. No page lists events.',
+    TenantModuleOptOut:
+        'The module access reader and the organization\'s module settings (Inflect Business P02.1) read the ' +
+        'opt-outs of a known set of workspaces by tenantId IN (...), optionally narrowed by module, take ' +
+        'workspaces x modules; the unique [tenantId, module] index leads every read, and nothing is sorted.',
     Nis2ExternalEvaluationRun:
         'listNis2ExternalHistory (#6289) reads each external assessment\'s latest finished run, take 50, ' +
         'ordered by [assessmentId, createdAt]; the [tenantId, assessmentId, createdAt] index leads the read.',
@@ -819,6 +892,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'listA2aPushConfigs reads one run\'s subscription by (tenantId, peerId, runId) — the tenantId-leading @@unique([tenantId, runId]) is exact on the run, and a run has at most one; take 1. The peer-retirement read uses @@index([tenantId, peerId]).',
     A2aPushDelivery:
         'deliverDueA2aPushes reads the due rows ACROSS tenants (the system sweep) by deliveredAt IS NULL, failedAt IS NULL, nextAttemptAt <= now ordered by nextAttemptAt — @@index([deliveredAt, failedAt, nextAttemptAt]); the prune reads settled rows older than a week, bounded take 1000; a subscription\'s deliveries by @@index([tenantId, subscriptionId, createdAt]); bounded take ≤200.',
+    // Agent 365 telemetry outbox (#6338): swept across tenants by what is due.
+    Agent365TelemetryExport:
+        'exportDueAgent365Telemetry reads the due rows ACROSS tenants (the system sweep) by status = PENDING and nextAttemptAt <= now ordered by nextAttemptAt — @@index([status, nextAttemptAt]); an operator re-run adds tenantId — @@index([tenantId, status, nextAttemptAt]); bounded take 50.',
     PeerAgentKillSwitch:
         'listPeerKills reads by (tenantId, peerId) ordered by engagedAt desc, and the per-message boundary read adds liftedAt IS NULL — both the tenantId-leading prefix of @@index([tenantId, peerId, liftedAt]); a peer is killed a handful of times, bounded take ≤100.',
     PeerAgentInboundCredential:
@@ -873,6 +949,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     DiscoveredAgentAttribution:
         'the harness matrix\'s shadow list reads suggestions by (tenantId, discoveredAgentId IN …) and the intake and the capture by (tenantId, discoveredAgentId) — exactly the @@unique([tenantId, discoveredAgentId]); no order; bounded take by the shown shadow rows (≤200), one row per agent.',
     // Harness matrix (#3687) — read by (tenantId, scanId IN …[, discoveredAgentId IN …]).
+    AgentEntraIdentity:
+        'The harness ingest (Agent 365 Step 4) reads ACTIVE identities by [tenantId, state] and the reported ' +
+        'object ids, take 2 per id; the [tenantId, state] index leads the read, and the object-id match narrows ' +
+        'a set that holds at most one row per registered agent.',
     AgentHarnessScanItem:
         'the harness matrix reads scan items by (tenantId, scanId IN …) and (tenantId, scanId, discoveredAgentId IN …) only — the tenantId-leading prefix of @@unique([tenantId, scanId, discoveredAgentId]); bounded take ≤20001 (light) and by the displayed row count (heavy).',
     RegisteredAgentTool:

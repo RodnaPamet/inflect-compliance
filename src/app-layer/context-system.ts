@@ -52,11 +52,13 @@ import type { MembershipStatus, Role } from '@prisma/client';
 import { computePermissions, type Permissions } from '@/lib/tenant-context';
 import {
     getPermissionsForRole,
-    parsePermissionsJson,
     permissionsForMembership,
+    withHeldModules,
     type PermissionSet,
 } from '@/lib/permissions';
 import prisma from '@/lib/prisma';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { readHeldModules, readHeldModulesById } from '@/lib/server/module-grants.server';
 import { resolveApiKeyForJob, type ApiKeyJobRefusal } from '@/lib/auth/api-key-auth';
 import {
     intersectPermissionSets,
@@ -148,6 +150,15 @@ export function buildSystemContext(input: {
      * which is the opposite of the point.
      */
     permissions?: RequestContext['permissions'];
+    /**
+     * The CRM and ERP modules the workspace holds, read when the job runs
+     * (Inflect Business P02.3). Omitted, the job holds none: it sees no
+     * module's task and holds no module key, which only narrows. A job that
+     * must see a module's work reads it first (`buildTenantSystemJobContext`
+     * does, and the executor registry admits a module's own job only while
+     * the workspace holds the module).
+     */
+    heldModules?: readonly GrantedModuleId[];
 }): RequestContext {
     const suffix = input.discriminator ? `-${input.discriminator}` : '';
     return {
@@ -164,8 +175,18 @@ export function buildSystemContext(input: {
             canAudit: true,
             canExport: false,
         },
-        appPermissions: getPermissionsForRole('ADMIN'),
+        appPermissions: withHeldModules(getPermissionsForRole('ADMIN'), input.heldModules),
+        ...heldModulesMember(input.heldModules),
     };
+}
+
+/**
+ * `heldModules` for a job's context: present only when the job holds a module,
+ * so a context that holds none reads exactly as it did before P02.3. Absent and
+ * empty mean the same thing to every reader (`heldModulesSetting`).
+ */
+function heldModulesMember(held: readonly GrantedModuleId[] | null | undefined): { heldModules?: GrantedModuleId[] } {
+    return held && held.length > 0 ? { heldModules: [...held] } : {};
 }
 
 /**
@@ -233,6 +254,8 @@ export function buildDelegatedJobContext(input: {
      * the asserts that read only this one are not gated by the coarse flags.
      */
     appPermissions?: PermissionSet;
+    /** As `buildSystemContext`'s: omitted, the job holds no module. */
+    heldModules?: readonly GrantedModuleId[];
 }): RequestContext {
     return {
         requestId: input.requestId ?? `${input.job}-${input.tenantId}`,
@@ -248,7 +271,8 @@ export function buildDelegatedJobContext(input: {
             canAudit: true,
             canExport: false,
         },
-        appPermissions: input.appPermissions ?? getPermissionsForRole('ADMIN'),
+        appPermissions: withHeldModules(input.appPermissions ?? getPermissionsForRole('ADMIN'), input.heldModules),
+        ...heldModulesMember(input.heldModules),
     };
 }
 
@@ -302,7 +326,13 @@ export async function buildTenantSystemJobContext(input: {
     /** Keep the calling pass's request id, so its rows and the task's correlate. */
     requestId?: string;
 }): Promise<RequestContext> {
-    return buildSystemContext({ ...input, principal: await ensureTenantSystemUser(input.tenantId) });
+    // The modules the workspace holds when the job runs (P02.3); no read
+    // while the release flag names no workspace.
+    const [principal, heldModules] = await Promise.all([
+        ensureTenantSystemUser(input.tenantId),
+        readHeldModulesById(input.tenantId),
+    ]);
+    return buildSystemContext({ ...input, principal, heldModules });
 }
 
 /**
@@ -381,7 +411,7 @@ export async function resolveMemberContextWithReason(input: {
 }): Promise<MemberContextResolution> {
     const membership = await prisma.tenantMembership.findUnique({
         where: { tenantId_userId: { tenantId: input.tenantId, userId: input.userId } },
-        include: { customRole: true, tenant: { select: { slug: true } } },
+        include: { customRole: true, tenant: { select: { slug: true, organizationId: true } } },
     });
     if (!membership) return { ok: false, reason: 'NOT_A_MEMBER' };
     if (membership.status !== 'ACTIVE') {
@@ -390,6 +420,15 @@ export async function resolveMemberContextWithReason(input: {
 
     const effectiveRole = membership.customRole?.baseRole ?? membership.role;
     const suffix = input.discriminator ? `-${input.discriminator}` : '';
+    // A request's rule (P02.2b, P02.3): the modules the workspace holds NOW,
+    // and every key of a module it does not hold switched off.
+    const heldModules = membership.tenant
+        ? await readHeldModules({
+              id: input.tenantId,
+              slug: membership.tenant.slug,
+              organizationId: membership.tenant.organizationId,
+          })
+        : [];
     return {
         ok: true,
         ctx: {
@@ -399,12 +438,9 @@ export async function resolveMemberContextWithReason(input: {
             tenantSlug: membership.tenant?.slug,
             role: effectiveRole,
             permissions: computePermissions(effectiveRole),
-            appPermissions: membership.customRole
-                ? parsePermissionsJson(
-                      membership.customRole.permissionsJson,
-                      membership.customRole.baseRole,
-                  )
-                : getPermissionsForRole(membership.role),
+            // A request's rule, restricted grants included (U20).
+            appPermissions: withHeldModules(permissionsForMembership(membership), heldModules),
+            ...heldModulesMember(heldModules),
         },
     };
 }
@@ -434,12 +470,17 @@ export async function resolveMemberContextWithReason(input: {
 export function initiatorAuthority(membership: {
     role: Role;
     customRole: { baseRole: Role; permissionsJson: unknown } | null;
-}): { role: Role; permissions: Permissions; appPermissions: PermissionSet } {
+    /** The restricted keys an OWNER granted (U20). A caller that does not
+     *  select it carries none, which only narrows. */
+    restrictedAccess?: readonly string[] | null;
+}, heldModules?: readonly GrantedModuleId[]): { role: Role; permissions: Permissions; appPermissions: PermissionSet } {
     const role = membership.customRole?.baseRole ?? membership.role;
     return {
         role,
         permissions: computePermissions(role),
-        appPermissions: permissionsForMembership(membership),
+        // Every key of a module the workspace does not hold is off, as on a
+        // request (P02.2b). A caller that read no modules holds none.
+        appPermissions: withHeldModules(permissionsForMembership(membership), heldModules),
     };
 }
 
@@ -596,14 +637,25 @@ export async function resolveInitiatorContext(input: {
         select: {
             role: true,
             customRole: { select: { baseRole: true, permissionsJson: true } },
+            restrictedAccess: true,
+            tenant: { select: { slug: true, organizationId: true } },
         },
     });
     if (!membership) return null;
+    // The modules the workspace holds when the job runs (P02.3).
+    const heldModules = membership.tenant
+        ? await readHeldModules({
+              id: input.tenantId,
+              slug: membership.tenant.slug,
+              organizationId: membership.tenant.organizationId,
+          })
+        : [];
     return {
         requestId: input.requestId,
         userId: input.userId,
         tenantId: input.tenantId,
-        ...initiatorAuthority(membership),
+        ...initiatorAuthority(membership, heldModules),
+        ...heldModulesMember(heldModules),
     };
 }
 
@@ -712,6 +764,9 @@ export async function resolveKeyInitiatorContext(input: {
             apiKeyScopes: key.ctx.apiKeyScopes,
             ...(key.ctx.agentId ? { agentId: key.ctx.agentId } : {}),
             apiKeyMaxAutonomy: key.ctx.apiKeyMaxAutonomy ?? null,
+            // The member's read of the workspace's modules (P02.3); the key's
+            // context read the same workspace.
+            ...heldModulesMember(member.heldModules),
         },
     };
 }

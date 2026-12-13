@@ -378,9 +378,21 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // (#6087), after `docs/coverage-policy.md` and before `docs/dast.md`
         // ('co' < 'cr' < 'da'), +3/-0 against main; the previous
         // digest matched main's file before the insert.
-        // Moved 2026-12-12 by one sorted ADDITION,
-        // docs/microsoft-agent-365-integration-design.md (#6344): +3/-0.
-        keyOrderSha: '0fc7ce2743e93fc78661edc8e5350406e2443f9862ab053385a13de8d47cb998',
+        //
+        // Moved 2026-12-12 by six sorted ADDITIONS, the Inflect Business P00
+        // folder docs/inflect-business/ (README, acceptance-cases, journeys,
+        // module-contracts, nap-responsibilities, ownership-map), one block
+        // after `docs/incident-response.md` and before
+        // `docs/infleqt-audit-roadmap.md` ('inflec' < 'infleq'), +18/-0, and
+        // by one sorted ADDITION, docs/microsoft-agent-365-integration-design.md
+        // (#6344): +3/-0. RECOMPUTED over the merged file with the guard's own
+        // `keyOrderSha`, not picked from either side.
+        //
+        // Moved 2026-12-13 by two sorted ADDITIONS, docs/reasoning/REVIEW.md
+        // and docs/reasoning/ROADMAP.md (the evidence-gap projection
+        // experiment), one block after `docs/rate-limiting.md` and before
+        // `docs/requirement-mapping-sets.md` ('rat' < 'rea' < 'req'), +6/-0.
+        keyOrderSha: 'd2353747d68f77c479bbd54744164e7ef04d423a12d0287721885ddd0cc45a3f',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

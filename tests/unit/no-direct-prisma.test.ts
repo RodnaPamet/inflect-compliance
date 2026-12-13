@@ -124,6 +124,14 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // afterwards runs through `buildSystemContext` on the tenant it
         // resolved.
         'entra-grant-auth.ts',
+        // Inflect Business P03.1b — the public CRM intake endpoint. THE
+        // WORKSPACE IS THIS MODULE'S OUTPUT, as for the grant authenticator
+        // above: a prospect with no session sends a form's public id, and the
+        // one global read is that form by its UNIQUE public id (five columns
+        // and its workspace's slug, organization and deletion), never a
+        // caller-shaped filter. Everything afterwards runs inside
+        // `runInTenantContext` on the workspace it resolved.
+        'intake-public.ts',
         // Epic 41 — configurable dashboard widget CRUD. OrgDashboardWidget
         // is org-scoped, NOT tenant-scoped (not in TENANT_SCOPED_MODELS).
         // Same access shape as org-members.ts / org-invites.ts: global
@@ -153,6 +161,15 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // (platform key, no org or tenant context), audited via
         // ORG_PRODUCT_EDITION_CHANGED.
         'org-product-edition.ts',
+        // Inflect Business P02.1 (U26) — CRM and ERP granted to an
+        // organization (the org-scoped OrganizationModuleGrant) and switched
+        // off per workspace (TenantModuleOptOut, RLS; the per-workspace switch
+        // names the workspace by slug inside THIS organization, as the other
+        // org usecases fan into their tenants). The grant is the platform
+        // operator's (platform key, no org or tenant context); the switch is
+        // the org admin's through getOrgCtx (canManageModules). Audited via
+        // the ORG_MODULE_* actions.
+        'org-module-grants.ts',
         // Owner decision 2026-11-27 — the LLM evaluation nightlies' switches,
         // rows of the PLATFORM-level EvalNightlySwitch table (no tenantId, no
         // RLS, like PlatformAgentKillSwitch). Read by the org settings card

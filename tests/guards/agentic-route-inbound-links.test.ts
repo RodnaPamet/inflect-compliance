@@ -245,6 +245,21 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // quarantine. OWNER-only. Linked from Admin → AI features, the section that
     // renders them.
     't/[tenantSlug]/admin/agent-oversight/route.ts',
+    // #6338 — the owner's opt-in to sending agent runs to Microsoft Agent 365
+    // observability, acknowledged. OWNER-only, a person only, audited; turning
+    // it off cancels pending exports. Read by the "Send agent runs to
+    // Microsoft Agent 365" section of Admin → AI features, which renders
+    // nothing for a workspace with no Agent 365 connection.
+    't/[tenantSlug]/admin/agent-365-telemetry/route.ts',
+    // Agent 365 Step 5a — a member's own Microsoft sign-in for Work IQ, held
+    // for their next run: status, start and disconnect, a person only. Read
+    // by the Work IQ section inside the agent page's Agent 365 card, which
+    // renders nothing unless the connection names a Work IQ sign-in app.
+    't/[tenantSlug]/agent-365/work-iq/route.ts',
+    // Agent 365 Step 5a — where Microsoft returns the member after signing
+    // in: the redirect URI registered on the customer's own sign-in app. Not
+    // linked: the browser reaches it from Microsoft, and it only redirects.
+    'integrations/agent-365/work-iq/callback/route.ts',
     // Step 6b — the owner's opt-in to agents hosted in Inflect's own Anthropic
     // organisation (shape MA-C1). OWNER-only, a person only, audited; opting
     // out runs the clean-up. Read by the "Agents hosted by Inflect" section of
@@ -296,6 +311,11 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // read and made by an operator holding admin.agent_registry, and no page
     // drives it yet.
     't/[tenantSlug]/admin/agents/[agentId]/service-principal-link/route.ts',
+    // #6337 (Agent 365 step 2) — a person registers the agent with Microsoft
+    // Agent 365 (its Entra agent identity), reads it and removes it, under
+    // admin.agent_registry. API-only until the agent page's Agent 365 section
+    // (the step's second part) drives it.
+    't/[tenantSlug]/admin/agents/[agentId]/agent-365/route.ts',
     // #5333 (Agent Pay Phase 1) — an agent's declared spending authority, read
     // and changed from the Spending authority card on the agent's overview.
     't/[tenantSlug]/admin/agents/[agentId]/spending-authority/route.ts',
@@ -458,6 +478,11 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // because accepting a tool DESCRIPTION is agent governance, not credential
     // wiring — and that placement is what earns it admin.agent_registry.
     't/[tenantSlug]/admin/agents/external-tools/route.ts',
+    // Agent 365 Step 5b2 — Work IQ answers only a person's own Microsoft
+    // sign-in, so its tools are read for review with the reviewer's: this
+    // starts that sign-in. The callback is the Step 5a Work IQ callback, which
+    // reads the tool list once and keeps only the definitions for 15 minutes.
+    't/[tenantSlug]/admin/agents/external-tools/work-iq-review/route.ts',
     // #2912 — the Entra consent flow for an MCP server connection. The start
     // is tenant-scoped and admin-gated; the callback is tenant-AGNOSTIC because
     // one registered redirect URI serves every tenant, and it re-authorises

@@ -15,6 +15,9 @@ import { PATHNAME_HEADER } from '@/lib/auth/guard';
 import { editionAdmitsPage, editionHome } from '@/lib/edition/edition';
 import { AUDIT_BRAND_INITIALS } from '@/lib/edition/brand';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { moduleRefusalFor } from '@/lib/modules/tenant-modules';
+import { explicitPolicyHome } from '@/lib/modules/policy';
+import { explicitPolicyRefusesPage } from '@/lib/server/module-grants.server';
 
 /**
  * Tenant app layout — Server Component.
@@ -56,6 +59,19 @@ export default async function AppLayout({
     // The workspace's product edition (Infleqt Audit 0b): a page outside it is
     // not rendered, whatever the session's claim said at the edge.
     const pathname = (await headers()).get(PATHNAME_HEADER);
+    // A CRM or ERP page the workspace does not hold (Inflect Business P01.1),
+    // judged before the edition, which admits every Compliance path. A layout
+    // is not re-rendered on a client navigation inside it, so each module's
+    // own layout asks the same gate without needing the path.
+    if (pathname && moduleRefusalFor(pathname)) {
+        redirect(editionHome(tenantSlug));
+    }
+    // An organization in EXPLICIT module mode (P02.1b) reaches the Platform
+    // pages and its modules, nothing of GRC or Audit, also before the edition.
+    // The mode is read only for a page that mode would refuse.
+    if (await explicitPolicyRefusesPage(tenantSlug, pathname)) {
+        redirect(explicitPolicyHome(tenantSlug));
+    }
     // One read of the edition serves the page gate and the assistant below.
     const edition = await readTenantEdition({ tenantSlug });
     if (!editionAdmitsPage(edition, pathname)) {

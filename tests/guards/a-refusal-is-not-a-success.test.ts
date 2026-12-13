@@ -146,9 +146,13 @@ describe('an executor that computes a refusal must report one', () => {
             // run's status and reports ERROR on a FAILED run.
             // 61 since `nis2-external-unpack` (#6294), which carries the
             // archive's outcome as `status` and reports ERROR on a FAILED one.
-            callSites: 61,
+            // 62 since `module-outbox-dispatch` (Inflect Business P02.3b),
+            // which refuses no job: an event it holds back is the outbox
+            // working, counted in `heldBack`, and a failed publish is retried
+            // by the next pass.
+            callSites: 62,
             carryingASignal: 15,
-            withoutASignal: 46,
+            withoutASignal: 47,
         });
     });
 

@@ -271,6 +271,10 @@ model Tenant {
   agentHarnessEstateSources         AgentHarnessEstateSource[]
   agentOwnershipTransfers           AgentOwnershipTransfer[]
   agentServicePrincipalConfirmations AgentServicePrincipalConfirmation[]
+  agentEntraIdentities               AgentEntraIdentity[]
+  agent365TelemetryExports           Agent365TelemetryExport[]
+  agent365WorkIqTokens               Agent365WorkIqToken[]
+  agent365WorkIqToolCatalogues       Agent365WorkIqToolCatalogue[]
   discoveredAgentAttributions       DiscoveredAgentAttribution[]
   workflowRunDeferrals              WorkflowRunDeferral[]
   workflowRunCheckpoints            WorkflowRunCheckpoint[]
@@ -413,6 +417,19 @@ model Tenant {
   legacyMatchVerdicts      LegacyMatchVerdict[]
   legacyIdentityAliases    LegacyIdentityAlias[]
 
+  /// Modules of its organization this workspace is switched off for (Inflect Business P02, U26).
+  moduleOptOuts                     TenantModuleOptOut[]
+  moduleOutboxEvents                ModuleOutboxEvent[]
+  crmAccounts                       CrmAccount[]
+  crmPeople                         CrmPerson[]
+  crmAccountPeople                  CrmAccountPerson[]
+  crmIdentifiers                    CrmIdentifier[]
+  crmLeads                          CrmLead[]
+  crmTimelineEvents                 CrmTimelineEvent[]
+  crmIntakeForms                    CrmIntakeForm[]
+  crmIntakeFormVersions             CrmIntakeFormVersion[]
+  crmIntakeSubmissions              CrmIntakeSubmission[]
+  crmConsentEvents                  CrmConsentEvent[]
 }
 
 // Hub-and-spoke organization layer (Epic O-1).
@@ -463,6 +480,18 @@ model Organization {
   /// people cannot change it.
   productEdition ProductEdition @default(COMPLIANCE)
 
+  /// The organization's module policy mode (Inflect Business P02.1b, decision
+  /// D2). `LEGACY` by default, so nothing moved on deploy: a legacy
+  /// organization reaches what its edition reaches, plus any module granted.
+  /// `EXPLICIT` reaches the Platform surfaces and the modules it holds, and
+  /// nothing of GRC or Audit. One-way (trigger
+  /// `organization_module_policy_one_way`): an explicit organization never
+  /// falls back to legacy. Read only through
+  /// `src/lib/server/module-grants.server.ts` and the sign-in claims; written
+  /// only by `usecases/org-module-grants.ts`, on the platform operator's key,
+  /// and only while the organization has no live workspace.
+  modulePolicy ModulePolicyMode @default(LEGACY)
+
   tenants                      Tenant[]
   memberships                  OrgMembership[]
   invites                      OrgInvite[]
@@ -476,6 +505,8 @@ model Organization {
   /// The evaluation nightlies last switched from this (operator)
   /// organization (owner decision 2026-11-27). `SET NULL` on the switch side.
   evalNightlySwitchesChanged   EvalNightlySwitch[]
+  /// The modules granted to this organization (Inflect Business P02, U26).
+  moduleGrants                 OrganizationModuleGrant[]
 }
 
 // Per-user, per-org role assignment.
@@ -991,6 +1022,20 @@ model TenantMembership {
   /// edition workspace; Inflect Compliance rings as before. Comment bells and
   /// every bell to a Client are never held back.
   evidenceRequestStatusBells Boolean          @default(false)
+  /// The RESTRICTED permission keys an OWNER granted this membership
+  /// (Inflect Business P02.1c; U20, owner decision 2026-12-13): any of
+  /// `erp.payroll_view`, `erp.bank_view`, `erp.treasury_view`. No role holds
+  /// them, OWNER and ADMIN included, and no custom role or API key can carry
+  /// one (`RESTRICTED_PERMISSION_KEYS` in `src/lib/permissions.ts`); the
+  /// request context lays these over the role's set (`withRestrictedAccess`).
+  /// Empty on every new membership. Written by ONE seam,
+  /// `setMembershipRestrictedAccess`
+  /// (`src/app-layer/usecases/membership-restricted-access.ts`): an OWNER in
+  /// person, and every change writes an audit row. CHECKs
+  /// "TenantMembership_restricted_access_known" (only those keys) and
+  /// "TenantMembership_restricted_access_not_confined" (none on an External
+  /// auditor or a Client), which Prisma does not model.
+  restrictedAccess      String[]               @default([])
   customRole            TenantCustomRole?      @relation(fields: [customRoleId, tenantId], references: [id, tenantId])
   invitedBy             User?                  @relation("MembershipInviter", fields: [invitedByUserId], references: [id])
   tenant                Tenant                 @relation(fields: [tenantId], references: [id])
@@ -2064,6 +2109,19 @@ model TenantSecuritySettings {
   /// plan entitlement must all hold, and a workspace with its own connected
   /// Anthropic workspace always runs there instead.
   hostedManagedAgentsOptIn     Boolean @default(false)
+  /// MICROSOFT AGENT 365 TELEMETRY (Step 3 of
+  /// `docs/microsoft-agent-365-integration-design.md`, #6338): has an OWNER
+  /// turned on sending this workspace's agent runs to Agent 365 observability
+  /// in the customer's own Microsoft tenant? Default FALSE. Turning it on
+  /// requires the owner's acknowledgement that run content (the run's input,
+  /// model replies, tool arguments and the final summary) goes to that tenant,
+  /// so the time and the person are recorded beside it (a CHECK pairs them).
+  /// Written only by `usecases/agent-365-telemetry-setting.ts`, behind a
+  /// literal `requirePermission('admin.tenant_lifecycle')`, by a person, and
+  /// audited. The outbox trigger reads it when a run settles.
+  agent365TelemetryEnabled            Boolean   @default(false)
+  agent365TelemetryAcknowledgedAt     DateTime?
+  agent365TelemetryAcknowledgedByUserId String?
   /// THE MANAGED AGENTS SWITCH, THE WORKSPACE'S HALF (#5964, owner decisions
   /// 2026-11-25): has an OWNER turned the Managed Agents engine on for this
   /// workspace? Default FALSE. Read only while the operator's override

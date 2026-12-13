@@ -1,0 +1,127 @@
+/**
+ * A MODULE'S JOB RUNS ONLY FOR A WORKSPACE THAT HOLDS THE MODULE NOW
+ * (Inflect Business P02.3).
+ *
+ * The executor registry, through which every entrypoint (worker, scheduler,
+ * cron, CLI) executes a job, asks the module grant reader before running any
+ * job named for a module (`crm-…` / `erp-…`). No module ships a job yet, so a
+ * fixture executor is registered under a module's name; the reader is mocked
+ * here and exercised against the real database in
+ * `tests/integration/module-job-admission.test.ts`.
+ */
+jest.mock('@/lib/server/module-grants.server', () => ({
+    readModuleJobAdmission: jest.fn(),
+}));
+
+import { executorRegistry } from '@/app-layer/jobs/executor-registry';
+import type { JobName, JobRunResult } from '@/app-layer/jobs/types';
+import { MODULE_POLICY_REVISION, moduleOfJobName } from '@/lib/modules/gate';
+import { readModuleJobAdmission } from '@/lib/server/module-grants.server';
+
+const admission = readModuleJobAdmission as jest.MockedFunction<typeof readModuleJobAdmission>;
+
+const RAN: JobRunResult = {
+    jobName: 'fixture',
+    jobRunId: 'fixture-run',
+    success: true,
+    startedAt: new Date(0).toISOString(),
+    completedAt: new Date(0).toISOString(),
+    durationMs: 1,
+    itemsScanned: 3,
+    itemsActioned: 1,
+    itemsSkipped: 0,
+};
+const crmJob = jest.fn(async () => RAN);
+const legacyJob = jest.fn(async () => RAN);
+// Fixture names a module might use; the registry decides by name alone.
+const CRM_JOB = 'crm-fixture-sweep' as JobName;
+const LEGACY_JOB = 'fixture-legacy-sweep' as JobName;
+
+beforeAll(() => {
+    executorRegistry.register(CRM_JOB, crmJob as never);
+    executorRegistry.register(LEGACY_JOB, legacyJob as never);
+});
+
+beforeEach(() => {
+    admission.mockReset();
+    crmJob.mockClear();
+    legacyJob.mockClear();
+});
+
+describe('moduleOfJobName', () => {
+    it('reads the module from the name, and only from a root and a hyphen', () => {
+        expect(moduleOfJobName('crm-deal-reminders')).toBe('CRM');
+        expect(moduleOfJobName('erp-vat-return-draft')).toBe('ERP');
+        expect(moduleOfJobName('crmish-sweep')).toBeNull();
+        expect(moduleOfJobName('erpdigest')).toBeNull();
+        expect(moduleOfJobName('deadline-monitor')).toBeNull();
+        expect(moduleOfJobName('task-due-notification')).toBeNull();
+    });
+
+    it('no job registered today is a module job (the module registry test holds each to its manifest)', () => {
+        const moduleJobs = executorRegistry
+            .listRegistered()
+            .filter((n) => n !== CRM_JOB && moduleOfJobName(n) !== null);
+        expect(moduleJobs).toEqual([]);
+    });
+});
+
+describe('the registry asks before running a module job', () => {
+    it('runs it for a workspace that holds the module, and asks with the payload it was given', async () => {
+        admission.mockResolvedValue({ admitted: true, heldModules: ['CRM'] });
+        const result = await executorRegistry.execute(CRM_JOB, { tenantId: 't-held' } as never);
+        expect(admission).toHaveBeenCalledWith('CRM', { tenantId: 't-held' });
+        expect(crmJob).toHaveBeenCalledTimes(1);
+        expect(result).toBe(RAN);
+    });
+
+    it('pauses it for a workspace that does not hold the module: nothing runs, nothing to retry', async () => {
+        admission.mockResolvedValue({ admitted: false, reason: 'MODULE_NOT_HELD' });
+        const result = await executorRegistry.execute(CRM_JOB, { tenantId: 't-opted-out' } as never);
+        expect(crmJob).not.toHaveBeenCalled();
+        expect(result).toMatchObject({
+            jobName: CRM_JOB,
+            success: true,
+            itemsScanned: 0,
+            itemsActioned: 0,
+            pausedFor: { module: 'CRM', reason: 'MODULE_NOT_HELD' },
+        });
+        expect(result.noRetry).toBeUndefined();
+    });
+
+    it('pauses one that names no workspace', async () => {
+        admission.mockResolvedValue({ admitted: false, reason: 'NO_TENANT' });
+        const result = await executorRegistry.execute(CRM_JOB, {} as never);
+        expect(crmJob).not.toHaveBeenCalled();
+        expect(result.pausedFor).toEqual({ module: 'CRM', reason: 'NO_TENANT' });
+    });
+
+    it('a read that fails is a failed run, retried as any other, and never runs the job', async () => {
+        admission.mockRejectedValue(new Error('database unavailable'));
+        const result = await executorRegistry.execute(CRM_JOB, { tenantId: 't-held' } as never);
+        expect(crmJob).not.toHaveBeenCalled();
+        expect(result).toMatchObject({ success: false, errorMessage: 'database unavailable' });
+        expect(result.pausedFor).toBeUndefined();
+    });
+
+    it('refuses work written under newer module rules than this worker enforces, and retries it (P02.3b)', async () => {
+        admission.mockResolvedValue({ admitted: false, reason: 'NEWER_POLICY' });
+        const result = await executorRegistry.execute(CRM_JOB, {
+            tenantId: 't-held',
+            policyRevision: MODULE_POLICY_REVISION + 1,
+        } as never);
+        expect(crmJob).not.toHaveBeenCalled();
+        // Not a pause: a newer worker in the same rolling deploy runs it.
+        expect(result.success).toBe(false);
+        expect(result.errorMessage).toMatch(/^MODULE_POLICY_NEWER/);
+        expect(result.pausedFor).toBeUndefined();
+        expect(result.noRetry).toBeUndefined();
+    });
+
+    it('never asks about a job that is not a module’s', async () => {
+        const result = await executorRegistry.execute(LEGACY_JOB, { tenantId: 't-any' } as never);
+        expect(admission).not.toHaveBeenCalled();
+        expect(legacyJob).toHaveBeenCalledTimes(1);
+        expect(result).toBe(RAN);
+    });
+});

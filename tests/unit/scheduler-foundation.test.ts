@@ -466,10 +466,11 @@ describe('Scheduler', () => {
         const { scheduler } = await import('../../src/app-layer/jobs/scheduler');
 
         // 02:33 UTC — no job with a fixed time runs then. A job on `* * * * *`
-        // runs at every minute (the A2A push sweep, #6123), so it is what is
-        // left: read off the schedule, so a second one is counted too.
+        // runs at every minute (the A2A push sweep, #6123, and the module
+        // outbox dispatcher), so it is what is left: read off the schedule,
+        // so another one is counted too.
         const everyMinute = SCHEDULED_JOBS.filter((j) => j.pattern === '* * * * *').map((j) => j.name);
-        expect(everyMinute).toEqual(['a2a-push-delivery']);
+        expect([...everyMinute].sort()).toEqual(['a2a-push-delivery', 'module-outbox-dispatch']);
         const at0233 = new Date('2026-04-17T02:33:00Z');
         const summary = await scheduler.tick(at0233);
 

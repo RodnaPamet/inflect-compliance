@@ -660,6 +660,15 @@ export const env = createEnv({
         // this says, and a named tenant stays open past `AGENT_PROFILES=0`.
         // Read through `agentProfilesDecisionFor`.
         AGENT_PROFILES_TENANTS: z.string().optional(),
+        // INFLECT BUSINESS MODULE PREVIEW (P01.1, U19 decided 2026-12-12):
+        // comma-separated tenant slugs the release flag names for CRM / ERP.
+        // Since P02.1 a named workspace still holds a module only when its
+        // organization holds a live grant and it has not opted out. Unset names
+        // nobody, so CRM and ERP stay closed to every workspace in production
+        // until the operator names an internal one. Read only through
+        // `moduleFlagAdmits` (`src/lib/modules/tenant-modules.ts`).
+        MODULE_PREVIEW_CRM_TENANTS: z.string().optional(),
+        MODULE_PREVIEW_ERP_TENANTS: z.string().optional(),
         // MANAGED AGENTS IN THE CUSTOMER'S OWN ANTHROPIC WORKSPACE — the
         // operator's OVERRIDE of a switch each workspace decides (#5964, owner
         // decisions 2026-11-25). Three states, as AGENT_PROFILES and
@@ -1067,6 +1076,8 @@ export const env = createEnv({
         AGENT_INTERACTIVE_RUNS: process.env.AGENT_INTERACTIVE_RUNS,
         AGENT_PROFILES: process.env.AGENT_PROFILES,
         AGENT_PROFILES_TENANTS: process.env.AGENT_PROFILES_TENANTS,
+        MODULE_PREVIEW_CRM_TENANTS: process.env.MODULE_PREVIEW_CRM_TENANTS,
+        MODULE_PREVIEW_ERP_TENANTS: process.env.MODULE_PREVIEW_ERP_TENANTS,
         AGENT_MANAGED_AGENTS: process.env.AGENT_MANAGED_AGENTS,
         AGENT_MANAGED_AGENTS_HOSTED_WORKSPACE_ID: process.env.AGENT_MANAGED_AGENTS_HOSTED_WORKSPACE_ID,
         AGENT_MANAGED_AGENTS_HOSTED_API_KEY: process.env.AGENT_MANAGED_AGENTS_HOSTED_API_KEY,

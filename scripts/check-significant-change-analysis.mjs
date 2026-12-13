@@ -59,6 +59,24 @@ const SIGNIFICANT_PATHS = [
     // a second approver, which is the SIGNIFICANT+ column.
     /^infra\//,
     /^deploy\//,
+    // Module access (Inflect Business): the gates that decide which workspace
+    // reaches which module are security middleware too. The edition rules,
+    // the module gate, registry and tenant reader (P01.1: `src/lib/modules/`
+    // itself, not a module's own subtree under it), the context builders
+    // getTenantCtx / getLegacyCtx / tryApiKeyAuth, the edge's tenant-access
+    // gate, the `(app)` layout that refuses a page, and the ownership map the
+    // gates and their baselines read. Each merge deploys to production with no
+    // staging, so a change here widens or narrows access for every workspace.
+    /^src\/lib\/edition\/(?:edition|roles|tenant-edition)\.ts$/,
+    /^src\/lib\/modules\/[^/]+$/,
+    // The module grants (P02.1): their one access reader, the organization's
+    // view of it, and their one writer.
+    /^src\/lib\/server\/(?:module-grants|org-modules)\.server\.ts$/,
+    /^src\/app-layer\/usecases\/org-module-grants\.ts$/,
+    /^src\/app-layer\/context\.ts$/,
+    /^src\/lib\/auth\/guard\.ts$/,
+    /^src\/app\/t\/\[tenantSlug\]\/\(app\)\/layout\.tsx$/,
+    /^docs\/inflect-business\/ownership-map\.json$/,
 ];
 
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
@@ -140,6 +158,19 @@ if (process.argv.includes('--self-test')) {
         ['infra/ is significant', isSignificant({ files: ['infra/alerts/rules.yml'] }).significant, true],
         ['deploy/ is significant', isSignificant({ files: ['deploy/apply.sh'] }).significant, true],
         ['a test ABOUT security is NOT significant', isSignificant({ files: ['tests/unit/security/x.test.ts'] }).significant, false],
+        // Module access (Inflect Business).
+        ['the edition rule is significant', isSignificant({ files: ['src/lib/edition/edition.ts'] }).significant, true],
+        ['the module gate is significant', isSignificant({ files: ['src/lib/modules/gate.ts'] }).significant, true],
+        ['the context builders are significant', isSignificant({ files: ['src/app-layer/context.ts'] }).significant, true],
+        ['the edge tenant gate is significant', isSignificant({ files: ['src/lib/auth/guard.ts'] }).significant, true],
+        ['the (app) layout is significant', isSignificant({ files: ['src/app/t/[tenantSlug]/(app)/layout.tsx'] }).significant, true],
+        ['the ownership map is significant', isSignificant({ files: ['docs/inflect-business/ownership-map.json'] }).significant, true],
+        ['a module\'s own manifest is NOT significant', isSignificant({ files: ['src/lib/modules/crm/manifest.ts'] }).significant, false],
+        ['the module grant reader is significant', isSignificant({ files: ['src/lib/server/module-grants.server.ts'] }).significant, true],
+        ['the module grant writer is significant', isSignificant({ files: ['src/app-layer/usecases/org-module-grants.ts'] }).significant, true],
+        ['a CRM page is NOT significant', isSignificant({ files: ['src/app/t/[tenantSlug]/(app)/crm/layout.tsx'] }).significant, false],
+        ['edition branding is NOT significant', isSignificant({ files: ['src/lib/edition/brand.ts'] }).significant, false],
+        ['the access baseline is NOT significant (its widening has its own gate)', isSignificant({ files: ['docs/inflect-business/legacy-access-baseline.tsv'] }).significant, false],
         ['a dependency major bump is significant', isSignificant({ files: ['package.json'], basePkg: { dependencies: { undici: '^7.2.0' } }, headPkg: { dependencies: { undici: '^8.0.0' } } }).significant, true],
         ['a dev dependency major bump too', majorBumps({ devDependencies: { jest: '~29.7.0' } }, { devDependencies: { jest: '~30.0.0' } }).length, 1],
         ['a 0.x minor bump is a major bump', majorBumps({ dependencies: { x: '^0.4.1' } }, { dependencies: { x: '^0.5.0' } }).length, 1],

@@ -98,6 +98,13 @@ export interface ThirdPartyAppRow {
     readonly manageUrl: string | null;
     /** The publisher's public page about it ("What is this?"); null when none can be built. */
     readonly aboutUrl: string | null;
+    /**
+     * The vendor and AI product, when the contract's list of applications a
+     * vendor publishes to run its AI names this one by the vendor's id (scanent
+     * #133); null when it does not. Looked up on the server from the stored
+     * publisher ids, never taken from the report. A label, never a finding.
+     */
+    readonly aiAgent: { readonly vendor: string; readonly product: string } | null;
 }
 
 export interface ThirdPartyScanView {

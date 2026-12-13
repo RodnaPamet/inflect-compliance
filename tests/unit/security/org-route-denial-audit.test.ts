@@ -98,6 +98,11 @@ jest.mock('@/app-layer/usecases/org-agent-switches', () => ({
     setOrgAgentSwitches: (...a: unknown[]) => mockSetAgentSwitches(...a),
     getOrgAgentSwitches: jest.fn(),
 }));
+const mockSetWorkspaceModuleOptOut = jest.fn();
+jest.mock('@/app-layer/usecases/org-module-grants', () => ({
+    setWorkspaceModuleOptOut: (...a: unknown[]) => mockSetWorkspaceModuleOptOut(...a),
+    getOrgModuleSettings: jest.fn(),
+}));
 const mockSetAgentTurnCaps = jest.fn();
 jest.mock('@/app-layer/usecases/org-agent-turn-caps', () => ({
     setOrgAgentTurnCaps: (...a: unknown[]) => mockSetAgentTurnCaps(...a),
@@ -133,6 +138,7 @@ import { PATCH as widgetUpdate } from '@/app/api/org/[orgSlug]/dashboard/widgets
 import { DELETE as tenantDelete } from '@/app/api/org/[orgSlug]/tenants/[tenantId]/route';
 import { PUT as agentSwitchesSet } from '@/app/api/org/[orgSlug]/agent-switches/route';
 import { PUT as agentTurnCapsSet } from '@/app/api/org/[orgSlug]/agent-turn-caps/route';
+import { PUT as modulesSet } from '@/app/api/org/[orgSlug]/modules/route';
 
 type Handler = (req: NextRequest, args: { params: unknown }) => Promise<Response>;
 const asHandler = (h: unknown): Handler => h as Handler;
@@ -141,6 +147,7 @@ const ALL_FALSE = {
     canViewPortfolio: false, canDrillDown: false, canExportReports: false,
     canManageTenants: false, canCreateTenants: false, canManageMembers: false, canConfigureDashboard: false,
     canSetThreatLevel: false, canSetMaturity: false, canManageAgentSwitches: false, canManageOwners: false, canSwitchEvalNightlies: false,
+    canManageModules: false,
 };
 
 const ctxWith = (flags: Partial<typeof ALL_FALSE>) => ({
@@ -268,6 +275,11 @@ const ROUTES: Array<{
       body: { toolRunner: true },
       url: '/api/org/acme/agent-switches', params: { orgSlug: 'acme' },
       flag: 'canManageAgentSwitches', usecase: mockSetAgentSwitches },
+    // Inflect Business P02.1 — switching a granted module off for one workspace.
+    { name: 'PUT /modules', handler: asHandler(modulesSet), method: 'PUT',
+      body: { tenantSlug: 'acme-ws', module: 'CRM', optedOut: true },
+      url: '/api/org/acme/modules', params: { orgSlug: 'acme' },
+      flag: 'canManageModules', usecase: mockSetWorkspaceModuleOptOut },
     // #4594 — the organization's per-turn ceilings, behind the switches' permission.
     { name: 'PUT /agent-turn-caps', handler: asHandler(agentTurnCapsSet), method: 'PUT',
       body: { toolCallsPerTurn: 2 },
@@ -281,7 +293,7 @@ beforeEach(() => {
      mockDeleteTenant, mockAddMember, mockChangeRole, mockCreateInvite,
      mockCreateTenant, mockSetThreatLevel, mockSetMaturity, mockCreateInitiative,
      mockUpdateInitiative, mockChangeStatus, mockLinkWork, mockCreateWidget,
-     mockUpdateWidget, mockSetAgentSwitches, mockSetAgentTurnCaps].forEach((m) => m.mockReset());
+     mockUpdateWidget, mockSetAgentSwitches, mockSetAgentTurnCaps, mockSetWorkspaceModuleOptOut].forEach((m) => m.mockReset());
     mockAppendOrgAuditEntry.mockResolvedValue({ id: 'a', entryHash: 'h', previousHash: null });
 });
 

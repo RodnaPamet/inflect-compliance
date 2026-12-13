@@ -699,6 +699,8 @@ model WorkflowRun {
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
+  agent365TelemetryExport Agent365TelemetryExport?
+  agent365WorkIqToken     Agent365WorkIqToken?
   @@unique([id, tenantId])
 }
 
@@ -984,6 +986,10 @@ model RegisteredAgent {
   /// People's confirmations that a discovered Entra service principal is this
   /// agent's own (#3671). Required before an unattended disable.
   servicePrincipalConfirmations AgentServicePrincipalConfirmation[]
+  /// Its Entra agent identity in the customer's own tenant, once a person
+  /// registered it with Microsoft Agent 365 (Step 2 of
+  /// docs/microsoft-agent-365-integration-design.md). At most one.
+  entraAgentIdentity            AgentEntraIdentity?
   /// Inbound A2A credentials that name this agent as the receiving agent
   /// (#3679). The credential binds a peer to ONE agent; the agent's own grants
   /// decide what a peer-started run may reach.
@@ -2951,9 +2957,11 @@ model DiscoveredThirdPartyApp {
   displayName      String?
   /// The publisher's id for the application, as the latest scan read it: Entra's
   /// application (client) id GUID, a GitHub App's numeric id as a string, an Okta
-  /// app id. Not a secret. Null when the report carried none. Read only to build
-  /// the Integrations tab's links to the vendor's own console
-  /// (`src/lib/agentic/third-party-app-links.ts`).
+  /// app id. Not a secret. Null when the report carried none. Read to build the
+  /// Integrations tab's links to the vendor's own console
+  /// (`src/lib/agentic/third-party-app-links.ts`) and, with `publisherAppSlug`, to
+  /// look up the vendor AI-agent label in the scanent contract's shared list
+  /// (`knownAiAgentAppOf`, `getThirdPartyAppInventory`). A label, never a finding.
   publisherAppId   String?
   /// A GitHub App's slug, as the latest scan read it; null for every other product
   /// and when the report carried none.
@@ -3209,6 +3217,65 @@ model AgentServicePrincipalConfirmation {
   @@unique([id, tenantId])
   @@index([tenantId, registeredAgentId])
   @@index([tenantId, discoveredAgentId])
+}
+
+/// The Entra agent identity a person created for a registered agent in the
+/// customer's own tenant, through the workspace's `microsoft-agent-365`
+/// blueprint connection (Step 2 of docs/microsoft-agent-365-integration-design.md;
+/// owner decisions of 2026-12-12: explicit per agent, sponsor = the owner's
+/// exactly-matched Entra account, no write ladder).
+///
+/// ONE row per agent, written only by `usecases/agent-entra-identity.ts`.
+/// `state` moves PENDING (claimed, Graph not yet answered) → ACTIVE (the
+/// identity exists) → DISABLED (the agent was retired; owner decision of
+/// 2026-12-12) or DELETED (a person removed it); a failed create deletes
+/// the PENDING row, and a PENDING row older than the claim window may be
+/// claimed again. Re-registering a DELETED row overwrites its ids; the audit
+/// trail keeps every earlier id.
+///
+/// The identity GRANTS NOTHING in Inflect. Run admission reads it and refuses
+/// a run whose identity Entra reports disabled, deleted or unreadable.
+model AgentEntraIdentity {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  registeredAgentId  String
+  /// The `microsoft-agent-365` connection the identity was made through. No
+  /// FK: connections are disabled, not deleted, and the row must outlive an edit.
+  connectionId       String
+  /// PENDING | ACTIVE | DISABLED | DELETED (CHECK in the migrations). DISABLED
+  /// is set only after the agent's retirement, once Graph confirmed it.
+  state              String
+  /// The Entra tenant (GUID) and the blueprint's application id, as configured
+  /// on the connection when the identity was created.
+  entraTenantId      String
+  blueprintAppId     String
+  /// The agent identity service principal's object id and its application id.
+  /// Both present exactly when ACTIVE or DELETED (CHECK).
+  entraObjectId      String?
+  entraAppId         String?
+  /// The owner's Entra user object id, added as the identity's sponsor.
+  sponsorObjectId    String?
+  registeredByUserId String
+  registeredAt       DateTime?
+  deletedByUserId    String?
+  deletedAt          DateTime?
+  /// When Graph confirmed the identity disabled (only in DISABLED).
+  disabledAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  registeredAgent RegisteredAgent @relation(fields: [registeredAgentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  telemetryExports   Agent365TelemetryExport[]
+
+  @@unique([id, tenantId])
+  /// One identity per agent; `[registeredAgentId, tenantId]` is the order the
+  /// one-to-one relation's defining side needs.
+  @@unique([registeredAgentId, tenantId])
+  @@index([tenantId, registeredAgentId])
+  @@index([tenantId, state])
+  @@index([tenantId, connectionId])
 }
 
 /// Step 1d follow-up (#3728): the newest PARSED owner suggestion of a
@@ -4994,4 +5061,141 @@ model ProbeRunOutcome {
   @@index([tenantId, runId])
   @@index([tenantId, targetId])
   @@index([tenantId, sourceRef])
+}
+
+/// MICROSOFT AGENT 365 TELEMETRY OUTBOX (Step 3 of
+/// `docs/microsoft-agent-365-integration-design.md`, #6338). One row per
+/// settled run of an agent that holds an ACTIVE Entra agent identity, in a
+/// workspace whose owner turned the export on.
+///
+/// WRITTEN BY THE DATABASE, NOT BY A STATUS WRITER: the trigger
+/// `agent365_telemetry_enqueue` inserts the row when a run reaches a terminal
+/// status (COMPLETED, ABORTED, FAILED, EMPTY_CATALOGUE), so no engine or
+/// settle helper can miss one. It carries ids and outcome counts only: the
+/// spans are built from the run's stored rows when the row is sent, and no
+/// content is kept here. Settled by the exporter; a workspace turning the
+/// export off cancels its pending rows. `status` is a closed set held by a
+/// CHECK, and "accepted" is never "ingested": a 200 whose results reject the
+/// spans is REJECTED, with the reasons.
+model Agent365TelemetryExport {
+  id                String    @id @default(cuid())
+  tenantId          String
+  runId             String
+  registeredAgentId String
+  identityId        String
+  /// PENDING, SENT, REJECTED, REFUSED, FAILED, NOT_ELIGIBLE, CANCELLED.
+  status            String    @default("PENDING")
+  attempts          Int       @default(0)
+  nextAttemptAt     DateTime  @default(now())
+  /// A code, never service text: why the row settled as it did.
+  outcomeReason     String?
+  spanCount         Int?
+  /// How many spans every destination reported `sent` for.
+  routedSpanCount   Int?
+  correlationId     String?
+  createdAt         DateTime  @default(now())
+  settledAt         DateTime?
+
+  tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run      WorkflowRun        @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  identity AgentEntraIdentity @relation(fields: [identityId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  /// One export per run. Written `[runId, tenantId]` because the one-to-one
+  /// relation to the run needs a unique on its own fields.
+  @@unique([runId, tenantId])
+  @@index([tenantId, status, nextAttemptAt])
+  @@index([status, nextAttemptAt])
+  @@index([identityId, tenantId])
+  @@index([tenantId, registeredAgentId])
+}
+
+/// A member's Microsoft delegated token for Work IQ (Microsoft Agent 365,
+/// Step 5; owner decisions of 2026-12-13). The member signs in at Microsoft
+/// through the customer's own client app ("Connect Microsoft for Work IQ"),
+/// and the access token Entra issues for the customer's blueprint is kept
+/// HERE, encrypted, and nowhere else.
+///
+/// RUN ONLY. A row is either STAGED (`runId` NULL, at most one per member per
+/// workspace, waiting for the member's next run) or CLAIMED by exactly one run
+/// (`runId` set, at most one per run). A claimed row is deleted by the trigger
+/// `agent365_work_iq_token_erase` the moment its run reaches a terminal
+/// status; a staged row is deleted once it expires. No refresh token is ever
+/// requested or kept, so nothing can act in the member's name after
+/// `expiresAt`.
+///
+/// THE MEMBER'S OWN ACCOUNT. `entraObjectId` is the Microsoft account that
+/// signed in, and it was refused unless it equals the member's account in the
+/// Entra directory sync of the blueprint's tenant (exact email, one account).
+///
+/// ONE WRITER — `usecases/agent-365-work-iq.ts`; the trigger deletes.
+model Agent365WorkIqToken {
+  id             String    @id @default(cuid())
+  tenantId       String
+  userId         String
+  /// The `microsoft-agent-365` connection it was issued through. No FK:
+  /// connections are disabled, not deleted.
+  connectionId   String
+  /// The Microsoft account (object id) that signed in: the member's own.
+  entraObjectId  String
+  /// The access token, encrypted by the Epic B manifest. Never returned.
+  tokenEncrypted String
+  /// When Entra says the token stops working.
+  expiresAt      DateTime
+  /// The run that claimed it; NULL while staged.
+  runId          String?
+  claimedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run    WorkflowRun? @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  /// At most one token per run.
+  @@unique([runId, tenantId])
+  @@index([tenantId, userId])
+  @@index([tenantId, expiresAt])
+}
+
+/// Microsoft Agent 365, Step 5b2 (#6340): the tool list a reviewer read from a
+/// Work IQ server with their own Microsoft sign-in, kept for 15 minutes so it
+/// can be pinned (owner decisions of 2026-12-13).
+///
+/// THE DEFINITIONS ONLY. The reviewer's token was used for that one
+/// `tools/list` read and is not kept anywhere. Work IQ answers only a
+/// person's token, so a pin cannot re-read the server as it does for other
+/// tool servers: `approveExternalToolManifest` pins from this row instead, and
+/// every run still checks the live definitions against the pin.
+///
+/// ONE WRITER: `usecases/agent-365-work-iq-tool-review.ts`
+/// (`tests/guards/agent-365-work-iq-tool-catalogue-single-write-seam.test.ts`).
+/// One row per connection; a newer read replaces it. Swept by
+/// `data-lifecycle` once expired.
+model Agent365WorkIqToolCatalogue {
+  id           String   @id @default(cuid())
+  tenantId     String
+  /// The `mcp-server` connection on Work IQ's host it was read from. No FK:
+  /// connections are disabled, not deleted, as for the pins it serves.
+  connectionId String
+  /// The member who signed in and read it.
+  readByUserId String
+  /// The advertised definitions (name, description, input schema,
+  /// annotations), JSON, encrypted by the Epic B manifest: server-authored
+  /// text, never rendered as markup.
+  toolsJson    String
+  /// How many tools the server advertised, whether the read stopped at the
+  /// cap or the cursor bound, and how many names were refused.
+  advertised   Int
+  truncated    Boolean
+  refusedNames Int
+  readAt       DateTime @default(now())
+  /// 15 minutes after `readAt`. A pin is refused against an expired row.
+  expiresAt    DateTime
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  /// One read per Work IQ server: the newest.
+  @@unique([tenantId, connectionId])
+  @@index([tenantId, expiresAt])
 }

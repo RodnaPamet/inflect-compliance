@@ -55,6 +55,7 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({
 // Tabs fetch on mount and are not under test.
 jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/OverviewTab', () => ({ OverviewTab: () => null }));
 jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/ServicePrincipalLinkCard', () => ({ ServicePrincipalLinkCard: () => null }));
+jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/Agent365IdentityCard', () => ({ Agent365IdentityCard: () => null }));
 jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/BehaviourFingerprintCard', () => ({ BehaviourFingerprintCard: () => null }));
 jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/SpendingAuthorityCard', () => ({ SpendingAuthorityCard: () => null }));
 jest.mock('@/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/RiskAssessmentTab', () => ({ RiskAssessmentTab: () => null }));

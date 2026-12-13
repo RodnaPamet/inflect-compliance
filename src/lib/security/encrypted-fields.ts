@@ -206,6 +206,18 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  is its only reader and writer, and an empty string marks a revoked row.
     UserCalendarConnection: ['tokenEncrypted'],
 
+    // ─── Work IQ delegated token (Agent 365 Step 5) ─────
+    //  A member's Microsoft access token, issued for the customer's blueprint,
+    //  held for ONE run and deleted when that run settles (owner decision of
+    //  2026-12-13: no refresh token, nothing kept past the run).
+    //  `usecases/agent-365-work-iq.ts` is its only reader and writer.
+    Agent365WorkIqToken: ['tokenEncrypted'],
+    //  The tool definitions a reviewer read from a Work IQ server with their
+    //  own sign-in (Step 5b2), kept 15 minutes for pinning. Server-authored
+    //  text; no token. `usecases/agent-365-work-iq-tool-review.ts` is its
+    //  only writer.
+    Agent365WorkIqToolCatalogue: ['toolsJson'],
+
     // ─── JML identity writes ───────────────────────────
     //  `detail` is free text about a NAMED person's access change: the
     //  provider's rejection message for a failed disable, or the human reason a
@@ -727,6 +739,14 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // #6288 — an evaluation's drafted verdict per gap question. Model-written
     // text about the client's evidence, and quotes from it: business content.
     Nis2ExternalEvaluationItem: ['rationale', 'gap', 'remediation', 'citations', 'reviewNote'],
+    // Inflect Business P03 — CRM. A person's and a lead's e-mail address and
+    // phone number (matched only through the keyed hashes beside them), what a
+    // prospect wrote, and a seller's note. Named apart from every other
+    // model's `email` / `phone` / `message`, because this manifest's field
+    // NAMES are encrypted on any model outside it.
+    CrmPerson: ['emailAddress', 'phoneNumber'],
+    CrmLead: ['emailAddress', 'phoneNumber', 'enquiry'],
+    CrmTimelineEvent: ['body'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

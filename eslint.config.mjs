@@ -384,6 +384,20 @@ const config = [
         rules: { 'local/anthropic-client-single-seam': 'off' },
     },
     {
+        // ── Module boundaries (Inflect Business: CRM, ERP, GRC, Audit) ──
+        //
+        // CRM and ERP code is found by path (a `crm` / `erp` segment) and is
+        // born isolated: other code reaches it only through its contract,
+        // `src/lib/modules/<m>/contract`, and it reaches GRC, Audit and
+        // Platform domain code in `src/app-layer/` only through the grants in
+        // eslint-rules/module-boundaries.js. A rule rather than
+        // `no-restricted-imports`, because several blocks in this file replace
+        // that list for their own files, and because the decision depends on
+        // which module the IMPORTING file belongs to.
+        files: ['src/**/*.ts', 'src/**/*.tsx'],
+        rules: { 'local/module-boundaries': 'error' },
+    },
+    {
         // ── An audit row names a person by user id only (#5950) ──
         //
         // Owner decision 2026-11-25: new audit rows carry the person's user id

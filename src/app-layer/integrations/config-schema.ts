@@ -115,6 +115,16 @@ const ORIGIN_KINDS = new Set<ConfigFieldRule['kind']>([
  */
 export const ANTHROPIC_WORKSPACE_ID_SHAPE = /^wrkspc_[A-Za-z0-9]{1,128}$/;
 
+/** An Entra tenant or application id. */
+export const ENTRA_GUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * One delegated scope on an application ID URI: `api://<id or host>/<name>`,
+ * no spaces, no query, nothing a second scope could hide in. The Work IQ
+ * sign-in scope (Agent 365 Step 5) is the one field read through it.
+ */
+export const WORK_IQ_USER_SCOPE_SHAPE = /^api:\/\/[A-Za-z0-9.-]{1,128}\/[A-Za-z0-9._-]{1,64}$/;
+
 /**
  * ServiceNow encoded queries are evaluated SERVER-SIDE with the integration
  * user's rights — usually broader than the admin typing them into our UI. So a
@@ -446,6 +456,38 @@ export const CONFIG_FIELD_RULES: Record<string, Record<string, ConfigFieldRule>>
         // customer's workspace after it settles. Off unless ticked. Inert in
         // reach: it names no host and carries no query.
         keepSessions: { kind: 'inert' },
+    },
+    // Step 1 of docs/microsoft-agent-365-integration-design.md: the customer's
+    // own agent identity blueprint. `clientSecret` is a secretField and has no
+    // rule here. No field names a host: the token endpoint is a constant.
+    'microsoft-agent-365': {
+        // Interpolated into the token URL's PATH, so only a GUID is accepted.
+        tenantId: {
+            kind: 'boundedQuery',
+            check: (v) => (ENTRA_GUID_SHAPE.test(v.trim()) ? null : 'must be a directory (tenant) ID (a GUID)'),
+        },
+        // Sent in the token request's form body; a GUID too, so the form never
+        // carries anything else.
+        clientId: {
+            kind: 'boundedQuery',
+            check: (v) => (ENTRA_GUID_SHAPE.test(v.trim()) ? null : 'must be an application (client) ID (a GUID)'),
+        },
+        // Step 5 (Work IQ): the customer's own sign-in app, optional. Sent as
+        // the authorize request's client_id; a GUID or nothing.
+        workIqClientId: {
+            kind: 'boundedQuery',
+            check: (v) =>
+                v.trim() === '' || ENTRA_GUID_SHAPE.test(v.trim()) ? null : 'must be an application (client) ID (a GUID)',
+        },
+        // The scope the sign-in app requests for the blueprint: one
+        // `api://…/<name>` token, or empty for the default.
+        workIqUserScope: {
+            kind: 'boundedQuery',
+            check: (v) =>
+                v.trim() === '' || WORK_IQ_USER_SCOPE_SHAPE.test(v.trim())
+                    ? null
+                    : 'must be one scope of the form api://<application ID URI>/<scope name>',
+        },
     },
     'a2a-peer': {
         // WHICH peer the connection sends to (#3679). An origin kind: see

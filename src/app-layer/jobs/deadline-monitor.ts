@@ -32,6 +32,7 @@ import { TERMINAL_TASK_STATUSES } from '../domain/task-status';
 import { openRiskStatusFilter } from '../domain/risk-status';
 import { CONTROL_TEST_ELIGIBILITY } from '../domain/control-test-due';
 import { appendAuditEntry } from '@/lib/audit';
+import { keepRowsOfHeldModules } from '@/lib/server/module-grants.server';
 
 // ─── Configuration ──────────────────────────────────────────────────
 
@@ -279,7 +280,9 @@ async function scanTasks(
     };
     if (tenantId) where.tenantId = tenantId;
 
-    const tasks = await scanBothSides(
+    // The owning client is not bound to any workspace's modules, so a module's
+    // task is kept only where its workspace holds the module now (P02.3).
+    const tasks = await keepRowsOfHeldModules(await scanBothSides(
         'TASK',
         1000,
         now,
@@ -294,11 +297,12 @@ async function scanTasks(
                     title: true,
                     dueAt: true,
                     assigneeUserId: true,
+                    sourceModule: true,
                 },
                 orderBy: { dueAt: order },
                 take,
             }),
-    );
+    ));
 
     const items: DueItem[] = [];
     for (const t of tasks) {

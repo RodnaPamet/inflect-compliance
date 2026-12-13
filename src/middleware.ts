@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { editionHome, editionRefusalSlug, orgEditionHome, orgEditionRefusalSlug } from '@/lib/edition/edition';
+import { moduleRefusalFor } from '@/lib/modules/tenant-modules';
+import { explicitPolicyHome, modulePolicyRefusalSlug } from '@/lib/modules/policy';
 import { getToken } from 'next-auth/jwt';
 import { checkAuthRateLimit } from '@/lib/rate-limit/authRateLimit';
 import {
@@ -422,6 +424,33 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
         }
     }
 
+    // ── 4c. Module gate (Inflect Business P01.1) ──
+    // CRM and ERP are reached only by grant (`src/lib/modules/gate.ts`), in
+    // every edition. A module root outside the workspace tree, or a tenant
+    // path that cannot be read, is refused here, for everybody, but for an
+    // organization's module page (P01.4), which is refused here only while no
+    // workspace holds the module (its layout asks the organization). A module
+    // path inside a workspace is refused at 5a-module, after the tenant-access
+    // gate and the confined-role gates, so a non-member, an External auditor
+    // and a Client each meet their own refusal first, and before the edition
+    // gate, because the Compliance edition admits every tenant path. It needs
+    // no claim: the grant source until P02 is the deployment's allowlist. The
+    // server gates (`getTenantCtx`, `getLegacyCtx`, an API key's context, the
+    // `(app)` and module layouts) refuse again, and an API key never passes
+    // this block at all.
+    const moduleRefusal = moduleRefusalFor(pathname);
+    if (moduleRefusal && moduleRefusal.kind !== 'module') {
+        if (moduleRefusal.api) {
+            return NextResponse.json({ error: 'not_found' }, { status: 404 });
+        }
+        if (moduleRefusal.kind === 'org-module') {
+            // An organization's module page (P01.4) goes back to the
+            // organization's own home, as its layout sends it.
+            return NextResponse.redirect(new URL(`/org/${encodeURIComponent(moduleRefusal.orgSlug)}`, req.nextUrl.origin), 303);
+        }
+        return new NextResponse(null, { status: 404 });
+    }
+
     // ── 5. Tenant-access gate ──
     // R-1: check whether the URL slug appears in the user's memberships
     // array. No DB hit — the JWT claim is the early-rejection layer. If
@@ -484,6 +513,34 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             }
             // 303: whatever the method was, the way back is a GET of its home.
             return NextResponse.redirect(new URL(clientHome(clientRefusedIn), req.nextUrl.origin), 303);
+        }
+
+        // ── 5a-module. Module gate for a workspace path (P01.1, see 4c) ──
+        if (moduleRefusal?.kind === 'module') {
+            if (moduleRefusal.api) {
+                return NextResponse.json({ error: 'not_found' }, { status: 404 });
+            }
+            // 303: whatever the method was, the way back is a GET of the
+            // workspace's dashboard, as for a path outside the edition.
+            return NextResponse.redirect(new URL(editionHome(moduleRefusal.tenantSlug), req.nextUrl.origin), 303);
+        }
+
+        // ── 5a-policy. Explicit module policy (Inflect Business P02.1b) ──
+        // A workspace whose organization is in EXPLICIT module mode reaches
+        // the Platform surfaces and its modules, nothing of GRC or Audit
+        // (`src/lib/modules/policy.ts`), asked BEFORE the edition, which admits
+        // every Compliance path. The mode comes from the claim's entry for the
+        // URL's slug; a claim with no entry defers to the server gates
+        // (`getTenantCtx`, `getLegacyCtx`, an API key's context, the `(app)`
+        // layout), which read it from the database. A module path is left to
+        // the module gate above.
+        const outsidePolicyIn = modulePolicyRefusalSlug(pathname, memberships);
+        if (outsidePolicyIn) {
+            if (isApiRoute(pathname)) {
+                return NextResponse.json({ error: 'not_found' }, { status: 404 });
+            }
+            // 303: the way back is a GET of the workspace's tasks, a Platform page.
+            return NextResponse.redirect(new URL(explicitPolicyHome(outsidePolicyIn), req.nextUrl.origin), 303);
         }
 
         // ── 5a-bis. Product edition gate (Infleqt Audit 0b) ──

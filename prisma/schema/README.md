@@ -40,6 +40,7 @@ current Prisma 5.22.0 it is opt-in.
 | `knowledge.prisma` | KnowledgeChunk + KnowledgeChunkEmbedding — Layer 4's chunk text (encrypted) and pgvector embeddings (vector store Phase 1) |
 | `evals.prisma` | EvalNightlySwitch — the platform-level (no tenantId) on/off state of the LLM evaluation nightlies (owner decision 2026-11-27) |
 | `comments.prisma` | Comment — discussion threads on controls, evidence, findings and audit checklist items, one composite FK per kind of item (#6037) |
+| `modules.prisma` | OrganizationModuleGrant, TenantModuleOptOut — the CRM and ERP modules granted to an organization (platform operator only) and switched off for one of its workspaces (organization admin), read for access only by `src/lib/server/module-grants.server.ts` (Inflect Business P02.1) |
 | `compliance.prisma` | **Empty stub.** Kept so path references resolve; do NOT add models here — use the matching domain file above. |
 | `schema.prisma` | **Transitional**. Holds models not yet relocated to a domain file. Shrinks toward empty as splits land in follow-up PRs. |
 

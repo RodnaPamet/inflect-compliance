@@ -39,6 +39,8 @@ import {
 } from '@/app-layer/integrations/http-resilience';
 import { recordQueueRetryBypass } from '@/lib/observability/integration-metrics';
 import type { JobName, JobPayload, JobRunResult, NamesEveryField } from './types';
+import { MODULE_POLICY_REVISION, moduleOfJobName } from '@/lib/modules/gate';
+import { readModuleJobAdmission } from '@/lib/server/module-grants.server';
 
 // ─── Executor Contract ──────────────────────────────────────────────
 
@@ -180,6 +182,68 @@ export const executorRegistry = {
         }
 
         try {
+            // A module's job runs only for a workspace that holds the module NOW
+            // (Inflect Business P02.3). Asked here, the one place every entrypoint
+            // executes through, so no module job can forget it; asked when the
+            // job runs, so a grant withdrawn or a workspace opted out while it
+            // waited in the queue stops it. A refusal does nothing and is not
+            // retried; a failed read is a failed run, retried as any other. Every
+            // other job is untouched and pays no read.
+            const owner = moduleOfJobName(name);
+            if (owner) {
+                const admission = await readModuleJobAdmission(owner, payload);
+                // Every decision is recorded with the rules it was made under
+                // (P02.3b), so a stale worker's decisions can be told apart.
+                const verdict = admission.admitted
+                    ? 'module job admitted'
+                    : admission.reason === 'NEWER_POLICY'
+                      ? 'module job deferred to a newer worker'
+                      : 'module job paused';
+                logger.info(verdict, {
+                    component: 'executor-registry',
+                    jobName: name,
+                    jobRunId,
+                    module: owner,
+                    policyRevision: MODULE_POLICY_REVISION,
+                    ...(admission.admitted ? {} : { reason: admission.reason }),
+                });
+                if (!admission.admitted) {
+                    const reason = admission.reason;
+                    if (reason === 'NEWER_POLICY') {
+                        // Written under rules this build does not know (P02.3b):
+                        // not a pause, a failure the queue retries, so a worker
+                        // of the newer build runs it once the deploy has
+                        // replaced this one.
+                        recordJobMetrics({ jobName: name, success: false, durationMs: 0 });
+                        return {
+                            jobName: name,
+                            jobRunId,
+                            success: false,
+                            startedAt,
+                            completedAt: new Date().toISOString(),
+                            durationMs: 0,
+                            itemsScanned: 0,
+                            itemsActioned: 0,
+                            itemsSkipped: 0,
+                            errorMessage: 'MODULE_POLICY_NEWER: the job was written under newer module rules than this worker enforces',
+                        };
+                    }
+                    recordJobMetrics({ jobName: name, success: true, durationMs: 0 });
+                    return {
+                        jobName: name,
+                        jobRunId,
+                        success: true,
+                        startedAt,
+                        completedAt: new Date().toISOString(),
+                        durationMs: 0,
+                        itemsScanned: 0,
+                        itemsActioned: 0,
+                        itemsSkipped: 0,
+                        pausedFor: { module: owner, reason },
+                    };
+                }
+            }
+
             const result = await executor(payload, ctx);
             // ── Record job success metric ──
             recordJobMetrics({
@@ -519,6 +583,21 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             };
         })();
 
+    // Agent 365 Step 5a — Work IQ delegated tokens past their expiry, staged
+    // or claimed. Each is useless once expired; it is removed rather than
+    // kept, because the owner's rule is that nothing of a member's Microsoft
+    // sign-in outlives the run (or the hour) it was for. Every read of the
+    // table also drops the member's own expired token as it goes.
+    const workIqTokensExpired = payload.dryRun
+        ? null
+        : await (await import('../usecases/agent-365-work-iq')).deleteExpiredWorkIqTokens();
+
+    // Agent 365 Step 5b2 — Work IQ tool lists a reviewer read, past their 15
+    // minutes. Working state for a review in progress, never kept beyond it.
+    const workIqToolListsExpired = payload.dryRun
+        ? null
+        : await (await import('../usecases/agent-365-work-iq-tool-review')).deleteExpiredWorkIqToolLists();
+
     // #2747 — tenants deleted from the org plane. Runs LAST, after the
     // per-model purges above: those work on `deletedAt` per row and would
     // otherwise be scanning tables this is about to empty wholesale.
@@ -552,7 +631,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         totalScanned, totalActioned, 0,
         {
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge,
-            retentionResults, tenantPurge, managedAgentsCleanup,
+            retentionResults, tenantPurge, managedAgentsCleanup, workIqTokensExpired, workIqToolListsExpired,
         },
     );
 });
@@ -847,6 +926,35 @@ executorRegistry.register('audit-outbox-flush', async (payload) => {
     );
 });
 
+// ── module-outbox-dispatch ───────────────────────────────────────────
+//
+// Inflect Business P02.3b. A module writes its event in the transaction of
+// its change; this publishes committed events to their `crm-…` / `erp-…`
+// consumer, once, and only while the workspace holds the module. It must be
+// scheduled for the outbox to deliver anything. `tenantId` and `limit` are
+// named, not spread: a tenant-scoped re-run must stay tenant-scoped.
+
+executorRegistry.register('module-outbox-dispatch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runModuleOutboxDispatch } = await import('./module-outbox-dispatch');
+    const r = await runModuleOutboxDispatch({ tenantId: payload.tenantId, limit: payload.limit });
+    // A held-back event is the outbox working (the module was withdrawn), and
+    // a row left for the next pass is not lost, so neither counts as failed.
+    return makeResult(
+        'module-outbox-dispatch', startedAt, startMs,
+        r.published + r.heldBack + r.publishFailed, r.published, r.heldBack + r.publishFailed,
+        {
+            published: r.published,
+            heldBack: r.heldBack,
+            deferredNewerPolicy: r.deferredNewerPolicy,
+            publishFailed: r.publishFailed,
+            staleUnconsumed: r.staleUnconsumed,
+            purged: r.purged,
+        },
+    );
+});
+
 // ── notification-dispatch ────────────────────────────────────────────
 
 executorRegistry.register('notification-dispatch', async (payload) => {
@@ -911,6 +1019,17 @@ executorRegistry.register('agent-run-reaper', async (payload) => {
 executorRegistry.register('a2a-push-delivery', async (payload) => {
     const { runA2aPushDeliveryJob } = await import('./a2a-push-delivery');
     const { result } = await runA2aPushDeliveryJob({ tenantId: payload.tenantId });
+    return result;
+});
+
+// ── agent-365-telemetry-export (#6338) ───────────────────────────────
+//
+// Sends the agent runs the settle trigger queued to Microsoft Agent 365
+// observability. Cross-tenant; `payload.tenantId` narrows it for a re-run.
+
+executorRegistry.register('agent-365-telemetry-export', async (payload) => {
+    const { runAgent365TelemetryExportJob } = await import('./agent-365-telemetry-export');
+    const { result } = await runAgent365TelemetryExportJob({ tenantId: payload.tenantId });
     return result;
 });
 

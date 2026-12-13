@@ -179,6 +179,17 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'and who may review its workpapers. The usecase also requires the ' +
             "caller's built-in role to be OWNER and refuses their own membership.",
     },
+    // A member's restricted access (Inflect Business P02.1c; U20). ABOVE the
+    // members catch-all for the same reason as the line of defence.
+    {
+        path: new RegExp(`^${T}\\/admin\\/members\\/[^/]+\\/restricted-access$`),
+        methods: ['PUT'],
+        permission: 'admin.owner_management',
+        note:
+            "Grant or take away a member's access to payroll, bank or treasury " +
+            'data, which no role carries (U20). OWNER-only, and the usecase also ' +
+            "requires the caller's built-in role to be OWNER and a person.",
+    },
     {
         path: new RegExp(`^${T}\\/admin\\/members(\\/.*)?$`),
         permission: 'admin.members',
@@ -422,6 +433,20 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     // Deliberately NOT `admin.agent_registry`, unlike the inventory reads
     // below: `mayReadAgentActivity` does not admit the register key, and
     // `tests/unit/agent-registry-view-key.test.ts` pins that.
+    // Agent 365 Step 5a: a member's Microsoft sign-in for Work IQ, for their
+    // next run. Gated as starting a run is (the run pages' view keys); the
+    // usecase asks for a person with the role-tier write, and a token is only
+    // ever the member's own.
+    {
+        path: new RegExp(`^${T}\\/agent-365\\/work-iq$`),
+        methods: ['GET', 'POST', 'DELETE'],
+        permission: ['admin.view', 'admin.agent_registry_view'],
+        mode: 'any',
+        note:
+            'Read, start or remove your own Microsoft sign-in for Work IQ (Agent 365 Step 5a). ' +
+            'The run pages\' gate; the usecase refuses a key, an agent or a job, and anybody ' +
+            'without the role-tier write, as starting a run does.',
+    },
     {
         path: new RegExp(`^${T}\\/agent-runs$`),
         methods: ['GET'],
@@ -1086,6 +1111,18 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'quarantine. OWNER-only by owner decision (2026-11-01): they ' +
             'govern what agents and their operators may do, so the roles ' +
             'they bind must not be able to switch them off.',
+    },
+
+    // ── Microsoft Agent 365 telemetry opt-in (#6338) ───────────────
+    {
+        path: new RegExp(`^${T}\\/admin\\/agent-365-telemetry(\\/.*)?$`),
+        permission: 'admin.tenant_lifecycle',
+        note:
+            'Whether this workspace\'s agent runs are sent, with their content, ' +
+            'to Agent 365 observability in the customer\'s own Microsoft tenant ' +
+            '(Step 3 of docs/microsoft-agent-365-integration-design.md). ' +
+            'OWNER-only, and the usecase also refuses an API key, an agent and ' +
+            'a job: it sends run content out of Inflect.',
     },
 
     // ── Hosted Managed Agents opt-in (Step 6b) ─────────────────────

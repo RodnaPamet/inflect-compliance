@@ -10,6 +10,7 @@
  *   - daily-evidence-expiry:   daily at 06:00 UTC (sweep + outbox)
  *   - notification-outbox-flush: every 10 min (drain the email outbox)
  *   - audit-outbox-flush:      every 5 min (replay queued audit entries)
+ *   - module-outbox-dispatch:  every minute (publish committed module events)
  *   - data-lifecycle:          daily at 03:00 UTC (purge + retention)
  *   - policy-review-reminder:  daily at 08:00 UTC (overdue review audit)
  *   - task-due-notification:   daily at 08:00 local (NOTIFICATIONS_TZ) (in-app task deadline reminders)
@@ -117,6 +118,26 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         // promised. A run with nothing due reads one indexed page and stops.
         pattern: '* * * * *',
         description: 'Send the A2A push notifications that are due: each task status change on a run a pinned peer subscribed to, signed with the workspace A2A key, to the push URL saved for that peer. Three attempts, then given up; tasks/get still answers.',
+        defaultPayload: {},
+    },
+    {
+        name: 'agent-365-telemetry-export',
+        // Every two minutes: telemetry is for a security reviewer reading
+        // Defender, where a few minutes' latency is invisible, and each sweep
+        // makes up to three Microsoft requests per run it sends. A sweep with
+        // nothing due reads one indexed page and stops.
+        pattern: '*/2 * * * *',
+        description: 'Send queued agent runs to Microsoft Agent 365 observability for workspaces whose owner opted in: spans built from stored rows, each text scanned, posted with the agent identity\'s own token, settled from the per-sink answer. Transient failures back off; the opt-in turned off cancels what waits.',
+        defaultPayload: {},
+    },
+    {
+        name: 'module-outbox-dispatch',
+        // Every minute (Inflect Business P02.3b): a module's event becomes
+        // queued work within a minute of its change committing. A pass with
+        // nothing to publish reads one indexed page, counts the rows written
+        // under newer rules, and stops.
+        pattern: '* * * * *',
+        description: 'Publish committed module (CRM/ERP) events to their consumer jobs, once, while the workspace holds the module; hold back the rest with a reason; report published events never consumed; delete consumed events after 30 days.',
         defaultPayload: {},
     },
     {

@@ -40,6 +40,7 @@ import {
     REVIEWER_CANNOT_SIGN_OFF_MESSAGE,
     REVIEWER_ELIGIBILITY_SELECT,
 } from './task-reviewer-eligibility';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 // Every tasks route reaches the domain through this module (see
 // tests/unit/tasks-routes-authz.test.ts); the checklist verb lives in its own
@@ -479,7 +480,7 @@ export async function createTask(
 
         // Enqueue email to assignee if set
         if (input.assigneeUserId) {
-            await enqueueTaskAssignedNotification(db, ctx, task.id, task.title, task.key, input.type || 'TASK', input.assigneeUserId);
+            await enqueueTaskAssignedNotification(db, ctx, task.id, task.title, task.key, input.type || 'TASK', input.assigneeUserId, task.sourceModule);
         }
 
         return task;
@@ -1114,7 +1115,7 @@ async function emitTaskReviewRequestedNotifications(
             // the caller's batch (see `TaskRepository.listByIds`).
             const tasks = await db.task.findMany({ // guardrail-allow: unbounded
                 where: { id: { in: taskIds }, tenantId: ctx.tenantId },
-                select: { id: true, tenantId: true, title: true, key: true },
+                select: { id: true, tenantId: true, title: true, key: true, sourceModule: true },
             });
             const taskById = new Map(tasks.map((t) => [t.id, t]));
             for (const { taskId, reviewerUserId } of pending) {
@@ -1127,6 +1128,7 @@ async function emitTaskReviewRequestedNotifications(
                     entityLabel: task.title,
                     entityKey: task.key,
                     tenantSlug,
+                    sourceModule: task.sourceModule,
                 });
             }
         });
@@ -1257,7 +1259,7 @@ export async function assignTask(ctx: RequestContext, taskId: string, assigneeUs
 
         // Enqueue email to new assignee
         if (assigneeUserId) {
-            await enqueueTaskAssignedNotification(db, ctx, taskId, task.title, task.key, task.type, assigneeUserId);
+            await enqueueTaskAssignedNotification(db, ctx, taskId, task.title, task.key, task.type, assigneeUserId, task.sourceModule);
         }
         return task;
     });
@@ -1334,6 +1336,7 @@ async function enqueueTaskAssignedNotification(
     taskKey: string | null | undefined,
     taskType: string,
     assigneeUserId: string,
+    sourceModule: GrantedModuleId | null,
 ): Promise<void> {
     try {
         const parties = await resolveTaskAssignmentEmailParties(db, ctx, assigneeUserId);
@@ -1345,6 +1348,8 @@ async function enqueueTaskAssignedNotification(
             toEmail: parties.toEmail,
             entityId: taskId,
             requestId: ctx.requestId,
+            // A module's task: sent only while the workspace still holds it (P02.H).
+            ...(sourceModule ? { sourceModules: [sourceModule] } : {}),
             payload: {
                 taskTitle,
                 taskKey,
@@ -1366,6 +1371,8 @@ interface NewlyAssignedTask {
     title: string;
     key: string | null;
     type: string;
+    /** The module the task belongs to, or null for the legacy product's (P02.H). */
+    sourceModule: GrantedModuleId | null;
 }
 
 /**
@@ -1389,7 +1396,7 @@ async function enqueueBulkTaskAssignedNotification(
     if (tasks.length === 0) return;
     if (tasks.length === 1) {
         const [task] = tasks;
-        await enqueueTaskAssignedNotification(db, ctx, task.id, task.title, task.key, task.type, assigneeUserId);
+        await enqueueTaskAssignedNotification(db, ctx, task.id, task.title, task.key, task.type, assigneeUserId, task.sourceModule);
         return;
     }
     try {
@@ -1406,6 +1413,9 @@ async function enqueueBulkTaskAssignedNotification(
             toEmail: parties.toEmail,
             entityId: `bulk-assign:${taskSet}`,
             requestId: ctx.requestId,
+            // Every module the set's tasks belong to: sent only while the
+            // workspace still holds all of them (P02.H).
+            sourceModules: tasks.flatMap((t) => (t.sourceModule ? [t.sourceModule] : [])),
             payload: {
                 tasks: tasks.map((t) => ({ taskTitle: t.title, taskKey: t.key, taskType: t.type })),
                 assigneeName: parties.assigneeName,
@@ -1445,6 +1455,7 @@ async function emitTaskDueNotification(
         key: string | null;
         dueAt: Date | null;
         assigneeUserId: string | null;
+        sourceModule?: GrantedModuleId | null;
     },
 ): Promise<void> {
     if (!task.assigneeUserId || !task.dueAt || !ctx.tenantSlug) return;
@@ -1465,6 +1476,7 @@ async function emitTaskDueNotification(
                     key: task.key,
                     dueAt,
                     assigneeUserId,
+                    sourceModule: task.sourceModule,
                 },
                 new Date(),
                 // Classify in the same zone as the daily cron so the
@@ -1507,6 +1519,7 @@ async function emitTaskAssignedNotification(
         title: string;
         key: string | null;
         assigneeUserId: string | null;
+        sourceModule?: GrantedModuleId | null;
     },
 ): Promise<void> {
     if (!task.assigneeUserId || !ctx.tenantSlug) return;
@@ -1525,7 +1538,7 @@ async function emitTaskAssignedNotification(
 async function emitTaskAssignedNotifications(
     ctx: RequestContext,
     assigneeUserId: string,
-    tasks: Array<{ id: string; title: string; key: string | null }>,
+    tasks: Array<{ id: string; title: string; key: string | null; sourceModule?: GrantedModuleId | null }>,
 ): Promise<void> {
     if (tasks.length === 0 || !ctx.tenantSlug) return;
     const tenantSlug = ctx.tenantSlug;
@@ -1539,6 +1552,7 @@ async function emitTaskAssignedNotifications(
                     entityLabel: task.title,
                     entityKey: task.key,
                     tenantSlug,
+                    sourceModule: task.sourceModule,
                 });
             }
         });
@@ -1599,7 +1613,7 @@ async function emitTaskWatcherActivityBatch(
             // request payload (see `TaskRepository.listByIds`).
             const tasks = await db.task.findMany({ // guardrail-allow: unbounded
                 where: { id: { in: taskIds }, tenantId: ctx.tenantId },
-                select: { id: true, tenantId: true, title: true, key: true },
+                select: { id: true, tenantId: true, title: true, key: true, sourceModule: true },
             });
             const taskById = new Map(tasks.map((t) => [t.id, t]));
 
@@ -1630,6 +1644,7 @@ async function emitTaskWatcherActivityBatch(
                     kind: activity.kind,
                     discriminator: activity.discriminator,
                     detail: activity.detail,
+                    sourceModule: task.sourceModule,
                 });
             }
         });
@@ -1960,7 +1975,7 @@ export async function bulkAssignTasks(ctx: RequestContext, taskIds: string[], as
         const newlyAssigned: NewlyAssignedTask[] = assigneeUserId
             ? rows
                   .filter((r) => r.assigneeUserId !== assigneeUserId)
-                  .map((r) => ({ id: r.id, title: r.title, key: r.key, type: r.type }))
+                  .map((r) => ({ id: r.id, title: r.title, key: r.key, type: r.type, sourceModule: r.sourceModule }))
             : [];
 
         const result = await TaskRepository.bulkAssign(db, ctx, [...applied], assigneeUserId);

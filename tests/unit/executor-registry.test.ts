@@ -98,6 +98,16 @@ jest.mock('@/app-layer/usecases/managed-agents-cleanup', () => ({
     retryOpenManagedAgentsCleanups: jest.fn(async () => ({ attempted: 0, done: 0, abandoned: 0, open: 0 })),
     reconcileLostSessionDeletes: jest.fn(async () => ({ checked: 0, lost: 0, deleted: 0, failed: 0, retried: 0, retriedDeleted: 0, retriedLeft: 0 })),
 }));
+// Agent 365 Step 5a: data-lifecycle sweeps expired Work IQ tokens; the sweep is
+// proved against a real schema in tests/integration/agent-365-work-iq-token.test.ts.
+jest.mock('@/app-layer/usecases/agent-365-work-iq', () => ({
+    deleteExpiredWorkIqTokens: jest.fn(async () => 0),
+}));
+// Step 5b2: and expired Work IQ tool lists, proved in
+// tests/integration/agent-365-work-iq-tool-review.test.ts.
+jest.mock('@/app-layer/usecases/agent-365-work-iq-tool-review', () => ({
+    deleteExpiredWorkIqToolLists: jest.fn(async () => 0),
+}));
 jest.mock('@/app-layer/jobs/nvd-cve-sync', () => ({
     runNvdCveSync: jest.fn(async () => ({
         fetched: 0, upserted: 0, skipped: 0, matched: 0, windowStart: 'a', windowEnd: 'b',

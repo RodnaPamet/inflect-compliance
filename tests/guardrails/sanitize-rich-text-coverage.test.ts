@@ -236,6 +236,11 @@ const RICH_TEXT_COVERAGE: Readonly<
     // arriving over a public shared-pack token; sanitised at the single
     // addShareComment write seam before the Epic B middleware encrypts it.
     AuditPackShareComment: { usecases: ['src/app-layer/usecases/audit-readiness/sharing.ts'], sanitizer: 'sanitizePlainText' },
+    // Inflect Business P03.1 — CRM. A lead's enquiry and a timeline note are
+    // free text, sanitised as plain text by `crmText` in records.ts, the one
+    // helper leads.ts (the enquiry) and timeline.ts (a note) store them through.
+    CrmLead: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
+    CrmTimelineEvent: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,
@@ -268,6 +273,9 @@ const RICH_TEXT_COVERAGE: Readonly<
  * text — sanitisation does not apply. Each carries a written reason.
  */
 const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
+    CrmPerson:
+        'An e-mail address and a phone number (Inflect Business P03.1): validated to that shape by ' +
+        'crmEmail / crmPhone in usecases/crm/records.ts before they are stored, never free text.',
     AuditPackItem:
         'snapshotJson is a machine-built JSON string (#5150) — `JSON.stringify` '
         + 'of a frozen row, never typed by a person and never rendered as markup. '
@@ -299,6 +307,15 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'tokenEncrypted is the OAuth payload a provider issued (access token, ' +
         'refresh token, expiry) as machine-built JSON. Never typed by a person, ' +
         'never rendered; sanitising it would corrupt the credential (#5937).',
+    Agent365WorkIqToken:
+        'tokenEncrypted is the access token Entra issued for one agent run ' +
+        '(Agent 365 Step 5a). Machine-issued, never typed by a person, never ' +
+        'rendered; sanitising it would corrupt the credential.',
+    Agent365WorkIqToolCatalogue:
+        'toolsJson is the tool list a Work IQ server returned to a reviewer ' +
+        '(Agent 365 Step 5b2), machine-built JSON kept 15 minutes for pinning. ' +
+        'Never typed by a person; its hashes are what a pin records, so ' +
+        'sanitising it would make every pin disagree with the live server.',
     WorkflowRun:
         'contextJson/summary are engine-internal accumulated state — a JSON ' +
         'snapshot of read-tool outputs (tenant data already sanitised at its own ' +

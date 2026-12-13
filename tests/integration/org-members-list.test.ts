@@ -53,6 +53,7 @@ describeFn('Epic O-4 — listOrgMembers usecase (DB-backed)', () => {
             canSetThreatLevel: true,
             canSetMaturity: true,
             canManageAgentSwitches: true,
+            canManageModules: true,
             canManageOwners: false,
             canSwitchEvalNightlies: false,
             },

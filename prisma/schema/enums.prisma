@@ -165,6 +165,19 @@ enum OrgAuditAction {
   /// An organization's product edition changed (Infleqt Audit 0b). Written by
   /// `usecases/org-product-edition.ts`, the column's only writer.
   ORG_PRODUCT_EDITION_CHANGED
+  /// A module (CRM, ERP) granted to or withdrawn from an organization by the
+  /// platform operator (Inflect Business P02.1, U26). Written by
+  /// `usecases/org-module-grants.ts`, the grant tables' only writer.
+  ORG_MODULE_GRANTED
+  ORG_MODULE_REVOKED
+  /// An organization admin switched a granted module off, or back on, for one
+  /// of the organization's workspaces (U26). Names the workspace by id.
+  ORG_MODULE_WORKSPACE_OPTED_OUT
+  ORG_MODULE_WORKSPACE_OPTED_IN
+  /// The platform operator put an organization in explicit module policy
+  /// (P02.1b): its workspaces reach Platform and their granted modules only.
+  /// One-way; written only while the organization has no live workspace.
+  ORG_MODULE_POLICY_EXPLICIT
 }
 
 enum MembershipStatus {
@@ -2632,4 +2645,106 @@ enum LegacyAliasClassification {
 enum ProductEdition {
   COMPLIANCE
   AUDIT
+}
+
+/// A module granted to an organization beside its product edition (Inflect
+/// Business P02, U26). GRC and Audit are not here: they are the edition.
+enum GrantedModule {
+  CRM
+  ERP
+}
+
+/// An organization's module policy mode (Inflect Business P02.1b, decision D2
+/// of docs/inflect-business/module-contracts.md). LEGACY: the edition decides
+/// GRC and Audit, as before P02. EXPLICIT: only the Platform surfaces and the
+/// granted modules; never moves back to LEGACY.
+enum ModulePolicyMode {
+  LEGACY
+  EXPLICIT
+}
+
+// ─── Inflect Business CRM (P03) ─────────────────────────────────────────────
+// CRM's records live in crm.prisma; their enums live here, as every enum does.
+
+/// Where a customer relationship stands. PROSPECT until a lead is converted
+/// into it or it is marked a customer by hand; INACTIVE keeps the record.
+enum CrmAccountStatus {
+  PROSPECT
+  CUSTOMER
+  INACTIVE
+}
+
+/// Who may see a CRM record. TEAM: everybody in the workspace with CRM's view
+/// key. PRIVATE: only its owner; never in another person's list, search or
+/// match suggestions.
+enum CrmRecordVisibility {
+  TEAM
+  PRIVATE
+}
+
+/// Where a CRM record came from.
+enum CrmRecordSource {
+  MANUAL
+  FORM
+  IMPORT
+}
+
+/// A lead's lifecycle. NEW → QUALIFIED → CONVERTED, or DISQUALIFIED from NEW
+/// or QUALIFIED. CONVERTED is final and carries exactly one result.
+enum CrmLeadStatus {
+  NEW
+  QUALIFIED
+  CONVERTED
+  DISQUALIFIED
+}
+
+/// A company identifier an account carries. Unique per workspace, kind and
+/// jurisdiction once verified.
+enum CrmIdentifierKind {
+  COMPANY_NUMBER
+  VAT_NUMBER
+}
+
+/// What a timeline entry records. Ids only in `dataJson`; a note's text is the
+/// one free-text field, encrypted.
+enum CrmTimelineKind {
+  ACCOUNT_CREATED
+  PERSON_CREATED
+  PERSON_LINKED
+  LEAD_CREATED
+  LEAD_ASSIGNED
+  LEAD_QUALIFIED
+  LEAD_DISQUALIFIED
+  LEAD_CONVERTED
+  NOTE
+  /// Another submission of an intake form, added to a lead already open (P03.1b).
+  ENQUIRY_RECEIVED
+}
+
+/// An intake form's state. DRAFT until first published; PAUSED and ARCHIVED
+/// refuse submissions; ARCHIVED is final.
+enum CrmIntakeFormStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+  ARCHIVED
+}
+
+/// What a submission did: made a lead, or added to a lead already open for the
+/// same contact.
+enum CrmIntakeOutcome {
+  NEW_LEAD
+  ADDED_TO_OPEN_LEAD
+}
+
+/// The channel a contact point is.
+enum CrmContactChannel {
+  EMAIL
+  PHONE
+}
+
+/// A consent fact: granted for a purpose, or withdrawn.
+enum CrmConsentKind {
+  GRANTED
+  WITHDRAWN
 }

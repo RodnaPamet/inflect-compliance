@@ -57,6 +57,7 @@ describeFn('Portfolio overview orchestrator — single-fetch (DB-backed)', () =>
             canSetThreatLevel: true,
             canSetMaturity: true,
             canManageAgentSwitches: true,
+            canManageModules: true,
             canManageOwners: false,
             canSwitchEvalNightlies: false,
             },

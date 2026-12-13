@@ -4,8 +4,10 @@ inflect · microsoft agent 365 · design v1 · 2026-12-12
 
 > **Status: living design** — research into Microsoft Agent 365 (the SDK, the
 > CLI, Entra Agent ID, the observability service and the Work IQ tools) and the
-> plan for how Inflect's agentic engine joins that ecosystem. Nothing is built
-> yet. The **Current state** section is true today; the **Roadmap** section is
+> plan for how Inflect's agentic engine joins that ecosystem. Step 1 (the
+> blueprint connection) and Step 2 (agent identities, the run gate, the agent
+> page card and the retirement disable) are
+> built. The **Current state** section is true today; the **Roadmap** section is
 > the plan, one pull request per step, under the epic issue that links this
 > document. Facts were read on 2026-12-12 from Microsoft Learn
 > (`learn.microsoft.com/en-us/microsoft-agent-365/…`, `…/entra/agent-id/…`,
@@ -51,8 +53,126 @@ nothing the register has not granted.
 
 ## Current state (true today)
 
-- No code, connection, table or setting refers to Agent 365. Nothing is sent
-  to Microsoft by the agentic engine.
+- **The `microsoft-agent-365` connection exists** (Step 1,
+  `src/app-layer/integrations/providers/microsoft-agent-365/`). It stores the
+  customer's Entra tenant id, the blueprint's client id (both GUIDs, held at
+  save) and a client secret. Its Test makes one client-credentials token
+  request to `login.microsoftonline.com` for Microsoft Graph and reads the
+  issued token's `tid`, `appid` / `azp` and `roles`: valid only for this
+  tenant, this application and `AgentIdentity.CreateAsManager`. A token whose
+  claims cannot be read is refused, not passed. It creates nothing in the
+  tenant and writes nothing in Inflect. It uses the generic connection form on
+  Admin → Integrations, because it has no host field to hide.
+- **A registered agent can be given an Entra agent identity** (Step 2,
+  `usecases/agent-entra-identity.ts`, the only writer of `AgentEntraIdentity`;
+  `POST/DELETE /api/t/:slug/admin/agents/:agentId/agent-365` under
+  `admin.agent_registry`, a person only). Registering claims the agent with a
+  PENDING row, creates the identity through the blueprint
+  (`POST /beta/servicePrincipals/microsoft.graph.agentIdentity`, named
+  `Inflect: <agent> (<agent id>)`) with the owner as sponsor, and records it
+  ACTIVE; removing deletes it in Entra and marks the row DELETED. The sponsor
+  is the owner's Entra object id from the Entra directory sync of the SAME
+  tenant, by exact email, exactly one account; otherwise nothing is created.
+- **The agent page shows it.** The Microsoft Agent 365 card on the agent's
+  overview (`tabs/Agent365IdentityCard.tsx`, register key to read) shows the
+  state, the Entra object id and the dates, and offers Register, Remove and
+  "Disable in Entra" only where the server's own `offers` say so
+  (`getAgentEntraIdentity` returns them for the viewer).
+- **Retirement disables the identity.** After `retireRegisteredAgent` commits,
+  it sets the identity's `accountEnabled` to false
+  (`PATCH /beta/servicePrincipals/{id}`) and records the row DISABLED, audited
+  `AGENT_ENTRA_IDENTITY_DISABLED`; an identity already gone is recorded
+  DELETED. It never throws and never undoes the retirement: a disable Graph
+  does not confirm leaves the row ACTIVE, and the card offers the retry
+  (`PATCH …/agent-365`, a RETIRED agent only). The only body this product ever
+  PATCHes is `{ "accountEnabled": false }`.
+- **Run admission reads Entra for a registered agent.** `startWorkflowRun` and
+  every queued segment ask `agentEntraIdentityRunRefusal`: an agent with an
+  ACTIVE identity whose Entra account is disabled, deleted or unreadable, or
+  whose connection is disabled, is refused by name; an agent with none is not
+  read. Nothing in Inflect changes when Entra disables it.
+- **An owner can opt in to the export, and runs are queued** (Step 3a,
+  `usecases/agent-365-telemetry-setting.ts`, the only writer of the opt-in
+  columns and, besides the trigger, of `Agent365TelemetryExport`;
+  `GET/PUT /api/t/:slug/admin/agent-365-telemetry` under
+  `admin.tenant_lifecycle`, a person only; the section on Admin → AI
+  features). Turning it on needs the acknowledgement and exactly one enabled
+  Agent 365 connection; it records who acknowledged and when, and a CHECK
+  refuses an enabled switch that names nobody. Turning it off is always
+  allowed and cancels every pending export in the same transaction. While it
+  is on, the SECURITY DEFINER trigger `agent365_telemetry_enqueue()` inserts
+  one PENDING export when a run of an agent with an ACTIVE identity reaches
+  COMPLETED, ABORTED, FAILED or EMPTY_CATALOGUE (at update or at insert), at
+  most one per run. `app_user` holds no INSERT on the table.
+- **Queued runs are sent** (Step 3b, `usecases/agent-365-telemetry-export.ts`,
+  run every two minutes by the `agent-365-telemetry-export` job). Each due row
+  is claimed with a lease, re-checked (opt-in on, identity ACTIVE, or it is
+  CANCELLED), and sent with the agent identity's own token: the blueprint's
+  token-exchange token with `fmi_path` naming the identity, exchanged for the
+  observability audience, and refused unless the final token is app-only, for
+  that audience, that agent and that tenant
+  (`providers/microsoft-agent-365/observability.ts`). Eligibility is read
+  first; a 503 there is "ask again". The spans are one `invoke_agent` root,
+  one `chat` per decision row and one `execute_tool` per tool step, built by
+  the pure `src/lib/agentic/agent365-otlp.ts` from stored rows only: the
+  run's input and summary, each model reply, each tool's arguments; a prompt
+  and a tool result go as placeholders naming their digest, and every text
+  passes `guardEgress` first. The row settles from the service's per-sink
+  answer, never from the 200 alone: SENT (a sink sent, none rejected),
+  REJECTED, REFUSED (the token or the service; `MISSING_OTELWRITE_ROLE` by
+  name), NOT_ELIGIBLE (not eligible, or no sink routed it), or FAILED after
+  six attempts of back-off. The owner's section counts the last 30 days and
+  words the latest problem. Metric: `agent365.telemetry.export.outcome`.
+- **A member can sign in with Microsoft for Work IQ, for one run** (Step 5a,
+  `usecases/agent-365-work-iq.ts`, the only writer of `Agent365WorkIqToken`;
+  `GET/POST/DELETE /api/t/:slug/agent-365/work-iq` and the callback
+  `/api/integrations/agent-365/work-iq/callback`; the Work IQ section inside
+  the agent's Agent 365 card). The connection names the customer's own
+  sign-in app (`workIqClientId`, `workIqClientSecret`, optional
+  `workIqUserScope`, default `api://<blueprint>/access_agent`). The round trip
+  is authorization code with PKCE, bound to the browser and the member by a
+  sealed cookie, and asks for no `offline_access`, so no refresh token exists.
+  The token is kept only if Entra issued it in the blueprint's tenant, for the
+  blueprint, delegated, and for the member's OWN account: its object id must
+  equal the member's account in that tenant's Entra directory sync (exact
+  email, one account), the sponsor's match; otherwise nothing is stored and
+  the failure is audited by code. It is encrypted (Epic B), staged until the
+  member's next run claims it (`claimWorkIqTokenForRun`, called by Step 5b),
+  ERASED by the trigger `agent365_work_iq_token_erase()` when that run
+  settles, at most two hours old, and swept by `data-lifecycle` once expired.
+- **A run can exchange its member's token for a Work IQ token** (Step 5b1,
+  `workIqTokenForRun` in `usecases/agent-365-work-iq.ts`, the exchange in
+  `providers/microsoft-agent-365/work-iq-obo.ts`). It reads the run's held
+  token, the run's agent and that agent's ACTIVE Entra identity, and the
+  connection the identity was made through, which must still name the same
+  Entra tenant and blueprint. Then two hops to the fixed Microsoft host: the
+  blueprint's token-exchange token (shared with the exporter, in
+  `entra-token-exchange.ts`), and the agent identity's on-behalf-of request
+  with the member's token as the assertion, for
+  `api://workiq.svc.cloud.microsoft/.default`. The issued token is refused
+  unless it is delegated (`scp`), for Work IQ (the URI or its application id
+  as `aud`), for the run's member (`oid`), issued to the agent identity
+  (`appid`/`azp`) and in the tenant (`tid`). Nothing is stored, and no
+  transaction is held across Entra. Nothing calls it yet: the claim at run
+  admission comes with the reads in 5b3, so no run claims a member's token
+  before something uses it.
+- **Work IQ's tools are reviewed with the reviewer's own sign-in** (Step 5b2,
+  `usecases/agent-365-work-iq-tool-review.ts`, the only writer of
+  `Agent365WorkIqToolCatalogue`; owner decisions of 2026-12-13). A Work IQ
+  server is an `mcp-server` connection whose URL host is
+  `workiq.svc.cloud.microsoft` (`work-iq-server.ts`); it is never called with a
+  stored credential (`authorizationFor` refuses, and the generic Test reports
+  why without contacting anything). On Agents → External tools, a person with
+  the register key signs in with Microsoft through the customer's sign-in app,
+  which asks Work IQ's scope directly, so the app must carry Work IQ's
+  delegated permissions with consent. The callback is 5a's (one redirect URI;
+  the sealed flow names its purpose and the connection), checks the account is
+  the reviewer's own as 5a does, reads `tools/list` ONCE, and keeps only the
+  definitions, encrypted, for 15 minutes (a CHECK holds the bound), never the
+  token. Approval pins from that list through the ordinary approval; without
+  one the catalogue answers 409 `WORK_IQ_TOOLS_NOT_READ`. Nothing is offered
+  to a run yet: `resolveGrantedExternalTools` skips a Work IQ connection until
+  5b3, and writes stay withheld until 5b4.
 - The building blocks the plan reuses exist:
   - the `entra-id` connection provider
     (`src/app-layer/integrations/providers/entra-id/`), a customer-owned app
@@ -72,6 +192,18 @@ nothing the register has not granted.
   and the Flue telemetry span names (`invoke_agent`, `chat`, `execute_tool`)
   carry **no content** by rule. That rule stays. The Agent 365 export is a
   separate, opt-in path (decision 2).
+- **A harness scan links the Entra identities Inflect created** (Step 4,
+  first part; owner decision 2026-12-13). When a signed harness report names
+  `entra:sp:<objectId>` and that object id is an ACTIVE `AgentEntraIdentity`
+  of a live register row in the same workspace, the ingest links the
+  discovered agent to that row, under the registration intake's own rule
+  (#3712): a report naming another live row wins, a complete scan closes
+  SHADOW_AGENT and an incomplete one holds it, and a RETIRED or deleted agent
+  links nothing. When the intake's record and the identity name different
+  rows, neither links. Either disagreement is audited against the identity's
+  agent (`AGENT_ENTRA_IDENTITY_LINK_CONFLICT`). The decision is the pure
+  `src/lib/agentic/entra-identity-harness-link.ts`, handed to the scanner
+  package's planner as intake claims, so no rule is copied.
 
 ## What Agent 365 is, as documented
 
@@ -200,10 +332,10 @@ Four rules hold every step:
 - **Fixed hosts.** `login.microsoftonline.com`, `graph.microsoft.com` and
   `agent365.svc.cloud.microsoft`, each a `vendorOrigin` constant reached
   through `safeFetch`. No tenant value names a host.
-- **Writes into the customer's tenant go through the external write ladder.**
-  Creating, disabling and deleting an agent identity are writes in somebody
-  else's directory, exactly like the service-principal disable: a rung per
-  connection, a journal row per write, DRY_RUN before AUTOMATIC.
+- **Writes into the customer's tenant are direct, audited and asked for.**
+  Owner decision of 2026-12-12: the connection is the consent, so creating and
+  deleting an agent identity do not use the external write ladder. Each is a
+  person's explicit act on one agent, and each writes an audit row.
 - **Unknown is never zero.** An export answered 200 is "accepted"; a missing
   licence, a dropped span or an unread identity is reported as unknown, never
   as success.
@@ -228,14 +360,21 @@ Answered on 2026-12-12:
    agent-identity source and its findings arrive through the existing signed
    harness report and ingest. That needs a scanent release first.
 
-Still open, and asked when the step that needs them starts:
+Answered on 2026-12-12 for Step 2 (#6337):
 
-- whether an ACTIVE agent gets an Entra identity automatically or only when a
-  person registers it with Agent 365 (Step 2);
-- what a sponsor is when the agent's owner has no Entra account that the
-  directory sync can match exactly (Step 2);
-- whether disabling an agent identity in Entra should also engage an Inflect
-  kill switch, or only refuse runs while it lasts (Step 2);
+5. **Registration is explicit per agent.** A person holding the register key
+   registers one agent; nothing is created that nobody asked for.
+6. **The owner is the sponsor, or nothing is created.** Matched in the Entra
+   directory sync by exact email, exactly one account, same tenant.
+7. **An identity Entra reports disabled refuses runs**, and changes nothing in
+   Inflect; re-enabling it in Entra restores the agent.
+8. **No write ladder** for identity writes: direct, audited.
+9. **Retiring an agent disables its identity** in Entra, right after the
+   retirement commits; it is not deleted, so the record stays in the
+   customer's directory.
+
+Still open, and asked when the step that needs it starts:
+
 - how the sub-processor register describes the export (Microsoft acts for the
   customer, in a destination the customer chose) (Step 3).
 
@@ -245,31 +384,35 @@ One pull request per step, each with its tests and an implementation note.
 
 - **Step 1 — the `microsoft-agent-365` connection.** A connection provider for
   the customer's own blueprint: Entra tenant id, blueprint client id, client
-  secret. Its Test acquires a blueprint token and reads the blueprint's own
-  principal, and writes nothing. Fixed hosts. Card-owned, like the Anthropic
-  workspace card.
-- **Step 2 — agent identities.** A tenant-scoped table, one row per registered
-  agent, holding the Entra agent identity's object id, app id and blueprint,
-  with one write seam. Create, disable and delete go through the external write
-  ladder. The owner becomes the sponsor through the Entra directory sync (exact
-  email, exactly one account). Retirement disables the identity in the cascade.
-  Run admission reads the identity and refuses a run whose identity Entra
-  reports disabled.
-- **Step 3 — the observability export.** The OWNER opt-in and acknowledgement;
-  an outbox written when a run settles; a job that builds the `invoke_agent`
+  secret. Its Test acquires a blueprint token and reads its tenant,
+  application and permission claims, and writes nothing. Fixed hosts. Built.
+- **Step 2 — agent identities.** Built: the table, register and remove, the
+  run gate, the agent page's card, and retirement disabling the identity.
+- **Step 3 — the observability export.** Built: the OWNER opt-in and
+  acknowledgement, the outbox written when a run settles (3a), and a job that
+  builds the `invoke_agent`
   root, one `chat` span per model call and one `execute_tool` span per tool
   call from the run's ledger and decision log, scans content, gets the agent
   identity's token and posts to the fixed endpoint. Outcomes are counted as
   accepted, refused or failed, never as ingested.
-- **Step 4 — inventory through scanent.** A scanent source reading the
-  catalogue packages and the agent identities, a scanent release, then the
-  contract version bump and the source-kind classification here, so a
-  Microsoft-side agent Inflect does not know about arrives as a discovered
-  agent.
-- **Step 5 — Work IQ tools.** A spike first: on-behalf-of tokens for an
-  interactive run by a member signed in with Microsoft, Work IQ servers as
-  external MCP connections behind the funnel, each a read or write tool
-  classified as any external tool is.
+- **Step 4 — inventory through scanent.** The link of Inflect's own Entra
+  identities is built (4a). Still to come: a scanent source reading the
+  catalogue packages and the agent identities (the scanent session's, by
+  owner decision of 2026-12-13), a scanent release, then the contract version
+  bump and the source-kind classification here, so a Microsoft-side agent
+  Inflect does not know about arrives as a discovered agent.
+- **Step 5 — Work IQ tools.** The spike is done (#6340). 5a is built: the
+  member's own sign-in through the customer's app and the per-run token. 5b1
+  is built: the agent on-behalf-of exchange. 5b2 is built: the unified Work IQ
+  MCP server as an external connection, its tools read and pinned with the
+  reviewer's own sign-in. 5b3: reads in a run behind the funnel, on the
+  on-behalf-of token, and the claim at run admission. 5b4: writes (owner
+  decisions of 2026-12-13): at AUTOMATIC a write
+  is sent inside the run as the member; at PROPOSE_ONLY it is sent when a
+  person approves it, under the approver's own fresh Work IQ sign-in and in
+  their name; the background external-write dispatch never sends one. The
+  person pinning the tool list signs in with Microsoft for that one
+  `tools/list` read, and the token is never stored (5b2).
 - **Step 6 — Teams and Outlook.** A messaging endpoint speaking the Activity
   protocol, as a new run trigger that maps the sender to a member and starts
   the agent's run with that member's authority.

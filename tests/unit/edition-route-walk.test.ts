@@ -57,7 +57,9 @@ import {
     type EditionSideDoor,
 } from '@/lib/edition/edition';
 import { assertEditionAdmitsRequest } from '@/lib/edition/tenant-edition';
+import { classifyModulePath, orgModuleOfPathname } from '@/lib/modules/gate';
 import { repoFiles, repoRelative, REPO_ROOT } from '../helpers/repo-files';
+import { SIDE_DOORS } from '../helpers/edition-side-doors';
 import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 
 const mockGetToken = getToken as jest.Mock;
@@ -123,6 +125,19 @@ function req(pathname: string, method = 'GET') {
 interface EdgeOutcome {
     passed: boolean;
     refusedByEdition: boolean;
+    /** Refused by the module gate (Inflect Business P01), which is asked before the edition. */
+    refusedByModule: boolean;
+    /**
+     * Refused by an External auditor's own gate, which answers every path
+     * outside its namespace before the module gate does (set for module paths
+     * only).
+     */
+    refusedByOwnScope?: boolean;
+}
+
+/** A page or API path under a granted module's root (`crm`, `erp`). */
+function isModulePath(pathname: string): boolean {
+    return classifyModulePath(pathname).kind === 'module';
 }
 
 async function atEdge(token: object, pathname: string): Promise<EdgeOutcome> {
@@ -130,6 +145,23 @@ async function atEdge(token: object, pathname: string): Promise<EdgeOutcome> {
     const res = await middleware(req(pathname), {} as any);
     const passed = res.headers.get('x-middleware-next') === '1';
     let refusedByEdition = false;
+    if (isModulePath(pathname)) {
+        // The module gate answers before the edition, for every edition: an
+        // API path is a 404 `not_found`, a page a 303 to the workspace's home.
+        // The edition gate never sees the request, so it never refuses it. An
+        // External auditor's own gate answers before the module gate.
+        const body = pathname.startsWith('/api/')
+            ? ((await res.clone().json().catch(() => ({}))) as { error?: string })
+            : {};
+        const location = new URL(res.headers.get('location') ?? 'http://x/').pathname;
+        const refusedByModule = pathname.startsWith('/api/')
+            ? res.status === 404 && body.error === 'not_found'
+            : res.status === 303 && location === '/t/acme/dashboard';
+        const refusedByOwnScope = pathname.startsWith('/api/')
+            ? res.status === 403 && body.error === 'external_auditor_scope'
+            : res.status === 303 && location === '/t/acme/external-audit';
+        return { passed, refusedByEdition: false, refusedByModule, refusedByOwnScope };
+    }
     if (pathname.startsWith('/api/')) {
         if (res.status === 403) {
             const body = await res
@@ -142,7 +174,7 @@ async function atEdge(token: object, pathname: string): Promise<EdgeOutcome> {
         refusedByEdition =
             res.status === 303 && new URL(res.headers.get('location') ?? 'http://x/').pathname === '/t/acme/dashboard';
     }
-    return { passed, refusedByEdition };
+    return { passed, refusedByEdition, refusedByModule: false };
 }
 
 const URLS = [...pages.map(pageUrlOf), ...apiRoutes.map(apiUrlOf)];
@@ -190,6 +222,10 @@ describe('1. the edge, as every role, in an Infleqt Audit workspace', () => {
             const out = await atEdge(tokenFor('OWNER', 'AUDIT'), url);
             if (editionAdmitsTenantPath('AUDIT', url)) {
                 if (!out.passed) notPassed.push(url);
+            } else if (isModulePath(url)) {
+                // Off the allowlist too, but the module gate refuses it first;
+                // held by the module walk below.
+                if (!out.refusedByModule) notRefusedByEdition.push(url);
             } else if (!out.refusedByEdition && !(url in EDGE_PUBLIC_SIDE_DOORS)) {
                 notRefusedByEdition.push(url);
             }
@@ -225,6 +261,28 @@ describe('2. nothing changes for any other workspace', () => {
             if (plain.passed !== neighbour.passed || neighbour.refusedByEdition) changed.push(url);
         }
         expect(changed).toEqual([]);
+    });
+});
+
+describe('2b. the module gate is asked before the edition, for every edition (Inflect Business P01)', () => {
+    const moduleUrls = URLS.filter(isModulePath);
+
+    it('walks the module pages and API routes on disk', () => {
+        expect(moduleUrls.length).toBeGreaterThanOrEqual(6);
+        expect(moduleUrls.some((u) => u.startsWith('/api/t/acme/crm/'))).toBe(true);
+        expect(moduleUrls.some((u) => u.startsWith('/t/acme/erp'))).toBe(true);
+    });
+
+    it.each(ROLES)('%s: no module path passes for a workspace holding no module, in either edition, and the module gate (or an External auditor\'s own gate) is what refuses it', async (role) => {
+        const wrong: string[] = [];
+        for (const url of moduleUrls) {
+            for (const token of [tokenFor(role), tokenFor(role, 'AUDIT')]) {
+                const out = await atEdge(token, url);
+                const refused = role === 'EXTERNAL_AUDITOR' ? out.refusedByOwnScope : out.refusedByModule;
+                if (out.passed || !refused || out.refusedByEdition) wrong.push(url);
+            }
+        }
+        expect(wrong).toEqual([]);
     });
 });
 
@@ -349,6 +407,8 @@ const API_DIRS: Record<string, string> = {
     a2a: 'Side door: `a2a`.',
     trust: 'Side door: `trust-center`.',
     'vendor-assessment': 'Side door: `vendor-assessment`.',
+    'crm-intake':
+        'Public CRM intake form by its publicId: a module surface, refused (404) unless the form’s workspace holds CRM, which no audit-edition workspace can (P03.1b).',
     webhooks: 'Side door: `integration-inbound`.',
     integrations: 'Side door: `integration-inbound`, except the calendar callbacks, which the edition keeps.',
     audit: 'Public audit-pack share link: Audits are in the edition.',
@@ -388,55 +448,6 @@ const PAGE_DIRS: Record<string, string> = {
 const EDGE_PUBLIC_SIDE_DOORS: Record<string, EditionSideDoor> = {
     '/api/t/acme/devices/report': 'device-report',
 };
-
-/**
- * Each side-door route or page, the door it is, and the file that refuses it.
- * The refusal is a call naming the door: `sideDoorTenantWhere('door')`,
- * `tenantRefusesSideDoor(…, 'door')` or `editionAdmitsSideDoor(…, 'door')`.
- */
-const SIDE_DOORS: ReadonlyArray<{ readonly route: RegExp; readonly door: EditionSideDoor; readonly refusedIn: string }> = [
-    { route: /^src\/app\/api\/mcp\/(route|token\/route)\.ts$/, door: 'mcp', refusedIn: 'src/lib/mcp/auth.ts' },
-    {
-        route: /^src\/app\/api\/mcp\/(entra-grant|entra-service-principal)\/route\.ts$/,
-        door: 'integration-inbound',
-        refusedIn: 'src/app-layer/usecases/entra-grant-auth.ts',
-    },
-    {
-        route: /^src\/app\/api\/a2a\/\[tenantSlug\]\/(\.well-known\/.*|agent-card\.json)\/route\.ts$/,
-        door: 'a2a',
-        refusedIn: 'src/app-layer/usecases/a2a-agent-card.ts',
-    },
-    {
-        route: /^src\/app\/api\/a2a\/\[tenantSlug\]\/(route|rest\/.*\/route|peers\/.*\/route)\.ts$/,
-        door: 'a2a',
-        refusedIn: 'src/app-layer/usecases/a2a-inbound.ts',
-    },
-    { route: /^src\/app\/api\/a2a\/\[tenantSlug\]\/token\/route\.ts$/, door: 'a2a', refusedIn: 'src/app-layer/usecases/a2a-host-consumer-token.ts' },
-    {
-        route: /^src\/app\/api\/a2a\/\[tenantSlug\]\/invitations\/route\.ts$/,
-        door: 'a2a',
-        refusedIn: 'src/app-layer/usecases/peer-invitations.ts',
-    },
-    { route: /^src\/app\/(api\/)?trust\/.*\.tsx?$/, door: 'trust-center', refusedIn: 'src/lib/trust-center/gated.ts' },
-    { route: /^src\/app\/trust\/.*\.tsx?$/, door: 'trust-center', refusedIn: 'src/lib/trust-center/public.ts' },
-    {
-        route: /^src\/app\/(api\/)?vendor-assessment\/.*\.tsx?$/,
-        door: 'vendor-assessment',
-        refusedIn: 'src/lib/security/external-assessment-access.ts',
-    },
-    { route: /^src\/app\/api\/webhooks\/sharepoint\/route\.ts$/, door: 'integration-inbound', refusedIn: 'src/app/api/webhooks/sharepoint/route.ts' },
-    {
-        route: /^src\/app\/api\/integrations\/webhooks\/\[provider\]\/route\.ts$/,
-        door: 'integration-inbound',
-        refusedIn: 'src/app-layer/usecases/webhook-processor.ts',
-    },
-    ...(['workday', 'orangehrm', 'sharepoint', 'mcp-server'] as const).map((p) => ({
-        route: new RegExp(`^src/app/api/integrations/${p}/callback/route\\.ts$`),
-        door: 'integration-inbound' as const,
-        refusedIn: `src/app/api/integrations/${p}/callback/route.ts`,
-    })),
-    { route: /^src\/app\/api\/t\/\[tenantSlug\]\/devices\/report\/route\.ts$/, door: 'device-report', refusedIn: 'src/lib/auth/device-token-auth.ts' },
-];
 
 /** Not routes: where a door is refused for every caller of a usecase. */
 const NON_ROUTE_REFUSALS: ReadonlyArray<{ readonly door: EditionSideDoor; readonly refusedIn: string }> = [
@@ -571,6 +582,12 @@ async function orgAtEdge(token: object, pathname: string): Promise<EdgeOutcome> 
     mockGetToken.mockResolvedValue(token);
     const res = await middleware(req(pathname), {} as any);
     const passed = res.headers.get('x-middleware-next') === '1';
+    // An organization's module page (P01.4) goes home from the module gate
+    // while no workspace anywhere holds the module.
+    const refusedByModule =
+        orgModuleOfPathname(pathname) !== null &&
+        res.status === 303 &&
+        new URL(res.headers.get('location') ?? 'http://x/').pathname === '/org/firm';
     let refusedByEdition = false;
     if (pathname.startsWith('/api/')) {
         if (res.status === 403) {
@@ -581,8 +598,19 @@ async function orgAtEdge(token: object, pathname: string): Promise<EdgeOutcome> 
         refusedByEdition =
             res.status === 303 && new URL(res.headers.get('location') ?? 'http://x/').pathname === '/org/firm/tenants';
     }
-    return { passed, refusedByEdition };
+    return { passed, refusedByEdition, refusedByModule };
 }
+
+function setModuleAllowlists(crm: string | undefined, erp: string | undefined) {
+    if (crm === undefined) delete process.env.MODULE_PREVIEW_CRM_TENANTS;
+    else process.env.MODULE_PREVIEW_CRM_TENANTS = crm;
+    if (erp === undefined) delete process.env.MODULE_PREVIEW_ERP_TENANTS;
+    else process.env.MODULE_PREVIEW_ERP_TENANTS = erp;
+}
+
+/** The console's pages that are not a granted module's (those are 6b's). */
+const ORG_PRODUCT_URLS = ORG_URLS.filter((u) => orgModuleOfPathname(u) === null);
+const ORG_MODULE_URLS = ORG_URLS.filter((u) => orgModuleOfPathname(u) !== null);
 
 describe('6. the organization console of an audit firm', () => {
     it('walks the console on disk', () => {
@@ -594,7 +622,7 @@ describe('6. the organization console of an audit firm', () => {
 
     it.each(ORG_ROLES)('%s: the edition refuses exactly what is off the list, and nothing else', async (role) => {
         const wrong: string[] = [];
-        for (const url of ORG_URLS) {
+        for (const url of ORG_PRODUCT_URLS) {
             const out = await orgAtEdge(orgTokenFor(role, 'AUDIT'), url);
             const admitted = editionAdmitsOrgPath('AUDIT', url);
             if (admitted ? out.refusedByEdition || !out.passed : !out.refusedByEdition) wrong.push(url);
@@ -604,7 +632,7 @@ describe('6. the organization console of an audit firm', () => {
 
     it.each(ORG_ROLES)('%s: an organization with no edition is refused nowhere', async (role) => {
         const refused: string[] = [];
-        for (const url of ORG_URLS) {
+        for (const url of ORG_PRODUCT_URLS) {
             const out = await orgAtEdge(orgTokenFor(role), url);
             if (out.refusedByEdition || !out.passed) refused.push(url);
         }
@@ -625,5 +653,37 @@ describe('6. the organization console of an audit firm', () => {
         const layout = functionBodyOf(read('src/app/org/[orgSlug]/layout.tsx'), 'OrgLayout');
         expect(layout).toContain('editionAdmitsOrgPath(orgCtx.edition, pathname)');
         expect(layout).toContain('.get(PATHNAME_HEADER)');
+    });
+});
+
+describe('6b. an organization\'s module pages (Inflect Business P01.4)', () => {
+    afterEach(() => setModuleAllowlists(undefined, undefined));
+
+    it('walks them on disk', () => {
+        expect(ORG_MODULE_URLS.sort()).toEqual(['/org/firm/crm', '/org/firm/erp']);
+    });
+
+    it.each(ORG_ROLES)('%s: the module gate sends them home while no workspace holds the module, in either edition', async (role) => {
+        const wrong: string[] = [];
+        for (const url of ORG_MODULE_URLS) {
+            for (const token of [orgTokenFor(role), orgTokenFor(role, 'AUDIT')]) {
+                const out = await orgAtEdge(token, url);
+                if (out.passed || !out.refusedByModule || out.refusedByEdition) wrong.push(url);
+            }
+        }
+        expect(wrong).toEqual([]);
+    });
+
+    it.each(ORG_ROLES)('%s: once a workspace holds it, the page is the layout\'s to judge, and a grant never widens the edition', async (role) => {
+        setModuleAllowlists('acme', 'acme');
+        const wrong: string[] = [];
+        for (const url of ORG_MODULE_URLS) {
+            const plain = await orgAtEdge(orgTokenFor(role), url);
+            if (!plain.passed) wrong.push(`${url} (no edition)`);
+            const firm = await orgAtEdge(orgTokenFor(role, 'AUDIT'), url);
+            const admitted = editionAdmitsOrgPath('AUDIT', url);
+            if (admitted ? !firm.passed : !firm.refusedByEdition) wrong.push(`${url} (audit firm)`);
+        }
+        expect(wrong).toEqual([]);
     });
 });

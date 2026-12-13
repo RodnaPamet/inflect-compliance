@@ -12,6 +12,7 @@ import {
 } from '@/lib/auth/api-key-auth';
 import { badRequest, forbidden, notFound, unauthorized } from '@/lib/errors/types';
 import { assertEditionAdmitsRequest, readTenantEdition } from '@/lib/edition/tenant-edition';
+import { assertModuleAdmitsRequest } from '@/lib/server/module-grants.server';
 import { NOT_IN_EDITION, coerceEdition, editionAdmitsOrgPath } from '@/lib/edition/edition';
 import prisma from '@/lib/prisma';
 import { getOrgPermissions, getPermissionsForRole, parsePermissionsJson } from '@/lib/permissions';
@@ -202,6 +203,10 @@ export async function getTenantCtx(
     await assertNotExternalAuditor(ctx.membership.role, ctx.tenant.slug, req);
     // A Client reaches only its own namespace (Infleqt Audit 2a).
     await assertNotClient(ctx.membership.role, ctx.tenant.slug, req);
+    // A CRM or ERP path the workspace does not hold (Inflect Business P01.1,
+    // P02.1: flag, organization grant, no opt-out), asked BEFORE the edition:
+    // the Compliance edition admits every path.
+    await assertModuleAdmitsRequest(ctx.tenant, req);
     // The workspace's product edition (Infleqt Audit 0b): an API request for a
     // path outside it is refused here, the authority behind the edge's claim.
     await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
@@ -219,6 +224,10 @@ export async function getTenantCtx(
         membershipRole: ctx.membership.role,
         permissions: ctx.permissions,
         appPermissions: ctx.appPermissions,
+        // The modules this request holds (P02.2a), bound as `app.held_modules`
+        // for the task engine's row policy, read once by `resolveTenantContext`
+        // (which also switched off every key of a module not held, P02.2b).
+        heldModules: ctx.heldModules ?? [],
     };
 }
 
@@ -409,6 +418,7 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
     // those APIs are tenant-scoped.
     refuseExternalAuditorOutright(ctx.membership.role);
     refuseClientOutright(ctx.membership.role);
+    await assertModuleAdmitsRequest(ctx.tenant, req);
     await assertEditionAdmitsRequest({ organizationId: ctx.tenant.organizationId }, req);
 
     // Enrich the observability context with tenant and user info
@@ -423,6 +433,10 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
         membershipRole: ctx.membership.role,
         permissions: ctx.permissions,
         appPermissions: ctx.appPermissions,
+        // The modules this request holds (P02.2a), bound as `app.held_modules`
+        // for the task engine's row policy, read once by `resolveTenantContext`
+        // (which also switched off every key of a module not held, P02.2b).
+        heldModules: ctx.heldModules ?? [],
     };
 }
 
@@ -601,6 +615,9 @@ async function tryApiKeyAuth(req: NextRequest): Promise<RequestContext | null> {
     // A key other than `*` reaches only the paths its scopes name
     // (`src/lib/auth/api-key-path-scope.ts`); an unmapped path is refused.
     await assertApiKeyMayReachPath(result.ctx, { method: req.method, path: req.nextUrl.pathname });
+    // A CRM or ERP path the key's workspace does not hold (P01.1), before the
+    // edition, as for a session.
+    await assertModuleAdmitsRequest(result.apiKey.tenant, req);
     // The workspace's product edition (Infleqt Audit 0b): a key is refused a
     // path outside it as a session is, read from the organization the key's
     // own workspace row names.

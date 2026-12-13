@@ -28,6 +28,7 @@
  *   - `dueAt` is not on a {7,1,0}-day window (skipped silently).
  */
 import type { PrismaClient, Prisma } from '@prisma/client';
+import { keepRowsOfHeldModules } from '@/lib/server/module-grants.server';
 import { logger } from '@/lib/observability/logger';
 import { TERMINAL_TASK_STATUSES } from '../domain/task-status';
 import {
@@ -117,19 +118,26 @@ export async function processTaskDueNotifications(
     };
     if (tenantId) where.tenantId = tenantId;
 
-    const tasks = await db.task.findMany({
-        where,
-        select: {
-            id: true,
-            tenantId: true,
-            title: true,
-            key: true,
-            dueAt: true,
-            assigneeUserId: true,
-            tenant: { select: { slug: true } },
-        },
-        orderBy: { dueAt: 'asc' },
-    });
+    // Read through the owning client, which the task engine's row policy does
+    // not bind, so a module's task is kept only where its workspace holds the
+    // module now (Inflect Business P02.3): nobody is reminded of a CRM or ERP
+    // task in a workspace that has lost, or switched off, the module.
+    const tasks = await keepRowsOfHeldModules(
+        await db.task.findMany({
+            where,
+            select: {
+                id: true,
+                tenantId: true,
+                title: true,
+                key: true,
+                dueAt: true,
+                assigneeUserId: true,
+                sourceModule: true,
+                tenant: { select: { slug: true } },
+            },
+            orderBy: { dueAt: 'asc' },
+        }),
+    );
 
     const byWindow: Record<TaskDueWindow, number> = { week: 0, day: 0, today: 0 };
     let created = 0;
@@ -150,6 +158,7 @@ export async function processTaskDueNotifications(
                 key: task.key,
                 dueAt: task.dueAt,
                 assigneeUserId: task.assigneeUserId,
+                sourceModule: task.sourceModule,
             },
             now,
             tz,
