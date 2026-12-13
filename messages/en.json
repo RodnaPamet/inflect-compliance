@@ -13782,6 +13782,22 @@
         "fourEyesOwner": "This proposal needs two independent approvers, and you are the registered owner of the agent that made it. Someone else has to sign.",
         "fourEyesAlreadySigned": "You have already approved this proposal. A second approval has to come from a different person.",
         "fourEyesNotFound": "This proposal was not found."
+      },
+      "approveWithMicrosoft": "Approve and sign in with Microsoft",
+      "workIqWrite": {
+        "sent": "Approved, and Work IQ accepted the change, made in your name.",
+        "sent_outcome_unknown": "Approved and sent, but it is not known whether Work IQ made the change. The write journal records what came back.",
+        "not_sent": "Approved, but the write was not sent. The write journal records why.",
+        "signature_recorded": "Your approval was recorded. Another approver is still required, and they will sign in with Microsoft to send it.",
+        "approval_refused": "The approval was refused, so nothing was sent. The proposal is still pending.",
+        "record_changed": "The record changed after this write was proposed, so nothing was approved or sent.",
+        "flow_invalid": "The Microsoft sign-in could not be matched to this approval. Nothing was approved or sent; try again.",
+        "declined": "You declined the Microsoft sign-in. Nothing was approved or sent.",
+        "not_available": "Work IQ is not set up on this workspace, so nothing was approved or sent.",
+        "consent_required": "Work IQ needs an administrator’s consent in Microsoft before a write can be sent. Nothing was approved or sent.",
+        "exchange_failed": "Microsoft did not issue a Work IQ token. Nothing was approved or sent.",
+        "not_your_account": "You signed in with a Microsoft account that is not yours in this workspace. Nothing was approved or sent.",
+        "no_directory_match": "Your account could not be found in the workspace’s Entra directory sync. Nothing was approved or sent."
       }
     },
     "runs": {
@@ -20648,6 +20664,7 @@
       "AGENT365_WORK_IQ_DISCONNECTED": "Microsoft sign-in for Work IQ removed",
       "AGENT365_WORK_IQ_TOOLS_READ": "Work IQ tools read with a Microsoft sign-in",
       "AGENT365_WORK_IQ_TOOLS_READ_FAILED": "Reading Work IQ tools with a Microsoft sign-in failed",
+      "AGENT365_WORK_IQ_WRITE_APPROVAL_FAILED": "Approving a Work IQ write with a Microsoft sign-in failed",
       "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed",
       "CRM_ACCOUNT_CREATED": "CRM account created",
       "CRM_ACCOUNT_UPDATED": "CRM account updated",

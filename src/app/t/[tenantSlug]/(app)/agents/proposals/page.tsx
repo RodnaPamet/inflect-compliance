@@ -11,6 +11,10 @@ import {
 } from '@/app-layer/usecases/agent-proposal-queue';
 import { isProposalExpired } from '@/lib/agentic/proposal-expiry';
 import { viewerMayApproveProposal } from '@/lib/agentic/proposal-approve-permission';
+import {
+    WORK_IQ_WRITE_APPROVAL_OUTCOMES,
+    isWorkIqWriteProposal,
+} from '@/app-layer/usecases/agent-365-work-iq-write-approval';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity, mayReadAgentInventory } from '@/lib/permissions';
 
@@ -34,7 +38,7 @@ export default async function AgentProposalsPage({
      * directly by its own tests, and a required prop would make the queue's
      * behaviour depend on a caller remembering to pass an empty object.
      */
-    searchParams?: Promise<{ proposal?: string | string[] }>;
+    searchParams?: Promise<{ proposal?: string | string[]; workiqwrite?: string | string[] }>;
 }) {
     const { tenantSlug } = await params;
     /*
@@ -53,6 +57,12 @@ export default async function AgentProposalsPage({
     */
     const sp = (await searchParams) ?? {};
     const focusedProposalId = (Array.isArray(sp.proposal) ? sp.proposal[0] : sp.proposal) || null;
+    // How a Work IQ approval sign-in ended (Step 5b4b); only a value on the
+    // closed list is passed on, so the address cannot put text on the page.
+    const workIqWriteRaw = Array.isArray(sp.workiqwrite) ? sp.workiqwrite[0] : sp.workiqwrite;
+    const workIqWriteOutcome = (WORK_IQ_WRITE_APPROVAL_OUTCOMES as readonly string[]).includes(workIqWriteRaw ?? '')
+        ? (workIqWriteRaw as string)
+        : null;
     const ctx = await getTenantCtx({ tenantSlug });
     // Reached from the agents ViewsMenu. Server-side gate (before the data
     // load) so a refused reader never triggers the fetch.
@@ -140,6 +150,9 @@ export default async function AgentProposalsPage({
         // kind and operation (#5053, #5369): a process map needs `processes.edit`,
         // a finding or a risk the key its create or edit route takes.
         viewerMayApprove: viewerMayApproveProposal(ctx, p.kind, p.operation),
+        // A Work IQ write is approved on the approver's own Microsoft sign-in
+        // (Agent 365 Step 5b4b), read from the stored payload here.
+        approveSignsInWithMicrosoft: isWorkIqWriteProposal(p),
         // WHICH STEP OF WHICH RUN produced this. `listAgentProposals` has no
         // `select`, so both columns were already arriving here and were simply
         // dropped on the floor — the projection was the only thing between the
@@ -193,6 +206,7 @@ export default async function AgentProposalsPage({
             oversightReads={await oversightReadsFor(ctx)}
             canSetOrphanPass={Boolean(ctx.appPermissions?.admin?.tenant_lifecycle)}
             canReadReports={mayReadAgentInventory(ctx.appPermissions.admin)}
+            workIqWriteOutcome={workIqWriteOutcome}
         />
     );
 }

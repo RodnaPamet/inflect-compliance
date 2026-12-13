@@ -493,6 +493,11 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     't/[tenantSlug]/admin/security-settings/agent-enforcement/route.ts',
     't/[tenantSlug]/agent-proposals/[id]/approve/route.ts',
     't/[tenantSlug]/agent-proposals/[id]/reject/route.ts',
+    // Agent 365 Step 5b4b — a Work IQ write is approved on the approver's own
+    // Microsoft sign-in: this starts that sign-in. The callback is the Work IQ
+    // callback, which approves through `approveAgentProposal` and sends the
+    // write on the approver's token.
+    't/[tenantSlug]/agent-proposals/[id]/work-iq-approve/route.ts',
     // PHASE 1, point 03 — bulk reject on the review queue. A queue too slow to
     // clear is a queue people stop reading, which is the automation-bias
     // problem the queue exists to resist arriving from the other side.

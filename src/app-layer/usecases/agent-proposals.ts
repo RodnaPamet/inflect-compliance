@@ -1461,6 +1461,14 @@ export interface ApproveOptions {
      * is pressed. A mismatch is a 409 telling the reviewer to look again.
      */
     baseDigest?: string | null;
+    /**
+     * The approver's own Work IQ token, as a bearer header (Agent 365 Step
+     * 5b4b). Set only by `completeWorkIqWriteApproval` after the approver
+     * signed in with Microsoft and the token was held to their own account;
+     * the approve route never reads it from a request. It reaches only
+     * `openApprovedExternalWrite`, which refuses a Work IQ write without it.
+     */
+    workIqAuthorization?: string;
 }
 
 /**
@@ -2087,12 +2095,16 @@ export async function approveAgentProposal(
             // proposal resolved to, which keeps `ApproveResult.createdEntityId`
             // non-null and preserves the route's distinction between an applied
             // approval and an `AWAITING_APPROVAL` one.
-            createdEntityId = await openApprovedExternalWrite(ctx, {
-                id: proposal.id,
-                payloadJson: proposal.payloadJson,
-                agentId: proposal.agentId,
-                runId: proposal.runId,
-            });
+            createdEntityId = await openApprovedExternalWrite(
+                ctx,
+                {
+                    id: proposal.id,
+                    payloadJson: proposal.payloadJson,
+                    agentId: proposal.agentId,
+                    runId: proposal.runId,
+                },
+                { workIqAuthorization: opts?.workIqAuthorization },
+            );
         } else if (operation === 'UPDATE') {
             // `targetEntityId` is NOT NULL for an UPDATE row by database CHECK
             // (`AgentProposal_update_requires_target`); the guard below is the

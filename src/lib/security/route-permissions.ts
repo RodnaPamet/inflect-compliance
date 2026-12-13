@@ -571,7 +571,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'the page sends to no browser (it sends a server-computed diff).',
     },
     {
-        path: new RegExp(`^${T}\\/agent-proposals\\/([^/]+\\/(approve|reject)|bulk\\/reject)$`),
+        path: new RegExp(`^${T}\\/agent-proposals\\/([^/]+\\/(approve|reject|work-iq-approve)|bulk\\/reject)$`),
         methods: ['POST'],
         permission: ['admin.view', 'admin.agent_registry_view'],
         mode: 'any',
@@ -580,7 +580,9 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'page\'s gate here and the role-tier write the usecase asserts — ' +
             'the two the page enables Approve and Reject on. Approval also ' +
             'refuses every API key in the usecase: a machine cannot be one of ' +
-            'the humans a proposal needs.',
+            'the humans a proposal needs. `work-iq-approve` starts the ' +
+            'approver\'s Microsoft sign-in for a Work IQ write (Agent 365 ' +
+            'Step 5b4b); the callback approves through the same usecase.',
     },
     // The two other directories under `/agent-proposals` take THEIR pages'
     // gates, which are not the queue's: compose is `admin.view` alone (the
