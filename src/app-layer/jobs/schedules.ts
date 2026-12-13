@@ -121,6 +121,16 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        name: 'agent-365-telemetry-export',
+        // Every two minutes: telemetry is for a security reviewer reading
+        // Defender, where a few minutes' latency is invisible, and each sweep
+        // makes up to three Microsoft requests per run it sends. A sweep with
+        // nothing due reads one indexed page and stops.
+        pattern: '*/2 * * * *',
+        description: 'Send queued agent runs to Microsoft Agent 365 observability for workspaces whose owner opted in: spans built from stored rows, each text scanned, posted with the agent identity\'s own token, settled from the per-sink answer. Transient failures back off; the opt-in turned off cancels what waits.',
+        defaultPayload: {},
+    },
+    {
         name: 'module-outbox-dispatch',
         // Every minute (Inflect Business P02.3b): a module's event becomes
         // queued work within a minute of its change committing. A pass with

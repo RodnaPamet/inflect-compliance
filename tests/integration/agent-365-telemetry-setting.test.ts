@@ -131,6 +131,7 @@ describe('the owner turns Agent 365 telemetry on', () => {
             connection: 'CONNECTED',
             activeIdentities: 1,
             pendingExports: 0,
+            recent: { sent: 0, notSent: 0, lastProblem: null },
         });
     });
 

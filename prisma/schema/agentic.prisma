@@ -5102,6 +5102,7 @@ model Agent365TelemetryExport {
   /// relation to the run needs a unique on its own fields.
   @@unique([runId, tenantId])
   @@index([tenantId, status, nextAttemptAt])
+  @@index([status, nextAttemptAt])
   @@index([identityId, tenantId])
   @@index([tenantId, registeredAgentId])
 }

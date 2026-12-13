@@ -104,8 +104,25 @@ nothing the register has not granted.
   one PENDING export when a run of an agent with an ACTIVE identity reaches
   COMPLETED, ABORTED, FAILED or EMPTY_CATALOGUE (at update or at insert), at
   most one per run. `app_user` holds no INSERT on the table.
-- Nothing sends the queued exports yet (Step 3b). The agentic engine sends
-  nothing to Microsoft but the identity calls.
+- **Queued runs are sent** (Step 3b, `usecases/agent-365-telemetry-export.ts`,
+  run every two minutes by the `agent-365-telemetry-export` job). Each due row
+  is claimed with a lease, re-checked (opt-in on, identity ACTIVE, or it is
+  CANCELLED), and sent with the agent identity's own token: the blueprint's
+  token-exchange token with `fmi_path` naming the identity, exchanged for the
+  observability audience, and refused unless the final token is app-only, for
+  that audience, that agent and that tenant
+  (`providers/microsoft-agent-365/observability.ts`). Eligibility is read
+  first; a 503 there is "ask again". The spans are one `invoke_agent` root,
+  one `chat` per decision row and one `execute_tool` per tool step, built by
+  the pure `src/lib/agentic/agent365-otlp.ts` from stored rows only: the
+  run's input and summary, each model reply, each tool's arguments; a prompt
+  and a tool result go as placeholders naming their digest, and every text
+  passes `guardEgress` first. The row settles from the service's per-sink
+  answer, never from the 200 alone: SENT (a sink sent, none rejected),
+  REJECTED, REFUSED (the token or the service; `MISSING_OTELWRITE_ROLE` by
+  name), NOT_ELIGIBLE (not eligible, or no sink routed it), or FAILED after
+  six attempts of back-off. The owner's section counts the last 30 days and
+  words the latest problem. Metric: `agent365.telemetry.export.outcome`.
 - The building blocks the plan reuses exist:
   - the `entra-id` connection provider
     (`src/app-layer/integrations/providers/entra-id/`), a customer-owned app
@@ -321,9 +338,9 @@ One pull request per step, each with its tests and an implementation note.
   application and permission claims, and writes nothing. Fixed hosts. Built.
 - **Step 2 — agent identities.** Built: the table, register and remove, the
   run gate, the agent page's card, and retirement disabling the identity.
-- **Step 3 — the observability export.** Built (3a): the OWNER opt-in and
-  acknowledgement, and the outbox written when a run settles. Next (3b): a job
-  that builds the `invoke_agent`
+- **Step 3 — the observability export.** Built: the OWNER opt-in and
+  acknowledgement, the outbox written when a run settles (3a), and a job that
+  builds the `invoke_agent`
   root, one `chat` span per model call and one `execute_tool` span per tool
   call from the run's ledger and decision log, scans content, gets the agent
   identity's token and posts to the fixed endpoint. Outcomes are counted as

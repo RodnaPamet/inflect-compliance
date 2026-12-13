@@ -43,7 +43,22 @@ export interface Agent365TelemetrySetting {
     readonly activeIdentities: number;
     /** Exports waiting to be sent. */
     readonly pendingExports: number;
+    /** Exports settled in the last 30 days, by how they ended (Step 3b). */
+    readonly recent: Agent365TelemetryRecent;
 }
+
+/** The last 30 days of settled exports. Counts and Inflect's own codes only. */
+export interface Agent365TelemetryRecent {
+    readonly sent: number;
+    /** Settled without reaching Microsoft's sinks: rejected, refused, not eligible or failed. */
+    readonly notSent: number;
+    /** The most recent reason a run was not sent, or null. */
+    readonly lastProblem: { readonly status: string; readonly reason: string | null; readonly at: string } | null;
+}
+
+/** How far back the section's tally reads. */
+export const RECENT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const NOT_SENT_STATUSES = ['REJECTED', 'REFUSED', 'NOT_ELIGIBLE', 'FAILED'];
 
 export type Agent365TelemetryRefusal =
     | 'AGENT365_TELEMETRY_NOT_ACKNOWLEDGED'
@@ -93,12 +108,31 @@ async function readSetting(ctx: RequestContext): Promise<Agent365TelemetrySettin
         const pendingExports = await db.agent365TelemetryExport.count({
             where: { tenantId: ctx.tenantId, status: 'PENDING' },
         });
+        const since = new Date(Date.now() - RECENT_WINDOW_MS);
+        const sent = await db.agent365TelemetryExport.count({
+            where: { tenantId: ctx.tenantId, status: 'SENT', settledAt: { gte: since } },
+        });
+        const notSent = await db.agent365TelemetryExport.count({
+            where: { tenantId: ctx.tenantId, status: { in: NOT_SENT_STATUSES }, settledAt: { gte: since } },
+        });
+        const last = await db.agent365TelemetryExport.findFirst({
+            where: { tenantId: ctx.tenantId, status: { in: NOT_SENT_STATUSES }, settledAt: { gte: since } },
+            orderBy: { settledAt: 'desc' },
+            select: { status: true, outcomeReason: true, settledAt: true },
+        });
         return {
             enabled: settings?.agent365TelemetryEnabled ?? false,
             acknowledgedAt: settings?.agent365TelemetryAcknowledgedAt?.toISOString() ?? null,
             connection: connections.length === 0 ? 'NONE' : connections.length > 1 ? 'AMBIGUOUS' : 'CONNECTED',
             activeIdentities,
             pendingExports,
+            recent: {
+                sent,
+                notSent,
+                lastProblem: last?.settledAt
+                    ? { status: last.status, reason: last.outcomeReason, at: last.settledAt.toISOString() }
+                    : null,
+            },
         };
     });
 }

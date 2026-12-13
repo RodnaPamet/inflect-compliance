@@ -45,6 +45,7 @@ let _scannerFindingsTruncated: ReturnType<ReturnType<typeof getMeter>['createCou
 let _harnessScan: Counter | null = null;
 let _anthropicWorkspaceValidation: Counter | null = null;
 let _microsoftAgent365Validation: Counter | null = null;
+let _agent365TelemetryExport: Counter | null = null;
 let _thirdPartyAppScan: Counter | null = null;
 let _agentRuleScan: Counter | null = null;
 let _probeRun: Counter | null = null;
@@ -433,6 +434,25 @@ export function recordMicrosoftAgent365Validation(attrs: { outcome: string }): v
         });
     }
     _microsoftAgent365Validation.add(1, { outcome: attrs.outcome });
+}
+
+/**
+ * One settled Agent 365 telemetry export (Step 3b of
+ * docs/microsoft-agent-365-integration-design.md), by outcome: `sent` (every
+ * Microsoft sink answered sent), `rejected`, `refused` (the token or the
+ * service refused us), `not_eligible`, `failed`, `cancelled`, and `retrying`
+ * for an attempt that will be made again. `reason` is Inflect's own closed
+ * code. A 200 from Microsoft is never counted as ingested by itself: `sent`
+ * means the per-sink answer said so. No tenant, agent or run in any label.
+ */
+export function recordAgent365TelemetryExport(attrs: { outcome: string; reason: string }): void {
+    if (!_agent365TelemetryExport) {
+        _agent365TelemetryExport = getMeter().createCounter('agent365.telemetry.export.outcome', {
+            description: 'Microsoft Agent 365 run exports by outcome',
+            unit: '1',
+        });
+    }
+    _agent365TelemetryExport.add(1, { outcome: attrs.outcome, reason: attrs.reason });
 }
 
 /**
