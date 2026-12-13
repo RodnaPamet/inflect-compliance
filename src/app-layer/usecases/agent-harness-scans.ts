@@ -432,7 +432,8 @@ async function record(
     // the report's link stands, and the intake row's own history says so.
     for (const c of plan.intakeConflicts) {
         if (registerClaims.byIdentity.has(c.discoveredId)) {
-            await logEntraIdentityLinkConflict(db, ctx, scan.scanRef, {
+            await logEntraIdentityLinkConflict(db, ctx, {
+                scanRef: scan.scanRef,
                 discoveredId: c.discoveredId,
                 identityRegisteredAgentId: c.intakeRegisteredAgentId,
                 otherRegisteredAgentId: c.reportedRegisteredAgentId,
@@ -461,7 +462,8 @@ async function record(
     // The register's own two records named different rows for one principal:
     // neither linked, and the identity's agent records why.
     for (const c of registerClaims.conflicts) {
-        await logEntraIdentityLinkConflict(db, ctx, scan.scanRef, {
+        await logEntraIdentityLinkConflict(db, ctx, {
+            scanRef: scan.scanRef,
             discoveredId: c.discoveredId,
             identityRegisteredAgentId: c.identityRegisteredAgentId,
             otherRegisteredAgentId: c.intakeRegisteredAgentId,
@@ -633,16 +635,15 @@ export async function listHarnessScans(ctx: RequestContext, opts: { take?: numbe
 async function logEntraIdentityLinkConflict(
     db: PrismaTx,
     ctx: RequestContext,
-    scanRef: string,
-    c: { discoveredId: string; identityRegisteredAgentId: string; otherRegisteredAgentId: string; basis: 'REPORT' | 'INTAKE' },
+    c: { scanRef: string; discoveredId: string; identityRegisteredAgentId: string; otherRegisteredAgentId: string; basis: 'REPORT' | 'INTAKE' },
 ): Promise<void> {
     await logEvent(db, ctx, {
         action: 'AGENT_ENTRA_IDENTITY_LINK_CONFLICT',
         entityType: 'RegisteredAgent',
         entityId: c.identityRegisteredAgentId,
         details: c.basis === 'REPORT'
-            ? `Harness scan ${scanRef} linked ${c.discoveredId}, this agent's Entra identity, to another register row`
-            : `Harness scan ${scanRef} left ${c.discoveredId} unlinked: the registration intake names another register row`,
+            ? `Harness scan ${c.scanRef} linked ${c.discoveredId}, this agent's Entra identity, to another register row`
+            : `Harness scan ${c.scanRef} left ${c.discoveredId} unlinked: the registration intake names another register row`,
         detailsJson: {
             category: 'custom',
             entityName: 'RegisteredAgent',
@@ -651,7 +652,7 @@ async function logEntraIdentityLinkConflict(
                 discoveredId: c.discoveredId,
                 identityRegisteredAgentId: c.identityRegisteredAgentId,
                 otherRegisteredAgentId: c.otherRegisteredAgentId,
-                scanRef,
+                scanRef: c.scanRef,
             },
         },
     });

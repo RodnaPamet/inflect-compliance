@@ -873,6 +873,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     DiscoveredAgentAttribution:
         'the harness matrix\'s shadow list reads suggestions by (tenantId, discoveredAgentId IN …) and the intake and the capture by (tenantId, discoveredAgentId) — exactly the @@unique([tenantId, discoveredAgentId]); no order; bounded take by the shown shadow rows (≤200), one row per agent.',
     // Harness matrix (#3687) — read by (tenantId, scanId IN …[, discoveredAgentId IN …]).
+    AgentEntraIdentity:
+        'The harness ingest (Agent 365 Step 4) reads ACTIVE identities by [tenantId, state] and the reported ' +
+        'object ids, take 2 per id; the [tenantId, state] index leads the read, and the object-id match narrows ' +
+        'a set that holds at most one row per registered agent.',
     AgentHarnessScanItem:
         'the harness matrix reads scan items by (tenantId, scanId IN …) and (tenantId, scanId, discoveredAgentId IN …) only — the tenantId-leading prefix of @@unique([tenantId, scanId, discoveredAgentId]); bounded take ≤20001 (light) and by the displayed row count (heavy).',
     RegisteredAgentTool:
