@@ -64,12 +64,25 @@ export function moduleOfJobName(name: string): GrantedModuleId | null {
     return null;
 }
 
+/**
+ * The revision of the module access rules this build enforces (Inflect
+ * Business P02.3b). Raise it in the change that alters what a grant, an
+ * opt-out or a module key admits. Every module event records the revision of
+ * the build that wrote it, and a worker of an OLDER build neither publishes
+ * nor runs work written under a newer one: during a rolling deploy, or after
+ * a worker is restarted on an old image, stale workers stop rather than apply
+ * rules they do not know. Recorded with every worker decision.
+ */
+export const MODULE_POLICY_REVISION = 1;
+
 /** Why a module's job was not run (P02.3). */
 export type ModuleJobRefusal =
     /** A module's job always works for one workspace; this one named none. */
     | 'NO_TENANT'
     /** The workspace does not hold the module now: never granted, withdrawn or opted out. */
-    | 'MODULE_NOT_HELD';
+    | 'MODULE_NOT_HELD'
+    /** The work was written under newer module rules than this worker enforces (P02.3b). */
+    | 'NEWER_POLICY';
 
 /** The refusal code every server gate uses for a module the workspace does not hold. */
 export const MODULE_NOT_GRANTED = 'MODULE_NOT_GRANTED' as const;
