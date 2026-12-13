@@ -5164,7 +5164,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `requirePermission('crm.import', …)` with a strict body
   (`schemas/crm/import.schemas.ts`); staging is multipart, one `file` and
   the known text fields once each, anything else or a declared length over
-  the cap refused before the usecase.
+  the cap refused before the usecase. The screens (P03.3c) are
+  `crm/imports` and `crm/imports/[importId]`, linked from the customer list
+  for `crm.import` holders only; the upload dialog mints one import key per
+  opening and keeps it across retries, and commit and reversal call their
+  routes in a bounded loop until the batch leaves COMMITTING or REVERSING.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

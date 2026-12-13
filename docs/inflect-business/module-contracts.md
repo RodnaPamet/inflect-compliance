@@ -165,7 +165,9 @@ stays isolated, and what each module may assume about the others.
   never verifies a number and never records consent: a file can only withdraw
   it, and a consent column is refused. Every effect is journalled, so an
   import can be reversed: what is unchanged since is removed, what was changed
-  since is kept and listed for review, and every withdrawal stays.
+  since is kept and listed for review, and every withdrawal stays. A person
+  holding the import permission runs all of it from the import screens
+  (P03.3c), reached from the customer list.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

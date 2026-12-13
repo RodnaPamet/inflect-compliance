@@ -20,6 +20,8 @@ export interface CrmList<T> {
     loadingMore: boolean;
     moreFailed: boolean;
     loadMore: () => void;
+    /** Read the current filters' first page again, dropping any loaded after it. */
+    reload: () => void;
 }
 
 export function useCrmList<T>(
@@ -54,6 +56,12 @@ export function useCrmList<T>(
             .finally(() => setLoadingMore(false));
     }, [cursor, apiUrl, pageAfter, path]);
 
+    const { mutate } = first;
+    const reload = useCallback(() => {
+        setMore(null);
+        void mutate();
+    }, [mutate]);
+
     return {
         rows,
         failed: Boolean(first.error) && !first.data,
@@ -61,5 +69,6 @@ export function useCrmList<T>(
         loadingMore,
         moreFailed,
         loadMore,
+        reload,
     };
 }

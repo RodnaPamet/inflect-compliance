@@ -13,7 +13,8 @@ import { Plus } from 'lucide-react';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { createColumns } from '@/components/ui/table';
-import { Button } from '@/components/ui/button';
+import Link from 'next/link';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -33,6 +34,8 @@ interface Props {
     initialPath: string;
     initialFilters: Record<string, string>;
     mayCreate: boolean;
+    /** Holds `crm.import`: the list links to the imports. */
+    mayImport: boolean;
 }
 
 /** One filter definition for the provider and the toolbar, so the two cannot drift. */
@@ -52,7 +55,7 @@ export function AccountsClient(props: Props) {
     );
 }
 
-function AccountsInner({ initial, initialPath, mayCreate }: Props) {
+function AccountsInner({ initial, initialPath, mayCreate, mayImport }: Props) {
     const t = useCrmT();
     const href = useCrmHref();
     const push = useGuardedPush();
@@ -122,11 +125,21 @@ function AccountsInner({ initial, initialPath, mayCreate }: Props) {
             header={{
                 title: t('crm.accounts.title'),
                 description: t('crm.accounts.description'),
-                actions: mayCreate ? (
-                    <Button variant="secondary" icon={<Plus />} onClick={() => setCreating(true)} id="crm-account-new">
-                        {t('crm.accounts.newAccount')}
-                    </Button>
-                ) : undefined,
+                actions:
+                    mayCreate || mayImport ? (
+                        <div className="flex flex-wrap gap-compact">
+                            {mayImport && (
+                                <Link href={href('crm/imports')} className={buttonVariants({ variant: 'secondary' })} id="crm-account-imports">
+                                    {t('crm.imports.title')}
+                                </Link>
+                            )}
+                            {mayCreate && (
+                                <Button variant="secondary" icon={<Plus />} onClick={() => setCreating(true)} id="crm-account-new">
+                                    {t('crm.accounts.newAccount')}
+                                </Button>
+                            )}
+                        </div>
+                    ) : undefined,
             }}
             filters={{
                 defs: filterDefs,
