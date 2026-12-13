@@ -7,8 +7,10 @@
  * Every surface that asks "does this workspace hold CRM or ERP?" asks
  * `tenantHoldsModule`: the edge middleware, `getTenantCtx`, `getLegacyCtx`,
  * `tryApiKeyAuth`, the `(app)` layout, each module's own layout and the module
- * switcher. `tests/unit/module-gate.test.ts` refuses a read of the two
- * variables anywhere else in `src/`.
+ * switcher. An organization holds a module when one of its workspaces does
+ * (`src/lib/server/org-modules.server.ts`, which asks this reader for each).
+ * `tests/unit/module-gate.test.ts` refuses a read of the two variables
+ * anywhere else in `src/`.
  *
  * ═══ THE GRANT SOURCE, UNTIL P02 ═══
  *
@@ -55,11 +57,21 @@ export function tenantGrantedModules(tenantSlug: string | null | undefined): Gra
 }
 
 /**
+ * Whether the grant source names any workspace for `module`. The edge's answer
+ * for an organization's module page (P01.4): it cannot tell which workspaces an
+ * organization has without the database, so a module nobody holds is refused
+ * there, and otherwise the page's own layout decides (`orgHoldsModule`).
+ */
+export function moduleNamesAnyWorkspace(module: GrantedModuleId): boolean {
+    return moduleTenantAllowlist(allowlistOf(module)).size > 0;
+}
+
+/**
  * The edge's and the layout's question for one path: `null` when the module
  * gate admits it or has nothing to say, otherwise the refusal.
  */
 export function moduleRefusalFor(pathname: string) {
-    return moduleGateRefusal(pathname, tenantHoldsModule);
+    return moduleGateRefusal(pathname, tenantHoldsModule, (module) => moduleNamesAnyWorkspace(module));
 }
 
 /**

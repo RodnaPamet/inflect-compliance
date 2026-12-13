@@ -169,6 +169,8 @@
     "org-page:(root)": {"owner": "PLATFORM"},
     "org-page:audit": {"owner": "PLATFORM"},
     "org-page:controls": {"owner": "GRC"},
+    "org-page:crm": {"owner": "CRM", "note": "The organization's CRM page (P01.4): its workspaces using CRM."},
+    "org-page:erp": {"owner": "ERP", "note": "The organization's ERP page (P01.4): its workspaces using ERP."},
     "org-page:evidence": {"owner": "GRC"},
     "org-page:initiatives": {"owner": "GRC"},
     "org-page:members": {"owner": "PLATFORM"},

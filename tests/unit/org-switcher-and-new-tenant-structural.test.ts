@@ -1,13 +1,9 @@
 /**
- * Epic O-4 — structural contract for the OrgSwitcher + new-tenant form.
+ * Epic O-4 — structural contract for the org sidebar header + new-tenant form.
  *
  * Locks:
- *   - OrgSwitcher renders a portfolio entry + tenant rows with the
- *     correct hrefs (/org/{slug} and /t/{slug}/dashboard) so links
- *     stay deep-linkable and middle-clickable.
- *   - The trigger and rows expose stable test-ids for E2E targeting.
- *   - Switcher is mounted inside the org sidebar header so first-paint
- *     of every org page surfaces the context-switch affordance.
+ *   - The org sidebar header mounts the module switcher (P01.4), and the
+ *     workspace switcher it replaced stays the top bar's alone.
  *   - New-tenant page exists, gates on canManageTenants, posts to
  *     /api/org/{slug}/tenants, and includes a framework picker.
  *   - Form validation tightens the slug to the API contract regex
@@ -31,106 +27,30 @@ const readRaw = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf-8');
 const read = (rel: string) => codeOf(readRaw(rel));
 const exists = (rel: string) => fs.existsSync(path.join(ROOT, rel));
 
-// i18n-aware: the trigger aria-label now routes through next-intl.
-const EN = JSON.parse(readRaw('messages/en.json'));
-const enOrg = (key: string): unknown =>
-    key.split('.').reduce<unknown>(
-        (o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined),
-        EN.org,
-    );
-
 const SWITCHER = 'src/components/org-switcher.tsx';
+const TOP_BAR_SWITCHER = 'src/components/layout/org-workspace-switcher.tsx';
 const ORG_NAV = 'src/components/layout/OrgSidebarNav.tsx';
 const NEW_TENANT_PAGE = 'src/app/org/[orgSlug]/(app)/tenants/new/page.tsx';
 const NEW_TENANT_FORM = 'src/app/org/[orgSlug]/(app)/tenants/new/NewTenantForm.tsx';
 const TENANTS_TABLE = 'src/app/org/[orgSlug]/(app)/tenants/TenantsTable.tsx';
 
-describe('Epic O-4 — OrgSwitcher structural contract', () => {
-    it('component file exists at the canonical path', () => {
-        expect(exists(SWITCHER)).toBe(true);
-    });
-
-    it('is a client component (renders Popover)', () => {
-        const src = read(SWITCHER);
-        expect(src).toMatch(/^['"]use client['"]/);
-        expect(src).toMatch(/from\s+['"]@\/components\/ui\/popover['"]/);
-    });
-
-    it('exposes typed props for context kind + current tenant', () => {
-        const src = read(SWITCHER);
-        // Locks the surface so the same component can later mount in
-        // the tenant shell without prop-shape drift.
-        expect(src).toMatch(/currentKind:\s*['"]org['"]\s*\|\s*['"]tenant['"]/);
-        expect(src).toMatch(/currentTenantSlug\?:\s*string\s*\|\s*null/);
-    });
-
-    it('builds the portfolio link as /org/{slug} and tenant links as /t/{slug}/dashboard', () => {
-        const src = read(SWITCHER);
-        expect(src).toMatch(/href=\{`\/org\/\$\{orgSlug\}`\}/);
-        expect(src).toMatch(/href=\{`\/t\/\$\{t\.slug\}\/dashboard`\}/);
-    });
-
-    it('lazy-fetches the tenant list from /api/org/{slug}/tenants', () => {
-        const src = read(SWITCHER);
-        // Endpoint is the Epic O-2 list route. Locking the URL means
-        // a refactor of the API path forces a switcher update.
-        expect(src).toMatch(/`\/api\/org\/\$\{orgSlug\}\/tenants`/);
-    });
-
-    it('exposes stable test-ids (trigger + portfolio + per-tenant)', () => {
-        const src = read(SWITCHER);
-        for (const id of [
-            'org-switcher-trigger',
-            'org-switcher-portfolio',
-            'org-switcher-tenant-',
-        ]) {
-            expect(src).toContain(id);
-        }
-    });
-
-    it('renders an aria-label on the trigger and role="status" on the loading region', () => {
-        const src = read(SWITCHER);
-        // i18n-aware: aria-label now resolves `t('switcher.switchOrgContextAria')`.
-        expect(src).toMatch(/aria-label=\{t\('switcher\.switchOrgContextAria'\)\}/);
-        expect(enOrg('switcher.switchOrgContextAria')).toBe('Switch organization context');
-        expect(src).toMatch(/role="status"/);
-    });
-
-    it('avatar pill derives initials from orgName via formatInitials (no hardcoded "IC")', () => {
-        // The trigger MUST NOT bake the brand initials into the
-        // avatar pill — the pill represents the active org's
-        // identity. Locks both the import + the substitution so a
-        // future "minimal cleanup" PR doesn't quietly reintroduce
-        // "IC".
-        const src = read(SWITCHER);
-        expect(src).toMatch(
-            /import\s+\{\s*formatInitials\s*\}\s+from\s+['"]@\/lib\/format-initials['"]/,
-        );
-        expect(src).toMatch(/formatInitials\(orgName\)/);
-        // Negative: the literal "IC" pill must be gone. Match
-        // ">IC<" between JSX tags so we don't false-positive on
-        // unrelated occurrences of those letters in identifiers.
-        expect(src).not.toMatch(/>\s*IC\s*</);
-        // Stable test-id for the dynamic content lets E2E assert
-        // the rendered initials.
-        expect(src).toContain('org-switcher-avatar-initials');
-    });
-});
-
-describe('Epic O-4 — OrgSidebarNav mounts OrgSwitcher in the header', () => {
-    it('imports OrgSwitcher', () => {
-        expect(read(ORG_NAV)).toMatch(/from\s+['"]@\/components\/org-switcher['"]/);
-    });
-
-    it('renders <OrgSwitcher currentKind="org" /> in the sidebar', () => {
+describe('P01.4 — the org sidebar header is the module switcher, not a second workspace switcher', () => {
+    // The header used to list the organization's workspaces, which the top
+    // bar's `org-workspace-switcher.tsx` already does. Its behaviour is in
+    // `tests/rendered/org-module-switcher.test.tsx`; this holds the mount.
+    it('OrgSidebarNav mounts OrgModuleSwitcher', () => {
         const src = read(ORG_NAV);
-        expect(src).toMatch(/<OrgSwitcher\b/);
-        expect(src).toMatch(/currentKind=['"]org['"]/);
+        expect(src).toMatch(/import\s+\{\s*OrgModuleSwitcher\b[^}]*\}\s+from\s+['"]@\/components\/modules\/OrgModuleSwitcher['"]/);
+        expect(src).toMatch(/<OrgModuleSwitcher\s*\/>/);
+    });
+
+    it('the old header switcher is gone, and the top bar still switches workspace', () => {
+        expect(exists(SWITCHER)).toBe(false);
+        expect(read(ORG_NAV)).not.toMatch(/@\/components\/org-switcher/);
+        expect(read(TOP_BAR_SWITCHER)).toMatch(/href=\{`\/t\/\$\{[a-z]+\.slug\}\/dashboard`\}/);
     });
 
     it('does not also keep the old static "Portfolio" tagline (avoid duplicate header)', () => {
-        // The switcher carries its own tagline. A leftover static
-        // "Portfolio" block would visually conflict.
         const src = read(ORG_NAV);
         const matches = src.match(/Portfolio<\/p>/g) ?? [];
         expect(matches.length).toBe(0);

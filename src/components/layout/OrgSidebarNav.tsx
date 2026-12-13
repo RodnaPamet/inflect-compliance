@@ -21,7 +21,8 @@ import { editionAdmitsOrgPath } from '@/lib/edition/edition';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@inflect/ui/lib/cn';
-import { OrgSwitcher } from '@/components/org-switcher';
+import { OrgModuleSwitcher, orgModuleHref } from '@/components/modules/OrgModuleSwitcher';
+import { heldGrantedModules, orgModuleOfPathname } from '@/lib/modules/gate';
 import { useSidebarCollapsed } from './sidebar-collapse-context';
 // PR-2 — port the org sidebar to the canonical Roadmap-12 nav
 // primitives that the tenant sidebar already uses. The legacy
@@ -178,17 +179,37 @@ interface OrgSidebarContentProps {
 export function OrgSidebarContent({ user, onLogout, onNavClick, onToggleCollapse }: OrgSidebarContentProps) {
     const pathname = usePathname();
     const org = useOrgContext();
-    const sections = useOrgNavSections();
+    const productSections = useOrgNavSections();
     const collapsed = useSidebarCollapsed();
     const tOrg = useTranslations('org');
-    // The org role by its label, as the switcher shows it (#5309).
+    const tModules = useTranslations('modules');
+    // The org role by its label (#5309).
     const tOrgRoles = useTranslations('orgRoles');
+
+    // On a granted module's organization page (P01.4) the sidebar is that
+    // module's: its workspaces. The header's switcher is the way back.
+    const here = orgModuleOfPathname(pathname);
+    const inModule = here !== null && heldGrantedModules(org.modules).includes(here) ? here : null;
+    const sections: OrgNavSectionDef[] = inModule
+        ? [
+              {
+                  title: (tModules as unknown as (key: string) => string)(`names.${inModule}`),
+                  items: [
+                      {
+                          href: orgModuleHref(org.orgSlug, inModule),
+                          label: tModules('org.nav.workspaces'),
+                          icon: OfficeBuilding,
+                      },
+                  ],
+              },
+          ]
+        : productSections;
 
     return (
         <div className="flex flex-col h-full">
-            {/* Org branding doubles as the context switcher (Epic O-4). When
-                collapsed, the switcher would overflow the rail — show the org
-                initial; expand to switch. */}
+            {/* Org branding doubles as the module switcher (P01.4; the top
+                bar switches workspace). When collapsed, the switcher would
+                overflow the rail — show the org initial; expand to switch. */}
             <div className="p-3 border-b border-border-subtle">
                 {collapsed ? (
                     <div className="flex items-center justify-center">
@@ -197,12 +218,7 @@ export function OrgSidebarContent({ user, onLogout, onNavClick, onToggleCollapse
                         </div>
                     </div>
                 ) : (
-                    <OrgSwitcher
-                        orgSlug={org.orgSlug}
-                        orgName={org.orgName}
-                        orgRole={org.role}
-                        currentKind="org"
-                    />
+                    <OrgModuleSwitcher />
                 )}
             </div>
 
@@ -231,6 +247,8 @@ export function OrgSidebarContent({ user, onLogout, onNavClick, onToggleCollapse
                                     label={item.label}
                                     active={active}
                                     onClick={onNavClick}
+                                    // A module's page never prefetches (P01.2).
+                                    prefetch={inModule ? false : undefined}
                                 />
                             );
                         })}
