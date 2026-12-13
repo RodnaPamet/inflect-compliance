@@ -4936,6 +4936,21 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `tests/guards/task-engine-owning-client-reads-name-the-module.test.ts` with no
   allowlist. No session carries an entitlement, so nothing needs invalidating
   when one changes.
+- **A module's event goes through its transactional outbox** (P02.3b; D16).
+  `appendModuleEvent` (`src/app-layer/automation/module-outbox.ts`) writes a
+  `ModuleOutboxEvent` with the caller's transaction client, beside the change
+  and its audit row, naming a consumer job of the SAME module (a CHECK) and
+  only for a context holding the module (the row policy). The every-minute
+  `module-outbox-dispatch` publishes committed rows once (`FOR UPDATE SKIP
+  LOCKED`, job id `module-event-<id>`), only while the workspace holds the
+  module, and stamps the rest held back for good (`MODULE_NOT_HELD`,
+  `UNKNOWN_JOB`); a consumer applies an event once by stamping it with
+  `consumeModuleEventInTx` in its own effect's transaction. Every event and
+  every registry decision records `MODULE_POLICY_REVISION`; raise it in the
+  change that alters what a grant, an opt-out or a module key admits, and an
+  older worker then leaves newer work alone (`NEWER_POLICY`, retried). Never
+  publish a held-back event, and never re-publish a stale one: whether its
+  effect happened is the consumer's to say.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

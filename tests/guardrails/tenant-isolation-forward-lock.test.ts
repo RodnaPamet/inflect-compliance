@@ -201,6 +201,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // A's; the organization admin's switch refuses another organization's
     // workspace.
     TenantModuleOptOut: 'tests/integration/org-module-grants.test.ts',
+    // Inflect Business P02.3b — a module's outbox event: with RLS live, B reads
+    // none of A's events and cannot consume one; a workspace not holding the
+    // module can neither write nor read its own.
+    ModuleOutboxEvent: 'tests/integration/module-outbox.test.ts',
 };
 
 /**

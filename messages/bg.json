@@ -20752,6 +20752,7 @@
       "managed_agents_cleanup": "Почистване на управлявани агенти",
       "mcp_tool": "Инструмент на агент",
       "mcp_tool_manifest_pin": "Фиксирано определение на инструмент на агент",
+      "module_outbox_event": "Събитие в изходящата опашка на модул",
       "nis2_gap_assignment": "Задача по NIS2",
       "nis2_gap_domain": "Област по NIS2",
       "nis2_gap_question": "Въпрос по NIS2",
