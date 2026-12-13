@@ -22,7 +22,7 @@ import {
     PROFILE_MAX_TURNS,
     PROFILE_MODEL_TIERS,
     PROFILE_OUTPUT_KINDS,
-    PROFILE_TRIGGERS,
+    WRITABLE_PROFILE_TRIGGERS,
 } from '@/lib/agentic/agent-profile';
 
 const SkillRefSchema = z
@@ -90,7 +90,7 @@ export const AgentProfileVersionSchema = z
         // `SUBAGENT_TOOL_DEFERRED`), never as an anonymous schema error.
         deferredToolNames: z.array(z.string().min(1).max(100)).max(PROFILE_MAX_TOOLS).optional(),
         outputKind: z.enum(PROFILE_OUTPUT_KINDS),
-        allowedTriggers: z.array(z.enum(PROFILE_TRIGGERS)).min(1).max(PROFILE_TRIGGERS.length),
+        allowedTriggers: z.array(z.enum(WRITABLE_PROFILE_TRIGGERS)).min(1).max(WRITABLE_PROFILE_TRIGGERS.length),
     })
     .strict()
     .superRefine((v, issue) => {

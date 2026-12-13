@@ -428,7 +428,13 @@ One pull request per step, each with its tests and an implementation note.
   `tools/list` read, and the token is never stored (5b2).
 - **Step 6 — Teams and Outlook.** A messaging endpoint speaking the Activity
   protocol, as a new run trigger that maps the sender to a member and starts
-  the agent's run with that member's authority.
+  the agent's run with that member's authority. Owner decisions of 2026-12-13:
+  members only, anyone else gets one fixed reply and nothing runs; one
+  `MESSAGE` trigger for Teams and Outlook; such a run may claim the sender's
+  staged Work IQ sign-in; the reply is the final answer (egress-scanned), any
+  proposals note and a link to the run. 6a is built: every reader knows
+  `MESSAGE` and the CHECK admits it, while the editor and the request schema
+  (`WRITABLE_PROFILE_TRIGGERS`) leave it out until the endpoint (6b) ships.
 - **Step 7 — the Inflect-published blueprint.** A multitenant blueprint owned
   by Inflect, its credential federated from Inflect's own workload identity
   rather than a stored secret, offered beside the customer-owned connection.

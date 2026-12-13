@@ -36,12 +36,27 @@ export type ProfileEffort = (typeof PROFILE_EFFORTS)[number];
 
 /**
  * What may start a run of the profile: the Ask page, an automation rule's
- * `INVOKE_AGENT`, or the builder's Test run. Pinned by the CHECK
- * `AgentProfileVersion_triggers_allowed`. Each trigger site checks its own
- * value against the version it starts (Step 1b and Phase 2).
+ * `INVOKE_AGENT`, the builder's Test run, or a member's message in Teams or
+ * Outlook (`MESSAGE`, Agent 365 Step 6; owner decision 2026-12-13: one
+ * trigger for both). Pinned by the CHECK `AgentProfileVersion_triggers_allowed`.
+ * Each trigger site checks its own value against the version it starts (Step
+ * 1b and Phase 2).
+ *
+ * Every READER takes this list; a version holding a value outside it compiles
+ * to nothing. What a version may be SAVED with is `WRITABLE_PROFILE_TRIGGERS`.
  */
-export const PROFILE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN'] as const;
+export const PROFILE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN', 'MESSAGE'] as const;
 export type ProfileTrigger = (typeof PROFILE_TRIGGERS)[number];
+
+/**
+ * The triggers a version may be saved with: the readable list less `MESSAGE`
+ * until the messaging endpoint that starts such a run ships (Step 6b). Readers
+ * learn a value one deploy before any writer can store it, so a container
+ * still running the build before cannot meet a version it would refuse to
+ * compile, and no version can allow a trigger nothing yet sends.
+ */
+export const WRITABLE_PROFILE_TRIGGERS = ['ASK', 'AUTOMATION', 'TEST_RUN'] as const satisfies readonly ProfileTrigger[];
+export type WritableProfileTrigger = (typeof WRITABLE_PROFILE_TRIGGERS)[number];
 
 export const PROFILE_OUTPUT_KINDS = ['ANSWER_ONLY', 'ANSWER_AND_PROPOSALS'] as const;
 export type ProfileOutputKind = (typeof PROFILE_OUTPUT_KINDS)[number];
