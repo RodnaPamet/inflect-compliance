@@ -277,6 +277,7 @@ describe('REGRESSION: task-due-notification tenant isolation', () => {
                 key: 'TSK-1',
                 dueAt: new Date('2026-05-20T15:00:00.000Z'),
                 assigneeUserId: 'user-1',
+                sourceModule: null,
                 tenant: { slug: 'tenant-a-slug' },
             },
         ]);
