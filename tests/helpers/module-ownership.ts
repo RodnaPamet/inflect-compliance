@@ -80,6 +80,7 @@ import {
     type ProductEdition,
 } from '@/lib/edition/edition';
 import { editionAdmitsTenantRole } from '@/lib/edition/roles';
+import { moduleGateRefusal } from '@/lib/modules/gate';
 
 import { sideDoorOf } from './edition-side-doors';
 import { repoFiles, repoRelative, REPO_ROOT } from './repo-files';
@@ -607,6 +608,11 @@ export function routeDecision(route: RouteOnDisk, profile: Profile, method: stri
     const edition: ProductEdition = coerceEdition(profile.stored);
     const door = route.rel.startsWith('(probe)') ? undefined : sideDoorOf(route.rel);
     if (door) return yes(editionAdmitsSideDoor(edition, door));
+    // The module gate (P01.1) is asked before the edition, and no legacy
+    // profile holds a CRM or ERP grant.
+    if ((route.surface === 'page' || route.surface === 'api') && moduleGateRefusal(route.url, () => false)) {
+        return 'REFUSE';
+    }
     let decision: Decision;
     switch (route.surface) {
         case 'page':

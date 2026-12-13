@@ -161,16 +161,16 @@ describe('what the baseline says about the legacy profiles', () => {
     });
 });
 
-describe('the reserved CRM and ERP roots, before the module gate (P01)', () => {
-    // This is the hole P01 closes: the Compliance edition admits every tenant
-    // path, so a CRM or ERP route registered today would reach every
-    // Compliance and ungrouped workspace. The rows are in the archive so the
-    // P01 pull request shows the change to REFUSE row by row.
-    it.each(reserved)('%s: Compliance and ungrouped admit it, an audit firm refuses it', (root) => {
+describe('the reserved CRM and ERP roots, behind the module gate (P01.1)', () => {
+    // P00 archived these rows as ADMIT for Compliance and ungrouped: the
+    // Compliance edition admits every tenant path, so a CRM or ERP route would
+    // have reached every such workspace. The module gate is asked first, and no
+    // legacy profile holds a grant, so every profile refuses them now.
+    it.each(reserved)('%s: every legacy profile refuses it', (root) => {
         for (const id of [`page:${root}`, `page:${root}/[probe]`, `api:${root}/[probe] GET`, `api:${root}/[probe] POST`]) {
             expect({ id, decisions: decisionsOf(id) }).toEqual({
                 id,
-                decisions: { ungrouped: 'ADMIT', compliance: 'ADMIT', 'audit-firm': 'REFUSE' },
+                decisions: { ungrouped: 'REFUSE', compliance: 'REFUSE', 'audit-firm': 'REFUSE' },
             });
         }
     });

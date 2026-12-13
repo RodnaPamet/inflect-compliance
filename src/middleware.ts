@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { editionHome, editionRefusalSlug, orgEditionHome, orgEditionRefusalSlug } from '@/lib/edition/edition';
+import { moduleRefusalFor } from '@/lib/modules/tenant-modules';
 import { getToken } from 'next-auth/jwt';
 import { checkAuthRateLimit } from '@/lib/rate-limit/authRateLimit';
 import {
@@ -420,6 +421,30 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             mfaUrl.searchParams.set('next', pathname);
             return NextResponse.redirect(mfaUrl);
         }
+    }
+
+    // ── 4c. Module gate (Inflect Business P01.1) ──
+    // CRM and ERP are reached only by grant (`src/lib/modules/gate.ts`), in
+    // every edition, and this gate is asked before the edition gate below
+    // because the Compliance edition admits every tenant path. A module root
+    // outside the workspace tree, or a tenant path that cannot be read, is
+    // refused for everybody. It needs no claim: the grant source until P02 is
+    // the deployment's allowlist. The server gates (`getTenantCtx`,
+    // `getLegacyCtx`, an API key's context, the `(app)` and module layouts)
+    // refuse again, and an API key never passes this block at all.
+    const moduleRefusal = moduleRefusalFor(pathname);
+    if (moduleRefusal) {
+        if (moduleRefusal.api) {
+            return NextResponse.json({ error: 'not_found' }, { status: 404 });
+        }
+        if (moduleRefusal.kind === 'module') {
+            // 303: whatever the method was, the way back is a GET of the
+            // workspace's dashboard, as for a path outside the edition. A
+            // session that is not a member there meets the tenant-access gate
+            // on that request.
+            return NextResponse.redirect(new URL(editionHome(moduleRefusal.tenantSlug), req.nextUrl.origin), 303);
+        }
+        return new NextResponse(null, { status: 404 });
     }
 
     // ── 5. Tenant-access gate ──

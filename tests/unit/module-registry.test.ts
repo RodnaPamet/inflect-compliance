@@ -1,0 +1,121 @@
+/**
+ * The module registry (Inflect Business P01.1).
+ *
+ * Each granted module (CRM, ERP) declares what it owns in its manifest, and
+ * this suite holds the manifest equal to the repository in both directions:
+ * a page, API route or job cannot land under a module without being
+ * registered, a registration cannot name something that does not exist, and
+ * nothing of a module may live outside the workspace tree, where the module
+ * gate refuses it for everybody.
+ *
+ * It also holds that every module page renders under a layout that asks the
+ * gate, and every module API route builds a tenant context (which asks it):
+ * a layout is not re-rendered on a client navigation inside it, so the
+ * `(app)` layout alone does not hold a module's pages.
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import { JOB_DEFAULTS } from '@/app-layer/jobs/types';
+import { GRANTED_MODULE_ROOTS, GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
+import {
+    EDITION_MODULE_MANIFESTS,
+    GRANTED_MODULE_MANIFESTS,
+    MODULE_ORDER,
+    PLATFORM_MANIFEST,
+    grantedManifestOfRoot,
+} from '@/lib/modules/registry';
+import { routePopulation } from '../helpers/module-ownership';
+import { codeOf } from '../helpers/source-blocks';
+
+const ROOT = path.resolve(__dirname, '../..');
+const population = routePopulation();
+const firstSegment = (template: string) => template.split('/')[0];
+const read = (rel: string) => codeOf(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+
+describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
+    const manifest = GRANTED_MODULE_MANIFESTS[id];
+    const under = (surface: string) =>
+        population.filter((r) => r.surface === surface && firstSegment(r.template) === manifest.root);
+
+    it('names the root the gate refuses without a grant', () => {
+        expect(manifest.id).toBe(id);
+        expect(GRANTED_MODULE_ROOTS[manifest.root as keyof typeof GRANTED_MODULE_ROOTS]).toBe(id);
+        expect(grantedManifestOfRoot(manifest.root)).toBe(manifest);
+    });
+
+    it('registers exactly the pages on disk under its root', () => {
+        expect(under('page').map((r) => r.template).sort()).toEqual([...manifest.pages].sort());
+    });
+
+    it('registers exactly the API routes on disk under its root', () => {
+        expect([...new Set(under('api').map((r) => r.template))].sort()).toEqual([...manifest.apis].sort());
+    });
+
+    it('owns nothing outside the workspace tree', () => {
+        const stray = population
+            .filter((r) => r.surface !== 'page' && r.surface !== 'api')
+            .filter((r) => firstSegment(r.template).toLowerCase() === manifest.root)
+            .map((r) => r.rel);
+        expect(stray).toEqual([]);
+    });
+
+    it('opens on its own dashboard, and its rail lists only its own pages', () => {
+        if (manifest.pages.length === 0) {
+            expect({ home: manifest.home, navigation: manifest.navigation }).toEqual({ home: manifest.root, navigation: [] });
+            return;
+        }
+        expect(manifest.pages).toContain(manifest.home);
+        const outside = manifest.navigation.filter((n) => !manifest.pages.includes(n.href)).map((n) => n.href);
+        expect(outside).toEqual([]);
+    });
+
+    it('registers exactly the background jobs named for it', () => {
+        const named = Object.keys(JOB_DEFAULTS).filter((j) => j.startsWith(`${manifest.root}-`)).sort();
+        expect(named).toEqual([...manifest.jobs].sort());
+    });
+
+    it('names only its own permission keys and search providers', () => {
+        const foreign = [...manifest.permissions, ...manifest.search].filter((k) => !k.startsWith(`${manifest.root}.`));
+        expect(foreign).toEqual([]);
+    });
+
+    it('renders every page under its own layout, which asks the gate', () => {
+        if (manifest.pages.length === 0) return;
+        const layout = `src/app/t/[tenantSlug]/(app)/${manifest.root}/layout.tsx`;
+        const body = fs.existsSync(path.join(ROOT, layout)) ? read(layout) : '';
+        expect({ layout, asksGate: body.includes(`assertTenantModulePage('${id}'`) }).toEqual({ layout, asksGate: true });
+        const elsewhere = under('page')
+            .map((r) => r.rel)
+            .filter((rel) => !rel.startsWith(`src/app/t/[tenantSlug]/(app)/${manifest.root}/`));
+        expect(elsewhere).toEqual([]);
+    });
+
+    it('builds a tenant context in every API route, which asks the gate', () => {
+        const ungated = under('api')
+            .map((r) => r.rel)
+            .filter((rel) => !/\b(getTenantCtx|requirePermission|requireAnyPermission)\b/.test(read(rel)));
+        expect(ungated).toEqual([]);
+    });
+});
+
+describe('the registry', () => {
+    it('lists the four modules once, and GRC and Audit are tagged in place by the ownership map', () => {
+        expect([...MODULE_ORDER].sort()).toEqual(['AUDIT', 'CRM', 'ERP', 'GRC']);
+        for (const m of Object.values(EDITION_MODULE_MANIFESTS)) {
+            expect(fs.existsSync(path.join(ROOT, m.taggedIn))).toBe(true);
+        }
+    });
+
+    it('registers each platform service once', () => {
+        expect(new Set(PLATFORM_MANIFEST.services).size).toBe(PLATFORM_MANIFEST.services.length);
+    });
+
+    it('gives every module a named owner for its rollback', () => {
+        const owners = [
+            ...Object.values(GRANTED_MODULE_MANIFESTS).map((m) => m.owner),
+            ...Object.values(EDITION_MODULE_MANIFESTS).map((m) => m.owner),
+            PLATFORM_MANIFEST.owner,
+        ];
+        expect(owners.filter((o) => o.trim() === '')).toEqual([]);
+    });
+});

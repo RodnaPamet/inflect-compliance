@@ -1,0 +1,67 @@
+/**
+ * The shape of a module manifest (Inflect Business P01.1).
+ *
+ * A granted module (CRM, ERP) declares everything it owns in one manifest:
+ * its root, pages, API routes, navigation, permission keys, jobs and search
+ * providers. `tests/unit/module-registry.test.ts` holds each list equal to
+ * what is on disk, so a page, route or job cannot land in a module without
+ * being registered, and cannot be registered without existing.
+ *
+ * GRC and Audit are the product as it is. Their routes are tagged in place,
+ * one owner per resource, in `docs/inflect-business/ownership-map.json`, and
+ * their gate is the edition, never a grant.
+ *
+ * Pure and client-safe: the shell's module switcher and rails read the
+ * registry in the browser.
+ */
+import type { GrantedModuleId } from './gate';
+
+export type ModuleId = 'GRC' | 'AUDIT' | GrantedModuleId;
+
+/** One entry of a module's own navigation rail. */
+export interface ModuleNavItem {
+    /** The page path after `/t/[tenantSlug]/`, e.g. `crm/accounts`. */
+    readonly href: string;
+    /** The `nav` translation key of its label. */
+    readonly labelKey: string;
+}
+
+export interface GrantedModuleManifest {
+    readonly id: GrantedModuleId;
+    /** The team that owns the module and its rollback. */
+    readonly owner: string;
+    /** The first segment it owns under `/t/[tenantSlug]/` and `/api/t/[tenantSlug]/`. */
+    readonly root: string;
+    /** Its dashboard: the page path after `/t/[tenantSlug]/`. */
+    readonly home: string;
+    /** Page templates on disk under the root, relative to `/t/[tenantSlug]/`. */
+    readonly pages: readonly string[];
+    /** API route templates on disk under the root, relative to `/api/t/[tenantSlug]/`. */
+    readonly apis: readonly string[];
+    /** Its rail, in order. Every entry is one of its own pages. */
+    readonly navigation: readonly ModuleNavItem[];
+    /** Its permission keys (P02 introduces them). */
+    readonly permissions: readonly string[];
+    /** Its background job names. */
+    readonly jobs: readonly string[];
+    /** The search providers it feeds into the shared search (each checks the grant). */
+    readonly search: readonly string[];
+}
+
+/** A module that is the product as it is, gated by the edition. */
+export interface EditionModuleManifest {
+    readonly id: 'GRC' | 'AUDIT';
+    readonly owner: string;
+    /** Where its routes are tagged, one owner per resource. */
+    readonly taggedIn: 'docs/inflect-business/ownership-map.json';
+}
+
+/**
+ * The services every module shares, registered once (D8): identity, billing,
+ * the UI kit and the cross-cutting services. A module reaches another
+ * module's data only through a versioned contract, never through these.
+ */
+export interface PlatformManifest {
+    readonly owner: string;
+    readonly services: readonly string[];
+}

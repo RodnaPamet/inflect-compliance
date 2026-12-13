@@ -196,12 +196,10 @@ surfaces are the cross-surface cases in [acceptance-cases.md](acceptance-cases.m
 
 The archive carries four rows per reserved root (`page:crm`,
 `page:crm/[probe]`, `api:crm/[probe]` by GET and by POST, and the same for
-`erp`), computed from probe URLs. They read `ADMIT ADMIT REFUSE`: the Compliance
-edition admits every tenant path, so a CRM or ERP route registered on the
-current rule would reach every ungrouped and Compliance workspace on merge.
-Phase P01 lands a deny-by-default module gate before the first CRM or ERP
-route; that gate turns these rows to `REFUSE`, and its pull request shows the
-change row by row.
+`erp`), computed from probe URLs. P00 archived them as `ADMIT ADMIT REFUSE`,
+because the Compliance edition admits every tenant path. P01.1's module gate
+is asked first and no legacy profile holds a grant, so all eight now read
+`REFUSE REFUSE REFUSE`. No other row moved.
 
 ### Changing a row
 

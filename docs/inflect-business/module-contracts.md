@@ -1,8 +1,8 @@
 # Inflect Business module contracts
 
-> **Status: living design** — P00 records the decisions below as proposals. No
-> grant model, module gate, module switcher or CRM/ERP route exists in the
-> code. See "Current state (true today)" for what does, and "Roadmap (future
+> **Status: living design** — P00 records the decisions below as proposals.
+> P01.1 built the module registry and the deny-by-default module gate (D3);
+> no grant model, module switcher or CRM/ERP route exists in the code yet. See "Current state (true today)" for what does, and "Roadmap (future
 > direction)" for the phases that build the rest. Owner sign-off is pending
 > on U16 (which combinations launch together); its fallback is adopted here
 > until then.
@@ -26,9 +26,27 @@ stays isolated, and what each module may assume about the others.
   `usecases/process-canvas-module.ts`). That switch governs a surface, never
   rows, and an absent settings row reads OFF. It is the closest precedent in
   the code, and the grant model below is deliberately a different mechanism.
-- **Nothing of CRM or ERP exists.** No route, model, permission key or job.
-  `crm` and `erp` are reserved roots in the ownership map, and the ownership
-  test fails if a route appears under either.
+- **The module gate exists, and CRM and ERP are closed to every workspace.**
+  `src/lib/modules/gate.ts` classifies a path, and every placement asks it
+  before the edition: the edge middleware, `getTenantCtx`, `getLegacyCtx`, an
+  API key's context and the `(app)` layout. A page under `crm` or `erp` is
+  sent to the workspace's dashboard and an API path answers 404
+  (`MODULE_NOT_GRANTED`) unless the workspace holds the module. Case, encoding
+  and empty segments never hide a root, a tenant path that cannot be decoded is
+  refused, and a module root outside the workspace tree (`/api/crm`,
+  `/org/x/erp`) is refused for everybody.
+- **The grant source, until P02, is a deployment flag.** A workspace holds a
+  module only when its slug is named in `MODULE_PREVIEW_CRM_TENANTS` or
+  `MODULE_PREVIEW_ERP_TENANTS` (U19, decided). Unset names nobody, which is
+  production's state. `tenantHoldsModule` in `src/lib/modules/tenant-modules.ts`
+  is the only reader.
+- **Each granted module has a manifest.** `src/lib/modules/registry.ts`
+  registers CRM and ERP (`crm/manifest.ts`, `erp/manifest.ts`: root, pages,
+  APIs, rail, permission keys, jobs, search providers), GRC and Audit as tagged
+  in place by the ownership map, and the platform services once.
+  `tests/unit/module-registry.test.ts` holds each manifest equal to disk. No
+  CRM or ERP route, model, permission key or job exists yet, and both roots
+  are still reserved in the ownership map.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
@@ -154,7 +172,7 @@ behaviour; the baseline test is what proves it.
 
 | Phase | Builds | Gate |
 |---|---|---|
-| P01 | `src/lib/modules` manifests; the deny-by-default module gate (D3); `crm` and `erp` roots with module navigation (D4) | The four reserved-root baseline rows move to `REFUSE`; no other row moves |
+| P01 | Done in P01.1: `src/lib/modules` manifests and the deny-by-default module gate (D3). Next: `crm` and `erp` roots with module navigation (D4) | Met in P01.1: the eight reserved-root baseline rows read `REFUSE` for every profile, and no other row moved |
 | P02 | Policy mode and grant rows with an audited grant command (D2); payroll and bank keys off for OWNER and ADMIN until granted (U20, decided) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged |
 | P10, P13 | The CRM → ERP intent contract (D8); the CRM-only release | Contract tests for both directions with each grant revoked |
 | P27 | Native books per entity (D5) | Reconciled cutover; ERP releases with CRM off |

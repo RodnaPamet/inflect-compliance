@@ -2,7 +2,8 @@
 
 > **Status: living design** — phase P00 (map the four modules) is in this
 > folder: an ownership map and a legacy access baseline, both held by tests,
-> and the decisions P01 and later phases build on. No CRM or ERP code exists.
+> and the decisions P01 and later phases build on. P01.1 added the module
+> registry and the deny-by-default module gate; no CRM or ERP route exists yet.
 > See "Current state (true today)" for what P00 delivered and "Roadmap (future
 > direction)" for the phases after it.
 
@@ -27,6 +28,12 @@ The tests that hold the two data files:
 
 ```bash
 npx jest tests/unit/module-ownership-map.test.ts tests/unit/legacy-edition-access-baseline.test.ts
+```
+
+The module gate and registry (P01.1, `src/lib/modules/`) are held by:
+
+```bash
+npx jest tests/unit/module-gate.test.ts tests/unit/module-registry.test.ts
 ```
 
 ### Open decisions
@@ -55,7 +62,7 @@ P00 depends on none of U19 to U22.
 
 | Phase | Scope |
 |---|---|
-| P01 | Module manifests, the deny-by-default module gate, `crm` and `erp` roots and navigation |
+| P01 | Module manifests and the deny-by-default module gate (P01.1, done); `crm` and `erp` roots and navigation |
 | P02 | Policy mode and module grants, payroll and bank permission keys |
 | P03–P13 | CRM, ending with the CRM-only release on external books |
 | P14–P26 | ERP: accounting, VAT, close, SAF-T, finance, HR and payroll, inventory |
