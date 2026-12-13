@@ -316,6 +316,42 @@ describe('what adding needs', () => {
     });
 });
 
+describe('a workspace that does not hold ERP (P02.2b)', () => {
+    const ALL_ON = { payroll_view: true, bank_view: true, treasury_view: true };
+    const ALL_OFF = { payroll_view: false, bank_view: false, treasury_view: false };
+    const grant = (tenantId: string) =>
+        prisma.tenantMembership.update({
+            where: { id: memberships[tenantId].editor },
+            data: { restrictedAccess: ['erp.payroll_view', 'erp.bank_view', 'erp.treasury_view'] },
+        });
+
+    it('reads every restricted key false, a stored grant included, and holds no module', async () => {
+        await grant(NO_ERP);
+        const resolved = await resolveTenantContext({ tenantId: NO_ERP }, users[NO_ERP].editor);
+        expect(resolved.appPermissions.erp).toEqual(ALL_OFF);
+        expect(resolved.heldModules).toEqual([]);
+
+        await grant(T1);
+        const held = await resolveTenantContext({ tenantId: T1 }, users[T1].editor);
+        expect(held.appPermissions.erp).toEqual(ALL_ON);
+        expect(held.heldModules).toEqual(['ERP']);
+    });
+
+    it('a workspace that opts out loses the grant’s reach, and gets it back on opting in', async () => {
+        await grant(T2);
+        await prisma.tenantModuleOptOut.create({ data: { tenantId: T2, module: 'ERP' } });
+        try {
+            const out = await resolveTenantContext({ tenantId: T2 }, users[T2].editor);
+            expect(out.appPermissions.erp).toEqual(ALL_OFF);
+            expect(out.heldModules).toEqual([]);
+        } finally {
+            await prisma.tenantModuleOptOut.deleteMany({ where: { tenantId: T2 } });
+        }
+        const back = await resolveTenantContext({ tenantId: T2 }, users[T2].editor);
+        expect(back.appPermissions.erp).toEqual(ALL_ON);
+    });
+});
+
 describe('the database', () => {
     it('admits only the known keys', async () => {
         await expect(

@@ -17,7 +17,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { JOB_DEFAULTS } from '@/app-layer/jobs/types';
-import { PERMISSION_SCHEMA } from '@/lib/permissions';
+import { PERMISSION_SCHEMA, moduleOfPermissionDomain } from '@/lib/permissions';
 import { GRANTED_MODULE_ROOTS, GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import {
     EDITION_MODULE_MANIFESTS,
@@ -91,13 +91,20 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
     });
 
     it('names only its own permission keys and search providers', () => {
-        const foreign = [...manifest.permissions, ...manifest.search].filter((k) => !k.startsWith(`${manifest.root}.`));
-        expect(foreign).toEqual([]);
+        // A key is its module's when its domain is (`moduleOfPermissionDomain`,
+        // P02.2b: the root, or the root and an underscore).
+        const foreignKeys = manifest.permissions.filter(
+            (k) => moduleOfPermissionDomain(k.slice(0, k.indexOf('.'))) !== id,
+        );
+        const foreignSearch = manifest.search.filter((k) => !k.startsWith(`${manifest.root}.`));
+        expect([...foreignKeys, ...foreignSearch]).toEqual([]);
     });
 
-    it('declares exactly the permission keys of its own domain (P02.1c)', () => {
-        const domain = PERMISSION_SCHEMA[manifest.root as keyof typeof PERMISSION_SCHEMA] ?? [];
-        expect([...manifest.permissions].sort()).toEqual(domain.map((a) => `${manifest.root}.${a}`).sort());
+    it('declares exactly the permission keys of its own domains (P02.1c, P02.2b)', () => {
+        const own = Object.entries(PERMISSION_SCHEMA as Record<string, readonly string[]>)
+            .filter(([domain]) => moduleOfPermissionDomain(domain) === id)
+            .flatMap(([domain, actions]) => actions.map((a) => `${domain}.${a}`));
+        expect([...manifest.permissions].sort()).toEqual(own.sort());
     });
 
     it('renders every page under its own layout, which asks the gate', () => {
