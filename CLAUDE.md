@@ -5160,7 +5160,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   timeline are still the batch's own (`changedCreatedRecords`), keeps the
   rest as KEPT_CHANGED for review, and never undoes a withdrawal
   (KEPT_SUPPRESSION). Rejects export through `toCsv`, so a formula cell is
-  neutralised.
+  neutralised. The routes (P03.3b) are under `crm/imports/`, each a literal
+  `requirePermission('crm.import', …)` with a strict body
+  (`schemas/crm/import.schemas.ts`); staging is multipart, one `file` and
+  the known text fields once each, anything else or a declared length over
+  the cap refused before the usecase.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
