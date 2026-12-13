@@ -103,6 +103,11 @@ const NOT_FAN_OUT_DISPATCHERS: Readonly<Record<string, string>> = {
         'a dispatcher by name only — `notification-dispatch.ts` calls neither `fanOut` nor ' +
         '`dispatchJobId` and uses no bucket constant, so there is no bucket-vs-cron ' +
         'relationship for this guard to check.',
+    'module-outbox-dispatch':
+        'not a per-tenant fan-out — `module-outbox-dispatch.ts` calls neither `fanOut` nor ' +
+        '`dispatchJobId`. It publishes one queued job per committed outbox ROW, whose job id is ' +
+        'the row\'s own (`module-event-<id>`), so a re-run never collapses two events and never ' +
+        'duplicates one. There is no bucket constant and no bucket-vs-cron relationship to check.',
 };
 
 /**

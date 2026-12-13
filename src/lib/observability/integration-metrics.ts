@@ -2448,3 +2448,39 @@ export function recordNis2ExternalEvaluation(attrs: { outcome: string; reason?: 
     _nis2ExternalEvaluation.add(1, labels);
     _nis2ExternalEvaluationDuration.record(attrs.durationMs, { outcome: labels.outcome });
 }
+
+let _moduleOutboxDispatch: Counter | null = null;
+
+/**
+ * One pass of the module outbox dispatcher (Inflect Business P02.3b), as a
+ * count of events per `outcome`: `published`, `held_back` (the workspace did
+ * not hold the module, or nothing consumes the job), `deferred_newer_policy`
+ * (written under rules newer than this build), `publish_failed` (left for the
+ * next pass), `stale_unconsumed` (published over an hour ago and never
+ * consumed: alert on a non-zero rate) and `purged`. A pass with nothing to do
+ * records nothing. No tenant label: the rows name it.
+ */
+export function recordModuleOutboxDispatch(result: {
+    published: number;
+    heldBack: number;
+    deferredNewerPolicy: number;
+    publishFailed: number;
+    staleUnconsumed: number;
+    purged: number;
+}): void {
+    _moduleOutboxDispatch ??= getMeter().createCounter('modules.outbox.dispatch', {
+        description: 'Module outbox events per dispatcher pass, by outcome',
+        unit: '1',
+    });
+    const counts: Record<string, number> = {
+        published: result.published,
+        held_back: result.heldBack,
+        deferred_newer_policy: result.deferredNewerPolicy,
+        publish_failed: result.publishFailed,
+        stale_unconsumed: result.staleUnconsumed,
+        purged: result.purged,
+    };
+    for (const [outcome, count] of Object.entries(counts)) {
+        if (count > 0) _moduleOutboxDispatch.add(count, { outcome });
+    }
+}
