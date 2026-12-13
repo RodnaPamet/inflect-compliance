@@ -140,7 +140,22 @@ nothing the register has not granted.
   member's next run claims it (`claimWorkIqTokenForRun`, called by Step 5b),
   ERASED by the trigger `agent365_work_iq_token_erase()` when that run
   settles, at most two hours old, and swept by `data-lifecycle` once expired.
-  Nothing calls Work IQ yet.
+- **A run can exchange its member's token for a Work IQ token** (Step 5b1,
+  `workIqTokenForRun` in `usecases/agent-365-work-iq.ts`, the exchange in
+  `providers/microsoft-agent-365/work-iq-obo.ts`). It reads the run's held
+  token, the run's agent and that agent's ACTIVE Entra identity, and the
+  connection the identity was made through, which must still name the same
+  Entra tenant and blueprint. Then two hops to the fixed Microsoft host: the
+  blueprint's token-exchange token (shared with the exporter, in
+  `entra-token-exchange.ts`), and the agent identity's on-behalf-of request
+  with the member's token as the assertion, for
+  `api://workiq.svc.cloud.microsoft/.default`. The issued token is refused
+  unless it is delegated (`scp`), for Work IQ (the URI or its application id
+  as `aud`), for the run's member (`oid`), issued to the agent identity
+  (`appid`/`azp`) and in the tenant (`tid`). Nothing is stored, and no
+  transaction is held across Entra. Nothing calls it yet: the claim at run
+  admission and the Work IQ connection come together in 5b2, so no run claims
+  a member's token before something uses it.
 - The building blocks the plan reuses exist:
   - the `entra-id` connection provider
     (`src/app-layer/integrations/providers/entra-id/`), a customer-owned app
@@ -370,12 +385,16 @@ One pull request per step, each with its tests and an implementation note.
   bump and the source-kind classification here, so a Microsoft-side agent
   Inflect does not know about arrives as a discovered agent.
 - **Step 5 — Work IQ tools.** The spike is done (#6340). 5a is built: the
-  member's own sign-in through the customer's app and the per-run token. 5b:
-  the agent on-behalf-of exchange (the blueprint's token-exchange token, then
-  the agent identity's assertion with the member's token), the unified Work IQ
-  MCP server as an external connection behind the funnel, each of its tools
-  classified read or write, writes on the external write ladder, and the claim
-  at run admission.
+  member's own sign-in through the customer's app and the per-run token. 5b1
+  is built: the agent on-behalf-of exchange. 5b2: the unified Work IQ MCP
+  server as an external connection behind the funnel, its twelve tools
+  classified (eight reads, four writes), reads in a run, and the claim at run
+  admission. 5b3: writes (owner decisions of 2026-12-13): at AUTOMATIC a write
+  is sent inside the run as the member; at PROPOSE_ONLY it is sent when a
+  person approves it, under the approver's own fresh Work IQ sign-in and in
+  their name; the background external-write dispatch never sends one. The
+  person pinning the tool list signs in with Microsoft for that one
+  `tools/list` read, and the token is never stored.
 - **Step 6 — Teams and Outlook.** A messaging endpoint speaking the Activity
   protocol, as a new run trigger that maps the sender to a member and starts
   the agent's run with that member's authority.

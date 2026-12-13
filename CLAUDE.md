@@ -3645,6 +3645,23 @@ owner decisions 2026-12-13). Three rules there are easy to undo:
   (`WORK_IQ_NOT_A_PERSON`). The callback files the token under the session
   user only when that user equals the user in the sealed flow.
 
+**A run's Work IQ token is the member's, exchanged through the agent identity**
+(Step 5b1, `workIqTokenForRun`, the exchange in
+`providers/microsoft-agent-365/work-iq-obo.ts`). Two rules there are easy to
+undo:
+
+- **The issued token is checked before anything sends it.** Delegated (`scp`
+  and `oid`), for Work IQ (`aud` the resource URI or its application id), for
+  the run's member (`oid` equal to the oid 5a stored), issued to the agent
+  identity (`appid`/`azp`) and in the blueprint's tenant (`tid`). Do not drop
+  a check because Entra "would not issue" such a token: it is the token we did
+  not ask for that must never be the one sent.
+- **The connection must still be the identity's.** The identity is used only
+  while ACTIVE, and the connection it was made through must still name the
+  same Entra tenant and blueprint (`CONNECTION_NOT_THE_IDENTITYS`); a
+  re-pointed connection would otherwise exchange a member's token through
+  another directory's blueprint.
+
 ### Claude agent engines
 
 An agent builder that lets a customer set up their own agent with no CLI, and
