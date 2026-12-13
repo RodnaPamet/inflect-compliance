@@ -59,6 +59,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.businessContinuity',
     'parentLabels.crmAccounts',
     'parentLabels.crmLeads',
+    'parentLabels.crmImports',
     'parentLabels.externalTools',
     'parentLabels.framework',
     'parentLabels.integrations',
@@ -293,6 +294,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/crm/accounts/[accountId]': { href: '/crm/accounts', labelKey: 'parentLabels.crmAccounts' },
     '/crm/leads/[leadId]': { href: '/crm/leads', labelKey: 'parentLabels.crmLeads' },
     '/crm/people/[personId]': { href: '/crm/accounts', labelKey: 'parentLabels.crmAccounts' },
+    // P03.3c: imports are reached from the customer list.
+    '/crm/imports': { href: '/crm/accounts', labelKey: 'parentLabels.crmAccounts' },
+    '/crm/imports/[importId]': { href: '/crm/imports', labelKey: 'parentLabels.crmImports' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

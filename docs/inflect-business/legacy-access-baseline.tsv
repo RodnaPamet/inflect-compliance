@@ -114,6 +114,8 @@ page	crm	-	REFUSE	REFUSE	REFUSE
 page	crm/[probe]	-	REFUSE	REFUSE	REFUSE
 page	crm/accounts	-	REFUSE	REFUSE	REFUSE
 page	crm/accounts/[accountId]	-	REFUSE	REFUSE	REFUSE
+page	crm/imports	-	REFUSE	REFUSE	REFUSE
+page	crm/imports/[importId]	-	REFUSE	REFUSE	REFUSE
 page	crm/leads	-	REFUSE	REFUSE	REFUSE
 page	crm/leads/[leadId]	-	REFUSE	REFUSE	REFUSE
 page	crm/people/[personId]	-	REFUSE	REFUSE	REFUSE
