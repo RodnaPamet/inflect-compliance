@@ -5003,6 +5003,31 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `hashForLookup('crm:email:' + v)`, a domain no sign-in lookup computes. The
   timeline is append-only (trigger admits only a key-rotation re-wrap of a
   note; `app_user` has no DELETE).
+- **CRM's intake forms and consent** (P03.1b, `usecases/crm/intake-*.ts`,
+  `usecases/crm/consent.ts`, `lib/crm/`). The public endpoint
+  `/api/crm-intake/:publicId` (in `PUBLIC_API_REGEXES`, its own IP limits)
+  takes the workspace, version, source and assignment from the FORM, never
+  from the body, which is strict at every level. It is the one usecase on
+  the global client (`intake-public.ts` in `no-direct-prisma`'s allowlist):
+  it reads the form by its unguessable `publicId`, refuses (one 404) a form
+  not published or a workspace not holding CRM, then works in that
+  workspace's own context. A submission key is held under an advisory lock:
+  the same key and body returns the first result, another body under it is
+  409 `CRM_INTAKE_KEY_REUSED`; a second lock per contact hash makes
+  concurrent enquiries from one person reach ONE open lead (same address or
+  number AND same name key; a shared mailbox under another name is a new
+  lead). A new lead goes to the first listed assignee who can still work
+  leads, else to the review queue (no owner). Consent is a history per
+  contact point (keyed hash) and purpose in `CrmConsentEvent`, never a flag
+  on a person: the latest applicable fact decides (`consentEligibility`, a
+  withdrawal wins a tie, a `*` withdrawal covers every purpose), and one
+  database read returns that fact (`readDecidingConsentFacts`). A grant
+  exists only from a form, with the version and a hash of the words agreed
+  to (CHECK `CrmConsentEvent_grant_evidence`), so an import, a seller or a
+  merge can withdraw and never grant. Versions, submissions and consent are
+  written once (trigger `crm_written_once`; no DELETE for `app_user`). The
+  route is CRM's though it sits outside `crm/`: the baseline helper reads
+  its usecase's module check (`moduleSelfGateOf`), so legacy profiles REFUSE.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

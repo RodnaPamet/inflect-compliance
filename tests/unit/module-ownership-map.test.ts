@@ -188,12 +188,15 @@ describe('owners', () => {
             .filter(([, owner]) => business.has(owner))
             .map(([file]) => `schemaFiles.${file}`);
         // P01 adds pages and API routes only (P01.4 the organization pages);
-        // P03.1a gives CRM its schema file. No job, role or side door belongs
-        // to a module yet. A later phase that adds one widens this list in the
-        // same diff.
+        // P03.1a gives CRM its schema file; P03.1b its public intake endpoint,
+        // the one CRM route outside the reserved root, because it is reached
+        // with no session and no workspace in the address. No job, role or side
+        // door belongs to a module yet. A later phase that adds one widens this
+        // list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'routes.api:crm',
             'routes.api:erp',
+            'routes.flat:crm-intake',
             'routes.org-page:crm',
             'routes.org-page:erp',
             'routes.page:crm',

@@ -127,6 +127,16 @@ stays isolated, and what each module may assume about the others.
   per workspace, and a lead naming one converts into its holder. Contact
   details are encrypted, with keyed lookup hashes in CRM's own domain. No
   route or page reads them yet: the P01 preview still serves the CRM pages.
+- **CRM takes enquiries from the public (P03.1b).** A workspace publishes a
+  versioned intake form; the public endpoint `/api/crm-intake/<publicId>`
+  takes submissions without a session. The workspace, version, source and
+  assignment come from the form, never from what was sent. A replayed
+  submission returns the first result and creates nothing more; enquiries
+  from the same person reach one open lead; a lead nobody listed can work
+  goes to the review queue. Consent is recorded per address or number and
+  purpose, only from a form and with the exact words agreed to; a later
+  withdrawal always wins, and nothing but a new consent from the prospect
+  can reverse it. A workspace that does not hold CRM answers not found.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

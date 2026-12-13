@@ -87,10 +87,14 @@ const STATIC_EXTENSIONS = /\.(ico|png|jpg|jpeg|gif|svg|webp|css|js|woff|woff2|tt
  *   - `POST /api/t/<slug>/devices/report`            — device-agent token auth
  *   - `POST /api/trust/<slug>/access-request`        — anonymous gated-doc request
  *   - `GET  /api/trust/download/<token>`             — single-use download token
+ *   - `GET|POST /api/crm-intake/<publicId>`          — a published CRM intake form
+ *     (Inflect Business P03.1b): the form's public id names the workspace,
+ *     and the handler refuses a workspace that does not hold CRM
  */
 export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/t\/[^/]+\/devices\/report$/,
     /^\/api\/trust\/(?:[^/]+\/access-request|download\/[^/]+)$/,
+    /^\/api\/crm-intake\/[^/]+$/,
 ];
 
 /**
