@@ -1,0 +1,236 @@
+# Module ownership map and legacy access baseline
+
+Inflect is being split into four modules that a workspace can hold separately:
+**GRC** (the compliance product), **Audit** (Infleqt Audit, the audit-firm
+edition), **CRM** and **ERP**. **Inflect Business** is the CRM and ERP bundle.
+A fifth owner, **Platform**, holds what every module uses: identity,
+membership, administration, storage, notifications, jobs and the technical
+audit log.
+
+Two files record where the product stands before any CRM or ERP code exists:
+
+| File | What it is | Held by |
+|---|---|---|
+| [`ownership-map.json`](ownership-map.json) | One owner for every route root, side door, tenant role, background job and Prisma model on disk | `tests/unit/module-ownership-map.test.ts` |
+| [`legacy-access-baseline.tsv`](legacy-access-baseline.tsv) | What the gates admit, route by route, for an ungrouped workspace, a workspace under a Compliance organization and an audit firm's workspace | `tests/unit/legacy-edition-access-baseline.test.ts` |
+
+The helper both tests read is `tests/helpers/module-ownership.ts`.
+
+## How a resource is keyed
+
+The map keys a route by its **root**: the first path segment after the
+workspace or organization, and under `admin` the first two (`admin/members`).
+That is the granularity at which `src/lib/edition/edition.ts` decides and at
+which a module owns a register. A route of another module under a shared root
+(a CRM report under `reports`) is a `routeOverrides` entry, keyed by its
+template. A new root fails the map test until it has an owner.
+
+The baseline keys a route by its **template and method**
+(`api:evidence/[id] GET`): one row per page, and one per exported HTTP method
+of each API route. Every new route, and every new method on an existing route,
+is therefore a new row, and fails the baseline test until the file is
+regenerated and the row explained, so a route under a root every legacy
+workspace already reaches cannot arrive unseen.
+
+| Surface | Population | Map key | Baseline key |
+|---|---|---|---|
+| `page` | every page under `src/app/t/[tenantSlug]/`, and any route handler there | `page:admin/members` | `page:admin/members` |
+| `api` | every route under `src/app/api/t/[tenantSlug]/` | `api:evidence` | `api:evidence/[id] GET` |
+| `flat` | every other API route outside the organization tree | `flat:integrations/calendar` | `flat:integrations/calendar/callback GET` |
+| `org-page`, `org-api` | `src/app/org/[orgSlug]/**`, `src/app/api/org/[orgSlug]/**` | `org-api:tenants` | `org-api:tenants/[tenantId]/team GET` |
+| `public` | every other page and route handler (`.well-known/*`) | `public:trust` | `public:trust/[slug]` |
+
+Every page and route handler under `src/app` is in the population. Next.js
+accepts four extensions for each; this repository uses `page.tsx`,
+`route.ts`, `layout.tsx` and `load.ts`, and the map test refuses any other,
+because the side-door table and the layout reads name only those.
+
+Side doors are the seven names in `EDITION_SIDE_DOORS`. Roles are the values of
+the Prisma `Role` enum. Jobs are the keys of `JOB_DEFAULTS`. A model takes the
+owner of its schema file unless `modelOverrides` names it.
+
+## How an owner is chosen
+
+1. **The owner is the module that holds the resource's write authority and
+   lifecycle today.** A module that only reads it, or renders it, is listed in
+   `shared`.
+2. **Platform owns what any module needs to exist at all**: sign-in, sessions,
+   membership, roles, API keys, SSO and SCIM, workspace settings, billing,
+   notifications, file storage, search, calendar push, automation, the
+   technical audit log and the operator routes. Platform entries carry no
+   `shared` list, because every module shares them.
+3. **Audit owns what exists only for audit firms and their clients**: the
+   Client namespace (`client`), the Client people API
+   (`admin/client-people`), the `CLIENT` role, the Client's request items
+   (`AuditEvidenceRequestClientItem`), and three routes under shared roots,
+   named in `routeOverrides`: the firm's client team
+   (`org-api:tenants/[tenantId]/team`), copying evidence requests forward
+   (`api:audits/evidence-requests/copy-forward`) and the status-bell switch
+   (`api:notifications/request-status-bells`). Each has a method refused
+   outside the audit edition by its own gate or writer (the status-bell
+   switch's GET answers everywhere, reporting the switch as not available).
+   The map test checks both directions: every route with such a method is
+   Audit's, and every Audit route has one.
+   External auditors, their grants, evidence requests and the request
+   reminder job run in Compliance workspaces too, so they are GRC shared with
+   Audit.
+4. **GRC owns everything else that exists today.** Where the audit edition
+   reuses a GRC register as it is (controls, evidence, findings, risks, tasks,
+   tests, audits, reports and the rest of `AUDIT_EDITION_*_ROOTS`), the entry is
+   GRC with `shared: ["AUDIT"]`.
+5. **CRM and ERP own nothing yet.** Their roots, `crm` and `erp`, are reserved.
+
+The test enforces rules 3 to 5 against the code. A root the audit edition
+admits must be owned by Audit or Platform, or shared with Audit; a root owned
+by or shared with Audit must be admitted by the audit edition (or not gated by
+it); every route behind an audit-edition-only builder is Audit's. CRM and ERP
+appear nowhere but `reservedRoots`, and no page or route may exist under a
+reserved root.
+
+## Dual-use surfaces
+
+These are shared by design, so the module that owns the surface is not the
+module that owns every row behind it. Each one is where a CRM or ERP record
+could leak to a GRC-only caller, or the reverse. The map's `note` field marks
+the ones with a route root.
+
+| Surface | Owner today | Why it is dual-use |
+|---|---|---|
+| Tasks (`tasks`, flat `/api/tasks`, MCP `list_tasks`) | GRC, shared with Audit | Task links point at controls, risks and audits; CRM activities and ERP approvals are tasks too |
+| Files (`files`, `admin/files`) | Platform | Storage is shared; each module owns the record pointing at the file |
+| Evidence | GRC, shared with Audit | An Audit evidence request and a GRC control both attach evidence |
+| Comments | GRC, shared with Audit | Threads on controls, evidence, findings and audit checklist items |
+| Notifications and the bell | Platform | Every module notifies; a preview can disclose a record's title |
+| Search | Platform | Returns rows from every register the caller can read |
+| Reports and exports | GRC, shared with Audit | An export is a copy that leaves every later permission check |
+| Calendar | Platform | Aggregates deadlines from every module that publishes them |
+| Audit log and the SIEM audit stream | Platform | Every module's events go to one hash-chained trail |
+| Automation rules and webhooks | Platform | Every module emits events onto one backbone |
+| Assistant, MCP and A2A | GRC | Agents read through the tool registry, which spans registers |
+| Audits | GRC, shared with Audit | A Compliance workspace runs audits on itself, an audit firm on its clients |
+| `Employee` | GRC | Its status has one write seam (HRIS sync) and drives the JML leaver pass |
+| `Vendor` | GRC | The plan maps ERP suppliers onto it (P15 bills); its GRC fields (risk, assessments) must stay GRC's |
+| Financial year end (`admin/financial-year-end`) | GRC, shared with Audit | ERP periods (P14) and the year-end close (P17) need one fiscal-year definition, not a second one |
+
+### Outside the map
+
+The map covers routes, side doors, roles, jobs and models. Four populations
+are outside it: permission keys (`PermissionSet`), MCP and assistant tools,
+API-key scopes, and search providers. No CRM or ERP caller exists today, so
+nothing reads them as one. P02 has to map them before any CRM or ERP route
+reads them, and the rule it has to implement is deny by default: no
+permission key, tool, scope or search provider reaches a CRM or ERP caller
+unless it is granted by name.
+
+## Legacy access baseline
+
+The baseline is the regression test for "legacy access expands silently". Each
+row is one page, one method of one API route (by template), one side door or
+one tenant role, with the gates' decision for the three legacy profiles. Pages
+and routes are read with every file extension Next.js accepts:
+
+| Profile | What it is | Edition read |
+|---|---|---|
+| `ungrouped` | A workspace with no organization | Compliance (absent edition) |
+| `compliance` | A workspace under an organization whose edition is Compliance | Compliance |
+| `audit-firm` | A workspace under an organization whose edition is Audit | Audit |
+
+| Value | Meaning |
+|---|---|
+| `ADMIT`, `REFUSE` | The answer of the route's side door, or of the edition rule and the gates stricter than it |
+| `UNGATED` | No edition gate decides: the route authenticates by its own credential or session, or names no workspace (sign-in, health, SCIM, the operator routes, public pages) |
+| `N/A` | An organization route, for a workspace that has no organization |
+
+A decision reads four layers, in order: the route's side door (the table in
+`tests/helpers/edition-side-doors.ts`, which `edition-route-walk.test.ts`
+proves complete); the edition rule, read from the same functions the edge, the
+API context builders and the `(app)` layout call, which the same walk proves
+they apply; the gates that refuse every workspace outside the audit edition
+(`AUDIT_EDITION_ONLY_GATES`: the Client's context, the Client people usecase,
+the firm's client team, copying requests forward and the status-bell switch,
+the client team and copying requests forward for the methods that reach
+them, the status-bell switch for its PUT); and whether any gate decides at
+all.
+
+Every file under `src/` outside the edition module that reads the edition is
+classified in `EDITION_READERS` (a gate, a role rule, a side door, the
+edition rule applied or carried, a refusal that narrows only the audit
+edition, or wording and behaviour that decide no access). The map test holds
+that list equal to the files on disk, so nothing can start deciding by the
+edition without someone deciding whether it moves a row. Search, the
+notification list, the sidebars and the command palette are in it as RULE:
+each drops a link the edition rule refuses.
+
+For each gate the map test holds the comparison and the throw it guards,
+together, inside the function that makes the refusal, and holds every entry
+point of the usecase to call that function. What a gate does at run time is
+held by its usecase's suite: `client-server-gates.test.ts` for the Client's
+context, `client-invite.test.ts` for the Client people writers,
+`firm-client-team.test.ts`, `evidence-request-copy-forward.test.ts` and
+`client-request-colleagues.test.ts` (the status-bell switch) for the
+others.
+
+Two things are deliberately not in a row. What each role reaches inside an
+admitted route is held by the role suites (`client-edge-allowlist`,
+`external-auditor-edge-allowlist`, `ai-admin-edge-allowlist`,
+`api-permission-coverage`). The per-workspace switches (the process canvas
+module, the agent profile and Tool Runner switches, Managed Agents) narrow
+access inside an edition and never widen it. A row is therefore an upper bound
+on what a legacy profile reaches, which is the direction this test guards.
+
+The test also states four facts about today's profiles: an ungrouped
+workspace and a Compliance one reach the same routes (true by construction,
+since an absent edition reads as Compliance; it is there to catch the day
+that changes); an audit firm reaches nothing a Compliance workspace does not,
+except what only the audit edition has (the Client namespace, the Client
+people API, the client team, copying requests forward, the status-bell
+switch and the `CLIENT` role); nobody but an audit firm reaches the Client
+namespace; and an audit firm admits only the OWNER, ADMIN, AUDITOR,
+EXTERNAL_AUDITOR and CLIENT roles.
+
+A row compares routes, not content. A CRM record sent through a route that
+already exists (a report export, search, `/api/tasks`) changes no row; those
+surfaces are the cross-surface cases in [acceptance-cases.md](acceptance-cases.md).
+
+### The reserved-root rows
+
+The archive carries four rows per reserved root (`page:crm`,
+`page:crm/[probe]`, `api:crm/[probe]` by GET and by POST, and the same for
+`erp`), computed from probe URLs. They read `ADMIT ADMIT REFUSE`: the Compliance
+edition admits every tenant path, so a CRM or ERP route registered on the
+current rule would reach every ungrouped and Compliance workspace on merge.
+Phase P01 lands a deny-by-default module gate before the first CRM or ERP
+route; that gate turns these rows to `REFUSE`, and its pull request shows the
+change row by row.
+
+### Changing a row
+
+A change that adds or moves a row fails the test with a diff (`+
+api:reports/crm-pipeline GET ADMIT,ADMIT,ADMIT`, `~ api:vendors GET
+ADMIT,ADMIT,REFUSE -> ADMIT,ADMIT,ADMIT`). If the change is intended, regenerate the file and
+explain each new or moved row in the pull request:
+
+```bash
+UPDATE_LEGACY_ACCESS_BASELINE=1 npx jest tests/unit/legacy-edition-access-baseline.test.ts
+```
+
+The variable is ignored when `CI` is set, so CI can never rewrite the archive.
+
+### What the first computation found
+
+The first computation recorded the audit firm's Client API (`api:client`) and
+the Members page's Client people API (`api:admin/client-people`) as refused.
+Both exist only in the audit edition, so the routes were reachable nowhere: the
+Client's request list, uploads and comments, and the firm's Client people
+section, answered 403 `not_in_edition`. The edition allowlist was fixed in
+its own pull request, and the cross-check in the ownership test now fails on
+that shape.
+
+### The explicit-grant profile
+
+A fourth profile, a workspace created under explicit module grants holding
+none, has to reach its account settings and nothing else, and revoking a
+grant must never fall back to a legacy profile. No grant model exists in the
+code, so those two cases, and the CRM only, ERP only and Business bundle
+cases, are recorded as `it.todo` in the baseline test and as BLOCKED in the
+review record until P02.
