@@ -4910,6 +4910,18 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   caches key on it. A context without it holds nothing: never default it to
   every module, and never read module tasks through the owning client to get
   round the policy (jobs are re-scoped in P02.3).
+- **A module's keys and agent tools follow the module** (P02.2b, U25). A
+  permission domain named for a module (`erp`, `erp_…`, `crm`, `crm_…`;
+  `moduleOfPermissionDomain` in `src/lib/permissions.ts`) holds only that
+  module's keys, both ways (`tests/unit/module-permission-keys.test.ts`), and
+  `withHeldModules` switches every one of them off where the workspace does not
+  hold the module, AFTER the role and the restricted grant
+  (`resolveTenantContext`, `finaliseApiKeyAuth`), so `requirePermission` needs
+  no module branch. A module's agent tools live in
+  `src/lib/modules/<root>/agent-tools.ts`, are joined to the registry only for
+  a held module (`moduleReadToolsFor`), and each names a key of its own module.
+  Never give a module key to a legacy domain or a legacy key to a module
+  domain: the mask reads the domain name, nothing else.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

@@ -30,7 +30,7 @@
  */
 import crypto from 'crypto';
 import prisma from '@/lib/prisma';
-import { getPermissionsForRole, type PermissionSet } from '@/lib/permissions';
+import { getPermissionsForRole, withHeldModules, type PermissionSet } from '@/lib/permissions';
 import { computePermissions, type Permissions } from '@/lib/tenant-context';
 import { forbidden } from '@/lib/errors/types';
 import { readHeldModules } from '@/lib/server/module-grants.server';
@@ -726,7 +726,12 @@ async function finaliseApiKeyAuth(
     // Parse scopes from stored JSON
     const scopes = Array.isArray(apiKey.scopes) ? (apiKey.scopes as string[]) : [];
 
-    const { role, appPermissions } = keyAuthorityFromScopes(scopes);
+    const { role, appPermissions: scopedPermissions } = keyAuthorityFromScopes(scopes);
+    // The modules the key's workspace holds (Inflect Business P02.2a), and
+    // every key of a module it does not hold switched off (P02.2b), as for a
+    // session. No query unless the release flag names the workspace.
+    const heldModules = await readHeldModules(apiKey.tenant);
+    const appPermissions = withHeldModules(scopedPermissions, heldModules);
 
     const ctx: RequestContext = {
         requestId: crypto.randomUUID(),
@@ -755,11 +760,10 @@ async function finaliseApiKeyAuth(
         // Set only when true, so a context built before the column existed and a
         // key that does not require the exchange read the same (#5004).
         ...(apiKey.requiresTokenExchange ? { apiKeyRequiresTokenExchange: true } : {}),
-        // The modules the key's workspace holds (Inflect Business P02.2a), as a
-        // session's context carries them, so a key at REST, at `/api/mcp` or in
-        // a job it started sees a module's tasks only while the workspace holds
-        // the module. No query unless the release flag names the workspace.
-        heldModules: await readHeldModules(apiKey.tenant),
+        // As a session's context carries them, so a key at REST, at `/api/mcp`
+        // or in a job it started sees a module's tasks only while the
+        // workspace holds the module.
+        heldModules,
     };
 
     // ── Narrow an AGENT-BOUND credential to its principal, HERE ──────────

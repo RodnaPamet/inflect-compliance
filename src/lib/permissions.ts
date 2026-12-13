@@ -1,5 +1,6 @@
 import type { Role, OrgRole } from '@prisma/client';
 import type { ProductEdition } from '@/lib/edition/edition';
+import { GRANTED_MODULE_ROOTS, type GrantedModuleId } from '@/lib/modules/gate';
 
 export type PermissionSet = {
     controls: { view: boolean; create: boolean; edit: boolean };
@@ -695,6 +696,46 @@ export function withRestrictedAccess(set: PermissionSet, granted: readonly strin
         out[domain] = { ...out[domain], [key.slice(dot + 1)]: true };
     }
     return out as unknown as PermissionSet;
+}
+
+/**
+ * Whether a permission domain belongs to a granted module (Inflect Business
+ * P02.2b): its name is the module's root (`erp`) or starts with it and an
+ * underscore (`erp_ledger`). Every key a module's manifest declares is in such
+ * a domain (`tests/unit/module-permission-keys.test.ts`), so it is switched off
+ * with the module.
+ */
+export function moduleOfPermissionDomain(domain: string): GrantedModuleId | null {
+    for (const [root, id] of Object.entries(GRANTED_MODULE_ROOTS)) {
+        if (domain === root || domain.startsWith(`${root}_`)) return id;
+    }
+    return null;
+}
+
+/**
+ * `set` with every key of a granted module the workspace does not hold
+ * switched off (Inflect Business P02.2b). A module's keys say nothing in a
+ * workspace without the module: a payroll grant an OWNER made while ERP was
+ * held reads false once the organization's grant is revoked or the workspace
+ * opts out, and comes back as it was with the module. So a route's
+ * `requirePermission`, a usecase's assert and an agent tool's `authorize.keys`
+ * refuse a module key the request does not hold, and a module's agent tools,
+ * each gated by a key of its own module, are neither offered nor run. Never
+ * widens anything.
+ */
+export function withHeldModules(set: PermissionSet, held: readonly string[] | null | undefined): PermissionSet {
+    const holds = held ?? [];
+    const out = { ...set } as unknown as Record<string, Record<string, boolean>>;
+    let changed = false;
+    for (const domain of Object.keys(out)) {
+        const owner = moduleOfPermissionDomain(domain);
+        if (!owner || holds.includes(owner)) continue;
+        const actions = out[domain];
+        if (!actions || typeof actions !== 'object') continue;
+        out[domain] = Object.fromEntries(Object.keys(actions).map((a) => [a, false]));
+        changed = true;
+    }
+    return changed ? (out as unknown as PermissionSet) : set;
 }
 
 // The two agent read predicates (#3710) live in `agent-inventory-read.ts` so a

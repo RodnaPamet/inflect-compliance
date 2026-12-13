@@ -80,6 +80,17 @@ stays isolated, and what each module may assume about the others.
   `readHeldModules`, and bound as `app.held_modules` by `runInTenantContext` and
   `runInTenantReadContext`; the list and dashboard caches key on them. A
   context that binds none (a job, `withTenantDb`) sees no module task.
+- **A module's keys and agent tools follow the module (P02.2b).** Every
+  permission key in a domain named for a module (`erp`, `erp_…`, `crm`,
+  `crm_…`; `moduleOfPermissionDomain`) is switched off where the workspace
+  does not hold that module, after the role's set and any restricted grant are
+  laid down (`withHeldModules`, applied by `resolveTenantContext` and an API
+  key's context). So `requirePermission`, every usecase check and every page
+  read a module key as false there, an OWNER's payroll grant included. Each
+  module's agent tools (`src/lib/modules/<root>/agent-tools.ts`, empty until a
+  module ships one) are joined to the tool registry only for a request holding
+  the module (`moduleReadToolsFor`), and each must name a key of its own
+  module.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
@@ -293,6 +304,17 @@ agent builder with admin configuration, not the compliance agent register.
 - **Not the register.** The heavy agent register, harness and recertification
   of the compliance product stay GRC's. A module's agent configuration is a
   section of the admin console (D12).
+- **Built in P02.2b.** The one tool registry imports each module's
+  `agent-tools.ts` (the reviewed seam in `eslint-rules/module-boundaries.js`)
+  as `MODULE_READ_TOOLS` and offers a module's tools only to a request whose
+  context holds the module; elsewhere the name does not resolve. Every module
+  tool names a key of its own module in `authorize.keys`, and that key is
+  switched off where the module is not held, so the funnel refuses the call
+  even if the offer were wrong. The tool-scope, key-scope, shared-authorization
+  and autonomy guards read module tools beside the built-in ones. Still open
+  for the first module tool (P11): the build-wide tool lists that describe a
+  Managed Agents agent and the harness register (`agent-profile-provision.ts`,
+  `tool-definitions.ts`, `harness-tools.ts`) list built-in tools only.
 
 ### D14. Module, organization, workspace
 
@@ -356,7 +378,9 @@ explicitly, with an audit row.
   P22 to P24 payroll) add their keys (for example preparing or releasing a
   payroll run) to `RESTRICTED_PERMISSION_KEYS` and the CHECK in one migration,
   and gate their reads on them. They never add a role default.
-- Built in P02.1c.
+- Built in P02.1c. Since P02.2b a workspace that does not hold ERP reads all
+  three keys false whatever the list says (`withHeldModules`), so a grant
+  outlives a withdrawn module without reaching anything.
 
 ## Module combinations (U16)
 
@@ -386,7 +410,7 @@ behaviour; the baseline test is what proves it.
 | Phase | Builds | Gate |
 |---|---|---|
 | P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3); the organization console's module switcher and module pages (D4, P01.4) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
-| P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll, bank and treasury keys off for OWNER and ADMIN until granted (U20, D15); task visibility by source module (D11, P02.2a), by link with the first link type; module sections in the admin console (D12); module agent tools on the shared engine (D13) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
+| P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll, bank and treasury keys off for OWNER and ADMIN until granted (U20, D15); task visibility by source module (D11, P02.2a), by link with the first link type; module sections in the admin console (D12); module agent tools on the shared engine (D13; offered only where the module is held, P02.2b) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
 | P05 | CRM follow-ups on the shared task engine (D11): account and deal link types, the daily view and reminders | One task list across CRM and GRC for a reader who holds both, and no CRM task for one who holds only GRC |
 | P10, P13 | The CRM → ERP intent contract (D8); the CRM-only release | Contract tests for both directions with each grant revoked |
 | P27 | Native books per entity (D5) | Reconciled cutover; ERP releases with CRM off |
