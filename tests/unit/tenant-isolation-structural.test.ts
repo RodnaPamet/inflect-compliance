@@ -233,6 +233,15 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // the peer itself (credential, signature, admission) — triaged
             // PROTOCOL_CREDENTIAL in api-route-has-some-authorization.
             'a2a',
+            // #6341 — the Agent 365 messaging endpoint,
+            // `/api/agent365/[tenantSlug]/messages`. Tenant-scoped by its own
+            // [tenantSlug] segment, but NOT under /api/t/: the caller is
+            // Microsoft's Bot Framework with no session. The handler verifies
+            // Microsoft's token for the addressed agent identity, resolves the
+            // tenant through the edition side door, and starts the run as the
+            // matched member — triaged PROTOCOL_CREDENTIAL in
+            // api-route-has-some-authorization.
+            'agent365',
             // Owner decision 2026-11-27 — `/api/evals/nightly-switches`, the
             // LLM evaluation nightlies' switch read. The caller is a GitHub
             // Actions runner with no session; it reads three platform-level
