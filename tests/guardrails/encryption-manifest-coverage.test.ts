@@ -86,6 +86,9 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'Sanitised on write (dsar-register.ts). Removed from the manifest by owner decision (#5107): ' +
         'a user-scoped row encrypted under the acting tenant DEK could not be read from another ' +
         'tenant, and the DEK rotation sweep skipped the model, then cleared the previous DEK.',
+    'Agent365MessageReply.outcomeReason':
+        'A fixed outcome code Inflect chooses (REPLIES_NOT_ACTIVE, TOO_LATE, the host and token ' +
+        'refusal codes, a transient failure name) — never Microsoft\'s or a tenant\'s free text (#6341).',
     'Agent365TelemetryExport.outcomeReason':
         'A fixed outcome code Inflect chooses (TELEMETRY_DISABLED, and the exporter\'s ' +
         'refusal and Microsoft sink codes) — never Microsoft\'s or a tenant\'s free text (#6338).',

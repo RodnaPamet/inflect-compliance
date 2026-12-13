@@ -1033,6 +1033,18 @@ executorRegistry.register('agent-365-telemetry-export', async (payload) => {
     return result;
 });
 
+// ── agent-365-message-reply (#6341) ──────────────────────────────────
+//
+// Sends the replies the message triggers queued to Teams and Outlook, or holds
+// them while replies are switched off. Cross-tenant; `payload.tenantId`
+// narrows it for a re-run.
+
+executorRegistry.register('agent-365-message-reply', async (payload) => {
+    const { runAgent365MessageReplyJob } = await import('./agent-365-message-reply');
+    const { result } = await runAgent365MessageReplyJob({ tenantId: payload.tenantId });
+    return result;
+});
+
 // ── rule-chain-dispatch (Automation Epic 7) ──────────────────────────
 
 executorRegistry.register('rule-chain-dispatch', async (payload) => {

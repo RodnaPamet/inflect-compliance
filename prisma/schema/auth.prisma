@@ -276,6 +276,7 @@ model Tenant {
   agent365WorkIqTokens               Agent365WorkIqToken[]
   agent365WorkIqToolCatalogues       Agent365WorkIqToolCatalogue[]
   agent365Messages                   Agent365Message[]
+  agent365MessageReplies             Agent365MessageReply[]
   discoveredAgentAttributions       DiscoveredAgentAttribution[]
   workflowRunDeferrals              WorkflowRunDeferral[]
   workflowRunCheckpoints            WorkflowRunCheckpoint[]

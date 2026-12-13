@@ -103,6 +103,7 @@ const EXPECTED_SCHEDULED_JOB_NAMES: readonly string[] = [
     'a2a-push-delivery',
     'access-review-overdue-escalation',
     'access-review-reminder',
+    'agent-365-message-reply',
     'agent-365-telemetry-export',
     'agent-credential-hygiene',
     'agent-fingerprint',

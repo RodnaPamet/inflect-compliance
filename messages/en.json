@@ -20687,6 +20687,7 @@
       "access_review_decision_sample_audit": "Access review decision sample audit",
       "account": "Account",
       "agent365_message": "Message to an agent in Teams or Outlook",
+      "agent365_message_reply": "Reply to a message in Teams or Outlook",
       "agent365_telemetry_export": "Agent 365 telemetry export",
       "agent365_work_iq_token": "Microsoft sign-in for Work IQ",
       "agent365_work_iq_tool_catalogue": "Work IQ tool list",
@@ -22960,5 +22961,21 @@
         "emptyDescription": "An organization admin sees every workspace that uses it."
       }
     }
+  },
+  "agent365Reply": {
+    "refused": {
+      "notAMember": "This agent answers members of its Inflect workspace only.",
+      "agentUnavailable": "This agent is not available at the moment, so nothing was started.",
+      "profileMissing": "This agent has no approved behaviour to run yet, so nothing was started.",
+      "triggerNotAllowed": "This agent does not take requests by message.",
+      "empty": "Your message had no text, so nothing was started.",
+      "tooLong": "Your message is longer than this agent accepts (512 characters), so nothing was started.",
+      "run": "This agent could not start a run for your message."
+    },
+    "answerWithheld": "The answer was held back by Inflect’s outbound check. Open the run in Inflect to read it.",
+    "answerMissing": "The run finished without a written answer.",
+    "runDidNotFinish": "The run did not finish.",
+    "proposalsWaiting": "{count, plural, one {# proposed change is} other {# proposed changes are}} waiting for review in Inflect. Nothing has been changed until someone approves it.",
+    "openRun": "Open the run: {url}"
   }
 }

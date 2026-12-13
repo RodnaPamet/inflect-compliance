@@ -187,6 +187,7 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     // the matched member's id. The message a person wrote is the run's sealed
     // input and reaches no sink here.
     'src/app-layer/usecases/agent-365-messages.ts — identifier bound elsewhere',
+    'src/app-layer/usecases/agent-365-message-replies.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-oversight-settings.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-policy-card.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-proposal-sample-audit.ts — identifier bound elsewhere',
@@ -997,7 +998,12 @@ const SINK_FLOOR = 30;
 // ids, the member's id where there is one, closed codes). Every field is named
 // at the sink; the first draft spread a field bag and conditional objects, and
 // those were removed rather than registered. The message itself reaches no sink.
-const MEASURED_HOLES = 275;
+// 275 -> 276 on 2026-12-13 (#6341, Agent 365 step 6c). One hole, `identifier
+// bound elsewhere`, in `agent-365-message-replies.ts`: the sweep's warn lines
+// carry the workspace id, the reply's id, a closed refusal code and the name of
+// the host a refused reply would have gone to. The reply's text is composed
+// after them and reaches no sink.
+const MEASURED_HOLES = 276;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field

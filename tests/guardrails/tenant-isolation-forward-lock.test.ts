@@ -161,6 +161,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     Agent365TelemetryExport: "tests/integration/agent-365-telemetry-setting.test.ts",
     Agent365WorkIqToken: "tests/integration/agent-365-work-iq-token.test.ts",
     Agent365Message: "tests/integration/agent-365-messages.test.ts",
+    Agent365MessageReply: "tests/integration/agent-365-message-replies.test.ts",
     Agent365WorkIqToolCatalogue: "tests/integration/agent-365-work-iq-tool-review.test.ts",
     DiscoveredAgentAttribution: "tests/integration/agent-review-attribution.test.ts",
     PeerAgent: "tests/integration/peer-agents.test.ts",

@@ -297,6 +297,7 @@
     "a2a-push-delivery": {"owner": "GRC"},
     "access-review-overdue-escalation": {"owner": "GRC"},
     "access-review-reminder": {"owner": "GRC"},
+    "agent-365-message-reply": {"owner": "GRC"},
     "agent-365-telemetry-export": {"owner": "GRC"},
     "agent-credential-hygiene": {"owner": "GRC"},
     "agent-fingerprint": {"owner": "GRC"},
