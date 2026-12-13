@@ -62,7 +62,7 @@ export function Agent365IdentityCard({
     refreshToken,
     canManageRegistry,
 }: AgentTabProps & { canManageRegistry: boolean }) {
-    const t = useTranslations('admin.agentDetail.agent365');
+    const t = useTranslations('admin');
     const apiUrl = useTenantApiUrl();
     const toast = useToast();
     const path = `/admin/agents/${agentId}/agent-365`;
@@ -105,32 +105,32 @@ export function Agent365IdentityCard({
 
     return (
         <Card as="section" className="space-y-default" data-testid="agent-365-identity">
-            <Heading level={2}>{t('heading')}</Heading>
-            <p className="text-sm text-content-muted">{t('intro')}</p>
+            <Heading level={2}>{t('agentDetail.agent365.heading')}</Heading>
+            <p className="text-sm text-content-muted">{t('agentDetail.agent365.intro')}</p>
 
             {error || !data || !identity ? (
-                <InlineNotice variant="error">{t('loadError')}</InlineNotice>
+                <InlineNotice variant="error">{t('agentDetail.agent365.loadError')}</InlineNotice>
             ) : (
                 <>
                     <div className="flex flex-wrap items-center gap-compact text-sm">
                         <StatusBadge variant={BADGE[identity.state]} size="sm" data-testid="agent-365-state">
-                            {t(`state.${identity.state}`)}
+                            {t(`agentDetail.agent365.state.${identity.state}`)}
                         </StatusBadge>
                         {identity.registeredAt && identity.state !== 'DELETED' && (
                             <span className="text-xs text-content-muted">
-                                {t('registeredOn', { at: formatDateTime(identity.registeredAt) })}
+                                {t('agentDetail.agent365.registeredOn', { at: formatDateTime(identity.registeredAt) })}
                             </span>
                         )}
                         {identity.disabledAt && (
                             <span className="text-xs text-content-muted">
-                                {t('disabledOn', { at: formatDateTime(identity.disabledAt) })}
+                                {t('agentDetail.agent365.disabledOn', { at: formatDateTime(identity.disabledAt) })}
                             </span>
                         )}
                     </div>
 
                     {identity.entraObjectId && identity.state !== 'DELETED' && (
                         <div className="flex flex-wrap items-center gap-compact text-sm">
-                            <span className="text-content-muted">{t('objectId')}</span>
+                            <span className="text-content-muted">{t('agentDetail.agent365.objectId')}</span>
                             <CopyText value={identity.entraObjectId} className="font-mono text-content-emphasis">
                                 {identity.entraObjectId}
                             </CopyText>
@@ -139,17 +139,17 @@ export function Agent365IdentityCard({
 
                     {data.connection === 'NONE' && (identity.state === 'NONE' || identity.state === 'DELETED') && (
                         <InlineNotice variant="info" icon={null} data-testid="agent-365-no-connection">
-                            {t('noConnection')}
+                            {t('agentDetail.agent365.connectionMissing')}
                         </InlineNotice>
                     )}
                     {data.connection === 'AMBIGUOUS' && (
                         <InlineNotice variant="warning" data-testid="agent-365-ambiguous">
-                            {t('ambiguousConnection')}
+                            {t('agentDetail.agent365.ambiguousConnection')}
                         </InlineNotice>
                     )}
                     {data.agentRetired && identity.state === 'ACTIVE' && (
                         <InlineNotice variant="warning" data-testid="agent-365-retired-still-enabled">
-                            {t('retiredStillEnabled')}
+                            {t('agentDetail.agent365.retiredStillEnabled')}
                         </InlineNotice>
                     )}
 
@@ -164,13 +164,13 @@ export function Agent365IdentityCard({
                             {offers.register && (
                                 <Button
                                     type="button"
-                                    variant="primary"
+                                    variant="secondary"
                                     size="sm"
                                     loading={busy}
-                                    onClick={() => void act('POST', t('registered'), t('registerFailed')).catch(() => undefined)}
+                                    onClick={() => void act('POST', t('agentDetail.agent365.registered'), t('agentDetail.agent365.registerFailed')).catch(() => undefined)}
                                     data-testid="agent-365-register"
                                 >
-                                    {t('register')}
+                                    {t('agentDetail.agent365.register')}
                                 </Button>
                             )}
                             {offers.retryDisable && (
@@ -179,10 +179,10 @@ export function Agent365IdentityCard({
                                     variant="secondary"
                                     size="sm"
                                     loading={busy}
-                                    onClick={() => void act('PATCH', t('disabled'), t('disableFailed')).catch(() => undefined)}
+                                    onClick={() => void act('PATCH', t('agentDetail.agent365.disabled'), t('agentDetail.agent365.disableFailed')).catch(() => undefined)}
                                     data-testid="agent-365-retry-disable"
                                 >
-                                    {t('retryDisable')}
+                                    {t('agentDetail.agent365.retryDisable')}
                                 </Button>
                             )}
                             {offers.remove && (
@@ -196,7 +196,7 @@ export function Agent365IdentityCard({
                                     }}
                                     data-testid="agent-365-remove"
                                 >
-                                    {t('remove')}
+                                    {t('agentDetail.agent365.remove')}
                                 </Button>
                             )}
                         </div>
@@ -211,10 +211,12 @@ export function Agent365IdentityCard({
                     if (!next) setConfirmingRemove(false);
                 }}
                 tone="danger"
-                title={t('removeTitle')}
+                confirmLabel={t('agentDetail.agent365.removeConfirm')}
+                cancelLabel={t('agentDetail.agent365.cancel')}
+                title={t('agentDetail.agent365.removeTitle')}
                 description={
                     <>
-                        {t('removeBody')}
+                        {t('agentDetail.agent365.removeBody')}
                         {actionError && (
                             <span role="alert" className="mt-2 block text-content-error" data-testid="agent-365-remove-error">
                                 {actionError}
@@ -222,10 +224,8 @@ export function Agent365IdentityCard({
                         )}
                     </>
                 }
-                confirmLabel={t('removeConfirm')}
-                cancelLabel={t('cancel')}
                 onConfirm={async () => {
-                    await act('DELETE', t('removed'), t('removeFailed'));
+                    await act('DELETE', t('agentDetail.agent365.removed'), t('agentDetail.agent365.removeFailed'));
                     setConfirmingRemove(false);
                 }}
             />

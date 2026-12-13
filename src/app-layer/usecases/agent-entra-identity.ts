@@ -600,11 +600,10 @@ async function disableActiveIdentity(ctx: RequestContext, agentId: string): Prom
     const row = await runInTenantContext(ctx, (db) =>
         db.agentEntraIdentity.findFirst({
             where: { tenantId: ctx.tenantId, registeredAgentId: agentId, state: 'ACTIVE' },
-            select: { id: true, connectionId: true, entraObjectId: true },
+            select: { id: true, registeredAgentId: true, connectionId: true, entraObjectId: true },
         }),
     );
     if (!row || !row.entraObjectId) return 'NO_IDENTITY';
-    const objectId = row.entraObjectId;
     const conn = await readAgent365Connection(tenantDb(ctx), ctx.tenantId, { connectionId: row.connectionId });
     if (!conn.ok) return 'FAILED';
     const issued = await requestBlueprintToken({
@@ -613,7 +612,7 @@ async function disableActiveIdentity(ctx: RequestContext, agentId: string): Prom
         clientSecret: conn.connection.clientSecret,
     });
     if (!issued.ok) return 'FAILED';
-    const disabled = await disableAgentIdentity(issued.token, objectId);
+    const disabled = await disableAgentIdentity(issued.token, row.entraObjectId);
     const gone = !disabled.ok && disabled.failure === 'NOT_FOUND';
     if (!disabled.ok && !gone) return 'FAILED';
 
@@ -628,7 +627,7 @@ async function disableActiveIdentity(ctx: RequestContext, agentId: string): Prom
         await logEvent(db, ctx, {
             action: gone ? 'AGENT_ENTRA_IDENTITY_DELETED' : 'AGENT_ENTRA_IDENTITY_DISABLED',
             entityType: 'RegisteredAgent',
-            entityId: agentId,
+            entityId: row.registeredAgentId,
             details: gone
                 ? 'The retired agent\'s Entra agent identity was already gone from Microsoft Entra'
                 : 'Disabled the retired agent\'s Entra agent identity',
@@ -639,7 +638,7 @@ async function disableActiveIdentity(ctx: RequestContext, agentId: string): Prom
                     ? 'Entra agent identity found already deleted at retirement'
                     : 'Entra agent identity disabled after the agent was retired',
             },
-            metadata: { entraObjectId: objectId, alreadyGone: gone },
+            metadata: { entraObjectId: row.entraObjectId, alreadyGone: !disabled.ok },
         });
     });
     return gone ? 'ALREADY_GONE' : 'DISABLED';

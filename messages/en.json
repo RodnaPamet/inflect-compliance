@@ -7429,7 +7429,7 @@
         "registeredOn": "Registered {at}",
         "disabledOn": "Disabled in Entra {at}",
         "objectId": "Entra object ID",
-        "noConnection": "Connect a Microsoft Agent 365 blueprint under Admin → Integrations before registering an agent.",
+        "connectionMissing": "Connect a Microsoft Agent 365 blueprint under Admin → Integrations before registering an agent.",
         "ambiguousConnection": "More than one Microsoft Agent 365 connection is enabled. Leave exactly one enabled to register or remove identities.",
         "retiredStillEnabled": "This agent is retired, but Entra has not confirmed its agent identity disabled. Disable it again, or remove it.",
         "register": "Register in Agent 365",
