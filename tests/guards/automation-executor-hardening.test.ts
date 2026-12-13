@@ -11,7 +11,7 @@ import * as path from 'node:path';
 // String literals are KEPT — masking them would silently empty assertions that
 // harvest codes or ids from source. Every path this file reads is a
 // TypeScript-alike, re-derived per file rather than assumed from the directory.
-import { codeOf } from '../helpers/source-blocks';
+import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 
 const ROOT = path.resolve(__dirname, '../..');
 const read = (p: string) => codeOf(fs.readFileSync(path.join(ROOT, p), 'utf8'));
@@ -52,7 +52,9 @@ describe('executor hardening', () => {
 
     it('CREATE_TASK dedupes before creating', () => {
         expect(EXEC).toMatch(/dedupeKey/);
-        expect(EXEC).toMatch(/task\.findFirst/);
+        // Bound to CREATE_TASK's own body: the executor also reads a task's
+        // module before any action (P02.H), with the same call.
+        expect(functionBodyOf(EXEC, 'createTask')).toMatch(/task\.findFirst/);
     });
 
     it('NOTIFY_USER respects the tenant notification kill-switch', () => {

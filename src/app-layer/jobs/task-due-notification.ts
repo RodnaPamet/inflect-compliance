@@ -158,6 +158,7 @@ export async function processTaskDueNotifications(
                 key: task.key,
                 dueAt: task.dueAt,
                 assigneeUserId: task.assigneeUserId,
+                sourceModule: task.sourceModule,
             },
             now,
             tz,

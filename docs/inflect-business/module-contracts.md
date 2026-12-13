@@ -481,14 +481,36 @@ was queued.
     whether its effect happened is the consumer's to say. Consumed events are
     deleted after 30 days; held-back and unconsumed ones are kept.
   No module writes an event yet.
+- **Legacy work about a module's record is checked when it acts (P02.H).**
+  Three legacy surfaces can act or show later about a module's task, and each
+  asks again:
+  - *Automation.* Every action of every rule, whether fired by an event, a
+    chain or a sub-flow, goes through `executeAction`, which reads the task's
+    module first; where the workspace no longer holds it, nothing is sent,
+    written or started, and the execution settles FAILED with
+    `MODULE_NOT_HELD: …`, so the decision is on the record.
+  - *Email.* An email about a module's task names its modules
+    (`NotificationOutbox.sourceModules`, written by the task assignment
+    emails, single and bulk). The outbox processor sends it only while the
+    workspace still holds every one, and settles it FAILED (`MODULE_NOT_HELD`)
+    otherwise.
+  - *Bell.* A bell about a module's task names its module
+    (`Notification.sourceModule`, written by the assignment, review-request,
+    due and watcher bells and by an automation's NOTIFY_USER about such a
+    task). The bell list shows it only while the workspace holds the module,
+    and again once it does.
+  Audit rows written while the module was held stay readable: the trail is
+  immutable and names no module. That is a recorded residual of the P02
+  review.
 - **No session carries an entitlement.** Grants, opt-outs and restricted
   access are read from the database on every request and every job. The only
   module fact in a session is the `EXPLICIT` policy claim, which narrows the
   edge and cannot go stale: the mode is one-way and set only while the
   organization has no workspace (P02.1b). So a change in entitlement takes
   effect on the next request, with no session to invalidate.
-- Built in P02.3 (jobs, contexts and owning-client reads) and P02.3b (the
-  outbox and the policy revision).
+- Built in P02.3 (jobs, contexts and owning-client reads), P02.3b (the
+  outbox and the policy revision) and the P02 review (automation and email
+  re-checked when they act).
 
 ## Module combinations (U16)
 
