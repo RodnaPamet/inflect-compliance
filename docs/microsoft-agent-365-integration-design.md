@@ -466,7 +466,9 @@ One pull request per step, each with its tests and an implementation note.
   `POST /api/agent365/:tenantSlug/messages` verifies the Bot Framework token
   for the addressed identity (audience either of its two ids, owner decision
   of 2026-12-13), matches the sender to a member both ways, and starts the run
-  on the profile's `:message` key with the message as its one input; a version
+  on the profile's `:message` key with the message as its one input (up to
+  4,000 characters, the one input allowed past the usual 512; a longer message
+  is refused, owner decision of 2026-12-13); a version
   can now be saved with `MESSAGE`. Microsoft does not document the reply's
   scope or the production `serviceUrl` hosts, so 6c (the reply) is built
   switched off by a source constant, sending only to a listed Microsoft host,

@@ -38,11 +38,13 @@
  *     the same thing about this text as about every tool result it reads.
  *   • BOUNDED. A value longer than `MAX_RUN_INPUT_VALUE_CHARS` refuses the run
  *     rather than being cut: a truncated identifier is a different identifier.
+ *     A key the definition lists in `longTextInput` (a message a person wrote)
+ *     has `MAX_LONG_TEXT_INPUT_CHARS` instead, refused past it the same way.
  *
  * A definition that declares no input gets the message it always got, byte
  * for byte — so the decision digest of every existing workflow is unchanged.
  */
-import { baseClean } from '@/lib/identity/reconcile/normalise';
+import { baseCleanWithin } from '@/lib/identity/reconcile/normalise';
 import {
     neutralizeUntrustedText,
     UNTRUSTED_DATA_CLOSE,
@@ -71,6 +73,21 @@ export const RUN_INPUT_SOURCE = 'agent.run-input';
  */
 export const MAX_RUN_INPUT_VALUE_CHARS = 512;
 
+/**
+ * The longest value of a key in the definition's `longTextInput`: a message a
+ * person wrote, such as a Teams or Outlook message (#6341, owner decision
+ * 2026-12-13). Refused past it, never cut.
+ */
+export const MAX_LONG_TEXT_INPUT_CHARS = 4_000;
+
+/** The bound one declared key's value is held to. */
+export function declaredInputLimit(
+    def: Pick<WorkflowDefinition, 'longTextInput'>,
+    key: string,
+): number {
+    return (def.longTextInput ?? []).includes(key) ? MAX_LONG_TEXT_INPUT_CHARS : MAX_RUN_INPUT_VALUE_CHARS;
+}
+
 /** The declared input, cleaned and neutralised, in declaration order. */
 export type DeclaredRunInput = ReadonlyArray<readonly [key: string, value: string]>;
 
@@ -87,7 +104,7 @@ export type DeclaredInputReading =
  * placeholder is a value the tools downstream disagree about.
  */
 export function readDeclaredRunInput(
-    def: Pick<WorkflowDefinition, 'requiredInput'>,
+    def: Pick<WorkflowDefinition, 'requiredInput' | 'longTextInput'>,
     input: Readonly<Record<string, unknown>>,
 ): DeclaredInputReading {
     const missing: string[] = [];
@@ -100,11 +117,12 @@ export function readDeclaredRunInput(
             missing.push(key);
             continue;
         }
-        if (raw.length > MAX_RUN_INPUT_VALUE_CHARS) {
+        const limit = declaredInputLimit(def, key);
+        if (raw.length > limit) {
             tooLong.push(key);
             continue;
         }
-        const value = neutralizeUntrustedText(baseClean(raw)).trim();
+        const value = neutralizeUntrustedText(baseCleanWithin(raw, limit)).trim();
         if (value === '') {
             emptied.push(key);
             continue;
@@ -143,7 +161,7 @@ export type OpenedRunInput =
 export function openDeclaredRunInput(params: {
     tenantId: string;
     runId: string;
-    def: Pick<WorkflowDefinition, 'requiredInput'>;
+    def: Pick<WorkflowDefinition, 'requiredInput' | 'longTextInput'>;
     storedJson: string | null;
     storedHash: string | null;
 }): OpenedRunInput {

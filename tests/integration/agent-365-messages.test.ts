@@ -282,7 +282,13 @@ describe('members only (owner decision 1)', () => {
 describe('a member, one MESSAGE trigger (owner decision 2)', () => {
     it('refuses an empty message and one too long for a run', async () => {
         expect(await deliver(activity({ text: '   ' }))).toMatchObject({ outcome: 'REFUSED_EMPTY' });
-        expect(await deliver(activity({ text: 'x'.repeat(513) }))).toMatchObject({ outcome: 'REFUSED_TOO_LONG' });
+        expect(await deliver(activity({ text: 'x'.repeat(4_001) }))).toMatchObject({ outcome: 'REFUSED_TOO_LONG' });
+    });
+
+    it('holds a message to 4,000 characters, not the 512 of an identifier (owner decision)', async () => {
+        // Past 512 and inside 4,000: not too long. It goes on to the next check,
+        // which refuses here because the version in force does not allow MESSAGE.
+        expect(await deliver(activity({ text: 'x'.repeat(4_000) }))).toMatchObject({ outcome: 'REFUSED_TRIGGER_NOT_ALLOWED' });
     });
 
     it('refuses while the version in force does not allow MESSAGE', async () => {

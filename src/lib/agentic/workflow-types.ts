@@ -197,6 +197,19 @@ export interface WorkflowDefinition {
     requiredInput?: readonly string[];
 
     /**
+     * DECLARED INPUTS THAT ARE TEXT A PERSON WROTE, NOT IDENTIFIERS (#6341).
+     *
+     * A subset of `requiredInput`. Each value listed here may be up to
+     * `MAX_LONG_TEXT_INPUT_CHARS` (4,000) long; every other declared input keeps
+     * `MAX_RUN_INPUT_VALUE_CHARS` (512), the identifier bound. Both refuse a
+     * longer value rather than cut it. The value is cleaned, neutralised and
+     * fenced exactly as an identifier is. Today only an agent profile's message
+     * run declares one, the Teams or Outlook message (owner decision
+     * 2026-12-13: 4,000 for a message, 512 for everything else).
+     */
+    longTextInput?: readonly string[];
+
+    /**
      * REFUSE A PRESENT BUT MALFORMED INPUT AT ADMISSION (#5182).
      *
      * `requiredInput` says a key is there and non-blank; this says its VALUE is

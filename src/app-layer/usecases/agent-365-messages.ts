@@ -44,7 +44,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { emailKey } from '@/lib/identity/email-key';
 import { resolveKillState } from '@/lib/agentic/kill-switch';
 import { readBreakerLatch } from '@/lib/agentic/circuit-breaker-store';
-import { MAX_RUN_INPUT_VALUE_CHARS } from '@/lib/agentic/flue/run-message';
+import { MAX_LONG_TEXT_INPUT_CHARS } from '@/lib/agentic/flue/run-message';
 import { PROFILE_MESSAGE_INPUT_KEY, profileRunKey } from '@/lib/agentic/agent-profile';
 import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { AppError } from '@/lib/errors/types';
@@ -248,7 +248,7 @@ async function decide(
     const userId = sender.userId;
 
     if (activity.text.length === 0) return { outcome: 'REFUSED_EMPTY', userId };
-    if (activity.text.length > MAX_RUN_INPUT_VALUE_CHARS) return { outcome: 'REFUSED_TOO_LONG', userId };
+    if (activity.text.length > MAX_LONG_TEXT_INPUT_CHARS) return { outcome: 'REFUSED_TOO_LONG', userId };
 
     const agentId = identity.registeredAgentId;
     const agent = await tenantDb((db) =>

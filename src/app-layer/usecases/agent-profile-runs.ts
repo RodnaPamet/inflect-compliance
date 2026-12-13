@@ -315,7 +315,11 @@ function compileProfileDefinition(
               ? `Agent profile, version ${row.version} (message)`
               : `Agent profile, version ${row.version}`,
         description: PROFILE_RUN_DESCRIPTION,
-        ...(opts.message ? { requiredInput: [PROFILE_MESSAGE_INPUT_KEY] } : {}),
+        // The message is text a person wrote, so it is held to the long-text
+        // bound (4,000), not the identifier bound (#6341, owner decision).
+        ...(opts.message
+            ? { requiredInput: [PROFILE_MESSAGE_INPUT_KEY], longTextInput: [PROFILE_MESSAGE_INPUT_KEY] }
+            : {}),
         // A REQUEST for an engine that runs a profile: the Tool Runner (Step
         // 2c), or Managed Agents in a workspace that chose it (Step 5d).
         // Intersected by `selectRunDriver` with what the deployment and the

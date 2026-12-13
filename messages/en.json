@@ -23200,7 +23200,7 @@
       "profileMissing": "This agent has no approved behaviour to run yet, so nothing was started.",
       "triggerNotAllowed": "This agent does not take requests by message.",
       "empty": "Your message had no text, so nothing was started.",
-      "tooLong": "Your message is longer than this agent accepts (512 characters), so nothing was started.",
+      "tooLong": "Your message is longer than this agent accepts (4,000 characters), so nothing was started.",
       "run": "This agent could not start a run for your message."
     },
     "answerWithheld": "The answer was held back by Inflect’s outbound check. Open the run in Inflect to read it.",

@@ -3770,6 +3770,11 @@ decisions 2026-12-13). Four rules there are easy to undo:
   declares the message as its one input (`PROFILE_MESSAGE_INPUT_KEY`). The
   worker rebuilds that definition from the key. Do not start a message run on
   a plain key: it would run without the person's words.
+  The message is the definition's one `longTextInput`, so it may run to
+  4,000 characters (`MAX_LONG_TEXT_INPUT_CHARS`, owner decision 2026-12-13)
+  where every other declared input stays at 512; a longer message is refused
+  `REFUSED_TOO_LONG`, never cut, and it is cleaned, neutralised and fenced as
+  every input is.
 - **One delivery, one decision.** The usecase claims the activity (`RECEIVED`,
   unique on identity, conversation and activity id) before it decides, so a
   redelivery starts nothing; a decided row is frozen by trigger. The message's
