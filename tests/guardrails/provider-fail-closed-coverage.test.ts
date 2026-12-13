@@ -71,6 +71,8 @@ const MARKERS: Readonly<Record<string, RegExp>> = {
     'a2a-peer': /\.valid\)\.toBe\(false\)/,
     // The Anthropic workspace Test (Step 5a) refuses the same way.
     'anthropic-workspace': /\.valid\)\.toBe\(false\)/,
+    // The Agent 365 blueprint Test (Step 1) refuses the same way.
+    'microsoft-agent-365': /\.valid\)\.toBe\(false\)/,
 };
 
 const FAIL_CLOSED_COVERAGE: Readonly<Record<string, { test: string; needle: string }>> = {
@@ -146,6 +148,14 @@ const FAIL_CLOSED_COVERAGE: Readonly<Record<string, { test: string; needle: stri
     'anthropic-workspace': {
         test: 'tests/unit/anthropic-workspace-provider.test.ts',
         needle: 'AnthropicWorkspaceProvider',
+    },
+    // `microsoft-agent-365` (Step 1 of docs/microsoft-agent-365-integration-design.md)
+    // holds a blueprint credential and runs no check. Its fail-closed surface is
+    // the Test: a token without AgentIdentity.CreateAsManager, for another tenant
+    // or app, or whose claims cannot be read, each reads invalid, never valid.
+    'microsoft-agent-365': {
+        test: 'tests/unit/microsoft-agent-365-provider.test.ts',
+        needle: 'MicrosoftAgent365Provider',
     },
 };
 

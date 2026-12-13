@@ -70,6 +70,9 @@ const EXPECTED_PROVIDER_IDS = [
     // Anthropic workspace. Registered in every process since #5964; listing,
     // saving and testing it are gated per workspace by the Managed Agents switch.
     'anthropic-workspace',
+    // Step 1 of docs/microsoft-agent-365-integration-design.md: the customer's
+    // own agent identity blueprint in Entra. Holds a credential, runs no check.
+    'microsoft-agent-365',
 ].sort();
 
 describe('integration provider fleet — runtime wiring', () => {

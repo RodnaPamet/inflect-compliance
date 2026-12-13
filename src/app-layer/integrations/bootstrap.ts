@@ -38,6 +38,7 @@ import { ServiceNowProvider } from './providers/servicenow';
 import { McpServerProvider } from './providers/mcp-server-provider';
 import { A2aPeerProvider } from './providers/a2a-peer-provider';
 import { AnthropicWorkspaceProvider } from './providers/anthropic-workspace';
+import { MicrosoftAgent365Provider } from './providers/microsoft-agent-365';
 import { ServiceNowClient } from './providers/servicenow/client';
 import { ServiceNowChangeMapper } from './providers/servicenow/mapper';
 
@@ -127,6 +128,11 @@ registry.register(new A2aPeerProvider());
 // clean-ups read the connection row directly and never ask the switch, so a
 // workspace that turned the engine off is still cleaned up.
 registry.register(new AnthropicWorkspaceProvider());
+
+// Microsoft Agent 365 — the customer's own agent identity blueprint in Entra
+// (Step 1 of docs/microsoft-agent-365-integration-design.md). Holds a credential
+// and runs no check; its Test asks Entra for one token and writes nothing.
+registry.register(new MicrosoftAgent365Provider());
 
 // Future providers:
 // registry.register(new GitLabProvider());

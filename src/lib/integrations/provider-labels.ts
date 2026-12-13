@@ -46,6 +46,7 @@ export const LABELLED_PROVIDERS: ReadonlySet<string> = new Set([
     'mcp-server',
     'a2a-peer',
     'anthropic-workspace',
+    'microsoft-agent-365',
     // Documents (its own card on the page).
     'sharepoint',
 ]);

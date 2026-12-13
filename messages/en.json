@@ -7668,6 +7668,7 @@
         "mcp-server": "External tool server",
         "a2a-peer": "A2A peer agent (outbound)",
         "anthropic-workspace": "Anthropic workspace",
+        "microsoft-agent-365": "Microsoft Agent 365",
         "sharepoint": "Microsoft SharePoint"
       },
       "providerText": {
@@ -8090,6 +8091,24 @@
             "apiKey": {
               "label": "API key",
               "description": "An API key created inside the workspace. It is encrypted at rest and is never returned by the API, shown in a message or written to a log line."
+            }
+          }
+        },
+        "microsoft-agent-365": {
+          "description": "Your own agent identity blueprint in Microsoft Entra, so that Inflect can give your agents Entra agent identities and they appear in your Microsoft 365 admin center. Connecting it stores the blueprint credential and creates nothing in your tenant.",
+          "setupGuide": "Create an agent identity blueprint in your Microsoft Entra tenant — for example with the Agent 365 CLI, \"a365 setup blueprint --no-endpoint\" — and have an administrator consent to its Microsoft Graph permission AgentIdentity.CreateAsManager. Then enter your directory (tenant) ID, the blueprint's application (client) ID and a client secret for it. Testing the connection asks Microsoft Entra for one token and changes nothing. The secret is encrypted at rest and is never shown again.",
+          "fields": {
+            "tenantId": {
+              "label": "Directory (tenant) ID",
+              "description": "Your Microsoft Entra tenant ID (a GUID), from the Entra admin center overview."
+            },
+            "clientId": {
+              "label": "Blueprint client ID",
+              "description": "The application (client) ID of your agent identity blueprint (a GUID)."
+            },
+            "clientSecret": {
+              "label": "Client secret",
+              "description": "A client secret of the blueprint. It is encrypted at rest and is never returned by the API, shown in a message or written to a log line."
             }
           }
         }
