@@ -56,6 +56,8 @@ import { checkTargetInPopulation } from '@/app-layer/usecases/external-tool-targ
 import { getPriorStateRead } from '@/app-layer/usecases/external-prior-state-read';
 import { recordIntent } from '@/app-layer/usecases/external-write-journal';
 import { openAutomaticExternalWrite } from '@/app-layer/usecases/external-write-automatic';
+import { sendWorkIqWriteInRun } from '@/app-layer/usecases/external-write-work-iq';
+import { workIqNothingToReadPriorState } from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
 import { createAgentProposal } from '@/app-layer/usecases/agent-proposals';
 import { dispatchA2aSend, resolveGrantedA2aSendTools } from '@/app-layer/usecases/a2a-outbound';
 import { parseExternalToolName } from '@/lib/mcp/external-tool-name';
@@ -227,7 +229,12 @@ export async function resolveExternalReadTools(
             adapterFor(
                 g.qualified,
                 g.def,
-                { kind: 'mcp', transport: g.transport, ...(g.classifiedRead ? { classifiedRead: true as const } : {}) },
+                {
+                    kind: 'mcp',
+                    transport: g.transport,
+                    ...(g.classifiedRead ? { classifiedRead: true as const } : {}),
+                    ...(g.workIq ? { workIq: true as const } : {}),
+                },
                 g.parameterSets,
                 g.connection,
                 policyCardVersion,
@@ -257,6 +264,8 @@ type ExternalSend =
           readonly transport: { url: string; authorization?: string };
           /** Inflect classified the tool as a read (a Work IQ read, Step 5b3). */
           readonly classifiedRead?: true;
+          /** A Work IQ connection's tool: its writes are sent in the run (Step 5b4). */
+          readonly workIq?: true;
       }
     | { readonly kind: 'a2a'; readonly peerId: string };
 
@@ -666,6 +675,7 @@ function adapterFor(
                           qualified,
                           advertisedName: def.name,
                           transport,
+                          workIq: send.workIq === true,
                           connection,
                           outbound: merged,
                           policyCardVersion,
@@ -727,6 +737,8 @@ async function dispatchWrite(
         qualified: string;
         advertisedName: string;
         transport: { url: string; authorization?: string };
+        /** A Work IQ connection's write: sent in the run, on the run's token (Step 5b4). */
+        workIq: boolean;
         connection: { id: string; name: string; url: string; mode: ExternalWriteMode };
         policyCardVersion: number;
         outbound: Record<string, unknown>;
@@ -749,31 +761,45 @@ async function dispatchWrite(
         );
     }
 
-    const pairing = await getPriorStateRead(ctx, call.qualified);
-    if (!pairing) {
-        throw new Error(
-            `external_write_unpaired: "${call.advertisedName}" is declared as a tool that may ` +
-                'write, and no prior-state read has been nominated for it. Nominate one of this ' +
-                "server's read-only tools on the external-tools page, so what the write replaces " +
-                'is recorded before it is changed.',
-        );
-    }
+    // ── A WORK IQ CREATE OR ACTION HAS NOTHING TO READ (Step 5b4) ───────────
+    //
+    // Owner decision 2026-12-13: `create_entity` makes a record that does not
+    // exist yet and `do_action` (send mail, copy, move) changes no record in
+    // place, so reading first would fail or read a whole collection, such as a
+    // mailbox listing, into the journal. The journal records that there was
+    // nothing to read instead. `update_entity` and `delete_entity` keep the
+    // rule below, with `fetch` as their read.
+    const nothingToRead = call.workIq ? workIqNothingToReadPriorState(call.advertisedName) : null;
+    let priorState: unknown;
+    if (nothingToRead) {
+        priorState = nothingToRead;
+    } else {
+        const pairing = await getPriorStateRead(ctx, call.qualified);
+        if (!pairing) {
+            throw new Error(
+                `external_write_unpaired: "${call.advertisedName}" is declared as a tool that may ` +
+                    'write, and no prior-state read has been nominated for it. Nominate one of this ' +
+                    "server's read-only tools on the external-tools page, so what the write replaces " +
+                    'is recorded before it is changed.',
+            );
+        }
 
-    const readRef = parseExternalToolName(pairing.readToolName);
-    if (!readRef) {
-        // Unreachable through `setPriorStateRead`, which parses both names before
-        // storing. Checked anyway, because the alternative to a refusal here is
-        // calling `callTool` with `undefined` as the tool name.
-        throw new Error(
-            `external_write_unpaired: the prior-state read stored for "${call.advertisedName}" ` +
-                'is not a valid external tool name.',
-        );
-    }
+        const readRef = parseExternalToolName(pairing.readToolName);
+        if (!readRef) {
+            // Unreachable through `setPriorStateRead`, which parses both names before
+            // storing. Checked anyway, because the alternative to a refusal here is
+            // calling `callTool` with `undefined` as the tool name.
+            throw new Error(
+                `external_write_unpaired: the prior-state read stored for "${call.advertisedName}" ` +
+                    'is not a valid external tool name.',
+            );
+        }
 
-    // The read goes out through the SAME seam every other call uses, so the egress
-    // scan applies to it too. It carries the write's arguments unchanged — see
-    // the header.
-    const priorState = await callTool(call.transport, readRef.toolName, call.outbound);
+        // The read goes out through the SAME seam every other call uses, so the egress
+        // scan applies to it too. It carries the write's arguments unchanged — see
+        // the header.
+        priorState = await callTool(call.transport, readRef.toolName, call.outbound);
+    }
 
     // ── A RUN A PEER STARTED NEVER WRITES ABOVE PROPOSE_ONLY (#3679, R17) ────
     //
@@ -886,6 +912,60 @@ async function dispatchWrite(
             argumentsJson: JSON.stringify(call.outbound),
             priorStateJson: JSON.stringify(priorState),
         });
+
+        // ── A WORK IQ WRITE IS SENT HERE, AS THE MEMBER (Step 5b4) ───────────
+        //
+        // The one exception to "nothing is sent from the call". The dispatch
+        // pass holds no delegated token and never sends a Work IQ write; the
+        // run's own token, exchanged for this segment, is the only one that
+        // can (owner decision 2026-12-13). The row is opened above exactly as
+        // any other AUTOMATIC row, so the set, the cap and the Art 12 decision
+        // are the same; only the sender differs.
+        if (call.workIq) {
+            const sent = await sendWorkIqWriteInRun(ctx, {
+                journalId,
+                transport: call.transport,
+                advertisedToolName: call.advertisedName,
+                args: call.outbound,
+            });
+            if (sent.outcome === 'APPLIED') {
+                return {
+                    content: [
+                        {
+                            type: 'text',
+                            text:
+                                `SENT — Work IQ accepted the change, made as the member who started this `
+                                + `run. Journal reference ${journalId}.`,
+                        },
+                    ],
+                    isError: false,
+                };
+            }
+            if (sent.outcome === 'INDETERMINATE') {
+                return {
+                    content: [
+                        {
+                            type: 'text',
+                            text:
+                                `SENT, OUTCOME UNKNOWN — ${sent.detail} Journal reference ${journalId}. `
+                                + `Do not report this as a completed change.`,
+                        },
+                    ],
+                    isError: true,
+                };
+            }
+            return {
+                content: [
+                    {
+                        type: 'text',
+                        text:
+                            `NOT SENT — the journalled write could not be claimed for sending. Journal `
+                            + `reference ${journalId}. Do not report this as a completed change. Nothing was sent.`,
+                    },
+                ],
+                isError: true,
+            };
+        }
 
         // Told to the MODEL in the same shape the other two rungs use, and it
         // must not read as a completed change: the row is queued for the
