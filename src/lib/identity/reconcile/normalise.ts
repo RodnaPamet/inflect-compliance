@@ -96,12 +96,21 @@ const LOOKALIKES: Readonly<Record<string, string>> = {
     'ѕ': 's', 'һ': 'h',
 };
 
-const cap = (s: string): string => (s.length > NORMALISE_LIMITS.MAX_INPUT ? s.slice(0, NORMALISE_LIMITS.MAX_INPUT) : s);
-
 /** NFKC, invisible characters removed, whitespace collapsed. Never throws. */
 export function baseClean(raw: string | null | undefined): string {
+    return baseCleanWithin(raw, NORMALISE_LIMITS.MAX_INPUT);
+}
+
+/**
+ * `baseClean` with a caller's own cap. For text that is not a name or a key,
+ * such as a message a person wrote (#6341): the cleaning is the same, and the
+ * caller REFUSES anything longer than `maxInput` before it gets here, so the
+ * cut below never shortens what was said.
+ */
+export function baseCleanWithin(raw: string | null | undefined, maxInput: number): string {
     if (!raw) return '';
-    let s = cap(String(raw));
+    let s = String(raw);
+    if (s.length > maxInput) s = s.slice(0, maxInput);
     try {
         s = s.normalize('NFKC');
     } catch {
