@@ -18,7 +18,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { JOB_DEFAULTS } from '@/app-layer/jobs/types';
 import { PERMISSION_SCHEMA, moduleOfPermissionDomain } from '@/lib/permissions';
-import { GRANTED_MODULE_ROOTS, GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
+import { GRANTED_MODULE_ROOTS, GRANTED_MODULES, classifyModulePath, moduleOfAdminSection, type GrantedModuleId } from '@/lib/modules/gate';
 import {
     EDITION_MODULE_MANIFESTS,
     GRANTED_MODULE_MANIFESTS,
@@ -124,6 +124,41 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
             .map((r) => r.rel)
             .filter((rel) => !/\b(getTenantCtx|requirePermission|requireAnyPermission)\b/.test(read(rel)));
         expect(ungated).toEqual([]);
+    });
+
+    // Its section of the one admin console (U24, P04.2b): `admin/<root>` or
+    // `admin/<root>-…`, which the gate classifies as the module's.
+    const inAdminSection = (surface: string) =>
+        population.filter((r) => {
+            const [first, second] = r.template.split('/');
+            return r.surface === surface && first === 'admin' && moduleOfAdminSection(second) === id;
+        });
+
+    it('registers exactly the admin console section pages and API routes on disk (U24, P04.2b)', () => {
+        expect(inAdminSection('page').map((r) => r.template).sort()).toEqual([...manifest.adminPages].sort());
+        expect([...new Set(inAdminSection('api').map((r) => r.template))].sort()).toEqual([...manifest.adminApis].sort());
+    });
+
+    it('holds every admin console section route behind the gate and its own key', () => {
+        for (const r of inAdminSection('api')) {
+            const url = `/api/t/acme/${r.template}`;
+            expect({ url, path: classifyModulePath(url) }).toEqual({
+                url,
+                path: { kind: 'module', module: id, tenantSlug: 'acme', api: true, adminSection: true },
+            });
+        }
+        const ungated = inAdminSection('api')
+            .map((r) => r.rel)
+            .filter((rel) => !/\brequirePermission\b/.test(read(rel)) || !new RegExp(`'${manifest.root}\\.`).test(read(rel)));
+        expect(ungated).toEqual([]);
+    });
+
+    it('renders every admin console section page under a layout that asks the gate', () => {
+        if (manifest.adminPages.length === 0) return;
+        const layout = `src/app/t/[tenantSlug]/(app)/admin/${manifest.root}/layout.tsx`;
+        const body = fs.existsSync(path.join(ROOT, layout)) ? read(layout) : '';
+        const asksGate = body.includes(`modulePageRefusalTarget('${id}', tenantSlug)`) && body.includes('if (refusal) redirect(refusal);');
+        expect({ layout, asksGate }).toEqual({ layout, asksGate: true });
     });
 });
 

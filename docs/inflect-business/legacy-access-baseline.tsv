@@ -357,6 +357,11 @@ api	admin/calendar/consent	DELETE	ADMIT	ADMIT	ADMIT
 api	admin/client-people	GET	REFUSE	REFUSE	ADMIT
 api	admin/client-people	POST	REFUSE	REFUSE	ADMIT
 api	admin/client-people/[membershipId]	PATCH	REFUSE	REFUSE	ADMIT
+api	admin/crm/pipelines	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/pipelines/[pipelineId]/stage-order	PUT	REFUSE	REFUSE	REFUSE
+api	admin/crm/pipelines/[pipelineId]/stages	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/stages/[stageId]	PATCH	REFUSE	REFUSE	REFUSE
+api	admin/crm/stages/[stageId]/retire	POST	REFUSE	REFUSE	REFUSE
 api	admin/device-tokens	GET	ADMIT	ADMIT	REFUSE
 api	admin/device-tokens	POST	ADMIT	ADMIT	REFUSE
 api	admin/device-tokens/[tokenId]	DELETE	ADMIT	ADMIT	REFUSE

@@ -24,13 +24,14 @@
  *
  * Module roots (`crm`, `erp`) are not listed: the module gate (`gate.ts`)
  * decides them first, in every mode, by grant, so this file admits them and
- * leaves the answer to that gate.
+ * leaves the answer to that gate. A module's admin console section
+ * (`admin/crm…`, U24, P04.2b) is the same: the module's, decided by that gate.
  *
  * Pure and edge-safe, with no server import: the edge middleware, the context
  * builders and the `(app)` layout ask this one module. It is deliberately not
  * imported by any client component (the shell's bundle has no room for it).
  */
-import { GRANTED_MODULE_ROOTS } from './gate';
+import { GRANTED_MODULE_ROOTS, moduleOfAdminSection } from './gate';
 
 export const MODULE_POLICY_MODES = ['LEGACY', 'EXPLICIT'] as const;
 export type ModulePolicyMode = (typeof MODULE_POLICY_MODES)[number];
@@ -186,9 +187,9 @@ function isModuleRoot(segment: string): boolean {
  * Whether explicit mode admits a tenant page or tenant API path. The workspace
  * root page is admitted (it only sends the visitor on); the workspace's API
  * root is not. `admin` is admitted by its section, and the admin page index
- * itself. A module root is admitted HERE because it is not this gate's
- * question: the module gate, asked first in every mode, admits it only by
- * grant.
+ * itself. A module root, and a module's admin console section, is admitted
+ * HERE because it is not this gate's question: the module gate, asked first in
+ * every mode, admits it only by grant.
  */
 export function explicitPolicyAdmitsTenantPath(pathname: string): boolean {
     const match = pathname.match(/^(\/api)?\/t\/([^/%\\]+)(\/.*)?$/);
@@ -203,6 +204,7 @@ export function explicitPolicyAdmitsTenantPath(pathname: string): boolean {
     if (!roots.includes(first)) return false;
     if (first !== 'admin') return true;
     if (second === undefined) return !api;
+    if (moduleOfAdminSection(second) !== null) return true;
     return (api ? EXPLICIT_ADMIN_API_ROOTS : EXPLICIT_ADMIN_PAGE_ROOTS).includes(second);
 }
 

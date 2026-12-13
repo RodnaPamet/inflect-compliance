@@ -89,7 +89,7 @@ export function rememberedHref(stored: unknown, tenantSlug: string, module: Gran
     const [pathname] = stored.split('?');
     if (pathname.includes('//')) return null;
     const path = classifyModulePath(pathname);
-    if (path.kind !== 'module' || path.module !== module || path.api) return null;
+    if (path.kind !== 'module' || path.adminSection || path.module !== module || path.api) return null;
     if (path.tenantSlug !== tenantSlug) return null;
     return stored.slice(prefix.length - 1);
 }

@@ -134,7 +134,8 @@ const carvedOut = (r: RouteOnDisk) =>
     map.routeOverrides[routeTemplateId(r)] !== undefined && map.routes[routeId(r)]?.owner === 'PLATFORM';
 const tenantApis = routePopulation().filter((r) => r.surface === 'api');
 const tenantPages = routePopulation().filter((r) => r.surface === 'page');
-const isCrm = (r: RouteOnDisk) => r.template === 'crm' || r.template.startsWith('crm/');
+/** CRM's own routes and its section of the admin console (`admin/crm…`, P04.2b), which the module gate holds like the root. */
+const isCrm = (r: RouteOnDisk) => /^(admin\/)?crm(\/|$)/.test(r.template);
 const at = (r: RouteOnDisk, slug: string) =>
     r.surface === 'api' ? r.url.replace(/^\/api\/t\/acme\//, `/api/t/${slug}/`) : r.url.replace(/^\/t\/acme(?=\/|$)/, `/t/${slug}`);
 
@@ -243,7 +244,7 @@ describe('a workspace holding CRM and nothing else (GRC, Audit and ERP off)', ()
         expect(wrong).toEqual([]);
         // Not vacuous: every CRM route the manifest lists is on disk and was admitted, and GRC, Audit and ERP routes were judged.
         expect(crmAdmitted).toBe(tenantApis.filter(isCrm).length);
-        expect(new Set(tenantApis.filter(isCrm).map((r) => r.template))).toEqual(new Set(CRM_MANIFEST.apis));
+        expect(new Set(tenantApis.filter(isCrm).map((r) => r.template))).toEqual(new Set([...CRM_MANIFEST.apis, ...CRM_MANIFEST.adminApis]));
         for (const owned of ['GRC', 'AUDIT', 'ERP'] as const) {
             expect({ owned, judged: tenantApis.some((r) => ownerOf(r) === owned) }).toEqual({ owned, judged: true });
         }
@@ -264,7 +265,7 @@ describe('a workspace holding CRM and nothing else (GRC, Audit and ERP off)', ()
             if (shown !== expected) wrong.push(`${r.template} (${owned}): ${shown ? 'shown' : 'refused'}`);
         }
         expect(wrong).toEqual([]);
-        expect(new Set(tenantPages.filter(isCrm).map((r) => r.template))).toEqual(new Set(CRM_MANIFEST.pages));
+        expect(new Set(tenantPages.filter(isCrm).map((r) => r.template))).toEqual(new Set([...CRM_MANIFEST.pages, ...CRM_MANIFEST.adminPages]));
     });
 
     it('a workspace key works the whole of CRM through the real routes, and reaches no GRC or ERP route', async () => {

@@ -64,6 +64,15 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/reports/pipeline',
         'crm/search',
     ],
+    // Pipeline stage settings (P04.2b): the sales manager's, `crm.team_manage`.
+    adminPages: [],
+    adminApis: [
+        'admin/crm/pipelines',
+        'admin/crm/pipelines/[pipelineId]/stage-order',
+        'admin/crm/pipelines/[pipelineId]/stages',
+        'admin/crm/stages/[stageId]',
+        'admin/crm/stages/[stageId]/retire',
+    ],
     orgPages: ['crm'],
     navigation: [
         { href: 'crm', labelKey: 'crm.nav.home' },

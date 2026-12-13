@@ -405,7 +405,15 @@ const BUDGETS_KB: Record<string, number> = {
     // a single-variable build of each package was not reachable. Local
     // builds read within 0.1 KB of CI here. 687 is measured + ~4, the
     // convention.
-    'risks': 687,
+    //
+    // Raised by Inflect Business P04.2b (CRM's admin console section). CI's
+    // webpack build, same route, KB: main (3009cf5) 686.9, the branch
+    // (38feeafc) 687.0. The +0.1 KB is the module gate
+    // (`src/lib/modules/gate.ts`), which every page's sidebar imports and
+    // which now also reads an `admin/<module>` section as the module's
+    // (`moduleOfAdminSection`, `moduleOwningPathname`). 691 is measured +
+    // ~4, the convention.
+    'risks': 691,
     // Raised 645 → 650 in the i18n-kept-primitives PR (#3004): that route had
     // grown to 643.8 KB on main (ff71f42ed), and localising the shared
     // primitives (useTranslations + key lookups in ~20 components, all on this

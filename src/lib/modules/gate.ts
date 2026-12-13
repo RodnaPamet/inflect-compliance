@@ -27,6 +27,14 @@
  *      `/t/[tenantSlug]/` and `/api/t/[tenantSlug]/`, and a module's
  *      organization pages under `/org/[orgSlug]/` (P01.4), which are pages
  *      only and are judged by the organization's own answer.
+ *
+ * A module's settings are a section of the one admin console (U24), at
+ * `admin/<root>` or `admin/<root>-…` in the workspace tree (Inflect Business
+ * P04.2b). Such a path is the module's like its pages are: refused, in every
+ * edition and mode, where the workspace does not hold the module. It is
+ * classified `module` with `adminSection: true`, so the gates judge it by
+ * grant while the shell, which reads `moduleOfPathname`, keeps the console's
+ * own navigation there.
  */
 
 /** The modules a workspace reaches only by grant, by the first segment they own. */
@@ -90,7 +98,14 @@ export const MODULE_NOT_GRANTED = 'MODULE_NOT_GRANTED' as const;
 /** What a path is, to the module gate. */
 export type ModulePath =
     /** Under a granted module's root in the workspace tree. */
-    | { readonly kind: 'module'; readonly module: GrantedModuleId; readonly tenantSlug: string; readonly api: boolean }
+    | {
+          readonly kind: 'module';
+          readonly module: GrantedModuleId;
+          readonly tenantSlug: string;
+          readonly api: boolean;
+          /** A section of the admin console (`admin/<root>…`, U24), not one of the module's own pages. */
+          readonly adminSection: boolean;
+      }
     /**
      * A page under a granted module's root in the organization console
      * (P01.4): admitted only when the caller says the organization holds the
@@ -110,6 +125,20 @@ function moduleOfSegment(segment: string | undefined): GrantedModuleId | null {
     return Object.prototype.hasOwnProperty.call(GRANTED_MODULE_ROOTS, key)
         ? GRANTED_MODULE_ROOTS[key as GrantedModuleRoot]
         : null;
+}
+
+/**
+ * The module whose admin console section a segment under `admin` names: its
+ * root, or its root and a hyphen (`crm`, `crm-pipelines`), in any case. The
+ * same names `module-admin-console` holds a module's settings to.
+ */
+export function moduleOfAdminSection(segment: string | undefined): GrantedModuleId | null {
+    if (segment === undefined) return null;
+    const key = segment.toLowerCase();
+    for (const [root, id] of Object.entries(GRANTED_MODULE_ROOTS)) {
+        if (key === root || key.startsWith(`${root}-`)) return id;
+    }
+    return null;
 }
 
 /**
@@ -142,7 +171,11 @@ export function classifyModulePath(pathname: string): ModulePath {
         const segments = readSegments(tenant[2] ?? '');
         if (segments === null) return { kind: 'unreadable', api };
         const owner = moduleOfSegment(segments[0]);
-        return owner ? { kind: 'module', module: owner, tenantSlug: tenant[1], api } : { kind: 'outside' };
+        if (owner) return { kind: 'module', module: owner, tenantSlug: tenant[1], api, adminSection: false };
+        const section = segments[0]?.toLowerCase() === 'admin' ? moduleOfAdminSection(segments[1]) : null;
+        return section
+            ? { kind: 'module', module: section, tenantSlug: tenant[1], api, adminSection: true }
+            : { kind: 'outside' };
     }
     const org = pathname.match(/^(?:\/api)?\/org\/([^/]+)(\/.*)?$/);
     if (org) {
@@ -197,8 +230,25 @@ export function moduleTenantAllowlist(raw: string | null | undefined): ReadonlyS
     );
 }
 
-/** The granted module a workspace page or API path is under, or `null`. */
+/**
+ * The granted module whose own pages (or API) a workspace path is under, or
+ * `null`. The shell's question: inside a module its rail replaces the
+ * product's sections. A module's admin console section is not one of its
+ * pages (the console's navigation stays), so it answers `null` here; ask
+ * `moduleOwningPathname` for whether a path needs the grant.
+ */
 export function moduleOfPathname(pathname: string | null | undefined): GrantedModuleId | null {
+    if (!pathname) return null;
+    const path = classifyModulePath(pathname.split(/[?#]/)[0]);
+    return path.kind === 'module' && !path.adminSection ? path.module : null;
+}
+
+/**
+ * The granted module a workspace path needs, its pages and its admin console
+ * section alike, or `null`. For what is shown only while the workspace holds
+ * the module (recent items, remembered locations).
+ */
+export function moduleOwningPathname(pathname: string | null | undefined): GrantedModuleId | null {
     if (!pathname) return null;
     const path = classifyModulePath(pathname.split(/[?#]/)[0]);
     return path.kind === 'module' ? path.module : null;

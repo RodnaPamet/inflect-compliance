@@ -122,6 +122,12 @@ describe('explicitPolicyAdmitsTenantPath', () => {
         ['/api/t/acme/admin/client-people', false],
         ['/api/t/acme/controls', false],
         ['/api/t/acme/crm/accounts', true],
+        // A module's admin console section (U24, P04.2b): the module gate decides it.
+        ['/t/acme/admin/crm', true],
+        ['/t/acme/admin/crm-pipelines', true],
+        ['/api/t/acme/admin/crm/pipelines', true],
+        ['/api/t/acme/admin/erp/periods', true],
+        ['/api/t/acme/admin/crmish', false],
         ['/t/acme/tasks/../controls', false],
         ['/t/acme//tasks', false],
         ['/t/acme/%74asks', false],
