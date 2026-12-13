@@ -397,6 +397,15 @@ ids, statuses, dates and flags: no agent name, no key name or prefix, no free
 text. The owner it reports is an Inflect user id, the `agents[].owner` member
 above, and a person's identifier as that row records.
 
+Since scanent #86 each agent also carries an `operation` block, the facts the
+ladder's H4 and H5 verdicts read: counts, dates, closed outcomes and booleans
+about the agent's decision log, its receipts, the tenant's kill-switch drill and
+monthly budget, its evidence artefacts' statuses, its mounted skills, its sampled
+proposals and the tenant's independent audit. No decision content, receipt
+body, evidence text, workpaper text or person is in it: the reviewer of a sample
+or a workpaper is counted, never named. It adds no destination and no data
+category beyond counts of records Inflect already holds about the agent.
+
 The GitHub Actions source (#3784) reads the `cicd` kind, and holds conditions
 2, 3 and 4 the way the others do, tested by request log. Every request is a GET
 to one of four declared paths on `api.github.com`:
