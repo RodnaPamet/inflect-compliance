@@ -2230,6 +2230,13 @@ rules in it are easy to undo:
   decisions (2026-10-18): the asymmetry is deliberate — a REPORTED link still
   closes on any scan — and an intake is never a service-principal link
   confirmation, which stays its own act on the service-principal-link route.
+  The register's SECOND record (Agent 365 Step 4, owner decision 2026-12-13)
+  is the Entra agent identity Inflect created (`AgentEntraIdentity`, ACTIVE),
+  joined into the same intake claims by `registerClaimsFor`
+  (`src/lib/agentic/entra-identity-harness-link.ts`) on the `entra:sp:`
+  object id; when it and the intake name different rows, neither links and
+  `AGENT_ENTRA_IDENTITY_LINK_CONFLICT` is audited. Do not add a second link
+  path beside the planner's.
 - **A scan closes a finding only on positive evidence.** An agent absent from a
   scan resolves nothing about it, and "no unpinned write tool" counts only when
   the source each tool is judged by was read in full: `code` for a tool whose
@@ -4826,6 +4833,52 @@ in the opt-in's one-writer file, which can only turn it off and is audited with
 moves runs to Inflect's workspace without an owner opting in again. Never fail
 the save on it, and do not widen the trigger to every save: a re-archive is not
 known to be done.
+
+### Inflect Business module boundaries
+
+CRM and ERP are modules beside the legacy code (GRC, Audit, Platform), and each
+must run alone. `docs/inflect-business/ownership-map.json` owns every route,
+job, schema file, role and side door (P00, #6347). A file belongs to a module
+when a segment of its path is `crm` / `erp` or starts `crm-` / `erp-`
+(`eslint-rules/module-boundaries.js`, the ONE rule every check reads); any
+other file is legacy, so misplaced module code can reach neither a module's
+internals nor its tables. Five checks hold the line, none with an allowlist
+beyond the two empty, reviewed grant lists and the task look-alikes:
+
+- **Imports** (`local/module-boundaries`): another module only through its
+  contract (`src/lib/modules/<m>/contract.ts` or `contract/**`); a contract
+  imports none of its own internals; legacy code imports no module code but
+  through `SEAMS` (the registry reading manifests); a module imports from
+  `src/app-layer/` only `PLATFORM_APP_LAYER`, never a GRC or Audit usecase.
+- **Data** (`tests/guardrails/module-data-access.test.ts`): module code reads
+  and writes its own and Platform models, reads a model shared with it through
+  the delegate only (never a write, never raw SQL); legacy code touches no CRM
+  or ERP model. Ownership is the map's `schemaFiles` + `modelOverrides`, so a
+  new `crm.prisma` is judged the moment it is registered.
+- **Relations and placement** (`module-schema-relations`,
+  `module-route-placement`): no foreign key between CRM and ERP or from legacy
+  into a module, none by cascade into a shared GRC/Audit model; a route's path
+  and its owner agree; a schema file is named for its module; a module job is
+  named `crm-…` / `erp-…`.
+- **The task engine is the glue** (`module-task-engine`; owner decision
+  2026-12-13): `tasks.prisma`, every `tasks` route and every `task-…` job are
+  PLATFORM, so every module, current and future, reaches them. No model or
+  enum outside `tasks.prisma` is a task of its own (a name that says task, or
+  a due date plus an assignee); a module's work items are Tasks, attached to
+  its records through `TaskLink` and the task usecases (which every module may
+  import), never a key from a module model into a task table and never a
+  delegate call or raw SQL on one. The engine grows no new key into a domain
+  model either. The legacy look-alikes are listed with reasons and only shrink.
+- **Change class**: the files that decide module access (edition rule, the
+  files directly in `src/lib/modules/`, `app-layer/context.ts`,
+  `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
+  and `scripts/check-legacy-access-widening.mjs` fails a PR that widens a row
+  of `legacy-access-baseline.tsv` without listing it under a "Legacy access
+  changes" heading, or that adds or widens a module row admitting a workspace
+  without the module (never declarable). A new profile column must be
+  classified in its `PROFILE_MODULES` first.
+
+See `docs/implementation-notes/2026-12-13-module-boundary-checks.md`.
 
 ## Testing Conventions
 

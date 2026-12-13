@@ -74,5 +74,6 @@ module.exports = {
         'no-literal-aria-label': require('./rules/no-literal-aria-label'),
         'no-sub-12px-text': require('./rules/no-sub-12px-text'),
         'no-person-identity-in-audit-payload': require('./rules/no-person-identity-in-audit-payload'),
+        'module-boundaries': require('./rules/module-boundaries'),
     },
 };

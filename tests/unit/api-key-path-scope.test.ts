@@ -145,6 +145,10 @@ describe('every tenant API segment is classified', () => {
         // The Client's namespace (#6237): likewise — `getClientCtx` refuses
         // every API key before reading anything.
         'client',
+        // The CRM and ERP modules (Inflect Business P01): no scope names them
+        // yet, so only a `*` key in a granted workspace reaches their preview
+        // reads. Their own resources arrive with their first records.
+        'crm', 'erp',
     ]);
 
     it('names each segment once, as mapped or as reachable by * keys only', () => {

@@ -188,6 +188,27 @@ The durable record an auditor can request, all retained for the life of the repo
     tell a major bump from a minor one; a `0.x` minor bump counts as major. A
     cross-tenant data backfill has no path of its own and is still caught only
     by review, or by the `prisma/` rule when it ships as a migration.
+  - It covers the files that decide which workspace reaches which module
+    (Inflect Business): the edition rule (`src/lib/edition/edition.ts`,
+    `roles.ts`, `tenant-edition.ts`), the module gate and registry (the files
+    directly in `src/lib/modules/`, not a module's own folder), the context
+    builders in `src/app-layer/context.ts`, the edge tenant gate
+    `src/lib/auth/guard.ts`, the `(app)` layout, and
+    `docs/inflect-business/ownership-map.json`. A change there moves access for
+    every workspace at once, which is the security-affecting-middleware row of
+    the table.
+- **A widened legacy-access row is declared** (Inflect Business module
+  boundaries). The same job runs `scripts/check-legacy-access-widening.mjs`
+  when a PR changes `docs/inflect-business/legacy-access-baseline.tsv`. It
+  compares the file at the PR's merge base with its head. A row whose answer
+  for a legacy profile moves towards admission (REFUSE or N/A to ADMIT, ADMIT
+  to UNGATED) must be listed by its row id under a "Legacy access changes"
+  heading in the description. A row of a CRM or ERP path that the PR adds or
+  widens, and that admits a profile without that module, fails whatever the
+  description says: that is the module gate failing, not a change to explain.
+  New rows of legacy routes, narrowed rows and removed rows are reported in the
+  job log and need nothing. The baseline file itself is not SIGNIFICANT; the
+  rows it records carry their own gate.
 - **Owner waiver for assistant-driven PRs** (2026-08-18). The repo owner has
   instructed Claude Code sessions not to hold a green PR waiting on the owner's
   `Sign-off:`, including SIGNIFICANT ones. Those PRs are merged once every

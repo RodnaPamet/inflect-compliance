@@ -50,6 +50,7 @@ const LOCAL_RULES = [
     'no-sub-12px-text',
     'no-literal-aria-label',
     'no-person-identity-in-audit-payload',
+    'module-boundaries',
 ] as const;
 
 describe('local ESLint rules are wired at error', () => {
