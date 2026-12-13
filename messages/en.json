@@ -15569,7 +15569,8 @@
       "trigger": {
         "ASK": "Asked by a person",
         "AUTOMATION": "Started by an automation",
-        "TEST_RUN": "Test run"
+        "TEST_RUN": "Test run",
+        "MESSAGE": "Message in Teams or Outlook"
       },
       "compaction": {
         "default": "Engine default",
