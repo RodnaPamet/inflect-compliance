@@ -6204,7 +6204,8 @@
         "accounts_manage": "Manage customers",
         "team_manage": "Manage the sales team",
         "import": "Import",
-        "forms_manage": "Manage intake forms"
+        "forms_manage": "Manage intake forms",
+        "deals_manage": "Manage deals"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -20693,7 +20694,16 @@
       "CRM_IMPORT_COMMITTED": "CRM import rows committed",
       "CRM_IMPORT_REVERSAL_STARTED": "CRM import reversal started",
       "CRM_IMPORT_REVERSED": "CRM import reversed",
-      "CRM_IMPORT_REJECTS_EXPORTED": "CRM import rejected rows exported"
+      "CRM_IMPORT_REJECTS_EXPORTED": "CRM import rejected rows exported",
+      "CRM_PIPELINE_CREATED": "CRM pipeline created",
+      "CRM_STAGE_ADDED": "CRM pipeline stage added",
+      "CRM_STAGE_RENAMED": "CRM pipeline stage renamed",
+      "CRM_STAGES_REORDERED": "CRM pipeline stages reordered",
+      "CRM_STAGE_RETIRED": "CRM pipeline stage retired",
+      "CRM_DEAL_CREATED": "CRM deal created",
+      "CRM_DEAL_UPDATED": "CRM deal updated",
+      "CRM_DEAL_MOVED": "CRM deal moved to another stage",
+      "CRM_ACCOUNT_BECAME_CUSTOMER": "CRM account became a customer"
     },
     "entity": {
       "access_review": "Access review",
@@ -21042,7 +21052,11 @@
       "crm_import_batch": "CRM import",
       "crm_import_row": "CRM import row",
       "crm_import_alias": "CRM import alias",
-      "crm_import_journal_entry": "CRM import journal entry"
+      "crm_import_journal_entry": "CRM import journal entry",
+      "crm_pipeline": "CRM pipeline",
+      "crm_stage": "CRM pipeline stage",
+      "crm_deal": "CRM deal",
+      "crm_stage_change": "CRM deal stage change"
     }
   },
   "workspaceText": {
@@ -22893,7 +22907,10 @@
           "LEAD_CONVERTED": "Lead converted",
           "NOTE": "Note",
           "ENQUIRY_RECEIVED": "Another enquiry received",
-          "PERSON_UNLINKED": "Person removed from an account"
+          "PERSON_UNLINKED": "Person removed from an account",
+          "DEAL_CREATED": "Deal created",
+          "DEAL_MOVED": "Deal moved",
+          "ACCOUNT_BECAME_CUSTOMER": "Became a customer"
         }
       },
       "search": {

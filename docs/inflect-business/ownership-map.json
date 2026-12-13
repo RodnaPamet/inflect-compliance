@@ -314,6 +314,7 @@
     "audit-narrative-dispatch": {"owner": "GRC"},
     "audit-outbox-flush": {"owner": "PLATFORM"},
     "module-outbox-dispatch": {"owner": "PLATFORM"},
+    "crm-deal-stage-changed": {"owner": "CRM", "note": "P04.1: applies a deal-stage event from the CRM outbox (a won deal makes a prospect a customer)."},
     "audit-pack-snapshot-encryption": {"owner": "GRC"},
     "audit-workpaper-sample-review": {"owner": "GRC"},
     "automation-event-dispatch": {"owner": "PLATFORM"},

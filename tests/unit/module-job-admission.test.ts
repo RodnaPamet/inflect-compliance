@@ -4,8 +4,8 @@
  *
  * The executor registry, through which every entrypoint (worker, scheduler,
  * cron, CLI) executes a job, asks the module grant reader before running any
- * job named for a module (`crm-…` / `erp-…`). No module ships a job yet, so a
- * fixture executor is registered under a module's name; the reader is mocked
+ * job named for a module (`crm-…` / `erp-…`). A fixture executor is
+ * registered under a module's name, so no real job runs; the reader is mocked
  * here and exercised against the real database in
  * `tests/integration/module-job-admission.test.ts`.
  */
@@ -58,11 +58,12 @@ describe('moduleOfJobName', () => {
         expect(moduleOfJobName('task-due-notification')).toBeNull();
     });
 
-    it('no job registered today is a module job (the module registry test holds each to its manifest)', () => {
+    it('the module jobs registered are the ones the modules declare (the module registry test holds each to its manifest)', () => {
         const moduleJobs = executorRegistry
             .listRegistered()
             .filter((n) => n !== CRM_JOB && moduleOfJobName(n) !== null);
-        expect(moduleJobs).toEqual([]);
+        // P04.1: CRM's first job, the consumer of its deal-stage events.
+        expect(moduleJobs).toEqual(['crm-deal-stage-changed']);
     });
 });
 

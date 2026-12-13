@@ -190,10 +190,12 @@ describe('owners', () => {
         // P01 adds pages and API routes only (P01.4 the organization pages);
         // P03.1a gives CRM its schema file; P03.1b its public intake endpoint,
         // the one CRM route outside the reserved root, because it is reached
-        // with no session and no workspace in the address. No job, role or side
+        // with no session and no workspace in the address. P04.1 gives CRM its
+        // first job, the consumer of its deal-stage events. No role or side
         // door belongs to a module yet. A later phase that adds one widens this
         // list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
+            'jobs.crm-deal-stage-changed',
             'routes.api:crm',
             'routes.api:erp',
             'routes.flat:crm-intake',

@@ -241,6 +241,9 @@ const RICH_TEXT_COVERAGE: Readonly<
     // helper leads.ts (the enquiry) and timeline.ts (a note) store them through.
     CrmLead: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
     CrmTimelineEvent: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
+    // P04 — a stage change's note (why a closed deal was reopened, or a move
+    // corrected) goes through the same `crmText` helper in records.ts.
+    CrmStageChange: { usecases: ['src/app-layer/usecases/crm/records.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,

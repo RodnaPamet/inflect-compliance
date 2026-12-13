@@ -11,7 +11,9 @@
  * - a PRIVATE account or person is its owner's alone: never in another
  *   person's list, search, profile or match suggestions;
  * - a lead is its owner's, and every lead (the unassigned review queue
- *   included) is visible to a holder of `crm.team_manage`.
+ *   included) is visible to a holder of `crm.team_manage`;
+ * - a deal is seen exactly where its account is seen (P04), and worked by its
+ *   owner with `crm.deals_manage`, or by a holder of `crm.team_manage`.
  */
 import type { RequestContext } from '@/app-layer/types';
 import { assertCanRead } from '@/app-layer/policies/common';
@@ -23,7 +25,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { assertActiveMember } from './records';
 
-export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage';
+export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage';
 
 async function recordDenial(ctx: RequestContext, entity: string, entityId: string, reason: string): Promise<void> {
     await appendAuditEntry({
@@ -88,6 +90,34 @@ export async function assertMayWorkLead(ctx: RequestContext, lead: { id: string;
     }
 }
 
+/**
+ * Whether a caller's record id can name a row. Prisma reads `id: undefined`
+ * as no condition at all, so a lookup keyed on a missing id would match the
+ * first row it finds: every P04 lookup by a caller's id asks this first.
+ */
+export function isRecordId(value: unknown): value is string {
+    return typeof value === 'string' && value.length > 0 && value.length <= 64;
+}
+
+/** A deal the caller may see: one at an account they may see (P04). */
+export function visibleDealWhere(ctx: RequestContext): Prisma.CrmDealWhereInput {
+    return { account: visibleRecordWhere(ctx) };
+}
+
+/** Whether the caller may edit or move this deal. */
+export function mayWorkDeal(ctx: RequestContext, deal: { ownerUserId: string | null }): boolean {
+    if (!holdsCrmKey(ctx, 'deals_manage')) return false;
+    return holdsCrmKey(ctx, 'team_manage') || (deal.ownerUserId !== null && deal.ownerUserId === ctx.userId);
+}
+
+/** Refuse working a deal the caller may see but not work. */
+export async function assertMayWorkDeal(ctx: RequestContext, deal: { id: string; ownerUserId: string | null }): Promise<void> {
+    if (!mayWorkDeal(ctx, deal)) {
+        await recordDenial(ctx, 'CrmDeal', deal.id, 'CRM_DEAL_NOT_YOURS');
+        throw forbidden('Only the deal’s owner or a sales manager can change this deal.', { reason: 'CRM_DEAL_NOT_YOURS' });
+    }
+}
+
 /** Refuse changing a private record that is not the caller's. */
 export async function assertMayEditRecord(
     ctx: RequestContext,
@@ -109,7 +139,7 @@ export async function assertMayEditRecord(
 export async function resolveRecordOwner(
     db: PrismaTx,
     ctx: RequestContext,
-    entity: 'CrmAccount' | 'CrmPerson' | 'CrmLead',
+    entity: 'CrmAccount' | 'CrmPerson' | 'CrmLead' | 'CrmDeal',
     entityId: string,
     requested: string | null | undefined,
     visibility: 'TEAM' | 'PRIVATE',

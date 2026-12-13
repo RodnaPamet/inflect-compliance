@@ -436,6 +436,10 @@ model Tenant {
   crmImportRows                     CrmImportRow[]
   crmImportAliases                  CrmImportAlias[]
   crmImportJournal                  CrmImportJournalEntry[]
+  crmPipelines                      CrmPipeline[]
+  crmStages                         CrmStage[]
+  crmDeals                          CrmDeal[]
+  crmStageChanges                   CrmStageChange[]
 }
 
 // Hub-and-spoke organization layer (Epic O-1).

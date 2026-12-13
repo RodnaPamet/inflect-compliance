@@ -750,6 +750,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P03.3 — an import row's cells as received (names, addresses, numbers),
     // kept for the person importing to review and for the reject list.
     CrmImportRow: ['stagedCells'],
+    // P04 — why a closed deal was reopened or a move corrected: a seller's
+    // note about the customer, like a timeline note.
+    CrmStageChange: ['moveNote'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

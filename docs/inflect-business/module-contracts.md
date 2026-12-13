@@ -113,13 +113,14 @@ stays isolated, and what each module may assume about the others.
   transaction of its own effect (`consumeModuleEventInTx`), so it applies an
   event once. Every event records the module-rules revision it was written
   under (`MODULE_POLICY_REVISION`), and a worker running older rules refuses
-  it. No module writes an event yet.
+  it. CRM writes the first: a deal's stage change (P04.1), consumed by
+  `crm-deal-stage-changed`.
 - **CRM holds its own records (P03.1a).** `prisma/schema/crm.prisma`:
   accounts, people (linked to accounts), company identifiers, leads and one
   append-only timeline, every table under tenant isolation and CRM's
   `module_visibility` policy. The `crm` permission domain (`view`,
-  `leads_manage`, `accounts_manage`, `team_manage`, `import`, `forms_manage`)
-  follows the module. The usecases (`src/app-layer/usecases/crm/`) ask CRM's
+  `leads_manage`, `accounts_manage`, `team_manage`, `import`, `forms_manage`,
+  `deals_manage`) follows the module. The usecases (`src/app-layer/usecases/crm/`) ask CRM's
   gate first; a private record is its owner's alone, in lists, profiles and
   match suggestions; a lead is its owner's or a sales manager's. Converting a
   lead claims it once, so a repeated or concurrent conversion yields one
@@ -168,6 +169,20 @@ stays isolated, and what each module may assume about the others.
   since is kept and listed for review, and every withdrawal stays. A person
   holding the import permission runs all of it from the import screens
   (P03.3c), reached from the customer list.
+- **CRM runs the deal pipeline (P04.1).** A deal belongs to an account and
+  sits in one stage of one pipeline; every workspace starts with New, Quote,
+  Negotiation and the Won and Lost outcomes. A manager adds, renames, reorders
+  and retires open stages; a stage holding deals is retired only by moving
+  them to another open stage, each move recorded. A move names the stage, the
+  version the seller read and a command id: the same command again returns
+  the first result, a changed one under that id is refused, and a stale
+  version is refused with the deal as it is now. Moving into another pipeline
+  is a transfer, asked for explicitly; a lost deal carries a reason code; a
+  closed deal reopens or a move is corrected only with a recorded reason.
+  History is append-only. Amounts are whole minor units with their currency,
+  never a floating-point number, and totals are given per currency. A won
+  deal makes a prospect account a customer, through CRM's outbox; a move
+  never creates an invoice.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
@@ -534,7 +549,7 @@ was queued.
     `stale_unconsumed`) and logged by id; nothing re-publishes it, because
     whether its effect happened is the consumer's to say. Consumed events are
     deleted after 30 days; held-back and unconsumed ones are kept.
-  No module writes an event yet.
+  The first writer is CRM's deal move (P04.1).
 - **Legacy work about a module's record is checked when it acts (P02.H).**
   Three legacy surfaces can act or show later about a module's task, and each
   asks again:
