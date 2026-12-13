@@ -51,12 +51,15 @@ export const CRM_SUGGESTIONS_MAX = 5;
 /** Candidates read for a similarity comparison, at most. */
 const SIMILARITY_CANDIDATES = 200;
 
-const OPEN_STATUSES: CrmLeadStatus[] = ['NEW', 'QUALIFIED'];
+/** A lead still being worked: an enquiry about the same contact joins it. */
+export const CRM_OPEN_LEAD_STATUSES: readonly CrmLeadStatus[] = ['NEW', 'QUALIFIED'];
+const OPEN_STATUSES: CrmLeadStatus[] = [...CRM_OPEN_LEAD_STATUSES];
 
 const leadSelect = {
     id: true,
     status: true,
     source: true,
+    sourceCode: true,
     companyName: true,
     personName: true,
     emailAddress: true,
@@ -141,7 +144,15 @@ export async function insertCrmLead(
     db: PrismaTx,
     ctx: RequestContext,
     fields: CrmLeadFields,
-    opts: { source: CrmRecordSource; ownerUserId: string | null; submissionKey?: string | null },
+    opts: {
+        source: CrmRecordSource;
+        ownerUserId: string | null;
+        submissionKey?: string | null;
+        /** Where the lead came from, as the team names it (an intake form's source code). */
+        sourceCode?: string | null;
+        /** More ids for the LEAD_CREATED fact (the form, why nobody was assigned). Ids and codes only. */
+        createdFacts?: Record<string, string | number | null>;
+    },
 ): Promise<{ lead: CrmLeadView; replayed: boolean }> {
     const data = leadData(fields);
     const submissionKey = submissionKeyOf(opts.submissionKey);
@@ -153,6 +164,7 @@ export async function insertCrmLead(
         ownerUserId: opts.ownerUserId,
         assignedAt: opts.ownerUserId ? now : null,
         submissionKey,
+        sourceCode: opts.sourceCode ?? null,
         createdByUserId: ctx.userId,
     };
 
@@ -170,7 +182,11 @@ export async function insertCrmLead(
         lead = await db.crmLead.create({ data: row, select: leadSelect });
     }
 
-    await appendTimeline(db, ctx, { kind: 'LEAD_CREATED', leadId: lead.id, data: { source: opts.source } });
+    await appendTimeline(db, ctx, {
+        kind: 'LEAD_CREATED',
+        leadId: lead.id,
+        data: { ...(opts.createdFacts ?? {}), source: opts.source },
+    });
     if (lead.ownerUserId) {
         await appendTimeline(db, ctx, {
             kind: 'LEAD_ASSIGNED',

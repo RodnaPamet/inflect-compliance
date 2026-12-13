@@ -162,6 +162,8 @@ model CrmLead {
   assignedAt          DateTime?
   /// A deduplication key: the same submission recorded twice is one lead.
   submissionKey       String?
+  /// Where the lead came from, as the team names it (an intake form's source code).
+  sourceCode          String?
   /// Why a lead was disqualified: a code, never prose.
   disqualifiedReason  String?
   convertedAccountId  String?
@@ -177,6 +179,7 @@ model CrmLead {
   convertedAccount CrmAccount?        @relation("CrmLeadConvertedAccount", fields: [tenantId, convertedAccountId], references: [tenantId, id], onDelete: NoAction)
   convertedPerson  CrmPerson?         @relation("CrmLeadConvertedPerson", fields: [tenantId, convertedPersonId], references: [tenantId, id], onDelete: NoAction)
   timeline         CrmTimelineEvent[]
+  submissions      CrmIntakeSubmission[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, submissionKey])
@@ -211,4 +214,130 @@ model CrmTimelineEvent {
   @@index([tenantId, accountId, createdAt])
   @@index([tenantId, personId, createdAt])
   @@index([tenantId, leadId, createdAt])
+}
+
+// ─── Intake forms and consent (P03.1b) ──────────────────────────────────────
+//
+// A workspace publishes a form; a prospect submits it to the public endpoint
+// (`/api/crm-intake/<publicId>`), which finds the workspace through the form,
+// never from anything the caller sends. A version is created by publishing and
+// is never changed, so a submission and the consent it carries always name
+// the exact fields and words the prospect saw. Consent is a history per
+// contact point (an address or a number, by its keyed hash) and purpose, never
+// a flag on a person: a merge of two people cannot revive what either
+// withdrew, and the latest event decides.
+
+/// A form a workspace publishes to collect leads.
+model CrmIntakeForm {
+  id               String              @id @default(cuid())
+  tenantId         String
+  /// What the team calls the form. Never shown to the public.
+  title            String
+  /// The form's address on the public endpoint: `cif_` and 22 random base64url characters.
+  publicId         String              @unique
+  status           CrmIntakeFormStatus @default(DRAFT)
+  /// The version submissions are recorded against. NULL until first published.
+  publishedVersion Int?
+  version          Int                 @default(1)
+  createdByUserId  String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  tenant      Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  versions    CrmIntakeFormVersion[]
+  submissions CrmIntakeSubmission[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+}
+
+/// One published version of a form. Written once, by publishing; never changed.
+model CrmIntakeFormVersion {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  formId              String
+  number              Int
+  /// The fields the form asks for: a list of `{ field, required }`.
+  fieldsJson          Json
+  /// The consents the form asks for, one per purpose and channel:
+  /// `{ key, channel, label, labelHash }`. Never ticked by default.
+  consentPurposesJson Json
+  /// Where these leads come from, as the team names it (a code).
+  sourceCode          String
+  /// The members a new lead is offered to, in order: the first who can work
+  /// leads gets it. Empty, or nobody able: the review queue.
+  assigneeUserIds     String[]
+  /// The country a company number is read in when the prospect names none.
+  defaultJurisdiction String?
+  publishedByUserId   String?
+  createdAt           DateTime @default(now())
+
+  tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  form        CrmIntakeForm         @relation(fields: [tenantId, formId], references: [tenantId, id], onDelete: Cascade)
+  submissions CrmIntakeSubmission[]
+  consents    CrmConsentEvent[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, formId, number])
+}
+
+/// One submission of a form, as received. The same key is the same submission.
+model CrmIntakeSubmission {
+  id            String           @id @default(cuid())
+  tenantId      String
+  formId        String
+  formVersionId String
+  /// The caller's idempotency key: a replay with the same key returns the first result.
+  submissionKey String
+  /// SHA-256 of the submission as received: the same key with other content is refused.
+  payloadHash   String
+  outcome       CrmIntakeOutcome
+  leadId        String
+  receivedAt    DateTime         @default(now())
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  form        CrmIntakeForm        @relation(fields: [tenantId, formId], references: [tenantId, id], onDelete: Cascade)
+  formVersion CrmIntakeFormVersion @relation(fields: [tenantId, formVersionId], references: [tenantId, id], onDelete: NoAction)
+  lead        CrmLead              @relation(fields: [tenantId, leadId], references: [tenantId, id], onDelete: NoAction)
+  consents    CrmConsentEvent[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, formId, submissionKey])
+  @@index([tenantId, formVersionId])
+  @@index([tenantId, leadId])
+}
+
+/// One fact in a contact point's consent history: granted (only by a form,
+/// with the words agreed to) or withdrawn. Never changed or deleted by the
+/// application; the latest event for a contact point and purpose decides.
+model CrmConsentEvent {
+  id               String            @id @default(cuid())
+  tenantId         String
+  channel          CrmContactChannel
+  /// The contact point's keyed lookup hash, in CRM's own domain.
+  contactHash      String
+  /// The purpose's code, as the form named it; `*` for a withdrawal from every purpose.
+  purposeKey       String
+  kind             CrmConsentKind
+  source           CrmRecordSource
+  /// A grant's evidence: the submission and the version whose words were agreed to.
+  submissionId     String?
+  formVersionId    String?
+  /// SHA-256 of the exact words the prospect agreed to.
+  labelHash        String?
+  /// Who recorded a withdrawal by hand.
+  recordedByUserId String?
+  /// A withdrawal's code (`CRM_CONSENT_WITHDRAWAL_CODES`), never prose.
+  withdrawalCode   String?
+  occurredAt       DateTime          @default(now())
+  createdAt        DateTime          @default(now())
+
+  tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  submission  CrmIntakeSubmission?  @relation(fields: [tenantId, submissionId], references: [tenantId, id], onDelete: NoAction)
+  formVersion CrmIntakeFormVersion? @relation(fields: [tenantId, formVersionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, channel, contactHash, occurredAt])
+  @@index([tenantId, submissionId])
+  @@index([tenantId, formVersionId])
 }

@@ -2717,4 +2717,34 @@ enum CrmTimelineKind {
   LEAD_DISQUALIFIED
   LEAD_CONVERTED
   NOTE
+  /// Another submission of an intake form, added to a lead already open (P03.1b).
+  ENQUIRY_RECEIVED
+}
+
+/// An intake form's state. DRAFT until first published; PAUSED and ARCHIVED
+/// refuse submissions; ARCHIVED is final.
+enum CrmIntakeFormStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+  ARCHIVED
+}
+
+/// What a submission did: made a lead, or added to a lead already open for the
+/// same contact.
+enum CrmIntakeOutcome {
+  NEW_LEAD
+  ADDED_TO_OPEN_LEAD
+}
+
+/// The channel a contact point is.
+enum CrmContactChannel {
+  EMAIL
+  PHONE
+}
+
+/// A consent fact: granted for a purpose, or withdrawn.
+enum CrmConsentKind {
+  GRANTED
+  WITHDRAWN
 }

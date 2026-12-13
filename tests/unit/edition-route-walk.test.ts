@@ -407,6 +407,8 @@ const API_DIRS: Record<string, string> = {
     a2a: 'Side door: `a2a`.',
     trust: 'Side door: `trust-center`.',
     'vendor-assessment': 'Side door: `vendor-assessment`.',
+    'crm-intake':
+        'Public CRM intake form by its publicId: a module surface, refused (404) unless the form’s workspace holds CRM, which no audit-edition workspace can (P03.1b).',
     webhooks: 'Side door: `integration-inbound`.',
     integrations: 'Side door: `integration-inbound`, except the calendar callbacks, which the edition keeps.',
     audit: 'Public audit-pack share link: Audits are in the edition.',
