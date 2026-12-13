@@ -1,0 +1,160 @@
+# Inflect Business module contracts
+
+> **Status: living design** — P00 records the decisions below as proposals. No
+> grant model, module gate, module switcher or CRM/ERP route exists in the
+> code. See "Current state (true today)" for what does, and "Roadmap (future
+> direction)" for the phases that build the rest. Owner sign-off is pending
+> on U16 (which combinations launch together); its fallback is adopted here
+> until then.
+
+The contract between the four modules, Platform, and the editions that exist
+today. It answers P00.3: how a workspace is granted a module, how navigation
+stays isolated, and what each module may assume about the others.
+
+## Current state (true today)
+
+- **One application, two editions.** `Organization.productEdition` is
+  `COMPLIANCE` or `AUDIT` (`src/lib/edition/edition.ts`). A missing value reads
+  as Compliance and any unknown non-null value reads as Audit. A workspace with
+  no organization reads as Compliance. The only writer is
+  `src/app-layer/usecases/org-product-edition.ts`.
+- **Compliance admits every tenant path.** `editionAdmitsTenantPath` returns
+  `true` for `COMPLIANCE` without looking at the path. Audit admits only the
+  roots in its allowlists, and refuses the seven side doors.
+- **There is a module switch, but it is not a grant.** The process canvas is an
+  optional module an OWNER turns on (`admin/modules`,
+  `usecases/process-canvas-module.ts`). That switch governs a surface, never
+  rows, and an absent settings row reads OFF. It is the closest precedent in
+  the code, and the grant model below is deliberately a different mechanism.
+- **Nothing of CRM or ERP exists.** No route, model, permission key or job.
+  `crm` and `erp` are reserved roots in the ownership map, and the ownership
+  test fails if a route appears under either.
+- **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
+  gates admit for each legacy profile, route by route. It is an upper bound:
+  role rules and per-workspace switches narrow it further, never widen it.
+
+## Decisions
+
+### D1. A bundle is two grants
+
+Inflect Business is CRM plus ERP. It has no edition, data store, application
+or super-role of its own. A workspace holding both has two grant rows, and
+revoking one leaves the other working.
+
+### D2. Grants are opt-in and separate from the edition
+
+A workspace's **policy mode** is either `LEGACY` or `EXPLICIT`:
+
+| Mode | Who | What it reaches |
+|---|---|---|
+| `LEGACY` | Every workspace that exists before P02 | Exactly its legacy baseline row. It gains no CRM or ERP root by being Compliance. |
+| `EXPLICIT` | Every workspace created for CRM or ERP | Platform account surfaces, plus the modules it holds a live grant for, and nothing else |
+
+- An explicit empty set grants nothing. It never means "everything".
+- Revoking the last grant leaves an empty explicit set. A workspace never falls
+  back from `EXPLICIT` to `LEGACY`.
+- Mode is stored apart from grant count, so "no grants" can never be read as
+  "legacy".
+- The edition writer stays the only edition writer. A separate, audited grant
+  command changes grants and never touches `productEdition`.
+- A grant is checked against current server state on every request, job and
+  download, whatever a session claim or a cached page says.
+
+### D3. Deny before the Compliance fallback
+
+The module gate classifies a path before `editionAdmitsTenantPath` is asked.
+A path under `crm` or `erp` requires a live grant for that module, in every
+mode and every edition. It lands in the edge middleware, `getTenantCtx`,
+`getLegacyCtx` and the `(app)` layout before the first CRM or ERP route
+merges, because every merge deploys to production and the Compliance edition
+admits every path.
+
+### D4. A module switcher and isolated navigation
+
+- A switcher lists only the modules the membership can reach. A single-module
+  workspace opens that module's dashboard directly.
+- Each module has its own sidebar, dashboard and breadcrumbs under one shell
+  (`AppShellFrame`). No sidebar links into a module the workspace does not
+  hold.
+- Changing modules clears search, filters, selection and private previews.
+- A workspace with no module reaches a neutral account screen.
+
+### D5. CRM keeps external books by default
+
+A CRM-only workspace sends an approved offer to the customer's existing
+accounting (an external issuer or accountant). CRM never holds a ledger, a
+legal document number or a tax posting. When ERP is also granted, CRM hands an
+accepted revision to ERP through a versioned intent (D8). Native books replace
+external ones only at the reconciled P27 cutover, per entity.
+
+### D6. ERP runs without CRM
+
+ERP creates or imports its own parties, issues direct orders and invoices,
+receives stock, settles and closes with no CRM record. Nothing in ERP reads a
+CRM table.
+
+### D7. GRC controls and Audit workpapers stay outside both
+
+- No CRM or ERP action requires a GRC control, risk or policy, and no GRC
+  grant implies CRM or ERP access.
+- Audit reviews evidence a client releases to a named engagement. It never
+  holds a write connection to a business ledger, and a business user never
+  sees an auditor's workpapers.
+- Existing Audit roles keep working with no CRM, ERP or GRC grant.
+
+### D8. Modules share only Platform services and versioned contracts
+
+A module reads another module's data only through a versioned contract: an
+intent or snapshot with tenant, source, event id, revision, content digest and
+the fields the receiver needs. The receiver deduplicates on tenant, source and
+event, refuses changed content under an old key, and answers with a status
+and a reference only. No module imports another's repositories, use cases or
+private tables. Platform services (identity, storage, notifications, jobs,
+search, automation, the audit log) are shared, and each must check the source
+module's grant before returning a row.
+
+### D9. One legal entity per workspace
+
+A workspace is one legal entity, with Bulgarian and English interfaces and EUR
+as its functional currency. Multi-entity groups are several workspaces under
+one organization.
+
+### D10. groovy.one stays independent, and video stays out
+
+groovy.one keeps its own code, data and release cycle; nothing in Inflect calls
+it at runtime and nothing in it calls Inflect. Business excludes video
+generation, its provider accounts, credit reservations, render jobs, media
+library, approvals and publishing. Ordinary campaigns and document attachments
+stay in scope. See [journeys.md](journeys.md).
+
+## Module combinations (U16)
+
+U16 asks which combinations may launch together. P00 proposes the pack's
+fallback below; it needs the owner's approval before any combination is
+enabled (the first is at P10). Until then nothing here is switched on:
+
+| Combination | P00 position | Condition |
+|---|---|---|
+| GRC alone (legacy Compliance) | Unchanged | Its baseline rows do not move |
+| Audit alone (legacy audit firm) | Unchanged | Its baseline rows do not move |
+| CRM alone | Allowed once P13 passes | Explicit mode, external books |
+| ERP alone | Allowed once P27 passes | Explicit mode, CRM off |
+| CRM + ERP (Business) | Allowed only after the D8 contract tests pass (P10, P13) | Explicit mode |
+| Business + GRC in one workspace | Not offered | Separate workspaces until U16 is decided |
+| Anything + Audit in one workspace | Not offered | Audit independence: an audit firm's workspace never holds the client's books |
+
+## Rollback
+
+Each decision reverts to a hypothesis by itself, per the pack's recovery
+rule: the affected integration stays off and prior evidence is kept. Because
+no grant or route exists yet, reverting any P00 decision changes no
+behaviour; the baseline test is what proves it.
+
+## Roadmap (future direction)
+
+| Phase | Builds | Gate |
+|---|---|---|
+| P01 | `src/lib/modules` manifests; the deny-by-default module gate (D3); `crm` and `erp` roots with module navigation (D4) | The four reserved-root baseline rows move to `REFUSE`; no other row moves |
+| P02 | Policy mode and grant rows with an audited grant command (D2); payroll and bank keys off for OWNER and ADMIN until granted (U20, decided) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged |
+| P10, P13 | The CRM → ERP intent contract (D8); the CRM-only release | Contract tests for both directions with each grant revoked |
+| P27 | Native books per entity (D5) | Reconciled cutover; ERP releases with CRM off |
