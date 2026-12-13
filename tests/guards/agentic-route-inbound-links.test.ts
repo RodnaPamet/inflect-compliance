@@ -296,6 +296,11 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // read and made by an operator holding admin.agent_registry, and no page
     // drives it yet.
     't/[tenantSlug]/admin/agents/[agentId]/service-principal-link/route.ts',
+    // #6337 (Agent 365 step 2) — a person registers the agent with Microsoft
+    // Agent 365 (its Entra agent identity), reads it and removes it, under
+    // admin.agent_registry. API-only until the agent page's Agent 365 section
+    // (the step's second part) drives it.
+    't/[tenantSlug]/admin/agents/[agentId]/agent-365/route.ts',
     // #5333 (Agent Pay Phase 1) — an agent's declared spending authority, read
     // and changed from the Spending authority card on the agent's overview.
     't/[tenantSlug]/admin/agents/[agentId]/spending-authority/route.ts',

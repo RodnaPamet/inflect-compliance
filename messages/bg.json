@@ -20491,7 +20491,9 @@
       "NIS2_EXTERNAL_GAP_TASK_CREATED": "Създадена задача за отстраняване на пропуск от външна оценка по NIS2",
       "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_ADDED": "Добавен архив към външна оценка по NIS2",
       "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_UNPACKED": "Разархивиран архив на външна оценка по NIS2",
-      "REQUEST_STATUS_BELLS_CHANGED": "Промяна на уведомленията за статуса на исканията"
+      "REQUEST_STATUS_BELLS_CHANGED": "Промяна на уведомленията за статуса на исканията",
+      "AGENT_ENTRA_IDENTITY_CREATED": "Създаване на идентичност на агент в Entra (Agent 365)",
+      "AGENT_ENTRA_IDENTITY_DELETED": "Изтриване на идентичност на агент в Entra (Agent 365)"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -20817,7 +20819,8 @@
       "nis2_external_assessment_archive": "Архив към външна оценка по NIS2",
       "nis2_external_assessment_chunk": "Откъс от външна оценка по NIS2",
       "nis2_external_evaluation_run": "Анализ на външна оценка по NIS2",
-      "nis2_external_evaluation_item": "Проект на заключение от външна оценка по NIS2"
+      "nis2_external_evaluation_item": "Проект на заключение от външна оценка по NIS2",
+      "agent_entra_identity": "Идентичност на агент в Entra"
     }
   },
   "workspaceText": {

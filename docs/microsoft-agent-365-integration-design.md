@@ -5,7 +5,8 @@ inflect · microsoft agent 365 · design v1 · 2026-12-12
 > **Status: living design** — research into Microsoft Agent 365 (the SDK, the
 > CLI, Entra Agent ID, the observability service and the Work IQ tools) and the
 > plan for how Inflect's agentic engine joins that ecosystem. Step 1 (the
-> blueprint connection) is built. The **Current state** section is true today; the **Roadmap** section is
+> blueprint connection) and Step 2 (agent identities and the run gate) are
+> built. The **Current state** section is true today; the **Roadmap** section is
 > the plan, one pull request per step, under the epic issue that links this
 > document. Facts were read on 2026-12-12 from Microsoft Learn
 > (`learn.microsoft.com/en-us/microsoft-agent-365/…`, `…/entra/agent-id/…`,
@@ -61,8 +62,23 @@ nothing the register has not granted.
   claims cannot be read is refused, not passed. It creates nothing in the
   tenant and writes nothing in Inflect. It uses the generic connection form on
   Admin → Integrations, because it has no host field to hide.
-- Nothing else refers to Agent 365: no agent identity, export or setting. The
-  agentic engine sends nothing to Microsoft.
+- **A registered agent can be given an Entra agent identity** (Step 2,
+  `usecases/agent-entra-identity.ts`, the only writer of `AgentEntraIdentity`;
+  `POST/DELETE /api/t/:slug/admin/agents/:agentId/agent-365` under
+  `admin.agent_registry`, a person only). Registering claims the agent with a
+  PENDING row, creates the identity through the blueprint
+  (`POST /beta/servicePrincipals/microsoft.graph.agentIdentity`, named
+  `Inflect: <agent> (<agent id>)`) with the owner as sponsor, and records it
+  ACTIVE; removing deletes it in Entra and marks the row DELETED. The sponsor
+  is the owner's Entra object id from the Entra directory sync of the SAME
+  tenant, by exact email, exactly one account; otherwise nothing is created.
+- **Run admission reads Entra for a registered agent.** `startWorkflowRun` and
+  every queued segment ask `agentEntraIdentityRunRefusal`: an agent with an
+  ACTIVE identity whose Entra account is disabled, deleted or unreadable, or
+  whose connection is disabled, is refused by name; an agent with none is not
+  read. Nothing in Inflect changes when Entra disables it.
+- Nothing else refers to Agent 365: no export, no UI yet. The agentic engine
+  sends nothing to Microsoft but these identity calls.
 - The building blocks the plan reuses exist:
   - the `entra-id` connection provider
     (`src/app-layer/integrations/providers/entra-id/`), a customer-owned app
@@ -210,10 +226,10 @@ Four rules hold every step:
 - **Fixed hosts.** `login.microsoftonline.com`, `graph.microsoft.com` and
   `agent365.svc.cloud.microsoft`, each a `vendorOrigin` constant reached
   through `safeFetch`. No tenant value names a host.
-- **Writes into the customer's tenant go through the external write ladder.**
-  Creating, disabling and deleting an agent identity are writes in somebody
-  else's directory, exactly like the service-principal disable: a rung per
-  connection, a journal row per write, DRY_RUN before AUTOMATIC.
+- **Writes into the customer's tenant are direct, audited and asked for.**
+  Owner decision of 2026-12-12: the connection is the consent, so creating and
+  deleting an agent identity do not use the external write ladder. Each is a
+  person's explicit act on one agent, and each writes an audit row.
 - **Unknown is never zero.** An export answered 200 is "accepted"; a missing
   licence, a dropped span or an unread identity is reported as unknown, never
   as success.
@@ -238,14 +254,18 @@ Answered on 2026-12-12:
    agent-identity source and its findings arrive through the existing signed
    harness report and ingest. That needs a scanent release first.
 
-Still open, and asked when the step that needs them starts:
+Answered on 2026-12-12 for Step 2 (#6337):
 
-- whether an ACTIVE agent gets an Entra identity automatically or only when a
-  person registers it with Agent 365 (Step 2);
-- what a sponsor is when the agent's owner has no Entra account that the
-  directory sync can match exactly (Step 2);
-- whether disabling an agent identity in Entra should also engage an Inflect
-  kill switch, or only refuse runs while it lasts (Step 2);
+5. **Registration is explicit per agent.** A person holding the register key
+   registers one agent; nothing is created that nobody asked for.
+6. **The owner is the sponsor, or nothing is created.** Matched in the Entra
+   directory sync by exact email, exactly one account, same tenant.
+7. **An identity Entra reports disabled refuses runs**, and changes nothing in
+   Inflect; re-enabling it in Entra restores the agent.
+8. **No write ladder** for identity writes: direct, audited.
+
+Still open, and asked when the step that needs it starts:
+
 - how the sub-processor register describes the export (Microsoft acts for the
   customer, in a destination the customer chose) (Step 3).
 
@@ -257,13 +277,9 @@ One pull request per step, each with its tests and an implementation note.
   the customer's own blueprint: Entra tenant id, blueprint client id, client
   secret. Its Test acquires a blueprint token and reads its tenant,
   application and permission claims, and writes nothing. Fixed hosts. Built.
-- **Step 2 — agent identities.** A tenant-scoped table, one row per registered
-  agent, holding the Entra agent identity's object id, app id and blueprint,
-  with one write seam. Create, disable and delete go through the external write
-  ladder. The owner becomes the sponsor through the Entra directory sync (exact
-  email, exactly one account). Retirement disables the identity in the cascade.
-  Run admission reads the identity and refuses a run whose identity Entra
-  reports disabled.
+- **Step 2 — agent identities.** Built (table, register/remove, run gate).
+  Still to come in its second part: the agent page's Agent 365 section, and
+  retirement disabling the identity after the cascade commits.
 - **Step 3 — the observability export.** The OWNER opt-in and acknowledgement;
   an outbox written when a run settles; a job that builds the `invoke_agent`
   root, one `chat` span per model call and one `execute_tool` span per tool

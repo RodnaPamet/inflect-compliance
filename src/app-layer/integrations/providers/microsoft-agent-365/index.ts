@@ -63,6 +63,7 @@
 import { safeFetch } from '@/app-layer/automation/webhook-safety';
 import { recordMicrosoftAgent365Validation } from '@/lib/observability/integration-metrics';
 import { ENTRA_GUID_SHAPE } from '../../config-schema';
+import { readCappedJson } from './graph-http';
 import type {
     ConnectionConfigSchema,
     ConnectionValidationResult,
@@ -72,7 +73,8 @@ import type {
 export const MICROSOFT_AGENT_365_PROVIDER_ID = 'microsoft-agent-365';
 
 /** The one token host. A constant: no configuration field names a host. */
-export const MICROSOFT_LOGIN_ORIGIN = 'https://login.microsoftonline.com';
+export { MICROSOFT_LOGIN_ORIGIN } from './graph-http';
+import { MICROSOFT_LOGIN_ORIGIN } from './graph-http';
 
 /** The scope Microsoft documents for a blueprint creating agent identities. */
 export const GRAPH_DEFAULT_SCOPE = 'https://graph.microsoft.com/.default';
@@ -229,15 +231,51 @@ export async function probeMicrosoftAgent365(
     if (!ENTRA_GUID_SHAPE.test(tenantId) || !ENTRA_GUID_SHAPE.test(clientId)) return 'CONFIG_REFUSED';
     if (/[\r\n]/.test(clientSecret)) return 'CONFIG_REFUSED';
 
+    const issued = await requestBlueprintToken({ tenantId, clientId, clientSecret });
+    if (!issued.ok) return issued.outcome;
+    const claims = readIssuedTokenClaims(issued.token);
+    if (!claims) return 'PERMISSION_UNCONFIRMED';
+    if (claims.tenantId?.toLowerCase() !== tenantId.toLowerCase()) return 'WRONG_TENANT';
+    if (claims.appId?.toLowerCase() !== clientId.toLowerCase()) return 'WRONG_APP';
+    return claims.roles.includes(CREATE_AS_MANAGER_ROLE) ? 'VALID' : 'NOT_A_MANAGER';
+}
+
+/** Why a token request gave no token. A subset of the Test's outcomes. */
+export type BlueprintTokenRefusal =
+    | 'TENANT_NOT_FOUND'
+    | 'APP_NOT_FOUND'
+    | 'SECRET_INVALID'
+    | 'SECRET_EXPIRED'
+    | 'RATE_LIMITED'
+    | 'UNREACHABLE'
+    | 'UNEXPECTED_RESPONSE';
+
+/**
+ * The blueprint's own app-only token for Microsoft Graph — the one request the
+ * Test makes, and the token Step 2 creates, reads and deletes agent identities
+ * with. The caller has already held the tenant and client ids to GUIDs. The
+ * token is returned to the caller and never logged; a refusal is classified
+ * from codes alone.
+ */
+export async function requestBlueprintToken(input: {
+    tenantId: string;
+    clientId: string;
+    clientSecret: string;
+}): Promise<{ ok: true; token: string } | { ok: false; outcome: BlueprintTokenRefusal }> {
+    if (!ENTRA_GUID_SHAPE.test(input.tenantId) || !ENTRA_GUID_SHAPE.test(input.clientId)) {
+        // Unreachable for a caller that held the shapes; a refusal rather than a
+        // request to a URL built from something else.
+        return { ok: false, outcome: 'UNEXPECTED_RESPONSE' };
+    }
     let res: Response;
     try {
-        res = await safeFetch(`${MICROSOFT_LOGIN_ORIGIN}/${tenantId}/oauth2/v2.0/token`, {
+        res = await safeFetch(`${MICROSOFT_LOGIN_ORIGIN}/${input.tenantId}/oauth2/v2.0/token`, {
             method: 'POST',
             headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
             body: new URLSearchParams({
                 grant_type: 'client_credentials',
-                client_id: clientId,
-                client_secret: clientSecret,
+                client_id: input.clientId,
+                client_secret: input.clientSecret,
                 scope: GRAPH_DEFAULT_SCOPE,
             }).toString(),
             signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -245,33 +283,29 @@ export async function probeMicrosoftAgent365(
     } catch {
         // A refused destination, a DNS failure, a timeout, a reset: none of them
         // says anything about the credential, so none is reported as if it did.
-        return 'UNREACHABLE';
+        return { ok: false, outcome: 'UNREACHABLE' };
     }
 
-    const body = await readCappedJson(res);
+    const body = await readCappedJson(res, MAX_BODY_BYTES);
 
     if (res.ok) {
         const token = accessTokenOf(body);
-        if (!token) return 'UNEXPECTED_RESPONSE';
-        const claims = readIssuedTokenClaims(token);
-        if (!claims) return 'PERMISSION_UNCONFIRMED';
-        if (claims.tenantId?.toLowerCase() !== tenantId.toLowerCase()) return 'WRONG_TENANT';
-        if (claims.appId?.toLowerCase() !== clientId.toLowerCase()) return 'WRONG_APP';
-        return claims.roles.includes(CREATE_AS_MANAGER_ROLE) ? 'VALID' : 'NOT_A_MANAGER';
+        return token ? { ok: true, token } : { ok: false, outcome: 'UNEXPECTED_RESPONSE' };
     }
 
-    if (res.status === 429) return 'RATE_LIMITED';
-    if (res.status >= 500) return 'UNREACHABLE';
+    const refuse = (outcome: BlueprintTokenRefusal) => ({ ok: false as const, outcome });
+    if (res.status === 429) return refuse('RATE_LIMITED');
+    if (res.status >= 500) return refuse('UNREACHABLE');
     const codes = errorCodesOf(body);
-    if (codes.some((c) => AADSTS_TENANT_NOT_FOUND.has(c))) return 'TENANT_NOT_FOUND';
-    if (codes.some((c) => AADSTS_APP_NOT_FOUND.has(c))) return 'APP_NOT_FOUND';
-    if (codes.some((c) => AADSTS_SECRET_EXPIRED.has(c))) return 'SECRET_EXPIRED';
-    if (codes.some((c) => AADSTS_SECRET_INVALID.has(c))) return 'SECRET_INVALID';
+    if (codes.some((c) => AADSTS_TENANT_NOT_FOUND.has(c))) return refuse('TENANT_NOT_FOUND');
+    if (codes.some((c) => AADSTS_APP_NOT_FOUND.has(c))) return refuse('APP_NOT_FOUND');
+    if (codes.some((c) => AADSTS_SECRET_EXPIRED.has(c))) return refuse('SECRET_EXPIRED');
+    if (codes.some((c) => AADSTS_SECRET_INVALID.has(c))) return refuse('SECRET_INVALID');
     const error = errorOf(body);
-    if (error === 'invalid_client') return 'SECRET_INVALID';
-    if (error === 'unauthorized_client') return 'APP_NOT_FOUND';
-    if (res.status === 401) return 'SECRET_INVALID';
-    return 'UNEXPECTED_RESPONSE';
+    if (error === 'invalid_client') return refuse('SECRET_INVALID');
+    if (error === 'unauthorized_client') return refuse('APP_NOT_FOUND');
+    if (res.status === 401) return refuse('SECRET_INVALID');
+    return refuse('UNEXPECTED_RESPONSE');
 }
 
 /** What the Test reads from a token Entra just issued to us. */
@@ -303,41 +337,6 @@ export function readIssuedTokenClaims(token: string): IssuedTokenClaims | null {
     // readable answer (no permission), not an unreadable token.
     const roles = Array.isArray(p.roles) ? p.roles.filter((r): r is string => typeof r === 'string') : [];
     return { tenantId: str(p.tid), appId: str(p.appid) ?? str(p.azp), roles };
-}
-
-/**
- * The body as JSON, or null — read through a byte cap that STOPS at the cap,
- * never `res.json()`, which has buffered the whole body before anything could
- * measure it.
- */
-async function readCappedJson(res: Response): Promise<unknown> {
-    const declared = Number(res.headers.get('content-length') ?? '');
-    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-        await res.body?.cancel().catch(() => undefined);
-        return null;
-    }
-    const stream = res.body;
-    if (!stream) return null;
-    const reader = stream.getReader();
-    const decoder = new TextDecoder();
-    let total = 0;
-    let text = '';
-    try {
-        for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            total += value.byteLength;
-            if (total > MAX_BODY_BYTES) {
-                await reader.cancel().catch(() => undefined);
-                return null;
-            }
-            text += decoder.decode(value, { stream: true });
-        }
-        text += decoder.decode();
-        return JSON.parse(text) as unknown;
-    } catch {
-        return null;
-    }
 }
 
 function field(body: unknown, key: string): unknown {
