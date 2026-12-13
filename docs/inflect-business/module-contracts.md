@@ -1,8 +1,9 @@
 # Inflect Business module contracts
 
 > **Status: living design** — P00 records the decisions below as proposals.
-> P01.1 built the module registry and the deny-by-default module gate (D3);
-> no grant model, module switcher or CRM/ERP route exists in the code yet. See "Current state (true today)" for what does, and "Roadmap (future
+> P01 built the module registry and the deny-by-default module gate (D3), the
+> module switcher and rails (D4), and one synthetic CRM and ERP slice behind
+> the gate; no grant model exists in the code yet. See "Current state (true today)" for what does, and "Roadmap (future
 > direction)" for the phases that build the rest. Owner sign-off is pending
 > on U16 (which combinations launch together); its fallback is adopted here
 > until then.
@@ -44,9 +45,29 @@ stays isolated, and what each module may assume about the others.
   registers CRM and ERP (`crm/manifest.ts`, `erp/manifest.ts`: root, pages,
   APIs, rail, permission keys, jobs, search providers), GRC and Audit as tagged
   in place by the ownership map, and the platform services once.
-  `tests/unit/module-registry.test.ts` holds each manifest equal to disk. No
-  CRM or ERP route, model, permission key or job exists yet, and both roots
-  are still reserved in the ownership map.
+  `tests/unit/module-registry.test.ts` holds each manifest equal to disk.
+- **Two synthetic slices sit behind the gate (P01.3).** `crm` (overview,
+  `crm/accounts`) and `erp` (overview, `erp/accounting`, a balanced trial
+  balance), with an access probe and a read API per module. Every row is an
+  invented fixture in `src/app-layer/usecases/{crm,erp}/preview-fixtures.ts`:
+  no model, permission key or job exists for either module yet. Each usecase
+  asks the module's data gate itself (`assertTenantHoldsModule`), so a caller
+  that reached it another way still gets `MODULE_NOT_GRANTED`. The ownership
+  map gives both roots to their modules and keeps them reserved: every route
+  under one is the module's, and every legacy profile is refused every method
+  of it.
+- **The switcher and the rails (P01.2).** The sidebar draws a module switcher
+  only for a workspace that holds CRM or ERP, so every other sidebar is
+  unchanged. It lists the workspace's own product (GRC or Audit, by edition)
+  and each held module; inside a held module the module's rail replaces the
+  product's sections. Module links never prefetch. Each module remembers where
+  the person left it (path and query, so its filters and open record), per
+  workspace, person and module, and the command palette's recent items are
+  per workspace and person, with an item under a module the workspace does not
+  hold hidden. `ModuleFrame` keeps a module page's content off the screen when
+  a cached copy comes back (client router cache, back-forward cache) until the
+  module's access route confirms, and a refusal forgets everything the browser
+  kept for the module.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
@@ -94,7 +115,10 @@ admits every path.
 - Each module has its own sidebar, dashboard and breadcrumbs under one shell
   (`AppShellFrame`). No sidebar links into a module the workspace does not
   hold.
-- Changing modules clears search, filters, selection and private previews.
+- Changing modules carries no search, filter, selection or private preview
+  into another module. Each module keeps its own location, scoped by
+  workspace, person and module, so a CRM filter and open record survive a
+  round trip through ERP without either module reading the other's.
 - A workspace with no module reaches a neutral account screen.
 
 ### D5. CRM keeps external books by default
@@ -172,7 +196,7 @@ behaviour; the baseline test is what proves it.
 
 | Phase | Builds | Gate |
 |---|---|---|
-| P01 | Done in P01.1: `src/lib/modules` manifests and the deny-by-default module gate (D3). Next: `crm` and `erp` roots with module navigation (D4) | Met in P01.1: the eight reserved-root baseline rows read `REFUSE` for every profile, and no other row moved |
+| P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
 | P02 | Policy mode and grant rows with an audited grant command (D2); payroll and bank keys off for OWNER and ADMIN until granted (U20, decided) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged |
 | P10, P13 | The CRM → ERP intent contract (D8); the CRM-only release | Contract tests for both directions with each grant revoked |
 | P27 | Native books per entity (D5) | Reconciled cutover; ERP releases with CRM off |

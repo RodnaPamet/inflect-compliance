@@ -80,3 +80,14 @@ export function assertModuleAdmitsRequest(tenantSlug: string, req: NextRequest |
     );
     if (refusal) throw notFound('Not Found', { reason: MODULE_NOT_GRANTED });
 }
+
+/**
+ * The data gate: every read or write of a module's data asks this first, so a
+ * module's data is never loaded for a workspace that does not hold it,
+ * whatever path, page or job reached the usecase. A context with no workspace
+ * slug holds nothing. Refuses as the API gate does: a 404,
+ * `MODULE_NOT_GRANTED`.
+ */
+export function assertTenantHoldsModule(ctx: { readonly tenantSlug?: string }, module: GrantedModuleId): void {
+    if (!tenantHoldsModule(module, ctx.tenantSlug)) throw notFound('Not Found', { reason: MODULE_NOT_GRANTED });
+}

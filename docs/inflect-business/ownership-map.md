@@ -78,14 +78,18 @@ owner of its schema file unless `modelOverrides` names it.
    reuses a GRC register as it is (controls, evidence, findings, risks, tasks,
    tests, audits, reports and the rest of `AUDIT_EDITION_*_ROOTS`), the entry is
    GRC with `shared: ["AUDIT"]`.
-5. **CRM and ERP own nothing yet.** Their roots, `crm` and `erp`, are reserved.
+5. **CRM and ERP own only their reserved roots.** `crm` and `erp` are
+   reserved for their modules: since P01 each holds the module's pages and API
+   routes, behind the module gate. No model, job, role or side door belongs to
+   either module yet.
 
 The test enforces rules 3 to 5 against the code. A root the audit edition
 admits must be owned by Audit or Platform, or shared with Audit; a root owned
 by or shared with Audit must be admitted by the audit edition (or not gated by
 it); every route behind an audit-edition-only builder is Audit's. CRM and ERP
-appear nowhere but `reservedRoots`, and no page or route may exist under a
-reserved root.
+own nothing but the routes under their reserved roots; every route under a
+reserved root is its module's, no legacy profile reaches any method of one,
+and nothing in the organization console sits under one.
 
 ## Dual-use surfaces
 
@@ -200,6 +204,14 @@ The archive carries four rows per reserved root (`page:crm`,
 because the Compliance edition admits every tenant path. P01.1's module gate
 is asked first and no legacy profile holds a grant, so all eight now read
 `REFUSE REFUSE REFUSE`. No other row moved.
+
+P01.3 put real routes under both roots. The root page rows (`page:crm`,
+`page:erp`) are now the real pages' rows, a probe is computed only for a
+template no route holds, and the six new rows (`page:crm/accounts`,
+`page:erp/accounting`, `api:crm/access`, `api:crm/accounts`, `api:erp/access`,
+`api:erp/accounting`) read `REFUSE REFUSE REFUSE`. The baseline test holds the
+invariant for every module phase after it: every row under a reserved root,
+real or probe, refuses every legacy profile.
 
 ### Changing a row
 

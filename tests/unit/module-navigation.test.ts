@@ -1,0 +1,131 @@
+/**
+ * The shell's module navigation, as data (Inflect Business P01.2).
+ *
+ * What the switcher offers, which rail a module page shows, and which stored
+ * location the switcher may link back to. The components that bind these are
+ * held by `tests/rendered/module-switcher.test.tsx` and
+ * `tests/rendered/module-frame.test.tsx`; the server's refusals by
+ * `module-gate.test.ts`.
+ */
+import {
+    MODULE_LOCATION_PREFIX,
+    heldGrantedModules,
+    moduleLocationKey,
+    moduleOfPathname,
+    moduleRail,
+    rememberedHref,
+    switcherEntries,
+} from '@/lib/modules/navigation';
+import { CRM_MANIFEST } from '@/lib/modules/crm/manifest';
+import { ERP_MANIFEST } from '@/lib/modules/erp/manifest';
+
+describe('heldGrantedModules', () => {
+    it('counts a module only on an explicit true', () => {
+        expect(heldGrantedModules({ crm: true, erp: true })).toEqual(['CRM', 'ERP']);
+        expect(heldGrantedModules({ crm: true })).toEqual(['CRM']);
+        expect(heldGrantedModules({ erp: true, crm: false })).toEqual(['ERP']);
+    });
+
+    it('reads a missing or malformed answer as nothing held', () => {
+        expect(heldGrantedModules(undefined)).toEqual([]);
+        expect(heldGrantedModules(null)).toEqual([]);
+        expect(heldGrantedModules({})).toEqual([]);
+        expect(heldGrantedModules({ crm: 'true' as unknown as boolean, erp: 1 as unknown as boolean })).toEqual([]);
+    });
+});
+
+describe('moduleOfPathname', () => {
+    it('names the module of a workspace page or API path', () => {
+        expect(moduleOfPathname('/t/acme/crm')).toBe('CRM');
+        expect(moduleOfPathname('/t/acme/crm/accounts?status=ACTIVE')).toBe('CRM');
+        expect(moduleOfPathname('/api/t/acme/erp/accounting')).toBe('ERP');
+    });
+
+    it('is null outside a module, including a root that only starts with a module name', () => {
+        expect(moduleOfPathname('/t/acme/dashboard')).toBeNull();
+        expect(moduleOfPathname('/t/acme/crmish')).toBeNull();
+        expect(moduleOfPathname('/org/acme/crm')).toBeNull();
+        expect(moduleOfPathname('')).toBeNull();
+        expect(moduleOfPathname(null)).toBeNull();
+    });
+});
+
+describe('switcherEntries', () => {
+    it('is empty when the workspace holds no module, so the shell is unchanged', () => {
+        expect(switcherEntries('COMPLIANCE', [])).toEqual([]);
+        expect(switcherEntries('AUDIT', [])).toEqual([]);
+    });
+
+    it('lists the workspace\'s own product first, then each held module at its home', () => {
+        expect(switcherEntries('COMPLIANCE', ['CRM'])).toEqual([
+            { id: 'GRC', href: '/dashboard' },
+            { id: 'CRM', href: '/crm' },
+        ]);
+        expect(switcherEntries('AUDIT', ['ERP', 'CRM'])).toEqual([
+            { id: 'AUDIT', href: '/dashboard' },
+            { id: 'CRM', href: '/crm' },
+            { id: 'ERP', href: '/erp' },
+        ]);
+    });
+
+    it('opens a module where the person left it, when a location is remembered', () => {
+        const remembered = (m: string) => (m === 'CRM' ? '/crm/accounts?status=ACTIVE&account=crm-acc-03' : null);
+        expect(switcherEntries('COMPLIANCE', ['CRM', 'ERP'], remembered)).toEqual([
+            { id: 'GRC', href: '/dashboard' },
+            { id: 'CRM', href: '/crm/accounts?status=ACTIVE&account=crm-acc-03' },
+            { id: 'ERP', href: '/erp' },
+        ]);
+    });
+
+    it('never lists a module that is not held, whatever is remembered for it', () => {
+        const entries = switcherEntries('COMPLIANCE', ['CRM'], () => '/erp/accounting');
+        expect(entries.map((e) => e.id)).toEqual(['GRC', 'CRM']);
+    });
+});
+
+describe('moduleRail', () => {
+    it('is the module\'s own manifest navigation', () => {
+        expect(moduleRail('CRM')).toBe(CRM_MANIFEST.navigation);
+        expect(moduleRail('ERP')).toBe(ERP_MANIFEST.navigation);
+        for (const item of [...moduleRail('CRM'), ...moduleRail('ERP')]) {
+            expect(moduleOfPathname(`/t/acme/${item.href}`)).not.toBeNull();
+        }
+    });
+});
+
+describe('moduleLocationKey', () => {
+    it('is per workspace, per person and per module', () => {
+        const key = moduleLocationKey('acme', 'user-1', 'CRM');
+        expect(key).toBe(`${MODULE_LOCATION_PREFIX}:acme:user-1:crm`);
+        expect(moduleLocationKey('beta', 'user-1', 'CRM')).not.toBe(key);
+        expect(moduleLocationKey('acme', 'user-2', 'CRM')).not.toBe(key);
+        expect(moduleLocationKey('acme', 'user-1', 'ERP')).not.toBe(key);
+    });
+});
+
+describe('rememberedHref — storage is the browser\'s, so only a page of this module in this workspace is linked', () => {
+    it('returns the workspace-relative part of a page of the module, query kept', () => {
+        expect(rememberedHref('/t/acme/crm/accounts?status=ACTIVE&account=crm-acc-03', 'acme', 'CRM')).toBe(
+            '/crm/accounts?status=ACTIVE&account=crm-acc-03',
+        );
+        expect(rememberedHref('/t/acme/crm', 'acme', 'CRM')).toBe('/crm');
+    });
+
+    it.each([
+        ['another workspace', '/t/beta/crm/accounts'],
+        ['another module', '/t/acme/erp/accounting'],
+        ['a product page', '/t/acme/controls'],
+        ['an API path', '/api/t/acme/crm/accounts'],
+        ['a lookalike root', '/t/acme/crmish'],
+        ['an absolute URL', 'https://evil.example/t/acme/crm'],
+        ['a protocol-relative path', '//evil.example/t/acme/crm'],
+        ['a backslash', '/t/acme/crm\\..\\admin'],
+        ['a fragment', '/t/acme/crm#x'],
+        ['a doubled slash', '/t/acme//crm'],
+        ['an empty value', ''],
+        ['a non-string', 42],
+        ['an over-long value', `/t/acme/crm/accounts?q=${'a'.repeat(2100)}`],
+    ])('ignores %s', (_label, stored) => {
+        expect(rememberedHref(stored, 'acme', 'CRM')).toBeNull();
+    });
+});

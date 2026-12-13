@@ -22,7 +22,7 @@ export type ModuleId = 'GRC' | 'AUDIT' | GrantedModuleId;
 export interface ModuleNavItem {
     /** The page path after `/t/[tenantSlug]/`, e.g. `crm/accounts`. */
     readonly href: string;
-    /** The `nav` translation key of its label. */
+    /** The key of its label in the `modules` translation namespace. */
     readonly labelKey: string;
 }
 

@@ -57,6 +57,7 @@ import {
     type EditionSideDoor,
 } from '@/lib/edition/edition';
 import { assertEditionAdmitsRequest } from '@/lib/edition/tenant-edition';
+import { classifyModulePath } from '@/lib/modules/gate';
 import { repoFiles, repoRelative, REPO_ROOT } from '../helpers/repo-files';
 import { SIDE_DOORS } from '../helpers/edition-side-doors';
 import { codeOf, functionBodyOf } from '../helpers/source-blocks';
@@ -124,6 +125,13 @@ function req(pathname: string, method = 'GET') {
 interface EdgeOutcome {
     passed: boolean;
     refusedByEdition: boolean;
+    /** Refused by the module gate (Inflect Business P01), which is asked before the edition. */
+    refusedByModule: boolean;
+}
+
+/** A page or API path under a granted module's root (`crm`, `erp`). */
+function isModulePath(pathname: string): boolean {
+    return classifyModulePath(pathname).kind === 'module';
 }
 
 async function atEdge(token: object, pathname: string): Promise<EdgeOutcome> {
@@ -131,6 +139,15 @@ async function atEdge(token: object, pathname: string): Promise<EdgeOutcome> {
     const res = await middleware(req(pathname), {} as any);
     const passed = res.headers.get('x-middleware-next') === '1';
     let refusedByEdition = false;
+    if (isModulePath(pathname)) {
+        // The module gate answers first, for every edition: an API path is a
+        // 404 `not_found`, a page a 303 to the workspace's home. The edition
+        // gate never sees the request, so it never refuses it.
+        const refusedByModule = pathname.startsWith('/api/')
+            ? res.status === 404 && ((await res.clone().json().catch(() => ({}))) as { error?: string }).error === 'not_found'
+            : res.status === 303 && new URL(res.headers.get('location') ?? 'http://x/').pathname === '/t/acme/dashboard';
+        return { passed, refusedByEdition: false, refusedByModule };
+    }
     if (pathname.startsWith('/api/')) {
         if (res.status === 403) {
             const body = await res
@@ -143,7 +160,7 @@ async function atEdge(token: object, pathname: string): Promise<EdgeOutcome> {
         refusedByEdition =
             res.status === 303 && new URL(res.headers.get('location') ?? 'http://x/').pathname === '/t/acme/dashboard';
     }
-    return { passed, refusedByEdition };
+    return { passed, refusedByEdition, refusedByModule: false };
 }
 
 const URLS = [...pages.map(pageUrlOf), ...apiRoutes.map(apiUrlOf)];
@@ -191,6 +208,10 @@ describe('1. the edge, as every role, in an Infleqt Audit workspace', () => {
             const out = await atEdge(tokenFor('OWNER', 'AUDIT'), url);
             if (editionAdmitsTenantPath('AUDIT', url)) {
                 if (!out.passed) notPassed.push(url);
+            } else if (isModulePath(url)) {
+                // Off the allowlist too, but the module gate refuses it first;
+                // held by the module walk below.
+                if (!out.refusedByModule) notRefusedByEdition.push(url);
             } else if (!out.refusedByEdition && !(url in EDGE_PUBLIC_SIDE_DOORS)) {
                 notRefusedByEdition.push(url);
             }
@@ -226,6 +247,27 @@ describe('2. nothing changes for any other workspace', () => {
             if (plain.passed !== neighbour.passed || neighbour.refusedByEdition) changed.push(url);
         }
         expect(changed).toEqual([]);
+    });
+});
+
+describe('2b. the module gate is asked before the edition, for every edition (Inflect Business P01)', () => {
+    const moduleUrls = URLS.filter(isModulePath);
+
+    it('walks the module pages and API routes on disk', () => {
+        expect(moduleUrls.length).toBeGreaterThanOrEqual(6);
+        expect(moduleUrls.some((u) => u.startsWith('/api/t/acme/crm/'))).toBe(true);
+        expect(moduleUrls.some((u) => u.startsWith('/t/acme/erp'))).toBe(true);
+    });
+
+    it.each(ROLES)('%s: no module path passes for a workspace holding no module, in either edition, and the module gate is what refuses it', async (role) => {
+        const wrong: string[] = [];
+        for (const url of moduleUrls) {
+            for (const token of [tokenFor(role), tokenFor(role, 'AUDIT')]) {
+                const out = await atEdge(token, url);
+                if (out.passed || !out.refusedByModule || out.refusedByEdition) wrong.push(url);
+            }
+        }
+        expect(wrong).toEqual([]);
     });
 });
 
@@ -533,7 +575,7 @@ async function orgAtEdge(token: object, pathname: string): Promise<EdgeOutcome> 
         refusedByEdition =
             res.status === 303 && new URL(res.headers.get('location') ?? 'http://x/').pathname === '/org/firm/tenants';
     }
-    return { passed, refusedByEdition };
+    return { passed, refusedByEdition, refusedByModule: false };
 }
 
 describe('6. the organization console of an audit firm', () => {

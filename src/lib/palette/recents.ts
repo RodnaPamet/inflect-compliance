@@ -9,9 +9,14 @@
  *
  * Design choices:
  *
- *   - **Per-tenant key**. Recents are scoped per-tenant so
- *     switching tenants doesn't leak the wrong workspace's
- *     entities into the palette. Storage key includes the slug.
+ *   - **Per-workspace, per-person key** (per-person since Inflect
+ *     Business P01.2). Switching workspaces doesn't leak the wrong
+ *     workspace's entities, and two people on one browser don't see
+ *     each other's. The key carries the slug and the user id; the
+ *     older per-workspace list is removed (`legacyRecentsStorageKey`).
+ *   - **Per-module visibility**. An item under a module the workspace
+ *     no longer holds is hidden (`recentsVisibleFor`) and forgotten
+ *     (`src/components/modules/module-storage.ts`).
  *   - **FIFO with dedupe-on-touch**. Picking the same entity
  *     again moves it to the top instead of stacking duplicates.
  *     The list stays bounded at `MAX_RECENTS` so a power user
@@ -28,6 +33,8 @@
 
 import { SEARCH_TYPE_DEFAULTS, type SearchHit, type SearchHitType } from '@/lib/search/types';
 import { uiStorageKey } from '@/lib/ui-storage';
+import { moduleOfPathname } from '@/lib/modules/navigation';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 // ─── Public types ─────────────────────────────────────────────────────
 
@@ -51,11 +58,31 @@ interface RecentsBlob {
 /** Cap on stored recents per tenant. Keeps localStorage bounded + the palette readable. */
 export const MAX_RECENTS = 10;
 
-/** Storage key prefix; the per-tenant slug is appended. */
+/** Storage key prefix; the workspace slug and the user id are appended. */
 export const RECENTS_STORAGE_PREFIX = uiStorageKey('palette', 'recents');
 
-export function recentsStorageKey(tenantSlug: string): string {
+/** One person's recent items in one workspace. */
+export function recentsStorageKey(tenantSlug: string, userId: string): string {
+    return `${RECENTS_STORAGE_PREFIX}:${tenantSlug}:${userId}`;
+}
+
+/** The per-workspace key used before recents were per person; only ever removed. */
+export function legacyRecentsStorageKey(tenantSlug: string): string {
     return `${RECENTS_STORAGE_PREFIX}:${tenantSlug}`;
+}
+
+/**
+ * The items the palette may show: everything outside a granted module, and a
+ * module page only while the workspace holds that module.
+ */
+export function recentsVisibleFor(
+    items: ReadonlyArray<RecentItem>,
+    heldModules: ReadonlyArray<GrantedModuleId>,
+): RecentItem[] {
+    return items.filter((item) => {
+        const owner = moduleOfPathname(item.href);
+        return owner === null || heldModules.includes(owner);
+    });
 }
 
 // ─── Pure helpers ─────────────────────────────────────────────────────

@@ -36,6 +36,7 @@ import {
     readArchivedBaseline,
     routePopulation,
     readOwnershipMap,
+    reservedProbesOffDisk,
     serializeBaseline,
     tenantRolesInSchema,
     writeArchivedBaseline,
@@ -56,7 +57,8 @@ describe('the computed baseline', () => {
         const kinds = new Set(computed.rows.map((r) => r.surface));
         expect([...kinds].sort()).toEqual(['api', 'door', 'flat', 'org-api', 'org-page', 'page', 'public', 'role']);
         const routeRows = computed.rows.filter((r) => r.surface !== 'door' && r.surface !== 'role');
-        const expected = routePopulation().reduce((n, r) => n + r.methods.length, 0) + reserved.length * 4;
+        const probes = reservedProbesOffDisk(reserved);
+        const expected = [...routePopulation(), ...probes].reduce((n, r) => n + r.methods.length, 0);
         expect(routeRows.length).toBe(expected);
         expect(routeRows.length).toBeGreaterThan(1200);
     });
@@ -172,6 +174,25 @@ describe('the reserved CRM and ERP roots, behind the module gate (P01.1)', () =>
                 id,
                 decisions: { ungrouped: 'REFUSE', compliance: 'REFUSE', 'audit-firm': 'REFUSE' },
             });
+        }
+    });
+
+    it('every row under a reserved root, real route or probe, refuses every legacy profile (P01.3 onward)', () => {
+        // The invariant every module phase leans on: a CRM or ERP page or API
+        // added later lands as rows here, and no legacy workspace reaches any
+        // of them. A row that admits a legacy profile is a module route the
+        // gate does not hold, whatever the pull request says about it.
+        const under = computed.rows.filter((r) => !r.surface.startsWith('org-') && reserved.includes(r.key.split('/')[0]));
+        expect(under.length).toBeGreaterThanOrEqual(reserved.length * 4);
+        const admitting = under
+            .filter((r) => LEGACY_PROFILES.some((p) => r.decisions[p.name] !== 'REFUSE'))
+            .map((r) => `${r.id} ${LEGACY_PROFILES.map((p) => r.decisions[p.name]).join(',')}`);
+        expect(admitting).toEqual([]);
+    });
+
+    it('the first CRM and ERP slices are on disk as their own rows (P01.3)', () => {
+        for (const id of ['page:crm/accounts', 'api:crm/accounts GET', 'api:crm/access GET', 'page:erp/accounting', 'api:erp/accounting GET', 'api:erp/access GET']) {
+            expect({ id, present: byId.has(id) }).toEqual({ id, present: true });
         }
     });
 });

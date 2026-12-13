@@ -140,7 +140,15 @@ export const MAIN_PAGES: readonly string[] = [
     '/clauses',
     '/controls',
     '/coverage',
+    // Inflect Business P01 — the module homes and their first slices. Each is
+    // a destination of the module rail, which stands in the sidebar's place
+    // while a module is open, and the rail has no parent inside the tenant
+    // scope: the switcher, not a back link, is the way out of a module.
+    '/crm',
+    '/crm/accounts',
     '/dashboard',
+    '/erp',
+    '/erp/accounting',
     '/evidence',
     '/findings',
     '/framework-updates',

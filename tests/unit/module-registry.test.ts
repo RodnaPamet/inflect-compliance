@@ -83,7 +83,8 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
         if (manifest.pages.length === 0) return;
         const layout = `src/app/t/[tenantSlug]/(app)/${manifest.root}/layout.tsx`;
         const body = fs.existsSync(path.join(ROOT, layout)) ? read(layout) : '';
-        expect({ layout, asksGate: body.includes(`assertTenantModulePage('${id}'`) }).toEqual({ layout, asksGate: true });
+        const asksGate = body.includes(`modulePageRefusalTarget('${id}', tenantSlug)`) && body.includes('if (refusal) redirect(refusal);');
+        expect({ layout, asksGate }).toEqual({ layout, asksGate: true });
         const elsewhere = under('page')
             .map((r) => r.rel)
             .filter((rel) => !rel.startsWith(`src/app/t/[tenantSlug]/(app)/${manifest.root}/`));

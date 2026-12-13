@@ -52,6 +52,7 @@ import { useEdition, useEditionAdmits } from '@/lib/edition/use-edition';
 import { brandNameFor } from '@/lib/edition/brand';
 import { InfleqtAuditMark } from './InfleqtAuditMark';
 import { useSidebarCollapsed } from './sidebar-collapse-context';
+import { ModuleSwitcher, useHeldModules, useModuleRail } from '@/components/modules/ModuleNavigation';
 
 // ─── Types ───
 
@@ -249,6 +250,12 @@ export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }:
     const tenantHref = useTenantHref();
     const perms = usePermissions();
     const sections = useNavSections();
+    // Inside a granted module (Inflect Business P01.2) the module's own rail
+    // replaces the product's sections; the switcher above lists the modules.
+    const rail = useModuleRail(pathname);
+    // With the module switcher drawn above them, no product section is the
+    // sidebar's first, so each keeps its top hairline.
+    const switcherDrawn = useHeldModules().length > 0;
     const { open: openPalette } = useCommandPalette();
     // Icon-rail mode (desktop). The mobile drawer's provider always reports
     // false, so this whole branch is desktop-only in practice.
@@ -311,7 +318,23 @@ export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }:
 
             {/* Nav */}
             <nav className="flex-1 p-2 overflow-y-auto" aria-label={tn('mainNavigation')}>
-                {sections.map((section, idx) => (
+                <ModuleSwitcher onNavClick={onNavClick} />
+                {rail && (
+                    <NavSection title={rail.title}>
+                        {rail.items.map((item) => (
+                            <NavItem
+                                key={item.href}
+                                href={item.href}
+                                icon={item.icon}
+                                label={item.label}
+                                active={pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))}
+                                onClick={onNavClick}
+                                prefetch={false}
+                            />
+                        ))}
+                    </NavSection>
+                )}
+                {!rail && sections.map((section, idx) => (
                     <NavSection
                         key={idx}
                         title={section.title}
@@ -320,7 +343,7 @@ export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }:
                         // of the sidebar). The solo Board section
                         // sits at idx 0 with no title; the first
                         // titled section is "Govern" at idx 1.
-                        isFirst={idx === 0 || sections.findIndex((s) => s.title) === idx}
+                        isFirst={!switcherDrawn && (idx === 0 || sections.findIndex((s) => s.title) === idx)}
                     >
                         {section.items.map((item) => (
                             <NavItem

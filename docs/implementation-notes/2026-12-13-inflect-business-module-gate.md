@@ -18,7 +18,7 @@ request ──► edge middleware ── moduleRefusalFor(path) ──► 303 da
               │  assertEditionAdmitsRequest(...)                  (unchanged, asked after)
               ▼
          (app) layout: moduleRefusalFor(stamped path) ──► redirect dashboard
-         module layouts (P01.3): assertTenantModulePage(module, slug)
+         module layouts (P01.3): modulePageRefusalTarget(module, slug)
 ```
 
 - `src/lib/modules/gate.ts` is pure and client-safe. It decides which paths

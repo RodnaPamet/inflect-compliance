@@ -112,9 +112,11 @@ page	controls/templates	-	ADMIT	ADMIT	ADMIT
 page	coverage	-	ADMIT	ADMIT	ADMIT
 page	crm	-	REFUSE	REFUSE	REFUSE
 page	crm/[probe]	-	REFUSE	REFUSE	REFUSE
+page	crm/accounts	-	REFUSE	REFUSE	REFUSE
 page	dashboard	-	ADMIT	ADMIT	ADMIT
 page	erp	-	REFUSE	REFUSE	REFUSE
 page	erp/[probe]	-	REFUSE	REFUSE	REFUSE
+page	erp/accounting	-	REFUSE	REFUSE	REFUSE
 page	evidence	-	ADMIT	ADMIT	ADMIT
 page	external-audit	-	ADMIT	ADMIT	ADMIT
 page	external-audit/[area]	-	ADMIT	ADMIT	ADMIT
@@ -688,6 +690,8 @@ api	controls/templates/install	POST	ADMIT	ADMIT	ADMIT
 api	coverage	GET	ADMIT	ADMIT	ADMIT
 api	crm/[probe]	GET	REFUSE	REFUSE	REFUSE
 api	crm/[probe]	POST	REFUSE	REFUSE	REFUSE
+api	crm/access	GET	REFUSE	REFUSE	REFUSE
+api	crm/accounts	GET	REFUSE	REFUSE	REFUSE
 api	dashboard	GET	ADMIT	ADMIT	ADMIT
 api	dashboard/executive	GET	ADMIT	ADMIT	ADMIT
 api	dashboard/kpi/[kpiKey]	GET	ADMIT	ADMIT	ADMIT
@@ -698,6 +702,8 @@ api	devices	GET	ADMIT	ADMIT	REFUSE
 api	devices/report	POST	ADMIT	ADMIT	REFUSE
 api	erp/[probe]	GET	REFUSE	REFUSE	REFUSE
 api	erp/[probe]	POST	REFUSE	REFUSE	REFUSE
+api	erp/access	GET	REFUSE	REFUSE	REFUSE
+api	erp/accounting	GET	REFUSE	REFUSE	REFUSE
 api	evidence	GET	ADMIT	ADMIT	ADMIT
 api	evidence	POST	ADMIT	ADMIT	ADMIT
 api	evidence/[id]	GET	ADMIT	ADMIT	ADMIT

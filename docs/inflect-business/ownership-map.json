@@ -1,5 +1,5 @@
 {
-  "$comment": "Inflect Business P00: one owner per resource. Rules in docs/inflect-business/ownership-map.md; held by tests/unit/module-ownership-map.test.ts.",
+  "$comment": "Inflect Business P00/P01: one owner per resource. Rules in docs/inflect-business/ownership-map.md; held by tests/unit/module-ownership-map.test.ts.",
   "modules": ["PLATFORM", "GRC", "AUDIT", "CRM", "ERP"],
   "reservedRoots": {"crm": "CRM", "erp": "ERP"},
   "routes": {
@@ -70,8 +70,10 @@
     "api:content-translations": {"owner": "PLATFORM"},
     "api:controls": {"owner": "GRC", "shared": ["AUDIT"]},
     "api:coverage": {"owner": "GRC", "shared": ["AUDIT"]},
+    "api:crm": {"owner": "CRM", "note": "Behind the module gate: refused unless the workspace holds CRM."},
     "api:dashboard": {"owner": "GRC", "shared": ["AUDIT"]},
     "api:devices": {"owner": "GRC"},
+    "api:erp": {"owner": "ERP", "note": "Behind the module gate: refused unless the workspace holds ERP."},
     "api:evidence": {"owner": "GRC", "shared": ["AUDIT"]},
     "api:external-audit": {"owner": "GRC", "shared": ["AUDIT"], "note": "See page:external-audit."},
     "api:files": {"owner": "PLATFORM", "note": "Platform storage; each module owns the records that point at a file."},
@@ -219,7 +221,9 @@
     "page:client": {"owner": "AUDIT", "note": "Exists only in the audit edition."},
     "page:controls": {"owner": "GRC", "shared": ["AUDIT"]},
     "page:coverage": {"owner": "GRC", "shared": ["AUDIT"]},
+    "page:crm": {"owner": "CRM", "note": "Behind the module gate: refused unless the workspace holds CRM."},
     "page:dashboard": {"owner": "GRC", "shared": ["AUDIT"], "note": "Compliance dashboard; a CRM or ERP home is its own page."},
+    "page:erp": {"owner": "ERP", "note": "Behind the module gate: refused unless the workspace holds ERP."},
     "page:evidence": {"owner": "GRC", "shared": ["AUDIT"]},
     "page:external-audit": {"owner": "GRC", "shared": ["AUDIT"], "note": "External auditors exist in both editions: a Compliance workspace grants its own auditor; getExternalAuditCtx asks no edition beyond the rule."},
     "page:findings": {"owner": "GRC", "shared": ["AUDIT"]},

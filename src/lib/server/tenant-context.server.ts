@@ -16,6 +16,7 @@
 import prisma from '@/lib/prisma';
 import type { ProductEdition } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { tenantHoldsModule } from '@/lib/modules/tenant-modules';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { forbidden, notFound } from '@/lib/errors/types';
 import { isOutsideSsoScope, SSO_SCOPE_REFUSAL } from '@/lib/auth/sso-session';
@@ -79,6 +80,13 @@ export interface TenantServerContext {
 export interface TenantModules {
     /** The process canvas surface. Defaults OFF — see `process-canvas-module`. */
     processCanvas: boolean;
+    /**
+     * The granted modules (Inflect Business P01.2), as `tenantHoldsModule`
+     * answers them: the shell's switcher and rail read these. Navigation only;
+     * the module gate refuses the paths on the server either way.
+     */
+    crm: boolean;
+    erp: boolean;
 }
 
 // ─── Resolvers ───
@@ -194,7 +202,11 @@ export async function getTenantServerContext(params: {
         membershipRole: ctx.membership.role,
         permissions: ctx.permissions,
         appPermissions: ctx.appPermissions,
-        modules: { processCanvas: settings?.processCanvasEnabled === true },
+        modules: {
+            processCanvas: settings?.processCanvasEnabled === true,
+            crm: tenantHoldsModule('CRM', ctx.tenant.slug),
+            erp: tenantHoldsModule('ERP', ctx.tenant.slug),
+        },
         edition: await readTenantEdition({ organizationId: ctx.tenant.organizationId }),
     };
 }
