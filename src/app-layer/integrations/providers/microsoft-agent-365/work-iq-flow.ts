@@ -45,9 +45,21 @@ export interface WorkIqOAuthFlow {
     userId: string;
     /** The agent page the member started from, to send them back to. */
     agentId: string | null;
+    /**
+     * What the sign-in is for. `RUN`: a member's token for their next run
+     * (5a). `TOOL_REVIEW`: a reviewer reading a Work IQ server's tools (5b2),
+     * for the connection in `connectionId`. One callback serves both, so the
+     * customer's sign-in app needs one redirect URI. A cookie written before
+     * the field existed reads as `RUN`.
+     */
+    purpose: WorkIqFlowPurpose;
+    /** The Work IQ server connection a `TOOL_REVIEW` reads; null for `RUN`. */
+    connectionId: string | null;
     codeVerifier: string;
     exp: number;
 }
+
+export type WorkIqFlowPurpose = 'RUN' | 'TOOL_REVIEW';
 
 export type WorkIqFlowRefusal = 'ABSENT' | 'FORGED' | 'MALFORMED' | 'EXPIRED' | 'STATE_MISMATCH' | 'VERIFIER_INVALID';
 
@@ -84,17 +96,28 @@ export function workIqPkceChallengeFor(codeVerifier: string): string {
  * sets the sealed cookie on the response that hands that URL to the browser.
  */
 export function prepareWorkIqOAuthFlow(
-    input: { tenantSlug: string; userId: string; agentId?: string | null },
+    input: {
+        tenantSlug: string;
+        userId: string;
+        agentId?: string | null;
+        purpose?: WorkIqFlowPurpose;
+        connectionId?: string | null;
+    },
     now: () => number = Date.now,
 ): { state: string; codeChallenge: string; bind(res: NextResponse): void } {
     if (!SLUG_SHAPE.test(input.tenantSlug)) throw new Error('work iq flow: invalid tenant slug');
     const agentId = input.agentId && ID_SHAPE.test(input.agentId) ? input.agentId : null;
+    const purpose: WorkIqFlowPurpose = input.purpose ?? 'RUN';
+    const connectionId = purpose === 'TOOL_REVIEW' ? (input.connectionId ?? '') : null;
+    if (connectionId !== null && !ID_SHAPE.test(connectionId)) throw new Error('work iq flow: invalid connection id');
     const codeVerifier = randomBytes(32).toString('base64url');
     const flow: WorkIqOAuthFlow = {
         id: randomBytes(24).toString('base64url'),
         tenantSlug: input.tenantSlug,
         userId: input.userId,
         agentId,
+        purpose,
+        connectionId,
         codeVerifier,
         exp: Math.floor(now() / 1000) + WORK_IQ_FLOW_TTL_SECONDS,
     };
@@ -149,6 +172,16 @@ export function readWorkIqOAuthFlow(
     ) {
         return refuse('MALFORMED', slug, agentId);
     }
+    // Absent on a cookie written before tool reviews existed: a run sign-in.
+    const purpose: WorkIqFlowPurpose | null =
+        parsed.purpose === undefined || parsed.purpose === 'RUN' ? 'RUN' : parsed.purpose === 'TOOL_REVIEW' ? 'TOOL_REVIEW' : null;
+    const connectionId =
+        purpose === 'TOOL_REVIEW' && typeof parsed.connectionId === 'string' && ID_SHAPE.test(parsed.connectionId)
+            ? parsed.connectionId
+            : null;
+    if (purpose === null || (purpose === 'TOOL_REVIEW' && connectionId === null)) {
+        return refuse('MALFORMED', slug, agentId);
+    }
     if (parsed.exp < Math.floor(now() / 1000)) return refuse('EXPIRED', slug, agentId);
 
     const idOk =
@@ -160,7 +193,7 @@ export function readWorkIqOAuthFlow(
     if (typeof parsed.codeVerifier !== 'string' || !PKCE_VERIFIER_SHAPE.test(parsed.codeVerifier)) {
         return refuse('VERIFIER_INVALID', slug, agentId);
     }
-    return { ok: true, flow: { ...(parsed as WorkIqOAuthFlow), agentId } };
+    return { ok: true, flow: { ...(parsed as WorkIqOAuthFlow), agentId, purpose, connectionId } };
 }
 
 /** Spend the flow: a callback answers once, whatever it answers. */

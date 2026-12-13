@@ -104,6 +104,12 @@ export async function exchangeWorkIqCode(input: {
     redirectUri: string;
     codeVerifier: string;
     scope: string;
+    /**
+     * The audiences the issued token may carry. Defaults to the scope's own
+     * resource (the blueprint, for a member's run sign-in); a tool review
+     * passes Work IQ's two (`WORK_IQ_AUDIENCES`).
+     */
+    audiences?: ReadonlySet<string>;
     now?: () => number;
 }): Promise<WorkIqExchangeResult> {
     const now = input.now ?? Date.now;
@@ -146,7 +152,7 @@ export async function exchangeWorkIqCode(input: {
     const claims = readOwnDelegatedClaims(accessToken);
     if (!claims) return { ok: false, refusal: 'UNREADABLE' };
     if (claims.tid?.toLowerCase() !== input.entraTenantId.toLowerCase()) return { ok: false, refusal: 'WRONG_TENANT' };
-    if (!claims.aud || !audiencesForScope(input.scope).has(claims.aud.toLowerCase())) {
+    if (!claims.aud || !(input.audiences ?? audiencesForScope(input.scope)).has(claims.aud.toLowerCase())) {
         return { ok: false, refusal: 'NOT_FOR_THE_BLUEPRINT' };
     }
     // A person's token: delegated scopes, an object id, and not an app token.

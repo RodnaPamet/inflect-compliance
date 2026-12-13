@@ -65,6 +65,7 @@
 import { safeFetch } from '@/app-layer/automation/webhook-safety';
 import { keyedChangeDigest } from '@/lib/security/encryption';
 import { canonicalJson } from '@/lib/canonical-json';
+import { isWorkIqServerUrl } from '../providers/microsoft-agent-365/work-iq-server';
 
 /** Microsoft's token endpoint host. Fixed — only the tenant segment varies. */
 const LOGIN_HOST = 'https://login.microsoftonline.com';
@@ -501,6 +502,19 @@ export async function authorizationFor(
     secrets: Record<string, unknown>,
     onRotated?: (refreshToken: string) => Promise<void>,
 ): Promise<string | undefined> {
+    // WORK IQ TAKES ONLY A PERSON'S TOKEN (Agent 365 Step 5b2). A server on
+    // Work IQ's host is called with the reviewer's own sign-in (tool review)
+    // or the run's member token exchanged through the agent identity, never
+    // with anything stored on the connection. Refused here, in the one
+    // resolver every path shares, so the catalogue, a run, the write dispatch
+    // and the reconcile all fail closed alike rather than one of them sending
+    // a pasted secret, or nothing, to Microsoft.
+    if (isWorkIqServerUrl(config.url)) {
+        throw new McpTokenError(
+            'Work IQ answers only a person\'s Microsoft sign-in: it is never called with a stored credential.',
+        );
+    }
+
     // SHAPE RESOLVED IN ONE PLACE (#3467). This function used to spell the
     // field checks itself, as did the provider's validation path; see
     // `resolveMcpCredentials` for what the two copies cost.

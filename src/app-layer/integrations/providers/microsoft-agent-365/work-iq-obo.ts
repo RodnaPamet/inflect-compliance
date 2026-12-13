@@ -27,18 +27,12 @@ import {
     tokenEndpointFor,
     type TransientFailure,
 } from './entra-token-exchange';
+import { WORK_IQ_AUDIENCES, WORK_IQ_SCOPE } from './work-iq-server';
 
-/** Work IQ's Application ID URI: the prefix of every Work IQ permission scope. */
-export const WORK_IQ_RESOURCE = 'api://workiq.svc.cloud.microsoft';
-
-/** Work IQ's resource application id (Microsoft Learn, Work IQ permissions). */
-export const WORK_IQ_APP_ID = 'fdcc1f02-fc51-4226-8753-f668596af7f7';
+export { WORK_IQ_APP_ID, WORK_IQ_RESOURCE } from './work-iq-server';
 
 /** What the second hop asks for: every Work IQ scope the tenant consented to. */
-export const WORK_IQ_OBO_SCOPE = `${WORK_IQ_RESOURCE}/.default`;
-
-/** The audiences an issued Work IQ token may carry: the URI, or the bare id Entra writes in v2 tokens. */
-const WORK_IQ_AUDIENCES: ReadonlySet<string> = new Set([WORK_IQ_RESOURCE, WORK_IQ_APP_ID]);
+export const WORK_IQ_OBO_SCOPE = WORK_IQ_SCOPE;
 
 const OBO_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 

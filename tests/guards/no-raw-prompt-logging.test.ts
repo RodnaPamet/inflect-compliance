@@ -250,6 +250,7 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     // The run's reasoning never passes through this module: it reports what
     // the usecase decided and returns.
     'src/app-layer/jobs/agent-run-execute.ts — identifier bound elsewhere',
+    'src/app-layer/usecases/agent-365-work-iq-tool-review.ts — identifier bound elsewhere',
     // ── THE FLUE ENGINE'S THREE SINKS ───────────────────────────────────────
     //
     // The kind to read carefully here is `runtime-start.ts`'s: a HELPER kind
@@ -973,7 +974,14 @@ const SINK_FLOOR = 30;
 // agent id passed in as a parameter (`entityId`) and the Entra ids read off a
 // Graph answer that was held to a GUID before it was stored. The module holds
 // no model call and no prompt; its log line was removed rather than registered.
-const MEASURED_HOLES = 261;
+// 261 -> 267 on 2026-12-13 (#6340, Agent 365 step 5b2). Six holes, all
+// `identifier bound elsewhere`, in `agent-365-work-iq-tool-review.ts`: its two
+// audit rows and one warn line carry the connection id (a parameter), the
+// stored row's id, three counts and a boolean off the tool list, and on a
+// failure the closed outcome code and an error class name of ours. The tool
+// definitions themselves go only to the encrypted column; no name, description
+// or schema from the server reaches a sink.
+const MEASURED_HOLES = 267;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field

@@ -57,11 +57,14 @@ import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { MCP_TOOL_NAME_MAX_LENGTH } from '@/lib/mcp/external-tool-name';
 
 import { AgentsViewsMenu } from '../AgentsViewsMenu';
+import { WorkIqToolReviewPanel } from './WorkIqToolReviewPanel';
 
 interface ConnectionRow {
     id: string;
     name: string;
     lastTestStatus: string | null;
+    /** A Work IQ server: its tools are read with the reviewer's own sign-in (Agent 365 Step 5b2). */
+    workIq?: boolean;
 }
 
 /** One tool as the catalogue reports it — the server's shape, not a re-model. */
@@ -119,9 +122,15 @@ export function ExternalToolsClient({
     canInvestigate,
     canSetPriorState = true,
     canSetOrphanPass = false,
+    initialConnectionId,
+    workIqOutcome,
 }: {
     tenantSlug: string;
     connections: readonly ConnectionRow[];
+    /** The connection the Work IQ sign-in returned to; the first one otherwise. */
+    initialConnectionId?: string;
+    /** How that sign-in ended (`?workiqtools=`), already checked by the page. */
+    workIqOutcome?: string;
     canReviewProposals: boolean;
     /** `admin.view` — the compose entry's gate (#3710); defaults to `canReviewProposals`. */
     canCompose?: boolean;
@@ -140,7 +149,12 @@ export function ExternalToolsClient({
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
 
-    const [connectionId, setConnectionId] = useState<string>(connections[0]?.id ?? '');
+    const [connectionId, setConnectionId] = useState<string>(initialConnectionId ?? connections[0]?.id ?? '');
+    // Agent 365 Step 5b2: a Work IQ server with no list read in the last 15
+    // minutes answers 409 `WORK_IQ_TOOLS_NOT_READ`, which is a sign-in to
+    // offer rather than an error; a list on hand says when it was read.
+    const [workIqNeedsSignIn, setWorkIqNeedsSignIn] = useState(false);
+    const [workIqToolList, setWorkIqToolList] = useState<{ readAt: string; expiresAt: string } | null>(null);
     const [tools, setTools] = useState<CatalogueTool[] | null>(null);
     /** Advertised tools the server named unusably (#4238), so left out. A count, never the names. */
     const [refusedNames, setRefusedNames] = useState(0);
@@ -173,11 +187,17 @@ export function ExternalToolsClient({
         setAdvertised(null);
         setTruncated(false);
         setCap(null);
+        setWorkIqNeedsSignIn(false);
+        setWorkIqToolList(null);
         try {
             const res = await fetch(
                 apiUrl(`/admin/agents/external-tools?connectionId=${encodeURIComponent(connectionId)}`),
             );
             const data = await res.json();
+            if (!res.ok && data?.error?.details?.reason === 'WORK_IQ_TOOLS_NOT_READ') {
+                setWorkIqNeedsSignIn(true);
+                return;
+            }
             if (!res.ok) {
                 // The server's own reason, when it gave one. A catalogue read
                 // reaches a third party, so "it failed" without the reason
@@ -191,6 +211,11 @@ export function ExternalToolsClient({
             setAdvertised(typeof data.advertised === 'number' ? data.advertised : null);
             setTruncated(data.truncated === true);
             setCap(typeof data.cap === 'number' ? data.cap : null);
+            setWorkIqToolList(
+                typeof data.workIqToolList?.readAt === 'string' && typeof data.workIqToolList?.expiresAt === 'string'
+                    ? { readAt: data.workIqToolList.readAt, expiresAt: data.workIqToolList.expiresAt }
+                    : null,
+            );
 
             // The pairings, in the SAME pass. A separate refresh for them would
             // let the two lists disagree on screen, and the one an operator acts
@@ -436,6 +461,15 @@ export function ExternalToolsClient({
                         <InlineNotice variant="warning" data-testid="external-tools-last-test-failed">
                             {t('externalTools.lastTestFailed')}
                         </InlineNotice>
+                    )}
+
+                    {selectedConnection?.workIq && (
+                        <WorkIqToolReviewPanel
+                            connectionId={selectedConnection.id}
+                            outcome={selectedConnection.id === initialConnectionId ? workIqOutcome : undefined}
+                            needsSignIn={workIqNeedsSignIn}
+                            toolList={workIqToolList}
+                        />
                     )}
 
                     {error && <p className="text-sm text-content-error">{error}</p>}

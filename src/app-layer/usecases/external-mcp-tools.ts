@@ -35,10 +35,13 @@ import { z } from 'zod';
 
 import { openTenantSecret, sealTenantSecret } from '@/lib/security/tenant-sealed';
 import { runInTenantContext } from '@/lib/db-context';
-import { badRequest, externalServiceError, notFound } from '@/lib/errors/types';
+import { ConflictError, badRequest, externalServiceError, notFound } from '@/lib/errors/types';
 import { listTools, McpClientError } from '@/app-layer/integrations/mcp/client';
 import { authorizationFor, McpTokenError } from '@/app-layer/integrations/mcp/token';
 import { MCP_SERVER_PROVIDER_ID } from '@/app-layer/integrations/providers/mcp-server-provider';
+import { isWorkIqServerUrl } from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
+import { readWorkIqToolList } from './agent-365-work-iq-tool-review';
+import type { McpToolDescriptor } from '@/lib/mcp/protocol';
 import { declaresWrite } from '@/lib/mcp/tool-write-classification';
 import { coerceStoredMode, type ExternalWriteMode } from '@/lib/integrations/external-write-ladder';
 import { logger } from '@/lib/observability/logger';
@@ -94,6 +97,12 @@ export interface ExternalToolCatalogue {
      * another party's text reaching the page. Not included in `advertised`.
      */
     refusedNames: number;
+    /**
+     * For a Work IQ server (Agent 365 Step 5b2): when the tool list shown was
+     * read with a reviewer's Microsoft sign-in, and until when it may be
+     * pinned from. Absent for every other server, whose list is read live.
+     */
+    workIqToolList?: { readAt: string; expiresAt: string };
 }
 
 export interface ExternalToolManifestState extends ToolManifestState {
@@ -218,32 +227,54 @@ export async function listExternalMcpTools(
     const url = typeof config.url === 'string' ? config.url.trim() : '';
     if (!url) throw notFound('MCP server connection has no URL configured');
 
-    const secrets = connection.secretEncrypted
-        ? (JSON.parse(await openTenantSecret(ctx.tenantId, connection.secretEncrypted)) as Record<string, unknown>)
-        : {};
-    // Through the SHARED resolver, exactly as the runtime does.
-    //
-    // Reading `secrets.authorization` directly here is what made this function
-    // answer 401 against every Entra-backed connection, and it is precisely the
-    // split `token.ts` warns about: "Two would be the shape where Test
-    // connection succeeds and the agent fails." That field is the STATIC-header
-    // credential; a connection using the refresh-token flow does not have one,
-    // so this read produced `undefined` and the request went out with no
-    // Authorization header at all. The Test button minted a token and passed;
-    // the catalogue an operator needs in order to APPROVE anything did not.
-    //
-    // Measured 2026-09-26 against Microsoft's Entra MCP server: Test ok at
-    // 11:51:25, this function 401 at 11:55:12, Test ok again at 11:59:46 —
-    // same connection, same refresh token, the path as the only variable.
-    const { tools: advertised, refusedNames, truncated: catalogueTruncated } = await readCatalogueOrExplain(async () => {
-        const authorization = await authorizationFor(
-            connection.id,
-            (connection.configJson ?? {}) as Record<string, unknown>,
-            secrets,
-            persistRotatedRefreshToken(ctx, connection.id, secrets),
-        );
-        return listTools({ url, authorization });
-    }, connection.id);
+    // WORK IQ IS READ WITH THE REVIEWER'S OWN SIGN-IN (Agent 365 Step 5b2;
+    // owner decisions of 2026-12-13). Work IQ answers only a person's token,
+    // which this request does not hold, so the list shown, and pinned from by
+    // `approveExternalToolManifest`, is the one a reviewer read in the last 15
+    // minutes. None on hand is a named 409 the page answers with its sign-in
+    // button, never an empty catalogue.
+    let workIqToolList: ExternalToolCatalogue['workIqToolList'];
+    let advertised: McpToolDescriptor[];
+    let refusedNames: number;
+    let catalogueTruncated: boolean;
+    if (isWorkIqServerUrl(url)) {
+        const kept = await readWorkIqToolList(ctx, connection.id);
+        if (!kept) {
+            throw new ConflictError(
+                'Work IQ\'s tools are read with your own Microsoft sign-in, and none has been read in the last 15 minutes. Sign in with Microsoft to read them.',
+                { reason: 'WORK_IQ_TOOLS_NOT_READ' },
+            );
+        }
+        ({ tools: advertised, refusedNames, truncated: catalogueTruncated } = kept);
+        workIqToolList = { readAt: kept.readAt.toISOString(), expiresAt: kept.expiresAt.toISOString() };
+    } else {
+        const secrets = connection.secretEncrypted
+            ? (JSON.parse(await openTenantSecret(ctx.tenantId, connection.secretEncrypted)) as Record<string, unknown>)
+            : {};
+        // Through the SHARED resolver, exactly as the runtime does.
+        //
+        // Reading `secrets.authorization` directly here is what made this function
+        // answer 401 against every Entra-backed connection, and it is precisely the
+        // split `token.ts` warns about: "Two would be the shape where Test
+        // connection succeeds and the agent fails." That field is the STATIC-header
+        // credential; a connection using the refresh-token flow does not have one,
+        // so this read produced `undefined` and the request went out with no
+        // Authorization header at all. The Test button minted a token and passed;
+        // the catalogue an operator needs in order to APPROVE anything did not.
+        //
+        // Measured 2026-09-26 against Microsoft's Entra MCP server: Test ok at
+        // 11:51:25, this function 401 at 11:55:12, Test ok again at 11:59:46 —
+        // same connection, same refresh token, the path as the only variable.
+        ({ tools: advertised, refusedNames, truncated: catalogueTruncated } = await readCatalogueOrExplain(async () => {
+            const authorization = await authorizationFor(
+                connection.id,
+                (connection.configJson ?? {}) as Record<string, unknown>,
+                secrets,
+                persistRotatedRefreshToken(ctx, connection.id, secrets),
+            );
+            return listTools({ url, authorization });
+        }, connection.id));
+    }
     const considered = advertised.slice(0, MAX_EXTERNAL_TOOLS);
 
     // One query for every pin this connection owns, rather than one per tool.
@@ -308,6 +339,7 @@ export async function listExternalMcpTools(
         truncated: advertised.length > considered.length || catalogueTruncated,
         cap: MAX_EXTERNAL_TOOLS,
         refusedNames,
+        ...(workIqToolList ? { workIqToolList } : {}),
     };
 }
 
@@ -640,6 +672,16 @@ export async function resolveGrantedExternalTools(
         const config = (connection.configJson ?? {}) as { url?: unknown };
         const url = typeof config.url === 'string' ? config.url.trim() : '';
         if (!url) continue;
+
+        // WORK IQ IS NOT OFFERED TO A RUN YET (Agent 365 Step 5b2). Its calls
+        // need the run's member token exchanged through the agent identity,
+        // which 5b3 brings with the claim at admission. Until then it
+        // contributes nothing, before any credential or socket, like a
+        // refused rung; `authorizationFor` would refuse it anyway.
+        if (isWorkIqServerUrl(url)) {
+            logger.info('mcp.external_work_iq_not_offered_to_runs', { connectionId: connection.id });
+            continue;
+        }
 
         // A secret that will not decrypt (a key-rotation problem, a corrupted
         // row) or parse costs THIS connection and nothing else (#5317) — the

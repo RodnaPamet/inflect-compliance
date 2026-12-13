@@ -42,6 +42,7 @@
  */
 import { listTools, McpClientError, negotiateProtocol } from '../mcp/client';
 import { mintToken, resolveMcpCredentials, McpTokenError } from '../mcp/token';
+import { isWorkIqServerUrl } from './microsoft-agent-365/work-iq-server';
 import type {
     ConnectionConfigSchema,
     ConnectionValidationResult,
@@ -258,6 +259,20 @@ export class McpServerProvider implements IntegrationProvider {
         const url = typeof config.url === 'string' ? config.url.trim() : '';
         if (!url) {
             return { valid: false, error: 'Server URL is required.' };
+        }
+
+        // WORK IQ IS READ WITH A PERSON'S SIGN-IN (Agent 365 Step 5b2). It
+        // answers only a delegated token, and this button holds none, so it
+        // contacts nothing and says where the server is read instead. A stored
+        // credential is never sent to it (`authorizationFor` refuses one too).
+        if (isWorkIqServerUrl(url)) {
+            return {
+                valid: false,
+                error:
+                    'Work IQ answers only a person\'s own Microsoft sign-in, so it cannot be tested '
+                    + 'with a stored credential. Read its tools on Agents → External tools, where '
+                    + 'you sign in with Microsoft.',
+            };
         }
 
         // ── Two credentials, one of which would be silently discarded (#3340)

@@ -246,6 +246,9 @@ const ADMIN_ONLY_ROUTES = [
     // a unique index and a trigger enforce — not a different permission.
     'admin/agents/parameter-sets/signatures/route.ts',
     'admin/agents/external-tools/route.ts',
+    // Starts the reviewer's own Microsoft sign-in that reads Work IQ's tools
+    // for approval (Agent 365 Step 5b2): the register key, like the catalogue.
+    'admin/agents/external-tools/work-iq-review/route.ts',
     'admin/integrations/[connectionId]/mcp-consent/route.ts',
     'admin/integrations/[connectionId]/orangehrm-consent/route.ts',
     'admin/integrations/[connectionId]/workday-consent/route.ts',

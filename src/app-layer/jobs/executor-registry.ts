@@ -592,6 +592,12 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         ? null
         : await (await import('../usecases/agent-365-work-iq')).deleteExpiredWorkIqTokens();
 
+    // Agent 365 Step 5b2 — Work IQ tool lists a reviewer read, past their 15
+    // minutes. Working state for a review in progress, never kept beyond it.
+    const workIqToolListsExpired = payload.dryRun
+        ? null
+        : await (await import('../usecases/agent-365-work-iq-tool-review')).deleteExpiredWorkIqToolLists();
+
     // #2747 — tenants deleted from the org plane. Runs LAST, after the
     // per-model purges above: those work on `deletedAt` per row and would
     // otherwise be scanning tables this is about to empty wholesale.
@@ -625,7 +631,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         totalScanned, totalActioned, 0,
         {
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge,
-            retentionResults, tenantPurge, managedAgentsCleanup, workIqTokensExpired,
+            retentionResults, tenantPurge, managedAgentsCleanup, workIqTokensExpired, workIqToolListsExpired,
         },
     );
 });
