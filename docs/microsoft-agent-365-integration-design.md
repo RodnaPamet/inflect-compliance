@@ -142,6 +142,18 @@ nothing the register has not granted.
   and the Flue telemetry span names (`invoke_agent`, `chat`, `execute_tool`)
   carry **no content** by rule. That rule stays. The Agent 365 export is a
   separate, opt-in path (decision 2).
+- **A harness scan links the Entra identities Inflect created** (Step 4,
+  first part; owner decision 2026-12-13). When a signed harness report names
+  `entra:sp:<objectId>` and that object id is an ACTIVE `AgentEntraIdentity`
+  of a live register row in the same workspace, the ingest links the
+  discovered agent to that row, under the registration intake's own rule
+  (#3712): a report naming another live row wins, a complete scan closes
+  SHADOW_AGENT and an incomplete one holds it, and a RETIRED or deleted agent
+  links nothing. When the intake's record and the identity name different
+  rows, neither links. Either disagreement is audited against the identity's
+  agent (`AGENT_ENTRA_IDENTITY_LINK_CONFLICT`). The decision is the pure
+  `src/lib/agentic/entra-identity-harness-link.ts`, handed to the scanner
+  package's planner as intake claims, so no rule is copied.
 
 ## What Agent 365 is, as documented
 
@@ -333,11 +345,12 @@ One pull request per step, each with its tests and an implementation note.
   call from the run's ledger and decision log, scans content, gets the agent
   identity's token and posts to the fixed endpoint. Outcomes are counted as
   accepted, refused or failed, never as ingested.
-- **Step 4 — inventory through scanent.** A scanent source reading the
-  catalogue packages and the agent identities, a scanent release, then the
-  contract version bump and the source-kind classification here, so a
-  Microsoft-side agent Inflect does not know about arrives as a discovered
-  agent.
+- **Step 4 — inventory through scanent.** The link of Inflect's own Entra
+  identities is built (4a). Still to come: a scanent source reading the
+  catalogue packages and the agent identities (the scanent session's, by
+  owner decision of 2026-12-13), a scanent release, then the contract version
+  bump and the source-kind classification here, so a Microsoft-side agent
+  Inflect does not know about arrives as a discovered agent.
 - **Step 5 — Work IQ tools.** A spike first: on-behalf-of tokens for an
   interactive run by a member signed in with Microsoft, Work IQ servers as
   external MCP connections behind the funnel, each a read or write tool

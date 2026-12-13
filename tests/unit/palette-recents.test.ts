@@ -13,7 +13,9 @@ import {
     addRecent,
     loadRecents,
     recentFromHit,
+    legacyRecentsStorageKey,
     recentsStorageKey,
+    recentsVisibleFor,
     serializeRecents,
     type RecentItem,
 } from '@/lib/palette/recents';
@@ -36,14 +38,47 @@ function makeItem(
 }
 
 describe('recentsStorageKey', () => {
-    it('uses the documented prefix and the tenant slug', () => {
-        const key = recentsStorageKey('acme-corp');
+    it('uses the documented prefix, the tenant slug and the user id', () => {
+        const key = recentsStorageKey('acme-corp', 'user-1');
         expect(key.startsWith(RECENTS_STORAGE_PREFIX)).toBe(true);
-        expect(key).toContain('acme-corp');
+        expect(key).toBe(`${RECENTS_STORAGE_PREFIX}:acme-corp:user-1`);
     });
 
     it('produces distinct keys for distinct slugs', () => {
-        expect(recentsStorageKey('a')).not.toBe(recentsStorageKey('b'));
+        expect(recentsStorageKey('a', 'u')).not.toBe(recentsStorageKey('b', 'u'));
+    });
+
+    it('produces distinct keys for two people in one workspace', () => {
+        // Two people sharing a browser profile must not see each other's
+        // recents, which may name a module only one of them holds.
+        expect(recentsStorageKey('a', 'u1')).not.toBe(recentsStorageKey('a', 'u2'));
+    });
+
+    it('keeps the per-tenant key the palette used before as the legacy key', () => {
+        expect(legacyRecentsStorageKey('acme-corp')).toBe(`${RECENTS_STORAGE_PREFIX}:acme-corp`);
+        expect(legacyRecentsStorageKey('acme-corp')).not.toBe(recentsStorageKey('acme-corp', 'user-1'));
+    });
+});
+
+describe('recentsVisibleFor — module recents follow the grant', () => {
+    const items = [
+        makeItem('c1', 'control', { href: '/t/acme/controls/c1' }),
+        makeItem('crm', 'control', { href: '/t/acme/crm/accounts' }),
+        makeItem('erp', 'control', { href: '/t/acme/erp/accounting' }),
+        makeItem('crm-ish', 'control', { href: '/t/acme/crmish' }),
+    ];
+
+    it('hides every module recent when no module is held', () => {
+        expect(recentsVisibleFor(items, []).map((r) => r.id)).toEqual(['c1', 'crm-ish']);
+    });
+
+    it('shows only the modules that are held', () => {
+        expect(recentsVisibleFor(items, ['CRM']).map((r) => r.id)).toEqual(['c1', 'crm', 'crm-ish']);
+        expect(recentsVisibleFor(items, ['ERP']).map((r) => r.id)).toEqual(['c1', 'erp', 'crm-ish']);
+    });
+
+    it('shows everything when both modules are held', () => {
+        expect(recentsVisibleFor(items, ['CRM', 'ERP'])).toHaveLength(4);
     });
 });
 

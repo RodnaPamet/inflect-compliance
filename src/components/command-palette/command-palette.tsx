@@ -69,9 +69,11 @@ import {
     addRecent,
     loadRecents,
     recentsStorageKey,
+    recentsVisibleFor,
     serializeRecents,
     type RecentItem,
 } from '@/lib/palette/recents';
+import { usePaletteScope } from '@/lib/palette/palette-scope';
 import {
     countHitsByKind,
     filterHitsByKind,
@@ -285,26 +287,35 @@ export function CommandPalette() {
     const grouped = groupByKind(filteredResults);
     const hasEntityResults = filteredResults.length > 0;
 
-    // ── Recents (per-tenant, bounded, dedupe-on-touch) ────────────────
-    // Storage key keyed on tenantSlug; useLocalStorage handles the
-    // SSR-safe one-tick hydration. `useEntitySearch` already returns
-    // `null` results when tenantSlug is null, so the recents UI just
-    // hides itself in that case.
-    const recentsKey = recentsStorageKey(tenantSlug ?? '__no-tenant__');
+    // ── Recents (per workspace and person, bounded, dedupe-on-touch) ──
+    // Keyed on the workspace AND the person (Inflect Business P01.2). The
+    // palette sits above the tenant provider, so the person and the held
+    // modules come from the scope the tenant layout publishes; with no scope
+    // for this URL's workspace there is nobody to attribute a list to, so
+    // none is read or written. An item under a module the workspace does not
+    // hold is hidden. useLocalStorage handles the SSR-safe hydration.
+    const paletteScope = usePaletteScope();
+    const scopeHere = paletteScope !== null && tenantSlug !== null && paletteScope.tenantSlug === tenantSlug
+        ? paletteScope
+        : null;
+    const recentsKey = scopeHere
+        ? recentsStorageKey(scopeHere.tenantSlug, scopeHere.userId)
+        : recentsStorageKey('__no-tenant__', '__no-user__');
     const [recentsBlob, setRecentsBlob] = useLocalStorage(recentsKey, {
         version: 1,
         items: [] as RecentItem[],
     });
     const recents: RecentItem[] = useMemo(
-        () => loadRecents(recentsBlob),
-        [recentsBlob],
+        () => (scopeHere ? recentsVisibleFor(loadRecents(recentsBlob), scopeHere.heldModules) : []),
+        [recentsBlob, scopeHere],
     );
-    const showRecents = query.trim().length === 0 && tenantSlug !== null && recents.length > 0;
+    const showRecents = query.trim().length === 0 && scopeHere !== null && recents.length > 0;
     const recordVisit = useCallback(
         (item: Omit<RecentItem, 'lastVisitedAt'>) => {
+            if (!scopeHere) return;
             setRecentsBlob(serializeRecents(addRecent(recents, item)));
         },
-        [recents, setRecentsBlob],
+        [recents, setRecentsBlob, scopeHere],
     );
 
     // Navigation + action commands. When the user has started typing,

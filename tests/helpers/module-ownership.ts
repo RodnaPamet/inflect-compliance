@@ -80,6 +80,7 @@ import {
     type ProductEdition,
 } from '@/lib/edition/edition';
 import { editionAdmitsTenantRole } from '@/lib/edition/roles';
+import { moduleGateRefusal } from '@/lib/modules/gate';
 
 import { sideDoorOf } from './edition-side-doors';
 import { repoFiles, repoRelative, REPO_ROOT } from './repo-files';
@@ -524,6 +525,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/components/layout/SidebarNav.tsx': reader('RULE', 'Hides navigation the rule refuses'),
     'src/components/layout/org-workspace-switcher.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/components/layout/tenant-switcher.tsx': reader('BEHAVIOUR', 'Role label'),
+    'src/components/modules/ModuleNavigation.tsx': reader('BEHAVIOUR', "Names the module switcher's own product, GRC or Audit, by edition"),
     'src/lib/auth/device-token-auth.ts': reader('DOOR', 'device-report'),
     'src/lib/auth/email-verification.ts': reader('BEHAVIOUR', 'Email branding'),
     'src/lib/auth/entra-group-sync.ts': reader('ROLE', 'A mapped role outside the edition is left undecided'),
@@ -531,6 +533,8 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/lib/auth/sign-in-destinations.ts': reader('RULE', "Carries each membership's edition to the sign-in picker"),
     'src/lib/email/invite-email.ts': reader('BEHAVIOUR', 'Email branding'),
     'src/lib/mcp/auth.ts': reader('DOOR', 'mcp'),
+    'src/lib/modules/module-page.ts': reader('BEHAVIOUR', "Names the edition's home as where a module page the workspace does not hold goes; the module gate refuses it first"),
+    'src/lib/modules/navigation.ts': reader('BEHAVIOUR', "The switcher's own product entry is GRC or Audit by edition"),
     'src/lib/org-context-provider.tsx': reader('RULE', 'Carries the edition to organization pages (wording)'),
     'src/lib/permissions.ts': reader('ROLE', "An audit firm's admins may open clients; the role layer is outside the rows"),
     'src/lib/security/external-assessment-access.ts': reader('DOOR', 'vendor-assessment'),
@@ -607,6 +611,11 @@ export function routeDecision(route: RouteOnDisk, profile: Profile, method: stri
     const edition: ProductEdition = coerceEdition(profile.stored);
     const door = route.rel.startsWith('(probe)') ? undefined : sideDoorOf(route.rel);
     if (door) return yes(editionAdmitsSideDoor(edition, door));
+    // The module gate (P01.1) is asked before the edition, and no legacy
+    // profile holds a CRM or ERP grant.
+    if ((route.surface === 'page' || route.surface === 'api') && moduleGateRefusal(route.url, () => false)) {
+        return 'REFUSE';
+    }
     let decision: Decision;
     switch (route.surface) {
         case 'page':
@@ -638,7 +647,12 @@ export function roleDecision(role: string, profile: Profile): Decision {
     return yes(editionAdmitsTenantRole(edition, role));
 }
 
-/** Synthetic URLs under a reserved root: what the rule says before any route lands there. */
+/**
+ * Synthetic URLs under a reserved root: what the rules say of a path under a
+ * module's root that no route serves yet (a page, a nested page, an API). A
+ * probe whose template a real route already holds is left out
+ * (`reservedProbesOffDisk`): the route's own row says it.
+ */
 export function reservedProbes(root: string): RouteOnDisk[] {
     const probe = (surface: Surface, tpl: string, url: string, methods: string[]): RouteOnDisk => ({
         surface,
@@ -653,6 +667,12 @@ export function reservedProbes(root: string): RouteOnDisk[] {
         probe('page', `${root}/[probe]`, `/t/acme/${root}/probe`, [PAGE_METHOD]),
         probe('api', `${root}/[probe]`, `/api/t/acme/${root}/probe`, ['GET', 'POST']),
     ];
+}
+
+/** Every reserved root's probes, less those whose template a route on disk holds. */
+export function reservedProbesOffDisk(reservedRoots: readonly string[], population: readonly RouteOnDisk[] = routePopulation()): RouteOnDisk[] {
+    const onDisk = new Set(population.map((r) => `${r.surface}:${r.template}`));
+    return reservedRoots.flatMap(reservedProbes).filter((p) => !onDisk.has(`${p.surface}:${p.template}`));
 }
 
 export interface BaselineRow {
@@ -687,7 +707,8 @@ export function computeLegacyBaseline(reservedRoots: readonly string[], roles: r
         if (rows.has(id) && rel) duplicates.add(`${id} (${rel})`);
         rows.set(id, { surface, key, method, id, decisions });
     };
-    for (const route of [...routePopulation(), ...reservedRoots.flatMap(reservedProbes)]) {
+    const population = routePopulation();
+    for (const route of [...population, ...reservedProbesOffDisk(reservedRoots, population)]) {
         if (route.methods.length === 0) methodless.push(route.rel);
         for (const method of route.methods) {
             add(route.surface, route.template, method, each((p) => routeDecision(route, p, method)), route.rel);
