@@ -1009,6 +1009,13 @@ export type OrgPermissionSet = {
      */
     canManageAgentSwitches: boolean;
     /**
+     * Switch a granted module (CRM, ERP) off, or back on, for one of the
+     * organization's workspaces (Inflect Business P02.1, U26). ORG_ADMIN and
+     * ORG_OWNER. It only narrows: granting a module to the organization is the
+     * platform operator's. Reading the grants takes only `canViewPortfolio`.
+     */
+    canManageModules: boolean;
+    /**
      * Promote a member to ORG_OWNER, and demote or remove an ORG_OWNER
      * (#4576). ORG_OWNER only. The last owner is kept by the usecase and by
      * the `org_membership_last_owner_guard` trigger.
@@ -1051,6 +1058,7 @@ export function getOrgPermissions(role: OrgRole, edition: ProductEdition = 'COMP
                 canSetThreatLevel: true,
                 canSetMaturity: true,
                 canManageAgentSwitches: true,
+                canManageModules: true,
                 canManageOwners: true,
                 canSwitchEvalNightlies: true,
             };
@@ -1069,6 +1077,7 @@ export function getOrgPermissions(role: OrgRole, edition: ProductEdition = 'COMP
                 canSetThreatLevel: true,
                 canSetMaturity: true,
                 canManageAgentSwitches: true,
+                canManageModules: true,
                 canManageOwners: false,
                 canSwitchEvalNightlies: false,
             };
@@ -1088,6 +1097,7 @@ export function getOrgPermissions(role: OrgRole, edition: ProductEdition = 'COMP
                 canSetThreatLevel: false,
                 canSetMaturity: false,
                 canManageAgentSwitches: false,
+                canManageModules: false,
                 canManageOwners: false,
                 canSwitchEvalNightlies: false,
             };
@@ -1109,6 +1119,7 @@ export function getOrgPermissions(role: OrgRole, edition: ProductEdition = 'COMP
                 canSetThreatLevel: false,
                 canSetMaturity: false,
                 canManageAgentSwitches: false,
+                canManageModules: false,
                 canManageOwners: false,
                 canSwitchEvalNightlies: false,
             };

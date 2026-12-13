@@ -8,5 +8,5 @@ export const dynamic = 'force-dynamic';
 export default async function CrmAccountsPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
     const { tenantSlug } = await params;
     const ctx = await getTenantCtx({ tenantSlug });
-    return <AccountsClient accounts={listCrmPreviewAccounts(ctx)} />;
+    return <AccountsClient accounts={await listCrmPreviewAccounts(ctx)} />;
 }

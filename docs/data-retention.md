@@ -190,6 +190,7 @@ a `userId` but stores no contact PII).
 | `OrgSecurityInitiative` | Operational | No | None today — cascade on org delete only | Portfolio programme records; no TTL today — review w/ compliance |
 | `OrgThreatLevel` | Operational | No | None today — cascade on org delete only | Append-only posture history (human-curated); no TTL today — candidate for time-boxed prune |
 | `Organization` | Configuration | No | None — no organization delete path exists | Org-plane root. Outlives every tenant beneath it; a tenant deletion does not touch it. |
+| `OrganizationModuleGrant` | Configuration | No | None — revoked by stamping `revokedAt`, never deleted; cascade on organization delete only (no delete path exists) | Org-plane (no tenantId) — which modules (CRM, ERP) an organization holds (Inflect Business P02.1, U26). Carries no personal data; each grant and withdrawal is on the organization's `OrgAuditLog`. Indefinite while the organization exists |
 | `PackTemplateLink` | Configuration | No | None — global reference data, upserted by the deploy-time catalogue seed | Global catalogue, NOT tenant data. Unaffected by tenant deletion; no delete path exists. |
 | `PasswordResetToken` | Security ephemeral | No | `expiresAt` expiry (security) | DEFINED — expiry-driven |
 | `PreHire` | Configuration | No | None today — cascade on parent/tenant delete only | Lives with tenant; purged on tenant deletion. The JML joiner's pre-hire surface (#2715): a person the HRIS has hired who has no mailbox yet. Holds a name, department and start date — personal data, but the same fields the `Employee` row will carry once reconciled, and for a strictly shorter window. |
@@ -331,6 +332,7 @@ a `userId` but stores no contact PII).
 | `TenantIdentityProvider` | Configuration | No | None today — cascade on parent/tenant delete only | Lives with tenant; purged on tenant deletion |
 | `TenantInvite` | Security ephemeral | maybe | `expiresAt` expiry (security) | DEFINED — expiry-driven |
 | `TenantMembership` | Configuration | No | None today — cascade on parent/tenant delete only | Lives with tenant; purged on tenant deletion. Its `lineOfDefence` column (#3675) takes the model's class; every change to it writes a hash-chained `MEMBER_LINE_OF_DEFENCE_CHANGED` audit row, which survives the membership |
+| `TenantModuleOptOut` | Configuration | No | Deleted when an organization admin switches the module back on; otherwise cascade on parent/tenant delete only | Lives with tenant; purged on tenant deletion. A workspace's switch-off of a granted module (Inflect Business P02.1, U26); no personal data, and each change is on the organization's `OrgAuditLog` |
 | `TenantNotificationSettings` | Configuration | No | None today — cascade on parent/tenant delete only | Lives with tenant; purged on tenant deletion |
 | `TenantOnboarding` | Operational | No | None today — cascade on parent/tenant delete only | No TTL today — candidate for time-boxed prune |
 | `TenantScimToken` | Security ephemeral | No | None today — cascade on parent/tenant delete only | DEFINED — expiry-driven |

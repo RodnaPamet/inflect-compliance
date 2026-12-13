@@ -1,16 +1,19 @@
 /**
  * Which granted modules an organization holds, and which of its workspaces a
- * person opens one in (Inflect Business P01.4,
+ * person opens one in (Inflect Business P01.4, P02.1;
  * `src/lib/server/org-modules.server.ts`).
  *
- * Until P02's organization grants, an organization holds a module when one of
- * its live workspaces does, by the per-workspace grant source. Nothing is read
- * while the deployment names no workspace, and an organization reader is
- * listed only the workspaces they are a member of (#5309 item 16's rule).
+ * An organization holds a module when one of its live workspaces does: the
+ * organization holds a live grant (U26), the release flag names the workspace
+ * (U19), and the workspace has not opted out. Nothing is read while the
+ * deployment names no workspace, and an organization reader is listed only the
+ * workspaces they are a member of (#5309 item 16's rule).
  */
 const mockPrisma = {
     tenant: { findMany: jest.fn() },
     tenantMembership: { findMany: jest.fn() },
+    organizationModuleGrant: { findMany: jest.fn() },
+    tenantModuleOptOut: { findMany: jest.fn() },
 };
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: mockPrisma, prisma: mockPrisma }));
 
@@ -34,10 +37,22 @@ const WORKSPACES = [
     { id: 't-gamma', slug: 'gamma', name: 'Gamma' },
 ];
 
+/** The organization's live grants, and the workspaces' opt-outs, as the reads answer them. */
+function grants(modules: string[], optOuts: Array<{ tenantId: string; module: string }> = []) {
+    mockPrisma.organizationModuleGrant.findMany.mockImplementation(async (args: { where: { module: { in: string[] } } }) =>
+        modules.filter((m) => args.where.module.in.includes(m)).map((module) => ({ module })),
+    );
+    mockPrisma.tenantModuleOptOut.findMany.mockImplementation(
+        async (args: { where: { tenantId: { in: string[] }; module: { in: string[] } } }) =>
+            optOuts.filter((o) => args.where.tenantId.in.includes(o.tenantId) && args.where.module.in.includes(o.module)),
+    );
+}
+
 beforeEach(() => {
     jest.clearAllMocks();
     mockPrisma.tenant.findMany.mockResolvedValue(WORKSPACES);
     mockPrisma.tenantMembership.findMany.mockResolvedValue([]);
+    grants(['CRM', 'ERP']);
 });
 afterEach(() => setAllowlists(undefined, undefined));
 
@@ -46,6 +61,7 @@ describe('what an organization holds', () => {
         expect(await orgGrantedModules('org-1')).toEqual([]);
         expect(await orgModuleFlags('org-1')).toEqual({ crm: false, erp: false });
         expect(mockPrisma.tenant.findMany).not.toHaveBeenCalled();
+        expect(mockPrisma.organizationModuleGrant.findMany).not.toHaveBeenCalled();
     });
 
     it('holds a module when one of its live workspaces does, and only then', async () => {
@@ -55,6 +71,27 @@ describe('what an organization holds', () => {
         const where = mockPrisma.tenant.findMany.mock.calls[0][0];
         expect(where).toMatchObject({ where: { organizationId: 'org-1', deletedAt: null } });
         expect(where.take).toBeGreaterThan(0);
+    });
+
+    it('holds nothing it was not granted, whatever the flag names', async () => {
+        setAllowlists('acme,beta', 'acme,beta');
+        grants(['ERP']);
+        expect(await orgGrantedModules('org-1')).toEqual(['ERP']);
+        grants([]);
+        expect(await orgModuleFlags('org-1')).toEqual({ crm: false, erp: false });
+        // Only live grants are asked for.
+        expect(mockPrisma.organizationModuleGrant.findMany.mock.calls[0][0]).toMatchObject({
+            where: { organizationId: 'org-1', revokedAt: null },
+        });
+    });
+
+    it('holds nothing when every workspace the flag names has opted out', async () => {
+        setAllowlists('acme,beta', undefined);
+        grants(['CRM'], [
+            { tenantId: 't-acme', module: 'CRM' },
+            { tenantId: 't-beta', module: 'CRM' },
+        ]);
+        expect(await orgHoldsModule('org-1', 'CRM')).toBe(false);
     });
 });
 
@@ -68,6 +105,12 @@ describe('the workspaces a person opens a module in', () => {
             { slug: 'beta', name: 'Beta' },
         ]);
         expect(mockPrisma.tenantMembership.findMany).not.toHaveBeenCalled();
+    });
+
+    it('leaves out a workspace that opted out', async () => {
+        grants(['CRM'], [{ tenantId: 't-acme', module: 'CRM' }]);
+        const listed = await orgModuleWorkspaces({ organizationId: 'org-1', userId: 'u-1', orgRole: 'ORG_ADMIN' }, 'CRM');
+        expect(listed).toEqual([{ slug: 'beta', name: 'Beta' }]);
     });
 
     it('an ORG_READER is listed only those they hold an ACTIVE membership in', async () => {

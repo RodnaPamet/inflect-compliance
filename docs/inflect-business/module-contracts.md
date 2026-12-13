@@ -93,7 +93,8 @@ A workspace's **policy mode** is either `LEGACY` or `EXPLICIT`:
 - **Grants are given to an organization, and a workspace may opt out**
   (owner decision U26, 2026-12-13; D14). A workspace's live grants are its
   organization's grants minus the modules it has opted out of. A workspace
-  with no organization holds only grants given to it directly.
+  with no organization holds no module: no grant is given to a workspace
+  directly (P02.1 assumption; a workspace joins an organization to hold one).
 - An explicit empty set grants nothing. It never means "everything".
 - Revoking the last grant leaves an empty explicit set. A workspace never falls
   back from `EXPLICIT` to `LEGACY`.
@@ -264,9 +265,28 @@ workspace.
   not delete").
 - The grant and opt-out routes are Platform's (`org-api:modules`,
   `org-page:modules`), never a module's.
-- Until P02 builds these grants, the preview grant is per workspace, and an
-  organization is read as holding a module when one of its live workspaces
-  does (`src/lib/server/org-modules.server.ts`, the one place P02 changes).
+- Built in P02.1. A grant is an `OrganizationModuleGrant` row (withdrawn by
+  stamping `revokedAt`), written only by the platform operator on the platform
+  key (`POST /api/admin/organizations/:slug/modules`): an organization that
+  could grant itself a module could give itself a product it has not bought.
+  An opt-out is a `TenantModuleOptOut` row, written by an organization owner
+  or admin (`canManageModules`, `PUT /api/org/:slug/modules`). Every change is
+  on the organization's audit trail (`ORG_MODULE_GRANTED`, `_REVOKED`,
+  `_WORKSPACE_OPTED_OUT`, `_WORKSPACE_OPTED_IN`). One writer,
+  `src/app-layer/usecases/org-module-grants.ts`, and one access reader,
+  `src/lib/server/module-grants.server.ts`.
+- A workspace holds a module only while the U19 release flag
+  (`MODULE_PREVIEW_*_TENANTS`) also names it. The flag is the edge's half and
+  is read with no database; the grant is the server's half, asked by the
+  context builders, the module layouts and every module usecase. The flag
+  stays until a module's general availability; removing it is a reviewed
+  change to `src/lib/modules/tenant-modules.ts`.
+- An organization holds a module when one of its live workspaces does, so an
+  organization whose every workspace opted out shows no module page
+  (`src/lib/server/org-modules.server.ts`).
+- An audit-edition organization is refused a grant
+  (`MODULE_NOT_OFFERED_TO_EDITION`), following the proposed answer to U16
+  below until the owner decides it.
 
 ## Module combinations (U16)
 

@@ -165,6 +165,15 @@ enum OrgAuditAction {
   /// An organization's product edition changed (Infleqt Audit 0b). Written by
   /// `usecases/org-product-edition.ts`, the column's only writer.
   ORG_PRODUCT_EDITION_CHANGED
+  /// A module (CRM, ERP) granted to or withdrawn from an organization by the
+  /// platform operator (Inflect Business P02.1, U26). Written by
+  /// `usecases/org-module-grants.ts`, the grant tables' only writer.
+  ORG_MODULE_GRANTED
+  ORG_MODULE_REVOKED
+  /// An organization admin switched a granted module off, or back on, for one
+  /// of the organization's workspaces (U26). Names the workspace by id.
+  ORG_MODULE_WORKSPACE_OPTED_OUT
+  ORG_MODULE_WORKSPACE_OPTED_IN
 }
 
 enum MembershipStatus {
@@ -2632,4 +2641,11 @@ enum LegacyAliasClassification {
 enum ProductEdition {
   COMPLIANCE
   AUDIT
+}
+
+/// A module granted to an organization beside its product edition (Inflect
+/// Business P02, U26). GRC and Audit are not here: they are the edition.
+enum GrantedModule {
+  CRM
+  ERP
 }

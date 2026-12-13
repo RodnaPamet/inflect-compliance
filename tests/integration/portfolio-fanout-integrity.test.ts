@@ -57,6 +57,7 @@ describeFn('Portfolio drill-down — auditor fan-out integrity (DB-backed)', () 
             canSetThreatLevel: true,
             canSetMaturity: true,
             canManageAgentSwitches: true,
+            canManageModules: true,
             canManageOwners: false,
             canSwitchEvalNightlies: false,
             },

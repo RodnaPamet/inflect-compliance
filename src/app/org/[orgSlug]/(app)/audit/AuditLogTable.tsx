@@ -40,6 +40,10 @@ export const ORG_AUDIT_ACTIONS = [
     'ORG_AGENT_TURN_CAPS_CHANGED',
     'ORG_EVAL_NIGHTLY_SWITCHED',
     'ORG_PRODUCT_EDITION_CHANGED',
+    'ORG_MODULE_GRANTED',
+    'ORG_MODULE_REVOKED',
+    'ORG_MODULE_WORKSPACE_OPTED_OUT',
+    'ORG_MODULE_WORKSPACE_OPTED_IN',
 ] as const;
 
 export type OrgAuditActionValue = (typeof ORG_AUDIT_ACTIONS)[number];
@@ -90,6 +94,10 @@ const ACTION_LABEL_KEY: Record<OrgAuditActionValue, string> = {
     ORG_AGENT_TURN_CAPS_CHANGED: 'audit.actionAgentTurnCapsChanged',
     ORG_EVAL_NIGHTLY_SWITCHED: 'audit.actionEvalNightlySwitched',
     ORG_PRODUCT_EDITION_CHANGED: 'audit.actionProductEditionChanged',
+    ORG_MODULE_GRANTED: 'audit.actionModuleGranted',
+    ORG_MODULE_REVOKED: 'audit.actionModuleRevoked',
+    ORG_MODULE_WORKSPACE_OPTED_OUT: 'audit.actionModuleWorkspaceOptedOut',
+    ORG_MODULE_WORKSPACE_OPTED_IN: 'audit.actionModuleWorkspaceOptedIn',
 };
 
 type OrgTranslate = ReturnType<typeof useTranslations>;
@@ -113,6 +121,10 @@ const ACTION_VARIANT: Record<OrgAuditActionValue, 'success' | 'error' | 'info' |
     ORG_AGENT_TURN_CAPS_CHANGED: 'warning',
     ORG_EVAL_NIGHTLY_SWITCHED: 'warning',
     ORG_PRODUCT_EDITION_CHANGED: 'warning',
+    ORG_MODULE_GRANTED: 'success',
+    ORG_MODULE_REVOKED: 'warning',
+    ORG_MODULE_WORKSPACE_OPTED_OUT: 'warning',
+    ORG_MODULE_WORKSPACE_OPTED_IN: 'info',
 };
 
 function isKnownAction(action: string): action is OrgAuditActionValue {
@@ -181,6 +193,11 @@ const EVAL_NIGHTLY_LABEL_KEY: Record<string, string> = {
 const PRODUCT_EDITION_LABEL_KEY: Record<string, string> = {
     COMPLIANCE: 'audit.productEditionCompliance',
     AUDIT: 'audit.productEditionAudit',
+};
+/** The granted modules a module row names (Inflect Business P02.1). */
+const GRANTED_MODULE_LABEL_KEY: Record<string, string> = {
+    CRM: 'audit.moduleCrm',
+    ERP: 'audit.moduleErp',
 };
 
 /**
@@ -320,6 +337,12 @@ export function summarize(t: OrgTranslate, row: AuditRow, roles: RoleWords = pag
             return `${word(t, EVAL_NIGHTLY_LABEL_KEY, d.nightly)}: ${onOff(t, d.before)} → ${onOff(t, d.after)}`;
         case 'ORG_PRODUCT_EDITION_CHANGED':
             return `${word(t, PRODUCT_EDITION_LABEL_KEY, d.before)} → ${word(t, PRODUCT_EDITION_LABEL_KEY, d.after)}`;
+        case 'ORG_MODULE_GRANTED':
+        case 'ORG_MODULE_REVOKED':
+            return word(t, GRANTED_MODULE_LABEL_KEY, d.module);
+        case 'ORG_MODULE_WORKSPACE_OPTED_OUT':
+        case 'ORG_MODULE_WORKSPACE_OPTED_IN':
+            return `${word(t, GRANTED_MODULE_LABEL_KEY, d.module)} · ${typeof d.tenantSlug === 'string' ? d.tenantSlug : '—'}`;
         default:
             return '';
     }

@@ -195,6 +195,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // A's runs or verdicts, and the composite FKs refuse a B row naming A's.
     Nis2ExternalEvaluationRun: 'tests/integration/nis2-external-evaluation-two-tenant.test.ts',
     Nis2ExternalEvaluationItem: 'tests/integration/nis2-external-evaluation-two-tenant.test.ts',
+    // Inflect Business P02.1 — a workspace's module opt-out: with RLS live, B
+    // reads none of A's opt-outs and can neither write one into A nor remove
+    // A's; the organization admin's switch refuses another organization's
+    // workspace.
+    TenantModuleOptOut: 'tests/integration/org-module-grants.test.ts',
 };
 
 /**

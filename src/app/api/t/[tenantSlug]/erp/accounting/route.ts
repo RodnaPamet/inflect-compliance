@@ -6,5 +6,5 @@ import { jsonResponse } from '@/lib/api-response';
 /** The ERP preview's synthetic trial balance. Refused (404) for a workspace without ERP. */
 export const GET = withApiErrorHandling(async (req, { params }: { params: Promise<{ tenantSlug: string }> }) => {
     const ctx = await getTenantCtx(await params, req);
-    return jsonResponse({ trialBalance: listErpPreviewTrialBalance(ctx), synthetic: true });
+    return jsonResponse({ trialBalance: await listErpPreviewTrialBalance(ctx), synthetic: true });
 });
