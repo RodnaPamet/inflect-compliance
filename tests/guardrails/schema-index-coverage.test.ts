@@ -545,6 +545,10 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    ModuleOutboxEvent:
+        'The module outbox dispatcher (Inflect Business P02.3b) reads across workspaces, never one tenant\'s ' +
+        'list: published-and-unconsumed rows by publishedAt (the [publishedAt, heldBackAt, createdAt] index ' +
+        'leads it, take 1,000) and consumed rows past retention by id, take 1,000. No page lists events.',
     TenantModuleOptOut:
         'The module access reader and the organization\'s module settings (Inflect Business P02.1) read the ' +
         'opt-outs of a known set of workspaces by tenantId IN (...), optionally narrowed by module, take ' +

@@ -47,6 +47,7 @@ import {
     MODULE_NOT_GRANTED,
     classifyModulePath,
     type GrantedModuleId,
+    MODULE_POLICY_REVISION,
     type HeldModuleFlags,
     type ModuleJobRefusal,
 } from '@/lib/modules/gate';
@@ -187,13 +188,23 @@ export async function keepRowsOfHeldModules<T extends { readonly tenantId: strin
  * Whether a job of `owner` may run for the workspace its payload names,
  * decided when the job RUNS, not when it was queued (P02.3): a grant
  * withdrawn, or a workspace opted out, while the job waited in the queue
- * stops it. The payload's `tenantId` is the only field read; anything that is
+ * stops it. The payload's `tenantId` names the workspace; anything that is
  * not a non-empty string is no workspace, and a module job with no workspace
- * is refused rather than run for every workspace.
+ * is refused rather than run for every workspace. A payload's
+ * `policyRevision` (the module outbox writes one, P02.3b) above this build's
+ * `MODULE_POLICY_REVISION` is refused first, as `NEWER_POLICY`: the work was
+ * written under rules this worker does not know, so a newer worker runs it.
  */
 export async function readModuleJobAdmission(owner: GrantedModuleId, payload: unknown): Promise<ModuleJobAdmission> {
-    const tenantId =
-        payload && typeof payload === 'object' ? (payload as { readonly tenantId?: unknown }).tenantId : undefined;
+    const fields = payload && typeof payload === 'object' ? (payload as Readonly<Record<string, unknown>>) : {};
+    // Work written under newer module rules than this build enforces (a module
+    // event names the writer's revision) waits for a worker that knows them
+    // (P02.3b). Asked first: an older build must not decide it at all.
+    const revision = fields.policyRevision;
+    if (typeof revision === 'number' && revision > MODULE_POLICY_REVISION) {
+        return { admitted: false, reason: 'NEWER_POLICY' };
+    }
+    const tenantId = fields.tenantId;
     if (typeof tenantId !== 'string' || tenantId.trim() === '') return { admitted: false, reason: 'NO_TENANT' };
     const heldModules = await readHeldModulesById(tenantId);
     return heldModules.includes(owner)
