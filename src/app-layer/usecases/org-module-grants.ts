@@ -36,21 +36,41 @@
  * a failure there is logged at ERROR and does not undo the change, as the
  * other organization settings writers behave.
  *
+ * ═══ THE MODULE POLICY (P02.1b) ═══
+ *
+ * `Organization.modulePolicy` is the third thing this file writes, and the
+ * only place it is written. EXPLICIT holds every workspace of the organization
+ * to the Platform surfaces and the modules it holds (decision D2). The
+ * platform operator sets it, on the platform key, and only for an
+ * organization with no workspace at all, so no workspace that already uses
+ * GRC ever loses it. It is one-way: nothing moves an organization back to
+ * LEGACY (409 `MODULE_POLICY_ONE_WAY`, and a trigger refuses it for every
+ * writer). The mode is stored apart from the grants, so revoking an explicit
+ * organization's last grant leaves it explicit, reaching the Platform alone,
+ * never the whole Compliance product.
+ *
  * `tests/guards/module-grant-single-seam.test.ts` holds this file as the only
- * writer of both tables, and `src/lib/server/module-grants.server.ts` as their
- * only reader for access.
+ * writer of both tables and of the mode, and
+ * `src/lib/server/module-grants.server.ts` as their only reader for access.
  */
 import { Prisma, type GrantedModule, type OrgAuditAction } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { logger } from '@/lib/observability/logger';
-import { coerceEdition } from '@/lib/edition/edition';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
+import { coerceModulePolicy, type ModulePolicyMode } from '@/lib/modules/policy';
 import type { OrgContext } from '../types';
 
 /** The refusal code for a grant to an audit-edition organization. */
 export const MODULE_NOT_OFFERED_TO_EDITION = 'MODULE_NOT_OFFERED_TO_EDITION' as const;
+
+/** The refusal code for setting EXPLICIT on an organization that has a workspace. */
+export const MODULE_POLICY_ORG_HAS_WORKSPACES = 'MODULE_POLICY_ORG_HAS_WORKSPACES' as const;
+
+/** The refusal code for moving an organization out of EXPLICIT. */
+export const MODULE_POLICY_ONE_WAY = 'MODULE_POLICY_ONE_WAY' as const;
 
 /** More live workspaces than any organization runs, as the organization console reads them. */
 const ORG_WORKSPACE_READ_CAP = 500;
@@ -102,10 +122,10 @@ export async function setOrganizationModuleGrantAsPlatform(input: {
 }): Promise<OrgModuleGrantResult> {
     const org = await prisma.organization.findUnique({
         where: { slug: input.organizationSlug },
-        select: { id: true, slug: true, productEdition: true },
+        select: { id: true, slug: true },
     });
     if (!org) throw notFound(`Organization not found: ${input.organizationSlug}`);
-    if (input.granted && coerceEdition(org.productEdition) === 'AUDIT') {
+    if (input.granted && (await readTenantEdition({ organizationId: org.id })) === 'AUDIT') {
         throw new ConflictError('An audit-edition organization is not offered CRM or ERP.', {
             reason: MODULE_NOT_OFFERED_TO_EDITION,
         });
@@ -161,6 +181,98 @@ export async function setOrganizationModuleGrantAsPlatform(input: {
     return { organizationSlug: org.slug, module: input.module, granted: input.granted, changed, workspaceCount };
 }
 
+// ─── 1b. The platform operator's module policy ───
+
+export interface OrgModulePolicyResult {
+    readonly organizationSlug: string;
+    readonly mode: ModulePolicyMode;
+    readonly changed: boolean;
+}
+
+/**
+ * Set the organization's module policy. Platform key only, as the grant is.
+ *
+ *   - EXPLICIT is set only while the organization has no workspace, live or
+ *     awaiting purge (409 `MODULE_POLICY_ORG_HAS_WORKSPACES`): the workspaces
+ *     it gains afterwards are made for its modules. The write is conditional
+ *     on both facts, so a workspace that commits first refuses it.
+ *   - An audit-edition organization is refused (409
+ *     `MODULE_NOT_OFFERED_TO_EDITION`), as a grant is: explicit mode exists to
+ *     run modules, which an audit firm is not offered (U16, proposed answer).
+ *   - LEGACY is accepted only as a no-op on an organization already LEGACY;
+ *     moving an EXPLICIT organization back is refused (409
+ *     `MODULE_POLICY_ONE_WAY`), and the trigger
+ *     `organization_module_policy_one_way` refuses it for any other writer.
+ *
+ * A call that changes nothing writes nothing. A change is one
+ * `ORG_MODULE_POLICY_EXPLICIT` row on the organization's trail, actor SYSTEM.
+ */
+export async function setOrganizationModulePolicyAsPlatform(input: {
+    organizationSlug: string;
+    mode: ModulePolicyMode;
+    requestId?: string | null;
+}): Promise<OrgModulePolicyResult> {
+    const org = await prisma.organization.findUnique({
+        where: { slug: input.organizationSlug },
+        select: { id: true, slug: true, modulePolicy: true },
+    });
+    if (!org) throw notFound(`Organization not found: ${input.organizationSlug}`);
+    const current = coerceModulePolicy(org.modulePolicy);
+    const unchanged: OrgModulePolicyResult = { organizationSlug: org.slug, mode: current, changed: false };
+
+    if (input.mode === 'LEGACY') {
+        if (current === 'EXPLICIT') {
+            throw new ConflictError('An organization in explicit module mode stays in it.', {
+                reason: MODULE_POLICY_ONE_WAY,
+            });
+        }
+        return unchanged;
+    }
+    if (current === 'EXPLICIT') return unchanged;
+    if ((await readTenantEdition({ organizationId: org.id })) === 'AUDIT') {
+        throw new ConflictError('An audit-edition organization is not offered CRM or ERP.', {
+            reason: MODULE_NOT_OFFERED_TO_EDITION,
+        });
+    }
+
+    const hasWorkspaces = () =>
+        new ConflictError('Explicit module mode is set only on an organization with no workspace.', {
+            reason: MODULE_POLICY_ORG_HAS_WORKSPACES,
+        });
+    if ((await prisma.tenant.count({ where: { organizationId: org.id } })) > 0) throw hasWorkspaces();
+
+    const updated = await prisma.organization.updateMany({
+        where: { id: org.id, modulePolicy: 'LEGACY', tenants: { none: {} } },
+        data: { modulePolicy: 'EXPLICIT' },
+    });
+    if (updated.count === 0) {
+        // Somebody else moved first: another explicit call (nothing to do), or
+        // a workspace that committed between the count and the write.
+        const now = await prisma.organization.findUnique({
+            where: { id: org.id },
+            select: { modulePolicy: true },
+        });
+        if (now && coerceModulePolicy(now.modulePolicy) === 'EXPLICIT') {
+            return { organizationSlug: org.slug, mode: 'EXPLICIT', changed: false };
+        }
+        throw hasWorkspaces();
+    }
+
+    await audit({
+        organizationId: org.id,
+        actorUserId: null,
+        actorType: 'SYSTEM',
+        action: 'ORG_MODULE_POLICY_EXPLICIT',
+        detailsJson: { from: 'LEGACY', to: 'EXPLICIT', by: 'platform-operator' },
+        requestId: input.requestId ?? null,
+    });
+    logger.info('organization module policy set explicit', {
+        component: 'org-module-grants',
+        organizationId: org.id,
+    });
+    return { organizationSlug: org.slug, mode: 'EXPLICIT', changed: true };
+}
+
 // ─── 2. The organization's per-workspace switch ───
 
 export interface OrgModuleWorkspaceState {
@@ -171,6 +283,8 @@ export interface OrgModuleWorkspaceState {
 }
 
 export interface OrgModuleSettings {
+    /** The organization's module policy (P02.1b). */
+    readonly mode: ModulePolicyMode;
     /** The modules the organization holds a live grant for, in registry order. */
     readonly granted: GrantedModuleId[];
     readonly workspaces: OrgModuleWorkspaceState[];
@@ -187,7 +301,11 @@ export async function getOrgModuleSettings(ctx: OrgContext): Promise<OrgModuleSe
     if (!ctx.permissions.canViewPortfolio) {
         throw forbidden('You do not have access to this organization.');
     }
-    const [grants, workspaces] = await Promise.all([
+    const [org, grants, workspaces] = await Promise.all([
+        prisma.organization.findUnique({
+            where: { id: ctx.organizationId },
+            select: { modulePolicy: true },
+        }),
         prisma.organizationModuleGrant.findMany({
             where: { organizationId: ctx.organizationId, revokedAt: null },
             select: { module: true },
@@ -209,6 +327,8 @@ export async function getOrgModuleSettings(ctx: OrgContext): Promise<OrgModuleSe
                   take: workspaces.length * GRANTED_MODULES.length,
               });
     return {
+        // An organization that cannot be read is shown in the narrower mode.
+        mode: org ? coerceModulePolicy(org.modulePolicy) : 'EXPLICIT',
         granted: GRANTED_MODULES.filter((m) => grants.some((g) => g.module === m)),
         workspaces: workspaces.map((w) => ({
             tenantSlug: w.slug,

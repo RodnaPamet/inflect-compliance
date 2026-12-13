@@ -36,6 +36,9 @@ jest.mock('@/lib/prisma', () => ({
             ),
         },
         tenantModuleOptOut: { findMany: jest.fn(async () => []) },
+        // Every organization is in LEGACY module mode (P02.1b) here; explicit
+        // mode is `module-policy-edge.test.ts`'s.
+        organization: { findUnique: jest.fn(async () => ({ modulePolicy: 'LEGACY' })) },
     },
 }));
 
@@ -354,10 +357,15 @@ describe('5. every server placement asks the gate before the edition', () => {
         // still before the edition gate.
         expect(order(body, "moduleRefusal?.kind === 'module'", 'editionRefusalSlug(pathname')).toEqual(BOTH);
         expect(order(body, 'clientRefusalSlug(pathname', "moduleRefusal?.kind === 'module'")).toEqual(BOTH);
+        // The explicit module policy (P02.1b) after the module gate, before the edition.
+        expect(order(body, "moduleRefusal?.kind === 'module'", 'modulePolicyRefusalSlug(pathname')).toEqual(BOTH);
+        expect(order(body, 'modulePolicyRefusalSlug(pathname', 'editionRefusalSlug(pathname')).toEqual(BOTH);
     });
 
     it('the (app) layout', () => {
         const body = functionBodyOf(read('src/app/t/[tenantSlug]/(app)/layout.tsx'), 'AppLayout');
         expect(order(body, 'moduleRefusalFor(pathname)', 'editionAdmitsPage(edition, pathname)')).toEqual(BOTH);
+        expect(order(body, 'moduleRefusalFor(pathname)', 'explicitPolicyRefusesPage(')).toEqual(BOTH);
+        expect(order(body, 'explicitPolicyRefusesPage(', 'editionAdmitsPage(edition, pathname)')).toEqual(BOTH);
     });
 });

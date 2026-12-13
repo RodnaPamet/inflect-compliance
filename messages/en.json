@@ -17630,6 +17630,7 @@
       "actionModuleRevoked": "Module withdrawn",
       "actionModuleWorkspaceOptedOut": "Module switched off for a workspace",
       "actionModuleWorkspaceOptedIn": "Module switched back on for a workspace",
+      "actionModulePolicyExplicit": "Workspaces limited to the platform and granted modules",
       "moduleCrm": "CRM",
       "moduleErp": "ERP",
       "productEditionCompliance": "Inflect Compliance",

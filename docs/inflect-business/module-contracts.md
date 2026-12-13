@@ -88,7 +88,23 @@ A workspace's **policy mode** is either `LEGACY` or `EXPLICIT`:
 | Mode | Who | What it reaches |
 |---|---|---|
 | `LEGACY` | Every workspace that exists before P02 | Exactly its legacy baseline row. It gains no CRM or ERP root by being Compliance. |
-| `EXPLICIT` | Every workspace created for CRM or ERP | Platform account surfaces, plus the modules it holds a live grant for, and nothing else |
+| `EXPLICIT` | Every workspace created for CRM or ERP | The Platform surfaces (account, the admin console, tasks, calendar, notifications), plus the modules it holds a live grant for, and nothing of GRC or Audit |
+
+- **The mode is the organization's** (P02.1b, following U26):
+  `Organization.modulePolicy`, inherited by every workspace of the
+  organization; a workspace with no organization is `LEGACY`. The platform
+  operator sets `EXPLICIT`, on the platform key, only while the organization
+  has no workspace at all, so no workspace that already uses GRC loses it. It
+  is one-way: the command refuses `LEGACY` on an explicit organization
+  (`MODULE_POLICY_ONE_WAY`), and a trigger refuses it for every writer.
+- **What "Platform" means is the ownership map's.** The explicit allowlists in
+  `src/lib/modules/policy.ts` are held equal to the roots the map gives to
+  `PLATFORM`, so a new Platform root is decided there and a GRC or Audit root
+  can never be listed. A route the map carves out of a Platform root for Audit
+  stays held by its own gate.
+- **GRC is not a grantable module yet.** An organization that wants GRC and a
+  module stays `LEGACY` and holds the module by grant. Making GRC grantable to
+  an explicit organization is a later decision.
 
 - **Grants are given to an organization, and a workspace may opt out**
   (owner decision U26, 2026-12-13; D14). A workspace's live grants are its
@@ -109,7 +125,12 @@ A workspace's **policy mode** is either `LEGACY` or `EXPLICIT`:
 
 The module gate classifies a path before `editionAdmitsTenantPath` is asked.
 A path under `crm` or `erp` requires a live grant for that module, in every
-mode and every edition. It lands in the edge middleware, `getTenantCtx`,
+mode and every edition. Any other path in an explicit workspace is asked of
+the explicit policy next, also before the edition (P02.1b): the edge reads
+the mode from the membership claim (`modules: 'EXPLICIT'`), and
+`getTenantCtx`, `getLegacyCtx`, an API key's context and the `(app)` layout
+read it from the organization. A refused API path is a 404
+(`MODULE_NOT_GRANTED`); a refused page goes to the workspace's tasks. It lands in the edge middleware, `getTenantCtx`,
 `getLegacyCtx` and the `(app)` layout before the first CRM or ERP route
 merges, because every merge deploys to production and the Compliance edition
 admits every path.

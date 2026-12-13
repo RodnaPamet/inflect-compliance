@@ -27,6 +27,17 @@
  *
  * Every refusal is a 404 with `MODULE_NOT_GRANTED`, so a workspace without a
  * module learns nothing about the module's routes.
+ *
+ * ═══ THE ORGANIZATION'S MODULE POLICY (P02.1b) ═══
+ *
+ * An organization in EXPLICIT mode (`Organization.modulePolicy`, decision D2)
+ * reaches the Platform surfaces `src/lib/modules/policy.ts` lists and the
+ * modules it holds, and nothing of GRC or Audit. This file is the server's
+ * reader of the mode (the sign-in claims are the edge's): the API gate below
+ * asks it for a path outside the module roots, and the `(app)` layout asks
+ * `explicitPolicyRefusesPage`. The mode is read only when the path is one
+ * explicit mode would refuse, so a Platform path costs nothing, and a
+ * workspace with no organization is LEGACY with no read.
  */
 import type { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
@@ -39,6 +50,12 @@ import {
     type HeldModuleFlags,
 } from '@/lib/modules/gate';
 import { moduleFlagAdmits } from '@/lib/modules/tenant-modules';
+import {
+    coerceModulePolicy,
+    explicitPolicyAdmitsPath,
+    explicitPolicyAdmitsTenantPath,
+    type ModulePolicyMode,
+} from '@/lib/modules/policy';
 
 /** The workspace facts the three terms need. */
 export interface ModuleGrantTenant {
@@ -127,6 +144,46 @@ export async function tenantSlugHoldsModule(tenantSlug: string, module: GrantedM
 }
 
 /**
+ * The module policy of the organization a workspace belongs to. No
+ * organization is LEGACY, with no read. An organization named but not read
+ * (deleted under the request) is EXPLICIT: the narrower mode, so a read that
+ * fails to find the row never widens what is reachable.
+ */
+export async function readTenantModulePolicy(
+    tenant: { readonly organizationId: string | null | undefined } | { readonly tenantSlug: string },
+): Promise<ModulePolicyMode> {
+    if ('organizationId' in tenant) {
+        if (!tenant.organizationId) return 'LEGACY';
+        const org = await prisma.organization.findUnique({
+            where: { id: tenant.organizationId },
+            select: { modulePolicy: true },
+        });
+        return org ? coerceModulePolicy(org.modulePolicy) : 'EXPLICIT';
+    }
+    const row = await prisma.tenant.findUnique({
+        where: { slug: tenant.tenantSlug },
+        select: { organizationId: true, organization: { select: { modulePolicy: true } } },
+    });
+    if (!row?.organizationId) return 'LEGACY';
+    return row.organization ? coerceModulePolicy(row.organization.modulePolicy) : 'EXPLICIT';
+}
+
+/**
+ * The page gate for the `(app)` layout: whether the workspace's organization
+ * is in EXPLICIT mode and the page is one that mode does not reach. A page
+ * explicit mode admits (and a module page, which the module gate decides) is
+ * never read about. A missing path is judged as the edition judges it: it
+ * cannot be shown to be a Platform page, so an explicit workspace is refused.
+ */
+export async function explicitPolicyRefusesPage(
+    tenantSlug: string,
+    pathname: string | null | undefined,
+): Promise<boolean> {
+    if (pathname && explicitPolicyAdmitsTenantPath(pathname)) return false;
+    return (await readTenantModulePolicy({ tenantSlug })) === 'EXPLICIT';
+}
+
+/**
  * The API gate: refuse a request under a module root the workspace does not
  * hold, as a 404 (`MODULE_NOT_GRANTED`). Called by the context builders for a
  * session and for an API key alike, BEFORE the edition gate. `tenant` is the
@@ -135,14 +192,30 @@ export async function tenantSlugHoldsModule(tenantSlug: string, module: GrantedM
  * module root outside the workspace tree, or a path that cannot be read, is
  * refused whatever the grants say. A call with no request is a server
  * component's, whose page the layouts have already judged.
+ *
+ * A path outside the module roots is refused the same way when the
+ * workspace's organization is in EXPLICIT mode and the path is not a Platform
+ * surface (P02.1b): a CRM-only workspace inherits nothing of GRC, whatever
+ * its edition admits. The mode is read only for a path explicit mode would
+ * refuse.
  */
 export async function assertModuleAdmitsRequest(
     tenant: ModuleGrantTenant,
     req: NextRequest | undefined,
 ): Promise<void> {
     if (!req) return;
-    const path = classifyModulePath(new URL(req.url).pathname);
-    if (path.kind === 'outside') return;
+    const pathname = new URL(req.url).pathname;
+    const path = classifyModulePath(pathname);
+    if (path.kind === 'outside') {
+        if (
+            tenant.organizationId &&
+            !explicitPolicyAdmitsPath(pathname) &&
+            (await readTenantModulePolicy({ organizationId: tenant.organizationId })) === 'EXPLICIT'
+        ) {
+            throw notFound('Not Found', { reason: MODULE_NOT_GRANTED });
+        }
+        return;
+    }
     const admitted =
         path.kind === 'module' &&
         path.tenantSlug.toLowerCase() === tenant.slug.toLowerCase() &&

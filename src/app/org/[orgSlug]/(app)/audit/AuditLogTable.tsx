@@ -44,6 +44,7 @@ export const ORG_AUDIT_ACTIONS = [
     'ORG_MODULE_REVOKED',
     'ORG_MODULE_WORKSPACE_OPTED_OUT',
     'ORG_MODULE_WORKSPACE_OPTED_IN',
+    'ORG_MODULE_POLICY_EXPLICIT',
 ] as const;
 
 export type OrgAuditActionValue = (typeof ORG_AUDIT_ACTIONS)[number];
@@ -98,6 +99,7 @@ const ACTION_LABEL_KEY: Record<OrgAuditActionValue, string> = {
     ORG_MODULE_REVOKED: 'audit.actionModuleRevoked',
     ORG_MODULE_WORKSPACE_OPTED_OUT: 'audit.actionModuleWorkspaceOptedOut',
     ORG_MODULE_WORKSPACE_OPTED_IN: 'audit.actionModuleWorkspaceOptedIn',
+    ORG_MODULE_POLICY_EXPLICIT: 'audit.actionModulePolicyExplicit',
 };
 
 type OrgTranslate = ReturnType<typeof useTranslations>;
@@ -125,6 +127,7 @@ const ACTION_VARIANT: Record<OrgAuditActionValue, 'success' | 'error' | 'info' |
     ORG_MODULE_REVOKED: 'warning',
     ORG_MODULE_WORKSPACE_OPTED_OUT: 'warning',
     ORG_MODULE_WORKSPACE_OPTED_IN: 'info',
+    ORG_MODULE_POLICY_EXPLICIT: 'warning',
 };
 
 function isKnownAction(action: string): action is OrgAuditActionValue {
