@@ -94,6 +94,15 @@ function allLinks(container: HTMLElement): string[] {
     return Array.from(container.querySelectorAll('a[href^="/t/acme/"]')).map((a) => a.getAttribute('href') ?? '');
 }
 
+// The sidebar loads the switcher and the rail through `next/dynamic`, only for
+// a workspace that holds a module, so the first mount that draws them resolves
+// a tick later. Load it once here; every test below then reads what it draws.
+beforeAll(async () => {
+    mount({ crm: true });
+    await screen.findByTestId('module-switcher');
+    cleanup();
+});
+
 beforeEach(() => {
     mockPathname = '/t/acme/dashboard';
     window.sessionStorage.clear();

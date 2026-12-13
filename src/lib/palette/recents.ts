@@ -33,8 +33,7 @@
 
 import { SEARCH_TYPE_DEFAULTS, type SearchHit, type SearchHitType } from '@/lib/search/types';
 import { uiStorageKey } from '@/lib/ui-storage';
-import { moduleOfPathname } from '@/lib/modules/navigation';
-import type { GrantedModuleId } from '@/lib/modules/gate';
+import { moduleOfPathname, type GrantedModuleId } from '@/lib/modules/gate';
 
 // ─── Public types ─────────────────────────────────────────────────────
 

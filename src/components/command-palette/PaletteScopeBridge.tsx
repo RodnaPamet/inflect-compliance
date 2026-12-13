@@ -11,7 +11,7 @@
  */
 import { useEffect } from 'react';
 import { useTenantContext } from '@/lib/tenant-context-provider';
-import { heldGrantedModules } from '@/lib/modules/navigation';
+import { heldGrantedModules } from '@/lib/modules/gate';
 import { setPaletteScope, getPaletteScope } from '@/lib/palette/palette-scope';
 import { legacyRecentsStorageKey } from '@/lib/palette/recents';
 

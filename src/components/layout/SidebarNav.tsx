@@ -2,6 +2,7 @@
 
 import { tenantRoleLabel } from '@/lib/edition/roles';
 import { useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -52,7 +53,18 @@ import { useEdition, useEditionAdmits } from '@/lib/edition/use-edition';
 import { brandNameFor } from '@/lib/edition/brand';
 import { InfleqtAuditMark } from './InfleqtAuditMark';
 import { useSidebarCollapsed } from './sidebar-collapse-context';
-import { ModuleSwitcher, useHeldModules, useModuleRail } from '@/components/modules/ModuleNavigation';
+import { useHeldModules } from '@/components/modules/use-held-modules';
+import { moduleOfPathname } from '@/lib/modules/gate';
+
+/**
+ * The module switcher and a module's rail (Inflect Business P01.2), loaded
+ * only by a workspace that holds CRM or ERP. A static import put the switcher,
+ * the rail, both manifests and their glyphs into the first load of every page
+ * of every workspace, about 2 KB, for a branch no production workspace takes.
+ */
+const ModuleSidebar = dynamic(() =>
+    import('@/components/modules/ModuleNavigation').then((m) => m.ModuleSidebar),
+);
 
 // ─── Types ───
 
@@ -250,12 +262,12 @@ export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }:
     const tenantHref = useTenantHref();
     const perms = usePermissions();
     const sections = useNavSections();
-    // Inside a granted module (Inflect Business P01.2) the module's own rail
+    // Inside a held module (Inflect Business P01.2) the module's own rail
     // replaces the product's sections; the switcher above lists the modules.
-    const rail = useModuleRail(pathname);
-    // With the module switcher drawn above them, no product section is the
-    // sidebar's first, so each keeps its top hairline.
-    const switcherDrawn = useHeldModules().length > 0;
+    const held = useHeldModules();
+    const switcherDrawn = held.length > 0;
+    const moduleHere = moduleOfPathname(pathname);
+    const inHeldModule = moduleHere !== null && held.includes(moduleHere);
     const { open: openPalette } = useCommandPalette();
     // Icon-rail mode (desktop). The mobile drawer's provider always reports
     // false, so this whole branch is desktop-only in practice.
@@ -318,23 +330,11 @@ export function SidebarContent({ user, onLogout, onNavClick, onToggleCollapse }:
 
             {/* Nav */}
             <nav className="flex-1 p-2 overflow-y-auto" aria-label={tn('mainNavigation')}>
-                <ModuleSwitcher onNavClick={onNavClick} />
-                {rail && (
-                    <NavSection title={rail.title}>
-                        {rail.items.map((item) => (
-                            <NavItem
-                                key={item.href}
-                                href={item.href}
-                                icon={item.icon}
-                                label={item.label}
-                                active={pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))}
-                                onClick={onNavClick}
-                                prefetch={false}
-                            />
-                        ))}
-                    </NavSection>
-                )}
-                {!rail && sections.map((section, idx) => (
+                {switcherDrawn && <ModuleSidebar onNavClick={onNavClick} />}
+                {/* With the module switcher drawn above them, no product
+                    section is the sidebar's first, so each keeps its top
+                    hairline. */}
+                {!inHeldModule && sections.map((section, idx) => (
                     <NavSection
                         key={idx}
                         title={section.title}

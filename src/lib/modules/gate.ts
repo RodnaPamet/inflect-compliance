@@ -132,3 +132,29 @@ export function moduleTenantAllowlist(raw: string | null | undefined): ReadonlyS
             .filter((s) => s.length > 0),
     );
 }
+
+/** The granted module a workspace page or API path is under, or `null`. */
+export function moduleOfPathname(pathname: string | null | undefined): GrantedModuleId | null {
+    if (!pathname) return null;
+    const path = classifyModulePath(pathname.split(/[?#]/)[0]);
+    return path.kind === 'module' ? path.module : null;
+}
+
+/** The tenant context's answer for the granted modules. `true` only counts. */
+export interface HeldModuleFlags {
+    readonly crm?: boolean;
+    readonly erp?: boolean;
+}
+
+/**
+ * The granted modules the workspace holds, in registry order. It lives here,
+ * beside the roots, and not with the manifests, because every page's shell and
+ * the command palette ask it: reading the manifests for it would put them in
+ * every route's first load.
+ */
+export function heldGrantedModules(flags: HeldModuleFlags | null | undefined): GrantedModuleId[] {
+    if (!flags) return [];
+    return (Object.keys(GRANTED_MODULE_ROOTS) as GrantedModuleRoot[])
+        .filter((root) => flags[root] === true)
+        .map((root) => GRANTED_MODULE_ROOTS[root]);
+}

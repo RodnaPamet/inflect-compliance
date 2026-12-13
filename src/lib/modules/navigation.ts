@@ -24,25 +24,6 @@ import { GRANTED_MODULES, classifyModulePath, type GrantedModuleId } from './gat
 import { GRANTED_MODULE_MANIFESTS } from './registry';
 import type { ModuleId, ModuleNavItem } from './manifest-types';
 
-/** The tenant context's answer for the granted modules. `true` only counts. */
-export interface HeldModuleFlags {
-    readonly crm?: boolean;
-    readonly erp?: boolean;
-}
-
-/** The granted modules the workspace holds, in registry order. */
-export function heldGrantedModules(flags: HeldModuleFlags | null | undefined): GrantedModuleId[] {
-    if (!flags) return [];
-    return GRANTED_MODULES.filter((m) => flags[GRANTED_MODULE_MANIFESTS[m].root as keyof HeldModuleFlags] === true);
-}
-
-/** The granted module a workspace page or API path is under, or `null`. */
-export function moduleOfPathname(pathname: string | null | undefined): GrantedModuleId | null {
-    if (!pathname) return null;
-    const path = classifyModulePath(pathname.split(/[?#]/)[0]);
-    return path.kind === 'module' ? path.module : null;
-}
-
 /** One switcher entry: the module and the workspace-relative page it opens. */
 export interface SwitcherEntry {
     readonly id: ModuleId;

@@ -9,13 +9,12 @@
  */
 import {
     MODULE_LOCATION_PREFIX,
-    heldGrantedModules,
     moduleLocationKey,
-    moduleOfPathname,
     moduleRail,
     rememberedHref,
     switcherEntries,
 } from '@/lib/modules/navigation';
+import { heldGrantedModules, moduleOfPathname } from '@/lib/modules/gate';
 import { CRM_MANIFEST } from '@/lib/modules/crm/manifest';
 import { ERP_MANIFEST } from '@/lib/modules/erp/manifest';
 

@@ -12,12 +12,16 @@
  * Inside a module, the sidebar shows that module's rail, read from its
  * manifest, in place of the product's sections.
  *
+ * `SidebarNav` loads this module only for a workspace that holds CRM or ERP
+ * (`ModuleSidebar`, through `next/dynamic`), so no other workspace carries the
+ * switcher, the rail, the manifests or their glyphs in its first load.
+ *
  * Both are ordinary links, so a page guarding unsaved work with
  * `useUnsavedNavigationGuard` prompts before a switch exactly as it does for
  * any sidebar link. Module links never prefetch: a module page is fetched only
  * when the person opens it, never on a sidebar mount.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
@@ -33,19 +37,15 @@ import {
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { useEdition } from '@/lib/edition/use-edition';
 import { brandNameFor } from '@/lib/edition/brand';
-import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
+import { GRANTED_MODULES, moduleOfPathname, type GrantedModuleId } from '@/lib/modules/gate';
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 import type { ModuleId } from '@/lib/modules/manifest-types';
-import {
-    heldGrantedModules,
-    moduleOfPathname,
-    moduleRail,
-    switcherEntries,
-} from '@/lib/modules/navigation';
+import { moduleRail, switcherEntries } from '@/lib/modules/navigation';
 import { NavItem } from '@/components/layout/nav-item';
 import type { NavGlyph } from '@/components/layout/nav-item';
 import { NavSection } from '@/components/layout/nav-section';
 import { forgetModule, readModuleLocation } from './module-storage';
+import { useHeldModules } from './use-held-modules';
 
 const MODULE_GLYPH: Record<ModuleId, NavGlyph> = {
     GRC: ShieldCheck,
@@ -61,14 +61,6 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     erp: SquareLayoutGrid5,
     'erp/accounting': Receipt2,
 };
-
-/** The granted modules this workspace holds, from the tenant context. */
-export function useHeldModules(): GrantedModuleId[] {
-    const { modules } = useTenantContext();
-    const crm = modules.crm === true;
-    const erp = modules.erp === true;
-    return useMemo(() => heldGrantedModules({ crm, erp }), [crm, erp]);
-}
 
 interface ModuleSwitcherProps {
     onNavClick?: () => void;
@@ -161,4 +153,38 @@ export function useModuleRail(pathname: string): { title: string; items: ModuleR
             exact: item.href === manifest.home,
         })),
     };
+}
+
+interface ModuleSidebarProps {
+    onNavClick?: () => void;
+}
+
+/**
+ * What a workspace holding a module adds to its sidebar: the switcher, and
+ * inside a held module that module's rail. The sidebar draws the product's own
+ * sections itself everywhere else, so they never wait for this to load.
+ */
+export function ModuleSidebar({ onNavClick }: ModuleSidebarProps) {
+    const pathname = usePathname() ?? '';
+    const rail = useModuleRail(pathname);
+    return (
+        <>
+            <ModuleSwitcher onNavClick={onNavClick} />
+            {rail && (
+                <NavSection title={rail.title}>
+                    {rail.items.map((item) => (
+                        <NavItem
+                            key={item.href}
+                            href={item.href}
+                            icon={item.icon}
+                            label={item.label}
+                            active={pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))}
+                            onClick={onNavClick}
+                            prefetch={false}
+                        />
+                    ))}
+                </NavSection>
+            )}
+        </>
+    );
 }

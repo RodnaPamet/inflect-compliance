@@ -17,8 +17,8 @@
  * mode, a full quota) loses the memory, never the page.
  */
 import { loadRecents, recentsStorageKey, serializeRecents } from '@/lib/palette/recents';
-import { moduleLocationKey, moduleOfPathname, rememberedHref } from '@/lib/modules/navigation';
-import type { GrantedModuleId } from '@/lib/modules/gate';
+import { moduleLocationKey, rememberedHref } from '@/lib/modules/navigation';
+import { moduleOfPathname, type GrantedModuleId } from '@/lib/modules/gate';
 
 function session(): Storage | null {
     try {
