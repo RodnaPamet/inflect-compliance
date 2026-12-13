@@ -3684,6 +3684,24 @@ undo:
   re-pointed connection would otherwise exchange a member's token through
   another directory's blueprint.
 
+**Work IQ's tools are pinned from a list the reviewer read as themselves**
+(Step 5b2, `usecases/agent-365-work-iq-tool-review.ts`, the only writer of
+`Agent365WorkIqToolCatalogue`; owner decisions 2026-12-13). Three rules there
+are easy to undo:
+
+- **A Work IQ server is never called with a stored credential.** It is an
+  `mcp-server` connection recognised by its URL host
+  (`isWorkIqServerUrl`), and `authorizationFor` refuses it, so every path
+  that would send a connection's secret (the Test button, the catalogue, a
+  run) fails rather than reach Work IQ as the workspace.
+- **The list is kept, the token never.** The reviewer's callback reads
+  `tools/list` once and keeps only the definitions, encrypted, for at most 15
+  minutes (a CHECK). Do not keep the token "to refresh the list": a new list
+  is a new sign-in.
+- **Nothing reaches a run until 5b3.** `resolveGrantedExternalTools` skips a
+  Work IQ connection, because a run has no stored credential to call it with
+  and the on-behalf-of token is wired in 5b3.
+
 ### Claude agent engines
 
 An agent builder that lets a customer set up their own agent with no CLI, and

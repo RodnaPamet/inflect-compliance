@@ -274,6 +274,7 @@ model Tenant {
   agentEntraIdentities               AgentEntraIdentity[]
   agent365TelemetryExports           Agent365TelemetryExport[]
   agent365WorkIqTokens               Agent365WorkIqToken[]
+  agent365WorkIqToolCatalogues       Agent365WorkIqToolCatalogue[]
   discoveredAgentAttributions       DiscoveredAgentAttribution[]
   workflowRunDeferrals              WorkflowRunDeferral[]
   workflowRunCheckpoints            WorkflowRunCheckpoint[]

@@ -212,6 +212,11 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  2026-12-13: no refresh token, nothing kept past the run).
     //  `usecases/agent-365-work-iq.ts` is its only reader and writer.
     Agent365WorkIqToken: ['tokenEncrypted'],
+    //  The tool definitions a reviewer read from a Work IQ server with their
+    //  own sign-in (Step 5b2), kept 15 minutes for pinning. Server-authored
+    //  text; no token. `usecases/agent-365-work-iq-tool-review.ts` is its
+    //  only writer.
+    Agent365WorkIqToolCatalogue: ['toolsJson'],
 
     // ─── JML identity writes ───────────────────────────
     //  `detail` is free text about a NAMED person's access change: the

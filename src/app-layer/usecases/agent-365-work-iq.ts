@@ -77,7 +77,7 @@ export interface WorkIqStatus {
     mayConnect: boolean;
 }
 
-interface WorkIqClient {
+export interface WorkIqClient {
     connectionId: string;
     entraTenantId: string;
     blueprintAppId: string;
@@ -86,9 +86,9 @@ interface WorkIqClient {
     scope: string;
 }
 
-const tenantDb = (ctx: RequestContext): WithDb => (fn) => runInTenantContext(ctx, fn);
+export const tenantDb = (ctx: RequestContext): WithDb => (fn) => runInTenantContext(ctx, fn);
 
-function isPerson(ctx: RequestContext): boolean {
+export function isPerson(ctx: RequestContext): boolean {
     return !ctx.apiKeyId && !ctx.agentId && (ctx.actorType === undefined || ctx.actorType === 'USER');
 }
 
@@ -106,7 +106,7 @@ function assertPersonWithWrite(ctx: RequestContext): void {
  * The workspace's one enabled Agent 365 connection with a Work IQ sign-in app.
  * Read with the connection's own rule (exactly one enabled connection).
  */
-async function readWorkIqClient(
+export async function readWorkIqClient(
     withDb: WithDb,
     tenantId: string,
 ): Promise<{ ok: true; client: WorkIqClient } | { ok: false; availability: Exclude<WorkIqAvailability, 'AVAILABLE'> }> {
@@ -194,7 +194,7 @@ export async function startWorkIqConsent(
     };
 }
 
-const EXCHANGE_OUTCOME: Record<WorkIqExchangeRefusal, WorkIqConnectOutcome> = {
+export const EXCHANGE_OUTCOME: Record<WorkIqExchangeRefusal, Exclude<WorkIqConnectOutcome, 'connected'>> = {
     EXCHANGE_REFUSED: 'exchange_failed',
     CONSENT_REQUIRED: 'consent_required',
     UNREACHABLE: 'exchange_failed',
@@ -204,7 +204,7 @@ const EXCHANGE_OUTCOME: Record<WorkIqExchangeRefusal, WorkIqConnectOutcome> = {
     UNREADABLE: 'exchange_failed',
 };
 
-const SPONSOR_OUTCOME: Record<SponsorRefusal, WorkIqConnectOutcome> = {
+export const SPONSOR_OUTCOME: Record<SponsorRefusal, Exclude<WorkIqConnectOutcome, 'connected'>> = {
     OWNER_HAS_NO_ADDRESS: 'no_directory_match',
     NO_ENTRA_DIRECTORY_SYNC: 'no_directory_match',
     OWNER_NOT_IN_DIRECTORY: 'no_directory_match',

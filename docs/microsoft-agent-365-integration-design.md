@@ -154,8 +154,25 @@ nothing the register has not granted.
   as `aud`), for the run's member (`oid`), issued to the agent identity
   (`appid`/`azp`) and in the tenant (`tid`). Nothing is stored, and no
   transaction is held across Entra. Nothing calls it yet: the claim at run
-  admission and the Work IQ connection come together in 5b2, so no run claims
-  a member's token before something uses it.
+  admission comes with the reads in 5b3, so no run claims a member's token
+  before something uses it.
+- **Work IQ's tools are reviewed with the reviewer's own sign-in** (Step 5b2,
+  `usecases/agent-365-work-iq-tool-review.ts`, the only writer of
+  `Agent365WorkIqToolCatalogue`; owner decisions of 2026-12-13). A Work IQ
+  server is an `mcp-server` connection whose URL host is
+  `workiq.svc.cloud.microsoft` (`work-iq-server.ts`); it is never called with a
+  stored credential (`authorizationFor` refuses, and the generic Test reports
+  why without contacting anything). On Agents → External tools, a person with
+  the register key signs in with Microsoft through the customer's sign-in app,
+  which asks Work IQ's scope directly, so the app must carry Work IQ's
+  delegated permissions with consent. The callback is 5a's (one redirect URI;
+  the sealed flow names its purpose and the connection), checks the account is
+  the reviewer's own as 5a does, reads `tools/list` ONCE, and keeps only the
+  definitions, encrypted, for 15 minutes (a CHECK holds the bound), never the
+  token. Approval pins from that list through the ordinary approval; without
+  one the catalogue answers 409 `WORK_IQ_TOOLS_NOT_READ`. Nothing is offered
+  to a run yet: `resolveGrantedExternalTools` skips a Work IQ connection until
+  5b3, and writes stay withheld until 5b4.
 - The building blocks the plan reuses exist:
   - the `entra-id` connection provider
     (`src/app-layer/integrations/providers/entra-id/`), a customer-owned app
@@ -386,15 +403,16 @@ One pull request per step, each with its tests and an implementation note.
   Inflect does not know about arrives as a discovered agent.
 - **Step 5 — Work IQ tools.** The spike is done (#6340). 5a is built: the
   member's own sign-in through the customer's app and the per-run token. 5b1
-  is built: the agent on-behalf-of exchange. 5b2: the unified Work IQ MCP
-  server as an external connection behind the funnel, its twelve tools
-  classified (eight reads, four writes), reads in a run, and the claim at run
-  admission. 5b3: writes (owner decisions of 2026-12-13): at AUTOMATIC a write
+  is built: the agent on-behalf-of exchange. 5b2 is built: the unified Work IQ
+  MCP server as an external connection, its tools read and pinned with the
+  reviewer's own sign-in. 5b3: reads in a run behind the funnel, on the
+  on-behalf-of token, and the claim at run admission. 5b4: writes (owner
+  decisions of 2026-12-13): at AUTOMATIC a write
   is sent inside the run as the member; at PROPOSE_ONLY it is sent when a
   person approves it, under the approver's own fresh Work IQ sign-in and in
   their name; the background external-write dispatch never sends one. The
   person pinning the tool list signs in with Microsoft for that one
-  `tools/list` read, and the token is never stored.
+  `tools/list` read, and the token is never stored (5b2).
 - **Step 6 — Teams and Outlook.** A messaging endpoint speaking the Activity
   protocol, as a new run trigger that maps the sender to a member and starts
   the agent's run with that member's authority.

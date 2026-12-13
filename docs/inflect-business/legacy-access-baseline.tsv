@@ -273,6 +273,7 @@ api	admin/agents/concurrency	PATCH	ADMIT	ADMIT	REFUSE
 api	admin/agents/discovered	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/external-tools	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/external-tools	POST	ADMIT	ADMIT	REFUSE
+api	admin/agents/external-tools/work-iq-review	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/harness-acceptances	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/harness-acceptances	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/harness-estates	GET	ADMIT	ADMIT	REFUSE

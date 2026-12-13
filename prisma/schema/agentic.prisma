@@ -5154,3 +5154,46 @@ model Agent365WorkIqToken {
   @@index([tenantId, userId])
   @@index([tenantId, expiresAt])
 }
+
+/// Microsoft Agent 365, Step 5b2 (#6340): the tool list a reviewer read from a
+/// Work IQ server with their own Microsoft sign-in, kept for 15 minutes so it
+/// can be pinned (owner decisions of 2026-12-13).
+///
+/// THE DEFINITIONS ONLY. The reviewer's token was used for that one
+/// `tools/list` read and is not kept anywhere. Work IQ answers only a
+/// person's token, so a pin cannot re-read the server as it does for other
+/// tool servers: `approveExternalToolManifest` pins from this row instead, and
+/// every run still checks the live definitions against the pin.
+///
+/// ONE WRITER: `usecases/agent-365-work-iq-tool-review.ts`
+/// (`tests/guards/agent-365-work-iq-tool-catalogue-single-write-seam.test.ts`).
+/// One row per connection; a newer read replaces it. Swept by
+/// `data-lifecycle` once expired.
+model Agent365WorkIqToolCatalogue {
+  id           String   @id @default(cuid())
+  tenantId     String
+  /// The `mcp-server` connection on Work IQ's host it was read from. No FK:
+  /// connections are disabled, not deleted, as for the pins it serves.
+  connectionId String
+  /// The member who signed in and read it.
+  readByUserId String
+  /// The advertised definitions (name, description, input schema,
+  /// annotations), JSON, encrypted by the Epic B manifest: server-authored
+  /// text, never rendered as markup.
+  toolsJson    String
+  /// How many tools the server advertised, whether the read stopped at the
+  /// cap or the cursor bound, and how many names were refused.
+  advertised   Int
+  truncated    Boolean
+  refusedNames Int
+  readAt       DateTime @default(now())
+  /// 15 minutes after `readAt`. A pin is refused against an expired row.
+  expiresAt    DateTime
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  /// One read per Work IQ server: the newest.
+  @@unique([tenantId, connectionId])
+  @@index([tenantId, expiresAt])
+}

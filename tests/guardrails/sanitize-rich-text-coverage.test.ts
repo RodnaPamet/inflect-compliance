@@ -303,6 +303,11 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'tokenEncrypted is the access token Entra issued for one agent run ' +
         '(Agent 365 Step 5a). Machine-issued, never typed by a person, never ' +
         'rendered; sanitising it would corrupt the credential.',
+    Agent365WorkIqToolCatalogue:
+        'toolsJson is the tool list a Work IQ server returned to a reviewer ' +
+        '(Agent 365 Step 5b2), machine-built JSON kept 15 minutes for pinning. ' +
+        'Never typed by a person; its hashes are what a pin records, so ' +
+        'sanitising it would make every pin disagree with the live server.',
     WorkflowRun:
         'contextJson/summary are engine-internal accumulated state — a JSON ' +
         'snapshot of read-tool outputs (tenant data already sanitised at its own ' +
