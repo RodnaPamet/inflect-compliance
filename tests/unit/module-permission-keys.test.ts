@@ -73,10 +73,17 @@ describe('withHeldModules', () => {
         expect(withHeldModules(granted, null).erp.payroll_view).toBe(false);
     });
 
-    it('a workspace holding ERP keeps the grant exactly, and gets the same object back', () => {
-        const kept = withHeldModules(granted, ['ERP']);
+    it('a workspace holding every module keeps the grant exactly, and gets the same object back', () => {
+        const kept = withHeldModules(granted, ['ERP', 'CRM']);
         expect(kept).toBe(granted);
         expect(kept.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true });
+    });
+
+    it('holding ERP alone keeps ERP\'s keys and switches CRM\'s off', () => {
+        const kept = withHeldModules(granted, ['ERP']);
+        expect(kept.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true });
+        expect(Object.values(kept.crm).every((v) => v === false)).toBe(true);
+        expect(Object.values(granted.crm).some((v) => v === true)).toBe(true);
     });
 
     it('touches no key outside a module, and never turns one on', () => {

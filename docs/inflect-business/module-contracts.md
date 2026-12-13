@@ -114,6 +114,19 @@ stays isolated, and what each module may assume about the others.
   event once. Every event records the module-rules revision it was written
   under (`MODULE_POLICY_REVISION`), and a worker running older rules refuses
   it. No module writes an event yet.
+- **CRM holds its own records (P03.1a).** `prisma/schema/crm.prisma`:
+  accounts, people (linked to accounts), company identifiers, leads and one
+  append-only timeline, every table under tenant isolation and CRM's
+  `module_visibility` policy. The `crm` permission domain (`view`,
+  `leads_manage`, `accounts_manage`, `team_manage`, `import`, `forms_manage`)
+  follows the module. The usecases (`src/app-layer/usecases/crm/`) ask CRM's
+  gate first; a private record is its owner's alone, in lists, profiles and
+  match suggestions; a lead is its owner's or a sales manager's. Converting a
+  lead claims it once, so a repeated or concurrent conversion yields one
+  customer and one conversion event; a verified company number is held once
+  per workspace, and a lead naming one converts into its holder. Contact
+  details are encrypted, with keyed lookup hashes in CRM's own domain. No
+  route or page reads them yet: the P01 preview still serves the CRM pages.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

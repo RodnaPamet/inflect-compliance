@@ -5019,6 +5019,25 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `Notification.sourceModule`, and the bell list leaves it out while the
   module is not held. A new legacy side effect that can act or show later
   about a module's record names the module and asks the same way.
+- **CRM's records** (P03.1a, `prisma/schema/crm.prisma`,
+  `src/app-layer/usecases/crm/`). Every usecase asks `crmGate` /
+  `assertCrm` first (the module gate, then one `crm.*` key; a WHO refusal
+  writes `AUTHZ_DENIED`). A PRIVATE account or person is its owner's alone:
+  every read, list and suggestion takes `visibleRecordWhere` /
+  `visiblePersonWhere`, and an unseen record is a 404, never named. A lead is
+  its owner's, all leads a `crm.team_manage` holder's. Conversion claims the
+  lead by a version bump FIRST, so a replay or a concurrent loser returns the
+  first result; the database keeps one `LEAD_CONVERTED` per lead (partial
+  unique) and a converted lead converted (trigger). A verified identifier is
+  unique per workspace, kind and jurisdiction (partial unique), never across
+  workspaces. The encrypted contact columns are named `emailAddress` /
+  `phoneNumber` / `enquiry`, never a name other models use in plaintext
+  (`email`, `phone`, `message`): a manifest field NAME is encrypted on every
+  model outside the manifest, so listing `email` would have encrypted
+  `User.email`. Their hashes are
+  `hashForLookup('crm:email:' + v)`, a domain no sign-in lookup computes. The
+  timeline is append-only (trigger admits only a key-rotation re-wrap of a
+  note; `app_user` has no DELETE).
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

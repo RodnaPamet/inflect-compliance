@@ -187,9 +187,10 @@ describe('owners', () => {
         const files = Object.entries(map.schemaFiles)
             .filter(([, owner]) => business.has(owner))
             .map(([file]) => `schemaFiles.${file}`);
-        // P01 adds pages and API routes only (P01.4 the organization pages):
-        // no model, job, role or side door belongs to a module yet. A later
-        // phase that adds one widens this list in the same diff.
+        // P01 adds pages and API routes only (P01.4 the organization pages);
+        // P03.1a gives CRM its schema file. No job, role or side door belongs
+        // to a module yet. A later phase that adds one widens this list in the
+        // same diff.
         expect([...touching, ...files].sort()).toEqual([
             'routes.api:crm',
             'routes.api:erp',
@@ -197,6 +198,7 @@ describe('owners', () => {
             'routes.org-page:erp',
             'routes.page:crm',
             'routes.page:erp',
+            'schemaFiles.crm.prisma',
         ]);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP' });
         for (const [root, owner] of Object.entries(map.reservedRoots)) {

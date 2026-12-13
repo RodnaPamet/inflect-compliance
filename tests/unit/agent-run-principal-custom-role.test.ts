@@ -19,7 +19,7 @@ jest.mock('@/lib/db/rls-middleware', () => ({
 
 import { rebuildRunContext } from '@/app-layer/usecases/workflow-runs';
 import { computePermissions } from '@/lib/tenant-context';
-import { getPermissionsForRole } from '@/lib/permissions';
+import { getPermissionsForRole, withHeldModules } from '@/lib/permissions';
 
 const EDITOR = getPermissionsForRole('EDITOR');
 
@@ -58,7 +58,8 @@ describe('the run carries the custom role a request from its principal carries',
         const ctx = await rebuildRunContext(RUN);
 
         expect(ctx?.role).toBe('READER');
-        expect(ctx?.appPermissions).toEqual(getPermissionsForRole('READER'));
+        // The workspace here holds no module, so a request switches every module key off.
+        expect(ctx?.appPermissions).toEqual(withHeldModules(getPermissionsForRole('READER'), []));
         expect(ctx?.permissions).toEqual(computePermissions('READER'));
     });
 });
@@ -108,7 +109,8 @@ describe('a built-in role is rebuilt as a request resolves it', () => {
             // used to project them from the granular set, which gave EDITOR a
             // `canAudit` its own request does not hold.
             permissions: computePermissions('EDITOR'),
-            appPermissions: EDITOR,
+            // No module is held here, so a request has every module key off.
+            appPermissions: withHeldModules(EDITOR, []),
             agentId: 'agent-1',
         });
     });
@@ -218,7 +220,7 @@ describe('a run started with a key holds the key AND the membership', () => {
         const ctx = await rebuildRunContext(RUN);
 
         expect(db.tenantApiKey.findFirst).not.toHaveBeenCalled();
-        expect(ctx?.appPermissions).toEqual(EDITOR);
+        expect(ctx?.appPermissions).toEqual(withHeldModules(EDITOR, []));
         expect(ctx).not.toHaveProperty('apiKeyId');
     });
 });
