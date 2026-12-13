@@ -425,24 +425,20 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
 
     // ── 4c. Module gate (Inflect Business P01.1) ──
     // CRM and ERP are reached only by grant (`src/lib/modules/gate.ts`), in
-    // every edition, and this gate is asked before the edition gate below
-    // because the Compliance edition admits every tenant path. A module root
-    // outside the workspace tree, or a tenant path that cannot be read, is
-    // refused for everybody. It needs no claim: the grant source until P02 is
-    // the deployment's allowlist. The server gates (`getTenantCtx`,
-    // `getLegacyCtx`, an API key's context, the `(app)` and module layouts)
-    // refuse again, and an API key never passes this block at all.
+    // every edition. A module root outside the workspace tree, or a tenant
+    // path that cannot be read, is refused here, for everybody. A module path
+    // inside a workspace is refused at 5a-module, after the tenant-access gate
+    // and the confined-role gates, so a non-member, an External auditor and a
+    // Client each meet their own refusal first, and before the edition gate,
+    // because the Compliance edition admits every tenant path. It needs no
+    // claim: the grant source until P02 is the deployment's allowlist. The
+    // server gates (`getTenantCtx`, `getLegacyCtx`, an API key's context, the
+    // `(app)` and module layouts) refuse again, and an API key never passes
+    // this block at all.
     const moduleRefusal = moduleRefusalFor(pathname);
-    if (moduleRefusal) {
+    if (moduleRefusal && moduleRefusal.kind !== 'module') {
         if (moduleRefusal.api) {
             return NextResponse.json({ error: 'not_found' }, { status: 404 });
-        }
-        if (moduleRefusal.kind === 'module') {
-            // 303: whatever the method was, the way back is a GET of the
-            // workspace's dashboard, as for a path outside the edition. A
-            // session that is not a member there meets the tenant-access gate
-            // on that request.
-            return NextResponse.redirect(new URL(editionHome(moduleRefusal.tenantSlug), req.nextUrl.origin), 303);
         }
         return new NextResponse(null, { status: 404 });
     }
@@ -509,6 +505,16 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
             }
             // 303: whatever the method was, the way back is a GET of its home.
             return NextResponse.redirect(new URL(clientHome(clientRefusedIn), req.nextUrl.origin), 303);
+        }
+
+        // ── 5a-module. Module gate for a workspace path (P01.1, see 4c) ──
+        if (moduleRefusal?.kind === 'module') {
+            if (moduleRefusal.api) {
+                return NextResponse.json({ error: 'not_found' }, { status: 404 });
+            }
+            // 303: whatever the method was, the way back is a GET of the
+            // workspace's dashboard, as for a path outside the edition.
+            return NextResponse.redirect(new URL(editionHome(moduleRefusal.tenantSlug), req.nextUrl.origin), 303);
         }
 
         // ── 5a-bis. Product edition gate (Infleqt Audit 0b) ──
