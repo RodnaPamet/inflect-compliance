@@ -1238,6 +1238,7 @@
   "externalUrl is required for EXTERNAL_LINK content type": "externalUrl е задължително за съдържание от тип EXTERNAL_LINK",
   "fileId is required": "fileId е задължително",
   "from required": "from е задължително",
+  "horizonDays must be an integer from 1 to {0}": "horizonDays трябва да е цяло число от 1 до {0}",
   "identity_reconciliation.confirm is required": "Необходимо е правото identity_reconciliation.confirm",
   "identity_reconciliation.view is required": "Необходимо е правото identity_reconciliation.view",
   "incidentAuthority must be at most {0} characters, or null to clear it.": "incidentAuthority трябва да е до {0} знака или null, за да се изчисти.",
