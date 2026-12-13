@@ -163,7 +163,12 @@ describe('assigning staff to a client', () => {
         const partner = await ctxFor(FIRM, USERS.partner);
         const compCtx = await ctxFor(COMP, USERS.compAdmin);
         expect(compCtx.edition).toBe('COMPLIANCE');
-        await expect(assignStaffToClient(compCtx, clients.acme, USERS.alice)).rejects.toThrow();
+        // A Compliance organization is refused by the edition before anything
+        // is read, for every verb (the legacy access baseline reads this).
+        const notInEdition = { status: 403, details: { reason: 'NOT_IN_EDITION' } };
+        await expect(assignStaffToClient(compCtx, clients.acme, USERS.alice)).rejects.toMatchObject(notInEdition);
+        await expect(listClientTeam(compCtx, clients.acme)).rejects.toMatchObject(notInEdition);
+        await expect(unassignStaffFromClient(compCtx, clients.acme, USERS.alice)).rejects.toMatchObject(notInEdition);
         // The partner's own firm, a workspace id that is not its client.
         await expect(assignStaffToClient(partner, `missing-${SUITE}`, USERS.alice)).rejects.toThrow(/not found/i);
     });
