@@ -380,6 +380,27 @@ export interface ModuleOutboxDispatchPayload {
     limit?: number;
 }
 
+/**
+ * Inflect Business P05.3 — send the module task reminders whose time has
+ * come. The scheduled pass names no tenant and reads every workspace's due
+ * reminders, soonest first.
+ */
+export interface TaskReminderDispatchPayload {
+    /** One workspace's reminders only (an operator re-run). Absent: every workspace. */
+    tenantId?: string;
+    limit?: number;
+}
+
+/**
+ * Inflect Business P05.3 — re-derive waiting task reminders from the current
+ * task versions. The scheduled pass names no tenant and rebuilds every
+ * workspace holding a module.
+ */
+export interface TaskReminderRebuildPayload {
+    /** One workspace only (the rollback's repair, or an operator re-run). Absent: every workspace holding a module. */
+    tenantId?: string;
+}
+
 /** #2657 — drain queued audit entries onto the hash chain. */
 export interface AuditOutboxFlushPayload {
     tenantId?: string;
@@ -990,6 +1011,10 @@ export interface JobPayloadMap {
     'notification-outbox-flush': NotificationOutboxFlushPayload;
     'audit-outbox-flush': AuditOutboxFlushPayload;
     'module-outbox-dispatch': ModuleOutboxDispatchPayload;
+    /** Inflect Business P05.3: send due module task reminders. */
+    'task-reminder-dispatch': TaskReminderDispatchPayload;
+    /** Inflect Business P05.3: re-derive waiting task reminders. */
+    'task-reminder-rebuild': TaskReminderRebuildPayload;
     /** Inflect Business P04.1: CRM applies one published deal-stage event. */
     'crm-deal-stage-changed': ModuleEventJobPayload;
     'sync-pull': SyncPullPayload;
@@ -2079,6 +2104,23 @@ export const JOB_DEFAULTS: Record<JobName, {
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 50,
         removeOnFail: 200,
+    },
+    'task-reminder-dispatch': {
+        // ONE attempt: the next pass is a minute away, and each reminder is
+        // decided under its own row lock, so a pass that dies leaves the rest
+        // waiting for it.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 50,
+        removeOnFail: 200,
+    },
+    'task-reminder-rebuild': {
+        // Idempotent: it re-derives every waiting reminder from the tasks as
+        // they are, so a retry repeats nothing.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 20,
+        removeOnFail: 100,
     },
     'crm-deal-stage-changed': {
         // Retried: the consumer stamps the event consumed in the transaction

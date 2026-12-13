@@ -5396,6 +5396,33 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   on screen, and the list, board and sheet read again after it. The
   account's Details tab shows `nextCrmAccountTask`, the earliest open task
   the reader may see.
+- **A module task's reminder is written with the task** (P05.3, U23).
+  `TaskReminder` is the notice outbox, one row per task, due version and
+  channel (unique), written by `syncModuleTaskRemindersInTx`
+  (`usecases/task-reminders.ts`) in the SAME transaction as every task
+  command that can move it (create, deadline, assignee, status, reader), and
+  planned by the pure `src/lib/tasks/reminder-schedule.ts`: an hour before a
+  timed deadline, 09:00 local on an all-day one, in the assignee's zone
+  (`UserNotificationPreference.timeZone`, Europe/Sofia by default) and moved
+  out of their quiet hours. A change re-plans the row in place or settles it
+  CANCELLED with its `outcome`, so a moved deadline leaves the old version
+  cancelled and only the current one live. Only `IN_APP` is written (CHECK
+  `TaskReminder_in_app_only`; email stays off), a SENT row is final
+  (trigger), its module must be its task's (SECURITY DEFINER trigger), and it
+  carries the task's row policies (`module_visibility`, the writer policies),
+  with no DELETE for `app_user`. The every-minute `task-reminder-dispatch`
+  takes due rows `FOR UPDATE SKIP LOCKED`, asks again AS THE RECIPIENT when
+  it sends (module held, member, may read the module, may see the task,
+  still the current due version and assignee, not closed, not past the
+  deadline), re-points a row at a new assignee, and writes ONE bell
+  (`dedupeKey` per task, version and channel), so a delayed duplicate job
+  sends nothing twice. `TASK_REMINDER_DISPATCH_ACTIVE` is the brake; the
+  daily `task-reminder-rebuild` re-plans every open module task's row from
+  its current version, which is the repair after a pause. A person sets
+  their own zone and quiet hours (`notifications/task-reminders`, a person
+  only, never a key), and CRM's My day follows that zone. Legacy tasks keep
+  the daily due email. Owning-client declines run inside
+  `runWithAuditContext` with the tenant, or the RLS tripwire logs them.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

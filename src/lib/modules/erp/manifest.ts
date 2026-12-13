@@ -25,4 +25,5 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     permissions: ['erp.payroll_view', 'erp.bank_view', 'erp.treasury_view'],
     jobs: [],
     search: [],
+    taskPage: null,
 };

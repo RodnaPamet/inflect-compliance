@@ -200,7 +200,21 @@ describe('the task engine is Platform in the ownership map', () => {
 describe('no model or enum outside the engine is a task of its own', () => {
     it('holds of the schema', () => {
         expect(shapes.length).toBeGreaterThan(200);
-        expect(engineEnums).toEqual(new Set(['TaskType', 'TaskSeverity', 'TaskPriority', 'TaskStatus', 'TaskSource', 'TaskLinkEntityType', 'TaskLinkRelation', 'GrantedModule']));
+        expect(engineEnums).toEqual(
+            new Set([
+                'TaskType',
+                'TaskSeverity',
+                'TaskPriority',
+                'TaskStatus',
+                'TaskSource',
+                'TaskLinkEntityType',
+                'TaskLinkRelation',
+                'GrantedModule',
+                // P05.3: a module task's deadline reminder is the engine's (TaskReminder).
+                'TaskReminderChannel',
+                'TaskReminderStatus',
+            ]),
+        );
         expect(judgeLookalikes(shapes, enumNames, { models: engineModels, enums: engineEnums }, KNOWN_TASK_LOOKALIKES)).toEqual([]);
     });
 

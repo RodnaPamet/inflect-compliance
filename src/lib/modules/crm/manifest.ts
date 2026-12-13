@@ -98,4 +98,5 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
     permissions: ['crm.view', 'crm.leads_manage', 'crm.accounts_manage', 'crm.team_manage', 'crm.import', 'crm.forms_manage', 'crm.deals_manage'],
     jobs: ['crm-deal-stage-changed'],
     search: [],
+    taskPage: 'crm/tasks',
 };

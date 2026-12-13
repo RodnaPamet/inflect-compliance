@@ -152,9 +152,13 @@ describe('an executor that computes a refusal must report one', () => {
             // by the next pass. 63 since `crm-deal-stage-changed` (P04.1),
             // which refuses nothing: an event already applied or one that
             // changes nothing is reported as its `outcome`, and a failure throws.
-            callSites: 63,
+            // 65 since `task-reminder-dispatch` and `task-reminder-rebuild`
+            // (P05.3), which refuse nothing: a declined reminder is the engine
+            // working, counted in `skipped` / `cancelled`, and a row or a
+            // workspace that failed is left for the next pass and counted.
+            callSites: 65,
             carryingASignal: 15,
-            withoutASignal: 48,
+            withoutASignal: 50,
         });
     });
 

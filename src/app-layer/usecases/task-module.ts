@@ -25,9 +25,13 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { TaskRepository } from '@/app-layer/repositories/TaskRepository';
 import { logEvent } from '@/app-layer/events/audit';
-import { ConflictError, forbidden, internal, notFound } from '@/lib/errors/types';
+import { ConflictError, internal, notFound } from '@/lib/errors/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { storedDeadline, type TaskDeadline } from '@/lib/tasks/deadline';
+import { bindModuleTaskWriter } from './task-module-writer';
+import { syncModuleTaskRemindersInTx } from './task-reminders';
+
+export { bindModuleTaskWriter };
 
 /**
  * A module's task is changed only through its module: CRM records a
@@ -75,21 +79,6 @@ export const MODULE_TASK_SELECT = {
 } as const satisfies Prisma.TaskSelect;
 
 export type ModuleTaskRow = Prisma.TaskGetPayload<{ select: typeof MODULE_TASK_SELECT }>;
-
-/**
- * Name the module as this transaction's task writer, after checking the
- * workspace holds it and the caller is a person. A job acting on a module
- * task (P05.3) acts as the person it names, never as the workspace.
- */
-export async function bindModuleTaskWriter(db: PrismaTx, ctx: RequestContext, moduleId: GrantedModuleId): Promise<void> {
-    if (!(ctx.heldModules ?? []).includes(moduleId)) {
-        throw notFound('Not found.', { reason: 'MODULE_NOT_GRANTED' });
-    }
-    if (!ctx.userId) {
-        throw forbidden('A module task is changed by a person.', { reason: 'MODULE_TASK_NEEDS_PERSON' });
-    }
-    await db.$executeRawUnsafe(`SELECT set_config('app.task_writer_module', $1, true)`, moduleId);
-}
 
 export interface CreateModuleTaskInput {
     title: string;
@@ -191,6 +180,7 @@ export async function createModuleTaskInTx(
             ...(input.assigneeUserId ? { targetUserId: input.assigneeUserId } : {}),
         },
     });
+    await syncModuleTaskRemindersInTx(db, ctx, moduleId, [taskId]);
     return { task: await readModuleTaskInTx(db, ctx, moduleId, taskId), replayed: false };
 }
 
@@ -247,6 +237,9 @@ export async function changeModuleTaskInTx(
         data,
     });
     if (moved.count === 0) return null;
+    // The reminder of its due version follows the task in the same
+    // transaction: closed, moved or reassigned, the old one never fires.
+    await syncModuleTaskRemindersInTx(db, ctx, moduleId, [taskId]);
     return readModuleTaskInTx(db, ctx, moduleId, taskId);
 }
 
@@ -263,7 +256,7 @@ export async function setModuleTaskReaderInTx(
     visibleToUserId: string | null,
 ): Promise<number> {
     await bindModuleTaskWriter(db, ctx, moduleId);
-    const moved = await db.task.updateMany({
+    const changing = await db.task.findMany({
         where: {
             tenantId: ctx.tenantId,
             sourceModule: moduleId as GrantedModule,
@@ -273,8 +266,13 @@ export async function setModuleTaskReaderInTx(
                 ? { visibleToUserId: { not: null } }
                 : { OR: [{ visibleToUserId: null }, { visibleToUserId: { not: visibleToUserId } }] }),
         },
-        data: { visibleToUserId },
-    });
+        select: { id: true },
+    }); // guardrail-allow: unbounded — every task about the record changes reader, or one is left readable by the wrong person
+    if (changing.length === 0) return 0;
+    const ids = changing.map((t) => t.id);
+    const moved = await db.task.updateMany({ where: { id: { in: ids }, tenantId: ctx.tenantId }, data: { visibleToUserId } });
+    // A reminder never reaches somebody who can no longer see its task.
+    await syncModuleTaskRemindersInTx(db, ctx, moduleId, ids);
     return moved.count;
 }
 
@@ -312,6 +310,7 @@ export async function reassignOpenModuleTasksInTx(
         select: { id: true, version: true },
         take: ids.length,
     });
+    await syncModuleTaskRemindersInTx(db, ctx, moduleId, ids);
     const from = new Map(before.map((t) => [t.id, t.assigneeUserId]));
     return after.map((t) => ({ id: t.id, version: t.version, fromAssigneeUserId: from.get(t.id) ?? null }));
 }

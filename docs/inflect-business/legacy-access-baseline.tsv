@@ -885,6 +885,8 @@ api	notifications/[id]	PUT	ADMIT	ADMIT	ADMIT
 api	notifications/request-status-bells	GET	ADMIT	ADMIT	ADMIT
 api	notifications/request-status-bells	PUT	REFUSE	REFUSE	ADMIT
 api	notifications/stream	GET	ADMIT	ADMIT	ADMIT
+api	notifications/task-reminders	GET	ADMIT	ADMIT	ADMIT
+api	notifications/task-reminders	PUT	ADMIT	ADMIT	ADMIT
 api	onboarding/ai-gov-assessment	GET	ADMIT	ADMIT	REFUSE
 api	onboarding/ai-gov-assessment/answers/[questionId]	PUT	ADMIT	ADMIT	REFUSE
 api	onboarding/ai-gov-assessment/complete	POST	ADMIT	ADMIT	REFUSE

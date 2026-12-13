@@ -129,6 +129,14 @@ model UserNotificationPreference {
   userId    String
   tenantId  String
   delivery  NotificationDelivery @default(IMMEDIATE)
+  /// The person's zone for reminders and "today" (Inflect Business P05.3):
+  /// Europe/Sofia until they choose another (IANA name).
+  timeZone  String               @default("Europe/Sofia")
+  /// Quiet hours, minutes after local midnight in `timeZone`: no reminder is
+  /// sent from start to end (wrapping past midnight when end < start). Both
+  /// or neither; equal values are refused.
+  quietHoursStartMinute Int?
+  quietHoursEndMinute   Int?
   createdAt DateTime             @default(now())
   updatedAt DateTime             @updatedAt
   tenant    Tenant               @relation(fields: [tenantId], references: [id])

@@ -955,6 +955,49 @@ executorRegistry.register('module-outbox-dispatch', async (payload) => {
     );
 });
 
+// ── task-reminder-dispatch ───────────────────────────────────────────
+//
+// Inflect Business P05.3. A module task's reminder row is written in the
+// transaction of the task change; this sends the due ones as in-app notices,
+// each decided again as its recipient. A declined reminder (a passed
+// deadline, a recipient who left) is the engine working, and a row left for
+// the next pass is not lost, so neither counts as failed. `tenantId` and
+// `limit` are named, not spread: a tenant-scoped re-run must stay
+// tenant-scoped.
+
+executorRegistry.register('task-reminder-dispatch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runTaskReminderDispatch } = await import('./task-reminder-dispatch');
+    const r = await runTaskReminderDispatch({ tenantId: payload.tenantId, limit: payload.limit });
+    return makeResult(
+        'task-reminder-dispatch', startedAt, startMs,
+        r.sent + r.deferred + r.cancelled + r.skipped + r.left + r.failed,
+        r.sent + r.deferred + r.cancelled + r.skipped,
+        r.left + r.failed,
+        { paused: r.paused, sent: r.sent, deferred: r.deferred, cancelled: r.cancelled, skipped: r.skipped, left: r.left, failed: r.failed },
+    );
+});
+
+// ── task-reminder-rebuild ────────────────────────────────────────────
+//
+// Inflect Business P05.3. Re-derive waiting reminders from the current task
+// versions, each person's as that person. A named `tenantId` rebuilds that
+// workspace only; the scheduled pass rebuilds every workspace that holds a
+// module.
+
+executorRegistry.register('task-reminder-rebuild', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runTaskReminderRebuild } = await import('./task-reminder-rebuild');
+    const r = await runTaskReminderRebuild({ tenantId: payload.tenantId });
+    return makeResult(
+        'task-reminder-rebuild', startedAt, startMs,
+        r.workspaces, r.workspaces - r.failedWorkspaces, r.failedWorkspaces,
+        { workspaces: r.workspaces, people: r.people, pending: r.pending, cancelled: r.cancelled, truncated: r.truncated, failedWorkspaces: r.failedWorkspaces },
+    );
+});
+
 // ── crm-deal-stage-changed ───────────────────────────────────────────
 //
 // Inflect Business P04.1. CRM's consumer of its own deal-stage events, through

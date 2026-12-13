@@ -63,6 +63,7 @@ import {
     type ModuleTaskChange,
     type ModuleTaskRow,
 } from '@/app-layer/usecases/task-module';
+import { ownReminderTimeZone } from '@/app-layer/usecases/task-reminders';
 import { assertCrm, holdsCrmKey, isRecordId, visibleDealWhere, visibleRecordWhere } from './policy';
 import { appendTimeline, assertActiveMember, crmText, pageSize } from './records';
 
@@ -683,13 +684,16 @@ export async function listCrmTasks(
     const take = pageSize(query.limit);
     const now = new Date();
     const view = query.view ?? 'open';
-    const zone = query.timeZone == null ? CRM_DEFAULT_TIME_ZONE : canonicalTimeZone(query.timeZone);
-    if (!zone) throw badRequest('That is not a time zone.', { reason: 'CRM_TASK_TIME_ZONE' });
+    const asked = query.timeZone == null ? null : canonicalTimeZone(query.timeZone);
+    if (query.timeZone != null && !asked) throw badRequest('That is not a time zone.', { reason: 'CRM_TASK_TIME_ZONE' });
     const statuses: readonly TaskStatus[] | undefined =
         view === 'done' ? DONE_STATUSES : view === 'cancelled' ? ['CANCELED'] : view === 'all' ? undefined : OPEN_STATUSES;
     const assigneeUserId =
         query.assignee === 'me' ? (ctx.userId ?? '-') : query.assignee === 'unassigned' ? null : query.assignee;
     return runInTenantReadContext(ctx, async (db) => {
+        // A zone the request names wins; otherwise the person's own (P05.3,
+        // Europe/Sofia until they choose another on the notifications page).
+        const zone = asked ?? (await ownReminderTimeZone(db, ctx));
         if (query.accountId !== undefined) await readVisibleAccount(db, ctx, query.accountId);
         if (query.dealId !== undefined) {
             if (!isRecordId(query.dealId)) throw notFound('Deal not found.', { reason: 'CRM_DEAL_NOT_FOUND' });

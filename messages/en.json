@@ -5824,6 +5824,19 @@
       "off": "Don't tell me when a request's status changes",
       "hint": "For requests you raised: submitted or taken back by the client, colleagues the client added, and other auditors' acceptances and cancellations. Comments are always shown.",
       "saveFailed": "Couldn't save. Try again."
+    },
+    "taskReminders": {
+      "title": "Task reminders",
+      "hint": "A reminder comes at 09:00 on a task's due day, or an hour before a task due at a set time. It reaches you in the app; nothing is emailed.",
+      "timeZone": "Your time zone",
+      "timeZoneHint": "Reminders and \"today\" follow it. {zone} until you choose another.",
+      "searchTimeZone": "Search time zones…",
+      "quietOn": "Quiet hours on",
+      "quietOff": "Quiet hours off",
+      "quietHint": "No reminder reaches you during quiet hours: it comes when they end, or just before they begin when the task is due before then.",
+      "quietFrom": "From",
+      "quietUntil": "Until",
+      "saveFailed": "Your reminder settings could not be saved. Try again."
     }
   },
   "admin": {
@@ -20715,7 +20728,8 @@
       "CRM_TASK_EDITED": "CRM task edited",
       "CRM_PRIVATE_NOTE_ADDED": "CRM private note added",
       "CRM_PRIVATE_NOTE_CHANGED": "CRM private note changed",
-      "CRM_PRIVATE_NOTE_DELETED": "CRM private note removed"
+      "CRM_PRIVATE_NOTE_DELETED": "CRM private note removed",
+      "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
       "access_review": "Access review",
@@ -21069,7 +21083,8 @@
       "crm_stage": "CRM pipeline stage",
       "crm_deal": "CRM deal",
       "crm_stage_change": "CRM deal stage change",
-      "crm_private_note": "CRM private note"
+      "crm_private_note": "CRM private note",
+      "task_reminder": "Task reminder"
     }
   },
   "workspaceText": {

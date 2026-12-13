@@ -137,8 +137,11 @@ describe('literal tenant paths resolve to a page', () => {
         const result = scan(sourceFiles, routes);
         expect(result.judged).toBeGreaterThan(250);
         // The skipped shapes are few and named in the header. A jump here is
-        // links moving into a shape the guard cannot read.
-        expect(result.skipped).toBeLessThanOrEqual(35);
+        // links moving into a shape the guard cannot read. 36 since P05.3: the
+        // task reminder's link names its module's task page from the manifest
+        // (`/t/${slug}/${page}`), and tests/unit/module-registry.test.ts judges
+        // that page instead.
+        expect(result.skipped).toBeLessThanOrEqual(36);
     });
 
     describe('the matcher (planted paths)', () => {

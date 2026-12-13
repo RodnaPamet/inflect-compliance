@@ -85,6 +85,15 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
         expect(outside).toEqual([]);
     });
 
+    it('links a task reminder only to one of its own static pages (P05.3)', () => {
+        // The reminder's link is `/t/<slug>/<taskPage>?task=<id>`, built by the
+        // dispatcher from this field, so the link guard cannot read it: this is
+        // where it is judged. A page on disk (the test above) and no dynamic segment.
+        if (manifest.taskPage === null) return;
+        expect(manifest.pages).toContain(manifest.taskPage);
+        expect(manifest.taskPage).not.toMatch(/\[/);
+    });
+
     it('registers exactly the background jobs named for it', () => {
         const named = Object.keys(JOB_DEFAULTS).filter((j) => j.startsWith(`${manifest.root}-`)).sort();
         expect(named).toEqual([...manifest.jobs].sort());

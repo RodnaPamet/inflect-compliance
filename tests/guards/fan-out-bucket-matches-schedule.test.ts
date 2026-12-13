@@ -108,6 +108,11 @@ const NOT_FAN_OUT_DISPATCHERS: Readonly<Record<string, string>> = {
         '`dispatchJobId`. It publishes one queued job per committed outbox ROW, whose job id is ' +
         'the row\'s own (`module-event-<id>`), so a re-run never collapses two events and never ' +
         'duplicates one. There is no bucket constant and no bucket-vs-cron relationship to check.',
+    'task-reminder-dispatch':
+        'not a per-tenant fan-out — `task-reminder-dispatch.ts` calls neither `fanOut` nor ' +
+        '`dispatchJobId`. One pass decides the due reminder ROWS, each under its own row lock, and ' +
+        'a notice is written once by its dedupe key (task, due version, channel), so two passes at ' +
+        'once still write one. There is no bucket constant and no bucket-vs-cron relationship to check.',
 };
 
 /**
