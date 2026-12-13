@@ -127,6 +127,12 @@ interface EdgeOutcome {
     refusedByEdition: boolean;
     /** Refused by the module gate (Inflect Business P01), which is asked before the edition. */
     refusedByModule: boolean;
+    /**
+     * Refused by an External auditor's own gate, which answers every path
+     * outside its namespace before the module gate does (set for module paths
+     * only).
+     */
+    refusedByOwnScope?: boolean;
 }
 
 /** A page or API path under a granted module's root (`crm`, `erp`). */
@@ -140,13 +146,21 @@ async function atEdge(token: object, pathname: string): Promise<EdgeOutcome> {
     const passed = res.headers.get('x-middleware-next') === '1';
     let refusedByEdition = false;
     if (isModulePath(pathname)) {
-        // The module gate answers first, for every edition: an API path is a
-        // 404 `not_found`, a page a 303 to the workspace's home. The edition
-        // gate never sees the request, so it never refuses it.
+        // The module gate answers before the edition, for every edition: an
+        // API path is a 404 `not_found`, a page a 303 to the workspace's home.
+        // The edition gate never sees the request, so it never refuses it. An
+        // External auditor's own gate answers before the module gate.
+        const body = pathname.startsWith('/api/')
+            ? ((await res.clone().json().catch(() => ({}))) as { error?: string })
+            : {};
+        const location = new URL(res.headers.get('location') ?? 'http://x/').pathname;
         const refusedByModule = pathname.startsWith('/api/')
-            ? res.status === 404 && ((await res.clone().json().catch(() => ({}))) as { error?: string }).error === 'not_found'
-            : res.status === 303 && new URL(res.headers.get('location') ?? 'http://x/').pathname === '/t/acme/dashboard';
-        return { passed, refusedByEdition: false, refusedByModule };
+            ? res.status === 404 && body.error === 'not_found'
+            : res.status === 303 && location === '/t/acme/dashboard';
+        const refusedByOwnScope = pathname.startsWith('/api/')
+            ? res.status === 403 && body.error === 'external_auditor_scope'
+            : res.status === 303 && location === '/t/acme/external-audit';
+        return { passed, refusedByEdition: false, refusedByModule, refusedByOwnScope };
     }
     if (pathname.startsWith('/api/')) {
         if (res.status === 403) {
@@ -259,12 +273,13 @@ describe('2b. the module gate is asked before the edition, for every edition (In
         expect(moduleUrls.some((u) => u.startsWith('/t/acme/erp'))).toBe(true);
     });
 
-    it.each(ROLES)('%s: no module path passes for a workspace holding no module, in either edition, and the module gate is what refuses it', async (role) => {
+    it.each(ROLES)('%s: no module path passes for a workspace holding no module, in either edition, and the module gate (or an External auditor\'s own gate) is what refuses it', async (role) => {
         const wrong: string[] = [];
         for (const url of moduleUrls) {
             for (const token of [tokenFor(role), tokenFor(role, 'AUDIT')]) {
                 const out = await atEdge(token, url);
-                if (out.passed || !out.refusedByModule || out.refusedByEdition) wrong.push(url);
+                const refused = role === 'EXTERNAL_AUDITOR' ? out.refusedByOwnScope : out.refusedByModule;
+                if (out.passed || !refused || out.refusedByEdition) wrong.push(url);
             }
         }
         expect(wrong).toEqual([]);
