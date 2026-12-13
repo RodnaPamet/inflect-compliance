@@ -8173,6 +8173,18 @@
             "clientSecret": {
               "label": "Клиентска тайна",
               "description": "Клиентска тайна на шаблона. Съхранява се криптирана и никога не се връща от API, не се показва в съобщение и не се записва в лог."
+            },
+            "workIqClientId": {
+              "label": "Client ID на приложението за вход в Work IQ",
+              "description": "По избор, за инструментите на Work IQ. Application (client) ID на уеб приложение във вашия тенант, през което членовете влизат. Администраторът ви го упълномощава предварително в blueprint-а. Неговият redirect URI е /api/integrations/agent-365/work-iq/callback на този сайт."
+            },
+            "workIqClientSecret": {
+              "label": "Client secret на приложението за вход в Work IQ",
+              "description": "Client secret на приложението за вход по-горе, ако използвате Work IQ. Криптира се при съхранение."
+            },
+            "workIqUserScope": {
+              "label": "Обхват на влизането в Work IQ",
+              "description": "По избор. Обхватът, който приложението за вход изисква за blueprint-а. Оставете празно за api://<client ID на blueprint-а>/access_agent."
             }
           }
         }

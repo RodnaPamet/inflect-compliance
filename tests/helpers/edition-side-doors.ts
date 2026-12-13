@@ -54,6 +54,11 @@ export const SIDE_DOORS: ReadonlyArray<{ readonly route: RegExp; readonly door: 
         door: 'integration-inbound' as const,
         refusedIn: `src/app/api/integrations/${p}/callback/route.ts`,
     })),
+    {
+        route: /^src\/app\/api\/integrations\/agent-365\/work-iq\/callback\/route\.ts$/,
+        door: 'integration-inbound',
+        refusedIn: 'src/app/api/integrations/agent-365/work-iq/callback/route.ts',
+    },
     { route: /^src\/app\/api\/t\/\[tenantSlug\]\/devices\/report\/route\.ts$/, door: 'device-report', refusedIn: 'src/lib/auth/device-token-auth.ts' },
 ];
 
