@@ -27,7 +27,7 @@ import {
     resolvePassActor,
 } from '@/app-layer/usecases/identity-pass-requester';
 import { SYSTEM_PRINCIPAL } from '@/app-layer/context-system';
-import { getPermissionsForRole } from '@/lib/permissions';
+import { getPermissionsForRole, withHeldModules } from '@/lib/permissions';
 import { resolveRoutePermission } from '@/lib/security/route-permissions';
 import { logger } from '@/lib/observability/logger';
 
@@ -78,7 +78,8 @@ describe('a requester who still holds the key', () => {
         expect(ctx.userId).toBe('user-owner');
         // The fabricated context was ADMIN for everybody. An OWNER is an OWNER.
         expect(ctx.role).toBe('OWNER');
-        expect(ctx.appPermissions).toEqual(getPermissionsForRole('OWNER'));
+        // No module is held here, so a request has every module key off.
+        expect(ctx.appPermissions).toEqual(withHeldModules(getPermissionsForRole('OWNER'), []));
         expect(ctx.appPermissions.admin.tenant_lifecycle).toBe(true);
         // A job did this for them; the trail must not read it as a click.
         expect(ctx.actorType).toBe('JOB');

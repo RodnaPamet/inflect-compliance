@@ -275,6 +275,45 @@ interface CompositeIndex {
 }
 
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
+    // ── CRM records (Inflect Business P03.1a) ───────────────────────
+    {
+        model: 'CrmAccount',
+        fields: ['tenantId', 'updatedAt'],
+        justification:
+            'usecases/crm/accounts.ts::listCrmAccounts pages the accounts list: equality on tenantId, '
+            + 'ORDER BY updatedAt DESC, id DESC with a keyset cursor, bounded take pageSize + 1. The '
+            + 'visibility terms (team or own) and the name search are residual predicates; a status '
+            + 'filter uses @@index([tenantId, status, updatedAt]). The merge suggestions read at most '
+            + '200 candidates by nameKey through @@index([tenantId, nameKey]).',
+    },
+    {
+        model: 'CrmPerson',
+        fields: ['tenantId', 'updatedAt'],
+        justification:
+            'usecases/crm/people.ts::listCrmPeople pages the people list: equality on tenantId, ORDER '
+            + 'BY updatedAt DESC, id DESC with a keyset cursor, bounded take pageSize + 1; visibility and '
+            + 'the name search are residual. The suggestions read by emailHash / phoneHash / nameKey, '
+            + 'each served by its own tenant-leading index, take 5 or 200.',
+    },
+    {
+        model: 'CrmLead',
+        fields: ['tenantId', 'createdAt'],
+        justification:
+            'usecases/crm/leads.ts::listCrmLeads pages the lead queue: equality on tenantId, ORDER BY '
+            + 'createdAt DESC, id DESC with a keyset cursor, bounded take pageSize + 1. "Mine" narrows by '
+            + 'owner (@@index([tenantId, ownerUserId, status])), a status filter by '
+            + '@@index([tenantId, status, createdAt]); an account profile reads its converted leads by '
+            + '@@index([tenantId, convertedAccountId]), take 50.',
+    },
+    {
+        model: 'CrmTimelineEvent',
+        fields: ['tenantId', 'accountId', 'createdAt'],
+        justification:
+            'usecases/crm/timeline.ts::listCrmTimeline reads one subject\'s history: equality on '
+            + 'tenantId and exactly one of accountId / personId / leadId, ORDER BY createdAt DESC, id '
+            + 'DESC with a keyset cursor, bounded take pageSize + 1. Each subject has its own '
+            + '[tenantId, <subject>, createdAt] index; the account one is named here.',
+    },
     // ── The Training list, paged (#5764 item 6) ─────────────────────
     {
         model: 'TrainingAssignment',
@@ -545,6 +584,14 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    CrmIdentifier:
+        'An account profile reads its identifiers by [tenantId, accountId], take 10 (the cap an account ' +
+        'carries), served by the unique [tenantId, accountId, kind, jurisdiction, value]; the lead ' +
+        'suggestions look a verified value up by [tenantId, kind, jurisdiction, value], its own index.',
+    CrmAccountPerson:
+        'An account profile reads its people by [tenantId, accountId] (the unique [tenantId, accountId, ' +
+        'personId] leads it) and a person profile its accounts by [tenantId, personId], its own index; ' +
+        'each take 50, sorted by createdAt over that bounded set.',
     ModuleOutboxEvent:
         'The module outbox dispatcher (Inflect Business P02.3b) reads across workspaces, never one tenant\'s ' +
         'list: published-and-unconsumed rows by publishedAt (the [publishedAt, heldBackAt, createdAt] index ' +

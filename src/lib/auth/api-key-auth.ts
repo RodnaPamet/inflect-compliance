@@ -196,6 +196,11 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     // alone, never to `manage`, so the key can manage, freeze and share nothing.
     audits:     { read: ['view'], write: ['manage', 'freeze', 'share'], workpaper_view: ['workpaper_view'] },
     reports:    { read: ['view'], write: ['export'] },
+    // CRM (Inflect Business P03). The groups mirror the role grants: `write`
+    // is a seller's work (EDITOR), `admin` the manager's (OWNER, ADMIN):
+    // assigning leads and owners, importing, intake forms. Every key here is
+    // switched off where the workspace does not hold CRM (`withHeldModules`).
+    crm:        { read: ['view'], write: ['leads_manage', 'accounts_manage'], admin: ['team_manage', 'import', 'forms_manage'] },
     // `external_tools` is its OWN action, not part of `write`. The permission
     // it carries decides whether this credential may leave the tenant at all —
     // folding it into `admin:write` would hand every key that can edit tenant

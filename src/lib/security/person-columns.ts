@@ -87,6 +87,25 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
         'phoneEncrypted',
     ],
     VendorAssessment: ['respondentEmail'],
+
+    // ─── CRM records (Inflect Business P03) ───
+    // A customer's people, and the person a lead names. The account and the
+    // lead's company name are listed too: a customer is often a sole trader
+    // trading under their own name, and the trail is immutable, so a value
+    // written there could not be erased with the record. The phone columns are
+    // not name- or e-mail-shaped; they are the same person's contact detail.
+    CrmAccount: ['name', 'nameKey'],
+    CrmPerson: ['fullName', 'nameKey', 'emailAddress', 'emailHash', 'phoneNumber', 'phoneHash'],
+    CrmLead: [
+        'companyName',
+        'companyNameKey',
+        'personName',
+        'personNameKey',
+        'emailAddress',
+        'emailHash',
+        'phoneNumber',
+        'phoneHash',
+    ],
 } as const;
 
 /**

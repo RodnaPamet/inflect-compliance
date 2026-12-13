@@ -17,7 +17,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         { href: 'crm', labelKey: 'crm.nav.home' },
         { href: 'crm/accounts', labelKey: 'crm.nav.accounts' },
     ],
-    permissions: [],
+    permissions: ['crm.view', 'crm.leads_manage', 'crm.accounts_manage', 'crm.team_manage', 'crm.import', 'crm.forms_manage'],
     jobs: [],
     search: [],
 };

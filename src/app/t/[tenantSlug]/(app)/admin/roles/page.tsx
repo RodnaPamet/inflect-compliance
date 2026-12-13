@@ -39,7 +39,8 @@ import {
     mayHoldOnBase,
 } from '@/lib/custom-role-admin-base-rule';
 import { Card, cardVariants } from '@/components/ui/card';
-import { useTenantApiUrl, useTenantHref, usePermissions } from '@/lib/tenant-context-provider';
+import { useTenantApiUrl, useTenantContext, useTenantHref, usePermissions } from '@/lib/tenant-context-provider';
+import { GRANTED_MODULE_ROOTS, type GrantedModuleRoot } from '@/lib/modules/gate';
 import { useOffersAdminApiWrite } from '@/lib/auth/use-offers-admin-api-write';
 import {
     ADMIN_MEMBERSHIP_ONLY_ADMIN_KEYS,
@@ -49,6 +50,7 @@ import {
 import {
     getPermissionsForRole,
     isRestrictedPermission,
+    moduleOfPermissionDomain,
     permissionsExceeding,
     PERMISSION_SCHEMA,
     type PermissionSet,
@@ -288,8 +290,22 @@ function PermissionGrid({
     // The restricted keys (U20) are never a role's: an OWNER grants them to a
     // person on the Members page, and the server refuses a role carrying one.
     // So the grid offers neither their columns nor a row made only of them.
-    const gridResources = (Object.keys(PERMISSION_SCHEMA) as (keyof PermissionSet)[]).filter((resource) =>
-        PERMISSION_SCHEMA[resource].some((action) => !isRestrictedPermission(resource, action)),
+    // A module's domain (`crm`, `erp_…`) is offered only where the workspace
+    // holds the module: elsewhere its keys are switched off (`withHeldModules`),
+    // and a role's stored value for one is kept, not shown.
+    const { modules } = useTenantContext();
+    const domainOffered = (resource: string) => {
+        const owner = moduleOfPermissionDomain(resource);
+        if (owner === null) return true;
+        const root = (Object.keys(GRANTED_MODULE_ROOTS) as GrantedModuleRoot[]).find(
+            (r) => GRANTED_MODULE_ROOTS[r] === owner,
+        );
+        return root !== undefined && modules?.[root] === true;
+    };
+    const gridResources = (Object.keys(PERMISSION_SCHEMA) as (keyof PermissionSet)[]).filter(
+        (resource) =>
+            domainOffered(resource) &&
+            PERMISSION_SCHEMA[resource].some((action) => !isRestrictedPermission(resource, action)),
     );
     const allActions = Array.from(
         new Set(

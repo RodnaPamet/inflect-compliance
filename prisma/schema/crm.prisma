@@ -1,0 +1,214 @@
+// Inflect Business CRM records (P03): accounts, the people at them, the
+// company identifiers they carry, leads, and the timeline of what happened.
+// Owned by the CRM module (docs/inflect-business/ownership-map.json). Read and
+// written only by CRM's usecases (src/app-layer/usecases/crm/), each of which
+// asks the module gate first; the RESTRICTIVE row policy `module_visibility`
+// on every table admits a row only to a transaction whose context holds CRM.
+//
+// Every reference between CRM tables names the tenant too
+// (`(tenantId, accountId) → CrmAccount(tenantId, id)`), so a row can never
+// point into another workspace. A person is referenced by id only
+// (`ownerUserId`, `createdByUserId`, …), checked as an ACTIVE member when
+// written.
+//
+// Personal data: a person's or lead's e-mail and phone are encrypted (Epic B)
+// and matched by their keyed lookup hash, never by value; a shared mailbox is
+// never a unique person key, so no hash is unique. The encrypted columns are
+// named `emailAddress` / `phoneNumber` / `enquiry`, never `email` / `phone` /
+// `message`: the encryption layer encrypts every manifest field NAME on a
+// model outside the manifest, so `email` here would start encrypting
+// `User.email`, `TenantInvite.email` and the rest. Names stay plaintext so
+// that search works, and are classified as person columns for the audit diff.
+
+/// A company or household the workspace has a relationship with.
+model CrmAccount {
+  id              String              @id @default(cuid())
+  tenantId        String
+  name            String
+  /// `name` lower-cased with diacritics removed, for Unicode search and match suggestions.
+  nameKey         String
+  status          CrmAccountStatus    @default(PROSPECT)
+  visibility      CrmRecordVisibility @default(TEAM)
+  ownerUserId     String?
+  source          CrmRecordSource     @default(MANUAL)
+  /// Optimistic concurrency: every update names the version it read.
+  version         Int                 @default(1)
+  createdByUserId String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  tenant         Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  people         CrmAccountPerson[]
+  identifiers    CrmIdentifier[]
+  convertedLeads CrmLead[]          @relation("CrmLeadConvertedAccount")
+  timeline       CrmTimelineEvent[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, updatedAt])
+  @@index([tenantId, status, updatedAt])
+  @@index([tenantId, nameKey])
+  @@index([tenantId, ownerUserId])
+}
+
+/// A person the workspace knows, at one or more accounts.
+model CrmPerson {
+  id              String              @id @default(cuid())
+  tenantId        String
+  fullName        String
+  /// `fullName` lower-cased with diacritics removed.
+  nameKey         String
+  /// Encrypted (Epic B). Matched only through `emailHash`. Named apart from
+  /// every other model's `email`: the encryption layer encrypts a manifest
+  /// field NAME on any model outside the manifest.
+  emailAddress    String?
+  /// Keyed lookup hash of the normalised address. Never unique: a shared mailbox is not a person.
+  emailHash       String?
+  /// Encrypted (Epic B). Matched only through `phoneHash`.
+  phoneNumber     String?
+  phoneHash       String?
+  visibility      CrmRecordVisibility @default(TEAM)
+  ownerUserId     String?
+  source          CrmRecordSource     @default(MANUAL)
+  version         Int                 @default(1)
+  createdByUserId String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  tenant         Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  accounts       CrmAccountPerson[]
+  convertedLeads CrmLead[]          @relation("CrmLeadConvertedPerson")
+  timeline       CrmTimelineEvent[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, updatedAt])
+  @@index([tenantId, nameKey])
+  @@index([tenantId, emailHash])
+  @@index([tenantId, phoneHash])
+  @@index([tenantId, ownerUserId])
+}
+
+/// A person at an account. One row per pair.
+model CrmAccountPerson {
+  id        String   @id @default(cuid())
+  tenantId  String
+  accountId String
+  personId  String
+  /// Their role at the account, as typed (a job title).
+  role      String?
+  createdAt DateTime @default(now())
+
+  tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account CrmAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade)
+  person  CrmPerson  @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, accountId, personId])
+  @@index([tenantId, personId])
+}
+
+/// A company identifier an account carries (a Bulgarian ЕИК/UIC, a VAT
+/// number). An exact match on a VERIFIED identifier is the strongest signal a
+/// conversion or an import has, so a verified identifier is unique per
+/// workspace, kind and jurisdiction (a partial unique index in the migration);
+/// two workspaces may hold the same company.
+model CrmIdentifier {
+  id               String            @id @default(cuid())
+  tenantId         String
+  accountId        String
+  kind             CrmIdentifierKind
+  /// ISO 3166-1 alpha-2, upper case.
+  jurisdiction     String
+  /// Normalised: upper case, no spaces, no separators, no country prefix.
+  value            String
+  verified         Boolean           @default(false)
+  verifiedAt       DateTime?
+  verifiedByUserId String?
+  createdAt        DateTime          @default(now())
+
+  tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account CrmAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, accountId, kind, jurisdiction, value])
+  @@index([tenantId, kind, jurisdiction, value])
+}
+
+/// A prospect not yet a customer. Converted at most once, in one transaction
+/// that creates or names the account and person; the lead stays, linked to
+/// what it became, so its source, owner, notes and history are kept.
+model CrmLead {
+  id                  String          @id @default(cuid())
+  tenantId            String
+  status              CrmLeadStatus   @default(NEW)
+  source              CrmRecordSource @default(MANUAL)
+  companyName         String?
+  /// `companyName` lower-cased with diacritics removed.
+  companyNameKey      String?
+  personName          String?
+  /// `personName` lower-cased with diacritics removed.
+  personNameKey       String?
+  /// Encrypted (Epic B).
+  emailAddress        String?
+  emailHash           String?
+  /// Encrypted (Epic B).
+  phoneNumber         String?
+  phoneHash           String?
+  /// A company number the lead CLAIMS (unverified), normalised.
+  companyNumber       String?
+  /// ISO 3166-1 alpha-2 of `companyNumber`.
+  companyJurisdiction String?
+  /// What the prospect wrote. Encrypted (Epic B), sanitised as plain text.
+  enquiry             String?
+  /// NULL: unassigned, waiting in the review queue.
+  ownerUserId         String?
+  assignedAt          DateTime?
+  /// A deduplication key: the same submission recorded twice is one lead.
+  submissionKey       String?
+  /// Why a lead was disqualified: a code, never prose.
+  disqualifiedReason  String?
+  convertedAccountId  String?
+  convertedPersonId   String?
+  convertedAt         DateTime?
+  convertedByUserId   String?
+  version             Int             @default(1)
+  createdByUserId     String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  convertedAccount CrmAccount?        @relation("CrmLeadConvertedAccount", fields: [tenantId, convertedAccountId], references: [tenantId, id], onDelete: NoAction)
+  convertedPerson  CrmPerson?         @relation("CrmLeadConvertedPerson", fields: [tenantId, convertedPersonId], references: [tenantId, id], onDelete: NoAction)
+  timeline         CrmTimelineEvent[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, submissionKey])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, ownerUserId, status])
+  @@index([tenantId, convertedAccountId])
+  @@index([tenantId, convertedPersonId])
+  @@index([tenantId, emailHash])
+}
+
+/// What happened, append only: one row per fact about an account, a person or
+/// a lead. Ids only in `dataJson`; a note's text is `body`, encrypted.
+model CrmTimelineEvent {
+  id          String          @id @default(cuid())
+  tenantId    String
+  kind        CrmTimelineKind
+  accountId   String?
+  personId    String?
+  leadId      String?
+  actorUserId String?
+  /// A note's text. Encrypted (Epic B), sanitised as plain text.
+  body        String?
+  dataJson    Json?
+  createdAt   DateTime        @default(now())
+
+  tenant  Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account CrmAccount? @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade)
+  person  CrmPerson?  @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: Cascade)
+  lead    CrmLead?    @relation(fields: [tenantId, leadId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, accountId, createdAt])
+  @@index([tenantId, personId, createdAt])
+  @@index([tenantId, leadId, createdAt])
+}
