@@ -86,10 +86,17 @@ describe('eslint-rules/module-boundaries.js — which module a path belongs to',
         expect(scope.appLayerGrantFor('CRM', 'src/app-layer/automation')).not.toBeNull();
         expect(scope.appLayerGrantFor('CRM', 'src/app-layer/automation/events.ts')).not.toBeNull();
         expect(scope.appLayerGrantFor('CRM', 'src/app-layer/usecases/risk')).toBeNull();
-        expect(scope.appLayerGrantFor('CRM', 'src/app-layer/repositories/TaskRepository')).toBeNull();
+        expect(scope.appLayerGrantFor('CRM', 'src/app-layer/repositories/RiskRepository')).toBeNull();
         // An exact entry is not a prefix: context-system is its own entry, and
         // `context-other` would be nobody's.
         expect(scope.appLayerGrantFor('CRM', 'src/app-layer/context-other')).toBeNull();
+        // The task engine is Platform: every module reaches its usecases, and
+        // only the files listed, not every task-* sibling.
+        for (const m of ['CRM', 'ERP']) {
+            expect(scope.appLayerGrantFor(m, 'src/app-layer/usecases/task.ts')).not.toBeNull();
+            expect(scope.appLayerGrantFor(m, 'src/app-layer/repositories/TaskRepository.ts')).not.toBeNull();
+        }
+        expect(scope.appLayerGrantFor('CRM', 'src/app-layer/usecases/task-source-reconcile')).toBeNull();
     });
 });
 
@@ -135,6 +142,11 @@ describe('local/module-boundaries', () => {
                 name: 'a module uses shared libraries, UI and packages freely',
                 filename: at(CRM_PAGE),
                 code: `import { Button } from '@inflect/ui/components/ui/button';\nimport { DataTable } from '@/components/ui/table';\nimport { log } from '@/lib/observability';\nimport { z } from 'zod';`,
+            },
+            {
+                name: 'a module attaches its work to the task engine through the task usecases',
+                filename: at(CRM_USECASE),
+                code: `import { createTask, addTaskLink } from '@/app-layer/usecases/task';\nimport { assertCanWriteTasks } from '@/app-layer/policies/task.policies';`,
             },
             {
                 name: 'legacy code imports legacy code, app-layer included',
@@ -227,7 +239,7 @@ describe('local/module-boundaries', () => {
             {
                 name: 'CRM imports a GRC usecase and a GRC repository',
                 filename: at(CRM_USECASE),
-                code: `import { createRisk } from '@/app-layer/usecases/risk';\nimport { TaskRepository } from '@/app-layer/repositories/TaskRepository';`,
+                code: `import { createRisk } from '@/app-layer/usecases/risk';\nimport { RiskRepository } from '@/app-layer/repositories/RiskRepository';`,
                 errors: [{ messageId: 'legacyAppLayer' }, { messageId: 'legacyAppLayer' }],
             },
             {

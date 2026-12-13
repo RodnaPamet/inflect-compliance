@@ -52,8 +52,9 @@
  *      outside the module's own tree it is GRC, Audit and Platform domain code,
  *      so a module imports from it only what PLATFORM_APP_LAYER lists, plus
  *      what FOREIGN_APP_LAYER grants that module by name, with a reason.
- *      Reusing a GRC usecase (P05 reuses Task) is such a grant: a reviewed
- *      line here, never a silent import.
+ *      Reusing a GRC usecase is such a grant: a reviewed line here, never a
+ *      silent import. The task engine is Platform, not GRC, so it is listed
+ *      in PLATFORM_APP_LAYER for every module.
  *
  * `src/app/**` route-local code is already route-private for everybody
  * (`tests/guards/route-import-boundaries.test.ts`), so it is not repeated here.
@@ -104,6 +105,15 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/jobs/types', reason: 'Job payload and executor types.' },
     { path: 'src/app-layer/jobs/queue', reason: 'Enqueueing a BullMQ job.' },
     { path: 'src/app-layer/utils/', reason: 'Shared app-layer utilities.' },
+    // The task engine is Platform (owner decision 2026-12-13): every module's
+    // work items are Tasks, attached through TaskLink. A module calls these;
+    // it never touches a task table itself (module-task-engine guardrail).
+    { path: 'src/app-layer/usecases/task', reason: 'The task engine: create, assign, link (TaskLink), status, comments, watchers.' },
+    { path: 'src/app-layer/usecases/task-checklist', reason: "A task's checklist items, re-exported by the task usecases." },
+    { path: 'src/app-layer/repositories/TaskRepository', reason: "Task writes inside a module's own transaction; key minting lives here. A caller asserts policies/task.policies and writes the task's audit row, as the usecase does." },
+    { path: 'src/app-layer/policies/task.policies', reason: 'Who may read, write, create, assign and comment on tasks.' },
+    { path: 'src/app-layer/domain/task-status', reason: 'Task status values and the transition check.' },
+    { path: 'src/app-layer/schemas/task-checklist.schemas', reason: 'The checklist item shape.' },
 ];
 
 /**

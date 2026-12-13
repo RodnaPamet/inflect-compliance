@@ -579,7 +579,9 @@ relative path:
   (the registry reading each module's manifest);
 - a module imports from `src/app-layer/` only what `PLATFORM_APP_LAYER` lists
   (the request context, the policy helpers, the audit writer, the automation
-  bus, …): never a GRC or Audit usecase or repository;
+  bus, the task engine's usecases, …): never a GRC or Audit usecase or
+  repository. The task engine is Platform because it is the layer every module
+  attaches its work to (`tests/guardrails/module-task-engine.test.ts`);
 - a path naming both modules is refused outright.
 
 **Why.** Each module must be able to ship, and be switched off, without the

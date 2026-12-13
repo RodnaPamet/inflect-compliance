@@ -18,7 +18,7 @@ or hold a foreign key into an ERP model, and every check stayed green.
 
 ## Design
 
-Five checks, each at the layer that can see its subject:
+Six checks, each at the layer that can see its subject:
 
 | Check | Where | Holds |
 | --- | --- | --- |
@@ -26,6 +26,7 @@ Five checks, each at the layer that can see its subject:
 | `module-data-access` | guardrail (Ratchets) | Prisma delegate calls and raw SQL: module code touches its own and Platform models, reads (never writes, never raw) a model shared with it; legacy code touches no CRM or ERP model |
 | `module-schema-relations` | guardrail | foreign keys: a CRM or ERP model points only at its own, Platform, or a GRC/Audit model shared with it, never by cascade; CRM and ERP never point at each other; a legacy model never points at a module model |
 | `module-route-placement` | guardrail | a route's path and its owner in the map agree both ways; a schema file is owned by CRM or ERP exactly when it is named for it; a job is owned by CRM or ERP exactly when its name starts `crm-` or `erp-` |
+| `module-task-engine` | guardrail | the task engine is Platform in the map (`tasks.prisma`, every `tasks` route, every `task-…` job); no model or enum outside it is a task of its own (a name that says task, or a due date plus an assignee); a module attaches to tasks through `TaskLink`, never a key into the task tables, and the engine grows no new key into a domain model; module code never touches a task table, and every module may import the task usecases |
 | Change class | workflow step | the files that decide module access are SIGNIFICANT; a widened legacy-access row is declared in the PR body; a module row that a PR adds or widens never admits a profile without the module |
 
 One rule decides which module a path belongs to, in
@@ -47,7 +48,8 @@ and registers it is all it takes for the guards to start judging it.
 | `eslint-rules/rules/module-boundaries.js` | the import rule |
 | `eslint-rules/__tests__/module-boundaries.test.ts`, `module-boundaries.config.test.ts` | RuleTester cases, and planted files linted with the real config |
 | `tests/helpers/module-boundaries.ts` | model ownership, the AST scan of data access, the judgements |
-| `tests/guardrails/module-data-access.test.ts`, `module-schema-relations.test.ts`, `module-route-placement.test.ts` | the three guardrails, each with fixtures proving its rule |
+| `tests/guardrails/module-data-access.test.ts`, `module-schema-relations.test.ts`, `module-route-placement.test.ts`, `module-task-engine.test.ts` | the four guardrails, each with fixtures proving its rule |
+| `docs/inflect-business/ownership-map.json`, `ownership-map.md` | the task engine moved from GRC (shared with Audit) to Platform |
 | `scripts/check-legacy-access-widening.mjs` | the widening gate, self-tested |
 | `scripts/check-significant-change-analysis.mjs` | module-access paths added to `SIGNIFICANT_PATHS` |
 | `.github/workflows/ci.yml` | two steps in the `Change class` job |
@@ -81,6 +83,26 @@ and registers it is all it takes for the guards to start judging it.
   legacy profile) belongs with P01's gate, once it is true.
 - **The comparison is against the merge base**, not the base branch's tip, so
   a stale branch does not read as undoing what `main` changed since.
+- **The task engine is Platform, and the glue** (owner decision, 2026-12-13:
+  "the task engine spans all modules ... the sticking glue between all
+  modules, current and future"). P00 had filed tasks as GRC shared with Audit,
+  with a note that CRM activities and ERP approvals would keep their own until
+  a contract existed; that is exactly the fork the decision rules out. So the
+  map moves `tasks.prisma`, the `tasks` routes and `task-due-notification` to
+  Platform (no baseline row moves: every legacy profile already reached
+  `/tasks`), the task usecases, repository, policies, status domain and
+  checklist schema join `PLATFORM_APP_LAYER` for every module, and the
+  guardrail holds the rest. Module code may import `TaskRepository` to write a
+  task inside its own transaction (key minting lives there), but never touches
+  a task table itself: the engine's invariants (keys, transitions,
+  sanitisation, notifications, audit) live in that code, not in the table.
+  The fork test is a name OR a shape (a due date and an assignee), because a
+  CRM "activity" with `dueAt` and `assigneeUserId` is a task whatever it is
+  called; an invoice's due date alone, or an assignment timestamp, is not.
+  The legacy look-alikes (`ControlTemplateTask`, `Finding`, `TaskPhase`) are
+  listed with their reasons and the list only shrinks. Which records a caller
+  sees through a task (the intersection of the workspace's modules and each
+  linked record's read rule) is the contract's, in `module-contracts.md`.
 - **An unclassified profile column fails.** A new profile column (a CRM
   workspace, say) changes which rows may admit it; reading it as legacy or as
   all-modules would each be a guess.

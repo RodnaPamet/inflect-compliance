@@ -4811,8 +4811,8 @@ job, schema file, role and side door (P00, #6347). A file belongs to a module
 when a segment of its path is `crm` / `erp` or starts `crm-` / `erp-`
 (`eslint-rules/module-boundaries.js`, the ONE rule every check reads); any
 other file is legacy, so misplaced module code can reach neither a module's
-internals nor its tables. Four checks hold the line, none with an allowlist
-beyond the two empty, reviewed grant lists:
+internals nor its tables. Five checks hold the line, none with an allowlist
+beyond the two empty, reviewed grant lists and the task look-alikes:
 
 - **Imports** (`local/module-boundaries`): another module only through its
   contract (`src/lib/modules/<m>/contract.ts` or `contract/**`); a contract
@@ -4829,6 +4829,15 @@ beyond the two empty, reviewed grant lists:
   into a module, none by cascade into a shared GRC/Audit model; a route's path
   and its owner agree; a schema file is named for its module; a module job is
   named `crm-…` / `erp-…`.
+- **The task engine is the glue** (`module-task-engine`; owner decision
+  2026-12-13): `tasks.prisma`, every `tasks` route and every `task-…` job are
+  PLATFORM, so every module, current and future, reaches them. No model or
+  enum outside `tasks.prisma` is a task of its own (a name that says task, or
+  a due date plus an assignee); a module's work items are Tasks, attached to
+  its records through `TaskLink` and the task usecases (which every module may
+  import), never a key from a module model into a task table and never a
+  delegate call or raw SQL on one. The engine grows no new key into a domain
+  model either. The legacy look-alikes are listed with reasons and only shrink.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

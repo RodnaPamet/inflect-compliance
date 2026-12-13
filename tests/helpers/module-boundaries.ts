@@ -12,7 +12,9 @@
  * ═══ THE RULES ═══
  *
  *   Code of a module (CRM or ERP) may touch a model owned by
- *     - its own module, or PLATFORM: read and write;
+ *     - its own module, or PLATFORM: read and write (the task engine's tables
+ *       excepted: a module reaches them only through the task usecases, held
+ *       by `tests/guardrails/module-task-engine.test.ts`);
  *     - another module that lists it in `shared` (a `modelOverrides` entry in
  *       the map): READ only. The owner holds the write authority (rule 1 of
  *       the map), so a shared module writes through the owner's usecase,
@@ -37,7 +39,15 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 
-import { readOwnershipMap, modelsBySchemaFile, type Module } from './module-ownership';
+import {
+    readOwnershipMap,
+    modelsBySchemaFile,
+    routeId,
+    routeTemplateId,
+    type Module,
+    type OwnershipMap,
+    type RouteOnDisk,
+} from './module-ownership';
 import { parseSchemaModels } from './prisma-schema-models';
 import { REPO_ROOT } from './repo-files';
 
@@ -70,6 +80,19 @@ export function modelOwnership(): Map<string, ModelOwnership> {
         }
     }
     return out;
+}
+
+/** The map's owner of one route: its override, its root, or its reserved root. */
+export function mapRouteOwner(
+    map: OwnershipMap,
+    route: Pick<RouteOnDisk, 'surface' | 'key' | 'template'>,
+): string | undefined {
+    const firstSegment = route.key.split('/')[0];
+    return (
+        map.routeOverrides[routeTemplateId(route)]?.owner ??
+        map.routes[routeId(route)]?.owner ??
+        map.reservedRoots[firstSegment]
+    );
 }
 
 /** Prisma's client delegate for a model: the name with its first letter lower-cased. */

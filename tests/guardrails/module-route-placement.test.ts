@@ -34,32 +34,20 @@
  */
 import {
     readOwnershipMap,
-    routeId,
     routePopulation,
-    routeTemplateId,
     type OwnershipMap,
     type RouteOnDisk,
 } from '../helpers/module-ownership';
-import { modelOwnership, moduleOfPath, modulesOfPath } from '../helpers/module-boundaries';
+import { mapRouteOwner, modelOwnership, moduleOfPath, modulesOfPath } from '../helpers/module-boundaries';
 import { modelsBySchemaFile } from '../helpers/module-ownership';
 
 const isPathModule = (m: string | undefined): m is 'CRM' | 'ERP' => m === 'CRM' || m === 'ERP';
-
-/** The map's owner of one route: its override, its root, or its reserved root. */
-function mapOwner(map: OwnershipMap, route: Pick<RouteOnDisk, 'surface' | 'key' | 'template'>): string | undefined {
-    const firstSegment = route.key.split('/')[0];
-    return (
-        map.routeOverrides[routeTemplateId(route)]?.owner ??
-        map.routes[routeId(route)]?.owner ??
-        map.reservedRoots[firstSegment]
-    );
-}
 
 function routeProblems(map: OwnershipMap, routes: readonly Pick<RouteOnDisk, 'surface' | 'key' | 'template' | 'rel'>[]): string[] {
     const problems: string[] = [];
     for (const route of routes) {
         const byPath = moduleOfPath(route.rel);
-        const byMap = mapOwner(map, route);
+        const byMap = mapRouteOwner(map, route);
         if (modulesOfPath(route.rel).length > 1) problems.push(`${route.rel}: names both CRM and ERP`);
         else if (byPath !== null && byMap !== byPath) problems.push(`${route.rel}: under a ${byPath} path, owned by ${byMap ?? 'nobody'} in the map`);
         else if (isPathModule(byMap) && byPath !== byMap) problems.push(`${route.rel}: owned by ${byMap} in the map, not under a ${byMap} path`);
