@@ -1,56 +1,50 @@
 'use client';
 
 /**
- * The CRM accounts list (Inflect Business P01.3). Synthetic rows, filtered by
- * status, segment and a live search. Opening a row puts it in the URL
- * (`?account=<id>`), beside the filters, so the module switcher's remembered
- * location returns to the same filtered list with the same account open after
- * a visit to another module.
+ * The CRM customer list (Inflect Business P03.2b): every account the caller
+ * may see (the team's, and their own private ones), filtered by status and
+ * searched by name on the server. Opening a row goes to the account's
+ * profile. The filters and the search live in the URL, so the module
+ * switcher's remembered location brings the same list back.
  */
-import { useCallback, useMemo } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useCallback, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { Plus } from 'lucide-react';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { createColumns } from '@/components/ui/table';
-import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
+import { Button } from '@/components/ui/button';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Sheet } from '@/components/ui/sheet';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { OfficeBuilding } from '@inflect/ui/components/ui/icons/glyphs/office-building';
-import type { CrmPreviewAccount } from '@/app-layer/usecases/crm/accounts-preview';
-import { buildCrmAccountFilters, CRM_ACCOUNT_FILTER_KEYS } from './filter-defs';
+import { useGuardedPush } from '@/lib/nav/use-guarded-push';
+import { ACCOUNT_STATUS_VARIANT, type CrmAccountRow, type CrmPage } from '../_shared/crm-ui';
+import { useCrmHref, useCrmT, useMemberName } from '../_shared/use-crm-ui';
+import { useCrmList } from '../_shared/use-crm-list';
+import { LoadMoreFooter } from '../_shared/LoadMoreFooter';
+import { accountListPath, accountListQuery, buildCrmAccountFilters, CRM_ACCOUNT_FILTER_KEYS } from './filter-defs';
+import { AccountFormModal } from './AccountFormModal';
 
 interface Props {
-    accounts: CrmPreviewAccount[];
-}
-
-const STATUS_VARIANT: Record<CrmPreviewAccount['status'], StatusBadgeVariant> = {
-    ACTIVE: 'success',
-    PROSPECT: 'info',
-    DORMANT: 'neutral',
-};
-
-type Translate = (key: string, values?: Record<string, unknown>) => string;
-
-function useModuleT(): Translate {
-    const t = useTranslations('modules');
-    return t as unknown as Translate;
+    initial: CrmPage<CrmAccountRow>;
+    /** The API path the server read `initial` with. */
+    initialPath: string;
+    initialFilters: Record<string, string>;
+    mayCreate: boolean;
 }
 
 /** One filter definition for the provider and the toolbar, so the two cannot drift. */
 function useFilterDefs() {
-    const t = useModuleT();
+    const t = useCrmT();
     const tGroup = useTranslations('common.filterGroups');
-    return useMemo(
-        () => buildCrmAccountFilters(t, (k) => tGroup(k as Parameters<typeof tGroup>[0])),
-        [t, tGroup],
-    );
+    return useMemo(() => buildCrmAccountFilters(t, (k) => tGroup(k as Parameters<typeof tGroup>[0])), [t, tGroup]);
 }
 
 export function AccountsClient(props: Props) {
     const filters = useFilterDefs();
-    const filterCtx = useFilterContext(filters, [...CRM_ACCOUNT_FILTER_KEYS]);
+    const filterCtx = useFilterContext(filters, [...CRM_ACCOUNT_FILTER_KEYS], { serverFilters: props.initialFilters });
     return (
         <FilterProvider value={filterCtx}>
             <AccountsInner {...props} />
@@ -58,144 +52,120 @@ export function AccountsClient(props: Props) {
     );
 }
 
-function AccountsInner({ accounts }: Props) {
-    const t = useModuleT();
-    const locale = useLocale();
-    const router = useRouter();
-    const pathname = usePathname();
-    const searchParams = useSearchParams();
+function AccountsInner({ initial, initialPath, mayCreate }: Props) {
+    const t = useCrmT();
+    const href = useCrmHref();
+    const push = useGuardedPush();
     const filterDefs = useFilterDefs();
     const { state, hasActive, search } = useFilters();
-    const term = search.trim().toLowerCase();
-    const money = useMemo(
-        () => new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }),
-        [locale],
-    );
-    const countryName = useMemo(() => {
-        const names = new Intl.DisplayNames([locale], { type: 'region' });
-        return (code: string) => names.of(code) ?? code;
-    }, [locale]);
+    const ownerName = useMemberName(t('crm.common.unknownMember'));
+    const [creating, setCreating] = useState(false);
 
-    const rows = useMemo(() => {
-        const statuses = (state.status ?? []) as string[];
-        const segments = (state.segment ?? []) as string[];
-        return accounts.filter((a) => {
-            if (statuses.length && !statuses.includes(a.status)) return false;
-            if (segments.length && !segments.includes(a.segment)) return false;
-            return !term || a.name.toLowerCase().includes(term);
-        });
-    }, [accounts, state.status, state.segment, term]);
-
-    const openId = searchParams?.get('account') ?? null;
-    const open = openId ? accounts.find((a) => a.id === openId) ?? null : null;
-
-    const setOpen = useCallback(
-        (id: string | null) => {
-            const params = new URLSearchParams(searchParams?.toString() ?? '');
-            if (id) params.set('account', id);
-            else params.delete('account');
-            const qs = params.toString();
-            router.replace(`${pathname}${qs ? `?${qs}` : ''}`, { scroll: false });
-        },
-        [router, pathname, searchParams],
-    );
+    const query = useMemo(() => accountListQuery({ status: state.status?.[0], q: search }), [state.status, search]);
+    const path = accountListPath(query);
+    const pageAfter = useCallback((cursor: string) => accountListPath(query, cursor), [query]);
+    const list = useCrmList<CrmAccountRow>(path, pageAfter, { path: initialPath, page: initial });
+    const filtered = hasActive || Boolean(query.q);
 
     const columns = useMemo(
         () =>
-            createColumns<CrmPreviewAccount>([
+            createColumns<CrmAccountRow>([
                 {
                     id: 'name',
                     header: t('crm.accounts.colName'),
                     accessorFn: (r) => r.name,
-                    cell: ({ row }) => <span className="font-medium text-content-default">{row.original.name}</span>,
-                },
-                {
-                    id: 'segment',
-                    header: t('crm.accounts.colSegment'),
-                    accessorFn: (r) => r.segment,
-                    cell: ({ row }) => <span className="text-content-muted">{t(`crm.accounts.segment.${row.original.segment}`)}</span>,
-                },
-                {
-                    id: 'country',
-                    header: t('crm.accounts.colCountry'),
-                    accessorFn: (r) => r.country,
-                    cell: ({ row }) => <span className="text-content-muted">{countryName(row.original.country)}</span>,
+                    cell: ({ row }) => (
+                        <span className="font-medium text-content-default">
+                            {row.original.name}
+                            {row.original.visibility === 'PRIVATE' && (
+                                <span className="ml-2 text-xs text-content-muted">{t('crm.common.private')}</span>
+                            )}
+                        </span>
+                    ),
                 },
                 {
                     id: 'status',
                     header: t('crm.accounts.colStatus'),
                     accessorFn: (r) => r.status,
                     cell: ({ row }) => (
-                        <StatusBadge variant={STATUS_VARIANT[row.original.status]}>
+                        <StatusBadge variant={ACCOUNT_STATUS_VARIANT[row.original.status]}>
                             {t(`crm.accounts.status.${row.original.status}`)}
                         </StatusBadge>
                     ),
                 },
                 {
-                    id: 'opportunities',
-                    header: t('crm.accounts.colOpportunities'),
-                    accessorFn: (r) => r.openOpportunities,
-                    cell: ({ row }) => <span className="tabular-nums">{row.original.openOpportunities}</span>,
+                    id: 'owner',
+                    header: t('crm.accounts.colOwner'),
+                    accessorFn: (r) => r.ownerUserId ?? '',
+                    cell: ({ row }) => (
+                        <span className="text-content-muted">{ownerName(row.original.ownerUserId) ?? t('crm.common.noOwner')}</span>
+                    ),
                 },
                 {
-                    id: 'lastActivity',
-                    header: t('crm.accounts.colLastActivity'),
-                    accessorFn: (r) => r.lastActivityAt,
-                    cell: ({ row }) => <span className="whitespace-nowrap text-content-muted">{formatDate(row.original.lastActivityAt)}</span>,
+                    id: 'source',
+                    header: t('crm.accounts.colSource'),
+                    accessorFn: (r) => r.source,
+                    cell: ({ row }) => <span className="text-content-muted">{t(`crm.common.source.${row.original.source}`)}</span>,
+                },
+                {
+                    id: 'updated',
+                    header: t('crm.accounts.colUpdated'),
+                    accessorFn: (r) => r.updatedAt,
+                    cell: ({ row }) => <span className="whitespace-nowrap text-content-muted">{formatDate(row.original.updatedAt)}</span>,
                 },
             ]),
-        [t, countryName],
+        [t, ownerName],
     );
 
     return (
-        <EntityListPage<CrmPreviewAccount>
+        <EntityListPage<CrmAccountRow>
             header={{
                 title: t('crm.accounts.title'),
-                description: `${t('crm.accounts.description', { total: accounts.length })} · ${t('preview.badge')}`,
+                description: t('crm.accounts.description'),
+                actions: mayCreate ? (
+                    <Button variant="secondary" icon={<Plus />} onClick={() => setCreating(true)} id="crm-account-new">
+                        {t('crm.accounts.newAccount')}
+                    </Button>
+                ) : undefined,
             }}
             filters={{
                 defs: filterDefs,
                 searchId: 'crm-accounts-search',
                 searchPlaceholder: t('crm.accounts.searchPlaceholder'),
             }}
+            banner={
+                list.failed ? (
+                    <InlineNotice variant="error" id="crm-accounts-error">
+                        {t('crm.common.loadFailed')}
+                    </InlineNotice>
+                ) : undefined
+            }
             table={{
-                data: rows,
+                data: list.rows,
                 columns,
                 getRowId: (r) => r.id,
-                onRowClick: (row) => setOpen(row.original.id),
+                onRowClick: (row) => push(href(`crm/accounts/${row.original.id}`)),
                 selectionEnabled: false,
                 'data-testid': 'crm-accounts-table',
                 resourceName: (plural) => (plural ? t('crm.accounts.resourcePlural') : t('crm.accounts.resourceSingular')),
                 emptyState: (
                     <EmptyState
                         icon={OfficeBuilding}
-                        title={hasActive || term ? t('crm.accounts.emptyMatchingTitle') : t('crm.accounts.emptyTitle')}
-                        description={hasActive || term ? t('crm.accounts.emptyMatchingDesc') : t('crm.accounts.emptyDesc')}
+                        title={filtered ? t('crm.accounts.emptyMatchingTitle') : t('crm.accounts.emptyTitle')}
+                        description={filtered ? t('crm.accounts.emptyMatchingDesc') : t('crm.accounts.emptyDesc')}
                     />
                 ),
             }}
+            tableFooter={<LoadMoreFooter list={list} id="crm-accounts-more" />}
         >
-            {open && (
-                <Sheet open onOpenChange={(v) => { if (!v) setOpen(null); }} size="md" title={open.name}>
-                    <Sheet.Header title={open.name} description={t('crm.accounts.detail.synthetic')} />
-                    <Sheet.Body>
-                        <dl className="grid grid-cols-2 gap-default text-sm" data-testid="crm-account-detail">
-                            <dt className="text-content-muted">{t('crm.accounts.colSegment')}</dt>
-                            <dd>{t(`crm.accounts.segment.${open.segment}`)}</dd>
-                            <dt className="text-content-muted">{t('crm.accounts.colCountry')}</dt>
-                            <dd>{countryName(open.country)}</dd>
-                            <dt className="text-content-muted">{t('crm.accounts.colStatus')}</dt>
-                            <dd>{t(`crm.accounts.status.${open.status}`)}</dd>
-                            <dt className="text-content-muted">{t('crm.accounts.colOpportunities')}</dt>
-                            <dd className="tabular-nums">{open.openOpportunities}</dd>
-                            <dt className="text-content-muted">{t('crm.accounts.colPipeline')}</dt>
-                            <dd className="tabular-nums">{money.format(open.pipelineValueEur)}</dd>
-                            <dt className="text-content-muted">{t('crm.accounts.colLastActivity')}</dt>
-                            <dd>{formatDate(open.lastActivityAt)}</dd>
-                        </dl>
-                    </Sheet.Body>
-                </Sheet>
-            )}
+            <AccountFormModal
+                open={creating}
+                onClose={() => setCreating(false)}
+                onDone={(id) => {
+                    setCreating(false);
+                    push(href(`crm/accounts/${id}`));
+                }}
+            />
         </EntityListPage>
     );
 }

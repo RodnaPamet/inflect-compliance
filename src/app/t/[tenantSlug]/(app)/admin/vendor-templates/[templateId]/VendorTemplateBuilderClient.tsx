@@ -1051,8 +1051,12 @@ function AddSectionForm({ onSubmit }: { onSubmit: (title: string) => Promise<boo
                     maxLength={500}
                 />
             </FormField>
+            {/* SECONDARY (Inflect Business P03.2b): an inline add inside the
+                builder, beside the list it grows; the page's one primary is
+                Publish. Pays for a CRM form's save under
+                `primary-secondary-ratio`. */}
             <Button
-                variant="primary"
+                variant="secondary"
                 icon={<Plus />}
                 type="submit"
                 disabled={busy || !title.trim()}
@@ -1405,8 +1409,12 @@ function QuestionForm({
             )}
 
             <div className="flex items-center gap-tight">
+                {/* SECONDARY (Inflect Business P03.2b): the inline question
+                    form's submit, inside its section, as the section add
+                    above. Pays for a CRM form's save under
+                    `primary-secondary-ratio`. */}
                 <Button
-                    variant="primary"
+                    variant="secondary"
                     size="sm"
                     icon={busy || isEdit ? undefined : <Plus />}
                     type="submit"

@@ -14,6 +14,9 @@
  *      scope, an agent not granted the tool, a principal without the key.
  *   3. TWO TENANTS: one tenant's key reads its own register and none of the
  *      other's.
+ *   4. THE OPERATION FACTS (scanent #86) are each tenant's own: one tenant's
+ *      decision log and kill drill meet its agent's H4 facts and none of the
+ *      other tenant's.
  */
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -229,6 +232,14 @@ describeFn('get_harness_register, end to end', () => {
                     await tx.$executeRawUnsafe(`DELETE FROM "TenantMembership" WHERE "tenantId" = $1`, t);
                 })
                 .catch(() => {});
+            // The decision log is append-only by trigger; the suite's own rows go with replication off.
+            await prisma
+                .$transaction(async (tx) => {
+                    await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+                    await tx.$executeRawUnsafe(`DELETE FROM "AiDecisionLog" WHERE "tenantId" = $1`, t);
+                })
+                .catch(() => {});
+            await prisma.agentKillSwitchDrill.deleteMany({ where: { tenantId: t } }).catch(() => {});
             await prisma.agentServicePrincipalConfirmation.deleteMany({ where: { tenantId: t } }).catch(() => {});
             await prisma.discoveredAgent.deleteMany({ where: { tenantId: t } }).catch(() => {});
             await prisma.agentRiskAssessment.deleteMany({ where: { tenantId: t } }).catch(() => {});
@@ -368,6 +379,53 @@ describeFn('get_harness_register, end to end', () => {
             for (const id of Object.values(ids[TENANT_B])) expect(textA).not.toContain(id);
             for (const id of Object.values(ids[TENANT_A])) expect(textB).not.toContain(id);
             expect(textB).toContain(ids[TENANT_B].target);
+        });
+    });
+
+    describe('4. the operation facts are each tenant\'s own', () => {
+        it('one tenant\'s decision log and kill drill meet its agent\'s facts and none of the other\'s', async () => {
+            const a = ids[TENANT_A];
+            const now = new Date();
+            for (const ageDays of [40, 1]) {
+                await prisma.aiDecisionLog.create({
+                    data: {
+                        tenantId: TENANT_A,
+                        feature: 'agentic',
+                        provider: 'test',
+                        inputDigest: `digest-${ageDays}`,
+                        agentId: a.target,
+                        createdAt: new Date(now.getTime() - ageDays * DAY),
+                    },
+                });
+            }
+            await prisma.agentKillSwitchDrill.create({
+                data: {
+                    tenantId: TENANT_A,
+                    jobRunId: `drill-${SUITE}`,
+                    startedAt: new Date(now.getTime() - 2 * DAY),
+                    completedAt: new Date(now.getTime() - 2 * DAY),
+                    outcome: 'PASSED',
+                    scopesHonoured: ['PLATFORM', 'TENANT', 'AGENT'],
+                    toolCallsAfterKill: 0,
+                    detail: 'drill',
+                },
+            });
+            const readAs = (tenantId: string) =>
+                readHarnessRegisterForScanner(
+                    makeRequestContext('OWNER', { tenantId, tenantSlug: tenantId, userId: ids[tenantId].owner }),
+                    { now },
+                );
+            const targetOf = (view: HarnessRegisterView, id: string) => view.agents.find((x) => x.registeredAgentId === id)!;
+            const viewA = await readAs(TENANT_A);
+            const viewB = await readAs(TENANT_B);
+            expect(targetOf(viewA, a.target).operation.decisionLog).toMatchObject({ met: true, countInWindow: 1 });
+            expect(targetOf(viewA, a.target).operation.killDrill).toMatchObject({ met: true, tenantFact: true });
+            const b = targetOf(viewB, ids[TENANT_B].target).operation;
+            expect(b.decisionLog).toMatchObject({ met: false, firstAt: null, countInWindow: 0 });
+            expect(b.killDrill).toMatchObject({ met: false, lastAt: null });
+            // Every agent carries the block, and no fact names a person.
+            for (const agent of [...viewA.agents, ...viewB.agents]) expect(agent.operation).toBeDefined();
+            expect(JSON.stringify(viewA)).not.toContain('@example.test');
         });
     });
 });

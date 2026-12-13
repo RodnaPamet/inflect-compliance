@@ -986,14 +986,18 @@ const SINK_FLOOR = 30;
 // failure the closed outcome code and an error class name of ours. The tool
 // definitions themselves go only to the encrypted column; no name, description
 // or schema from the server reaches a sink.
-// 267 -> 274 on 2026-12-13 (#6341, Agent 365 step 6b). Seven holes, all
+// 267 -> 268 on 2026-12-13 (#6340, Agent 365 step 5b3). One hole, `identifier
+// bound elsewhere`, in `workflow-runs.ts`: the Work IQ claim's log line carries
+// the new run's id and the claim's closed outcome code. Nothing a member,
+// Microsoft or a model wrote reaches it.
+// 268 -> 275 on 2026-12-13 (#6341, Agent 365 step 6b). Seven holes, all
 // `identifier bound elsewhere`, in `agent-365-messages.ts`: the door's warn
 // line (the workspace id and a closed code from the check that refused) and
 // the decision's two audit rows (the record's id, the identity's and agent's
 // ids, the member's id where there is one, closed codes). Every field is named
 // at the sink; the first draft spread a field bag and conditional objects, and
 // those were removed rather than registered. The message itself reaches no sink.
-const MEASURED_HOLES = 274;
+const MEASURED_HOLES = 275;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field

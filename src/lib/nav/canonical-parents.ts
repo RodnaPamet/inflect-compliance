@@ -57,6 +57,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.auditWorkpapers',
     'parentLabels.auditEvidenceRequests',
     'parentLabels.businessContinuity',
+    'parentLabels.crmAccounts',
+    'parentLabels.crmLeads',
     'parentLabels.externalTools',
     'parentLabels.framework',
     'parentLabels.integrations',
@@ -285,6 +287,12 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/controls/new': { href: '/controls', labelKey: 'sections.controls' },
     '/controls/sankey': { href: '/controls', labelKey: 'sections.controls' },
     '/controls/templates': { href: '/controls', labelKey: 'sections.controls' },
+
+    // CRM (Inflect Business P03.2b). A person is reached from an account, so
+    // the account list is the person's parent.
+    '/crm/accounts/[accountId]': { href: '/crm/accounts', labelKey: 'parentLabels.crmAccounts' },
+    '/crm/leads/[leadId]': { href: '/crm/leads', labelKey: 'parentLabels.crmLeads' },
+    '/crm/people/[personId]': { href: '/crm/accounts', labelKey: 'parentLabels.crmAccounts' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

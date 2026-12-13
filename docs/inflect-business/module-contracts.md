@@ -47,11 +47,11 @@ stays isolated, and what each module may assume about the others.
   APIs, rail, permission keys, jobs, search providers), GRC and Audit as tagged
   in place by the ownership map, and the platform services once.
   `tests/unit/module-registry.test.ts` holds each manifest equal to disk.
-- **Two synthetic slices sit behind the gate (P01.3).** `crm` (overview,
-  `crm/accounts`) and `erp` (overview, `erp/accounting`, a balanced trial
-  balance), with an access probe and a read API per module. Every row is an
-  invented fixture in `src/app-layer/usecases/{crm,erp}/preview-fixtures.ts`:
-  no model, permission key or job exists for either module yet. Each usecase
+- **ERP's synthetic slice sits behind the gate (P01.3).** `erp` (overview,
+  `erp/accounting`, a balanced trial balance), with an access probe and a read
+  API. Every row is an invented fixture in
+  `src/app-layer/usecases/erp/preview-fixtures.ts`. CRM had the same slice
+  until P03.2b replaced it with its real records. Each usecase
   asks the module's data gate itself (`assertTenantHoldsModule`), so a caller
   that reached it another way still gets `MODULE_NOT_GRANTED`. The ownership
   map gives both roots to their modules and keeps them reserved: every route
@@ -126,8 +126,12 @@ stays isolated, and what each module may assume about the others.
   customer and one conversion event; a verified company number is held once
   per workspace, and a lead naming one converts into its holder. Contact
   details are encrypted, with keyed lookup hashes in CRM's own domain. The
-  records are reached through CRM's API (P03.2a); the CRM pages still show
-  the P01 preview until P03.2b replaces it.
+  records are reached through CRM's API (P03.2a) and its pages (P03.2b): the
+  CRM home's counts, the lead inbox and a lead's page (qualify, assign,
+  disqualify, convert), the customer list, an account's profile (Details,
+  People, Timeline, Deals, Documents; Deals arrives with P04's pipeline), a
+  person's profile, and CRM search. Conversion offers an account holding the
+  lead's verified company number first and names the rest as suggestions.
 - **CRM takes enquiries from the public (P03.1b).** A workspace publishes a
   versioned intake form; the public endpoint `/api/crm-intake/<publicId>`
   takes submissions without a session. The workspace, version, source and
@@ -148,6 +152,20 @@ stays isolated, and what each module may assume about the others.
   by part of a contact detail, and never shows a private record to anyone but
   its owner or one workspace's records to another. It is not part of the
   product-wide search yet.
+- **CRM imports customers and contacts from a file (P03.3a).** A file is
+  staged under a stable import key (the same file under the key is the import
+  it made; another file under it is refused), read with its encoding detected
+  or named, and mapped column by column by a person; mapping is the dry run,
+  which plans every row and writes nothing to the records. A row matches an
+  existing record only on strong evidence (the record it became in an earlier
+  import from the same source, a verified company number, or an address with
+  the same name); anything weaker, a shared mailbox included, waits for a
+  person's decision, and a private record of somebody else is never matched
+  or suggested. Committing is resumable and safe to repeat, and an import
+  never verifies a number and never records consent: a file can only withdraw
+  it, and a consent column is refused. Every effect is journalled, so an
+  import can be reversed: what is unchanged since is removed, what was changed
+  since is kept and listed for review, and every withdrawal stays.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

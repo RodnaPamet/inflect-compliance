@@ -3686,7 +3686,7 @@ undo:
 
 **Work IQ's tools are pinned from a list the reviewer read as themselves**
 (Step 5b2, `usecases/agent-365-work-iq-tool-review.ts`, the only writer of
-`Agent365WorkIqToolCatalogue`; owner decisions 2026-12-13). Three rules there
+`Agent365WorkIqToolCatalogue`; owner decisions 2026-12-13). Two rules there
 are easy to undo:
 
 - **A Work IQ server is never called with a stored credential.** It is an
@@ -3698,9 +3698,24 @@ are easy to undo:
   `tools/list` once and keeps only the definitions, encrypted, for at most 15
   minutes (a CHECK). Do not keep the token "to refresh the list": a new list
   is a new sign-in.
-- **Nothing reaches a run until 5b3.** `resolveGrantedExternalTools` skips a
-  Work IQ connection, because a run has no stored credential to call it with
-  and the on-behalf-of token is wired in 5b3.
+
+**A run reads Work IQ as the member who started it** (Step 5b3, owner
+decisions 2026-12-13). Three rules there are easy to undo:
+
+- **Only a person-started run claims the sign-in.** `runMayClaimWorkIq`
+  admits an Ask, a Test run or a run started by hand, as the agent, and
+  refuses an automation rule (even one the member owns), an API key, an A2A
+  delivery and a job. Do not widen it to "runs attributed to the member": a
+  rule fires while the member is not there.
+- **A Work IQ tool is a read only on Inflect's list.** `workIqToolIsRead`:
+  one of Microsoft's eight reads, and the server may narrow it with
+  `readOnlyHint: false` but never widen it. Every other tool, a new one
+  Microsoft adds included, is withheld until 5b4. An offered read carries
+  `classifiedRead` and takes the read path (`sendWrites`) whatever its
+  annotation omits.
+- **The token comes from the run, never from a connection.** The resolver
+  exchanges the run's claimed sign-in through `workIqTokenForRun`, once per
+  segment, in memory; a build with no run id offers no Work IQ tool.
 
 **A Teams or Outlook message starts a run only as the member who sent it**
 (Step 6b, `usecases/agent-365-messages.ts`, the only writer of
@@ -5106,6 +5121,51 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   company number only exactly, per workspace. Each type reads one past its
   cap and says `truncated`. It is not in the legacy global search: feeding
   it there needs a seam in the module-boundary rule.
+- **CRM's screens** (P03.2b, `src/app/t/[tenantSlug]/(app)/crm/`). The
+  P01.3 synthetic accounts are gone: the home, the lead inbox, the customer
+  list, the lead page, the account profile (People, Timeline, Deals,
+  Documents), the person page and CRM search read the real records through
+  the usecases the API uses, and a page computes an edit affordance as the
+  usecase decides it (a PRIVATE record is its owner's alone). A list's first
+  page is read on the server for the URL's filters, and the browser then
+  reads the API with the SAME path (`accountListPath` / `leadListPath`), so
+  a filter in the URL is the server's query, never a client-side filter. The
+  home's counts are `getCrmOverview`, under the lists' visibility wheres; the
+  review queue is counted only for `crm.team_manage` and is `null`, never 0,
+  for anybody else. Conversion chooses a VERIFIED company-number match by
+  default (`defaultAccountChoice`) and lists name, address and number matches
+  as suggestions it never chooses. Deals and Documents are empty states
+  until P04. The screens' value lists mirror the server's enums
+  (`tests/unit/crm/screen-value-lists.test.ts`); one form adds and edits each
+  record kind, so each carries one primary.
+- **CRM's CSV import** (P03.3a, `src/lib/crm/import-{file,fields,rows}.ts`,
+  `usecases/crm/import{s,-plan,-commit}.ts`). Staging takes `crm.import`
+  and a stable import key: the same bytes, kind, source and reading under the
+  key return the batch (`replayed`), anything else is 409
+  `CRM_IMPORT_KEY_REUSED`. The file is read ONCE at staging (encoding by BOM,
+  strict UTF-8, else windows-1251 by RUNS of high bytes, else 1252, with
+  `encodingCertain: false`); cells live encrypted on `CrmImportRow`. Mapping
+  is the dry run: `planCrmImport` plans every row with batched reads only
+  (alias of the same source, then a VERIFIED identifier, or address AND name
+  key; anything weaker is NEEDS_REVIEW; visibility wheres on every read, so a
+  private record is never matched, suggested or named). A row's identity
+  decision (`decideCrmImportRow`) is recorded once, with who and when; a
+  SAME_AS_LINE row waits until its partner commits. Commit is chunked, takes
+  the batch lock then the source lock, and is idempotent by row status, so a
+  retry or two requests at once create each record once; an alias written by
+  an earlier row wins over a CREATE plan. A match never overwrites a field:
+  it adds identifiers (unverified), links and aliases. An import writes no
+  GRANTED consent, ever: an opt-out cell records one `*` withdrawal
+  (`IMPORTED_OPT_OUT`) unless the latest fact already is one, and an opt-out
+  column whose header reads as consent is refused
+  (`CRM_IMPORT_CONSENT_COLUMN`). Every effect is a `CrmImportJournalEntry`
+  (one-way, no DELETE for `app_user`); reversal pauses the batch, undoes
+  links, identifiers and aliases newest first, then deletes a created record
+  only where its version, links, identifiers, aliases, converted leads and
+  timeline are still the batch's own (`changedCreatedRecords`), keeps the
+  rest as KEPT_CHANGED for review, and never undoes a withdrawal
+  (KEPT_SUPPRESSION). Rejects export through `toCsv`, so a formula cell is
+  neutralised.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

@@ -438,7 +438,10 @@ export async function buildAsiCoverageReport(
         'asi-coverage',
         generatedAt,
         null,
-        truncated,
+        // Either `take:` bound: the agent rows, or the inherited-coverage
+        // mapping-edge read behind every cell (its `truncated`, carried
+        // through `computeTenantAgentRiskCoverage`).
+        truncated || coverage.truncated,
         {
             'asi.agents_in_scope': measured(agents.length),
             'asi.risks_in_framework': frameworkInstalled

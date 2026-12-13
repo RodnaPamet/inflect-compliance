@@ -183,6 +183,9 @@ const EXEMPTIONS: Record<string, string> = {
     // #6017 — the vendor detail page's Client controls tab.
     'vendors/[vendorId]/_components/VendorClientControlsPanel.tsx':
         'detail page — DataTable is the inner client-side controls sub-table (#6017)',
+    // Inflect Business P03.2b — a CRM account's People tab.
+    'crm/accounts/[accountId]/AccountProfileClient.tsx':
+        'detail page — DataTable is the inner people sub-table of one CRM account',
 
     // Asset 360° detail page mounts DataTable for the Vulnerabilities
     // sub-tab. Detail page (EntityDetailLayout), not a list page.

@@ -146,6 +146,8 @@ export const MAIN_PAGES: readonly string[] = [
     // scope: the switcher, not a back link, is the way out of a module.
     '/crm',
     '/crm/accounts',
+    '/crm/leads',
+    '/crm/search',
     '/dashboard',
     '/erp',
     '/erp/accounting',
@@ -305,6 +307,12 @@ export const SUBPAGES: readonly string[] = [
     '/controls/new',
     '/controls/sankey',
     '/controls/templates',
+
+    // CRM (Inflect Business P03.2b): a lead, an account and a person each
+    // open from a CRM list or another CRM record, never from the rail.
+    '/crm/accounts/[accountId]',
+    '/crm/leads/[leadId]',
+    '/crm/people/[personId]',
 
     // Incidents (NIS2 Article 23) — subpage of Internal Audit
     '/incidents',

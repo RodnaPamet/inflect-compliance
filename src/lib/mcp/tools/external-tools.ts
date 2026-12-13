@@ -210,8 +210,10 @@ export async function resolveExternalReadTools(
      * first is evidence.
      */
     policyCardVersion: number,
+    /** The run this invocation is built for; only a Work IQ connection reads it (Step 5b3). */
+    options: { runId?: string } = {},
 ): Promise<McpReadTool<Record<string, unknown>>[]> {
-    const granted = await resolveGrantedExternalTools(ctx, grantedTools);
+    const granted = await resolveGrantedExternalTools(ctx, grantedTools, options);
     // ── AND THE A2A PEERS THIS AGENT MAY SEND TO (#3679) ────────────────────
     //
     // A task to a peer is an external tool on this same path, not a neighbour
@@ -222,7 +224,14 @@ export async function resolveExternalReadTools(
     const peers = await resolveGrantedA2aSendTools(ctx, grantedTools);
     return [
         ...granted.map((g) =>
-            adapterFor(g.qualified, g.def, { kind: 'mcp', transport: g.transport }, g.parameterSets, g.connection, policyCardVersion),
+            adapterFor(
+                g.qualified,
+                g.def,
+                { kind: 'mcp', transport: g.transport, ...(g.classifiedRead ? { classifiedRead: true as const } : {}) },
+                g.parameterSets,
+                g.connection,
+                policyCardVersion,
+            ),
         ),
         ...peers.map((p) =>
             adapterFor(
@@ -243,8 +252,24 @@ export async function resolveExternalReadTools(
  * takes the read path, whatever the definition declares (O3 E).
  */
 type ExternalSend =
-    | { readonly kind: 'mcp'; readonly transport: { url: string; authorization?: string } }
+    | {
+          readonly kind: 'mcp';
+          readonly transport: { url: string; authorization?: string };
+          /** Inflect classified the tool as a read (a Work IQ read, Step 5b3). */
+          readonly classifiedRead?: true;
+      }
     | { readonly kind: 'a2a'; readonly peerId: string };
+
+/**
+ * Whether a call to this tool is a write. An A2A send always is; a tool
+ * Inflect classified as a read never is; every other tool is what its own
+ * declaration says. One answer for the offer and for the dispatch.
+ */
+function sendWrites(send: ExternalSend, annotations: Record<string, unknown> | undefined): boolean {
+    if (send.kind === 'a2a') return true;
+    if (send.classifiedRead) return false;
+    return declaresWrite(annotations);
+}
 
 /** One approved external tool, in the shape the funnel already knows. */
 function adapterFor(
@@ -441,7 +466,7 @@ function adapterFor(
             // branch sits above its read/write split: asking another
             // organisation's agent to act is a write whatever its definition
             // says. Reading `declaresWrite` for it would ask the wrong question.
-            declaresWrite: send.kind === 'a2a' ? true : declaresWrite(def.annotations),
+            declaresWrite: sendWrites(send, def.annotations),
             connectionRefusesWrites: refusesEveryWrite(connection.mode),
             // THREE states kept as three. `true` is a reviewed claim that this
             // connection carries third-party business or personal data; `false`
@@ -617,7 +642,9 @@ function adapterFor(
             //
             // Unknown counts as a write — see that module for why the
             // inconvenient direction is the right one.
-            const isWrite = declaresWrite(def.annotations);
+            // A tool Inflect classified as a read (a Work IQ read, Step 5b3)
+            // takes the read path whatever its annotation says.
+            const isWrite = sendWrites(send, def.annotations);
             // ── ONE COUNTER, BOTH PATHS, EVERY ENGINE (M5, #3872) ───────
             //
             // Here rather than in an engine, because every engine reaches the

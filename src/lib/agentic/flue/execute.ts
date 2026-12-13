@@ -397,7 +397,7 @@ export async function executeFlueRun(
     // ceiling — resolved once, here, exactly as the static driver does.
     // `actionsAlready` seeds the per-run action budget with what earlier
     // segments spent, so a run with three checkpoints does not get four.
-    const invocation = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq });
+    const invocation = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId });
 
     const budget = createRunBudget({
         caps: resolveRunCaps(invocation.policyCard?.inForce.value ?? null),

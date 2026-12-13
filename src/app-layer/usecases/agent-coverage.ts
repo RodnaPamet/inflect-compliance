@@ -102,6 +102,14 @@ export interface AgentRiskCoverageReport {
     readonly framework: { readonly key: string; readonly name: string } | null;
     readonly entries: readonly AgentRiskCoverageEntry[];
     readonly summary: AgentRiskCoverageSummary;
+    /**
+     * TRUE when the inherited routes behind `entries` come from a cut read:
+     * more mapping edges landed on the risks than the shared loader's cap
+     * (`MAPPING_EDGE_CAP`), so an entry reading uncovered or review-needed may
+     * have a route past the cut. A capped read cannot tell "N" from "the first
+     * N of more", so the report says which it was.
+     */
+    readonly truncated: boolean;
 }
 
 const EMPTY_SUMMARY: AgentRiskCoverageSummary = {
@@ -122,6 +130,7 @@ const EMPTY_SUMMARY: AgentRiskCoverageSummary = {
 export async function computeAgentRiskCoverage(
     ctx: RequestContext,
     agentId: string,
+    opts: { now?: Date } = {},
 ): Promise<AgentRiskCoverageReport> {
     assertCanRead(ctx);
 
@@ -129,7 +138,7 @@ export async function computeAgentRiskCoverage(
         const agent = await RegisteredAgentRepository.getById(db, ctx, agentId);
         if (!agent) throw notFound('Registered agent not found');
 
-        const { agents } = await buildCoverageReports(db, ctx, [agent]);
+        const { agents } = await buildCoverageReports(db, ctx, [agent], opts.now ?? new Date());
         return agents[0];
     });
 }
@@ -153,13 +162,13 @@ export async function computeAgentRiskCoverage(
  */
 export async function computeTenantAgentRiskCoverage(
     ctx: RequestContext,
-    opts: { take?: number } = {},
+    opts: { take?: number; now?: Date } = {},
 ): Promise<TenantAgentRiskCoverage> {
     assertCanRead(ctx);
 
     return runInTenantContext(ctx, async (db) => {
         const agents = await RegisteredAgentRepository.list(db, ctx, { take: opts.take });
-        return buildCoverageReports(db, ctx, agents);
+        return buildCoverageReports(db, ctx, agents, opts.now ?? new Date());
     });
 }
 
@@ -179,6 +188,12 @@ export interface TenantAgentRiskCoverage {
     /** The distinct risk codes the installed framework carries, in sort order. */
     readonly risks: readonly { readonly code: string; readonly title: string }[];
     readonly agents: readonly AgentRiskCoverageReport[];
+    /**
+     * TRUE when the shared inherited-coverage read was cut at its mapping-edge
+     * cap. It is a property of the catalogue read, not of any one agent, so it
+     * is the same value every `agents[i].truncated` carries.
+     */
+    readonly truncated: boolean;
 }
 
 /**
@@ -207,6 +222,7 @@ async function buildCoverageReports(
     db: PrismaTx,
     ctx: RequestContext,
     agents: readonly CoverageSubject[],
+    now: Date,
 ): Promise<TenantAgentRiskCoverage> {
     const views = agents.map((agent) => ({
         id: agent.id,
@@ -236,7 +252,9 @@ async function buildCoverageReports(
                 framework: null,
                 entries: [],
                 summary: EMPTY_SUMMARY,
+                truncated: false,
             })),
+            truncated: false,
         };
     }
 
@@ -253,7 +271,9 @@ async function buildCoverageReports(
                 framework,
                 entries: [],
                 summary: EMPTY_SUMMARY,
+                truncated: false,
             })),
+            truncated: false,
         };
     }
 
@@ -276,6 +296,7 @@ async function buildCoverageReports(
             ctx,
             catalogue,
             risks.map((r) => ({ key: r.code, requirementIds: r.requirementIds })),
+            now,
         ),
         loadToolGrantCounts(db, ctx, views.map((a) => a.id)),
         // Tenant-wide, so it joins the same fan-out rather than the per-agent
@@ -329,6 +350,7 @@ async function buildCoverageReports(
             framework,
             entries,
             summary: summariseAgentRiskCoverage(entries),
+            truncated: inherited.truncated,
         };
     });
 
@@ -337,6 +359,7 @@ async function buildCoverageReports(
         framework,
         risks: risks.map((r) => ({ code: r.code, title: r.title })),
         agents: reports,
+        truncated: inherited.truncated,
     };
 }
 

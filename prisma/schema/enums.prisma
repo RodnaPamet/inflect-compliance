@@ -2719,6 +2719,8 @@ enum CrmTimelineKind {
   NOTE
   /// Another submission of an intake form, added to a lead already open (P03.1b).
   ENQUIRY_RECEIVED
+  /// A person's link to an account removed by reversing the import that made it (P03.3).
+  PERSON_UNLINKED
 }
 
 /// An intake form's state. DRAFT until first published; PAUSED and ARCHIVED
@@ -2747,4 +2749,60 @@ enum CrmContactChannel {
 enum CrmConsentKind {
   GRANTED
   WITHDRAWN
+}
+
+/// What a CRM import brings in: companies, or people (P03.3).
+enum CrmImportKind {
+  ACCOUNTS
+  PEOPLE
+}
+
+/// A CRM import's lifecycle. STAGED (read, not mapped) → READY (mapped, a dry
+/// run) → COMMITTING (some rows written) → COMMITTED (nothing left to write).
+/// PAUSED stops writing until resumed. REVERSED is final.
+enum CrmImportStatus {
+  STAGED
+  READY
+  COMMITTING
+  PAUSED
+  COMMITTED
+  REVERSED
+}
+
+/// One import row's state. STAGED until the batch is mapped; then REJECTED
+/// (a code says why), READY (a plan), NEEDS_REVIEW (a person decides),
+/// SKIPPED, or COMMITTED once written.
+enum CrmImportRowStatus {
+  STAGED
+  REJECTED
+  READY
+  NEEDS_REVIEW
+  SKIPPED
+  COMMITTED
+}
+
+/// What a READY row will do: make a new record, or attach to one that exists.
+enum CrmImportRowPlan {
+  CREATE
+  MATCH
+}
+
+/// One thing an import did, journalled so it can be reversed.
+enum CrmImportEffect {
+  ACCOUNT_CREATED
+  PERSON_CREATED
+  IDENTIFIER_ADDED
+  PERSON_LINKED
+  ALIAS_ADDED
+  CONSENT_WITHDRAWN
+}
+
+/// What reversing an import did with one journal entry. KEPT_CHANGED: the
+/// record was changed since, so it stays for a person to review.
+/// KEPT_SUPPRESSION: a withdrawal is never undone.
+enum CrmImportReversal {
+  REVERSED
+  KEPT_CHANGED
+  KEPT_SUPPRESSION
+  ALREADY_GONE
 }

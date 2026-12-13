@@ -39,8 +39,12 @@ import { ConflictError, badRequest, externalServiceError, notFound } from '@/lib
 import { listTools, McpClientError } from '@/app-layer/integrations/mcp/client';
 import { authorizationFor, McpTokenError } from '@/app-layer/integrations/mcp/token';
 import { MCP_SERVER_PROVIDER_ID } from '@/app-layer/integrations/providers/mcp-server-provider';
-import { isWorkIqServerUrl } from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
+import {
+    isWorkIqServerUrl,
+    workIqToolIsRead,
+} from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
 import { readWorkIqToolList } from './agent-365-work-iq-tool-review';
+import { workIqTokenForRun } from './agent-365-work-iq';
 import type { McpToolDescriptor } from '@/lib/mcp/protocol';
 import { declaresWrite } from '@/lib/mcp/tool-write-classification';
 import { coerceStoredMode, type ExternalWriteMode } from '@/lib/integrations/external-write-ladder';
@@ -322,7 +326,11 @@ export async function listExternalMcpTools(
             ...manifestStateOf(def, pin, qualified),
             connectionId,
             advertisedName: t.name,
-            declaresWrite: declaresWrite(t.annotations),
+            // A Work IQ tool is a read only on Inflect's list (owner decision,
+            // Step 5b3); every other server is judged by its own declaration.
+            declaresWrite: isWorkIqServerUrl(url)
+                ? !workIqToolIsRead(t.name, t.annotations as Record<string, unknown> | undefined)
+                : declaresWrite(t.annotations),
         };
     });
 
@@ -487,6 +495,12 @@ export interface GrantedExternalTool {
      */
     connection: { id: string; name: string; url: string; mode: ExternalWriteMode; reachesBusinessSystem: boolean | null };
     /**
+     * Set when Inflect, not the server's annotation, classified this tool as a
+     * read: a Work IQ read on Inflect's list (Step 5b3). The adapter then takes
+     * the read path whatever `readOnlyHint` says or omits.
+     */
+    classifiedRead?: true;
+    /**
      * The tenant's APPROVED parameter sets for this tool, if any.
      *
      * Only what is in force — a pending edit is not here, because the agent
@@ -525,6 +539,13 @@ const MAX_TOOLS_PER_CONNECTION = 250;
 export async function resolveGrantedExternalTools(
     ctx: RequestContext,
     grantedTools: ReadonlySet<string> | null,
+    /**
+     * The run this invocation is built for, when it is one. Only a Work IQ
+     * connection reads it: its calls carry the run's member token exchanged
+     * through the agent identity (Step 5b3), so with no run there is no token
+     * and Work IQ contributes nothing.
+     */
+    options: { runId?: string } = {},
 ): Promise<GrantedExternalTool[]> {
     if (!grantedTools || grantedTools.size === 0) return [];
 
@@ -673,59 +694,84 @@ export async function resolveGrantedExternalTools(
         const url = typeof config.url === 'string' ? config.url.trim() : '';
         if (!url) continue;
 
-        // WORK IQ IS NOT OFFERED TO A RUN YET (Agent 365 Step 5b2). Its calls
-        // need the run's member token exchanged through the agent identity,
-        // which 5b3 brings with the claim at admission. Until then it
-        // contributes nothing, before any credential or socket, like a
-        // refused rung; `authorizationFor` would refuse it anyway.
-        if (isWorkIqServerUrl(url)) {
-            logger.info('mcp.external_work_iq_not_offered_to_runs', { connectionId: connection.id });
-            continue;
-        }
-
-        // A secret that will not decrypt (a key-rotation problem, a corrupted
-        // row) or parse costs THIS connection and nothing else (#5317) — the
-        // same isolation as an unusable credential or an unreachable server
-        // below. Thrown out of the loop, it failed every invocation whose
-        // grants named any external tool, internal-only work included.
-        let secrets: Record<string, unknown>;
-        try {
-            secrets = connection.secretEncrypted
-                ? (JSON.parse(await openTenantSecret(ctx.tenantId, connection.secretEncrypted)) as Record<string, unknown>)
-                : {};
-        } catch (err) {
-            logger.warn('mcp.external_secret_unreadable', {
-                connectionId: connection.id,
-                error: err instanceof Error ? err.name : 'non-Error thrown',
-            });
-            continue;
-        }
-
-        // Minted through the SHARED resolver, so the runtime and the "Test
-        // connection" button agree about what a credential means. A connection
-        // configured for Entra gets a fresh access token; one carrying a static
-        // header gets that header.
+        // WORK IQ IS CALLED AS THE RUN'S MEMBER (Agent 365 Step 5b3). Work IQ
+        // answers only a person's token, so its connection sends no stored
+        // credential (`authorizationFor` refuses it): the run's claimed
+        // sign-in, exchanged on-behalf-of by the agent identity (5b1), is the
+        // bearer. Minted once for this invocation (one run segment), held in
+        // memory, never stored. No run, no claimed sign-in or a refused
+        // exchange contributes nothing and is logged by name, like an
+        // unreachable server.
+        const workIq = isWorkIqServerUrl(url);
         let authorization: string | undefined;
-        try {
-            authorization = await authorizationFor(
-                connection.id,
-                (connection.configJson ?? {}) as Record<string, unknown>,
-                secrets,
-                // Entra may hand back a NEW refresh token on any exchange.
-                // Dropping it strands the connection at the next expiry, hours
-                // later, with nothing pointing back here — so it is persisted
-                // before the token it came with is used.
-                persistRotatedRefreshToken(ctx, connection.id, secrets),
-            );
-        } catch (err) {
-            // Same shape as an unreachable server: this connection contributes
-            // nothing and the run continues. A credential problem must not stop
-            // an agent's unrelated internal work.
-            logger.warn('mcp.external_credentials_unusable', {
-                connectionId: connection.id,
-                error: err instanceof Error ? err.name : 'non-Error thrown',
-            });
-            continue;
+        if (workIq) {
+            if (!options.runId) {
+                logger.info('mcp.external_work_iq_not_offered', { connectionId: connection.id, reason: 'NOT_A_RUN' });
+                continue;
+            }
+            let exchanged: Awaited<ReturnType<typeof workIqTokenForRun>>;
+            try {
+                exchanged = await workIqTokenForRun(ctx, options.runId);
+            } catch (err) {
+                logger.warn('mcp.external_work_iq_not_offered', {
+                    connectionId: connection.id,
+                    reason: 'EXCHANGE_THREW',
+                    error: err instanceof Error ? err.name : 'non-Error thrown',
+                });
+                continue;
+            }
+            if (!exchanged.ok) {
+                logger.info('mcp.external_work_iq_not_offered', {
+                    connectionId: connection.id,
+                    reason: 'refusal' in exchanged ? exchanged.refusal : 'TRANSIENT',
+                });
+                continue;
+            }
+            authorization = `Bearer ${exchanged.token}`;
+        } else {
+            // A secret that will not decrypt (a key-rotation problem, a corrupted
+            // row) or parse costs THIS connection and nothing else (#5317) — the
+            // same isolation as an unusable credential or an unreachable server
+            // below. Thrown out of the loop, it failed every invocation whose
+            // grants named any external tool, internal-only work included.
+            let secrets: Record<string, unknown>;
+            try {
+                secrets = connection.secretEncrypted
+                    ? (JSON.parse(await openTenantSecret(ctx.tenantId, connection.secretEncrypted)) as Record<string, unknown>)
+                    : {};
+            } catch (err) {
+                logger.warn('mcp.external_secret_unreadable', {
+                    connectionId: connection.id,
+                    error: err instanceof Error ? err.name : 'non-Error thrown',
+                });
+                continue;
+            }
+
+            // Minted through the SHARED resolver, so the runtime and the "Test
+            // connection" button agree about what a credential means. A connection
+            // configured for Entra gets a fresh access token; one carrying a static
+            // header gets that header.
+            try {
+                authorization = await authorizationFor(
+                    connection.id,
+                    (connection.configJson ?? {}) as Record<string, unknown>,
+                    secrets,
+                    // Entra may hand back a NEW refresh token on any exchange.
+                    // Dropping it strands the connection at the next expiry, hours
+                    // later, with nothing pointing back here — so it is persisted
+                    // before the token it came with is used.
+                    persistRotatedRefreshToken(ctx, connection.id, secrets),
+                );
+            } catch (err) {
+                // Same shape as an unreachable server: this connection contributes
+                // nothing and the run continues. A credential problem must not stop
+                // an agent's unrelated internal work.
+                logger.warn('mcp.external_credentials_unusable', {
+                    connectionId: connection.id,
+                    error: err instanceof Error ? err.name : 'non-Error thrown',
+                });
+                continue;
+            }
         }
 
         let advertised;
@@ -754,6 +800,19 @@ export async function resolveGrantedExternalTools(
         const asked = wanted.get(connection.id) ?? new Set<string>();
         for (const descriptor of advertised.slice(0, MAX_TOOLS_PER_CONNECTION)) {
             if (!asked.has(descriptor.name)) continue;
+
+            // A WORK IQ WRITE IS WITHHELD (Step 5b3; writes are 5b4). A Work IQ
+            // tool is a read only on Inflect's list, which the server may
+            // narrow and never widen (owner decision 2026-12-13); everything
+            // else, a tool Microsoft adds later included, is held back here,
+            // before the pin is even consulted.
+            if (workIq && !workIqToolIsRead(descriptor.name, descriptor.annotations as Record<string, unknown> | undefined)) {
+                logger.info('mcp.external_work_iq_write_withheld', {
+                    connectionId: connection.id,
+                    tool: externalToolName(connection.id, descriptor.name),
+                });
+                continue;
+            }
 
             const qualified = externalToolName(connection.id, descriptor.name);
             const def = {
@@ -788,6 +847,7 @@ export async function resolveGrantedExternalTools(
                     reachesBusinessSystem: connection.reachesBusinessSystem,
                 },
                 parameterSets: setsByTool.get(qualified) ?? [],
+                ...(workIq ? { classifiedRead: true as const } : {}),
             });
         }
     }

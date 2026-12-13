@@ -431,6 +431,10 @@ model Tenant {
   crmIntakeFormVersions             CrmIntakeFormVersion[]
   crmIntakeSubmissions              CrmIntakeSubmission[]
   crmConsentEvents                  CrmConsentEvent[]
+  crmImportBatches                  CrmImportBatch[]
+  crmImportRows                     CrmImportRow[]
+  crmImportAliases                  CrmImportAlias[]
+  crmImportJournal                  CrmImportJournalEntry[]
 }
 
 // Hub-and-spoke organization layer (Epic O-1).

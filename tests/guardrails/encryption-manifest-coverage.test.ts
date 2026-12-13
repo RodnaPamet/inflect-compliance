@@ -74,6 +74,10 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'CrmLead.disqualifiedReason':
         'Why a seller closed a lead (Inflect Business P03.1): a fixed CODE from CRM_DISQUALIFY_REASONS ' +
         '(NOT_A_FIT, NO_BUDGET, …), checked by disqualifyCrmLead, never prose.',
+    'CrmImportRow.rejectReason':
+        'Why an import row is not imported (Inflect Business P03.3): a fixed CODE from CRM_IMPORT_REJECT_CODES ' +
+        '(NAME_MISSING, EMAIL_INVALID, …), set only by the import planner and committer, never prose. ' +
+        'The row\'s cells, which carry the person, are the encrypted stagedCells.',
     'DataSubjectRequest.rejectionReason':
         'A closed vocabulary (DSAR_REJECTION_REASONS), pinned by dsar-rejection-reason-allowlist. ' +
         'Removed from the manifest by owner decision (#5107): the model has no tenantId, so a tenant ' +
