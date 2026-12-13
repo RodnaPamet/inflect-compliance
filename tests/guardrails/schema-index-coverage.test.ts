@@ -392,6 +392,15 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
             + 'ORDER BY createdAt DESC, toVersion DESC, bounded take 101. A replayed command is read by '
             + 'the unique [tenantId, commandId].',
     },
+    {
+        model: 'CrmPrivateNote',
+        fields: ['tenantId', 'authorUserId', 'accountId', 'createdAt'],
+        justification:
+            'usecases/crm/private-notes.ts::listCrmPrivateNotes pages the author\'s own notes on one '
+            + 'account: equality on tenantId, authorUserId and accountId, ORDER BY createdAt DESC, id DESC '
+            + 'with a cursor, bounded take + 1. A deal filter narrows the same rows; the import reversal '
+            + 'asks [tenantId, accountId] through crm_accounts_with_private_notes.',
+    },
     // ── The Training list, paged (#5764 item 6) ─────────────────────
     {
         model: 'TrainingAssignment',

@@ -110,6 +110,8 @@ afterAll(async () => {
 describe('the writer: an event commits with its change, or not at all', () => {
     it('an event written beside a change exists once the change commits, naming the rules it was written under', async () => {
         const { taskId, eventId } = await runInTenantContext(ctxOf(A, true), async (db) => {
+            // A CRM task is written only by CRM's writer (P05.1b), named for the transaction.
+            await db.$executeRawUnsafe(`SELECT set_config('app.task_writer_module', 'CRM', true)`);
             const t = await db.task.create({
                 data: { tenantId: A, title: 'A CRM task', createdByUserId: userId, sourceModule: 'CRM' },
             });

@@ -20,6 +20,7 @@
 import type { Prisma } from '@prisma/client';
 import { RequestContext } from '../types';
 import { TaskRepository } from '../repositories/TaskRepository';
+import { refuseModuleTaskWrite } from './task-module';
 import { assertCanWriteTasks } from '../policies/task.policies';
 import { logEvent } from '../events/audit';
 import { runInTenantContext } from '@/lib/db-context';
@@ -117,7 +118,13 @@ export async function setTaskChecklistItem(
     assertCanWriteTasks(ctx);
     return runInTenantContext(ctx, async (db) => {
         const row = await TaskRepository.lockChecklist(db, ctx, taskId);
-        if (!row) throw notFound('Task not found');
+        if (!row) {
+            // The lock reads under the UPDATE policies, which hide a module
+            // task from anything but its module's writer: name that refusal.
+            refuseModuleTaskWrite(await TaskRepository.moduleOfReadable(db, ctx, taskId));
+            throw notFound('Task not found');
+        }
+        refuseModuleTaskWrite([row]);
 
         const stored = validateTaskChecklist(row.checklistJson);
         if (!stored) throw notFound('Checklist item not found');

@@ -20705,7 +20705,17 @@
       "CRM_DEAL_CREATED": "CRM deal created",
       "CRM_DEAL_UPDATED": "CRM deal updated",
       "CRM_DEAL_MOVED": "CRM deal moved to another stage",
-      "CRM_ACCOUNT_BECAME_CUSTOMER": "CRM account became a customer"
+      "CRM_ACCOUNT_BECAME_CUSTOMER": "CRM account became a customer",
+      "CRM_TASK_STARTED": "CRM task started",
+      "CRM_TASK_COMPLETED": "CRM task completed",
+      "CRM_TASK_REOPENED": "CRM task reopened",
+      "CRM_TASK_CANCELLED": "CRM task cancelled",
+      "CRM_TASK_REASSIGNED": "CRM task reassigned",
+      "CRM_TASK_RESCHEDULED": "CRM task deadline changed",
+      "CRM_TASK_EDITED": "CRM task edited",
+      "CRM_PRIVATE_NOTE_ADDED": "CRM private note added",
+      "CRM_PRIVATE_NOTE_CHANGED": "CRM private note changed",
+      "CRM_PRIVATE_NOTE_DELETED": "CRM private note removed"
     },
     "entity": {
       "access_review": "Access review",
@@ -21058,7 +21068,8 @@
       "crm_pipeline": "CRM pipeline",
       "crm_stage": "CRM pipeline stage",
       "crm_deal": "CRM deal",
-      "crm_stage_change": "CRM deal stage change"
+      "crm_stage_change": "CRM deal stage change",
+      "crm_private_note": "CRM private note"
     }
   },
   "workspaceText": {
@@ -22914,7 +22925,13 @@
           "PERSON_UNLINKED": "Person removed from an account",
           "DEAL_CREATED": "Deal created",
           "DEAL_MOVED": "Deal moved",
-          "ACCOUNT_BECAME_CUSTOMER": "Became a customer"
+          "ACCOUNT_BECAME_CUSTOMER": "Became a customer",
+          "TASK_CREATED": "Task added",
+          "TASK_COMPLETED": "Task done",
+          "TASK_REOPENED": "Task reopened",
+          "TASK_CANCELLED": "Task cancelled",
+          "TASK_REASSIGNED": "Task reassigned",
+          "TASK_RESCHEDULED": "Task deadline changed"
         }
       },
       "search": {

@@ -753,6 +753,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P04 — why a closed deal was reopened or a move corrected: a seller's
     // note about the customer, like a timeline note.
     CrmStageChange: ['moveNote'],
+    // P05.1b — a seller's private note on an account or a deal, which only
+    // its author reads.
+    CrmPrivateNote: ['body'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

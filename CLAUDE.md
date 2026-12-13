@@ -5344,6 +5344,39 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   column total lags a move still on its way. A transfer between pipelines
   is the API's alone. The account's Deals tab reads `listCrmAccountDeals`
   under the same visibility.
+- **A module task is written only by its module** (P05.1b, U23). The
+  generic task usecases refuse a module task by name (409
+  `MODULE_TASK_OWN_ROUTES`: edit, status, assign, delete, every bulk verb,
+  links, comments, watchers, evidence and the checklist), through
+  `refuseModuleTaskWrite` in `usecases/task-module.ts`, the Platform writer a
+  module calls. `bindModuleTaskWriter` names the module for the transaction
+  (`app.task_writer_module`, only for a held module and a person), and the
+  RESTRICTIVE `module_task_writer_*` policies on `Task` and its three
+  children admit an `app_user` write of a module row only under that name.
+  A `FOR UPDATE` read applies the UPDATE policies, so it sees no module task
+  without the writer: a caller that finds nothing asks
+  `TaskRepository.moduleOfReadable` to refuse by name. `Task.version` and
+  `dueVersion` are bumped by the trigger `task_versions_bump` (`dueVersion`
+  only when the deadline moves). A date-only deadline is `dueOn` (a `date`)
+  with `dueTimeZone`, due at the last instant of that local day; a timed one
+  is `dueAt` with its zone (`src/lib/tasks/deadline.ts`). CRM's tasks are
+  `usecases/crm/tasks.ts`: every command names the version it read (409
+  `CRM_STALE_VERSION` with the latest task); a command that already happened
+  replays its result, so two concurrent completions leave one
+  `TASK_COMPLETED` fact (unique per task, version and kind on the account
+  timeline); a create key is `Task.createKey` = `crm:<key>` with a
+  fingerprint, replayed for the same input, 409 `CRM_TASK_KEY_REUSED`
+  otherwise. A task on a private account is its owner's alone
+  (`visibleToUserId`) and assigned only to them; making an account private
+  hands its open tasks to the owner in the same transaction. Giving a task
+  to somebody else takes `crm.team_manage`. Private notes are
+  `CrmPrivateNote`: encrypted, their author's alone (RESTRICTIVE
+  `crm_private_note_author` against `app.user_id`, the OWNER included),
+  never on the timeline, and no audit row carries the body; the import
+  reversal learns only WHICH accounts carry one, through the SECURITY
+  DEFINER `crm_accounts_with_private_notes`. The legacy due email skips
+  module tasks (`sourceModule: null`), so a CRM task is reminded only by
+  P05.3's per-due-version notices.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

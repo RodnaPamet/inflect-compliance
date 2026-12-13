@@ -2731,6 +2731,14 @@ enum CrmTimelineKind {
   DEAL_MOVED
   /// The account became a customer because one of its deals was won (P04).
   ACCOUNT_BECAME_CUSTOMER
+  /// A task opened at the account (P05). `dataJson` names the task, its
+  /// version and, when it has one, the deal; one fact per kind and version.
+  TASK_CREATED
+  TASK_COMPLETED
+  TASK_REOPENED
+  TASK_CANCELLED
+  TASK_REASSIGNED
+  TASK_RESCHEDULED
 }
 
 /// An intake form's state. DRAFT until first published; PAUSED and ARCHIVED

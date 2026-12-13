@@ -60,6 +60,27 @@ model Task {
   /// and only its module writes it. No foreign key, on purpose: removing a
   /// person must never widen the task to the whole workspace.
   visibleToUserId           String?
+  /// Raised by one on every change, by the trigger `task_versions_bump`,
+  /// never by a caller (Inflect Business P05.1b). A module's task commands
+  /// name the version they read and change the task only if it still has it.
+  version                   Int                  @default(1)
+  /// Raised by one whenever the deadline (`dueAt`, `dueOn`, `dueTimeZone`)
+  /// changes, by the same trigger. A reminder is keyed on task, due version
+  /// and channel, so a moved deadline never fires the old one's reminder.
+  dueVersion                Int                  @default(1)
+  /// A date-only deadline's calendar day, in `dueTimeZone`. `dueAt` then holds
+  /// the day's last millisecond there, so every reader that compares `dueAt`
+  /// with now agrees with the date (`src/lib/tasks/deadline.ts`). NULL for a
+  /// timed deadline, whose instant is `dueAt` alone.
+  dueOn                     DateTime?            @db.Date
+  /// The IANA zone a deadline was set in (CHECK: only beside `dueAt`).
+  dueTimeZone               String?
+  /// A module create command's idempotency key: a retry under the same key
+  /// returns the first task (Inflect Business P05.1b).
+  createKey                 String?
+  /// SHA-256 of that command's input: the same key is the same command only
+  /// when this matches.
+  createFingerprint         String?
   assignee                  User?                @relation("TaskAssignee", fields: [assigneeUserId], references: [id])
   control                   Control?             @relation(fields: [controlId], references: [id])
   finding                   Finding?             @relation("FindingTasks", fields: [findingId, tenantId], references: [id, tenantId])
@@ -79,6 +100,7 @@ model Task {
   evidence                  Evidence[]
 
   @@unique([tenantId, key])
+  @@unique([tenantId, createKey])
   // B3-5 — the bare `@@index([tenantId])` was dropped: it is a strict
   // prefix of `@@unique([tenantId, key])` and of all eleven composites
   // below, so the planner can always serve a `tenantId`-only predicate
