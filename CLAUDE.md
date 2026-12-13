@@ -259,7 +259,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP granted to an organization, switched off per workspace (Inflect Business P02.1)
+                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP granted to an organization, switched off per workspace (Inflect Business P02.1); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
                           See prisma/schema/README.md and
@@ -4869,6 +4869,14 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   tool or session, a model or tool call; "agent" alone never matches), and
   module code touches no `agentic.prisma` table, nor `AiDecisionLog` or
   `AgentActionReceipt`, whatever the map says their owner is.
+- **Explicit module policy** (P02.1b): an organization in `EXPLICIT` mode
+  (`Organization.modulePolicy`, one-way, set by the platform operator only
+  while it has no workspace) reaches the Platform surfaces and the modules it
+  holds, nothing of GRC or Audit, asked after the module gate and before the
+  edition at the edge (claim `modules: 'EXPLICIT'`), in the three context
+  builders and in the `(app)` layout. The allowlists in
+  `src/lib/modules/policy.ts` are held equal to the map's `PLATFORM` roots
+  (`tests/unit/module-policy.test.ts`); a new Platform root is decided there.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

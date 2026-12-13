@@ -259,9 +259,13 @@ that shape.
 
 ### The explicit-grant profile
 
-A fourth profile, a workspace created under explicit module grants holding
-none, has to reach its account settings and nothing else, and revoking a
-grant must never fall back to a legacy profile. No grant model exists in the
-code, so those two cases, and the CRM only, ERP only and Business bundle
-cases, are recorded as `it.todo` in the baseline test and as BLOCKED in the
-review record until P02.
+A fourth profile, a workspace under an organization in explicit module mode
+(P02.1b), reaches the Platform routes and the modules it holds, and no GRC or
+Audit route; revoking its last grant leaves it explicit, never a legacy
+profile. The baseline test decides it route by route and method by method
+over every route on disk, from this map (overrides first), for no module,
+CRM only, ERP only and the Business bundle. One carved-out Audit route under
+a Platform root (`notifications/request-status-bells`, GET) is admitted by the
+policy and answers "not available" by its own code outside the audit edition;
+the test pins that exemption exactly. The side doors, the organization
+console and surfaces 5 to 9 are P02.2's.

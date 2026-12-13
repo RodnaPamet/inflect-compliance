@@ -466,6 +466,18 @@ model Organization {
   /// people cannot change it.
   productEdition ProductEdition @default(COMPLIANCE)
 
+  /// The organization's module policy mode (Inflect Business P02.1b, decision
+  /// D2). `LEGACY` by default, so nothing moved on deploy: a legacy
+  /// organization reaches what its edition reaches, plus any module granted.
+  /// `EXPLICIT` reaches the Platform surfaces and the modules it holds, and
+  /// nothing of GRC or Audit. One-way (trigger
+  /// `organization_module_policy_one_way`): an explicit organization never
+  /// falls back to legacy. Read only through
+  /// `src/lib/server/module-grants.server.ts` and the sign-in claims; written
+  /// only by `usecases/org-module-grants.ts`, on the platform operator's key,
+  /// and only while the organization has no live workspace.
+  modulePolicy ModulePolicyMode @default(LEGACY)
+
   tenants                      Tenant[]
   memberships                  OrgMembership[]
   invites                      OrgInvite[]

@@ -80,7 +80,8 @@ import {
     type ProductEdition,
 } from '@/lib/edition/edition';
 import { editionAdmitsTenantRole } from '@/lib/edition/roles';
-import { moduleGateRefusal } from '@/lib/modules/gate';
+import { classifyModulePath, moduleGateRefusal, type GrantedModuleId } from '@/lib/modules/gate';
+import { explicitPolicyAdmitsFlatApiPath, explicitPolicyAdmitsTenantPath } from '@/lib/modules/policy';
 
 import { sideDoorOf } from './edition-side-doors';
 import { repoFiles, repoRelative, REPO_ROOT } from './repo-files';
@@ -642,6 +643,50 @@ export function routeDecision(route: RouteOnDisk, profile: Profile, method: stri
             return 'UNGATED';
     }
     if (decision === 'ADMIT' && edition !== 'AUDIT' && auditOnlyGatesOf(route, method).length > 0) return 'REFUSE';
+    return decision;
+}
+
+/**
+ * What the gates decide for one method of one route on disk, for a workspace
+ * under a Compliance organization in EXPLICIT module mode (P02.1b) holding
+ * `held`. The side door is P02.2's and is not decided here (a door route is
+ * `N/A`). The module gate admits a module root only by grant; every other
+ * tenant or flat path is the explicit policy's (`src/lib/modules/policy.ts`),
+ * then the Compliance edition, which admits it, and the gates that refuse
+ * outside the audit edition. An organization route is `N/A`: the explicit
+ * organization's console is P02.2's.
+ */
+export function explicitRouteDecision(
+    route: RouteOnDisk,
+    held: readonly GrantedModuleId[],
+    method: string = route.methods[0] ?? PAGE_METHOD,
+): Decision {
+    const door = route.rel.startsWith('(probe)') ? undefined : sideDoorOf(route.rel);
+    if (door) return 'N/A';
+    let decision: Decision;
+    switch (route.surface) {
+        case 'page':
+        case 'api': {
+            const path = classifyModulePath(route.url);
+            if (path.kind === 'module') {
+                decision = yes(held.includes(path.module));
+                break;
+            }
+            if (path.kind !== 'outside') return 'REFUSE';
+            decision = yes(explicitPolicyAdmitsTenantPath(route.url));
+            break;
+        }
+        case 'flat':
+            if (!CONTEXT_BUILDERS.test(code(route.rel))) return 'UNGATED';
+            decision = yes(explicitPolicyAdmitsFlatApiPath(route.url));
+            break;
+        case 'org-page':
+        case 'org-api':
+            return 'N/A';
+        case 'public':
+            return 'UNGATED';
+    }
+    if (decision === 'ADMIT' && auditOnlyGatesOf(route, method).length > 0) return 'REFUSE';
     return decision;
 }
 

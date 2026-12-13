@@ -1134,6 +1134,7 @@ flat	admin/agent-kill-switch	POST	UNGATED	UNGATED	UNGATED
 flat	admin/agent-kill-switch	PATCH	UNGATED	UNGATED	UNGATED
 flat	admin/diagnostics	GET	UNGATED	UNGATED	UNGATED
 flat	admin/organizations/[slug]/edition	POST	UNGATED	UNGATED	UNGATED
+flat	admin/organizations/[slug]/module-policy	POST	UNGATED	UNGATED	UNGATED
 flat	admin/organizations/[slug]/modules	POST	UNGATED	UNGATED	UNGATED
 flat	admin/tenants	POST	UNGATED	UNGATED	UNGATED
 flat	admin/tenants/[slug]/plan	POST	UNGATED	UNGATED	UNGATED

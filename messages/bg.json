@@ -17630,6 +17630,7 @@
       "actionModuleRevoked": "Оттеглен модул",
       "actionModuleWorkspaceOptedOut": "Модулът е изключен за работно пространство",
       "actionModuleWorkspaceOptedIn": "Модулът е включен отново за работно пространство",
+      "actionModulePolicyExplicit": "Работните пространства са ограничени до платформата и предоставените модули",
       "moduleCrm": "CRM",
       "moduleErp": "ERP",
       "productEditionCompliance": "Inflect Compliance",

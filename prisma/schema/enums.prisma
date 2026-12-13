@@ -174,6 +174,10 @@ enum OrgAuditAction {
   /// of the organization's workspaces (U26). Names the workspace by id.
   ORG_MODULE_WORKSPACE_OPTED_OUT
   ORG_MODULE_WORKSPACE_OPTED_IN
+  /// The platform operator put an organization in explicit module policy
+  /// (P02.1b): its workspaces reach Platform and their granted modules only.
+  /// One-way; written only while the organization has no live workspace.
+  ORG_MODULE_POLICY_EXPLICIT
 }
 
 enum MembershipStatus {
@@ -2648,4 +2652,13 @@ enum ProductEdition {
 enum GrantedModule {
   CRM
   ERP
+}
+
+/// An organization's module policy mode (Inflect Business P02.1b, decision D2
+/// of docs/inflect-business/module-contracts.md). LEGACY: the edition decides
+/// GRC and Audit, as before P02. EXPLICIT: only the Platform surfaces and the
+/// granted modules; never moves back to LEGACY.
+enum ModulePolicyMode {
+  LEGACY
+  EXPLICIT
 }
