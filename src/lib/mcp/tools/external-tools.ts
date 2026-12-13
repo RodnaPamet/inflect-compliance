@@ -56,7 +56,7 @@ import { checkTargetInPopulation } from '@/app-layer/usecases/external-tool-targ
 import { getPriorStateRead } from '@/app-layer/usecases/external-prior-state-read';
 import { recordIntent } from '@/app-layer/usecases/external-write-journal';
 import { openAutomaticExternalWrite } from '@/app-layer/usecases/external-write-automatic';
-import { sendWorkIqWriteInRun } from '@/app-layer/usecases/external-write-work-iq';
+import { sendWorkIqWrite } from '@/app-layer/usecases/external-write-work-iq';
 import { workIqNothingToReadPriorState } from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
 import { createAgentProposal } from '@/app-layer/usecases/agent-proposals';
 import { dispatchA2aSend, resolveGrantedA2aSendTools } from '@/app-layer/usecases/a2a-outbound';
@@ -922,7 +922,7 @@ async function dispatchWrite(
         // any other AUTOMATIC row, so the set, the cap and the Art 12 decision
         // are the same; only the sender differs.
         if (call.workIq) {
-            const sent = await sendWorkIqWriteInRun(ctx, {
+            const sent = await sendWorkIqWrite(ctx, {
                 journalId,
                 transport: call.transport,
                 advertisedToolName: call.advertisedName,

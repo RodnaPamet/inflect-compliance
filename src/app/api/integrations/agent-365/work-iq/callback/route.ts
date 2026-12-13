@@ -15,6 +15,10 @@ import {
     completeWorkIqToolReview,
     type WorkIqToolReviewOutcome,
 } from '@/app-layer/usecases/agent-365-work-iq-tool-review';
+import {
+    completeWorkIqWriteApproval,
+    type WorkIqWriteApprovalOutcome,
+} from '@/app-layer/usecases/agent-365-work-iq-write-approval';
 
 /**
  * Where Microsoft returns after a member signs in for Work IQ (Microsoft Agent
@@ -29,7 +33,10 @@ import {
  * It also serves a reviewer reading a Work IQ server's tools (Step 5b2): the
  * flow's `purpose` says which, so the sign-in app keeps one redirect URI. A
  * tool review returns to the External tools page with `?connectionId=` and
- * `?workiqtools=<outcome>` from `WORK_IQ_TOOL_REVIEW_OUTCOMES`.
+ * `?workiqtools=<outcome>` from `WORK_IQ_TOOL_REVIEW_OUTCOMES`. And a person
+ * approving a Work IQ write (Step 5b4b), who returns to the proposals page
+ * focused on the proposal, with `?workiqwrite=<outcome>` from
+ * `WORK_IQ_WRITE_APPROVAL_OUTCOMES`.
  *
  * EVERY OUTCOME IS A REDIRECT, to the agent page (or the agents list) with
  * `?workiq=<outcome>` from the closed `WORK_IQ_CONNECT_OUTCOMES`, and the flow
@@ -63,6 +70,15 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
         return res;
     };
 
+    const backToProposal = (slug: string, proposalId: string, outcome: WorkIqWriteApprovalOutcome) => {
+        const to = new URL(`/t/${encodeURIComponent(slug)}/agents/proposals`, origin);
+        to.searchParams.set('proposal', proposalId);
+        to.searchParams.set('workiqwrite', outcome);
+        const res = NextResponse.redirect(to);
+        clearWorkIqOAuthFlow(res);
+        return res;
+    };
+
     const read = readWorkIqOAuthFlow(req, url.searchParams.get('state'));
     if (!read.ok) {
         logger.warn('work iq callback rejected: flow not bound', { component: 'work-iq-callback', reason: read.reason });
@@ -70,8 +86,13 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
     }
     const { flow } = read;
     const review = flow.purpose === 'TOOL_REVIEW' && flow.connectionId ? flow.connectionId : null;
-    const backFor = (outcome: WorkIqConnectOutcome & WorkIqToolReviewOutcome) =>
-        review ? backToTools(flow.tenantSlug, review, outcome) : back(flow.tenantSlug, flow.agentId, outcome);
+    const approval = flow.purpose === 'APPROVE_WRITE' && flow.proposalId ? flow.proposalId : null;
+    const backFor = (outcome: WorkIqConnectOutcome & WorkIqToolReviewOutcome & WorkIqWriteApprovalOutcome) =>
+        approval
+            ? backToProposal(flow.tenantSlug, approval, outcome)
+            : review
+              ? backToTools(flow.tenantSlug, review, outcome)
+              : back(flow.tenantSlug, flow.agentId, outcome);
 
     let ctx: RequestContext;
     try {
@@ -95,7 +116,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
     // An integration callback is a side door the audit edition refuses: Work IQ
     // is an AI feature, and a workspace switched to that edition keeps none.
     if (await tenantRefusesSideDoor({ tenantId: ctx.tenantId }, 'integration-inbound')) {
-        return back(flow.tenantSlug, flow.agentId, 'not_available');
+        return backFor('not_available');
     }
 
     if (url.searchParams.get('error')) {
@@ -104,6 +125,25 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
     }
     const code = url.searchParams.get('code');
     if (!code) return backFor('exchange_failed');
+
+    if (approval) {
+        try {
+            const outcome = await completeWorkIqWriteApproval(ctx, {
+                proposalId: approval,
+                code,
+                codeVerifier: flow.codeVerifier,
+                redirectUri: `${origin}${WORK_IQ_CALLBACK_PATH}`,
+            });
+            return backToProposal(flow.tenantSlug, approval, outcome);
+        } catch (err) {
+            logger.warn('work iq callback: write approval failed', {
+                component: 'work-iq-callback',
+                tenantId: ctx.tenantId,
+                error: err instanceof Error ? err.name : 'unknown',
+            });
+            return backToProposal(flow.tenantSlug, approval, 'exchange_failed');
+        }
+    }
 
     if (review) {
         try {

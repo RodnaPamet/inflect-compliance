@@ -151,7 +151,16 @@ export interface ProposalRow {
      * Approve is offered only where the server would take it.
      */
     viewerMayApprove: boolean;
+    /**
+     * A Work IQ write (Agent 365 Step 5b4b): approving it asks the approver to
+     * sign in with Microsoft, and the write is sent on their own token. Decided
+     * on the server from the stored payload.
+     */
+    approveSignsInWithMicrosoft?: boolean;
 }
+
+/** The outcomes of a Work IQ approval sign-in that are not an error. */
+const WORK_IQ_WRITE_GOOD_OUTCOMES: ReadonlySet<string> = new Set(['sent', 'signature_recorded']);
 
 /**
  * The badge each guard state wears in the LIST.
@@ -288,6 +297,7 @@ export function AgentProposalsClient({
     oversightReads,
     canSetOrphanPass = false,
     truncated = false,
+    workIqWriteOutcome = null,
 }: {
     tenantSlug: string;
     initialProposals: ProposalRow[];
@@ -317,15 +327,28 @@ export function AgentProposalsClient({
     oversightReads?: Readonly<{ decisions: boolean; receipts: boolean; quarantine: boolean }>;
     /** `admin.tenant_lifecycle` — the views menu offers Owner departures (#4903). */
     canSetOrphanPass?: boolean;
+    /**
+     * How a Work IQ approval sign-in ended (`?workiqwrite=`), already checked
+     * against the closed list by the page; null when there was none.
+     */
+    workIqWriteOutcome?: string | null;
 }) {
     const t = useTranslations('agents');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
     const [proposals, setProposals] = useState(initialProposals);
     const [busy, setBusy] = useState<string | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(() =>
+        workIqWriteOutcome && !WORK_IQ_WRITE_GOOD_OUTCOMES.has(workIqWriteOutcome)
+            ? t(`proposals.workIqWrite.${workIqWriteOutcome}`)
+            : null,
+    );
     /** "your signature was recorded, a second reviewer is still required". */
-    const [notice, setNotice] = useState<string | null>(null);
+    const [notice, setNotice] = useState<string | null>(() =>
+        workIqWriteOutcome && WORK_IQ_WRITE_GOOD_OUTCOMES.has(workIqWriteOutcome)
+            ? t(`proposals.workIqWrite.${workIqWriteOutcome}`)
+            : null,
+    );
     /**
      * The FLAGGED proposal whose approval is waiting on an explicit second
      * click. Holds the whole row, not an id, because the dialog names the rule
@@ -435,6 +458,18 @@ export function AgentProposalsClient({
         setNotice(null);
         const fallback = t(`proposals.${action}Failed`);
         try {
+            // A Work IQ write is approved on the approver's own Microsoft
+            // sign-in (Step 5b4b): the server returns the sign-in address and
+            // the callback approves and sends. Nothing is approved here.
+            if (action === 'approve' && p.approveSignsInWithMicrosoft) {
+                const res = await fetch(apiUrl(`/agent-proposals/${p.id}/work-iq-approve`), { method: 'POST' });
+                const body = await res.json().catch(() => null);
+                if (!res.ok || typeof body?.authorizeUrl !== 'string') {
+                    throw new Error(apiErrorMessage(body, fallback));
+                }
+                window.location.assign(body.authorizeUrl);
+                return;
+            }
             const res = await fetch(apiUrl(`/agent-proposals/${p.id}/${action}`), {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
@@ -929,7 +964,9 @@ export function AgentProposalsClient({
                                                 disabled={!canOperate || busy === p.id}
                                                 onClick={() => onApproveClick(p)}
                                             >
-                                                {t('proposals.approve')}
+                                                {p.approveSignsInWithMicrosoft
+                                                    ? t('proposals.approveWithMicrosoft')
+                                                    : t('proposals.approve')}
                                             </Button>
                                         </PermissionGated>
                                     )

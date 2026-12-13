@@ -3723,7 +3723,7 @@ undo:
 
 - **AUTOMATIC still needs an approved parameter set.** The row is opened by
   `openAutomaticExternalWrite` like every unattended write; only then does
-  `dispatchWrite` send it inside the run (`sendWorkIqWriteInRun`, the pass's
+  `dispatchWrite` send it inside the run (`sendWorkIqWrite`, the pass's
   conditional claim and its INDETERMINATE rule). Do not skip the set because
   the member's token is "enough".
 - **The pass leaves a Work IQ row alone.** It is asked first, before any
@@ -3733,9 +3733,22 @@ undo:
 - **Only a create or an action skips the prior-state read.**
   `workIqNothingToReadPriorState` names `create_entity` and `do_action`;
   `update_entity` and `delete_entity` keep the rule, with `fetch` as their
-  read. Approving a Work IQ proposal is refused
-  (`openApprovedExternalWrite`) until 5b4b sends it on the approver's own
-  sign-in.
+  read.
+
+**Approving a Work IQ write sends it on the approver's own sign-in** (Step
+5b4b, `usecases/agent-365-work-iq-write-approval.ts`). Two rules there are
+easy to undo:
+
+- **The token reaches only the approval, and only from the callback.**
+  `ApproveOptions.workIqAuthorization` is set by `completeWorkIqWriteApproval`
+  after the token was held to the approver's own account; the approve route
+  never reads it from a request. `openApprovedExternalWrite` refuses a Work IQ
+  write without it (`WORK_IQ_WRITE_NEEDS_SIGN_IN`), so no other approval path
+  can open a row the pass would never send.
+- **It goes through `approveAgentProposal`, never around it.** Four-eyes, the
+  window, the tiering and the rung all apply; the drift check for an update or
+  a delete is made with the approver's token before the row exists, so a
+  refusal hands the claim back and the proposal stays pending.
 
 ### Claude agent engines
 

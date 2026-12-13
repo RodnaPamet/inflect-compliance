@@ -69,7 +69,7 @@ export type WorkIqSendOutcome =
  * settle it. Never throws for the far end's answer: the caller tells the model
  * what happened.
  */
-export async function sendWorkIqWriteInRun(
+export async function sendWorkIqWrite(
     ctx: RequestContext,
     input: {
         journalId: string;

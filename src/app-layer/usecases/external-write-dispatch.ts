@@ -285,7 +285,7 @@ export interface ExternalWriteDispatchResult {
  * Recursively key-sorted JSON, so an unchanged record compares equal whatever
  * order the far end serialised it in.
  */
-function canonical(value: unknown): string {
+export function canonical(value: unknown): string {
     const walk = (v: unknown): unknown => {
         if (Array.isArray(v)) return v.map(walk);
         // `Object.prototype.toString` rather than `typeof`: a Date, Map or RegExp

@@ -16,6 +16,20 @@ jest.mock('@/app-layer/usecases/external-write-journal', () => ({
     beginWrite: (...a: unknown[]) => beginWriteMock(...a),
 }));
 
+// Work IQ (Agent 365 Step 5b4b): the approver's own token sends the write.
+const callToolMock = jest.fn();
+jest.mock('@/app-layer/integrations/mcp/client', () => ({
+    callTool: (...a: unknown[]) => callToolMock(...a),
+}));
+const getPriorStateReadMock = jest.fn();
+jest.mock('@/app-layer/usecases/external-prior-state-read', () => ({
+    getPriorStateRead: (...a: unknown[]) => getPriorStateReadMock(...a),
+}));
+const sendWorkIqWriteMock = jest.fn(async (..._a: unknown[]) => ({ outcome: 'APPLIED' }));
+jest.mock('@/app-layer/usecases/external-write-work-iq', () => ({
+    sendWorkIqWrite: (...a: unknown[]) => sendWorkIqWriteMock(...a),
+}));
+
 const mockTx = { integrationConnection: { findFirst: jest.fn() } };
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_c: unknown, fn: (db: unknown) => unknown) => fn(mockTx)),
@@ -111,12 +125,102 @@ describe('what it refuses outright', () => {
     });
 });
 
-describe('a Work IQ write is not opened for the dispatch pass (Agent 365 Step 5b4)', () => {
-    it('refuses before any read or row, because the pass never sends one', async () => {
-        await expect(
-            openApprovedExternalWrite(ctx, proposal({ ...PAYLOAD, endpointUrl: 'https://workiq.svc.cloud.microsoft/mcp' })),
-        ).rejects.toThrow(/approving person's own Microsoft sign-in/);
+describe('a Work IQ write is sent on the approver\'s own token, or not at all (Agent 365 Steps 5b4a, 5b4b)', () => {
+    const WIQ_URL = 'https://workiq.svc.cloud.microsoft/mcp';
+    const BEARER = 'Bearer approver-token';
+    const workIqPayload = (advertisedToolName: string, priorState: unknown) => ({
+        ...PAYLOAD,
+        endpointUrl: WIQ_URL,
+        toolName: `mcp__${CONN}__${advertisedToolName}`,
+        advertisedToolName,
+        arguments: { path: '/me/events/1' },
+        priorState,
+    });
+
+    beforeEach(() => {
+        mockTx.integrationConnection.findFirst.mockResolvedValue({
+            id: CONN,
+            externalWriteMode: 'PROPOSE_ONLY',
+            configJson: { url: WIQ_URL },
+        });
+        getPriorStateReadMock.mockResolvedValue({ readToolName: `mcp__${CONN}__fetch` });
+    });
+
+    it('refuses without the approver\'s token, before any read or row', async () => {
+        await expect(openApprovedExternalWrite(ctx, proposal(workIqPayload('do_action', {})))).rejects.toThrow(
+            /Approve it from the proposals page, which asks you to sign in with Microsoft/,
+        );
         expect(mockTx.integrationConnection.findFirst).not.toHaveBeenCalled();
         expect(beginWriteMock).not.toHaveBeenCalled();
+        expect(sendWorkIqWriteMock).not.toHaveBeenCalled();
+    });
+
+    it('opens and sends an action with no read, on the approver\'s token', async () => {
+        const id = await openApprovedExternalWrite(
+            ctx,
+            proposal(workIqPayload('do_action', { workIq: 'NOTHING_TO_READ', reason: 'ACTS' })),
+            { workIqAuthorization: BEARER },
+        );
+        expect(id).toBe('jrn_9');
+        expect(callToolMock).not.toHaveBeenCalled();
+        expect(beginWriteMock).toHaveBeenCalledWith(ctx, expect.objectContaining({ mode: 'PROPOSE_ONLY' }));
+        expect(sendWorkIqWriteMock).toHaveBeenCalledWith(ctx, {
+            journalId: 'jrn_9',
+            transport: { url: WIQ_URL, authorization: BEARER },
+            advertisedToolName: 'do_action',
+            args: { path: '/me/events/1' },
+        });
+    });
+
+    it('re-reads an update with the approver\'s token, and sends it when the record is unchanged', async () => {
+        callToolMock.mockResolvedValue({ subject: 'Planning', start: '09:00' });
+        await openApprovedExternalWrite(ctx, proposal(workIqPayload('update_entity', { start: '09:00', subject: 'Planning' })), {
+            workIqAuthorization: BEARER,
+        });
+        expect(callToolMock).toHaveBeenCalledWith({ url: WIQ_URL, authorization: BEARER }, 'fetch', { path: '/me/events/1' });
+        expect(sendWorkIqWriteMock).toHaveBeenCalled();
+    });
+
+    it('refuses an update whose record changed since it was proposed, and opens no row', async () => {
+        callToolMock.mockResolvedValue({ subject: 'Moved', start: '11:00' });
+        await expect(
+            openApprovedExternalWrite(ctx, proposal(workIqPayload('update_entity', { subject: 'Planning', start: '09:00' })), {
+                workIqAuthorization: BEARER,
+            }),
+        ).rejects.toMatchObject({ details: { reason: 'WORK_IQ_RECORD_CHANGED' } });
+        expect(beginWriteMock).not.toHaveBeenCalled();
+        expect(sendWorkIqWriteMock).not.toHaveBeenCalled();
+    });
+
+    it('refuses when the record cannot be read, or its pairing was removed', async () => {
+        callToolMock.mockRejectedValue(new Error('timeout'));
+        await expect(
+            openApprovedExternalWrite(ctx, proposal(workIqPayload('delete_entity', {})), { workIqAuthorization: BEARER }),
+        ).rejects.toMatchObject({ details: { reason: 'WORK_IQ_PRIOR_STATE_UNREADABLE' } });
+        getPriorStateReadMock.mockResolvedValue(null);
+        await expect(
+            openApprovedExternalWrite(ctx, proposal(workIqPayload('delete_entity', {})), { workIqAuthorization: BEARER }),
+        ).rejects.toMatchObject({ details: { reason: 'WORK_IQ_PAIRING_REMOVED' } });
+        expect(beginWriteMock).not.toHaveBeenCalled();
+    });
+
+    it('refuses when the connection no longer points at Work IQ', async () => {
+        mockTx.integrationConnection.findFirst.mockResolvedValue({
+            id: CONN,
+            externalWriteMode: 'PROPOSE_ONLY',
+            configJson: { url: 'https://elsewhere.example.com/mcp' },
+        });
+        await expect(
+            openApprovedExternalWrite(ctx, proposal(workIqPayload('do_action', {})), { workIqAuthorization: BEARER }),
+        ).rejects.toMatchObject({ details: { reason: 'WORK_IQ_CONNECTION_MOVED' } });
+        expect(beginWriteMock).not.toHaveBeenCalled();
+    });
+
+    it('never sends another connection\'s approved write itself', async () => {
+        mockTx.integrationConnection.findFirst.mockResolvedValue({ id: CONN, externalWriteMode: 'PROPOSE_ONLY', configJson: {} });
+        await openApprovedExternalWrite(ctx, proposal(), { workIqAuthorization: BEARER });
+        expect(beginWriteMock).toHaveBeenCalledTimes(1);
+        expect(sendWorkIqWriteMock).not.toHaveBeenCalled();
+        expect(callToolMock).not.toHaveBeenCalled();
     });
 });

@@ -29,17 +29,34 @@
  * The row lands `PENDING`, which is precisely "journalled; the far end has not
  * reported back". The sweep the journal's own `@@index([tenantId, outcome])`
  * was built for is what picks it up.
+ *
+ * ## Except a Work IQ write (Agent 365 Step 5b4b)
+ *
+ * Work IQ answers only a person's delegated token, and the pass holds none, so
+ * the owner decided (2026-12-13) that a Work IQ write is sent when a person
+ * approves it, on their own fresh Microsoft sign-in and in their name. Such an
+ * approval arrives with the approver's token (`completeWorkIqWriteApproval`);
+ * this function makes the pass's PROPOSE_ONLY drift check with it, opens the
+ * row, and sends it. Without the token a Work IQ write is refused.
  */
 import { badRequest, notFound } from '@/lib/errors/types';
 import { runInTenantContext } from '@/lib/db-context';
 import { coerceStoredMode } from '@/lib/integrations/external-write-ladder';
 import { MCP_SERVER_PROVIDER_ID } from '@/app-layer/integrations/providers/mcp-server-provider';
 import { A2A_PEER_PROVIDER_ID } from '@/app-layer/integrations/providers/a2a-peer-provider';
-import { isWorkIqServerUrl } from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
+import {
+    isWorkIqServerUrl,
+    workIqNothingToReadPriorState,
+} from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
+import { callTool } from '@/app-layer/integrations/mcp/client';
+import { parseExternalToolName } from '@/lib/mcp/external-tool-name';
 import { ExternalWriteProposalPayloadSchema } from '@/lib/agentic/external-write-proposal';
 
 import type { RequestContext } from '../types';
 import { beginWrite } from './external-write-journal';
+import { getPriorStateRead } from './external-prior-state-read';
+import { canonical } from './external-write-dispatch';
+import { sendWorkIqWrite } from './external-write-work-iq';
 
 /**
  * Open the journal row for an approved external write.
@@ -50,6 +67,15 @@ import { beginWrite } from './external-write-journal';
 export async function openApprovedExternalWrite(
     ctx: RequestContext,
     proposal: { id: string; payloadJson: string; agentId: string | null; runId: string | null },
+    opts: {
+        /**
+         * The approver's own Work IQ token, as a bearer header (Step 5b4b).
+         * Set only by `completeWorkIqWriteApproval`, after the approver signed
+         * in with Microsoft and the token was held to their own account; no
+         * route reads it from a request.
+         */
+        workIqAuthorization?: string;
+    } = {},
 ): Promise<string> {
     const parsed = ExternalWriteProposalPayloadSchema.safeParse(JSON.parse(proposal.payloadJson));
     if (!parsed.success) {
@@ -69,11 +95,13 @@ export async function openApprovedExternalWrite(
     // a PENDING row here would only leave it to fail an hour later. Until the
     // approval asks for that sign-in, approving one is refused before
     // anything is written, and the claim is handed back so it stays pending.
-    if (isWorkIqServerUrl(payload.endpointUrl)) {
+    const workIq = isWorkIqServerUrl(payload.endpointUrl);
+    if (workIq && !opts.workIqAuthorization) {
         throw badRequest(
             'This write goes to Work IQ, which sends it under the approving person\'s own Microsoft '
-                + 'sign-in. Approving a Work IQ write with that sign-in is not available yet, so nothing '
-                + 'was approved or sent.',
+                + 'sign-in. Approve it from the proposals page, which asks you to sign in with Microsoft. '
+                + 'Nothing was approved or sent.',
+            { reason: 'WORK_IQ_WRITE_NEEDS_SIGN_IN' },
         );
     }
 
@@ -86,7 +114,7 @@ export async function openApprovedExternalWrite(
                 // peer is approved the way every other external write is.
                 provider: { in: [MCP_SERVER_PROVIDER_ID, A2A_PEER_PROVIDER_ID] },
             },
-            select: { id: true, externalWriteMode: true },
+            select: { id: true, externalWriteMode: true, configJson: true },
         }),
     );
     if (!connection) {
@@ -109,6 +137,29 @@ export async function openApprovedExternalWrite(
                 + 'while the connection permitted external writes and that permission has since '
                 + 'been narrowed. Nothing was sent.',
         );
+    }
+
+    // ── A WORK IQ WRITE IS CHECKED AND SENT HERE, ON THE APPROVER'S TOKEN ──
+    //
+    // The dispatch pass never sends a Work IQ row, so this approval does what
+    // the pass's PROPOSE_ONLY arm would: the record the approver reviewed must
+    // still be the record (for an update or a delete), and only then is the
+    // row opened and sent (owner decisions 2026-12-13, Step 5b4b). Every
+    // refusal throws before the row exists, which hands the approval's claim
+    // back, so the proposal stays pending.
+    let workIqTransport: { url: string; authorization: string } | null = null;
+    if (workIq) {
+        const url = (connection.configJson as { url?: unknown } | null)?.url;
+        if (typeof url !== 'string' || !isWorkIqServerUrl(url)) {
+            throw badRequest(
+                'This connection no longer points at Work IQ, so the write was not sent. Nothing was approved or sent.',
+                { reason: 'WORK_IQ_CONNECTION_MOVED' },
+            );
+        }
+        workIqTransport = { url: url.trim(), authorization: opts.workIqAuthorization as string };
+        if (!workIqNothingToReadPriorState(payload.advertisedToolName)) {
+            await assertWorkIqRecordUnchanged(ctx, workIqTransport, payload);
+        }
     }
 
     const handle = await beginWrite(ctx, {
@@ -138,5 +189,53 @@ export async function openApprovedExternalWrite(
         agentId: proposal.agentId,
         runId: proposal.runId,
     });
+    if (workIqTransport) {
+        // Settled on the row whatever Work IQ answers; the approval stands,
+        // because the write was attempted in the approver's name.
+        await sendWorkIqWrite(ctx, {
+            journalId: handle.journalId,
+            transport: workIqTransport,
+            advertisedToolName: payload.advertisedToolName,
+            args: payload.arguments,
+        });
+    }
     return handle.journalId;
+}
+
+/**
+ * The drift check the dispatch pass makes at PROPOSE_ONLY, made with the
+ * approver's token: the paired read must still answer what the approver
+ * reviewed. Canonical JSON, so key order is not drift.
+ */
+async function assertWorkIqRecordUnchanged(
+    ctx: RequestContext,
+    transport: { url: string; authorization: string },
+    payload: { toolName: string; arguments: Record<string, unknown>; priorState: unknown },
+): Promise<void> {
+    const pairing = await getPriorStateRead(ctx, payload.toolName);
+    const read = pairing ? parseExternalToolName(pairing.readToolName) : null;
+    if (!read) {
+        throw badRequest(
+            'The prior-state read for this Work IQ write was removed after it was proposed, so it was not sent. '
+                + 'Nothing was approved or sent.',
+            { reason: 'WORK_IQ_PAIRING_REMOVED' },
+        );
+    }
+    let current: unknown;
+    try {
+        current = await callTool(transport, read.toolName, payload.arguments);
+    } catch {
+        throw badRequest(
+            'Work IQ could not be read for the record this write changes, so it was not sent. Nothing was '
+                + 'approved or sent.',
+            { reason: 'WORK_IQ_PRIOR_STATE_UNREADABLE' },
+        );
+    }
+    if (canonical(current) !== canonical(payload.priorState)) {
+        throw badRequest(
+            'The record changed after this write was proposed, so what was reviewed is no longer what would '
+                + 'happen. Nothing was approved or sent; re-propose it against the current state.',
+            { reason: 'WORK_IQ_RECORD_CHANGED' },
+        );
+    }
 }

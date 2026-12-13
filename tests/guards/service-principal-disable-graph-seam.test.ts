@@ -217,7 +217,7 @@ describe('5. the dispatch is the one sender, and the request path only reads', (
     });
 
     it('the Work IQ sender refuses every address but Work IQ\'s before it claims a row', () => {
-        const body = functionBodyOf(textOf(WORK_IQ_SENDER), 'sendWorkIqWriteInRun');
+        const body = functionBodyOf(textOf(WORK_IQ_SENDER), 'sendWorkIqWrite');
         const guard = body.indexOf('isWorkIqServerUrl(input.transport.url)');
         expect(guard).toBeGreaterThan(-1);
         expect(guard).toBeLessThan(body.indexOf('updateMany'));
