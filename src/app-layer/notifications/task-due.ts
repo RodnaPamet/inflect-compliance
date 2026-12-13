@@ -42,6 +42,7 @@ import type { PrismaClient } from '@prisma/client';
 import { publishNotificationEvent } from '@/lib/notifications/notification-bus';
 import { insertedNotificationIds } from './inserted-ids';
 import { STOCK_NOTIFICATIONS, recordLabel, stockNotificationText } from '@/lib/notifications/stock-notifications';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 /** ms in a UTC day. */
 export const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -144,6 +145,8 @@ export interface TaskDueTarget {
     key?: string | null;
     dueAt: Date;
     assigneeUserId: string;
+    /** The task's module, or absent for a legacy task (P02.H; see `Notification.sourceModule`). */
+    sourceModule?: GrantedModuleId | null;
 }
 
 export interface TaskDueNotificationOutcome {
@@ -191,6 +194,7 @@ export async function createTaskDueNotification(
             now,
             tz,
         ),
+        ...(task.sourceModule ? { sourceModule: task.sourceModule } : {}),
     };
 
     const result = await db.notification.createMany({

@@ -488,6 +488,12 @@
         "docs/rate-limiting.md": {
             "class": "authoritative"
         },
+        "docs/reasoning/REVIEW.md": {
+            "class": "historical"
+        },
+        "docs/reasoning/ROADMAP.md": {
+            "class": "living"
+        },
         "docs/requirement-mapping-sets.md": {
             "class": "authoritative"
         },
