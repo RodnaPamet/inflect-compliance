@@ -12,7 +12,7 @@ import {
 } from '@/lib/auth/api-key-auth';
 import { badRequest, forbidden, notFound, unauthorized } from '@/lib/errors/types';
 import { assertEditionAdmitsRequest, readTenantEdition } from '@/lib/edition/tenant-edition';
-import { assertModuleAdmitsRequest } from '@/lib/server/module-grants.server';
+import { assertModuleAdmitsRequest, readHeldModules } from '@/lib/server/module-grants.server';
 import { NOT_IN_EDITION, coerceEdition, editionAdmitsOrgPath } from '@/lib/edition/edition';
 import prisma from '@/lib/prisma';
 import { getOrgPermissions, getPermissionsForRole, parsePermissionsJson } from '@/lib/permissions';
@@ -224,6 +224,10 @@ export async function getTenantCtx(
         membershipRole: ctx.membership.role,
         permissions: ctx.permissions,
         appPermissions: ctx.appPermissions,
+        // The modules this request holds (P02.2a), bound as `app.held_modules`
+        // for the task engine's row policy. No query unless the release flag
+        // names the workspace.
+        heldModules: await readHeldModules(ctx.tenant),
     };
 }
 
@@ -429,6 +433,10 @@ export async function getLegacyCtx(req?: NextRequest): Promise<RequestContext> {
         membershipRole: ctx.membership.role,
         permissions: ctx.permissions,
         appPermissions: ctx.appPermissions,
+        // The modules this request holds (P02.2a), bound as `app.held_modules`
+        // for the task engine's row policy. No query unless the release flag
+        // names the workspace.
+        heldModules: await readHeldModules(ctx.tenant),
     };
 }
 
