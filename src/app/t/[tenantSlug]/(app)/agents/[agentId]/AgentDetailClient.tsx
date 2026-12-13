@@ -6,6 +6,7 @@ import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { OverflowAction, PrimaryAction } from '@/components/layout/PageActions';
 import { MetaStrip, type MetaItem } from '@/components/ui/meta-strip';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
+import { Agent365IdentityCard } from './tabs/Agent365IdentityCard';
 import { ServicePrincipalLinkCard } from './tabs/ServicePrincipalLinkCard';
 import { OwnershipTransferCard } from './tabs/OwnershipTransferCard';
 import { SpendingAuthorityCard } from './tabs/SpendingAuthorityCard';
@@ -551,6 +552,9 @@ export function AgentDetailClient({
                     {/* The register key, which the link route takes for its
                         read and its confirm alike (#3807). */}
                     {perms.canReadRegistry && <ServicePrincipalLinkCard {...props} />}
+                    {perms.canReadRegistry && (
+                        <Agent365IdentityCard {...props} canManageRegistry={perms.canManageRegistry} />
+                    )}
                     {/* The register key, which the spending-authority routes take
                         for every act and the read (Agent Pay Phase 1, #5333).
                         Writes are offered by the server's own answer for this

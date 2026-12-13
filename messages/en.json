@@ -7414,6 +7414,37 @@
         "tokenReferenceHint": "The platform's own reference for the token, never the token or a card number.",
         "declareSave": "Declare",
         "narrowSave": "Save narrowing"
+      },
+      "agent365": {
+        "heading": "Microsoft Agent 365",
+        "intro": "Give this agent its own agent identity in your Microsoft Entra tenant, created through your workspace's Agent 365 blueprint connection. The agent's owner is its sponsor there.",
+        "loadError": "Could not load this agent's Agent 365 identity.",
+        "state": {
+          "NONE": "Not registered",
+          "PENDING": "Registration in progress",
+          "ACTIVE": "Registered",
+          "DISABLED": "Disabled (agent retired)",
+          "DELETED": "Not registered"
+        },
+        "registeredOn": "Registered {at}",
+        "disabledOn": "Disabled in Entra {at}",
+        "objectId": "Entra object ID",
+        "noConnection": "Connect a Microsoft Agent 365 blueprint under Admin → Integrations before registering an agent.",
+        "ambiguousConnection": "More than one Microsoft Agent 365 connection is enabled. Leave exactly one enabled to register or remove identities.",
+        "retiredStillEnabled": "This agent is retired, but Entra has not confirmed its agent identity disabled. Disable it again, or remove it.",
+        "register": "Register in Agent 365",
+        "registered": "Agent identity created in Entra.",
+        "registerFailed": "Could not create the agent identity.",
+        "retryDisable": "Disable in Entra",
+        "disabled": "Agent identity disabled in Entra.",
+        "disableFailed": "Could not disable the agent identity.",
+        "remove": "Remove identity",
+        "removeTitle": "Remove the agent identity?",
+        "removeBody": "This deletes the agent's identity from your Entra tenant. Runs of this agent will no longer be refused because of it, and registering again creates a new identity.",
+        "removeConfirm": "Remove identity",
+        "removed": "Agent identity removed from Entra.",
+        "removeFailed": "Could not remove the agent identity.",
+        "cancel": "Cancel"
       }
     },
     "mcp": {
@@ -20493,7 +20524,8 @@
       "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_UNPACKED": "ZIP archive of an external NIS2 assessment unpacked",
       "REQUEST_STATUS_BELLS_CHANGED": "Request status bells changed",
       "AGENT_ENTRA_IDENTITY_CREATED": "Agent Entra identity created (Agent 365)",
-      "AGENT_ENTRA_IDENTITY_DELETED": "Agent Entra identity deleted (Agent 365)"
+      "AGENT_ENTRA_IDENTITY_DELETED": "Agent Entra identity deleted (Agent 365)",
+      "AGENT_ENTRA_IDENTITY_DISABLED": "Agent Entra identity disabled (Agent 365)"
     },
     "entity": {
       "access_review": "Access review",

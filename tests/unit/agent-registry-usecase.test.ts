@@ -40,6 +40,13 @@ jest.mock('@/app-layer/events/audit', () => ({
     logEvent: jest.fn().mockResolvedValue(undefined),
 }));
 
+// The Agent 365 identity disable runs after the retirement commits, through
+// its own reads; its behaviour is `agent-entra-identity.test.ts`.
+const mockDisableEntraIdentity = jest.fn().mockResolvedValue('NO_IDENTITY');
+jest.mock('@/app-layer/usecases/agent-entra-identity', () => ({
+    disableEntraIdentityAfterRetirement: (...args: unknown[]) => mockDisableEntraIdentity(...args),
+}));
+
 import {
     activateRegisteredAgent,
     createRegisteredAgent,
@@ -442,7 +449,8 @@ describe('retirement cascades, status first and audit last', () => {
             evidenceBasis: 'PER_AGENT_OPEN_PERIODS',
         });
         // The response carries the same summary the row does.
-        expect(result).toEqual({ id: 'agent-1', status: 'RETIRED', cascade: summary.cascade });
+        expect(result).toEqual({ id: 'agent-1', status: 'RETIRED', cascade: summary.cascade, entraIdentity: 'NO_IDENTITY' });
+        expect(mockDisableEntraIdentity).toHaveBeenCalledWith(expect.anything(), 'agent-1');
 
         const peerCredentials = mockLogEvent.mock.calls[3][2].detailsJson as Record<string, any>;
         expect(peerCredentials).toMatchObject({ credentialIds: ['peer-credential-1'], count: 1, reason: 'agent_retired' });

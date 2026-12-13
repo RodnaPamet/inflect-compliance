@@ -5,7 +5,8 @@ inflect · microsoft agent 365 · design v1 · 2026-12-12
 > **Status: living design** — research into Microsoft Agent 365 (the SDK, the
 > CLI, Entra Agent ID, the observability service and the Work IQ tools) and the
 > plan for how Inflect's agentic engine joins that ecosystem. Step 1 (the
-> blueprint connection) and Step 2 (agent identities and the run gate) are
+> blueprint connection) and Step 2 (agent identities, the run gate, the agent
+> page card and the retirement disable) are
 > built. The **Current state** section is true today; the **Roadmap** section is
 > the plan, one pull request per step, under the epic issue that links this
 > document. Facts were read on 2026-12-12 from Microsoft Learn
@@ -72,12 +73,25 @@ nothing the register has not granted.
   ACTIVE; removing deletes it in Entra and marks the row DELETED. The sponsor
   is the owner's Entra object id from the Entra directory sync of the SAME
   tenant, by exact email, exactly one account; otherwise nothing is created.
+- **The agent page shows it.** The Microsoft Agent 365 card on the agent's
+  overview (`tabs/Agent365IdentityCard.tsx`, register key to read) shows the
+  state, the Entra object id and the dates, and offers Register, Remove and
+  "Disable in Entra" only where the server's own `offers` say so
+  (`getAgentEntraIdentity` returns them for the viewer).
+- **Retirement disables the identity.** After `retireRegisteredAgent` commits,
+  it sets the identity's `accountEnabled` to false
+  (`PATCH /beta/servicePrincipals/{id}`) and records the row DISABLED, audited
+  `AGENT_ENTRA_IDENTITY_DISABLED`; an identity already gone is recorded
+  DELETED. It never throws and never undoes the retirement: a disable Graph
+  does not confirm leaves the row ACTIVE, and the card offers the retry
+  (`PATCH …/agent-365`, a RETIRED agent only). The only body this product ever
+  PATCHes is `{ "accountEnabled": false }`.
 - **Run admission reads Entra for a registered agent.** `startWorkflowRun` and
   every queued segment ask `agentEntraIdentityRunRefusal`: an agent with an
   ACTIVE identity whose Entra account is disabled, deleted or unreadable, or
   whose connection is disabled, is refused by name; an agent with none is not
   read. Nothing in Inflect changes when Entra disables it.
-- Nothing else refers to Agent 365: no export, no UI yet. The agentic engine
+- Nothing else refers to Agent 365: no export yet. The agentic engine
   sends nothing to Microsoft but these identity calls.
 - The building blocks the plan reuses exist:
   - the `entra-id` connection provider
@@ -263,6 +277,9 @@ Answered on 2026-12-12 for Step 2 (#6337):
 7. **An identity Entra reports disabled refuses runs**, and changes nothing in
    Inflect; re-enabling it in Entra restores the agent.
 8. **No write ladder** for identity writes: direct, audited.
+9. **Retiring an agent disables its identity** in Entra, right after the
+   retirement commits; it is not deleted, so the record stays in the
+   customer's directory.
 
 Still open, and asked when the step that needs it starts:
 
@@ -277,9 +294,8 @@ One pull request per step, each with its tests and an implementation note.
   the customer's own blueprint: Entra tenant id, blueprint client id, client
   secret. Its Test acquires a blueprint token and reads its tenant,
   application and permission claims, and writes nothing. Fixed hosts. Built.
-- **Step 2 — agent identities.** Built (table, register/remove, run gate).
-  Still to come in its second part: the agent page's Agent 365 section, and
-  retirement disabling the identity after the cascade commits.
+- **Step 2 — agent identities.** Built: the table, register and remove, the
+  run gate, the agent page's card, and retirement disabling the identity.
 - **Step 3 — the observability export.** The OWNER opt-in and acknowledgement;
   an outbox written when a run settles; a job that builds the `invoke_agent`
   root, one `chat` span per model call and one `execute_tool` span per tool
