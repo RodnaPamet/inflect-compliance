@@ -221,6 +221,9 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         // The agent's Entra agent identity (Agent 365, #6337): read on the
         // agent page under the register key, beside the principal link.
         'AgentEntraIdentity',
+        // The Agent 365 telemetry outbox (#6338): one row per finished run of an
+        // agent registered with Agent 365, read on the agent register.
+        'Agent365TelemetryExport',
         // The third-party application scans: read on the Integrations tab of
         // `/agents/reports`, under the same inventory rule as the harness scans.
         'ThirdPartyAppScan', 'DiscoveredThirdPartyApp', 'ThirdPartyAppScanItem',

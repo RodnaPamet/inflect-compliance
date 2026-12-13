@@ -91,8 +91,21 @@ nothing the register has not granted.
   ACTIVE identity whose Entra account is disabled, deleted or unreadable, or
   whose connection is disabled, is refused by name; an agent with none is not
   read. Nothing in Inflect changes when Entra disables it.
-- Nothing else refers to Agent 365: no export yet. The agentic engine
-  sends nothing to Microsoft but these identity calls.
+- **An owner can opt in to the export, and runs are queued** (Step 3a,
+  `usecases/agent-365-telemetry-setting.ts`, the only writer of the opt-in
+  columns and, besides the trigger, of `Agent365TelemetryExport`;
+  `GET/PUT /api/t/:slug/admin/agent-365-telemetry` under
+  `admin.tenant_lifecycle`, a person only; the section on Admin → AI
+  features). Turning it on needs the acknowledgement and exactly one enabled
+  Agent 365 connection; it records who acknowledged and when, and a CHECK
+  refuses an enabled switch that names nobody. Turning it off is always
+  allowed and cancels every pending export in the same transaction. While it
+  is on, the SECURITY DEFINER trigger `agent365_telemetry_enqueue()` inserts
+  one PENDING export when a run of an agent with an ACTIVE identity reaches
+  COMPLETED, ABORTED, FAILED or EMPTY_CATALOGUE (at update or at insert), at
+  most one per run. `app_user` holds no INSERT on the table.
+- Nothing sends the queued exports yet (Step 3b). The agentic engine sends
+  nothing to Microsoft but the identity calls.
 - The building blocks the plan reuses exist:
   - the `entra-id` connection provider
     (`src/app-layer/integrations/providers/entra-id/`), a customer-owned app
@@ -296,8 +309,9 @@ One pull request per step, each with its tests and an implementation note.
   application and permission claims, and writes nothing. Fixed hosts. Built.
 - **Step 2 — agent identities.** Built: the table, register and remove, the
   run gate, the agent page's card, and retirement disabling the identity.
-- **Step 3 — the observability export.** The OWNER opt-in and acknowledgement;
-  an outbox written when a run settles; a job that builds the `invoke_agent`
+- **Step 3 — the observability export.** Built (3a): the OWNER opt-in and
+  acknowledgement, and the outbox written when a run settles. Next (3b): a job
+  that builds the `invoke_agent`
   root, one `chat` span per model call and one `execute_tool` span per tool
   call from the run's ledger and decision log, scans content, gets the agent
   identity's token and posts to the fixed endpoint. Outcomes are counted as

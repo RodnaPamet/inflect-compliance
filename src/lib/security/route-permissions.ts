@@ -1088,6 +1088,18 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'they bind must not be able to switch them off.',
     },
 
+    // ── Microsoft Agent 365 telemetry opt-in (#6338) ───────────────
+    {
+        path: new RegExp(`^${T}\\/admin\\/agent-365-telemetry(\\/.*)?$`),
+        permission: 'admin.tenant_lifecycle',
+        note:
+            'Whether this workspace\'s agent runs are sent, with their content, ' +
+            'to Agent 365 observability in the customer\'s own Microsoft tenant ' +
+            '(Step 3 of docs/microsoft-agent-365-integration-design.md). ' +
+            'OWNER-only, and the usecase also refuses an API key, an agent and ' +
+            'a job: it sends run content out of Inflect.',
+    },
+
     // ── Hosted Managed Agents opt-in (Step 6b) ─────────────────────
     {
         path: new RegExp(`^${T}\\/admin\\/hosted-managed-agents(\\/.*)?$`),

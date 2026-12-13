@@ -10411,6 +10411,28 @@
         "link": "Invitation link",
         "copyLink": "Copy invitation link"
       }
+    },
+    "agent365Telemetry": {
+      "heading": "Send agent runs to Microsoft Agent 365",
+      "intro": "Agents registered with Microsoft Agent 365 can have each run sent to Agent 365 observability in your Microsoft tenant, where Microsoft Defender and the Microsoft 365 admin center show it. Only an owner can turn this on, and only after confirming what is sent.",
+      "termsHeading": "What turning this on means",
+      "termWhat": "When an agent run ends, Inflect sends it to Agent 365: the run's input, each model reply, each tool's arguments and the run's summary. Text that looks like a secret is withheld first.",
+      "termNotRetained": "Inflect does not keep model prompts or tool results, so they are sent as \"not retained by Inflect\".",
+      "termWhich": "Only runs of agents registered with Agent 365 (on the agent's page) are sent.",
+      "termWhere": "The runs go to your own Microsoft tenant, using the agent's own Entra identity. Microsoft keeps them under your agreement with Microsoft.",
+      "termOff": "Turning this off stops sending at once, including runs still waiting to be sent.",
+      "acknowledge": "I confirm that agent run content will be sent to our Microsoft tenant.",
+      "on": "On",
+      "off": "Off",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "ambiguous": "More than one Microsoft Agent 365 connection is enabled. Keep exactly one enabled.",
+      "disconnected": "No Microsoft Agent 365 connection is enabled, so nothing can be sent until one is.",
+      "noIdentities": "No agent is registered with Agent 365 yet, so no run is sent. Register an agent on its page.",
+      "pending": "{count, plural, one {# run is waiting to be sent.} other {# runs are waiting to be sent.}}",
+      "saveFailedHeading": "The change was not saved",
+      "saveFailedBody": "The setting could not be saved. Try again.",
+      "loadFailed": "The Agent 365 setting could not be loaded."
     }
   },
   "riskManager": {
@@ -20525,7 +20547,8 @@
       "REQUEST_STATUS_BELLS_CHANGED": "Request status bells changed",
       "AGENT_ENTRA_IDENTITY_CREATED": "Agent Entra identity created (Agent 365)",
       "AGENT_ENTRA_IDENTITY_DELETED": "Agent Entra identity deleted (Agent 365)",
-      "AGENT_ENTRA_IDENTITY_DISABLED": "Agent Entra identity disabled (Agent 365)"
+      "AGENT_ENTRA_IDENTITY_DISABLED": "Agent Entra identity disabled (Agent 365)",
+      "AGENT365_TELEMETRY_CHANGED": "Agent 365 telemetry turned on or off"
     },
     "entity": {
       "access_review": "Access review",

@@ -272,6 +272,7 @@ model Tenant {
   agentOwnershipTransfers           AgentOwnershipTransfer[]
   agentServicePrincipalConfirmations AgentServicePrincipalConfirmation[]
   agentEntraIdentities               AgentEntraIdentity[]
+  agent365TelemetryExports           Agent365TelemetryExport[]
   discoveredAgentAttributions       DiscoveredAgentAttribution[]
   workflowRunDeferrals              WorkflowRunDeferral[]
   workflowRunCheckpoints            WorkflowRunCheckpoint[]
@@ -2065,6 +2066,19 @@ model TenantSecuritySettings {
   /// plan entitlement must all hold, and a workspace with its own connected
   /// Anthropic workspace always runs there instead.
   hostedManagedAgentsOptIn     Boolean @default(false)
+  /// MICROSOFT AGENT 365 TELEMETRY (Step 3 of
+  /// `docs/microsoft-agent-365-integration-design.md`, #6338): has an OWNER
+  /// turned on sending this workspace's agent runs to Agent 365 observability
+  /// in the customer's own Microsoft tenant? Default FALSE. Turning it on
+  /// requires the owner's acknowledgement that run content (the run's input,
+  /// model replies, tool arguments and the final summary) goes to that tenant,
+  /// so the time and the person are recorded beside it (a CHECK pairs them).
+  /// Written only by `usecases/agent-365-telemetry-setting.ts`, behind a
+  /// literal `requirePermission('admin.tenant_lifecycle')`, by a person, and
+  /// audited. The outbox trigger reads it when a run settles.
+  agent365TelemetryEnabled            Boolean   @default(false)
+  agent365TelemetryAcknowledgedAt     DateTime?
+  agent365TelemetryAcknowledgedByUserId String?
   /// THE MANAGED AGENTS SWITCH, THE WORKSPACE'S HALF (#5964, owner decisions
   /// 2026-11-25): has an OWNER turned the Managed Agents engine on for this
   /// workspace? Default FALSE. Read only while the operator's override
