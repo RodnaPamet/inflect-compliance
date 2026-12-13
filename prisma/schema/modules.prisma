@@ -1,0 +1,38 @@
+// Inflect Business module grants (P02, decision U26: module → organization →
+// workspace). A module is granted to an ORGANIZATION; every live workspace
+// under it holds the module unless an organization admin switched it off for
+// that workspace. Read only through `src/lib/server/module-grants.server.ts`.
+// Written only by `usecases/org-module-grants.ts`: the grant on the platform
+// operator's key, the opt-out by an organization admin. Every change is a row
+// on the organization's hash-chained trail.
+
+/// One module granted to one organization. Revoking stamps `revokedAt`;
+/// granting again clears it, so the pair stays one row and its history is the
+/// organization's audit trail.
+model OrganizationModuleGrant {
+  id             String        @id @default(cuid())
+  organizationId String
+  module         GrantedModule
+  grantedAt      DateTime      @default(now())
+  revokedAt      DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, module])
+}
+
+/// A workspace switched off for one module its organization holds. Deleting
+/// the row switches it back on. With no organization grant the row decides
+/// nothing: it can only take a module away.
+model TenantModuleOptOut {
+  id        String        @id @default(cuid())
+  tenantId  String
+  module    GrantedModule
+  createdAt DateTime      @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, module])
+}

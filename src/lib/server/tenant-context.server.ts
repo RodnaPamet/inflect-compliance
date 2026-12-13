@@ -16,7 +16,7 @@
 import prisma from '@/lib/prisma';
 import type { ProductEdition } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
-import { tenantHoldsModule } from '@/lib/modules/tenant-modules';
+import { readHeldModuleFlags } from '@/lib/server/module-grants.server';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { forbidden, notFound } from '@/lib/errors/types';
 import { isOutsideSsoScope, SSO_SCOPE_REFUSAL } from '@/lib/auth/sso-session';
@@ -81,9 +81,10 @@ export interface TenantModules {
     /** The process canvas surface. Defaults OFF — see `process-canvas-module`. */
     processCanvas: boolean;
     /**
-     * The granted modules (Inflect Business P01.2), as `tenantHoldsModule`
-     * answers them: the shell's switcher and rail read these. Navigation only;
-     * the module gate refuses the paths on the server either way.
+     * The granted modules (Inflect Business P01.2, P02.1), as
+     * `readHeldModuleFlags` answers them (release flag, organization grant, no
+     * workspace opt-out): the shell's switcher and rail read these. Navigation
+     * only; the module gate refuses the paths on the server either way.
      */
     crm: boolean;
     erp: boolean;
@@ -190,6 +191,10 @@ export async function getTenantServerContext(params: {
         select: { processCanvasEnabled: true },
     });
 
+    // The granted modules: no read at all unless the release flag names this
+    // workspace (every workspace in production today).
+    const held = await readHeldModuleFlags(ctx.tenant);
+
     // Map to a plain serializable shape (strip Prisma model internals)
     return {
         tenant: {
@@ -204,8 +209,8 @@ export async function getTenantServerContext(params: {
         appPermissions: ctx.appPermissions,
         modules: {
             processCanvas: settings?.processCanvasEnabled === true,
-            crm: tenantHoldsModule('CRM', ctx.tenant.slug),
-            erp: tenantHoldsModule('ERP', ctx.tenant.slug),
+            crm: held.crm === true,
+            erp: held.erp === true,
         },
         edition: await readTenantEdition({ organizationId: ctx.tenant.organizationId }),
     };

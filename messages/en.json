@@ -6193,7 +6193,10 @@
         "agent_probes_ingest": "Probe run reports",
         "agent_ownership": "Own agents",
         "agent_skill_review": "Review agent skills",
-        "agent_skill_author": "Author agent skills"
+        "agent_skill_author": "Author agent skills",
+        "payroll_view": "Payroll",
+        "bank_view": "Bank details",
+        "treasury_view": "Treasury"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -6313,7 +6316,16 @@
       "removeConfirmBody": "This permanently takes them out of this workspace. To keep their record, deactivate them instead.",
       "revokeSessionConfirmTitle": "Revoke this session?",
       "revokeSessionConfirmBody": "The member is signed out on this device at their next request.",
-      "revokeSessionConfirmLabel": "Revoke session"
+      "revokeSessionConfirmLabel": "Revoke session",
+      "restrictedAccess": {
+        "column": "Payroll and bank access",
+        "none": "None",
+        "change": "Change",
+        "title": "Payroll and bank access for {email}",
+        "description": "No role carries these, owners and admins included. Each change is recorded in the audit log.",
+        "failed": "Could not change payroll and bank access.",
+        "updated": "Payroll and bank access changed for {email}."
+      }
     },
     "security": {
       "crumbSelf": "Security & MFA",
@@ -9244,7 +9256,8 @@
       "frameworks": "Frameworks",
       "audits": "Audits",
       "reports": "Reports",
-      "admin": "Admin"
+      "admin": "Admin",
+      "erp": "ERP (restricted)"
     },
     "identityAccounts": {
       "linkLabel": "Synced identities",
@@ -17677,6 +17690,13 @@
       "forbiddenMessage": "Only organization owners and admins read the audit log. Ask one of this organization's owners or admins.",
       "actionEvalNightlySwitched": "Evaluation switched",
       "actionProductEditionChanged": "Product edition changed",
+      "actionModuleGranted": "Module granted",
+      "actionModuleRevoked": "Module withdrawn",
+      "actionModuleWorkspaceOptedOut": "Module switched off for a workspace",
+      "actionModuleWorkspaceOptedIn": "Module switched back on for a workspace",
+      "actionModulePolicyExplicit": "Workspaces limited to the platform and granted modules",
+      "moduleCrm": "CRM",
+      "moduleErp": "ERP",
       "productEditionCompliance": "Inflect Compliance",
       "productEditionAudit": "Infleqt Audit",
       "deniedEvalsSwitchNotOperator": "Tried to switch an evaluation outside the platform operator's organization",
@@ -20581,7 +20601,8 @@
       "AGENT365_TELEMETRY_CHANGED": "Agent 365 telemetry turned on or off",
       "AGENT365_WORK_IQ_CONNECTED": "Microsoft signed in for Work IQ",
       "AGENT365_WORK_IQ_CONNECT_FAILED": "Microsoft sign-in for Work IQ failed",
-      "AGENT365_WORK_IQ_DISCONNECTED": "Microsoft sign-in for Work IQ removed"
+      "AGENT365_WORK_IQ_DISCONNECTED": "Microsoft sign-in for Work IQ removed",
+      "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed"
     },
     "entity": {
       "access_review": "Access review",
@@ -20910,7 +20931,9 @@
       "nis2_external_assessment_chunk": "External NIS2 assessment passage",
       "nis2_external_evaluation_run": "External NIS2 assessment evaluation",
       "nis2_external_evaluation_item": "External NIS2 assessment draft verdict",
-      "agent_entra_identity": "Agent Entra identity"
+      "agent_entra_identity": "Agent Entra identity",
+      "organization_module_grant": "Organization module grant",
+      "tenant_module_opt_out": "Tenant module opt-out"
     }
   },
   "workspaceText": {
@@ -22578,6 +22601,19 @@
           "INCOME": "Income",
           "EXPENSE": "Expenses"
         }
+      }
+    },
+    "org": {
+      "switcherTrigger": "Switch module in {org}",
+      "nav": {
+        "workspaces": "Workspaces"
+      },
+      "overview": {
+        "title": "{module} across the organization",
+        "description": "The workspaces in this organization that use {module}. Open one to work in it.",
+        "open": "Open {module}",
+        "emptyTitle": "No workspace you can open uses {module}",
+        "emptyDescription": "An organization admin sees every workspace that uses it."
       }
     }
   }

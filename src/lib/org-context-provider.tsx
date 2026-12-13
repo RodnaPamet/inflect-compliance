@@ -4,6 +4,7 @@ import { createContext, useContext, useCallback } from 'react';
 import type { OrgRole } from '@prisma/client';
 import type { OrgPermissionSet } from '@/lib/permissions';
 import type { ProductEdition } from '@/lib/edition/edition';
+import type { HeldModuleFlags } from '@/lib/modules/gate';
 
 // ─── Org context (Epic O-4) ──────────────────────────────────────────
 //
@@ -25,6 +26,13 @@ export interface OrgContextValue {
      * Compliance, the whole console.
      */
     edition?: ProductEdition;
+    /**
+     * The granted modules the organization holds (Inflect Business P01.4),
+     * read on the server (`orgModuleFlags`). Absent reads as none: the
+     * sidebar then offers no module, and the server refuses its pages
+     * whatever the client offers.
+     */
+    modules?: HeldModuleFlags;
 }
 
 const OrgContext = createContext<OrgContextValue | null>(null);

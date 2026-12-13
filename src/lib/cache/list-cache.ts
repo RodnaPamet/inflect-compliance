@@ -53,6 +53,7 @@ import { createHash } from 'node:crypto';
 import type { RequestContext } from '@/app-layer/types';
 import { getRedis } from '@/lib/redis';
 import { logger } from '@/lib/observability/logger';
+import { heldModulesSetting } from '@/lib/modules/gate';
 import type { AggregationEntity } from '@/lib/cache/aggregation-registry';
 
 const CACHE_PREFIX = 'inflect:cache:v1';
@@ -152,8 +153,11 @@ export async function cachedListRead<T>(opts: CachedReadOptions<T>): Promise<T> 
         .digest('hex')
         .slice(0, 16);
 
+    // The modules the request holds (P02.2a): a task list read while a module
+    // was held includes its tasks, so it is never served once it is not.
+    const held = heldModulesSetting(opts.ctx.heldModules) || '-';
     const cacheKey =
-        `${CACHE_PREFIX}:${opts.entity}:${opts.operation}:${tenantId}:v${version}:${filterHash}`;
+        `${CACHE_PREFIX}:${opts.entity}:${opts.operation}:${tenantId}:m${held}:v${version}:${filterHash}`;
 
     // ── HIT path ──
     const start = Date.now();
@@ -266,8 +270,11 @@ export async function cachedDashboardRead<T>(opts: {
         .slice(0, 16);
 
     // tenantId + userId both in the key — see the user-specific-data note above.
+    // The held modules too (P02.2a): a dashboard's task counts include a
+    // held module's tasks.
+    const held = heldModulesSetting(opts.ctx.heldModules) || '-';
     const cacheKey =
-        `${CACHE_PREFIX}:dashboard:${opts.operation}:${tenantId}:${userId}:${filterHash}`;
+        `${CACHE_PREFIX}:dashboard:${opts.operation}:${tenantId}:${userId}:m${held}:${filterHash}`;
 
     try {
         const raw = await redis.get(cacheKey);

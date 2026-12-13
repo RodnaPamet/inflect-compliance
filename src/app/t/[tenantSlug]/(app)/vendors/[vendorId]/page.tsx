@@ -1590,7 +1590,7 @@ export default function VendorDetailPage(props: { params: Promise<{ tenantSlug: 
                                 <label className="block text-sm text-content-muted mb-1">{tx('detail.relation')}</label>
                                 <Combobox hideSearch id="link-relation" selected={VENDOR_LINK_RELATION_OPTIONS.find(o => o.value === linkForm.relation) ?? null} setSelected={(opt) => setLinkForm(p => ({ ...p, relation: opt?.value ?? p.relation }))} options={VENDOR_LINK_RELATION_OPTIONS} matchTriggerWidth />
                             </div>
-                            <Button variant="primary" id="submit-link-btn" onClick={async () => {
+                            <Button variant="secondary" id="submit-link-btn" onClick={async () => {
                                 // The write is now checked before the form is
                                 // torn down. Previously a 400 (unresolvable
                                 // target) or 403 closed the form and cleared

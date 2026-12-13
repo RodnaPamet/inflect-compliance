@@ -53,7 +53,7 @@ gate. The run is recorded in the review record for P00.H.
 | CRM only | Lead to accepted offer; handoff to external books | ERP ledger, GRC controls, Audit workpapers, on every surface | CRM product lead |
 | ERP only | Direct sale, receipt, stock issue, settlement and close with no CRM record | CRM pipeline, GRC and Audit routes | ERP product lead, with the controller |
 | Business (CRM + ERP) | An authorized seller hands one approved revision to ERP, exactly once | A CRM-only user opening ERP, an ERP-only user opening CRM, any implicit GRC or Audit access | Platform lead |
-| Explicit, empty | Account settings and permitted recovery | Every module root, cached results, deep links, new exports, delayed jobs | Platform lead |
+| Explicit, empty | The Platform surfaces: account settings and recovery, the admin console, tasks, calendar and notifications | Every module root and every GRC or Audit route, cached results, deep links, new exports, delayed jobs | Platform lead |
 | Revoked module | The other modules keep working | The revoked module on every surface, including a job queued before revocation | Platform lead |
 | OWNER or ADMIN without payroll keys | Workspace administration as today | Salaries, personal identifiers, bank details | Platform lead, with the owner |
 | GRC-only caller on a shared surface | GRC tasks, files and evidence as today | CRM or ERP records through `/api/tasks`, `/api/files`, MCP `list_tasks`, the assistant, the audit stream or a webhook | Platform lead |
@@ -74,10 +74,10 @@ a database.
 
 | Case | First runnable | Blocked on |
 |---|---|---|
-| Explicit, empty; Revoked module | P02 | The grant model; recorded as `it.todo` in the baseline test |
-| CRM only | P13 | P01 gate, P02 grants, CRM phases P03–P07; recorded as `it.todo` |
-| ERP only | P27 | P01, P02, ERP phases P14–P26; recorded as `it.todo` |
-| Business | P10 and P13 both passed | The intent contract; recorded as `it.todo` |
+| Explicit, empty; Revoked module | P02 | Routes and pages decided in the baseline test since P02.1b; side doors and surfaces 5 to 9 wait on P02.2 |
+| CRM only | P13 | CRM phases P03–P07 for the flow; its routes are decided in the baseline test since P02.1b |
+| ERP only | P27 | ERP phases P14–P26 for the flow; its routes are decided in the baseline test since P02.1b |
+| Business | P10 and P13 both passed | The intent contract for the flow; its routes are decided in the baseline test since P02.1b |
 | Surfaces 5 to 9 for every profile | P01 | The cross-surface fixture |
 | OWNER or ADMIN without payroll keys | P02 | The payroll and bank keys, off for both by default (U20, decided) |
 | GRC-only caller on a shared surface | P02 | Source-module checks on shared services |

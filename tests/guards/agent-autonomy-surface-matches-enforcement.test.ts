@@ -48,7 +48,7 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 
-import { READ_TOOLS } from '@/lib/mcp/tools/registry';
+import { MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
 import { PROPOSE_TOOLS } from '@/lib/mcp/tools/propose-tools';
 
 import { codeOf } from '../helpers/source-blocks';
@@ -61,7 +61,7 @@ import { codeOf } from '../helpers/source-blocks';
 const ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string) => codeOf(readFileSync(path.join(ROOT, rel), 'utf8'));
 
-const ALL_TOOLS = [...READ_TOOLS, ...PROPOSE_TOOLS] as ReadonlyArray<{
+const ALL_TOOLS = [...READ_TOOLS, ...Object.values(MODULE_READ_TOOLS).flat(), ...PROPOSE_TOOLS] as ReadonlyArray<{
     name: string;
     authorize: { autonomy?: number };
 }>;

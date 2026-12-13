@@ -11,5 +11,5 @@ import { jsonResponse } from '@/lib/api-response';
  */
 export const GET = withApiErrorHandling(async (req, { params }: { params: Promise<{ tenantSlug: string }> }) => {
     const ctx = await getTenantCtx(await params, req);
-    return jsonResponse(confirmErpAccess(ctx));
+    return jsonResponse(await confirmErpAccess(ctx));
 });

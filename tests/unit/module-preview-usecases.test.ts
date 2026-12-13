@@ -15,6 +15,28 @@ const mockGetTenantCtx = jest.fn();
 jest.mock('@/app-layer/context', () => ({
     getTenantCtx: (...args: unknown[]) => mockGetTenantCtx(...args),
 }));
+// The grant read: the workspace `acme` belongs to an organization holding every
+// module, and has opted out of none, so these cases judge the release flag and
+// the workspace. The grant terms themselves are `module-grants-reader.test.ts`'s.
+jest.mock('@/lib/prisma', () => ({
+    __esModule: true,
+    default: {
+        tenant: {
+            findUnique: jest.fn(async (args: { where: { id: string } }) => ({
+                id: args.where.id,
+                slug: 'acme',
+                organizationId: 'org-1',
+                deletedAt: null,
+            })),
+        },
+        organizationModuleGrant: {
+            findMany: jest.fn(async (args: { where: { module: { in: string[] } } }) =>
+                args.where.module.in.map((module) => ({ module })),
+            ),
+        },
+        tenantModuleOptOut: { findMany: jest.fn(async () => []) },
+    },
+}));
 
 import { confirmCrmAccess } from '@/app-layer/usecases/crm/access';
 import { getCrmPreviewOverview, listCrmPreviewAccounts } from '@/app-layer/usecases/crm/accounts-preview';
@@ -40,9 +62,9 @@ function grant(crm: string | undefined, erp: string | undefined) {
 const ctx = (role: Parameters<typeof makeRequestContext>[0] = 'READER', tenantSlug = 'acme') =>
     makeRequestContext(role, { tenantSlug });
 
-function reasonOf(fn: () => unknown): string | undefined {
+async function reasonOf(fn: () => Promise<unknown>): Promise<string | undefined> {
     try {
-        fn();
+        await fn();
         return undefined;
     } catch (err) {
         return (err as { details?: { reason?: string } }).details?.reason ?? (err as Error).message;
@@ -52,7 +74,7 @@ function reasonOf(fn: () => unknown): string | undefined {
 afterEach(() => grant(undefined, undefined));
 
 describe('the data gate', () => {
-    const reads: Array<[string, (c: ReturnType<typeof ctx>) => unknown, 'CRM' | 'ERP']> = [
+    const reads: Array<[string, (c: ReturnType<typeof ctx>) => Promise<unknown>, 'CRM' | 'ERP']> = [
         ['confirmCrmAccess', confirmCrmAccess, 'CRM'],
         ['listCrmPreviewAccounts', listCrmPreviewAccounts, 'CRM'],
         ['getCrmPreviewOverview', getCrmPreviewOverview, 'CRM'],
@@ -61,50 +83,50 @@ describe('the data gate', () => {
         ['getErpPreviewOverview', getErpPreviewOverview, 'ERP'],
     ];
 
-    it.each(reads)('%s refuses a workspace that holds no module', (_name, read) => {
+    it.each(reads)('%s refuses a workspace that holds no module', async (_name, read) => {
         grant(undefined, undefined);
-        expect(reasonOf(() => read(ctx()))).toBe(MODULE_NOT_GRANTED);
+        expect(await reasonOf(() => read(ctx()))).toBe(MODULE_NOT_GRANTED);
     });
 
-    it.each(reads)('%s refuses a workspace that holds only the other module', (_name, read, module) => {
+    it.each(reads)('%s refuses a workspace that holds only the other module', async (_name, read, module) => {
         grant(module === 'CRM' ? undefined : 'acme', module === 'ERP' ? undefined : 'acme');
-        expect(reasonOf(() => read(ctx()))).toBe(MODULE_NOT_GRANTED);
+        expect(await reasonOf(() => read(ctx()))).toBe(MODULE_NOT_GRANTED);
     });
 
-    it.each(reads)('%s refuses another workspace than the one named', (_name, read) => {
+    it.each(reads)('%s refuses another workspace than the one named', async (_name, read) => {
         grant('beta', 'beta');
-        expect(reasonOf(() => read(ctx('OWNER', 'acme')))).toBe(MODULE_NOT_GRANTED);
+        expect(await reasonOf(() => read(ctx('OWNER', 'acme')))).toBe(MODULE_NOT_GRANTED);
     });
 
-    it.each(reads)('%s answers a workspace that holds the module, for every member who can read', (_name, read) => {
+    it.each(reads)('%s answers a workspace that holds the module, for every member who can read', async (_name, read) => {
         grant('acme', 'acme');
         for (const role of ['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR'] as const) {
-            expect(reasonOf(() => read(ctx(role)))).toBeUndefined();
+            expect(await reasonOf(() => read(ctx(role)))).toBeUndefined();
         }
     });
 });
 
 describe('the synthetic CRM accounts', () => {
-    it('lists every account, and the overview counts them', () => {
+    it('lists every account, and the overview counts them', async () => {
         grant('acme', undefined);
-        const accounts = listCrmPreviewAccounts(ctx());
+        const accounts = await listCrmPreviewAccounts(ctx());
         expect(accounts).toHaveLength(CRM_PREVIEW_ACCOUNTS.length);
         expect(new Set(accounts.map((a) => a.id)).size).toBe(accounts.length);
-        const overview = getCrmPreviewOverview(ctx());
+        const overview = await getCrmPreviewOverview(ctx());
         expect(overview.accounts).toBe(accounts.length);
         expect(overview.active).toBe(accounts.filter((a) => a.status === 'ACTIVE').length);
     });
 });
 
 describe('the synthetic ERP trial balance', () => {
-    it('balances: total debits equal total credits', () => {
+    it('balances: total debits equal total credits', async () => {
         grant(undefined, 'acme');
-        const rows = listErpPreviewTrialBalance(ctx());
+        const rows = await listErpPreviewTrialBalance(ctx());
         const debit = rows.reduce((n, r) => n + r.debitCents, 0);
         const credit = rows.reduce((n, r) => n + r.creditCents, 0);
         expect(debit).toBeGreaterThan(0);
         expect(debit).toBe(credit);
-        expect(getErpPreviewOverview(ctx())).toEqual({ accounts: rows.length, debitCents: debit, creditCents: credit, balanced: true });
+        expect(await getErpPreviewOverview(ctx())).toEqual({ accounts: rows.length, debitCents: debit, creditCents: credit, balanced: true });
     });
 
     it('carries no payroll account (U20: payroll needs its own permission, and arrives with HR)', () => {
@@ -112,9 +134,9 @@ describe('the synthetic ERP trial balance', () => {
         expect(JSON.stringify(ERP_PREVIEW_TRIAL_BALANCE).toLowerCase()).not.toMatch(/payroll|salar|заплат/);
     });
 
-    it('returns copies, so a caller cannot change the fixture', () => {
+    it('returns copies, so a caller cannot change the fixture', async () => {
         grant(undefined, 'acme');
-        const rows = listErpPreviewTrialBalance(ctx());
+        const rows = await listErpPreviewTrialBalance(ctx());
         (rows[0].name as { en: string }).en = 'changed';
         expect(ERP_PREVIEW_TRIAL_BALANCE[0].name.en).not.toBe('changed');
     });

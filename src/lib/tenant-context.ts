@@ -10,7 +10,15 @@
 import prisma from './prisma';
 import { notFound, forbidden } from '@/lib/errors/types';
 import type { Role, Tenant, TenantMembership, TenantCustomRole } from '@prisma/client';
-import { getPermissionsForRole, parsePermissionsJson, type PermissionSet } from '@/lib/permissions';
+import {
+    getPermissionsForRole,
+    parsePermissionsJson,
+    withHeldModules,
+    withRestrictedAccess,
+    type PermissionSet,
+} from '@/lib/permissions';
+import { readHeldModules } from '@/lib/server/module-grants.server';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 // ─── Permission shape ───
 
@@ -29,6 +37,12 @@ export interface TenantContext {
     customRole: TenantCustomRole | null;
     permissions: Permissions;
     appPermissions: PermissionSet;
+    /**
+     * The CRM and ERP modules the workspace holds (Inflect Business P02.2):
+     * flag, organization grant, no opt-out. `appPermissions` already has every
+     * key of a module it does not hold switched off.
+     */
+    heldModules: GrantedModuleId[];
 }
 
 // ─── Permission calculator ───
@@ -135,9 +149,19 @@ export async function resolveTenantContext(
 
     // Resolve permissions: custom role overrides enum-based defaults when present
     const effectiveRole = membership.customRole?.baseRole ?? membership.role;
-    const appPermissions = membership.customRole
-        ? parsePermissionsJson(membership.customRole.permissionsJson, membership.customRole.baseRole)
-        : getPermissionsForRole(membership.role);
+    // and the restricted keys an OWNER granted this membership (U20) are laid
+    // over either: no role carries them. Then every key of a module the
+    // workspace does not hold is switched off (P02.2b), the grant included.
+    const heldModules = await readHeldModules(tenant);
+    const appPermissions = withHeldModules(
+        withRestrictedAccess(
+            membership.customRole
+                ? parsePermissionsJson(membership.customRole.permissionsJson, membership.customRole.baseRole)
+                : getPermissionsForRole(membership.role),
+            membership.restrictedAccess,
+        ),
+        heldModules,
+    );
 
     return {
         tenant,
@@ -146,6 +170,7 @@ export async function resolveTenantContext(
         customRole: membership.customRole,
         permissions: computePermissions(effectiveRole),
         appPermissions,
+        heldModules,
     };
 }
 

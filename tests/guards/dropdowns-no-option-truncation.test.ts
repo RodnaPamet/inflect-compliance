@@ -98,9 +98,9 @@ describe("Dropdowns never truncate an option name", () => {
         });
     });
 
-    describe("Org switcher rows", () => {
-        const src = read("src/components/org-switcher.tsx");
-        it("the org/portfolio row labels wrap, not truncate", () => {
+    describe("Org module switcher rows", () => {
+        const src = read("src/components/modules/OrgModuleSwitcher.tsx");
+        it("the product/module row labels wrap, not truncate", () => {
             // Option rows. The trigger's current-org `<p ... truncate>` is
             // allowed (constrained chrome, not an option).
             expect(src).not.toMatch(/<span className="flex-1 truncate">/);

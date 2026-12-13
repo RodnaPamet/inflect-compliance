@@ -76,7 +76,7 @@ npm run lint              # eslint . (flat config, eslint.config.mjs)
 # the compliance-domain split (controls, evidence, risk, frameworks, policy,
 # tasks, assets, personnel, findings, incidents, questionnaire, nis2,
 # ai-governance, trust-center, agentic, analytics, legacy-access, knowledge,
-# evals, comments). See the Layer Structure
+# evals, comments, modules). See the Layer Structure
 # section below and prisma/schema/README.md — `compliance.prisma` is an empty
 # stub and `audit.prisma` no longer exists.
 # Prisma reads every `.prisma` file in the folder and concatenates them at
@@ -259,6 +259,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
+                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP granted to an organization, switched off per workspace (Inflect Business P02.1); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
                           See prisma/schema/README.md and
@@ -1168,6 +1169,27 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload`.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
+- **Payroll, bank and treasury keys are held by a person, never by a role**
+  (Inflect Business P02.1c; U20, owner decision 2026-12-13). `erp.payroll_view`,
+  `erp.bank_view` and `erp.treasury_view` (`RESTRICTED_PERMISSION_KEYS` in
+  `src/lib/permissions.ts`) are false for every built-in role, OWNER and ADMIN
+  stated explicitly; `validatePermissionsJson` refuses a custom role setting one
+  and `parsePermissionsJson` never reads one, so no stored role grants them; no
+  API-key scope reaches them, `*` included. A person holds one only through
+  `TenantMembership.restrictedAccess`, which `withRestrictedAccess` lays over the
+  role's set in `resolveTenantContext`, `permissionsForMembership` and the
+  initiator contexts. Its ONE writer is `setMembershipRestrictedAccess`
+  (`usecases/membership-restricted-access.ts`, PUT
+  `admin/members/:membershipId/restricted-access`, a literal
+  `requirePermission('admin.owner_management')`): an OWNER by the built-in role,
+  a person, never a key, an agent or a job; adding needs an ACTIVE, non-confined
+  member in a workspace that holds ERP, taking away never does; the write is
+  conditional on the stored list (409 `RESTRICTED_ACCESS_CHANGED_MEANWHILE`)
+  and audited `MEMBER_RESTRICTED_ACCESS_CHANGED`. CHECKs
+  `TenantMembership_restricted_access_known` and `…_not_confined` back it, and
+  `tests/guards/membership-restricted-access-single-writer.test.ts` holds the
+  writer. A later phase's restricted key joins the same list and CHECK; it never
+  becomes a role default. The custom-role grid offers none of them.
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two
   deploys, as `AI_ADMIN` did. Deploy 1 added the value and taught every reader:
@@ -4842,14 +4864,19 @@ job, schema file, role and side door (P00, #6347). A file belongs to a module
 when a segment of its path is `crm` / `erp` or starts `crm-` / `erp-`
 (`eslint-rules/module-boundaries.js`, the ONE rule every check reads); any
 other file is legacy, so misplaced module code can reach neither a module's
-internals nor its tables. Five checks hold the line, none with an allowlist
+internals nor its tables. Seven checks hold the line, none with an allowlist
 beyond the two empty, reviewed grant lists and the task look-alikes:
 
 - **Imports** (`local/module-boundaries`): another module only through its
   contract (`src/lib/modules/<m>/contract.ts` or `contract/**`); a contract
   imports none of its own internals; legacy code imports no module code but
-  through `SEAMS` (the registry reading manifests); a module imports from
-  `src/app-layer/` only `PLATFORM_APP_LAYER`, never a GRC or Audit usecase.
+  through `SEAMS` (the registry reading manifests, the tool registry reading
+  each module's `agent-tools.ts`); a module imports from `src/app-layer/` only
+  `PLATFORM_APP_LAYER`, never a GRC or Audit usecase; a module loads no model
+  or agent SDK (`AGENT_PACKAGES`) and takes from `src/lib/agentic`,
+  `src/lib/mcp` and `src/lib/ai` only `import type` from
+  `src/lib/mcp/tools/types`, in `src/lib/modules/<m>/agent-tools.ts`
+  (`AGENT_ENGINE_SEAMS`).
 - **Data** (`tests/guardrails/module-data-access.test.ts`): module code reads
   and writes its own and Platform models, reads a model shared with it through
   the delegate only (never a write, never raw SQL); legacy code touches no CRM
@@ -4869,6 +4896,56 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   import), never a key from a module model into a task table and never a
   delegate call or raw SQL on one. The engine grows no new key into a domain
   model either. The legacy look-alikes are listed with reasons and only shrink.
+- **One admin console** (`module-admin-console`; U24, owner decision
+  2026-12-13): the console and the Platform settings it names (members, roles,
+  sign-in, keys, security, notifications, integrations, billing, workspace
+  settings, AI) are PLATFORM. A module's settings are a section at
+  `admin/crm…` / `admin/erp…`, never a `settings`, `admin` or `config`
+  segment under the module's own pages, and never nested under another console
+  root (`admin/modules` is OWNER-only by its route rule, and a nested section
+  inherits that by prefix). The organization's module grants (U26) are
+  PLATFORM when P02 adds them.
+- **One agentic engine** (`module-agent-engine`; U25): runs, the proposal
+  queue, the AI settings, the organization's engine switches and the engine
+  jobs are PLATFORM; the full register (`agents`, `admin/agents`) stays GRC,
+  since module users get the lightweight builder (P11), not the register. No
+  module model, enum, job or route is agent machinery of its own (a name that
+  says LLM, prompt, embedding, copilot, MCP, A2A, an agent's run, profile,
+  tool or session, a model or tool call; "agent" alone never matches), and
+  module code touches no `agentic.prisma` table, nor `AiDecisionLog` or
+  `AgentActionReceipt`, whatever the map says their owner is.
+- **Explicit module policy** (P02.1b): an organization in `EXPLICIT` mode
+  (`Organization.modulePolicy`, one-way, set by the platform operator only
+  while it has no workspace) reaches the Platform surfaces and the modules it
+  holds, nothing of GRC or Audit, asked after the module gate and before the
+  edition at the edge (claim `modules: 'EXPLICIT'`), in the three context
+  builders and in the `(app)` layout. The allowlists in
+  `src/lib/modules/policy.ts` are held equal to the map's `PLATFORM` roots
+  (`tests/unit/module-policy.test.ts`); a new Platform root is decided there.
+- **A module's task is seen only where the module is held** (P02.2a, U23).
+  `Task.sourceModule` (`GrantedModule`, NULL = the legacy product's) is set at
+  creation and frozen by trigger; the RESTRICTIVE row policy
+  `module_visibility` on `Task` and its three children shows a module's rows,
+  and admits writing them, only when `app.held_modules` lists the module.
+  `runInTenantContext` / `runInTenantReadContext` bind it from
+  `RequestContext.heldModules` (`heldModulesSetting` in
+  `src/lib/modules/gate.ts`), which `getTenantCtx`, `getLegacyCtx` and
+  `finaliseApiKeyAuth` fill from `readHeldModules`, and the list and dashboard
+  caches key on it. A context without it holds nothing: never default it to
+  every module, and never read module tasks through the owning client to get
+  round the policy (jobs are re-scoped in P02.3).
+- **A module's keys and agent tools follow the module** (P02.2b, U25). A
+  permission domain named for a module (`erp`, `erp_…`, `crm`, `crm_…`;
+  `moduleOfPermissionDomain` in `src/lib/permissions.ts`) holds only that
+  module's keys, both ways (`tests/unit/module-permission-keys.test.ts`), and
+  `withHeldModules` switches every one of them off where the workspace does not
+  hold the module, AFTER the role and the restricted grant
+  (`resolveTenantContext`, `finaliseApiKeyAuth`), so `requirePermission` needs
+  no module branch. A module's agent tools live in
+  `src/lib/modules/<root>/agent-tools.ts`, are joined to the registry only for
+  a held module (`moduleReadToolsFor`), and each names a key of its own module.
+  Never give a module key to a legacy domain or a legacy key to a module
+  domain: the mask reads the domain name, nothing else.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
@@ -4878,7 +4955,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   without the module (never declarable). A new profile column must be
   classified in its `PROFILE_MODULES` first.
 
-See `docs/implementation-notes/2026-12-13-module-boundary-checks.md`.
+See `docs/implementation-notes/2026-12-13-module-boundary-checks.md` and
+`docs/implementation-notes/2026-12-13-module-admin-and-agent-engine.md`.
 
 ## Testing Conventions
 
