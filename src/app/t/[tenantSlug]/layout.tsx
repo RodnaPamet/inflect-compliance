@@ -3,6 +3,7 @@ import { unstable_noStore as noStore } from 'next/cache';
 import { auth } from '@/auth';
 import { getTenantServerContext } from '@/lib/server/tenant-context.server';
 import { TenantProvider } from '@/lib/tenant-context-provider';
+import { PaletteScopeBridge } from '@/components/command-palette/PaletteScopeBridge';
 import { getTenantPlan } from '@/lib/entitlements-server';
 
 /**
@@ -72,6 +73,7 @@ export default async function TenantLayout({
             modules: serverCtx.modules,
             edition: serverCtx.edition,
         }}>
+            <PaletteScopeBridge />
             {children}
         </TenantProvider>
     );

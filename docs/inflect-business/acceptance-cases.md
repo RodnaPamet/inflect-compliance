@@ -34,7 +34,7 @@ both are part of every fixture.
 | Profile | Must succeed | Must be refused | Test | Rollback owner |
 |---|---|---|---|---|
 | Ungrouped workspace | Every route its baseline row admits, identical to a Compliance workspace | Organization routes (no organization) | `legacy-edition-access-baseline.test.ts` | Platform lead |
-| Compliance workspace | Every route its baseline row admits: controls, risks, reports, deep links | Nothing new: the reserved `crm` and `erp` rows are recorded as admitted and flagged for P01 | `legacy-edition-access-baseline.test.ts`, `edition-route-walk.test.ts` | Platform lead |
+| Compliance workspace | Every route its baseline row admits: controls, risks, reports, deep links | Every `crm` and `erp` path: the module gate refuses them (P01.1), as for the other two profiles | `legacy-edition-access-baseline.test.ts`, `edition-route-walk.test.ts` | Platform lead |
 | Audit firm | Its allowlisted routes, its Client and External auditor namespaces, its five roles | Every route outside the allowlist, the seven side doors, every role outside its five | `legacy-edition-access-baseline.test.ts`, `edition-route-walk.test.ts`, `client-edge-allowlist.test.ts` | Platform lead, with the Audit product owner |
 
 Result on this revision: the three cases pass on surfaces 1 to 3 and on the

@@ -9,10 +9,11 @@
  * resource is gone fails. The rules for choosing an owner are in
  * `docs/inflect-business/ownership-map.md`.
  *
- * CRM and ERP own nothing yet. Their roots are RESERVED, and no route may land
- * under them until the module gate exists (P01): today every Compliance
- * workspace would reach such a route, because the Compliance edition admits
- * every tenant path (`legacy-edition-access-baseline.test.ts` records that).
+ * CRM and ERP own the routes under their RESERVED roots (`crm`, `erp`) and
+ * nothing else yet. Since P01 every such route sits behind the module gate: no
+ * legacy workspace reaches it, whatever its edition (the Compliance edition
+ * admits every tenant path, which is why the gate is asked first;
+ * `legacy-edition-access-baseline.test.ts` records each row).
  */
 import {
     AUDIT_EDITION_ADMIN_API_ROOTS,
@@ -177,7 +178,7 @@ describe('owners', () => {
         expect(ungatedAudit).toEqual([]);
     });
 
-    it('CRM and ERP own nothing and share nothing but their reserved roots', () => {
+    it('CRM and ERP own only the routes under their reserved roots, and share nothing', () => {
         const business = new Set<Module>(['CRM', 'ERP']);
         const touching = allEntries()
             .filter(([, e]) => business.has(e.owner) || (e.shared ?? []).some((s) => business.has(s)))
@@ -185,15 +186,47 @@ describe('owners', () => {
         const files = Object.entries(map.schemaFiles)
             .filter(([, owner]) => business.has(owner))
             .map(([file]) => `schemaFiles.${file}`);
-        expect([...touching, ...files]).toEqual([]);
+        // P01 adds pages and API routes only: no model, job, role or side
+        // door belongs to a module yet. A later phase that adds one widens
+        // this list in the same diff.
+        expect([...touching, ...files].sort()).toEqual(['routes.api:crm', 'routes.api:erp', 'routes.page:crm', 'routes.page:erp']);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP' });
+        for (const [root, owner] of Object.entries(map.reservedRoots)) {
+            for (const surface of ['page', 'api']) {
+                const entry = map.routes[`${surface}:${root}`];
+                expect({ root, surface, owner: entry?.owner, shared: entry?.shared }).toEqual({ root, surface, owner, shared: undefined });
+            }
+        }
     });
 });
 
-describe('the reserved roots stay empty until the module gate exists (P01)', () => {
-    it('no page or route lives under a reserved root, in the workspace or the organization', () => {
+describe('the reserved roots are their modules\' and sit behind the module gate (P01)', () => {
+    it('every route under a reserved root is its module\'s, and no override moves one', () => {
+        const reserved = map.reservedRoots as Readonly<Record<string, Module>>;
+        const under = population.filter((r) => r.key.split('/')[0] in reserved);
+        expect(under.length).toBeGreaterThanOrEqual(6);
+        const wrong = under
+            .filter((r) => ownerOf(r)?.owner !== reserved[r.key.split('/')[0]])
+            .map((r) => `${r.rel}: ${ownerOf(r)?.owner}`);
+        expect(wrong).toEqual([]);
+    });
+
+    it('no legacy profile reaches any method of a route under a reserved root', () => {
         const reserved = Object.keys(map.reservedRoots);
-        const under = population.filter((r) => reserved.includes(r.key.split('/')[0])).map((r) => r.rel);
+        const reached = population
+            .filter((r) => reserved.includes(r.key.split('/')[0]))
+            .flatMap((r) => r.methods.flatMap((m) => LEGACY_PROFILES.filter((p) => routeDecision(r, p, m) !== 'REFUSE').map((p) => `${r.rel} ${m} ${p.name}`)));
+        expect(reached).toEqual([]);
+    });
+
+    it('nothing in the organization console lives under a reserved root', () => {
+        // The module gate holds workspace paths. An organization page or API
+        // under `crm` or `erp` would sit outside it, so none may exist until
+        // a phase extends the gate to the organization.
+        const reserved = Object.keys(map.reservedRoots);
+        const under = population
+            .filter((r) => r.surface.startsWith('org-') && reserved.includes(r.key.split('/')[0]))
+            .map((r) => r.rel);
         expect(under).toEqual([]);
     });
 
