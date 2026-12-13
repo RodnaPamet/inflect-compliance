@@ -68,6 +68,7 @@ import {
     type PlannedFinding,
 } from '@/lib/agentic/harness-findings';
 import type { HarnessLevel } from '@/lib/agentic/harness-ladder';
+import { registerClaimsFor, reportedObjectIds } from '@/lib/agentic/entra-identity-harness-link';
 
 /** How many scanner keys a tenant may hold. Far above any real estate. */
 const MAX_SCANNER_KEYS = 200;
@@ -220,6 +221,32 @@ async function record(
             select: { id: true, status: true, deletedAt: true, intakeDiscoveredAgentId: true },
             take: known.length,
         });
+    // The register's second record (Microsoft Agent 365 Step 4, owner decision
+    // 2026-12-13): the Entra agent identities Inflect created for register
+    // rows, for the principals this scan reports. Only ACTIVE identities: a
+    // DISABLED one belongs to a retired agent, a DELETED one no longer exists.
+    const reportedOids = [...reportedObjectIds(ids).keys()];
+    const identities = reportedOids.length === 0
+        ? []
+        : await db.agentEntraIdentity.findMany({
+            where: { tenantId: ctx.tenantId, state: 'ACTIVE', entraObjectId: { in: reportedOids, mode: 'insensitive' } },
+            select: {
+                registeredAgentId: true,
+                entraObjectId: true,
+                registeredAgent: { select: { status: true, deletedAt: true } },
+            },
+            take: reportedOids.length * 2,
+        });
+    const registerClaims = registerClaimsFor(
+        ids,
+        intakeClaimsByDiscoveredId(known, intake),
+        identities.flatMap((r) => r.entraObjectId === null ? [] : [{
+            registeredAgentId: r.registeredAgentId,
+            entraObjectId: r.entraObjectId,
+            agentStatus: r.registeredAgent.status,
+            agentDeleted: r.registeredAgent.deletedAt !== null,
+        }]),
+    );
     // This scanner's open ORPHAN_CREDENTIAL findings, which a complete read of
     // their source may close (#3754). Scoped by the scanner's prefix: another
     // scanner's sources are not this one's to vouch for.
@@ -260,7 +287,11 @@ async function record(
     // (Agent Pay Phase 2.3). Read, never written: the spending-authority
     // usecase is that table's only writer. A row with several rails has one
     // envelope per rail, so the read is bounded by rows × rails.
-    const linkable = [...new Set([...registered.map((r) => r.id), ...intake.map((r) => r.id)])];
+    const linkable = [...new Set([
+        ...registered.map((r) => r.id),
+        ...intake.map((r) => r.id),
+        ...identities.map((r) => r.registeredAgentId),
+    ])];
     const envelopes = linkable.length === 0
         ? []
         : await db.agentSpendingAuthority.findMany({
@@ -280,7 +311,7 @@ async function record(
         acceptedShortfalls: new Set(
             accepted.map((a) => knownById.get(a.discoveredAgentId)?.discoveredId).filter((v): v is string => !!v),
         ),
-        intakeClaims: intakeClaimsByDiscoveredId(known, intake),
+        intakeClaims: registerClaims.claims,
         openOrphanCredentials: new Set(openOrphans.map((f) => f.sourceRef).filter((r): r is string => r !== null)),
         spendingAuthority,
         onRecordAsAgent: onRecordAsAgentOf(agentFindings),
@@ -400,6 +431,16 @@ async function record(
     // A report linked an agent to a live register row other than the intake's:
     // the report's link stands, and the intake row's own history says so.
     for (const c of plan.intakeConflicts) {
+        if (registerClaims.byIdentity.has(c.discoveredId)) {
+            await logEntraIdentityLinkConflict(db, ctx, {
+                scanRef: scan.scanRef,
+                discoveredId: c.discoveredId,
+                identityRegisteredAgentId: c.intakeRegisteredAgentId,
+                otherRegisteredAgentId: c.reportedRegisteredAgentId,
+                basis: 'REPORT',
+            });
+            continue;
+        }
         await logEvent(db, ctx, {
             action: 'AGENT_INTAKE_LINK_CONFLICT',
             entityType: 'RegisteredAgent',
@@ -416,6 +457,17 @@ async function record(
                     scanRef: scan.scanRef,
                 },
             },
+        });
+    }
+    // The register's own two records named different rows for one principal:
+    // neither linked, and the identity's agent records why.
+    for (const c of registerClaims.conflicts) {
+        await logEntraIdentityLinkConflict(db, ctx, {
+            scanRef: scan.scanRef,
+            discoveredId: c.discoveredId,
+            identityRegisteredAgentId: c.identityRegisteredAgentId,
+            otherRegisteredAgentId: c.intakeRegisteredAgentId,
+            basis: 'INTAKE',
         });
     }
 
@@ -571,4 +623,37 @@ export async function listHarnessScans(ctx: RequestContext, opts: { take?: numbe
             },
         }),
     );
+}
+
+/**
+ * A scan's principal is the Entra agent identity Inflect created for one
+ * register row, and something else names another row: the report itself
+ * (`REPORT` — the report's row is linked) or the registration intake's record
+ * (`INTAKE` — neither is linked). Written against the identity's agent, ids
+ * only.
+ */
+async function logEntraIdentityLinkConflict(
+    db: PrismaTx,
+    ctx: RequestContext,
+    c: { scanRef: string; discoveredId: string; identityRegisteredAgentId: string; otherRegisteredAgentId: string; basis: 'REPORT' | 'INTAKE' },
+): Promise<void> {
+    await logEvent(db, ctx, {
+        action: 'AGENT_ENTRA_IDENTITY_LINK_CONFLICT',
+        entityType: 'RegisteredAgent',
+        entityId: c.identityRegisteredAgentId,
+        details: c.basis === 'REPORT'
+            ? `Harness scan ${c.scanRef} linked ${c.discoveredId}, this agent's Entra identity, to another register row`
+            : `Harness scan ${c.scanRef} left ${c.discoveredId} unlinked: the registration intake names another register row`,
+        detailsJson: {
+            category: 'custom',
+            entityName: 'RegisteredAgent',
+            operation: c.basis === 'REPORT' ? 'entra_identity_link_overridden' : 'entra_identity_intake_disagree',
+            after: {
+                discoveredId: c.discoveredId,
+                identityRegisteredAgentId: c.identityRegisteredAgentId,
+                otherRegisteredAgentId: c.otherRegisteredAgentId,
+                scanRef: c.scanRef,
+            },
+        },
+    });
 }

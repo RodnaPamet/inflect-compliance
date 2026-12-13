@@ -19956,6 +19956,7 @@
       "AGENT_CIRCUIT_BREAKER_CLOSED": "Затваряне на предпазителя на агент",
       "AGENT_CONCURRENCY_CAP_SET": "Задаване на лимит на едновременните изпълнения на агентите",
       "AGENT_DRIVER_MODE_CHANGED": "Промяна на двигателя на агентите",
+      "AGENT_ENTRA_IDENTITY_LINK_CONFLICT": "Конфликт при свързване на идентичността на агент в Entra",
       "AGENT_GOVERNANCE_PACK_EXPORTED": "Експортиране на пакета за управление на агентите",
       "AGENT_HARNESS_ACCEPTANCE_EXPIRED": "Изтичане на приемане на недостиг в обвивката",
       "AGENT_HARNESS_ESTATE_DECLARED": "Деклариране на среда на обвивката",
@@ -22403,5 +22404,124 @@
     "addedBy": "Добавено от {name} · {at}",
     "someone": "някого",
     "remove": "Премахване"
+  },
+  "modules": {
+    "switcherTitle": "Модули",
+    "switcherLabel": "Смяна на модул",
+    "names": {
+      "GRC": "Съответствие",
+      "CRM": "CRM",
+      "ERP": "ERP"
+    },
+    "preview": {
+      "badge": "Предварителна версия",
+      "notice": "Предварителна версия със синтетични данни. Нищо тук не е реален запис и нищо не се изпраща."
+    },
+    "guard": {
+      "checking": "Проверка на достъпа до модула…",
+      "refusedTitle": "Модулът не е достъпен",
+      "refusedBody": "Това работно пространство няма този модул или достъпът ви до него е променен. Нищо от него не се показва.",
+      "unconfirmedTitle": "Достъпът не може да бъде потвърден",
+      "unconfirmedBody": "Съдържанието на модула остава скрито, докато достъпът не бъде потвърден.",
+      "retry": "Опитай отново",
+      "backHome": "Към таблото"
+    },
+    "crm": {
+      "nav": {
+        "home": "Преглед",
+        "accounts": "Клиенти"
+      },
+      "overview": {
+        "title": "CRM",
+        "description": "Клиенти и възможности в предварителна версия.",
+        "kpiAccounts": "Клиенти",
+        "kpiActive": "Активни",
+        "kpiProspects": "Потенциални",
+        "kpiOpenOpportunities": "Отворени възможности",
+        "openAccounts": "Отвори клиентите"
+      },
+      "accounts": {
+        "title": "Клиенти",
+        "description": "{total, plural, one {# синтетичен клиент} other {# синтетични клиента}}",
+        "searchPlaceholder": "Търсене на клиенти…",
+        "colName": "Клиент",
+        "colSegment": "Сегмент",
+        "colCountry": "Държава",
+        "colStatus": "Статус",
+        "colOpportunities": "Отворени възможности",
+        "colLastActivity": "Последна активност",
+        "colPipeline": "Стойност на възможностите",
+        "resourceSingular": "клиент",
+        "resourcePlural": "клиенти",
+        "emptyTitle": "Няма клиенти",
+        "emptyDesc": "В тази предварителна версия няма клиенти.",
+        "emptyMatchingTitle": "Няма съвпадащи клиенти",
+        "emptyMatchingDesc": "Опитайте с друго търсене или филтър.",
+        "filters": {
+          "status": "Статус",
+          "statusDesc": "Докъде е стигнала връзката",
+          "segment": "Сегмент",
+          "segmentDesc": "Какъв е клиентът"
+        },
+        "status": {
+          "PROSPECT": "Потенциален",
+          "ACTIVE": "Активен",
+          "DORMANT": "Неактивен"
+        },
+        "segment": {
+          "SME": "Малък бизнес",
+          "ENTERPRISE": "Голяма компания",
+          "PUBLIC": "Публичен сектор"
+        },
+        "detail": {
+          "synthetic": "Синтетичен запис",
+          "close": "Затвори"
+        }
+      }
+    },
+    "erp": {
+      "nav": {
+        "home": "Преглед",
+        "accounting": "Счетоводство"
+      },
+      "overview": {
+        "title": "ERP",
+        "description": "Счетоводство от синтетични записвания, в предварителна версия.",
+        "kpiAccounts": "Сметки",
+        "kpiDebit": "Общо дебит",
+        "kpiCredit": "Общо кредит",
+        "kpiBalance": "Оборотна ведомост",
+        "balanced": "Равенство",
+        "unbalanced": "Неравенство",
+        "openAccounting": "Отвори счетоводството"
+      },
+      "accounting": {
+        "title": "Счетоводство",
+        "description": "Оборотна ведомост на {total, plural, one {# сметка} other {# сметки}} от синтетични записвания. Нищо не се осчетоводява.",
+        "searchPlaceholder": "Търсене на сметки…",
+        "colCode": "Код",
+        "colName": "Сметка",
+        "colClass": "Раздел",
+        "colDebit": "Дебит",
+        "colCredit": "Кредит",
+        "resourceSingular": "сметка",
+        "resourcePlural": "сметки",
+        "emptyTitle": "Няма сметки",
+        "emptyDesc": "В тази предварителна версия няма сметки.",
+        "emptyMatchingTitle": "Няма съвпадащи сметки",
+        "emptyMatchingDesc": "Опитайте с друго търсене или филтър.",
+        "filters": {
+          "class": "Раздел",
+          "classDesc": "Раздел от сметкоплана"
+        },
+        "class": {
+          "ASSET": "Активи",
+          "LIABILITY": "Пасиви",
+          "EQUITY": "Собствен капитал",
+          "INCOME": "Приходи",
+          "EXPENSE": "Разходи"
+        }
+      }
+    }
   }
 }

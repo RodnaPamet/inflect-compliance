@@ -18,13 +18,18 @@ eslint-rules/
   rules/<rule-name>.js              one rule per file
   __tests__/<rule-name>.test.ts     RuleTester, run by Jest's `node` project
   agentic-path.js                   a shared SCOPE, not a rule — see below
+  module-boundaries.js              a shared SCOPE, not a rule — see below
 ```
 
-`agentic-path.js` is the one exception to "one rule per file, nothing else":
-it holds the glob list that scopes `no-raw-prompt-logging`, because both
-`eslint.config.mjs` and that rule's companion guard need the same list and a
-path list copied into two places is a scope that can disagree with itself. Put a
-shared scope here rather than duplicating it; put a rule in `rules/`.
+`agentic-path.js` and `module-boundaries.js` are the two exceptions to "one
+rule per file, nothing else". `agentic-path.js` holds the glob list that scopes
+`no-raw-prompt-logging`, because both `eslint.config.mjs` and that rule's
+companion guard need the same list and a path list copied into two places is a
+scope that can disagree with itself. `module-boundaries.js` holds which module
+a path belongs to, the seams and the app-layer grants: the rule of the same
+name, the module guardrails in `tests/guardrails/module-*.test.ts` and
+`scripts/check-legacy-access-widening.mjs` all read it. Put a shared scope here
+rather than duplicating it; put a rule in `rules/`.
 
 `eslint.config.mjs` imports `index.js`, registers it as the `local` plugin, and
 turns each rule on by its `local/<rule-name>` id.
@@ -557,3 +562,38 @@ initialiser only when the payload uses the whole value: `auditor.id` and
 **What it cannot see.** A value that reaches the payload through a function
 call's return, a `let`, a parameter, or a wrapper not named in `payloadArgs`
 that takes the payload positionally.
+
+### `module-boundaries`
+
+Under `src/`, the Inflect Business module boundary (CRM and ERP beside the
+legacy GRC, Audit and Platform code). A file belongs to a module when a segment
+of its path is `crm` or `erp`, or starts with `crm-` or `erp-`; any other file
+is legacy. Every import form is checked (`import`, `import type`, `export …
+from`, `import()`, `require()`, `import x = require()`), by the `@/` alias or a
+relative path:
+
+- a module imports another module only through that module's contract
+  (`src/lib/modules/<m>/contract.ts` or `contract/**`);
+- a contract imports none of its own module's internals;
+- legacy code imports no module code, except through a seam listed in `SEAMS`
+  (the registry reading each module's manifest);
+- a module imports from `src/app-layer/` only what `PLATFORM_APP_LAYER` lists
+  (the request context, the policy helpers, the audit writer, the automation
+  bus, the task engine's usecases, …): never a GRC or Audit usecase or
+  repository. The task engine is Platform because it is the layer every module
+  attaches its work to (`tests/guardrails/module-task-engine.test.ts`);
+- a path naming both modules is refused outright.
+
+**Why.** Each module must be able to ship, and be switched off, without the
+others (CRM and ERP each run alone). An import across the line is the first
+step to a runtime dependency nobody chose, and a module importing a GRC usecase
+would inherit the GRC permission model. The data line, which tables a module's
+code may read or write, is held by `tests/guardrails/module-data-access.test.ts`,
+and a foreign key across modules by `module-schema-relations.test.ts`.
+
+**What it leaves alone.** `src/lib/**` outside `src/lib/modules/` (shared
+infrastructure every module may use), packages, and tests.
+
+**What it cannot see.** A computed specifier, and code placed in a folder that
+does not name its module: such code is legacy to every rule, so it can reach
+neither a module's internals nor its tables.
