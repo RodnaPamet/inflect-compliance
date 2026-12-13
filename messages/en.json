@@ -20811,6 +20811,7 @@
       "managed_agents_cleanup": "Managed agents cleanup",
       "mcp_tool": "Agent tool",
       "mcp_tool_manifest_pin": "Pinned agent tool definition",
+      "module_outbox_event": "Module outbox event",
       "nis2_gap_assignment": "NIS2 gap assignment",
       "nis2_gap_domain": "NIS2 gap domain",
       "nis2_gap_question": "NIS2 gap question",

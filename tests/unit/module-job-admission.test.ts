@@ -15,7 +15,7 @@ jest.mock('@/lib/server/module-grants.server', () => ({
 
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
 import type { JobName, JobRunResult } from '@/app-layer/jobs/types';
-import { moduleOfJobName } from '@/lib/modules/gate';
+import { MODULE_POLICY_REVISION, moduleOfJobName } from '@/lib/modules/gate';
 import { readModuleJobAdmission } from '@/lib/server/module-grants.server';
 
 const admission = readModuleJobAdmission as jest.MockedFunction<typeof readModuleJobAdmission>;
@@ -102,6 +102,20 @@ describe('the registry asks before running a module job', () => {
         expect(crmJob).not.toHaveBeenCalled();
         expect(result).toMatchObject({ success: false, errorMessage: 'database unavailable' });
         expect(result.pausedFor).toBeUndefined();
+    });
+
+    it('refuses work written under newer module rules than this worker enforces, and retries it (P02.3b)', async () => {
+        admission.mockResolvedValue({ admitted: false, reason: 'NEWER_POLICY' });
+        const result = await executorRegistry.execute(CRM_JOB, {
+            tenantId: 't-held',
+            policyRevision: MODULE_POLICY_REVISION + 1,
+        } as never);
+        expect(crmJob).not.toHaveBeenCalled();
+        // Not a pause: a newer worker in the same rolling deploy runs it.
+        expect(result.success).toBe(false);
+        expect(result.errorMessage).toMatch(/^MODULE_POLICY_NEWER/);
+        expect(result.pausedFor).toBeUndefined();
+        expect(result.noRetry).toBeUndefined();
     });
 
     it('never asks about a job that is not a module’s', async () => {

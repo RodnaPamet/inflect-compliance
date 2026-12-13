@@ -36,3 +36,43 @@ model TenantModuleOptOut {
 
   @@unique([tenantId, module])
 }
+
+/// One event a module recorded about one of its records (Inflect Business
+/// P02.3b): the transactional outbox. Written in the SAME transaction as the
+/// change it reports and that change's audit row, so an event exists exactly
+/// when the change committed. Identifiers only, never the record's content:
+/// the consumer reloads the record and re-reads the module before acting.
+///
+/// Written only by `appendModuleEvent` (src/app-layer/automation/module-outbox.ts),
+/// inside a request's or a job's tenant transaction, which the row policy
+/// admits only while the context holds the module. Published by the
+/// `module-outbox-dispatch` job, which enqueues the module job the row names
+/// once, and only while the workspace holds the module now; a row it declines
+/// is held back with a code and retained, never published automatically after.
+/// Stamped consumed by the consumer, conditionally, in the transaction of its
+/// own effect (`consumeModuleEventInTx`), so a job that runs twice applies once.
+model ModuleOutboxEvent {
+  id             String        @id @default(cuid())
+  tenantId       String
+  module         GrantedModule
+  /// The module job that consumes it, named for the module (`crm-…` / `erp-…`).
+  jobName        String
+  /// What the event is about: a model name and a row id of the module's own.
+  entityType     String
+  entityId       String
+  /// The writer's MODULE_POLICY_REVISION. A worker of an older revision neither publishes nor runs it.
+  policyRevision Int
+  createdAt      DateTime      @default(now())
+  /// When the dispatcher handed it to the queue.
+  publishedAt    DateTime?
+  /// When, and why, the dispatcher declined it (`MODULE_NOT_HELD`, `UNKNOWN_JOB`).
+  heldBackAt     DateTime?
+  heldBackCode   String?
+  /// When its consumer applied it.
+  consumedAt     DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([publishedAt, heldBackAt, createdAt])
+}
