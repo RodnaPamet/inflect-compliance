@@ -723,6 +723,17 @@ api	crm/forms/[formId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/forms/[formId]/status	POST	REFUSE	REFUSE	REFUSE
 api	crm/forms/[formId]/versions	POST	REFUSE	REFUSE	REFUSE
 api	crm/identifiers/[identifierId]/verify	POST	REFUSE	REFUSE	REFUSE
+api	crm/imports	GET	REFUSE	REFUSE	REFUSE
+api	crm/imports	POST	REFUSE	REFUSE	REFUSE
+api	crm/imports/[importId]	GET	REFUSE	REFUSE	REFUSE
+api	crm/imports/[importId]/commit	POST	REFUSE	REFUSE	REFUSE
+api	crm/imports/[importId]/kept	GET	REFUSE	REFUSE	REFUSE
+api	crm/imports/[importId]/mapping	PUT	REFUSE	REFUSE	REFUSE
+api	crm/imports/[importId]/rejects	GET	REFUSE	REFUSE	REFUSE
+api	crm/imports/[importId]/reversal	POST	REFUSE	REFUSE	REFUSE
+api	crm/imports/[importId]/rows	GET	REFUSE	REFUSE	REFUSE
+api	crm/imports/[importId]/rows/[rowId]/decision	PUT	REFUSE	REFUSE	REFUSE
+api	crm/imports/[importId]/status	POST	REFUSE	REFUSE	REFUSE
 api	crm/leads	GET	REFUSE	REFUSE	REFUSE
 api	crm/leads	POST	REFUSE	REFUSE	REFUSE
 api	crm/leads/[leadId]	GET	REFUSE	REFUSE	REFUSE
