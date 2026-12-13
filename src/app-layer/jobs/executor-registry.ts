@@ -583,6 +583,15 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             };
         })();
 
+    // Agent 365 Step 5a — Work IQ delegated tokens past their expiry, staged
+    // or claimed. Each is useless once expired; it is removed rather than
+    // kept, because the owner's rule is that nothing of a member's Microsoft
+    // sign-in outlives the run (or the hour) it was for. Every read of the
+    // table also drops the member's own expired token as it goes.
+    const workIqTokensExpired = payload.dryRun
+        ? null
+        : await (await import('../usecases/agent-365-work-iq')).deleteExpiredWorkIqTokens();
+
     // #2747 — tenants deleted from the org plane. Runs LAST, after the
     // per-model purges above: those work on `deletedAt` per row and would
     // otherwise be scanning tables this is about to empty wholesale.
@@ -616,7 +625,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         totalScanned, totalActioned, 0,
         {
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge,
-            retentionResults, tenantPurge, managedAgentsCleanup,
+            retentionResults, tenantPurge, managedAgentsCleanup, workIqTokensExpired,
         },
     );
 });

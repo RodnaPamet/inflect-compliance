@@ -7457,6 +7457,27 @@
         "removed": "Агентската идентичност е премахната от Entra.",
         "removeFailed": "Неуспешно премахване на агентската идентичност.",
         "cancel": "Отказ"
+      },
+      "workIq": {
+        "heading": "Work IQ",
+        "intro": "Позволява на този агент да използва вашия Microsoft 365 чрез Work IQ, от ваше име, при следващото ви изпълнение. Влезте с вашия собствен акаунт в Microsoft; влизането се пази само за това изпълнение и се изтрива, когато то приключи.",
+        "none": "Не сте влезли за следващото си изпълнение.",
+        "staged": "Влезли сте за следващото си изпълнение, до {at}.",
+        "connect": "Свързване с Microsoft",
+        "reconnect": "Повторно влизане",
+        "disconnect": "Прекъсване на връзката",
+        "connectFailed": "Влизането в Microsoft не можа да започне. Опитайте отново.",
+        "disconnectFailed": "Връзката не можа да бъде прекъсната. Опитайте отново.",
+        "outcome": {
+          "connected": "Влязохте. Следващото ви изпълнение на агент може да използва Work IQ от ваше име.",
+          "flow_invalid": "Влизането не можа да бъде свързано с този браузър и акаунт. Започнете отново от тази страница.",
+          "declined": "Влизането в Microsoft беше отказано.",
+          "not_available": "Work IQ не е настроен във връзката на това работно пространство с Microsoft Agent 365.",
+          "consent_required": "Вашата организация не е дала съгласие за това приложение за влизане към проекта на агента. Обърнете се към администратора си в Microsoft.",
+          "exchange_failed": "Microsoft не издаде използваемо влизане. Опитайте отново или помолете администратора да провери приложението за влизане.",
+          "not_your_account": "Влязохте с акаунт в Microsoft, който не е вашият в директорията на това работно пространство. Влезте със собствения си акаунт.",
+          "no_directory_match": "Вашият акаунт в Microsoft не беше намерен в синхронизацията с директорията Entra на това работно пространство. Обърнете се към администратора си."
+        }
       }
     },
     "mcp": {
@@ -8152,6 +8173,18 @@
             "clientSecret": {
               "label": "Клиентска тайна",
               "description": "Клиентска тайна на шаблона. Съхранява се криптирана и никога не се връща от API, не се показва в съобщение и не се записва в лог."
+            },
+            "workIqClientId": {
+              "label": "Client ID на приложението за вход в Work IQ",
+              "description": "По избор, за инструментите на Work IQ. Application (client) ID на уеб приложение във вашия тенант, през което членовете влизат. Администраторът ви го упълномощава предварително в blueprint-а. Неговият redirect URI е /api/integrations/agent-365/work-iq/callback на този сайт."
+            },
+            "workIqClientSecret": {
+              "label": "Client secret на приложението за вход в Work IQ",
+              "description": "Client secret на приложението за вход по-горе, ако използвате Work IQ. Криптира се при съхранение."
+            },
+            "workIqUserScope": {
+              "label": "Обхват на влизането в Work IQ",
+              "description": "По избор. Обхватът, който приложението за вход изисква за blueprint-а. Оставете празно за api://<client ID на blueprint-а>/access_agent."
             }
           }
         }
@@ -20578,6 +20611,9 @@
       "AGENT_ENTRA_IDENTITY_DELETED": "Изтриване на агентска идентичност в Entra",
       "AGENT_ENTRA_IDENTITY_DISABLED": "Деактивиране на агентска идентичност в Entra",
       "AGENT365_TELEMETRY_CHANGED": "Включване или изключване на изпращането на изпълненията на агенти към Microsoft",
+      "AGENT365_WORK_IQ_CONNECTED": "Влизане в Microsoft за Work IQ",
+      "AGENT365_WORK_IQ_CONNECT_FAILED": "Неуспешно влизане в Microsoft за Work IQ",
+      "AGENT365_WORK_IQ_DISCONNECTED": "Премахнато влизане в Microsoft за Work IQ",
       "MEMBER_RESTRICTED_ACCESS_CHANGED": "Промяна на достъпа на член до заплати и банкови данни"
     },
     "entity": {
@@ -20590,6 +20626,7 @@
       "access_review_decision_sample_audit": "Извадкова проверка на решение",
       "account": "Акаунт",
       "agent365_telemetry_export": "Изпращане на изпълнение на агент към Microsoft",
+      "agent365_work_iq_token": "Влизане в Microsoft за Work IQ",
       "agent_action_receipt": "Разписка за действие на агент",
       "agent_assessment_domain": "Област от оценката на агент",
       "agent_assessment_question": "Въпрос от оценката на агент",

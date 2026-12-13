@@ -224,6 +224,9 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         // The Agent 365 telemetry outbox (#6338): one row per finished run of an
         // agent registered with Agent 365, read on the agent register.
         'Agent365TelemetryExport',
+        // A member's staged Work IQ sign-in for one run (#6340, Step 5a): kept
+        // beside the agent identity it is exchanged through, the same rule.
+        'Agent365WorkIqToken',
         // The third-party application scans: read on the Integrations tab of
         // `/agents/reports`, under the same inventory rule as the harness scans.
         'ThirdPartyAppScan', 'DiscoveredThirdPartyApp', 'ThirdPartyAppScanItem',

@@ -496,6 +496,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app/api/auth/register/route.ts': reader('BEHAVIOUR', 'Email branding by host'),
     'src/app/api/auth/ui-config/route.ts': reader('BEHAVIOUR', 'Sign-in branding by host'),
     'src/app/api/auth/verify-email/resend/route.ts': reader('BEHAVIOUR', 'Email branding by host'),
+    'src/app/api/integrations/agent-365/work-iq/callback/route.ts': reader('DOOR', 'integration-inbound'),
     'src/app/api/integrations/mcp-server/callback/route.ts': reader('DOOR', 'integration-inbound'),
     'src/app/api/integrations/orangehrm/callback/route.ts': reader('DOOR', 'integration-inbound'),
     'src/app/api/integrations/sharepoint/callback/route.ts': reader('DOOR', 'integration-inbound'),

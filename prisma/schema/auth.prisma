@@ -273,6 +273,7 @@ model Tenant {
   agentServicePrincipalConfirmations AgentServicePrincipalConfirmation[]
   agentEntraIdentities               AgentEntraIdentity[]
   agent365TelemetryExports           Agent365TelemetryExport[]
+  agent365WorkIqTokens               Agent365WorkIqToken[]
   discoveredAgentAttributions       DiscoveredAgentAttribution[]
   workflowRunDeferrals              WorkflowRunDeferral[]
   workflowRunCheckpoints            WorkflowRunCheckpoint[]

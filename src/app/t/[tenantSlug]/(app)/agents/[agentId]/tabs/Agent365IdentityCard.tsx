@@ -32,6 +32,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import type { AgentTabProps } from './types';
+import { WorkIqConnectSection } from './WorkIqConnectSection';
 
 type IdentityState = 'NONE' | 'PENDING' | 'ACTIVE' | 'DISABLED' | 'DELETED';
 
@@ -201,6 +202,9 @@ export function Agent365IdentityCard({
                             )}
                         </div>
                     )}
+
+                    {/* Step 5a: Work IQ needs the agent's ACTIVE identity. */}
+                    {identity.state === 'ACTIVE' && !data.agentRetired && <WorkIqConnectSection agentId={agentId} />}
                 </>
             )}
 
