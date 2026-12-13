@@ -966,10 +966,17 @@ executorRegistry.register('module-outbox-dispatch', async (payload) => {
 executorRegistry.register('crm-deal-stage-changed', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
+    // The event names its workspace; the consumer reads and writes that
+    // workspace alone, in its own tenant context, and the result says which.
+    const { tenantId, outboxEventId } = payload;
     const { runCrmDealStageChanged } = await import('@/lib/modules/crm/jobs');
     const outcome = await runCrmDealStageChanged(payload);
     const applied = outcome === 'ACCOUNT_BECAME_CUSTOMER' ? 1 : 0;
-    return makeResult('crm-deal-stage-changed', startedAt, startMs, 1, applied, 1 - applied, { outcome });
+    return makeResult('crm-deal-stage-changed', startedAt, startMs, 1, applied, 1 - applied, {
+        outcome,
+        tenantId,
+        outboxEventId,
+    });
 });
 
 // ── notification-dispatch ────────────────────────────────────────────
