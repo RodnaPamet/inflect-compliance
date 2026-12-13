@@ -7445,6 +7445,27 @@
         "removed": "Agent identity removed from Entra.",
         "removeFailed": "Could not remove the agent identity.",
         "cancel": "Cancel"
+      },
+      "workIq": {
+        "heading": "Work IQ",
+        "intro": "Lets this agent use your Microsoft 365 through Work IQ, as you, for your next run. Sign in with your own Microsoft account; the sign-in is kept for that one run and erased when it ends.",
+        "none": "You have not signed in for your next run.",
+        "staged": "Signed in for your next run, until {at}.",
+        "connect": "Connect Microsoft",
+        "reconnect": "Sign in again",
+        "disconnect": "Disconnect",
+        "connectFailed": "Could not start the Microsoft sign-in. Try again.",
+        "disconnectFailed": "Could not disconnect. Try again.",
+        "outcome": {
+          "connected": "Signed in. Your next run of an agent can use Work IQ as you.",
+          "flow_invalid": "The sign-in could not be matched to this browser and account. Start it again from this page.",
+          "declined": "The Microsoft sign-in was cancelled.",
+          "not_available": "Work IQ is not set up on this workspace's Microsoft Agent 365 connection.",
+          "consent_required": "Your organisation has not consented to this sign-in app for the agent blueprint. Ask your Microsoft administrator.",
+          "exchange_failed": "Microsoft did not issue a usable sign-in. Try again, or ask your administrator to check the sign-in app.",
+          "not_your_account": "You signed in with a Microsoft account that is not yours in this workspace's directory. Sign in with your own account.",
+          "no_directory_match": "Your Microsoft account could not be found in this workspace's Entra directory sync. Ask your administrator."
+        }
       }
     },
     "mcp": {
@@ -20556,7 +20577,10 @@
       "AGENT_ENTRA_IDENTITY_CREATED": "Agent Entra identity created (Agent 365)",
       "AGENT_ENTRA_IDENTITY_DELETED": "Agent Entra identity deleted (Agent 365)",
       "AGENT_ENTRA_IDENTITY_DISABLED": "Agent Entra identity disabled (Agent 365)",
-      "AGENT365_TELEMETRY_CHANGED": "Agent 365 telemetry turned on or off"
+      "AGENT365_TELEMETRY_CHANGED": "Agent 365 telemetry turned on or off",
+      "AGENT365_WORK_IQ_CONNECTED": "Microsoft signed in for Work IQ",
+      "AGENT365_WORK_IQ_CONNECT_FAILED": "Microsoft sign-in for Work IQ failed",
+      "AGENT365_WORK_IQ_DISCONNECTED": "Microsoft sign-in for Work IQ removed"
     },
     "entity": {
       "access_review": "Access review",
@@ -20568,6 +20592,7 @@
       "access_review_decision_sample_audit": "Access review decision sample audit",
       "account": "Account",
       "agent365_telemetry_export": "Agent 365 telemetry export",
+      "agent365_work_iq_token": "Microsoft sign-in for Work IQ",
       "agent_action_receipt": "Agent action receipt",
       "agent_assessment_domain": "Agent assessment domain",
       "agent_assessment_question": "Agent assessment question",

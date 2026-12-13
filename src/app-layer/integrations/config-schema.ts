@@ -119,6 +119,13 @@ export const ANTHROPIC_WORKSPACE_ID_SHAPE = /^wrkspc_[A-Za-z0-9]{1,128}$/;
 export const ENTRA_GUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
+ * One delegated scope on an application ID URI: `api://<id or host>/<name>`,
+ * no spaces, no query, nothing a second scope could hide in. The Work IQ
+ * sign-in scope (Agent 365 Step 5) is the one field read through it.
+ */
+export const WORK_IQ_USER_SCOPE_SHAPE = /^api:\/\/[A-Za-z0-9.-]{1,128}\/[A-Za-z0-9._-]{1,64}$/;
+
+/**
  * ServiceNow encoded queries are evaluated SERVER-SIDE with the integration
  * user's rights — usually broader than the admin typing them into our UI. So a
  * config field is a script-execution primitive against the customer's own
@@ -464,6 +471,22 @@ export const CONFIG_FIELD_RULES: Record<string, Record<string, ConfigFieldRule>>
         clientId: {
             kind: 'boundedQuery',
             check: (v) => (ENTRA_GUID_SHAPE.test(v.trim()) ? null : 'must be an application (client) ID (a GUID)'),
+        },
+        // Step 5 (Work IQ): the customer's own sign-in app, optional. Sent as
+        // the authorize request's client_id; a GUID or nothing.
+        workIqClientId: {
+            kind: 'boundedQuery',
+            check: (v) =>
+                v.trim() === '' || ENTRA_GUID_SHAPE.test(v.trim()) ? null : 'must be an application (client) ID (a GUID)',
+        },
+        // The scope the sign-in app requests for the blueprint: one
+        // `api://…/<name>` token, or empty for the default.
+        workIqUserScope: {
+            kind: 'boundedQuery',
+            check: (v) =>
+                v.trim() === '' || WORK_IQ_USER_SCOPE_SHAPE.test(v.trim())
+                    ? null
+                    : 'must be one scope of the form api://<application ID URI>/<scope name>',
         },
     },
     'a2a-peer': {

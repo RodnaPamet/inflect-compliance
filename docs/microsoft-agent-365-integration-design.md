@@ -123,6 +123,24 @@ nothing the register has not granted.
   name), NOT_ELIGIBLE (not eligible, or no sink routed it), or FAILED after
   six attempts of back-off. The owner's section counts the last 30 days and
   words the latest problem. Metric: `agent365.telemetry.export.outcome`.
+- **A member can sign in with Microsoft for Work IQ, for one run** (Step 5a,
+  `usecases/agent-365-work-iq.ts`, the only writer of `Agent365WorkIqToken`;
+  `GET/POST/DELETE /api/t/:slug/agent-365/work-iq` and the callback
+  `/api/integrations/agent-365/work-iq/callback`; the Work IQ section inside
+  the agent's Agent 365 card). The connection names the customer's own
+  sign-in app (`workIqClientId`, `workIqClientSecret`, optional
+  `workIqUserScope`, default `api://<blueprint>/access_agent`). The round trip
+  is authorization code with PKCE, bound to the browser and the member by a
+  sealed cookie, and asks for no `offline_access`, so no refresh token exists.
+  The token is kept only if Entra issued it in the blueprint's tenant, for the
+  blueprint, delegated, and for the member's OWN account: its object id must
+  equal the member's account in that tenant's Entra directory sync (exact
+  email, one account), the sponsor's match; otherwise nothing is stored and
+  the failure is audited by code. It is encrypted (Epic B), staged until the
+  member's next run claims it (`claimWorkIqTokenForRun`, called by Step 5b),
+  ERASED by the trigger `agent365_work_iq_token_erase()` when that run
+  settles, at most two hours old, and swept by `data-lifecycle` once expired.
+  Nothing calls Work IQ yet.
 - The building blocks the plan reuses exist:
   - the `entra-id` connection provider
     (`src/app-layer/integrations/providers/entra-id/`), a customer-owned app
@@ -338,10 +356,13 @@ One pull request per step, each with its tests and an implementation note.
   contract version bump and the source-kind classification here, so a
   Microsoft-side agent Inflect does not know about arrives as a discovered
   agent.
-- **Step 5 — Work IQ tools.** A spike first: on-behalf-of tokens for an
-  interactive run by a member signed in with Microsoft, Work IQ servers as
-  external MCP connections behind the funnel, each a read or write tool
-  classified as any external tool is.
+- **Step 5 — Work IQ tools.** The spike is done (#6340). 5a is built: the
+  member's own sign-in through the customer's app and the per-run token. 5b:
+  the agent on-behalf-of exchange (the blueprint's token-exchange token, then
+  the agent identity's assertion with the member's token), the unified Work IQ
+  MCP server as an external connection behind the funnel, each of its tools
+  classified read or write, writes on the external write ladder, and the claim
+  at run admission.
 - **Step 6 — Teams and Outlook.** A messaging endpoint speaking the Activity
   protocol, as a new run trigger that maps the sender to a member and starts
   the agent's run with that member's authority.

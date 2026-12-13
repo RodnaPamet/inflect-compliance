@@ -427,6 +427,9 @@ const KEPT_LATIN = new Set([
     'service', 'principal',
     // A product name (Microsoft Agent 365, #6338); "Agent" stays foreign.
     'Microsoft',
+    // Microsoft's product name "Work IQ" (Agent 365 Step 5a, #6340), kept as
+    // Microsoft writes it, as "service principal" is.
+    'Work', 'IQ',
 ]);
 const foreignWords = (text: string): string[] =>
     (text.replace(/\{[^{}]*\}/g, ' ').match(/[A-Za-z][A-Za-z0-9]*/g) ?? []).filter((w) => !KEPT_LATIN.has(w));

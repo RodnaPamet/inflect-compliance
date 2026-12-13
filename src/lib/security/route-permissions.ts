@@ -422,6 +422,20 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     // Deliberately NOT `admin.agent_registry`, unlike the inventory reads
     // below: `mayReadAgentActivity` does not admit the register key, and
     // `tests/unit/agent-registry-view-key.test.ts` pins that.
+    // Agent 365 Step 5a: a member's Microsoft sign-in for Work IQ, for their
+    // next run. Gated as starting a run is (the run pages' view keys); the
+    // usecase asks for a person with the role-tier write, and a token is only
+    // ever the member's own.
+    {
+        path: new RegExp(`^${T}\\/agent-365\\/work-iq$`),
+        methods: ['GET', 'POST', 'DELETE'],
+        permission: ['admin.view', 'admin.agent_registry_view'],
+        mode: 'any',
+        note:
+            'Read, start or remove your own Microsoft sign-in for Work IQ (Agent 365 Step 5a). ' +
+            'The run pages\' gate; the usecase refuses a key, an agent or a job, and anybody ' +
+            'without the role-tier write, as starting a run does.',
+    },
     {
         path: new RegExp(`^${T}\\/agent-runs$`),
         methods: ['GET'],

@@ -184,9 +184,29 @@ describe('MicrosoftAgent365Provider — the configuration', () => {
         expect(() => validateProviderConfig('microsoft-agent-365', config({ apiHost: 'evil.example' }))).toThrow();
     });
 
+    it('holds the Work IQ sign-in app to a GUID and the scope to one api:// scope, at save and at Test (Step 5a)', async () => {
+        expect(() =>
+            validateProviderConfig('microsoft-agent-365', config({ workIqClientId: APP, workIqUserScope: `api://${APP}/access_agent` })),
+        ).not.toThrow();
+        expect(() => validateProviderConfig('microsoft-agent-365', config({ workIqClientId: '' }))).not.toThrow();
+        expect(() => validateProviderConfig('microsoft-agent-365', config({ workIqClientId: 'contoso-app' }))).toThrow();
+        expect(() =>
+            validateProviderConfig('microsoft-agent-365', config({ workIqUserScope: `api://${APP}/access_agent offline_access` })),
+        ).toThrow();
+        await provider.validateConnection(config({ workIqClientId: 'not-a-guid' }), secrets);
+        await provider.validateConnection(config({ workIqUserScope: 'https://graph.microsoft.com/.default' }), secrets);
+        expect(mockSafeFetch).not.toHaveBeenCalled();
+        expect(mockRecordOutcome).toHaveBeenCalledWith({ outcome: 'config_refused' });
+    });
+
     it('declares the secret as a secret, never as config', () => {
-        expect(provider.configSchema.secretFields.map((f) => f.key)).toEqual(['clientSecret']);
-        expect(provider.configSchema.configFields.map((f) => f.key)).toEqual(['tenantId', 'clientId']);
+        expect(provider.configSchema.secretFields.map((f) => f.key)).toEqual(['clientSecret', 'workIqClientSecret']);
+        expect(provider.configSchema.configFields.map((f) => f.key)).toEqual([
+            'tenantId',
+            'clientId',
+            'workIqClientId',
+            'workIqUserScope',
+        ]);
     });
 
     it('is registered', async () => {

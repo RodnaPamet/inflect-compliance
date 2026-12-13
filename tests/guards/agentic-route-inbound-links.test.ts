@@ -251,6 +251,15 @@ const AGENTIC_API_ROUTES: readonly string[] = [
     // Microsoft Agent 365" section of Admin → AI features, which renders
     // nothing for a workspace with no Agent 365 connection.
     't/[tenantSlug]/admin/agent-365-telemetry/route.ts',
+    // Agent 365 Step 5a — a member's own Microsoft sign-in for Work IQ, held
+    // for their next run: status, start and disconnect, a person only. Read
+    // by the Work IQ section inside the agent page's Agent 365 card, which
+    // renders nothing unless the connection names a Work IQ sign-in app.
+    't/[tenantSlug]/agent-365/work-iq/route.ts',
+    // Agent 365 Step 5a — where Microsoft returns the member after signing
+    // in: the redirect URI registered on the customer's own sign-in app. Not
+    // linked: the browser reaches it from Microsoft, and it only redirects.
+    'integrations/agent-365/work-iq/callback/route.ts',
     // Step 6b — the owner's opt-in to agents hosted in Inflect's own Anthropic
     // organisation (shape MA-C1). OWNER-only, a person only, audited; opting
     // out runs the clean-up. Read by the "Agents hosted by Inflect" section of

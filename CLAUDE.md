@@ -3614,6 +3614,30 @@ tenant-wide admin key (see the Epic 1 "Role model" paragraph for its
   `TenantMembership.role` ascending to find the most senior member; an AI_ADMIN
   must never sort ahead of ADMIN. The migration is a plain `ADD VALUE`.
 
+### Microsoft Agent 365
+
+Identities, telemetry, inventory and Work IQ for registered agents.
+**`docs/microsoft-agent-365-integration-design.md` is the source of truth for
+intent**, and the epic is #6344.
+
+**A member's Work IQ sign-in is held for ONE run and is their own** (Step 5a,
+`usecases/agent-365-work-iq.ts`, the only writer of `Agent365WorkIqToken`;
+owner decisions 2026-12-13). Three rules there are easy to undo:
+
+- **No refresh token, by construction.** The authorize URL never asks for
+  `offline_access`, and the exchange never reads `refresh_token`. The row is
+  staged until the member's next run claims it, and the SECURITY DEFINER
+  trigger `agent365_work_iq_token_erase()` deletes it whenever that run
+  settles, whatever writes the status. Do not move the erase into a settle
+  helper: an Abort, the reaper and a raw update would skip it.
+- **The Microsoft account must be the member's own.** The token's `oid` must
+  equal `resolveOwnerSponsor`'s answer for the member: their account in the
+  blueprint tenant's Entra directory sync, by exact email, exactly one account.
+  Otherwise nothing is stored. Do not accept "any account in the tenant".
+- **Signing in is a person's act.** An API key, an agent and a job are refused
+  (`WORK_IQ_NOT_A_PERSON`). The callback files the token under the session
+  user only when that user equals the user in the sealed flow.
+
 ### Claude agent engines
 
 An agent builder that lets a customer set up their own agent with no CLI, and
