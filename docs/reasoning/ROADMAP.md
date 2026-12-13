@@ -17,8 +17,10 @@
   this predicate. `evidenceFreshnessBucket` (`src/lib/evidence-review-currency.ts:105-133`) is a second definition.
 - **Bounded reads.** Inherited coverage reads at most 2,000 mapping edges (`MAPPING_EDGE_CAP`,
   `src/app-layer/services/inherited-requirement-coverage.ts:86`), one past the cap, and reports `truncated`; the read
-  has no explicit `orderBy` (Prisma 7 orders such a read by id, as measured in agri-saas) and a hard-coded `now`
-  (:174-193). The multi-hop resolver
+  orders by `id` explicitly and judges its temporal window at a `now` the caller may pass (default: the call's
+  clock). Every consumer carries the cut: the Frameworks list hint (`summariseInheritedReach`), per-agent and tenant
+  agent coverage, and the ASI governance report (`docs/implementation-notes/2026-12-13-inherited-coverage-edge-cap.md`).
+  The multi-hop resolver
   (`src/app-layer/services/mapping-resolution.ts:45-46`) stops at its depth bound with **no truncation marker**.
 - **No history.** Evidence↔control links are hard-deleted; mapping strength is overwritten in place by the importer;
   mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
@@ -74,14 +76,20 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 
 **Rollback** · delete the service; nothing reads it.
 
+### Done
+
+- **Deterministic edge cap** (done 13 December 2026, owner-approved scope). The 2,000-edge read already orders by id
+  under Prisma 7 and reported `truncated`; what changed is that the order is written in the source, the clock is a
+  parameter (`now`, default the call's own), and the two consumers that dropped the flag carry it: the Frameworks
+  list hint and agent coverage (per agent, tenant matrix, ASI report). No coverage figure changes. The mapping BFS's
+  missing truncation marker (F4) is a separate follow-up.
+
 ### Parked behind owner decisions
 
 - **Historical comparison (past A).** Needs history for links and mapping strength — a schema decision.
 - **F2 · review panel.** Needs a decision that "evidence gap" is a policy the product states beside coverage, and
   which definition of "current" it uses (coverage predicate or freshness bucket). Then: read-only panel behind a
   per-tenant switch, reviewer-time study measured in counted tasks and classifications, not minutes alone.
-- **Deterministic edge cap.** Ordering the 2,000-edge read (finding C4) is a behaviour change for the coverage report;
-  propose separately.
 
 ### Blocked
 

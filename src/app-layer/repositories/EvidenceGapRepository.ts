@@ -3,11 +3,14 @@
  *
  * Every read here is BOUNDED and ORDERED: the caller passes `limit` (its cap
  * plus one, so a cut is a fact it holds) and every query sorts by `id`, so a
- * cut keeps the same rows on every run. An unordered `take` keeps an arbitrary
- * subset — the defect the 2,000-edge mapping read in
- * `services/inherited-requirement-coverage.ts` still carries — and two reads
- * of one table could then disagree about which rows exist, which is exactly
- * the kind of difference a projection must not report as a change.
+ * cut keeps the same rows on every run, and two reads of one table cannot
+ * disagree about which rows exist — the kind of difference a projection must
+ * not report as a change. (An earlier note here said the 2,000-edge mapping
+ * read in `services/inherited-requirement-coverage.ts` keeps an arbitrary
+ * subset. It did not: Prisma 7 sends `ORDER BY "id" ASC` for a `take` with no
+ * order, so that cut kept the lowest ids and was reported as `truncated`; the
+ * order is now written in its source too. See docs/reasoning/REVIEW.md,
+ * "Correction".)
  *
  * Tenant tables (Evidence, EvidenceControlLink, ControlRequirementLink) are
  * filtered by `ctx.tenantId` and read inside the caller's tenant transaction.
