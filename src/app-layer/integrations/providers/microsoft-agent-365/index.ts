@@ -62,8 +62,9 @@
 
 import { safeFetch } from '@/app-layer/automation/webhook-safety';
 import { recordMicrosoftAgent365Validation } from '@/lib/observability/integration-metrics';
-import { ENTRA_GUID_SHAPE } from '../../config-schema';
+import { ENTRA_GUID_SHAPE, WORK_IQ_USER_SCOPE_SHAPE } from '../../config-schema';
 import { readCappedJson } from './graph-http';
+import { WORK_IQ_CALLBACK_PATH } from './work-iq-flow';
 import type {
     ConnectionConfigSchema,
     ConnectionValidationResult,
@@ -189,6 +190,27 @@ export class MicrosoftAgent365Provider implements IntegrationProvider {
                 description: 'The application (client) ID of your agent identity blueprint (a GUID).',
                 placeholder: '00000000-0000-0000-0000-000000000000',
             },
+            {
+                key: 'workIqClientId',
+                label: 'Work IQ sign-in app client ID',
+                type: 'string',
+                required: false,
+                description:
+                    'Optional, for Work IQ tools. The application (client) ID of a web app in your tenant that '
+                    + 'members sign in through. Your administrator pre-authorises it on the blueprint. '
+                    + `Its redirect URI is ${WORK_IQ_CALLBACK_PATH} on this site.`,
+                placeholder: '00000000-0000-0000-0000-000000000000',
+            },
+            {
+                key: 'workIqUserScope',
+                label: 'Work IQ sign-in scope',
+                type: 'string',
+                required: false,
+                description:
+                    'Optional. The scope the sign-in app requests for the blueprint. Leave empty for '
+                    + 'api://<blueprint client ID>/access_agent.',
+                placeholder: 'api://00000000-0000-0000-0000-000000000000/access_agent',
+            },
         ],
         secretFields: [
             {
@@ -199,6 +221,13 @@ export class MicrosoftAgent365Provider implements IntegrationProvider {
                 description:
                     'A client secret of the blueprint. It is encrypted at rest and is never returned by the '
                     + 'API, shown in a message or written to a log line.',
+            },
+            {
+                key: 'workIqClientSecret',
+                label: 'Work IQ sign-in app client secret',
+                type: 'string',
+                required: false,
+                description: 'A client secret of the sign-in app above, if you use Work IQ. Encrypted at rest.',
             },
         ],
     };
@@ -230,6 +259,12 @@ export async function probeMicrosoftAgent365(
     // URL's path, so nothing but a GUID may reach it.
     if (!ENTRA_GUID_SHAPE.test(tenantId) || !ENTRA_GUID_SHAPE.test(clientId)) return 'CONFIG_REFUSED';
     if (/[\r\n]/.test(clientSecret)) return 'CONFIG_REFUSED';
+    // The Work IQ sign-in app is optional; when named, its id is a GUID and its
+    // scope one token of the shape Entra accepts (held at save too).
+    const workIqClientId = typeof config.workIqClientId === 'string' ? config.workIqClientId.trim() : '';
+    if (workIqClientId && !ENTRA_GUID_SHAPE.test(workIqClientId)) return 'CONFIG_REFUSED';
+    const workIqUserScope = typeof config.workIqUserScope === 'string' ? config.workIqUserScope.trim() : '';
+    if (workIqUserScope && !WORK_IQ_USER_SCOPE_SHAPE.test(workIqUserScope)) return 'CONFIG_REFUSED';
 
     const issued = await requestBlueprintToken({ tenantId, clientId, clientSecret });
     if (!issued.ok) return issued.outcome;

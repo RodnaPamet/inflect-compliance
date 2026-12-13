@@ -59,6 +59,8 @@ const isDeadlineName = (n: string) =>
  * projection gap gets laundered into a documented decision.
  */
 const EXCLUSIONS: Record<string, string> = {
+    'Agent365WorkIqToken.expiresAt':
+        'When a member\'s Microsoft sign-in for Work IQ stops working (Agent 365 Step 5a), a credential lifetime of at most two hours like `TenantApiKey.expiresAt`. Lapsing IS the designed outcome: the token is held for one run and is meant to end. The remedy is a new sign-in, which the agent page offers beside the expiry it shows.',
     'ExternalAuditorGrant.expiresAt':
         'The end of an outside auditor\'s read access (#6042), a credential lifetime like `TenantApiKey.expiresAt` and `PeerInvitation.expiresAt`. Lapsing IS the designed outcome: an expired grant reads nothing, and the remedy is a new grant an administrator decides on the facts of the day, not a reminder to extend it. The External auditors pane (#6044) shows each expiry where it is set.',
     'AgentSpendingAuthority.expiresAt':

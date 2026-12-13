@@ -8,8 +8,8 @@
  *
  * The outbox (`Agent365TelemetryExport`) is INSERTED by the
  * `agent365_telemetry_enqueue()` trigger alone (app_user holds no INSERT);
- * the setting usecase cancels pending rows when the opt-in goes off. Raw SQL is
- * a second path, and is checked too.
+ * the setting usecase cancels pending rows when the opt-in goes off, and the
+ * exporter claims and settles them. Raw SQL is a second path, and is checked too.
  *
  * Named for the invariant, not the step.
  */
@@ -19,7 +19,10 @@ import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf } from '../helpers/source-blocks';
 
 const SETTING_SEAMS = ['src/app-layer/usecases/agent-365-telemetry-setting.ts'];
-const OUTBOX_SEAMS = ['src/app-layer/usecases/agent-365-telemetry-setting.ts'];
+const OUTBOX_SEAMS = [
+    'src/app-layer/usecases/agent-365-telemetry-setting.ts',
+    'src/app-layer/usecases/agent-365-telemetry-export.ts',
+];
 
 const SETTINGS_WRITE =
     /\btenantSecuritySettings\s*\.\s*(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert)\s*\(/;
@@ -53,7 +56,7 @@ describe('Agent 365 telemetry writes have one seam each', () => {
         expect(writers.sort()).toEqual([...SETTING_SEAMS].sort());
     });
 
-    it('writes the outbox in the setting usecase only', () => {
+    it('writes the outbox in the setting usecase and the exporter only', () => {
         const writers = [...code.entries()]
             .filter(([, c]) => OUTBOX_WRITE.test(c) || RAW_OUTBOX_WRITE.test(c))
             .map(([f]) => f);

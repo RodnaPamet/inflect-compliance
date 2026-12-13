@@ -700,6 +700,7 @@ model WorkflowRun {
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
   agent365TelemetryExport Agent365TelemetryExport?
+  agent365WorkIqToken     Agent365WorkIqToken?
   @@unique([id, tenantId])
 }
 
@@ -5102,6 +5103,54 @@ model Agent365TelemetryExport {
   /// relation to the run needs a unique on its own fields.
   @@unique([runId, tenantId])
   @@index([tenantId, status, nextAttemptAt])
+  @@index([status, nextAttemptAt])
   @@index([identityId, tenantId])
   @@index([tenantId, registeredAgentId])
+}
+
+/// A member's Microsoft delegated token for Work IQ (Microsoft Agent 365,
+/// Step 5; owner decisions of 2026-12-13). The member signs in at Microsoft
+/// through the customer's own client app ("Connect Microsoft for Work IQ"),
+/// and the access token Entra issues for the customer's blueprint is kept
+/// HERE, encrypted, and nowhere else.
+///
+/// RUN ONLY. A row is either STAGED (`runId` NULL, at most one per member per
+/// workspace, waiting for the member's next run) or CLAIMED by exactly one run
+/// (`runId` set, at most one per run). A claimed row is deleted by the trigger
+/// `agent365_work_iq_token_erase` the moment its run reaches a terminal
+/// status; a staged row is deleted once it expires. No refresh token is ever
+/// requested or kept, so nothing can act in the member's name after
+/// `expiresAt`.
+///
+/// THE MEMBER'S OWN ACCOUNT. `entraObjectId` is the Microsoft account that
+/// signed in, and it was refused unless it equals the member's account in the
+/// Entra directory sync of the blueprint's tenant (exact email, one account).
+///
+/// ONE WRITER — `usecases/agent-365-work-iq.ts`; the trigger deletes.
+model Agent365WorkIqToken {
+  id             String    @id @default(cuid())
+  tenantId       String
+  userId         String
+  /// The `microsoft-agent-365` connection it was issued through. No FK:
+  /// connections are disabled, not deleted.
+  connectionId   String
+  /// The Microsoft account (object id) that signed in: the member's own.
+  entraObjectId  String
+  /// The access token, encrypted by the Epic B manifest. Never returned.
+  tokenEncrypted String
+  /// When Entra says the token stops working.
+  expiresAt      DateTime
+  /// The run that claimed it; NULL while staged.
+  runId          String?
+  claimedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run    WorkflowRun? @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  /// At most one token per run.
+  @@unique([runId, tenantId])
+  @@index([tenantId, userId])
+  @@index([tenantId, expiresAt])
 }

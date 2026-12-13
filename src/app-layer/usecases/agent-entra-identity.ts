@@ -76,7 +76,7 @@ const SPONSOR_CANDIDATE_CAP = 5;
  * act, the global context for the run gate, which a worker calls with a
  * tenant id and no request context (as `runAgentStillInService` does).
  */
-type WithDb = <T>(fn: (db: PrismaTx) => Promise<T>) => Promise<T>;
+export type WithDb = <T>(fn: (db: PrismaTx) => Promise<T>) => Promise<T>;
 const tenantDb = (ctx: RequestContext): WithDb => (fn) => runInTenantContext(ctx, fn);
 const globalDb: WithDb = (fn) => runInGlobalContext(fn);
 
@@ -103,7 +103,7 @@ export interface Agent365Connection {
  * `connectionId` pins a specific row (the run gate reads the row the identity
  * was made through, enabled or not is decided by the caller).
  */
-async function readAgent365Connection(
+export async function readAgent365Connection(
     withDb: WithDb,
     tenantId: string,
     opts: { connectionId?: string } = {},

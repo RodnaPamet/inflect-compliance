@@ -206,6 +206,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  is its only reader and writer, and an empty string marks a revoked row.
     UserCalendarConnection: ['tokenEncrypted'],
 
+    // ─── Work IQ delegated token (Agent 365 Step 5) ─────
+    //  A member's Microsoft access token, issued for the customer's blueprint,
+    //  held for ONE run and deleted when that run settles (owner decision of
+    //  2026-12-13: no refresh token, nothing kept past the run).
+    //  `usecases/agent-365-work-iq.ts` is its only reader and writer.
+    Agent365WorkIqToken: ['tokenEncrypted'],
+
     // ─── JML identity writes ───────────────────────────
     //  `detail` is free text about a NAMED person's access change: the
     //  provider's rejection message for a failed disable, or the human reason a

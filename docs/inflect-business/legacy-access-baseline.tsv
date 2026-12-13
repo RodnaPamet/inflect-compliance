@@ -469,6 +469,9 @@ api	admin/trust-center/requests/[requestId]/approve	POST	ADMIT	ADMIT	REFUSE
 api	admin/trust-center/requests/[requestId]/deny	POST	ADMIT	ADMIT	REFUSE
 api	admin/workspace-language	GET	ADMIT	ADMIT	ADMIT
 api	admin/workspace-language	PUT	ADMIT	ADMIT	ADMIT
+api	agent-365/work-iq	GET	ADMIT	ADMIT	REFUSE
+api	agent-365/work-iq	POST	ADMIT	ADMIT	REFUSE
+api	agent-365/work-iq	DELETE	ADMIT	ADMIT	REFUSE
 api	agent-proposals	GET	ADMIT	ADMIT	REFUSE
 api	agent-proposals/[id]/approve	POST	ADMIT	ADMIT	REFUSE
 api	agent-proposals/[id]/reject	POST	ADMIT	ADMIT	REFUSE
@@ -1182,6 +1185,7 @@ flat	findings	POST	ADMIT	ADMIT	ADMIT
 flat	findings/[id]	GET	ADMIT	ADMIT	ADMIT
 flat	findings/[id]	PUT	ADMIT	ADMIT	ADMIT
 flat	health	GET	UNGATED	UNGATED	UNGATED
+flat	integrations/agent-365/work-iq/callback	GET	ADMIT	ADMIT	REFUSE
 flat	integrations/calendar/admin-callback	GET	ADMIT	ADMIT	ADMIT
 flat	integrations/calendar/callback	GET	ADMIT	ADMIT	ADMIT
 flat	integrations/mcp-server/callback	GET	ADMIT	ADMIT	REFUSE

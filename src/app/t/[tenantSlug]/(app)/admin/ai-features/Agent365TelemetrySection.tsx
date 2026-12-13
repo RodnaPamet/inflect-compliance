@@ -115,6 +115,12 @@ export function Agent365TelemetrySection() {
                 </InlineNotice>
             )}
 
+            {setting.recent.lastProblem && (
+                <InlineNotice variant="warning" title={t('agent365Telemetry.problemHeading')}>
+                    <span data-testid="agent-365-telemetry-problem">{problemText(t, setting.recent.lastProblem.reason)}</span>
+                </InlineNotice>
+            )}
+
             <ShadedRow padding="xl" data-testid="agent-365-telemetry-switch">
                 <SettingRow
                     title={<span className="text-sm font-medium text-content-emphasis">{t('agent365Telemetry.heading')}</span>}
@@ -145,6 +151,11 @@ export function Agent365TelemetrySection() {
                         <span>{t('agent365Telemetry.acknowledge')}</span>
                     </label>
                 )}
+                {(setting.recent.sent > 0 || setting.recent.notSent > 0) && (
+                    <p className="mt-compact text-xs text-content-muted" data-testid="agent-365-telemetry-recent">
+                        {t('agent365Telemetry.recent', { sent: setting.recent.sent, notSent: setting.recent.notSent })}
+                    </p>
+                )}
                 {setting.enabled && setting.pendingExports > 0 && (
                     <p className="mt-compact text-xs text-content-muted" data-testid="agent-365-telemetry-pending">
                         {t('agent365Telemetry.pending', { count: setting.pendingExports })}
@@ -153,4 +164,12 @@ export function Agent365TelemetrySection() {
             </ShadedRow>
         </section>
     );
+}
+
+/** Why the latest run was not sent, in the reader's words, from Inflect's own code. */
+function problemText(t: (key: string, values?: Record<string, string | number>) => string, reason: string | null): string {
+    if (reason === 'MISSING_OTELWRITE_ROLE') return t('agent365Telemetry.problem.otelWrite');
+    if (reason === 'TENANT_NOT_ELIGIBLE' || reason === 'TENANT_NOT_LICENSED') return t('agent365Telemetry.problem.notEligible');
+    if (reason && /TOKEN/.test(reason)) return t('agent365Telemetry.problem.token');
+    return t('agent365Telemetry.problem.other', { code: reason ?? 'UNKNOWN' });
 }

@@ -583,6 +583,15 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             };
         })();
 
+    // Agent 365 Step 5a — Work IQ delegated tokens past their expiry, staged
+    // or claimed. Each is useless once expired; it is removed rather than
+    // kept, because the owner's rule is that nothing of a member's Microsoft
+    // sign-in outlives the run (or the hour) it was for. Every read of the
+    // table also drops the member's own expired token as it goes.
+    const workIqTokensExpired = payload.dryRun
+        ? null
+        : await (await import('../usecases/agent-365-work-iq')).deleteExpiredWorkIqTokens();
+
     // #2747 — tenants deleted from the org plane. Runs LAST, after the
     // per-model purges above: those work on `deletedAt` per row and would
     // otherwise be scanning tables this is about to empty wholesale.
@@ -616,7 +625,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         totalScanned, totalActioned, 0,
         {
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge,
-            retentionResults, tenantPurge, managedAgentsCleanup,
+            retentionResults, tenantPurge, managedAgentsCleanup, workIqTokensExpired,
         },
     );
 });
@@ -1004,6 +1013,17 @@ executorRegistry.register('agent-run-reaper', async (payload) => {
 executorRegistry.register('a2a-push-delivery', async (payload) => {
     const { runA2aPushDeliveryJob } = await import('./a2a-push-delivery');
     const { result } = await runA2aPushDeliveryJob({ tenantId: payload.tenantId });
+    return result;
+});
+
+// ── agent-365-telemetry-export (#6338) ───────────────────────────────
+//
+// Sends the agent runs the settle trigger queued to Microsoft Agent 365
+// observability. Cross-tenant; `payload.tenantId` narrows it for a re-run.
+
+executorRegistry.register('agent-365-telemetry-export', async (payload) => {
+    const { runAgent365TelemetryExportJob } = await import('./agent-365-telemetry-export');
+    const { result } = await runAgent365TelemetryExportJob({ tenantId: payload.tenantId });
     return result;
 });
 

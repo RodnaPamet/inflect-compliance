@@ -874,6 +874,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'listA2aPushConfigs reads one run\'s subscription by (tenantId, peerId, runId) — the tenantId-leading @@unique([tenantId, runId]) is exact on the run, and a run has at most one; take 1. The peer-retirement read uses @@index([tenantId, peerId]).',
     A2aPushDelivery:
         'deliverDueA2aPushes reads the due rows ACROSS tenants (the system sweep) by deliveredAt IS NULL, failedAt IS NULL, nextAttemptAt <= now ordered by nextAttemptAt — @@index([deliveredAt, failedAt, nextAttemptAt]); the prune reads settled rows older than a week, bounded take 1000; a subscription\'s deliveries by @@index([tenantId, subscriptionId, createdAt]); bounded take ≤200.',
+    // Agent 365 telemetry outbox (#6338): swept across tenants by what is due.
+    Agent365TelemetryExport:
+        'exportDueAgent365Telemetry reads the due rows ACROSS tenants (the system sweep) by status = PENDING and nextAttemptAt <= now ordered by nextAttemptAt — @@index([status, nextAttemptAt]); an operator re-run adds tenantId — @@index([tenantId, status, nextAttemptAt]); bounded take 50.',
     PeerAgentKillSwitch:
         'listPeerKills reads by (tenantId, peerId) ordered by engagedAt desc, and the per-message boundary read adds liftedAt IS NULL — both the tenantId-leading prefix of @@index([tenantId, peerId, liftedAt]); a peer is killed a handful of times, bounded take ≤100.',
     PeerAgentInboundCredential:

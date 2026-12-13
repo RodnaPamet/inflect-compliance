@@ -307,6 +307,10 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'tokenEncrypted is the OAuth payload a provider issued (access token, ' +
         'refresh token, expiry) as machine-built JSON. Never typed by a person, ' +
         'never rendered; sanitising it would corrupt the credential (#5937).',
+    Agent365WorkIqToken:
+        'tokenEncrypted is the access token Entra issued for one agent run ' +
+        '(Agent 365 Step 5a). Machine-issued, never typed by a person, never ' +
+        'rendered; sanitising it would corrupt the credential.',
     WorkflowRun:
         'contextJson/summary are engine-internal accumulated state — a JSON ' +
         'snapshot of read-tool outputs (tenant data already sanitised at its own ' +
