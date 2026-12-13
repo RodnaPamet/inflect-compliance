@@ -53,7 +53,7 @@ import { createHash } from 'node:crypto';
 import type { RequestContext } from '@/app-layer/types';
 import { getRedis } from '@/lib/redis';
 import { logger } from '@/lib/observability/logger';
-import { heldModulesSetting } from '@/lib/modules/gate';
+import { heldModulesSetting, modulesReadableBy } from '@/lib/modules/gate';
 import type { AggregationEntity } from '@/lib/cache/aggregation-registry';
 
 const CACHE_PREFIX = 'inflect:cache:v1';
@@ -69,6 +69,27 @@ const VERSION_KEY_TTL_SECONDS = 60 * 60 * 24 * 30;
  * here without wiring the writes is a correctness bug.
  */
 export type CacheableEntity = 'control' | 'risk' | 'evidence' | 'task';
+
+/**
+ * The row scope of a task read, for a cache key (P02.2a, P05.1a). Row
+ * security shows a module's tasks only where the workspace holds the module
+ * AND the person holds its view key (`modulesReadableBy`), and a module task
+ * can be one person's alone (`Task.visibleToUserId`). So a cached task read
+ * names the modules the request may read and, where it may read any, the
+ * person: two people in one workspace never share an entry that could hold a
+ * module's task. With no module readable every reader sees the same rows and
+ * the scope is `-`, so the legacy product keeps its shared entries.
+ */
+export function taskRowScopeKey(ctx: RequestContext): string {
+    const readable = heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions));
+    return readable ? `${readable}:u${ctx.userId ?? 'anon'}` : '-';
+}
+
+/** The row scope of a cached list read: a task list's is the person's, any other the readable modules'. */
+function listRowScopeKey(ctx: RequestContext, entity: CacheableEntity): string {
+    if (entity === 'task') return taskRowScopeKey(ctx);
+    return heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions)) || '-';
+}
 
 /**
  * Canonical per-(scope, entity) version-counter key. Shared by the list
@@ -153,9 +174,11 @@ export async function cachedListRead<T>(opts: CachedReadOptions<T>): Promise<T> 
         .digest('hex')
         .slice(0, 16);
 
-    // The modules the request holds (P02.2a): a task list read while a module
-    // was held includes its tasks, so it is never served once it is not.
-    const held = heldModulesSetting(opts.ctx.heldModules) || '-';
+    // The modules the request may read (P02.2a, P05.1a): a task list read
+    // while a module was held, by somebody holding its view key, includes its
+    // tasks, so it is never served once it is not, or to somebody else. A
+    // task list's key names the person too (`taskRowScopeKey`).
+    const held = listRowScopeKey(opts.ctx, opts.entity);
     const cacheKey =
         `${CACHE_PREFIX}:${opts.entity}:${opts.operation}:${tenantId}:m${held}:v${version}:${filterHash}`;
 
@@ -270,9 +293,9 @@ export async function cachedDashboardRead<T>(opts: {
         .slice(0, 16);
 
     // tenantId + userId both in the key — see the user-specific-data note above.
-    // The held modules too (P02.2a): a dashboard's task counts include a
-    // held module's tasks.
-    const held = heldModulesSetting(opts.ctx.heldModules) || '-';
+    // The task row scope too (P02.2a, P05.1a): a dashboard's task counts
+    // include the tasks of the modules the person may read.
+    const held = taskRowScopeKey(opts.ctx);
     const cacheKey =
         `${CACHE_PREFIX}:dashboard:${opts.operation}:${tenantId}:${userId}:m${held}:${filterHash}`;
 

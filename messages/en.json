@@ -12043,7 +12043,9 @@
       "FILE": "File",
       "AUDIT_PACK": "Audit pack",
       "VENDOR": "Vendor",
-      "INCIDENT": "Incident"
+      "INCIDENT": "Incident",
+      "ACCOUNT": "Account",
+      "DEAL": "Deal"
     },
     "checklist": {
       "heading": "Steps",

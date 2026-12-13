@@ -5,6 +5,7 @@ import { requirePermission } from '@/lib/security/permission-middleware';
 import { jsonResponse } from '@/lib/api-response';
 import { cachedAggregationRead } from '@/lib/cache/aggregation-cache';
 import { AGGREGATIONS } from '@/lib/cache/aggregation-registry';
+import { taskRowScopeKey } from '@/lib/cache/list-cache';
 import { assertCanReadTasks } from '@/app-layer/policies/task.policies';
 
 /**
@@ -13,13 +14,15 @@ import { assertCanReadTasks } from '@/app-layer/policies/task.policies';
  * Read-gated on `tasks.view` at the route, which matters because the
  * aggregate is served from `cachedAggregationRead`: a gate that lived only
  * inside the compute closure would be skipped entirely on a cache hit.
+ * The scope names the task row scope (P05.1a): a module's tasks are counted
+ * only for somebody who may read them, so that person's aggregate is theirs.
  */
 export const GET = withApiErrorHandling(
     requirePermission<{ tenantSlug: string }>(
         'tasks.view',
         async (_req: NextRequest, _routeArgs, ctx) => {
             const metrics = await cachedAggregationRead({
-                scopeKey: ctx.tenantId,
+                scopeKey: `${ctx.tenantId}:${taskRowScopeKey(ctx)}`,
                 aggregation: 'tasks-metrics',
                 dependsOn: AGGREGATIONS['tasks-metrics'].dependsOn,
                 ttlSeconds: AGGREGATIONS['tasks-metrics'].ttlSeconds,

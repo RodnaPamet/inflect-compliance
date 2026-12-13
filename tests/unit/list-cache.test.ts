@@ -35,6 +35,7 @@ import {
     cachedDashboardRead,
     bumpEntityCacheVersion,
     stableStringify,
+    taskRowScopeKey,
 } from '@/lib/cache/list-cache';
 import { getRedis, disconnectRedis } from '@/lib/redis';
 import type { RequestContext } from '@/app-layer/types';
@@ -194,9 +195,14 @@ describe('cachedListRead — tenant isolation', () => {
     });
 });
 
+/** A context holding modules, with the CRM read key (P05.1a: holding CRM alone reads none of its tasks). */
+function crmReader(ctx: RequestContext, held: string[]): RequestContext {
+    return { ...ctx, heldModules: held, appPermissions: { crm: { view: true } } } as unknown as RequestContext;
+}
+
 describe('cachedListRead — the held modules (Inflect Business P02.2a)', () => {
     it('a list read while a module was held is never served once it is not', async () => {
-        const holding = { ...fakeCtx('t-M'), heldModules: ['CRM'] } as RequestContext;
+        const holding = crmReader(fakeCtx('t-M'), ['CRM']);
         const notHolding = fakeCtx('t-M');
         const withCrm = jest.fn(async () => ['legacy task', 'CRM task']);
         const without = jest.fn(async () => ['legacy task']);
@@ -209,8 +215,8 @@ describe('cachedListRead — the held modules (Inflect Business P02.2a)', () => 
     });
 
     it('the same held set in any order is one entry, and an unknown name is no module', async () => {
-        const a = { ...fakeCtx('t-M'), heldModules: ['ERP', 'CRM'] } as RequestContext;
-        const b = { ...fakeCtx('t-M'), heldModules: ['CRM', 'ERP', 'HR'] } as unknown as RequestContext;
+        const a = crmReader(fakeCtx('t-M'), ['ERP', 'CRM']);
+        const b = crmReader(fakeCtx('t-M'), ['CRM', 'ERP', 'HR']);
         const loader = jest.fn(async () => ['both']);
 
         await cachedListRead({ ctx: a, entity: 'task', operation: 'list', params: {}, loader });
@@ -230,6 +236,55 @@ describe('cachedListRead — the held modules (Inflect Business P02.2a)', () => 
 
         expect(loader2).toHaveBeenCalledTimes(1);
         expect(after).toEqual({ openTasks: 2 });
+    });
+});
+
+describe('the task row scope (Inflect Business P05.1a)', () => {
+    it('a person without the module read key shares the legacy entry: no module task can be in it', async () => {
+        const reader = crmReader(fakeCtx('t-M', 'u-1'), ['CRM']);
+        const auditor = { ...fakeCtx('t-M', 'u-2'), heldModules: ['CRM'], appPermissions: { crm: { view: false } } } as unknown as RequestContext;
+        const legacyOnly = fakeCtx('t-M', 'u-3');
+
+        expect(taskRowScopeKey(auditor)).toBe('-');
+        expect(taskRowScopeKey(legacyOnly)).toBe('-');
+        expect(taskRowScopeKey(reader)).toBe('CRM:uu-1');
+    });
+
+    it('a task list read by one CRM reader is never served to another: a module task can be one person\'s', async () => {
+        const first = crmReader(fakeCtx('t-M', 'u-1'), ['CRM']);
+        const second = crmReader(fakeCtx('t-M', 'u-2'), ['CRM']);
+        const loader1 = jest.fn(async () => ['legacy task', 'private CRM task of u-1']);
+        const loader2 = jest.fn(async () => ['legacy task']);
+
+        await cachedListRead({ ctx: first, entity: 'task', operation: 'list', params: {}, loader: loader1 });
+        const seen = await cachedListRead({ ctx: second, entity: 'task', operation: 'list', params: {}, loader: loader2 });
+
+        expect(loader2).toHaveBeenCalledTimes(1);
+        expect(seen).toEqual(['legacy task']);
+    });
+
+    it('a CRM reader\'s task list is never served to somebody without the read key', async () => {
+        const reader = crmReader(fakeCtx('t-M', 'u-1'), ['CRM']);
+        const auditor = { ...fakeCtx('t-M', 'u-2'), heldModules: ['CRM'], appPermissions: { crm: { view: false } } } as unknown as RequestContext;
+        const withCrm = jest.fn(async () => ['legacy task', 'CRM task']);
+        const without = jest.fn(async () => ['legacy task']);
+
+        await cachedListRead({ ctx: reader, entity: 'task', operation: 'list', params: {}, loader: withCrm });
+        const seen = await cachedListRead({ ctx: auditor, entity: 'task', operation: 'list', params: {}, loader: without });
+
+        expect(without).toHaveBeenCalledTimes(1);
+        expect(seen).toEqual(['legacy task']);
+    });
+
+    it('other lists stay shared between people: only a task row can be one person\'s', async () => {
+        const first = crmReader(fakeCtx('t-M', 'u-1'), ['CRM']);
+        const second = crmReader(fakeCtx('t-M', 'u-2'), ['CRM']);
+        const loader = jest.fn(async () => ['control']);
+
+        await cachedListRead({ ctx: first, entity: 'control', operation: 'list', params: {}, loader });
+        await cachedListRead({ ctx: second, entity: 'control', operation: 'list', params: {}, loader });
+
+        expect(loader).toHaveBeenCalledTimes(1);
     });
 });
 

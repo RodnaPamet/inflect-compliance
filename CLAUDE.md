@@ -5093,7 +5093,18 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `finaliseApiKeyAuth` fill from `readHeldModules`, and the list and dashboard
   caches key on it. A context without it holds nothing: never default it to
   every module, and never read module tasks through the owning client to get
-  round the policy.
+  round the policy. Since P05.1a the binding is the held modules the PERSON
+  may read (`modulesReadableBy`: CRM needs `crm.view`, `MODULE_TASK_READ_KEY`
+  names each module's key), so an auditor in a CRM workspace, or an API key
+  without `crm:read`, sees no CRM task in any list, route or tool. A module
+  task on a record private to its owner names that person in
+  `Task.visibleToUserId` (only a module task may, CHECK), and the RESTRICTIVE
+  `task_visible_to` hides it, and its children, from everybody else, the
+  OWNER included, against `app.user_id`, which both contexts bind; a
+  transaction naming no person sees none. A cached task read keys on the
+  person whenever a module is readable (`taskRowScopeKey`, also the task
+  metrics aggregate's scope). `TaskLinkEntityType` holds `ACCOUNT` and `DEAL`
+  for CRM's own writer: the generic link path and its schema refuse both.
 - **A module's keys and agent tools follow the module** (P02.2b, U25). A
   permission domain named for a module (`erp`, `erp_…`, `crm`, `crm_…`;
   `moduleOfPermissionDomain` in `src/lib/permissions.ts`) holds only that
