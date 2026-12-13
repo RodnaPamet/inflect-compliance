@@ -356,14 +356,35 @@ describe('the transition rules', () => {
         await expect(
             moveCrmDeal(manager, deal.id, { toStageId: target.id, expectedVersion: deal.version, commandId: commandId() }),
         ).rejects.toMatchObject({ details: { reason: 'CRM_DEAL_MOVE_ACROSS_PIPELINES' } });
+        // A transfer flag on a move inside one pipeline is refused, so the flag
+        // is part of what a retry repeats.
+        await expect(
+            moveCrmDeal(manager, deal.id, {
+                toStageId: stageNamed(pipeline, 'Quote').id,
+                expectedVersion: deal.version,
+                commandId: commandId(),
+                transfer: true,
+            }),
+        ).rejects.toMatchObject({ details: { reason: 'CRM_DEAL_TRANSFER_UNEXPECTED' } });
+        const transferId = commandId();
         const moved = await moveCrmDeal(manager, deal.id, {
             toStageId: target.id,
             expectedVersion: deal.version,
-            commandId: commandId(),
+            commandId: transferId,
             transfer: true,
         });
         expect(moved.change.kind).toBe('TRANSFERRED');
         expect(moved.deal.pipelineId).toBe(partners.id);
+        await expect(
+            moveCrmDeal(manager, deal.id, { toStageId: target.id, expectedVersion: deal.version, commandId: transferId }),
+        ).rejects.toMatchObject({ details: { reason: 'CRM_DEAL_COMMAND_REUSED' } });
+        const again = await moveCrmDeal(manager, deal.id, {
+            toStageId: target.id,
+            expectedVersion: deal.version,
+            commandId: transferId,
+            transfer: true,
+        });
+        expect(again).toMatchObject({ replayed: true, change: { id: moved.change.id } });
         // And back, so the gate's company stays whole in its own pipeline.
         await moveCrmDeal(manager, deal.id, {
             toStageId: stageNamed(pipeline, 'Negotiation').id,
@@ -519,6 +540,51 @@ describe('who may work a deal', () => {
         expect(usd.currency).toBe('USD');
         const summary = await summarizeCrmPipeline(seller, { accountId: account.id });
         expect(summary.totals.all).toEqual([{ currency: 'USD', count: 1, sumMinor: '10', sum: '0.10' }]);
+        // The currency filter, shared by the list and the report.
+        expect((await listCrmDeals(seller, { accountId: account.id, currency: 'usd' })).items.map((d) => d.id)).toEqual([usd.id]);
+        expect((await listCrmDeals(seller, { accountId: account.id, currency: 'EUR' })).items).toEqual([]);
+        expect((await summarizeCrmPipeline(seller, { accountId: account.id, currency: 'EUR' })).totals.all).toEqual([]);
+        await expect(listCrmDeals(seller, { currency: 'euro' })).rejects.toMatchObject({
+            details: { reason: 'CRM_DEAL_CURRENCY_INVALID' },
+        });
+    });
+
+    it('a total past what one deal may hold is still exact', async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const account = await createCrmAccount(seller, { name: 'Heather Holdings' });
+        await newDeal(seller, { accountId: account.id, title: 'Largest allowed one', amount: '20000000.00', currency: 'CHF' });
+        await newDeal(seller, { accountId: account.id, title: 'Largest allowed two', amount: '20000000.00', currency: 'CHF' });
+        const summary = await summarizeCrmPipeline(seller, { accountId: account.id });
+        expect(summary.totals.all).toEqual([{ currency: 'CHF', count: 2, sumMinor: '4000000000', sum: '40000000.00' }]);
+    });
+});
+
+describe("the pipeline report's time", () => {
+    it('answers now, refuses a time to come, and answers an earlier time only when nothing changed since', async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const account = await createCrmAccount(seller, { name: 'Ivy Logistics' });
+        const before = new Date();
+        await new Promise((r) => setTimeout(r, 20));
+        const deal = await newDeal(seller, { accountId: account.id, title: 'Ivy crane hire', amount: '700' });
+        const now = await summarizeCrmPipeline(seller, { accountId: account.id });
+        expect(now.watermark?.getTime()).toBe(new Date(deal.updatedAt).getTime());
+        expect(now.asOf.getTime()).toBeGreaterThanOrEqual(new Date(deal.updatedAt).getTime());
+
+        await expect(
+            summarizeCrmPipeline(seller, { accountId: account.id, asOf: new Date(Date.now() + 60_000) }),
+        ).rejects.toMatchObject({ details: { reason: 'CRM_REPORT_AS_OF_FUTURE' } });
+        // A deal the seller may see changed after `before`: its earlier state is not kept.
+        await expect(summarizeCrmPipeline(seller, { accountId: account.id, asOf: before })).rejects.toMatchObject({
+            status: 409,
+            details: { reason: 'CRM_REPORT_HISTORY_UNAVAILABLE' },
+        });
+        // After every visible deal's last change, the deals as they are now are the deals as they were.
+        const latest = await prisma.crmDeal.aggregate({ where: { tenantId: T1 }, _max: { updatedAt: true } });
+        const quiet = new Date((latest._max.updatedAt as Date).getTime() + 1);
+        await new Promise((r) => setTimeout(r, 5));
+        const then = await summarizeCrmPipeline(seller, { accountId: account.id, asOf: quiet });
+        expect(then.asOf.getTime()).toBe(quiet.getTime());
+        expect(then.totals).toEqual(now.totals);
     });
 });
 

@@ -10,18 +10,20 @@
  * `crm-deal-stage-changed` consumer. All of it commits together or not at all.
  *
  * The command id is unique per workspace (`CrmStageChange_tenantId_commandId_key`):
- * - the same command again (same deal, destination, version, reason, note and
- *   person) returns the change it recorded the first time and writes nothing;
+ * - the same command again (same deal, destination, version, reason, note,
+ *   correction, transfer and person) returns the change it recorded the first
+ *   time and writes nothing;
  * - the id with anything changed is refused (409 `CRM_DEAL_COMMAND_REUSED`)
  *   and says nothing about what it recorded;
  * - a move from a stale version is refused (409 `CRM_STALE_VERSION`) with the
  *   deal as it is now, so the board can put the card back where it is.
  *
- * Moving into another pipeline needs an explicit transfer. Leaving Won or Lost
- * (reopening) needs a recorded reason, and Lost needs a lost reason. A bad
- * move is corrected by a compensating move (kind CORRECTED) that names the
- * change it undoes, never by editing history. A move alone never creates an
- * invoice.
+ * Moving into another pipeline needs an explicit transfer, and a transfer flag
+ * on any other move is refused, so the flag is part of what a retry repeats.
+ * Leaving Won or Lost (reopening) needs a recorded reason, and Lost needs a
+ * lost reason. A bad move is corrected by a compensating move (kind
+ * CORRECTED) that names the change it undoes, never by editing history. A
+ * move alone never creates an invoice.
  */
 import type { CrmDealLostReason, CrmStageChangeKind } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
@@ -90,8 +92,9 @@ function commandReused(): ConflictError {
 
 /**
  * A recorded change answers this command only if it is the same move by the
- * same person: same deal, destination, starting version, lost reason, note
- * and correction.
+ * same person: same deal, destination, starting version, lost reason, note,
+ * correction and transfer. `transfer` is true exactly when the move was a
+ * transfer, because a transfer flag on any other move is refused.
  */
 function sameCommand(
     ctx: RequestContext,
@@ -107,7 +110,8 @@ function sameCommand(
         recorded.fromVersion === input.expectedVersion &&
         (recorded.lostReason ?? null) === (input.lostReason ?? null) &&
         (recorded.moveNote ?? null) === note &&
-        (recorded.correctsChangeId ?? null) === (input.correctsChangeId ?? null)
+        (recorded.correctsChangeId ?? null) === (input.correctsChangeId ?? null) &&
+        (recorded.kind === 'TRANSFERRED') === (input.transfer === true)
     );
 }
 
@@ -192,8 +196,19 @@ export async function moveCrmDeal(ctx: RequestContext, dealId: string, input: Mo
             if (!note) {
                 throw badRequest('Say why the move is being corrected.', { reason: 'CRM_DEAL_CORRECTION_REASON_REQUIRED' });
             }
+            if (input.transfer === true) {
+                throw badRequest('A correction puts the deal back. It is not a transfer.', {
+                    reason: 'CRM_DEAL_TRANSFER_UNEXPECTED',
+                });
+            }
             kind = 'CORRECTED';
-        } else if (dest.pipelineId !== deal.pipelineId) {
+        } else if (dest.pipelineId === deal.pipelineId) {
+            if (input.transfer === true) {
+                throw badRequest('That stage is in the deal’s own pipeline. A transfer is a move into another pipeline.', {
+                    reason: 'CRM_DEAL_TRANSFER_UNEXPECTED',
+                });
+            }
+        } else {
             if (input.transfer !== true) {
                 throw badRequest('Moving a deal into another pipeline is a transfer. Ask for one explicitly.', {
                     reason: 'CRM_DEAL_MOVE_ACROSS_PIPELINES',
