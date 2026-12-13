@@ -378,7 +378,9 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // (#6087), after `docs/coverage-policy.md` and before `docs/dast.md`
         // ('co' < 'cr' < 'da'), +3/-0 against main; the previous
         // digest matched main's file before the insert.
-        keyOrderSha: 'a9614951b8968b6ad392b90ae3472e6673e7e47e7327c640401fcbe3578a92ae',
+        // Moved 2026-12-12 by one sorted ADDITION,
+        // docs/microsoft-agent-365-integration-design.md (#6344): +3/-0.
+        keyOrderSha: '0fc7ce2743e93fc78661edc8e5350406e2443f9862ab053385a13de8d47cb998',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
