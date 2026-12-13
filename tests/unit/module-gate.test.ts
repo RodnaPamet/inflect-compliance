@@ -35,6 +35,7 @@ import {
     classifyModulePath,
     moduleGateRefusal,
     moduleTenantAllowlist,
+    orgModuleOfPathname,
 } from '@/lib/modules/gate';
 import {
     assertModuleAdmitsRequest,
@@ -85,13 +86,46 @@ describe('1. which paths need a grant', () => {
         expect(classifyModulePath(p).kind).toBe('unreadable');
     });
 
-    it.each(['/api/crm', '/api/erp/journals', '/org/acme-org/crm', '/api/org/acme-org/erp/x', '/api/%63rm'])(
+    it.each(['/api/crm', '/api/erp/journals', '/api/org/acme-org/crm', '/api/org/acme-org/erp/x', '/api/%63rm'])(
         '%s is a module root outside the workspace tree, refused for everybody',
         (p) => {
             expect(classifyModulePath(p).kind).toBe('stray');
-            expect(moduleGateRefusal(p, () => true)).not.toBeNull();
+            expect(moduleGateRefusal(p, () => true, () => true)).not.toBeNull();
         },
     );
+
+    it.each([
+        ['/org/acme-org/crm', 'CRM'],
+        ['/org/acme-org/erp', 'ERP'],
+        ['/org/acme-org/crm/anything', 'CRM'],
+        ['/org/acme-org/%63rm', 'CRM'],
+    ])('%s is an organization’s %s page (P01.4), never an API', (p, module) => {
+        expect(classifyModulePath(p)).toEqual({ kind: 'org-module', module, orgSlug: 'acme-org', api: false });
+    });
+
+    it('admits an organization’s module page only on the organization’s own answer, asked of its own module', () => {
+        const asked: string[] = [];
+        const orgHolds = (m: string, slug: string) => {
+            asked.push(`${m}@${slug}`);
+            return m === 'ERP';
+        };
+        expect(moduleGateRefusal('/org/acme-org/erp', () => true, orgHolds)).toBeNull();
+        expect(moduleGateRefusal('/org/acme-org/crm', () => true, orgHolds)).toEqual(
+            expect.objectContaining({ kind: 'org-module', module: 'CRM', orgSlug: 'acme-org' }),
+        );
+        expect(asked).toEqual(['ERP@acme-org', 'CRM@acme-org']);
+        // A caller that does not ask the organization refuses every such page,
+        // whatever the workspaces hold.
+        expect(moduleGateRefusal('/org/acme-org/erp', () => true)).not.toBeNull();
+    });
+
+    it('reads which module an organization page is under, and nothing else', () => {
+        expect(orgModuleOfPathname('/org/acme-org/crm?x=1')).toBe('CRM');
+        expect(orgModuleOfPathname('/org/acme-org/tenants')).toBeNull();
+        expect(orgModuleOfPathname('/t/acme/crm')).toBeNull();
+        expect(orgModuleOfPathname('/api/org/acme-org/crm')).toBeNull();
+        expect(orgModuleOfPathname(null)).toBeNull();
+    });
 
     it.each([
         '/t/acme',
@@ -166,7 +200,7 @@ describe('3. the real edge middleware', () => {
             { slug: 'firm', role: 'OWNER', tenantId: 'tenant-2', edition: 'AUDIT' },
             { slug: 'beta', role: 'READER', tenantId: 'tenant-3', edition: 'COMPLIANCE' },
         ],
-        orgMemberships: [],
+        orgMemberships: [{ slug: 'acme-org', role: 'ORG_ADMIN' }],
     };
 
     async function atEdge(pathname: string, method = 'GET', headers: Record<string, string> = {}) {
@@ -221,7 +255,25 @@ describe('3. the real edge middleware', () => {
     it('refuses a module root outside the workspace tree even to a granted workspace', async () => {
         setAllowlists('acme', 'acme');
         expect((await atEdge('/api/crm/accounts')).status).toBe(404);
-        expect((await atEdge('/org/acme-org/erp')).status).toBe(404);
+        expect((await atEdge('/api/org/acme-org/erp')).status).toBe(404);
+    });
+
+    it('sends an organization’s module page home while no workspace anywhere holds the module (P01.4)', async () => {
+        setAllowlists(undefined, undefined);
+        for (const p of ['/org/acme-org/crm', '/org/acme-org/erp']) {
+            const res = await atEdge(p);
+            expect({ p, status: res.status, location: res.headers.get('location') }).toEqual({
+                p,
+                status: 303,
+                location: 'http://localhost:3000/org/acme-org',
+            });
+        }
+    });
+
+    it('leaves an organization’s module page to its layout once some workspace holds the module', async () => {
+        setAllowlists('acme', undefined);
+        expect((await atEdge('/org/acme-org/crm')).status).toBe(200);
+        expect((await atEdge('/org/acme-org/erp')).status).toBe(303);
     });
 
     it('leaves every other path to the gates behind it', async () => {
@@ -287,6 +339,11 @@ describe('5. every server placement asks the gate before the edition', () => {
     it('the edge middleware', () => {
         const body = functionBodyOf(read('src/middleware.ts'), 'authMiddleware');
         expect(order(body, 'moduleRefusalFor(pathname)', 'editionRefusalSlug(pathname')).toEqual(BOTH);
+        // A workspace module path is refused after the confined-role gates, so
+        // an External auditor and a Client meet their own refusal first, and
+        // still before the edition gate.
+        expect(order(body, "moduleRefusal?.kind === 'module'", 'editionRefusalSlug(pathname')).toEqual(BOTH);
+        expect(order(body, 'clientRefusalSlug(pathname', "moduleRefusal?.kind === 'module'")).toEqual(BOTH);
     });
 
     it('the (app) layout', () => {

@@ -322,27 +322,25 @@ test.describe('CISO portfolio journey (Epic O-4)', () => {
         }).toPass({ timeout: 75_000 });
     });
 
-    test('H — OrgSwitcher pivots from portfolio context into a tenant workspace', async ({ page }) => {
+    test('H — the top bar pivots from portfolio context into a tenant workspace', async ({ page }) => {
+        // The org sidebar's header is the module switcher (P01.4); switching
+        // workspace is the top bar's alone.
         await loginAsCiso(page);
         await safeGoto(page, `/org/${ORG_SLUG}`);
 
-        // Sidebar must be hydrated before the popover trigger fires.
+        // The top bar must be hydrated before the popover trigger fires.
         await waitForHydration(page, 'aside').catch(() => {
             /* best-effort */
         });
 
         const trigger = page
-            .locator('[data-testid="org-switcher-trigger"]')
+            .locator('[data-testid="top-chrome-org-switcher"]')
             .first();
         await expect(trigger).toBeVisible({ timeout: 15_000 });
         await trigger.click();
 
-        await expect(
-            page.locator('[data-testid="org-switcher-portfolio"]').first(),
-        ).toBeVisible({ timeout: 10_000 });
-
         const tenantRow = page
-            .locator(`[data-testid="org-switcher-tenant-${SEED_TENANT}"]`)
+            .locator(`[data-testid="org-workspace-switcher-tenant-${SEED_TENANT}"]`)
             .first();
         await expect(tenantRow).toBeVisible({ timeout: 15_000 });
 

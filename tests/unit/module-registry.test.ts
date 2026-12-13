@@ -6,7 +6,8 @@
  * a page, API route or job cannot land under a module without being
  * registered, a registration cannot name something that does not exist, and
  * nothing of a module may live outside the workspace tree, where the module
- * gate refuses it for everybody.
+ * gate refuses it for everybody, but its organization pages (P01.4), which
+ * its manifest names and whose layout asks the organization.
  *
  * It also holds that every module page renders under a layout that asks the
  * gate, and every module API route builds a tenant context (which asks it):
@@ -51,12 +52,26 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
         expect([...new Set(under('api').map((r) => r.template))].sort()).toEqual([...manifest.apis].sort());
     });
 
-    it('owns nothing outside the workspace tree', () => {
-        const stray = population
+    it('owns nothing outside the workspace tree but its registered organization pages', () => {
+        const outside = population
             .filter((r) => r.surface !== 'page' && r.surface !== 'api')
-            .filter((r) => firstSegment(r.template).toLowerCase() === manifest.root)
-            .map((r) => r.rel);
+            .filter((r) => firstSegment(r.template).toLowerCase() === manifest.root);
+        const stray = outside.filter((r) => r.surface !== 'org-page').map((r) => r.rel);
         expect(stray).toEqual([]);
+        expect(outside.filter((r) => r.surface === 'org-page').map((r) => r.template).sort()).toEqual(
+            [...manifest.orgPages].sort(),
+        );
+    });
+
+    it('opens its organization page on its root, which the organization switcher links to (P01.4)', () => {
+        expect(manifest.orgPages).toContain(manifest.root);
+    });
+
+    it('renders every organization page under its own layout, which asks the organization', () => {
+        const layout = `src/app/org/[orgSlug]/(app)/${manifest.root}/layout.tsx`;
+        const body = fs.existsSync(path.join(ROOT, layout)) ? read(layout) : '';
+        const asks = body.includes(`orgModulePageRefusal(orgSlug, '${id}')`) && body.includes('if (refusal) redirect(refusal);');
+        expect({ layout, asks }).toEqual({ layout, asks: true });
     });
 
     it('opens on its own dashboard, and its rail lists only its own pages', () => {

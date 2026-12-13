@@ -526,6 +526,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/components/layout/org-workspace-switcher.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/components/layout/tenant-switcher.tsx': reader('BEHAVIOUR', 'Role label'),
     'src/components/modules/ModuleNavigation.tsx': reader('BEHAVIOUR', "Names the module switcher's own product, GRC or Audit, by edition"),
+    'src/components/modules/OrgModuleSwitcher.tsx': reader('BEHAVIOUR', "Names the organization switcher's own product, GRC or Audit, by edition"),
     'src/lib/auth/device-token-auth.ts': reader('DOOR', 'device-report'),
     'src/lib/auth/email-verification.ts': reader('BEHAVIOUR', 'Email branding'),
     'src/lib/auth/entra-group-sync.ts': reader('ROLE', 'A mapped role outside the edition is left undecided'),
@@ -631,6 +632,9 @@ export function routeDecision(route: RouteOnDisk, profile: Profile, method: stri
         case 'org-page':
         case 'org-api':
             if (!profile.organization) return 'N/A';
+            // An organization's module page (P01.4) is the module gate's too,
+            // and no legacy organization holds a module.
+            if (moduleGateRefusal(route.url, () => false, () => false)) return 'REFUSE';
             decision = yes(editionAdmitsOrgPath(edition, route.url));
             break;
         case 'public':

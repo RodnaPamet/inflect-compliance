@@ -22490,6 +22490,19 @@
           "EXPENSE": "Expenses"
         }
       }
+    },
+    "org": {
+      "switcherTrigger": "Switch module in {org}",
+      "nav": {
+        "workspaces": "Workspaces"
+      },
+      "overview": {
+        "title": "{module} across the organization",
+        "description": "The workspaces in this organization that use {module}. Open one to work in it.",
+        "open": "Open {module}",
+        "emptyTitle": "No workspace you can open uses {module}",
+        "emptyDescription": "An organization admin sees every workspace that uses it."
+      }
     }
   }
 }

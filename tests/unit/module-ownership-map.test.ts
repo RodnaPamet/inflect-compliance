@@ -24,6 +24,7 @@ import {
     EDITION_SIDE_DOORS,
 } from '@/lib/edition/edition';
 import { JOB_DEFAULTS } from '@/app-layer/jobs/types';
+import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 
 import {
     AUDIT_EDITION_ONLY_GATES,
@@ -186,10 +187,17 @@ describe('owners', () => {
         const files = Object.entries(map.schemaFiles)
             .filter(([, owner]) => business.has(owner))
             .map(([file]) => `schemaFiles.${file}`);
-        // P01 adds pages and API routes only: no model, job, role or side
-        // door belongs to a module yet. A later phase that adds one widens
-        // this list in the same diff.
-        expect([...touching, ...files].sort()).toEqual(['routes.api:crm', 'routes.api:erp', 'routes.page:crm', 'routes.page:erp']);
+        // P01 adds pages and API routes only (P01.4 the organization pages):
+        // no model, job, role or side door belongs to a module yet. A later
+        // phase that adds one widens this list in the same diff.
+        expect([...touching, ...files].sort()).toEqual([
+            'routes.api:crm',
+            'routes.api:erp',
+            'routes.org-page:crm',
+            'routes.org-page:erp',
+            'routes.page:crm',
+            'routes.page:erp',
+        ]);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP' });
         for (const [root, owner] of Object.entries(map.reservedRoots)) {
             for (const surface of ['page', 'api']) {
@@ -215,19 +223,21 @@ describe('the reserved roots are their modules\' and sit behind the module gate 
         const reserved = Object.keys(map.reservedRoots);
         const reached = population
             .filter((r) => reserved.includes(r.key.split('/')[0]))
-            .flatMap((r) => r.methods.flatMap((m) => LEGACY_PROFILES.filter((p) => routeDecision(r, p, m) !== 'REFUSE').map((p) => `${r.rel} ${m} ${p.name}`)));
+            // N/A: a workspace with no organization has no organization console.
+            .flatMap((r) => r.methods.flatMap((m) => LEGACY_PROFILES.filter((p) => !['REFUSE', 'N/A'].includes(routeDecision(r, p, m))).map((p) => `${r.rel} ${m} ${p.name}`)));
         expect(reached).toEqual([]);
     });
 
-    it('nothing in the organization console lives under a reserved root', () => {
-        // The module gate holds workspace paths. An organization page or API
-        // under `crm` or `erp` would sit outside it, so none may exist until
-        // a phase extends the gate to the organization.
-        const reserved = Object.keys(map.reservedRoots);
-        const under = population
-            .filter((r) => r.surface.startsWith('org-') && reserved.includes(r.key.split('/')[0]))
-            .map((r) => r.rel);
-        expect(under).toEqual([]);
+    it('the organization console holds a reserved root only as its module\'s registered pages (P01.4)', () => {
+        // The module gate holds workspace paths and, since P01.4, each
+        // module's organization pages (judged by the organization's own
+        // answer). An organization API under `crm` or `erp`, or a page its
+        // manifest does not name, sits outside it.
+        const reserved = map.reservedRoots as Readonly<Record<string, Module>>;
+        const under = population.filter((r) => r.surface.startsWith('org-') && r.key.split('/')[0] in reserved);
+        expect(under.filter((r) => r.surface !== 'org-page').map((r) => r.rel)).toEqual([]);
+        const registered = Object.values(GRANTED_MODULE_MANIFESTS).flatMap((m) => m.orgPages);
+        expect(under.map((r) => r.template).sort()).toEqual([...registered].sort());
     });
 
     it('no edition allowlist names a reserved root', () => {

@@ -426,12 +426,14 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
     // ── 4c. Module gate (Inflect Business P01.1) ──
     // CRM and ERP are reached only by grant (`src/lib/modules/gate.ts`), in
     // every edition. A module root outside the workspace tree, or a tenant
-    // path that cannot be read, is refused here, for everybody. A module path
-    // inside a workspace is refused at 5a-module, after the tenant-access gate
-    // and the confined-role gates, so a non-member, an External auditor and a
-    // Client each meet their own refusal first, and before the edition gate,
-    // because the Compliance edition admits every tenant path. It needs no
-    // claim: the grant source until P02 is the deployment's allowlist. The
+    // path that cannot be read, is refused here, for everybody, but for an
+    // organization's module page (P01.4), which is refused here only while no
+    // workspace holds the module (its layout asks the organization). A module
+    // path inside a workspace is refused at 5a-module, after the tenant-access
+    // gate and the confined-role gates, so a non-member, an External auditor
+    // and a Client each meet their own refusal first, and before the edition
+    // gate, because the Compliance edition admits every tenant path. It needs
+    // no claim: the grant source until P02 is the deployment's allowlist. The
     // server gates (`getTenantCtx`, `getLegacyCtx`, an API key's context, the
     // `(app)` and module layouts) refuse again, and an API key never passes
     // this block at all.
@@ -439,6 +441,11 @@ async function authMiddleware(req: NextRequest): Promise<NextResponse> {
     if (moduleRefusal && moduleRefusal.kind !== 'module') {
         if (moduleRefusal.api) {
             return NextResponse.json({ error: 'not_found' }, { status: 404 });
+        }
+        if (moduleRefusal.kind === 'org-module') {
+            // An organization's module page (P01.4) goes back to the
+            // organization's own home, as its layout sends it.
+            return NextResponse.redirect(new URL(`/org/${encodeURIComponent(moduleRefusal.orgSlug)}`, req.nextUrl.origin), 303);
         }
         return new NextResponse(null, { status: 404 });
     }

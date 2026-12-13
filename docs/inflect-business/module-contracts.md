@@ -2,8 +2,9 @@
 
 > **Status: living design** — P00 records the decisions below as proposals.
 > P01 built the module registry and the deny-by-default module gate (D3), the
-> module switcher and rails (D4), and one synthetic CRM and ERP slice behind
-> the gate; no grant model exists in the code yet. See "Current state (true today)" for what does, and "Roadmap (future
+> module switcher and rails (D4), the organization console's module switcher,
+> and one synthetic CRM and ERP slice behind the gate; no grant model exists in
+> the code yet. See "Current state (true today)" for what does, and "Roadmap (future
 > direction)" for the phases that build the rest. Owner sign-off is pending
 > on U16 (which combinations launch together); its fallback is adopted here
 > until then.
@@ -89,6 +90,10 @@ A workspace's **policy mode** is either `LEGACY` or `EXPLICIT`:
 | `LEGACY` | Every workspace that exists before P02 | Exactly its legacy baseline row. It gains no CRM or ERP root by being Compliance. |
 | `EXPLICIT` | Every workspace created for CRM or ERP | Platform account surfaces, plus the modules it holds a live grant for, and nothing else |
 
+- **Grants are given to an organization, and a workspace may opt out**
+  (owner decision U26, 2026-12-13; D14). A workspace's live grants are its
+  organization's grants minus the modules it has opted out of. A workspace
+  with no organization holds only grants given to it directly.
 - An explicit empty set grants nothing. It never means "everything".
 - Revoking the last grant leaves an empty explicit set. A workspace never falls
   back from `EXPLICIT` to `LEGACY`.
@@ -120,6 +125,12 @@ admits every path.
   workspace, person and module, so a CRM filter and open record survive a
   round trip through ERP without either module reading the other's.
 - A workspace with no module reaches a neutral account screen.
+- **In the organization console the sidebar's header is the module switcher**
+  (P01.4, owner decision 2026-12-13). It lists the organization's own product
+  (its portfolio) and each module the organization holds; a module opens that
+  module's organization page, which lists the workspaces using it. Switching
+  workspace is the top bar's alone, so there is one workspace switcher on the
+  screen, not two.
 
 ### D5. CRM keeps external books by default
 
@@ -203,6 +214,60 @@ and future, so they belong to Platform and are never forked per module.
   workspace no longer holds return zero rows and their reminders pause; a new
   grant brings them back as they were.
 
+### D12. One admin console that every module plugs into
+
+Owner decision U24, 2026-12-13: the admin console is Platform's and spans the
+modules, as the task engine does.
+
+- **One console, sections by registration.** Members, roles, SSO, SCIM, API
+  keys, security, notifications, billing, the audit log and the agent engine
+  settings are Platform sections, shared by every module. A module adds its
+  own settings as a section its manifest declares, at `admin/<module root>…`
+  (for example `admin/crm`), never nested under a module-picker page, so the
+  route ownership map and the edge's admin gate read it as the module's.
+- **A section shows only where its module is held.** A module's section is
+  listed and reachable only in a workspace holding that module; the section's
+  routes ask the module gate as every other route under the module does.
+- **No module forks a Platform section.** A module needing a new member
+  setting, notification channel or audit view extends the Platform section
+  through a registered hook, never a copy.
+
+### D13. One agentic engine that every module plugs into
+
+Owner decision U25, 2026-12-13: modules share one lightweight, integrated
+agent builder with admin configuration, not the compliance agent register.
+
+- **The workspace chooses its engine once** (for example a Microsoft 365
+  agent, or Inflect's own). Every module's agent capabilities run on that
+  engine; no module brings its own.
+- **A module plugs in by declaration.** Its manifest declares the tools it
+  offers an agent (`src/lib/modules/<root>/agent-tools.ts`, importing only the
+  shared tool types) and the task types its agents create, which are tasks on
+  the shared engine (D11). Buying a module adds its tools and task types to
+  the chosen engine and the one task list, with no reconfiguration.
+- **Authority only narrows.** A module's tool runs through the same funnel as
+  every agent tool: the agent's grants, the person's permissions and the
+  module gate all apply. Payroll, bank and treasury tools need their keys
+  (U20).
+- **Not the register.** The heavy agent register, harness and recertification
+  of the compliance product stay GRC's. A module's agent configuration is a
+  section of the admin console (D12).
+
+### D14. Module, organization, workspace
+
+Owner decision U26, 2026-12-13: the hierarchy is module → organization →
+workspace.
+
+- An organization is granted a module; each of its workspaces inherits the
+  grant and may opt out of it. Opting out is a workspace setting, audited, and
+  hides the module there exactly as a withdrawal does (D11's "hides, it does
+  not delete").
+- The grant and opt-out routes are Platform's (`org-api:modules`,
+  `org-page:modules`), never a module's.
+- Until P02 builds these grants, the preview grant is per workspace, and an
+  organization is read as holding a module when one of its live workspaces
+  does (`src/lib/server/org-modules.server.ts`, the one place P02 changes).
+
 ## Module combinations (U16)
 
 U16 asks which combinations may launch together. P00 proposes the pack's
@@ -230,8 +295,8 @@ behaviour; the baseline test is what proves it.
 
 | Phase | Builds | Gate |
 |---|---|---|
-| P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
-| P02 | Policy mode and grant rows with an audited grant command (D2); payroll and bank keys off for OWNER and ADMIN until granted (U20, decided); task visibility by source module and by link (D11) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
+| P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3); the organization console's module switcher and module pages (D4, P01.4) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
+| P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll and bank keys off for OWNER and ADMIN until granted (U20, decided); task visibility by source module and by link (D11); module sections in the admin console (D12); module agent tools on the shared engine (D13) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
 | P05 | CRM follow-ups on the shared task engine (D11): account and deal link types, the daily view and reminders | One task list across CRM and GRC for a reader who holds both, and no CRM task for one who holds only GRC |
 | P10, P13 | The CRM → ERP intent contract (D8); the CRM-only release | Contract tests for both directions with each grant revoked |
 | P27 | Native books per entity (D5) | Reconciled cutover; ERP releases with CRM off |

@@ -22,8 +22,10 @@
  *      to a `.` or `..` segment, is UNREADABLE and refused: nothing shows it
  *      is outside a module.
  *   3. A module root outside the workspace tree (`/api/crm/…`,
- *      `/org/x/erp/…`) is refused for everybody. Module routes live under
- *      `/t/[tenantSlug]/` and `/api/t/[tenantSlug]/` only.
+ *      `/api/org/x/erp/…`) is refused for everybody. Module routes live under
+ *      `/t/[tenantSlug]/` and `/api/t/[tenantSlug]/`, and a module's
+ *      organization pages under `/org/[orgSlug]/` (P01.4), which are pages
+ *      only and are judged by the organization's own answer.
  */
 
 /** The modules a workspace reaches only by grant, by the first segment they own. */
@@ -39,6 +41,12 @@ export const MODULE_NOT_GRANTED = 'MODULE_NOT_GRANTED' as const;
 export type ModulePath =
     /** Under a granted module's root in the workspace tree. */
     | { readonly kind: 'module'; readonly module: GrantedModuleId; readonly tenantSlug: string; readonly api: boolean }
+    /**
+     * A page under a granted module's root in the organization console
+     * (P01.4): admitted only when the caller says the organization holds the
+     * module. An organization API under a module root is `stray`.
+     */
+    | { readonly kind: 'org-module'; readonly module: GrantedModuleId; readonly orgSlug: string; readonly api: false }
     /** A granted module's root outside the workspace tree: never admitted. */
     | { readonly kind: 'stray'; readonly module: GrantedModuleId; readonly api: boolean }
     /** A tenant or organization path that cannot be read: never admitted. */
@@ -86,12 +94,13 @@ export function classifyModulePath(pathname: string): ModulePath {
         const owner = moduleOfSegment(segments[0]);
         return owner ? { kind: 'module', module: owner, tenantSlug: tenant[1], api } : { kind: 'outside' };
     }
-    const org = pathname.match(/^(?:\/api)?\/org\/[^/]+(\/.*)?$/);
+    const org = pathname.match(/^(?:\/api)?\/org\/([^/]+)(\/.*)?$/);
     if (org) {
-        const segments = readSegments(org[1] ?? '');
+        const segments = readSegments(org[2] ?? '');
         if (segments === null) return { kind: 'unreadable', api };
         const owner = moduleOfSegment(segments[0]);
-        return owner ? { kind: 'stray', module: owner, api } : { kind: 'outside' };
+        if (!owner) return { kind: 'outside' };
+        return api ? { kind: 'stray', module: owner, api } : { kind: 'org-module', module: owner, orgSlug: org[1], api: false };
     }
     if (api) {
         const segments = readSegments(pathname.slice('/api'.length));
@@ -106,15 +115,19 @@ export function classifyModulePath(pathname: string): ModulePath {
  * The gate's answer for one path: `null` when it admits (or has nothing to
  * say), otherwise the refusal. `holds(module, tenantSlug)` is the caller's
  * answer to whether the URL's workspace holds the module; it is asked only for
- * a module path, and only for that path's own module.
+ * a module path, and only for that path's own module. `orgHolds(module,
+ * orgSlug)` is the same question for an organization's module page; a caller
+ * that does not ask it refuses every such page.
  */
 export function moduleGateRefusal(
     pathname: string,
     holds: (module: GrantedModuleId, tenantSlug: string) => boolean,
+    orgHolds: (module: GrantedModuleId, orgSlug: string) => boolean = () => false,
 ): Exclude<ModulePath, { kind: 'outside' }> | null {
     const path = classifyModulePath(pathname);
     if (path.kind === 'outside') return null;
     if (path.kind === 'module' && holds(path.module, path.tenantSlug)) return null;
+    if (path.kind === 'org-module' && orgHolds(path.module, path.orgSlug)) return null;
     return path;
 }
 
@@ -138,6 +151,13 @@ export function moduleOfPathname(pathname: string | null | undefined): GrantedMo
     if (!pathname) return null;
     const path = classifyModulePath(pathname.split(/[?#]/)[0]);
     return path.kind === 'module' ? path.module : null;
+}
+
+/** The granted module an organization console page is under, or `null`. */
+export function orgModuleOfPathname(pathname: string | null | undefined): GrantedModuleId | null {
+    if (!pathname) return null;
+    const path = classifyModulePath(pathname.split(/[?#]/)[0]);
+    return path.kind === 'org-module' ? path.module : null;
 }
 
 /** The tenant context's answer for the granted modules. `true` only counts. */

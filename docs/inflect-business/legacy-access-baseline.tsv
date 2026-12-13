@@ -1232,6 +1232,8 @@ flat	webhooks/sharepoint	POST	ADMIT	ADMIT	REFUSE
 org-page	(root)	-	N/A	ADMIT	REFUSE
 org-page	audit	-	N/A	ADMIT	ADMIT
 org-page	controls	-	N/A	ADMIT	REFUSE
+org-page	crm	-	N/A	REFUSE	REFUSE
+org-page	erp	-	N/A	REFUSE	REFUSE
 org-page	evidence	-	N/A	ADMIT	REFUSE
 org-page	initiatives	-	N/A	ADMIT	REFUSE
 org-page	initiatives/[initiativeId]	-	N/A	ADMIT	REFUSE
