@@ -83,11 +83,19 @@ describe('every external tool reaching an offer carries the two terms', () => {
         // CALL rather than the field name is what makes this about provenance:
         // `connectionRefusesWrites: false` would satisfy a field-name check.
         expect(body).toContain('refusesEveryWrite(connection.mode)');
-        expect(body).toContain('declaresWrite(def.annotations)');
+        // Through ONE helper, which the dispatch below asks too (Step 5b3), so
+        // the offer and the call cannot disagree about a write.
+        expect(body).toContain('declaresWrite: sendWrites(send, def.annotations)');
+        expect(body).toContain('const isWrite = sendWrites(send, def.annotations)');
 
+        const helper = functionBodyOf(src, 'sendWrites');
         // An A2A send is a write whatever its definition says, exactly as the
         // dispatch's own A2A branch sits above its read/write split.
-        expect(body).toMatch(/send\.kind === 'a2a' \? true :/);
+        expect(helper).toMatch(/if \(send\.kind === 'a2a'\) return true;/);
+        // A tool Inflect classified as a read (a Work IQ read) is not one.
+        expect(helper).toMatch(/if \(send\.classifiedRead\) return false;/);
+        // Every other tool is what its own declaration says.
+        expect(helper).toContain('return declaresWrite(annotations);');
     });
 
     it('the field is optional on the tool type, so an INTERNAL tool is not forced to lie', () => {

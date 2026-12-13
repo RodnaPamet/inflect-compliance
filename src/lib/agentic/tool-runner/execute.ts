@@ -1171,7 +1171,7 @@ export async function executeToolRunnerRun(
         : continuation
           ? Math.min(runStartMs, Date.now() - continuation.elapsedMs)
           : runStartMs;
-    const invocation = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq });
+    const invocation = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId });
     const caps = resolveRunCaps(invocation.policyCard?.inForce.value ?? null);
     const budget = createRunBudget({
         caps,

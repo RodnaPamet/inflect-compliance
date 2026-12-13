@@ -582,7 +582,7 @@ async function driveManagedAgentsRun(
         return { status, stepFailures: 0 };
     }
 
-    const invocation = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq });
+    const invocation = await resolveMcpInvocation(ctx, { actionsAlready: fromSeq, runId });
     const caps = resolveRunCaps(invocation.policyCard?.inForce.value ?? null);
     const budget = createRunBudget({
         caps,

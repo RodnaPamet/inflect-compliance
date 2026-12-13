@@ -182,6 +182,7 @@ import {
 } from '@/lib/agentic/failure-isolation';
 import type { A2aInboundOrigin, RequestContext } from '@/app-layer/types';
 import { isPersonContext } from '@/app-layer/request-context-kind';
+import { claimWorkIqAtAdmission, runMayClaimWorkIq } from '@/app-layer/usecases/agent-365-work-iq';
 import { guardUntrustedInput, assertNoReviewRequired } from '@/app-layer/ai/guard';
 
 // ─── Public API ─────────────────────────────────────────────────────
@@ -648,6 +649,7 @@ export async function startWorkflowRun(
         ctx, workflowKey, context, policyCardVersion, chosenDriver, concurrencyCap,
         opts.parentExecutionId ?? null, mountedSkills,
         def.profile ? { versionId: def.profile.versionId, instructionsHash: def.profile.instructionsHash } : null,
+        runMayClaimWorkIq(ctx, opts),
     );
 
     await appendAuditEntry({
@@ -1792,6 +1794,12 @@ async function createSealedRun(
      * and never after: a trigger refuses any later change (Step 1a, #4143).
      */
     profilePin: { versionId: string; instructionsHash: string } | null,
+    /**
+     * Whether this run may claim its starter's Work IQ sign-in (Agent 365
+     * Step 5b3, `runMayClaimWorkIq`). Claimed in THIS transaction, so the run
+     * and the claim commit together or not at all.
+     */
+    claimsWorkIq: boolean,
 ): Promise<{ id: string; startedAt: Date }> {
     try {
         return await runInTenantContext(ctx, async (db) => {
@@ -1867,6 +1875,16 @@ async function createSealedRun(
                 // `startedAt` names the run's first segment's job (#5854).
                 select: { id: true, startedAt: true },
             });
+            // THE WORK IQ CLAIM (Agent 365 Step 5b3): a person-started run of
+            // an agent that holds a Work IQ grant takes its starter's staged
+            // sign-in here, beside the row it is claimed for. The run starts
+            // whatever the answer; without one it is offered no Work IQ tool.
+            if (claimsWorkIq) {
+                const workIq = await claimWorkIqAtAdmission(db, ctx, created.id);
+                if (workIq !== 'NO_WORK_IQ_GRANT') {
+                    logger.info('workflow.run_work_iq_claim', { runId: created.id, outcome: workIq });
+                }
+            }
             const sealed = sealContext({
                 tenantId: ctx.tenantId,
                 runId: created.id,

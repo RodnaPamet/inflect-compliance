@@ -3686,7 +3686,7 @@ undo:
 
 **Work IQ's tools are pinned from a list the reviewer read as themselves**
 (Step 5b2, `usecases/agent-365-work-iq-tool-review.ts`, the only writer of
-`Agent365WorkIqToolCatalogue`; owner decisions 2026-12-13). Three rules there
+`Agent365WorkIqToolCatalogue`; owner decisions 2026-12-13). Two rules there
 are easy to undo:
 
 - **A Work IQ server is never called with a stored credential.** It is an
@@ -3698,9 +3698,24 @@ are easy to undo:
   `tools/list` once and keeps only the definitions, encrypted, for at most 15
   minutes (a CHECK). Do not keep the token "to refresh the list": a new list
   is a new sign-in.
-- **Nothing reaches a run until 5b3.** `resolveGrantedExternalTools` skips a
-  Work IQ connection, because a run has no stored credential to call it with
-  and the on-behalf-of token is wired in 5b3.
+
+**A run reads Work IQ as the member who started it** (Step 5b3, owner
+decisions 2026-12-13). Three rules there are easy to undo:
+
+- **Only a person-started run claims the sign-in.** `runMayClaimWorkIq`
+  admits an Ask, a Test run or a run started by hand, as the agent, and
+  refuses an automation rule (even one the member owns), an API key, an A2A
+  delivery and a job. Do not widen it to "runs attributed to the member": a
+  rule fires while the member is not there.
+- **A Work IQ tool is a read only on Inflect's list.** `workIqToolIsRead`:
+  one of Microsoft's eight reads, and the server may narrow it with
+  `readOnlyHint: false` but never widen it. Every other tool, a new one
+  Microsoft adds included, is withheld until 5b4. An offered read carries
+  `classifiedRead` and takes the read path (`sendWrites`) whatever its
+  annotation omits.
+- **The token comes from the run, never from a connection.** The resolver
+  exchanges the run's claimed sign-in through `workIqTokenForRun`, once per
+  segment, in memory; a build with no run id offers no Work IQ tool.
 
 ### Claude agent engines
 

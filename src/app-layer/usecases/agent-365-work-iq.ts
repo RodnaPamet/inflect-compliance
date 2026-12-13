@@ -21,6 +21,9 @@
  * Entra's error text, and the member's address.
  */
 import type { RequestContext } from '../types';
+import { EXTERNAL_TOOL_PREFIX, parseExternalToolName } from '@/lib/mcp/external-tool-name';
+import { MCP_SERVER_PROVIDER_ID } from '../integrations/providers/mcp-server-provider';
+import { isWorkIqServerUrl } from '../integrations/providers/microsoft-agent-365/work-iq-server';
 import type { PrismaTx } from '@/lib/db-context';
 import { runInTenantContext, runInGlobalContext } from '@/lib/db-context';
 import { badRequest, forbidden } from '@/lib/errors/types';
@@ -345,6 +348,65 @@ export async function claimWorkIqTokenForRun(
         throw err;
     }
     return { ok: true, expiresAt: staged.expiresAt };
+}
+
+/**
+ * Whether a run may claim its starter's Work IQ sign-in (owner decision
+ * 2026-12-13, Step 5b3): only a run the member starts themselves, as the
+ * agent. An Ask, a Test run or a run started by hand qualifies; a run an
+ * automation rule, an API key, an A2A delivery or a job starts never does,
+ * whoever it is attributed to, because the member is not there when it fires.
+ */
+export function runMayClaimWorkIq(
+    ctx: Pick<RequestContext, 'agentId' | 'apiKeyId' | 'actorType' | 'a2aInbound'>,
+    start: { parentExecutionId?: string | null; profileTrigger?: string },
+): boolean {
+    if (!ctx.agentId) return false;
+    if (ctx.apiKeyId || ctx.a2aInbound) return false;
+    if (ctx.actorType !== undefined && ctx.actorType !== 'USER') return false;
+    if (start.parentExecutionId) return false;
+    return start.profileTrigger !== 'AUTOMATION';
+}
+
+/**
+ * Whether an agent holds a grant on a tool of an enabled Work IQ connection.
+ * A run claims its member's sign-in only then, so a run that cannot use Work
+ * IQ never spends it.
+ */
+async function agentHoldsWorkIqGrant(db: PrismaTx, tenantId: string, agentId: string): Promise<boolean> {
+    const grants = await db.registeredAgentTool.findMany({
+        where: { tenantId, agentId, toolName: { startsWith: EXTERNAL_TOOL_PREFIX } },
+        select: { toolName: true },
+        take: 500,
+    });
+    const connectionIds = [
+        ...new Set(grants.map((g) => parseExternalToolName(g.toolName)?.connectionId).filter((id): id is string => !!id)),
+    ];
+    if (connectionIds.length === 0) return false;
+    const connections = await db.integrationConnection.findMany({
+        where: { tenantId, id: { in: connectionIds }, provider: MCP_SERVER_PROVIDER_ID, isEnabled: true },
+        select: { configJson: true },
+        take: connectionIds.length,
+    });
+    return connections.some((c) => isWorkIqServerUrl((c.configJson as { url?: unknown } | null)?.url));
+}
+
+export type WorkIqAdmissionOutcome = 'CLAIMED' | 'NO_WORK_IQ_GRANT' | WorkIqClaimRefusal;
+
+/**
+ * The claim at run admission (Step 5b3), inside the transaction that creates
+ * the run, for a run `runMayClaimWorkIq` admitted. The run starts whatever the
+ * answer: without a claimed sign-in it is simply offered no Work IQ tool.
+ */
+export async function claimWorkIqAtAdmission(
+    db: PrismaTx,
+    ctx: Pick<RequestContext, 'tenantId' | 'userId' | 'agentId'>,
+    runId: string,
+    now: Date = new Date(),
+): Promise<WorkIqAdmissionOutcome> {
+    if (!ctx.agentId || !(await agentHoldsWorkIqGrant(db, ctx.tenantId, ctx.agentId))) return 'NO_WORK_IQ_GRANT';
+    const claimed = await claimWorkIqTokenForRun(db, ctx, runId, now);
+    return claimed.ok ? 'CLAIMED' : claimed.reason;
 }
 
 /** The token a run holds, while it still works. The only read of the token. */

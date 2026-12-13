@@ -53,6 +53,12 @@ jest.mock('@/app-layer/usecases/agent-proposals', () => ({
     createAgentProposal: (...a: unknown[]) => createAgentProposalMock(...a),
 }));
 
+// Work IQ (Agent 365 Step 5b3): the run's member token, exchanged by 5b1.
+const workIqTokenForRunMock = jest.fn();
+jest.mock('@/app-layer/usecases/agent-365-work-iq', () => ({
+    workIqTokenForRun: (...a: unknown[]) => workIqTokenForRunMock(...a),
+}));
+
 jest.mock('@/lib/security/encryption', () => ({
     ...jest.requireActual('@/lib/security/encryption'),
     decryptField: (s: string) => s,
@@ -721,3 +727,61 @@ describe('a write at PROPOSE_ONLY', () => {
         expect(out.content[0].text).not.toMatch(/QUEUED FOR APPROVAL/);
     });
 });
+
+describe('a Work IQ read is called as the run\'s member, and its writes are withheld (Step 5b3)', () => {
+    const WIQ = 'cmworkiqaa';
+    // No annotations: Work IQ's are unobserved, and the read list decides.
+    const ASK: ToolShape = { name: 'ask', description: 'Ask Copilot.', inputSchema: { type: 'object' } };
+    const DO_ACTION: ToolShape = { name: 'do_action', description: 'Send mail.', inputSchema: { type: 'object' } };
+    const granted = new Set([externalToolName(WIQ, 'ask'), externalToolName(WIQ, 'do_action')]);
+
+    beforeEach(() => {
+        mockTx.integrationConnection.findMany.mockResolvedValue([
+            { id: WIQ, name: 'Work IQ', configJson: { url: 'https://workiq.svc.cloud.microsoft/mcp' }, secretEncrypted: null, externalWriteMode: 'AUTOMATIC' },
+        ]);
+        mockTx.mcpToolManifestPin.findMany.mockResolvedValue([
+            pinFor(ASK, externalToolName(WIQ, 'ask')),
+            pinFor(DO_ACTION, externalToolName(WIQ, 'do_action')),
+        ]);
+        listToolsMock.mockResolvedValue({ tools: [ASK, DO_ACTION], refusedNames: 0 });
+        workIqTokenForRunMock.mockResolvedValue({ ok: true, token: 'obo-token', memberObjectId: 'oid', memberTokenExpiresAt: new Date() });
+    });
+
+    it('offers only the read, and calls it on the read path with the exchanged token', async () => {
+        callToolMock.mockResolvedValue({ content: [] });
+        const tools = await resolveExternalReadTools(ctx, granted, NO_POLICY_CARD, { runId: 'run_1' });
+        expect(tools.map((t) => t.name)).toEqual([externalToolName(WIQ, 'ask')]);
+        expect(workIqTokenForRunMock).toHaveBeenCalledWith(ctx, 'run_1');
+        expect(listToolsMock).toHaveBeenCalledWith({ url: 'https://workiq.svc.cloud.microsoft/mcp', authorization: 'Bearer obo-token' });
+
+        await tools[0].run(ctx, { question: 'q' });
+        // A plain call, never the write ladder: no journal row, no proposal.
+        expect(callToolMock).toHaveBeenCalledWith(
+            { url: 'https://workiq.svc.cloud.microsoft/mcp', authorization: 'Bearer obo-token' },
+            'ask',
+            { question: 'q' },
+        );
+        expect(recordIntentMock).not.toHaveBeenCalled();
+        expect(createAgentProposalMock).not.toHaveBeenCalled();
+    });
+
+    it('withholds a listed read the server narrows with readOnlyHint: false', async () => {
+        const narrowed = { ...ASK, annotations: { readOnlyHint: false } };
+        listToolsMock.mockResolvedValue({ tools: [narrowed], refusedNames: 0 });
+        mockTx.mcpToolManifestPin.findMany.mockResolvedValue([pinFor(narrowed, externalToolName(WIQ, 'ask'))]);
+        await expect(resolveExternalReadTools(ctx, granted, NO_POLICY_CARD, { runId: 'run_1' })).resolves.toEqual([]);
+    });
+
+    it('offers nothing, and asks nobody, for a build that is not a run', async () => {
+        await expect(resolveExternalReadTools(ctx, granted, NO_POLICY_CARD)).resolves.toEqual([]);
+        expect(workIqTokenForRunMock).not.toHaveBeenCalled();
+        expect(listToolsMock).not.toHaveBeenCalled();
+    });
+
+    it('offers nothing when the run holds no sign-in or the exchange is refused', async () => {
+        workIqTokenForRunMock.mockResolvedValue({ ok: false, refusal: 'NO_MEMBER_TOKEN' });
+        await expect(resolveExternalReadTools(ctx, granted, NO_POLICY_CARD, { runId: 'run_1' })).resolves.toEqual([]);
+        expect(listToolsMock).not.toHaveBeenCalled();
+    });
+});
+
