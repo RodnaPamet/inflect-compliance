@@ -152,8 +152,8 @@ the fields the receiver needs. The receiver deduplicates on tenant, source and
 event, refuses changed content under an old key, and answers with a status
 and a reference only. No module imports another's repositories, use cases or
 private tables. Platform services (identity, storage, notifications, jobs,
-search, automation, the audit log) are shared, and each must check the source
-module's grant before returning a row.
+search, automation, tasks, the audit log) are shared, and each must check the
+source module's grant before returning a row.
 
 ### D9. One legal entity per workspace
 
@@ -168,6 +168,40 @@ it at runtime and nothing in it calls Inflect. Business excludes video
 generation, its provider accounts, credit reservations, render jobs, media
 library, approvals and publishing. Ordinary campaigns and document attachments
 stay in scope. See [journeys.md](journeys.md).
+
+### D11. One task engine spans every module
+
+Owner decision, 2026-12-13: tasks are the glue between the modules, current
+and future, so they belong to Platform and are never forked per module.
+
+- **One engine.** `Task` and its children (`TaskLink`, `TaskComment`,
+  `TaskWatcher`, `TaskKeySequence`), the task usecases, the due-date
+  notifications and the tasks list are Platform's. GRC, Audit, CRM, ERP and
+  any later module create, assign, remind and complete work through them. No
+  module adds its own task, to-do, follow-up, checklist-item or approval-step
+  model: CRM follow-ups (P05), automation-created tasks (P11), the period-close
+  checklist (P18), payment approvals (P21), employment steps (P22), stock
+  counts (P25) and the cutover checklist (P27) are all tasks.
+- **Modules plug in by registration.** A module attaches a task to its records
+  through a `TaskLink` entity type that its manifest declares, together with
+  the read rule for that record type. A new module adds entity types and
+  rules, not engine code. Each new enum value ships readers first and writers
+  in a later deploy, because a Prisma client meeting an enum value it was not
+  generated with fails the whole read.
+- **One list, filtered, never split.** A task carries the module that created
+  it. The tasks list, the daily view, overdue counts, the board, search,
+  `/api/tasks`, MCP `list_tasks` and reminders are one surface and one ID
+  space across every module the workspace holds, showing a person each task
+  whose source module the workspace holds and whose read rule the person
+  passes. A GRC-only reader therefore sees no CRM task, and a seller sees
+  their CRM and GRC work in one place.
+- **A link never reveals more than its record.** A link to another module's
+  record is shown only to a reader who may read that record; anyone else sees
+  the task with that link withheld. A task linked to payroll, bank or treasury
+  data needs the matching key (U20), OWNER and ADMIN included.
+- **Withdrawing a module hides, it does not delete.** Tasks of a module the
+  workspace no longer holds return zero rows and their reminders pause; a new
+  grant brings them back as they were.
 
 ## Module combinations (U16)
 
@@ -197,6 +231,7 @@ behaviour; the baseline test is what proves it.
 | Phase | Builds | Gate |
 |---|---|---|
 | P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
-| P02 | Policy mode and grant rows with an audited grant command (D2); payroll and bank keys off for OWNER and ADMIN until granted (U20, decided) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged |
+| P02 | Policy mode and grant rows with an audited grant command (D2); payroll and bank keys off for OWNER and ADMIN until granted (U20, decided); task visibility by source module and by link (D11) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
+| P05 | CRM follow-ups on the shared task engine (D11): account and deal link types, the daily view and reminders | One task list across CRM and GRC for a reader who holds both, and no CRM task for one who holds only GRC |
 | P10, P13 | The CRM → ERP intent contract (D8); the CRM-only release | Contract tests for both directions with each grant revoked |
 | P27 | Native books per entity (D5) | Reconciled cutover; ERP releases with CRM off |
