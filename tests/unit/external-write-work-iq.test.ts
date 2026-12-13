@@ -57,3 +57,10 @@ it('settles an MCP error result INDETERMINATE, with Work IQ\'s own words', async
     const out = await sendWorkIqWriteInRun(ctx, input);
     expect(out).toEqual({ outcome: 'INDETERMINATE', detail: expect.stringContaining('Mutations are blocked by policy.') });
 });
+
+it('refuses any address but Work IQ\'s before it claims anything', async () => {
+    const out = await sendWorkIqWriteInRun(ctx, { ...input, transport: { url: 'https://mcp.example.com', authorization: 'Bearer x' } });
+    expect(out).toEqual({ outcome: 'NOT_SENT' });
+    expect(mockTx.externalWriteJournal.updateMany).not.toHaveBeenCalled();
+    expect(callToolMock).not.toHaveBeenCalled();
+});

@@ -26,6 +26,7 @@
  * @module app-layer/usecases/external-write-work-iq
  */
 import { callTool } from '@/app-layer/integrations/mcp/client';
+import { isWorkIqServerUrl } from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
 import { runInTenantContext } from '@/lib/db-context';
 import { logger } from '@/lib/observability/logger';
 
@@ -77,6 +78,17 @@ export async function sendWorkIqWriteInRun(
         args: Record<string, unknown>;
     },
 ): Promise<WorkIqSendOutcome> {
+    // Work IQ's own address, or nothing leaves. This module is the one sender
+    // besides the dispatch pass, and only for Work IQ; asked before the claim,
+    // so any other row is left whole for the pass.
+    if (!isWorkIqServerUrl(input.transport.url)) {
+        logger.warn('external write: in-run send refused for a non-Work IQ address; not sent', {
+            component: 'external-write-work-iq',
+            journalId: input.journalId,
+        });
+        return { outcome: 'NOT_SENT' };
+    }
+
     const claim = await runInTenantContext(ctx, (db) =>
         db.externalWriteJournal.updateMany({
             where: { id: input.journalId, tenantId: ctx.tenantId, outcome: 'PENDING', claimedAt: null },
