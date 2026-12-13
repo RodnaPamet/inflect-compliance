@@ -92,6 +92,7 @@ function ctxFor(overrides: Partial<OrgContext> = {}): OrgContext {
             canSetThreatLevel: true,
             canSetMaturity: true,
             canManageAgentSwitches: true,
+            canManageModules: true,
             canManageOwners: false,
             canSwitchEvalNightlies: false,
         },

@@ -4,6 +4,7 @@ import type { ProductEdition } from '@/lib/edition/edition';
 import type { Role, OrgRole } from '@prisma/client';
 import type { PermissionSet, OrgPermissionSet } from '@/lib/permissions';
 import type { ActorType } from '@/lib/audit/types';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 export interface RequestContext {
     /** Unique request identifier for log correlation */
@@ -207,6 +208,19 @@ export interface RequestContext {
      * context without it reads nothing through that module.
      */
     client?: ClientAuthority;
+    /**
+     * The CRM and ERP modules the workspace holds for this request (Inflect
+     * Business P02.2a): the release flag, the organization's live grant and
+     * no opt-out, read by `readHeldModules` when the context is built (a
+     * session in `getTenantCtx` / `getLegacyCtx`, an API key in
+     * `finaliseApiKeyAuth`). `runInTenantContext` binds it as
+     * `app.held_modules`, which the task engine's row policy reads, so a
+     * module's task is seen only by a request that holds the module.
+     * ABSENCE IS NOT PERMISSION: a context without it (a job, until P02.3)
+     * holds no module. It grants nothing; it only ever widens what the row
+     * policy shows to the module's own rows.
+     */
+    heldModules?: readonly GrantedModuleId[];
 }
 
 /** What `getClientCtx` loads for a Client: its level, and nothing else. */

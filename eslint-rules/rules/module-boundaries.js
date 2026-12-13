@@ -20,10 +20,17 @@
  *     code under `src/app-layer/` that neither PLATFORM_APP_LAYER nor the
  *     module's FOREIGN_APP_LAYER grant lists.
  *   • `twoModules` — one file's path names both CRM and ERP.
+ *   • `agentPackage` — CRM or ERP code loads a model or agent SDK
+ *     (AGENT_PACKAGES): the agentic engine is Platform and one (U25).
+ *   • `agentEngine` — CRM or ERP code imports from the engine's trees
+ *     (`src/lib/agentic`, `src/lib/mcp`, `src/lib/ai`) what AGENT_ENGINE_SEAMS
+ *     does not list. Today that is one thing: `import type` from
+ *     `src/lib/mcp/tools/types` in `src/lib/modules/<m>/agent-tools.ts`, where
+ *     the module declares its agent tools as data.
  *
  * Every load counts: `import` (type-only too: an internal type is an internal
  * dependency), `export … from`, `export * from`, `import x = require()`,
- * `import()` and `require()`.
+ * `import()` and `require()`. A seam may admit type-only loads alone.
  *
  * ── What it cannot see ───────────────────────────────────────────────
  *
@@ -42,7 +49,25 @@ const {
     seamAllows,
     appLayerGrantFor,
     resolveSpecifier,
+    isAgentPackage,
+    agentEngineTreeOf,
+    agentEngineSeamFor,
 } = require('../module-boundaries');
+
+/** True when a load brings in types only, and so no runtime code. */
+function typeOnly(node) {
+    if (node.type === 'ImportDeclaration') {
+        if (node.importKind === 'type') return true;
+        return node.specifiers.length > 0 && node.specifiers.every((sp) => sp.type === 'ImportSpecifier' && sp.importKind === 'type');
+    }
+    if (node.type === 'ExportNamedDeclaration') {
+        if (node.exportKind === 'type') return true;
+        return node.specifiers.length > 0 && node.specifiers.every((sp) => sp.exportKind === 'type');
+    }
+    if (node.type === 'ExportAllDeclaration') return node.exportKind === 'type';
+    if (node.type === 'TSImportEqualsDeclaration') return node.importKind === 'type';
+    return false;
+}
 
 function literalSource(node) {
     if (!node) return null;
@@ -70,6 +95,10 @@ module.exports = {
                 "{{importer}} code may not import '{{source}}': src/app-layer outside the module is GRC, Audit and Platform domain code. Use a listed platform service, or add the path to FOREIGN_APP_LAYER.{{importer}} in eslint-rules/module-boundaries.js with its reason.",
             twoModules:
                 'This path names both CRM and ERP. A file belongs to one module; move it under one of them, or into that module\'s contract if the other needs it.',
+            agentPackage:
+                "{{importer}} code may not load '{{source}}': the agentic engine is Platform and one (U25). Declare agent tools in src/lib/modules/<module>/agent-tools.ts and let the shared engine run them; a model SDK in module code is a second runtime outside the tool funnel, grants and kill switch.",
+            agentEngine:
+                "{{importer}} code may not import '{{source}}': {{tree}} is the shared agentic engine (U25). A module declares its agent tools in src/lib/modules/{{m}}/agent-tools.ts, which takes `import type` from @/lib/mcp/tools/types and nothing else of the engine. A further path is a line in AGENT_ENGINE_SEAMS (eslint-rules/module-boundaries.js) with its reason.",
         },
     },
 
@@ -86,6 +115,10 @@ module.exports = {
         function check(node, sourceNode) {
             const source = literalSource(sourceNode);
             if (source === null) return;
+            if (importer !== null && isAgentPackage(source)) {
+                context.report({ node, messageId: 'agentPackage', data: { source, importer } });
+                return;
+            }
             const targetRel = resolveSpecifier(importerRel, source);
             if (targetRel === null) return;
             const target = moduleOfPath(targetRel);
@@ -114,6 +147,16 @@ module.exports = {
 
             if (importer !== null && targetRel.startsWith('src/app-layer/') && appLayerGrantFor(importer, targetRel) === null) {
                 context.report({ node, messageId: 'legacyAppLayer', data: { source, importer } });
+                return;
+            }
+
+            const tree = importer !== null ? agentEngineTreeOf(targetRel) : null;
+            if (tree !== null && agentEngineSeamFor(importer, importerRel, targetRel, typeOnly(node)) === null) {
+                context.report({
+                    node,
+                    messageId: 'agentEngine',
+                    data: { source, importer, tree: tree.slice(0, -1), m: importer.toLowerCase() },
+                });
             }
         }
 

@@ -56,6 +56,8 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     frameworks: { view: true, install: false },
     audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false, fieldwork: false },
     reports: { view: true, export: false, schedule_external: false },
+    // No role holds a restricted key (U20).
+    erp: { payroll_view: false, bank_view: false, treasury_view: false },
     admin: {
         // ── tenant-wide: NONE ──
         view: false,

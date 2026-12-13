@@ -38,6 +38,13 @@ export interface GrantedModuleManifest {
     readonly pages: readonly string[];
     /** API route templates on disk under the root, relative to `/api/t/[tenantSlug]/`. */
     readonly apis: readonly string[];
+    /**
+     * Its organization pages (P01.4): page templates on disk under the root,
+     * relative to `/org/[orgSlug]/`. Pages only; an organization API under the
+     * root is refused for everybody. The root itself is one of them: the
+     * organization console's module switcher opens it there.
+     */
+    readonly orgPages: readonly string[];
     /** Its rail, in order. Every entry is one of its own pages. */
     readonly navigation: readonly ModuleNavItem[];
     /** Its permission keys (P02 introduces them). */

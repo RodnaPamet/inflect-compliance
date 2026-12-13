@@ -545,6 +545,10 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    TenantModuleOptOut:
+        'The module access reader and the organization\'s module settings (Inflect Business P02.1) read the ' +
+        'opt-outs of a known set of workspaces by tenantId IN (...), optionally narrowed by module, take ' +
+        'workspaces x modules; the unique [tenantId, module] index leads every read, and nothing is sorted.',
     Nis2ExternalEvaluationRun:
         'listNis2ExternalHistory (#6289) reads each external assessment\'s latest finished run, take 50, ' +
         'ordered by [assessmentId, createdAt]; the [tenantId, assessmentId, createdAt] index leads the read.',

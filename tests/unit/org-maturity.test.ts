@@ -33,6 +33,7 @@ function orgCtx(perms: Partial<OrgPermissionSet>): OrgContext {
             canSetThreatLevel: true,
             canSetMaturity: true,
             canManageAgentSwitches: true,
+            canManageModules: true,
             canManageOwners: false,
             canSwitchEvalNightlies: false,
             ...perms,

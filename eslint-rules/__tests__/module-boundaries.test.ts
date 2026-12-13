@@ -30,6 +30,9 @@ const ERP_USECASE = 'src/app-layer/usecases/erp/journal.ts';
 const LEGACY_USECASE = 'src/app-layer/usecases/risk.ts';
 const REGISTRY = 'src/lib/modules/registry.ts';
 const CRM_CONTRACT = 'src/lib/modules/crm/contract.ts';
+const CRM_AGENT_TOOLS = 'src/lib/modules/crm/agent-tools.ts';
+const ERP_AGENT_TOOLS = 'src/lib/modules/erp/agent-tools.ts';
+const TOOL_REGISTRY = 'src/lib/mcp/tools/registry.ts';
 
 const ruleTester = new RuleTester({
     languageOptions: { parser: tsParser, ecmaVersion: 2022, sourceType: 'module' },
@@ -74,6 +77,7 @@ describe('eslint-rules/module-boundaries.js — which module a path belongs to',
     it('every seam and grant carries a reason', () => {
         const entries = [
             ...scope.SEAMS,
+            ...scope.AGENT_ENGINE_SEAMS,
             ...scope.PLATFORM_APP_LAYER,
             ...Object.values(scope.FOREIGN_APP_LAYER as Record<string, { reason: string }[]>).flat(),
         ];
@@ -97,6 +101,21 @@ describe('eslint-rules/module-boundaries.js — which module a path belongs to',
             expect(scope.appLayerGrantFor(m, 'src/app-layer/repositories/TaskRepository.ts')).not.toBeNull();
         }
         expect(scope.appLayerGrantFor('CRM', 'src/app-layer/usecases/task-source-reconcile')).toBeNull();
+    });
+
+    it("admits from the agentic engine only the tool types, into a module's own agent-tools file", () => {
+        for (const [m, file] of [['CRM', CRM_AGENT_TOOLS], ['ERP', ERP_AGENT_TOOLS]]) {
+            expect(scope.agentEngineSeamFor(m, file, 'src/lib/mcp/tools/types.ts', true)).not.toBeNull();
+            // A value load carries runtime code: refused even from the one path.
+            expect(scope.agentEngineSeamFor(m, file, 'src/lib/mcp/tools/types', false)).toBeNull();
+            expect(scope.agentEngineSeamFor(m, file, 'src/lib/mcp/tools/propose-tools', true)).toBeNull();
+            expect(scope.agentEngineSeamFor(m, file, 'src/lib/agentic/agent-driver', true)).toBeNull();
+        }
+        // Another module's file name, or any other file of the module, is not it.
+        expect(scope.agentEngineSeamFor('CRM', ERP_AGENT_TOOLS, 'src/lib/mcp/tools/types', true)).toBeNull();
+        expect(scope.agentEngineSeamFor('CRM', CRM_USECASE, 'src/lib/mcp/tools/types', true)).toBeNull();
+        expect(scope.agentEngineTreeOf('src/lib/mcp/tools/types.ts')).toBe('src/lib/mcp/');
+        expect(scope.agentEngineTreeOf('src/lib/mcpish/x')).toBeNull();
     });
 });
 
@@ -149,6 +168,26 @@ describe('local/module-boundaries', () => {
                 code: `import { createTask, addTaskLink } from '@/app-layer/usecases/task';\nimport { assertCanWriteTasks } from '@/app-layer/policies/task.policies';`,
             },
             {
+                name: "a module declares its agent tools with the shared tool types, and its handlers call its own usecases",
+                filename: at(CRM_AGENT_TOOLS),
+                code: `import type { McpReadTool } from '@/lib/mcp/tools/types';\nimport { type McpTool } from '../../mcp/tools/types';\nexport type { McpReadTool as CrmTool } from '@/lib/mcp/tools/types';\nimport { listLeads } from '@/app-layer/usecases/crm/leads';`,
+            },
+            {
+                name: "the tool registry imports each module's agent tools (the seam)",
+                filename: at(TOOL_REGISTRY),
+                code: `import { CRM_AGENT_TOOLS } from '@/lib/modules/crm/agent-tools';\nimport { ERP_AGENT_TOOLS } from '../../modules/erp/agent-tools';`,
+            },
+            {
+                name: 'legacy code loads the model SDK and the engine (other rules govern that)',
+                filename: at(LEGACY_USECASE),
+                code: `import { flue } from '@flue/runtime';\nimport { engageKillSwitch } from '@/lib/agentic/kill-switch';`,
+            },
+            {
+                name: 'a package whose name only starts like an SDK is not one',
+                filename: at(CRM_USECASE),
+                code: `import aim from 'aim';\nimport { openaiLike } from 'openai-compat-shim';`,
+            },
+            {
                 name: 'legacy code imports legacy code, app-layer included',
                 filename: at(LEGACY_USECASE),
                 code: `import { TaskRepository } from '@/app-layer/repositories/TaskRepository';\nimport { getModules } from '@/lib/modules/registry';`,
@@ -170,6 +209,58 @@ describe('local/module-boundaries', () => {
             },
         ],
         invalid: [
+            {
+                name: 'a module loads model and agent SDKs of its own',
+                filename: at(CRM_USECASE),
+                code: `import OpenAI from 'openai';\nimport Anthropic from '@anthropic-ai/sdk';\nimport type { Tool } from '@modelcontextprotocol/sdk/types.js';\nconst lc = await import('@langchain/core');\nconst flue = require('@flue/runtime');`,
+                errors: [
+                    { messageId: 'agentPackage' },
+                    { messageId: 'agentPackage' },
+                    { messageId: 'agentPackage' },
+                    { messageId: 'agentPackage' },
+                    { messageId: 'agentPackage' },
+                ],
+            },
+            {
+                name: 'a module drives the agentic engine itself instead of declaring tools',
+                filename: at(ERP_ROUTE),
+                code: `import { engageKillSwitch, type KillScope } from '@/lib/agentic/kill-switch';\nexport * from '@/lib/mcp/tools/registry';\nimport { embed } from '@/lib/ai/embeddings';\nconst x = await import('@/lib/agentic/drivers/tool-runner');`,
+                errors: [
+                    { messageId: 'agentEngine' },
+                    { messageId: 'agentEngine' },
+                    { messageId: 'agentEngine' },
+                    { messageId: 'agentEngine' },
+                ],
+            },
+            {
+                name: 'the agent-tools file takes runtime code, or another engine path, from the engine',
+                filename: at(ERP_AGENT_TOOLS),
+                code: `import { McpReadTool } from '@/lib/mcp/tools/types';\nimport { type McpTool, TOOL_LIMIT } from '@/lib/mcp/tools/types';\nimport type { McpProposeTool } from '@/lib/mcp/tools/propose-tools';\nexport type { AgentDriver } from '@/lib/agentic/agent-driver';`,
+                errors: [
+                    { messageId: 'agentEngine' },
+                    { messageId: 'agentEngine' },
+                    { messageId: 'agentEngine' },
+                    { messageId: 'agentEngine' },
+                ],
+            },
+            {
+                name: 'module code other than its agent-tools file takes engine types',
+                filename: at(CRM_USECASE),
+                code: `import type { McpReadTool } from '@/lib/mcp/tools/types';`,
+                errors: [{ messageId: 'agentEngine' }],
+            },
+            {
+                name: "engine code other than the registry, or another module, imports a module's agent tools",
+                filename: at('src/lib/agentic/drivers/tool-runner/tools.ts'),
+                code: `import { CRM_AGENT_TOOLS } from '@/lib/modules/crm/agent-tools';`,
+                errors: [{ messageId: 'foreignInternal' }],
+            },
+            {
+                name: "ERP's agent tools import CRM's",
+                filename: at(ERP_AGENT_TOOLS),
+                code: `import { CRM_AGENT_TOOLS } from '@/lib/modules/crm/agent-tools';`,
+                errors: [{ messageId: 'foreignInternal' }],
+            },
             {
                 name: 'legacy code imports a CRM usecase',
                 filename: at(LEGACY_USECASE),

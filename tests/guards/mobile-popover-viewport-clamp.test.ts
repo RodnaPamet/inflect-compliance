@@ -59,7 +59,7 @@ describe("Mobile PR-3 — popover/dropdown viewport clamp", () => {
     it("the known fixed-width floating surfaces carry a viewport clamp", () => {
         const sites: Array<[string, RegExp]> = [
             ["src/components/ui/combobox/index.tsx", /max-w-\[calc\(100vw-1rem\)\]/],
-            ["src/components/org-switcher.tsx", /w-\[260px\] max-w-\[calc\(100vw-1rem\)\]/],
+            ["src/components/modules/OrgModuleSwitcher.tsx", /w-\[260px\] max-w-\[calc\(100vw-1rem\)\]/],
             ["src/components/layout/notifications-bell.tsx", /w-\[340px\] max-w-\[calc\(100vw-1rem\)\]/],
         ];
         for (const [file, re] of sites) {

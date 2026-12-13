@@ -39,6 +39,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import {
     PERMISSION_SCHEMA,
     getPermissionsForRole,
+    isRestrictedPermission,
     type PermissionSet,
 } from '@/lib/permissions';
 
@@ -142,11 +143,16 @@ describe('custom-role permission grid — coverage of PERMISSION_SCHEMA', () => 
     it('offers a labelled row and a toggle for every permission the runtime enforces', async () => {
         await renderGrid();
 
-        // 1. Every (domain, action) pair has a toggle.
+        // 1. Every (domain, action) pair a role can hold has a toggle, and a
+        //    restricted key (U20), which no role holds, has none.
         const missingToggles: string[] = [];
+        const restrictedToggles: string[] = [];
         for (const domain of DOMAINS) {
             for (const action of PERMISSION_SCHEMA[domain]) {
-                if (!document.getElementById(`perm-${domain}-${action}`)) {
+                const toggle = document.getElementById(`perm-${domain}-${action}`);
+                if (isRestrictedPermission(domain, action)) {
+                    if (toggle) restrictedToggles.push(`${domain}.${action}`);
+                } else if (!toggle) {
                     missingToggles.push(`${domain}.${action}`);
                 }
             }
@@ -157,9 +163,9 @@ describe('custom-role permission grid — coverage of PERMISSION_SCHEMA', () => 
         //    which no toggle assertion would have caught.
         const unlabelled: string[] = [];
         for (const domain of DOMAINS) {
-            const anyToggle = document.getElementById(
-                `perm-${domain}-${PERMISSION_SCHEMA[domain][0]}`,
-            );
+            const offered = PERMISSION_SCHEMA[domain].find((a) => !isRestrictedPermission(domain, a));
+            if (offered === undefined) continue;
+            const anyToggle = document.getElementById(`perm-${domain}-${offered}`);
             const labelCell = anyToggle?.closest('tr')?.querySelector('td');
             if (!labelCell || labelCell.textContent?.trim() === '') {
                 unlabelled.push(domain);
@@ -185,8 +191,9 @@ describe('custom-role permission grid — coverage of PERMISSION_SCHEMA', () => 
             .map((th) => th.textContent ?? '')
             .filter((h) => h.includes('_'));
 
-        expect({ missingToggles, unlabelled, missingLabels, rawHeaders }).toEqual({
+        expect({ missingToggles, restrictedToggles, unlabelled, missingLabels, rawHeaders }).toEqual({
             missingToggles: [],
+            restrictedToggles: [],
             unlabelled: [],
             missingLabels: [],
             rawHeaders: [],

@@ -62,9 +62,11 @@ describe('getPermissionsForRole', () => {
             // the model with nothing recording that anybody chose it.
             // `findings` is #4535's (owner decision 2026-10-30); `comments` is
             // the auditor programme's step 8 (#6037, owner decisions 2026-11-30).
+            // `erp` is Inflect Business P02.1c (U20, owner decision
+            // 2026-12-13): payroll, bank and treasury keys no role holds.
             expect(Object.keys(perms).sort()).toEqual([
                 'access_reviews', 'admin', 'assets', 'audits', 'comments', 'continuity',
-                'controls', 'evidence', 'findings', 'frameworks', 'identity_reconciliation',
+                'controls', 'erp', 'evidence', 'findings', 'frameworks', 'identity_reconciliation',
                 'incidents', 'personnel',
                 'policies', 'processes', 'reports', 'risks', 'tasks', 'tests',
                 'vendors',

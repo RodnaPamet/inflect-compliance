@@ -153,6 +153,15 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // (platform key, no org or tenant context), audited via
         // ORG_PRODUCT_EDITION_CHANGED.
         'org-product-edition.ts',
+        // Inflect Business P02.1 (U26) — CRM and ERP granted to an
+        // organization (the org-scoped OrganizationModuleGrant) and switched
+        // off per workspace (TenantModuleOptOut, RLS; the per-workspace switch
+        // names the workspace by slug inside THIS organization, as the other
+        // org usecases fan into their tenants). The grant is the platform
+        // operator's (platform key, no org or tenant context); the switch is
+        // the org admin's through getOrgCtx (canManageModules). Audited via
+        // the ORG_MODULE_* actions.
+        'org-module-grants.ts',
         // Owner decision 2026-11-27 — the LLM evaluation nightlies' switches,
         // rows of the PLATFORM-level EvalNightlySwitch table (no tenantId, no
         // RLS, like PlatformAgentKillSwitch). Read by the org settings card

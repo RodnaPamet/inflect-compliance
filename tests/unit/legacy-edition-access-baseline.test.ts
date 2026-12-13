@@ -32,17 +32,24 @@ import { REPO_ROOT } from '../helpers/repo-files';
 import {
     ACCESS_BASELINE_PATH,
     LEGACY_PROFILES,
+    baselineRowId,
     computeLegacyBaseline,
+    explicitRouteDecision,
     readArchivedBaseline,
+    routeId,
     routePopulation,
+    routeTemplateId,
     readOwnershipMap,
     reservedProbesOffDisk,
     serializeBaseline,
     tenantRolesInSchema,
     writeArchivedBaseline,
     type Decision,
+    type Module,
     type ProfileName,
+    type RouteOnDisk,
 } from '../helpers/module-ownership';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 const reserved = Object.keys(readOwnershipMap().reservedRoots);
 const computed = computeLegacyBaseline(reserved, tenantRolesInSchema());
@@ -197,12 +204,100 @@ describe('the reserved CRM and ERP roots, behind the module gate (P01.1)', () =>
     });
 });
 
-describe('the new workspace profiles (P02)', () => {
-    // BLOCKED until the grant model exists (P02). Each case is in
-    // docs/inflect-business/acceptance-cases.md with its rollback owner.
-    it.todo('a workspace with an explicit empty grant set reaches account settings only');
-    it.todo('revoking the last grant leaves the empty set, never the legacy profile');
-    it.todo('CRM only: reaches CRM and Platform, refuses every GRC, Audit and ERP route');
-    it.todo('ERP only: reaches ERP and Platform, refuses every GRC, Audit and CRM route');
-    it.todo('Business bundle: reaches CRM, ERP and Platform, refuses every GRC and Audit route');
+describe('the new workspace profiles (P02.1b, explicit module policy)', () => {
+    // A workspace under an organization in EXPLICIT module mode (decision D2)
+    // reaches the Platform routes and the modules it holds, and no GRC or
+    // Audit route, whatever its Compliance edition admits. Decided route by
+    // route, method by method, over every route on disk and the reserved
+    // probes, from the ownership map (overrides first). The side doors, the
+    // organization console and surfaces 5 to 9 are P02.2's; the database
+    // behaviour (one-way mode, revoke keeps the mode) is
+    // `tests/integration/org-module-grants.test.ts`.
+    const map = readOwnershipMap();
+    const population = [...routePopulation(), ...reservedProbesOffDisk(reserved)];
+    const rows = population.flatMap((r) => r.methods.map((method) => ({ route: r, method })));
+    const ownerOf = (r: RouteOnDisk): Module | undefined =>
+        map.routeOverrides[routeTemplateId(r)]?.owner ?? map.routes[routeId(r)]?.owner;
+    const idOf = (r: RouteOnDisk, method: string) => baselineRowId(r.surface, r.template, method);
+
+    function decide(held: readonly GrantedModuleId[]) {
+        return rows.map(({ route, method }) => ({
+            id: idOf(route, method),
+            surface: route.surface,
+            owner: ownerOf(route),
+            // An Audit route the map carves out of a Platform root: the policy
+            // lists roots, so it admits the path, and the route's own gate
+            // decides (see `HELD_BY_OWN_GATE`).
+            carvedOut: map.routeOverrides[routeTemplateId(route)] !== undefined && map.routes[routeId(route)]?.owner === 'PLATFORM',
+            decision: explicitRouteDecision(route, held, method),
+        }));
+    }
+
+    /**
+     * The carved-out Audit rows the policy admits, each held by its own code
+     * outside the audit edition (the map's override note says how). Every
+     * other carved-out method is refused by a gate the baseline already reads.
+     */
+    const HELD_BY_OWN_GATE = [
+        // GET answers in every workspace, reporting the switch as not available outside the audit edition.
+        'api:notifications/request-status-bells GET',
+    ];
+
+    /** Every admitted row's owner is one the profile may reach, and every row it may reach on a tenant surface is admitted. */
+    function expectProfile(held: readonly GrantedModuleId[]) {
+        const decided = decide(held);
+        const reachable = new Set<Module | undefined>(['PLATFORM', ...held]);
+        const wrongly = decided
+            .filter((d) => d.decision === 'ADMIT' && !reachable.has(d.owner))
+            .filter((d) => !(d.carvedOut && HELD_BY_OWN_GATE.includes(d.id)))
+            .map((d) => `${d.id} (${d.owner})`);
+        expect(wrongly).toEqual([]);
+        // The exemption is exact: each listed row is a carved-out row the policy admits.
+        const exempted = decided.filter((d) => d.carvedOut && d.decision === 'ADMIT').map((d) => d.id);
+        expect(exempted.sort()).toEqual([...HELD_BY_OWN_GATE].sort());
+        const missing = decided
+            .filter((d) => (d.surface === 'page' || d.surface === 'api') && reachable.has(d.owner) && d.decision === 'REFUSE')
+            .map((d) => `${d.id} (${d.owner})`);
+        expect(missing).toEqual([]);
+        return decided;
+    }
+
+    it('the population it judges holds every owner', () => {
+        const owners = new Set(rows.map(({ route }) => ownerOf(route)));
+        for (const owner of ['PLATFORM', 'GRC', 'AUDIT', 'CRM', 'ERP'] as const) expect(owners.has(owner)).toBe(true);
+        expect(owners.has(undefined)).toBe(false);
+    });
+
+    it('an explicit workspace holding no module reaches the Platform routes and nothing else', () => {
+        const decided = expectProfile([]);
+        // Not vacuous: it reaches Platform pages and refuses GRC ones the legacy profiles reach.
+        expect(decided.filter((d) => d.decision === 'ADMIT' && d.owner === 'PLATFORM').length).toBeGreaterThan(50);
+        expect(decisionsOf('page:controls')?.compliance).toBe('ADMIT');
+        expect(decided.find((d) => d.id === 'page:controls')?.decision).toBe('REFUSE');
+        expect(decided.find((d) => d.id === 'page:tasks')?.decision).toBe('ADMIT');
+    });
+
+    it('revoking the last grant leaves the empty explicit profile, never the legacy one', () => {
+        // The mode is stored apart from the grants, so the workspace that held
+        // CRM and lost it is decided with no module, still in EXPLICIT mode.
+        const before = decide(['CRM']);
+        const after = decide([]);
+        const changed = after.filter((d, i) => d.decision !== before[i].decision);
+        expect(changed.length).toBeGreaterThan(0);
+        expect(changed.every((d) => d.owner === 'CRM' && d.decision === 'REFUSE')).toBe(true);
+        const legacyOnly = after.filter((d) => d.decision === 'REFUSE' && decisionsOf(d.id)?.compliance === 'ADMIT');
+        expect(legacyOnly.length).toBeGreaterThan(0);
+    });
+
+    it('CRM only: reaches CRM and Platform, refuses every GRC, Audit and ERP route', () => {
+        expectProfile(['CRM']);
+    });
+
+    it('ERP only: reaches ERP and Platform, refuses every GRC, Audit and CRM route', () => {
+        expectProfile(['ERP']);
+    });
+
+    it('Business bundle: reaches CRM, ERP and Platform, refuses every GRC and Audit route', () => {
+        expectProfile(['CRM', 'ERP']);
+    });
 });

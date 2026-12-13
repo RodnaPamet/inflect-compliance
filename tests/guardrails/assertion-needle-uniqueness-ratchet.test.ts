@@ -1329,7 +1329,11 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 145;
 // 1366 -> 1365 on 2026-11-23 (#5828). core-shortcuts' call-site check reads
 // every description through the catalog now, so its literal-description arm
 // (an unresolvable template needle) is gone. Measured.
-const UNANALYSABLE_READ_BASELINE = 1365;
+// 1365 -> 1364 on 2026-12-13 (Inflect Business P01.4). The organization
+// sidebar's workspace switcher was replaced by the module switcher, and the
+// structural test's switcher block went with it, taking one un-analysable
+// whole-file read. Measured.
+const UNANALYSABLE_READ_BASELINE = 1364;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.

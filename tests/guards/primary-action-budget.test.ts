@@ -113,7 +113,10 @@ const PRIMARY_BUDGET: Record<string, number> = {
     // 6 -> 5 (Infleqt Audit 1d): the Subprocessors tab's inline "Add" submit,
     // an add inside a section, was demoted to secondary, paying for the
     // copy-forward dialog's primary under the product-wide ceiling.
-    "src/app/t/[tenantSlug]/(app)/vendors/[vendorId]/page.tsx": 5,
+    // 5 -> 4 (Inflect Business P02.1c): the Links tab's inline "Link" submit,
+    // an add inside a section, was demoted to secondary, paying for the
+    // members page's restricted-access dialog primary under the ceiling.
+    "src/app/t/[tenantSlug]/(app)/vendors/[vendorId]/page.tsx": 4,
     // NIS2 incident detail — four modal confirms, each its own dialog,
     // never on screen together: submit-report, add-timeline-entry,
     // confirm-mark-reportable, and link-forensic-evidence. The page-level
