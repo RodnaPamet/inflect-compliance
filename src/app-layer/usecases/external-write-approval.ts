@@ -35,6 +35,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { coerceStoredMode } from '@/lib/integrations/external-write-ladder';
 import { MCP_SERVER_PROVIDER_ID } from '@/app-layer/integrations/providers/mcp-server-provider';
 import { A2A_PEER_PROVIDER_ID } from '@/app-layer/integrations/providers/a2a-peer-provider';
+import { isWorkIqServerUrl } from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
 import { ExternalWriteProposalPayloadSchema } from '@/lib/agentic/external-write-proposal';
 
 import type { RequestContext } from '../types';
@@ -59,6 +60,22 @@ export async function openApprovedExternalWrite(
         );
     }
     const payload = parsed.data;
+
+    // ── A WORK IQ WRITE IS SENT ON THE APPROVER'S OWN SIGN-IN (Step 5b4) ────
+    //
+    // Owner decision 2026-12-13: at PROPOSE_ONLY a Work IQ write is sent when
+    // a person approves it, under that person's own fresh Microsoft sign-in
+    // and in their name. The background dispatch never sends one, so opening
+    // a PENDING row here would only leave it to fail an hour later. Until the
+    // approval asks for that sign-in, approving one is refused before
+    // anything is written, and the claim is handed back so it stays pending.
+    if (isWorkIqServerUrl(payload.endpointUrl)) {
+        throw badRequest(
+            'This write goes to Work IQ, which sends it under the approving person\'s own Microsoft '
+                + 'sign-in. Approving a Work IQ write with that sign-in is not available yet, so nothing '
+                + 'was approved or sent.',
+        );
+    }
 
     const connection = await runInTenantContext(ctx, (db) =>
         db.integrationConnection.findFirst({

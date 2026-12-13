@@ -3709,13 +3709,33 @@ decisions 2026-12-13). Three rules there are easy to undo:
   rule fires while the member is not there.
 - **A Work IQ tool is a read only on Inflect's list.** `workIqToolIsRead`:
   one of Microsoft's eight reads, and the server may narrow it with
-  `readOnlyHint: false` but never widen it. Every other tool, a new one
-  Microsoft adds included, is withheld until 5b4. An offered read carries
+  `readOnlyHint: false` but never widen it. An offered read carries
   `classifiedRead` and takes the read path (`sendWrites`) whatever its
-  annotation omits.
+  annotation omits. A tool on neither that list nor the four writes
+  (`WORK_IQ_WRITE_TOOLS`), a new one Microsoft adds included, is withheld.
 - **The token comes from the run, never from a connection.** The resolver
   exchanges the run's claimed sign-in through `workIqTokenForRun`, once per
   segment, in memory; a build with no run id offers no Work IQ tool.
+
+**A Work IQ write is sent by its run or its approver, never by the dispatch
+pass** (Step 5b4a, owner decisions 2026-12-13). Three rules there are easy to
+undo:
+
+- **AUTOMATIC still needs an approved parameter set.** The row is opened by
+  `openAutomaticExternalWrite` like every unattended write; only then does
+  `dispatchWrite` send it inside the run (`sendWorkIqWriteInRun`, the pass's
+  conditional claim and its INDETERMINATE rule). Do not skip the set because
+  the member's token is "enough".
+- **The pass leaves a Work IQ row alone.** It is asked first, before any
+  check: a fresh unclaimed row is its run's, and one never claimed after
+  `WORK_IQ_UNSENT_ROW_GRACE_MS` was never sent and settles FAILED. The pass
+  holds no delegated token; do not give it one.
+- **Only a create or an action skips the prior-state read.**
+  `workIqNothingToReadPriorState` names `create_entity` and `do_action`;
+  `update_entity` and `delete_entity` keep the rule, with `fetch` as their
+  read. Approving a Work IQ proposal is refused
+  (`openApprovedExternalWrite`) until 5b4b sends it on the approver's own
+  sign-in.
 
 **A Teams or Outlook message starts a run only as the member who sent it**
 (Step 6b, `usecases/agent-365-messages.ts`, the only writer of
@@ -5189,7 +5209,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   timeline are still the batch's own (`changedCreatedRecords`), keeps the
   rest as KEPT_CHANGED for review, and never undoes a withdrawal
   (KEPT_SUPPRESSION). Rejects export through `toCsv`, so a formula cell is
-  neutralised.
+  neutralised. The routes (P03.3b) are under `crm/imports/`, each a literal
+  `requirePermission('crm.import', …)` with a strict body
+  (`schemas/crm/import.schemas.ts`); staging is multipart, one `file` and
+  the known text fields once each, anything else or a declared length over
+  the cap refused before the usecase.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

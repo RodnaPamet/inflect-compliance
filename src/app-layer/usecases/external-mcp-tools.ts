@@ -41,6 +41,7 @@ import { authorizationFor, McpTokenError } from '@/app-layer/integrations/mcp/to
 import { MCP_SERVER_PROVIDER_ID } from '@/app-layer/integrations/providers/mcp-server-provider';
 import {
     isWorkIqServerUrl,
+    workIqToolIsKnownWrite,
     workIqToolIsRead,
 } from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
 import { readWorkIqToolList } from './agent-365-work-iq-tool-review';
@@ -501,6 +502,12 @@ export interface GrantedExternalTool {
      */
     classifiedRead?: true;
     /**
+     * Set for every tool of a Work IQ connection (Step 5b4). Its writes are
+     * sent inside the run, on the run's own token, and never by the
+     * background dispatch.
+     */
+    workIq?: true;
+    /**
      * The tenant's APPROVED parameter sets for this tool, if any.
      *
      * Only what is in force — a pending edit is not here, because the agent
@@ -801,13 +808,15 @@ export async function resolveGrantedExternalTools(
         for (const descriptor of advertised.slice(0, MAX_TOOLS_PER_CONNECTION)) {
             if (!asked.has(descriptor.name)) continue;
 
-            // A WORK IQ WRITE IS WITHHELD (Step 5b3; writes are 5b4). A Work IQ
-            // tool is a read only on Inflect's list, which the server may
-            // narrow and never widen (owner decision 2026-12-13); everything
-            // else, a tool Microsoft adds later included, is held back here,
-            // before the pin is even consulted.
-            if (workIq && !workIqToolIsRead(descriptor.name, descriptor.annotations as Record<string, unknown> | undefined)) {
-                logger.info('mcp.external_work_iq_write_withheld', {
+            // AN UNCLASSIFIED WORK IQ TOOL IS WITHHELD (Steps 5b3, 5b4). A
+            // Work IQ tool is offered only when it is one of Inflect's reads
+            // (which the server may narrow and never widen) or one of the four
+            // known writes; everything else, a tool Microsoft adds later
+            // included, is held back here, before the pin is even consulted.
+            const workIqRead = workIq
+                && workIqToolIsRead(descriptor.name, descriptor.annotations as Record<string, unknown> | undefined);
+            if (workIq && !workIqRead && !workIqToolIsKnownWrite(descriptor.name)) {
+                logger.info('mcp.external_work_iq_tool_withheld', {
                     connectionId: connection.id,
                     tool: externalToolName(connection.id, descriptor.name),
                 });
@@ -847,7 +856,8 @@ export async function resolveGrantedExternalTools(
                     reachesBusinessSystem: connection.reachesBusinessSystem,
                 },
                 parameterSets: setsByTool.get(qualified) ?? [],
-                ...(workIq ? { classifiedRead: true as const } : {}),
+                ...(workIqRead ? { classifiedRead: true as const } : {}),
+                ...(workIq ? { workIq: true as const } : {}),
             });
         }
     }

@@ -462,7 +462,7 @@ describe('the run\'s Work IQ token, on-behalf-of the member (Step 5b1)', () => {
     });
 });
 
-describe('a run claims its member\'s sign-in and reads Work IQ as them (Step 5b3)', () => {
+describe('a run claims its member\'s sign-in and calls Work IQ as them (Steps 5b3, 5b4)', () => {
     const AGENT_APP = 'cccccccc-dddd-4eee-8fff-000000000000';
     // Microsoft's tool reference: `ask` is a read, `do_action` a write. Neither
     // carries annotations, which is the case the read list exists for.
@@ -588,7 +588,7 @@ describe('a run claims its member\'s sign-in and reads Work IQ as them (Step 5b3
         expect(await admit(T1, agent.id, run.id)).toBe('NOT_CONNECTED');
     });
 
-    it('offers the granted Work IQ READ as the member, and withholds the write', async () => {
+    it('offers the granted Work IQ read and write as the member, the read classified as one (Steps 5b3, 5b4)', async () => {
         const { agent, granted } = await agentWithWorkIq(T1);
         await signIn(T1);
         const run = await newRun(T1, agent.id);
@@ -598,8 +598,13 @@ describe('a run claims its member\'s sign-in and reads Work IQ as them (Step 5b3
 
         const offered = await resolveGrantedExternalTools(ctxFor(T1, 'EDITOR', { agentId: agent.id }), granted, { runId: run.id });
 
-        expect(offered.map((o) => o.def.name)).toEqual(['ask']);
-        expect(offered[0]).toMatchObject({ classifiedRead: true, transport: { url: WORK_IQ_MCP_URL, authorization: `Bearer ${issued}` } });
+        expect(offered.map((o) => o.def.name).sort()).toEqual(['ask', 'do_action']);
+        const ask = offered.find((o) => o.def.name === 'ask')!;
+        const doAction = offered.find((o) => o.def.name === 'do_action')!;
+        expect(ask).toMatchObject({ classifiedRead: true, workIq: true, transport: { url: WORK_IQ_MCP_URL, authorization: `Bearer ${issued}` } });
+        // The write is offered on the ladder: no read classification, the same token.
+        expect(doAction.classifiedRead).toBeUndefined();
+        expect(doAction).toMatchObject({ workIq: true, transport: { url: WORK_IQ_MCP_URL, authorization: `Bearer ${issued}` } });
         // Work IQ was shown the exchanged token, never the member's own.
         const toWorkIq = mockSafeFetch.mock.calls.filter(([u]) => u.startsWith(WORK_IQ_MCP_URL));
         expect(toWorkIq.length).toBeGreaterThan(0);
