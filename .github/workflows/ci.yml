@@ -480,6 +480,62 @@ jobs:
             PKG_ARGS=(--base-package base-package.json --head-package head-package.json)
           fi
           node scripts/check-significant-change-analysis.mjs pr-body.txt pr-files.txt --title "$PR_TITLE" "${PKG_ARGS[@]}"
+      # Inflect Business module boundaries. The access baseline's own Jest test
+      # proves the file is CURRENT, and a regenerated file passes it whatever
+      # moved; whether the PR said why a legacy workspace now reaches more is a
+      # question about the description, so it is asked here. The script imports
+      # `eslint-rules/module-boundaries.js` (node:path only) for the module
+      # path rule, so the shallow checkout above is all it needs.
+      - name: Self-test the legacy-access widening gate
+        run: node scripts/check-legacy-access-widening.mjs --self-test
+      - name: Require each widened legacy-access row to be declared
+        # Its own step, and `!cancelled()`, so a PR missing its rollback
+        # analysis still hears about an undeclared widening in the same run.
+        if: ${{ !cancelled() }}
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "Event is $EVENT, which carries no PR description; the gate runs on the pull request."
+            exit 0
+          fi
+          BASELINE=docs/inflect-business/legacy-access-baseline.tsv
+          # Paged by hand (`--paginate` can stop after the first page): a page
+          # shorter than 100 is the last one.
+          : > baseline-status.txt
+          for PAGE in $(seq 1 30); do
+            gh api "repos/${REPO}/pulls/${PR_NUMBER}/files?per_page=100&page=${PAGE}" > files-page.json
+            jq -r --arg f "$BASELINE" '.[] | select(.filename == $f) | .status' files-page.json >> baseline-status.txt
+            [ "$(jq length files-page.json)" -lt 100 ] && break
+          done
+          STATUS=$(head -n 1 baseline-status.txt)
+          case "$STATUS" in
+            "")
+              echo "The legacy access baseline did not change."
+              exit 0 ;;
+            removed)
+              echo "::error title=Legacy access baseline removed::${BASELINE} is the record this gate and the P00 tests read; it is regenerated, never removed."
+              exit 1 ;;
+            added)
+              : > base-baseline.tsv
+              BASE_ARGS=(--base base-baseline.tsv --base-absent) ;;
+            *)
+              # The MERGE BASE, not the base branch's tip: a row main changed
+              # since the branch was cut is not this PR's change, and against
+              # the tip a stale branch would read as undoing it.
+              MERGE_BASE=$(gh api "repos/${REPO}/compare/${BASE_SHA}...${HEAD_SHA}" --jq '.merge_base_commit.sha')
+              gh api -H 'Accept: application/vnd.github.raw' "repos/${REPO}/contents/${BASELINE}?ref=${MERGE_BASE}" > base-baseline.tsv
+              BASE_ARGS=(--base base-baseline.tsv) ;;
+          esac
+          gh api -H 'Accept: application/vnd.github.raw' "repos/${REPO}/contents/${BASELINE}?ref=${HEAD_SHA}" > head-baseline.tsv
+          printf '%s' "$PR_BODY" > pr-body-access.txt
+          node scripts/check-legacy-access-widening.mjs pr-body-access.txt "${BASE_ARGS[@]}" --head head-baseline.tsv
 
   lint:
     name: Lint

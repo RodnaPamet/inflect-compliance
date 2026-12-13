@@ -57,8 +57,14 @@ owner of its schema file unless `modelOverrides` names it.
 2. **Platform owns what any module needs to exist at all**: sign-in, sessions,
    membership, roles, API keys, SSO and SCIM, workspace settings, billing,
    notifications, file storage, search, calendar push, automation, the
-   technical audit log and the operator routes. Platform entries carry no
-   `shared` list, because every module shares them.
+   task engine, the technical audit log and the operator routes. Platform
+   entries carry no `shared` list, because every module shares them.
+   The task engine (`tasks`, flat `/api/tasks`, `tasks.prisma`, the
+   `task-due-notification` job) is Platform by owner decision (2026-12-13):
+   it is the layer that joins the modules, current and future. A module's
+   work items are Tasks, attached to its records through `TaskLink` and the
+   task usecases, never a task model of its own;
+   `tests/guardrails/module-task-engine.test.ts` holds it.
 3. **Audit owns what exists only for audit firms and their clients**: the
    Client namespace (`client`), the Client people API
    (`admin/client-people`), the `CLIENT` role, the Client's request items
@@ -75,7 +81,7 @@ owner of its schema file unless `modelOverrides` names it.
    reminder job run in Compliance workspaces too, so they are GRC shared with
    Audit.
 4. **GRC owns everything else that exists today.** Where the audit edition
-   reuses a GRC register as it is (controls, evidence, findings, risks, tasks,
+   reuses a GRC register as it is (controls, evidence, findings, risks,
    tests, audits, reports and the rest of `AUDIT_EDITION_*_ROOTS`), the entry is
    GRC with `shared: ["AUDIT"]`.
 5. **CRM and ERP own nothing yet.** Their roots, `crm` and `erp`, are reserved.
@@ -96,7 +102,7 @@ the ones with a route root.
 
 | Surface | Owner today | Why it is dual-use |
 |---|---|---|
-| Tasks (`tasks`, flat `/api/tasks`, MCP `list_tasks`) | GRC, shared with Audit | Task links point at controls, risks and audits; CRM activities and ERP approvals are tasks too |
+| Tasks (`tasks`, flat `/api/tasks`, MCP `list_tasks`) | Platform | Every module's work is a Task: links point at controls, risks and audits today, and at CRM and ERP records once those modules exist, so a task list applies the read rule of each record a task links |
 | Files (`files`, `admin/files`) | Platform | Storage is shared; each module owns the record pointing at the file |
 | Evidence | GRC, shared with Audit | An Audit evidence request and a GRC control both attach evidence |
 | Comments | GRC, shared with Audit | Threads on controls, evidence, findings and audit checklist items |
