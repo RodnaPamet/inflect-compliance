@@ -46,7 +46,6 @@ import { getErpPreviewOverview, listErpPreviewTrialBalance } from '@/app-layer/u
 import { ERP_PREVIEW_TRIAL_BALANCE } from '@/app-layer/usecases/erp/preview-fixtures';
 import { MODULE_NOT_GRANTED } from '@/lib/modules/gate';
 import { GET as crmAccessGET } from '@/app/api/t/[tenantSlug]/crm/access/route';
-import { GET as crmAccountsGET } from '@/app/api/t/[tenantSlug]/crm/accounts/route';
 import { GET as erpAccessGET } from '@/app/api/t/[tenantSlug]/erp/access/route';
 import { GET as erpAccountingGET } from '@/app/api/t/[tenantSlug]/erp/accounting/route';
 
@@ -144,8 +143,9 @@ describe('the synthetic ERP trial balance', () => {
 
 describe('the routes refuse through the usecase even when the context lets them through', () => {
     const routes: Array<[string, typeof crmAccessGET, string]> = [
+        // crm/accounts reads CRM's records since P03.2a; its gate is
+        // tests/unit/crm/seller-routes.test.ts's and crm-records'.
         ['crm/access', crmAccessGET, '/api/t/acme/crm/access'],
-        ['crm/accounts', crmAccountsGET, '/api/t/acme/crm/accounts'],
         ['erp/access', erpAccessGET, '/api/t/acme/erp/access'],
         ['erp/accounting', erpAccountingGET, '/api/t/acme/erp/accounting'],
     ];
