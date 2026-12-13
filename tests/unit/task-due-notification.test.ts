@@ -51,6 +51,7 @@ interface TaskRow {
     key: string | null;
     dueAt: Date | null;
     assigneeUserId: string | null;
+    sourceModule: string | null;
     tenant: { slug: string };
 }
 
@@ -62,6 +63,7 @@ function makeTask(overrides: Partial<TaskRow> = {}): TaskRow {
         key: 'TSK-1',
         dueAt: DUE_TODAY,
         assigneeUserId: 'user-1',
+        sourceModule: null,
         tenant: { slug: 'acme' },
         ...overrides,
     };
@@ -419,6 +421,23 @@ describe('processTaskDueNotifications — tenant scoping', () => {
         await processTaskDueNotifications(db, { now: NOW });
 
         expect(lastCreateData(createMany).tenantId).toBe('tenant-b');
+    });
+
+    test("a module's task is reminded only where its workspace holds the module (P02.3)", async () => {
+        // The scan reads through the owning client, which the task engine's
+        // row policy does not bind. With the release flag naming no
+        // workspace, no workspace holds CRM: the CRM task is dropped with no
+        // read, and the legacy task beside it is still reminded.
+        const { db, findMany, createMany } = makeDb([
+            makeTask({ id: 't-crm', sourceModule: 'CRM' }),
+            makeTask({ id: 't-legacy' }),
+        ]);
+
+        await processTaskDueNotifications(db, { now: NOW });
+
+        expect(findMany.mock.calls[0][0].select).toHaveProperty('sourceModule', true);
+        expect(createMany).toHaveBeenCalledTimes(1);
+        expect(lastCreateData(createMany).dedupeKey).toContain('t-legacy');
     });
 });
 

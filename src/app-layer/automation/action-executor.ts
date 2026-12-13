@@ -23,7 +23,8 @@ import { setControlStatus } from '../usecases/control/mutations';
 import { bulkSetRiskStatus } from '../usecases/risk';
 import { assertCanCreateTask } from '../policies/task.policies';
 import { AppError } from '@/lib/errors/types';
-import { getPermissionsForRole, parsePermissionsJson } from '@/lib/permissions';
+import { getPermissionsForRole, parsePermissionsJson, withHeldModules } from '@/lib/permissions';
+import { readHeldModules } from '@/lib/server/module-grants.server';
 import { computePermissions } from '@/lib/tenant-context';
 import type { RequestContext } from '../types';
 import type {
@@ -86,7 +87,7 @@ type ActorResolution =
 async function resolveActorCtx(db: Db, tenantId: string, userId: string): Promise<ActorResolution> {
     const membership = await db.tenantMembership.findUnique({
         where: { tenantId_userId: { tenantId, userId } },
-        include: { customRole: true, tenant: { select: { slug: true } } },
+        include: { customRole: true, tenant: { select: { slug: true, organizationId: true } } },
     });
     if (!membership) {
         return { ok: false, summary: `Rule actor ${userId} is not a member of this tenant` };
@@ -98,6 +99,17 @@ async function resolveActorCtx(db: Db, tenantId: string, userId: string): Promis
         };
     }
     const effectiveRole = membership.customRole?.baseRole ?? membership.role;
+    // The modules the workspace holds when the rule fires (Inflect Business
+    // P02.3), read as a request reads them: the rule then sees a module's
+    // tasks only where the module is held, and holds none of the keys of a
+    // module the workspace does not hold.
+    const heldModules = membership.tenant
+        ? await readHeldModules({
+              id: tenantId,
+              slug: membership.tenant.slug,
+              organizationId: membership.tenant.organizationId,
+          })
+        : [];
     return {
         ok: true,
         ctx: {
@@ -111,9 +123,13 @@ async function resolveActorCtx(db: Db, tenantId: string, userId: string): Promis
             tenantSlug: membership.tenant?.slug,
             role: effectiveRole,
             permissions: computePermissions(effectiveRole),
-            appPermissions: membership.customRole
-                ? parsePermissionsJson(membership.customRole.permissionsJson, membership.customRole.baseRole)
-                : getPermissionsForRole(membership.role),
+            appPermissions: withHeldModules(
+                membership.customRole
+                    ? parsePermissionsJson(membership.customRole.permissionsJson, membership.customRole.baseRole)
+                    : getPermissionsForRole(membership.role),
+                heldModules,
+            ),
+            ...(heldModules.length > 0 ? { heldModules } : {}),
         },
     };
 }
@@ -308,6 +324,10 @@ async function createTask(db: Db, rule: ExecutableRule, event: ActionEvent): Pro
             tenantId: event.tenantId,
             status: { notIn: [...TERMINAL_TASK_STATUSES] },
             deletedAt: null,
+            // The tasks this action creates are the legacy product's; read
+            // through the owning client, which the row policy does not bind
+            // (Inflect Business P02.3).
+            sourceModule: null,
             metadataJson: { path: ['automationDedupeKey'], equals: dedupeKey },
         },
         select: { id: true },
