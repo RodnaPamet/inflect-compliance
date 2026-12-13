@@ -314,6 +314,24 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
             + 'DESC with a keyset cursor, bounded take pageSize + 1. Each subject has its own '
             + '[tenantId, <subject>, createdAt] index; the account one is named here.',
     },
+    // ── CRM intake forms and consent (Inflect Business P03.1b) ──────
+    {
+        model: 'CrmIntakeForm',
+        fields: ['tenantId', 'createdAt'],
+        justification:
+            'usecases/crm/intake-forms.ts::listCrmIntakeForms lists the workspace\'s forms: equality on '
+            + 'tenantId, ORDER BY createdAt DESC, id DESC, bounded take pageSize. A status filter is a '
+            + 'residual predicate over a handful of forms. The public endpoint reads one form by its '
+            + 'unique publicId.',
+    },
+    {
+        model: 'CrmConsentEvent',
+        fields: ['tenantId', 'channel', 'contactHash', 'occurredAt'],
+        justification:
+            'usecases/crm/consent.ts::readDecidingConsentFacts reads the one fact that decides a contact '
+            + 'point: equality on tenantId, channel and contactHash, ORDER BY occurredAt DESC (then kind, '
+            + 'id), take 1; the purpose terms are residual over that contact point\'s facts.',
+    },
     // ── The Training list, paged (#5764 item 6) ─────────────────────
     {
         model: 'TrainingAssignment',

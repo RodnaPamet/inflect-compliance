@@ -1171,6 +1171,8 @@ flat	auth/verify-email	GET	UNGATED	UNGATED	UNGATED
 flat	auth/verify-email/resend	POST	UNGATED	UNGATED	UNGATED
 flat	clauses	GET	ADMIT	ADMIT	ADMIT
 flat	clauses/[id]	PUT	ADMIT	ADMIT	ADMIT
+flat	crm-intake/[publicId]	GET	REFUSE	REFUSE	REFUSE
+flat	crm-intake/[publicId]	POST	REFUSE	REFUSE	REFUSE
 flat	csp-report	POST	UNGATED	UNGATED	UNGATED
 flat	dashboard	GET	ADMIT	ADMIT	ADMIT
 flat	docs	GET	UNGATED	UNGATED	UNGATED

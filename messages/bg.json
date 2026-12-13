@@ -20647,7 +20647,12 @@
       "MEMBER_RESTRICTED_ACCESS_CHANGED": "Промяна на достъпа на член до заплати и банкови данни",
       "CRM_ACCOUNT_CREATED": "Създаден клиент",
       "CRM_ACCOUNT_UPDATED": "Променен клиент",
+      "CRM_CONSENT_WITHDRAWN": "Оттеглено съгласие за контакт",
       "CRM_IDENTIFIER_VERIFIED": "Потвърден фирмен идентификатор на клиент",
+      "CRM_INTAKE_FORM_CREATED": "Създадена форма за запитвания",
+      "CRM_INTAKE_FORM_PUBLISHED": "Публикувана версия на форма за запитвания",
+      "CRM_INTAKE_FORM_STATUS_CHANGED": "Променено състояние на форма за запитвания",
+      "CRM_INTAKE_RECEIVED": "Получено запитване от форма",
       "CRM_LEAD_ASSIGNED": "Възложен потенциален клиент",
       "CRM_LEAD_CONVERTED": "Потенциален клиент, превърнат в клиент",
       "CRM_LEAD_CREATED": "Създаден потенциален клиент",
@@ -20994,7 +20999,11 @@
       "crm_account_person": "Контакт на клиент",
       "crm_identifier": "Фирмен идентификатор на клиент",
       "crm_lead": "Потенциален клиент",
-      "crm_timeline_event": "Запис в историята на продажбите"
+      "crm_timeline_event": "Запис в историята на продажбите",
+      "crm_intake_form": "Форма за запитвания",
+      "crm_intake_form_version": "Версия на форма за запитвания",
+      "crm_intake_submission": "Запитване от форма",
+      "crm_consent_event": "Запис за съгласие за контакт"
     }
   },
   "workspaceText": {

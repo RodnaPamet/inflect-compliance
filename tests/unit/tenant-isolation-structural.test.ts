@@ -240,6 +240,15 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // token checked in the handler (`verifyEvalsSwitchReadToken`). It
             // touches no tenant data and resolves no RequestContext.
             'evals',
+            // Inflect Business P03.1b — `/api/crm-intake/[publicId]`, the public
+            // CRM intake form. The caller is a website visitor with no session,
+            // so it cannot sit under /api/t/**, which the edge gates on the
+            // session's membership. The workspace comes from the published form
+            // row found by its unguessable `publicId`, never from the request;
+            // a form not published, or a workspace not holding CRM, is one 404;
+            // everything after that runs in the form's own tenant context
+            // (`usecases/crm/intake-public.ts`). Mirrors `trust`.
+            'crm-intake',
         ]);
 
         // Legacy routes are allowed as documented thin wrappers

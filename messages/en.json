@@ -20647,7 +20647,12 @@
       "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed",
       "CRM_ACCOUNT_CREATED": "CRM account created",
       "CRM_ACCOUNT_UPDATED": "CRM account updated",
+      "CRM_CONSENT_WITHDRAWN": "CRM consent withdrawn",
       "CRM_IDENTIFIER_VERIFIED": "CRM company identifier verified",
+      "CRM_INTAKE_FORM_CREATED": "CRM intake form created",
+      "CRM_INTAKE_FORM_PUBLISHED": "CRM intake form version published",
+      "CRM_INTAKE_FORM_STATUS_CHANGED": "CRM intake form status changed",
+      "CRM_INTAKE_RECEIVED": "CRM intake form submission received",
       "CRM_LEAD_ASSIGNED": "CRM lead assigned",
       "CRM_LEAD_CONVERTED": "CRM lead converted into a customer",
       "CRM_LEAD_CREATED": "CRM lead created",
@@ -20994,7 +20999,11 @@
       "crm_account_person": "CRM account contact",
       "crm_identifier": "CRM company identifier",
       "crm_lead": "CRM lead",
-      "crm_timeline_event": "CRM timeline entry"
+      "crm_timeline_event": "CRM timeline entry",
+      "crm_intake_form": "CRM intake form",
+      "crm_intake_form_version": "CRM intake form version",
+      "crm_intake_submission": "CRM intake submission",
+      "crm_consent_event": "CRM consent record"
     }
   },
   "workspaceText": {
