@@ -32,6 +32,7 @@
  * extracts the construct it is about first and asserts on a value, never on
  * the file's text.
  */
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -1128,5 +1129,58 @@ describe('the scripts it runs print no credential', () => {
         expect(scan).toBeGreaterThan(-1);
         expect(lines[scan].trimEnd().endsWith('\\')).toBe(true);
         expect(lines[scan + 1].trim().startsWith('| docker run --rm -i --network none --entrypoint node')).toBe(true);
+    });
+
+    /**
+     * The summariser itself, RUN over a fake dry-run output. Its log is
+     * public, so it may print counts and states only: the H4/H5 lines count
+     * registered agents, read a met verdict without evidence as not met, and
+     * name no agent, register id or evidence pointer.
+     */
+    it('the dry run counts the H4/H5 verdicts of registered agents, and names none of them', () => {
+        const all = read('deploy/harness-scanner/remote.sh').split('\n');
+        const open = all.findIndex((l) => l.includes('--entrypoint node "$IMAGE" -e \''));
+        expect(open).toBeGreaterThan(-1);
+        const close = all.findIndex((l, i) => i > open && l === "});'");
+        expect(close).toBeGreaterThan(open);
+        const program = [...all.slice(open + 1, close), '});'].join('\n');
+        const verdict = (criterion: string, met: boolean, evidence: string | null) => ({ criterion, met, evidence });
+        const agentReport = {
+            contract: 'inflect-agent-harness/5',
+            population: { sources: [{ kind: 'inflect-register', status: 'COMPLETE', rows: 2 }] },
+            agents: [
+                {
+                    discoveredId: 'secret-agent-one',
+                    registeredAgentId: 'reg-secret-1',
+                    verdicts: [
+                        verdict('H3.egress_enforced', true, 'proxy-pointer'),
+                        verdict('H4.receipts', true, 'receipt-pointer'),
+                        verdict('H4.token_budget', true, null),
+                        verdict('H5.sample_audit', true, 'sample-pointer'),
+                        verdict('H5.sample_audit', false, 'sample-pointer-2'),
+                    ],
+                },
+                { discoveredId: 'secret-agent-two', registeredAgentId: 'reg-secret-2', verdicts: [verdict('H4.receipts', false, null)] },
+                { discoveredId: 'shadow-agent', registeredAgentId: null, verdicts: [verdict('H4.receipts', true, 'x')] },
+            ],
+        };
+        const integrations = { contract: 'scanent-integrations/2', sources: [{ kind: 'github-integrations', status: 'COMPLETE', rows: 1 }], applications: [] };
+        const run = spawnSync(process.execPath, ['-e', program], {
+            input: `${JSON.stringify(agentReport)}\n${JSON.stringify(integrations)}\n`,
+            encoding: 'utf8',
+        });
+        expect(run.status).toBe(0);
+        const out = run.stdout;
+        expect(out).toContain('registered agents: 2\n');
+        expect(out).toContain('H4.receipts: met 1, not met 1, not reported 0\n');
+        // Met without evidence is not met.
+        expect(out).toContain('H4.token_budget: met 0, not met 1, not reported 1\n');
+        // Reported twice: judged on the worse answer.
+        expect(out).toContain('H5.sample_audit: met 0, not met 1, not reported 1\n');
+        expect(out).toContain('H5.skills_evaluated: met 0, not met 0, not reported 2\n');
+        expect(out).toContain('every source COMPLETE\n');
+        for (const name of ['secret-agent', 'reg-secret', 'shadow-agent', 'receipt-pointer', 'sample-pointer']) {
+            expect(out).not.toContain(name);
+        }
     });
 });
