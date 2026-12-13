@@ -65,6 +65,8 @@ import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 const mockGetToken = getToken as jest.Mock;
 
 const ROLES = ['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR'] as const;
+/** The roles the admin console's edge gate admits to a module's admin section. */
+const CONSOLE_ROLES: ReadonlySet<string> = new Set(['OWNER', 'ADMIN']);
 type Role = (typeof ROLES)[number];
 
 const API_TREE = 'src/app/api/t/[tenantSlug]';
@@ -133,6 +135,19 @@ interface EdgeOutcome {
      * only).
      */
     refusedByOwnScope?: boolean;
+    /**
+     * Refused by the admin console's role gate, which answers an API path of
+     * a module's admin section (`/api/t/:slug/admin/crm…`, P04.2b) before the
+     * module gate does, for a role the console does not admit (set for module
+     * paths only).
+     */
+    refusedByAdminConsole?: boolean;
+}
+
+/** A module's section of the admin console (`admin/crm…`, Inflect Business P04.2b). */
+function isModuleAdminSection(pathname: string): boolean {
+    const path = classifyModulePath(pathname);
+    return path.kind === 'module' && path.adminSection;
 }
 
 /** A page or API path under a granted module's root (`crm`, `erp`). */
@@ -160,7 +175,12 @@ async function atEdge(token: object, pathname: string): Promise<EdgeOutcome> {
         const refusedByOwnScope = pathname.startsWith('/api/')
             ? res.status === 403 && body.error === 'external_auditor_scope'
             : res.status === 303 && location === '/t/acme/external-audit';
-        return { passed, refusedByEdition: false, refusedByModule, refusedByOwnScope };
+        const refusedByAdminConsole =
+            isModuleAdminSection(pathname) &&
+            pathname.startsWith('/api/') &&
+            res.status === 403 &&
+            body.error === 'Admin access required';
+        return { passed, refusedByEdition: false, refusedByModule, refusedByOwnScope, refusedByAdminConsole };
     }
     if (pathname.startsWith('/api/')) {
         if (res.status === 403) {
@@ -278,7 +298,11 @@ describe('2b. the module gate is asked before the edition, for every edition (In
         for (const url of moduleUrls) {
             for (const token of [tokenFor(role), tokenFor(role, 'AUDIT')]) {
                 const out = await atEdge(token, url);
-                const refused = role === 'EXTERNAL_AUDITOR' ? out.refusedByOwnScope : out.refusedByModule;
+                // A module's admin section is the console's too: a role the
+                // console does not admit is refused by its role gate first.
+                const refused =
+                    (role === 'EXTERNAL_AUDITOR' ? out.refusedByOwnScope : out.refusedByModule) ||
+                    (isModuleAdminSection(url) && !CONSOLE_ROLES.has(role) && out.refusedByAdminConsole);
                 if (out.passed || !refused || out.refusedByEdition) wrong.push(url);
             }
         }
