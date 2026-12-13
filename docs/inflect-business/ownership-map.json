@@ -5,6 +5,7 @@
   "routes": {
     "api:access-reviews": {"owner": "GRC"},
     "api:admin/a2a": {"owner": "GRC"},
+    "api:admin/agent-365-telemetry": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."},
     "api:admin/agent-driver": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."},
     "api:admin/agent-oversight": {"owner": "GRC"},
     "api:admin/agents": {"owner": "GRC", "note": "See api:agents. Where the builder's routes (profiles, grants, kill switch) leave this root is P11's to decide."},

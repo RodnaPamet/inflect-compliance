@@ -38,6 +38,7 @@ import { AiFeaturesClient } from './AiFeaturesClient';
 import { AiResidencySection } from './AiResidencySection';
 import { AgentEnginesSection } from './AgentEnginesSection';
 import { AgentOversightSection } from './AgentOversightSection';
+import { Agent365TelemetrySection } from './Agent365TelemetrySection';
 import { HostedAgentsSection } from './HostedAgentsSection';
 import { ManagedAgentsSwitchSection } from './ManagedAgentsSwitchSection';
 
@@ -109,6 +110,15 @@ export default function AiFeaturesPage() {
             */}
             <RequirePermission resource="admin" action="tenant_lifecycle">
                 <HostedAgentsSection />
+            </RequirePermission>
+
+            {/*
+                Microsoft Agent 365 telemetry (#6338): OWNER-only, as its
+                endpoint is. No fallback sentence: the section renders nothing
+                for a workspace with no Agent 365 connection.
+            */}
+            <RequirePermission resource="admin" action="tenant_lifecycle">
+                <Agent365TelemetrySection />
             </RequirePermission>
         </div>
     );

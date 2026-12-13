@@ -158,6 +158,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AgentOwnershipTransfer: "tests/integration/agent-ownership-transfer.test.ts",
     AgentServicePrincipalConfirmation: "tests/integration/agent-service-principal-link-confirmation.test.ts",
     AgentEntraIdentity: "tests/integration/agent-entra-identity.test.ts",
+    Agent365TelemetryExport: "tests/integration/agent-365-telemetry-setting.test.ts",
     DiscoveredAgentAttribution: "tests/integration/agent-review-attribution.test.ts",
     PeerAgent: "tests/integration/peer-agents.test.ts",
     AuditWorkpaper: "tests/integration/audit-workpaper.test.ts",

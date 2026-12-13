@@ -79,6 +79,9 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'Sanitised on write (dsar-register.ts). Removed from the manifest by owner decision (#5107): ' +
         'a user-scoped row encrypted under the acting tenant DEK could not be read from another ' +
         'tenant, and the DEK rotation sweep skipped the model, then cleared the previous DEK.',
+    'Agent365TelemetryExport.outcomeReason':
+        'A fixed outcome code Inflect chooses (TELEMETRY_DISABLED, and the exporter\'s ' +
+        'refusal and Microsoft sink codes) — never Microsoft\'s or a tenant\'s free text (#6338).',
     'HostConsumerMessage.bodyDigest':
         'A SHA-256 of the request body, and the body itself IS encrypted ' +
         '(#3861). A digest discloses nothing about its preimage, and it has to ' +

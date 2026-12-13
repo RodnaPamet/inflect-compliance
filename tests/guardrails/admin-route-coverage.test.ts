@@ -53,6 +53,10 @@ const ADMIN_ONLY_ROUTES = [
     // The owner's agent oversight switches (round 15). `admin.tenant_lifecycle`,
     // because they govern what agents and the roles that operate them may do.
     'admin/agent-oversight/route.ts',
+    // Microsoft Agent 365 telemetry opt-in (#6338). `admin.tenant_lifecycle`:
+    // it decides whether agent run content goes to the customer's Microsoft
+    // tenant, and the usecase refuses a key, an agent and a job.
+    'admin/agent-365-telemetry/route.ts',
     // Hosted Managed Agents opt-in (Step 6b). `admin.tenant_lifecycle`: it
     // decides whether the workspace's data may be stored by Inflect's own
     // sub-processor, and the usecase refuses a key, an agent and a job.

@@ -699,6 +699,7 @@ model WorkflowRun {
   /// will accept ([childFk, tenantId]) -> ([id, tenantId]), which is what
   /// makes a cross-tenant reference unrepresentable rather than merely
   /// filtered.
+  agent365TelemetryExport Agent365TelemetryExport?
   @@unique([id, tenantId])
 }
 
@@ -3263,6 +3264,8 @@ model AgentEntraIdentity {
   tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   registeredAgent RegisteredAgent @relation(fields: [registeredAgentId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
+  telemetryExports   Agent365TelemetryExport[]
+
   @@unique([id, tenantId])
   /// One identity per agent; `[registeredAgentId, tenantId]` is the order the
   /// one-to-one relation's defining side needs.
@@ -5055,4 +5058,50 @@ model ProbeRunOutcome {
   @@index([tenantId, runId])
   @@index([tenantId, targetId])
   @@index([tenantId, sourceRef])
+}
+
+/// MICROSOFT AGENT 365 TELEMETRY OUTBOX (Step 3 of
+/// `docs/microsoft-agent-365-integration-design.md`, #6338). One row per
+/// settled run of an agent that holds an ACTIVE Entra agent identity, in a
+/// workspace whose owner turned the export on.
+///
+/// WRITTEN BY THE DATABASE, NOT BY A STATUS WRITER: the trigger
+/// `agent365_telemetry_enqueue` inserts the row when a run reaches a terminal
+/// status (COMPLETED, ABORTED, FAILED, EMPTY_CATALOGUE), so no engine or
+/// settle helper can miss one. It carries ids and outcome counts only: the
+/// spans are built from the run's stored rows when the row is sent, and no
+/// content is kept here. Settled by the exporter; a workspace turning the
+/// export off cancels its pending rows. `status` is a closed set held by a
+/// CHECK, and "accepted" is never "ingested": a 200 whose results reject the
+/// spans is REJECTED, with the reasons.
+model Agent365TelemetryExport {
+  id                String    @id @default(cuid())
+  tenantId          String
+  runId             String
+  registeredAgentId String
+  identityId        String
+  /// PENDING, SENT, REJECTED, REFUSED, FAILED, NOT_ELIGIBLE, CANCELLED.
+  status            String    @default("PENDING")
+  attempts          Int       @default(0)
+  nextAttemptAt     DateTime  @default(now())
+  /// A code, never service text: why the row settled as it did.
+  outcomeReason     String?
+  spanCount         Int?
+  /// How many spans every destination reported `sent` for.
+  routedSpanCount   Int?
+  correlationId     String?
+  createdAt         DateTime  @default(now())
+  settledAt         DateTime?
+
+  tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run      WorkflowRun        @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  identity AgentEntraIdentity @relation(fields: [identityId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  /// One export per run. Written `[runId, tenantId]` because the one-to-one
+  /// relation to the run needs a unique on its own fields.
+  @@unique([runId, tenantId])
+  @@index([tenantId, status, nextAttemptAt])
+  @@index([identityId, tenantId])
+  @@index([tenantId, registeredAgentId])
 }
