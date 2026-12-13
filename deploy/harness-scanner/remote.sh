@@ -242,6 +242,23 @@ process.stdin.on("data", (d) => (s += d)).on("end", () => {
         const v = (a.verdicts || []).find((x) => x.criterion === "H3.egress_enforced");
         if (v) console.log(`egress: ${v.met ? "enforced" : "NOT enforced"} (${v.evidence})`);
     }
+    // The H4/H5 verdicts the register read supports (scanent #86), counted
+    // over the registered agents only: counts, never an agent or a pointer.
+    // A criterion is met only when every verdict for it is met WITH evidence
+    // (the ladder reads a met verdict without evidence as not met).
+    const registered = (agents.agents || []).filter((a) => a.registeredAgentId);
+    console.log(`registered agents: ${registered.length}`);
+    for (const c of ["H4.receipts", "H4.ledger_baseline", "H4.kill_switch_drilled", "H4.token_budget",
+                     "H5.evidence_emitted", "H5.asi_coverage", "H5.sample_audit", "H5.independent_audit", "H5.skills_evaluated"]) {
+        let met = 0, notMet = 0, notReported = 0;
+        for (const a of registered) {
+            const vs = (a.verdicts || []).filter((x) => x.criterion === c);
+            if (vs.length === 0) notReported++;
+            else if (vs.every((x) => x.met === true && x.evidence)) met++;
+            else notMet++;
+        }
+        console.log(`${c}: met ${met}, not met ${notMet}, not reported ${notReported}`);
+    }
     let all = agentSources;
     if (integrations) {
         const sources = integrations.sources || [];

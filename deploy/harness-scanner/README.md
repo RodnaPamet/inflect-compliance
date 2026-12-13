@@ -191,7 +191,7 @@ the overlay's `EGRESS_ALLOW`.
 | `configure` | Checks the configuration with the pinned image, then installs the overlay, the configuration and `.env.scanner` (root, 0600). Generates the signing key on the VM the first time and keeps it after | `configuration: accepted …` and `configured: …` |
 | `public-key` | Prints the scanner's public key, and its ML-DSA-65 half when the key has one | Register it against the scanner agent in Inflect |
 | `add-ml-dsa` | Adds an ML-DSA-65 key beside the Ed25519 key in `.env.scanner`, once, and prints its public half. Restarts nothing | `signing key: ML-DSA-65 key added …` (or `already holds …`) |
-| `dry-run` | Starts the egress proxy, then one scan, not posted, summarised per source and with the egress proof | `every source COMPLETE` and `egress: enforced` |
+| `dry-run` | Starts the egress proxy, then one scan, not posted, summarised per source, with the egress proof and the H4/H5 verdict counts of registered agents | `every source COMPLETE` and `egress: enforced` |
 | `start` | `up -d harness-scanner`. It scans at once, then every 24 hours | `status` shows it running |
 | `status` | The container's state and its last 30 log lines | |
 | `stop` | Stops and removes the scanner and its egress proxy | |
