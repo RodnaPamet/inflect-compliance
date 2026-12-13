@@ -1,0 +1,57 @@
+/**
+ * Whose palette this is (Inflect Business P01.2).
+ *
+ * The command palette is mounted once at the app root, ABOVE the tenant
+ * provider, so it cannot read the tenant context. Its recent items are scoped
+ * by workspace, person and module, so it needs the person and the modules the
+ * workspace holds: the tenant layout publishes them here
+ * (`PaletteScopeBridge`), and the palette subscribes.
+ *
+ * No scope, or a scope for another workspace than the URL's, means the
+ * palette shows and records no recent items: a list it cannot attribute to a
+ * person is a list it must not read.
+ */
+import { useSyncExternalStore } from 'react';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+
+export interface PaletteScope {
+    readonly tenantSlug: string;
+    readonly userId: string;
+    /** The granted modules the workspace holds; recents under any other are hidden. */
+    readonly heldModules: readonly GrantedModuleId[];
+}
+
+let current: PaletteScope | null = null;
+const listeners = new Set<() => void>();
+
+function sameScope(a: PaletteScope | null, b: PaletteScope | null): boolean {
+    if (a === b) return true;
+    if (!a || !b) return false;
+    return (
+        a.tenantSlug === b.tenantSlug &&
+        a.userId === b.userId &&
+        a.heldModules.length === b.heldModules.length &&
+        a.heldModules.every((m, i) => b.heldModules[i] === m)
+    );
+}
+
+/** Publish the scope (or `null` when the tenant tree unmounts). */
+export function setPaletteScope(next: PaletteScope | null): void {
+    if (sameScope(current, next)) return;
+    current = next;
+    for (const listener of listeners) listener();
+}
+
+export function getPaletteScope(): PaletteScope | null {
+    return current;
+}
+
+function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+}
+
+/** The published scope; `null` on the server and outside a workspace. */
+export function usePaletteScope(): PaletteScope | null {
+    return useSyncExternalStore(subscribe, getPaletteScope, () => null);
+}

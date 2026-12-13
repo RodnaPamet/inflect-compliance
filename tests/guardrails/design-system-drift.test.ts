@@ -47,6 +47,19 @@ const MIGRATED_PAGES = [
     'processes/agents/[agentId]/flow/page.tsx',
     'processes/agents/[agentId]/flow/AgentFlowClient.tsx',
     'admin/modules/ModulesClient.tsx',
+    // Inflect Business P01 — the CRM and ERP homes and their first slices,
+    // design-system-native from birth: semantic tokens only; DashboardLayout /
+    // EntityListPage / KpiCard / MetricCard / StatusBadge / EmptyState / Sheet
+    // primitives, no raw palette greys, no legacy btn/badge classes. Promoted on
+    // landing rather than counted as debt they never incurred.
+    'crm/page.tsx',
+    'crm/CrmOverview.tsx',
+    'crm/accounts/page.tsx',
+    'crm/accounts/AccountsClient.tsx',
+    'erp/page.tsx',
+    'erp/ErpOverview.tsx',
+    'erp/accounting/page.tsx',
+    'erp/accounting/AccountingClient.tsx',
     // Identity write journal (#2877 f52) — the surface for what a disable
     // replaced and which writes never settled. Design-system-native from
     // birth: semantic tokens only (content/surface/space), Card / Heading /

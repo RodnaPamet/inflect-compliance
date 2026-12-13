@@ -22372,5 +22372,124 @@
     "addedBy": "Added by {name} · {at}",
     "someone": "someone",
     "remove": "Remove"
+  },
+  "modules": {
+    "switcherTitle": "Modules",
+    "switcherLabel": "Switch module",
+    "names": {
+      "GRC": "Compliance",
+      "CRM": "CRM",
+      "ERP": "ERP"
+    },
+    "preview": {
+      "badge": "Preview",
+      "notice": "Preview with synthetic data. Nothing here is a real record, and nothing is sent anywhere."
+    },
+    "guard": {
+      "checking": "Checking access to this module…",
+      "refusedTitle": "This module isn't available",
+      "refusedBody": "This workspace doesn't hold this module, or your access to it has changed. Nothing from it is shown.",
+      "unconfirmedTitle": "Couldn't confirm access",
+      "unconfirmedBody": "The module's content stays hidden until access is confirmed.",
+      "retry": "Try again",
+      "backHome": "Go to the dashboard"
+    },
+    "crm": {
+      "nav": {
+        "home": "Overview",
+        "accounts": "Accounts"
+      },
+      "overview": {
+        "title": "CRM",
+        "description": "Customer accounts and opportunities, as a preview.",
+        "kpiAccounts": "Accounts",
+        "kpiActive": "Active",
+        "kpiProspects": "Prospects",
+        "kpiOpenOpportunities": "Open opportunities",
+        "openAccounts": "Open accounts"
+      },
+      "accounts": {
+        "title": "Accounts",
+        "description": "{total, plural, one {# synthetic account} other {# synthetic accounts}}",
+        "searchPlaceholder": "Search accounts…",
+        "colName": "Account",
+        "colSegment": "Segment",
+        "colCountry": "Country",
+        "colStatus": "Status",
+        "colOpportunities": "Open opportunities",
+        "colLastActivity": "Last activity",
+        "colPipeline": "Pipeline value",
+        "resourceSingular": "account",
+        "resourcePlural": "accounts",
+        "emptyTitle": "No accounts",
+        "emptyDesc": "This preview holds no accounts.",
+        "emptyMatchingTitle": "No matching accounts",
+        "emptyMatchingDesc": "Try a different search or filter.",
+        "filters": {
+          "status": "Status",
+          "statusDesc": "Where the relationship stands",
+          "segment": "Segment",
+          "segmentDesc": "What kind of customer it is"
+        },
+        "status": {
+          "PROSPECT": "Prospect",
+          "ACTIVE": "Active",
+          "DORMANT": "Dormant"
+        },
+        "segment": {
+          "SME": "Small business",
+          "ENTERPRISE": "Enterprise",
+          "PUBLIC": "Public sector"
+        },
+        "detail": {
+          "synthetic": "Synthetic record",
+          "close": "Close"
+        }
+      }
+    },
+    "erp": {
+      "nav": {
+        "home": "Overview",
+        "accounting": "Accounting"
+      },
+      "overview": {
+        "title": "ERP",
+        "description": "Accounting from synthetic entries, as a preview.",
+        "kpiAccounts": "Ledger accounts",
+        "kpiDebit": "Total debit",
+        "kpiCredit": "Total credit",
+        "kpiBalance": "Trial balance",
+        "balanced": "Balanced",
+        "unbalanced": "Out of balance",
+        "openAccounting": "Open accounting"
+      },
+      "accounting": {
+        "title": "Accounting",
+        "description": "Trial balance of {total, plural, one {# ledger account} other {# ledger accounts}}, from synthetic entries. Nothing is posted.",
+        "searchPlaceholder": "Search ledger accounts…",
+        "colCode": "Code",
+        "colName": "Account",
+        "colClass": "Class",
+        "colDebit": "Debit",
+        "colCredit": "Credit",
+        "resourceSingular": "ledger account",
+        "resourcePlural": "ledger accounts",
+        "emptyTitle": "No ledger accounts",
+        "emptyDesc": "This preview holds no ledger accounts.",
+        "emptyMatchingTitle": "No matching ledger accounts",
+        "emptyMatchingDesc": "Try a different search or filter.",
+        "filters": {
+          "class": "Class",
+          "classDesc": "Section of the chart of accounts"
+        },
+        "class": {
+          "ASSET": "Assets",
+          "LIABILITY": "Liabilities",
+          "EQUITY": "Equity",
+          "INCOME": "Income",
+          "EXPENSE": "Expenses"
+        }
+      }
+    }
   }
 }

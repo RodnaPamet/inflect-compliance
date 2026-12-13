@@ -36,6 +36,7 @@ import {
     readArchivedBaseline,
     routePopulation,
     readOwnershipMap,
+    reservedProbesOffDisk,
     serializeBaseline,
     tenantRolesInSchema,
     writeArchivedBaseline,
@@ -56,7 +57,8 @@ describe('the computed baseline', () => {
         const kinds = new Set(computed.rows.map((r) => r.surface));
         expect([...kinds].sort()).toEqual(['api', 'door', 'flat', 'org-api', 'org-page', 'page', 'public', 'role']);
         const routeRows = computed.rows.filter((r) => r.surface !== 'door' && r.surface !== 'role');
-        const expected = routePopulation().reduce((n, r) => n + r.methods.length, 0) + reserved.length * 4;
+        const probes = reservedProbesOffDisk(reserved);
+        const expected = [...routePopulation(), ...probes].reduce((n, r) => n + r.methods.length, 0);
         expect(routeRows.length).toBe(expected);
         expect(routeRows.length).toBeGreaterThan(1200);
     });
@@ -161,17 +163,36 @@ describe('what the baseline says about the legacy profiles', () => {
     });
 });
 
-describe('the reserved CRM and ERP roots, before the module gate (P01)', () => {
-    // This is the hole P01 closes: the Compliance edition admits every tenant
-    // path, so a CRM or ERP route registered today would reach every
-    // Compliance and ungrouped workspace. The rows are in the archive so the
-    // P01 pull request shows the change to REFUSE row by row.
-    it.each(reserved)('%s: Compliance and ungrouped admit it, an audit firm refuses it', (root) => {
+describe('the reserved CRM and ERP roots, behind the module gate (P01.1)', () => {
+    // P00 archived these rows as ADMIT for Compliance and ungrouped: the
+    // Compliance edition admits every tenant path, so a CRM or ERP route would
+    // have reached every such workspace. The module gate is asked first, and no
+    // legacy profile holds a grant, so every profile refuses them now.
+    it.each(reserved)('%s: every legacy profile refuses it', (root) => {
         for (const id of [`page:${root}`, `page:${root}/[probe]`, `api:${root}/[probe] GET`, `api:${root}/[probe] POST`]) {
             expect({ id, decisions: decisionsOf(id) }).toEqual({
                 id,
-                decisions: { ungrouped: 'ADMIT', compliance: 'ADMIT', 'audit-firm': 'REFUSE' },
+                decisions: { ungrouped: 'REFUSE', compliance: 'REFUSE', 'audit-firm': 'REFUSE' },
             });
+        }
+    });
+
+    it('every row under a reserved root, real route or probe, refuses every legacy profile (P01.3 onward)', () => {
+        // The invariant every module phase leans on: a CRM or ERP page or API
+        // added later lands as rows here, and no legacy workspace reaches any
+        // of them. A row that admits a legacy profile is a module route the
+        // gate does not hold, whatever the pull request says about it.
+        const under = computed.rows.filter((r) => !r.surface.startsWith('org-') && reserved.includes(r.key.split('/')[0]));
+        expect(under.length).toBeGreaterThanOrEqual(reserved.length * 4);
+        const admitting = under
+            .filter((r) => LEGACY_PROFILES.some((p) => r.decisions[p.name] !== 'REFUSE'))
+            .map((r) => `${r.id} ${LEGACY_PROFILES.map((p) => r.decisions[p.name]).join(',')}`);
+        expect(admitting).toEqual([]);
+    });
+
+    it('the first CRM and ERP slices are on disk as their own rows (P01.3)', () => {
+        for (const id of ['page:crm/accounts', 'api:crm/accounts GET', 'api:crm/access GET', 'page:erp/accounting', 'api:erp/accounting GET', 'api:erp/access GET']) {
+            expect({ id, present: byId.has(id) }).toEqual({ id, present: true });
         }
     });
 });
