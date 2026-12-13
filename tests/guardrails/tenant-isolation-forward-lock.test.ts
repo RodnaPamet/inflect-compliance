@@ -224,6 +224,13 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CrmIntakeFormVersion: 'tests/integration/crm-intake.test.ts',
     CrmIntakeSubmission: 'tests/integration/crm-intake.test.ts',
     CrmConsentEvent: 'tests/integration/crm-intake.test.ts',
+    // Inflect Business P03.3 — CSV import: with RLS live, B reads none of A's
+    // imports, rows, aliases or journal and plants none; an import commits
+    // only into its own workspace.
+    CrmImportBatch: 'tests/integration/crm-import.test.ts',
+    CrmImportRow: 'tests/integration/crm-import.test.ts',
+    CrmImportAlias: 'tests/integration/crm-import.test.ts',
+    CrmImportJournalEntry: 'tests/integration/crm-import.test.ts',
 };
 
 /**

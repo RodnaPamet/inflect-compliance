@@ -5113,6 +5113,34 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   until P04. The screens' value lists mirror the server's enums
   (`tests/unit/crm/screen-value-lists.test.ts`); one form adds and edits each
   record kind, so each carries one primary.
+- **CRM's CSV import** (P03.3a, `src/lib/crm/import-{file,fields,rows}.ts`,
+  `usecases/crm/import{s,-plan,-commit}.ts`). Staging takes `crm.import`
+  and a stable import key: the same bytes, kind, source and reading under the
+  key return the batch (`replayed`), anything else is 409
+  `CRM_IMPORT_KEY_REUSED`. The file is read ONCE at staging (encoding by BOM,
+  strict UTF-8, else windows-1251 by RUNS of high bytes, else 1252, with
+  `encodingCertain: false`); cells live encrypted on `CrmImportRow`. Mapping
+  is the dry run: `planCrmImport` plans every row with batched reads only
+  (alias of the same source, then a VERIFIED identifier, or address AND name
+  key; anything weaker is NEEDS_REVIEW; visibility wheres on every read, so a
+  private record is never matched, suggested or named). A row's identity
+  decision (`decideCrmImportRow`) is recorded once, with who and when; a
+  SAME_AS_LINE row waits until its partner commits. Commit is chunked, takes
+  the batch lock then the source lock, and is idempotent by row status, so a
+  retry or two requests at once create each record once; an alias written by
+  an earlier row wins over a CREATE plan. A match never overwrites a field:
+  it adds identifiers (unverified), links and aliases. An import writes no
+  GRANTED consent, ever: an opt-out cell records one `*` withdrawal
+  (`IMPORTED_OPT_OUT`) unless the latest fact already is one, and an opt-out
+  column whose header reads as consent is refused
+  (`CRM_IMPORT_CONSENT_COLUMN`). Every effect is a `CrmImportJournalEntry`
+  (one-way, no DELETE for `app_user`); reversal pauses the batch, undoes
+  links, identifiers and aliases newest first, then deletes a created record
+  only where its version, links, identifiers, aliases, converted leads and
+  timeline are still the batch's own (`changedCreatedRecords`), keeps the
+  rest as KEPT_CHANGED for review, and never undoes a withdrawal
+  (KEPT_SUPPRESSION). Rejects export through `toCsv`, so a formula cell is
+  neutralised.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

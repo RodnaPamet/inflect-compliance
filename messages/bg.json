@@ -20662,7 +20662,16 @@
       "CRM_LEAD_QUALIFIED": "Квалифициран потенциален клиент",
       "CRM_NOTE_ADDED": "Добавена бележка в продажбите",
       "CRM_PERSON_CREATED": "Създаден контакт",
-      "CRM_PERSON_UPDATED": "Променен контакт"
+      "CRM_PERSON_UPDATED": "Променен контакт",
+      "CRM_IMPORT_STAGED": "Качен файл за импорт в продажбите",
+      "CRM_IMPORT_MAPPED": "Съпоставени колони за импорт в продажбите",
+      "CRM_IMPORT_ROW_DECIDED": "Решение за ред от импорт в продажбите",
+      "CRM_IMPORT_PAUSED": "Импортът в продажбите е спрян временно",
+      "CRM_IMPORT_RESUMED": "Импортът в продажбите е подновен",
+      "CRM_IMPORT_COMMITTED": "Записани редове от импорт в продажбите",
+      "CRM_IMPORT_REVERSAL_STARTED": "Започнато отменяне на импорт в продажбите",
+      "CRM_IMPORT_REVERSED": "Импортът в продажбите е отменен",
+      "CRM_IMPORT_REJECTS_EXPORTED": "Изтеглени отхвърлени редове от импорт в продажбите"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -21005,7 +21014,11 @@
       "crm_intake_form": "Форма за запитвания",
       "crm_intake_form_version": "Версия на форма за запитвания",
       "crm_intake_submission": "Запитване от форма",
-      "crm_consent_event": "Запис за съгласие за контакт"
+      "crm_consent_event": "Запис за съгласие за контакт",
+      "crm_import_batch": "Импорт в продажбите",
+      "crm_import_row": "Ред от импорт в продажбите",
+      "crm_import_alias": "Псевдоним от импорт в продажбите",
+      "crm_import_journal_entry": "Запис в дневника на импорт в продажбите"
     }
   },
   "workspaceText": {
@@ -22855,7 +22868,8 @@
           "LEAD_DISQUALIFIED": "Запитването е отхвърлено",
           "LEAD_CONVERTED": "Запитването е превърнато в клиент",
           "NOTE": "Бележка",
-          "ENQUIRY_RECEIVED": "Получено още едно запитване"
+          "ENQUIRY_RECEIVED": "Получено още едно запитване",
+          "PERSON_UNLINKED": "Лице премахнато от акаунт"
         }
       },
       "search": {
