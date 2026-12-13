@@ -311,6 +311,8 @@ export const SUBPAGES: readonly string[] = [
     // CRM (Inflect Business P03.2b): a lead, an account and a person each
     // open from a CRM list or another CRM record, never from the rail.
     '/crm/accounts/[accountId]',
+    '/crm/imports',
+    '/crm/imports/[importId]',
     '/crm/leads/[leadId]',
     '/crm/people/[personId]',
 

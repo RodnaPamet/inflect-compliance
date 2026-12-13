@@ -257,6 +257,7 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     // the usecase decided and returns.
     'src/app-layer/jobs/agent-run-execute.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-365-work-iq-tool-review.ts — identifier bound elsewhere',
+    'src/app-layer/usecases/agent-365-work-iq-write-approval.ts — identifier bound elsewhere',
     // ── THE FLUE ENGINE'S THREE SINKS ───────────────────────────────────────
     //
     // The kind to read carefully here is `runtime-start.ts`'s: a HELPER kind
@@ -991,19 +992,24 @@ const SINK_FLOOR = 30;
 // bound elsewhere`, in `workflow-runs.ts`: the Work IQ claim's log line carries
 // the new run's id and the claim's closed outcome code. Nothing a member,
 // Microsoft or a model wrote reaches it.
-// 268 -> 275 on 2026-12-13 (#6341, Agent 365 step 6b). Seven holes, all
+// 268 -> 271 on 2026-12-13 (#6340, Agent 365 step 5b4b). Three holes, all
+// `identifier bound elsewhere`, in `agent-365-work-iq-write-approval.ts`: its
+// failure audit row carries the proposal id (a parameter) and a closed outcome
+// and code, and its warn line the proposal id and an error class name of ours.
+// No token, nothing Microsoft wrote and no proposal payload reaches a sink.
+// 271 -> 278 on 2026-12-13 (#6341, Agent 365 step 6b). Seven holes, all
 // `identifier bound elsewhere`, in `agent-365-messages.ts`: the door's warn
 // line (the workspace id and a closed code from the check that refused) and
 // the decision's two audit rows (the record's id, the identity's and agent's
 // ids, the member's id where there is one, closed codes). Every field is named
 // at the sink; the first draft spread a field bag and conditional objects, and
 // those were removed rather than registered. The message itself reaches no sink.
-// 275 -> 276 on 2026-12-13 (#6341, Agent 365 step 6c). One hole, `identifier
+// 278 -> 279 on 2026-12-13 (#6341, Agent 365 step 6c). One hole, `identifier
 // bound elsewhere`, in `agent-365-message-replies.ts`: the sweep's warn lines
 // carry the workspace id, the reply's id, a closed refusal code and the name of
 // the host a refused reply would have gone to. The reply's text is composed
 // after them and reaches no sink.
-const MEASURED_HOLES = 276;
+const MEASURED_HOLES = 279;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field

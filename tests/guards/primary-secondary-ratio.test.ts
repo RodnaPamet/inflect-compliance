@@ -547,7 +547,15 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Lead" and "Account" triggers and the lead page's "Convert" only open their
 // dialogs and are secondary (the #3687 key-dialog trigger precedent). Net
 // change: zero.
-const MAX_PRIMARY_COUNT = 173;
+// 2026-12-13 — Inflect Business P03.3c CRM import screens: 173 -> 176, three
+// genuinely-earned primaries. Two dialogs save from their LAST action, the
+// primary `modal-action-order` requires: the upload ("Read the file") and the
+// identity decision on a flagged row ("Save decision"). The third is the
+// import page's one act, "Commit", shown only while there is something to
+// commit. The columns panel's "Check the rows" is an inline section submit and
+// secondary (the #6039 and #6287 precedent), and the list's "Import" trigger
+// only opens its dialog and is secondary (the #3687 precedent).
+const MAX_PRIMARY_COUNT = 176;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

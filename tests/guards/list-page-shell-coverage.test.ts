@@ -186,6 +186,11 @@ const EXEMPTIONS: Record<string, string> = {
     // Inflect Business P03.2b — a CRM account's People tab.
     'crm/accounts/[accountId]/AccountProfileClient.tsx':
         'detail page — DataTable is the inner people sub-table of one CRM account',
+    // Inflect Business P03.3c — a CRM import's Rows and Kept tabs.
+    'crm/imports/[importId]/ImportRowsPanel.tsx':
+        'detail page — DataTable is the inner rows sub-table of one CRM import',
+    'crm/imports/[importId]/ImportKeptPanel.tsx':
+        'detail page — DataTable is the inner kept-records sub-table of one CRM import reversal',
 
     // Asset 360° detail page mounts DataTable for the Vulnerabilities
     // sub-tab. Detail page (EntityDetailLayout), not a list page.

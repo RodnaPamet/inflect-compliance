@@ -122,6 +122,10 @@ const EXEMPTIONS: Record<string, string> = {
         "Detail-page documents sub-table (R11-PR7) — fixed scope (documents attached to this one vendor); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/crm/accounts/[accountId]/AccountProfileClient.tsx":
         "Detail-page People sub-table (Inflect Business P03.2b) — fixed scope (the people linked to one CRM account, at most 200); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/crm/imports/[importId]/ImportRowsPanel.tsx":
+        "Detail-page rows sub-table of one CRM import (Inflect Business P03.3c) — one status filter read by the server; not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/crm/imports/[importId]/ImportKeptPanel.tsx":
+        "Detail-page sub-table (Inflect Business P03.3c) — the records one CRM import reversal kept; fixed scope, not a faceted-filter surface.",
     // B4 (2026-06-07): the controls DETAIL page no longer has a DataTable —
     // the legacy 'Control tasks' sub-table was removed when the Tasks tab
     // was aligned to Asset/Risk (a single LinkedTasksPanel). It's no longer

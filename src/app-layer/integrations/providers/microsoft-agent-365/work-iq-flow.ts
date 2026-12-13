@@ -48,18 +48,22 @@ export interface WorkIqOAuthFlow {
     /**
      * What the sign-in is for. `RUN`: a member's token for their next run
      * (5a). `TOOL_REVIEW`: a reviewer reading a Work IQ server's tools (5b2),
-     * for the connection in `connectionId`. One callback serves both, so the
+     * for the connection in `connectionId`. `APPROVE_WRITE`: a person
+     * approving a Work IQ write, which is sent on their own token (5b4b), for
+     * the proposal in `proposalId`. One callback serves all three, so the
      * customer's sign-in app needs one redirect URI. A cookie written before
      * the field existed reads as `RUN`.
      */
     purpose: WorkIqFlowPurpose;
-    /** The Work IQ server connection a `TOOL_REVIEW` reads; null for `RUN`. */
+    /** The Work IQ server connection a `TOOL_REVIEW` reads; null otherwise. */
     connectionId: string | null;
+    /** The proposal an `APPROVE_WRITE` approves; null otherwise. */
+    proposalId: string | null;
     codeVerifier: string;
     exp: number;
 }
 
-export type WorkIqFlowPurpose = 'RUN' | 'TOOL_REVIEW';
+export type WorkIqFlowPurpose = 'RUN' | 'TOOL_REVIEW' | 'APPROVE_WRITE';
 
 export type WorkIqFlowRefusal = 'ABSENT' | 'FORGED' | 'MALFORMED' | 'EXPIRED' | 'STATE_MISMATCH' | 'VERIFIER_INVALID';
 
@@ -102,6 +106,7 @@ export function prepareWorkIqOAuthFlow(
         agentId?: string | null;
         purpose?: WorkIqFlowPurpose;
         connectionId?: string | null;
+        proposalId?: string | null;
     },
     now: () => number = Date.now,
 ): { state: string; codeChallenge: string; bind(res: NextResponse): void } {
@@ -110,6 +115,8 @@ export function prepareWorkIqOAuthFlow(
     const purpose: WorkIqFlowPurpose = input.purpose ?? 'RUN';
     const connectionId = purpose === 'TOOL_REVIEW' ? (input.connectionId ?? '') : null;
     if (connectionId !== null && !ID_SHAPE.test(connectionId)) throw new Error('work iq flow: invalid connection id');
+    const proposalId = purpose === 'APPROVE_WRITE' ? (input.proposalId ?? '') : null;
+    if (proposalId !== null && !ID_SHAPE.test(proposalId)) throw new Error('work iq flow: invalid proposal id');
     const codeVerifier = randomBytes(32).toString('base64url');
     const flow: WorkIqOAuthFlow = {
         id: randomBytes(24).toString('base64url'),
@@ -118,6 +125,7 @@ export function prepareWorkIqOAuthFlow(
         agentId,
         purpose,
         connectionId,
+        proposalId,
         codeVerifier,
         exp: Math.floor(now() / 1000) + WORK_IQ_FLOW_TTL_SECONDS,
     };
@@ -174,12 +182,24 @@ export function readWorkIqOAuthFlow(
     }
     // Absent on a cookie written before tool reviews existed: a run sign-in.
     const purpose: WorkIqFlowPurpose | null =
-        parsed.purpose === undefined || parsed.purpose === 'RUN' ? 'RUN' : parsed.purpose === 'TOOL_REVIEW' ? 'TOOL_REVIEW' : null;
+        parsed.purpose === undefined || parsed.purpose === 'RUN'
+            ? 'RUN'
+            : parsed.purpose === 'TOOL_REVIEW' || parsed.purpose === 'APPROVE_WRITE'
+              ? parsed.purpose
+              : null;
     const connectionId =
         purpose === 'TOOL_REVIEW' && typeof parsed.connectionId === 'string' && ID_SHAPE.test(parsed.connectionId)
             ? parsed.connectionId
             : null;
-    if (purpose === null || (purpose === 'TOOL_REVIEW' && connectionId === null)) {
+    const proposalId =
+        purpose === 'APPROVE_WRITE' && typeof parsed.proposalId === 'string' && ID_SHAPE.test(parsed.proposalId)
+            ? parsed.proposalId
+            : null;
+    if (
+        purpose === null ||
+        (purpose === 'TOOL_REVIEW' && connectionId === null) ||
+        (purpose === 'APPROVE_WRITE' && proposalId === null)
+    ) {
         return refuse('MALFORMED', slug, agentId);
     }
     if (parsed.exp < Math.floor(now() / 1000)) return refuse('EXPIRED', slug, agentId);
@@ -193,7 +213,7 @@ export function readWorkIqOAuthFlow(
     if (typeof parsed.codeVerifier !== 'string' || !PKCE_VERIFIER_SHAPE.test(parsed.codeVerifier)) {
         return refuse('VERIFIER_INVALID', slug, agentId);
     }
-    return { ok: true, flow: { ...(parsed as WorkIqOAuthFlow), agentId, purpose, connectionId } };
+    return { ok: true, flow: { ...(parsed as WorkIqOAuthFlow), agentId, purpose, connectionId, proposalId } };
 }
 
 /** Spend the flow: a callback answers once, whatever it answers. */

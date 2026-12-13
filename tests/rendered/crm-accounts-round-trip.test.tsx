@@ -11,6 +11,8 @@
  *   4. Opening a row goes to the account's profile.
  *   5. "Load more" appends the next page under the first.
  *   6. The "Account" trigger is offered only to somebody who may add one.
+ *   7. The list links to the imports only for somebody who holds the import
+ *      key (Inflect Business P03.3c).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -112,7 +114,7 @@ const FIRST: CrmPage<CrmAccountRow> = {
     nextCursor: null,
 };
 
-function renderList(opts: { search?: string; page?: CrmPage<CrmAccountRow>; mayCreate?: boolean } = {}) {
+function renderList(opts: { search?: string; page?: CrmPage<CrmAccountRow>; mayCreate?: boolean; mayImport?: boolean } = {}) {
     mockSearch = opts.search ?? '';
     // The filter context reads the address bar itself.
     window.history.replaceState({}, '', `/t/acme/crm/accounts${mockSearch ? `?${mockSearch}` : ''}`);
@@ -125,6 +127,7 @@ function renderList(opts: { search?: string; page?: CrmPage<CrmAccountRow>; mayC
             initialPath={accountListPath(query)}
             initialFilters={initialFilters}
             mayCreate={opts.mayCreate ?? true}
+            mayImport={opts.mayImport ?? false}
         />,
     );
 }
@@ -186,5 +189,15 @@ describe('the CRM customer list', () => {
         renderList({ mayCreate: false });
         expect(document.getElementById('crm-account-new')).toBeNull();
         expect(table().getByText('Sofia Bakery Ltd')).toBeInTheDocument();
+    });
+
+    it('links to the imports only for somebody who holds the import key', () => {
+        const { unmount } = renderList({ mayImport: false });
+        expect(document.getElementById('crm-account-imports')).toBeNull();
+        unmount();
+        renderList({ mayImport: true, mayCreate: false });
+        const link = document.getElementById('crm-account-imports');
+        expect(link?.getAttribute('href')).toBe('/t/acme/crm/imports');
+        expect(document.getElementById('crm-account-new')).toBeNull();
     });
 });

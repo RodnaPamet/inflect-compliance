@@ -59,9 +59,9 @@ const openAutomaticExternalWriteMock = jest.fn(async (..._a: unknown[]) => ({ jo
 jest.mock('@/app-layer/usecases/external-write-automatic', () => ({
     openAutomaticExternalWrite: (...a: unknown[]) => openAutomaticExternalWriteMock(...a),
 }));
-const sendWorkIqWriteInRunMock = jest.fn();
+const sendWorkIqWriteMock = jest.fn();
 jest.mock('@/app-layer/usecases/external-write-work-iq', () => ({
-    sendWorkIqWriteInRun: (...a: unknown[]) => sendWorkIqWriteInRunMock(...a),
+    sendWorkIqWrite: (...a: unknown[]) => sendWorkIqWriteMock(...a),
 }));
 
 // Work IQ (Agent 365 Step 5b3): the run's member token, exchanged by 5b1.
@@ -804,14 +804,14 @@ describe('a Work IQ tool is called as the run\'s member (Steps 5b3, 5b4)', () =>
     });
 
     it('at AUTOMATIC opens the row as any other, then sends it inside the run on the member\'s token', async () => {
-        sendWorkIqWriteInRunMock.mockResolvedValue({ outcome: 'APPLIED' });
+        sendWorkIqWriteMock.mockResolvedValue({ outcome: 'APPLIED' });
         const tool = await toolNamed('do_action');
         const out = (await tool.run(ctx, { action: 'send' })) as { content: Array<{ text: string }>; isError: boolean };
         expect(openAutomaticExternalWriteMock).toHaveBeenCalledWith(
             ctx,
             expect.objectContaining({ advertisedToolName: 'do_action', endpointUrl: WIQ_URL }),
         );
-        expect(sendWorkIqWriteInRunMock).toHaveBeenCalledWith(ctx, {
+        expect(sendWorkIqWriteMock).toHaveBeenCalledWith(ctx, {
             journalId: 'jrn_auto',
             transport: OBO,
             advertisedToolName: 'do_action',
@@ -822,7 +822,7 @@ describe('a Work IQ tool is called as the run\'s member (Steps 5b3, 5b4)', () =>
     });
 
     it('tells the model when an in-run send did not settle as applied', async () => {
-        sendWorkIqWriteInRunMock.mockResolvedValue({ outcome: 'INDETERMINATE', detail: 'No answer.' });
+        sendWorkIqWriteMock.mockResolvedValue({ outcome: 'INDETERMINATE', detail: 'No answer.' });
         const tool = await toolNamed('do_action');
         const out = (await tool.run(ctx, { action: 'send' })) as { content: Array<{ text: string }>; isError: boolean };
         expect(out.isError).toBe(true);
@@ -850,7 +850,7 @@ describe('a Work IQ tool is called as the run\'s member (Steps 5b3, 5b4)', () =>
         const [tool] = await resolveExternalReadTools(ctx, new Set([qualified]), NO_POLICY_CARD);
         const out = (await tool.run(ctx, {})) as { content: Array<{ text: string }> };
         expect(openAutomaticExternalWriteMock).toHaveBeenCalled();
-        expect(sendWorkIqWriteInRunMock).not.toHaveBeenCalled();
+        expect(sendWorkIqWriteMock).not.toHaveBeenCalled();
         expect(out.content[0].text).toMatch(/QUEUED FOR UNATTENDED DISPATCH/);
     });
 

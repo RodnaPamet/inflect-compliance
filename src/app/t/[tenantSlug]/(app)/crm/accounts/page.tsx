@@ -31,6 +31,7 @@ export default async function CrmAccountsPage({
             initialPath={accountListPath(query)}
             initialFilters={Object.fromEntries(Object.entries(query).filter(([, v]) => v)) as Record<string, string>}
             mayCreate={holdsCrmKey(ctx, 'accounts_manage')}
+            mayImport={holdsCrmKey(ctx, 'import')}
         />
     );
 }
