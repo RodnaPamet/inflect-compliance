@@ -153,7 +153,9 @@ describe('the switcher lists only what the workspace holds', () => {
         mockPathname = '/t/acme/crm';
         mount({ crm: true });
         const rail = mockLinkProps.filter((p) => /\/crm(\/|$)/.test(p.href));
-        expect(new Set(rail.map((p) => p.href))).toEqual(new Set(['/t/acme/crm', '/t/acme/crm/accounts']));
+        expect(new Set(rail.map((p) => p.href))).toEqual(
+            new Set(['/t/acme/crm', '/t/acme/crm/leads', '/t/acme/crm/accounts', '/t/acme/crm/search']),
+        );
         expect(rail.filter((p) => p.prefetch !== false)).toEqual([]);
     });
 });
@@ -163,7 +165,7 @@ describe('inside a module, the rail replaces the product sections', () => {
         mockPathname = '/t/acme/crm/accounts';
         const { container } = mount({ crm: true });
         const links = allLinks(container);
-        expect(links).toEqual(expect.arrayContaining(['/t/acme/crm', '/t/acme/crm/accounts']));
+        expect(links).toEqual(expect.arrayContaining(['/t/acme/crm', '/t/acme/crm/leads', '/t/acme/crm/accounts', '/t/acme/crm/search']));
         // The product's sections are gone: the only other links are the
         // switcher's way back to the product and the workspace settings link
         // below the sections, which every module shares.
@@ -182,19 +184,19 @@ describe('inside a module, the rail replaces the product sections', () => {
 });
 
 describe('a module remembers where the person left it', () => {
-    it('opens CRM at the remembered filtered list and open record', async () => {
+    it('opens CRM at the remembered filtered list', async () => {
         window.sessionStorage.setItem(
             moduleLocationKey('acme', 'user-1', 'CRM'),
-            '/t/acme/crm/accounts?status=ACTIVE&account=crm-acc-03',
+            '/t/acme/crm/accounts?status=CUSTOMER&q=bakery',
         );
         mount({ crm: true });
         await waitFor(() =>
-            expect(switcherLinks()).toEqual(['/t/acme/dashboard', '/t/acme/crm/accounts?status=ACTIVE&account=crm-acc-03']),
+            expect(switcherLinks()).toEqual(['/t/acme/dashboard', '/t/acme/crm/accounts?status=CUSTOMER&q=bakery']),
         );
     });
 
     it('ignores a remembered location of another person or another workspace', async () => {
-        window.sessionStorage.setItem(moduleLocationKey('acme', 'user-2', 'CRM'), '/t/acme/crm/accounts?status=DORMANT');
+        window.sessionStorage.setItem(moduleLocationKey('acme', 'user-2', 'CRM'), '/t/acme/crm/accounts?status=INACTIVE');
         window.sessionStorage.setItem(moduleLocationKey('acme', 'user-1', 'CRM'), '/t/beta/crm/accounts');
         mount({ crm: true });
         await waitFor(() => expect(switcherLinks()).toEqual(['/t/acme/dashboard', '/t/acme/crm']));

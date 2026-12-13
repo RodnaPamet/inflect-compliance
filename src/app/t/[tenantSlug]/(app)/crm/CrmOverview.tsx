@@ -1,40 +1,60 @@
 'use client';
 
 /**
- * The CRM module's dashboard (Inflect Business P01.2). Counts over the
- * synthetic preview, and the way into the accounts list.
+ * The CRM module's home (Inflect Business P03.2b). Every count is read with
+ * the caller's own scope, so it never counts a record the caller could not
+ * open; the review queue (open leads with no owner) is shown only to a sales
+ * manager, never as a zero to anybody else.
  */
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
-import { Building2, CircleDot, Handshake, Sparkles } from 'lucide-react';
+import { Building2, Inbox, MailQuestion, UserCheck, Handshake, Sparkles } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import KpiCard from '@/components/ui/KpiCard';
-import { StatusBadge } from '@/components/ui/status-badge';
+import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
-import type { CrmPreviewOverview } from '@/app-layer/usecases/crm/accounts-preview';
+import { Input } from '@/components/ui/input';
+import type { CrmOverview as CrmOverviewData } from '@/app-layer/usecases/crm/overview';
+import { useCrmHref, useCrmT } from './_shared/use-crm-ui';
 
-export function CrmOverview({ overview, tenantSlug }: { overview: CrmPreviewOverview; tenantSlug: string }) {
-    const t = useTranslations('modules');
+export function CrmOverview({ overview, managesTeam }: { overview: CrmOverviewData; managesTeam: boolean }) {
+    const t = useCrmT();
+    const href = useCrmHref();
     return (
         <DashboardLayout
             data-testid="crm-overview"
             header={{
                 title: t('crm.overview.title'),
                 description: t('crm.overview.description'),
-                meta: <StatusBadge variant="info">{t('preview.badge')}</StatusBadge>,
                 actions: (
-                    <Link href={`/t/${tenantSlug}/crm/accounts`} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-open-accounts">
-                        {t('crm.overview.openAccounts')}
-                    </Link>
+                    <div className="flex flex-wrap gap-compact">
+                        <Link href={href('crm/leads?status=OPEN')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-open-leads">
+                            {t('crm.overview.openLeads')}
+                        </Link>
+                        <Link href={href('crm/accounts')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-open-accounts">
+                            {t('crm.overview.openAccounts')}
+                        </Link>
+                    </div>
                 ),
             }}
         >
-            <p className="text-sm text-content-muted">{t('preview.notice')}</p>
-            <div className="grid grid-cols-1 gap-default sm:grid-cols-2 lg:grid-cols-4">
-                <KpiCard label={t('crm.overview.kpiAccounts')} value={overview.accounts} icon={Building2} id="crm-kpi-accounts" />
-                <KpiCard label={t('crm.overview.kpiActive')} value={overview.active} icon={CircleDot} id="crm-kpi-active" />
-                <KpiCard label={t('crm.overview.kpiProspects')} value={overview.prospects} icon={Sparkles} id="crm-kpi-prospects" />
-                <KpiCard label={t('crm.overview.kpiOpenOpportunities')} value={overview.openOpportunities} icon={Handshake} id="crm-kpi-opportunities" />
+            <form method="get" action={href('crm/search')} className="flex flex-col gap-compact sm:flex-row sm:items-end" role="search">
+                <label className="flex-1 space-y-tight text-sm">
+                    <span className="text-content-muted">{t('crm.search.label')}</span>
+                    <Input id="crm-overview-search" name="q" maxLength={200} placeholder={t('crm.search.placeholder')} autoComplete="off" />
+                </label>
+                <Button type="submit" variant="secondary" id="crm-overview-search-submit">
+                    {t('crm.search.submit')}
+                </Button>
+            </form>
+            <div className="grid grid-cols-1 gap-default sm:grid-cols-2 lg:grid-cols-3">
+                <KpiCard label={t('crm.overview.kpiOpenLeads')} value={overview.leads.open} icon={Inbox} id="crm-kpi-open-leads" />
+                <KpiCard label={t('crm.overview.kpiMyLeads')} value={overview.leads.mine} icon={UserCheck} id="crm-kpi-my-leads" />
+                {managesTeam && overview.leads.unassigned !== null && (
+                    <KpiCard label={t('crm.overview.kpiUnassigned')} value={overview.leads.unassigned} icon={MailQuestion} id="crm-kpi-unassigned" />
+                )}
+                <KpiCard label={t('crm.overview.kpiCustomers')} value={overview.accounts.CUSTOMER} icon={Handshake} id="crm-kpi-customers" />
+                <KpiCard label={t('crm.overview.kpiProspects')} value={overview.accounts.PROSPECT} icon={Sparkles} id="crm-kpi-prospects" />
+                <KpiCard label={t('crm.overview.kpiAccounts')} value={overview.accounts.total} icon={Building2} id="crm-kpi-accounts" />
             </div>
         </DashboardLayout>
     );

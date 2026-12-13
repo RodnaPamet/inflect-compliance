@@ -273,7 +273,8 @@ async function assertSameLeadReplay(db: PrismaTx, ctx: RequestContext, leadId: s
 }
 
 export interface ListCrmLeadsInput {
-    status?: CrmLeadStatus;
+    /** One status, or `OPEN` for every status still being worked (New and Qualified). */
+    status?: CrmLeadStatus | 'OPEN';
     /** `mine`: owned by the caller. `unassigned`: the review queue. Default: every lead the caller may see. */
     queue?: 'mine' | 'unassigned' | 'all';
     limit?: number;
@@ -298,7 +299,11 @@ export async function listCrmLeads(
             where: {
                 tenantId: ctx.tenantId,
                 AND: [visibleLeadWhere(ctx), queue],
-                ...(input.status ? { status: input.status } : {}),
+                ...(input.status === 'OPEN'
+                    ? { status: { in: OPEN_STATUSES } }
+                    : input.status
+                      ? { status: input.status }
+                      : {}),
             },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: take + 1,

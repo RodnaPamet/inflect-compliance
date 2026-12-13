@@ -47,11 +47,11 @@ stays isolated, and what each module may assume about the others.
   APIs, rail, permission keys, jobs, search providers), GRC and Audit as tagged
   in place by the ownership map, and the platform services once.
   `tests/unit/module-registry.test.ts` holds each manifest equal to disk.
-- **Two synthetic slices sit behind the gate (P01.3).** `crm` (overview,
-  `crm/accounts`) and `erp` (overview, `erp/accounting`, a balanced trial
-  balance), with an access probe and a read API per module. Every row is an
-  invented fixture in `src/app-layer/usecases/{crm,erp}/preview-fixtures.ts`:
-  no model, permission key or job exists for either module yet. Each usecase
+- **ERP's synthetic slice sits behind the gate (P01.3).** `erp` (overview,
+  `erp/accounting`, a balanced trial balance), with an access probe and a read
+  API. Every row is an invented fixture in
+  `src/app-layer/usecases/erp/preview-fixtures.ts`. CRM had the same slice
+  until P03.2b replaced it with its real records. Each usecase
   asks the module's data gate itself (`assertTenantHoldsModule`), so a caller
   that reached it another way still gets `MODULE_NOT_GRANTED`. The ownership
   map gives both roots to their modules and keeps them reserved: every route
@@ -126,8 +126,12 @@ stays isolated, and what each module may assume about the others.
   customer and one conversion event; a verified company number is held once
   per workspace, and a lead naming one converts into its holder. Contact
   details are encrypted, with keyed lookup hashes in CRM's own domain. The
-  records are reached through CRM's API (P03.2a); the CRM pages still show
-  the P01 preview until P03.2b replaces it.
+  records are reached through CRM's API (P03.2a) and its pages (P03.2b): the
+  CRM home's counts, the lead inbox and a lead's page (qualify, assign,
+  disqualify, convert), the customer list, an account's profile (Details,
+  People, Timeline, Deals, Documents; Deals arrives with P04's pipeline), a
+  person's profile, and CRM search. Conversion offers an account holding the
+  lead's verified company number first and names the rest as suggestions.
 - **CRM takes enquiries from the public (P03.1b).** A workspace publishes a
   versioned intake form; the public endpoint `/api/crm-intake/<publicId>`
   takes submissions without a session. The workspace, version, source and

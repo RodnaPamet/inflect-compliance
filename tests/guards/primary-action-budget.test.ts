@@ -139,7 +139,9 @@ const PRIMARY_BUDGET: Record<string, number> = {
     // region with a legitimate primary confirm (the header-cluster Publish mirror
     // is demoted to secondary since the canonical primary lives on the version card).
     "src/app/t/[tenantSlug]/(app)/policies/[policyId]/page.tsx": 4,
-    "src/app/t/[tenantSlug]/(app)/admin/vendor-templates/[templateId]/VendorTemplateBuilderClient.tsx": 4,
+    // 4 -> 2 (Inflect Business P03.2b): the "Add section" submit and the
+    // inline question form's submit, adds inside a section, are secondary.
+    "src/app/t/[tenantSlug]/(app)/admin/vendor-templates/[templateId]/VendorTemplateBuilderClient.tsx": 2,
     // #4727 — the default pack's Pack button, and the edit dialog's Save:
     // the cycle's name and audit period are now editable, in a dialog region
     // of their own.
@@ -153,7 +155,9 @@ const PRIMARY_BUDGET: Record<string, number> = {
     // secondary — it sits beside the form's own primary submit and reads
     // "Cancel" while the form is open, and a Cancel is never primary. It paid
     // for one of the harness tab's primaries under the product-wide ceiling.
-    "src/app/t/[tenantSlug]/(app)/tests/runs/[runId]/page.tsx": 3,
+    // 3 -> 2 (Inflect Business P03.2b): the evidence form's submit, a line
+    // added to the list below it, is secondary.
+    "src/app/t/[tenantSlug]/(app)/tests/runs/[runId]/page.tsx": 2,
     // 3 page-level primaries + 1 for the close-resolution Modal's
     // confirm CTA (a distinct modal region added when terminal status
     // changes started prompting for a resolution note) + 2 for the
@@ -170,7 +174,9 @@ const PRIMARY_BUDGET: Record<string, number> = {
     // watching, is secondary in both states — a personal notification
     // preference, its state carried by its label and `aria-pressed` — paying
     // for the tenant-skill editor's save under the product-wide ceiling.
-    "src/app/t/[tenantSlug]/(app)/tasks/[taskId]/page.tsx": 3,
+    // 3 -> 2 (Inflect Business P03.2b): the comment form's Post, a line added
+    // to the thread above it, is secondary.
+    "src/app/t/[tenantSlug]/(app)/tasks/[taskId]/page.tsx": 2,
     // 2026-10-04 census 3 -> 4. Three ternary variant sites plus three literal
     // primaries; one ternary branch was invisible to the old regex.
     // 4 -> 3 (#4852): a row's "Save & accept", shown while that row is being

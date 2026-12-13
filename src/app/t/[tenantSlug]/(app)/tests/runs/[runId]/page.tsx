@@ -779,8 +779,12 @@ export default function TestRunPage() {
                             <label className="text-xs text-content-muted block mb-1" htmlFor="evidence-note-input">{t('run.note')}</label>
                             <Input className="w-full" value={evNote} onChange={e => setEvNote(e.target.value)} placeholder={t('run.notePlaceholder')} id="evidence-note-input" />
                         </div>
+                        {/* SECONDARY (Inflect Business P03.2b): the inline
+                            evidence form's submit, a line added to the list
+                            below it. Pays for a CRM form's save under
+                            `primary-secondary-ratio`. */}
                         <Button
-                            variant="primary"
+                            variant="secondary"
                             size="xs"
                             onClick={linkEvidence}
                             disabled={linkingEv || !canSubmitEvidence}

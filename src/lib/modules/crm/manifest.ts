@@ -10,7 +10,15 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
     owner: 'CRM product lead',
     root: 'crm',
     home: 'crm',
-    pages: ['crm', 'crm/accounts'],
+    pages: [
+        'crm',
+        'crm/accounts',
+        'crm/accounts/[accountId]',
+        'crm/leads',
+        'crm/leads/[leadId]',
+        'crm/people/[personId]',
+        'crm/search',
+    ],
     apis: [
         'crm/access',
         'crm/accounts',
@@ -41,7 +49,9 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
     orgPages: ['crm'],
     navigation: [
         { href: 'crm', labelKey: 'crm.nav.home' },
+        { href: 'crm/leads', labelKey: 'crm.nav.leads' },
         { href: 'crm/accounts', labelKey: 'crm.nav.accounts' },
+        { href: 'crm/search', labelKey: 'crm.nav.search' },
     ],
     permissions: ['crm.view', 'crm.leads_manage', 'crm.accounts_manage', 'crm.team_manage', 'crm.import', 'crm.forms_manage'],
     jobs: [],

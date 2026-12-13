@@ -1,0 +1,51 @@
+import { notFound } from 'next/navigation';
+import { getTenantCtx } from '@/app-layer/context';
+import { getCrmAccount } from '@/app-layer/usecases/crm/accounts';
+import { holdsCrmKey } from '@/app-layer/usecases/crm/policy';
+import { listCrmTimeline } from '@/app-layer/usecases/crm/timeline';
+import { NotFoundError } from '@/lib/errors/types';
+import { accountRowOf, timelineRowOf } from '../../_shared/crm-ui';
+import { AccountProfileClient } from './AccountProfileClient';
+
+export const dynamic = 'force-dynamic';
+
+const TIMELINE_CAP = 100;
+
+/**
+ * One CRM account's profile (Inflect Business P03.2b). Read through the
+ * usecase the API uses, so a private account of somebody else is a 404 here
+ * as there. Changes are offered only to a caller the server would let make
+ * them: `crm.accounts_manage`, and for a private account its owner.
+ */
+export default async function CrmAccountPage({ params }: { params: Promise<{ tenantSlug: string; accountId: string }> }) {
+    const { tenantSlug, accountId } = await params;
+    const ctx = await getTenantCtx({ tenantSlug });
+    let account;
+    try {
+        account = await getCrmAccount(ctx, accountId);
+    } catch (err) {
+        if (err instanceof NotFoundError) notFound();
+        throw err;
+    }
+    const timeline = await listCrmTimeline(ctx, { accountId }, { limit: TIMELINE_CAP });
+    const mayEdit =
+        holdsCrmKey(ctx, 'accounts_manage') && (account.visibility === 'TEAM' || account.ownerUserId === ctx.userId);
+    return (
+        <AccountProfileClient
+            account={accountRowOf(account)}
+            identifiers={account.identifiers.map((i) => ({
+                id: i.id,
+                kind: i.kind,
+                jurisdiction: i.jurisdiction,
+                value: i.value,
+                verified: i.verified,
+                verifiedAt: i.verifiedAt ? i.verifiedAt.toISOString() : null,
+            }))}
+            people={account.people}
+            convertedFromLeadIds={account.convertedFromLeadIds}
+            timeline={timeline.items.map(timelineRowOf)}
+            timelineCapped={timeline.nextCursor !== null}
+            mayEdit={mayEdit}
+        />
+    );
+}
