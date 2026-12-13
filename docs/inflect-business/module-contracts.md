@@ -125,8 +125,9 @@ stays isolated, and what each module may assume about the others.
   lead claims it once, so a repeated or concurrent conversion yields one
   customer and one conversion event; a verified company number is held once
   per workspace, and a lead naming one converts into its holder. Contact
-  details are encrypted, with keyed lookup hashes in CRM's own domain. No
-  route or page reads them yet: the P01 preview still serves the CRM pages.
+  details are encrypted, with keyed lookup hashes in CRM's own domain. The
+  records are reached through CRM's API (P03.2a); the CRM pages still show
+  the P01 preview until P03.2b replaces it.
 - **CRM takes enquiries from the public (P03.1b).** A workspace publishes a
   versioned intake form; the public endpoint `/api/crm-intake/<publicId>`
   takes submissions without a session. The workspace, version, source and
@@ -137,6 +138,16 @@ stays isolated, and what each module may assume about the others.
   purpose, only from a form and with the exact words agreed to; a later
   withdrawal always wins, and nothing but a new consent from the prospect
   can reverse it. A workspace that does not hold CRM answers not found.
+- **Sellers work through CRM's API, and search sees what they may see
+  (P03.2a).** Every CRM route asks the module first and one CRM key second;
+  what a request may not set (the workspace, its author, a lead's source) is
+  refused when sent, not ignored. A seller's retried lead returns the first
+  result only for the same person and the same input; anything else under
+  that key is refused. CRM search finds accounts, people and leads by name in
+  any script and case, by a whole address, number or company number, never
+  by part of a contact detail, and never shows a private record to anyone but
+  its owner or one workspace's records to another. It is not part of the
+  product-wide search yet.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

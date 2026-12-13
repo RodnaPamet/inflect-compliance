@@ -140,15 +140,23 @@ afterAll(async () => {
 });
 
 describe('a replayed submission', () => {
-    it('is one lead, owned by its creator, recorded created once, even when the two arrive together', async () => {
+    it('is one lead, owned by its creator, recorded created once, even when the two arrive together; another lead under its key is refused', async () => {
         const seller = await ctxOf(T1, user.seller1);
         const key = `form-replay-${SUITE}`;
         const input = { personName: 'Мария Иванова', email: 'maria@example.test', submissionKey: key };
         const [a, b] = await Promise.all([createCrmLead(seller, input), createCrmLead(seller, input)]);
         expect(a.lead.id).toBe(b.lead.id);
         expect([a.replayed, b.replayed].sort()).toEqual([false, true]);
-        const again = await createCrmLead(seller, { ...input, personName: 'Someone else' });
-        expect(again).toMatchObject({ replayed: true, lead: { id: a.lead.id, personName: 'Мария Иванова' } });
+        // The same key with another lead, or from another seller, is refused and names nothing.
+        await expect(createCrmLead(seller, { ...input, personName: 'Someone else' })).rejects.toMatchObject({
+            status: 409,
+            details: { reason: 'CRM_LEAD_KEY_REUSED' },
+        });
+        await expect(createCrmLead(await ctxOf(T1, user.seller2), input)).rejects.toMatchObject({
+            status: 409,
+            details: { reason: 'CRM_LEAD_KEY_REUSED' },
+        });
+        expect(await createCrmLead(seller, input)).toMatchObject({ replayed: true, lead: { id: a.lead.id } });
         expect(a.lead.ownerUserId).toBe(user.seller1);
         expect(await prisma.crmLead.count({ where: { tenantId: T1, submissionKey: key } })).toBe(1);
         expect(await timelineCount({ leadId: a.lead.id, kind: 'LEAD_CREATED' })).toBe(1);

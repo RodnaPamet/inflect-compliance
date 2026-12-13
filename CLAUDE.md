@@ -5063,6 +5063,24 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   written once (trigger `crm_written_once`; no DELETE for `app_user`). The
   route is CRM's though it sits outside `crm/`: the baseline helper reads
   its usecase's module check (`moduleSelfGateOf`), so legacy profiles REFUSE.
+- **CRM's seller API and search** (P03.2a, `src/app/api/t/[tenantSlug]/crm/`,
+  `schemas/crm/seller.schemas.ts`, `usecases/crm/search.ts`). Every route is
+  a literal `requirePermission('crm.<key>', …)`, so a workspace without CRM
+  is a 404 before the key is read, and a body is strict: a `tenantId`,
+  `createdByUserId` or `source` in it is a 400, never ignored. The manifest's
+  `apis` lists every template on disk. A seller's lead takes an idempotency
+  key (body `submissionKey`, else the `Idempotency-Key` header): a replay by
+  the same person with the same input returns the first lead (200), any
+  other input or person under the key is 409 `CRM_LEAD_KEY_REUSED`
+  (`assertSameLeadReplay`), so a key never reveals another seller's lead.
+  `searchCrm` is CRM's own search, asked through `assertCrm(…,'view')` and
+  the same visibility wheres as the lists (a private record is its owner's
+  alone, an OWNER included): names by `contains` on the folded keys (any
+  case, any script, accents folded), an address or number only WHOLE by its
+  keyed hash (never partial, and no contact detail or hash is returned), a
+  company number only exactly, per workspace. Each type reads one past its
+  cap and says `truncated`. It is not in the legacy global search: feeding
+  it there needs a seam in the module-boundary rule.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

@@ -24,7 +24,6 @@ import {
     intakeDefinitionProblem,
     readStoredConsents,
     readStoredFields,
-    type CrmIntakeDefinitionInput,
     type StoredIntakeConsent,
     type StoredIntakeField,
 } from '@/lib/crm/intake-definition';
@@ -129,7 +128,7 @@ export async function membersWhoWorkLeads(db: PrismaTx, tenantId: string, userId
 export async function publishCrmIntakeForm(
     ctx: RequestContext,
     formId: string,
-    input: { expectedVersion: number; definition: CrmIntakeDefinitionInput },
+    input: { expectedVersion: number; /** Parsed here; a caller passes what it was sent. */ definition: unknown },
 ): Promise<{ form: CrmIntakeFormView; version: CrmIntakeFormVersionView }> {
     await assertCrm(ctx, 'forms_manage', 'CrmIntakeForm', formId);
     const parsed = CrmIntakeDefinitionSchema.safeParse(input.definition);

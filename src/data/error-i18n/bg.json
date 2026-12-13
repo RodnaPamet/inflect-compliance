@@ -850,6 +850,7 @@
   "That is not a withdrawal code.": "Това не е код на оттегляне.",
   "That is the drafted verdict. Accept it instead.": "Това е заключението от черновата. Потвърдете го вместо това.",
   "That item does not exist in the chosen workspace.": "Този елемент не съществува в избраното работно пространство.",
+  "That key was already used for another lead.": "Този ключ вече е използван за друг потенциален клиент.",
   "That kill switch has already been lifted.": "Този авариен стоп вече е отменен.",
   "That link no longer exists.": "Тази връзка вече не съществува.",
   "That peer id is reserved for the scheduled kill-switch drill.": "Този идентификатор на партньор е запазен за планираното упражнение с аварийния стоп.",

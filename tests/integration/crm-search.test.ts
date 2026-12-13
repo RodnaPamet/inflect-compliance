@@ -1,0 +1,263 @@
+/**
+ * P03.2 — CRM SEARCH (Inflect Business), against the real database with
+ * row-level security live.
+ *
+ * What the hardening review will challenge (P03.H): Cyrillic and accented
+ * names, private records kept out of search, an address matched by its hash
+ * and never by part of it, two workspaces holding the same company number, a
+ * lead seen only by its owner or a sales manager, and a workspace that does
+ * not hold CRM. A hit never carries a contact detail.
+ *
+ * Contexts come from the same reader the request builders use
+ * (`resolveTenantContext`), never from hand-set permissions or modules.
+ */
+import { PrismaClient, Role } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import { prismaTestClient } from '../helpers/db';
+import { makeRequestContext } from '../helpers/make-context';
+import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { hashForLookup } from '@/lib/security/encryption';
+import { resolveTenantContext } from '@/lib/tenant-context';
+import type { RequestContext } from '@/app-layer/types';
+import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
+import { createCrmPerson } from '@/app-layer/usecases/crm/people';
+import { createCrmLead } from '@/app-layer/usecases/crm/leads';
+import { searchCrm, type CrmSearchResult } from '@/app-layer/usecases/crm/search';
+
+const prisma: PrismaClient = prismaTestClient();
+jest.setTimeout(180_000);
+
+const SUITE = randomUUID().slice(0, 8);
+const ORG_A = `crms-a-${SUITE}`;
+const ORG_B = `crms-b-${SUITE}`;
+const ORG_C = `crms-c-${SUITE}`;
+const T1 = `crms-t1-${SUITE}`;
+/** Another organization's workspace holding CRM, with the same company. */
+const T2 = `crms-t2-${SUITE}`;
+/** Flagged, but no grant: CRM is off. */
+const T3 = `crms-t3-${SUITE}`;
+const TENANTS = [T1, T2, T3];
+const ORGS = [ORG_A, ORG_B, ORG_C];
+
+const saved = process.env.MODULE_PREVIEW_CRM_TENANTS;
+const orgId: Record<string, string> = {};
+const user: Record<'owner' | 'seller1' | 'seller2' | 'owner2' | 'owner3', string> = {
+    owner: '',
+    seller1: '',
+    seller2: '',
+    owner2: '',
+    owner3: '',
+};
+const id: Record<string, string> = {};
+
+async function ctxOf(tenantId: string, userId: string): Promise<RequestContext> {
+    const t = await resolveTenantContext({ tenantId }, userId);
+    return makeRequestContext(t.role, {
+        requestId: randomUUID(),
+        userId,
+        tenantId: t.tenant.id,
+        tenantSlug: t.tenant.slug,
+        role: t.role,
+        membershipRole: t.membership.role,
+        permissions: t.permissions,
+        appPermissions: t.appPermissions,
+        heldModules: t.heldModules,
+    });
+}
+
+const titles = (hits: { title: string }[]) => hits.map((h) => h.title).sort();
+
+beforeAll(async () => {
+    process.env.MODULE_PREVIEW_CRM_TENANTS = TENANTS.join(',');
+    for (const slug of ORGS) {
+        orgId[slug] = (await prisma.organization.create({ data: { name: slug, slug } })).id;
+    }
+    await prisma.organizationModuleGrant.createMany({
+        data: [
+            { organizationId: orgId[ORG_A], module: 'CRM' },
+            { organizationId: orgId[ORG_B], module: 'CRM' },
+        ],
+    });
+    const orgOf: Record<string, string> = { [T1]: ORG_A, [T2]: ORG_B, [T3]: ORG_C };
+    for (const t of TENANTS) {
+        await prisma.tenant.create({ data: { id: t, name: t, slug: t, organizationId: orgId[orgOf[t]] } });
+    }
+    for (const k of Object.keys(user) as (keyof typeof user)[]) {
+        const email = `crms-${k}-${SUITE}@example.test`;
+        user[k] = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: `CRM ${k}` } })).id;
+    }
+    await prisma.tenantMembership.createMany({
+        data: [
+            { tenantId: T1, userId: user.owner, role: Role.OWNER },
+            { tenantId: T1, userId: user.seller1, role: Role.EDITOR },
+            { tenantId: T1, userId: user.seller2, role: Role.EDITOR },
+            { tenantId: T2, userId: user.owner2, role: Role.OWNER },
+            { tenantId: T3, userId: user.owner3, role: Role.OWNER },
+        ],
+    });
+
+    const seller1 = await ctxOf(T1, user.seller1);
+    const bgNumber = { kind: 'COMPANY_NUMBER' as const, jurisdiction: 'BG', value: '201 999 888' };
+    id.petrovT1 = (await createCrmAccount(seller1, { name: 'ЕТ Петров', identifiers: [bgNumber] })).id;
+    id.muller = (await createCrmAccount(seller1, { name: 'Müller Logistik GmbH' })).id;
+    id.secretAccount = (await createCrmAccount(seller1, { name: 'Тайна ООД', visibility: 'PRIVATE' })).id;
+    id.maria = (await createCrmPerson(seller1, { fullName: 'Мария Петрова', email: 'maria.petrova@example.test' })).id;
+    id.hidden = (
+        await createCrmPerson(seller1, { fullName: 'Скрит Петров', email: 'hidden@example.test', visibility: 'PRIVATE' })
+    ).id;
+    id.lead = (
+        await createCrmLead(seller1, {
+            companyName: 'Петров Консулт',
+            personName: 'Георги Петров',
+            companyNumber: '201777666',
+            companyJurisdiction: 'BG',
+        })
+    ).lead.id;
+    for (const name of ['Trunc Alpha', 'Trunc Beta', 'Trunc Gamma']) await createCrmAccount(seller1, { name });
+
+    const owner2 = await ctxOf(T2, user.owner2);
+    id.petrovT2 = (await createCrmAccount(owner2, { name: 'ЕТ Петров', identifiers: [bgNumber] })).id;
+});
+
+afterAll(async () => {
+    if (saved === undefined) delete process.env.MODULE_PREVIEW_CRM_TENANTS;
+    else process.env.MODULE_PREVIEW_CRM_TENANTS = saved;
+    const inTenants = { where: { tenantId: { in: TENANTS } } };
+    await deleteAuditRowsForTenants(prisma, TENANTS);
+    await prisma.crmTimelineEvent.deleteMany(inTenants);
+    await prisma.crmLead.deleteMany(inTenants);
+    await prisma.crmAccountPerson.deleteMany(inTenants);
+    await prisma.crmIdentifier.deleteMany(inTenants);
+    await prisma.crmPerson.deleteMany(inTenants);
+    await prisma.crmAccount.deleteMany(inTenants);
+    await prisma.tenant.updateMany({ where: { id: { in: TENANTS } }, data: { deletedAt: new Date() } });
+    await prisma.tenantMembership.deleteMany(inTenants);
+    await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } });
+    await prisma.organization.deleteMany({ where: { id: { in: Object.values(orgId) } } });
+    const userIds = Object.values(user);
+    await deleteAuditRowsForUsers(prisma, userIds);
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await prisma.$disconnect();
+});
+
+describe('names', () => {
+    it('finds Cyrillic names whatever their case, and only what the caller may see', async () => {
+        const seller2 = await ctxOf(T1, user.seller2);
+        for (const q of ['петров', 'ПЕТРОВ', '  Петров ']) {
+            const r = await searchCrm(seller2, q);
+            expect(r.accounts.map((h) => h.id)).toEqual([id.petrovT1]);
+            expect(r.accounts[0]).toMatchObject({ basis: ['NAME'], status: 'PROSPECT' });
+            // Мария Петрова is the team's; Скрит Петров is seller1's private record.
+            expect(r.people.map((h) => h.id)).toEqual([id.maria]);
+            // The lead is seller1's, and seller2 is no sales manager.
+            expect(r.leads).toEqual([]);
+        }
+    });
+
+    it('folds Latin accents', async () => {
+        const seller2 = await ctxOf(T1, user.seller2);
+        expect((await searchCrm(seller2, 'muller logistik')).accounts.map((h) => h.id)).toEqual([id.muller]);
+        expect((await searchCrm(seller2, 'MÜLLER')).accounts.map((h) => h.id)).toEqual([id.muller]);
+    });
+
+    it('shows a private record to its owner alone, and never counts it for anybody else', async () => {
+        const seller1 = await ctxOf(T1, user.seller1);
+        const seller2 = await ctxOf(T1, user.seller2);
+        const owner = await ctxOf(T1, user.owner);
+        expect(titles((await searchCrm(seller1, 'петров')).people)).toEqual(['Мария Петрова', 'Скрит Петров']);
+        expect((await searchCrm(seller1, 'тайна')).accounts.map((h) => h.id)).toEqual([id.secretAccount]);
+        for (const ctx of [seller2, owner]) {
+            const r = await searchCrm(ctx, 'тайна');
+            expect(r.accounts).toEqual([]);
+            expect(r.truncated.accounts).toBe(false);
+            expect((await searchCrm(ctx, 'скрит')).people).toEqual([]);
+        }
+    });
+
+    it('shows a lead to its owner and to a sales manager, by its person or its company', async () => {
+        const seller1 = await ctxOf(T1, user.seller1);
+        const owner = await ctxOf(T1, user.owner);
+        for (const ctx of [seller1, owner]) {
+            const r = await searchCrm(ctx, 'георги');
+            expect(r.leads).toEqual([
+                { id: id.lead, title: 'Георги Петров', subtitle: 'Петров Консулт', status: 'NEW', basis: ['NAME'] },
+            ]);
+            expect((await searchCrm(ctx, 'консулт')).leads.map((h) => h.id)).toEqual([id.lead]);
+        }
+    });
+
+    it('needs two characters of name, and reads nothing for an empty query', async () => {
+        const seller1 = await ctxOf(T1, user.seller1);
+        const empty = { accounts: [], people: [], leads: [], truncated: { accounts: false, people: false, leads: false } };
+        expect(await searchCrm(seller1, '')).toEqual({ query: '', ...empty });
+        expect(await searchCrm(seller1, 'п')).toEqual({ query: 'п', ...empty });
+    });
+});
+
+describe('contact points', () => {
+    it('matches an address by its hash, whole and case-blind, never by part of it', async () => {
+        const seller2 = await ctxOf(T1, user.seller2);
+        const r = await searchCrm(seller2, 'Maria.Petrova@Example.TEST');
+        expect(r.people).toEqual([{ id: id.maria, title: 'Мария Петрова', subtitle: null, status: null, basis: ['EMAIL'] }]);
+        expect((await searchCrm(seller2, 'maria.petrova@example')).people).toEqual([]);
+        expect((await searchCrm(seller2, 'maria.petrova')).people).toEqual([]);
+        // A private person's address finds nothing for anybody but its owner.
+        expect((await searchCrm(seller2, 'hidden@example.test')).people).toEqual([]);
+        expect((await searchCrm(await ctxOf(T1, user.seller1), 'hidden@example.test')).people.map((h) => h.id)).toEqual([
+            id.hidden,
+        ]);
+    });
+
+    it('returns no contact detail and no hash in a hit', async () => {
+        const seller1 = await ctxOf(T1, user.seller1);
+        const r: CrmSearchResult = await searchCrm(seller1, 'maria.petrova@example.test');
+        const text = JSON.stringify(r.people);
+        expect(text).not.toContain('example.test');
+        const stored = await prisma.crmPerson.findUniqueOrThrow({ where: { id: id.maria }, select: { emailHash: true } });
+        expect(text).not.toContain(stored.emailHash as string);
+    });
+});
+
+describe('company numbers', () => {
+    it('match exactly, however they are written, in the caller’s workspace only', async () => {
+        const seller2 = await ctxOf(T1, user.seller2);
+        for (const q of ['BG 201 999 888', '201999888', 'bg201-999-888']) {
+            const r = await searchCrm(seller2, q);
+            expect(r.accounts).toEqual([
+                { id: id.petrovT1, title: 'ЕТ Петров', subtitle: null, status: 'PROSPECT', basis: ['COMPANY_NUMBER'] },
+            ]);
+        }
+        const owner2 = await ctxOf(T2, user.owner2);
+        expect((await searchCrm(owner2, '201999888')).accounts.map((h) => h.id)).toEqual([id.petrovT2]);
+        // Part of a number is not the number.
+        expect((await searchCrm(seller2, '2019998')).accounts).toEqual([]);
+    });
+
+    it('find a lead by the number it gave', async () => {
+        const owner = await ctxOf(T1, user.owner);
+        const r = await searchCrm(owner, 'BG201777666');
+        expect(r.leads.map((h) => [h.id, h.basis])).toEqual([[id.lead, ['COMPANY_NUMBER']]]);
+        expect((await searchCrm(await ctxOf(T1, user.seller2), 'BG201777666')).leads).toEqual([]);
+    });
+});
+
+describe('limits', () => {
+    it('says when a type had more hits than it returned', async () => {
+        const seller1 = await ctxOf(T1, user.seller1);
+        const cut = await searchCrm(seller1, 'trunc', { perType: 2 });
+        expect(cut.accounts).toHaveLength(2);
+        expect(cut.truncated).toEqual({ accounts: true, people: false, leads: false });
+        const whole = await searchCrm(seller1, 'trunc', { perType: 3 });
+        expect(titles(whole.accounts)).toEqual(['Trunc Alpha', 'Trunc Beta', 'Trunc Gamma']);
+        expect(whole.truncated.accounts).toBe(false);
+        // Above the most it returns, it returns the most.
+        expect((await searchCrm(seller1, 'trunc', { perType: 500 })).accounts).toHaveLength(3);
+    });
+});
+
+describe('where CRM is not held', () => {
+    it('is not found', async () => {
+        const off = await ctxOf(T3, user.owner3);
+        await expect(searchCrm(off, 'петров')).rejects.toMatchObject({ details: { reason: 'MODULE_NOT_GRANTED' } });
+    });
+});
