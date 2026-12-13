@@ -20,7 +20,7 @@ export default async function ERPModuleLayout({
     params: Promise<{ tenantSlug: string }>;
 }) {
     const { tenantSlug } = await params;
-    const refusal = modulePageRefusalTarget('ERP', tenantSlug);
+    const refusal = await modulePageRefusalTarget('ERP', tenantSlug);
     if (refusal) redirect(refusal);
     return (
         <ModuleFrame module="ERP" renderId={randomUUID()}>

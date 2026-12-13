@@ -12,11 +12,14 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
     home: 'erp',
     pages: ['erp', 'erp/accounting'],
     apis: ['erp/access', 'erp/accounting'],
+    orgPages: ['erp'],
     navigation: [
         { href: 'erp', labelKey: 'erp.nav.home' },
         { href: 'erp/accounting', labelKey: 'erp.nav.accounting' },
     ],
-    permissions: [],
+    // The restricted keys (P02.1c; U20): no role carries them, OWNER and ADMIN
+    // included; an OWNER grants them to a member (`RESTRICTED_PERMISSION_KEYS`).
+    permissions: ['erp.payroll_view', 'erp.bank_view', 'erp.treasury_view'],
     jobs: [],
     search: [],
 };

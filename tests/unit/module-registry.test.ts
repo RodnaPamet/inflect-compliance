@@ -6,7 +6,8 @@
  * a page, API route or job cannot land under a module without being
  * registered, a registration cannot name something that does not exist, and
  * nothing of a module may live outside the workspace tree, where the module
- * gate refuses it for everybody.
+ * gate refuses it for everybody, but its organization pages (P01.4), which
+ * its manifest names and whose layout asks the organization.
  *
  * It also holds that every module page renders under a layout that asks the
  * gate, and every module API route builds a tenant context (which asks it):
@@ -16,6 +17,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { JOB_DEFAULTS } from '@/app-layer/jobs/types';
+import { PERMISSION_SCHEMA, moduleOfPermissionDomain } from '@/lib/permissions';
 import { GRANTED_MODULE_ROOTS, GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import {
     EDITION_MODULE_MANIFESTS,
@@ -51,12 +53,26 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
         expect([...new Set(under('api').map((r) => r.template))].sort()).toEqual([...manifest.apis].sort());
     });
 
-    it('owns nothing outside the workspace tree', () => {
-        const stray = population
+    it('owns nothing outside the workspace tree but its registered organization pages', () => {
+        const outside = population
             .filter((r) => r.surface !== 'page' && r.surface !== 'api')
-            .filter((r) => firstSegment(r.template).toLowerCase() === manifest.root)
-            .map((r) => r.rel);
+            .filter((r) => firstSegment(r.template).toLowerCase() === manifest.root);
+        const stray = outside.filter((r) => r.surface !== 'org-page').map((r) => r.rel);
         expect(stray).toEqual([]);
+        expect(outside.filter((r) => r.surface === 'org-page').map((r) => r.template).sort()).toEqual(
+            [...manifest.orgPages].sort(),
+        );
+    });
+
+    it('opens its organization page on its root, which the organization switcher links to (P01.4)', () => {
+        expect(manifest.orgPages).toContain(manifest.root);
+    });
+
+    it('renders every organization page under its own layout, which asks the organization', () => {
+        const layout = `src/app/org/[orgSlug]/(app)/${manifest.root}/layout.tsx`;
+        const body = fs.existsSync(path.join(ROOT, layout)) ? read(layout) : '';
+        const asks = body.includes(`orgModulePageRefusal(orgSlug, '${id}')`) && body.includes('if (refusal) redirect(refusal);');
+        expect({ layout, asks }).toEqual({ layout, asks: true });
     });
 
     it('opens on its own dashboard, and its rail lists only its own pages', () => {
@@ -75,8 +91,20 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
     });
 
     it('names only its own permission keys and search providers', () => {
-        const foreign = [...manifest.permissions, ...manifest.search].filter((k) => !k.startsWith(`${manifest.root}.`));
-        expect(foreign).toEqual([]);
+        // A key is its module's when its domain is (`moduleOfPermissionDomain`,
+        // P02.2b: the root, or the root and an underscore).
+        const foreignKeys = manifest.permissions.filter(
+            (k) => moduleOfPermissionDomain(k.slice(0, k.indexOf('.'))) !== id,
+        );
+        const foreignSearch = manifest.search.filter((k) => !k.startsWith(`${manifest.root}.`));
+        expect([...foreignKeys, ...foreignSearch]).toEqual([]);
+    });
+
+    it('declares exactly the permission keys of its own domains (P02.1c, P02.2b)', () => {
+        const own = Object.entries(PERMISSION_SCHEMA as Record<string, readonly string[]>)
+            .filter(([domain]) => moduleOfPermissionDomain(domain) === id)
+            .flatMap(([domain, actions]) => actions.map((a) => `${domain}.${a}`));
+        expect([...manifest.permissions].sort()).toEqual(own.sort());
     });
 
     it('renders every page under its own layout, which asks the gate', () => {

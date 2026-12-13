@@ -530,6 +530,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // prefill panel, a helper inside a section of a page whose own primary is the
 // review's decision. The section's "Client" trigger only opens the dialog and
 // is secondary (the #3687 key-dialog trigger precedent). Net change: zero.
+// 2026-12-13 — Inflect Business P02.1c restricted access: 173 stays, PAID FOR.
+// The members page's payroll, bank and treasury dialog saves from its LAST
+// action, the primary `modal-action-order` requires. It is bought by the vendor
+// Links tab's inline "Link" submit, an add inside a section (the #6039 and
+// #6287 precedent). The cell's "Change" trigger only opens the dialog and is
+// secondary. Net change: zero.
 const MAX_PRIMARY_COUNT = 173;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));

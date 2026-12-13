@@ -8,5 +8,5 @@ export const dynamic = 'force-dynamic';
 export default async function ErpOverviewPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
     const { tenantSlug } = await params;
     const ctx = await getTenantCtx({ tenantSlug });
-    return <ErpOverview overview={getErpPreviewOverview(ctx)} tenantSlug={tenantSlug} />;
+    return <ErpOverview overview={await getErpPreviewOverview(ctx)} tenantSlug={tenantSlug} />;
 }

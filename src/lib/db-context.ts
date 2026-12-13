@@ -8,6 +8,7 @@ import {
     type SoftDeleteWriter,
 } from './audit-context';
 import { KEK_BYPASS_SOURCES, isKekBypassSource } from './db/kek-bypass-sources';
+import { heldModulesSetting } from '@/lib/modules/gate';
 
 export type PrismaTx = Omit<
     PrismaClient,
@@ -177,7 +178,9 @@ export async function runInTenantContext<T>(
                 // (audit correlation), same `app_user` role. Cuts per-context
                 // RLS setup from 3 round-trips to 2; the executive dashboard
                 // alone opens ~6 such contexts, removing ~6 round-trips/load.
-                await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.request_id', ${ctx.requestId}, true)`;
+                // P02.2a: the request's held modules ride the same round trip,
+                // for the task engine's `module_visibility` row policy.
+                await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.request_id', ${ctx.requestId}, true), set_config('app.held_modules', ${heldModulesSetting(ctx.heldModules)}, true)`;
                 // RE-BOUND INSIDE THE TRANSACTION, because `tx` does not exist
                 // until here. The outer binding carries the identifiers middleware
                 // needs before the transaction opens; this adds the one thing that
@@ -249,7 +252,7 @@ export async function runInTenantReadContext<T>(
                 // above doesn't count as one. set_config() is allowed in a
                 // read-only tx (it mutates session state, not tables).
                 await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-                await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.request_id', ${ctx.requestId}, true)`;
+                await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.request_id', ${ctx.requestId}, true), set_config('app.held_modules', ${heldModulesSetting(ctx.heldModules)}, true)`;
                 return callback(tx);
             }, txOptions)
     ) as Promise<T>;

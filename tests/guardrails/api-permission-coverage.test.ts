@@ -469,6 +469,14 @@ const EXCLUDED_ROUTES: ReadonlyArray<{ relPath: string; reason: string }> = [
         reason: 'Platform-admin-key-gated: an organization\'s product edition is set by the platform operator, never by the organization (owner decision 2026-12-10).',
     },
     {
+        relPath: 'api/admin/organizations/[slug]/modules/route.ts',
+        reason: 'Platform-admin-key-gated: a CRM or ERP module is granted to an organization by the platform operator, never by the organization, which may only switch it off per workspace (owner decision U26, 2026-12-13).',
+    },
+    {
+        relPath: 'api/admin/organizations/[slug]/module-policy/route.ts',
+        reason: 'Platform-admin-key-gated: the platform operator puts an organization with no workspace in explicit module mode (Inflect Business P02.1b, decision D2), one-way; the organization has no path to its own mode.',
+    },
+    {
         relPath: 'api/admin/diagnostics/route.ts',
         reason: 'Platform-admin-key-gated: process/runtime diagnostics — server-wide, with no tenant dimension, so tenant-scope does not apply.',
     },

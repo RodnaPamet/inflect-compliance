@@ -43,6 +43,14 @@ model Task {
   deletedAt                 DateTime?
   deletedByUserId           String?
   retentionUntil            DateTime?
+  /// The module whose work this is (Inflect Business P02.2a, decision U23:
+  /// one task engine across every module). NULL is the legacy product's.
+  /// Set when the task is created and never changed (trigger
+  /// `task_source_module_frozen`). The row policy `module_visibility` shows a
+  /// module's task, its links, comments and watchers only to a transaction
+  /// whose request holds the module (`app.held_modules`, bound by
+  /// `runInTenantContext` from `RequestContext.heldModules`).
+  sourceModule              GrantedModule?
   assignee                  User?                @relation("TaskAssignee", fields: [assigneeUserId], references: [id])
   control                   Control?             @relation(fields: [controlId], references: [id])
   finding                   Finding?             @relation("FindingTasks", fields: [findingId, tenantId], references: [id, tenantId])

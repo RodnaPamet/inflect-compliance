@@ -8,5 +8,5 @@ export const dynamic = 'force-dynamic';
 export default async function ErpAccountingPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
     const { tenantSlug } = await params;
     const ctx = await getTenantCtx({ tenantSlug });
-    return <AccountingClient accounts={listErpPreviewTrialBalance(ctx)} />;
+    return <AccountingClient accounts={await listErpPreviewTrialBalance(ctx)} />;
 }

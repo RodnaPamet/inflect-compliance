@@ -65,6 +65,20 @@ owner of its schema file unless `modelOverrides` names it.
    work items are Tasks, attached to its records through `TaskLink` and the
    task usecases, never a task model of its own;
    `tests/guardrails/module-task-engine.test.ts` holds it.
+   The admin console is one (U24, owner decision 2026-12-13): the console
+   and its Platform settings (members, roles, sign-in, keys, security,
+   notifications, integrations, billing, workspace settings, AI) are Platform,
+   and a module's settings are a section at `admin/crm…` or `admin/erp…`,
+   declared in its manifest; `tests/guardrails/module-admin-console.test.ts`
+   holds it. The agentic engine is one too (U25): agent runs, the proposal
+   queue, the AI settings, the organization's engine switches
+   (`org-api:agent-switches`, `org-api:agent-turn-caps`) and the jobs that
+   execute, resume, reap, expire and provision runs are Platform, and a module
+   plugs its agent tools in from `src/lib/modules/<m>/agent-tools.ts`;
+   `tests/guardrails/module-agent-engine.test.ts` holds it. The full agent
+   register (`agents`, `admin/agents`) and the assistant stay GRC: module users
+   get the lightweight builder (P11), and where its routes and tables sit is
+   P11's to decide.
 3. **Audit owns what exists only for audit firms and their clients**: the
    Client namespace (`client`), the Client people API
    (`admin/client-people`), the `CLIENT` role, the Client's request items
@@ -116,7 +130,8 @@ the ones with a route root.
 | Calendar | Platform | Aggregates deadlines from every module that publishes them |
 | Audit log and the SIEM audit stream | Platform | Every module's events go to one hash-chained trail |
 | Automation rules and webhooks | Platform | Every module emits events onto one backbone |
-| Assistant, MCP and A2A | GRC | Agents read through the tool registry, which spans registers |
+| Agent runs, proposals and the AI settings (`agent-runs`, `agent-proposals`, `admin/ai-features` and the engine settings) | Platform | One engine for every module (U25): a run's steps and a proposal's payload can name records of any module whose tools the agent was offered |
+| Assistant, MCP and A2A | GRC | Agents read through the tool registry, which spans registers; module tools join it from each module's `agent-tools.ts`, offered only while the module's grant holds |
 | Audits | GRC, shared with Audit | A Compliance workspace runs audits on itself, an audit firm on its clients |
 | `Employee` | GRC | Its status has one write seam (HRIS sync) and drives the JML leaver pass |
 | `Vendor` | GRC | The plan maps ERP suppliers onto it (P15 bills); its GRC fields (risk, assessments) must stay GRC's |
@@ -244,9 +259,13 @@ that shape.
 
 ### The explicit-grant profile
 
-A fourth profile, a workspace created under explicit module grants holding
-none, has to reach its account settings and nothing else, and revoking a
-grant must never fall back to a legacy profile. No grant model exists in the
-code, so those two cases, and the CRM only, ERP only and Business bundle
-cases, are recorded as `it.todo` in the baseline test and as BLOCKED in the
-review record until P02.
+A fourth profile, a workspace under an organization in explicit module mode
+(P02.1b), reaches the Platform routes and the modules it holds, and no GRC or
+Audit route; revoking its last grant leaves it explicit, never a legacy
+profile. The baseline test decides it route by route and method by method
+over every route on disk, from this map (overrides first), for no module,
+CRM only, ERP only and the Business bundle. One carved-out Audit route under
+a Platform root (`notifications/request-status-bells`, GET) is admitted by the
+policy and answers "not available" by its own code outside the audit edition;
+the test pins that exemption exactly. The side doors, the organization
+console and surfaces 5 to 9 are P02.2's.

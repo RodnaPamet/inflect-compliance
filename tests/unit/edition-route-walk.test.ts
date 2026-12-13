@@ -57,7 +57,7 @@ import {
     type EditionSideDoor,
 } from '@/lib/edition/edition';
 import { assertEditionAdmitsRequest } from '@/lib/edition/tenant-edition';
-import { classifyModulePath } from '@/lib/modules/gate';
+import { classifyModulePath, orgModuleOfPathname } from '@/lib/modules/gate';
 import { repoFiles, repoRelative, REPO_ROOT } from '../helpers/repo-files';
 import { SIDE_DOORS } from '../helpers/edition-side-doors';
 import { codeOf, functionBodyOf } from '../helpers/source-blocks';
@@ -580,6 +580,12 @@ async function orgAtEdge(token: object, pathname: string): Promise<EdgeOutcome> 
     mockGetToken.mockResolvedValue(token);
     const res = await middleware(req(pathname), {} as any);
     const passed = res.headers.get('x-middleware-next') === '1';
+    // An organization's module page (P01.4) goes home from the module gate
+    // while no workspace anywhere holds the module.
+    const refusedByModule =
+        orgModuleOfPathname(pathname) !== null &&
+        res.status === 303 &&
+        new URL(res.headers.get('location') ?? 'http://x/').pathname === '/org/firm';
     let refusedByEdition = false;
     if (pathname.startsWith('/api/')) {
         if (res.status === 403) {
@@ -590,8 +596,19 @@ async function orgAtEdge(token: object, pathname: string): Promise<EdgeOutcome> 
         refusedByEdition =
             res.status === 303 && new URL(res.headers.get('location') ?? 'http://x/').pathname === '/org/firm/tenants';
     }
-    return { passed, refusedByEdition, refusedByModule: false };
+    return { passed, refusedByEdition, refusedByModule };
 }
+
+function setModuleAllowlists(crm: string | undefined, erp: string | undefined) {
+    if (crm === undefined) delete process.env.MODULE_PREVIEW_CRM_TENANTS;
+    else process.env.MODULE_PREVIEW_CRM_TENANTS = crm;
+    if (erp === undefined) delete process.env.MODULE_PREVIEW_ERP_TENANTS;
+    else process.env.MODULE_PREVIEW_ERP_TENANTS = erp;
+}
+
+/** The console's pages that are not a granted module's (those are 6b's). */
+const ORG_PRODUCT_URLS = ORG_URLS.filter((u) => orgModuleOfPathname(u) === null);
+const ORG_MODULE_URLS = ORG_URLS.filter((u) => orgModuleOfPathname(u) !== null);
 
 describe('6. the organization console of an audit firm', () => {
     it('walks the console on disk', () => {
@@ -603,7 +620,7 @@ describe('6. the organization console of an audit firm', () => {
 
     it.each(ORG_ROLES)('%s: the edition refuses exactly what is off the list, and nothing else', async (role) => {
         const wrong: string[] = [];
-        for (const url of ORG_URLS) {
+        for (const url of ORG_PRODUCT_URLS) {
             const out = await orgAtEdge(orgTokenFor(role, 'AUDIT'), url);
             const admitted = editionAdmitsOrgPath('AUDIT', url);
             if (admitted ? out.refusedByEdition || !out.passed : !out.refusedByEdition) wrong.push(url);
@@ -613,7 +630,7 @@ describe('6. the organization console of an audit firm', () => {
 
     it.each(ORG_ROLES)('%s: an organization with no edition is refused nowhere', async (role) => {
         const refused: string[] = [];
-        for (const url of ORG_URLS) {
+        for (const url of ORG_PRODUCT_URLS) {
             const out = await orgAtEdge(orgTokenFor(role), url);
             if (out.refusedByEdition || !out.passed) refused.push(url);
         }
@@ -634,5 +651,37 @@ describe('6. the organization console of an audit firm', () => {
         const layout = functionBodyOf(read('src/app/org/[orgSlug]/layout.tsx'), 'OrgLayout');
         expect(layout).toContain('editionAdmitsOrgPath(orgCtx.edition, pathname)');
         expect(layout).toContain('.get(PATHNAME_HEADER)');
+    });
+});
+
+describe('6b. an organization\'s module pages (Inflect Business P01.4)', () => {
+    afterEach(() => setModuleAllowlists(undefined, undefined));
+
+    it('walks them on disk', () => {
+        expect(ORG_MODULE_URLS.sort()).toEqual(['/org/firm/crm', '/org/firm/erp']);
+    });
+
+    it.each(ORG_ROLES)('%s: the module gate sends them home while no workspace holds the module, in either edition', async (role) => {
+        const wrong: string[] = [];
+        for (const url of ORG_MODULE_URLS) {
+            for (const token of [orgTokenFor(role), orgTokenFor(role, 'AUDIT')]) {
+                const out = await orgAtEdge(token, url);
+                if (out.passed || !out.refusedByModule || out.refusedByEdition) wrong.push(url);
+            }
+        }
+        expect(wrong).toEqual([]);
+    });
+
+    it.each(ORG_ROLES)('%s: once a workspace holds it, the page is the layout\'s to judge, and a grant never widens the edition', async (role) => {
+        setModuleAllowlists('acme', 'acme');
+        const wrong: string[] = [];
+        for (const url of ORG_MODULE_URLS) {
+            const plain = await orgAtEdge(orgTokenFor(role), url);
+            if (!plain.passed) wrong.push(`${url} (no edition)`);
+            const firm = await orgAtEdge(orgTokenFor(role, 'AUDIT'), url);
+            const admitted = editionAdmitsOrgPath('AUDIT', url);
+            if (admitted ? !firm.passed : !firm.refusedByEdition) wrong.push(`${url} (audit firm)`);
+        }
+        expect(wrong).toEqual([]);
     });
 });
