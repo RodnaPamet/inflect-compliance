@@ -214,6 +214,10 @@ api	admin/agents	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]	PATCH	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]	DELETE	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/agent-365	GET	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/agent-365	POST	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/agent-365	PATCH	ADMIT	ADMIT	REFUSE
+api	admin/agents/[agentId]/agent-365	DELETE	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/behaviour-fingerprint	GET	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/behaviour-fingerprint	POST	ADMIT	ADMIT	REFUSE
 api	admin/agents/[agentId]/circuit-breaker	GET	ADMIT	ADMIT	REFUSE
