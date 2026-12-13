@@ -124,6 +124,14 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // afterwards runs through `buildSystemContext` on the tenant it
         // resolved.
         'entra-grant-auth.ts',
+        // Inflect Business P03.1b — the public CRM intake endpoint. THE
+        // WORKSPACE IS THIS MODULE'S OUTPUT, as for the grant authenticator
+        // above: a prospect with no session sends a form's public id, and the
+        // one global read is that form by its UNIQUE public id (five columns
+        // and its workspace's slug, organization and deletion), never a
+        // caller-shaped filter. Everything afterwards runs inside
+        // `runInTenantContext` on the workspace it resolved.
+        'intake-public.ts',
         // Epic 41 — configurable dashboard widget CRUD. OrgDashboardWidget
         // is org-scoped, NOT tenant-scoped (not in TENANT_SCOPED_MODELS).
         // Same access shape as org-members.ts / org-invites.ts: global

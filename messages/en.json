@@ -6196,7 +6196,12 @@
         "agent_skill_author": "Author agent skills",
         "payroll_view": "Payroll",
         "bank_view": "Bank details",
-        "treasury_view": "Treasury"
+        "treasury_view": "Treasury",
+        "leads_manage": "Work leads",
+        "accounts_manage": "Manage customers",
+        "team_manage": "Manage the sales team",
+        "import": "Import",
+        "forms_manage": "Manage intake forms"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -9269,7 +9274,8 @@
       "audits": "Audits",
       "reports": "Reports",
       "admin": "Admin",
-      "erp": "ERP (restricted)"
+      "erp": "ERP (restricted)",
+      "crm": "CRM"
     },
     "identityAccounts": {
       "linkLabel": "Synced identities",
@@ -10049,7 +10055,8 @@
       "audits": "Audits",
       "reports": "Reports",
       "admin": "Admin",
-      "mcp": "Agent runtime"
+      "mcp": "Agent runtime",
+      "crm": "CRM"
     },
     "sandboxRuntime": {
       "heading": "Sandbox runtime",
@@ -13341,6 +13348,8 @@
         "aboutLink": "What is this?",
         "manageLink": "Manage / deactivate",
         "opensInNewTab": "(opens the vendor’s own site in a new tab)",
+        "aiAgentLabel": "AI agent: {product}, published by {vendor}",
+        "aiAgentNote": "“AI agent” marks an application its own vendor publishes to run its AI on what it is granted, matched on the vendor’s id for the application, never its name. It is a label, not a finding: what the application may do is judged from its grants, and an application without the label may still run a model.",
         "vendorConsoleNote": "Inflect does not change these applications. “Manage / deactivate” opens an application in its vendor’s own console — Microsoft Entra, Okta or GitHub — where an administrator removes or disables it; the next scan shows the result.",
         "morePermissions": "and {count} more",
         "unknownPermissions": "{count, plural, one {# permission} other {# permissions}} the classification does not know: neither high nor low.",
@@ -20635,7 +20644,23 @@
       "AGENT365_WORK_IQ_DISCONNECTED": "Microsoft sign-in for Work IQ removed",
       "AGENT365_WORK_IQ_TOOLS_READ": "Work IQ tools read with a Microsoft sign-in",
       "AGENT365_WORK_IQ_TOOLS_READ_FAILED": "Reading Work IQ tools with a Microsoft sign-in failed",
-      "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed"
+      "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed",
+      "CRM_ACCOUNT_CREATED": "CRM account created",
+      "CRM_ACCOUNT_UPDATED": "CRM account updated",
+      "CRM_CONSENT_WITHDRAWN": "CRM consent withdrawn",
+      "CRM_IDENTIFIER_VERIFIED": "CRM company identifier verified",
+      "CRM_INTAKE_FORM_CREATED": "CRM intake form created",
+      "CRM_INTAKE_FORM_PUBLISHED": "CRM intake form version published",
+      "CRM_INTAKE_FORM_STATUS_CHANGED": "CRM intake form status changed",
+      "CRM_INTAKE_RECEIVED": "CRM intake form submission received",
+      "CRM_LEAD_ASSIGNED": "CRM lead assigned",
+      "CRM_LEAD_CONVERTED": "CRM lead converted into a customer",
+      "CRM_LEAD_CREATED": "CRM lead created",
+      "CRM_LEAD_DISQUALIFIED": "CRM lead disqualified",
+      "CRM_LEAD_QUALIFIED": "CRM lead qualified",
+      "CRM_NOTE_ADDED": "CRM note added",
+      "CRM_PERSON_CREATED": "CRM contact created",
+      "CRM_PERSON_UPDATED": "CRM contact updated"
     },
     "entity": {
       "access_review": "Access review",
@@ -20968,7 +20993,17 @@
       "nis2_external_evaluation_item": "External NIS2 assessment draft verdict",
       "agent_entra_identity": "Agent Entra identity",
       "organization_module_grant": "Organization module grant",
-      "tenant_module_opt_out": "Tenant module opt-out"
+      "tenant_module_opt_out": "Tenant module opt-out",
+      "crm_account": "CRM account",
+      "crm_person": "CRM contact",
+      "crm_account_person": "CRM account contact",
+      "crm_identifier": "CRM company identifier",
+      "crm_lead": "CRM lead",
+      "crm_timeline_event": "CRM timeline entry",
+      "crm_intake_form": "CRM intake form",
+      "crm_intake_form_version": "CRM intake form version",
+      "crm_intake_submission": "CRM intake submission",
+      "crm_consent_event": "CRM consent record"
     }
   },
   "workspaceText": {

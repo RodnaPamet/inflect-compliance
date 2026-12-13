@@ -342,6 +342,35 @@ export type Decision = 'ADMIT' | 'REFUSE' | 'UNGATED' | 'N/A';
 /** The names that put a request through `assertEditionAdmitsRequest`. */
 const CONTEXT_BUILDERS = /\b(getTenantCtx|getLegacyCtx|getExternalAuditCtx|getClientCtx|requirePermission|requireAnyPermission)\b/;
 
+// CommonJS on purpose: the one rule every check reads for which module a path is.
+const moduleRule = require('../../eslint-rules/module-boundaries') as {
+    moduleOfPath(rel: string): GrantedModuleId | null;
+};
+
+/** A module usecase asking the workspace it acts in whether it holds the module. */
+const MODULE_HOLD_CHECK = /\b(readHeldModules|readHeldModulesById|assertTenantHoldsModule|tenantHoldsModule)\(/;
+
+/**
+ * The module a flat route answers for, when the route is module code whose
+ * usecase asks the workspace it acts in for that module (P03.1b: the public
+ * CRM intake endpoint has no session; the form names the workspace, and the
+ * usecase refuses one that does not hold CRM). Null otherwise, so a flat
+ * route under a module's name that asks nothing stays UNGATED, which the
+ * widening check refuses for every legacy profile.
+ */
+export function moduleSelfGateOf(route: RouteOnDisk): GrantedModuleId | null {
+    if (route.surface !== 'flat' || route.rel.startsWith('(probe)')) return null;
+    const owner = moduleRule.moduleOfPath(route.rel);
+    if (!owner) return null;
+    const usecases = [...code(route.rel).matchAll(/from '@\/(app-layer\/usecases\/[^']+)'/g)].map((m) => `src/${m[1]}.ts`);
+    const asks = usecases.some((rel) => {
+        if (moduleRule.moduleOfPath(rel) !== owner) return false;
+        const src = code(rel);
+        return MODULE_HOLD_CHECK.test(src) && src.includes(`'${owner}'`);
+    });
+    return asks ? owner : null;
+}
+
 /**
  * A gate stricter than the edition rule: it refuses every workspace outside
  * the audit edition. The ownership map test holds two things from the code:
@@ -627,6 +656,9 @@ export function routeDecision(route: RouteOnDisk, profile: Profile, method: stri
             decision = yes(editionAdmitsTenantPath(edition, route.url));
             break;
         case 'flat':
+            // A module's own flat route asks the workspace it acts in for the
+            // module, and no legacy profile holds one.
+            if (moduleSelfGateOf(route)) return 'REFUSE';
             // A flat route that builds no workspace context is not gated by
             // the edition: sign-in, health, the platform operator's key…
             if (!CONTEXT_BUILDERS.test(code(route.rel))) return 'UNGATED';
@@ -677,10 +709,16 @@ export function explicitRouteDecision(
             decision = yes(explicitPolicyAdmitsTenantPath(route.url));
             break;
         }
-        case 'flat':
+        case 'flat': {
+            const owner = moduleSelfGateOf(route);
+            if (owner) {
+                decision = yes(held.includes(owner));
+                break;
+            }
             if (!CONTEXT_BUILDERS.test(code(route.rel))) return 'UNGATED';
             decision = yes(explicitPolicyAdmitsFlatApiPath(route.url));
             break;
+        }
         case 'org-page':
         case 'org-api':
             return 'N/A';

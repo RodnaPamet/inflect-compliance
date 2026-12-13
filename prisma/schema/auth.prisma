@@ -420,6 +420,16 @@ model Tenant {
   /// Modules of its organization this workspace is switched off for (Inflect Business P02, U26).
   moduleOptOuts                     TenantModuleOptOut[]
   moduleOutboxEvents                ModuleOutboxEvent[]
+  crmAccounts                       CrmAccount[]
+  crmPeople                         CrmPerson[]
+  crmAccountPeople                  CrmAccountPerson[]
+  crmIdentifiers                    CrmIdentifier[]
+  crmLeads                          CrmLead[]
+  crmTimelineEvents                 CrmTimelineEvent[]
+  crmIntakeForms                    CrmIntakeForm[]
+  crmIntakeFormVersions             CrmIntakeFormVersion[]
+  crmIntakeSubmissions              CrmIntakeSubmission[]
+  crmConsentEvents                  CrmConsentEvent[]
 }
 
 // Hub-and-spoke organization layer (Epic O-1).

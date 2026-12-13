@@ -48,7 +48,11 @@ import {
 // "must find API_READ_LIMIT there"; the same argument applies here and the
 // gap is noted rather than papered over by importing it from the barrel it
 // is absent from.
-import { TENANT_CREATE_LIMIT } from '@/lib/security/rate-limit';
+import {
+    TENANT_CREATE_LIMIT,
+    CRM_INTAKE_SUBMIT_LIMIT,
+    CRM_INTAKE_READ_LIMIT,
+} from '@/lib/security/rate-limit';
 import { NextRequest, NextResponse } from 'next/server';
 
 /**
@@ -530,6 +534,11 @@ describe('Preset policy sanity', () => {
         // worth, so callers sharing a hosted provider's address do not meet it.
         ['MCP_PER_KEY_LIMIT', MCP_PER_KEY_LIMIT, 60, 60 * 1000, undefined],
         ['MCP_IP_CEILING_LIMIT', MCP_IP_CEILING_LIMIT, 600, 60 * 1000, undefined],
+        // Inflect Business P03.1b — the public CRM intake form, each in its own
+        // scope. No external anchor, so pinned to what they are: a person
+        // submits once, a page embedding the form reads it once per visitor.
+        ['CRM_INTAKE_SUBMIT_LIMIT', CRM_INTAKE_SUBMIT_LIMIT, 10, 60 * 1000, undefined],
+        ['CRM_INTAKE_READ_LIMIT', CRM_INTAKE_READ_LIMIT, 60, 60 * 1000, undefined],
     ];
 
     it('the pinned table covers every preset the module exports', () => {

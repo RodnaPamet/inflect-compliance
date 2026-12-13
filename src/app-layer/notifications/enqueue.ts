@@ -9,6 +9,7 @@
 
 import type { PrismaTx } from '@/lib/db-context';
 import type { EmailNotificationType } from '@prisma/client';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import { isNotificationsEnabled } from './settings';
 import { logger } from '@/lib/observability/logger';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -77,6 +78,13 @@ export interface EnqueueEmailInput {
         | IdentityLeaverNeedsActionPayload;
     sendAfter?: Date;
     requestId?: string;
+    /**
+     * The modules whose records the email describes (Inflect Business P02.H),
+     * e.g. a CRM task's assignment. The outbox processor sends it only while
+     * the workspace still holds every one. Omit for the legacy product and
+     * Platform.
+     */
+    sourceModules?: readonly GrantedModuleId[];
 }
 
 /**
@@ -145,7 +153,7 @@ export async function enqueueEmail(
     db: PrismaTx,
     input: EnqueueEmailInput,
 ): Promise<{ id: string; dedupeKey: string } | null> {
-    const { tenantId, type, toEmail, entityId, payload, sendAfter, requestId } = input;
+    const { tenantId, type, toEmail, entityId, payload, sendAfter, requestId, sourceModules } = input;
 
     // Check tenant settings — skip if disabled
     const enabled = await isNotificationsEnabled(db, tenantId);
@@ -183,6 +191,7 @@ export async function enqueueEmail(
                 bodyHtml,
                 dedupeKey,
                 ...(sendAfter ? { sendAfter } : {}),
+                ...(sourceModules && sourceModules.length > 0 ? { sourceModules: [...new Set(sourceModules)] } : {}),
             },
         ],
         skipDuplicates: true,
