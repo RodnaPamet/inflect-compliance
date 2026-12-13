@@ -20492,8 +20492,8 @@
       "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_ADDED": "Добавен архив към външна оценка по NIS2",
       "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_UNPACKED": "Разархивиран архив на външна оценка по NIS2",
       "REQUEST_STATUS_BELLS_CHANGED": "Промяна на уведомленията за статуса на исканията",
-      "AGENT_ENTRA_IDENTITY_CREATED": "Създаване на идентичност на агент в Entra (Agent 365)",
-      "AGENT_ENTRA_IDENTITY_DELETED": "Изтриване на идентичност на агент в Entra (Agent 365)"
+      "AGENT_ENTRA_IDENTITY_CREATED": "Създаване на агентска идентичност в Entra",
+      "AGENT_ENTRA_IDENTITY_DELETED": "Изтриване на агентска идентичност в Entra"
     },
     "entity": {
       "access_review": "Преглед на достъпа",

@@ -155,7 +155,7 @@ describe('1. one Graph seam for the servicePrincipals resource', () => {
 
 describe('6. the Agent 365 identity client: no disable, one caller, not agent-facing', () => {
     it('sends no PATCH: it can create, read and delete an agent identity, never disable a principal', () => {
-        expect(codeOf(textOf(AGENT365_CLIENT))).not.toMatch(/['"]PATCH['"]/);
+        expect(codeOf(textOf(AGENT365_CLIENT)).match(/['"]PATCH['"]/g) ?? []).toEqual([]);
     });
 
     it('exactly one module imports it: the agent identity usecase', () => {
