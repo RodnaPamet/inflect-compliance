@@ -22,6 +22,8 @@
  * @module app-layer/jobs/types
  */
 
+import type { GrantedModuleId, ModuleJobRefusal } from '@/lib/modules/gate';
+
 // ─── Unified Job Run Result ───
 
 /**
@@ -52,6 +54,14 @@ export interface JobRunResult {
     itemsSkipped: number;
     /** Optional error message if success=false */
     errorMessage?: string;
+    /**
+     * Set when the job belongs to a module (`crm-…` / `erp-…`) and was NOT run
+     * because the workspace its payload names does not hold that module when
+     * the job came to run, or it named no workspace (Inflect Business P02.3).
+     * The run is a success with nothing done: a module switched off pauses its
+     * work, and retrying would only ask the same question again.
+     */
+    pausedFor?: { module: GrantedModuleId; reason: ModuleJobRefusal };
     /**
      * Set when a failure must NOT be retried by the queue.
      *

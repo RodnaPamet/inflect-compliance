@@ -4950,7 +4950,7 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `finaliseApiKeyAuth` fill from `readHeldModules`, and the list and dashboard
   caches key on it. A context without it holds nothing: never default it to
   every module, and never read module tasks through the owning client to get
-  round the policy (jobs are re-scoped in P02.3).
+  round the policy.
 - **A module's keys and agent tools follow the module** (P02.2b, U25). A
   permission domain named for a module (`erp`, `erp_…`, `crm`, `crm_…`;
   `moduleOfPermissionDomain` in `src/lib/permissions.ts`) holds only that
@@ -4963,6 +4963,20 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   a held module (`moduleReadToolsFor`), and each names a key of its own module.
   Never give a module key to a legacy domain or a legacy key to a module
   domain: the mask reads the domain name, nothing else.
+- **A module's background work follows the module** (P02.3; contract D16).
+  A job named `crm-…` / `erp-…` runs only for a workspace that holds the module
+  WHEN IT RUNS: the executor registry asks `readModuleJobAdmission` first and
+  pauses it otherwise (`pausedFor`, success, no retry; a payload naming no
+  workspace is `NO_TENANT`; a failed read is a failed run). Job contexts read
+  the workspace's modules when built (`buildTenantSystemJobContext`, the
+  member and initiator resolvers, the automation rule's actor); a context
+  built without that read holds none. A read of `Task` or a child through the
+  owning client (by name, or a parameter or alias typed `PrismaClient`) names
+  `sourceModule` in its argument, as a where term or a selected column filtered
+  by `keepRowsOfHeldModules`, held by
+  `tests/guards/task-engine-owning-client-reads-name-the-module.test.ts` with no
+  allowlist. No session carries an entitlement, so nothing needs invalidating
+  when one changes.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

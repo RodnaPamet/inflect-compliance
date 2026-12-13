@@ -48,8 +48,9 @@ import {
     classifyModulePath,
     type GrantedModuleId,
     type HeldModuleFlags,
+    type ModuleJobRefusal,
 } from '@/lib/modules/gate';
-import { moduleFlagAdmits } from '@/lib/modules/tenant-modules';
+import { moduleFlagAdmits, moduleNamesAnyWorkspace } from '@/lib/modules/tenant-modules';
 import {
     coerceModulePolicy,
     explicitPolicyAdmitsPath,
@@ -114,6 +115,90 @@ export async function readHeldModules(tenant: ModuleGrantTenant): Promise<Grante
     if (!GRANTED_MODULES.some((m) => moduleFlagAdmits(m, tenant.slug))) return [];
     const held = await heldByWorkspace(tenant.organizationId, [{ id: tenant.id, slug: tenant.slug }]);
     return held.get(tenant.id) ?? [];
+}
+
+/**
+ * The granted modules a workspace known only by its id holds: the question a
+ * background job asks, which has a tenant id and nothing else (P02.3). No read
+ * at all while the release flag names no workspace for any module. A
+ * soft-deleted or unknown workspace holds nothing.
+ */
+export async function readHeldModulesById(tenantId: string): Promise<GrantedModuleId[]> {
+    if (!GRANTED_MODULES.some((m) => moduleNamesAnyWorkspace(m))) return [];
+    const row = await prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { id: true, slug: true, organizationId: true, deletedAt: true },
+    });
+    if (!row || row.deletedAt) return [];
+    return readHeldModules(row);
+}
+
+export type ModuleJobAdmission =
+    | { readonly admitted: true; readonly heldModules: GrantedModuleId[] }
+    | { readonly admitted: false; readonly reason: ModuleJobRefusal };
+
+/**
+ * The held modules of many workspaces at once, for a job that reads across
+ * workspaces (P02.3): one read of the workspaces, then `heldByWorkspace` per
+ * organization. No read at all while the release flag names no workspace. A
+ * soft-deleted or unknown workspace holds nothing.
+ */
+export async function readHeldModulesByTenantIds(
+    tenantIds: readonly string[],
+): Promise<Map<string, GrantedModuleId[]>> {
+    const ids = [...new Set(tenantIds)];
+    const held = new Map<string, GrantedModuleId[]>(ids.map((id) => [id, []]));
+    if (ids.length === 0 || !GRANTED_MODULES.some((m) => moduleNamesAnyWorkspace(m))) return held;
+    const rows = await prisma.tenant.findMany({
+        where: { id: { in: ids }, deletedAt: null },
+        select: { id: true, slug: true, organizationId: true },
+        take: ids.length,
+    });
+    const byOrganization = new Map<string, WorkspaceRow[]>();
+    for (const row of rows) {
+        if (!row.organizationId) continue;
+        byOrganization.set(row.organizationId, [...(byOrganization.get(row.organizationId) ?? []), row]);
+    }
+    for (const [organizationId, workspaces] of byOrganization) {
+        for (const [id, modules] of await heldByWorkspace(organizationId, workspaces)) held.set(id, modules);
+    }
+    return held;
+}
+
+/**
+ * Keep the rows a cross-workspace job may act on: every legacy row (no
+ * module), and a module's row only where its workspace holds that module now
+ * (P02.3). For a job that reads the task engine through the owning client,
+ * which the row policy does not bind (the deadline monitor). A row that names
+ * a module the registry does not know is dropped.
+ */
+export async function keepRowsOfHeldModules<T extends { readonly tenantId: string; readonly sourceModule: string | null }>(
+    rows: readonly T[],
+): Promise<T[]> {
+    const tenantsWithModuleRows = rows.filter((r) => r.sourceModule !== null).map((r) => r.tenantId);
+    if (tenantsWithModuleRows.length === 0) return [...rows];
+    const held = await readHeldModulesByTenantIds(tenantsWithModuleRows);
+    return rows.filter(
+        (r) => r.sourceModule === null || (held.get(r.tenantId) ?? []).some((m) => m === r.sourceModule),
+    );
+}
+
+/**
+ * Whether a job of `owner` may run for the workspace its payload names,
+ * decided when the job RUNS, not when it was queued (P02.3): a grant
+ * withdrawn, or a workspace opted out, while the job waited in the queue
+ * stops it. The payload's `tenantId` is the only field read; anything that is
+ * not a non-empty string is no workspace, and a module job with no workspace
+ * is refused rather than run for every workspace.
+ */
+export async function readModuleJobAdmission(owner: GrantedModuleId, payload: unknown): Promise<ModuleJobAdmission> {
+    const tenantId =
+        payload && typeof payload === 'object' ? (payload as { readonly tenantId?: unknown }).tenantId : undefined;
+    if (typeof tenantId !== 'string' || tenantId.trim() === '') return { admitted: false, reason: 'NO_TENANT' };
+    const heldModules = await readHeldModulesById(tenantId);
+    return heldModules.includes(owner)
+        ? { admitted: true, heldModules }
+        : { admitted: false, reason: 'MODULE_NOT_HELD' };
 }
 
 /** The same answer, in the shape the tenant context carries. */
