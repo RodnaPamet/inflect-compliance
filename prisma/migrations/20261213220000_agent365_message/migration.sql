@@ -22,7 +22,7 @@ CREATE TABLE "Agent365Message" (
 );
 
 CREATE UNIQUE INDEX "Agent365Message_id_tenantId_key" ON "Agent365Message"("id", "tenantId");
-CREATE UNIQUE INDEX "Agent365Message_tenantId_identityId_conversationId_activityId_key"
+CREATE UNIQUE INDEX "Agent365Message_tenantId_identityId_conversationId_activity_key"
     ON "Agent365Message"("tenantId", "identityId", "conversationId", "activityId");
 CREATE UNIQUE INDEX "Agent365Message_runId_tenantId_key" ON "Agent365Message"("runId", "tenantId");
 CREATE INDEX "Agent365Message_tenantId_identityId_receivedAt_idx" ON "Agent365Message"("tenantId", "identityId", "receivedAt");
