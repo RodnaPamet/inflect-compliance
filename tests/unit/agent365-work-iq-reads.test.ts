@@ -4,7 +4,11 @@
  * here by its truth table.
  */
 import {
+    WORK_IQ_NOTHING_TO_READ_TOOLS,
     WORK_IQ_READ_TOOLS,
+    WORK_IQ_WRITE_TOOLS,
+    workIqNothingToReadPriorState,
+    workIqToolIsOffered,
     workIqToolIsRead,
 } from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
 import { runMayClaimWorkIq } from '@/app-layer/usecases/agent-365-work-iq';
@@ -36,6 +40,29 @@ describe('a Work IQ tool is a read only on Inflect\'s list, and the server may o
     it('compares names exactly', () => {
         expect(workIqToolIsRead('Ask')).toBe(false);
         expect(workIqToolIsRead(' ask')).toBe(false);
+    });
+});
+
+describe('Work IQ writes are the four Inflect lists, and only two of them have nothing to read (Step 5b4)', () => {
+    it('lists exactly the four writes of Microsoft\'s tool reference, none of them a read', () => {
+        expect([...WORK_IQ_WRITE_TOOLS].sort()).toEqual(['create_entity', 'delete_entity', 'do_action', 'update_entity']);
+        for (const name of WORK_IQ_WRITE_TOOLS) expect(WORK_IQ_READ_TOOLS.has(name)).toBe(false);
+    });
+
+    it('offers a listed read or a listed write, and withholds anything else', () => {
+        expect(workIqToolIsOffered('ask')).toBe(true);
+        expect(workIqToolIsOffered('do_action')).toBe(true);
+        expect(workIqToolIsOffered('a_tool_microsoft_adds_later')).toBe(false);
+        // A read the server narrowed is neither a read nor a listed write.
+        expect(workIqToolIsOffered('ask', { readOnlyHint: false })).toBe(false);
+    });
+
+    it('records nothing to read for a create or an action, and keeps the rule for an update or a delete', () => {
+        expect([...WORK_IQ_NOTHING_TO_READ_TOOLS].sort()).toEqual(['create_entity', 'do_action']);
+        expect(workIqNothingToReadPriorState('create_entity')).toEqual({ workIq: 'NOTHING_TO_READ', reason: 'CREATES' });
+        expect(workIqNothingToReadPriorState('do_action')).toEqual({ workIq: 'NOTHING_TO_READ', reason: 'ACTS' });
+        expect(workIqNothingToReadPriorState('update_entity')).toBeNull();
+        expect(workIqNothingToReadPriorState('delete_entity')).toBeNull();
     });
 });
 

@@ -89,6 +89,8 @@ import {
 import { checkTargetInPopulation } from './external-tool-target-populations';
 import { servicePrincipalLinkConfirmed } from './agent-service-principal-confirmation';
 import { sendA2aJournalRow, type A2aNetworkOptions } from './a2a-outbound';
+import { WORK_IQ_UNSENT_ROW_GRACE_MS, errorResultText, isErrorResult } from './external-write-work-iq';
+import { isWorkIqServerUrl } from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
 
 /**
  * Bound per pass, so one tenant's backlog cannot monopolise a worker.
@@ -298,22 +300,6 @@ function canonical(value: unknown): string {
     return JSON.stringify(walk(value));
 }
 
-/** Did the far end answer with an MCP error result? Only an explicit `true` counts. */
-function isErrorResult(result: unknown): boolean {
-    return !!result && typeof result === 'object' && (result as { isError?: unknown }).isError === true;
-}
-
-/** The first text part of an error result, bounded. */
-function errorResultText(result: unknown): string {
-    const content = (result as { content?: unknown }).content;
-    if (Array.isArray(content)) {
-        for (const part of content) {
-            const text = (part as { text?: unknown } | null)?.text;
-            if (typeof text === 'string' && text.trim() !== '') return text.slice(0, 500);
-        }
-    }
-    return 'no reason was given';
-}
 
 export async function runExternalWriteDispatch(input: {
     tenantId: string;
@@ -421,6 +407,27 @@ export async function runExternalWriteDispatch(input: {
                 tool: row.toolName,
                 claimAgeMs: Date.now() - row.claimedAt.getTime(),
             });
+            continue;
+        }
+
+        // ── A WORK IQ WRITE IS NEVER SENT FROM HERE (Step 5b4) ──────────────
+        //
+        // Work IQ answers only a person's delegated token, and this pass holds
+        // none: a run sends its own Work IQ write on the member's token, and a
+        // person approving one sends it on their own sign-in (owner decision
+        // 2026-12-13). Asked before every other check, so the pass decides
+        // nothing about a row its run is about to claim. A claimed row was
+        // handled above; an unclaimed one older than the grace was never sent,
+        // because the claim comes before the call, so FAILED is honest.
+        if (isWorkIqServerUrl(row.endpointUrl)) {
+            if (Date.now() - row.attemptedAt.getTime() < WORK_IQ_UNSENT_ROW_GRACE_MS) {
+                result.inFlight += 1;
+                continue;
+            }
+            await refuse(
+                'A Work IQ write is sent only inside its run, or by the person who approves it, and '
+                    + 'this one was never sent. Nothing was sent.',
+            );
             continue;
         }
 

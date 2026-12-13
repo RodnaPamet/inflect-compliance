@@ -182,10 +182,24 @@ nothing the register has not granted.
   only the granted tools whose live definitions still match their pins. A
   Work IQ tool is a read only when its name is one of Microsoft's eight reads
   (`WORK_IQ_READ_TOOLS`) and the server does not declare `readOnlyHint:
-  false`; every other tool is withheld until 5b4, and an offered read takes
-  the read path whatever its annotation omits. A build for no run, a run
-  holding no sign-in or a refused exchange offers no Work IQ tool and logs
-  the reason by name.
+  false`; an offered read takes the read path whatever its annotation omits.
+  A build for no run, a run holding no sign-in or a refused exchange offers
+  no Work IQ tool and logs the reason by name.
+- **A run writes Work IQ as the member, on the ladder** (Step 5b4a; owner
+  decisions of 2026-12-13). The four writes of Microsoft's tool reference
+  (`WORK_IQ_WRITE_TOOLS`: `create_entity`, `update_entity`, `delete_entity`,
+  `do_action`) are offered beside the reads, on the external write ladder;
+  any other tool, one Microsoft adds later included, is still withheld.
+  `update_entity` and `delete_entity` keep the prior-state rule (nominate
+  `fetch` as their read); `create_entity` and `do_action` record that there
+  was nothing to read (`workIqNothingToReadPriorState`), so no collection is
+  read into the journal. DRY_RUN records, PROPOSE_ONLY queues a proposal, and
+  AUTOMATIC needs an approved parameter set, opens the row as any unattended
+  write does, then sends it inside the run on the run's own token
+  (`sendWorkIqWriteInRun`, with the dispatch pass's claim and settling
+  rules). The dispatch pass never sends a Work IQ row: it leaves a fresh one
+  to its run and settles one never claimed after an hour FAILED. Approving a
+  Work IQ proposal is refused until the approver's sign-in exists (5b4b).
 - The building blocks the plan reuses exist:
   - the `entra-id` connection provider
     (`src/app-layer/integrations/providers/entra-id/`), a customer-owned app
@@ -419,11 +433,13 @@ One pull request per step, each with its tests and an implementation note.
   is built: the agent on-behalf-of exchange. 5b2 is built: the unified Work IQ
   MCP server as an external connection, its tools read and pinned with the
   reviewer's own sign-in. 5b3 is built: reads in a run behind the funnel, on
-  the on-behalf-of token, and the claim at run admission. 5b4: writes (owner
-  decisions of 2026-12-13): at AUTOMATIC a write
-  is sent inside the run as the member; at PROPOSE_ONLY it is sent when a
-  person approves it, under the approver's own fresh Work IQ sign-in and in
-  their name; the background external-write dispatch never sends one. The
+  the on-behalf-of token, and the claim at run admission. 5b4a is built:
+  writes in a run (owner decisions of 2026-12-13): at AUTOMATIC a write is
+  sent inside the run as the member, under an approved parameter set; the
+  background external-write dispatch never sends one. 5b4b: at PROPOSE_ONLY
+  it is sent when a person approves it, under the approver's own fresh
+  Microsoft sign-in (Work IQ's scope asked directly, the token used once and
+  never stored) and in their name. The
   person pinning the tool list signs in with Microsoft for that one
   `tools/list` read, and the token is never stored (5b2).
 - **Step 6 — Teams and Outlook.** A messaging endpoint speaking the Activity

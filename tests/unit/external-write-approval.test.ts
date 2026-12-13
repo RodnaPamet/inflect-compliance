@@ -110,3 +110,13 @@ describe('what it refuses outright', () => {
         expect(beginWriteMock).not.toHaveBeenCalled();
     });
 });
+
+describe('a Work IQ write is not opened for the dispatch pass (Agent 365 Step 5b4)', () => {
+    it('refuses before any read or row, because the pass never sends one', async () => {
+        await expect(
+            openApprovedExternalWrite(ctx, proposal({ ...PAYLOAD, endpointUrl: 'https://workiq.svc.cloud.microsoft/mcp' })),
+        ).rejects.toThrow(/approving person's own Microsoft sign-in/);
+        expect(mockTx.integrationConnection.findFirst).not.toHaveBeenCalled();
+        expect(beginWriteMock).not.toHaveBeenCalled();
+    });
+});

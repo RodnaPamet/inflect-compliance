@@ -1016,6 +1016,7 @@
   "This web address cannot be added as it is.": "Този уеб адрес не може да бъде добавен във вида, в който е.",
   "This workspace keeps AI inside the deployment, so its evidence cannot be sent to the evaluation model.": "Това работно пространство държи AI в рамките на инсталацията, затова доказателствата му не могат да бъдат изпратени към модела за анализ.",
   "This workspace no longer takes clients. Ask for a new invitation.": "Това работно пространство вече не приема клиенти. Поискайте нова покана.",
+  "This write goes to Work IQ, which sends it under the approving person's own Microsoft sign-in. Approving a Work IQ write with that sign-in is not available yet, so nothing was approved or sent.": "Този запис отива към Work IQ, който го изпраща със собственото влизане в Microsoft на одобряващия. Одобряването на запис в Work IQ с такова влизане още не е налично, затова нищо не е одобрено или изпратено.",
   "Title is required": "Заглавието е задължително",
   "Too many AI assessment requests. Please wait a moment before trying again.": "Твърде много заявки за оценка с ИИ. Изчакайте малко, преди да опитате отново.",
   "Too many attempts. Please try again in {0} seconds.": "Твърде много опити. Опитайте отново след {0} секунди.",

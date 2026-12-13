@@ -357,3 +357,44 @@ describe('the claim — one send per row, however many passes (#5256)', () => {
         expect(claimAttempted()).toBe(false);
     });
 });
+
+describe('a Work IQ write is never sent by this pass (Agent 365 Step 5b4)', () => {
+    const WIQ_URL = 'https://workiq.svc.cloud.microsoft/mcp';
+    const workIqRow = (ageMs: number, over: Record<string, unknown> = {}) =>
+        journalRow({
+            endpointUrl: WIQ_URL,
+            advertisedToolName: 'do_action',
+            attemptedAt: new Date(Date.now() - ageMs),
+            claimedAt: null,
+            ...over,
+        });
+
+    it('leaves a fresh, unclaimed row to its run: no read, no claim, no settle', async () => {
+        mockTx.externalWriteJournal.findMany.mockResolvedValue([workIqRow(5_000)]);
+        const r = await runExternalWriteDispatch({ tenantId: T });
+        expect(callToolMock).not.toHaveBeenCalled();
+        expect(claimAttempted()).toBe(false);
+        expect(settleWriteMock).not.toHaveBeenCalled();
+        expect(r.inFlight).toBe(1);
+    });
+
+    it('settles an unclaimed row its run never sent FAILED, after the grace, and sends nothing', async () => {
+        mockTx.externalWriteJournal.findMany.mockResolvedValue([workIqRow(2 * 60 * 60 * 1000)]);
+        const r = await runExternalWriteDispatch({ tenantId: T });
+        expect(callToolMock).not.toHaveBeenCalled();
+        expect(claimAttempted()).toBe(false);
+        expect(settled()!.outcome).toBe('FAILED');
+        expect(settled()!.detail).toMatch(/sent only inside its run, or by the person who approves it/);
+        expect(r.refused).toBe(1);
+    });
+
+    it('settles a claim its run left standing INDETERMINATE, never re-sent, as for any row', async () => {
+        mockTx.externalWriteJournal.findMany.mockResolvedValue([
+            workIqRow(2 * 60 * 60 * 1000, { claimedAt: new Date(Date.now() - 2 * 60 * 60 * 1000) }),
+        ]);
+        const r = await runExternalWriteDispatch({ tenantId: T });
+        expect(callToolMock).not.toHaveBeenCalled();
+        expect(settled()!.outcome).toBe('INDETERMINATE');
+        expect(r.indeterminate).toBe(1);
+    });
+});

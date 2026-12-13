@@ -74,3 +74,48 @@ export function workIqToolIsRead(name: string, annotations?: Record<string, unkn
     if (!WORK_IQ_READ_TOOLS.has(name)) return false;
     return !(annotations && typeof annotations === 'object' && annotations.readOnlyHint === false);
 }
+
+/**
+ * The Work IQ tools Inflect counts as writes: the four Microsoft's tool
+ * reference describes as acting (Step 5b4). A run is offered a Work IQ tool
+ * only when it is on this list or the read list, so a tool Microsoft adds
+ * later is still withheld until somebody classifies it.
+ */
+export const WORK_IQ_WRITE_TOOLS: ReadonlySet<string> = new Set([
+    'create_entity',
+    'update_entity',
+    'delete_entity',
+    'do_action',
+]);
+
+/**
+ * The Work IQ writes that replace nothing a read could describe (owner
+ * decision 2026-12-13, Step 5b4): a create makes a record that does not exist
+ * yet, and an action (send mail, copy, move) changes no record in place. For
+ * these the journal records that there was nothing to read, rather than
+ * reading a whole collection into it. `update_entity` and `delete_entity` keep
+ * the prior-state rule, with `fetch` as their read.
+ */
+export const WORK_IQ_NOTHING_TO_READ_TOOLS: ReadonlySet<string> = new Set(['create_entity', 'do_action']);
+
+/** Whether a Work IQ tool is one of the four writes Inflect offers. */
+export function workIqToolIsKnownWrite(name: string): boolean {
+    return WORK_IQ_WRITE_TOOLS.has(name);
+}
+
+/** Whether a run may be offered a Work IQ tool at all: a listed read or a listed write. */
+export function workIqToolIsOffered(name: string, annotations?: Record<string, unknown> | null): boolean {
+    return workIqToolIsRead(name, annotations) || workIqToolIsKnownWrite(name);
+}
+
+/**
+ * What the journal stores as the prior state of a Work IQ write that has
+ * nothing to read, or null when the write keeps the prior-state rule. A
+ * stored object, so the record says plainly why no read was made.
+ */
+export function workIqNothingToReadPriorState(
+    name: string,
+): { readonly workIq: 'NOTHING_TO_READ'; readonly reason: 'CREATES' | 'ACTS' } | null {
+    if (!WORK_IQ_NOTHING_TO_READ_TOOLS.has(name)) return null;
+    return { workIq: 'NOTHING_TO_READ', reason: name === 'create_entity' ? 'CREATES' : 'ACTS' };
+}
