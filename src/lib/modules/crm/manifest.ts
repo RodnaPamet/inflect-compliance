@@ -21,6 +21,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/leads/[leadId]',
         'crm/people/[personId]',
         'crm/search',
+        'crm/tasks',
     ],
     apis: [
         'crm/access',
@@ -91,6 +92,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         { href: 'crm/leads', labelKey: 'crm.nav.leads' },
         { href: 'crm/accounts', labelKey: 'crm.nav.accounts' },
         { href: 'crm/deals', labelKey: 'crm.nav.deals' },
+        { href: 'crm/tasks', labelKey: 'crm.nav.tasks' },
         { href: 'crm/search', labelKey: 'crm.nav.search' },
     ],
     permissions: ['crm.view', 'crm.leads_manage', 'crm.accounts_manage', 'crm.team_manage', 'crm.import', 'crm.forms_manage', 'crm.deals_manage'],

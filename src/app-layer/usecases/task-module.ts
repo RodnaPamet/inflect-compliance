@@ -325,6 +325,11 @@ export interface ModuleTaskQuery {
     overdueAt?: Date;
     /** Only tasks due at or before this instant. */
     dueBefore?: Date;
+    /**
+     * Also the tasks in these statuses completed at or after this instant,
+     * whatever their deadline (a day's list: what is due, and what was done).
+     */
+    alsoCompleted?: { statuses: readonly TaskStatus[]; since: Date };
 }
 
 /** Module tasks the caller may see, soonest deadline first, then oldest. */
@@ -338,6 +343,13 @@ export async function listModuleTasksInTx(
     const dueAt: Prisma.DateTimeNullableFilter = {};
     if (query.overdueAt) dueAt.lt = query.overdueAt;
     if (query.dueBefore) dueAt.lte = query.dueBefore;
+    const due: Prisma.TaskWhereInput = {
+        ...(query.statuses ? { status: { in: [...query.statuses] } } : {}),
+        ...(query.overdueAt || query.dueBefore ? { dueAt } : {}),
+    };
+    const completed: Prisma.TaskWhereInput | null = query.alsoCompleted
+        ? { status: { in: [...query.alsoCompleted.statuses] }, completedAt: { gte: query.alsoCompleted.since } }
+        : null;
     return db.task.findMany({
         where: {
             tenantId: ctx.tenantId,
@@ -345,8 +357,7 @@ export async function listModuleTasksInTx(
             deletedAt: null,
             ...(query.about ? { links: { some: { entityType: query.about.entityType, entityId: query.about.entityId } } } : {}),
             ...(query.assigneeUserId !== undefined ? { assigneeUserId: query.assigneeUserId } : {}),
-            ...(query.statuses ? { status: { in: [...query.statuses] } } : {}),
-            ...(query.overdueAt || query.dueBefore ? { dueAt } : {}),
+            ...(completed ? { OR: [due, completed] } : due),
         },
         orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }],
         take: page.take,

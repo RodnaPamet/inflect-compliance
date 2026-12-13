@@ -5386,6 +5386,16 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `Idempotency-Key` header (201, or 200 for a replay). Private notes are
   `crm/accounts/[accountId]/private-notes` and `crm/private-notes/[noteId]`,
   the account named by the path, never the body.
+  The screens (P05.2) are `crm/tasks`: My day (due by the end of today in
+  the workspace's zone, overdue included, and what was done today),
+  overdue, open and done (a segmented view), for the person, the team,
+  nobody or one colleague (the filter toolbar's `who`, mine when absent),
+  as a list or a To do / In progress / Done board read from ONE list path
+  (`tasksByColumn`, so a task is on the board exactly when it is in the
+  list, under the same id). Every button is one command naming the version
+  on screen, and the list, board and sheet read again after it. The
+  account's Details tab shows `nextCrmAccountTask`, the earliest open task
+  the reader may see.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

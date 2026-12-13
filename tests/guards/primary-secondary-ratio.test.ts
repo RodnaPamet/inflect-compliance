@@ -569,7 +569,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // and the account tab's "Deal" triggers only open the form and are secondary
 // (the #3687 precedent); the card's Move menu, the sheet's Move, Edit and
 // Correct, and the move notice's "Retry" are secondary.
-const MAX_PRIMARY_COUNT = 179;
+// 2026-12-13 — Inflect Business P05.2 CRM task screens: 179 -> 180, one
+// genuinely-earned primary, the new-task dialog's "Add task", the LAST action
+// `modal-action-order` requires. The task page's and the account card's
+// "Task" triggers only open the dialog and are secondary (the #3687
+// precedent); the board cards' and the sheet's task commands (start,
+// complete, reopen, cancel, assign to me) are secondary.
+const MAX_PRIMARY_COUNT = 180;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
