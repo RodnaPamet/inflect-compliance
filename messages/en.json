@@ -19925,6 +19925,7 @@
       "AGENT_CIRCUIT_BREAKER_CLOSED": "Agent circuit breaker closed",
       "AGENT_CONCURRENCY_CAP_SET": "Agent concurrency cap set",
       "AGENT_DRIVER_MODE_CHANGED": "Agent driver mode changed",
+      "AGENT_ENTRA_IDENTITY_LINK_CONFLICT": "Agent Entra identity link conflict",
       "AGENT_GOVERNANCE_PACK_EXPORTED": "Agent governance pack exported",
       "AGENT_HARNESS_ACCEPTANCE_EXPIRED": "Agent harness acceptance expired",
       "AGENT_HARNESS_ESTATE_DECLARED": "Agent harness estate declared",
