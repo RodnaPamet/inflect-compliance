@@ -86,6 +86,7 @@ import { assertEngineRunsProfiles, resolvePinnedRunDefinition, resolveRunDefinit
 import { isProfileRunKey, type ProfileTrigger } from '@/lib/agentic/agent-profile';
 import { isApprovalExpired } from '@/lib/agentic/approval-window';
 import { evaluateAgentRegistration } from '@/lib/agentic/agent-registration-gate';
+import { agentEntraIdentityRunRefusal, RUN_REFUSAL_MESSAGE } from './agent-entra-identity';
 import {
     provenanceOfToolResult,
     UNTRUSTED_PROVENANCE,
@@ -593,6 +594,18 @@ export async function startWorkflowRun(
                     `allowlist is keyed on the register, so an unvouched run would have none.`,
             );
         }
+    }
+
+    // ── AN AGENT REGISTERED WITH MICROSOFT AGENT 365 ANSWERS TO ENTRA (#6337) ──
+    //
+    // Owner decision 3 (2026-12-12): an agent whose Entra agent identity the
+    // customer's directory reports disabled, deleted or unreadable does not
+    // run. An agent nobody registered with Agent 365 is not read at all. Above
+    // `createSealedRun`, for the reason the checks above give: a refusal after
+    // the row exists leaves a RUNNING run nothing advances.
+    {
+        const entraRefusal = await agentEntraIdentityRunRefusal(ctx.tenantId, ctx.agentId);
+        if (entraRefusal) throw forbidden(RUN_REFUSAL_MESSAGE[entraRefusal], { reason: entraRefusal });
     }
 
     // ── WHAT THIS RUN WILL BE TAUGHT, PINNED BEFORE ITS ROW EXISTS (#3666) ──
@@ -2116,6 +2129,20 @@ export async function executeQueuedWorkflowRun(
             await settleDeferralsAfterRun({ tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext, runId, 'FAILED');
             await closeCheckpointAfterRun({ tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext, runId);
             return { skipped: 'AGENT_NOT_ACTIVE' };
+        }
+
+        // The same Entra read at every queued segment (#6337): a customer who
+        // disables the identity mid-run stops the run at its next segment.
+        const entraRefusal = await agentEntraIdentityRunRefusal(tenantId, row.agentId);
+        if (entraRefusal) {
+            await failRun(
+                { tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext,
+                runId,
+                RUN_REFUSAL_MESSAGE[entraRefusal],
+            );
+            await settleDeferralsAfterRun({ tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext, runId, 'FAILED');
+            await closeCheckpointAfterRun({ tenantId, userId: row.startedByUserId ?? 'system', runLeaseToken: claim.token } as RequestContext, runId);
+            return { skipped: 'AGENT_ENTRA_IDENTITY_REFUSED' };
         }
 
         const rebuilt = await rebuildRunContext(row);

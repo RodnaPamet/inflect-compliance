@@ -178,6 +178,10 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     'src/app-layer/jobs/agent-proposal-expiry.ts — identifier bound elsewhere',
     'src/app-layer/jobs/agent-invoke-dispatch.ts — identifier bound elsewhere',
     'src/app-layer/jobs/agent-proposal-sample-audit.ts — identifier bound elsewhere',
+    // Agent 365 step 2 (#6337): the agent id parameter and GUID-checked Entra
+    // ids in the identity's audit rows. No model call, prompt or tool output
+    // is in scope in the module.
+    'src/app-layer/usecases/agent-entra-identity.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-oversight-settings.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-policy-card.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-proposal-sample-audit.ts — identifier bound elsewhere',
@@ -964,7 +968,12 @@ const SINK_FLOOR = 30;
 // it — the drill creates a throwaway sandbox and EXECS NOTHING IN IT, so there
 // is no output in scope at that site at all, and the fake's `execSandbox`
 // throws to keep it that way.
-const MEASURED_HOLES = 260;
+// 260 -> 261 on 2026-12-12 (#6337, Agent 365 step 2). One hole,
+// `identifier bound elsewhere`, in `agent-entra-identity.ts`'s audit rows: the
+// agent id passed in as a parameter (`entityId`) and the Entra ids read off a
+// Graph answer that was held to a GUID before it was stored. The module holds
+// no model call and no prompt; its log line was removed rather than registered.
+const MEASURED_HOLES = 261;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field

@@ -21,6 +21,17 @@
  *      path the orphan pass uses calls `callTool` only with the paired READ,
  *      and imports no Graph client and no `fetch`.
  *
+ *   6. THE AGENT 365 IDENTITY CLIENT IS THE ONE OTHER SPEAKER, by name
+ *      (#6337). `providers/microsoft-agent-365/agent-identity.ts` creates,
+ *      reads and deletes Entra AGENT IDENTITIES as the customer's own
+ *      blueprint, whose `AgentIdentity.CreateAsManager` reaches only the
+ *      identities it is the parent of: never an agent's own principal, which
+ *      is what links 1-5 protect. Owner decision of 2026-12-12: those writes
+ *      take no ladder, because each is a person's explicit act on one agent.
+ *      It sends no PATCH (it has no disable), exactly one module imports it
+ *      (`usecases/agent-entra-identity.ts`), and nothing under `src/lib/mcp/`
+ *      reaches either.
+ *
  * If a job is ever given a shortcut — "just disable it directly" — one of these
  * fails, and the failure names the file that broke the shape.
  *
@@ -42,6 +53,8 @@ const ROUTE = 'src/app/api/mcp/entra-service-principal/route.ts';
 const DISPATCH = 'src/app-layer/usecases/external-write-dispatch.ts';
 const REQUEST_PATH = 'src/app-layer/usecases/agent-service-principal-disable.ts';
 const ORPHAN_PASS = 'src/app-layer/usecases/agent-owner-orphan-pass.ts';
+const AGENT365_CLIENT = 'src/app-layer/integrations/providers/microsoft-agent-365/agent-identity.ts';
+const AGENT365_USECASE = 'src/app-layer/usecases/agent-entra-identity.ts';
 
 const SOURCES = repoRelativeFiles().filter(
     (f) => f.startsWith('src/') && /\.(ts|tsx)$/.test(f) && !f.endsWith('.d.ts'),
@@ -136,7 +149,27 @@ describe('the population this guard reads is real', () => {
 describe('1. one Graph seam for the servicePrincipals resource', () => {
     it('only the provider client names the Graph servicePrincipals resource in code', () => {
         const speakers = SOURCES.filter((f) => codeOf(textOf(f)).includes('/servicePrincipals/'));
-        expect(speakers).toEqual([CLIENT]);
+        expect(speakers.sort()).toEqual([CLIENT, AGENT365_CLIENT].sort());
+    });
+});
+
+describe('6. the Agent 365 identity client: no disable, one caller, not agent-facing', () => {
+    it('sends no PATCH: it can create, read and delete an agent identity, never disable a principal', () => {
+        expect(codeOf(textOf(AGENT365_CLIENT)).match(/['"]PATCH['"]/g) ?? []).toEqual([]);
+    });
+
+    it('exactly one module imports it: the agent identity usecase', () => {
+        expect(importersOf(AGENT365_CLIENT)).toEqual([AGENT365_USECASE]);
+    });
+
+    it('nothing under src/lib/mcp/ imports the client or its usecase', () => {
+        const agentFacing = SOURCES.filter((f) => f.startsWith('src/lib/mcp/'));
+        expect(agentFacing.length).toBeGreaterThan(0);
+        const reaching = agentFacing.filter((f) => {
+            const imports = importGraph.get(f)!;
+            return imports.has(AGENT365_CLIENT) || imports.has(AGENT365_USECASE);
+        });
+        expect(reaching).toEqual([]);
     });
 });
 

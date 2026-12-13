@@ -271,6 +271,7 @@ model Tenant {
   agentHarnessEstateSources         AgentHarnessEstateSource[]
   agentOwnershipTransfers           AgentOwnershipTransfer[]
   agentServicePrincipalConfirmations AgentServicePrincipalConfirmation[]
+  agentEntraIdentities               AgentEntraIdentity[]
   discoveredAgentAttributions       DiscoveredAgentAttribution[]
   workflowRunDeferrals              WorkflowRunDeferral[]
   workflowRunCheckpoints            WorkflowRunCheckpoint[]

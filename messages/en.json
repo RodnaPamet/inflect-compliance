@@ -20491,7 +20491,9 @@
       "NIS2_EXTERNAL_GAP_TASK_CREATED": "Remediation task created for an external NIS2 gap",
       "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_ADDED": "ZIP archive added to an external NIS2 assessment",
       "NIS2_EXTERNAL_ASSESSMENT_ARCHIVE_UNPACKED": "ZIP archive of an external NIS2 assessment unpacked",
-      "REQUEST_STATUS_BELLS_CHANGED": "Request status bells changed"
+      "REQUEST_STATUS_BELLS_CHANGED": "Request status bells changed",
+      "AGENT_ENTRA_IDENTITY_CREATED": "Agent Entra identity created (Agent 365)",
+      "AGENT_ENTRA_IDENTITY_DELETED": "Agent Entra identity deleted (Agent 365)"
     },
     "entity": {
       "access_review": "Access review",
@@ -20817,7 +20819,8 @@
       "nis2_external_assessment_archive": "External NIS2 assessment archive",
       "nis2_external_assessment_chunk": "External NIS2 assessment passage",
       "nis2_external_evaluation_run": "External NIS2 assessment evaluation",
-      "nis2_external_evaluation_item": "External NIS2 assessment draft verdict"
+      "nis2_external_evaluation_item": "External NIS2 assessment draft verdict",
+      "agent_entra_identity": "Agent Entra identity"
     }
   },
   "workspaceText": {

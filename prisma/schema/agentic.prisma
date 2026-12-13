@@ -984,6 +984,10 @@ model RegisteredAgent {
   /// People's confirmations that a discovered Entra service principal is this
   /// agent's own (#3671). Required before an unattended disable.
   servicePrincipalConfirmations AgentServicePrincipalConfirmation[]
+  /// Its Entra agent identity in the customer's own tenant, once a person
+  /// registered it with Microsoft Agent 365 (Step 2 of
+  /// docs/microsoft-agent-365-integration-design.md). At most one.
+  entraAgentIdentity            AgentEntraIdentity?
   /// Inbound A2A credentials that name this agent as the receiving agent
   /// (#3679). The credential binds a peer to ONE agent; the agent's own grants
   /// decide what a peer-started run may reach.
@@ -3209,6 +3213,59 @@ model AgentServicePrincipalConfirmation {
   @@unique([id, tenantId])
   @@index([tenantId, registeredAgentId])
   @@index([tenantId, discoveredAgentId])
+}
+
+/// The Entra agent identity a person created for a registered agent in the
+/// customer's own tenant, through the workspace's `microsoft-agent-365`
+/// blueprint connection (Step 2 of docs/microsoft-agent-365-integration-design.md;
+/// owner decisions of 2026-12-12: explicit per agent, sponsor = the owner's
+/// exactly-matched Entra account, no write ladder).
+///
+/// ONE row per agent, written only by `usecases/agent-entra-identity.ts`.
+/// `state` moves PENDING (claimed, Graph not yet answered) → ACTIVE (the
+/// identity exists) → DELETED (a person removed it); a failed create deletes
+/// the PENDING row, and a PENDING row older than the claim window may be
+/// claimed again. Re-registering a DELETED row overwrites its ids; the audit
+/// trail keeps every earlier id.
+///
+/// The identity GRANTS NOTHING in Inflect. Run admission reads it and refuses
+/// a run whose identity Entra reports disabled, deleted or unreadable.
+model AgentEntraIdentity {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  registeredAgentId  String
+  /// The `microsoft-agent-365` connection the identity was made through. No
+  /// FK: connections are disabled, not deleted, and the row must outlive an edit.
+  connectionId       String
+  /// PENDING | ACTIVE | DELETED (CHECK in the migration).
+  state              String
+  /// The Entra tenant (GUID) and the blueprint's application id, as configured
+  /// on the connection when the identity was created.
+  entraTenantId      String
+  blueprintAppId     String
+  /// The agent identity service principal's object id and its application id.
+  /// Both present exactly when ACTIVE or DELETED (CHECK).
+  entraObjectId      String?
+  entraAppId         String?
+  /// The owner's Entra user object id, added as the identity's sponsor.
+  sponsorObjectId    String?
+  registeredByUserId String
+  registeredAt       DateTime?
+  deletedByUserId    String?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  registeredAgent RegisteredAgent @relation(fields: [registeredAgentId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  /// One identity per agent; `[registeredAgentId, tenantId]` is the order the
+  /// one-to-one relation's defining side needs.
+  @@unique([registeredAgentId, tenantId])
+  @@index([tenantId, registeredAgentId])
+  @@index([tenantId, state])
+  @@index([tenantId, connectionId])
 }
 
 /// Step 1d follow-up (#3728): the newest PARSED owner suggestion of a

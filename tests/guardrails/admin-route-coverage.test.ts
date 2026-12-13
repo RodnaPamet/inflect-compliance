@@ -178,6 +178,9 @@ const ADMIN_ONLY_ROUTES = [
     // agent's own (#3671) — the register's key, `admin.agent_registry`: the
     // condition for an unattended disable of that principal.
     'admin/agents/[agentId]/service-principal-link/route.ts',
+    // The agent's Entra agent identity for Microsoft Agent 365 (#6337) — the
+    // register's key, `admin.agent_registry`: register, read, remove.
+    'admin/agents/[agentId]/agent-365/route.ts',
     // An agent's declared spending authority (Agent Pay Phase 1, #5333) — the
     // register's key, `admin.agent_registry`: read, declare, narrow, withdraw,
     // and the second person's review (four eyes held by the writer and a CHECK).
