@@ -77,6 +77,7 @@ import {
     type IntegrationsPlan,
     type PlannedPermission,
 } from '@rodnapamet/scanent-contract/integrations-findings';
+import { knownAiAgentAppOf } from '@rodnapamet/scanent-contract/known-ai-agent-apps';
 
 import type { RequestContext } from '../types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -828,6 +829,8 @@ export async function getThirdPartyAppInventory(
                         openFindings: findingsBySubject.get(i.app.applicationId) ?? [],
                         manageUrl: links.manageUrl,
                         aboutUrl: links.aboutUrl,
+                        // From the stored publisher ids and the contract's list, never from the report (scanent #133).
+                        aiAgent: knownAiAgentAppOf(kind, i.app.publisherAppId, i.app.publisherAppSlug),
                     };
                 })
                 .sort(
