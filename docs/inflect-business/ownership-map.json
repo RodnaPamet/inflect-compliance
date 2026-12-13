@@ -309,6 +309,7 @@
     "agentic-evidence-emission": {"owner": "GRC"},
     "audit-narrative-dispatch": {"owner": "GRC"},
     "audit-outbox-flush": {"owner": "PLATFORM"},
+    "module-outbox-dispatch": {"owner": "PLATFORM"},
     "audit-pack-snapshot-encryption": {"owner": "GRC"},
     "audit-workpaper-sample-review": {"owner": "GRC"},
     "automation-event-dispatch": {"owner": "PLATFORM"},

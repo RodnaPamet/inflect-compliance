@@ -104,6 +104,16 @@ stays isolated, and what each module may assume about the others.
   due-date reminders and the deadline monitor do the second, and
   `tests/guards/task-engine-owning-client-reads-name-the-module.test.ts` holds
   every such read.
+- **A module's events go through a transactional outbox (P02.3b).**
+  `appendModuleEvent` (`src/app-layer/automation/module-outbox.ts`) writes a
+  `ModuleOutboxEvent` in the caller's transaction, so an event exists exactly
+  when its change committed; the `module-outbox-dispatch` job publishes it to
+  its `crm-…` / `erp-…` consumer once, while the workspace holds the module,
+  and holds it back otherwise; the consumer stamps it consumed in the
+  transaction of its own effect (`consumeModuleEventInTx`), so it applies an
+  event once. Every event records the module-rules revision it was written
+  under (`MODULE_POLICY_REVISION`), and a worker running older rules refuses
+  it. No module writes an event yet.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
@@ -441,18 +451,44 @@ was queued.
   rule dispatcher, deduplicates per rule (the unique idempotency key on
   `AutomationExecution`), so a rule never acts twice, but an event can be lost
   if the process dies between the commit and the hand-off. A module's event
-  must not be: it is written in the same transaction as the change and its
-  audit row (a transactional outbox, P02.3b), published by id, and every
-  consumer reloads the record and re-reads the module before acting. No module
-  emits an event yet.
+  must not be, so it goes through its own transactional outbox (P02.3b):
+  - *Written with the change.* `appendModuleEvent(db, ctx, …)` takes the
+    caller's transaction client, the one the change and its `logEvent` use,
+    and writes a `ModuleOutboxEvent` naming the module, its consumer job, a
+    model and a row id: identifiers only, never content. It refuses a job of
+    another module or a context that does not hold the module (404,
+    `MODULE_NOT_GRANTED`), and the row policy `module_visibility` and a CHECK
+    refuse the same at the database.
+  - *Published once, while held.* `module-outbox-dispatch` (every minute,
+    Platform) claims unpublished rows `FOR UPDATE SKIP LOCKED`, enqueues each
+    with the job id `module-event-<id>` and stamps it published in the same
+    transaction. A workspace that does not hold the module then, or a job
+    nothing registered consumes, is stamped held back with a code
+    (`MODULE_NOT_HELD`, `UNKNOWN_JOB`) and never published later: re-granting
+    a module does not replay what happened while it was withdrawn.
+  - *Applied once.* The consumer reloads the record under the context the
+    registry admitted and calls `consumeModuleEventInTx` in the transaction of
+    its effect; a second run (a retry, a duplicate delivery) finds it stamped
+    and rolls its effect back.
+  - *Policy revision.* Every event records `MODULE_POLICY_REVISION`, the
+    revision of the module access rules its writer enforced, and so does every
+    worker decision the registry logs. A dispatcher or worker running older
+    rules leaves a newer event alone (`NEWER_POLICY`, retried, never paused),
+    so a newer build in the same rolling deploy decides it.
+  - *Uncertain effects are reported, not guessed.* A published event not
+    consumed within an hour is counted (`modules.outbox.dispatch`, outcome
+    `stale_unconsumed`) and logged by id; nothing re-publishes it, because
+    whether its effect happened is the consumer's to say. Consumed events are
+    deleted after 30 days; held-back and unconsumed ones are kept.
+  No module writes an event yet.
 - **No session carries an entitlement.** Grants, opt-outs and restricted
   access are read from the database on every request and every job. The only
   module fact in a session is the `EXPLICIT` policy claim, which narrows the
   edge and cannot go stale: the mode is one-way and set only while the
   organization has no workspace (P02.1b). So a change in entitlement takes
   effect on the next request, with no session to invalidate.
-- Built in P02.3 (jobs, contexts and owning-client reads); the outbox is
-  P02.3b.
+- Built in P02.3 (jobs, contexts and owning-client reads) and P02.3b (the
+  outbox and the policy revision).
 
 ## Module combinations (U16)
 
@@ -482,7 +518,7 @@ behaviour; the baseline test is what proves it.
 | Phase | Builds | Gate |
 |---|---|---|
 | P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3); the organization console's module switcher and module pages (D4, P01.4) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
-| P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll, bank and treasury keys off for OWNER and ADMIN until granted (U20, D15); task visibility by source module (D11, P02.2a), by link with the first link type; module sections in the admin console (D12); module agent tools on the shared engine (D13; offered only where the module is held, P02.2b); background jobs and job contexts that follow the module (D16, P02.3) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
+| P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll, bank and treasury keys off for OWNER and ADMIN until granted (U20, D15); task visibility by source module (D11, P02.2a), by link with the first link type; module sections in the admin console (D12); module agent tools on the shared engine (D13; offered only where the module is held, P02.2b); background jobs and job contexts that follow the module (D16, P02.3) and a transactional outbox for module events (D16, P02.3b) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
 | P05 | CRM follow-ups on the shared task engine (D11): account and deal link types, the daily view and reminders | One task list across CRM and GRC for a reader who holds both, and no CRM task for one who holds only GRC |
 | P10, P13 | The CRM → ERP intent contract (D8); the CRM-only release | Contract tests for both directions with each grant revoked |
 | P27 | Native books per entity (D5) | Reconciled cutover; ERP releases with CRM off |
