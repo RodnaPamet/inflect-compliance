@@ -817,6 +817,17 @@ export interface A2aPushDeliveryPayload {
 }
 
 /**
+ * `agent-365-telemetry-export` — send queued agent runs to Microsoft Agent 365
+ * observability (#6338). Cross-tenant, like the A2A push sweep; `tenantId`
+ * narrows it for an operator re-run.
+ */
+export interface Agent365TelemetryExportPayload {
+    /** Narrow the sweep to one tenant. Absent ⇒ every tenant. */
+    tenantId?: string;
+    requestId?: string;
+}
+
+/**
  * Execute an agent run that has already been CREATED and enqueued.
  *
  * ── WHY THE PAYLOAD IS THIS SMALL ───────────────────────────────────────────
@@ -949,6 +960,7 @@ export interface JobPayloadMap {
     'sla-monitor': SlaMonitorPayload;
     'agent-run-reaper': AgentRunReaperPayload;
     'a2a-push-delivery': A2aPushDeliveryPayload;
+    'agent-365-telemetry-export': Agent365TelemetryExportPayload;
     'rule-chain-dispatch': RuleChainDispatchPayload;
     'subflow-dispatch': SubflowDispatchPayload;
     'agent-invoke-dispatch': AgentInvokeDispatchPayload;
@@ -1776,6 +1788,14 @@ export const JOB_DEFAULTS: Record<JobName, {
     // row, so a queue retry would only send the same batch again a few seconds
     // early; the next minute's run is the retry.
     'a2a-push-delivery': {
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    // One attempt, as the A2A push sweep: each export keeps its own attempt
+    // count and back-off in its row, and the next sweep is the retry.
+    'agent-365-telemetry-export': {
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 100,

@@ -42,7 +42,8 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({ useTenantSWR: () => swrState })
 
 import { Agent365TelemetrySection } from '@/app/t/[tenantSlug]/(app)/admin/ai-features/Agent365TelemetrySection';
 
-const OFF = { enabled: false, acknowledgedAt: null, connection: 'CONNECTED', activeIdentities: 1, pendingExports: 0 };
+const NONE_RECENT = { sent: 0, notSent: 0, lastProblem: null };
+const OFF = { enabled: false, acknowledgedAt: null, connection: 'CONNECTED', activeIdentities: 1, pendingExports: 0, recent: NONE_RECENT };
 
 const reply = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
 const fetchMock = jest.fn();
@@ -116,5 +117,26 @@ describe('Agent365TelemetrySection', () => {
         fireEvent.click(screen.getByRole('checkbox'));
         fireEvent.click(screen.getByTestId('agent-365-telemetry-toggle'));
         expect(await screen.findByTestId('agent-365-telemetry-save-failed')).toBeInTheDocument();
+    });
+
+    it('says why runs were not sent, in words, for a missing permission', () => {
+        swrState.data = {
+            setting: {
+                ...OFF,
+                enabled: true,
+                recent: { sent: 3, notSent: 2, lastProblem: { status: 'REFUSED', reason: 'MISSING_OTELWRITE_ROLE', at: '2026-12-13T00:00:00.000Z' } },
+            },
+        };
+        render(<Agent365TelemetrySection />);
+        expect(screen.getByTestId('agent-365-telemetry-recent')).toBeInTheDocument();
+        expect(screen.getByTestId('agent-365-telemetry-problem').textContent).toMatch(/Agent365\.Observability\.OtelWrite/);
+    });
+
+    it('names an unknown reason by its code only', () => {
+        swrState.data = {
+            setting: { ...OFF, enabled: true, recent: { sent: 0, notSent: 1, lastProblem: { status: 'REJECTED', reason: 'BAD_REQUEST', at: '2026-12-13T00:00:00.000Z' } } },
+        };
+        render(<Agent365TelemetrySection />);
+        expect(screen.getByTestId('agent-365-telemetry-problem').textContent).toMatch(/Microsoft did not accept a run/);
     });
 });

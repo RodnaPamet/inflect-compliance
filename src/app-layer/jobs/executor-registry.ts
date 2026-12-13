@@ -914,6 +914,17 @@ executorRegistry.register('a2a-push-delivery', async (payload) => {
     return result;
 });
 
+// ── agent-365-telemetry-export (#6338) ───────────────────────────────
+//
+// Sends the agent runs the settle trigger queued to Microsoft Agent 365
+// observability. Cross-tenant; `payload.tenantId` narrows it for a re-run.
+
+executorRegistry.register('agent-365-telemetry-export', async (payload) => {
+    const { runAgent365TelemetryExportJob } = await import('./agent-365-telemetry-export');
+    const { result } = await runAgent365TelemetryExportJob({ tenantId: payload.tenantId });
+    return result;
+});
+
 // ── rule-chain-dispatch (Automation Epic 7) ──────────────────────────
 
 executorRegistry.register('rule-chain-dispatch', async (payload) => {

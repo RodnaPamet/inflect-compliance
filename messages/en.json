@@ -10432,7 +10432,15 @@
       "saveFailedHeading": "The change was not saved",
       "saveFailedBody": "The setting could not be saved. Try again.",
       "loadFailed": "The Agent 365 setting could not be loaded.",
-      "identitiesMissing": "No agent is registered with Agent 365 yet, so no run is sent. Register an agent on its page."
+      "identitiesMissing": "No agent is registered with Agent 365 yet, so no run is sent. Register an agent on its page.",
+      "recent": "In the last 30 days: {sent} sent, {notSent} not sent.",
+      "problemHeading": "Some runs were not sent",
+      "problem": {
+        "otelWrite": "Microsoft refused the runs: the agent identities need the Agent365.Observability.OtelWrite permission. An Entra administrator grants it to the blueprint.",
+        "notEligible": "Your Microsoft tenant is not eligible for Agent 365 observability, so Microsoft did not keep the runs.",
+        "token": "Entra did not issue the agent identity's token. Check the Microsoft Agent 365 connection on Admin → Integrations.",
+        "other": "Microsoft did not accept a run (code {code})."
+      }
     }
   },
   "riskManager": {
