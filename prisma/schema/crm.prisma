@@ -43,6 +43,7 @@ model CrmAccount {
   convertedLeads CrmLead[]          @relation("CrmLeadConvertedAccount")
   timeline       CrmTimelineEvent[]
   importAliases  CrmImportAlias[]
+  deals          CrmDeal[]
 
   @@unique([tenantId, id])
   @@index([tenantId, updatedAt])
@@ -492,4 +493,149 @@ model CrmImportJournalEntry {
   @@unique([tenantId, id])
   @@index([tenantId, batchId, createdAt])
   @@index([tenantId, rowId])
+}
+
+// ─── The deal pipeline (P04) ────────────────────────────────────────────────
+//
+// An account's deals move through a pipeline's stages: open stages in the
+// order a manager sets, then one WON and one LOST outcome. Every move is one
+// command, named by the caller (`commandId`), recorded as one append-only
+// `CrmStageChange` in the transaction that moves the deal, with its audit row
+// and one outbox event: a repeated command returns what it recorded the first
+// time, and a command id is never reused for another move. A deal's value is
+// an integer count of its currency's minor units; totals are kept per
+// currency, never converted.
+
+/// A sequence of stages deals move through. A workspace's first pipeline is
+/// made on first use with the default stages; a manager may add more.
+model CrmPipeline {
+  id              String   @id @default(cuid())
+  tenantId        String
+  name            String
+  /// The pipeline a new deal opens in unless it names another. One per workspace (partial unique).
+  isDefault       Boolean  @default(false)
+  /// Optimistic concurrency for the pipeline's stage settings: every stage
+  /// change (add, rename, reorder, retire) names the version it read.
+  version         Int      @default(1)
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stages CrmStage[]
+  deals  CrmDeal[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+}
+
+/// One stage of a pipeline. OPEN stages carry a position; WON and LOST carry
+/// none and are never retired. A retired stage keeps its history.
+model CrmStage {
+  id         String       @id @default(cuid())
+  tenantId   String
+  pipelineId String
+  name       String
+  kind       CrmStageKind
+  /// The order of an OPEN stage, from 1. NULL for WON and LOST, which follow every open stage.
+  position   Int?
+  retiredAt  DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pipeline    CrmPipeline      @relation(fields: [tenantId, pipelineId], references: [tenantId, id], onDelete: Cascade)
+  deals       CrmDeal[]
+  changesFrom CrmStageChange[] @relation("CrmStageChangeFrom")
+  changesTo   CrmStageChange[] @relation("CrmStageChangeTo")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, pipelineId, id])
+  @@index([tenantId, pipelineId, position])
+}
+
+/// A deal at an account. Its stage is always a stage of its own pipeline (the
+/// foreign key names both). A move alone never creates an invoice.
+model CrmDeal {
+  id                String             @id @default(cuid())
+  tenantId          String
+  pipelineId        String
+  stageId           String
+  accountId         String
+  title             String
+  /// `title` lower-cased with diacritics removed, for Unicode search.
+  titleKey          String
+  /// The value in minor units of `currency` (cents for EUR): an integer, never
+  /// a binary float. At most 2,000,000,000 (CHECK).
+  amountMinor       Int                @default(0)
+  /// ISO 4217, three upper-case letters (CHECK). Totals are kept per currency.
+  currency          String             @default("EUR")
+  expectedCloseDate DateTime?          @db.Date
+  ownerUserId       String?
+  /// Set exactly while the deal is in its pipeline's LOST stage (trigger).
+  lostReason        CrmDealLostReason?
+  /// When the deal reached WON or LOST; cleared when it is reopened.
+  closedAt          DateTime?
+  stageEnteredAt    DateTime           @default(now())
+  /// The caller's idempotency key for the command that opened the deal.
+  createKey         String?
+  /// SHA-256 of the opening command's input: a repeated key is the same
+  /// command only when this matches.
+  createFingerprint String?
+  /// Optimistic concurrency: every move and edit names the version it read.
+  version           Int                @default(1)
+  createdByUserId   String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pipeline CrmPipeline      @relation(fields: [tenantId, pipelineId], references: [tenantId, id], onDelete: NoAction)
+  stage    CrmStage         @relation(fields: [tenantId, pipelineId, stageId], references: [tenantId, pipelineId, id], onDelete: NoAction)
+  account  CrmAccount       @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: NoAction)
+  changes  CrmStageChange[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, createKey])
+  @@index([tenantId, pipelineId, stageId, updatedAt])
+  @@index([tenantId, pipelineId, createdAt])
+  @@index([tenantId, accountId])
+  @@index([tenantId, ownerUserId])
+  @@index([tenantId, expectedCloseDate])
+}
+
+/// One change of a deal's stage, append only. `commandId` is the caller's
+/// command id, unique per workspace: the same command is the same change.
+model CrmStageChange {
+  id               String             @id @default(cuid())
+  tenantId         String
+  dealId           String
+  kind             CrmStageChangeKind
+  commandId        String
+  fromStageId      String?
+  toStageId        String
+  /// The pipeline of each stage, kept so a transfer reads without a join.
+  fromPipelineId   String?
+  toPipelineId     String
+  /// The deal's version before and after; a creation has no before.
+  fromVersion      Int?
+  toVersion        Int
+  lostReason       CrmDealLostReason?
+  /// Why a closed deal was reopened, or a move corrected. Encrypted (Epic B),
+  /// sanitised as plain text.
+  moveNote         String?
+  /// The change a CORRECTED change undoes.
+  correctsChangeId String?
+  actorUserId      String?
+  createdAt        DateTime           @default(now())
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deal      CrmDeal   @relation(fields: [tenantId, dealId], references: [tenantId, id], onDelete: Cascade)
+  fromStage CrmStage? @relation("CrmStageChangeFrom", fields: [tenantId, fromStageId], references: [tenantId, id], onDelete: NoAction)
+  toStage   CrmStage  @relation("CrmStageChangeTo", fields: [tenantId, toStageId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, dealId, createdAt])
+  @@index([tenantId, fromStageId])
+  @@index([tenantId, toStageId])
 }

@@ -149,10 +149,12 @@ describe('an executor that computes a refusal must report one', () => {
             // 62 since `module-outbox-dispatch` (Inflect Business P02.3b),
             // which refuses no job: an event it holds back is the outbox
             // working, counted in `heldBack`, and a failed publish is retried
-            // by the next pass.
-            callSites: 62,
+            // by the next pass. 63 since `crm-deal-stage-changed` (P04.1),
+            // which refuses nothing: an event already applied or one that
+            // changes nothing is reported as its `outcome`, and a failure throws.
+            callSites: 63,
             carryingASignal: 15,
-            withoutASignal: 47,
+            withoutASignal: 48,
         });
     });
 

@@ -44,8 +44,9 @@
  *      only through it, and so does legacy code.
  *   2. A contract does not import its own module's internals, so it cannot
  *      launder them: it is a self-contained, versioned surface.
- *   3. The SEAMS below may import a module's declared entry point. Today that
- *      is the module registry importing each manifest (P01.1).
+ *   3. The SEAMS below may import a module's declared entry point: the
+ *      module registry importing each manifest (P01.1), the tool registry each
+ *      module's agent tools (U25) and the job runner each module's jobs (P04.1).
  *   4. CRM and ERP may import `src/lib/**`, `src/components/**`, `src/env*`,
  *      `@inflect/ui/*` and packages freely: that is shared infrastructure and
  *      UI. `src/app-layer/**` is where domain logic and data access live, and
@@ -95,6 +96,11 @@ const SEAMS = [
         importer: 'src/lib/mcp/tools/registry',
         target: 'src/lib/modules/{m}/agent-tools',
         reason: "U25: the one tool registry imports each module's declared agent tools and offers them only while the module's grant holds. The dependency points from the engine to the module, never back.",
+    },
+    {
+        importer: 'src/app-layer/jobs/executor-registry',
+        target: 'src/lib/modules/{m}/jobs',
+        reason: "P04.1 (D16): the one job runner imports each module's declared jobs and runs a `crm-…` / `erp-…` job only while the workspace holds the module (readModuleJobAdmission). The dependency points from the runner to the module, never back.",
     },
 ];
 

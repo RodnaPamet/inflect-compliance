@@ -23,6 +23,7 @@
  */
 
 import type { GrantedModuleId, ModuleJobRefusal } from '@/lib/modules/gate';
+import type { ModuleEventJobPayload } from '@/app-layer/automation/module-outbox';
 
 // ─── Unified Job Run Result ───
 
@@ -978,6 +979,8 @@ export interface JobPayloadMap {
     'notification-outbox-flush': NotificationOutboxFlushPayload;
     'audit-outbox-flush': AuditOutboxFlushPayload;
     'module-outbox-dispatch': ModuleOutboxDispatchPayload;
+    /** Inflect Business P04.1: CRM applies one published deal-stage event. */
+    'crm-deal-stage-changed': ModuleEventJobPayload;
     'sync-pull': SyncPullPayload;
     'compliance-snapshot': ComplianceSnapshotPayload;
     'sla-monitor': SlaMonitorPayload;
@@ -2056,6 +2059,15 @@ export const JOB_DEFAULTS: Record<JobName, {
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 50,
         removeOnFail: 200,
+    },
+    'crm-deal-stage-changed': {
+        // Retried: the consumer stamps the event consumed in the transaction
+        // of its effect, so a run that failed left nothing and a retry
+        // applies the event once.
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
     },
     'sync-pull': {
         attempts: 3,

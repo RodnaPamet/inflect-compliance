@@ -200,7 +200,7 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     // is a seller's work (EDITOR), `admin` the manager's (OWNER, ADMIN):
     // assigning leads and owners, importing, intake forms. Every key here is
     // switched off where the workspace does not hold CRM (`withHeldModules`).
-    crm:        { read: ['view'], write: ['leads_manage', 'accounts_manage'], admin: ['team_manage', 'import', 'forms_manage'] },
+    crm:        { read: ['view'], write: ['leads_manage', 'accounts_manage', 'deals_manage'], admin: ['team_manage', 'import', 'forms_manage'] },
     // `external_tools` is its OWN action, not part of `write`. The permission
     // it carries decides whether this credential may leave the tenant at all —
     // folding it into `admin:write` would hand every key that can edit tenant

@@ -642,7 +642,7 @@ async function changedCreatedRecords(
         const seen = new Set(rows.map((r) => r.id));
         for (const id of accounts) if (!seen.has(id)) gone.add(id);
         for (const r of rows) if (r.version !== created.get(r.id)) changed.add(r.id);
-        const [links, identifiers, aliases, leads] = await Promise.all([
+        const [links, identifiers, aliases, leads, deals] = await Promise.all([
             db.crmAccountPerson.findMany({
                 where: { tenantId: ctx.tenantId, accountId: { in: accounts }, id: { notIn: ownLinks } },
                 select: { accountId: true },
@@ -671,7 +671,16 @@ async function changedCreatedRecords(
                 take: accounts.length * 2,
                 distinct: ['convertedAccountId'],
             }),
+            // An import never creates a deal (P04), so any deal on a created
+            // account is somebody's work: the account is kept.
+            db.crmDeal.findMany({
+                where: { tenantId: ctx.tenantId, accountId: { in: accounts } },
+                select: { accountId: true },
+                take: accounts.length * 2,
+                distinct: ['accountId'],
+            }),
         ]);
+        for (const d of deals) changed.add(d.accountId);
         for (const l of links) changed.add(l.accountId);
         for (const i of identifiers) changed.add(i.accountId);
         for (const a of aliases) if (a.accountId) changed.add(a.accountId);

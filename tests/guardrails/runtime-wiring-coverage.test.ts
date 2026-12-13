@@ -120,6 +120,10 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'sync-pull': 'per-connection pull dispatched by a sync-dispatch job',
     'compliance-posture-summary': 'per-tenant summary dispatched by compliance-posture-summary-dispatch',
     'automation-event-dispatch': 'automation engine internal event fan-out',
+    // Inflect Business P04.1. The job name is stored on each CRM outbox row
+    // (`ModuleOutboxEvent.jobName`), so no file enqueues it by name: the
+    // every-minute module-outbox-dispatch publishes it, one job per event.
+    'crm-deal-stage-changed': 'published from the CRM outbox by module-outbox-dispatch, one job per deal-stage event',
     'rule-chain-dispatch': 'automation engine internal rule-chain fan-out',
     'subflow-dispatch': 'automation engine internal sub-flow fan-out',
     'key-rotation': 'admin-triggered master-KEK rotation sweep (API)',

@@ -2721,6 +2721,12 @@ enum CrmTimelineKind {
   ENQUIRY_RECEIVED
   /// A person's link to an account removed by reversing the import that made it (P03.3).
   PERSON_UNLINKED
+  /// A deal opened at the account (P04).
+  DEAL_CREATED
+  /// One of the account's deals moved stage or pipeline (P04).
+  DEAL_MOVED
+  /// The account became a customer because one of its deals was won (P04).
+  ACCOUNT_BECAME_CUSTOMER
 }
 
 /// An intake form's state. DRAFT until first published; PAUSED and ARCHIVED
@@ -2805,4 +2811,36 @@ enum CrmImportReversal {
   KEPT_CHANGED
   KEPT_SUPPRESSION
   ALREADY_GONE
+}
+
+/// What a pipeline stage means (P04). OPEN stages are worked in the order a
+/// manager sets; a pipeline has exactly one live WON and one live LOST stage,
+/// which are outcomes and are never reordered or retired.
+enum CrmStageKind {
+  OPEN
+  WON
+  LOST
+}
+
+/// Why a deal was lost (P04): a code, never prose. A move into the LOST stage
+/// names one; a deal outside it carries none.
+enum CrmDealLostReason {
+  PRICE
+  COMPETITOR
+  NO_BUDGET
+  NO_DECISION
+  TIMING
+  OTHER
+}
+
+/// What one stage change of a deal was (P04). CREATED: the deal opened in its
+/// first stage. MOVED: a person moved it. TRANSFERRED: moved into another
+/// pipeline, explicitly. CORRECTED: a recorded compensating move that undoes a
+/// bad one. MIGRATED: moved off a stage a manager retired.
+enum CrmStageChangeKind {
+  CREATED
+  MOVED
+  TRANSFERRED
+  CORRECTED
+  MIGRATED
 }

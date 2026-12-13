@@ -5182,6 +5182,37 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   for `crm.import` holders only; the upload dialog mints one import key per
   opening and keeps it across retries, and commit and reversal call their
   routes in a bounded loop until the batch leaves COMMITTING or REVERSING.
+- **CRM's deal pipeline** (P04.1, `crm.prisma` `CrmPipeline` / `CrmStage` /
+  `CrmDeal` / `CrmStageChange`, `usecases/crm/{pipelines,deals,deal-moves,deal-outcomes}.ts`).
+  A deal's visibility is its account's (`visibleDealWhere`); working one takes
+  `crm.deals_manage` and being its owner or a `crm.team_manage` holder
+  (`assertMayWorkDeal`). Every workspace gets one default pipeline (partial
+  unique, under an advisory lock) with New, Quote, Negotiation and ONE Won
+  and ONE Lost outcome (partial unique per kind); only OPEN stages carry a
+  position (CHECK), and a stage is retired, never deleted. Retiring a stage
+  updates it FIRST (its row lock), then locks its deals `FOR UPDATE` and moves
+  each with a MIGRATED change, or refuses `CRM_STAGE_HAS_DEALS` with no
+  destination. `moveCrmDeal` takes `toStageId`, `expectedVersion` and a
+  `commandId` (unique per workspace): the same command by the same person
+  with the same input replays the first result, any other is 409
+  `CRM_DEAL_COMMAND_REUSED`; a stale version is 409 `CRM_STALE_VERSION` with
+  the latest deal in `details`. The move locks the destination stage
+  `FOR SHARE`, bumps the version conditionally, writes the change, the
+  timeline, the audit row and a `ModuleOutboxEvent` in one transaction. A
+  move into another pipeline needs `transfer` (TRANSFERRED), LOST needs a
+  reason code, leaving WON/LOST or correcting the latest move needs a note
+  (`moveNote`, encrypted). The deal trigger holds `lostReason` iff LOST and
+  `closedAt` iff not OPEN; the change CHECK holds the version chain
+  (`toVersion = fromVersion + 1`); history is append-only. Amounts are `Int`
+  minor units capped at 2,000,000,000 with an ISO currency (`lib/crm/money.ts`
+  parses decimals by digits, never a float), and every total is per currency
+  (`summarizeCrmPipeline`, BigInt sums, from the list's own where). Never make
+  an amount `BigInt` or `Decimal`: the audit extension's `JSON.stringify` of a
+  BigInt throws and the row is lost silently. `crm-deal-stage-changed`
+  (`src/lib/modules/crm/jobs.ts`, a SEAM from the executor registry) makes a
+  PROSPECT account a CUSTOMER when the deal is in WON when applied; it never
+  demotes, never moves INACTIVE, and nothing reaches ERP. An import reversal
+  keeps an account that has deals.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

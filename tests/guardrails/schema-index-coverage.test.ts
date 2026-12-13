@@ -358,6 +358,40 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
             + 'batchId, effect and an unstamped reversal as residual predicates, ORDER BY createdAt DESC, '
             + 'id DESC, bounded take 100.',
     },
+    // ── CRM deal pipeline (Inflect Business P04) ───────────────────
+    {
+        model: 'CrmPipeline',
+        fields: ['tenantId', 'createdAt'],
+        justification:
+            'usecases/crm/pipelines.ts::listCrmPipelines lists the workspace\'s pipelines: equality on '
+            + 'tenantId, ORDER BY isDefault DESC, createdAt, id, bounded take 20 (the most a workspace '
+            + 'keeps). The default is found by the partial unique index on tenantId WHERE isDefault.',
+    },
+    {
+        model: 'CrmStage',
+        fields: ['tenantId', 'pipelineId', 'position'],
+        justification:
+            'usecases/crm/deals.ts reads one pipeline\'s stages in board order: equality on tenantId and '
+            + 'pipelineId, ORDER BY position, id, bounded take 200; retirement and the outcome kinds are '
+            + 'residual over at most a few dozen stages.',
+    },
+    {
+        model: 'CrmDeal',
+        fields: ['tenantId', 'pipelineId', 'createdAt'],
+        justification:
+            'usecases/crm/deals.ts::listCrmDeals pages one pipeline\'s deals: equality on tenantId and '
+            + 'pipelineId, ORDER BY createdAt DESC, id DESC with a keyset cursor, bounded take pageSize + 1. '
+            + 'A stage filter and the per-stage totals use [tenantId, pipelineId, stageId, updatedAt]; '
+            + 'owner, account and close-date filters each have their own tenant-leading index.',
+    },
+    {
+        model: 'CrmStageChange',
+        fields: ['tenantId', 'dealId', 'createdAt'],
+        justification:
+            'usecases/crm/deals.ts::getCrmDeal reads one deal\'s history: equality on tenantId and dealId, '
+            + 'ORDER BY createdAt DESC, toVersion DESC, bounded take 101. A replayed command is read by '
+            + 'the unique [tenantId, commandId].',
+    },
     // ── The Training list, paged (#5764 item 6) ─────────────────────
     {
         model: 'TrainingAssignment',

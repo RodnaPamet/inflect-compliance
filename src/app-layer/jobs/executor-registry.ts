@@ -955,6 +955,23 @@ executorRegistry.register('module-outbox-dispatch', async (payload) => {
     );
 });
 
+// ── crm-deal-stage-changed ───────────────────────────────────────────
+//
+// Inflect Business P04.1. CRM's consumer of its own deal-stage events, through
+// the seam into `src/lib/modules/crm/jobs`. The admission check above runs
+// first, so a workspace that no longer holds CRM applies nothing. Every
+// outcome is a success: an event already applied, or one that changes
+// nothing, is the consumer working; a failure throws and is retried.
+
+executorRegistry.register('crm-deal-stage-changed', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runCrmDealStageChanged } = await import('@/lib/modules/crm/jobs');
+    const outcome = await runCrmDealStageChanged(payload);
+    const applied = outcome === 'ACCOUNT_BECAME_CUSTOMER' ? 1 : 0;
+    return makeResult('crm-deal-stage-changed', startedAt, startMs, 1, applied, 1 - applied, { outcome });
+});
+
 // ── notification-dispatch ────────────────────────────────────────────
 
 executorRegistry.register('notification-dispatch', async (payload) => {

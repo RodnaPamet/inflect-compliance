@@ -231,6 +231,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CrmImportRow: 'tests/integration/crm-import.test.ts',
     CrmImportAlias: 'tests/integration/crm-import.test.ts',
     CrmImportJournalEntry: 'tests/integration/crm-import.test.ts',
+    CrmPipeline: 'tests/integration/crm-deals.test.ts',
+    CrmStage: 'tests/integration/crm-deals.test.ts',
+    CrmDeal: 'tests/integration/crm-deals.test.ts',
+    CrmStageChange: 'tests/integration/crm-deals.test.ts',
 };
 
 /**
