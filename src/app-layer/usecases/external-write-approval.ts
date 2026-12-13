@@ -54,8 +54,7 @@ import { ExternalWriteProposalPayloadSchema } from '@/lib/agentic/external-write
 
 import type { RequestContext } from '../types';
 import { beginWrite } from './external-write-journal';
-import { getPriorStateRead } from './external-prior-state-read';
-import { canonical } from './external-write-dispatch';
+import { canonical } from './external-write-canonical';
 import { sendWorkIqWrite } from './external-write-work-iq';
 
 /**
@@ -212,6 +211,11 @@ async function assertWorkIqRecordUnchanged(
     transport: { url: string; authorization: string },
     payload: { toolName: string; arguments: Record<string, unknown>; priorState: unknown },
 ): Promise<void> {
+    // Loaded here, not at the top: the prior-state reader reaches the external
+    // tool lister, and `agent-proposals.ts` imports this file, so a static
+    // import makes the proposals module load the MCP tool graph (a cycle
+    // through the propose tools, which import the proposals module back).
+    const { getPriorStateRead } = await import('./external-prior-state-read');
     const pairing = await getPriorStateRead(ctx, payload.toolName);
     const read = pairing ? parseExternalToolName(pairing.readToolName) : null;
     if (!read) {

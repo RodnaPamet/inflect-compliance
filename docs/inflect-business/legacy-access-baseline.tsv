@@ -476,6 +476,7 @@ api	agent-365/work-iq	DELETE	ADMIT	ADMIT	REFUSE
 api	agent-proposals	GET	ADMIT	ADMIT	REFUSE
 api	agent-proposals/[id]/approve	POST	ADMIT	ADMIT	REFUSE
 api	agent-proposals/[id]/reject	POST	ADMIT	ADMIT	REFUSE
+api	agent-proposals/[id]/work-iq-approve	POST	ADMIT	ADMIT	REFUSE
 api	agent-proposals/bulk/reject	POST	ADMIT	ADMIT	REFUSE
 api	agent-proposals/compose	GET	ADMIT	ADMIT	REFUSE
 api	agent-proposals/compose	POST	ADMIT	ADMIT	REFUSE

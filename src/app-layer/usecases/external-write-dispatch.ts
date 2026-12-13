@@ -91,6 +91,7 @@ import { servicePrincipalLinkConfirmed } from './agent-service-principal-confirm
 import { sendA2aJournalRow, type A2aNetworkOptions } from './a2a-outbound';
 import { WORK_IQ_UNSENT_ROW_GRACE_MS, errorResultText, isErrorResult } from './external-write-work-iq';
 import { isWorkIqServerUrl } from '@/app-layer/integrations/providers/microsoft-agent-365/work-iq-server';
+import { canonical } from './external-write-canonical';
 
 /**
  * Bound per pass, so one tenant's backlog cannot monopolise a worker.
@@ -280,26 +281,6 @@ export interface ExternalWriteDispatchResult {
      */
     accepted: number;
 }
-
-/**
- * Recursively key-sorted JSON, so an unchanged record compares equal whatever
- * order the far end serialised it in.
- */
-export function canonical(value: unknown): string {
-    const walk = (v: unknown): unknown => {
-        if (Array.isArray(v)) return v.map(walk);
-        // `Object.prototype.toString` rather than `typeof`: a Date, Map or RegExp
-        // is `typeof object` with no own entries, and a walker blind to those
-        // silently canonicalises them all to `{}` — which would make two
-        // different timestamps compare equal.
-        if (v === null || typeof v !== 'object') return v;
-        if (Object.prototype.toString.call(v) !== '[object Object]') return String(v);
-        const o = v as Record<string, unknown>;
-        return Object.fromEntries(Object.keys(o).sort().map((k) => [k, walk(o[k])]));
-    };
-    return JSON.stringify(walk(value));
-}
-
 
 export async function runExternalWriteDispatch(input: {
     tenantId: string;
