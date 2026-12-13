@@ -91,6 +91,19 @@ stays isolated, and what each module may assume about the others.
   module ships one) are joined to the tool registry only for a request holding
   the module (`moduleReadToolsFor`), and each must name a key of its own
   module.
+- **A module's background work follows the module (P02.3).** A job named for
+  a module (`crm-…`, `erp-…`, listed in its manifest) runs only for a
+  workspace that holds the module when the job runs: the executor registry
+  asks `readModuleJobAdmission` before running it, and pauses it otherwise
+  (nothing runs, nothing is retried). Every job context reads the workspace's
+  modules when it is built (`buildTenantSystemJobContext`, the member and
+  initiator resolvers, the automation rule's actor), so it sees a module's
+  tasks and holds its keys exactly where a request would. A job that reads the
+  task engine through the owning client names the module in the read, or
+  keeps a module's rows only where it is held (`keepRowsOfHeldModules`): the
+  due-date reminders and the deadline monitor do the second, and
+  `tests/guards/task-engine-owning-client-reads-name-the-module.test.ts` holds
+  every such read.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
@@ -382,6 +395,65 @@ explicitly, with an audit row.
   three keys false whatever the list says (`withHeldModules`), so a grant
   outlives a withdrawn module without reaching anything.
 
+### D16. Background work follows the module
+
+A module's work does not stop at the request: reminders, sweeps, automation
+rules and agent runs act later, in the background. Each acts only where the
+workspace holds the module when it acts, never where it held it when the work
+was queued.
+
+- **A job belongs to the module it is named for.** A module's jobs are named
+  `crm-…` / `erp-…` (the boundary checks hold the name, and
+  `tests/unit/module-registry.test.ts` holds every such job equal to its
+  manifest's `jobs`). Every other job is Platform's or the legacy product's.
+  No module ships a job yet.
+- **Admission is read when the job runs.** The executor registry, which every
+  entrypoint (worker, scheduler, cron, CLI) executes through, asks
+  `readModuleJobAdmission(module, payload)` before running a module's job. A
+  module job always works for one workspace: a payload naming none is refused
+  (`NO_TENANT`), and a workspace that does not hold the module now, because it
+  was never granted, the grant was withdrawn or the workspace opted out, is
+  refused (`MODULE_NOT_HELD`). A refusal is a pause, not a failure: the job
+  does nothing, reports `pausedFor`, and is not retried, so the next scheduled
+  run asks again. A read that fails is a failed run, retried as any other, and
+  never runs the job.
+- **A job's context holds what its workspace holds.** `buildSystemContext` and
+  `buildDelegatedJobContext` take the modules a caller read and hold none
+  otherwise. `buildTenantSystemJobContext`, `resolveMemberContext`,
+  `resolveInitiatorContext` (and the API-key initiator) and the automation
+  executor's rule actor read them when they build the context. Each context
+  carries `heldModules`, so the row policy (D11) shows it a module's tasks only
+  where the module is held, and masks every key of a module the workspace does
+  not hold (P02.2b). `withTenantDb` binds no modules and sees no module task.
+- **The owning client names the module.** The owning client is not under the
+  row policy. A job that reads `Task` or a child table through it, by name or
+  through a parameter typed for it, names `sourceModule` in the read: a where
+  term (`sourceModule: null` for the legacy product's work) or a selected
+  column it then filters with `keepRowsOfHeldModules`. The guard
+  `task-engine-owning-client-reads-name-the-module` holds every such read
+  outside the repositories, with no allowlist.
+- **Uncertain effects.** A paused job wrote nothing, so there is nothing to
+  undo. A job admitted before a withdrawal finishes the run it started, under
+  the context it read; its writes to the task engine are still checked by the
+  row policy against that context. The next run is refused.
+- **Events and deduplication.** Today's automation bus hands an event on
+  after the change commits, not inside its transaction; its consumer, the
+  rule dispatcher, deduplicates per rule (the unique idempotency key on
+  `AutomationExecution`), so a rule never acts twice, but an event can be lost
+  if the process dies between the commit and the hand-off. A module's event
+  must not be: it is written in the same transaction as the change and its
+  audit row (a transactional outbox, P02.3b), published by id, and every
+  consumer reloads the record and re-reads the module before acting. No module
+  emits an event yet.
+- **No session carries an entitlement.** Grants, opt-outs and restricted
+  access are read from the database on every request and every job. The only
+  module fact in a session is the `EXPLICIT` policy claim, which narrows the
+  edge and cannot go stale: the mode is one-way and set only while the
+  organization has no workspace (P02.1b). So a change in entitlement takes
+  effect on the next request, with no session to invalidate.
+- Built in P02.3 (jobs, contexts and owning-client reads); the outbox is
+  P02.3b.
+
 ## Module combinations (U16)
 
 U16 asks which combinations may launch together. P00 proposes the pack's
@@ -410,7 +482,7 @@ behaviour; the baseline test is what proves it.
 | Phase | Builds | Gate |
 |---|---|---|
 | P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3); the organization console's module switcher and module pages (D4, P01.4) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
-| P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll, bank and treasury keys off for OWNER and ADMIN until granted (U20, D15); task visibility by source module (D11, P02.2a), by link with the first link type; module sections in the admin console (D12); module agent tools on the shared engine (D13; offered only where the module is held, P02.2b) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
+| P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll, bank and treasury keys off for OWNER and ADMIN until granted (U20, D15); task visibility by source module (D11, P02.2a), by link with the first link type; module sections in the admin console (D12); module agent tools on the shared engine (D13; offered only where the module is held, P02.2b); background jobs and job contexts that follow the module (D16, P02.3) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
 | P05 | CRM follow-ups on the shared task engine (D11): account and deal link types, the daily view and reminders | One task list across CRM and GRC for a reader who holds both, and no CRM task for one who holds only GRC |
 | P10, P13 | The CRM → ERP intent contract (D8); the CRM-only release | Contract tests for both directions with each grant revoked |
 | P27 | Native books per entity (D5) | Reconciled cutover; ERP releases with CRM off |

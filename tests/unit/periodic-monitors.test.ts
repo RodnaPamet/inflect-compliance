@@ -259,6 +259,7 @@ describe('Deadline Monitor', () => {
                 title: 'Complete SOC 2 audit prep',
                 dueAt: new Date('2026-04-20T00:00:00Z'), // 3 days
                 assigneeUserId: 'user-3',
+                sourceModule: null,
             },
         ]);
 
@@ -350,7 +351,7 @@ describe('Deadline Monitor', () => {
             { id: 'c1', tenantId: 't', name: 'Upcoming', nextDueAt: new Date('2026-05-10T00:00:00Z'), ownerUserId: null },
         ]);
         mockPrisma.task.findMany.mockResolvedValue([
-            { id: 't1', tenantId: 't', title: 'Urgent', dueAt: new Date('2026-04-20T00:00:00Z'), assigneeUserId: null },
+            { id: 't1', tenantId: 't', title: 'Urgent', dueAt: new Date('2026-04-20T00:00:00Z'), assigneeUserId: null, sourceModule: null },
         ]);
         mockPrisma.risk.findMany.mockResolvedValue([
             { id: 'r1', tenantId: 't', title: 'Overdue', nextReviewAt: new Date('2026-04-10T00:00:00Z'), ownerUserId: null },
