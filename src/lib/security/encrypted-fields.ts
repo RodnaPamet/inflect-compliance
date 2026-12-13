@@ -739,6 +739,14 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // #6288 — an evaluation's drafted verdict per gap question. Model-written
     // text about the client's evidence, and quotes from it: business content.
     Nis2ExternalEvaluationItem: ['rationale', 'gap', 'remediation', 'citations', 'reviewNote'],
+    // Inflect Business P03 — CRM. A person's and a lead's e-mail address and
+    // phone number (matched only through the keyed hashes beside them), what a
+    // prospect wrote, and a seller's note. Named apart from every other
+    // model's `email` / `phone` / `message`, because this manifest's field
+    // NAMES are encrypted on any model outside it.
+    CrmPerson: ['emailAddress', 'phoneNumber'],
+    CrmLead: ['emailAddress', 'phoneNumber', 'enquiry'],
+    CrmTimelineEvent: ['body'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

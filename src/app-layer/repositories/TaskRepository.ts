@@ -819,7 +819,8 @@ export class TaskRepository {
             // `title` names the task in a bulk refusal, which reaches the
             // user verbatim — the id it used to name means nothing to them.
             // `key` / `type` / `assigneeUserId` let bulk Assign notify only
-            // the tasks whose assignee actually changes, and name them.
+            // the tasks whose assignee actually changes, and name them;
+            // `sourceModule` lets its email name the modules it describes.
             select: {
                 id: true,
                 key: true,
@@ -828,6 +829,7 @@ export class TaskRepository {
                 status: true,
                 assigneeUserId: true,
                 reviewerUserId: true,
+                sourceModule: true,
             },
         });
     }

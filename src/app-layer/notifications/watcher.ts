@@ -28,6 +28,7 @@ import type { PrismaClient } from '@prisma/client';
 import { publishNotificationEvent } from '@/lib/notifications/notification-bus';
 import { insertedNotificationIds } from './inserted-ids';
 import { STOCK_NOTIFICATIONS, recordLabel, stockNotificationText } from '@/lib/notifications/stock-notifications';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 /**
  * `updated` covers MATERIAL field edits (due-date reschedule, reviewer
@@ -58,6 +59,8 @@ export interface WatcherActivity {
      * `watchStatusDetail`); any other is shown as written.
      */
     detail: string;
+    /** The task's module, or absent for a legacy task (P02.H; see `Notification.sourceModule`). */
+    sourceModule?: GrantedModuleId | null;
 }
 
 /**
@@ -89,6 +92,7 @@ export async function createWatcherNotifications(
         message: stockNotificationText('TASK_WATCH_UPDATE', { label, detail: a.detail }),
         linkUrl,
         dedupeKey: buildWatcherDedupeKey(a, userId),
+        ...(a.sourceModule ? { sourceModule: a.sourceModule } : {}),
     }));
 
     const result = await db.notification.createMany({ data: rows, skipDuplicates: true });

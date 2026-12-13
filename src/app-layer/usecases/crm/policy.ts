@@ -1,0 +1,129 @@
+/**
+ * CRM's policy (Inflect Business P03): who may do what with CRM's records.
+ *
+ * Every CRM usecase calls `crmGate` first: the caller can read, and the
+ * workspace holds CRM now (404 otherwise, the same answer as an unknown
+ * route). Then one key of the `crm` domain, which `withHeldModules` has
+ * already switched off where CRM is not held. A refusal about WHO acts writes
+ * a hash-chained `AUTHZ_DENIED` row before it throws.
+ *
+ * Record scope is the second half:
+ * - a PRIVATE account or person is its owner's alone: never in another
+ *   person's list, search, profile or match suggestions;
+ * - a lead is its owner's, and every lead (the unassigned review queue
+ *   included) is visible to a holder of `crm.team_manage`.
+ */
+import type { RequestContext } from '@/app-layer/types';
+import { assertCanRead } from '@/app-layer/policies/common';
+import { assertTenantHoldsModule } from '@/lib/server/module-grants.server';
+import { appendAuditEntry } from '@/lib/audit';
+import { forbidden } from '@/lib/errors/types';
+import type { Prisma } from '@prisma/client';
+import type { PrismaTx } from '@/lib/db-context';
+import { badRequest } from '@/lib/errors/types';
+import { assertActiveMember } from './records';
+
+export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage';
+
+async function recordDenial(ctx: RequestContext, entity: string, entityId: string, reason: string): Promise<void> {
+    await appendAuditEntry({
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        actorType: ctx.actorType ?? 'USER',
+        entity,
+        entityId,
+        action: 'AUTHZ_DENIED',
+        requestId: ctx.requestId,
+        detailsJson: { category: 'access', event: 'authz_denied', reason },
+        metadataJson: { role: ctx.role, reason },
+    }).catch(() => undefined);
+}
+
+/** The caller can read and the workspace holds CRM. */
+export async function crmGate(ctx: RequestContext): Promise<void> {
+    assertCanRead(ctx);
+    await assertTenantHoldsModule(ctx, 'CRM');
+}
+
+/** Whether the context holds `crm.<key>`. */
+export function holdsCrmKey(ctx: RequestContext, key: CrmKey): boolean {
+    return ctx.appPermissions?.crm?.[key] === true;
+}
+
+/** The workspace holds CRM and the context holds `crm.<key>`. */
+export async function assertCrm(ctx: RequestContext, key: CrmKey, entity = 'CrmRecord', entityId = '-'): Promise<void> {
+    await crmGate(ctx);
+    if (!ctx.appPermissions?.crm?.[key]) {
+        await recordDenial(ctx, entity, entityId, `CRM_${key.toUpperCase()}_REQUIRED`);
+        throw forbidden('You do not have permission to do this in CRM.', { reason: `CRM_${key.toUpperCase()}_REQUIRED` });
+    }
+}
+
+/** A record the caller may see: the team's, or a private one of their own. */
+export function visibleRecordWhere(ctx: RequestContext): { OR: Prisma.CrmAccountWhereInput[] } {
+    return { OR: [{ visibility: 'TEAM' }, { visibility: 'PRIVATE', ownerUserId: ctx.userId }] };
+}
+
+/** The same rule for people. */
+export function visiblePersonWhere(ctx: RequestContext): { OR: Prisma.CrmPersonWhereInput[] } {
+    return { OR: [{ visibility: 'TEAM' }, { visibility: 'PRIVATE', ownerUserId: ctx.userId }] };
+}
+
+/** A lead the caller may see: every lead with `crm.team_manage`, else their own. */
+export function visibleLeadWhere(ctx: RequestContext): Prisma.CrmLeadWhereInput {
+    return holdsCrmKey(ctx, 'team_manage') ? {} : { ownerUserId: ctx.userId };
+}
+
+/** Whether the caller may work this lead (qualify, disqualify, convert, note). */
+export function mayWorkLead(ctx: RequestContext, lead: { ownerUserId: string | null }): boolean {
+    if (holdsCrmKey(ctx, 'team_manage')) return true;
+    return holdsCrmKey(ctx, 'leads_manage') && lead.ownerUserId === ctx.userId;
+}
+
+/** Refuse working a lead the caller may see but not work. */
+export async function assertMayWorkLead(ctx: RequestContext, lead: { id: string; ownerUserId: string | null }): Promise<void> {
+    if (!mayWorkLead(ctx, lead)) {
+        await recordDenial(ctx, 'CrmLead', lead.id, 'CRM_LEAD_NOT_YOURS');
+        throw forbidden('Only the lead’s owner or a sales manager can work this lead.', { reason: 'CRM_LEAD_NOT_YOURS' });
+    }
+}
+
+/** Refuse changing a private record that is not the caller's. */
+export async function assertMayEditRecord(
+    ctx: RequestContext,
+    entity: 'CrmAccount' | 'CrmPerson',
+    record: { id: string; visibility: string; ownerUserId: string | null },
+): Promise<void> {
+    if (record.visibility === 'PRIVATE' && record.ownerUserId !== ctx.userId) {
+        await recordDenial(ctx, entity, record.id, 'CRM_PRIVATE_RECORD');
+        throw forbidden('Only the owner of a private record can change it.', { reason: 'CRM_PRIVATE_RECORD' });
+    }
+}
+
+/**
+ * Who owns a new or moved record. A PRIVATE record belongs to the person who
+ * keeps it. Naming another member takes `crm.team_manage` (refused and
+ * recorded otherwise) and an ACTIVE membership. With nobody named, the caller
+ * owns it.
+ */
+export async function resolveRecordOwner(
+    db: PrismaTx,
+    ctx: RequestContext,
+    entity: 'CrmAccount' | 'CrmPerson' | 'CrmLead',
+    entityId: string,
+    requested: string | null | undefined,
+    visibility: 'TEAM' | 'PRIVATE',
+): Promise<string | null> {
+    const owner = requested ?? ctx.userId ?? null;
+    if (visibility === 'PRIVATE' && owner !== ctx.userId) {
+        throw badRequest('A private record belongs to the person who keeps it.', { reason: 'CRM_PRIVATE_OWNER_SELF' });
+    }
+    if (owner && owner !== ctx.userId) {
+        if (!holdsCrmKey(ctx, 'team_manage')) {
+            await recordDenial(ctx, entity, entityId, 'CRM_TEAM_MANAGE_REQUIRED');
+            throw forbidden('Only a sales manager can make someone else the owner.', { reason: 'CRM_TEAM_MANAGE_REQUIRED' });
+        }
+        await assertActiveMember(db, ctx, owner);
+    }
+    return owner;
+}

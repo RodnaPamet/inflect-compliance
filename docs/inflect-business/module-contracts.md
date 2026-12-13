@@ -114,6 +114,19 @@ stays isolated, and what each module may assume about the others.
   event once. Every event records the module-rules revision it was written
   under (`MODULE_POLICY_REVISION`), and a worker running older rules refuses
   it. No module writes an event yet.
+- **CRM holds its own records (P03.1a).** `prisma/schema/crm.prisma`:
+  accounts, people (linked to accounts), company identifiers, leads and one
+  append-only timeline, every table under tenant isolation and CRM's
+  `module_visibility` policy. The `crm` permission domain (`view`,
+  `leads_manage`, `accounts_manage`, `team_manage`, `import`, `forms_manage`)
+  follows the module. The usecases (`src/app-layer/usecases/crm/`) ask CRM's
+  gate first; a private record is its owner's alone, in lists, profiles and
+  match suggestions; a lead is its owner's or a sales manager's. Converting a
+  lead claims it once, so a repeated or concurrent conversion yields one
+  customer and one conversion event; a verified company number is held once
+  per workspace, and a lead naming one converts into its holder. Contact
+  details are encrypted, with keyed lookup hashes in CRM's own domain. No
+  route or page reads them yet: the P01 preview still serves the CRM pages.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
@@ -481,14 +494,36 @@ was queued.
     whether its effect happened is the consumer's to say. Consumed events are
     deleted after 30 days; held-back and unconsumed ones are kept.
   No module writes an event yet.
+- **Legacy work about a module's record is checked when it acts (P02.H).**
+  Three legacy surfaces can act or show later about a module's task, and each
+  asks again:
+  - *Automation.* Every action of every rule, whether fired by an event, a
+    chain or a sub-flow, goes through `executeAction`, which reads the task's
+    module first; where the workspace no longer holds it, nothing is sent,
+    written or started, and the execution settles FAILED with
+    `MODULE_NOT_HELD: …`, so the decision is on the record.
+  - *Email.* An email about a module's task names its modules
+    (`NotificationOutbox.sourceModules`, written by the task assignment
+    emails, single and bulk). The outbox processor sends it only while the
+    workspace still holds every one, and settles it FAILED (`MODULE_NOT_HELD`)
+    otherwise.
+  - *Bell.* A bell about a module's task names its module
+    (`Notification.sourceModule`, written by the assignment, review-request,
+    due and watcher bells and by an automation's NOTIFY_USER about such a
+    task). The bell list shows it only while the workspace holds the module,
+    and again once it does.
+  Audit rows written while the module was held stay readable: the trail is
+  immutable and names no module. That is a recorded residual of the P02
+  review.
 - **No session carries an entitlement.** Grants, opt-outs and restricted
   access are read from the database on every request and every job. The only
   module fact in a session is the `EXPLICIT` policy claim, which narrows the
   edge and cannot go stale: the mode is one-way and set only while the
   organization has no workspace (P02.1b). So a change in entitlement takes
   effect on the next request, with no session to invalidate.
-- Built in P02.3 (jobs, contexts and owning-client reads) and P02.3b (the
-  outbox and the policy revision).
+- Built in P02.3 (jobs, contexts and owning-client reads), P02.3b (the
+  outbox and the policy revision) and the P02 review (automation and email
+  re-checked when they act).
 
 ## Module combinations (U16)
 

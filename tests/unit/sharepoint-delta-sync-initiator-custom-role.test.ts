@@ -33,7 +33,7 @@ jest.mock('@/lib/db-context', () => ({
 }));
 
 import { runSharePointDeltaSyncJob } from '@/app-layer/jobs/sharepoint-delta-sync';
-import { getPermissionsForRole } from '@/lib/permissions';
+import { getPermissionsForRole, withHeldModules } from '@/lib/permissions';
 import { computePermissions } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
 
@@ -117,7 +117,8 @@ describe('a built-in EDITOR syncs, with the context a request from it gets', () 
             role: 'EDITOR',
             // A request's coarse flags (owner decision, 2026-10-26).
             permissions: computePermissions('EDITOR'),
-            appPermissions: EDITOR,
+            // No module is held here, so a request has every module key off.
+            appPermissions: withHeldModules(EDITOR, []),
         });
         expect(releaseSyncLock).toHaveBeenCalledWith(expect.anything(), 'conn-1', 'token-1');
     });
