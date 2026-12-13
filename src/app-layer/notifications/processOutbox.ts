@@ -12,6 +12,8 @@ import { prisma } from '@/lib/prisma';
 import { sendEmail } from '@/lib/mailer';
 import { getTenantNotificationSettings, tenantEmailEnvelope } from './settings';
 import { logger } from '@/lib/observability/logger';
+import { readHeldModulesByTenantIds } from '@/lib/server/module-grants.server';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 export interface ProcessOutboxOptions {
     /** Max emails to process in one run. Default: 50 */
@@ -54,6 +56,17 @@ export interface ProcessOutboxResult {
     skipped: number;
 }
 
+/** The `lastError` prefix of an email held back because its module is no longer held (P02.H). */
+export const OUTBOX_MODULE_NOT_HELD = 'MODULE_NOT_HELD' as const;
+
+/** The first module an email names that its workspace does not hold, or null when it holds them all. */
+function moduleOfMailNotHeld(
+    sourceModules: readonly GrantedModuleId[],
+    held: readonly GrantedModuleId[],
+): GrantedModuleId | null {
+    return sourceModules.find((m) => !held.includes(m)) ?? null;
+}
+
 export async function processOutbox(
     options: ProcessOutboxOptions = {},
 ): Promise<ProcessOutboxResult> {
@@ -84,6 +97,15 @@ export async function processOutbox(
     // Cache tenant settings to avoid N+1 queries
     const settingsCache = new Map<string, Awaited<ReturnType<typeof getTenantNotificationSettings>>>();
 
+    // The modules each workspace holds NOW, read once for every workspace
+    // with an email about a module's record in this batch (Inflect Business
+    // P02.H): the email was queued while the module was held, and is sent
+    // only if it still is.
+    const tenantsWithModuleMail = pending.filter((r) => (r.sourceModules ?? []).length > 0).map((r) => r.tenantId);
+    const heldNow = tenantsWithModuleMail.length > 0
+        ? await readHeldModulesByTenantIds(tenantsWithModuleMail)
+        : new Map<string, GrantedModuleId[]>();
+
     let sent = 0;
     let failed = 0;
     let skipped = 0;
@@ -110,6 +132,20 @@ export async function processOutbox(
                 await prisma.notificationOutbox.updateMany({
                     where: { id: row.id, status: 'PENDING' },
                     data: { status: 'FAILED', lastError: 'notifications disabled for tenant' },
+                });
+                skipped++;
+                continue;
+            }
+
+            // An email about a module's record whose workspace no longer holds
+            // the module (grant withdrawn, or the workspace opted out, after it
+            // was queued): settled, never sent (P02.H). Settled like the
+            // disabled-notifications case, for the same reason.
+            const notHeld = moduleOfMailNotHeld(row.sourceModules ?? [], heldNow.get(row.tenantId) ?? []);
+            if (notHeld) {
+                await prisma.notificationOutbox.updateMany({
+                    where: { id: row.id, status: 'PENDING' },
+                    data: { status: 'FAILED', lastError: `${OUTBOX_MODULE_NOT_HELD}: the workspace no longer holds ${notHeld}` },
                 });
                 skipped++;
                 continue;

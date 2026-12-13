@@ -27,6 +27,7 @@ import type { PrismaClient } from '@prisma/client';
 import { publishNotificationEvent } from '@/lib/notifications/notification-bus';
 import { insertedNotificationIds } from './inserted-ids';
 import { STOCK_NOTIFICATIONS, recordLabel, stockNotificationText } from '@/lib/notifications/stock-notifications';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 
 export interface AssignmentTarget {
     /** Tenant the entity belongs to. */
@@ -41,6 +42,12 @@ export interface AssignmentTarget {
     entityKey?: string | null;
     /** Tenant slug for the deep link. */
     tenantSlug: string;
+    /**
+     * The module whose record this is (a module's task), or absent for the
+     * legacy product. Stored on the bell so the list hides it once the
+     * workspace stops holding the module (Inflect Business P02.H).
+     */
+    sourceModule?: GrantedModuleId | null;
 }
 
 export type AssignmentNotificationKind =
@@ -111,6 +118,7 @@ export async function createAssignmentNotification(
             target.assigneeUserId,
             now,
         ),
+        ...(target.sourceModule ? { sourceModule: target.sourceModule } : {}),
     };
 
     const result = await db.notification.createMany({
