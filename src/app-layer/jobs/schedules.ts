@@ -131,6 +131,15 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        name: 'agent-365-message-reply',
+        // Every minute: a person who wrote to an agent in Teams is waiting for
+        // the answer, and a sweep with nothing due reads one indexed page and
+        // stops. While replies are switched off it only settles rows HELD.
+        pattern: '* * * * *',
+        description: 'Send the replies Teams and Outlook messages to an Agent 365 agent are owed: a fixed sentence for a refused message, or the settled run\'s answer (scanned), its waiting proposals and a link to the run, posted with the agent identity\'s own Bot Framework token to an allowed Microsoft host. Held while replies are switched off; expired after an hour; transient failures back off.',
+        defaultPayload: {},
+    },
+    {
         name: 'module-outbox-dispatch',
         // Every minute (Inflect Business P02.3b): a module's event becomes
         // queued work within a minute of its change committing. A pass with

@@ -850,6 +850,17 @@ export interface Agent365TelemetryExportPayload {
 }
 
 /**
+ * `agent-365-message-reply` — send the replies Teams and Outlook messages are
+ * owed (#6341). Cross-tenant, like the telemetry export; `tenantId` narrows it
+ * for an operator re-run.
+ */
+export interface Agent365MessageReplyPayload {
+    /** Narrow the sweep to one tenant. Absent ⇒ every tenant. */
+    tenantId?: string;
+    requestId?: string;
+}
+
+/**
  * Execute an agent run that has already been CREATED and enqueued.
  *
  * ── WHY THE PAYLOAD IS THIS SMALL ───────────────────────────────────────────
@@ -984,6 +995,7 @@ export interface JobPayloadMap {
     'agent-run-reaper': AgentRunReaperPayload;
     'a2a-push-delivery': A2aPushDeliveryPayload;
     'agent-365-telemetry-export': Agent365TelemetryExportPayload;
+    'agent-365-message-reply': Agent365MessageReplyPayload;
     'rule-chain-dispatch': RuleChainDispatchPayload;
     'subflow-dispatch': SubflowDispatchPayload;
     'agent-invoke-dispatch': AgentInvokeDispatchPayload;
@@ -1819,6 +1831,14 @@ export const JOB_DEFAULTS: Record<JobName, {
     // One attempt, as the A2A push sweep: each export keeps its own attempt
     // count and back-off in its row, and the next sweep is the retry.
     'agent-365-telemetry-export': {
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    // One attempt, as the telemetry export: each reply keeps its own attempt
+    // count and back-off in its row, and the next sweep is the retry.
+    'agent-365-message-reply': {
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 100,

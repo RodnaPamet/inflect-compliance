@@ -3775,6 +3775,30 @@ decisions 2026-12-13). Four rules there are easy to undo:
   redelivery starts nothing; a decided row is frozen by trigger. The message's
   text is never stored on the row or logged.
 
+**A message's reply is queued by the database and sent switched off** (Step 6c,
+`usecases/agent-365-message-replies.ts`, the only writer of
+`Agent365MessageReply`; owner decisions 2026-12-13). Three rules there are easy
+to undo:
+
+- **`AGENT365_REPLIES_ACTIVE` is a plain `false`** in
+  `providers/microsoft-agent-365/reply-activation.ts`, until a live message to
+  a Frontier tenant proves the exchange and the reply. While it is false the
+  `agent-365-message-reply` job settles every reply `HELD`
+  (`REPLIES_NOT_ACTIVE`) before it reads a secret or opens a socket. Turning it
+  on is a reviewed one-line diff, never an environment variable.
+- **Only the triggers queue a reply.** A refused message gets one at its
+  decision, a message's run one when it settles (and at the decision, if the
+  run settled first). `app_user` holds no INSERT or DELETE, revoked by name,
+  because the default privileges grant every new table in full. Do not queue
+  one from the usecase: a status writer that forgot would leave a person in
+  Teams unanswered.
+- **A reply goes only to an allowed host, with the answer scanned.** The stored
+  service URL came from the signed `serviceUrl` claim, and its host must also
+  be on `REPLY_SERVICE_HOSTS` (`smba.trafficmanager.net`); off the list is
+  `REFUSED` and only the host's name is logged. The run's answer passes
+  `guardEgress` first and a flagged one is replaced by a sentence. The text is
+  composed at send time from stored rows and is never stored or logged.
+
 ### Claude agent engines
 
 An agent builder that lets a customer set up their own agent with no CLI, and

@@ -5242,6 +5242,7 @@ model Agent365Message {
   tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   identity AgentEntraIdentity @relation(fields: [identityId, tenantId], references: [id, tenantId], onDelete: Cascade)
   run      WorkflowRun?       @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  reply    Agent365MessageReply?
 
   @@unique([id, tenantId])
   /// A redelivered activity is the same message.
@@ -5250,4 +5251,40 @@ model Agent365Message {
   @@unique([runId, tenantId])
   @@index([tenantId, identityId, receivedAt])
   @@index([identityId, tenantId])
+}
+
+/// The reply a Teams or Outlook message gets (Agent 365 Step 6c, #6341).
+///
+/// Written ONLY by the triggers of migration `20261213230000_agent365_message_reply`
+/// (a refused message, or a message's run that settled), so no writer of a
+/// decision or of a run's status can miss one; settled by the
+/// `agent-365-message-reply` job, which composes the text when it sends and
+/// keeps none of it. Nothing leaves while `AGENT365_REPLIES_ACTIVE` is false:
+/// the job settles each reply HELD instead.
+model Agent365MessageReply {
+  id            String    @id @default(cuid())
+  tenantId      String
+  messageId     String
+  /// ANSWER (the run settled) | REFUSAL (the message was refused). CHECK.
+  kind          String
+  /// PENDING, SENT, HELD, EXPIRED, REFUSED, REJECTED, FAILED, CANCELLED. CHECK.
+  status        String    @default("PENDING")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  /// A fixed code of Inflect's for every settled status but SENT; never text
+  /// Microsoft or a tenant wrote.
+  outcomeReason String?
+  createdAt     DateTime  @default(now())
+  settledAt     DateTime?
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  message Agent365Message @relation(fields: [messageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  /// One reply per message.
+  @@unique([messageId, tenantId])
+  /// The sweep reads what is due across tenants.
+  @@index([status, nextAttemptAt])
+  /// An operator re-run narrows it to one tenant.
+  @@index([tenantId, status, nextAttemptAt])
 }

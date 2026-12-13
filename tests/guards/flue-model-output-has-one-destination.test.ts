@@ -59,6 +59,7 @@ const TURN_CALLS = 'src/lib/agentic/flue/turn-tool-calls.ts';
 const A2A_INBOUND = 'src/app-layer/usecases/a2a-inbound.ts';
 const A2A_ANSWER = 'src/app-layer/usecases/a2a-run-answer.ts';
 const AGENT365_EXPORT = 'src/app-layer/usecases/agent-365-telemetry-export.ts';
+const AGENT365_REPLY = 'src/app-layer/usecases/agent-365-message-replies.ts';
 
 describe('output that becomes an action was already scanned', () => {
     it('the egress slice runs before the funnel, on the propose path too', () => {
@@ -382,6 +383,16 @@ describe('a reader that sends model prose out of the organisation scans it (#386
             inbound.split('answer(await hostTask(').length - 1
             + inbound.split('guardedResultBody(sys, await hostTask(').length - 1;
         expect(hostTaskUses).toBe(hostTaskScanned);
+    });
+
+    it('the Teams and Outlook reply sends a run answer only through the scan (#6341)', () => {
+        const replies = read(AGENT365_REPLY);
+        // One call of the answer reader, and it is the scanner's argument.
+        expect(replies.split('settledRunAnswerText(').length - 1).toBe(1);
+        expect(replies).toContain('await scannedAnswer(sys, await settledRunAnswerText(sys, runId))');
+        const scanner = functionBodyOf(replies, 'scannedAnswer');
+        expect(scanner).toContain("await guardEgress(sys, text, { source: 'agent365-reply:answer' })");
+        expect(scanner).toContain("if (outcome.blocked || outcome.reviewRequired) return { kind: 'WITHHELD' };");
     });
 
     it('the reader itself does not scan, and says so — the caller does', () => {

@@ -471,7 +471,15 @@ One pull request per step, each with its tests and an implementation note.
   scope or the production `serviceUrl` hosts, so 6c (the reply) is built
   switched off by a source constant, sending only to a listed Microsoft host,
   until a live message to a Frontier-preview tenant proves it (owner decisions
-  of 2026-12-13, #6341).
+  of 2026-12-13, #6341). 6c is built that way: database triggers queue one
+  `Agent365MessageReply` per message (a refusal's fixed sentence at once, the
+  run's answer when the run settles), and the every-minute
+  `agent-365-message-reply` job settles each one `HELD` while
+  `AGENT365_REPLIES_ACTIVE` is false. Switched on, it composes the reply from
+  stored rows in the workspace's language (the answer through the egress scan,
+  the proposals still waiting, the run's link), takes the documented two-hop
+  token for `https://api.botframework.com/.default`, and posts to the stored
+  service URL only when its host is `smba.trafficmanager.net`.
 - **Step 7 — the Inflect-published blueprint.** A multitenant blueprint owned
   by Inflect, its credential federated from Inflect's own workload identity
   rather than a stored secret, offered beside the customer-owned connection.

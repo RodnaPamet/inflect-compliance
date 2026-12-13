@@ -46,6 +46,7 @@ let _harnessScan: Counter | null = null;
 let _anthropicWorkspaceValidation: Counter | null = null;
 let _microsoftAgent365Validation: Counter | null = null;
 let _agent365TelemetryExport: Counter | null = null;
+let _agent365MessageReply: Counter | null = null;
 let _thirdPartyAppScan: Counter | null = null;
 let _agentRuleScan: Counter | null = null;
 let _probeRun: Counter | null = null;
@@ -453,6 +454,24 @@ export function recordAgent365TelemetryExport(attrs: { outcome: string; reason: 
         });
     }
     _agent365TelemetryExport.add(1, { outcome: attrs.outcome, reason: attrs.reason });
+}
+
+/**
+ * One Agent 365 message reply settled (Step 6c, #6341), by its status
+ * (`SENT`, `HELD`, `EXPIRED`, `REFUSED`, `REJECTED`, `FAILED`, `CANCELLED`, or
+ * `RETRYING` for a transient failure that will be tried again), its kind
+ * (`ANSWER`, `REFUSAL`) and Inflect's reason code. While replies are switched
+ * off every reply is `HELD` / `REPLIES_NOT_ACTIVE`, which is how a dashboard
+ * tells "off" from "nothing arrived". No tenant, agent, run or person label.
+ */
+export function recordAgent365MessageReply(attrs: { outcome: string; kind: string; reason: string }): void {
+    if (!_agent365MessageReply) {
+        _agent365MessageReply = getMeter().createCounter('agent365.message.reply.outcome', {
+            description: 'Microsoft Agent 365 message replies by outcome',
+            unit: '1',
+        });
+    }
+    _agent365MessageReply.add(1, { outcome: attrs.outcome, kind: attrs.kind, reason: attrs.reason });
 }
 
 /**
