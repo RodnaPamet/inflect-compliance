@@ -19925,6 +19925,7 @@
       "AGENT_CIRCUIT_BREAKER_CLOSED": "Затваряне на предпазителя на агент",
       "AGENT_CONCURRENCY_CAP_SET": "Задаване на лимит на едновременните изпълнения на агентите",
       "AGENT_DRIVER_MODE_CHANGED": "Промяна на двигателя на агентите",
+      "AGENT_ENTRA_IDENTITY_LINK_CONFLICT": "Конфликт при свързване на идентичността на агент в Entra",
       "AGENT_GOVERNANCE_PACK_EXPORTED": "Експортиране на пакета за управление на агентите",
       "AGENT_HARNESS_ACCEPTANCE_EXPIRED": "Изтичане на приемане на недостиг в обвивката",
       "AGENT_HARNESS_ESTATE_DECLARED": "Деклариране на среда на обвивката",

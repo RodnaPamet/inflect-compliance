@@ -2230,6 +2230,13 @@ rules in it are easy to undo:
   decisions (2026-10-18): the asymmetry is deliberate — a REPORTED link still
   closes on any scan — and an intake is never a service-principal link
   confirmation, which stays its own act on the service-principal-link route.
+  The register's SECOND record (Agent 365 Step 4, owner decision 2026-12-13)
+  is the Entra agent identity Inflect created (`AgentEntraIdentity`, ACTIVE),
+  joined into the same intake claims by `registerClaimsFor`
+  (`src/lib/agentic/entra-identity-harness-link.ts`) on the `entra:sp:`
+  object id; when it and the intake name different rows, neither links and
+  `AGENT_ENTRA_IDENTITY_LINK_CONFLICT` is audited. Do not add a second link
+  path beside the planner's.
 - **A scan closes a finding only on positive evidence.** An agent absent from a
   scan resolves nothing about it, and "no unpinned write tool" counts only when
   the source each tool is judged by was read in full: `code` for a tool whose
