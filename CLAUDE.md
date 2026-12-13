@@ -5096,6 +5096,23 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   company number only exactly, per workspace. Each type reads one past its
   cap and says `truncated`. It is not in the legacy global search: feeding
   it there needs a seam in the module-boundary rule.
+- **CRM's screens** (P03.2b, `src/app/t/[tenantSlug]/(app)/crm/`). The
+  P01.3 synthetic accounts are gone: the home, the lead inbox, the customer
+  list, the lead page, the account profile (People, Timeline, Deals,
+  Documents), the person page and CRM search read the real records through
+  the usecases the API uses, and a page computes an edit affordance as the
+  usecase decides it (a PRIVATE record is its owner's alone). A list's first
+  page is read on the server for the URL's filters, and the browser then
+  reads the API with the SAME path (`accountListPath` / `leadListPath`), so
+  a filter in the URL is the server's query, never a client-side filter. The
+  home's counts are `getCrmOverview`, under the lists' visibility wheres; the
+  review queue is counted only for `crm.team_manage` and is `null`, never 0,
+  for anybody else. Conversion chooses a VERIFIED company-number match by
+  default (`defaultAccountChoice`) and lists name, address and number matches
+  as suggestions it never chooses. Deals and Documents are empty states
+  until P04. The screens' value lists mirror the server's enums
+  (`tests/unit/crm/screen-value-lists.test.ts`); one form adds and edits each
+  record kind, so each carries one primary.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

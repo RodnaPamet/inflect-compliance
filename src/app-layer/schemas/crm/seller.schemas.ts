@@ -83,7 +83,7 @@ export const CrmPersonUpdateBody = z
 
 export const CrmLeadListQuery = z
     .object({
-        status: z.enum(LEAD_STATUSES).optional(),
+        status: z.enum([...LEAD_STATUSES, 'OPEN']).optional(),
         queue: z.enum(['mine', 'unassigned', 'all']).optional(),
         ...page,
     })

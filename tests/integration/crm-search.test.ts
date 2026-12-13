@@ -21,7 +21,8 @@ import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
 import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { createCrmPerson } from '@/app-layer/usecases/crm/people';
-import { createCrmLead } from '@/app-layer/usecases/crm/leads';
+import { createCrmLead, listCrmLeads } from '@/app-layer/usecases/crm/leads';
+import { getCrmOverview } from '@/app-layer/usecases/crm/overview';
 import { searchCrm, type CrmSearchResult } from '@/app-layer/usecases/crm/search';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -259,5 +260,43 @@ describe('where CRM is not held', () => {
     it('is not found', async () => {
         const off = await ctxOf(T3, user.owner3);
         await expect(searchCrm(off, 'петров')).rejects.toMatchObject({ details: { reason: 'MODULE_NOT_GRANTED' } });
+    });
+});
+
+describe('the CRM home counts only what the caller may open (P03.2b)', () => {
+    it('counts a seller their own private account and lead, and no review queue', async () => {
+        const seller1 = await getCrmOverview(await ctxOf(T1, user.seller1));
+        // ЕТ Петров, Müller, the three Trunc accounts and their own private one.
+        expect(seller1.accounts).toMatchObject({ PROSPECT: 6, CUSTOMER: 0, INACTIVE: 0, total: 6 });
+        expect(seller1.leads).toEqual({ open: 1, mine: 1, unassigned: null });
+    });
+
+    it("never counts another seller's private account or lead", async () => {
+        const seller2 = await getCrmOverview(await ctxOf(T1, user.seller2));
+        expect(seller2.accounts.total).toBe(5);
+        expect(seller2.leads).toEqual({ open: 0, mine: 0, unassigned: null });
+    });
+
+    it("counts a sales manager every lead and the review queue, but not a seller's private account", async () => {
+        const owner = await getCrmOverview(await ctxOf(T1, user.owner));
+        expect(owner.accounts.total).toBe(5);
+        expect(owner.leads).toEqual({ open: 1, mine: 0, unassigned: 0 });
+    });
+
+    it('is not found where CRM is not held', async () => {
+        await expect(getCrmOverview(await ctxOf(T3, user.owner3))).rejects.toMatchObject({
+            details: { reason: 'MODULE_NOT_GRANTED' },
+        });
+    });
+});
+
+describe('the open-lead list (P03.2b)', () => {
+    it('lists the new and qualified leads the caller may see, and nothing closed', async () => {
+        const owner = await ctxOf(T1, user.owner);
+        expect((await listCrmLeads(owner, { status: 'OPEN' })).items.map((l) => l.id)).toEqual([id.lead]);
+        expect((await listCrmLeads(owner, { status: 'CONVERTED' })).items).toEqual([]);
+        expect((await listCrmLeads(owner, { status: 'DISQUALIFIED' })).items).toEqual([]);
+        const seller2 = await ctxOf(T1, user.seller2);
+        expect((await listCrmLeads(seller2, { status: 'OPEN' })).items).toEqual([]);
     });
 });

@@ -1,12 +1,16 @@
 import { getTenantCtx } from '@/app-layer/context';
-import { getCrmPreviewOverview } from '@/app-layer/usecases/crm/accounts-preview';
+import { getCrmOverview } from '@/app-layer/usecases/crm/overview';
+import { holdsCrmKey } from '@/app-layer/usecases/crm/policy';
 import { CrmOverview } from './CrmOverview';
 
 export const dynamic = 'force-dynamic';
 
-/** The CRM module's dashboard (Inflect Business P01.2): counts over the synthetic preview. */
+/**
+ * The CRM module's home (Inflect Business P03.2b): counts over the records the
+ * caller may see, and the ways into the lead inbox, the customers and search.
+ */
 export default async function CrmOverviewPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
     const { tenantSlug } = await params;
     const ctx = await getTenantCtx({ tenantSlug });
-    return <CrmOverview overview={await getCrmPreviewOverview(ctx)} tenantSlug={tenantSlug} />;
+    return <CrmOverview overview={await getCrmOverview(ctx)} managesTeam={holdsCrmKey(ctx, 'team_manage')} />;
 }
