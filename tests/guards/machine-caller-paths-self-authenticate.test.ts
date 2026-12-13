@@ -93,6 +93,12 @@ const CONTRACTS: ReadonlyArray<{
         why: 'the peer\'s iflp_ credential plus its Ed25519 signature, card pin and kill (#3679)',
     },
     {
+        prefix: '/api/agent365',
+        handler: 'api/agent365/[tenantSlug]/messages/route.ts',
+        gate: /handleInboundAgent365Message\s*\(/,
+        why: 'the Bot Framework Connector\'s RS256 token, verified for the addressed agent identity (Agent 365 Step 6b)',
+    },
+    {
         prefix: '/api/admin',
         handler: 'api/admin/diagnostics/route.ts',
         gate: /verifyPlatformApiKey\s*\(/,

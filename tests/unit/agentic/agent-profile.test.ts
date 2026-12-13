@@ -161,14 +161,22 @@ describe('3. the run key and the flag', () => {
     it('round-trips a key and refuses every other form', () => {
         const key = profileRunKey('cmabc123', 7);
         expect(key).toBe('agent-profile:cmabc123@v7');
-        expect(parseProfileRunKey(key)).toEqual({ profileId: 'cmabc123', version: 7, testRun: false });
+        expect(parseProfileRunKey(key)).toEqual({ profileId: 'cmabc123', version: 7, testRun: false, message: false });
         // A Test run carries its suffix, and only this one (Step 2c).
         const testKey = profileRunKey('cmabc123', 7, { testRun: true });
         expect(testKey).toBe('agent-profile:cmabc123@v7:test-run');
-        expect(parseProfileRunKey(testKey)).toEqual({ profileId: 'cmabc123', version: 7, testRun: true });
+        expect(parseProfileRunKey(testKey)).toEqual({ profileId: 'cmabc123', version: 7, testRun: true, message: false });
+        // A message run carries its own (Agent 365 Step 6b), and never both.
+        const messageKey = profileRunKey('cmabc123', 7, { message: true });
+        expect(messageKey).toBe('agent-profile:cmabc123@v7:message');
+        expect(parseProfileRunKey(messageKey)).toEqual({ profileId: 'cmabc123', version: 7, testRun: false, message: true });
+        expect(() => profileRunKey('cmabc123', 7, { testRun: true, message: true })).toThrow();
         for (const bad of [
             'agent-profile:cmabc123@v7:test',
             'agent-profile:cmabc123@v7:test-run:test-run',
+            'agent-profile:cmabc123@v7:message:test-run',
+            'agent-profile:cmabc123@v7:test-run:message',
+            'agent-profile:cmabc123@v7:MESSAGE',
             'agent-profile:cmabc123@v7:TEST-RUN',
             'agent-profile:cmabc123',
             'agent-profile:cmabc123@v0',

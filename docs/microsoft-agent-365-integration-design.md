@@ -462,8 +462,16 @@ One pull request per step, each with its tests and an implementation note.
   `MESSAGE` trigger for Teams and Outlook; such a run may claim the sender's
   staged Work IQ sign-in; the reply is the final answer (egress-scanned), any
   proposals note and a link to the run. 6a is built: every reader knows
-  `MESSAGE` and the CHECK admits it, while the editor and the request schema
-  (`WRITABLE_PROFILE_TRIGGERS`) leave it out until the endpoint (6b) ships.
+  `MESSAGE` and the CHECK admits it. 6b is built: the endpoint
+  `POST /api/agent365/:tenantSlug/messages` verifies the Bot Framework token
+  for the addressed identity (audience either of its two ids, owner decision
+  of 2026-12-13), matches the sender to a member both ways, and starts the run
+  on the profile's `:message` key with the message as its one input; a version
+  can now be saved with `MESSAGE`. Microsoft does not document the reply's
+  scope or the production `serviceUrl` hosts, so 6c (the reply) is built
+  switched off by a source constant, sending only to a listed Microsoft host,
+  until a live message to a Frontier-preview tenant proves it (owner decisions
+  of 2026-12-13, #6341).
 - **Step 7 — the Inflect-published blueprint.** A multitenant blueprint owned
   by Inflect, its credential federated from Inflect's own workload identity
   rather than a stored secret, offered beside the customer-owned connection.

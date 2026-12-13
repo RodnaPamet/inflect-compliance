@@ -35,6 +35,7 @@ use, or why none does.
 | PK-15 | The SAP stub's development certificate | RSA-2048 | `deploy/sap-stub/make-dev-cert.sh` | Us | Yes | None: a local development stub, never deployed |
 | PK-16 | Throwaway keys in the mobile-audit fixtures | Ed25519 | `scripts/mobile-audit/fixtures.ts` | Us | Not applicable: test data, no secret | None needed |
 | PK-17 | The signature module: signs and verifies a message under a suite the caller names (`ed25519`, `ml-dsa-65`, or the hybrid `ed25519+ml-dsa-65`, which needs both) | Ed25519, ML-DSA-65 | `src/lib/security/signature-suite.ts` | Us | Ed25519 alone: yes. ML-DSA-65 and the hybrid: no | Step 3 (#6088), shipped. A2A verifies with the suite the key requires since step 5, and signs with the hybrid suite since step 6 |
+| PK-18 | Verifying the Bot Framework Connector's token on a Teams or Outlook message to an Agent 365 agent (Step 6b) | RS256 | `src/app-layer/integrations/providers/microsoft-agent-365/bot-framework-token.ts` (`jose`) | Third party (Microsoft) | Yes | Step 8 |
 
 ## Symmetric uses the check also lists
 

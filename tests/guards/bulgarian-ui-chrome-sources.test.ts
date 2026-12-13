@@ -430,6 +430,9 @@ const KEPT_LATIN = new Set([
     // Microsoft's product name "Work IQ" (Agent 365 Step 5a, #6340), kept as
     // Microsoft writes it, as "service principal" is.
     'Work', 'IQ',
+    // Microsoft's product names Teams and Outlook (Agent 365 Step 6, #6341),
+    // where a message to an agent comes from.
+    'Teams', 'Outlook',
 ]);
 const foreignWords = (text: string): string[] =>
     (text.replace(/\{[^{}]*\}/g, ' ').match(/[A-Za-z][A-Za-z0-9]*/g) ?? []).filter((w) => !KEPT_LATIN.has(w));

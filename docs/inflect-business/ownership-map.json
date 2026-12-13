@@ -116,6 +116,7 @@
     "api:vendors": {"owner": "GRC"},
     "api:vulnerabilities": {"owner": "GRC"},
     "flat:a2a": {"owner": "GRC"},
+    "flat:agent365": {"owner": "GRC"},
     "flat:account": {"owner": "PLATFORM"},
     "flat:admin": {"owner": "PLATFORM"},
     "flat:audit": {"owner": "GRC", "shared": ["AUDIT"], "note": "See public:audit."},
@@ -275,6 +276,7 @@
   "sideDoors": {
     "mcp": {"owner": "GRC"},
     "a2a": {"owner": "GRC"},
+    "agent365-message": {"owner": "GRC"},
     "agent-run": {"owner": "GRC"},
     "device-report": {"owner": "GRC"},
     "trust-center": {"owner": "GRC"},

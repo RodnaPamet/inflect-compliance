@@ -13994,7 +13994,8 @@
       },
       "profileRun": {
         "run": "Behaviour v{version}",
-        "testRun": "Behaviour v{version} — Test run"
+        "testRun": "Behaviour v{version} — Test run",
+        "message": "Behaviour v{version} — message in Teams or Outlook"
       },
       "replayOnCanvas": "Replay on canvas"
     },
@@ -20662,6 +20663,8 @@
       "AGENT365_WORK_IQ_CONNECTED": "Microsoft signed in for Work IQ",
       "AGENT365_WORK_IQ_CONNECT_FAILED": "Microsoft sign-in for Work IQ failed",
       "AGENT365_WORK_IQ_DISCONNECTED": "Microsoft sign-in for Work IQ removed",
+      "AGENT365_MESSAGE_REFUSED": "A message to an agent in Teams or Outlook was refused",
+      "AGENT365_MESSAGE_RUN_STARTED": "A message in Teams or Outlook started an agent run",
       "AGENT365_WORK_IQ_TOOLS_READ": "Work IQ tools read with a Microsoft sign-in",
       "AGENT365_WORK_IQ_TOOLS_READ_FAILED": "Reading Work IQ tools with a Microsoft sign-in failed",
       "AGENT365_WORK_IQ_WRITE_APPROVAL_FAILED": "Approving a Work IQ write with a Microsoft sign-in failed",
@@ -20701,6 +20704,7 @@
       "access_review_decision": "Access review decision",
       "access_review_decision_sample_audit": "Access review decision sample audit",
       "account": "Account",
+      "agent365_message": "Message to an agent in Teams or Outlook",
       "agent365_telemetry_export": "Agent 365 telemetry export",
       "agent365_work_iq_token": "Microsoft sign-in for Work IQ",
       "agent365_work_iq_tool_catalogue": "Work IQ tool list",

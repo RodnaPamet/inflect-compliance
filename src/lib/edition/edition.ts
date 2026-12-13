@@ -278,6 +278,9 @@ export const EDITION_SIDE_DOORS = [
     'trust-center',
     'vendor-assessment',
     'integration-inbound',
+    // A message Microsoft delivers to an agent's Entra identity (Agent 365
+    // Step 6b): an AI feature, found by the slug in its URL.
+    'agent365-message',
 ] as const;
 export type EditionSideDoor = (typeof EDITION_SIDE_DOORS)[number];
 

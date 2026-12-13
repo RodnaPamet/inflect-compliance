@@ -701,6 +701,7 @@ model WorkflowRun {
   /// filtered.
   agent365TelemetryExport Agent365TelemetryExport?
   agent365WorkIqToken     Agent365WorkIqToken?
+  agent365Message         Agent365Message?
   @@unique([id, tenantId])
 }
 
@@ -3268,6 +3269,7 @@ model AgentEntraIdentity {
   registeredAgent RegisteredAgent @relation(fields: [registeredAgentId, tenantId], references: [id, tenantId], onDelete: Cascade)
 
   telemetryExports   Agent365TelemetryExport[]
+  messages           Agent365Message[]
 
   @@unique([id, tenantId])
   /// One identity per agent; `[registeredAgentId, tenantId]` is the order the
@@ -5198,4 +5200,54 @@ model Agent365WorkIqToolCatalogue {
   /// One read per Work IQ server: the newest.
   @@unique([tenantId, connectionId])
   @@index([tenantId, expiresAt])
+}
+
+/// Microsoft Agent 365, Step 6b (#6341): one message Teams or Outlook delivered
+/// to an agent's Entra identity, and what Inflect did with it (owner decisions
+/// of 2026-12-13).
+///
+/// Written only by `usecases/agent-365-messages.ts`. The message's text is
+/// never kept here: a started run holds it as its input, sealed in the run's
+/// own context, and a refused message's text is dropped. What is kept is what a reply
+/// needs (the conversation and the service URL the signed token named) and
+/// what the record needs (who sent it, which member that was, the outcome).
+///
+/// One row per delivered activity: the unique key turns a redelivery into a
+/// no-op, so one message never starts two runs.
+model Agent365Message {
+  id             String   @id @default(cuid())
+  tenantId       String
+  /// The agent identity the message was addressed to.
+  identityId     String
+  /// TEAMS | OUTLOOK (CHECK in the migration).
+  channel        String
+  /// Microsoft's ids for the activity and its conversation, as delivered.
+  activityId     String
+  conversationId String
+  /// The service URL the signed token's `serviceUrl` claim named.
+  serviceUrl     String
+  /// The sender's Entra object id, when the activity gave one.
+  senderObjectId String?
+  /// The member the sender was matched to; NULL when there was none.
+  userId         String?
+  /// RECEIVED (the claim, before anything is decided), STARTED, or one of the
+  /// named refusals (CHECK in the migration). Moves once, out of RECEIVED.
+  outcome        String
+  /// The run's admission refusal code, for REFUSED_RUN only.
+  refusalCode    String?
+  /// The run the message started (exactly when STARTED).
+  runId          String?
+  receivedAt     DateTime @default(now())
+
+  tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  identity AgentEntraIdentity @relation(fields: [identityId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  run      WorkflowRun?       @relation(fields: [runId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([id, tenantId])
+  /// A redelivered activity is the same message.
+  @@unique([tenantId, identityId, conversationId, activityId])
+  /// At most one message per run.
+  @@unique([runId, tenantId])
+  @@index([tenantId, identityId, receivedAt])
+  @@index([identityId, tenantId])
 }

@@ -1,12 +1,12 @@
 /**
- * The MESSAGE trigger is READ before it can be WRITTEN (Agent 365 Step 6a).
+ * The MESSAGE trigger: READ first (Agent 365 Step 6a), WRITTEN once the
+ * messaging endpoint that starts such a run ships (6b).
  *
  * A member's message in Teams or Outlook starts a run only of a version that
- * allows MESSAGE (owner decision 2026-12-13: one trigger for both). This
- * deploy teaches every reader the value and widens the database CHECK; no
- * request can store it until the messaging endpoint ships (6b). The order
- * matters: a container on the build before reads an unknown trigger as an
- * unreadable version and refuses to run it.
+ * allows MESSAGE (owner decision 2026-12-13: one trigger for both). 6a taught
+ * every reader the value and widened the database CHECK; 6b lets a version be
+ * saved with it. The order mattered: a container on the build before 6a reads
+ * an unknown trigger as an unreadable version and refuses to run it.
  */
 import fs from 'fs';
 import path from 'path';
@@ -30,12 +30,12 @@ describe('the MESSAGE trigger', () => {
         expect(PROFILE_TRIGGERS).toContain('MESSAGE');
     });
 
-    it('cannot be saved yet: the writable list leaves it out, and the request schema refuses it', () => {
-        expect(WRITABLE_PROFILE_TRIGGERS as readonly string[]).not.toContain('MESSAGE');
-        expect(AgentProfileVersionSchema.safeParse(body(['MESSAGE'])).success).toBe(false);
-        expect(AgentProfileVersionSchema.safeParse(body(['ASK', 'MESSAGE'])).success).toBe(false);
-        // The positive control: the same body with a writable trigger parses.
-        expect(AgentProfileVersionSchema.safeParse(body(['ASK'])).success).toBe(true);
+    it('can be saved now the endpoint ships: the writable list has it, and the request schema takes it', () => {
+        expect(WRITABLE_PROFILE_TRIGGERS as readonly string[]).toContain('MESSAGE');
+        expect(AgentProfileVersionSchema.safeParse(body(['MESSAGE'])).success).toBe(true);
+        expect(AgentProfileVersionSchema.safeParse(body(['ASK', 'MESSAGE'])).success).toBe(true);
+        // The negative control: a value no reader knows is still refused.
+        expect(AgentProfileVersionSchema.safeParse(body(['NOT_A_TRIGGER'])).success).toBe(false);
     });
 
     it('every writable trigger is a readable one', () => {

@@ -458,6 +458,11 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
     { handler: 'api/a2a/[tenantSlug]/route.ts#POST', klass: 'PROTOCOL_CREDENTIAL',
       mechanism: /handleInboundA2a/,
       note: 'Inbound A2A at the per-tenant address (#3742): the peer is identified by the SHA-256 of its iflp_ bearer through a unique index, and then admitted exactly as the per-peer route admits it — the kill, the live credential in constant time, the per-message Ed25519 signature over the exact body against PeerAgent.signingPublicKey, the card pin and the tenant caps, all inside handleInboundA2a before the body is parsed. A bearer no credential hashes to writes the AUTHZ_DENIED row against the tenant.' },
+    // The Agent 365 messaging endpoint (Step 6b, #6341): Microsoft's Bot
+    // Framework Connector, delivering a Teams or Outlook message.
+    { handler: 'api/agent365/[tenantSlug]/messages/route.ts#POST', klass: 'PROTOCOL_CREDENTIAL',
+      mechanism: /handleInboundAgent365Message/,
+      note: 'Agent 365 messaging endpoint (Step 6b): the Connector\'s RS256 bearer token is verified inside handleInboundAgent365Message before anything acts — issuer https://api.botframework.com, a key from Microsoft\'s fixed key set (endorsements honoured), time with five minutes of skew, the serviceUrl claim equal to the activity\'s, and an audience that is one of the ADDRESSED agent identity\'s two ids, read from Inflect\'s own record. The run then starts in the matched member\'s own context, never a borrowed one.' },
     // The REST binding (#6124): the same core, host consumers only.
     { handler: 'api/a2a/[tenantSlug]/rest/[...path]/route.ts#GET', klass: 'PROTOCOL_CREDENTIAL',
       mechanism: /handleInboundA2a/,

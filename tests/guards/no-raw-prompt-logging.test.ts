@@ -182,6 +182,11 @@ const KNOWN_UNANALYSABLE: readonly string[] = [
     // ids in the identity's audit rows. No model call, prompt or tool output
     // is in scope in the module.
     'src/app-layer/usecases/agent-entra-identity.ts — identifier bound elsewhere',
+    // Agent 365 step 6b (#6341): the messaging endpoint's door log and audit
+    // rows carry the workspace id, closed refusal codes, the record's id and
+    // the matched member's id. The message a person wrote is the run's sealed
+    // input and reaches no sink here.
+    'src/app-layer/usecases/agent-365-messages.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-oversight-settings.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-policy-card.ts — identifier bound elsewhere',
     'src/app-layer/usecases/agent-proposal-sample-audit.ts — identifier bound elsewhere',
@@ -991,7 +996,14 @@ const SINK_FLOOR = 30;
 // failure audit row carries the proposal id (a parameter) and a closed outcome
 // and code, and its warn line the proposal id and an error class name of ours.
 // No token, nothing Microsoft wrote and no proposal payload reaches a sink.
-const MEASURED_HOLES = 271;
+// 271 -> 278 on 2026-12-13 (#6341, Agent 365 step 6b). Seven holes, all
+// `identifier bound elsewhere`, in `agent-365-messages.ts`: the door's warn
+// line (the workspace id and a closed code from the check that refused) and
+// the decision's two audit rows (the record's id, the identity's and agent's
+// ids, the member's id where there is one, closed codes). Every field is named
+// at the sink; the first draft spread a field bag and conditional objects, and
+// those were removed rather than registered. The message itself reaches no sink.
+const MEASURED_HOLES = 278;
 // 140 → 143: AGENTIC UI 4/4 (#2467). Three holes in one new sink — the pack
 // export's audit row — all `identifier bound elsewhere`, all values that are
 // local bindings (`title`, `documentBytes`, `PACK_RETENTION_DAYS`) beside field
