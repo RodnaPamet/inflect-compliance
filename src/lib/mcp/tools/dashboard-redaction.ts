@@ -218,6 +218,9 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'AgentHarnessScannerKey', 'AgentHarnessScan', 'AgentHarnessScanItem',
         'AgentHarnessAcceptance', 'AgentHarnessEstate', 'AgentHarnessEstateSource',
         'DiscoveredAgent', 'DiscoveredAgentAttribution', 'AgentServicePrincipalConfirmation',
+        // The agent's Entra agent identity (Agent 365, #6337): read on the
+        // agent page under the register key, beside the principal link.
+        'AgentEntraIdentity',
         // The third-party application scans: read on the Integrations tab of
         // `/agents/reports`, under the same inventory rule as the harness scans.
         'ThirdPartyAppScan', 'DiscoveredThirdPartyApp', 'ThirdPartyAppScanItem',
