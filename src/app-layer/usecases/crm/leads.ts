@@ -227,16 +227,54 @@ export async function createCrmLead(
             input.ownerUserId === null
                 ? null
                 : await resolveRecordOwner(db, ctx, 'CrmLead', '-', input.ownerUserId, 'TEAM');
-        return insertCrmLead(db, ctx, input, {
+        const result = await insertCrmLead(db, ctx, input, {
             source: 'MANUAL',
             ownerUserId: owner,
             submissionKey: input.submissionKey,
         });
+        if (result.replayed) await assertSameLeadReplay(db, ctx, result.lead.id, input);
+        return result;
     });
 }
 
+/**
+ * A repeated key returns the recorded lead only to the person who recorded it,
+ * and only for the same lead: another person's key, or other fields under the
+ * same key, is refused (409) and names nothing about the recorded lead.
+ */
+async function assertSameLeadReplay(db: PrismaTx, ctx: RequestContext, leadId: string, input: CrmLeadFields): Promise<void> {
+    const recorded = await db.crmLead.findFirst({
+        where: { id: leadId, tenantId: ctx.tenantId },
+        select: {
+            createdByUserId: true,
+            companyNameKey: true,
+            personNameKey: true,
+            emailHash: true,
+            phoneHash: true,
+            companyNumber: true,
+            companyJurisdiction: true,
+            enquiry: true,
+        },
+    });
+    const asked = leadData(input);
+    const same =
+        !!recorded &&
+        recorded.createdByUserId === ctx.userId &&
+        recorded.companyNameKey === asked.companyNameKey &&
+        recorded.personNameKey === asked.personNameKey &&
+        recorded.emailHash === asked.emailHash &&
+        recorded.phoneHash === asked.phoneHash &&
+        recorded.companyNumber === asked.companyNumber &&
+        recorded.companyJurisdiction === asked.companyJurisdiction &&
+        (recorded.enquiry ?? null) === asked.enquiry;
+    if (!same) {
+        throw new ConflictError('That key was already used for another lead.', { reason: 'CRM_LEAD_KEY_REUSED' });
+    }
+}
+
 export interface ListCrmLeadsInput {
-    status?: CrmLeadStatus;
+    /** One status, or `OPEN` for every status still being worked (New and Qualified). */
+    status?: CrmLeadStatus | 'OPEN';
     /** `mine`: owned by the caller. `unassigned`: the review queue. Default: every lead the caller may see. */
     queue?: 'mine' | 'unassigned' | 'all';
     limit?: number;
@@ -261,7 +299,11 @@ export async function listCrmLeads(
             where: {
                 tenantId: ctx.tenantId,
                 AND: [visibleLeadWhere(ctx), queue],
-                ...(input.status ? { status: input.status } : {}),
+                ...(input.status === 'OPEN'
+                    ? { status: { in: OPEN_STATUSES } }
+                    : input.status
+                      ? { status: input.status }
+                      : {}),
             },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: take + 1,

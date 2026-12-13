@@ -84,6 +84,8 @@ const EXEMPTIONS: Record<string, string> = {
         '(a) sub-component — external NIS2 assessment evaluation sub-table (#6288); EntityDetailLayout owns chrome.',
     'vendors/[vendorId]/_components/VendorClientControlsPanel.tsx':
         '(a) sub-component — vendor-detail client-side controls sub-table (#6017); EntityDetailLayout owns chrome.',
+    'crm/accounts/[accountId]/AccountProfileClient.tsx':
+        '(a) sub-component — CRM account People sub-table (Inflect Business P03.2b), two columns; EntityDetailLayout owns chrome.',
     'controls/[controlId]/page.tsx':
         '(a) sub-component — control-detail tasks sub-table (R11-PR6); EntityDetailLayout owns chrome.',
     'assets/[id]/page.tsx':

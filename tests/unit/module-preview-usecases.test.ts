@@ -1,6 +1,7 @@
 /**
  * The first CRM and ERP slices (Inflect Business P01.3): synthetic data
- * behind the module's data gate.
+ * behind the module's data gate. CRM's synthetic accounts were replaced by its
+ * real records in P03.2b; the CRM access check and ERP's preview stay here.
  *
  * The edge, the context builders and the layouts refuse a module path for a
  * workspace that does not hold the module (`module-gate.test.ts`). The
@@ -39,14 +40,11 @@ jest.mock('@/lib/prisma', () => ({
 }));
 
 import { confirmCrmAccess } from '@/app-layer/usecases/crm/access';
-import { getCrmPreviewOverview, listCrmPreviewAccounts } from '@/app-layer/usecases/crm/accounts-preview';
-import { CRM_PREVIEW_ACCOUNTS } from '@/app-layer/usecases/crm/preview-fixtures';
 import { confirmErpAccess } from '@/app-layer/usecases/erp/access';
 import { getErpPreviewOverview, listErpPreviewTrialBalance } from '@/app-layer/usecases/erp/accounting-preview';
 import { ERP_PREVIEW_TRIAL_BALANCE } from '@/app-layer/usecases/erp/preview-fixtures';
 import { MODULE_NOT_GRANTED } from '@/lib/modules/gate';
 import { GET as crmAccessGET } from '@/app/api/t/[tenantSlug]/crm/access/route';
-import { GET as crmAccountsGET } from '@/app/api/t/[tenantSlug]/crm/accounts/route';
 import { GET as erpAccessGET } from '@/app/api/t/[tenantSlug]/erp/access/route';
 import { GET as erpAccountingGET } from '@/app/api/t/[tenantSlug]/erp/accounting/route';
 
@@ -76,8 +74,6 @@ afterEach(() => grant(undefined, undefined));
 describe('the data gate', () => {
     const reads: Array<[string, (c: ReturnType<typeof ctx>) => Promise<unknown>, 'CRM' | 'ERP']> = [
         ['confirmCrmAccess', confirmCrmAccess, 'CRM'],
-        ['listCrmPreviewAccounts', listCrmPreviewAccounts, 'CRM'],
-        ['getCrmPreviewOverview', getCrmPreviewOverview, 'CRM'],
         ['confirmErpAccess', confirmErpAccess, 'ERP'],
         ['listErpPreviewTrialBalance', listErpPreviewTrialBalance, 'ERP'],
         ['getErpPreviewOverview', getErpPreviewOverview, 'ERP'],
@@ -103,18 +99,6 @@ describe('the data gate', () => {
         for (const role of ['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR'] as const) {
             expect(await reasonOf(() => read(ctx(role)))).toBeUndefined();
         }
-    });
-});
-
-describe('the synthetic CRM accounts', () => {
-    it('lists every account, and the overview counts them', async () => {
-        grant('acme', undefined);
-        const accounts = await listCrmPreviewAccounts(ctx());
-        expect(accounts).toHaveLength(CRM_PREVIEW_ACCOUNTS.length);
-        expect(new Set(accounts.map((a) => a.id)).size).toBe(accounts.length);
-        const overview = await getCrmPreviewOverview(ctx());
-        expect(overview.accounts).toBe(accounts.length);
-        expect(overview.active).toBe(accounts.filter((a) => a.status === 'ACTIVE').length);
     });
 });
 
@@ -144,8 +128,9 @@ describe('the synthetic ERP trial balance', () => {
 
 describe('the routes refuse through the usecase even when the context lets them through', () => {
     const routes: Array<[string, typeof crmAccessGET, string]> = [
+        // crm/accounts reads CRM's records since P03.2a; its gate is
+        // tests/unit/crm/seller-routes.test.ts's and crm-records'.
         ['crm/access', crmAccessGET, '/api/t/acme/crm/access'],
-        ['crm/accounts', crmAccountsGET, '/api/t/acme/crm/accounts'],
         ['erp/access', erpAccessGET, '/api/t/acme/erp/access'],
         ['erp/accounting', erpAccountingGET, '/api/t/acme/erp/accounting'],
     ];
