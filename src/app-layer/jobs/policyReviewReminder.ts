@@ -207,6 +207,9 @@ export async function processOverdueReminders(
                 task: {
                     source: 'POLICY_REVIEW',
                     status: { notIn: [...TERMINAL_TASK_STATUSES] },
+                    // The legacy product's review tasks; read through the
+                    // owning client, which the row policy does not bind (P02.3).
+                    sourceModule: null,
                 },
             },
             select: { entityId: true },

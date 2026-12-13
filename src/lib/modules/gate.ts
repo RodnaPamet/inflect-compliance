@@ -49,6 +49,28 @@ export function heldModulesSetting(held: readonly string[] | null | undefined): 
     return GRANTED_MODULES.filter((m) => list.includes(m)).join(',');
 }
 
+/**
+ * The module a background job belongs to, read from its name (Inflect Business
+ * P02.3): a module's jobs are named `crm-…` / `erp-…` (the boundary checks
+ * hold that, and the module registry test holds every such job to its
+ * manifest), and any other job is Platform's or the legacy product's. The
+ * executor registry asks this before running a job, and refuses a module job
+ * for a workspace that does not hold the module.
+ */
+export function moduleOfJobName(name: string): GrantedModuleId | null {
+    for (const [root, id] of Object.entries(GRANTED_MODULE_ROOTS)) {
+        if (name.startsWith(`${root}-`)) return id;
+    }
+    return null;
+}
+
+/** Why a module's job was not run (P02.3). */
+export type ModuleJobRefusal =
+    /** A module's job always works for one workspace; this one named none. */
+    | 'NO_TENANT'
+    /** The workspace does not hold the module now: never granted, withdrawn or opted out. */
+    | 'MODULE_NOT_HELD';
+
 /** The refusal code every server gate uses for a module the workspace does not hold. */
 export const MODULE_NOT_GRANTED = 'MODULE_NOT_GRANTED' as const;
 
