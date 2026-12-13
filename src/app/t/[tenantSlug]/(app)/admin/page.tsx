@@ -1,5 +1,5 @@
 import { getTranslations } from 'next-intl/server';
-import { Sparkles, Shield, CreditCard, KeyRound, ShieldCheck, ShieldPlus, Users, UserCog, CloudCog, Plug, Palette, Grid3x3, Gauge, Bell, ScrollText, Globe, Laptop, GraduationCap, ClipboardList, ClipboardCheck, Lock } from 'lucide-react';
+import { Sparkles, Shield, CreditCard, KeyRound, ShieldCheck, ShieldPlus, Users, UserCog, CloudCog, Plug, Palette, Grid3x3, Gauge, Bell, ScrollText, Globe, Laptop, GraduationCap, ClipboardList, ClipboardCheck, Lock, Columns3 } from 'lucide-react';
 import { Cube, Robot, UserFocus } from '@inflect/ui/components/ui/icons/glyphs';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -14,6 +14,8 @@ import { getWorkspaceLanguage } from '@/app-layer/usecases/workspace-language';
 import { WorkspaceLanguageToggle } from './WorkspaceLanguageToggle';
 import { getFinancialYearEnd } from '@/app-layer/usecases/financial-year-end';
 import { FinancialYearEndSetting } from './FinancialYearEndSetting';
+import { moduleAdminSections } from '@/lib/modules/admin-sections';
+import { hasPermission, type PermissionKey } from '@/lib/security/permission-key';
 
 export const dynamic = 'force-dynamic';
 
@@ -170,12 +172,30 @@ export default async function AdminPage({
     // The workspace's product edition (Infleqt Audit 0c): a destination the
     // edition does not list is not offered, and a group left empty is not drawn.
     const edition = await readTenantEdition({ tenantId: gate.ctx.tenantId });
-    const sections = allSections
+    const editionSections = allSections
         .map((section) => ({
             ...section,
             pills: section.pills.filter((pill) => editionAdmitsTenantPath(edition, tenantHref(pill.href))),
         }))
         .filter((section) => section.pills.length > 0);
+
+    // Each held module's section of the console (U24, P04.2c), titled with the
+    // module's name: a link only where the workspace holds the module and the
+    // person holds the key the section's routes take. A module path is
+    // decided by the grant, not the edition, so these skip the filter above.
+    const tm = await getTranslations('modules');
+    const moduleSections = moduleAdminSections(gate.ctx.heldModules, (key) =>
+        hasPermission(gate.ctx.appPermissions, key as PermissionKey),
+    ).map((section) => ({
+        title: tm(`names.${section.module}` as Parameters<typeof tm>[0]),
+        pills: section.items.map((item) => ({
+            href: `/${item.href}`,
+            id: `${item.href.replace(/\//g, '-')}-pill-btn`,
+            icon: <Columns3 className={iconCls} />,
+            label: tm(item.labelKey as Parameters<typeof tm>[0]),
+        })),
+    }));
+    const sections = [...editionSections, ...moduleSections];
 
     return (
         <div className="space-y-section animate-fadeIn">

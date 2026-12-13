@@ -555,7 +555,14 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // commit. The columns panel's "Check the rows" is an inline section submit and
 // secondary (the #6039 and #6287 precedent), and the list's "Import" trigger
 // only opens its dialog and is secondary (the #3687 precedent).
-const MAX_PRIMARY_COUNT = 176;
+// 2026-12-13 — Inflect Business P04.2c CRM pipeline stage settings: 176 ->
+// 177, one genuinely-earned primary. Adding a pipeline, adding a stage and
+// renaming a stage each ask only for a name, so one dialog serves the three
+// and saves from its LAST action, the primary `modal-action-order` requires.
+// The retire dialog's last action is destructive, not primary. The page's
+// "Pipeline" and each card's "Stage" triggers only open the dialog and are
+// secondary (the #3687 precedent).
+const MAX_PRIMARY_COUNT = 177;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

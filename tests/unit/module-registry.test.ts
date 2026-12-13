@@ -160,6 +160,23 @@ describe.each(GRANTED_MODULES)('%s manifest', (id: GrantedModuleId) => {
         const asksGate = body.includes(`modulePageRefusalTarget('${id}', tenantSlug)`) && body.includes('if (refusal) redirect(refusal);');
         expect({ layout, asksGate }).toEqual({ layout, asksGate: true });
     });
+
+    it('links the admin landing only into its own admin pages, behind its own keys, labelled in both languages (P04.2c)', () => {
+        const label = (file: string, key: string): unknown =>
+            `modules.${key}`.split('.').reduce<unknown>(
+                (o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined),
+                JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')),
+            );
+        for (const item of manifest.adminNavigation) {
+            expect({
+                href: item.href,
+                adminPage: manifest.adminPages.includes(item.href),
+                ownKey: manifest.permissions.includes(item.permission),
+                en: typeof label('messages/en.json', item.labelKey),
+                bg: typeof label('messages/bg.json', item.labelKey),
+            }).toEqual({ href: item.href, adminPage: true, ownKey: true, en: 'string', bg: 'string' });
+        }
+    });
 });
 
 describe('the registry', () => {

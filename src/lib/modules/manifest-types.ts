@@ -26,6 +26,20 @@ export interface ModuleNavItem {
     readonly labelKey: string;
 }
 
+/**
+ * One link from the admin landing into a module's section of the console
+ * (U24, P04.2c). Offered only where the workspace holds the module and the
+ * person holds `permission`, the key the section's own routes take.
+ */
+export interface ModuleAdminNavItem {
+    /** The page path after `/t/[tenantSlug]/`: one of the module's `adminPages`. */
+    readonly href: string;
+    /** The key of its label in the `modules` translation namespace. */
+    readonly labelKey: string;
+    /** One of the module's own permission keys. */
+    readonly permission: string;
+}
+
 export interface GrantedModuleManifest {
     readonly id: GrantedModuleId;
     /** The team that owns the module and its rollback. */
@@ -46,6 +60,8 @@ export interface GrantedModuleManifest {
      */
     readonly adminPages: readonly string[];
     readonly adminApis: readonly string[];
+    /** Its links on the admin landing, each into one of its `adminPages`. */
+    readonly adminNavigation: readonly ModuleAdminNavItem[];
     /**
      * Its organization pages (P01.4): page templates on disk under the root,
      * relative to `/org/[orgSlug]/`. Pages only; an organization API under the

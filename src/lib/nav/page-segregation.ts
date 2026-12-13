@@ -216,6 +216,8 @@ export const SUBPAGES: readonly string[] = [
     // /agents/quarantine (#2437).
     '/admin/mcp/agent-receipts',
     '/admin/mcp/quarantine',
+    // P04.2c: CRM's section of the admin console (behind the module gate).
+    '/admin/crm',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',

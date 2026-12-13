@@ -1,0 +1,34 @@
+/**
+ * The admin landing's module sections (Inflect Business P04.2c, U24): a
+ * module's links appear only where the workspace holds the module and the
+ * person holds the key its section's routes take.
+ */
+import { moduleAdminSections } from '@/lib/modules/admin-sections';
+
+const all = () => true;
+const none = () => false;
+
+describe('moduleAdminSections', () => {
+    it('offers CRM pipeline stages to a holder of crm.team_manage in a workspace holding CRM', () => {
+        const keys: string[] = [];
+        const sections = moduleAdminSections(['CRM'], (key) => {
+            keys.push(key);
+            return key === 'crm.team_manage';
+        });
+        expect(sections).toEqual([
+            { module: 'CRM', items: [{ href: 'admin/crm', labelKey: 'crm.settings.navLabel', permission: 'crm.team_manage' }] },
+        ]);
+        expect(keys).toEqual(['crm.team_manage']);
+    });
+
+    it('offers nothing without the key', () => {
+        expect(moduleAdminSections(['CRM'], none)).toEqual([]);
+    });
+
+    it('offers nothing of a module the workspace does not hold, whatever keys are held', () => {
+        expect(moduleAdminSections([], all)).toEqual([]);
+        expect(moduleAdminSections(undefined, all)).toEqual([]);
+        expect(moduleAdminSections(null, all)).toEqual([]);
+        expect(moduleAdminSections(['ERP'], all)).toEqual([]);
+    });
+});

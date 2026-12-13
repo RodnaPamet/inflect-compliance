@@ -219,6 +219,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/integrations/sharepoint-health': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },
     '/admin/integrations/[connectionId]': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },
     '/admin/integrations/identity-accounts': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },
+    // P04.2c: CRM's section of the admin console is reached from the admin landing.
+    '/admin/crm': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/members': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/notifications': { href: '/admin', labelKey: 'sections.admin' },
