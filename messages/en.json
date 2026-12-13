@@ -6196,7 +6196,12 @@
         "agent_skill_author": "Author agent skills",
         "payroll_view": "Payroll",
         "bank_view": "Bank details",
-        "treasury_view": "Treasury"
+        "treasury_view": "Treasury",
+        "leads_manage": "Work leads",
+        "accounts_manage": "Manage customers",
+        "team_manage": "Manage the sales team",
+        "import": "Import",
+        "forms_manage": "Manage intake forms"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -9236,7 +9241,8 @@
       "audits": "Audits",
       "reports": "Reports",
       "admin": "Admin",
-      "erp": "ERP (restricted)"
+      "erp": "ERP (restricted)",
+      "crm": "CRM"
     },
     "identityAccounts": {
       "linkLabel": "Synced identities",
@@ -10016,7 +10022,8 @@
       "audits": "Audits",
       "reports": "Reports",
       "admin": "Admin",
-      "mcp": "Agent runtime"
+      "mcp": "Agent runtime",
+      "crm": "CRM"
     },
     "sandboxRuntime": {
       "heading": "Sandbox runtime",
@@ -20570,7 +20577,18 @@
       "AGENT_ENTRA_IDENTITY_DELETED": "Agent Entra identity deleted (Agent 365)",
       "AGENT_ENTRA_IDENTITY_DISABLED": "Agent Entra identity disabled (Agent 365)",
       "AGENT365_TELEMETRY_CHANGED": "Agent 365 telemetry turned on or off",
-      "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed"
+      "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed",
+      "CRM_ACCOUNT_CREATED": "CRM account created",
+      "CRM_ACCOUNT_UPDATED": "CRM account updated",
+      "CRM_IDENTIFIER_VERIFIED": "CRM company identifier verified",
+      "CRM_LEAD_ASSIGNED": "CRM lead assigned",
+      "CRM_LEAD_CONVERTED": "CRM lead converted into a customer",
+      "CRM_LEAD_CREATED": "CRM lead created",
+      "CRM_LEAD_DISQUALIFIED": "CRM lead disqualified",
+      "CRM_LEAD_QUALIFIED": "CRM lead qualified",
+      "CRM_NOTE_ADDED": "CRM note added",
+      "CRM_PERSON_CREATED": "CRM contact created",
+      "CRM_PERSON_UPDATED": "CRM contact updated"
     },
     "entity": {
       "access_review": "Access review",
@@ -20901,7 +20919,13 @@
       "nis2_external_evaluation_item": "External NIS2 assessment draft verdict",
       "agent_entra_identity": "Agent Entra identity",
       "organization_module_grant": "Organization module grant",
-      "tenant_module_opt_out": "Tenant module opt-out"
+      "tenant_module_opt_out": "Tenant module opt-out",
+      "crm_account": "CRM account",
+      "crm_person": "CRM contact",
+      "crm_account_person": "CRM account contact",
+      "crm_identifier": "CRM company identifier",
+      "crm_lead": "CRM lead",
+      "crm_timeline_event": "CRM timeline entry"
     }
   },
   "workspaceText": {

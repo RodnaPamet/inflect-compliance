@@ -20,7 +20,7 @@
  * re-creates the page's fetch callback and refetches on every render.
  */
 import * as React from 'react';
-import { render, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 jest.mock('next-intl', () => {
@@ -48,6 +48,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import {
     getPermissionsForRole,
     isRestrictedPermission,
+    moduleOfPermissionDomain,
     PERMISSION_SCHEMA,
     RESTRICTED_PERMISSION_KEYS,
     type PermissionSet,
@@ -90,6 +91,8 @@ interface Mount {
     membershipRole?: Role | null;
     /** The coarse admin tier — a custom role's BASE decides it. */
     canAdmin?: boolean;
+    /** Whether the workspace holds CRM (Inflect Business). */
+    crm?: boolean;
 }
 
 function mount(answers: Mount = {}) {
@@ -125,7 +128,7 @@ function mount(answers: Mount = {}) {
                     },
                     appPermissions: answers.held ?? getPermissionsForRole(viewer),
                     ...(answers.membershipRole === null ? {} : { membershipRole: answers.membershipRole ?? viewer }),
-                    modules: { processCanvas: false },
+                    modules: { processCanvas: false, ...(answers.crm ? { crm: true } : {}) },
                 }}
             >
                 <CustomRolesPage />
@@ -161,9 +164,13 @@ const DOMAINS = Object.keys(PERMISSION_SCHEMA) as (keyof PermissionSet)[];
 const ACTIONS = Array.from(new Set(Object.values(PERMISSION_SCHEMA).flat()));
 // The grid offers no restricted key (U20): a person holds those by an owner's
 // grant on their membership, never by a role.
-const GRID_DOMAINS = DOMAINS.filter((d) => PERMISSION_SCHEMA[d].some((a) => !isRestrictedPermission(d, a)));
+// A module's domain is offered only where the workspace holds the module; the
+// default mount holds none.
+const GRID_DOMAINS = DOMAINS.filter(
+    (d) => moduleOfPermissionDomain(d) === null && PERMISSION_SCHEMA[d].some((a) => !isRestrictedPermission(d, a)),
+);
 const GRID_ACTIONS = Array.from(
-    new Set(DOMAINS.flatMap((d) => PERMISSION_SCHEMA[d].filter((a) => !isRestrictedPermission(d, a)))),
+    new Set(GRID_DOMAINS.flatMap((d) => PERMISSION_SCHEMA[d].filter((a) => !isRestrictedPermission(d, a)))),
 );
 const permissionLabel = (domain: string, action: string) =>
     `${en.admin.resourceLabels[domain]}: ${R.actions[action]}`;
@@ -276,6 +283,18 @@ describe('custom roles page — labels, not codes', () => {
         const cell = byId('perm-access_reviews-decide')!;
         expect(cell).toHaveAccessibleName(permissionLabel('access_reviews', 'decide'));
         expect(cell).not.toHaveAttribute('title');
+    });
+
+    it("a module's row is offered only where the workspace holds the module", async () => {
+        mount();
+        await openCreateGrid();
+        expect(byId('perm-crm-view')).toBeNull();
+        cleanup();
+        mount({ crm: true });
+        await openCreateGrid();
+        const row = byId('perm-crm-view')!.closest('tr')!;
+        expect(row.querySelector('td')).toHaveTextContent(en.admin.resourceLabels.crm);
+        expect(byId('perm-crm-leads_manage')).toHaveAccessibleName(permissionLabel('crm', 'leads_manage'));
     });
 
     it("a cell's hint is a Tooltip naming the permission by its labels", async () => {

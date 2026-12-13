@@ -26,7 +26,7 @@ import {
     buildDelegatedJobContext,
 } from '@/app-layer/context-system';
 import { resolveTenantContext, computePermissions } from '@/lib/tenant-context';
-import { getPermissionsForRole } from '@/lib/permissions';
+import { getPermissionsForRole, withHeldModules } from '@/lib/permissions';
 
 const BUILT_IN: Role[] = ['OWNER', 'ADMIN', 'EDITOR', 'AUDITOR', 'READER', 'AI_ADMIN'];
 
@@ -145,7 +145,8 @@ describe('a built-in role resolves as a request resolves it, coarse flags includ
         expect(job).toEqual({
             role,
             permissions: computePermissions(role),
-            appPermissions: getPermissionsForRole(role),
+            // No module is held here, so a request has every module key off.
+            appPermissions: withHeldModules(getPermissionsForRole(role), []),
         });
     });
 });
@@ -203,12 +204,13 @@ describe('a delegated job context can narrow its granular set, not just the coar
     const base = { tenantId: 'tenant-A', job: 'j', onBehalfOf: 'user-1' };
 
     it("defaults to ADMIN's granular set, so no existing caller moves", () => {
-        expect(buildDelegatedJobContext(base).appPermissions).toEqual(getPermissionsForRole('ADMIN'));
+        // Built without the workspace's modules, so every module key is off.
+        expect(buildDelegatedJobContext(base).appPermissions).toEqual(withHeldModules(getPermissionsForRole('ADMIN'), []));
     });
 
     it('honours a narrower granular set when one is passed', () => {
         const ctx = buildDelegatedJobContext({ ...base, appPermissions: getPermissionsForRole('EDITOR') });
-        expect(ctx.appPermissions).toEqual(getPermissionsForRole('EDITOR'));
+        expect(ctx.appPermissions).toEqual(withHeldModules(getPermissionsForRole('EDITOR'), []));
         // The key the coarse flags cannot speak for.
         expect(ctx.appPermissions.admin.manage).toBe(false);
     });

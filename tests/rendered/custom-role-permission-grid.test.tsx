@@ -54,7 +54,9 @@ const TENANT_CTX = {
     membershipRole: 'OWNER' as const,
     permissions: { canRead: true, canWrite: true, canAdmin: true, canAudit: true, canExport: true },
     appPermissions: getPermissionsForRole('OWNER'),
-    modules: { processCanvas: false },
+    // Every module held, so the grid offers every domain: a module's row shows
+    // only where the workspace holds the module (custom-roles-page covers that).
+    modules: { processCanvas: false, crm: true, erp: true },
 };
 
 /** Renders the page and opens the create-role form's permission grid. */

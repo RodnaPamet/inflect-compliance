@@ -389,6 +389,7 @@
     "comments.prisma": "GRC",
     "compliance.prisma": "GRC",
     "controls.prisma": "GRC",
+    "crm.prisma": "CRM",
     "enums.prisma": "PLATFORM",
     "evals.prisma": "PLATFORM",
     "evidence.prisma": "GRC",
