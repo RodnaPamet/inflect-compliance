@@ -207,6 +207,23 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // none of A's events and cannot consume one; a workspace not holding the
     // module can neither write nor read its own.
     ModuleOutboxEvent: 'tests/integration/module-outbox.test.ts',
+    // Inflect Business P03.1a — CRM records: with RLS live, B reads none of A's
+    // accounts, people, links, identifiers, leads or timeline, changes none and
+    // plants none; a context that does not hold CRM reads none of its own.
+    CrmAccount: 'tests/integration/crm-records.test.ts',
+    CrmPerson: 'tests/integration/crm-records.test.ts',
+    CrmAccountPerson: 'tests/integration/crm-records.test.ts',
+    CrmIdentifier: 'tests/integration/crm-records.test.ts',
+    CrmLead: 'tests/integration/crm-records.test.ts',
+    CrmTimelineEvent: 'tests/integration/crm-records.test.ts',
+    // Inflect Business P03.1b — intake forms, their versions, submissions and
+    // consent facts: with RLS live, B reads none of A's forms, versions,
+    // submissions or consent and plants none; a form's tenant comes from the
+    // form, so a submission naming another workspace lands in the form's own.
+    CrmIntakeForm: 'tests/integration/crm-intake.test.ts',
+    CrmIntakeFormVersion: 'tests/integration/crm-intake.test.ts',
+    CrmIntakeSubmission: 'tests/integration/crm-intake.test.ts',
+    CrmConsentEvent: 'tests/integration/crm-intake.test.ts',
 };
 
 /**

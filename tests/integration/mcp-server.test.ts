@@ -214,17 +214,18 @@ describeFn('MCP server (real route, real key, real RLS)', () => {
     });
 
     it('every successful tool call writes an MCP_TOOL_INVOKED audit row (API_KEY)', async () => {
-        // Fire a call, then assert the audit row exists for tenant A.
+        // Earlier tests in this file make successful calls for tenant A too, so
+        // the row is found by the tool this call named, and counted before and
+        // after: an unordered read's first row could be any of theirs.
+        const where = { tenantId: TENANT_A, action: 'MCP_TOOL_INVOKED', entityId: 'get_compliance_posture' };
+        const before = await prisma.auditLog.count({ where });
         await rpc(keyFull, {
             jsonrpc: '2.0', id: 7, method: 'tools/call',
             params: { name: 'get_compliance_posture', arguments: {} },
         });
-        const rows = await prisma.auditLog.findMany({
-            where: { tenantId: TENANT_A, action: 'MCP_TOOL_INVOKED' },
-        });
-        expect(rows.length).toBeGreaterThanOrEqual(1);
-        expect(rows[0].actorType).toBe('API_KEY');
-        expect(rows[0].entityId).toBe('get_compliance_posture');
+        const rows = await prisma.auditLog.findMany({ where });
+        expect(rows.length).toBe(before + 1);
+        expect(rows.every((r) => r.actorType === 'API_KEY')).toBe(true);
     });
 
     it('GET is not allowed (no server-initiated stream)', async () => {

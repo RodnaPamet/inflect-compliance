@@ -536,6 +536,17 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // Links tab's inline "Link" submit, an add inside a section (the #6039 and
 // #6287 precedent). The cell's "Change" trigger only opens the dialog and is
 // secondary. Net change: zero.
+// 2026-12-13 — Inflect Business P03.2b CRM screens: 173 stays, PAID FOR. Four
+// dialogs save from their LAST action, the primary `modal-action-order`
+// requires: the new-lead form, the conversion, the account form (adding and
+// changing one account: one dialog, one button) and the person form (adding
+// and changing: one dialog, one button). They are bought by four inline
+// submits, each an add inside a section (the #6039 and #6287 precedent): the
+// vendor template builder's "Add section" and its question form's submit, the
+// test run's evidence "Link" and the task page's comment "Post". The lists'
+// "Lead" and "Account" triggers and the lead page's "Convert" only open their
+// dialogs and are secondary (the #3687 key-dialog trigger precedent). Net
+// change: zero.
 const MAX_PRIMARY_COUNT = 173;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));

@@ -174,6 +174,16 @@ export function IntegrationsSection({ section }: { section: ThirdPartyScanSectio
                             </p>
                             <p className="text-content-muted">{row.original.product}</p>
                             <p className="font-mono text-content-subtle">{row.original.applicationId}</p>
+                            {row.original.aiAgent !== null && (
+                                // A label, never a finding: quiet text in the cell, not
+                                // a badge competing with the row's privilege and findings.
+                                <p className="text-content-muted" data-testid={`integrations-ai-agent-${row.original.appId}`}>
+                                    {t('reports.integrations.aiAgentLabel', {
+                                        product: row.original.aiAgent.product,
+                                        vendor: row.original.aiAgent.vendor,
+                                    })}
+                                </p>
+                            )}
                         </div>
                     ),
                 },
@@ -341,6 +351,11 @@ export function IntegrationsSection({ section }: { section: ThirdPartyScanSectio
                         <p className="text-xs text-content-muted" data-testid={`integrations-vendor-note-${scan.id}`}>
                             {t('reports.integrations.vendorConsoleNote')}
                         </p>
+                        {section.rows.some((r) => r.aiAgent !== null) && (
+                            <p className="text-xs text-content-muted" data-testid={`integrations-ai-agent-note-${scan.id}`}>
+                                {t('reports.integrations.aiAgentNote')}
+                            </p>
+                        )}
                         <DataTable<ThirdPartyAppRow>
                             data={[...section.rows]}
                             columns={columns}

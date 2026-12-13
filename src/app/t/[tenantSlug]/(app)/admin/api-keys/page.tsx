@@ -9,7 +9,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { apiErrorMessage } from '@/lib/api-error';
 import { Card, cardVariants } from '@/components/ui/card';
-import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
+import { useTenantApiUrl, useTenantContext, useTenantHref } from '@/lib/tenant-context-provider';
 import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import {
@@ -94,7 +94,12 @@ interface CreatedKeyResponse extends ApiKeyRecord {
  * labels were hardcoded English until now — a uniform table, so localising only
  * the newest row would have been worse than localising none.
  */
-const SCOPE_GROUPS: Record<string, { labelKey: string; scopes: string[] }> = {
+/**
+ * `module`: a group offered only where the workspace holds that module
+ * (Inflect Business). Elsewhere its keys are switched off anyway
+ * (`withHeldModules`), so the checkbox would grant nothing.
+ */
+const SCOPE_GROUPS: Record<string, { labelKey: string; scopes: string[]; module?: 'crm' | 'erp' }> = {
     controls:   { labelKey: 'scopeGroup.controls',   scopes: ['controls:read', 'controls:write'] },
     evidence:   { labelKey: 'scopeGroup.evidence',   scopes: ['evidence:read', 'evidence:write'] },
     policies:   { labelKey: 'scopeGroup.policies',   scopes: ['policies:read', 'policies:write', 'policies:admin'] },
@@ -121,6 +126,9 @@ const SCOPE_GROUPS: Record<string, { labelKey: string; scopes: string[] }> = {
     comments:   { labelKey: 'scopeGroup.comments',   scopes: ['comments:write'] },
     tests:      { labelKey: 'scopeGroup.tests',      scopes: ['tests:read', 'tests:write'] },
     frameworks: { labelKey: 'scopeGroup.frameworks', scopes: ['frameworks:read', 'frameworks:write'] },
+    // CRM (Inflect Business P03): read, the sellers' work (leads and
+    // accounts), and the manager's (assigning, importing, intake forms).
+    crm:        { labelKey: 'scopeGroup.crm',        scopes: ['crm:read', 'crm:write', 'crm:admin'], module: 'crm' },
     // `audits:workpaper_view` (#3749): reading the auditor agent's workpapers,
     // which list exceptions about named people's access. No wildcard carries
     // it, so ticking it is the only way to grant it.
@@ -246,7 +254,11 @@ function ScopePicker({
     onChange: (scopes: string[]) => void;
 }) {
     const t = useTranslations('admin');
+    const { modules } = useTenantContext();
     const isFullAccess = selected.includes('*');
+    const offeredGroups = Object.entries(SCOPE_GROUPS).filter(
+        ([, group]) => !group.module || modules?.[group.module] === true,
+    );
 
     const toggleFullAccess = () => {
         if (isFullAccess) {
@@ -295,7 +307,7 @@ function ScopePicker({
 
             {!isFullAccess && (
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-tight">
-                    {Object.entries(SCOPE_GROUPS).map(([groupKey, group]) => (
+                    {offeredGroups.map(([groupKey, group]) => (
                         <div key={groupKey} className="bg-bg-default/40 rounded-lg p-2 space-y-1">
                             <div className="text-xs text-content-subtle uppercase tracking-wider font-medium">
                                 {t(group.labelKey)}

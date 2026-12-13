@@ -331,7 +331,9 @@
       "soa": "SoA",
       "vendorTemplates": "Vendor templates",
       "auditEvidenceRequests": "Evidence requests",
-      "nis2External": "External assessments"
+      "nis2External": "External assessments",
+      "crmAccounts": "CRM accounts",
+      "crmLeads": "CRM leads"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -6196,7 +6198,12 @@
         "agent_skill_author": "Author agent skills",
         "payroll_view": "Payroll",
         "bank_view": "Bank details",
-        "treasury_view": "Treasury"
+        "treasury_view": "Treasury",
+        "leads_manage": "Work leads",
+        "accounts_manage": "Manage customers",
+        "team_manage": "Manage the sales team",
+        "import": "Import",
+        "forms_manage": "Manage intake forms"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -9269,7 +9276,8 @@
       "audits": "Audits",
       "reports": "Reports",
       "admin": "Admin",
-      "erp": "ERP (restricted)"
+      "erp": "ERP (restricted)",
+      "crm": "CRM"
     },
     "identityAccounts": {
       "linkLabel": "Synced identities",
@@ -10049,7 +10057,8 @@
       "audits": "Audits",
       "reports": "Reports",
       "admin": "Admin",
-      "mcp": "Agent runtime"
+      "mcp": "Agent runtime",
+      "crm": "CRM"
     },
     "sandboxRuntime": {
       "heading": "Sandbox runtime",
@@ -13341,6 +13350,8 @@
         "aboutLink": "What is this?",
         "manageLink": "Manage / deactivate",
         "opensInNewTab": "(opens the vendor’s own site in a new tab)",
+        "aiAgentLabel": "AI agent: {product}, published by {vendor}",
+        "aiAgentNote": "“AI agent” marks an application its own vendor publishes to run its AI on what it is granted, matched on the vendor’s id for the application, never its name. It is a label, not a finding: what the application may do is judged from its grants, and an application without the label may still run a model.",
         "vendorConsoleNote": "Inflect does not change these applications. “Manage / deactivate” opens an application in its vendor’s own console — Microsoft Entra, Okta or GitHub — where an administrator removes or disables it; the next scan shows the result.",
         "morePermissions": "and {count} more",
         "unknownPermissions": "{count, plural, one {# permission} other {# permissions}} the classification does not know: neither high nor low.",
@@ -20652,7 +20663,23 @@
       "AGENT365_WORK_IQ_TOOLS_READ": "Work IQ tools read with a Microsoft sign-in",
       "AGENT365_WORK_IQ_TOOLS_READ_FAILED": "Reading Work IQ tools with a Microsoft sign-in failed",
       "AGENT365_WORK_IQ_WRITE_APPROVAL_FAILED": "Approving a Work IQ write with a Microsoft sign-in failed",
-      "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed"
+      "MEMBER_RESTRICTED_ACCESS_CHANGED": "Member payroll and bank access changed",
+      "CRM_ACCOUNT_CREATED": "CRM account created",
+      "CRM_ACCOUNT_UPDATED": "CRM account updated",
+      "CRM_CONSENT_WITHDRAWN": "CRM consent withdrawn",
+      "CRM_IDENTIFIER_VERIFIED": "CRM company identifier verified",
+      "CRM_INTAKE_FORM_CREATED": "CRM intake form created",
+      "CRM_INTAKE_FORM_PUBLISHED": "CRM intake form version published",
+      "CRM_INTAKE_FORM_STATUS_CHANGED": "CRM intake form status changed",
+      "CRM_INTAKE_RECEIVED": "CRM intake form submission received",
+      "CRM_LEAD_ASSIGNED": "CRM lead assigned",
+      "CRM_LEAD_CONVERTED": "CRM lead converted into a customer",
+      "CRM_LEAD_CREATED": "CRM lead created",
+      "CRM_LEAD_DISQUALIFIED": "CRM lead disqualified",
+      "CRM_LEAD_QUALIFIED": "CRM lead qualified",
+      "CRM_NOTE_ADDED": "CRM note added",
+      "CRM_PERSON_CREATED": "CRM contact created",
+      "CRM_PERSON_UPDATED": "CRM contact updated"
     },
     "entity": {
       "access_review": "Access review",
@@ -20985,7 +21012,17 @@
       "nis2_external_evaluation_item": "External NIS2 assessment draft verdict",
       "agent_entra_identity": "Agent Entra identity",
       "organization_module_grant": "Organization module grant",
-      "tenant_module_opt_out": "Tenant module opt-out"
+      "tenant_module_opt_out": "Tenant module opt-out",
+      "crm_account": "CRM account",
+      "crm_person": "CRM contact",
+      "crm_account_person": "CRM account contact",
+      "crm_identifier": "CRM company identifier",
+      "crm_lead": "CRM lead",
+      "crm_timeline_event": "CRM timeline entry",
+      "crm_intake_form": "CRM intake form",
+      "crm_intake_form_version": "CRM intake form version",
+      "crm_intake_submission": "CRM intake submission",
+      "crm_consent_event": "CRM consent record"
     }
   },
   "workspaceText": {
@@ -22561,53 +22598,306 @@
     "crm": {
       "nav": {
         "home": "Overview",
-        "accounts": "Accounts"
+        "leads": "Leads",
+        "accounts": "Accounts",
+        "search": "Search"
+      },
+      "common": {
+        "unknownMember": "A former member",
+        "loadMore": "Load more",
+        "loadMoreFailed": "The next page could not be loaded. Try again.",
+        "loadFailed": "This list could not be loaded. Reload the page to try again.",
+        "cancel": "Cancel",
+        "notGiven": "Not given",
+        "private": "Private",
+        "noOwner": "No owner",
+        "tabTimeline": "Timeline",
+        "visibilityLabel": "Who can see it",
+        "visibilityHint": "A private record is seen only by its owner.",
+        "visibility": {
+          "TEAM": "The sales team",
+          "PRIVATE": "Only its owner"
+        },
+        "source": {
+          "MANUAL": "Entered by hand",
+          "FORM": "Intake form",
+          "IMPORT": "Import"
+        }
       },
       "overview": {
         "title": "CRM",
-        "description": "Customer accounts and opportunities, as a preview.",
-        "kpiAccounts": "Accounts",
-        "kpiActive": "Active",
+        "description": "Your leads and customer accounts.",
+        "openLeads": "Open the lead inbox",
+        "openAccounts": "Open accounts",
+        "kpiOpenLeads": "Open leads",
+        "kpiMyLeads": "My open leads",
+        "kpiUnassigned": "Waiting for an owner",
+        "kpiCustomers": "Customers",
         "kpiProspects": "Prospects",
-        "kpiOpenOpportunities": "Open opportunities",
-        "openAccounts": "Open accounts"
+        "kpiAccounts": "Accounts"
+      },
+      "leads": {
+        "title": "Leads",
+        "description": "Enquiries waiting to be qualified, converted or closed.",
+        "newLead": "Lead",
+        "untitled": "Unnamed enquiry",
+        "colLead": "Lead",
+        "colStatus": "Status",
+        "colSource": "Source",
+        "colOwner": "Owner",
+        "colReceived": "Received",
+        "unassigned": "Unassigned",
+        "resourceSingular": "lead",
+        "resourcePlural": "leads",
+        "emptyTitle": "No leads yet",
+        "emptyDesc": "Leads arrive from your intake forms, or you can add one by hand.",
+        "emptyMatchingTitle": "No matching leads",
+        "emptyMatchingDesc": "Try a different filter.",
+        "filters": {
+          "status": "Status",
+          "statusDesc": "Where the lead stands",
+          "queue": "Queue",
+          "queueDesc": "Whose leads to show"
+        },
+        "statusFilter": {
+          "OPEN": "Open (new or qualified)",
+          "NEW": "New",
+          "QUALIFIED": "Qualified",
+          "CONVERTED": "Converted",
+          "DISQUALIFIED": "Disqualified"
+        },
+        "queue": {
+          "mine": "Mine",
+          "unassigned": "Waiting for an owner",
+          "all": "Everyone’s"
+        },
+        "status": {
+          "NEW": "New",
+          "QUALIFIED": "Qualified",
+          "CONVERTED": "Converted",
+          "DISQUALIFIED": "Disqualified"
+        },
+        "field": {
+          "personName": "Person",
+          "companyName": "Company",
+          "email": "Email address",
+          "phone": "Phone number",
+          "companyNumber": "Company number",
+          "enquiry": "Enquiry"
+        },
+        "new": {
+          "title": "New lead",
+          "description": "Record an enquiry that reached you another way, such as by phone.",
+          "needName": "Give a person or a company name.",
+          "failed": "The lead could not be saved.",
+          "save": "Save lead"
+        },
+        "tabDetails": "Details",
+        "qualify": "Qualify",
+        "qualified": "The lead is qualified.",
+        "qualifyFailed": "The lead could not be qualified.",
+        "disqualify": {
+          "open": "Disqualify",
+          "title": "Disqualify this lead",
+          "description": "The lead is kept with its history and the reason you give.",
+          "reasonLabel": "Reason",
+          "reasonPlaceholder": "Choose a reason",
+          "needReason": "Choose a reason.",
+          "failed": "The lead could not be disqualified.",
+          "save": "Reject lead",
+          "done": "The lead is disqualified."
+        },
+        "disqualifyReason": {
+          "NOT_A_FIT": "Not a fit",
+          "NO_BUDGET": "No budget",
+          "NO_RESPONSE": "No response",
+          "DUPLICATE": "Duplicate",
+          "SPAM": "Spam",
+          "OTHER": "Other"
+        },
+        "convertedOn": "Converted {date}:",
+        "convertedAccount": "the account",
+        "convertedPerson": "the person",
+        "disqualifiedBecause": "Disqualified: {reason}.",
+        "assignTitle": "Owner",
+        "assignHint": "Give the lead to a member who works leads, or return it to the queue.",
+        "assignFailed": "The owner could not be changed.",
+        "assigned": "The lead has a new owner.",
+        "returnedToQueue": "The lead is back in the queue.",
+        "loadingAria": "Loading the lead"
+      },
+      "convert": {
+        "open": "Convert",
+        "title": "Convert this lead",
+        "description": "The lead is kept and linked to the account and person it becomes, with its source and history.",
+        "loadingMatches": "Looking for existing records…",
+        "matchesFailed": "Existing records could not be checked. You can still convert into a new account.",
+        "accountLabel": "Account",
+        "newAccount": "A new account",
+        "accountName": "New account’s name",
+        "needAccountName": "Give the new account a name.",
+        "suggestionNotice": "Suggestions are only alike; they are never chosen for you.",
+        "personLabel": "Person",
+        "newPerson": "A new person: {name}",
+        "noPerson": "No person",
+        "failed": "The lead could not be converted.",
+        "save": "Convert lead",
+        "done": "The lead is converted.",
+        "alreadyConverted": "The lead was already converted; here is what it became.",
+        "basis": {
+          "VERIFIED_COMPANY_NUMBER": "Same verified company number",
+          "NAME_SIMILARITY": "Similar name",
+          "SAME_EMAIL": "Same email address",
+          "SAME_PHONE": "Same phone number"
+        }
       },
       "accounts": {
         "title": "Accounts",
-        "description": "{total, plural, one {# synthetic account} other {# synthetic accounts}}",
+        "description": "The companies you sell to, from prospect to customer.",
+        "newAccount": "Account",
         "searchPlaceholder": "Search accounts…",
         "colName": "Account",
-        "colSegment": "Segment",
-        "colCountry": "Country",
         "colStatus": "Status",
-        "colOpportunities": "Open opportunities",
-        "colLastActivity": "Last activity",
-        "colPipeline": "Pipeline value",
+        "colOwner": "Owner",
+        "colSource": "Source",
+        "colUpdated": "Updated",
+        "colCreated": "Created",
         "resourceSingular": "account",
         "resourcePlural": "accounts",
-        "emptyTitle": "No accounts",
-        "emptyDesc": "This preview holds no accounts.",
+        "emptyTitle": "No accounts yet",
+        "emptyDesc": "An account is created when a lead is converted, or you can add one by hand.",
         "emptyMatchingTitle": "No matching accounts",
         "emptyMatchingDesc": "Try a different search or filter.",
         "filters": {
           "status": "Status",
-          "statusDesc": "Where the relationship stands",
-          "segment": "Segment",
-          "segmentDesc": "What kind of customer it is"
+          "statusDesc": "Where the relationship stands"
         },
         "status": {
           "PROSPECT": "Prospect",
-          "ACTIVE": "Active",
-          "DORMANT": "Dormant"
+          "CUSTOMER": "Customer",
+          "INACTIVE": "Inactive"
         },
-        "segment": {
-          "SME": "Small business",
-          "ENTERPRISE": "Enterprise",
-          "PUBLIC": "Public sector"
+        "field": {
+          "name": "Name",
+          "jurisdiction": "Country",
+          "companyNumber": "Company number",
+          "companyNumberHint": "Recorded unverified until somebody checks it.",
+          "identifierKind": "Kind",
+          "identifierValue": "Number"
         },
-        "detail": {
-          "synthetic": "Synthetic record",
-          "close": "Close"
+        "identifierKind": {
+          "COMPANY_NUMBER": "Company number",
+          "VAT_NUMBER": "VAT number"
+        },
+        "new": {
+          "title": "New account",
+          "description": "Record a company you sell to.",
+          "needName": "Give the account a name.",
+          "failed": "The account could not be saved.",
+          "save": "Save account"
+        },
+        "edit": {
+          "open": "Edit",
+          "title": "Edit account",
+          "failed": "The account could not be saved.",
+          "save": "Save changes",
+          "done": "The account is saved."
+        },
+        "tabDetails": "Details",
+        "tabPeople": "People",
+        "tabDeals": "Deals",
+        "tabDocuments": "Documents",
+        "identifiersTitle": "Company identifiers",
+        "identifiersHint": "A number is a claim until somebody verifies it. Only a verified number identifies the company.",
+        "noIdentifiers": "No identifiers yet",
+        "verified": "Verified",
+        "unverified": "Not verified",
+        "verify": "Verify",
+        "verifyFailed": "The number could not be verified.",
+        "verifiedDone": "The number is verified.",
+        "addIdentifier": "Add",
+        "identifierFailed": "The number could not be added.",
+        "identifierAdded": "The number is added.",
+        "originTitle": "Converted from",
+        "originLead": "Lead {n}",
+        "dealsTitle": "No deals yet",
+        "dealsDesc": "Deals arrive with the sales pipeline.",
+        "documentsTitle": "No documents yet",
+        "documentsDesc": "Documents for this account will be listed here.",
+        "loadingAria": "Loading the account"
+      },
+      "people": {
+        "field": {
+          "fullName": "Name",
+          "role": "Role"
+        },
+        "new": {
+          "open": "Add person",
+          "title": "Add a person",
+          "description": "Somebody who works at this account.",
+          "needName": "Give the person a name.",
+          "failed": "The person could not be added.",
+          "save": "Add person",
+          "done": "The person is added."
+        },
+        "edit": {
+          "open": "Edit",
+          "title": "Edit person",
+          "failed": "The person could not be saved.",
+          "save": "Save changes",
+          "done": "The person is saved."
+        },
+        "emptyTitle": "No people yet",
+        "emptyDesc": "Add the people you deal with at this account.",
+        "accountsTitle": "Accounts",
+        "noAccounts": "No linked accounts yet",
+        "loadingAria": "Loading the person"
+      },
+      "timeline": {
+        "title": "Add a note",
+        "noteLabel": "Note",
+        "addNote": "Add note",
+        "noteFailed": "The note could not be added.",
+        "emptyTitle": "Nothing has happened yet",
+        "emptyDesc": "Changes and notes appear here as they happen.",
+        "by": "by {name}",
+        "capped": "Showing the latest {count} entries.",
+        "kind": {
+          "ACCOUNT_CREATED": "Account created",
+          "PERSON_CREATED": "Person added",
+          "PERSON_LINKED": "Person linked to an account",
+          "LEAD_CREATED": "Lead received",
+          "LEAD_ASSIGNED": "Lead assigned",
+          "LEAD_QUALIFIED": "Lead qualified",
+          "LEAD_DISQUALIFIED": "Lead disqualified",
+          "LEAD_CONVERTED": "Lead converted",
+          "NOTE": "Note",
+          "ENQUIRY_RECEIVED": "Another enquiry received"
+        }
+      },
+      "search": {
+        "title": "Search CRM",
+        "description": "Leads, accounts and people you can see. A name matches in any case; an email address, phone number or company number only in full.",
+        "label": "Name, email address, phone or company number",
+        "placeholder": "Search CRM…",
+        "submit": "Search",
+        "hint": "Type a name, a full email address, a phone number or a company number.",
+        "emptyTitle": "Nothing found",
+        "emptyDesc": "Nothing you can see matches “{query}”.",
+        "groupEmpty": "No matches.",
+        "truncated": "More match than are shown. Narrow the search.",
+        "truncatedNotice": "Some groups hold more matches than are shown.",
+        "matchedBy": "Matched by {basis}",
+        "group": {
+          "leads": "Leads",
+          "accounts": "Accounts",
+          "people": "People"
+        },
+        "basis": {
+          "NAME": "name",
+          "EMAIL": "email address",
+          "PHONE": "phone number",
+          "COMPANY_NUMBER": "company number"
         }
       }
     },

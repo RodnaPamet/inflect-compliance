@@ -29,6 +29,8 @@ import {
     CircleUser,
     GridIcon,
     InvoiceDollar,
+    Magnifier,
+    MarketingTarget,
     OfficeBuilding,
     Receipt2,
     ShieldCheck,
@@ -57,7 +59,9 @@ const MODULE_GLYPH: Record<ModuleId, NavGlyph> = {
 /** Rail glyphs by page path; a page with none gets the grid. */
 const RAIL_GLYPH: Record<string, NavGlyph> = {
     crm: SquareLayoutGrid5,
+    'crm/leads': MarketingTarget,
     'crm/accounts': OfficeBuilding,
+    'crm/search': Magnifier,
     erp: SquareLayoutGrid5,
     'erp/accounting': Receipt2,
 };

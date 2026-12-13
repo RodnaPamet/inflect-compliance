@@ -1611,7 +1611,11 @@ export default function TaskDetailPage() {
                                 required
                                 id="comment-body"
                             />
-                            <Button type="submit" variant="primary" icon={savingComment ? undefined : <Plus />} disabled={savingComment} id="submit-comment-btn">
+                            {/* SECONDARY (Inflect Business P03.2b): posting a
+                                comment adds a line to the thread above it, as a
+                                CRM timeline note does. Pays for a CRM form's
+                                save under `primary-secondary-ratio`. */}
+                            <Button type="submit" variant="secondary" icon={savingComment ? undefined : <Plus />} disabled={savingComment} id="submit-comment-btn">
                                 {savingComment ? t('detail.posting') : t('detail.comment')}
                             </Button>
                         </form>

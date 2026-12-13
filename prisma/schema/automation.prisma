@@ -36,6 +36,11 @@ model Notification {
   // unique index instead of creating a duplicate. Left NULL by
   // interactive/event-driven notification writers, which don't dedupe.
   dedupeKey String?          @unique
+  // The module whose record this bell is about (Inflect Business P02.H):
+  // set by the task bells for a module's task, NULL for everything the
+  // legacy product writes. The bell list shows a module's bells only
+  // while the workspace holds the module, as the task itself is shown.
+  sourceModule GrantedModule?
   createdAt DateTime         @default(now())
   tenant    Tenant           @relation(fields: [tenantId], references: [id])
   user      User             @relation(fields: [userId], references: [id])
@@ -71,6 +76,12 @@ model NotificationOutbox {
   sentAt           DateTime?
   dedupeKey        String                @unique
   toEmailEncrypted String?
+  /// The modules whose records this email describes (Inflect Business P02.H):
+  /// a CRM or ERP task's assignment email names its module. The outbox
+  /// processor sends it only while the workspace still holds every one, and
+  /// settles it FAILED (`MODULE_NOT_HELD`) otherwise. Empty for every email
+  /// about the legacy product or Platform.
+  sourceModules    GrantedModule[]       @default([])
   tenant           Tenant                @relation(fields: [tenantId], references: [id])
 
   @@index([status, sendAfter])

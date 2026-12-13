@@ -24,7 +24,8 @@ import { bulkSetRiskStatus } from '../usecases/risk';
 import { assertCanCreateTask } from '../policies/task.policies';
 import { AppError } from '@/lib/errors/types';
 import { getPermissionsForRole, parsePermissionsJson, withHeldModules } from '@/lib/permissions';
-import { readHeldModules } from '@/lib/server/module-grants.server';
+import { readHeldModules, readModuleJobAdmission } from '@/lib/server/module-grants.server';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import { computePermissions } from '@/lib/tenant-context';
 import type { RequestContext } from '../types';
 import type {
@@ -207,8 +208,35 @@ const STATUS_ALLOWLIST: Record<string, { field: string; values: ReadonlySet<stri
     );
 
 /**
+ * The module the entity an action is taken for belongs to (Inflect Business
+ * P02.H). Only a Task carries one today (`Task.sourceModule`, U23); every
+ * other entity is the legacy product's or Platform's, and so is a task that
+ * no longer exists. Read through the dispatcher's client, which the task
+ * engine's row policy does not bind, so it names `sourceModule` itself.
+ */
+async function moduleOfActionEntity(db: Db, event: ActionEvent): Promise<GrantedModuleId | null> {
+    if (event.entityType !== 'Task' || !event.entityId) return null;
+    const row = (await db.task.findFirst({
+        where: { id: event.entityId, tenantId: event.tenantId },
+        select: { sourceModule: true },
+    })) as { sourceModule: GrantedModuleId | null } | null;
+    return row?.sourceModule ?? null;
+}
+
+/** The summary prefix of an action refused because its module is no longer held. */
+export const ACTION_MODULE_NOT_HELD = 'MODULE_NOT_HELD' as const;
+
+/**
  * Execute a rule's action. Never throws — failures are returned as
  * `{ ok: false }` so the dispatcher records a clean FAILED row.
+ *
+ * An action taken for a module's record (a CRM or ERP task) asks, when it
+ * RUNS, whether the workspace still holds the module (Inflect Business P02.H,
+ * D16): the event may have been queued, chained or re-triggered before a
+ * grant was withdrawn or the workspace opted out. Not held, nothing is sent,
+ * written or started, and the execution settles FAILED naming the module and
+ * the reason, so the decision is on the record. Every dispatcher (event,
+ * chain, sub-flow) comes through here, so none can run around it.
  */
 export async function executeAction(
     db: Db,
@@ -216,9 +244,20 @@ export async function executeAction(
     event: ActionEvent,
 ): Promise<ActionResult> {
     try {
+        const owner = await moduleOfActionEntity(db, event);
+        if (owner) {
+            const admission = await readModuleJobAdmission(owner, { tenantId: event.tenantId });
+            if (!admission.admitted) {
+                return {
+                    ok: false,
+                    summary: `${ACTION_MODULE_NOT_HELD}: the workspace no longer holds ${owner}; the action was not taken`,
+                    detail: { module: owner, reason: admission.reason },
+                };
+            }
+        }
         switch (rule.actionType) {
             case 'NOTIFY_USER':
-                return await notifyUser(db, rule, event);
+                return await notifyUser(db, rule, event, owner);
             case 'CREATE_TASK':
                 return await createTask(db, rule, event);
             case 'UPDATE_STATUS':
@@ -240,7 +279,14 @@ export async function executeAction(
     }
 }
 
-async function notifyUser(db: Db, rule: ExecutableRule, event: ActionEvent): Promise<ActionResult> {
+async function notifyUser(
+    db: Db,
+    rule: ExecutableRule,
+    event: ActionEvent,
+    // The module of the task the event is about: the bell is that module's
+    // and is listed only while the workspace holds it (P02.H).
+    owner: GrantedModuleId | null,
+): Promise<ActionResult> {
     const cfg = rule.actionConfigJson as NotifyUserActionConfig;
     const requested = Array.isArray(cfg?.userIds) ? cfg.userIds.filter(Boolean) : [];
     if (requested.length === 0) return { ok: true, summary: 'No recipients configured', detail: { notified: 0 } };
@@ -267,6 +313,7 @@ async function notifyUser(db: Db, rule: ExecutableRule, event: ActionEvent): Pro
             title: rule.name,
             message: cfg.message ?? rule.name,
             linkUrl: cfg.linkUrl ?? null,
+            ...(owner ? { sourceModule: owner } : {}),
         })),
         skipDuplicates: true,
     });

@@ -1,78 +1,190 @@
 /**
- * The CRM accounts list keeps its filters and open record in the URL
- * (Inflect Business P01.3), so the module switcher's remembered location
- * (`module-switcher.test.tsx`) brings the person back to the same filtered
- * list with the same account open after a visit to another module.
+ * The CRM customer list (Inflect Business P03.2b), rendered.
+ *
+ *   1. It paints the server's first page at once and names each owner from
+ *      the workspace roster; an owner the roster does not hold reads as
+ *      "a former member", never as an id.
+ *   2. A private account says so in its row.
+ *   3. The status filter lives in the URL and is the server's query: the
+ *      list reads the CRM API with the status the URL names, so the module
+ *      switcher's remembered location brings the same list back.
+ *   4. Opening a row goes to the account's profile.
+ *   5. "Load more" appends the next page under the first.
+ *   6. The "Account" trigger is offered only to somebody who may add one.
  */
 import * as React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
-const mockReplace = jest.fn();
+jest.mock('next-intl', () => {
+    const en = jest.requireActual('../../messages/en.json') as Record<string, unknown>;
+    const resolve = (ns: string, key: string): unknown =>
+        `${ns}.${key}`.split('.').reduce<unknown>(
+            (o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined),
+            en,
+        );
+    const cache = new Map<string, (key: string, params?: Record<string, unknown>) => string>();
+    const make = (ns: string) => {
+        const hit = cache.get(ns);
+        if (hit) return hit;
+        const t = (key: string, params?: Record<string, unknown>) => {
+            let v = resolve(ns, key);
+            if (typeof v !== 'string') return key;
+            if (params)
+                for (const [p, val] of Object.entries(params))
+                    v = (v as string).replace(new RegExp('\\{' + p + '\\}', 'g'), String(val));
+            return v as string;
+        };
+        cache.set(ns, t);
+        return t;
+    };
+    return { useTranslations: (ns: string) => make(ns), useLocale: () => 'en' };
+});
+
 let mockSearch = '';
 jest.mock('next/navigation', () => ({
     useParams: () => ({ tenantSlug: 'acme' }),
-    useRouter: () => ({ push: jest.fn(), replace: mockReplace, refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
     usePathname: () => '/t/acme/crm/accounts',
     useSearchParams: () => new URLSearchParams(mockSearch),
 }));
-jest.mock('@/lib/tenant-context-provider', () => {
-    const href = (path: string) => `/t/acme${path.startsWith('/') ? path : `/${path}`}`;
-    return { useTenantHref: () => href, useTenantApiUrl: () => (p: string) => `/api/t/acme${p}` };
-});
+
+jest.mock('@/lib/tenant-context-provider', () => ({
+    ...jest.requireActual('@/lib/tenant-context-provider'),
+    useTenantContext: () => ({ tenantSlug: 'acme' }),
+    useTenantHref: () => (path: string) => `/t/acme${path}`,
+    useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
+}));
+
+jest.mock('@/components/ui/user-combobox', () => ({
+    ...jest.requireActual('@/components/ui/user-combobox'),
+    useTenantMembers: () => ({ data: [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test' }] }),
+}));
+
+const mockSwrKeys: string[] = [];
+jest.mock('@/lib/hooks/use-tenant-swr', () => ({
+    useTenantSWR: (path: string | null, options?: { fallbackData?: unknown }) => {
+        if (path) mockSwrKeys.push(path);
+        return { data: options?.fallbackData, error: undefined, isLoading: false, mutate: jest.fn() };
+    },
+}));
+
+const mockPush = jest.fn();
+jest.mock('@/lib/nav/use-guarded-push', () => ({ useGuardedPush: () => mockPush }));
+
+const mockApiGet = jest.fn();
+jest.mock('@/lib/api-client', () => ({
+    ...jest.requireActual('@/lib/api-client'),
+    apiGet: (...args: unknown[]) => mockApiGet(...args),
+}));
+
+jest.mock('@/components/ui/tooltip', () => ({
+    __esModule: true,
+    Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    TooltipProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    InfoTooltip: ({ content }: { content: string }) => <span>{content}</span>,
+    DynamicTooltipWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
 
 import { AccountsClient } from '@/app/t/[tenantSlug]/(app)/crm/accounts/AccountsClient';
-import { CRM_PREVIEW_ACCOUNTS } from '@/app-layer/usecases/crm/preview-fixtures';
+import { accountListPath, accountListQuery } from '@/app/t/[tenantSlug]/(app)/crm/accounts/filter-defs';
+import type { CrmAccountRow, CrmPage } from '@/app/t/[tenantSlug]/(app)/crm/_shared/crm-ui';
 
-function at(search: string) {
-    mockSearch = search;
-    window.history.replaceState({}, '', `/t/acme/crm/accounts${search ? `?${search}` : ''}`);
+function account(over: Partial<CrmAccountRow>): CrmAccountRow {
+    return {
+        id: 'acc-1',
+        name: 'Sofia Bakery Ltd',
+        status: 'CUSTOMER',
+        visibility: 'TEAM',
+        ownerUserId: 'u-ana',
+        source: 'MANUAL',
+        version: 1,
+        createdAt: '2026-12-01T10:00:00.000Z',
+        updatedAt: '2026-12-02T10:00:00.000Z',
+        ...over,
+    };
 }
 
-function tableNames(): string[] {
-    const table = screen.getByTestId('crm-accounts-table');
-    return CRM_PREVIEW_ACCOUNTS.map((a) => a.name).filter((name) => within(table).queryByText(name) !== null);
+const FIRST: CrmPage<CrmAccountRow> = {
+    items: [
+        account({}),
+        account({ id: 'acc-2', name: 'Пловдив Транс ООД', status: 'PROSPECT', visibility: 'PRIVATE', ownerUserId: 'u-gone' }),
+    ],
+    nextCursor: null,
+};
+
+function renderList(opts: { search?: string; page?: CrmPage<CrmAccountRow>; mayCreate?: boolean } = {}) {
+    mockSearch = opts.search ?? '';
+    // The filter context reads the address bar itself.
+    window.history.replaceState({}, '', `/t/acme/crm/accounts${mockSearch ? `?${mockSearch}` : ''}`);
+    const params = new URLSearchParams(mockSearch);
+    const query = accountListQuery({ status: params.get('status'), q: params.get('q') });
+    const initialFilters: Record<string, string> = query.status ? { status: query.status } : {};
+    return render(
+        <AccountsClient
+            initial={opts.page ?? FIRST}
+            initialPath={accountListPath(query)}
+            initialFilters={initialFilters}
+            mayCreate={opts.mayCreate ?? true}
+        />,
+    );
+}
+
+function table() {
+    return within(screen.getByTestId('crm-accounts-table'));
 }
 
 beforeEach(() => {
-    mockReplace.mockReset();
-    at('');
+    mockSwrKeys.length = 0;
+    mockPush.mockReset();
+    mockApiGet.mockReset();
 });
 
-describe('the CRM accounts list', () => {
-    it('lists every synthetic account with no filter', () => {
-        render(<AccountsClient accounts={[...CRM_PREVIEW_ACCOUNTS]} />);
-        expect(tableNames()).toHaveLength(CRM_PREVIEW_ACCOUNTS.length);
+describe('the CRM customer list', () => {
+    it("paints the server's first page, naming each owner from the roster", () => {
+        renderList();
+        expect(table().getByText('Sofia Bakery Ltd')).toBeInTheDocument();
+        expect(table().getByText('Пловдив Транс ООД')).toBeInTheDocument();
+        expect(table().getByText('Ana Petrova')).toBeInTheDocument();
+        // An owner the roster does not hold is "a former member", never the id.
+        expect(table().getByText('A former member')).toBeInTheDocument();
+        expect(table().queryByText('u-gone')).toBeNull();
     });
 
-    it('applies the status filter from the URL', () => {
-        at('status=DORMANT');
-        render(<AccountsClient accounts={[...CRM_PREVIEW_ACCOUNTS]} />);
-        const dormant = CRM_PREVIEW_ACCOUNTS.filter((a) => a.status === 'DORMANT').map((a) => a.name);
-        expect(dormant.length).toBeGreaterThan(0);
-        expect(tableNames().sort()).toEqual([...dormant].sort());
+    it('marks a private account in its row, and only that one', () => {
+        renderList();
+        expect(table().getAllByText('Private')).toHaveLength(1);
     });
 
-    it('returns to the same filtered list with the same account open', () => {
-        const open = CRM_PREVIEW_ACCOUNTS.find((a) => a.status === 'ACTIVE' && a.segment === 'ENTERPRISE')!;
-        at(`status=ACTIVE&segment=ENTERPRISE&account=${open.id}`);
-        render(<AccountsClient accounts={[...CRM_PREVIEW_ACCOUNTS]} />);
-        const expected = CRM_PREVIEW_ACCOUNTS.filter((a) => a.status === 'ACTIVE' && a.segment === 'ENTERPRISE').map((a) => a.name);
-        expect(tableNames().sort()).toEqual([...expected].sort());
-        expect(screen.getByTestId('crm-account-detail')).toBeInTheDocument();
-        expect(screen.getAllByText(open.name).length).toBeGreaterThan(1);
+    it('reads the CRM API with the status the URL names', () => {
+        renderList({ search: 'status=CUSTOMER' });
+        expect(mockSwrKeys).toContain(accountListPath({ status: 'CUSTOMER' }));
+        expect(mockSwrKeys).not.toContain(accountListPath({}));
     });
 
-    it('opening an account keeps the filters beside it in the URL', () => {
-        at('status=ACTIVE');
-        render(<AccountsClient accounts={[...CRM_PREVIEW_ACCOUNTS]} />);
-        const target = CRM_PREVIEW_ACCOUNTS.find((a) => a.status === 'ACTIVE')!;
-        fireEvent.click(within(screen.getByTestId('crm-accounts-table')).getByText(target.name));
-        expect(mockReplace).toHaveBeenCalledWith(`/t/acme/crm/accounts?status=ACTIVE&account=${target.id}`, { scroll: false });
+    it("opens a row on the account's profile", () => {
+        renderList();
+        fireEvent.click(table().getByText('Sofia Bakery Ltd'));
+        expect(mockPush).toHaveBeenCalledWith('/t/acme/crm/accounts/acc-1');
     });
 
-    it('ignores an account id that is not in the list', () => {
-        at('account=not-an-account');
-        render(<AccountsClient accounts={[...CRM_PREVIEW_ACCOUNTS]} />);
-        expect(screen.queryByTestId('crm-account-detail')).not.toBeInTheDocument();
+    it('appends the next page under the first', async () => {
+        mockApiGet.mockResolvedValue({ items: [account({ id: 'acc-3', name: 'Varna Fish Market' })], nextCursor: null });
+        renderList({ page: { items: FIRST.items, nextCursor: 'cursor-2' } });
+        expect(table().queryByText('Varna Fish Market')).toBeNull();
+        await act(async () => {
+            fireEvent.click(screen.getByText('Load more'));
+        });
+        expect(mockApiGet).toHaveBeenCalledWith(`/api/t/acme${accountListPath({}, 'cursor-2')}`);
+        expect(table().getByText('Varna Fish Market')).toBeInTheDocument();
+        expect(table().getByText('Sofia Bakery Ltd')).toBeInTheDocument();
+    });
+
+    it('offers the Account trigger only to somebody who may add one', () => {
+        const { unmount } = renderList({ mayCreate: true });
+        expect(document.getElementById('crm-account-new')).not.toBeNull();
+        unmount();
+        renderList({ mayCreate: false });
+        expect(document.getElementById('crm-account-new')).toBeNull();
+        expect(table().getByText('Sofia Bakery Ltd')).toBeInTheDocument();
     });
 });

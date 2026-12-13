@@ -5058,6 +5058,94 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   older worker then leaves newer work alone (`NEWER_POLICY`, retried). Never
   publish a held-back event, and never re-publish a stale one: whether its
   effect happened is the consumer's to say.
+- **Legacy work about a module's record asks again when it acts** (P02.H).
+  `executeAction` reads a task's `sourceModule` before any automation action
+  (every dispatcher comes through it) and refuses with `MODULE_NOT_HELD` where
+  the workspace no longer holds the module; an email about a module's task
+  names it in `NotificationOutbox.sourceModules`, and `processOutbox` settles
+  it FAILED instead of sending it; a bell about one names it in
+  `Notification.sourceModule`, and the bell list leaves it out while the
+  module is not held. A new legacy side effect that can act or show later
+  about a module's record names the module and asks the same way.
+- **CRM's records** (P03.1a, `prisma/schema/crm.prisma`,
+  `src/app-layer/usecases/crm/`). Every usecase asks `crmGate` /
+  `assertCrm` first (the module gate, then one `crm.*` key; a WHO refusal
+  writes `AUTHZ_DENIED`). A PRIVATE account or person is its owner's alone:
+  every read, list and suggestion takes `visibleRecordWhere` /
+  `visiblePersonWhere`, and an unseen record is a 404, never named. A lead is
+  its owner's, all leads a `crm.team_manage` holder's. Conversion claims the
+  lead by a version bump FIRST, so a replay or a concurrent loser returns the
+  first result; the database keeps one `LEAD_CONVERTED` per lead (partial
+  unique) and a converted lead converted (trigger). A verified identifier is
+  unique per workspace, kind and jurisdiction (partial unique), never across
+  workspaces. The encrypted contact columns are named `emailAddress` /
+  `phoneNumber` / `enquiry`, never a name other models use in plaintext
+  (`email`, `phone`, `message`): a manifest field NAME is encrypted on every
+  model outside the manifest, so listing `email` would have encrypted
+  `User.email`. Their hashes are
+  `hashForLookup('crm:email:' + v)`, a domain no sign-in lookup computes. The
+  timeline is append-only (trigger admits only a key-rotation re-wrap of a
+  note; `app_user` has no DELETE).
+- **CRM's intake forms and consent** (P03.1b, `usecases/crm/intake-*.ts`,
+  `usecases/crm/consent.ts`, `lib/crm/`). The public endpoint
+  `/api/crm-intake/:publicId` (in `PUBLIC_API_REGEXES`, its own IP limits)
+  takes the workspace, version, source and assignment from the FORM, never
+  from the body, which is strict at every level. It is the one usecase on
+  the global client (`intake-public.ts` in `no-direct-prisma`'s allowlist):
+  it reads the form by its unguessable `publicId`, refuses (one 404) a form
+  not published or a workspace not holding CRM, then works in that
+  workspace's own context. A submission key is held under an advisory lock:
+  the same key and body returns the first result, another body under it is
+  409 `CRM_INTAKE_KEY_REUSED`; a second lock per contact hash makes
+  concurrent enquiries from one person reach ONE open lead (same address or
+  number AND same name key; a shared mailbox under another name is a new
+  lead). A new lead goes to the first listed assignee who can still work
+  leads, else to the review queue (no owner). Consent is a history per
+  contact point (keyed hash) and purpose in `CrmConsentEvent`, never a flag
+  on a person: the latest applicable fact decides (`consentEligibility`, a
+  withdrawal wins a tie, a `*` withdrawal covers every purpose), and one
+  database read returns that fact (`readDecidingConsentFacts`). A grant
+  exists only from a form, with the version and a hash of the words agreed
+  to (CHECK `CrmConsentEvent_grant_evidence`), so an import, a seller or a
+  merge can withdraw and never grant. Versions, submissions and consent are
+  written once (trigger `crm_written_once`; no DELETE for `app_user`). The
+  route is CRM's though it sits outside `crm/`: the baseline helper reads
+  its usecase's module check (`moduleSelfGateOf`), so legacy profiles REFUSE.
+- **CRM's seller API and search** (P03.2a, `src/app/api/t/[tenantSlug]/crm/`,
+  `schemas/crm/seller.schemas.ts`, `usecases/crm/search.ts`). Every route is
+  a literal `requirePermission('crm.<key>', …)`, so a workspace without CRM
+  is a 404 before the key is read, and a body is strict: a `tenantId`,
+  `createdByUserId` or `source` in it is a 400, never ignored. The manifest's
+  `apis` lists every template on disk. A seller's lead takes an idempotency
+  key (body `submissionKey`, else the `Idempotency-Key` header): a replay by
+  the same person with the same input returns the first lead (200), any
+  other input or person under the key is 409 `CRM_LEAD_KEY_REUSED`
+  (`assertSameLeadReplay`), so a key never reveals another seller's lead.
+  `searchCrm` is CRM's own search, asked through `assertCrm(…,'view')` and
+  the same visibility wheres as the lists (a private record is its owner's
+  alone, an OWNER included): names by `contains` on the folded keys (any
+  case, any script, accents folded), an address or number only WHOLE by its
+  keyed hash (never partial, and no contact detail or hash is returned), a
+  company number only exactly, per workspace. Each type reads one past its
+  cap and says `truncated`. It is not in the legacy global search: feeding
+  it there needs a seam in the module-boundary rule.
+- **CRM's screens** (P03.2b, `src/app/t/[tenantSlug]/(app)/crm/`). The
+  P01.3 synthetic accounts are gone: the home, the lead inbox, the customer
+  list, the lead page, the account profile (People, Timeline, Deals,
+  Documents), the person page and CRM search read the real records through
+  the usecases the API uses, and a page computes an edit affordance as the
+  usecase decides it (a PRIVATE record is its owner's alone). A list's first
+  page is read on the server for the URL's filters, and the browser then
+  reads the API with the SAME path (`accountListPath` / `leadListPath`), so
+  a filter in the URL is the server's query, never a client-side filter. The
+  home's counts are `getCrmOverview`, under the lists' visibility wheres; the
+  review queue is counted only for `crm.team_manage` and is `null`, never 0,
+  for anybody else. Conversion chooses a VERIFIED company-number match by
+  default (`defaultAccountChoice`) and lists name, address and number matches
+  as suggestions it never chooses. Deals and Documents are empty states
+  until P04. The screens' value lists mirror the server's enums
+  (`tests/unit/crm/screen-value-lists.test.ts`); one form adds and edits each
+  record kind, so each carries one primary.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

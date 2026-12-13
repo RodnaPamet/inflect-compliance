@@ -2662,3 +2662,89 @@ enum ModulePolicyMode {
   LEGACY
   EXPLICIT
 }
+
+// ─── Inflect Business CRM (P03) ─────────────────────────────────────────────
+// CRM's records live in crm.prisma; their enums live here, as every enum does.
+
+/// Where a customer relationship stands. PROSPECT until a lead is converted
+/// into it or it is marked a customer by hand; INACTIVE keeps the record.
+enum CrmAccountStatus {
+  PROSPECT
+  CUSTOMER
+  INACTIVE
+}
+
+/// Who may see a CRM record. TEAM: everybody in the workspace with CRM's view
+/// key. PRIVATE: only its owner; never in another person's list, search or
+/// match suggestions.
+enum CrmRecordVisibility {
+  TEAM
+  PRIVATE
+}
+
+/// Where a CRM record came from.
+enum CrmRecordSource {
+  MANUAL
+  FORM
+  IMPORT
+}
+
+/// A lead's lifecycle. NEW → QUALIFIED → CONVERTED, or DISQUALIFIED from NEW
+/// or QUALIFIED. CONVERTED is final and carries exactly one result.
+enum CrmLeadStatus {
+  NEW
+  QUALIFIED
+  CONVERTED
+  DISQUALIFIED
+}
+
+/// A company identifier an account carries. Unique per workspace, kind and
+/// jurisdiction once verified.
+enum CrmIdentifierKind {
+  COMPANY_NUMBER
+  VAT_NUMBER
+}
+
+/// What a timeline entry records. Ids only in `dataJson`; a note's text is the
+/// one free-text field, encrypted.
+enum CrmTimelineKind {
+  ACCOUNT_CREATED
+  PERSON_CREATED
+  PERSON_LINKED
+  LEAD_CREATED
+  LEAD_ASSIGNED
+  LEAD_QUALIFIED
+  LEAD_DISQUALIFIED
+  LEAD_CONVERTED
+  NOTE
+  /// Another submission of an intake form, added to a lead already open (P03.1b).
+  ENQUIRY_RECEIVED
+}
+
+/// An intake form's state. DRAFT until first published; PAUSED and ARCHIVED
+/// refuse submissions; ARCHIVED is final.
+enum CrmIntakeFormStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+  ARCHIVED
+}
+
+/// What a submission did: made a lead, or added to a lead already open for the
+/// same contact.
+enum CrmIntakeOutcome {
+  NEW_LEAD
+  ADDED_TO_OPEN_LEAD
+}
+
+/// The channel a contact point is.
+enum CrmContactChannel {
+  EMAIL
+  PHONE
+}
+
+/// A consent fact: granted for a purpose, or withdrawn.
+enum CrmConsentKind {
+  GRANTED
+  WITHDRAWN
+}

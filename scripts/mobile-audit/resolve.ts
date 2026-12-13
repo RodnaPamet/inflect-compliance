@@ -110,6 +110,15 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     // reported, not dropped, until a Client audience is added to the setup.
     [`${T}/client/requests/[requestId]`]: async () =>
         ({ uncaptured: 'the audit signs in as no Client', fixture: 'Client' }),
+    // CRM's record pages (Inflect Business P03.2b) open only in a workspace
+    // that holds CRM, and the seed workspace holds no module: each one is
+    // reported, not dropped, until the audit runs with CRM granted to it.
+    [`${T}/crm/accounts/[accountId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM account' }),
+    [`${T}/crm/leads/[leadId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM lead' }),
+    [`${T}/crm/people/[personId]`]: async () =>
+        ({ uncaptured: 'the seed workspace holds no CRM grant', fixture: 'CRM person' }),
     [`${T}/access-reviews/[reviewId]`]: async ({ db, tenantId }) =>
         one('reviewId', 'access review', (await db.accessReview.findFirst({ where: { tenantId, deletedAt: null }, select: { id: true } }))?.id),
     [`${T}/admin/agents/[agentId]`]: async ({ db, tenantId }) =>

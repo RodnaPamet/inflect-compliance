@@ -47,11 +47,11 @@ stays isolated, and what each module may assume about the others.
   APIs, rail, permission keys, jobs, search providers), GRC and Audit as tagged
   in place by the ownership map, and the platform services once.
   `tests/unit/module-registry.test.ts` holds each manifest equal to disk.
-- **Two synthetic slices sit behind the gate (P01.3).** `crm` (overview,
-  `crm/accounts`) and `erp` (overview, `erp/accounting`, a balanced trial
-  balance), with an access probe and a read API per module. Every row is an
-  invented fixture in `src/app-layer/usecases/{crm,erp}/preview-fixtures.ts`:
-  no model, permission key or job exists for either module yet. Each usecase
+- **ERP's synthetic slice sits behind the gate (P01.3).** `erp` (overview,
+  `erp/accounting`, a balanced trial balance), with an access probe and a read
+  API. Every row is an invented fixture in
+  `src/app-layer/usecases/erp/preview-fixtures.ts`. CRM had the same slice
+  until P03.2b replaced it with its real records. Each usecase
   asks the module's data gate itself (`assertTenantHoldsModule`), so a caller
   that reached it another way still gets `MODULE_NOT_GRANTED`. The ownership
   map gives both roots to their modules and keeps them reserved: every route
@@ -114,6 +114,44 @@ stays isolated, and what each module may assume about the others.
   event once. Every event records the module-rules revision it was written
   under (`MODULE_POLICY_REVISION`), and a worker running older rules refuses
   it. No module writes an event yet.
+- **CRM holds its own records (P03.1a).** `prisma/schema/crm.prisma`:
+  accounts, people (linked to accounts), company identifiers, leads and one
+  append-only timeline, every table under tenant isolation and CRM's
+  `module_visibility` policy. The `crm` permission domain (`view`,
+  `leads_manage`, `accounts_manage`, `team_manage`, `import`, `forms_manage`)
+  follows the module. The usecases (`src/app-layer/usecases/crm/`) ask CRM's
+  gate first; a private record is its owner's alone, in lists, profiles and
+  match suggestions; a lead is its owner's or a sales manager's. Converting a
+  lead claims it once, so a repeated or concurrent conversion yields one
+  customer and one conversion event; a verified company number is held once
+  per workspace, and a lead naming one converts into its holder. Contact
+  details are encrypted, with keyed lookup hashes in CRM's own domain. The
+  records are reached through CRM's API (P03.2a) and its pages (P03.2b): the
+  CRM home's counts, the lead inbox and a lead's page (qualify, assign,
+  disqualify, convert), the customer list, an account's profile (Details,
+  People, Timeline, Deals, Documents; Deals arrives with P04's pipeline), a
+  person's profile, and CRM search. Conversion offers an account holding the
+  lead's verified company number first and names the rest as suggestions.
+- **CRM takes enquiries from the public (P03.1b).** A workspace publishes a
+  versioned intake form; the public endpoint `/api/crm-intake/<publicId>`
+  takes submissions without a session. The workspace, version, source and
+  assignment come from the form, never from what was sent. A replayed
+  submission returns the first result and creates nothing more; enquiries
+  from the same person reach one open lead; a lead nobody listed can work
+  goes to the review queue. Consent is recorded per address or number and
+  purpose, only from a form and with the exact words agreed to; a later
+  withdrawal always wins, and nothing but a new consent from the prospect
+  can reverse it. A workspace that does not hold CRM answers not found.
+- **Sellers work through CRM's API, and search sees what they may see
+  (P03.2a).** Every CRM route asks the module first and one CRM key second;
+  what a request may not set (the workspace, its author, a lead's source) is
+  refused when sent, not ignored. A seller's retried lead returns the first
+  result only for the same person and the same input; anything else under
+  that key is refused. CRM search finds accounts, people and leads by name in
+  any script and case, by a whole address, number or company number, never
+  by part of a contact detail, and never shows a private record to anyone but
+  its owner or one workspace's records to another. It is not part of the
+  product-wide search yet.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
@@ -481,14 +519,36 @@ was queued.
     whether its effect happened is the consumer's to say. Consumed events are
     deleted after 30 days; held-back and unconsumed ones are kept.
   No module writes an event yet.
+- **Legacy work about a module's record is checked when it acts (P02.H).**
+  Three legacy surfaces can act or show later about a module's task, and each
+  asks again:
+  - *Automation.* Every action of every rule, whether fired by an event, a
+    chain or a sub-flow, goes through `executeAction`, which reads the task's
+    module first; where the workspace no longer holds it, nothing is sent,
+    written or started, and the execution settles FAILED with
+    `MODULE_NOT_HELD: …`, so the decision is on the record.
+  - *Email.* An email about a module's task names its modules
+    (`NotificationOutbox.sourceModules`, written by the task assignment
+    emails, single and bulk). The outbox processor sends it only while the
+    workspace still holds every one, and settles it FAILED (`MODULE_NOT_HELD`)
+    otherwise.
+  - *Bell.* A bell about a module's task names its module
+    (`Notification.sourceModule`, written by the assignment, review-request,
+    due and watcher bells and by an automation's NOTIFY_USER about such a
+    task). The bell list shows it only while the workspace holds the module,
+    and again once it does.
+  Audit rows written while the module was held stay readable: the trail is
+  immutable and names no module. That is a recorded residual of the P02
+  review.
 - **No session carries an entitlement.** Grants, opt-outs and restricted
   access are read from the database on every request and every job. The only
   module fact in a session is the `EXPLICIT` policy claim, which narrows the
   edge and cannot go stale: the mode is one-way and set only while the
   organization has no workspace (P02.1b). So a change in entitlement takes
   effect on the next request, with no session to invalidate.
-- Built in P02.3 (jobs, contexts and owning-client reads) and P02.3b (the
-  outbox and the policy revision).
+- Built in P02.3 (jobs, contexts and owning-client reads), P02.3b (the
+  outbox and the policy revision) and the P02 review (automation and email
+  re-checked when they act).
 
 ## Module combinations (U16)
 

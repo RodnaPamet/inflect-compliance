@@ -113,6 +113,7 @@ const row = (over: Partial<ThirdPartyAppRow> = {}): ThirdPartyAppRow => ({
     ],
     manageUrl: ENTRA_MANAGE,
     aboutUrl: null,
+    aiAgent: null,
     ...over,
 });
 
@@ -366,6 +367,30 @@ describe('4. links out, never a write', () => {
         expect(note).toHaveTextContent(EN.vendorConsoleNote);
         const table = document.getElementById('integrations-apps-table-scan_1') as Node;
         expect(note.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('a vendor AI agent carries its label, the table a note on where it comes from; other rows carry none', () => {
+        const claude = row({
+            ...github,
+            appId: 'app_claude',
+            applicationId: 'github:acme:installation:51',
+            name: 'claude',
+            aboutUrl: 'https://github.com/apps/claude',
+            aiAgent: { vendor: 'Anthropic', product: 'Claude Code' },
+        });
+        renderTab(view({ sections: [section({ rows: [...section().rows, claude] })] }));
+        const label = screen.getByTestId('integrations-ai-agent-app_claude');
+        expect(label).toHaveTextContent(
+            EN.aiAgentLabel.replace('{product}', 'Claude Code').replace('{vendor}', 'Anthropic'),
+        );
+        expect(screen.queryByTestId('integrations-ai-agent-app_entra')).toBeNull();
+        expect(screen.queryByTestId('integrations-ai-agent-app_okta')).toBeNull();
+        expect(screen.getByTestId('integrations-ai-agent-note-scan_1')).toHaveTextContent(EN.aiAgentNote);
+    });
+
+    it('no labelled row, no AI agent note', () => {
+        renderTab(view());
+        expect(screen.queryByTestId('integrations-ai-agent-note-scan_1')).toBeNull();
     });
 
     it('no rows, no note', () => {

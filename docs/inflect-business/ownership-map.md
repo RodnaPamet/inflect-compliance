@@ -100,8 +100,12 @@ owner of its schema file unless `modelOverrides` names it.
    GRC with `shared: ["AUDIT"]`.
 5. **CRM and ERP own only their reserved roots.** `crm` and `erp` are
    reserved for their modules: since P01 each holds the module's pages and API
-   routes, behind the module gate. No model, job, role or side door belongs to
-   either module yet.
+   routes, behind the module gate. P03.1a gave CRM its schema file. The one
+   CRM route outside its root is the public intake endpoint
+   (`flat:crm-intake`, P03.1b): a prospect reaches it with no session and no
+   workspace in the address, and its usecase asks the module gate of the
+   form's own workspace. No job, role or side door belongs to either module
+   yet.
 
 The test enforces rules 3 to 5 against the code. A root the audit edition
 admits must be owned by Audit or Platform, or shared with Audit; a root owned
@@ -233,6 +237,14 @@ template no route holds, and the six new rows (`page:crm/accounts`,
 `api:erp/accounting`) read `REFUSE REFUSE REFUSE`. The baseline test holds the
 invariant for every module phase after it: every row under a reserved root,
 real or probe, refuses every legacy profile.
+
+P03.1b added the one CRM route outside a reserved root, the public intake
+endpoint (`flat:crm-intake/[publicId]`, GET and POST). A flat route builds no
+tenant context, so the helper would read it as ungated; instead it reads the
+route's usecase, which asks the module gate of the form's workspace before
+anything else (`moduleSelfGateOf` in `tests/helpers/module-ownership.ts`), so
+both rows read `REFUSE REFUSE REFUSE` and the explicit profile is admitted
+only where it holds CRM.
 
 ### Changing a row
 
