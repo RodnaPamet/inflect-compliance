@@ -175,6 +175,10 @@ export async function runEvidenceRetentionNotifications(
             const existingTask = await prisma.task.findFirst({
                 where: {
                     tenantId: ev.tenantId,
+                    // An evidence-expiry task is the legacy product's own, never
+                    // a module's (P02.3): the owning client binds no modules,
+                    // so the read names the legacy rows explicitly.
+                    sourceModule: null,
                     source: 'EVIDENCE_EXPIRY',
                     status: { notIn: [...TERMINAL_TASK_STATUSES] },
                     links: {

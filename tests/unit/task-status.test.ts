@@ -168,6 +168,7 @@ describe('Deadline Monitor — TRIAGED tasks', () => {
             title: 'Triaged task with deadline',
             dueAt: new Date('2026-04-20T00:00:00Z'), // 3 days from now
             assigneeUserId: 'user-1',
+            sourceModule: null,
         };
 
         mockTaskFindMany.mockResolvedValue([triagedTask]);

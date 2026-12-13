@@ -39,6 +39,8 @@ import {
 } from '@/app-layer/integrations/http-resilience';
 import { recordQueueRetryBypass } from '@/lib/observability/integration-metrics';
 import type { JobName, JobPayload, JobRunResult, NamesEveryField } from './types';
+import { moduleOfJobName } from '@/lib/modules/gate';
+import { readModuleJobAdmission } from '@/lib/server/module-grants.server';
 
 // ─── Executor Contract ──────────────────────────────────────────────
 
@@ -180,6 +182,40 @@ export const executorRegistry = {
         }
 
         try {
+            // A module's job runs only for a workspace that holds the module NOW
+            // (Inflect Business P02.3). Asked here, the one place every entrypoint
+            // executes through, so no module job can forget it; asked when the
+            // job runs, so a grant withdrawn or a workspace opted out while it
+            // waited in the queue stops it. A refusal does nothing and is not
+            // retried; a failed read is a failed run, retried as any other. Every
+            // other job is untouched and pays no read.
+            const owner = moduleOfJobName(name);
+            if (owner) {
+                const admission = await readModuleJobAdmission(owner, payload);
+                if (!admission.admitted) {
+                    logger.info('module job paused', {
+                        component: 'executor-registry',
+                        jobName: name,
+                        jobRunId,
+                        module: owner,
+                        reason: admission.reason,
+                    });
+                    recordJobMetrics({ jobName: name, success: true, durationMs: 0 });
+                    return {
+                        jobName: name,
+                        jobRunId,
+                        success: true,
+                        startedAt,
+                        completedAt: new Date().toISOString(),
+                        durationMs: 0,
+                        itemsScanned: 0,
+                        itemsActioned: 0,
+                        itemsSkipped: 0,
+                        pausedFor: { module: owner, reason: admission.reason },
+                    };
+                }
+            }
+
             const result = await executor(payload, ctx);
             // ── Record job success metric ──
             recordJobMetrics({
