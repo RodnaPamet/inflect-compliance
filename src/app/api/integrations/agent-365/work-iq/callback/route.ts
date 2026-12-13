@@ -4,6 +4,7 @@ import { getTenantCtx } from '@/app-layer/context';
 import type { RequestContext } from '@/app-layer/types';
 import { resolvePublicOrigin } from '@/lib/http/request-origin';
 import { logger } from '@/lib/observability/logger';
+import { tenantRefusesSideDoor } from '@/lib/edition/tenant-edition';
 import {
     WORK_IQ_CALLBACK_PATH,
     clearWorkIqOAuthFlow,
@@ -69,6 +70,11 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
             tenantId: ctx.tenantId,
         });
         return back(flow.tenantSlug, flow.agentId, 'flow_invalid');
+    }
+    // An integration callback is a side door the audit edition refuses: Work IQ
+    // is an AI feature, and a workspace switched to that edition keeps none.
+    if (await tenantRefusesSideDoor({ tenantId: ctx.tenantId }, 'integration-inbound')) {
+        return back(flow.tenantSlug, flow.agentId, 'not_available');
     }
 
     if (url.searchParams.get('error')) {

@@ -149,6 +149,9 @@ describe('every tenant API segment is classified', () => {
         // yet, so only a `*` key in a granted workspace reaches their preview
         // reads. Their own resources arrive with their first records.
         'crm', 'erp',
+        // A member's Microsoft sign-in for Work IQ (Agent 365 Step 5a): a
+        // person's act; `agent-365-work-iq.ts` refuses every API key.
+        'agent-365',
     ]);
 
     it('names each segment once, as mapped or as reachable by * keys only', () => {

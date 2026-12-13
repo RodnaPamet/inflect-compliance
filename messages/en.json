@@ -8173,6 +8173,18 @@
             "clientSecret": {
               "label": "Client secret",
               "description": "A client secret of the blueprint. It is encrypted at rest and is never returned by the API, shown in a message or written to a log line."
+            },
+            "workIqClientId": {
+              "label": "Work IQ sign-in app client ID",
+              "description": "Optional, for Work IQ tools. The application (client) ID of a web app in your tenant that members sign in through. Your administrator pre-authorises it on the blueprint. Its redirect URI is /api/integrations/agent-365/work-iq/callback on this site."
+            },
+            "workIqClientSecret": {
+              "label": "Work IQ sign-in app client secret",
+              "description": "A client secret of the sign-in app above, if you use Work IQ. Encrypted at rest."
+            },
+            "workIqUserScope": {
+              "label": "Work IQ sign-in scope",
+              "description": "Optional. The scope the sign-in app requests for the blueprint. Leave empty for api://<blueprint client ID>/access_agent."
             }
           }
         }
