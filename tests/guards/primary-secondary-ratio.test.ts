@@ -612,7 +612,15 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Link record". The page triggers ("Connection", "Link"), the book's
 // per-row Link and the sheet's check, rename and stop buttons only open a
 // dialog or make one reversible change and are secondary or ghost.
-const MAX_PRIMARY_COUNT = 194;
+// 2026-12-14 — Inflect Business P07.3c CRM finance issuing and invoice
+// standing: 194 -> 198, four genuinely-earned primaries, each the LAST action
+// of its dialog: the issue dialog's "Issue invoice" (then "Send again", the
+// same button), the reconcile dialog's "Reconcile", the balance dialog's
+// "Record check" / "Record correction" and the fact dialog's "Record fact" /
+// "Retract fact". The sheet's Issue, Reconcile, Read balance, Record balance
+// and Record fact, and the history rows' Correct and Retract, only open a
+// dialog or read the book and are secondary or ghost.
+const MAX_PRIMARY_COUNT = 198;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -13,6 +13,15 @@
  * and deciding one in review are offered as the server decides them
  * (`can.recordReference`, `can.decideReview`).
  *
+ * Since P07.3c it also issues the invoice through an accounting connection
+ * and shows what followed: each attempt and how it settled, the attempt
+ * whose outcome is unknown (which finance reconciles from the book before
+ * anything else can reach the entry), and the issued invoice's standing:
+ * delivered, what is unpaid and as of when, void and disputed, with the
+ * history behind them. Each action is offered as the server decides it
+ * (`can.issue`, `can.reconcile`, `can.refreshBalance`, `can.recordBalance`,
+ * `can.recordFact`).
+ *
  * The PDFs and the quote page open only for a reader who sees the deal
  * (`can.openQuote`): finance reads an entry whose account was made private
  * since, but not the private deal behind it.
@@ -20,7 +29,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useLocale } from 'next-intl';
-import { Download, ExternalLink, Gavel, Pause, Play, Receipt } from 'lucide-react';
+import { Download, ExternalLink, Gavel, Pause, Play, Receipt, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Sheet } from '@/components/ui/sheet';
@@ -33,21 +42,39 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { useCrmHref, useCrmT } from '../_shared/use-crm-ui';
 import { QuoteLinesTable } from '../quotes/QuoteLinesTable';
 import { formatQuoteMinor, formatQuoteMoney } from '../quotes/quote-ui';
+import { BOOK_CONNECTIONS_PATH } from './accounting/accounting-links-ui';
+import { BalanceCheckModal } from './BalanceCheckModal';
 import {
     DOCUMENT_STATE_VARIANT,
+    effectiveLinkOf,
     eventReasonKey,
     handoffDownloadPath,
     INTENT_STATUS_VARIANT,
     LINK_STATE_VARIANT,
     RECONCILIATION_VARIANT,
+    recordableFactKinds,
     referenceInReview,
     shortDigest,
+    type AttemptWire,
+    type ConnectionWire,
+    type FactWire,
     type IntentDetailWire,
+    type ObservationWire,
 } from './finance-ui';
 import { HoldIntentModal } from './HoldIntentModal';
+import { InvoiceAttempts } from './InvoiceAttempts';
+import { InvoiceFactModal } from './InvoiceFactModal';
+import { InvoiceStanding } from './InvoiceStanding';
+import { IssueInvoiceModal } from './IssueInvoiceModal';
+import { ReconcileAttemptModal } from './ReconcileAttemptModal';
 import { ReferenceModal } from './ReferenceModal';
 import { ReleaseIntentModal } from './ReleaseIntentModal';
 import { ReviewDecisionModal } from './ReviewDecisionModal';
+
+type Dialog = 'hold' | 'release' | 'attach' | 'review' | 'issue' | 'reconcile' | 'balance' | 'fact';
+type Outcome = { variant: 'success' | 'warning' | 'error'; key: string };
+
+const ISSUE_OUTCOME_VARIANT = { ISSUED: 'success', REFUSED: 'warning', NOT_SENT: 'warning', UNKNOWN: 'error' } as const;
 
 export function IntentSheet({
     intentId,
@@ -69,8 +96,19 @@ export function IntentSheet({
     const apiUrl = useTenantApiUrl();
     const locale = useLocale();
     const { data, error, mutate } = useTenantSWR<IntentDetailWire>(`/crm/finance/intents/${intentId}`);
-    const [dialog, setDialog] = useState<'hold' | 'release' | 'attach' | 'review' | null>(null);
+    const [dialog, setDialog] = useState<Dialog | null>(null);
     const [attached, setAttached] = useState<'LINKED' | 'UNCHANGED' | 'IN_REVIEW' | null>(null);
+    const [outcome, setOutcome] = useState<Outcome | null>(null);
+    const [reconciling, setReconciling] = useState<AttemptWire | null>(null);
+    const [correcting, setCorrecting] = useState<ObservationWire | null>(null);
+    const [retracting, setRetracting] = useState<FactWire | null>(null);
+    // The books by name: read only when the entry has gone, or may go, through one.
+    const needsBooks = !!data && (data.attempts.length > 0 || data.can.issue || data.intent.issuerConnectionId !== null);
+    const books = useTenantSWR<{ connections: ConnectionWire[] }>(needsBooks ? BOOK_CONNECTIONS_PATH : null);
+    const connectionLabel = (connectionId: string): string => {
+        const c = books.data?.connections.find((b) => b.id === connectionId);
+        return c ? c.connectionLabel : t('crm.finance.attempt.unknownBook');
+    };
 
     const intent = data?.intent ?? null;
     const title = intent
@@ -80,10 +118,13 @@ export function IntentSheet({
     const changed = () => {
         setDialog(null);
         setAttached(null);
+        setOutcome(null);
         void mutate();
         onChanged();
     };
     const inReview = data ? referenceInReview(data.links) : null;
+    const effectiveLink = data ? effectiveLinkOf(data.links) : null;
+    const factKinds = data?.status.history && effectiveLink ? recordableFactKinds(data.status.history.facts, effectiveLink.id) : [];
 
     return (
         <Sheet open onOpenChange={(next) => !next && onClose()} size="lg" title={title}>
@@ -171,6 +212,11 @@ export function IntentSheet({
                                             {t('crm.finance.attach.action')}
                                         </Button>
                                     )}
+                                    {data.can.issue && (
+                                        <Button variant="secondary" size="sm" icon={<Send />} onClick={() => setDialog('issue')} id="crm-finance-issue">
+                                            {t('crm.finance.issue.action')}
+                                        </Button>
+                                    )}
                                     {data.can.decideReview && inReview && (
                                         <Button variant="secondary" size="sm" icon={<Gavel />} onClick={() => setDialog('review')} id="crm-finance-review">
                                             {t('crm.finance.review.action')}
@@ -182,10 +228,19 @@ export function IntentSheet({
                                         {t(`crm.finance.attach.outcome.${attached}`)}
                                     </InlineNotice>
                                 )}
+                                {outcome && (
+                                    <InlineNotice variant={outcome.variant} id="crm-finance-invoice-outcome">
+                                        {t(outcome.key)}
+                                    </InlineNotice>
+                                )}
                                 <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm md:grid-cols-[auto_1fr]">
                                     <dt className="text-content-muted">{t('crm.finance.field.issuer')}</dt>
                                     <dd id="crm-finance-invoice-issuer">
-                                        {intent.issuer ? t(`crm.finance.invoice.issuer.${intent.issuer}`) : t('crm.finance.invoice.issuerOpen')}
+                                        {intent.issuer === 'CONNECTION' && intent.issuerConnectionId
+                                            ? t('crm.finance.invoice.issuerConnection', { book: connectionLabel(intent.issuerConnectionId) })
+                                            : intent.issuer
+                                              ? t(`crm.finance.invoice.issuer.${intent.issuer}`)
+                                              : t('crm.finance.invoice.issuerOpen')}
                                     </dd>
                                     <dt className="text-content-muted">{t('crm.finance.field.handoff')}</dt>
                                     <dd id="crm-finance-invoice-handoff">
@@ -267,6 +322,46 @@ export function IntentSheet({
                                     </ol>
                                 )}
                             </section>
+
+                            <InvoiceAttempts
+                                attempts={data.attempts}
+                                canReconcile={data.can.reconcile}
+                                connectionLabel={connectionLabel}
+                                memberName={memberName}
+                                onReconcile={(a) => {
+                                    setReconciling(a);
+                                    setDialog('reconcile');
+                                }}
+                            />
+
+                            <InvoiceStanding
+                                intentId={intent.id}
+                                status={data.status}
+                                linkId={effectiveLink?.id ?? null}
+                                can={{ refreshBalance: data.can.refreshBalance, recordBalance: data.can.recordBalance, recordFact: data.can.recordFact && factKinds.length > 0 }}
+                                connectionLabel={connectionLabel}
+                                memberName={memberName}
+                                onRecordBalance={() => {
+                                    setCorrecting(null);
+                                    setDialog('balance');
+                                }}
+                                onCorrectBalance={(o) => {
+                                    setCorrecting(o);
+                                    setDialog('balance');
+                                }}
+                                onRecordFact={() => {
+                                    setRetracting(null);
+                                    setDialog('fact');
+                                }}
+                                onRetractFact={(f) => {
+                                    setRetracting(f);
+                                    setDialog('fact');
+                                }}
+                                onChanged={() => {
+                                    void mutate();
+                                    onChanged();
+                                }}
+                            />
 
                             <section aria-labelledby="crm-finance-reconciliation-title" className="space-y-default">
                                 <div className="flex flex-wrap items-center gap-compact">
@@ -362,7 +457,7 @@ export function IntentSheet({
                                 </ol>
                             </section>
 
-                            <p className="text-xs text-content-muted">{t('crm.finance.invoiceNote')}</p>
+                            <p className="text-xs text-content-muted">{t('crm.finance.issueNote')}</p>
 
                             <HoldIntentModal intent={intent} open={dialog === 'hold'} onClose={() => setDialog(null)} onDone={changed} onStale={() => void mutate()} />
                             <ReleaseIntentModal intent={intent} open={dialog === 'release'} onClose={() => setDialog(null)} onDone={changed} onStale={() => void mutate()} />
@@ -375,6 +470,44 @@ export function IntentSheet({
                                     setAttached(outcome);
                                 }}
                                 onStale={() => void mutate()}
+                            />
+                            <IssueInvoiceModal
+                                intent={intent}
+                                connections={books.data?.connections ?? null}
+                                open={dialog === 'issue'}
+                                onClose={() => setDialog(null)}
+                                onDone={(o) => {
+                                    changed();
+                                    setOutcome({ variant: ISSUE_OUTCOME_VARIANT[o], key: `crm.finance.issue.outcome.${o}` });
+                                }}
+                                onStale={() => void mutate()}
+                            />
+                            {reconciling && (
+                                <ReconcileAttemptModal
+                                    intentId={intent.id}
+                                    attempt={reconciling}
+                                    connectionLabel={connectionLabel(reconciling.connectionId)}
+                                    open={dialog === 'reconcile'}
+                                    onClose={() => setDialog(null)}
+                                    onDone={(o) => {
+                                        changed();
+                                        setOutcome({ variant: 'success', key: `crm.finance.reconcile.outcome.${o}` });
+                                    }}
+                                    onStale={() => {
+                                        setDialog(null);
+                                        void mutate();
+                                    }}
+                                    onOpenIntent={onOpenIntent}
+                                />
+                            )}
+                            <BalanceCheckModal intent={intent} corrects={correcting} open={dialog === 'balance'} onClose={() => setDialog(null)} onDone={changed} />
+                            <InvoiceFactModal
+                                intentId={intent.id}
+                                kinds={factKinds}
+                                retracts={retracting}
+                                open={dialog === 'fact'}
+                                onClose={() => setDialog(null)}
+                                onDone={changed}
                             />
                             {inReview && (
                                 <ReviewDecisionModal
