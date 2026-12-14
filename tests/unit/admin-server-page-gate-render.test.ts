@@ -113,6 +113,19 @@ const reads = {
     billingAccountFindUnique: jest.fn(async () => null),
     billingEventFindMany: jest.fn(async () => []),
     listCrmPipelines: jest.fn(async () => []),
+    listCrmProducts: jest.fn(async () => ({ products: [], nextCursor: null })),
+    getCrmQuoteSettings: jest.fn(async () => ({
+        seller: { legalName: '', address: null, companyNumber: null, vatNumber: null, contactEmail: null, contactPhone: null },
+        sellerComplete: false,
+        defaultValidityDays: 30,
+        defaultTaxRateBp: 2000,
+        defaultTaxRatePercent: '20',
+        approvalDiscountBp: 1000,
+        approvalDiscountPercent: '10',
+        approvalForCustomLines: true,
+        version: 1,
+        updatedAt: new Date('2026-12-01T00:00:00Z'),
+    })),
 };
 
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
@@ -142,6 +155,15 @@ jest.mock('@/app-layer/usecases/api-keys', () => ({
 jest.mock('@/app-layer/usecases/crm/pipelines', () => ({
     __esModule: true,
     listCrmPipelines: () => reads.listCrmPipelines(),
+}));
+// The product catalogue and the quote settings (P06.3d).
+jest.mock('@/app-layer/usecases/crm/products', () => ({
+    __esModule: true,
+    listCrmProducts: () => reads.listCrmProducts(),
+}));
+jest.mock('@/app-layer/usecases/crm/quote-settings', () => ({
+    __esModule: true,
+    getCrmQuoteSettings: () => reads.getCrmQuoteSettings(),
 }));
 jest.mock('@/app-layer/usecases/privacy-posture', () => ({
     __esModule: true,
@@ -197,7 +219,21 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/PipelineSettingsClient', () => (
         return null;
     },
 }));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/products/ProductsClient', () => ({
+    __esModule: true,
+    ProductsClient: function ProductsClient() {
+        return null;
+    },
+}));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/QuoteSettingsClient', () => ({
+    __esModule: true,
+    QuoteSettingsClient: function QuoteSettingsClient() {
+        return null;
+    },
+}));
 import CrmPipelineSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/page';
+import CrmProductSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/products/page';
+import CrmQuoteSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/page';
 import ReconciliationPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/page';
 import { ReconciliationQueueClient } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -234,6 +270,8 @@ const PAGES: Record<string, unknown> = {
     '/admin/audit-log': AuditLogPage,
     '/admin/billing': BillingPage,
     '/admin/crm': CrmPipelineSettingsPage,
+    '/admin/crm/products': CrmProductSettingsPage,
+    '/admin/crm/quote-settings': CrmQuoteSettingsPage,
     '/admin/devices': DevicesPage,
     '/admin/integrations/[connectionId]/reconciliation': ReconciliationPage,
     '/admin/dsar-requests': DsarPage,
@@ -481,6 +519,33 @@ describe('CRM pipeline stages — the sales manager key (P04.2c)', () => {
         const el = await render('/admin/crm', role);
         expect(el.type).not.toBe(ForbiddenPage);
         expect(reads.listCrmPipelines).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('CRM products and quote settings — the sales manager key (P06.3d)', () => {
+    const CRM_SETTINGS_PAGES = ['/admin/crm/products', '/admin/crm/quote-settings'] as const;
+
+    test.each(CRM_SETTINGS_PAGES.flatMap((route) => ['EDITOR', 'AUDITOR', 'AI_ADMIN'].map((role) => [route, role])))(
+        '%s: a %s gets the forbidden page and nothing is read',
+        async (route, role) => {
+            expectAdminForbidden(await render(route, role));
+            expect(readsStarted()).toEqual([]);
+        },
+    );
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads the catalogue and the default tax rate, and gets the page', async (role) => {
+        const el = await render('/admin/crm/products', role, { retired: 'include', q: ' Survey ' });
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(el.props.initialPath).toBe('/crm/products?includeRetired=true&q=Survey&limit=100');
+        expect(el.props.initialFilters).toEqual({ retired: 'include', q: 'Survey' });
+        expect(el.props.defaultTaxRatePercent).toBe('20');
+        expect(reads.listCrmProducts).toHaveBeenCalledTimes(1);
+    });
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads the quote settings once and gets the page', async (role) => {
+        const el = await render('/admin/crm/quote-settings', role);
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(reads.getCrmQuoteSettings).toHaveBeenCalledTimes(1);
     });
 });
 

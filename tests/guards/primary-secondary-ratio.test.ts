@@ -589,7 +589,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // `modal-action-order` requires: the hold dialog's "Hold quote" and the
 // release dialog's "Release quote". The sheet's Hold and Release only open a
 // dialog and are secondary (the #3687 precedent).
-const MAX_PRIMARY_COUNT = 186;
+// 2026-12-14 — Inflect Business P06.3d CRM product catalogue and quote
+// settings in the admin console: 186 -> 188, two genuinely-earned primaries:
+// the product dialog's "Save" (the LAST action of its dialog) and the quote
+// settings form's "Save". The catalogue's "Product" trigger only opens the
+// dialog and is secondary, as CRM's other create triggers are.
+const MAX_PRIMARY_COUNT = 188;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -95,7 +95,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
     ],
     // Pipeline stage settings (P04.2b), the product catalogue and the quote
     // settings (P06.1): the sales manager's, `crm.team_manage`.
-    adminPages: ['admin/crm'],
+    adminPages: ['admin/crm', 'admin/crm/products', 'admin/crm/quote-settings'],
     adminApis: [
         'admin/crm/pipelines',
         'admin/crm/pipelines/[pipelineId]/stage-order',
@@ -106,7 +106,11 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'admin/crm/stages/[stageId]',
         'admin/crm/stages/[stageId]/retire',
     ],
-    adminNavigation: [{ href: 'admin/crm', labelKey: 'crm.settings.navLabel', permission: 'crm.team_manage' }],
+    adminNavigation: [
+        { href: 'admin/crm', labelKey: 'crm.settings.navLabel', permission: 'crm.team_manage' },
+        { href: 'admin/crm/products', labelKey: 'crm.settings.products.navLabel', permission: 'crm.team_manage' },
+        { href: 'admin/crm/quote-settings', labelKey: 'crm.settings.quoteSettings.navLabel', permission: 'crm.team_manage' },
+    ],
     orgPages: ['crm'],
     navigation: [
         { href: 'crm', labelKey: 'crm.nav.home' },

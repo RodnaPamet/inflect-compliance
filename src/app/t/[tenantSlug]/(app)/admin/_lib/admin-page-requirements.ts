@@ -118,6 +118,10 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     // the workspace does not hold CRM. The section's layout asks the module
     // gate before this.
     '/admin/crm': { keys: ['admin.view', 'crm.team_manage'] },
+    // The product catalogue and the quote settings (P06.3d): every route
+    // that changes either takes `crm.team_manage`, as the stage settings do.
+    '/admin/crm/products': { keys: ['admin.view', 'crm.team_manage'] },
+    '/admin/crm/quote-settings': { keys: ['admin.view', 'crm.team_manage'] },
     // `listAgentCredentials` asserts `canAdmin`.
     '/admin/mcp': { keys: ['admin.view'], tier: 'canAdmin' },
     // The legacy reconciliation queue (#5695, owner decisions 2026-11-15: the

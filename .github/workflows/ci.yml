@@ -1765,7 +1765,16 @@ jobs:
           # succeeded and produced no samples" (a broken instrument) from "the
           # build failed, so of course there are none".
           BUILD_OUTCOME: ${{ steps.nextbuild.outcome }}
-          MEM_CEILING_MB: '12288'
+          # 12800 since 2026-12-14, raised from 12288 by owner decision. The
+          # next-build process alone grew from 8.6-9.8 GB (October to early
+          # December) to 10.1-11.1 GB, with about 400 MB of noise between
+          # runs: main peaked at 11975 MB used, and a PR adding two small
+          # admin pages at 12327 and then 12373 MB. 12800 still fires about
+          # 3.2 GB before the ~16000 MB runner's kernel kill. The growth is
+          # being investigated separately; when main has headroom again this
+          # goes back to 12288. The E2E bundle job keeps 12288 (it peaked at
+          # 11784 MB on the same PR).
+          MEM_CEILING_MB: '12800'
         run: |
           kill "$(cat /tmp/mem-sampler.pid)" 2>/dev/null || true
 
