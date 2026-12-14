@@ -20768,6 +20768,11 @@
       "CRM_INVOICE_REFERENCE_IN_REVIEW": "Номерът на фактура е записан за преглед",
       "CRM_INVOICE_REFERENCE_CONFIRMED": "Номерът на фактура е потвърден",
       "CRM_INVOICE_REFERENCE_DISMISSED": "Номерът на фактура е отхвърлен",
+      "CRM_ACCOUNTING_CONNECTION_CREATED": "Добавена е връзка със счетоводство",
+      "CRM_ACCOUNTING_CONNECTION_UPDATED": "Променена е връзка със счетоводство",
+      "CRM_ACCOUNTING_CONNECTION_CHECKED": "Проверена е връзка със счетоводство",
+      "CRM_ACCOUNTING_LINK_SET": "Зададено е съответствие в счетоводството",
+      "CRM_ACCOUNTING_LINK_REMOVED": "Премахнато е съответствие в счетоводството",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Променени настройки за напомняния за задачи"
     },
     "entity": {
@@ -21137,6 +21142,9 @@
       "crm_invoice_handoff_batch": "Предаване за фактуриране",
       "crm_invoice_handoff_row": "Ред от предаване за фактуриране",
       "crm_invoice_link": "Номер на фактура",
+      "crm_accounting_connection": "Връзка със счетоводство",
+      "crm_accounting_customer_link": "Съответствие на клиент в счетоводството",
+      "crm_accounting_item_link": "Съответствие на артикул в счетоводството",
       "task_reminder": "Напомняне за задача"
     }
   },

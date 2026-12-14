@@ -643,7 +643,7 @@ async function changedCreatedRecords(
         const seen = new Set(rows.map((r) => r.id));
         for (const id of accounts) if (!seen.has(id)) gone.add(id);
         for (const r of rows) if (r.version !== created.get(r.id)) changed.add(r.id);
-        const [links, identifiers, aliases, leads, deals, privateNotes] = await Promise.all([
+        const [links, identifiers, aliases, leads, deals, privateNotes, accountingLinks] = await Promise.all([
             db.crmAccountPerson.findMany({
                 where: { tenantId: ctx.tenantId, accountId: { in: accounts }, id: { notIn: ownLinks } },
                 select: { accountId: true },
@@ -685,8 +685,17 @@ async function changedCreatedRecords(
             // exists.
             db.$queryRaw<Array<{ accountId: string }>>`
                 SELECT n AS "accountId" FROM crm_accounts_with_private_notes(${ctx.tenantId}, ${accounts}::text[]) AS n`,
+            // An accounting link (P07.2), effective or retired, is finance's
+            // work and part of the book's history: the account is kept.
+            db.crmAccountingCustomerLink.findMany({
+                where: { tenantId: ctx.tenantId, accountId: { in: accounts } },
+                select: { accountId: true },
+                take: accounts.length * 2,
+                distinct: ['accountId'],
+            }),
         ]);
         for (const d of deals) changed.add(d.accountId);
+        for (const l of accountingLinks) changed.add(l.accountId);
         for (const n of privateNotes) changed.add(n.accountId);
         for (const l of links) changed.add(l.accountId);
         for (const i of identifiers) changed.add(i.accountId);

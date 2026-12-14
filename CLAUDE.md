@@ -5701,6 +5701,51 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   links to the entry already holding it. The invoice date is a day, sent as
   its UTC midnight and never after now (`sourceTimestampOf`). Nothing on the
   page issues or sends an invoice.
+- **CRM's accounting connections and links** (P07.2, `CrmAccountingConnection`
+  / `CrmAccountingCustomerLink` / `CrmAccountingItemLink`,
+  `src/lib/crm/accounting/`, `usecases/crm/accounting-{connections,links}.ts`,
+  routes `admin/crm/accounting-connections…` and `crm/finance/accounting…`,
+  all `crm.finance_review`, a person, never a key). A connection is a
+  provider and finance's label and holds NO credential: none is collected.
+  Every book is read through `accountingAdapterFor` (`resolve.ts`), the one
+  place a provider gets a transport: `FIXTURE` is a synthetic test company
+  answered in-process in Nula's documented shapes (`fixture.ts`, ids derived
+  from the connection id, two customers sharing a name on purpose), and
+  `NULA` gets `unreachableTransport`, so nothing in this phase opens a
+  socket; do not hand a provider a real transport without the authorized
+  test company the plan asks for. The readers (`nula.ts`) are strict: a
+  shape they do not know is `UNEXPECTED_SHAPE`, a bounded body, a page
+  whose numbers disagree refused, and an invoice-number answer in text
+  (CRM.md: several examples are strings) is `answeredInText`, never a
+  match. The CAPABILITY CHECK reads customers and a second page, one
+  customer back, items, templates and an impossible invoice number, and
+  records each result (`PASSED` / `FAILED` / `BLOCKED` with a code);
+  INVOICE_CREATE passes only on the synthetic company and is BLOCKED for a
+  real provider (`NO_AUTHORIZED_TEST_COMPANY`), and each provider lists its
+  open questions. `writesEnabled` (used from P07.3) turns on only for
+  `FIXTURE`, after a check that PASSED in the last 24 hours, while the
+  connection is in use (`writesRefusal`; the CHECK
+  `CrmAccountingConnection_shape` holds the same, less the time); a check
+  that does not pass, and disabling, turn it off in the same write. A
+  connection is disabled, never deleted; every change names its version.
+  A link is checked against the book first, outside the transaction (a
+  customer read back by id, an item found in its list): "no such id" is 409
+  `CRM_ACCOUNTING_EXTERNAL_UNKNOWN`, a book this deployment cannot reach
+  records the typed id as `TYPED`, any other failure is 409
+  `CRM_ACCOUNTING_BOOK_UNANSWERED`, so a typed id never hides a failing
+  book. It is written under the connection's advisory lock, naming the
+  effective link it replaces (409 `CRM_ACCOUNTING_LINK_CHANGED` with the
+  current one); an external id another record holds is 409
+  `CRM_ACCOUNTING_EXTERNAL_TAKEN`. One link is EFFECTIVE per record and per
+  external id on a connection (partial uniques); a link is REPLACED or
+  UNLINKED, never deleted or rewritten (trigger; no DELETE for `app_user`),
+  and a command id replays the first answer. Nothing links by itself: the
+  book's page carries a suggestion (a verified company number, else a name
+  only one record shares) only for a record open to finance and not yet
+  linked on the connection. An account is open to finance when finance sees
+  it or an invoice intent names it. An import reversal keeps an account
+  with any accounting link. The invoice link gains its connection when
+  issuance does (P07.3).
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

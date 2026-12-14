@@ -145,6 +145,12 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'Why an invoice reference was dismissed or superseded (Inflect Business P07.1): a code from a closed list ' +
         '(PRIOR_REFERENCE_WRONG, ENTERED_IN_ERROR, DUPLICATE, OTHER) that a CHECK pins, never free text; the ' +
         'decision\'s note is the encrypted CrmInvoiceIntentEvent.intentNote.',
+    'CrmAccountingCustomerLink.retireReasonCode':
+        'Why a customer link to an accounting book was retired (Inflect Business P07.2): a code from a closed list ' +
+        '(REPLACED, UNLINKED) that a CHECK pins, never free text, read by the partial unique on unlink commands.',
+    'CrmAccountingItemLink.retireReasonCode':
+        'Why an item link to an accounting book was retired (Inflect Business P07.2): a code from a closed list ' +
+        '(REPLACED, UNLINKED) that a CHECK pins, never free text, read by the partial unique on unlink commands.',
     'TenantSkillVersion.contentHash':
         'A `sha256:` digest of the instructions, CHECKed to that format — an identifier, not content. ' +
         'It must be plaintext: the evaluation set names it, the run pin records it, the approval ' +

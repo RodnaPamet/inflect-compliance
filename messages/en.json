@@ -20768,6 +20768,11 @@
       "CRM_INVOICE_REFERENCE_IN_REVIEW": "CRM invoice reference recorded for review",
       "CRM_INVOICE_REFERENCE_CONFIRMED": "CRM invoice reference confirmed",
       "CRM_INVOICE_REFERENCE_DISMISSED": "CRM invoice reference dismissed",
+      "CRM_ACCOUNTING_CONNECTION_CREATED": "CRM accounting connection added",
+      "CRM_ACCOUNTING_CONNECTION_UPDATED": "CRM accounting connection changed",
+      "CRM_ACCOUNTING_CONNECTION_CHECKED": "CRM accounting connection checked",
+      "CRM_ACCOUNTING_LINK_SET": "CRM accounting link set",
+      "CRM_ACCOUNTING_LINK_REMOVED": "CRM accounting link removed",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21137,6 +21142,9 @@
       "crm_invoice_handoff_batch": "CRM invoice handoff",
       "crm_invoice_handoff_row": "CRM invoice handoff row",
       "crm_invoice_link": "CRM invoice reference",
+      "crm_accounting_connection": "CRM accounting connection",
+      "crm_accounting_customer_link": "CRM accounting customer link",
+      "crm_accounting_item_link": "CRM accounting item link",
       "task_reminder": "Task reminder"
     }
   },
