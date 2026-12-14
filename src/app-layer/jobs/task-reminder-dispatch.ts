@@ -28,7 +28,8 @@
  *   - **No late reminder.** A passed deadline is SKIPPED, whatever was planned.
  *   - **External email stays off.** Only IN_APP rows exist (a CHECK).
  *
- * Rollback: set `TASK_REMINDER_DISPATCH_ACTIVE` false. Task commands keep
+ * Rollback: set `TASK_REMINDER_DISPATCH_ACTIVE` false (`lib/tasks/reminder-brake.ts`,
+ * a leaf module so the recovery can be rehearsed in isolation). Task commands keep
  * working and keep writing reminder rows; nothing is sent. After the repair,
  * flip it back: `task-reminder-rebuild` re-derives every waiting row from the
  * current task versions, and a row whose deadline passed meanwhile is declined.
@@ -46,6 +47,7 @@ import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 import { readHeldModulesByTenantIds } from '@/lib/server/module-grants.server';
 import { deadlineOf } from '@/lib/tasks/deadline';
 import { dispatchDecision } from '@/lib/tasks/reminder-schedule';
+import { TASK_REMINDER_DISPATCH_ACTIVE } from '@/lib/tasks/reminder-brake';
 import { isTerminalStatus } from '@/app-layer/domain/task-status';
 import { resolveMemberContextWithReason } from '@/app-layer/context-system';
 import type { RequestContext } from '@/app-layer/types';
@@ -59,8 +61,8 @@ import {
 } from '../usecases/task-reminders';
 import { insertedNotificationIds } from '../notifications/inserted-ids';
 
-/** The brake: false sends nothing (reminder rows are still written). */
-export const TASK_REMINDER_DISPATCH_ACTIVE = true;
+/** The brake: false sends nothing (reminder rows are still written). It lives in a leaf module. */
+export { TASK_REMINDER_DISPATCH_ACTIVE };
 /** Due rows one pass decides. */
 export const TASK_REMINDER_DISPATCH_LIMIT = 200;
 
@@ -126,6 +128,35 @@ async function declineByOwner(row: DueRow, status: 'SKIPPED' | 'CANCELLED', outc
     );
     if (settled.count === 0) return { kind: 'left' };
     return status === 'SKIPPED' ? { kind: 'skipped' } : { kind: 'cancelled' };
+}
+
+/**
+ * A row whose recipient this pass cannot act as (they left, lost the read key
+ * or cannot see the task) may be a row the sync never re-pointed: when the
+ * task is now somebody else's, hand the row to them, at once, as
+ * `dispatchOne` does for a recipient it can reach, and the next pass acts as
+ * them. Declined only when the task is still that recipient's, or nobody's.
+ * Before the P05.H review this declined the row outright, and the task's
+ * current assignee was not reminded of that due version.
+ */
+async function handOnOrDecline(row: DueRow, outcome: TaskReminderOutcome, now: Date): Promise<Outcome> {
+    const handedOn = await runWithAuditContext(
+        { tenantId: row.tenantId, requestId: 'job:task-reminder-dispatch', source: 'task-reminder-dispatch' },
+        async () => {
+            const task = await prisma.task.findFirst({
+                where: { id: row.taskId, tenantId: row.tenantId, sourceModule: row.sourceModule, deletedAt: null },
+                select: { assigneeUserId: true, status: true },
+            });
+            const assignee = task && !isTerminalStatus(task.status) ? task.assigneeUserId : null;
+            if (!assignee || assignee === row.recipientUserId) return false;
+            await prisma.taskReminder.updateMany({
+                where: { id: row.id, status: 'PENDING', recipientUserId: row.recipientUserId },
+                data: { recipientUserId: assignee, fireAt: now },
+            });
+            return true;
+        },
+    );
+    return handedOn ? { kind: 'left' } : declineByOwner(row, 'SKIPPED', outcome, now);
 }
 
 /** Decide and act on one due row, as its recipient. */
@@ -216,7 +247,7 @@ async function dispatchOne(row: DueRow, ctx: RequestContext, now: Date): Promise
     });
     // The recipient cannot see the task (private to somebody else): neither
     // can their context see its reminder, so it is declined by the owner.
-    if (outcome.kind === 'invisible') return declineByOwner(row, 'SKIPPED', 'RECIPIENT_CANNOT_SEE', now);
+    if (outcome.kind === 'invisible') return handOnOrDecline(row, 'RECIPIENT_CANNOT_SEE', now);
     return outcome;
 }
 
@@ -268,9 +299,9 @@ export async function dispatchTaskReminders(options: TaskReminderDispatchOptions
                     contexts.set(cacheKey, resolved);
                 }
                 if (!resolved.ok) {
-                    outcome = await declineByOwner(row, 'SKIPPED', 'RECIPIENT_NOT_MEMBER', now);
+                    outcome = await handOnOrDecline(row, 'RECIPIENT_NOT_MEMBER', now);
                 } else if (!modulesReadableBy(resolved.ctx.heldModules, resolved.ctx.appPermissions).includes(moduleId)) {
-                    outcome = await declineByOwner(row, 'SKIPPED', 'RECIPIENT_CANNOT_READ', now);
+                    outcome = await handOnOrDecline(row, 'RECIPIENT_CANNOT_READ', now);
                 } else {
                     outcome = await dispatchOne(row, resolved.ctx, now);
                 }

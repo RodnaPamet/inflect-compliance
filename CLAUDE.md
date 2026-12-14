@@ -5369,7 +5369,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   otherwise. A task on a private account is its owner's alone
   (`visibleToUserId`) and assigned only to them; making an account private
   hands its open tasks to the owner in the same transaction. Giving a task
-  to somebody else takes `crm.team_manage`. Private notes are
+  to somebody else takes `crm.team_manage`. Every module task write calls
+  `moduleTasksChanged` (`usecases/task-module.ts`) AFTER it commits, which
+  moves the task list cache version: the legacy list, the task metrics and
+  MCP `list_tasks` are cached for a minute, and without it they showed a
+  completed CRM task as overdue (P05.H). A new writer of a module task, or of
+  anything that changes who sees one, calls it too. Private notes are
   `CrmPrivateNote`: encrypted, their author's alone (RESTRICTIVE
   `crm_private_note_author` against `app.user_id`, the OWNER included),
   never on the timeline, and no audit row carries the body; the import
@@ -5416,7 +5421,13 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   still the current due version and assignee, not closed, not past the
   deadline), re-points a row at a new assignee, and writes ONE bell
   (`dedupeKey` per task, version and channel), so a delayed duplicate job
-  sends nothing twice. `TASK_REMINDER_DISPATCH_ACTIVE` is the brake; the
+  sends nothing twice. A row whose recipient has left, lost the module's
+  read or cannot see the task goes to the task's current assignee, never to
+  that recipient, and is declined only when the task has nobody
+  (`handOnOrDecline`, P05.H): dropping it left the current person with no
+  reminder for that due version. `TASK_REMINDER_DISPATCH_ACTIVE` is the
+  brake, in the leaf module `src/lib/tasks/reminder-brake.ts` so a rehearsal
+  can hold it without editing the dispatcher; the
   daily `task-reminder-rebuild` re-plans every open module task's row from
   its current version, which is the repair after a pause. A person sets
   their own zone and quiet hours (`notifications/task-reminders`, a person
