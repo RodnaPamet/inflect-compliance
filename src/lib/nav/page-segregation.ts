@@ -319,6 +319,8 @@ export const SUBPAGES: readonly string[] = [
     '/crm/imports/[importId]',
     '/crm/leads/[leadId]',
     '/crm/people/[personId]',
+    // P06.3c: a quote opens from its deal, never from the rail.
+    '/crm/quotes/[quoteId]',
 
     // Incidents (NIS2 Article 23) — subpage of Internal Audit
     '/incidents',

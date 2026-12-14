@@ -244,6 +244,8 @@ describe('submission and approval', () => {
         const before = await getCrmQuoteRevision(seller, q.revisionId);
         expect(before.decision.approval).toMatchObject({ required: false, reasons: [], approvalDiscountBp: 1000, approvalForCustomLines: true });
         expect(before.decision.canDecide).toMatchObject({ SUBMIT: true, APPROVE: false, PRESENT: false, ACCEPT: false });
+        // A draft is neither presented nor linked to (P06.3c's affordances).
+        expect(before.decision.canRecord).toEqual({ presentation: false, link: false });
 
         const { revision, decision, panel, replayed } = await decide(seller, q.revisionId, { action: 'SUBMIT', expectedHash: q.hash });
         expect(replayed).toBe(false);
@@ -257,6 +259,7 @@ describe('submission and approval', () => {
             policy: { required: false, reasons: [], maxDiscountBp: 0, approvalDiscountBp: 1000, customLineCount: 0, approvalForCustomLines: true },
         });
         expect(panel.canDecide).toMatchObject({ SUBMIT: false, PRESENT: true });
+        expect(panel.canRecord).toEqual({ presentation: true, link: true });
         // Every decision moves the quote's version, so a repricing from a stale page reloads.
         expect((await getCrmQuote(seller, q.quoteId)).quote.version).toBe(q.version + 1);
         await expect(reviseCrmQuote(seller, q.quoteId, { expectedVersion: q.version, commandId: randomUUID(), lines: packages() }))
@@ -436,6 +439,8 @@ describe('presentation and acceptance', () => {
             reference: 'PO-2026-0042',
         });
         expect(res.panel.canDecide).toEqual({ SUBMIT: false, APPROVE: false, RETURN: false, PRESENT: false, ACCEPT: false, DECLINE: false });
+        // An accepted revision is presented no more, and a customer link to it may still be made.
+        expect(res.panel.canRecord).toEqual({ presentation: false, link: true });
 
         const [raw] = await prisma.$queryRawUnsafe<{ decisionNote: string; signatoryName: string; acceptanceReference: string }[]>(
             `SELECT "decisionNote", "signatoryName", "acceptanceReference" FROM "CrmQuoteDecision" WHERE "id" = $1`,
@@ -508,7 +513,9 @@ describe('presentation and acceptance', () => {
         const q = await newQuote(seller, packages());
         mockBrake.active = false;
         try {
-            expect((await decide(seller, q.revisionId, { action: 'SUBMIT', expectedHash: q.hash })).panel.canDecide.PRESENT).toBe(false);
+            const paused = (await decide(seller, q.revisionId, { action: 'SUBMIT', expectedHash: q.hash })).panel;
+            expect(paused.canDecide.PRESENT).toBe(false);
+            expect(paused.canRecord).toEqual({ presentation: false, link: false });
             await expect(decide(seller, q.revisionId, { action: 'PRESENT', expectedHash: q.hash }))
                 .rejects.toMatchObject({ status: 409, details: { reason: 'CRM_QUOTE_PRESENTATION_PAUSED' } });
         } finally {

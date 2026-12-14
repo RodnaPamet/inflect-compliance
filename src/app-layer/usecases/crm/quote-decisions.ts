@@ -186,6 +186,12 @@ export interface CrmQuoteDecisionPanel {
     decisions: CrmQuoteDecisionView[];
     /** As the server would decide each action now; a screen offers exactly these. */
     canDecide: Record<QuoteDecisionAction, boolean>;
+    /**
+     * Whether the caller may log a presentation of this revision, or make a
+     * customer link to it, now (P06.3c): the checks of those two commands,
+     * read without writing.
+     */
+    canRecord: { presentation: boolean; link: boolean };
 }
 
 export interface CrmQuoteDecisionResult {
@@ -239,6 +245,22 @@ function approvalOf(view: CrmQuoteRevisionView, settings: SettingsRow): CrmQuote
 }
 
 /** What the caller may ask now: the transaction's checks, read without writing. */
+/** What the caller may record now: a presentation, a customer link (P06.3c). */
+function recordAffordances(
+    ctx: RequestContext,
+    view: CrmQuoteRevisionView,
+    isCurrent: boolean,
+    deal: PanelDeal,
+): CrmQuoteDecisionPanel['canRecord'] {
+    if (!isCurrent || view.integrity !== 'VERIFIED' || !CRM_QUOTE_PRESENTATION_ACTIVE) return { presentation: false, link: false };
+    const status = view.effectiveStatus;
+    const seller = holdsCrmKey(ctx, 'deals_manage') && mayWorkDeal(ctx, deal);
+    return {
+        presentation: seller && deal.stage.kind === 'OPEN' && (status === 'APPROVED' || status === 'PRESENTED'),
+        link: seller && (status === 'APPROVED' || status === 'PRESENTED' || status === 'ACCEPTED'),
+    };
+}
+
 function affordances(
     ctx: RequestContext,
     view: CrmQuoteRevisionView,
@@ -296,6 +318,7 @@ export async function quoteDecisionPanelInTx(
         approval,
         decisions: decisions.map(toDecisionView),
         canDecide: affordances(ctx, view, view.revisionNumber === quote.latestRevision, deal, approval),
+        canRecord: recordAffordances(ctx, view, view.revisionNumber === quote.latestRevision, deal),
     };
 }
 
