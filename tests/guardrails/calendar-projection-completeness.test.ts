@@ -102,6 +102,8 @@ const EXCLUSIONS: Record<string, string> = {
         "How long a proposed agent ownership transfer stays acceptable (#3698), for the reason TenantInvite.expiresAt above is excluded: it is the lifetime of a standing offer to one named person, a bound on how long the offer may wait, not an obligation with an owner. A lapsed transfer is simply proposed again, and nobody is to be reminded to accept a handover of accountability before the clock runs out — that would turn the bound into pressure to accept.",
     'AuditPackShare.expiresAt':
         'Share-link lifetime — a bounded exposure window on an unauthenticated URL; the pack detail lists its shares.',
+    'CrmQuoteDocumentLink.expiresAt':
+        'Lifetime of a CRM customer link to one stored offer PDF (Inflect Business P06.3a), a bounded exposure window on an unauthenticated URL like `AuditPackShare.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link, and the quote page lists each link with its expiry.',
     'TrustCenterAccessRequest.expiresAt':
         'Gated-document access grant lifetime — a permission window, not an obligation with an owner.',
 

@@ -760,6 +760,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // the customer's signatory as named on the acceptance, and the
     // customer's own reference (a purchase order or an e-mail subject).
     CrmQuoteDecision: ['decisionNote', 'signatoryName', 'acceptanceReference'],
+    // P06.3a — a presentation's recipient as the seller named them and the
+    // seller's own note on it.
+    CrmQuotePresentation: ['presentedToName', 'presentationNote'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

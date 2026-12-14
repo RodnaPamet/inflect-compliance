@@ -90,11 +90,16 @@ const STATIC_EXTENSIONS = /\.(ico|png|jpg|jpeg|gif|svg|webp|css|js|woff|woff2|tt
  *   - `GET|POST /api/crm-intake/<publicId>`          — a published CRM intake form
  *     (Inflect Business P03.1b): the form's public id names the workspace,
  *     and the handler refuses a workspace that does not hold CRM
+ *   - `GET /api/crm-quote-document/<token>`          — a CRM quote customer link
+ *     (P06.3a): the token's hash names the link, and the handler refuses a
+ *     revoked or expired link, a workspace that does not hold CRM, and a link
+ *     whose creator may no longer read the revision
  */
 export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/t\/[^/]+\/devices\/report$/,
     /^\/api\/trust\/(?:[^/]+\/access-request|download\/[^/]+)$/,
     /^\/api\/crm-intake\/[^/]+$/,
+    /^\/api\/crm-quote-document\/[^/]+$/,
 ];
 
 /**

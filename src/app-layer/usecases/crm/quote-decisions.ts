@@ -147,7 +147,7 @@ const decisionSelect = {
     createdAt: true,
 } as const;
 
-type DecisionRow = Prisma.CrmQuoteDecisionGetPayload<{ select: typeof decisionSelect }>;
+export type DecisionRow = Prisma.CrmQuoteDecisionGetPayload<{ select: typeof decisionSelect }>;
 
 export interface CrmQuoteDecisionView {
     id: string;
@@ -305,7 +305,7 @@ function sha256(text: string): string {
     return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-interface ParsedCommand {
+export interface ParsedCommand {
     action: QuoteDecisionAction;
     reasonCode: string | null;
     note: string | null;
@@ -392,14 +392,15 @@ function fingerprintOf(ctx: RequestContext, revisionId: string, input: DecideCrm
 
 // ─── The command ────────────────────────────────────────────────────────────
 
-const revisionWithQuoteSelect = {
+export const revisionWithQuoteSelect = {
     ...quoteRevisionSelect,
     quote: { select: { id: true, quoteNumber: true, latestRevision: true, dealId: true } },
 } as const;
 
-type RevisionWithQuote = Prisma.CrmQuoteRevisionGetPayload<{ select: typeof revisionWithQuoteSelect }>;
+export type RevisionWithQuote = Prisma.CrmQuoteRevisionGetPayload<{ select: typeof revisionWithQuoteSelect }>;
 
-async function readRevision(db: PrismaTx, ctx: RequestContext, revisionId: string): Promise<RevisionWithQuote> {
+/** Read a revision with its quote, under the deal's visibility (404 otherwise). */
+export async function readRevision(db: PrismaTx, ctx: RequestContext, revisionId: string): Promise<RevisionWithQuote> {
     const row = await db.crmQuoteRevision.findFirst({
         where: { id: revisionId, tenantId: ctx.tenantId, quote: { deal: visibleDealWhere(ctx) } },
         select: revisionWithQuoteSelect,
@@ -408,7 +409,7 @@ async function readRevision(db: PrismaTx, ctx: RequestContext, revisionId: strin
     return row;
 }
 
-function viewOf(ctx: RequestContext, row: RevisionWithQuote, today: Date): CrmQuoteRevisionView {
+export function viewOf(ctx: RequestContext, row: RevisionWithQuote, today: Date): CrmQuoteRevisionView {
     const { quote, ...revision } = row;
     return toRevisionView(ctx.tenantId, quote.quoteNumber, revision as QuoteRevisionRow, today);
 }
@@ -424,8 +425,12 @@ async function resultOf(
     return { revision, panel: await quoteDecisionPanelInTx(db, ctx, revision, row.quote), decision: toDecisionView(decision) };
 }
 
-/** Write one decision, move the revision as it names, and record both. */
-async function applyDecision(
+/**
+ * Write one decision, move the revision as it names, and record both. The
+ * caller holds the quote row's lock and has made every check: the presentation
+ * log (P06.3a) calls it for the PRESENT step its first entry takes.
+ */
+export async function applyDecision(
     db: PrismaTx,
     ctx: RequestContext,
     args: {

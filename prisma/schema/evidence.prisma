@@ -160,6 +160,8 @@ model FileRecord {
   nis2ExternalAssessmentArchives Nis2ExternalAssessmentArchive[]
   // Infleqt Audit 3b — a file a Client uploaded to an evidence request.
   auditEvidenceRequestClientItems AuditEvidenceRequestClientItem[]
+  // Inflect Business P06.3a — a quote revision's frozen PDF.
+  crmQuoteDocuments CrmQuoteDocument[]
 
   @@index([tenantId])
   @@index([tenantId, status])

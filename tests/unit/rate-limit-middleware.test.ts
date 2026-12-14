@@ -52,6 +52,7 @@ import {
     TENANT_CREATE_LIMIT,
     CRM_INTAKE_SUBMIT_LIMIT,
     CRM_INTAKE_READ_LIMIT,
+    CRM_QUOTE_DOCUMENT_READ_LIMIT,
 } from '@/lib/security/rate-limit';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -539,6 +540,9 @@ describe('Preset policy sanity', () => {
         // submits once, a page embedding the form reads it once per visitor.
         ['CRM_INTAKE_SUBMIT_LIMIT', CRM_INTAKE_SUBMIT_LIMIT, 10, 60 * 1000, undefined],
         ['CRM_INTAKE_READ_LIMIT', CRM_INTAKE_READ_LIMIT, 60, 60 * 1000, undefined],
+        // A customer opens a quote link a handful of times (P06.3a); a token
+        // is 256 random bits, so the budget is about a link passed around.
+        ['CRM_QUOTE_DOCUMENT_READ_LIMIT', CRM_QUOTE_DOCUMENT_READ_LIMIT, 30, 60 * 1000, undefined],
     ];
 
     it('the pinned table covers every preset the module exports', () => {

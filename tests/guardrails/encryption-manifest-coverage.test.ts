@@ -111,6 +111,14 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'Why a quote was returned or declined (Inflect Business P06.2), as a code from a closed list ' +
         '(`QUOTE_RETURN_REASONS` / `QUOTE_DECLINE_REASONS`), never free text: a CHECK holds it to ' +
         'upper-case letters and underscores. The person\'s own words go in the encrypted `decisionNote`.',
+    'CrmQuoteDocument.contentHash':
+        'The revision\'s content hash a stored quote document was rendered from (Inflect Business P06.3a): ' +
+        'an identifier, never the content. Plaintext because the document trigger compares it with the ' +
+        'revision\'s own hash by equality, and the public read refuses a document whose hash moved.',
+    'CrmQuotePresentation.contentHash':
+        'The revision\'s content hash a presentation was logged against (Inflect Business P06.3a): an ' +
+        'identifier, never the content. Plaintext because the presentation trigger compares it with the ' +
+        'revision\'s own hash by equality, which an encrypted column could not be.',
     'TenantSkillVersion.contentHash':
         'A `sha256:` digest of the instructions, CHECKed to that format — an identifier, not content. ' +
         'It must be plaintext: the evaluation set names it, the run pin records it, the approval ' +

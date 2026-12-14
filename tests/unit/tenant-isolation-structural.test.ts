@@ -258,6 +258,13 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // everything after that runs in the form's own tenant context
             // (`usecases/crm/intake-public.ts`). Mirrors `trust`.
             'crm-intake',
+            // Inflect Business P06.3a — `/api/crm-quote-document/[token]`, a
+            // CRM quote customer link. The caller is a customer with no
+            // session; the workspace comes from the link row found by its
+            // token's SHA-256, never from the request; the revision is read as
+            // the link's creator in that workspace
+            // (`usecases/crm/quote-document-public.ts`). Mirrors `crm-intake`.
+            'crm-quote-document',
         ]);
 
         // Legacy routes are allowed as documented thin wrappers

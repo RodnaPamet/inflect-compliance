@@ -822,7 +822,9 @@ model CrmQuoteRevision {
   tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   quote     CrmQuote           @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Cascade)
   lines     CrmQuoteLine[]
-  decisions CrmQuoteDecision[]
+  decisions     CrmQuoteDecision[]
+  documents     CrmQuoteDocument[]
+  presentations CrmQuotePresentation[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, quoteId, revisionNumber])
@@ -913,4 +915,108 @@ model CrmQuoteDecision {
   @@unique([tenantId, commandId])
   @@unique([tenantId, revisionId, decisionNumber])
   @@index([tenantId, quoteId])
+}
+
+/// A quote revision's PDF in one language (P06.3a), rendered once the revision
+/// has been approved and kept: the bytes a customer is shown stay the bytes
+/// rendered, whatever the catalogue, the account's address or the template do
+/// later. Rendered from the revision's frozen content only, on its first
+/// read, under the template the revision names. Written once (trigger; no
+/// DELETE for `app_user`). A revision not yet approved has no stored
+/// document: its preview is rendered on demand and marked a draft.
+model CrmQuoteDocument {
+  id               String                 @id @default(cuid())
+  tenantId         String
+  quoteId          String
+  revisionId       String
+  locale           CrmQuoteDocumentLocale
+  /// The template it was rendered with, the revision's own (trigger: equal).
+  templateVersion  String
+  /// The revision's content hash it was rendered from (trigger: equal).
+  contentHash      String
+  fileRecordId     String
+  /// SHA-256 of the PDF bytes (lowercase hex), the file record's own.
+  sha256           String
+  sizeBytes        Int
+  renderedByUserId String
+  createdAt        DateTime               @default(now())
+
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  revision   CrmQuoteRevision       @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
+  fileRecord FileRecord             @relation(fields: [fileRecordId, tenantId], references: [id, tenantId], onDelete: NoAction)
+  links      CrmQuoteDocumentLink[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, revisionId, locale])
+  @@index([tenantId, fileRecordId])
+}
+
+/// An expiring link a seller hands a customer to one stored quote document
+/// (P06.3a). Only the SHA-256 of its token is kept; the token is shown once.
+/// It opens the PDF while it is neither expired nor revoked, the workspace
+/// holds CRM, the revision still stands (approved, presented or accepted),
+/// and the person who made it is still an active member who may see the
+/// deal. Its terms are frozen (trigger): only a revocation, once, and the
+/// open count move. No DELETE for `app_user`.
+model CrmQuoteDocumentLink {
+  id              String    @id @default(cuid())
+  tenantId        String
+  documentId      String
+  revisionId      String
+  /// SHA-256 of the token (lowercase hex).
+  tokenHash       String    @unique
+  expiresAt       DateTime
+  createdByUserId String
+  /// The caller's id for the command, unique per workspace.
+  commandId       String
+  createdAt       DateTime  @default(now())
+  revokedAt       DateTime?
+  revokedByUserId String?
+  openCount       Int       @default(0)
+  lastOpenedAt    DateTime?
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  document CrmQuoteDocument @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, documentId])
+  @@index([tenantId, revisionId, createdAt])
+}
+
+/// One time a seller presented a quote revision, as they record it (P06.3a):
+/// how, when and to whom. The first one on an approved revision also makes
+/// its PRESENT decision. The product sends nothing. Written once (trigger;
+/// no DELETE for `app_user`).
+model CrmQuotePresentation {
+  id                 String                      @id @default(cuid())
+  tenantId           String
+  quoteId            String
+  revisionId         String
+  channel            CrmQuotePresentationChannel
+  presentedAt        DateTime
+  /// Who it was given to (encrypted; a person column).
+  presentedToName    String?
+  /// The seller's own words (encrypted).
+  presentationNote   String?
+  /// The stored document shown, if one.
+  documentId         String?
+  /// The link handed over (a LINK presentation names one).
+  linkId             String?
+  /// The PRESENT decision this entry made, when it made one.
+  decisionId         String?
+  /// The revision's content hash it was presented on (trigger: equal).
+  contentHash        String
+  recordedByUserId   String
+  /// The caller's id for the command, unique per workspace.
+  commandId          String
+  commandFingerprint String
+  createdAt          DateTime                    @default(now())
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  revision CrmQuoteRevision @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, revisionId, presentedAt])
 }

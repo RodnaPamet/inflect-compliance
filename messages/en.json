@@ -20742,6 +20742,11 @@
       "CRM_QUOTE_ACCEPTED": "CRM quote accepted",
       "CRM_QUOTE_DECLINED": "CRM quote declined",
       "CRM_QUOTE_EXPIRED": "CRM quote expired",
+      "CRM_QUOTE_DOCUMENT_STORED": "CRM quote document stored",
+      "CRM_QUOTE_DOCUMENT_LINK_CREATED": "CRM quote customer link created",
+      "CRM_QUOTE_DOCUMENT_LINK_REVOKED": "CRM quote customer link revoked",
+      "CRM_QUOTE_DOCUMENT_OPENED": "CRM quote customer link opened",
+      "CRM_QUOTE_PRESENTATION_LOGGED": "CRM quote presentation logged",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21103,6 +21108,9 @@
       "crm_quote_revision": "CRM quote revision",
       "crm_quote_line": "CRM quote line",
       "crm_quote_decision": "CRM quote decision",
+      "crm_quote_document": "CRM quote document",
+      "crm_quote_document_link": "CRM quote customer link",
+      "crm_quote_presentation": "CRM quote presentation",
       "task_reminder": "Task reminder"
     }
   },
