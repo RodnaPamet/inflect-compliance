@@ -48,6 +48,7 @@ import {
     isPastDeadline,
     localDateOf,
     parseLocalDate,
+    startOfLocalDay,
     type TaskDeadline,
     type TaskDeadlineJson,
 } from '@/lib/tasks/deadline';
@@ -80,7 +81,9 @@ export const CRM_TASK_CREATE_KEY = /^[A-Za-z0-9_-]{8,128}$/;
 /** How far ahead of the server's clock a stated completion time may be. */
 const COMPLETION_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
-export type CrmTaskStatus = 'TO_DO' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
+/** A CRM task's status as the API and the screens read it (the screens keep their own copy; a unit test holds the two equal). */
+export const CRM_TASK_STATUSES = ['TO_DO', 'IN_PROGRESS', 'DONE', 'CANCELLED'] as const;
+export type CrmTaskStatus = (typeof CRM_TASK_STATUSES)[number];
 
 const OPEN_STATUSES: readonly TaskStatus[] = ['OPEN', 'IN_PROGRESS'];
 const DONE_STATUSES: readonly TaskStatus[] = ['CLOSED', 'RESOLVED'];
@@ -626,10 +629,30 @@ export async function syncCrmAccountTaskReaders(
 
 // ─── Reads ──────────────────────────────────────────────────────────
 
+/** A task as a list shows it to the caller: with its account's name and whether they may work it. */
+export interface CrmTaskListItem extends CrmTaskView {
+    accountName: string;
+    /** The caller may change this task (the server asks the same again on every command). */
+    canWork: boolean;
+}
+
+async function listItems(db: PrismaTx, ctx: RequestContext, views: CrmTaskView[]): Promise<CrmTaskListItem[]> {
+    const ids = [...new Set(views.map((v) => v.accountId))];
+    const accounts = ids.length
+        ? await db.crmAccount.findMany({
+              where: { id: { in: ids }, tenantId: ctx.tenantId, ...visibleRecordWhere(ctx) },
+              select: { id: true, name: true },
+              take: ids.length,
+          })
+        : [];
+    const names = new Map(accounts.map((a) => [a.id, a.name]));
+    return views.map((v) => ({ ...v, accountName: names.get(v.accountId) ?? '', canWork: mayWorkCrmTask(ctx, v) }));
+}
+
 /** One task the caller may see. */
-export async function getCrmTask(ctx: RequestContext, taskId: string): Promise<CrmTaskView> {
+export async function getCrmTask(ctx: RequestContext, taskId: string): Promise<CrmTaskListItem> {
     await assertCrm(ctx, 'view', 'Task', isRecordId(taskId) ? taskId : '-');
-    return runInTenantReadContext(ctx, async (db) => toView((await readTask(db, ctx, taskId)).row));
+    return runInTenantReadContext(ctx, async (db) => (await listItems(db, ctx, [toView((await readTask(db, ctx, taskId)).row)]))[0]);
 }
 
 export type CrmTaskViewFilter = 'open' | 'today' | 'overdue' | 'done' | 'cancelled' | 'all';
@@ -648,13 +671,14 @@ export interface CrmTaskQuery {
 
 /**
  * Tasks the caller may see, soonest deadline first. `today` is My day: open
- * tasks due by the end of today in the caller's zone, overdue ones included;
- * `overdue` is open tasks whose deadline has passed.
+ * tasks due by the end of today in the caller's zone, overdue ones included,
+ * and the tasks done since today began there; `overdue` is open tasks whose
+ * deadline has passed, so a task leaves it the moment it is done.
  */
 export async function listCrmTasks(
     ctx: RequestContext,
     query: CrmTaskQuery = {},
-): Promise<{ items: CrmTaskView[]; nextCursor: string | null }> {
+): Promise<{ items: CrmTaskListItem[]; nextCursor: string | null }> {
     await assertCrm(ctx, 'view', 'Task', '-');
     const take = pageSize(query.limit);
     const now = new Date();
@@ -689,17 +713,22 @@ export async function listCrmTasks(
                 ...(assigneeUserId !== undefined ? { assigneeUserId } : {}),
                 statuses,
                 ...(view === 'overdue' ? { overdueAt: now } : {}),
-                ...(view === 'today' ? { dueBefore: endOfLocalDay(localDateOf(now, zone), zone) } : {}),
+                ...(view === 'today'
+                    ? {
+                          dueBefore: endOfLocalDay(localDateOf(now, zone), zone),
+                          alsoCompleted: { statuses: DONE_STATUSES, since: startOfLocalDay(localDateOf(now, zone), zone) },
+                      }
+                    : {}),
             },
             { take: take + 1, cursor: query.cursor && isRecordId(query.cursor) ? query.cursor : null },
         );
-        const items = rows.slice(0, take).map((r) => toView(r, now));
+        const items = await listItems(db, ctx, rows.slice(0, take).map((r) => toView(r, now)));
         return { items, nextCursor: rows.length > take ? items[items.length - 1].id : null };
     });
 }
 
 /** The earliest open task on an account the caller may see, or none. */
-export async function nextCrmAccountTask(ctx: RequestContext, accountId: string): Promise<CrmTaskView | null> {
+export async function nextCrmAccountTask(ctx: RequestContext, accountId: string): Promise<CrmTaskListItem | null> {
     const { items } = await listCrmTasks(ctx, { accountId, view: 'open', limit: 1 });
     return items[0] ?? null;
 }

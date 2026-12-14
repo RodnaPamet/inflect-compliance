@@ -14,6 +14,9 @@ import {
 } from '@/app/t/[tenantSlug]/(app)/crm/_shared/crm-ui';
 import { CRM_DEAL_LOST_REASONS } from '@/app-layer/usecases/crm/deal-moves';
 import { CRM_DEAL_LOST_REASONS as SCREEN_LOST_REASONS, STAGE_KIND_VARIANT } from '@/app/t/[tenantSlug]/(app)/crm/deals/deal-ui';
+import { CRM_TASK_STATUSES } from '@/app-layer/usecases/crm/tasks';
+import { CRM_TASK_VIEW_VALUES } from '@/app-layer/schemas/crm/task.schemas';
+import { TASK_BOARD_COLUMNS, TASK_STATUS_VARIANT, TASK_WHEN_VALUES } from '@/app/t/[tenantSlug]/(app)/crm/tasks/task-ui';
 
 describe("the CRM screens' value lists are the server's", () => {
     it('account statuses', () => {
@@ -40,6 +43,13 @@ describe("the CRM screens' value lists are the server's", () => {
 
     it('stage kinds (P04.3)', () => {
         expect(Object.keys(STAGE_KIND_VARIANT).sort()).toEqual(Object.values(CrmStageKind).sort());
+    });
+
+    it('task statuses and list views (P05.2)', () => {
+        expect(Object.keys(TASK_STATUS_VARIANT).sort()).toEqual([...CRM_TASK_STATUSES].sort());
+        // The board's columns are every status but cancelled, in working order.
+        expect([...TASK_BOARD_COLUMNS]).toEqual(CRM_TASK_STATUSES.filter((s) => s !== 'CANCELLED'));
+        for (const view of TASK_WHEN_VALUES) expect(CRM_TASK_VIEW_VALUES).toContain(view);
     });
 
     it('"open" leads are the new and the qualified, both lead statuses', () => {

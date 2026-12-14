@@ -3,10 +3,12 @@ import { getTenantCtx } from '@/app-layer/context';
 import { getCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { listCrmAccountDeals } from '@/app-layer/usecases/crm/deals';
 import { holdsCrmKey } from '@/app-layer/usecases/crm/policy';
+import { nextCrmAccountTask } from '@/app-layer/usecases/crm/tasks';
 import { listCrmTimeline } from '@/app-layer/usecases/crm/timeline';
 import { NotFoundError } from '@/lib/errors/types';
 import { accountRowOf, timelineRowOf } from '../../_shared/crm-ui';
 import { dealRowOf } from '../../deals/deal-ui';
+import { taskRowOf } from '../../tasks/task-ui';
 import { AccountProfileClient } from './AccountProfileClient';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +34,7 @@ export default async function CrmAccountPage({ params }: { params: Promise<{ ten
     }
     const timeline = await listCrmTimeline(ctx, { accountId }, { limit: TIMELINE_CAP });
     const deals = await listCrmAccountDeals(ctx, account.id, { limit: DEALS_CAP });
+    const nextTask = await nextCrmAccountTask(ctx, account.id);
     const mayEdit =
         holdsCrmKey(ctx, 'accounts_manage') && (account.visibility === 'TEAM' || account.ownerUserId === ctx.userId);
     return (
@@ -54,6 +57,8 @@ export default async function CrmAccountPage({ params }: { params: Promise<{ ten
             dealsTruncated={deals.truncated}
             mayCreateDeal={holdsCrmKey(ctx, 'deals_manage')}
             mayAssignDeal={holdsCrmKey(ctx, 'team_manage')}
+            nextTask={nextTask ? taskRowOf(nextTask) : null}
+            mayAssignTask={holdsCrmKey(ctx, 'team_manage') && account.visibility === 'TEAM'}
         />
     );
 }

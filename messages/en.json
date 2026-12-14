@@ -22648,6 +22648,7 @@
         "leads": "Leads",
         "accounts": "Accounts",
         "deals": "Deals",
+        "tasks": "Tasks",
         "search": "Search"
       },
       "common": {
@@ -23361,6 +23362,120 @@
             "CORRECTED": "Corrected",
             "MIGRATED": "Moved when a stage was retired"
           }
+        }
+      },
+      "tasks": {
+        "title": "Tasks",
+        "description": "Follow-ups on your accounts and deals: what is due today, what is late, and what the team has on.",
+        "newTask": "Task",
+        "resourceSingular": "task",
+        "resourcePlural": "tasks",
+        "colTitle": "Task",
+        "colStatus": "Status",
+        "colDue": "Due",
+        "colAssignee": "Assignee",
+        "noDeadline": "No deadline",
+        "overdue": "Overdue",
+        "unassigned": "Nobody yet",
+        "privateHint": "On a private account: only its owner sees it.",
+        "status": {
+          "TO_DO": "To do",
+          "IN_PROGRESS": "In progress",
+          "DONE": "Done",
+          "CANCELLED": "Cancelled"
+        },
+        "when": {
+          "label": "When",
+          "today": "My day",
+          "overdue": "Overdue",
+          "open": "All open",
+          "done": "Done"
+        },
+        "who": {
+          "me": "Mine",
+          "team": "Team",
+          "unassigned": "Nobody's"
+        },
+        "filters": {
+          "who": "Whose",
+          "whoDesc": "Whose tasks the list and the board show"
+        },
+        "view": {
+          "label": "View",
+          "list": "List",
+          "board": "Board"
+        },
+        "empty": {
+          "today": {
+            "title": "Nothing due today",
+            "desc": "Tasks due by the end of today, late ones and what you finished today show here."
+          },
+          "overdue": {
+            "title": "Nothing overdue",
+            "desc": "An open task whose deadline has passed shows here until it is done."
+          },
+          "open": {
+            "title": "No open tasks",
+            "desc": "Add a task to plan a follow-up on an account."
+          },
+          "done": {
+            "title": "Nothing done yet",
+            "desc": "Completed tasks show here, newest first."
+          }
+        },
+        "board": {
+          "partial": "Only the tasks loaded so far are on the board. Load more below.",
+          "emptyColumn": "No tasks",
+          "cards": "Tasks in {status}"
+        },
+        "field": {
+          "account": "Account",
+          "status": "Status",
+          "due": "Due",
+          "assignee": "Assignee",
+          "createdBy": "Created by",
+          "completedAt": "Completed",
+          "title": "Title",
+          "description": "Description"
+        },
+        "command": {
+          "start": "Start",
+          "complete": "Complete",
+          "reopen": "Reopen",
+          "cancel": "Cancel task",
+          "take": "Assign to me",
+          "failed": "The task could not be changed. Try again.",
+          "stale": "Someone changed this task meanwhile. It now shows as it is; make your change again if it still applies.",
+          "done": {
+            "start": "Task started",
+            "complete": "Task completed",
+            "reopen": "Task reopened",
+            "cancel": "Task cancelled",
+            "reassign": "Task handed on",
+            "reschedule": "Deadline changed"
+          }
+        },
+        "sheet": {
+          "loading": "Loading the task…",
+          "loadFailed": "The task could not be loaded.",
+          "reschedule": "Move to another day"
+        },
+        "form": {
+          "newTitle": "New task",
+          "newDescription": "A follow-up on one account.",
+          "needAccount": "Choose the account the task is about.",
+          "needTitle": "Give the task a title.",
+          "createFailed": "The task could not be added. Try again.",
+          "accountPlaceholder": "Choose an account",
+          "accountSearch": "Search accounts…",
+          "dueHint": "A calendar day in the workspace's time zone.",
+          "assigneeHint": "Leave empty to keep the task yourself.",
+          "assigneePlaceholder": "Me",
+          "save": "Add task"
+        },
+        "next": {
+          "title": "Next task",
+          "none": "No open task on this account."
         }
       }
     },

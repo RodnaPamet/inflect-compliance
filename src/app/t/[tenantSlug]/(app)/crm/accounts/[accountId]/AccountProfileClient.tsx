@@ -3,8 +3,9 @@
 /**
  * One CRM account's profile (Inflect Business P03.2b).
  *
- *   Details    the company identifiers (a claim until a person verifies it)
- *              and the leads the account was converted from
+ *   Details    the next open task (P05.2), the company identifiers (a claim
+ *              until a person verifies it) and the leads the account was
+ *              converted from
  *   People     who works there, and in what role
  *   Timeline   what happened to the account, and notes
  *   Deals      the account's deals, each opening on the pipeline board
@@ -37,6 +38,8 @@ import { TimelinePanel } from '../../_shared/TimelinePanel';
 import { PersonFormModal } from '../../people/PersonFormModal';
 import { AccountFormModal } from '../AccountFormModal';
 import { AccountDealsPanel } from './AccountDealsPanel';
+import { AccountNextTask } from './AccountNextTask';
+import type { CrmTaskRow } from '../../tasks/task-ui';
 import type { CrmDealRow } from '../../deals/deal-ui';
 
 type TabKey = 'details' | 'people' | 'timeline' | 'deals' | 'documents';
@@ -64,6 +67,10 @@ export interface AccountProfileProps {
     mayCreateDeal: boolean;
     /** Holds `crm.team_manage`: may choose a new deal's owner. */
     mayAssignDeal: boolean;
+    /** The earliest open task on the account the reader may see. */
+    nextTask: CrmTaskRow | null;
+    /** May give a new task on this account to someone else. */
+    mayAssignTask: boolean;
 }
 
 type PersonRow = AccountProfileProps['people'][number];
@@ -80,6 +87,8 @@ export function AccountProfileClient({
     dealsTruncated,
     mayCreateDeal,
     mayAssignDeal,
+    nextTask,
+    mayAssignTask,
 }: AccountProfileProps) {
     const t = useCrmT();
     const href = useCrmHref();
@@ -172,6 +181,7 @@ export function AccountProfileClient({
         >
             {tab === 'details' && (
                 <div className="space-y-default">
+                    <AccountNextTask account={{ id: account.id, name: account.name }} task={nextTask} mayCreate={mayEdit} mayAssign={mayAssignTask} />
                     <Card className="space-y-compact" data-testid="crm-account-identifiers">
                         <Heading level={3}>{t('crm.accounts.identifiersTitle')}</Heading>
                         <p className="text-xs text-content-muted">{t('crm.accounts.identifiersHint')}</p>

@@ -212,7 +212,10 @@ describe('the gate', () => {
 
         for (const reader of [seller, seller2, await ctxOf(T1, user.manager)]) {
             expect((await listCrmTasks(reader, { view: 'overdue' })).items.map((t) => t.id)).not.toContain(task.id);
-            expect((await listCrmTasks(reader, { view: 'today', assignee: undefined })).items.map((t) => t.id)).not.toContain(task.id);
+            expect((await listCrmTasks(reader, { view: 'open' })).items.map((t) => t.id)).not.toContain(task.id);
+            // My day keeps what was done today (P05.2), in Done and never overdue.
+            const today = (await listCrmTasks(reader, { view: 'today', assignee: undefined })).items.find((t) => t.id === task.id);
+            expect(today).toMatchObject({ status: 'DONE', overdue: false, accountName: 'Albatross Holdings', canWork: true });
         }
         // A late retry with the version it read changes nothing and records nothing.
         const retry = await completeCrmTask(seller, task.id, { expectedVersion: task.version });
@@ -220,6 +223,29 @@ describe('the gate', () => {
         expect(await facts(task.id, 'TASK_COMPLETED')).toHaveLength(1);
         // The generic list reads it as done too.
         expect((await getTask(seller, task.id)).status).toBe('CLOSED');
+    });
+});
+
+describe('My day (P05.2)', () => {
+    it('holds what is due by the end of today and what was done since it began, and nothing else', async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const zone = 'Europe/Sofia';
+        const todayOn = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        const at = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+        const make = async (title: string, on: string | null) =>
+            (await createCrmTask(seller, { accountId: account, title, ...(on ? { deadline: { kind: 'DATE' as const, on, timeZone: zone } } : {}) })).task;
+        const dueToday = await make('Due today', todayOn);
+        const lateOne = await make('Late one', '2026-01-02');
+        const tomorrow = await make('Due in three days', at(3));
+        const undated = await make('No deadline', null);
+        const doneToday = await make('Done today', at(5));
+        await completeCrmTask(seller, doneToday.id, { expectedVersion: doneToday.version });
+        const doneEarlier = await make('Done long ago', at(6));
+        await completeCrmTask(seller, doneEarlier.id, { expectedVersion: doneEarlier.version, completedAt: '2026-01-03T10:00:00Z' });
+
+        const ids = (await listCrmTasks(seller, { view: 'today', assignee: 'me', timeZone: zone, limit: 100 })).items.map((t) => t.id);
+        expect(ids).toEqual(expect.arrayContaining([dueToday.id, lateOne.id, doneToday.id]));
+        for (const out of [tomorrow.id, undated.id, doneEarlier.id]) expect(ids).not.toContain(out);
     });
 });
 
