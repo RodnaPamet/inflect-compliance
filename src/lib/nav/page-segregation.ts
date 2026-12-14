@@ -321,6 +321,8 @@ export const SUBPAGES: readonly string[] = [
     '/crm/people/[personId]',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
+    // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
+    '/crm/finance',
 
     // Incidents (NIS2 Article 23) — subpage of Internal Audit
     '/incidents',

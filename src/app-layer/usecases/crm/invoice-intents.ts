@@ -51,7 +51,7 @@ import {
 import { CRM_COMMAND_KEY, readVisibleDeal } from './deals';
 import { revisionWithQuoteSelect, viewOf, type RevisionWithQuote } from './quote-decisions';
 import { ensureStoredQuoteDocument, parseQuoteDocumentLocale } from './quote-documents';
-import { quoteReference, type CrmQuoteRevisionView, type QuoteIntegrity } from './quote-views';
+import { buyerOf, quoteReference, type CrmQuoteRevisionView, type QuoteIntegrity } from './quote-views';
 import { quoteText, utcToday } from './quote-values';
 
 /** The handoff contract an intent is written under; a later shape is a new version. */
@@ -97,6 +97,8 @@ export interface CrmInvoiceIntentView {
     contractVersion: string;
     /** `Q-0001`. */
     quoteReference: string;
+    /** The buyer's name as the accepted revision froze it (P06.3d): whom finance invoices. */
+    buyerName: string;
     quoteNumber: number;
     revisionNumber: number;
     currency: string;
@@ -146,8 +148,12 @@ export interface CrmInvoiceIntentDetail {
     revision: CrmQuoteRevisionView;
     /** How and when the customer accepted, and their reference (an order number or similar). */
     acceptance: { method: string; customerAcceptedAt: Date; reference: string | null } | null;
-    /** What the caller may do with it now. */
-    can: { hold: boolean; release: boolean };
+    /**
+     * What the caller may do with it now. `openQuote` (P06.3d): the caller
+     * sees the deal, so the quote page and its PDFs open for them; finance
+     * reads an intent whose account was made private since, but not its deal.
+     */
+    can: { hold: boolean; release: boolean; openQuote: boolean };
 }
 
 export type CrmInvoiceIntentOutcome =
@@ -222,6 +228,8 @@ const intentSelect = {
     offeredByUserId: true,
     offeredAt: true,
     updatedAt: true,
+    /** P06.3d: the buyer as offered, so the queue names whom to invoice. */
+    revision: { select: { buyerJson: true } },
 } as const;
 
 type IntentRow = Prisma.CrmInvoiceIntentGetPayload<{ select: typeof intentSelect }>;
@@ -271,6 +279,7 @@ function toView(row: IntentRow): CrmInvoiceIntentView {
         accountId: row.accountId,
         contractVersion: row.contractVersion,
         quoteReference: quoteReference(row.quoteNumber),
+        buyerName: buyerOf(row.revision.buyerJson).name,
         quoteNumber: row.quoteNumber,
         revisionNumber: row.revisionNumber,
         currency: row.currency,
@@ -622,6 +631,7 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
             can: {
                 hold: mayHold(ctx, intent, deal),
                 release: intent.status === 'HELD' && isCrmFinanceReviewer(ctx),
+                openQuote: deal !== null,
             },
         };
     });

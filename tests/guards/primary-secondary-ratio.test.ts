@@ -584,7 +584,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // trigger and the quote page's Revise, Present, Customer link, Return, Accept
 // and Decline only open a dialog and are secondary (the #3687 precedent);
 // Submit, Approve, Offer to finance and Revoke are secondary.
-const MAX_PRIMARY_COUNT = 184;
+// 2026-12-14 — Inflect Business P06.3d CRM finance queue: 184 -> 186, two
+// genuinely-earned primaries, each the LAST action of its dialog as
+// `modal-action-order` requires: the hold dialog's "Hold quote" and the
+// release dialog's "Release quote". The sheet's Hold and Release only open a
+// dialog and are secondary (the #3687 precedent).
+const MAX_PRIMARY_COUNT = 186;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

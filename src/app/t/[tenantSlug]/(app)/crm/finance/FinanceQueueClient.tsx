@@ -1,0 +1,179 @@
+'use client';
+
+/**
+ * CRM's finance queue (Inflect Business P06.3d): every accepted quote
+ * revision handed to finance, newest first, queued or held. A finance
+ * reviewer opens an entry beside the list (`intent=<id>` in the URL) to
+ * check it against the accepted revision and its stored PDFs, and holds or
+ * releases it. Nothing here issues an invoice or sends a message: finance
+ * invoices outside Inflect.
+ */
+import { useCallback, useMemo, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { EntityListPage } from '@/components/layout/EntityListPage';
+import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
+import { createColumns } from '@/components/ui/table';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { EmptyState } from '@/components/ui/empty-state';
+import { InlineNotice } from '@/components/ui/inline-notice';
+import { formatDate } from '@inflect/ui/lib/format-date';
+import { OfficeBuilding } from '@inflect/ui/components/ui/icons/glyphs/office-building';
+import type { CrmPage } from '../_shared/crm-ui';
+import { useCrmT, useMemberName } from '../_shared/use-crm-ui';
+import { useCrmList } from '../_shared/use-crm-list';
+import { LoadMoreFooter } from '../_shared/LoadMoreFooter';
+import { formatQuoteMinor } from '../quotes/quote-ui';
+import { buildCrmFinanceFilters, CRM_FINANCE_FILTER_KEYS } from './filter-defs';
+import { INTENT_STATUS_VARIANT, intentListPath, intentListQuery, type IntentWire } from './finance-ui';
+import { IntentSheet } from './IntentSheet';
+
+interface Props {
+    initial: CrmPage<IntentWire>;
+    /** The API path the server read `initial` with. */
+    initialPath: string;
+    initialFilters: Record<string, string>;
+    /** The entry the URL opened (`intent=<id>`), if any. */
+    initialIntentId: string | null;
+}
+
+function useFilterDefs() {
+    const t = useCrmT();
+    const tGroup = useTranslations('common.filterGroups');
+    return useMemo(() => buildCrmFinanceFilters(t, (k) => tGroup(k as Parameters<typeof tGroup>[0])), [t, tGroup]);
+}
+
+export function FinanceQueueClient(props: Props) {
+    const filters = useFilterDefs();
+    const filterCtx = useFilterContext(filters, [...CRM_FINANCE_FILTER_KEYS], { serverFilters: props.initialFilters });
+    return (
+        <FilterProvider value={filterCtx}>
+            <FinanceQueueInner {...props} />
+        </FilterProvider>
+    );
+}
+
+/** Keep the open entry in the URL without a navigation, so a reload or a shared link opens it again. */
+function writeOpenIntent(id: string | null): void {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('intent', id);
+    else url.searchParams.delete('intent');
+    window.history.replaceState(window.history.state, '', url.toString());
+}
+
+function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
+    const t = useCrmT();
+    const locale = useLocale();
+    const filterDefs = useFilterDefs();
+    const { state, hasActive } = useFilters();
+    const memberName = useMemberName(t('crm.common.unknownMember'));
+    const [openId, setOpenId] = useState<string | null>(initialIntentId);
+
+    const query = useMemo(() => intentListQuery({ status: state.status?.[0] }), [state.status]);
+    const path = intentListPath(query);
+    const pageAfter = useCallback((cursor: string) => intentListPath(query, cursor), [query]);
+    const list = useCrmList<IntentWire>(path, pageAfter, { path: initialPath, page: initial });
+
+    const open = useCallback((id: string | null) => {
+        setOpenId(id);
+        writeOpenIntent(id);
+    }, []);
+
+    const columns = useMemo(
+        () =>
+            createColumns<IntentWire>([
+                {
+                    id: 'quote',
+                    header: t('crm.finance.colQuote'),
+                    accessorFn: (r) => r.quoteNumber,
+                    cell: ({ row }) => (
+                        <span className="font-medium text-content-default">
+                            {t('crm.finance.reference', { reference: row.original.quoteReference, revision: row.original.revisionNumber })}
+                        </span>
+                    ),
+                },
+                {
+                    id: 'buyer',
+                    header: t('crm.finance.colBuyer'),
+                    accessorFn: (r) => r.buyerName,
+                    cell: ({ row }) => <span className="text-content-default">{row.original.buyerName}</span>,
+                },
+                {
+                    id: 'gross',
+                    header: t('crm.finance.colGross'),
+                    accessorFn: (r) => r.grossMinor,
+                    cell: ({ row }) => (
+                        <span className="whitespace-nowrap tabular-nums text-content-default">
+                            {formatQuoteMinor(row.original.grossMinor, row.original.currency, locale)}
+                        </span>
+                    ),
+                },
+                {
+                    id: 'status',
+                    header: t('crm.finance.colStatus'),
+                    accessorFn: (r) => r.status,
+                    cell: ({ row }) => (
+                        <span className="flex flex-wrap items-center gap-compact">
+                            <StatusBadge variant={INTENT_STATUS_VARIANT[row.original.status]} size="sm">
+                                {t(`crm.finance.status.${row.original.status}`)}
+                            </StatusBadge>
+                            {row.original.holdReasonCode && (
+                                <span className="text-xs text-content-muted">{t(`crm.finance.holdReason.${row.original.holdReasonCode}`)}</span>
+                            )}
+                        </span>
+                    ),
+                },
+                {
+                    id: 'offered',
+                    header: t('crm.finance.colOffered'),
+                    accessorFn: (r) => r.offeredAt,
+                    cell: ({ row }) => <span className="whitespace-nowrap text-content-muted">{formatDate(row.original.offeredAt)}</span>,
+                },
+                {
+                    id: 'by',
+                    header: t('crm.finance.colOfferedBy'),
+                    accessorFn: (r) => r.offeredByUserId,
+                    cell: ({ row }) => (
+                        <span className="text-content-muted">{memberName(row.original.offeredByUserId) ?? t('crm.common.unknownMember')}</span>
+                    ),
+                },
+            ]),
+        [t, locale, memberName],
+    );
+
+    return (
+        <EntityListPage<IntentWire>
+            header={{
+                back: { smart: true },
+                title: t('crm.finance.title'),
+                description: t('crm.finance.description'),
+            }}
+            filters={{ defs: filterDefs }}
+            banner={
+                list.failed ? (
+                    <InlineNotice variant="error" id="crm-finance-error">
+                        {t('crm.common.loadFailed')}
+                    </InlineNotice>
+                ) : undefined
+            }
+            table={{
+                data: list.rows,
+                columns,
+                getRowId: (r) => r.id,
+                onRowClick: (row) => open(row.original.id),
+                selectionEnabled: false,
+                'data-testid': 'crm-finance-table',
+                resourceName: (plural) => (plural ? t('crm.finance.resourcePlural') : t('crm.finance.resourceSingular')),
+                emptyState: (
+                    <EmptyState
+                        icon={OfficeBuilding}
+                        title={hasActive ? t('crm.finance.emptyMatchingTitle') : t('crm.finance.emptyTitle')}
+                        description={hasActive ? t('crm.finance.emptyMatchingDesc') : t('crm.finance.emptyDesc')}
+                    />
+                ),
+            }}
+            tableFooter={<LoadMoreFooter list={list} id="crm-finance-more" />}
+        >
+            {openId && <IntentSheet key={openId} intentId={openId} memberName={memberName} onClose={() => open(null)} onChanged={list.reload} />}
+        </EntityListPage>
+    );
+}

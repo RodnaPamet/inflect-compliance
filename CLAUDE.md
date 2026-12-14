@@ -5573,6 +5573,19 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   retry replays the first answer. A customer link's address is shown
   once, when it is made, and never again. Nothing on the page sends a
   message or issues an invoice.
+  The finance queue (P06.3d) is `crm/finance`, linked from the CRM home
+  for finance reviewers only and refused to anybody else; it is one list
+  (the API's pages, its one status filter in the URL, `intent=<id>` beside
+  it) and a sheet reading the intent's detail: the buyer, the gross, the
+  acceptance, the reconciliation of the intent against the revision and
+  every stored PDF, the lines and totals, and the history. Hold and
+  Release are offered by the detail's `can`, each a dialog with one
+  command id per opening naming the version on screen; a stale refusal
+  reloads the sheet and asks the person to act again. The quote page and
+  its PDFs are linked only when `can.openQuote` says the reader sees the
+  deal, because finance keeps reading an intent whose account was made
+  private and the quote stays its owner's. Nothing on the page issues an
+  invoice.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

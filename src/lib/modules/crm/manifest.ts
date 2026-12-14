@@ -15,6 +15,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/accounts',
         'crm/accounts/[accountId]',
         'crm/deals',
+        'crm/finance',
         'crm/imports',
         'crm/imports/[importId]',
         'crm/leads',

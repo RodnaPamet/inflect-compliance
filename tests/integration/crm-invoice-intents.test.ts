@@ -381,7 +381,9 @@ describe('the offer', () => {
         expect(detail.revision.grossMinor).toBe(480_000);
         expect(detail.acceptance).toMatchObject({ method: 'SIGNED_DOCUMENT', reference: 'PO-2026-0042' });
         expect(detail.events.map((e) => [e.kind, e.toStatus, e.toVersion])).toEqual([['OFFERED', 'QUEUED', 1]]);
-        expect(detail.can).toEqual({ hold: true, release: false });
+        expect(detail.can).toEqual({ hold: true, release: false, openQuote: true });
+        expect(detail.intent.buyerName).toBe(detail.revision.buyer.name);
+        expect(detail.intent.buyerName).not.toBe('');
 
         const audit = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: T1, action: 'CRM_INVOICE_INTENT_OFFERED', entityId: intent.id }, select: { detailsJson: true } });
         expect(audit.detailsJson).toMatchObject({ grossMinor: 480_000, contentHash: q.hash, documents: [{ locale: 'BG', sha256: intent.documents[0].sha256 }] });
@@ -524,9 +526,10 @@ describe('the queue', () => {
         const dealId = (await createCrmDeal(seller, { accountId: account.id, title: 'Goes private', amount: '4800' })).deal.id;
         const intent = await offered(seller, (await acceptedQuote(seller, dealId)).revisionId);
 
-        expect((await getCrmInvoiceIntent(seller2, intent.id)).can).toEqual({ hold: false, release: false });
-        expect((await getCrmInvoiceIntent(reader, intent.id)).can).toEqual({ hold: false, release: false });
-        expect((await getCrmInvoiceIntent(seller, intent.id)).can).toEqual({ hold: true, release: false });
+        expect((await getCrmInvoiceIntent(seller2, intent.id)).can).toEqual({ hold: false, release: false, openQuote: true });
+        expect((await getCrmInvoiceIntent(reader, intent.id)).can).toEqual({ hold: false, release: false, openQuote: true });
+        expect((await getCrmInvoiceIntent(seller, intent.id)).can).toEqual({ hold: true, release: false, openQuote: true });
+        expect((await getCrmInvoiceIntent(manager, intent.id)).can.openQuote).toBe(true);
 
         await updateCrmAccount(seller, account.id, { version: account.version, visibility: 'PRIVATE' });
         await expect(getCrmInvoiceIntent(seller2, intent.id)).rejects.toMatchObject({ status: 404 });
@@ -534,6 +537,10 @@ describe('the queue', () => {
         const kept = await getCrmInvoiceIntent(manager, intent.id);
         expect(kept.intent.id).toBe(intent.id);
         expect(kept.reconciliation.state).toBe('RECONCILED');
+        // Finance keeps the entry, but the quote page and its PDF are the
+        // account owner's now: the finance page offers no link to either.
+        expect(kept.can.openQuote).toBe(false);
+        expect((await getCrmInvoiceIntent(seller, intent.id)).can.openQuote).toBe(true);
         expect((await listCrmInvoiceIntents(manager, { limit: 100 })).items.map((i) => i.id)).toContain(intent.id);
 
         await expect(getCrmInvoiceIntent(await ctxOf(T3, user.owner3), intent.id)).rejects.toMatchObject({ status: 404 });
@@ -580,7 +587,7 @@ describe('hold and release', () => {
 
         await expect(releaseCrmInvoiceIntent(seller, intent.id, { expectedVersion: 2, commandId: randomUUID() }))
             .rejects.toMatchObject({ status: 403, details: { reason: 'CRM_FINANCE_REVIEW_REQUIRED' } });
-        expect((await getCrmInvoiceIntent(manager, intent.id)).can).toEqual({ hold: false, release: true });
+        expect((await getCrmInvoiceIntent(manager, intent.id)).can).toEqual({ hold: false, release: true, openQuote: true });
         const released = await releaseCrmInvoiceIntent(manager, intent.id, { note: 'Checked with the customer: the price stands.', expectedVersion: 2, commandId: randomUUID() });
         expect(released.intent).toMatchObject({ status: 'QUEUED', holdReasonCode: null, version: 3 });
 

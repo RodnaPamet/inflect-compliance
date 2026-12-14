@@ -4,7 +4,8 @@
  * The CRM module's home (Inflect Business P03.2b). Every count is read with
  * the caller's own scope, so it never counts a record the caller could not
  * open; the review queue (open leads with no owner) is shown only to a sales
- * manager, never as a zero to anybody else.
+ * manager, never as a zero to anybody else. A finance reviewer is offered the
+ * finance queue (P06.3d); nobody else is shown it.
  */
 import Link from 'next/link';
 import { Building2, Inbox, MailQuestion, UserCheck, Handshake, Sparkles } from 'lucide-react';
@@ -16,7 +17,16 @@ import { Input } from '@/components/ui/input';
 import type { CrmOverview as CrmOverviewData } from '@/app-layer/usecases/crm/overview';
 import { useCrmHref, useCrmT } from './_shared/use-crm-ui';
 
-export function CrmOverview({ overview, managesTeam }: { overview: CrmOverviewData; managesTeam: boolean }) {
+export function CrmOverview({
+    overview,
+    managesTeam,
+    reviewsFinance,
+}: {
+    overview: CrmOverviewData;
+    managesTeam: boolean;
+    /** Holds `crm.finance_review` as a person: the home links to the finance queue. */
+    reviewsFinance: boolean;
+}) {
     const t = useCrmT();
     const href = useCrmHref();
     return (
@@ -33,6 +43,11 @@ export function CrmOverview({ overview, managesTeam }: { overview: CrmOverviewDa
                         <Link href={href('crm/accounts')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-open-accounts">
                             {t('crm.overview.openAccounts')}
                         </Link>
+                        {reviewsFinance && (
+                            <Link href={href('crm/finance')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-open-finance">
+                                {t('crm.overview.openFinance')}
+                            </Link>
+                        )}
                     </div>
                 ),
             }}
