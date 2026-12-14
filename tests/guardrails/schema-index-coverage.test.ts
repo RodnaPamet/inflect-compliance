@@ -720,6 +720,16 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/invoice-intents.ts reads one entry\'s attempts newest first (equality on tenantId and intentId, ' +
         'ORDER BY attemptNumber DESC, take 50), served by the unique [tenantId, intentId, attemptNumber]; ' +
         'invoice-issue.ts reads a replayed command by the unique [tenantId, commandId] or [tenantId, resolveCommandId].',
+    CrmInvoiceBalanceObservation:
+        'usecases/crm/invoice-status-view.ts reads one entry\'s balance observations newest first (equality on ' +
+        'tenantId and intentId, ORDER BY observedAt DESC, id DESC, take 501; an entry keeps at most 500), served by ' +
+        '[tenantId, intentId, observedAt]; invoice-status.ts reads one invoice\'s rows by [tenantId, linkId] and a ' +
+        'replayed command by the unique [tenantId, commandId].',
+    CrmInvoiceStatusFact:
+        'usecases/crm/invoice-status-view.ts reads one entry\'s facts newest first (equality on tenantId and ' +
+        'intentId, ORDER BY recordedAt DESC, id DESC, take 501; an entry keeps at most 500), served by ' +
+        '[tenantId, intentId, recordedAt]; invoice-status.ts reads one invoice\'s facts by [tenantId, linkId] and a ' +
+        'replayed command by the unique [tenantId, commandId].',
     CrmAccountingFixtureInvoice:
         'usecases/crm/invoice-issue.ts reads the synthetic book of one fixture connection (equality on tenantId and ' +
         'connectionId, ORDER BY createdAt, bookNumber, take 1000), served by [tenantId, connectionId, createdAt]; one ' +

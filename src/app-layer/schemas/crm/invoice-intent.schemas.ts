@@ -7,6 +7,7 @@
  */
 import { z } from 'zod';
 import type { CrmInvoiceIntentStatus } from '@prisma/client';
+import { CRM_INVOICE_BALANCE_CORRECTIONS, CRM_INVOICE_FACT_KINDS } from '@/lib/crm/invoice-status';
 
 const id = z.string().min(1).max(64);
 const commandKey = z.string().max(200);
@@ -141,6 +142,51 @@ export const CrmInvoiceReconcileBody = z
         externalReference: z.string().max(64).optional(),
         sourceTimestamp: z.string().max(40).optional(),
         reasonCode: z.enum(CRM_INVOICE_RECONCILE_REASON_VALUES).optional(),
+        note: z.string().max(4000).optional(),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/** Read the invoice's balance from the book that issued it (P07.3b). */
+export const CrmInvoiceBalanceRefreshBody = z
+    .object({
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/**
+ * Record what finance's own books show is unpaid (P07.3b), as decimal text in
+ * the entry's currency, with the time those books show it at; or correct an
+ * earlier check, naming it and why (`ENTERED_IN_ERROR` withdraws it and states
+ * no figures; `OTHER` needs a note).
+ */
+export const CrmInvoiceBalanceCheckBody = z
+    .object({
+        unpaid: z.string().max(40).optional(),
+        sourceTimestamp: z.string().max(40).optional(),
+        correctsObservationId: id.optional(),
+        correctionCode: z.enum(CRM_INVOICE_BALANCE_CORRECTIONS).optional(),
+        note: z.string().max(4000).optional(),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/**
+ * Record that the invoice was delivered, voided, disputed or that a dispute
+ * ended, with when and a code from the kind's list (`OTHER` needs a note); or
+ * retract a fact recorded in error, naming it (P07.3b).
+ */
+export const CrmInvoiceFactBody = z
+    .object({
+        kind: z.enum(CRM_INVOICE_FACT_KINDS),
+        code: z.string().min(1).max(40),
+        occurredAt: z.string().max(40).optional(),
+        /** A void's credit note number. */
+        externalReference: z.string().max(400).optional(),
+        retractsFactId: id.optional(),
         note: z.string().max(4000).optional(),
         /** Or the `Idempotency-Key` header. */
         commandId: commandKey.optional(),

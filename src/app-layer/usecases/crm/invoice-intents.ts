@@ -62,6 +62,7 @@ import { quoteText, utcToday } from './quote-values';
 import { singleLineText } from '@/lib/crm/invoice-reference';
 import { effectiveAttemptState, type CrmInvoiceAttemptStateValue } from '@/lib/crm/accounting/issue';
 import { CRM_ACCOUNTING_WRITES_ACTIVE, CRM_INVOICE_DISPATCH_GRACE_MS } from '@/lib/crm/accounting/issue-policy';
+import { invoiceStatusInTx, type CrmInvoiceStatusView } from './invoice-status-view';
 
 /** The handoff contract an intent is written under; a later shape is a new version. */
 export const CRM_INVOICE_INTENT_CONTRACT = 'crm-invoice-intent/1';
@@ -274,6 +275,12 @@ export interface CrmInvoiceIntentDetail {
     /** The attempts to issue it through an accounting connection, newest first (P07.3a). */
     attempts: CrmInvoiceAttemptView[];
     /**
+     * Its invoice's standing (P07.3b): issued, delivered, what is unpaid and as
+     * of when, void and disputed, each its own fact. The history behind them
+     * is finance's alone (`history` is null for anybody else).
+     */
+    status: CrmInvoiceStatusView;
+    /**
      * What the caller may do with it now. `openQuote` (P06.3d): the caller
      * sees the deal, so the quote page and its PDFs open for them; finance
      * reads an intent whose account was made private since, but not its deal.
@@ -290,6 +297,12 @@ export interface CrmInvoiceIntentDetail {
         issue: boolean;
         /** Finance may reconcile the attempt whose outcome is unknown (P07.3a). */
         reconcile: boolean;
+        /** Finance may read the invoice's balance from its book (P07.3b: a LINKED intent whose invoice a connection issued). */
+        refreshBalance: boolean;
+        /** Finance may record a balance check from its own books (P07.3b). */
+        recordBalance: boolean;
+        /** Finance may record a delivery, void or dispute fact (P07.3b). */
+        recordFact: boolean;
     };
 }
 
@@ -967,7 +980,7 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
     await assertCrm(ctx, 'view', 'CrmInvoiceIntent', intentId);
     return runInTenantContext(ctx, async (db) => {
         const intent = await readVisibleIntent(db, ctx, intentId);
-        const [row, events, decision, deal, links, handoffRow, attemptRows] = await Promise.all([
+        const [row, events, decision, deal, links, handoffRow, attemptRows, effectiveLink] = await Promise.all([
             db.crmQuoteRevision.findFirst({
                 where: { id: intent.revisionId, tenantId: ctx.tenantId },
                 select: revisionWithQuoteSelect,
@@ -1002,12 +1015,18 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
                 take: CRM_INVOICE_ATTEMPTS_SHOWN,
                 select: attemptSelect,
             }),
+            db.crmInvoiceLink.findFirst({
+                where: { tenantId: ctx.tenantId, intentId: intent.id, state: 'EFFECTIVE' },
+                select: { id: true, linkSource: true },
+            }),
         ]);
         const finance = isCrmFinanceReviewer(ctx);
+        const linked = intent.status === 'LINKED' && effectiveLink !== null;
         if (!row) throw notFound('Invoice intent not found.', { reason: 'CRM_INVOICE_INTENT_NOT_FOUND' });
         const now = new Date();
         const attempts = attemptRows.map((a) => toAttemptView(a, now));
         const reconciliation = await reconcile(db, ctx, intent, row);
+        const status = await invoiceStatusInTx(db, ctx, intent, effectiveLink?.id ?? null, finance, now);
         return {
             intent: toView(intent),
             events: events.map(toEventView),
@@ -1025,6 +1044,7 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
                 : null,
             links: links.map(toLinkView),
             attempts,
+            status,
             can: {
                 hold: mayHold(ctx, intent, deal),
                 release: intent.status === 'HELD' && finance,
@@ -1034,6 +1054,9 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
                 decideReview: finance && intent.status === 'IN_REVIEW',
                 issue: finance && reconciliation.state === 'RECONCILED' && mayStartIssue(intent, attempts),
                 reconcile: finance && attempts.some((a) => a.effectiveState === 'UNKNOWN'),
+                refreshBalance: finance && linked && effectiveLink?.linkSource === 'PROVIDER',
+                recordBalance: finance && linked,
+                recordFact: finance && linked,
             },
         };
     });

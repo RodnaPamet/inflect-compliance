@@ -271,6 +271,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // nothing of A's, and its synthetic book holds none of A's invoices.
     CrmInvoiceAttempt: 'tests/integration/crm-invoice-issue.test.ts',
     CrmAccountingFixtureInvoice: 'tests/integration/crm-invoice-issue.test.ts',
+    // P07.3b — another workspace holding CRM reads, records and corrects no
+    // balance or fact of A's invoices.
+    CrmInvoiceBalanceObservation: 'tests/integration/crm-invoice-status.test.ts',
+    CrmInvoiceStatusFact: 'tests/integration/crm-invoice-status.test.ts',
     // P05.3 — a task reminder: another workspace holding the same module
     // reads none, settles none and writes none for a task it does not hold.
     TaskReminder: 'tests/integration/task-reminders.test.ts',

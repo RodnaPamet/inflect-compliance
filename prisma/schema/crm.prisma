@@ -1084,6 +1084,8 @@ model CrmInvoiceIntent {
   handoffRows  CrmInvoiceHandoffRow[]
   links        CrmInvoiceLink[]
   attempts     CrmInvoiceAttempt[]
+  balanceObservations CrmInvoiceBalanceObservation[]
+  statusFacts  CrmInvoiceStatusFact[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, revisionId])
@@ -1257,6 +1259,9 @@ model CrmInvoiceLink {
 
   tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   intent CrmInvoiceIntent @relation(fields: [tenantId, intentId], references: [tenantId, id], onDelete: NoAction)
+
+  balanceObservations CrmInvoiceBalanceObservation[]
+  statusFacts         CrmInvoiceStatusFact[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, commandId])
@@ -1486,4 +1491,90 @@ model CrmAccountingFixtureInvoice {
   @@unique([tenantId, connectionId, bookInvoiceId])
   @@unique([tenantId, connectionId, bookNumber])
   @@index([tenantId, connectionId, createdAt])
+}
+
+/// What is unpaid on an issued invoice, as one source stated it at one time
+/// (P07.3b): a read of the connected book's closing operations
+/// (`CONNECTION_READ`, on a PROVIDER link, naming its connection), or a check
+/// finance recorded from its own books (`FINANCE_CHECK`). Always the LINKED
+/// intent's effective invoice, in its currency and for its gross. A book that
+/// cannot be read, or answers another amount, writes nothing: the last
+/// observation stays and its age is shown. Written once (trigger; no DELETE for
+/// `app_user`); a finance check is corrected by a new one naming it (once).
+model CrmInvoiceBalanceObservation {
+  id                    String    @id @default(cuid())
+  tenantId              String
+  intentId              String
+  linkId                String
+  /// `CONNECTION_READ` or `FINANCE_CHECK` (CHECK).
+  observationSource     String
+  /// The connection a `CONNECTION_READ` came from (exactly then; trigger: the
+  /// link's own connection).
+  connectionId          String?
+  currency              String
+  /// The invoice's amount and what is unpaid on it, in minor units. Both null
+  /// only on a withdrawal (`ENTERED_IN_ERROR`).
+  amountMinor           Int?
+  unpaidMinor           Int?
+  /// How many closing operations the book listed (a `CONNECTION_READ` only).
+  operationCount        Int?
+  /// The source's own time: when CRM read the book, or the time finance's
+  /// books state. Null only on a withdrawal.
+  sourceTimestamp       DateTime?
+  observedAt            DateTime  @default(now())
+  recordedByUserId      String
+  /// The finance check this corrects, and why (a closed code).
+  correctsObservationId String?
+  correctionCode        String?
+  /// Finance's note (encrypted, in no audit row).
+  observationNote       String?
+  commandId             String
+  commandFingerprint    String
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  intent CrmInvoiceIntent @relation(fields: [tenantId, intentId], references: [tenantId, id], onDelete: NoAction)
+  link   CrmInvoiceLink   @relation(fields: [tenantId, linkId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, correctsObservationId])
+  @@index([tenantId, intentId, observedAt])
+  @@index([tenantId, linkId])
+}
+
+/// A fact about an issued invoice's standing (P07.3b), recorded by finance:
+/// DELIVERED (how), VOIDED (why, with the credit note's number if any),
+/// DISPUTE_OPENED (about what), DISPUTE_CLOSED (how), each with when it
+/// happened, or RETRACTED (a fact recorded in error, named once). Issuing,
+/// delivery, payment, void and dispute are separate facts, never one status.
+/// Written once (trigger; no DELETE for `app_user`).
+model CrmInvoiceStatusFact {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  intentId           String
+  linkId             String
+  factKind           String
+  factCode           String
+  /// When it happened, as finance knows it (null on a retraction).
+  occurredAt         DateTime?
+  /// A void's credit note number, when there is one.
+  externalReference  String?
+  /// The fact this retracts (exactly when RETRACTED).
+  retractsFactId     String?
+  /// Finance's note (encrypted, in no audit row).
+  factNote           String?
+  recordedByUserId   String
+  recordedAt         DateTime  @default(now())
+  commandId          String
+  commandFingerprint String
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  intent CrmInvoiceIntent @relation(fields: [tenantId, intentId], references: [tenantId, id], onDelete: NoAction)
+  link   CrmInvoiceLink   @relation(fields: [tenantId, linkId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, retractsFactId])
+  @@index([tenantId, intentId, recordedAt])
+  @@index([tenantId, linkId])
 }

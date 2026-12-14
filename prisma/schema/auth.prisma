@@ -460,6 +460,8 @@ model Tenant {
   crmAccountingItemLinks            CrmAccountingItemLink[]
   crmInvoiceAttempts                CrmInvoiceAttempt[]
   crmAccountingFixtureInvoices      CrmAccountingFixtureInvoice[]
+  crmInvoiceBalanceObservations     CrmInvoiceBalanceObservation[]
+  crmInvoiceStatusFacts             CrmInvoiceStatusFact[]
   taskReminders                     TaskReminder[]
 }
 
