@@ -348,6 +348,38 @@ describe('the deal board', () => {
         expect(document.getElementById('crm-deals-announcer')!.textContent).toBe('Deal d1 moved to Negotiation.');
     });
 
+    it('moves the same deal by pointer: dragged onto Negotiation, one command; dropped on its own column, none (P04.H)', async () => {
+        fetchMock.mockResolvedValueOnce(
+            jsonResponse(201, { deal: { ...deal('d1', 'nego', '1250.00', 2) }, result: { stageId: 'nego', version: 2 }, replayed: false }),
+        );
+        renderBoard();
+        const dataTransfer = { setData: jest.fn(), getData: jest.fn(), effectAllowed: '', dropEffect: '' };
+        const card = () => document.querySelector('[data-testid="crm-deal-card-d1"]') as HTMLElement;
+        expect(card()).toHaveAttribute('draggable', 'true');
+
+        // Dropped back on its own column: nothing is sent.
+        fireEvent.dragStart(card(), { dataTransfer });
+        fireEvent.dragOver(column('new'), { dataTransfer });
+        fireEvent.drop(column('new'), { dataTransfer });
+        fireEvent.dragEnd(card(), { dataTransfer });
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        // Dragged onto Negotiation: the move command, as the Move menu sends it.
+        mockSwrStore.set(REPORT_PATH, AFTER);
+        fireEvent.dragStart(card(), { dataTransfer });
+        fireEvent.dragOver(column('nego'), { dataTransfer });
+        fireEvent.drop(column('nego'), { dataTransfer });
+        await settle();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe('/api/t/acme/crm/deals/d1/moves');
+        expect(JSON.parse(String(init.body))).toEqual({ stageId: 'nego', expectedVersion: 1, commandId: expect.stringMatching(/^mv-/) });
+        expect(within(column('nego')).getByTestId('crm-deal-card-d1')).not.toHaveAttribute('aria-busy');
+        expect(columnTotal('new')).toContain('€0');
+        expect(columnTotal('nego')).toContain('€4,650');
+        expect(tile('all')).toContain('€29,950');
+    });
+
     it('puts a stale move back where the server holds the deal', async () => {
         const latest = deal('d1', 'quote', '1250.00', 3);
         fetchMock.mockResolvedValueOnce(
