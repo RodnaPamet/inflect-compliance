@@ -65,6 +65,17 @@ Local measurement, same tree (`cf3e609b`), cold each time:
 | cache on (run 2) | 11,210 MB | 10,533 MB | 327 s | — |
 | cache off | 8,595 MB | 6,753 MB | 258 s | 2.8 min |
 
+On CI, this pull request's first run against `main`'s last run (f0f0a45),
+both cold on the same runner size:
+
+| job | `main` peak `used` | this PR | `main` `next-build` | this PR |
+|---|---|---|---|---|
+| `Build` | 11,975 MB | 8,766 MB | 10,903 MB | 6,394 MB |
+| `E2E bundle` | 12,147 MB | 9,324 MB | 10,992 MB | 6,714 MB |
+
+`Build`'s `next build` step went from 287 s to 171 s. `E2E bundle` had been
+141 MB under its own 12,288 MB ceiling.
+
 With the cache off, the server compilation peaks at 5.9 GB and the client at
 5.8 GB. The build's peak moves to the end, when the three page-data workers
 (about 0.5 GB each) run beside the parent process.
