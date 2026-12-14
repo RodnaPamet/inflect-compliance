@@ -432,6 +432,22 @@ module.exports = {
         // 'edge' for the others — the same discriminator the analyzer itself
         // uses to name its reports.
         const target = options.nextRuntime ? baseConfig : analyzedConfig;
-        return typeof target.webpack === 'function' ? target.webpack(config, options) : config;
+        const out = typeof target.webpack === 'function' ? target.webpack(config, options) : config;
+        // NO PERSISTENT WEBPACK CACHE IN A PRODUCTION BUILD. Next gives every
+        // compilation a filesystem cache with `maxMemoryGenerations: Infinity`
+        // and writes it when the compiler closes. Nothing reads it: CI has not
+        // restored it since #2753 (restoring it cost 7.2 GB), the Docker build
+        // deletes it on the same line it builds (#6178), and the uploaded build
+        // artifact excludes it. Writing it was the build's peak, measured on
+        // 2026-12-14 on main at 1,117 routes:
+        //     cache on    peak used 11937 MB   next-build 11231 MB   352 s
+        //     cache off   peak used  8595 MB   next-build  6753 MB   258 s
+        // The server compilation itself peaks at about 5.9 GB; serialising its
+        // 3.9 GB cache in `webpack-close` held 51 s and another ~5 GB on top,
+        // and the cache grew with every route. The emitted output is the same
+        // (see docs/implementation-notes/2026-12-14-build-memory-no-persistent-cache.md).
+        // `next dev` keeps its cache: `options.dev` is true there.
+        if (!options.dev) out.cache = false;
+        return out;
     },
 };

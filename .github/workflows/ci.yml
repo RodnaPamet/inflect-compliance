@@ -1811,6 +1811,14 @@ jobs:
           # whether the growth is a cache being reintroduced, and read the
           # per-process `[rss]` lines to see whether one process or several
           # are responsible. Those have opposite fixes.
+          #
+          # 2026-12-14: the next creep WAS a cache, written rather than
+          # restored. `main` reached 11975 MB at 1,117 routes because every
+          # build still WROTE webpack's persistent cache (a 3.9 GB server
+          # pack, serialised in `webpack-close`) that nothing restores.
+          # next.config.js now turns it off for production builds; measured
+          # locally, the peak went from 11937 to 8595 MB. See
+          # docs/implementation-notes/2026-12-14-build-memory-no-persistent-cache.md.
           PEAK=$(awk '{ if ($2+0 > m) m = $2+0 } END { print m+0 }' /tmp/mem-samples.log)
           echo "peak_used_MB=${PEAK} ceiling_MB=${MEM_CEILING_MB}"
           if [ "${PEAK}" -gt "${MEM_CEILING_MB}" ]; then

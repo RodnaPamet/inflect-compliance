@@ -81,6 +81,11 @@ ENV NODE_OPTIONS="--max-old-space-size=8192"
 # kilobytes, and Next writes its run-time caches (images, fetch) there
 # itself. The production VM keeps every old copy of this image until it is
 # pruned, so 4 GiB here was 4 GiB of disk per leftover (#6178).
+#
+# Since 2026-12-14 next.config.js turns that cache off for every production
+# build, so `next build` no longer writes `.next/cache/webpack` at all; writing
+# it was the build's memory peak. The `rm` stays as a backstop: if the cache
+# is ever turned back on, it still never reaches the image.
 RUN npx next build --webpack && rm -rf .next/trace .next/cache/webpack
 
 # Build the standalone BullMQ worker + scheduler bundles. esbuild is
