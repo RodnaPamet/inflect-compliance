@@ -35,7 +35,6 @@ export function foldInvoiceReferenceKey(reference: string): string | null {
  */
 export function singleLineText(value: string | null | undefined): string | null {
     if (value === null || value === undefined) return null;
-    // eslint-disable-next-line no-control-regex
     const clean = String(value).normalize('NFKC').replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/gu, ' ').trim();
     return clean.length > 0 ? clean : null;
 }
