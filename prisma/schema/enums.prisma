@@ -2810,20 +2810,47 @@ enum CrmQuotePresentationChannel {
   OTHER
 }
 
-/// Where an accepted quote revision stands in the finance queue (P06.3b).
-/// QUEUED waits for finance; HELD was stopped for review (a price, tax or
-/// buyer error, a duplicate or the customer's change) until finance releases
-/// it. Later phases add the states of invoicing it.
+/// Where an accepted quote revision stands in the finance queue (P06.3b,
+/// P07.1). QUEUED waits for finance; HELD was stopped for review (a price,
+/// tax or buyer error, a duplicate or the customer's change) until finance
+/// releases it. HANDED_OFF was taken to finance's own books by hand (a
+/// handoff file); LINKED names the invoice it became there; IN_REVIEW holds
+/// a conflicting invoice reference until finance decides it. From
+/// HANDED_OFF on, its issuer is fixed.
 enum CrmInvoiceIntentStatus {
   QUEUED
   HELD
+  HANDED_OFF
+  LINKED
+  IN_REVIEW
 }
 
-/// One step of an invoice intent's history (P06.3b).
+/// One step of an invoice intent's history (P06.3b, P07.1).
 enum CrmInvoiceIntentEventKind {
   OFFERED
   HELD
   RELEASED
+  HANDED_OFF
+  LINKED
+  REVIEW_OPENED
+  REVIEW_RESOLVED
+}
+
+/// An external invoice reference's standing on its intent (P07.1). One
+/// EFFECTIVE reference per intent; a conflicting one waits IN_REVIEW until
+/// finance confirms it (the effective one is then SUPERSEDED) or DISMISSES
+/// it. Nothing is deleted.
+enum CrmInvoiceLinkState {
+  EFFECTIVE
+  IN_REVIEW
+  DISMISSED
+  SUPERSEDED
+}
+
+/// What a manual handoff did with one intent it was asked to take (P07.1).
+enum CrmInvoiceHandoffRowOutcome {
+  INCLUDED
+  EXCLUDED
 }
 
 /// Whether a revision's unit prices exclude tax (NET) or include it (GROSS).

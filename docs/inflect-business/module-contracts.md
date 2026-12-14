@@ -229,6 +229,17 @@ stays isolated, and what each module may assume about the others.
   it. A later order or invoice path extends the same intent rather than
   making another. The queue issues no invoice, sends no message and posts
   nothing.
+- **CRM hands invoices to external books by hand (P07.1).** Finance turns
+  queued entries into one instruction each, in a numbered handoff
+  (`crm-invoice-handoff/1`), previews what it would include and why anything
+  is left out, and downloads it as a file to issue the invoices outside
+  Inflect. An entry is handed off once, and the handoff fixes its issuer
+  route for good (`MANUAL` today), so a later route cannot issue it again.
+  Finance then attaches the invoice's external reference by hand (who issued
+  it and its number there); a different reference, or a number another entry
+  already names, waits in review for finance's decision instead of replacing
+  anything. CRM issues no fiscal document, submits nothing to a tax
+  authority and calls no accounting product.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

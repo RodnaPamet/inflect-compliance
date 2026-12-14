@@ -15,7 +15,7 @@ export type IntentWire = Wire<CrmInvoiceIntentView>;
 export type IntentDetailWire = Wire<CrmInvoiceIntentDetail>;
 
 /** The server's statuses and hold reasons, spelled out; a unit test holds them to the server's. */
-export const INTENT_STATUS_VALUES = ['QUEUED', 'HELD'] as const;
+export const INTENT_STATUS_VALUES = ['QUEUED', 'HELD', 'HANDED_OFF', 'LINKED', 'IN_REVIEW'] as const;
 export type IntentStatusValue = (typeof INTENT_STATUS_VALUES)[number];
 export const INTENT_HOLD_REASON_VALUES = ['PRICE_ERROR', 'TAX_ERROR', 'BUYER_DETAILS', 'DUPLICATE', 'CUSTOMER_CHANGE', 'OTHER'] as const;
 export type IntentHoldReasonValue = (typeof INTENT_HOLD_REASON_VALUES)[number];
@@ -23,6 +23,9 @@ export type IntentHoldReasonValue = (typeof INTENT_HOLD_REASON_VALUES)[number];
 export const INTENT_STATUS_VARIANT: Record<IntentStatusValue, StatusBadgeVariant> = {
     QUEUED: 'info',
     HELD: 'warning',
+    HANDED_OFF: 'neutral',
+    LINKED: 'success',
+    IN_REVIEW: 'error',
 };
 
 export const RECONCILIATION_VARIANT: Record<CrmInvoiceIntentDetail['reconciliation']['state'], StatusBadgeVariant> = {
@@ -35,6 +38,19 @@ export const DOCUMENT_STATE_VARIANT: Record<'MATCH' | 'MISSING' | 'ALTERED', Sta
     MISSING: 'error',
     ALTERED: 'error',
 };
+
+/**
+ * The message key naming an event's reason, read by its kind: a hold names a
+ * hold reason, a reference held for review names why, and a decided review
+ * names the decision's reason. `null` for a kind that carries none.
+ */
+export function eventReasonKey(kind: string, reasonCode: string | null): string | null {
+    if (!reasonCode) return null;
+    if (kind === 'HELD') return `crm.finance.holdReason.${reasonCode}`;
+    if (kind === 'REVIEW_OPENED') return `crm.finance.reviewReason.${reasonCode}`;
+    if (kind === 'REVIEW_RESOLVED') return `crm.finance.decisionReason.${reasonCode}`;
+    return null;
+}
 
 /** One page of the queue: the API's default. */
 export const INTENT_PAGE_SIZE = 50;

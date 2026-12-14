@@ -20753,6 +20753,12 @@
       "CRM_INVOICE_INTENT_OFFERED": "Приета оферта е предадена на финансите",
       "CRM_INVOICE_INTENT_HELD": "Запис от финансовата опашка е задържан за преглед",
       "CRM_INVOICE_INTENT_RELEASED": "Запис от финансовата опашка е освободен",
+      "CRM_INVOICE_HANDOFF_CREATED": "Указанията за фактуриране са предадени на финансите",
+      "CRM_INVOICE_HANDOFF_DOWNLOADED": "Предаването за фактуриране е изтеглено",
+      "CRM_INVOICE_REFERENCE_LINKED": "Добавен е номер на фактура",
+      "CRM_INVOICE_REFERENCE_IN_REVIEW": "Номерът на фактура е записан за преглед",
+      "CRM_INVOICE_REFERENCE_CONFIRMED": "Номерът на фактура е потвърден",
+      "CRM_INVOICE_REFERENCE_DISMISSED": "Номерът на фактура е отхвърлен",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Променени настройки за напомняния за задачи"
     },
     "entity": {
@@ -21119,6 +21125,9 @@
       "crm_quote_presentation": "Представяне на оферта",
       "crm_invoice_intent": "Запис от финансовата опашка",
       "crm_invoice_intent_event": "Стъпка във финансовата опашка",
+      "crm_invoice_handoff_batch": "Предаване за фактуриране",
+      "crm_invoice_handoff_row": "Ред от предаване за фактуриране",
+      "crm_invoice_link": "Номер на фактура",
       "task_reminder": "Напомняне за задача"
     }
   },
@@ -23954,7 +23963,10 @@
         },
         "status": {
           "QUEUED": "На опашката",
-          "HELD": "Задържана за преглед"
+          "HELD": "Задържана за преглед",
+          "HANDED_OFF": "Предадена",
+          "LINKED": "С фактура",
+          "IN_REVIEW": "Фактура за преглед"
         },
         "holdReason": {
           "PRICE_ERROR": "Грешка в цената",
@@ -23963,6 +23975,17 @@
           "DUPLICATE": "Дубликат",
           "CUSTOMER_CHANGE": "Промяна от клиента",
           "OTHER": "Друга причина"
+        },
+        "reviewReason": {
+          "REFERENCE_DIFFERS": "Различен номер от добавената фактура",
+          "REFERENCE_ON_ANOTHER_INTENT": "Номерът вече е на друг запис"
+        },
+        "decisionReason": {
+          "PRIOR_REFERENCE_WRONG": "Предишният номер е грешен",
+          "DISTINCT_INVOICES": "Различни фактури от различни издатели",
+          "ENTERED_IN_ERROR": "Въведен по грешка",
+          "DUPLICATE": "Дублиран",
+          "OTHER": "Друго"
         },
         "sheet": {
           "loading": "Офертата се зарежда…",
@@ -24009,7 +24032,11 @@
           "kind": {
             "OFFERED": "Предадена на финансите",
             "HELD": "Задържана",
-            "RELEASED": "Освободена"
+            "RELEASED": "Освободена",
+            "HANDED_OFF": "Предадена за фактуриране",
+            "LINKED": "Добавена е фактура",
+            "REVIEW_OPENED": "Номер на фактура е задържан за преглед",
+            "REVIEW_RESOLVED": "Прегледът е решен"
           }
         },
         "invoiceNote": "Оттук не се издава фактура: финансите я фактурират в своята система.",

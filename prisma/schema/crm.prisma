@@ -1057,25 +1057,37 @@ model CrmInvoiceIntent {
   status               CrmInvoiceIntentStatus @default(QUEUED)
   /// The closed code it was held for (exactly when HELD).
   holdReasonCode       String?
-  /// Optimistic concurrency: every hold and release names the version it read.
+  /// The customer's or the seller's order reference given with the offer
+  /// (P07.1), or null. Frozen with the rest of its terms.
+  orderReference       String?
+  /// The route it is issued through, fixed the first time finance takes it
+  /// (P07.1) and never changed afterwards (trigger): `MANUAL`, finance's own
+  /// books by hand (a handoff file or a reference attached by hand). Null
+  /// exactly while it is QUEUED or HELD.
+  issuer               String?
+  issuerLockedAt       DateTime?
+  /// Optimistic concurrency: every step names the version it read.
   version              Int                    @default(1)
   offeredByUserId      String
   offeredAt            DateTime               @default(now())
   updatedAt            DateTime               @updatedAt
 
-  tenant   Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  revision CrmQuoteRevision        @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
-  events   CrmInvoiceIntentEvent[]
+  tenant       Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  revision     CrmQuoteRevision        @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
+  events       CrmInvoiceIntentEvent[]
+  handoffRows  CrmInvoiceHandoffRow[]
+  links        CrmInvoiceLink[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, revisionId])
   @@index([tenantId, status, offeredAt])
 }
 
-/// One step of an invoice intent's history (P06.3b): offered, held or
-/// released, by whom, with the version it left the intent at. Written once
-/// (trigger; no DELETE for `app_user`); the note is encrypted and in no audit
-/// row.
+/// One step of an invoice intent's history (P06.3b, P07.1): offered, held,
+/// released, handed off, linked to an external invoice, or a conflicting
+/// reference put to review and decided, by whom, with the version it left
+/// the intent at. Written once (trigger; no DELETE for `app_user`); the note
+/// is encrypted and in no audit row.
 model CrmInvoiceIntentEvent {
   id                 String                    @id @default(cuid())
   tenantId           String
@@ -1085,8 +1097,13 @@ model CrmInvoiceIntentEvent {
   toStatus           CrmInvoiceIntentStatus
   /// The intent's version after the step (trigger: the intent's own).
   toVersion          Int
-  /// A hold's closed code.
+  /// A hold's closed code, or a review decision's.
   reasonCode         String?
+  /// The handoff that took it (HANDED_OFF; trigger: one that includes it).
+  batchId            String?
+  /// The external reference the step recorded or decided (LINKED,
+  /// REVIEW_OPENED, REVIEW_RESOLVED; trigger: one of the intent's own).
+  linkId             String?
   /// Why, in the actor's words (encrypted).
   intentNote         String?
   actorUserId        String
@@ -1101,4 +1118,130 @@ model CrmInvoiceIntentEvent {
   @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([tenantId, intentId, toVersion])
+}
+
+/// A manual handoff of invoice intents to finance's own books (P07.1): which
+/// intents finance asked to take, which it took (INCLUDED) and why it left
+/// the others out, the totals per currency, and the SHA-256 of its rows.
+/// Written once (trigger; no DELETE for `app_user`). An intent is included
+/// in one handoff, ever (a partial unique index on its rows), so a replay or
+/// a second handoff produces no second instruction. The file finance
+/// downloads is rendered from these rows and their frozen revisions. Nothing
+/// here issues an invoice: the books are finance's.
+model CrmInvoiceHandoffBatch {
+  id                 String   @id @default(cuid())
+  tenantId           String
+  /// 1, 2, 3… per workspace (`H-0001`).
+  batchNumber        Int
+  /// The handoff contract it was written under (`crm-invoice-handoff/1`).
+  contractVersion    String
+  /// The route it hands to: `MANUAL`.
+  issuer             String
+  /// How many intents it took (at least one).
+  instructionCount   Int
+  /// One entry per currency: `[{ currency, count, netMinor, taxMinor, grossMinor }]`.
+  totalsJson         Json
+  /// SHA-256 of its rows' canonical content (lowercase hex).
+  contentHash        String
+  createdByUserId    String
+  /// The caller's command id, unique per workspace.
+  commandId          String
+  commandFingerprint String
+  createdAt          DateTime @default(now())
+
+  tenant Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rows   CrmInvoiceHandoffRow[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, batchNumber])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, createdAt])
+}
+
+/// One intent a handoff was asked to take (P07.1), in the order asked:
+/// INCLUDED with the figures it carried (trigger: its intent's), or EXCLUDED
+/// with a closed code. An intent is INCLUDED once, ever (partial unique).
+/// Written once.
+model CrmInvoiceHandoffRow {
+  id              String                      @id @default(cuid())
+  tenantId        String
+  batchId         String
+  /// 1..n, the order asked.
+  position        Int
+  /// What the caller named.
+  requestedId     String
+  /// The intent it named, or null when none in the workspace has that id.
+  intentId        String?
+  outcome         CrmInvoiceHandoffRowOutcome
+  /// Why it was left out (exactly when EXCLUDED).
+  exclusionCode   String?
+  /// The intent's figures when it was taken (exactly when INCLUDED).
+  quoteNumber     Int?
+  revisionNumber  Int?
+  currency        String?
+  netMinor        Int?
+  taxMinor        Int?
+  grossMinor      Int?
+  contentHash     String?
+  orderReference  String?
+  createdAt       DateTime                    @default(now())
+
+  tenant Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  batch  CrmInvoiceHandoffBatch @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Cascade)
+  intent CrmInvoiceIntent?      @relation(fields: [tenantId, intentId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, batchId, position])
+  @@index([tenantId, intentId])
+}
+
+/// An invoice an intent became in an external book, as finance recorded it
+/// by hand (P07.1): who issued it there, its number or id there, and the
+/// time that record carries. One EFFECTIVE reference per intent, and a
+/// reference is effective on one intent (partial uniques); a conflicting one
+/// waits IN_REVIEW, one at a time per intent, until finance confirms it (the
+/// effective one is then SUPERSEDED) or dismisses it. Only its state and the
+/// stamps of the decision move (trigger); nothing is deleted, so the history
+/// of every external document survives. A CRM link issues nothing.
+model CrmInvoiceLink {
+  id                   String              @id @default(cuid())
+  tenantId             String
+  intentId             String
+  /// How it was recorded: `MANUAL` (attached by finance).
+  linkSource           String
+  /// Who issued the invoice outside Inflect, as finance named it (an
+  /// accounting product or an accountant), and its folded key.
+  externalIssuer       String
+  externalIssuerKey    String
+  /// The invoice's number or id there, as finance read it, and its folded key.
+  externalReference    String
+  externalReferenceKey String
+  /// The time the external record carries.
+  sourceTimestamp      DateTime
+  state                CrmInvoiceLinkState
+  /// Why it entered review (`REFERENCE_DIFFERS`, `REFERENCE_ON_ANOTHER_INTENT`), or null.
+  reviewReasonCode     String?
+  /// The other intent its reference was effective on when it entered review.
+  conflictingIntentId  String?
+  /// The reviewer's own reference or note (encrypted, in no audit row).
+  linkNote             String?
+  recordedByUserId     String
+  recordedAt           DateTime            @default(now())
+  /// The decision that settled it (confirmed, dismissed or superseded).
+  settledByUserId      String?
+  settledAt            DateTime?
+  settleReasonCode     String?
+  /// The reference that superseded it (exactly when SUPERSEDED).
+  supersededByLinkId   String?
+  /// The caller's command id for the attach, unique per workspace.
+  commandId            String
+  commandFingerprint   String
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  intent CrmInvoiceIntent @relation(fields: [tenantId, intentId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, intentId, state])
+  @@index([tenantId, externalReferenceKey, state])
 }

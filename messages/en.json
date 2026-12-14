@@ -20753,6 +20753,12 @@
       "CRM_INVOICE_INTENT_OFFERED": "CRM accepted quote handed to finance",
       "CRM_INVOICE_INTENT_HELD": "CRM finance queue entry held for review",
       "CRM_INVOICE_INTENT_RELEASED": "CRM finance queue entry released",
+      "CRM_INVOICE_HANDOFF_CREATED": "CRM invoice instructions handed off",
+      "CRM_INVOICE_HANDOFF_DOWNLOADED": "CRM invoice handoff downloaded",
+      "CRM_INVOICE_REFERENCE_LINKED": "CRM invoice reference attached",
+      "CRM_INVOICE_REFERENCE_IN_REVIEW": "CRM invoice reference recorded for review",
+      "CRM_INVOICE_REFERENCE_CONFIRMED": "CRM invoice reference confirmed",
+      "CRM_INVOICE_REFERENCE_DISMISSED": "CRM invoice reference dismissed",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21119,6 +21125,9 @@
       "crm_quote_presentation": "CRM quote presentation",
       "crm_invoice_intent": "CRM finance queue entry",
       "crm_invoice_intent_event": "CRM finance queue step",
+      "crm_invoice_handoff_batch": "CRM invoice handoff",
+      "crm_invoice_handoff_row": "CRM invoice handoff row",
+      "crm_invoice_link": "CRM invoice reference",
       "task_reminder": "Task reminder"
     }
   },
@@ -23954,7 +23963,10 @@
         },
         "status": {
           "QUEUED": "In the queue",
-          "HELD": "Held for review"
+          "HELD": "Held for review",
+          "HANDED_OFF": "Handed off",
+          "LINKED": "Invoice attached",
+          "IN_REVIEW": "Invoice in review"
         },
         "holdReason": {
           "PRICE_ERROR": "Price error",
@@ -23963,6 +23975,17 @@
           "DUPLICATE": "Duplicate",
           "CUSTOMER_CHANGE": "Customer change",
           "OTHER": "Another reason"
+        },
+        "reviewReason": {
+          "REFERENCE_DIFFERS": "A different number from the invoice attached",
+          "REFERENCE_ON_ANOTHER_INTENT": "The number is already on another entry"
+        },
+        "decisionReason": {
+          "PRIOR_REFERENCE_WRONG": "The earlier number was wrong",
+          "DISTINCT_INVOICES": "Different invoices from different issuers",
+          "ENTERED_IN_ERROR": "Entered in error",
+          "DUPLICATE": "A duplicate",
+          "OTHER": "Other"
         },
         "sheet": {
           "loading": "Loading the quote…",
@@ -24009,7 +24032,11 @@
           "kind": {
             "OFFERED": "Handed to finance",
             "HELD": "Held",
-            "RELEASED": "Released"
+            "RELEASED": "Released",
+            "HANDED_OFF": "Handed off for invoicing",
+            "LINKED": "Invoice attached",
+            "REVIEW_OPENED": "Invoice reference held for review",
+            "REVIEW_RESOLVED": "Review decided"
           }
         },
         "invoiceNote": "Nothing here issues an invoice: finance invoices it in its own system.",

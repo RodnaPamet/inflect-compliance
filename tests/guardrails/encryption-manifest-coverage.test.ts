@@ -130,6 +130,21 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'CrmInvoiceIntentEvent.reasonCode':
         'The hold reason a finance queue step recorded (Inflect Business P06.3b): the same closed list, pinned by ' +
         'the event CHECK, never free text; the step\'s note is the encrypted intentNote.',
+    'CrmInvoiceHandoffBatch.contentHash':
+        'The SHA-256 of a handoff\'s rows (Inflect Business P07.1): an identifier, never the content, CHECKed to ' +
+        'lowercase hex; plaintext so the stored rows can be re-hashed and compared with it.',
+    'CrmInvoiceHandoffRow.contentHash':
+        'The accepted revision\'s content hash an instruction was handed off on (Inflect Business P07.1): an ' +
+        'identifier, never the content. Plaintext because the row trigger compares it with the intent\'s own hash ' +
+        'by equality, and the download refuses a revision whose hash no longer matches it.',
+    'CrmInvoiceLink.reviewReasonCode':
+        'Why an invoice reference waits in review (Inflect Business P07.1): a code from a closed list ' +
+        '(REFERENCE_DIFFERS, REFERENCE_ON_ANOTHER_INTENT) that a CHECK pins, never free text; the note beside it ' +
+        'is the encrypted linkNote.',
+    'CrmInvoiceLink.settleReasonCode':
+        'Why an invoice reference was dismissed or superseded (Inflect Business P07.1): a code from a closed list ' +
+        '(PRIOR_REFERENCE_WRONG, ENTERED_IN_ERROR, DUPLICATE, OTHER) that a CHECK pins, never free text; the ' +
+        'decision\'s note is the encrypted CrmInvoiceIntentEvent.intentNote.',
     'TenantSkillVersion.contentHash':
         'A `sha256:` digest of the instructions, CHECKed to that format — an identifier, not content. ' +
         'It must be plaintext: the evaluation set names it, the run pin records it, the approval ' +
