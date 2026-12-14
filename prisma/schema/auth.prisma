@@ -452,6 +452,9 @@ model Tenant {
   crmQuotePresentations             CrmQuotePresentation[]
   crmInvoiceIntents                 CrmInvoiceIntent[]
   crmInvoiceIntentEvents            CrmInvoiceIntentEvent[]
+  crmInvoiceHandoffBatches          CrmInvoiceHandoffBatch[]
+  crmInvoiceHandoffRows             CrmInvoiceHandoffRow[]
+  crmInvoiceLinks                   CrmInvoiceLink[]
   taskReminders                     TaskReminder[]
 }
 

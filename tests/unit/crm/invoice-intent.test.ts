@@ -70,7 +70,9 @@ describe('the closed vocabularies', () => {
     it('the statuses are the database enum, in the schema and the usecase alike', () => {
         expect([...CRM_INVOICE_INTENT_STATUS_VALUES].sort()).toEqual(Object.values(CrmInvoiceIntentStatus).sort());
         expect([...CRM_INVOICE_INTENT_STATUSES].sort()).toEqual(Object.values(CrmInvoiceIntentStatus).sort());
-        expect(Object.values(CrmInvoiceIntentEventKind).sort()).toEqual(['HELD', 'OFFERED', 'RELEASED']);
+        expect(Object.values(CrmInvoiceIntentEventKind).sort()).toEqual(
+            ['HANDED_OFF', 'HELD', 'LINKED', 'OFFERED', 'RELEASED', 'REVIEW_OPENED', 'REVIEW_RESOLVED'],
+        );
     });
 
     it('the hold reasons are the CHECK’s list, in the schema and the usecase alike', () => {

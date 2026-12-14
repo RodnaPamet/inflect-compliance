@@ -1,8 +1,9 @@
 /**
- * Request shapes of CRM's finance queue (Inflect Business P06.3b). Every body
- * is strict: a member the route does not take is a 400, never ignored, so a
- * body cannot name an amount, a digest, a status or a workspace. An offer
- * names revisions only; the server copies their figures.
+ * Request shapes of CRM's finance queue (Inflect Business P06.3b) and its
+ * handoff to external books (P07.1). Every body is strict: a member the route
+ * does not take is a 400, never ignored, so a body cannot name an amount, a
+ * digest, a status, an issuer route or a workspace. An offer names revisions
+ * only, and a handoff names intents only; the server copies their figures.
  */
 import { z } from 'zod';
 import type { CrmInvoiceIntentStatus } from '@prisma/client';
@@ -11,7 +12,7 @@ const id = z.string().min(1).max(64);
 const commandKey = z.string().max(200);
 
 /** Spelled out so a request never depends on which build of the client runs; a unit test holds them to the enum and the CHECK. */
-export const CRM_INVOICE_INTENT_STATUS_VALUES = ['QUEUED', 'HELD'] as const satisfies readonly CrmInvoiceIntentStatus[];
+export const CRM_INVOICE_INTENT_STATUS_VALUES = ['QUEUED', 'HELD', 'HANDED_OFF', 'LINKED', 'IN_REVIEW'] as const satisfies readonly CrmInvoiceIntentStatus[];
 export const CRM_INVOICE_INTENT_HOLD_REASON_VALUES = ['PRICE_ERROR', 'TAX_ERROR', 'BUYER_DETAILS', 'DUPLICATE', 'CUSTOMER_CHANGE', 'OTHER'] as const;
 
 /** Offer 1 to 20 accepted revisions to finance; the PDF language stored with them if none is yet. */
@@ -19,6 +20,8 @@ export const CrmInvoiceIntentOfferBody = z
     .object({
         revisionIds: z.array(id).min(1).max(20),
         documentLocale: z.enum(['bg', 'en']).optional(),
+        /** P07.1: an optional order reference per revision named above (one line, up to 100 characters). */
+        orderReferences: z.record(id, z.string().max(400)).optional(),
     })
     .strict();
 
@@ -46,6 +49,59 @@ export const CrmInvoiceIntentHoldBody = z
 /** Release a held entry back to the queue (finance only). */
 export const CrmInvoiceIntentReleaseBody = z
     .object({
+        note: z.string().max(4000).optional(),
+        expectedVersion: z.number().int().min(1),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/** P07.1: the review decisions and their reasons, spelled out as the usecase and the CHECK hold them. */
+export const CRM_INVOICE_REVIEW_DECISION_VALUES = ['CONFIRM', 'DISMISS'] as const;
+export const CRM_INVOICE_REVIEW_REASON_VALUES = ['PRIOR_REFERENCE_WRONG', 'DISTINCT_INVOICES', 'ENTERED_IN_ERROR', 'DUPLICATE', 'OTHER'] as const;
+
+/** Plan, or make, a handoff of 1 to 100 finance queue entries, in this order. */
+export const CrmInvoiceHandoffPreviewBody = z
+    .object({
+        intentIds: z.array(id).min(1).max(100),
+    })
+    .strict();
+
+export const CrmInvoiceHandoffCommitBody = z
+    .object({
+        intentIds: z.array(id).min(1).max(100),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/** The handoff list's page. */
+export const CrmInvoiceHandoffListQuery = z
+    .object({
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+        cursor: z.string().max(100).optional(),
+    })
+    .strip();
+
+/** Attach the external invoice finance confirmed: who issued it, its number there and the time its record carries. */
+export const CrmInvoiceReferenceBody = z
+    .object({
+        externalIssuer: z.string().max(400),
+        externalReference: z.string().max(400),
+        sourceTimestamp: z.string().max(40),
+        note: z.string().max(4000).optional(),
+        expectedVersion: z.number().int().min(1),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/** Confirm or dismiss the reference an entry in review waits on (`OTHER` needs a note). */
+export const CrmInvoiceReviewBody = z
+    .object({
+        linkId: id,
+        decision: z.enum(CRM_INVOICE_REVIEW_DECISION_VALUES),
+        reasonCode: z.enum(CRM_INVOICE_REVIEW_REASON_VALUES),
         note: z.string().max(4000).optional(),
         expectedVersion: z.number().int().min(1),
         /** Or the `Idempotency-Key` header. */

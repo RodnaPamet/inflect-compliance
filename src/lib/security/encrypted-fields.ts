@@ -766,6 +766,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P06.3b — why a finance queue entry was held or released, in the
     // seller's or finance's own words.
     CrmInvoiceIntentEvent: ['intentNote'],
+    // P07.1 — finance's own note on an external invoice reference it
+    // attached or reviewed (the reference itself stays plaintext: it is
+    // compared and kept unique).
+    CrmInvoiceLink: ['linkNote'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

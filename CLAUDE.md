@@ -5600,6 +5600,49 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   again. Neither moves a written revision: it keeps the price and seller
   it was written with, and a submission records the limits it was judged
   by, so a changed limit applies from the next submission.
+- **CRM's handoff to external books** (P07.1, `CrmInvoiceHandoffBatch` /
+  `CrmInvoiceHandoffRow` / `CrmInvoiceLink`, `usecases/crm/invoice-{handoffs,links}.ts`,
+  `src/lib/crm/invoice-reference.ts`, routes `crm/finance/handoffs…`,
+  `crm/finance/intents/[intentId]/{references,review}`). Finance (a person
+  holding `crm.finance_review`, never a key) turns queued intents into ONE
+  INSTRUCTION each, in a numbered handoff (`H-0001`, contract
+  `crm-invoice-handoff/1`): the preview plans 1 to 100 ids in order, INCLUDED
+  or EXCLUDED with a closed code (`NOT_FOUND`, `HELD`, `HANDED_OFF`, `LINKED`,
+  `IN_REVIEW`, `NEEDS_REVIEW` when `reconcileWith` is not RECONCILED), from
+  three batched reads. The commit takes the workspace's handoff advisory lock,
+  replays a command id for the same person and ids (409
+  `CRM_INVOICE_HANDOFF_COMMAND_REUSED` otherwise), locks the named intents
+  `FOR UPDATE` in id order, plans again, refuses an empty plan (409
+  `CRM_INVOICE_HANDOFF_EMPTY`), and writes the batch, its rows, every
+  included intent's QUEUED to HANDED_OFF move and one `HANDED_OFF` event each.
+  The move fixes the intent's `issuer` to `MANUAL` FOR GOOD (CHECK: an issuer
+  exactly past QUEUED/HELD; trigger: set once), so an instruction stays with
+  its original issuer; an intent is in at most one handoff (partial unique on
+  INCLUDED rows), and a batch and its rows are written once (triggers; no
+  UPDATE or DELETE for `app_user`), its instruction count checked at commit
+  by a deferred constraint trigger. The CSV download re-reads each revision
+  and refuses one that no longer checks out (409
+  `CRM_INVOICE_HANDOFF_ALTERED`); cells go through `toCsv`. Finance then
+  attaches the invoice's external reference by hand, only on a HANDED_OFF or
+  LINKED intent (usecase and the link trigger): issuer and number compared by
+  folded keys; the same reference again is `UNCHANGED` (no write); a different
+  one on a linked intent (`REFERENCE_DIFFERS`), or a number effective on
+  another intent of any issuer (`REFERENCE_ON_ANOTHER_INTENT`), is recorded
+  IN_REVIEW and the intent waits IN_REVIEW, never replacing anything. One
+  reference is EFFECTIVE per intent and per issuer and number in the
+  workspace (partial uniques), recording takes an advisory lock per number
+  before the intent's row lock, and a reference is never rewritten: only its
+  state and the decision's stamps move once (trigger). A review decision
+  CONFIRMS (the earlier effective reference is SUPERSEDED by it, first;
+  refused while another intent's reference from the same issuer holds the
+  number, 409 `CRM_INVOICE_REFERENCE_TAKEN`) or DISMISSES (back to LINKED, or
+  HANDED_OFF), each with a closed reason (`OTHER` needs a note). The link's
+  note is encrypted, so no audit row carries it, and the usecases' own audit
+  rows name the batch, the intent and the link by id only.
+  Nothing issues a fiscal document, sends anything, posts to a ledger or
+  calls a provider. An offer may carry an optional `orderReferences` entry
+  per revision (one line, up to 100 characters), frozen on the intent and
+  copied to its handoff row.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

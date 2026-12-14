@@ -29,6 +29,7 @@ import { QuoteLinesTable } from '../quotes/QuoteLinesTable';
 import { formatQuoteMinor, formatQuoteMoney } from '../quotes/quote-ui';
 import {
     DOCUMENT_STATE_VARIANT,
+    eventReasonKey,
     INTENT_STATUS_VARIANT,
     RECONCILIATION_VARIANT,
     shortDigest,
@@ -221,16 +222,19 @@ export function IntentSheet({
                                     {t('crm.finance.history.title')}
                                 </Heading>
                                 <ol className="space-y-compact" id="crm-finance-history">
-                                    {[...data.events].reverse().map((e) => (
-                                        <ShadedRow as="li" key={e.id} className="space-y-tight text-sm">
-                                            <p className="font-medium text-content-default">{t(`crm.finance.history.kind.${e.kind}`)}</p>
-                                            <p className="text-xs text-content-muted">
-                                                {formatDateTime(e.createdAt)} · {memberName(e.actorUserId) ?? t('crm.common.unknownMember')}
-                                            </p>
-                                            {e.reasonCode && <p className="text-xs text-content-muted">{t(`crm.finance.holdReason.${e.reasonCode}`)}</p>}
-                                            {e.note && <p className="whitespace-pre-wrap break-words text-content-default">{e.note}</p>}
-                                        </ShadedRow>
-                                    ))}
+                                    {[...data.events].reverse().map((e) => {
+                                        const reasonKey = eventReasonKey(e.kind, e.reasonCode);
+                                        return (
+                                            <ShadedRow as="li" key={e.id} className="space-y-tight text-sm">
+                                                <p className="font-medium text-content-default">{t(`crm.finance.history.kind.${e.kind}`)}</p>
+                                                <p className="text-xs text-content-muted">
+                                                    {formatDateTime(e.createdAt)} · {memberName(e.actorUserId) ?? t('crm.common.unknownMember')}
+                                                </p>
+                                                {reasonKey && <p className="text-xs text-content-muted">{t(reasonKey)}</p>}
+                                                {e.note && <p className="whitespace-pre-wrap break-words text-content-default">{e.note}</p>}
+                                            </ShadedRow>
+                                        );
+                                    })}
                                 </ol>
                             </section>
 

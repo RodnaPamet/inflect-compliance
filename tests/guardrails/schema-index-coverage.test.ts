@@ -700,6 +700,18 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'status, ORDER BY offeredAt DESC, id DESC, keyset paged, take 101), served by [tenantId, status, offeredAt]; a ' +
         'revision\'s entry is read by the unique [tenantId, revisionId] and the quote page\'s by quoteId within one ' +
         'workspace\'s handful of accepted quotes.',
+    CrmInvoiceHandoffBatch:
+        'usecases/crm/invoice-handoffs.ts lists a workspace\'s handoffs newest first (equality on tenantId, ORDER BY ' +
+        'createdAt DESC, id DESC, keyset paged, take 101), served by [tenantId, createdAt]; a replayed command is read ' +
+        'by the unique [tenantId, commandId] and the next number by the unique [tenantId, batchNumber].',
+    CrmInvoiceHandoffRow:
+        'usecases/crm/invoice-handoffs.ts reads one handoff\'s rows in order (equality on tenantId and batchId, ORDER ' +
+        'BY position, take 100), served by the unique [tenantId, batchId, position]; an entry\'s own row is read by ' +
+        '[tenantId, intentId].',
+    CrmInvoiceLink:
+        'usecases/crm/invoice-intents.ts reads one entry\'s references newest first (equality on tenantId and ' +
+        'intentId, take 50), served by [tenantId, intentId, state]; invoice-links.ts finds a number effective ' +
+        'elsewhere by [tenantId, externalReferenceKey, state] and a replayed command by the unique [tenantId, commandId].',
     CrmInvoiceIntentEvent:
         'usecases/crm/invoice-intents.ts reads one entry\'s history in order (equality on tenantId and intentId, ORDER ' +
         'BY toVersion, take 500), served by the unique [tenantId, intentId, toVersion]; a replayed command is read by ' +

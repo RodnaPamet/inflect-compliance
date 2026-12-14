@@ -257,6 +257,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // releases nothing of A's finance queue.
     CrmInvoiceIntent: 'tests/integration/crm-invoice-intents.test.ts',
     CrmInvoiceIntentEvent: 'tests/integration/crm-invoice-intents.test.ts',
+    // P07.1 — another workspace holding CRM previews, hands off, downloads,
+    // links and reviews nothing of A's.
+    CrmInvoiceHandoffBatch: 'tests/integration/crm-invoice-handoffs.test.ts',
+    CrmInvoiceHandoffRow: 'tests/integration/crm-invoice-handoffs.test.ts',
+    CrmInvoiceLink: 'tests/integration/crm-invoice-handoffs.test.ts',
     // P05.3 — a task reminder: another workspace holding the same module
     // reads none, settles none and writes none for a task it does not hold.
     TaskReminder: 'tests/integration/task-reminders.test.ts',
