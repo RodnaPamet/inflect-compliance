@@ -134,7 +134,7 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'Policy', 'PolicyAcknowledgement', 'PolicyAcknowledgementAssignment', 'PolicyApproval',
         'PolicyControlLink', 'PolicyEvidenceItem', 'PolicyTemplate', 'PolicyVersion',
     ],
-    'tasks.view': ['Task', 'TaskComment', 'TaskKeySequence', 'TaskLink', 'TaskWatcher', 'Issue'],
+    'tasks.view': ['Task', 'TaskComment', 'TaskKeySequence', 'TaskLink', 'TaskReminder', 'TaskWatcher', 'Issue'],
     'audits.view': [
         'Audit', 'AuditChecklistItem', 'AuditCycle', 'AuditPack', 'AuditPackItem',
         'AuditPackShare', 'AuditPackShareComment', 'AuditWorkpaper', 'AuditWorkpaperFinding',
