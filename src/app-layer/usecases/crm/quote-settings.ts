@@ -10,7 +10,7 @@ import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
-import { badRequest } from '@/lib/errors/types';
+import { badRequest, internal } from '@/lib/errors/types';
 import { formatBpAsPercent } from '@/lib/crm/quote-pricing';
 import type { QuoteSellerSnapshot } from '@/lib/crm/quote-content';
 import { assertCrm } from './policy';
@@ -79,7 +79,7 @@ function toView(row: SettingsRow): CrmQuoteSettingsView {
 export async function ensureQuoteSettingsInTx(db: PrismaTx, ctx: RequestContext): Promise<SettingsRow> {
     await db.crmQuoteSettings.createMany({ data: [{ tenantId: ctx.tenantId }], skipDuplicates: true });
     const row = await db.crmQuoteSettings.findFirst({ where: { tenantId: ctx.tenantId }, select: settingsSelect });
-    if (!row) throw new Error('CRM quote settings missing after their insert');
+    if (!row) throw internal('CRM quote settings missing after their insert');
     return row;
 }
 
