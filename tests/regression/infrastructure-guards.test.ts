@@ -154,6 +154,8 @@ const EXPECTED_SCHEDULED_JOB_NAMES: readonly string[] = [
     'sharepoint-subscription-renew',
     'sla-monitor',
     'task-due-notification',
+    'task-reminder-dispatch',
+    'task-reminder-rebuild',
     'vendor-monitoring',
 ];
 

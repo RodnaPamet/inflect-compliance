@@ -17,6 +17,7 @@ import { localizedNotificationTitle } from '@/lib/notifications/agentic-titles';
 import { localizedNotificationBody } from '@/lib/notifications/agentic-bodies';
 import { localizedStockNotification } from '@/lib/notifications/stock-notifications';
 import { RequestStatusBellsSwitch } from '@/components/notifications/RequestStatusBellsSwitch';
+import { TaskReminderSettings } from '@/components/notifications/TaskReminderSettings';
 
 type Notification = {
     id: string;
@@ -117,6 +118,7 @@ export default function NotificationsPage() {
                 description={t('description')}
             />
             <RequestStatusBellsSwitch url={apiUrl('/notifications/request-status-bells')} />
+            <TaskReminderSettings url={apiUrl('/notifications/task-reminders')} />
             <div className="space-y-tight">
                 {failed ? (
                     <div role="alert" className={cn(cardVariants({ density: 'spacious' }), 'text-center text-content-error')}>{t('loadError')}</div>

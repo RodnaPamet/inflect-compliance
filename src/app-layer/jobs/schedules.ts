@@ -11,6 +11,8 @@
  *   - notification-outbox-flush: every 10 min (drain the email outbox)
  *   - audit-outbox-flush:      every 5 min (replay queued audit entries)
  *   - module-outbox-dispatch:  every minute (publish committed module events)
+ *   - task-reminder-dispatch:  every minute (send due module task reminders)
+ *   - task-reminder-rebuild:   daily 03:40 UTC (re-derive waiting task reminders)
  *   - data-lifecycle:          daily at 03:00 UTC (purge + retention)
  *   - policy-review-reminder:  daily at 08:00 UTC (overdue review audit)
  *   - task-due-notification:   daily at 08:00 local (NOTIFICATIONS_TZ) (in-app task deadline reminders)
@@ -147,6 +149,25 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         // under newer rules, and stops.
         pattern: '* * * * *',
         description: 'Publish committed module (CRM/ERP) events to their consumer jobs, once, while the workspace holds the module; hold back the rest with a reason; report published events never consumed; delete consumed events after 30 days.',
+        defaultPayload: {},
+    },
+    {
+        name: 'task-reminder-dispatch',
+        // Every minute (Inflect Business P05.3): a reminder is planned an hour
+        // before a timed deadline, so a minute late is the most it may be. A
+        // pass with nothing due reads one indexed page and stops.
+        pattern: '* * * * *',
+        description: 'Send the module task reminders whose time has come, as in-app notices, one per task, due version and channel, each decided again as its recipient: only the current assignee, only the current due version, never after the deadline, never inside their quiet hours. External email stays off.',
+        defaultPayload: {},
+    },
+    {
+        name: 'task-reminder-rebuild',
+        // Daily at 03:40 UTC, off the hour and clear of the 03:00 identity
+        // sync: re-derive waiting reminders from the current task versions,
+        // which catches a person removed from a workspace or a module key
+        // withdrawn, and repairs the rows after dispatch was paused.
+        pattern: '40 3 * * *',
+        description: 'Re-derive every waiting module task reminder from the tasks as they now are, as each assignee: plan the ones missing, re-time the ones whose person changed zone or quiet hours, and decline those of a person who left or no longer reads the module.',
         defaultPayload: {},
     },
     {

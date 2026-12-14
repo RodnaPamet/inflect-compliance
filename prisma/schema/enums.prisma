@@ -2856,3 +2856,22 @@ enum CrmStageChangeKind {
   CORRECTED
   MIGRATED
 }
+
+/// How a task reminder reaches its person (Inflect Business P05.3). Only
+/// IN_APP is written: a CHECK on `TaskReminder` refuses EMAIL until a
+/// migration lifts it, so external email stays off by construction.
+enum TaskReminderChannel {
+  IN_APP
+  EMAIL
+}
+
+/// Where a task reminder stands (Inflect Business P05.3). PENDING waits for
+/// its time; SENT wrote its one notice; CANCELLED was withdrawn by a change
+/// to the task (closed, moved, unassigned); SKIPPED was declined when due
+/// (the recipient could no longer read the task, the deadline had passed).
+enum TaskReminderStatus {
+  PENDING
+  SENT
+  CANCELLED
+  SKIPPED
+}

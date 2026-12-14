@@ -25,7 +25,7 @@ import { allCallExpressionsOf, codeOf } from '../helpers/source-blocks';
 
 const ROOT = path.resolve(__dirname, '../..');
 const CLIENTS = ['prisma', 'prismaRead'];
-const DELEGATES = ['task', 'taskLink', 'taskComment', 'taskWatcher'];
+const DELEGATES = ['task', 'taskLink', 'taskComment', 'taskWatcher', 'taskReminder'];
 const READS = ['findMany', 'findFirst', 'findFirstOrThrow', 'findUnique', 'findUniqueOrThrow', 'count', 'groupBy', 'aggregate'];
 
 const files = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })

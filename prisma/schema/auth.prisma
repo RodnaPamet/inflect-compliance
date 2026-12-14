@@ -441,6 +441,7 @@ model Tenant {
   crmDeals                          CrmDeal[]
   crmStageChanges                   CrmStageChange[]
   crmPrivateNotes                   CrmPrivateNote[]
+  taskReminders                     TaskReminder[]
 }
 
 // Hub-and-spoke organization layer (Epic O-1).

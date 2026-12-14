@@ -90,6 +90,8 @@ model Task {
   comments                  TaskComment[]
   links                     TaskLink[]
   watchers                  TaskWatcher[]
+  /// A module task's deadline reminders, one per due version and channel (P05.3).
+  reminders                 TaskReminder[]
   // Vulnerabilities whose remediation this task drives (triage flow).
   // `AssetVulnerability.remediationTaskId` → SetNull on task delete.
   remediatedVulnerabilities AssetVulnerability[] @relation("VulnerabilityRemediation")
@@ -195,4 +197,45 @@ model TaskWatcher {
 
   @@unique([taskId, userId])
   @@index([tenantId, taskId])
+}
+
+/// One reminder of a module task's deadline (Inflect Business P05.3, U23).
+///
+/// It is the outbox of the reminder notice: written in the transaction of
+/// the task change that makes it due (`usecases/task-reminders.ts`), keyed on
+/// task, due version and channel, so a moved deadline can never fire the old
+/// one's reminder and a repeated dispatch writes one notice. The dispatcher
+/// (`jobs/task-reminder-dispatch.ts`) sends it as the person it names, after
+/// reading the task again: a closed, moved or reassigned task, a recipient who
+/// can no longer read it, or a passed deadline sends nothing.
+///
+/// Module tasks only: a legacy task keeps the daily due-window notices.
+model TaskReminder {
+  id              String              @id @default(cuid())
+  tenantId        String
+  taskId          String
+  dueVersion      Int
+  channel         TaskReminderChannel @default(IN_APP)
+  /// The task's module, so a pass knows which module to act under.
+  sourceModule    GrantedModule
+  /// The task's assignee when it was planned. No foreign key: a removed
+  /// person is a recipient the dispatcher declines, never a cascade.
+  recipientUserId String
+  fireAt          DateTime
+  status          TaskReminderStatus  @default(PENDING)
+  /// Why it was cancelled or skipped, as a code.
+  outcome         String?
+  settledAt       DateTime?
+  /// The notice it wrote, once SENT.
+  notificationId  String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  task   Task   @relation(fields: [taskId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, taskId, dueVersion, channel])
+  @@index([tenantId, status, fireAt])
+  @@index([status, fireAt])
+  @@index([tenantId, recipientUserId, status])
 }

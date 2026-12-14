@@ -382,6 +382,8 @@
     "subflow-dispatch": {"owner": "PLATFORM"},
     "sync-pull": {"owner": "PLATFORM"},
     "task-due-notification": {"owner": "PLATFORM", "note": "See page:tasks: it notifies the tasks of every module."},
+    "task-reminder-dispatch": {"owner": "PLATFORM", "note": "P05.3: sends the deadline reminders of every module's tasks, as each recipient."},
+    "task-reminder-rebuild": {"owner": "PLATFORM", "note": "P05.3: rebuilds waiting task reminders from the current task versions."},
     "tenant-dek-rotation": {"owner": "PLATFORM"},
     "vendor-monitoring": {"owner": "GRC"},
     "vendor-renewal-check": {"owner": "GRC"}

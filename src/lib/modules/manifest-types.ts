@@ -77,6 +77,12 @@ export interface GrantedModuleManifest {
     readonly jobs: readonly string[];
     /** The search providers it feeds into the shared search (each checks the grant). */
     readonly search: readonly string[];
+    /**
+     * Where a person opens one of its tasks (P05.3): one of its `pages`, which
+     * opens the task named by `?task=<id>`. A reminder's notice links there.
+     * `null` for a module with no task screens yet.
+     */
+    readonly taskPage: string | null;
 }
 
 /** A module that is the product as it is, gated by the edition. */

@@ -1299,6 +1299,15 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'read per item through a tenant-leading composite on each target column ([tenantId, <target>Id, createdAt]) and per thread through [tenantId, parentId]; no curated list composite needed.',
     TaskWatcher:
         'join table — fetched by tenantId plus a leading-indexed FK; Layers A/B cover its query shapes; no curated composite index needed.',
+    TaskReminder:
+        'Inflect Business P05.3. The sync reads one transaction\'s tasks\' rows by [tenantId, taskId IN (...)], led by the ' +
+        'unique [tenantId, taskId, dueVersion, channel], take tasks x 4; a preference change reads the person\'s waiting ' +
+        'rows by [tenantId, recipientUserId, status], its own index, take 500; the rebuild reads one workspace\'s waiting ' +
+        'rows by [tenantId, status, fireAt], take 5,000; the dispatcher reads across workspaces by [status, fireAt], take ' +
+        '200. No page lists reminders.',
+    UserNotificationPreference:
+        'Read for a known set of people in one workspace (the reminder sync and settings, P05.3) by tenantId and userId ' +
+        'IN (...), take that many; the unique [userId, tenantId] and @@index([tenantId]) serve it, and nothing is sorted.',
     TenantApiKey:
         'filtered only by tenantId plus leading-indexed FK / status columns — Layers A/B cover its query shapes; no curated composite index needed today.',
     TenantCustomRole:

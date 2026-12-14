@@ -129,6 +129,7 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/usecases/task', reason: 'The task engine: create, assign, link (TaskLink), status, comments, watchers.' },
     { path: 'src/app-layer/usecases/task-checklist', reason: "A task's checklist items, re-exported by the task usecases." },
     { path: 'src/app-layer/usecases/task-module', reason: "A module's own tasks (P05.1b): the one writer of a task with a sourceModule, called inside the module's transaction." },
+    { path: 'src/app-layer/usecases/task-reminders', reason: "Task reminders (P05.3): a person's own reminder time zone, which a module's day view reads." },
     { path: 'src/app-layer/repositories/TaskRepository', reason: "Task writes inside a module's own transaction; key minting lives here. A caller asserts policies/task.policies and writes the task's audit row, as the usecase does." },
     { path: 'src/app-layer/policies/task.policies', reason: 'Who may read, write, create, assign and comment on tasks.' },
     { path: 'src/app-layer/domain/task-status', reason: 'Task status values and the transition check.' },
