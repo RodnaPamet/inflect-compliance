@@ -5493,6 +5493,39 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   brake on PRESENT and ACCEPT. A read carries the decision panel
   (`quoteDecisionPanelInTx`): the approval need, the decisions and
   `canDecide`, computed as the usecase decides.
+- **CRM's quote documents, customer links and presentation log** (P06.3a,
+  `CrmQuoteDocument` / `CrmQuoteDocumentLink` / `CrmQuotePresentation`,
+  `src/lib/crm/quote-document/`, `usecases/crm/quote-{documents,document-public,presentations}.ts`).
+  A revision prints as a PDF in Bulgarian or English (pdfkit with an
+  embedded Cyrillic font, `issuedAt` = the revision's `createdAt`, so the
+  bytes are deterministic). A revision never approved prints as a
+  watermarked DRAFT and is never stored; an approved one is an OFFER,
+  rendered once per language, written to the object store OUTSIDE the
+  transaction and recorded (a `FileRecord` and a `CrmQuoteDocument` naming
+  its SHA-256, under an advisory lock per revision and language), and every
+  later read serves those bytes after checking the file record and the
+  bytes (409 `CRM_QUOTE_DOCUMENT_ALTERED`), so a product, settings or
+  template change never alters what was offered. A document is written once
+  and only for an approved revision (trigger). A customer link (`cql_…`,
+  1 to 30 days) is made by a seller who may work the deal, to an APPROVED,
+  PRESENTED or ACCEPTED revision that is current, while the brake is off;
+  only its SHA-256 is kept, the token is shown once, and it is revoked once
+  by its creator or a `crm.team_manage` holder. The public read
+  `/api/crm-quote-document/:token` (in `PUBLIC_API_REGEXES`, its own IP
+  limit) is the one CRM usecase on the global client besides intake: it
+  reads the link by its hash, then works in the link's workspace AS ITS
+  CREATOR (`resolveMemberContext`, `crm.view`, the deal's visibility), so a
+  revoked or expired link, a workspace that stopped holding CRM, a creator
+  who left or lost the read, a replaced revision or altered bytes all give
+  the same 404. An open is counted by a conditional update the link trigger
+  admits only on a live link (+1, stamped by the database) and audited as
+  `system:crm-quote-document`. The presentation log records how and when a
+  seller presented the revision (channel, time, whom, a note; the name is a
+  person column and both are encrypted and in no audit row); its first
+  entry on an APPROVED revision makes the PRESENT decision through
+  `applyDecision`, in the same transaction. The brake pauses links and
+  presentations and never the reading of what was stored. No email is sent
+  and nothing is issued.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

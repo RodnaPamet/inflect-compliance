@@ -467,6 +467,17 @@ export const CRM_INTAKE_READ_LIMIT: RateLimitConfig = {
     windowMs: 60 * 1000,
 };
 
+/**
+ * Opening a CRM quote customer link (Inflect Business P06.3a): 30 per minute
+ * per IP. A customer opens an offer a handful of times; the budget bounds a
+ * caller guessing tokens (256 random bits each) and a link passed around too
+ * widely.
+ */
+export const CRM_QUOTE_DOCUMENT_READ_LIMIT: RateLimitConfig = {
+    maxAttempts: 30,
+    windowMs: 60 * 1000,
+};
+
 // ═══════════════════════════════════════════════════════════════════
 // Progressive rate limit — Epic A.3 auth brute-force protection
 // ═══════════════════════════════════════════════════════════════════

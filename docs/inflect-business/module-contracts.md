@@ -205,6 +205,17 @@ stays isolated, and what each module may assume about the others.
   when, who signed, the customer's reference) or a decline with a reason. A
   revision past its last valid day is expired, not approved or accepted.
   An acceptance moves no deal and creates no invoice.
+- **CRM prints offers and records their presentation (P06.3a).** A revision
+  prints in Bulgarian or English. An approved revision is an offer: its
+  document is stored once per language and served unchanged afterwards,
+  checked against its hash, whatever later happens to products, settings or
+  templates; a revision never approved prints only as a marked draft. A
+  seller can give a customer a link to a stored offer for up to 30 days; the
+  link stops working when revoked, when it expires, when the offer is
+  replaced, when its maker leaves the workspace or loses CRM, or when the
+  workspace stops holding CRM. Every presentation is logged with its
+  channel and time, and the first one on an approved revision records the
+  presentation decision. CRM sends no email and issues nothing.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

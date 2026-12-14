@@ -116,6 +116,9 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // P06.2 — the person who signed or confirmed a customer's acceptance,
     // as the seller recorded them. Named, never valued, in the audit diff.
     CrmQuoteDecision: ['signatoryName'],
+    // P06.3a — the person a quote was presented to, as the seller recorded
+    // them. Named, never valued, in the audit diff.
+    CrmQuotePresentation: ['presentedToName'],
 } as const;
 
 /**

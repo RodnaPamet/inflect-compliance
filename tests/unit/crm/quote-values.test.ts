@@ -5,12 +5,23 @@
  * API neither refuses a basis the database takes nor accepts one it refuses.
  * The live statuses are the ones the one-live partial unique index names, and
  * a live revision past its last valid day reads as EXPIRED until a step
- * stamps it so.
+ * stamps it so. The presentation channels and document languages (P06.3a)
+ * are the enums' too.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { CrmQuotePriceBasis, CrmQuoteRevisionStatus } from '@prisma/client';
-import { CRM_QUOTE_PRICE_BASIS_VALUES } from '@/app-layer/schemas/crm/quote.schemas';
+import {
+    CrmQuoteDocumentLocale,
+    CrmQuotePresentationChannel,
+    CrmQuotePriceBasis,
+    CrmQuoteRevisionStatus,
+} from '@prisma/client';
+import {
+    CRM_QUOTE_DOCUMENT_LOCALE_VALUES,
+    CRM_QUOTE_PRESENTATION_CHANNEL_VALUES,
+    CRM_QUOTE_PRICE_BASIS_VALUES,
+} from '@/app-layer/schemas/crm/quote.schemas';
+import { CRM_QUOTE_PRESENTATION_CHANNELS } from '@/app-layer/usecases/crm/quote-presentations';
 import {
     effectiveRevisionStatus,
     LIVE_REVISION_STATUSES,
@@ -25,6 +36,14 @@ const MIGRATION = path.join(
 describe('quote value lists', () => {
     it('the price bases are the enum’s', () => {
         expect([...CRM_QUOTE_PRICE_BASIS_VALUES]).toEqual(Object.values(CrmQuotePriceBasis));
+    });
+
+    it('the presentation channels and document languages are the enums’ (P06.3a)', () => {
+        expect([...CRM_QUOTE_PRESENTATION_CHANNEL_VALUES]).toEqual(Object.values(CrmQuotePresentationChannel));
+        expect([...CRM_QUOTE_PRESENTATION_CHANNELS]).toEqual(Object.values(CrmQuotePresentationChannel));
+        expect(CRM_QUOTE_DOCUMENT_LOCALE_VALUES.map((l) => l.toUpperCase())).toEqual(
+            Object.values(CrmQuoteDocumentLocale),
+        );
     });
 
     it('the live statuses are the ones the one-live index names', () => {

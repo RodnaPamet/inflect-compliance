@@ -132,6 +132,14 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // caller-shaped filter. Everything afterwards runs inside
         // `runInTenantContext` on the workspace it resolved.
         'intake-public.ts',
+        // Inflect Business P06.3a — the public CRM quote customer link. THE
+        // WORKSPACE IS THIS MODULE'S OUTPUT, as for the intake above: a
+        // customer with no session sends a token, and the one global read is
+        // the link by its UNIQUE token hash (a few columns and its workspace's
+        // slug, organization and deletion). Everything afterwards runs inside
+        // `runInTenantContext`, as the link's creator for the read and as a
+        // system principal for counting the open.
+        'quote-document-public.ts',
         // Epic 41 — configurable dashboard widget CRUD. OrgDashboardWidget
         // is org-scoped, NOT tenant-scoped (not in TENANT_SCOPED_MODELS).
         // Same access shape as org-members.ts / org-invites.ts: global

@@ -150,3 +150,39 @@ export const CrmQuoteDecisionBody = z
             .optional(),
     })
     .strict();
+
+// ─── Documents, links and the presentation log (P06.3a) ─────────────────────
+
+/** Spelled out so a request never depends on which build of the client runs; a unit test holds it to the enum. */
+export const CRM_QUOTE_PRESENTATION_CHANNEL_VALUES = ['IN_PERSON', 'EMAIL', 'POST', 'PHONE', 'LINK', 'OTHER'] as const;
+export const CRM_QUOTE_DOCUMENT_LOCALE_VALUES = ['bg', 'en'] as const;
+
+/** `?locale=bg|en` on a revision's document. */
+export const CrmQuoteDocumentQuery = z
+    .object({ locale: z.enum(CRM_QUOTE_DOCUMENT_LOCALE_VALUES) })
+    .strict();
+
+/** A customer link to the stored offer in one language, for 1 to 30 days. */
+export const CrmQuoteDocumentLinkBody = z
+    .object({
+        locale: z.enum(CRM_QUOTE_DOCUMENT_LOCALE_VALUES),
+        expiresInDays: z.number().int().min(1).max(30).optional(),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/** One entry of the presentation log: how, when, to whom, and what was handed over. */
+export const CrmQuotePresentationBody = z
+    .object({
+        expectedHash: z.string().max(64),
+        channel: z.enum(CRM_QUOTE_PRESENTATION_CHANNEL_VALUES),
+        presentedAt: z.string().max(40),
+        presentedToName: z.string().max(300).optional(),
+        note: z.string().max(4000).optional(),
+        documentId: id.optional(),
+        linkId: id.optional(),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();

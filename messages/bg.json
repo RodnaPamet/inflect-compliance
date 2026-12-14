@@ -20742,6 +20742,11 @@
       "CRM_QUOTE_ACCEPTED": "Офертата е приета",
       "CRM_QUOTE_DECLINED": "Офертата е отказана",
       "CRM_QUOTE_EXPIRED": "Офертата е изтекла",
+      "CRM_QUOTE_DOCUMENT_STORED": "Документът на офертата е съхранен",
+      "CRM_QUOTE_DOCUMENT_LINK_CREATED": "Създадена е връзка към офертата за клиента",
+      "CRM_QUOTE_DOCUMENT_LINK_REVOKED": "Връзката към офертата за клиента е отменена",
+      "CRM_QUOTE_DOCUMENT_OPENED": "Връзката към офертата е отворена",
+      "CRM_QUOTE_PRESENTATION_LOGGED": "Записано е представяне на офертата",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Променени настройки за напомняния за задачи"
     },
     "entity": {
@@ -21103,6 +21108,9 @@
       "crm_quote_revision": "Редакция на оферта",
       "crm_quote_line": "Ред от оферта",
       "crm_quote_decision": "Решение по оферта",
+      "crm_quote_document": "Документ на оферта",
+      "crm_quote_document_link": "Връзка към оферта за клиент",
+      "crm_quote_presentation": "Представяне на оферта",
       "task_reminder": "Напомняне за задача"
     }
   },

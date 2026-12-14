@@ -2793,6 +2793,23 @@ enum CrmQuoteAcceptanceMethod {
   OTHER
 }
 
+/// The language a quote document is rendered in (P06.3a).
+enum CrmQuoteDocumentLocale {
+  BG
+  EN
+}
+
+/// How a seller presented a quote revision, as they record it (P06.3a).
+/// The product sends nothing: every channel is the seller's own act.
+enum CrmQuotePresentationChannel {
+  IN_PERSON
+  EMAIL
+  POST
+  PHONE
+  LINK
+  OTHER
+}
+
 /// Whether a revision's unit prices exclude tax (NET) or include it (GROSS).
 enum CrmQuotePriceBasis {
   NET
