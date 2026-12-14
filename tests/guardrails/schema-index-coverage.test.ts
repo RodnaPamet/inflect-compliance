@@ -401,6 +401,22 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
             + 'with a cursor, bounded take + 1. A deal filter narrows the same rows; the import reversal '
             + 'asks [tenantId, accountId] through crm_accounts_with_private_notes.',
     },
+    {
+        model: 'CrmProduct',
+        fields: ['tenantId', 'active', 'productNameKey'],
+        justification:
+            'usecases/crm/products.ts::listCrmProducts lists the catalogue: equality on tenantId and active '
+            + '(active only unless asked), ORDER BY productNameKey, id with a cursor, bounded take + 1. A name '
+            + 'search and a currency filter narrow the same rows.',
+    },
+    {
+        model: 'CrmQuote',
+        fields: ['tenantId', 'updatedAt'],
+        justification:
+            'usecases/crm/quotes.ts::listCrmQuotes pages the quotes the caller may see: equality on tenantId, '
+            + 'ORDER BY updatedAt DESC, id DESC with a cursor, bounded take + 1; a deal filter uses '
+            + '[tenantId, dealId], and quoteNumber allocation reads the unique [tenantId, quoteNumber].',
+    },
     // ── The Training list, paged (#5764 item 6) ─────────────────────
     {
         model: 'TrainingAssignment',
@@ -671,6 +687,11 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    CrmQuoteRevision:
+        'usecases/crm/quotes.ts reads one quote\'s revisions newest first (equality on tenantId and quoteId, ' +
+        'ORDER BY revisionNumber DESC, take 200), served by the unique [tenantId, quoteId, revisionNumber]; ' +
+        'the quote list reads each quote\'s latest revision by that same key, and a replayed command by the ' +
+        'unique [tenantId, commandId].',
     CrmImportAlias:
         'An import looks its source rows up by the unique [tenantId, kind, sourceCode, rowKey], in chunks of ' +
         'a thousand keys; a reversal and the changed-record check read a record\'s aliases by ' +

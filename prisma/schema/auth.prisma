@@ -441,6 +441,11 @@ model Tenant {
   crmDeals                          CrmDeal[]
   crmStageChanges                   CrmStageChange[]
   crmPrivateNotes                   CrmPrivateNote[]
+  crmProducts                       CrmProduct[]
+  crmQuoteSettings                  CrmQuoteSettings?
+  crmQuotes                         CrmQuote[]
+  crmQuoteRevisions                 CrmQuoteRevision[]
+  crmQuoteLines                     CrmQuoteLine[]
   taskReminders                     TaskReminder[]
 }
 

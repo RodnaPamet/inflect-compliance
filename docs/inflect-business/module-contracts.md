@@ -183,6 +183,16 @@ stays isolated, and what each module may assume about the others.
   never a floating-point number, and totals are given per currency. A won
   deal makes a prospect account a customer, through CRM's outbox; a move
   never creates an invoice.
+- **CRM prices quotes (P06.1).** A quote belongs to an open deal and is seen
+  and written as its deal is. Each price offered is a revision, frozen when
+  written: repricing makes a new revision that supersedes the previous one.
+  Lines start from the workspace's product catalogue or are custom; amounts
+  are computed from decimal text with integer arithmetic, rounded once per
+  line under a named rule, and the totals are the sums of the lines. The
+  seller's legal details come from CRM's quote settings and the buyer is
+  copied into the revision as it stood. Every revision carries a hash of its
+  content, recomputed on every read. An accepted quote is final. A quote
+  never creates an invoice, a ledger entry or a tax filing.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

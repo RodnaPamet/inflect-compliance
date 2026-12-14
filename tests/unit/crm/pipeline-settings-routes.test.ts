@@ -159,7 +159,10 @@ describe('CRM pipeline settings routes (admin console section)', () => {
             Object.values(m).filter((v) => typeof v === 'function'),
         );
         expect(new Set(CASES.map((c) => c.handler))).toEqual(new Set(exported));
-        expect([...CRM_MANIFEST.adminApis].sort()).toEqual(CASES.map((c) => c.template).sort());
+        // The pipeline settings are the section's `pipelines` and `stages`
+        // templates; products and quote settings (P06.1) are its others.
+        const pipelineApis = CRM_MANIFEST.adminApis.filter((t) => /^admin\/crm\/(pipelines|stages)(\/|$)/.test(t));
+        expect([...pipelineApis].sort()).toEqual(CASES.map((c) => c.template).sort());
     });
 
     it.each(CASES.map((c) => [c.name, c] as const))('%s refuses a caller without crm.team_manage, before the usecase', async (_n, c) => {

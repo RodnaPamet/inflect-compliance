@@ -363,6 +363,9 @@ api	admin/client-people/[membershipId]	PATCH	REFUSE	REFUSE	ADMIT
 api	admin/crm/pipelines	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines/[pipelineId]/stage-order	PUT	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines/[pipelineId]/stages	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/products	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/products/[productId]	PATCH	REFUSE	REFUSE	REFUSE
+api	admin/crm/quote-settings	PUT	REFUSE	REFUSE	REFUSE
 api	admin/crm/stages/[stageId]	PATCH	REFUSE	REFUSE	REFUSE
 api	admin/crm/stages/[stageId]/retire	POST	REFUSE	REFUSE	REFUSE
 api	admin/device-tokens	GET	ADMIT	ADMIT	REFUSE
@@ -772,6 +775,13 @@ api	crm/pipelines	GET	REFUSE	REFUSE	REFUSE
 api	crm/pipelines/[pipelineId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/private-notes/[noteId]	PATCH	REFUSE	REFUSE	REFUSE
 api	crm/private-notes/[noteId]	DELETE	REFUSE	REFUSE	REFUSE
+api	crm/products	GET	REFUSE	REFUSE	REFUSE
+api	crm/quote-revisions/[revisionId]	GET	REFUSE	REFUSE	REFUSE
+api	crm/quote-settings	GET	REFUSE	REFUSE	REFUSE
+api	crm/quotes	GET	REFUSE	REFUSE	REFUSE
+api	crm/quotes	POST	REFUSE	REFUSE	REFUSE
+api	crm/quotes/[quoteId]	GET	REFUSE	REFUSE	REFUSE
+api	crm/quotes/[quoteId]/revisions	POST	REFUSE	REFUSE	REFUSE
 api	crm/reports/pipeline	GET	REFUSE	REFUSE	REFUSE
 api	crm/search	GET	REFUSE	REFUSE	REFUSE
 api	crm/tasks	GET	REFUSE	REFUSE	REFUSE

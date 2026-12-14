@@ -20729,6 +20729,11 @@
       "CRM_PRIVATE_NOTE_ADDED": "CRM private note added",
       "CRM_PRIVATE_NOTE_CHANGED": "CRM private note changed",
       "CRM_PRIVATE_NOTE_DELETED": "CRM private note removed",
+      "CRM_PRODUCT_CREATED": "CRM product created",
+      "CRM_PRODUCT_UPDATED": "CRM product updated",
+      "CRM_QUOTE_SETTINGS_UPDATED": "CRM quote settings updated",
+      "CRM_QUOTE_CREATED": "CRM quote created",
+      "CRM_QUOTE_REVISED": "CRM quote revised",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21084,6 +21089,11 @@
       "crm_deal": "CRM deal",
       "crm_stage_change": "CRM deal stage change",
       "crm_private_note": "CRM private note",
+      "crm_product": "CRM product",
+      "crm_quote_settings": "CRM quote settings",
+      "crm_quote": "CRM quote",
+      "crm_quote_revision": "CRM quote revision",
+      "crm_quote_line": "CRM quote line",
       "task_reminder": "Task reminder"
     }
   },

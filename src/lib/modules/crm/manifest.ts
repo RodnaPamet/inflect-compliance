@@ -65,6 +65,12 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/pipelines',
         'crm/pipelines/[pipelineId]',
         'crm/private-notes/[noteId]',
+        'crm/products',
+        'crm/quote-revisions/[revisionId]',
+        'crm/quote-settings',
+        'crm/quotes',
+        'crm/quotes/[quoteId]',
+        'crm/quotes/[quoteId]/revisions',
         'crm/reports/pipeline',
         'crm/search',
         'crm/tasks',
@@ -76,12 +82,16 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/tasks/[taskId]/reschedule',
         'crm/tasks/[taskId]/start',
     ],
-    // Pipeline stage settings (P04.2b): the sales manager's, `crm.team_manage`.
+    // Pipeline stage settings (P04.2b), the product catalogue and the quote
+    // settings (P06.1): the sales manager's, `crm.team_manage`.
     adminPages: ['admin/crm'],
     adminApis: [
         'admin/crm/pipelines',
         'admin/crm/pipelines/[pipelineId]/stage-order',
         'admin/crm/pipelines/[pipelineId]/stages',
+        'admin/crm/products',
+        'admin/crm/products/[productId]',
+        'admin/crm/quote-settings',
         'admin/crm/stages/[stageId]',
         'admin/crm/stages/[stageId]/retire',
     ],

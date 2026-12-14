@@ -2739,6 +2739,41 @@ enum CrmTimelineKind {
   TASK_CANCELLED
   TASK_REASSIGNED
   TASK_RESCHEDULED
+  /// A quote opened on one of the account's deals, with its first revision (P06).
+  QUOTE_CREATED
+  /// A quote repriced: a new revision superseded the live one (P06).
+  QUOTE_REVISED
+  /// A step of a revision's approval and presentation (P06.2): `dataJson`
+  /// names the quote, the revision and its content hash.
+  QUOTE_SUBMITTED
+  QUOTE_APPROVED
+  QUOTE_RETURNED
+  QUOTE_PRESENTED
+  QUOTE_ACCEPTED
+  QUOTE_DECLINED
+  QUOTE_EXPIRED
+}
+
+/// Where a quote revision stands (P06). Written DRAFT; repricing moves the
+/// live revision to SUPERSEDED. P06.2's decisions move the rest: submitted to
+/// PENDING_APPROVAL (or straight to APPROVED within the workspace's limits),
+/// APPROVED, PRESENTED, then ACCEPTED or DECLINED; EXPIRED once its last day
+/// has passed. ACCEPTED, DECLINED, EXPIRED and SUPERSEDED are final (trigger).
+enum CrmQuoteRevisionStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PRESENTED
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  SUPERSEDED
+}
+
+/// Whether a revision's unit prices exclude tax (NET) or include it (GROSS).
+enum CrmQuotePriceBasis {
+  NET
+  GROSS
 }
 
 /// An intake form's state. DRAFT until first published; PAUSED and ARCHIVED
