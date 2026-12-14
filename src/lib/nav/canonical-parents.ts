@@ -223,6 +223,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/integrations/identity-accounts': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },
     // P04.2c: CRM's section of the admin console is reached from the admin landing.
     '/admin/crm': { href: '/admin', labelKey: 'sections.admin' },
+    // P06.3d: the product catalogue and quote settings are reached from the admin landing too.
+    '/admin/crm/products': { href: '/admin', labelKey: 'sections.admin' },
+    '/admin/crm/quote-settings': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/members': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/notifications': { href: '/admin', labelKey: 'sections.admin' },

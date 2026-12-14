@@ -5586,6 +5586,20 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   deal, because finance keeps reading an intent whose account was made
   private and the quote stays its owner's. Nothing on the page issues an
   invoice.
+  The product catalogue and the quote settings (P06.3d) are two more pages
+  of CRM's admin section, `admin/crm/products` and
+  `admin/crm/quote-settings`, each with a row in `ADMIN_PAGE_REQUIREMENTS`
+  (`admin.view` and `crm.team_manage`), an `adminNavigation` entry and the
+  section's module gate. The catalogue is one list (the seller read
+  `GET /crm/products`, its search and its retired filter in the URL); a
+  product is added and edited in one dialog, and retired by switching off
+  "offered in new quotes", never deleted. The quote settings are one form:
+  the seller printed on every offer, the default validity and tax rate,
+  and the approval limits. Both send only what changed and the version on
+  screen; a stale refusal reloads and asks the person to make the change
+  again. Neither moves a written revision: it keeps the price and seller
+  it was written with, and a submission records the limits it was judged
+  by, so a changed limit applies from the next submission.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

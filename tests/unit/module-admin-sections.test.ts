@@ -9,16 +9,24 @@ const all = () => true;
 const none = () => false;
 
 describe('moduleAdminSections', () => {
-    it('offers CRM pipeline stages to a holder of crm.team_manage in a workspace holding CRM', () => {
+    it('offers CRM pipeline stages, products and quote settings to a holder of crm.team_manage in a workspace holding CRM', () => {
         const keys: string[] = [];
         const sections = moduleAdminSections(['CRM'], (key) => {
             keys.push(key);
             return key === 'crm.team_manage';
         });
         expect(sections).toEqual([
-            { module: 'CRM', items: [{ href: 'admin/crm', labelKey: 'crm.settings.navLabel', permission: 'crm.team_manage' }] },
+            {
+                module: 'CRM',
+                items: [
+                    { href: 'admin/crm', labelKey: 'crm.settings.navLabel', permission: 'crm.team_manage' },
+                    { href: 'admin/crm/products', labelKey: 'crm.settings.products.navLabel', permission: 'crm.team_manage' },
+                    { href: 'admin/crm/quote-settings', labelKey: 'crm.settings.quoteSettings.navLabel', permission: 'crm.team_manage' },
+                ],
+            },
         ]);
-        expect(keys).toEqual(['crm.team_manage']);
+        // Each entry asks its own key, so a later section behind another key is read as written.
+        expect(keys).toEqual(['crm.team_manage', 'crm.team_manage', 'crm.team_manage']);
     });
 
     it('offers nothing without the key', () => {

@@ -140,12 +140,17 @@ describe("the admin hub and a module's section of the console (P04.2c, U24)", ()
 
     const crmLink = () => document.getElementById('admin-crm-pill-btn');
 
-    it('offers CRM pipeline stages, under the module name, where the workspace holds CRM and the person holds the key', async () => {
+    it('offers CRM pipeline stages, products and quote settings, under the module name, where the workspace holds CRM and the person holds the key', async () => {
         mockCtx.shape = (ctx) => ({ ...ctx, heldModules: ['CRM'] });
         await renderHub();
         expect(crmLink()?.getAttribute('href')).toBe('/t/acme/admin/crm');
         expect(crmLink()?.textContent).toBe('Pipeline stages');
-        expect(within(screen.getByRole('region', { name: 'CRM' })).getAllByRole('link')).toHaveLength(1);
+        const section = within(screen.getByRole('region', { name: 'CRM' })).getAllByRole('link');
+        expect(section.map((a) => a.getAttribute('href'))).toEqual([
+            '/t/acme/admin/crm',
+            '/t/acme/admin/crm/products',
+            '/t/acme/admin/crm/quote-settings',
+        ]);
     });
 
     it('offers nothing of CRM where the workspace does not hold it', async () => {
