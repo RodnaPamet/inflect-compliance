@@ -728,6 +728,13 @@ model CrmQuoteSettings {
   defaultValidityDays Int      @default(30)
   /// The tax rate a line starts from when neither it nor its product names one.
   defaultTaxRateBp    Int      @default(2000)
+  /// P06.2: a revision whose largest effective line discount is ABOVE this
+  /// needs a commercial approval before it is presented; a discount exactly
+  /// at it does not. 10000 means no discount needs one.
+  approvalDiscountBp  Int      @default(1000)
+  /// P06.2: whether a revision with a line of its own (no catalogue product)
+  /// needs a commercial approval.
+  approvalForCustomLines Boolean @default(true)
   version             Int      @default(1)
   updatedByUserId     String?
   createdAt           DateTime @default(now())
@@ -760,6 +767,7 @@ model CrmQuote {
   tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   deal      CrmDeal            @relation(fields: [tenantId, dealId], references: [tenantId, id], onDelete: NoAction)
   revisions CrmQuoteRevision[]
+  decisions CrmQuoteDecision[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, quoteNumber])
@@ -811,9 +819,10 @@ model CrmQuoteRevision {
   createdByUserId    String?
   createdAt          DateTime               @default(now())
 
-  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  quote  CrmQuote       @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Cascade)
-  lines  CrmQuoteLine[]
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  quote     CrmQuote           @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Cascade)
+  lines     CrmQuoteLine[]
+  decisions CrmQuoteDecision[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, quoteId, revisionNumber])
@@ -855,4 +864,53 @@ model CrmQuoteLine {
 
   @@unique([tenantId, revisionId, position])
   @@index([tenantId, productId])
+}
+
+/// One step of a revision's approval and presentation (P06.2): submitted,
+/// approved, returned, presented, accepted, declined or expired. Written once
+/// (trigger; no DELETE for `app_user`), numbered per revision, and every
+/// status move of a revision but its supersession needs the decision that
+/// names it (trigger `crm_quote_revision_guard`). A decision names the content
+/// hash it was made on, which must be the revision's own.
+model CrmQuoteDecision {
+  id                  String                     @id @default(cuid())
+  tenantId            String
+  quoteId             String
+  revisionId          String
+  /// 1, 2, 3… within the revision; each one follows the last applied step.
+  decisionNumber      Int
+  action              CrmQuoteDecisionAction
+  fromStatus          CrmQuoteRevisionStatus
+  toStatus            CrmQuoteRevisionStatus
+  /// The revision's content hash the decision was made on (trigger: equal).
+  contentHash         String
+  /// What the approval policy read when it decided, for a submission:
+  /// `{ required, reasons, maxDiscountBp, approvalDiscountBp, customLineCount, approvalForCustomLines }`.
+  policyJson          Json?
+  /// A closed code for a return or a decline.
+  reasonCode          String?
+  /// Why, in the decider's words (encrypted).
+  decisionNote        String?
+  /// How the customer accepted (an acceptance only).
+  acceptanceMethod    CrmQuoteAcceptanceMethod?
+  /// When the customer accepted, as the seller records it (an acceptance only).
+  customerAcceptedAt  DateTime?
+  /// Who signed or confirmed for the customer (encrypted; a person column).
+  signatoryName       String?
+  /// The customer's order number, message reference or similar (encrypted).
+  acceptanceReference String?
+  actorUserId         String?
+  /// The caller's id for the command, unique per workspace.
+  commandId           String
+  commandFingerprint  String
+  createdAt           DateTime                   @default(now())
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  quote    CrmQuote         @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: NoAction)
+  revision CrmQuoteRevision @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, revisionId, decisionNumber])
+  @@index([tenantId, quoteId])
 }

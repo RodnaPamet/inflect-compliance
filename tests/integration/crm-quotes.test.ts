@@ -36,6 +36,7 @@ import {
     reviseCrmQuote,
     type CrmQuoteLineInput,
 } from '@/app-layer/usecases/crm/quotes';
+import { decideCrmQuoteRevision } from '@/app-layer/usecases/crm/quote-decisions';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(240_000);
@@ -173,6 +174,7 @@ afterAll(async () => {
     const inTenants = { where: { tenantId: { in: TENANTS } } };
     await deleteAuditRowsForTenants(prisma, TENANTS);
     await prisma.moduleOutboxEvent.deleteMany(inTenants);
+    await prisma.crmQuoteDecision.deleteMany(inTenants);
     await prisma.crmQuoteLine.deleteMany(inTenants);
     await prisma.crmQuoteRevision.deleteMany(inTenants);
     await prisma.crmQuote.deleteMany(inTenants);
@@ -435,9 +437,19 @@ describe('what a revision says is frozen', () => {
         const seller = await ctxOf(T1, user.seller);
         const { detail } = await createCrmQuote(seller, { dealId: fixture.dealId, lines: twoPackages() });
         const revId = detail.current.id;
-        for (const status of ['APPROVED', 'PRESENTED', 'ACCEPTED'] as const) {
-            await prisma.crmQuoteRevision.update({ where: { id: revId }, data: { status } });
+        // P06.2: a revision moves only by a recorded decision.
+        await expect(prisma.crmQuoteRevision.update({ where: { id: revId }, data: { status: 'APPROVED' } }))
+            .rejects.toThrow(/CRM_QUOTE_DECISION_REQUIRED/);
+        const expectedHash = detail.current.contentHash;
+        for (const action of ['SUBMIT', 'PRESENT'] as const) {
+            await decideCrmQuoteRevision(seller, revId, { action, expectedHash, commandId: randomUUID() });
         }
+        await decideCrmQuoteRevision(seller, revId, {
+            action: 'ACCEPT',
+            expectedHash,
+            commandId: randomUUID(),
+            acceptance: { method: 'EMAIL', customerAcceptedAt: new Date().toISOString() },
+        });
         await expect(prisma.crmQuoteRevision.update({ where: { id: revId }, data: { status: 'DRAFT' } }))
             .rejects.toThrow(/CRM_QUOTE_REVISION_TRANSITION/);
         await expect(reviseCrmQuote(seller, detail.quote.id, { expectedVersion: 1, commandId: randomUUID(), lines: twoPackages() }))

@@ -113,6 +113,9 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // identifiers, a contact person's name and a billing address. Frozen
     // with the revision, so named, never valued, in the audit diff.
     CrmQuoteRevision: ['buyerJson'],
+    // P06.2 — the person who signed or confirmed a customer's acceptance,
+    // as the seller recorded them. Named, never valued, in the audit diff.
+    CrmQuoteDecision: ['signatoryName'],
 } as const;
 
 /**

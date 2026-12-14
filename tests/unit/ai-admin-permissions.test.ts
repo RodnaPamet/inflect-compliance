@@ -59,7 +59,7 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     // No role holds a restricted key (U20).
     erp: { payroll_view: false, bank_view: false, treasury_view: false },
     // READER's CRM read, and no CRM write (Inflect Business P03.1a).
-    crm: { view: true, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false },
+    crm: { view: true, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false },
     admin: {
         // ── tenant-wide: NONE ──
         view: false,

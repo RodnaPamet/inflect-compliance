@@ -193,6 +193,18 @@ stays isolated, and what each module may assume about the others.
   copied into the revision as it stood. Every revision carries a hash of its
   content, recomputed on every read. An accepted quote is final. A quote
   never creates an invoice, a ledger entry or a tax filing.
+- **CRM approves and records quote decisions (P06.2).** A seller submits a
+  revision; within the workspace's limits (a discount at or below the set
+  percentage, and no line of its own while the workspace asks for that) the
+  submission is the approval, and above them a holder of `crm.quotes_approve`
+  approves or returns it. The approver is never the revision's author or the
+  deal's owner, and never a key. Every decision names the content hash it
+  was taken on, so an approval covers exactly one priced revision; a changed
+  price is a new revision that needs its own. A seller then presents the
+  approved revision and records the customer's answer: an acceptance (how,
+  when, who signed, the customer's reference) or a decline with a reason. A
+  revision past its last valid day is expired, not approved or accepted.
+  An acceptance moves no deal and creates no invoice.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

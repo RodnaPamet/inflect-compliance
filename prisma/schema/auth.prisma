@@ -446,6 +446,7 @@ model Tenant {
   crmQuotes                         CrmQuote[]
   crmQuoteRevisions                 CrmQuoteRevision[]
   crmQuoteLines                     CrmQuoteLine[]
+  crmQuoteDecisions                 CrmQuoteDecision[]
   taskReminders                     TaskReminder[]
 }
 

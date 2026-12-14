@@ -687,6 +687,10 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    CrmQuoteDecision:
+        'usecases/crm/quote-decisions.ts reads one revision\'s decisions in order (equality on tenantId and ' +
+        'revisionId, ORDER BY decisionNumber, take 200), served by the unique [tenantId, revisionId, ' +
+        'decisionNumber]; a replayed command is read by the unique [tenantId, commandId].',
     CrmQuoteRevision:
         'usecases/crm/quotes.ts reads one quote\'s revisions newest first (equality on tenantId and quoteId, ' +
         'ORDER BY revisionNumber DESC, take 200), served by the unique [tenantId, quoteId, revisionNumber]; ' +

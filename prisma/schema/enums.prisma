@@ -2770,6 +2770,29 @@ enum CrmQuoteRevisionStatus {
   SUPERSEDED
 }
 
+/// A step of a revision's approval and presentation (P06.2). SUBMIT moves a
+/// draft to PENDING_APPROVAL, or straight to APPROVED within the workspace's
+/// limits; APPROVE and RETURN answer a pending one; PRESENT, ACCEPT and
+/// DECLINE follow; EXPIRE stamps a live revision past its last valid day.
+enum CrmQuoteDecisionAction {
+  SUBMIT
+  APPROVE
+  RETURN
+  PRESENT
+  ACCEPT
+  DECLINE
+  EXPIRE
+}
+
+/// How a customer accepted a revision, as the seller records it (P06.2).
+enum CrmQuoteAcceptanceMethod {
+  SIGNED_DOCUMENT
+  EMAIL
+  PURCHASE_ORDER
+  VERBAL
+  OTHER
+}
+
 /// Whether a revision's unit prices exclude tax (NET) or include it (GROSS).
 enum CrmQuotePriceBasis {
   NET

@@ -756,6 +756,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P05.1b — a seller's private note on an account or a deal, which only
     // its author reads.
     CrmPrivateNote: ['body'],
+    // P06.2 — a quote decision's free text: the approver's or seller's note,
+    // the customer's signatory as named on the acceptance, and the
+    // customer's own reference (a purchase order or an e-mail subject).
+    CrmQuoteDecision: ['decisionNote', 'signatoryName', 'acceptanceReference'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */
