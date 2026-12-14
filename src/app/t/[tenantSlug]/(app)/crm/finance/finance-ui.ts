@@ -27,7 +27,7 @@ export type HandoffDetailWire = Wire<CrmInvoiceHandoffDetail>;
 export type HandoffCommitWire = Wire<CrmInvoiceHandoffCommitResult>;
 
 /** The server's statuses and hold reasons, spelled out; a unit test holds them to the server's. */
-export const INTENT_STATUS_VALUES = ['QUEUED', 'HELD', 'HANDED_OFF', 'LINKED', 'IN_REVIEW'] as const;
+export const INTENT_STATUS_VALUES = ['QUEUED', 'HELD', 'HANDED_OFF', 'ISSUING', 'LINKED', 'IN_REVIEW'] as const;
 export type IntentStatusValue = (typeof INTENT_STATUS_VALUES)[number];
 export const INTENT_HOLD_REASON_VALUES = ['PRICE_ERROR', 'TAX_ERROR', 'BUYER_DETAILS', 'DUPLICATE', 'CUSTOMER_CHANGE', 'OTHER'] as const;
 export type IntentHoldReasonValue = (typeof INTENT_HOLD_REASON_VALUES)[number];
@@ -36,6 +36,7 @@ export const INTENT_STATUS_VARIANT: Record<IntentStatusValue, StatusBadgeVariant
     QUEUED: 'info',
     HELD: 'warning',
     HANDED_OFF: 'neutral',
+    ISSUING: 'info',
     LINKED: 'success',
     IN_REVIEW: 'error',
 };
@@ -108,7 +109,7 @@ export function releaseBody(draft: { note: string }, expectedVersion: number, co
 // ─── The handoff (P07.1b) ───────────────────────────────────────────────────
 
 /** Why the server leaves an entry out of a handoff, spelled out; a unit test holds them to the server's. */
-export const HANDOFF_EXCLUSION_VALUES = ['NOT_FOUND', 'HELD', 'HANDED_OFF', 'LINKED', 'IN_REVIEW', 'NEEDS_REVIEW'] as const;
+export const HANDOFF_EXCLUSION_VALUES = ['NOT_FOUND', 'HELD', 'HANDED_OFF', 'ISSUING', 'LINKED', 'IN_REVIEW', 'NEEDS_REVIEW'] as const;
 export type HandoffExclusionValue = (typeof HANDOFF_EXCLUSION_VALUES)[number];
 
 /** At most this many entries in one handoff: the server's bound. */

@@ -253,6 +253,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     CrmInvoiceIntentEvent: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // P07.1 — an invoice reference's note goes through `quoteText` too.
     CrmInvoiceLink: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
+    // P07.3 — a reconciled issue attempt's note goes through `quoteText` too.
+    CrmInvoiceAttempt: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // `EvidenceReview.comment` is the reviewer's rationale — including the
     // MANDATORY rejection reason. It is decrypted by the evidence UI, the owner
     // notification, the audit trail, PDF export and the audit-pack share link,

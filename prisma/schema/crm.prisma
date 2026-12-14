@@ -1064,10 +1064,14 @@ model CrmInvoiceIntent {
   orderReference       String?
   /// The route it is issued through, fixed the first time finance takes it
   /// (P07.1) and never changed afterwards (trigger): `MANUAL`, finance's own
-  /// books by hand (a handoff file or a reference attached by hand). Null
+  /// books by hand (a handoff file or a reference attached by hand), or
+  /// `CONNECTION` (P07.3), an accounting connection CRM issues through. Null
   /// exactly while it is QUEUED or HELD.
   issuer               String?
   issuerLockedAt       DateTime?
+  /// The accounting connection a `CONNECTION` issuer issues through (P07.3),
+  /// fixed with the issuer (trigger: one of the workspace's connections).
+  issuerConnectionId   String?
   /// Optimistic concurrency: every step names the version it read.
   version              Int                    @default(1)
   offeredByUserId      String
@@ -1079,6 +1083,7 @@ model CrmInvoiceIntent {
   events       CrmInvoiceIntentEvent[]
   handoffRows  CrmInvoiceHandoffRow[]
   links        CrmInvoiceLink[]
+  attempts     CrmInvoiceAttempt[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, revisionId])
@@ -1106,6 +1111,9 @@ model CrmInvoiceIntentEvent {
   /// The external reference the step recorded or decided (LINKED,
   /// REVIEW_OPENED, REVIEW_RESOLVED; trigger: one of the intent's own).
   linkId             String?
+  /// The issue attempt the step started or settled (P07.3: ISSUE_STARTED,
+  /// and LINKED from ISSUING; trigger: one of the intent's own).
+  attemptId          String?
   /// Why, in the actor's words (encrypted).
   intentNote         String?
   actorUserId        String
@@ -1198,8 +1206,9 @@ model CrmInvoiceHandoffRow {
 }
 
 /// An invoice an intent became in an external book, as finance recorded it
-/// by hand (P07.1): who issued it there, its number or id there, and the
-/// time that record carries. One EFFECTIVE reference per intent, and a
+/// by hand (P07.1), or as an accounting connection created and confirmed it
+/// (P07.3): who issued it there, its number or id there, and the time that
+/// record carries. One EFFECTIVE reference per intent, and a
 /// reference is effective on one intent (partial uniques); a conflicting one
 /// waits IN_REVIEW, one at a time per intent, until finance confirms it (the
 /// effective one is then SUPERSEDED) or dismisses it. Only its state and the
@@ -1209,8 +1218,15 @@ model CrmInvoiceLink {
   id                   String              @id @default(cuid())
   tenantId             String
   intentId             String
-  /// How it was recorded: `MANUAL` (attached by finance).
+  /// How it was recorded: `MANUAL` (attached by finance), or `PROVIDER`
+  /// (P07.3: the invoice an issue attempt created in a connected book,
+  /// confirmed by reading it back, or found there by reconciliation).
   linkSource           String
+  /// A `PROVIDER` link's connection, attempt and the book's invoice id
+  /// (exactly then; trigger: the intent's own attempt on its own connection).
+  connectionId         String?
+  attemptId            String?
+  providerInvoiceId    String?
   /// Who issued the invoice outside Inflect, as finance named it (an
   /// accounting product or an accountant), and its folded key.
   externalIssuer       String
@@ -1282,9 +1298,11 @@ model CrmAccountingConnection {
   createdAt                 DateTime              @default(now())
   updatedAt                 DateTime              @updatedAt
 
-  tenant        Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  customerLinks CrmAccountingCustomerLink[]
-  itemLinks     CrmAccountingItemLink[]
+  tenant          Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customerLinks   CrmAccountingCustomerLink[]
+  itemLinks       CrmAccountingItemLink[]
+  invoiceAttempts CrmInvoiceAttempt[]
+  fixtureInvoices CrmAccountingFixtureInvoice[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, connectionLabelKey])
@@ -1358,4 +1376,114 @@ model CrmAccountingItemLink {
   @@unique([tenantId, commandId])
   @@index([tenantId, connectionId, state])
   @@index([tenantId, productId])
+}
+
+/// One try to issue an intent's invoice through an accounting connection
+/// (P07.3). It is written DISPATCHING, and committed, before the request is
+/// sent, so a process that dies mid-call leaves a record; the book's answer
+/// then settles it once: ACCEPTED (an invoice id, read back and confirmed:
+/// currency and gross), REFUSED (the book answered no), NOT_SENT (the request
+/// never left) or UNKNOWN (it may have reached the book). An UNKNOWN attempt,
+/// or a DISPATCHING one past its grace period, blocks every other issue of the
+/// intent, by any path, until finance reconciles it: RESOLVED_LINKED with the
+/// invoice found in the book, or RESOLVED_NOT_ISSUED when a fresh search of the
+/// book shows none and finance says why. One open and one issued attempt per
+/// intent (partial uniques). Only its outcome and its reconciliation's stamps
+/// move, once (trigger); nothing is deleted, so the history of every try
+/// survives. The request body is not kept: its SHA-256 is.
+model CrmInvoiceAttempt {
+  id                        String                 @id @default(cuid())
+  tenantId                  String
+  intentId                  String
+  connectionId              String
+  /// 1, 2, 3… per intent.
+  attemptNumber             Int
+  /// The issue contract it was sent under (`crm-invoice-issue/1`).
+  contractVersion           String
+  /// SHA-256 of the canonical request body (lowercase hex).
+  requestHash               String
+  /// The bounded tag sent with the request (`inflect:<id>`): how the book's
+  /// records are searched for it.
+  attemptReference          String
+  state                     CrmInvoiceAttemptState @default(DISPATCHING)
+  /// Why it settled as it did: the adapter's failure code, or `UNVERIFIED`,
+  /// `NO_INVOICE_ID`, `AMOUNT_MISMATCH`… Null while DISPATCHING or ACCEPTED.
+  outcomeCode               String?
+  /// The HTTP status the book answered with, when it answered.
+  answerStatus              Int?
+  /// The book's invoice id and number: ACCEPTED and RESOLVED_LINKED carry
+  /// the id; an UNKNOWN attempt may carry one the book named but CRM could
+  /// not confirm.
+  providerInvoiceId         String?
+  providerInvoiceNumber     String?
+  /// The invoice link it made (ACCEPTED, RESOLVED_LINKED).
+  linkId                    String?
+  dispatchedAt              DateTime               @default(now())
+  answeredAt                DateTime?
+  startedByUserId           String
+  /// The issue command's id, unique per workspace.
+  commandId                 String
+  commandFingerprint        String
+  /// Optimistic concurrency: a reconciliation names the version it read.
+  version                   Int                    @default(1)
+  /// The reconciliation: who, when, the closed reason, finance's note
+  /// (encrypted, in no audit row), when CRM read the book to decide it
+  /// (the invoice read back, or the search that found none), and the command.
+  resolvedByUserId          String?
+  resolvedAt                DateTime?
+  resolutionReasonCode      String?
+  attemptNote               String?
+  bookCheckedAt             DateTime?
+  resolveCommandId          String?
+  resolveCommandFingerprint String?
+
+  tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  intent     CrmInvoiceIntent        @relation(fields: [tenantId, intentId], references: [tenantId, id], onDelete: NoAction)
+  connection CrmAccountingConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, resolveCommandId])
+  @@unique([tenantId, intentId, attemptNumber])
+  @@unique([tenantId, attemptReference])
+  @@index([tenantId, connectionId, state])
+  @@index([tenantId, state, dispatchedAt])
+}
+
+/// An invoice in the synthetic test company's book (P07.3): what an issue
+/// through a FIXTURE connection created there. It stands for an external
+/// book, so the book writes it in a transaction of its own, never the
+/// attempt's: an issue that dies after the book accepted leaves the invoice
+/// here and the attempt unsettled, as a real book would. Synthetic data only:
+/// figures and a tag, no descriptions and no names. Written once (trigger; no
+/// DELETE for `app_user`). Nothing here is a real invoice or reaches anyone.
+model CrmAccountingFixtureInvoice {
+  id              String   @id @default(cuid())
+  tenantId        String
+  connectionId    String
+  /// The book's numeric id (digits), unique per connection.
+  bookInvoiceId   String
+  /// The book's sequential number, 1, 2, 3… per connection.
+  bookNumber      Int
+  /// The customer id the request named.
+  bookCustomerId  String
+  currencyCode    String
+  netMinor        Int
+  vatMinor        Int
+  grossMinor      Int
+  /// How many items the request carried.
+  itemCount       Int
+  /// The tags the request carried (strings).
+  tagsJson        Json
+  /// The invoice date the request named (`YYYY-MM-DD`).
+  invoicedOn      String
+  createdAt       DateTime @default(now())
+
+  tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmAccountingConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, connectionId, bookInvoiceId])
+  @@unique([tenantId, connectionId, bookNumber])
+  @@index([tenantId, connectionId, createdAt])
 }

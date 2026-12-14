@@ -7,13 +7,21 @@
  */
 import type { AccountingAdapter } from './contract';
 import type { AccountingProviderName } from './capabilities';
-import { fixtureTransport } from './fixture';
+import { fixtureTransport, type FixtureBook } from './fixture';
 import { nulaAdapter, unreachableTransport } from './nula';
 
-export function accountingAdapterFor(connection: { id: string; provider: AccountingProviderName }): AccountingAdapter {
+/**
+ * `book` is where the synthetic test company keeps its invoices (P07.3); a
+ * caller that issues or reads invoices passes it, and a real provider ignores
+ * it.
+ */
+export function accountingAdapterFor(
+    connection: { id: string; provider: AccountingProviderName },
+    options: { book?: FixtureBook } = {},
+): AccountingAdapter {
     switch (connection.provider) {
         case 'FIXTURE':
-            return nulaAdapter(fixtureTransport(connection.id));
+            return nulaAdapter(fixtureTransport(connection.id, { book: options.book }));
         case 'NULA':
             return nulaAdapter(unreachableTransport);
     }

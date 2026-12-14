@@ -33,7 +33,7 @@ jest.mock('@/lib/crm/accounting/resolve', () => {
     const { fixtureTransport } = jest.requireActual('@/lib/crm/accounting/fixture');
     return {
         accountingAdapterFor: (connection: { id: string; provider: string }) =>
-            nulaAdapter(connection.provider === 'FIXTURE' ? fixtureTransport(connection.id, mockFaults.current) : unreachableTransport),
+            nulaAdapter(connection.provider === 'FIXTURE' ? fixtureTransport(connection.id, { faults: mockFaults.current }) : unreachableTransport),
     };
 });
 

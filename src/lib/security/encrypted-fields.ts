@@ -770,6 +770,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // attached or reviewed (the reference itself stays plaintext: it is
     // compared and kept unique).
     CrmInvoiceLink: ['linkNote'],
+    // P07.3 — finance's own note on why an issue attempt whose outcome was
+    // unknown made no invoice, or is linked to an untagged one.
+    CrmInvoiceAttempt: ['attemptNote'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

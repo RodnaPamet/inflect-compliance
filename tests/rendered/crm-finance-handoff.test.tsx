@@ -155,6 +155,7 @@ function intent(id: string, n: number, grossMinor: number, over: Partial<IntentW
         holdReasonCode: null,
         orderReference: null,
         issuer: null,
+        issuerConnectionId: null,
         issuerLockedAt: null,
         version: 1,
         offeredByUserId: 'u-ana',
@@ -359,6 +360,9 @@ function link(id: string, over: Partial<LinkWire> = {}): LinkWire {
         id,
         intentId: 'i1',
         linkSource: 'MANUAL',
+        connectionId: null,
+        attemptId: null,
+        providerInvoiceId: null,
         externalIssuer: 'Microinvest',
         externalReference: '0000001234',
         sourceTimestamp: '2026-12-14T00:00:00.000Z',
@@ -393,7 +397,8 @@ function detail(over: Partial<IntentDetailWire> = {}): IntentDetailWire {
         acceptance: null,
         handoff: { batchId: 'b1', batchReference: 'H-0001', createdAt: '2026-12-14T09:00:00.000Z' },
         links: [],
-        can: { hold: false, release: false, openQuote: false, recordReference: true, decideReview: false },
+        attempts: [],
+        can: { hold: false, release: false, openQuote: false, recordReference: true, decideReview: false, issue: false, reconcile: false },
         ...over,
     } as IntentDetailWire;
 }
@@ -466,7 +471,7 @@ describe("the entry's invoice section", () => {
         const d = detail({
             intent: intent('i1', 1, 790_000, { status: 'IN_REVIEW', issuer: 'MANUAL', issuerLockedAt: '2026-12-14T09:00:00.000Z', version: 4 }),
             links: [inReview],
-            can: { hold: false, release: false, openQuote: false, recordReference: false, decideReview: true },
+            can: { hold: false, release: false, openQuote: false, recordReference: false, decideReview: true, issue: false, reconcile: false },
         });
         fetchMock.mockImplementationOnce(async () => jsonResponse(200, { outcome: 'RESOLVED', replayed: false }));
         const { onOpenIntent } = renderSheet(d);
