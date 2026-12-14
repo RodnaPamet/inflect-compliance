@@ -439,6 +439,16 @@ describe('processTaskDueNotifications — tenant scoping', () => {
         expect(createMany).toHaveBeenCalledTimes(1);
         expect(lastCreateData(createMany).dedupeKey).toContain('t-legacy');
     });
+
+    test("a module's task is left to its module's own reminders (P05.1b)", async () => {
+        // CRM reminds once per due version (P05.3); a day-window reminder
+        // from here would arrive for a deadline the seller already moved.
+        const { db, findMany } = makeDb([makeTask({ id: 't-legacy' })]);
+
+        await processTaskDueNotifications(db, { now: NOW });
+
+        expect(findMany.mock.calls[0][0].where).toHaveProperty('sourceModule', null);
+    });
 });
 
 // ════════════════════════════════════════════════════════════════════

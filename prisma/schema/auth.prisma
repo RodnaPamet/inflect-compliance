@@ -440,6 +440,7 @@ model Tenant {
   crmStages                         CrmStage[]
   crmDeals                          CrmDeal[]
   crmStageChanges                   CrmStageChange[]
+  crmPrivateNotes                   CrmPrivateNote[]
 }
 
 // Hub-and-spoke organization layer (Epic O-1).

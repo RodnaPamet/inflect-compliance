@@ -20705,7 +20705,17 @@
       "CRM_DEAL_CREATED": "Създадена сделка",
       "CRM_DEAL_UPDATED": "Променена сделка",
       "CRM_DEAL_MOVED": "Сделка, преместена в друг етап",
-      "CRM_ACCOUNT_BECAME_CUSTOMER": "Потенциален клиент, станал клиент"
+      "CRM_ACCOUNT_BECAME_CUSTOMER": "Потенциален клиент, станал клиент",
+      "CRM_TASK_STARTED": "Започната задача в продажбите",
+      "CRM_TASK_COMPLETED": "Изпълнена задача в продажбите",
+      "CRM_TASK_REOPENED": "Отворена отново задача в продажбите",
+      "CRM_TASK_CANCELLED": "Отменена задача в продажбите",
+      "CRM_TASK_REASSIGNED": "Преназначена задача в продажбите",
+      "CRM_TASK_RESCHEDULED": "Променен срок на задача в продажбите",
+      "CRM_TASK_EDITED": "Редактирана задача в продажбите",
+      "CRM_PRIVATE_NOTE_ADDED": "Добавена лична бележка в продажбите",
+      "CRM_PRIVATE_NOTE_CHANGED": "Променена лична бележка в продажбите",
+      "CRM_PRIVATE_NOTE_DELETED": "Премахната лична бележка в продажбите"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -21058,7 +21068,8 @@
       "crm_pipeline": "Фуния на продажбите",
       "crm_stage": "Етап във фунията на продажбите",
       "crm_deal": "Сделка",
-      "crm_stage_change": "Смяна на етап на сделка"
+      "crm_stage_change": "Смяна на етап на сделка",
+      "crm_private_note": "Лична бележка в продажбите"
     }
   },
   "workspaceText": {
@@ -22914,7 +22925,13 @@
           "PERSON_UNLINKED": "Лице премахнато от акаунт",
           "DEAL_CREATED": "Създадена сделка",
           "DEAL_MOVED": "Сделката е преместена",
-          "ACCOUNT_BECAME_CUSTOMER": "Стана клиент"
+          "ACCOUNT_BECAME_CUSTOMER": "Стана клиент",
+          "TASK_CREATED": "Добавена задача",
+          "TASK_COMPLETED": "Изпълнена задача",
+          "TASK_REOPENED": "Задачата е отворена отново",
+          "TASK_CANCELLED": "Отменена задача",
+          "TASK_REASSIGNED": "Задачата е преназначена",
+          "TASK_RESCHEDULED": "Променен срок на задача"
         }
       },
       "search": {

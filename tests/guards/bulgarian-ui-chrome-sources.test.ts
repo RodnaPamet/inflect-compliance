@@ -470,6 +470,19 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['CRM_STAGE_ADDED', 'CRM_STAGE_RENAMED', 'CRM_STAGES_REORDERED', 'CRM_STAGE_RETIRED'],
         why: 'the stage logger takes a union of its actions (Inflect Business P04.1)',
     },
+    'src/app-layer/usecases/crm/tasks.ts': {
+        sites: 1,
+        codes: [
+            'CRM_TASK_STARTED',
+            'CRM_TASK_COMPLETED',
+            'CRM_TASK_REOPENED',
+            'CRM_TASK_CANCELLED',
+            'CRM_TASK_REASSIGNED',
+            'CRM_TASK_RESCHEDULED',
+            'CRM_TASK_EDITED',
+        ],
+        why: 'each task command names its audit action in its command table (Inflect Business P05.1b)',
+    },
     'src/app-layer/usecases/dsar-register.ts': {
         sites: 2,
         codes: ['DSAR_REQUESTED', 'DSAR_VERIFIED', 'DSAR_STARTED', 'DSAR_CANCELED', 'DSAR_COMPLETED', 'DSAR_REJECTED'],

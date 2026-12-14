@@ -221,27 +221,53 @@ describe('its links, comments and watchers follow the task', () => {
 });
 
 describe('a module task is written only by a request that holds its module', () => {
+    /**
+     * P05.1b: a module task is written only by its module's writer, which a
+     * transaction names (`app.task_writer_module`). Named here directly, so
+     * each refusal below is the row policy's and not the usecase's.
+     */
+    const asWriter = (db: { $executeRawUnsafe: (q: string, ...v: unknown[]) => Promise<number> }, moduleId: GrantedModuleId) =>
+        db.$executeRawUnsafe(`SELECT set_config('app.task_writer_module', $1, true)`, moduleId);
+
     it('holding CRM writes a CRM task; holding nothing cannot', async () => {
-        const written = await runInTenantContext(ctxFor(HOLD, ['CRM']), (db) =>
-            db.task.create({ data: { tenantId: HOLD, title: 'Written while held', createdByUserId: userId, sourceModule: 'CRM' } }),
-        );
+        const written = await runInTenantContext(ctxFor(HOLD, ['CRM']), async (db) => {
+            await asWriter(db, 'CRM');
+            return db.task.create({ data: { tenantId: HOLD, title: 'Written while held', createdByUserId: userId, sourceModule: 'CRM' } });
+        });
         expect(written.sourceModule).toBe('CRM');
         const message = await refusal(
-            runInTenantContext(ctxFor(HOLD, []), (db) =>
-                db.task.create({ data: { tenantId: HOLD, title: 'Not held', createdByUserId: userId, sourceModule: 'CRM' } }),
-            ),
+            runInTenantContext(ctxFor(HOLD, []), async (db) => {
+                await asWriter(db, 'CRM');
+                return db.task.create({ data: { tenantId: HOLD, title: 'Not held', createdByUserId: userId, sourceModule: 'CRM' } });
+            }),
         );
         expect(message).toMatch(/row-level security/);
         await prisma.task.delete({ where: { id: written.id } });
     });
 
-    it('holding CRM cannot write an ERP task', async () => {
+    it('holding CRM without naming its writer cannot write a CRM task (P05.1b)', async () => {
         const message = await refusal(
             runInTenantContext(ctxFor(HOLD, ['CRM']), (db) =>
-                db.task.create({ data: { tenantId: HOLD, title: 'Wrong module', createdByUserId: userId, sourceModule: 'ERP' } }),
+                db.task.create({ data: { tenantId: HOLD, title: 'No writer', createdByUserId: userId, sourceModule: 'CRM' } }),
             ),
         );
         expect(message).toMatch(/row-level security/);
+        const renamed = await runInTenantContext(ctxFor(HOLD, ['CRM']), (db) =>
+            db.task.updateMany({ where: { id: task.crm }, data: { title: 'Renamed without the writer' } }),
+        );
+        expect(renamed.count).toBe(0);
+    });
+
+    it('holding CRM cannot write an ERP task, whichever writer it names', async () => {
+        for (const writer of ['CRM', 'ERP'] as const) {
+            const message = await refusal(
+                runInTenantContext(ctxFor(HOLD, ['CRM']), async (db) => {
+                    await asWriter(db, writer);
+                    return db.task.create({ data: { tenantId: HOLD, title: 'Wrong module', createdByUserId: userId, sourceModule: 'ERP' } });
+                }),
+            );
+            expect(message).toMatch(/row-level security/);
+        }
     });
 });
 
@@ -320,9 +346,10 @@ describe('who may read a module\'s tasks narrows by its read key (P05.1a)', () =
 
     it('nor may such a request write a CRM task', async () => {
         const message = await refusal(
-            runInTenantContext(adminWithout(), (db) =>
-                db.task.create({ data: { tenantId: HOLD, title: 'No read key', createdByUserId: userId, sourceModule: 'CRM' } }),
-            ),
+            runInTenantContext(adminWithout(), async (db) => {
+                await db.$executeRawUnsafe(`SELECT set_config('app.task_writer_module', 'CRM', true)`);
+                return db.task.create({ data: { tenantId: HOLD, title: 'No read key', createdByUserId: userId, sourceModule: 'CRM' } });
+            }),
         );
         expect(message).toMatch(/row-level security/);
     });

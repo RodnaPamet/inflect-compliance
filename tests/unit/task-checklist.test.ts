@@ -14,6 +14,7 @@ jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn() }));
 jest.mock('@/app-layer/repositories/TaskRepository', () => ({
     TaskRepository: {
         lockChecklist: jest.fn(),
+        moduleOfReadable: jest.fn(async () => []),
         setChecklist: jest.fn(async () => true),
     },
 }));
@@ -27,6 +28,7 @@ import { makeRequestContext } from '../helpers/make-context';
 const mockDb = {};
 const lockChecklist = TaskRepository.lockChecklist as jest.Mock;
 const setChecklist = TaskRepository.setChecklist as jest.Mock;
+const moduleOfReadable = TaskRepository.moduleOfReadable as jest.Mock;
 const mockLogEvent = logEvent as jest.Mock;
 
 const NOW = new Date('2026-10-24T09:00:00.000Z');
@@ -131,6 +133,15 @@ describe('setTaskChecklistItem', () => {
         await expect(
             setTaskChecklistItem(makeRequestContext('EDITOR'), 'task-x', 'b', true),
         ).rejects.toMatchObject({ status: 404 });
+        expect(setChecklist).not.toHaveBeenCalled();
+    });
+
+    it('names the refusal for a module task, which the lock does not see without its writer (P05.1b)', async () => {
+        lockChecklist.mockResolvedValue(null);
+        moduleOfReadable.mockResolvedValueOnce([{ sourceModule: 'CRM' }]);
+        await expect(
+            setTaskChecklistItem(makeRequestContext('EDITOR'), 'task-crm', 'b', true),
+        ).rejects.toMatchObject({ status: 409, details: { reason: 'MODULE_TASK_OWN_ROUTES' } });
         expect(setChecklist).not.toHaveBeenCalled();
     });
 

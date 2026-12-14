@@ -44,6 +44,7 @@ model CrmAccount {
   timeline       CrmTimelineEvent[]
   importAliases  CrmImportAlias[]
   deals          CrmDeal[]
+  privateNotes   CrmPrivateNote[]
 
   @@unique([tenantId, id])
   @@index([tenantId, updatedAt])
@@ -593,6 +594,7 @@ model CrmDeal {
   stage    CrmStage         @relation(fields: [tenantId, pipelineId, stageId], references: [tenantId, pipelineId, id], onDelete: NoAction)
   account  CrmAccount       @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: NoAction)
   changes  CrmStageChange[]
+  privateNotes CrmPrivateNote[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, createKey])
@@ -638,4 +640,34 @@ model CrmStageChange {
   @@index([tenantId, dealId, createdAt])
   @@index([tenantId, fromStageId])
   @@index([tenantId, toStageId])
+}
+
+// ─── Private notes (P05.1b) ─────────────────────────────────────────────────
+//
+// A seller's notes for themselves, kept apart from the shared timeline: never
+// in another person's view, a timeline, a notification or an export. Only the
+// author reads, changes or deletes one, whatever their role (RESTRICTIVE
+// policy `crm_private_note_author` against `app.user_id`).
+
+/// A note one seller keeps for themselves about an account, or a deal at it.
+model CrmPrivateNote {
+  id           String   @id @default(cuid())
+  tenantId     String
+  /// The one person who reads it. No foreign key: removing a person never
+  /// hands their notes to anybody.
+  authorUserId String
+  accountId    String
+  dealId       String?
+  /// The note's text. Encrypted (Epic B), sanitised as plain text.
+  body         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account CrmAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade)
+  deal    CrmDeal?   @relation(fields: [tenantId, dealId], references: [tenantId, id], onDelete: NoAction)
+
+  @@index([tenantId, authorUserId, accountId, createdAt])
+  @@index([tenantId, accountId])
+  @@index([tenantId, dealId])
 }

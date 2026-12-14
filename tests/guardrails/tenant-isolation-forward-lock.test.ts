@@ -237,6 +237,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CrmStage: 'tests/integration/crm-deals.test.ts',
     CrmDeal: 'tests/integration/crm-deals.test.ts',
     CrmStageChange: 'tests/integration/crm-deals.test.ts',
+    // P05.1b — a private note: B reads none of A's, and inside A nobody but
+    // its author reads it, the OWNER included.
+    CrmPrivateNote: 'tests/integration/crm-tasks.test.ts',
 };
 
 /**

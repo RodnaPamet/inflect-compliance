@@ -1,0 +1,361 @@
+/**
+ * A module's tasks on the one task engine (Inflect Business P05.1b,
+ * decision U23).
+ *
+ * A module keeps no task model of its own: its follow-ups are `Task` rows
+ * with `sourceModule` set, attached to its records through `TaskLink`. These
+ * are the Platform primitives a module's own usecases call, inside their own
+ * transaction, so the task change, the module's timeline fact, its audit row
+ * and its outbox row commit together.
+ *
+ * Every primitive first names the module as the transaction's task writer
+ * (`app.task_writer_module`). The RESTRICTIVE policies `module_task_writer_*`
+ * refuse any other write of a module task and its children, so the generic
+ * task paths (which also refuse by name, `MODULE_TASK_OWN_ROUTES`) cannot
+ * complete, reassign or cancel a module's task behind the module's back.
+ *
+ * What a module's caller may do is the module's policy to decide BEFORE it
+ * calls in here; these primitives check only that the workspace holds the
+ * module and that the caller is a person, and keep the engine's invariants:
+ * the key sequence, the deadline columns, the version the caller read.
+ */
+import { createHash } from 'node:crypto';
+import type { GrantedModule, Prisma, TaskLinkEntityType, TaskStatus } from '@prisma/client';
+import type { RequestContext } from '@/app-layer/types';
+import type { PrismaTx } from '@/lib/db-context';
+import { TaskRepository } from '@/app-layer/repositories/TaskRepository';
+import { logEvent } from '@/app-layer/events/audit';
+import { ConflictError, forbidden, internal, notFound } from '@/lib/errors/types';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { storedDeadline, type TaskDeadline } from '@/lib/tasks/deadline';
+
+/**
+ * A module's task is changed only through its module: CRM records a
+ * completion, a reassignment or a cancellation on the account's timeline in
+ * the same transaction, which a generic write would skip. So every generic
+ * write path (`task.ts`, `task-checklist.ts`) refuses a task with a
+ * `sourceModule`, the whole batch for a bulk action, before writing anything.
+ * The row policies `module_task_writer_*` refuse the same write in the
+ * database for any path that forgets to ask.
+ */
+export function refuseModuleTaskWrite(tasks: ReadonlyArray<{ sourceModule?: GrantedModuleId | GrantedModule | null }>): void {
+    if (tasks.some((t) => t.sourceModule)) {
+        throw new ConflictError('This task belongs to a module. Change it from that module.', {
+            reason: 'MODULE_TASK_OWN_ROUTES',
+        });
+    }
+}
+
+/** A record a module task is about. */
+export interface ModuleTaskLink {
+    entityType: TaskLinkEntityType;
+    entityId: string;
+}
+
+/** The columns a module reads back. */
+export const MODULE_TASK_SELECT = {
+    id: true,
+    key: true,
+    title: true,
+    description: true,
+    status: true,
+    version: true,
+    dueVersion: true,
+    dueAt: true,
+    dueOn: true,
+    dueTimeZone: true,
+    assigneeUserId: true,
+    createdByUserId: true,
+    visibleToUserId: true,
+    completedAt: true,
+    sourceModule: true,
+    createdAt: true,
+    updatedAt: true,
+    links: { select: { entityType: true, entityId: true } },
+} as const satisfies Prisma.TaskSelect;
+
+export type ModuleTaskRow = Prisma.TaskGetPayload<{ select: typeof MODULE_TASK_SELECT }>;
+
+/**
+ * Name the module as this transaction's task writer, after checking the
+ * workspace holds it and the caller is a person. A job acting on a module
+ * task (P05.3) acts as the person it names, never as the workspace.
+ */
+export async function bindModuleTaskWriter(db: PrismaTx, ctx: RequestContext, moduleId: GrantedModuleId): Promise<void> {
+    if (!(ctx.heldModules ?? []).includes(moduleId)) {
+        throw notFound('Not found.', { reason: 'MODULE_NOT_GRANTED' });
+    }
+    if (!ctx.userId) {
+        throw forbidden('A module task is changed by a person.', { reason: 'MODULE_TASK_NEEDS_PERSON' });
+    }
+    await db.$executeRawUnsafe(`SELECT set_config('app.task_writer_module', $1, true)`, moduleId);
+}
+
+export interface CreateModuleTaskInput {
+    title: string;
+    description?: string | null;
+    assigneeUserId?: string | null;
+    deadline?: TaskDeadline | null;
+    /** The one person who reads it, for a task on a record private to them. */
+    visibleToUserId?: string | null;
+    links: readonly ModuleTaskLink[];
+    /** The caller's idempotency key, and the fingerprint of what it asked. */
+    createKey?: string | null;
+    createFingerprint?: string | null;
+    /** For the audit row: a short code naming why the module opened it. */
+    auditEvent: string;
+}
+
+/**
+ * Open a module task. With a create key, a repeated key by the same person
+ * with the same fingerprint returns the first task (`replayed`), anything
+ * else under the key is a 409 the module names (`keyReusedReason`).
+ */
+export async function createModuleTaskInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    moduleId: GrantedModuleId,
+    input: CreateModuleTaskInput,
+    keyReusedReason = 'MODULE_TASK_KEY_REUSED',
+): Promise<{ task: ModuleTaskRow; replayed: boolean }> {
+    await bindModuleTaskWriter(db, ctx, moduleId);
+    if (input.links.length === 0) throw internal('A module task is about at least one record.');
+    const due = storedDeadline(input.deadline ?? null);
+    const key = await TaskRepository.mintKey(db, ctx);
+    const row: Prisma.TaskCreateManyInput = {
+        tenantId: ctx.tenantId,
+        key,
+        title: input.title,
+        description: input.description ?? null,
+        type: 'TASK',
+        severity: 'MEDIUM',
+        priority: 'P2',
+        source: 'MANUAL',
+        status: 'OPEN',
+        dueAt: due.dueAt,
+        dueOn: due.dueOn,
+        dueTimeZone: due.dueTimeZone,
+        assigneeUserId: input.assigneeUserId ?? null,
+        createdByUserId: ctx.userId as string,
+        sourceModule: moduleId as GrantedModule,
+        visibleToUserId: input.visibleToUserId ?? null,
+        createKey: input.createKey ?? null,
+        createFingerprint: input.createKey ? (input.createFingerprint ?? null) : null,
+    };
+    let taskId: string;
+    if (input.createKey) {
+        // ON CONFLICT DO NOTHING: a concurrent first use of the same key waits
+        // for the winner, inserts nothing and reads the winner's task. The
+        // minted key is then a gap in the sequence, which nothing relies on.
+        const inserted = await db.task.createMany({ data: [row], skipDuplicates: true });
+        const found = await db.task.findFirst({
+            where: { tenantId: ctx.tenantId, createKey: input.createKey, sourceModule: moduleId as GrantedModule },
+            select: { id: true, createdByUserId: true, createFingerprint: true },
+        });
+        if (!found) {
+            // The key is taken by a task this caller cannot see: another
+            // person's, or another module's. Never name it.
+            throw new ConflictError('That key was already used for another task.', { reason: keyReusedReason });
+        }
+        if (inserted.count === 0) {
+            if (found.createdByUserId !== ctx.userId || found.createFingerprint !== (input.createFingerprint ?? null)) {
+                throw new ConflictError('That key was already used for another task.', { reason: keyReusedReason });
+            }
+            return { task: await readModuleTaskInTx(db, ctx, moduleId, found.id), replayed: true };
+        }
+        taskId = found.id;
+    } else {
+        taskId = (await db.task.create({ data: row as Prisma.TaskUncheckedCreateInput, select: { id: true } })).id;
+    }
+    await db.taskLink.createMany({
+        data: input.links.map((l) => ({
+            tenantId: ctx.tenantId,
+            taskId,
+            entityType: l.entityType,
+            entityId: l.entityId,
+            relation: 'RELATES_TO' as const,
+        })),
+    });
+    await logEvent(db, ctx, {
+        action: 'TASK_CREATED',
+        entityType: 'Task',
+        entityId: taskId,
+        details: `Created task ${key}`,
+        detailsJson: {
+            category: 'entity_lifecycle',
+            entityName: 'Task',
+            operation: 'created',
+            summary: 'TASK_CREATED',
+            sourceModule: moduleId,
+            event: input.auditEvent,
+            ...(input.assigneeUserId ? { targetUserId: input.assigneeUserId } : {}),
+        },
+    });
+    return { task: await readModuleTaskInTx(db, ctx, moduleId, taskId), replayed: false };
+}
+
+/** A module task the caller may see, or a 404. */
+export async function readModuleTaskInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    moduleId: GrantedModuleId,
+    taskId: string,
+): Promise<ModuleTaskRow> {
+    const task = await db.task.findFirst({
+        where: { id: taskId, tenantId: ctx.tenantId, sourceModule: moduleId as GrantedModule, deletedAt: null },
+        select: MODULE_TASK_SELECT,
+    });
+    if (!task) throw notFound('Task not found', { reason: 'MODULE_TASK_NOT_FOUND' });
+    return task;
+}
+
+export interface ModuleTaskChange {
+    title?: string;
+    description?: string | null;
+    status?: TaskStatus;
+    completedAt?: Date | null;
+    assigneeUserId?: string | null;
+    deadline?: TaskDeadline | null;
+    visibleToUserId?: string | null;
+}
+
+/**
+ * Change a module task only if it still has the version the caller read.
+ * The trigger raises the version (and the due version when the deadline
+ * moved); the caller gets the row as it now is, or `null` when another change
+ * came first, so it can answer with the latest it may see.
+ */
+export async function changeModuleTaskInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    moduleId: GrantedModuleId,
+    taskId: string,
+    expectedVersion: number,
+    change: ModuleTaskChange,
+): Promise<ModuleTaskRow | null> {
+    await bindModuleTaskWriter(db, ctx, moduleId);
+    const data: Prisma.TaskUncheckedUpdateManyInput = {};
+    if (change.title !== undefined) data.title = change.title;
+    if (change.description !== undefined) data.description = change.description;
+    if (change.status !== undefined) data.status = change.status;
+    if (change.completedAt !== undefined) data.completedAt = change.completedAt;
+    if (change.assigneeUserId !== undefined) data.assigneeUserId = change.assigneeUserId;
+    if (change.visibleToUserId !== undefined) data.visibleToUserId = change.visibleToUserId;
+    if (change.deadline !== undefined) Object.assign(data, storedDeadline(change.deadline));
+    const moved = await db.task.updateMany({
+        where: { id: taskId, tenantId: ctx.tenantId, sourceModule: moduleId as GrantedModule, version: expectedVersion, deletedAt: null },
+        data,
+    });
+    if (moved.count === 0) return null;
+    return readModuleTaskInTx(db, ctx, moduleId, taskId);
+}
+
+/**
+ * Point every task about a record at one reader, or at none (the whole team
+ * that may read the module): a module calls this when the record's own
+ * visibility changes, in the same transaction. Answers how many moved.
+ */
+export async function setModuleTaskReaderInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    moduleId: GrantedModuleId,
+    about: ModuleTaskLink,
+    visibleToUserId: string | null,
+): Promise<number> {
+    await bindModuleTaskWriter(db, ctx, moduleId);
+    const moved = await db.task.updateMany({
+        where: {
+            tenantId: ctx.tenantId,
+            sourceModule: moduleId as GrantedModule,
+            links: { some: { entityType: about.entityType, entityId: about.entityId } },
+            // Only the tasks that change: `NOT (x = y)` would skip a NULL.
+            ...(visibleToUserId === null
+                ? { visibleToUserId: { not: null } }
+                : { OR: [{ visibleToUserId: null }, { visibleToUserId: { not: visibleToUserId } }] }),
+        },
+        data: { visibleToUserId },
+    });
+    return moved.count;
+}
+
+/**
+ * Give every open task about a record to one person, in the module's
+ * transaction (a record that becomes private to its owner hands them its open
+ * tasks, so nobody is left assigned a task they can no longer read). Answers
+ * each task moved, with its new version and who held it, so the module can
+ * record one fact per task.
+ */
+export async function reassignOpenModuleTasksInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    moduleId: GrantedModuleId,
+    about: ModuleTaskLink,
+    toUserId: string,
+    openStatuses: readonly TaskStatus[],
+): Promise<Array<{ id: string; version: number; fromAssigneeUserId: string | null }>> {
+    await bindModuleTaskWriter(db, ctx, moduleId);
+    const where: Prisma.TaskWhereInput = {
+        tenantId: ctx.tenantId,
+        sourceModule: moduleId as GrantedModule,
+        deletedAt: null,
+        status: { in: [...openStatuses] },
+        links: { some: { entityType: about.entityType, entityId: about.entityId } },
+        OR: [{ assigneeUserId: null }, { assigneeUserId: { not: toUserId } }],
+    };
+    // Every open task about the record moves, or one is left with a person who cannot read it.
+    const before = await db.task.findMany({ where, select: { id: true, assigneeUserId: true } }); // guardrail-allow: unbounded
+    if (before.length === 0) return [];
+    const ids = before.map((t) => t.id);
+    await db.task.updateMany({ where: { id: { in: ids }, tenantId: ctx.tenantId }, data: { assigneeUserId: toUserId } });
+    const after = await db.task.findMany({
+        where: { id: { in: ids }, tenantId: ctx.tenantId },
+        select: { id: true, version: true },
+        take: ids.length,
+    });
+    const from = new Map(before.map((t) => [t.id, t.assigneeUserId]));
+    return after.map((t) => ({ id: t.id, version: t.version, fromAssigneeUserId: from.get(t.id) ?? null }));
+}
+
+export interface ModuleTaskQuery {
+    about?: ModuleTaskLink;
+    /** A person's tasks, or (`null`) nobody's yet. */
+    assigneeUserId?: string | null;
+    statuses?: readonly TaskStatus[];
+    /** Only tasks whose deadline has passed at this instant. */
+    overdueAt?: Date;
+    /** Only tasks due at or before this instant. */
+    dueBefore?: Date;
+}
+
+/** Module tasks the caller may see, soonest deadline first, then oldest. */
+export async function listModuleTasksInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    moduleId: GrantedModuleId,
+    query: ModuleTaskQuery,
+    page: { take: number; cursor?: string | null },
+): Promise<ModuleTaskRow[]> {
+    const dueAt: Prisma.DateTimeNullableFilter = {};
+    if (query.overdueAt) dueAt.lt = query.overdueAt;
+    if (query.dueBefore) dueAt.lte = query.dueBefore;
+    return db.task.findMany({
+        where: {
+            tenantId: ctx.tenantId,
+            sourceModule: moduleId as GrantedModule,
+            deletedAt: null,
+            ...(query.about ? { links: { some: { entityType: query.about.entityType, entityId: query.about.entityId } } } : {}),
+            ...(query.assigneeUserId !== undefined ? { assigneeUserId: query.assigneeUserId } : {}),
+            ...(query.statuses ? { status: { in: [...query.statuses] } } : {}),
+            ...(query.overdueAt || query.dueBefore ? { dueAt } : {}),
+        },
+        orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }],
+        take: page.take,
+        ...(page.cursor ? { cursor: { id: page.cursor }, skip: 1 } : {}),
+        select: MODULE_TASK_SELECT,
+    });
+}
+
+/** The fingerprint of a create command's input, for `createFingerprint`. */
+export function moduleTaskFingerprint(parts: readonly (string | number | null | undefined)[]): string {
+    return createHash('sha256').update(JSON.stringify(parts.map((p) => (p === undefined ? null : p)))).digest('hex');
+}

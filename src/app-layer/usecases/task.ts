@@ -41,6 +41,7 @@ import {
     REVIEWER_ELIGIBILITY_SELECT,
 } from './task-reviewer-eligibility';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { refuseModuleTaskWrite } from './task-module';
 
 // Every tasks route reaches the domain through this module (see
 // tests/unit/tasks-routes-authz.test.ts); the checklist verb lives in its own
@@ -160,9 +161,10 @@ const LINK_TARGET_MODEL = {
 async function assertTaskInTenant(db: PrismaTx, ctx: RequestContext, taskId: string) {
     const task = await db.task.findFirst({
         where: { id: taskId, tenantId: ctx.tenantId },
-        select: { id: true },
+        select: { id: true, sourceModule: true },
     });
     if (!task) throw notFound('Task not found');
+    refuseModuleTaskWrite([task]);
 }
 
 /** Assert every supplied user id is an ACTIVE member of this tenant. */
@@ -605,6 +607,7 @@ export async function updateTask(ctx: RequestContext, taskId: string, patch: {
         // control, so changing it is gated too. Read the before-state.
         const existing = await TaskRepository.getById(db, ctx, taskId);
         if (!existing) throw notFound('Task not found');
+        refuseModuleTaskWrite([existing]);
         const beforeDueAt = existing.dueAt;
         const beforeReviewerUserId = existing.reviewerUserId;
 
@@ -747,6 +750,7 @@ export async function bulkDeleteTask(ctx: RequestContext, taskIds: string[]) {
         // successful no-op — previously this returned {deleted: 0} and the
         // caller could not tell "already gone" from "wrong tenant/ids".
         if (rows.length === 0) throw notFound('No matching tasks found');
+        refuseModuleTaskWrite(rows);
 
         const found = new Set(rows.map((r) => r.id));
         await db.task.deleteMany({ where: { id: { in: rows.map((r) => r.id) }, tenantId: ctx.tenantId } });
@@ -801,6 +805,7 @@ export async function deleteTask(ctx: RequestContext, taskId: string) {
     const result = await runInTenantContext(ctx, async (db) => {
         const existing = await TaskRepository.getById(db, ctx, taskId);
         if (!existing) throw notFound('Task not found');
+        refuseModuleTaskWrite([existing]);
         await db.task.delete({ where: { id: taskId } });
         await logEvent(db, ctx, {
             action: 'TASK_DELETED',
@@ -1155,6 +1160,7 @@ export async function setTaskStatus(ctx: RequestContext, taskId: string, status:
         // for the automation event.
         const existing = await TaskRepository.getById(db, ctx, taskId);
         if (!existing) throw notFound('Task not found');
+        refuseModuleTaskWrite([existing]);
         const fromStatus = existing.status;
 
         // Audit Coherence S8 (2026-05-24) — state-machine gate runs
@@ -1243,12 +1249,13 @@ export async function assignTask(ctx: RequestContext, taskId: string, assigneeUs
         // The assignee id is body-supplied and stamped with ctx.tenantId on
         // write; resolve it against an ACTIVE membership first.
         await assertActiveMembers(db, ctx, [assigneeUserId]);
+        const existing = await TaskRepository.getById(db, ctx, taskId);
+        if (!existing) throw notFound('Task not found');
+        refuseModuleTaskWrite([existing]);
         // TP-2 (hole 2b) — SoD from the assignee side: assigning the task to the
         // person who is already its reviewer would collapse four eyes into two
         // just as surely as setting reviewer = assignee does.
         if (assigneeUserId) {
-            const existing = await TaskRepository.getById(db, ctx, taskId);
-            if (!existing) throw notFound('Task not found');
             assertReviewerIsNotAssignee(existing.reviewerUserId, assigneeUserId);
         }
 
@@ -1708,6 +1715,7 @@ export async function removeTaskLink(
 ) {
     assertCanWriteTasks(ctx);
     const outcome = await runInTenantContext(ctx, async (db) => {
+        await assertTaskInTenant(db, ctx, taskId);
         const result = await TaskLinkRepository.unlink(db, ctx, taskId, linkId);
         if (!result) throw notFound('Task link not found');
         await logEvent(db, ctx, {
@@ -1776,11 +1784,7 @@ export async function linkTaskEvidence(
     const url = sanitizeUrlText(data.url);
     const note = data.note ? sanitizePlainText(data.note) : null;
     const result = await runInTenantContext(ctx, async (db) => {
-        const task = await db.task.findFirst({
-            where: { id: taskId, tenantId: ctx.tenantId },
-            select: { id: true },
-        });
-        if (!task) throw notFound('Task not found');
+        await assertTaskInTenant(db, ctx, taskId);
         const evidence = await db.evidence.create({
             data: {
                 tenantId: ctx.tenantId,
@@ -1916,6 +1920,7 @@ export async function removeTaskWatcher(ctx: RequestContext, taskId: string, use
         assertCanWriteTasks(ctx);
     }
     const outcome = await runInTenantContext(ctx, async (db) => {
+        await assertTaskInTenant(db, ctx, taskId);
         const result = await TaskWatcherRepository.remove(db, ctx, taskId, userId);
         if (!result) throw notFound('Watcher not found');
         return result;
@@ -1974,6 +1979,7 @@ export async function bulkAssignTasks(ctx: RequestContext, taskIds: string[], as
 
         const rows = await TaskRepository.listByIds(db, ctx, taskIds);
         if (rows.length === 0) throw notFound('No matching tasks found');
+        refuseModuleTaskWrite(rows);
         const applied = new Set(rows.map((r) => r.id));
         // #4278 — the tasks this action hands to someone NEW: a task that
         // already had this assignee is not news, and an unassign notifies
@@ -2053,6 +2059,7 @@ export async function bulkSetTaskStatus(ctx: RequestContext, taskIds: string[], 
         // audit entry with the REAL fromStatus instead of the prior
         // hardcoded null.
         const existingRows = await TaskRepository.listByIds(db, ctx, taskIds);
+        refuseModuleTaskWrite(existingRows);
         const existingMap = new Map(existingRows.map((r) => [r.id, r]));
         changes = [];
 
@@ -2159,6 +2166,7 @@ export async function bulkSetTaskDueDate(ctx: RequestContext, taskIds: string[],
     const outcome = await runInTenantContext(ctx, async (db) => {
         const rows = await TaskRepository.listByIds(db, ctx, taskIds);
         if (rows.length === 0) throw notFound('No matching tasks found');
+        refuseModuleTaskWrite(rows);
         const applied = new Set(rows.map((r) => r.id));
 
         const result = await TaskRepository.bulkSetDueDate(db, ctx, [...applied], dueAt);

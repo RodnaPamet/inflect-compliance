@@ -20,6 +20,7 @@ import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/type
 import { companyIdentifierValue, jurisdictionCode, nameKey } from '@/lib/crm/normalize';
 import { assertCrm, assertMayEditRecord, resolveRecordOwner, visiblePersonWhere, visibleRecordWhere } from './policy';
 import { appendTimeline, crmName, isUniqueViolation, pageSize, staleVersion } from './records';
+import { syncCrmAccountTaskReaders } from './tasks';
 
 /** At most this many identifiers on one account. */
 export const CRM_IDENTIFIERS_MAX = 10;
@@ -242,6 +243,14 @@ export async function updateCrmAccount(
             data: { ...data, version: { increment: 1 } },
         });
         if (moved.count === 0) throw staleVersion('CrmAccount', account.version);
+        if (data.visibility !== undefined && data.visibility !== account.visibility) {
+            // The account's tasks follow it: private to its owner, or the team's again.
+            await syncCrmAccountTaskReaders(db, ctx, {
+                id: account.id,
+                visibility: data.visibility as CrmRecordVisibility,
+                ownerUserId: (data.ownerUserId as string | null | undefined) ?? account.ownerUserId,
+            });
+        }
         await logEvent(db, ctx, {
             action: 'CRM_ACCOUNT_UPDATED',
             entityType: 'CrmAccount',

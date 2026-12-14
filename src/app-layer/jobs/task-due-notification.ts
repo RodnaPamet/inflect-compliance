@@ -112,6 +112,10 @@ export async function processTaskDueNotifications(
 
     const where: Prisma.TaskWhereInput = {
         deletedAt: null,
+        // A module's task is reminded by its module, once per due version
+        // (Inflect Business P05.3), never by these day windows: a second
+        // reminder from here would arrive for a deadline already moved.
+        sourceModule: null,
         assigneeUserId: { not: null },
         status: { notIn: [...TERMINAL_TASK_STATUSES] },
         dueAt: { gte: horizonStart, lt: horizonEnd },

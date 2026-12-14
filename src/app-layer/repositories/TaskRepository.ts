@@ -1,7 +1,7 @@
 import { translatedSearchConditions } from '@/lib/content-i18n/dictionary';
 import { PrismaTx } from '@/lib/db-context';
 import { RequestContext } from '../types';
-import { Prisma, TaskStatus, TaskType, TaskSeverity, TaskPriority, TaskSource, TaskLinkEntityType, TaskLinkRelation } from '@prisma/client';
+import { Prisma, TaskStatus, TaskType, TaskSeverity, TaskPriority, TaskSource, TaskLinkEntityType, TaskLinkRelation, type GrantedModule } from '@prisma/client';
 import { buildCursorWhere, CURSOR_ORDER_BY, computePageInfo, clampLimit } from '@/lib/pagination';
 import type { PaginatedResponse } from '@/lib/dto/pagination';
 import { TERMINAL_TASK_STATUSES, REVIEW_TASK_STATUS, isTerminalStatus } from '../domain/task-status';
@@ -613,6 +613,21 @@ export class TaskRepository {
         });
     }
 
+    /**
+     * Mint the next `TSK-N` key from the per-tenant counter (#102 item 2).
+     * Shared by the generic create and the module writer
+     * (`usecases/task-module.ts`), so every task in a workspace draws from
+     * one sequence.
+     */
+    static async mintKey(db: PrismaTx, ctx: RequestContext): Promise<string> {
+        const seq = await db.taskKeySequence.upsert({
+            where: { tenantId: ctx.tenantId },
+            create: { tenantId: ctx.tenantId, lastValue: 1 },
+            update: { lastValue: { increment: 1 } },
+        });
+        return `TSK-${seq.lastValue}`;
+    }
+
     static async create(db: PrismaTx, ctx: RequestContext, data: {
         title: string;
         type?: string;
@@ -634,12 +649,7 @@ export class TaskRepository {
         // prior `db.task.count()` derivation, which raced the
         // unique `[tenantId, key]` index and scaled linearly with
         // tenant size.
-        const seq = await db.taskKeySequence.upsert({
-            where: { tenantId: ctx.tenantId },
-            create: { tenantId: ctx.tenantId, lastValue: 1 },
-            update: { lastValue: { increment: 1 } },
-        });
-        const key = `TSK-${seq.lastValue}`;
+        const key = await TaskRepository.mintKey(db, ctx);
 
         return db.task.create({
             data: {
@@ -710,13 +720,27 @@ export class TaskRepository {
         db: PrismaTx,
         ctx: RequestContext,
         id: string,
-    ): Promise<{ id: string; checklistJson: unknown } | null> {
-        const rows = await db.$queryRaw<Array<{ id: string; checklistJson: unknown }>>`
-            SELECT "id", "checklistJson"
+    ): Promise<{ id: string; checklistJson: unknown; sourceModule: GrantedModule | null } | null> {
+        const rows = await db.$queryRaw<Array<{ id: string; checklistJson: unknown; sourceModule: GrantedModule | null }>>`
+            SELECT "id", "checklistJson", "sourceModule"::text AS "sourceModule"
               FROM "Task"
              WHERE "id" = ${id} AND "tenantId" = ${ctx.tenantId} AND "deletedAt" IS NULL
                FOR UPDATE`;
         return rows[0] ?? null;
+    }
+
+    /**
+     * The module of a task this request can read, or nothing. `lockChecklist`
+     * reads `FOR UPDATE`, which applies the UPDATE policies, and a module
+     * task admits no update without its module's writer (P05.1b): a caller
+     * that found no row asks this to refuse such a task by name.
+     */
+    static async moduleOfReadable(db: PrismaTx, ctx: RequestContext, id: string): Promise<Array<{ sourceModule: GrantedModule | null }>> {
+        const row = await db.task.findFirst({
+            where: { id, tenantId: ctx.tenantId, deletedAt: null },
+            select: { sourceModule: true },
+        });
+        return row ? [row] : [];
     }
 
     static async setChecklist(db: PrismaTx, ctx: RequestContext, id: string, checklist: Prisma.InputJsonValue) {

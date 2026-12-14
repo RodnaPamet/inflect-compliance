@@ -49,6 +49,8 @@ import { assignTask, getTask, listTasks, setTaskStatus } from '@/app-layer/useca
 import { listTasksTool } from '@/lib/mcp/tools/work-tools';
 import { getUnifiedSearch } from '@/app-layer/usecases/search';
 import { processOutbox } from '@/app-layer/notifications/processOutbox';
+import { enqueueEmail } from '@/app-layer/notifications/enqueue';
+import { createAssignmentNotification } from '@/app-layer/notifications/assignment';
 import { listMyNotifications } from '@/app-layer/usecases/notification';
 import { runAutomationEventDispatch } from '@/app-layer/jobs/automation-event-dispatch';
 import { appendModuleEvent } from '@/app-layer/automation/module-outbox';
@@ -107,6 +109,38 @@ async function sessionCtx(tenantId: string, userId = user.dual): Promise<Request
         permissions: t.permissions,
         appPermissions: t.appPermissions,
         heldModules: t.heldModules,
+    });
+}
+
+/**
+ * The TASK_ASSIGNED email and bell about a CRM task, written as the engine
+ * writes them, each naming the module. Since P05.1b a module task is
+ * assigned only from its module (the generic assign refuses it,
+ * MODULE_TASK_OWN_ROUTES), and CRM sends no email, so the work "queued
+ * while the module was held" is planted here: what is tested is that the
+ * outbox and the bell list still ask whether the workspace holds the module.
+ */
+async function queueCrmAssignmentNotices(tenantId: string, taskId: string, title: string): Promise<void> {
+    const ctx = await sessionCtx(tenantId);
+    await runInTenantContext(ctx, async (db) => {
+        await enqueueEmail(db, {
+            tenantId,
+            type: 'TASK_ASSIGNED',
+            toEmail: `harden-dual-${SUITE}@example.test`,
+            entityId: taskId,
+            requestId: ctx.requestId,
+            sourceModules: ['CRM'],
+            payload: { taskTitle: title, taskKey: null, taskType: 'TASK', assigneeName: 'Harden dual', tenantSlug: tenantId },
+        });
+        await createAssignmentNotification(db, 'TASK_ASSIGNED', {
+            tenantId,
+            assigneeUserId: user.dual,
+            entityId: taskId,
+            entityLabel: title,
+            entityKey: null,
+            tenantSlug: tenantId,
+            sourceModule: 'CRM',
+        });
     });
 }
 
@@ -343,8 +377,8 @@ describe('work queued while the module was held, run after it was revoked', () =
     });
 
     it('an assignment email about a CRM task, queued while held, is never sent after the opt-out; the other workspace’s is', async () => {
-        await assignTask(await sessionCtx(A2), task.a2Crm, user.dual);
-        await assignTask(await sessionCtx(B1), task.b1Crm, user.dual);
+        await queueCrmAssignmentNotices(A2, task.a2Crm, 'A CRM task');
+        await queueCrmAssignmentNotices(B1, task.b1Crm, 'A CRM task');
         const a2Mail = await prisma.notificationOutbox.findFirstOrThrow({ where: { tenantId: A2, type: 'TASK_ASSIGNED' } });
         expect(a2Mail.sourceModules).toEqual(['CRM']);
 
@@ -374,7 +408,7 @@ describe('work queued while the module was held, run after it was revoked', () =
     });
 
     it('a bell about a CRM task leaves the list while the workspace does not hold CRM, and comes back with it; a legacy bell stays', async () => {
-        await assignTask(await sessionCtx(A2), task.a2Crm, user.dual);
+        await queueCrmAssignmentNotices(A2, task.a2Crm, 'A CRM task');
         await assignTask(await sessionCtx(A2), task.a2Legacy, user.dual);
         const bellAbout = (taskId: string) =>
             prisma.notification.findFirstOrThrow({
