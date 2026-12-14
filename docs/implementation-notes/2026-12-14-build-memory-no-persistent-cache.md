@@ -103,7 +103,9 @@ differ in both comparisons, so they differ between any two builds:
   read as a supported mode. Turning the cache back on is deleting one line,
   and it needs a measurement first; the `Report peak memory` ceiling is what
   will show the cost.
-- **The ceiling stays at 12,288 MB.** That is the value it was set to; whether
-  to tighten it now that the build has headroom is a separate decision.
+- **The ceiling goes back to 12,288 MB.** #6413 raised `Build`'s to 12,800 MB
+  by owner decision while this was investigated, on the understanding that it
+  returns once `main` has headroom; this change is that headroom. Whether to
+  tighten it below 12,288 MB is a separate decision.
 - **The Docker build keeps its `rm -rf .next/cache/webpack`.** It is a no-op now,
   and it keeps the 4 GiB out of the image if the cache is ever turned back on.
