@@ -599,7 +599,14 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // the LAST action of its dialog as `modal-action-order` requires. The list's
 // "Request" trigger only opens the dialog and is secondary (the #3687
 // precedent).
-const MAX_PRIMARY_COUNT = 189;
+// 2026-12-14 — Inflect Business P07.1b CRM finance handoff: 189 -> 192, three
+// genuinely-earned primaries, each the LAST action of its dialog as
+// `modal-action-order` requires: the hand-off dialog's "Create handoff" (then
+// "Done", the same button), the attach dialog's "Attach invoice" and the review
+// dialog's "Record decision". The queue's "Hand off" and "Handoffs" and the
+// sheet's Attach and Decide only open a dialog or a sheet and are secondary
+// (the #3687 precedent).
+const MAX_PRIMARY_COUNT = 192;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

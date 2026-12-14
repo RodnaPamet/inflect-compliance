@@ -32,7 +32,24 @@ import {
 } from '@/app/t/[tenantSlug]/(app)/crm/quotes/quote-ui';
 import { CRM_INVOICE_INTENT_HOLD_REASONS } from '@/app-layer/usecases/crm/invoice-intents';
 import { CRM_INVOICE_INTENT_HOLD_REASON_VALUES, CRM_INVOICE_INTENT_STATUS_VALUES } from '@/app-layer/schemas/crm/invoice-intent.schemas';
-import { INTENT_HOLD_REASON_VALUES, INTENT_STATUS_VALUES, INTENT_STATUS_VARIANT } from '@/app/t/[tenantSlug]/(app)/crm/finance/finance-ui';
+import {
+    CONFIRM_REASON_VALUES,
+    DISMISS_REASON_VALUES,
+    HANDOFF_EXCLUSION_VALUES,
+    INTENT_HOLD_REASON_VALUES,
+    INTENT_STATUS_VALUES,
+    INTENT_STATUS_VARIANT,
+    LINK_STATE_VALUES,
+    LINK_STATE_VARIANT,
+    REVIEW_REASON_VALUES,
+} from '@/app/t/[tenantSlug]/(app)/crm/finance/finance-ui';
+import { CrmInvoiceLinkState } from '@prisma/client';
+import { CRM_INVOICE_HANDOFF_EXCLUSIONS } from '@/app-layer/usecases/crm/invoice-handoffs';
+import {
+    CRM_INVOICE_CONFIRM_REASONS,
+    CRM_INVOICE_DISMISS_REASONS,
+    CRM_INVOICE_REVIEW_REASONS,
+} from '@/app-layer/usecases/crm/invoice-links';
 
 describe("the CRM screens' value lists are the server's", () => {
     it('account statuses', () => {
@@ -83,6 +100,15 @@ describe("the CRM screens' value lists are the server's", () => {
         expect(Object.keys(INTENT_STATUS_VARIANT).sort()).toEqual([...CRM_INVOICE_INTENT_STATUS_VALUES].sort());
         expect([...INTENT_HOLD_REASON_VALUES]).toEqual([...CRM_INVOICE_INTENT_HOLD_REASONS]);
         expect([...INTENT_HOLD_REASON_VALUES]).toEqual([...CRM_INVOICE_INTENT_HOLD_REASON_VALUES]);
+    });
+
+    it('handoff exclusions, invoice number states and review reasons (P07.1b)', () => {
+        expect([...HANDOFF_EXCLUSION_VALUES]).toEqual([...CRM_INVOICE_HANDOFF_EXCLUSIONS]);
+        expect([...LINK_STATE_VALUES]).toEqual(Object.values(CrmInvoiceLinkState));
+        expect(Object.keys(LINK_STATE_VARIANT).sort()).toEqual(Object.values(CrmInvoiceLinkState).sort());
+        expect([...REVIEW_REASON_VALUES]).toEqual([...CRM_INVOICE_REVIEW_REASONS]);
+        expect([...CONFIRM_REASON_VALUES]).toEqual([...CRM_INVOICE_CONFIRM_REASONS]);
+        expect([...DISMISS_REASON_VALUES]).toEqual([...CRM_INVOICE_DISMISS_REASONS]);
     });
 
     it('"open" leads are the new and the qualified, both lead statuses', () => {
