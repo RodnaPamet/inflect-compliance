@@ -110,11 +110,15 @@ async function sessionCtx(tenantId: string, userId = user.dual): Promise<Request
     });
 }
 
-/** What the API-key path builds for a key of the workspace. */
+/**
+ * What the API-key path builds for a key of the workspace. It carries
+ * `crm:read` beside `tasks:read`: since P05.1a a module's tasks are read only
+ * with the module's read key, so a key without it sees no CRM task anywhere.
+ */
 async function keyCtx(tenantId: string): Promise<RequestContext> {
     const { plaintext, keyHash, keyPrefix } = generateApiKey();
     await prisma.tenantApiKey.create({
-        data: { tenantId, name: `harden-${SUITE}`, keyPrefix, keyHash, scopes: ['tasks:read'], createdById: user.dual },
+        data: { tenantId, name: `harden-${SUITE}`, keyPrefix, keyHash, scopes: ['tasks:read', 'crm:read'], createdById: user.dual },
     });
     const result = await verifyApiKey(plaintext, null);
     if (!result.valid) throw new Error(`key refused: ${result.reason}`);

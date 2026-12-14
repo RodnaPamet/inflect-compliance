@@ -575,6 +575,10 @@ enum TaskLinkEntityType {
   AUDIT_PACK
   VENDOR
   INCIDENT
+  /// A CRM account (Inflect Business P05). Written only by CRM's task usecases.
+  ACCOUNT
+  /// A CRM deal (Inflect Business P05). Written only by CRM's task usecases.
+  DEAL
 }
 
 enum TaskLinkRelation {

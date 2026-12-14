@@ -11,6 +11,12 @@
  * builders fill `heldModules` from the real reader: the release flag, the
  * organization's grant and no opt-out. A context that holds nothing (a job,
  * until P02.3) sees no module task, and cannot write one.
+ *
+ * P05.1a narrows both halves: the request binds only the held modules whose
+ * read key the person holds (`crm.view`), so an auditor in a CRM workspace
+ * sees no CRM task; and a module task on a record private to its owner
+ * (`Task.visibleToUserId`) is that person's alone (`task_visible_to`), the
+ * workspace's OWNER included.
  */
 import { PrismaClient, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -37,11 +43,16 @@ const HOLD = `task-modules-hold-${SUITE}`;
 const OPTED = `task-modules-opted-${SUITE}`;
 const TENANTS = [HOLD, OPTED];
 const EMAIL = `task-modules-${SUITE}@example.test`;
+const OTHER_EMAIL = `task-modules-other-${SUITE}@example.test`;
 
 const saved = { crm: process.env.MODULE_PREVIEW_CRM_TENANTS, erp: process.env.MODULE_PREVIEW_ERP_TENANTS };
 let orgId = '';
 let userId = '';
-const task: Record<'legacy' | 'crm' | 'erp' | 'optedCrm', string> = { legacy: '', crm: '', erp: '', optedCrm: '' };
+/** Another person in the holding workspace, its OWNER. */
+let otherId = '';
+const task: Record<'legacy' | 'crm' | 'erp' | 'optedCrm' | 'privateCrm', string> = {
+    legacy: '', crm: '', erp: '', optedCrm: '', privateCrm: '',
+};
 
 const ctxFor = (tenantId: string, heldModules?: GrantedModuleId[]): RequestContext =>
     makeRequestContext(Role.ADMIN, {
@@ -87,6 +98,9 @@ beforeAll(async () => {
     for (const t of TENANTS) {
         await prisma.tenantMembership.create({ data: { tenantId: t, userId, role: Role.ADMIN } });
     }
+    const other = await prisma.user.create({ data: { email: OTHER_EMAIL, emailHash: hashForLookup(OTHER_EMAIL) } });
+    otherId = other.id;
+    await prisma.tenantMembership.create({ data: { tenantId: HOLD, userId: otherId, role: Role.OWNER } });
 
     // Written as the owning role, as a migration or a seed would: the row
     // policy binds `app_user`, never the owner.
@@ -96,6 +110,14 @@ beforeAll(async () => {
     task.crm = (await make(HOLD, 'A CRM task', 'CRM')).id;
     task.erp = (await make(HOLD, 'An ERP task', 'ERP')).id;
     task.optedCrm = (await make(OPTED, 'A CRM task where CRM is switched off', 'CRM')).id;
+    task.privateCrm = (
+        await prisma.task.create({
+            data: { tenantId: HOLD, title: 'A CRM task on a private account', createdByUserId: userId, sourceModule: 'CRM', visibleToUserId: userId },
+        })
+    ).id;
+    await prisma.taskComment.create({
+        data: { tenantId: HOLD, taskId: task.privateCrm, body: 'A comment on the private task', createdByUserId: userId },
+    });
     await prisma.taskLink.create({
         data: { tenantId: HOLD, taskId: task.crm, entityType: 'CONTROL', entityId: `control-${SUITE}` },
     });
@@ -116,11 +138,13 @@ afterAll(async () => {
     await prisma.taskLink.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await prisma.task.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await prisma.tenantApiKey.deleteMany({ where: { tenantId: { in: TENANTS } } });
+    // The last-OWNER guard admits removing an OWNER only from a soft-deleted workspace.
+    await prisma.tenant.updateMany({ where: { id: { in: TENANTS } }, data: { deletedAt: new Date() } });
     await prisma.tenantMembership.deleteMany({ where: { tenantId: { in: TENANTS } } });
     await prisma.tenant.deleteMany({ where: { id: { in: TENANTS } } });
     await prisma.organization.deleteMany({ where: { id: orgId } });
-    await deleteAuditRowsForUsers(prisma, [userId]);
-    await prisma.user.deleteMany({ where: { id: userId } });
+    await deleteAuditRowsForUsers(prisma, [userId, otherId]);
+    await prisma.user.deleteMany({ where: { id: { in: [userId, otherId] } } });
     await prisma.$disconnect();
 });
 
@@ -132,8 +156,8 @@ describe('the reader decides what a request holds', () => {
 });
 
 describe('a module task is seen only by a request that holds its module', () => {
-    it('holding CRM: the legacy task and the CRM task, never the ERP task', async () => {
-        expect(await visibleIds(ctxFor(HOLD, ['CRM']))).toEqual([task.legacy, task.crm].sort());
+    it('holding CRM: the legacy task and the CRM tasks, never the ERP task', async () => {
+        expect(await visibleIds(ctxFor(HOLD, ['CRM']))).toEqual([task.legacy, task.crm, task.privateCrm].sort());
     });
 
     it('holding nothing: the legacy task alone', async () => {
@@ -152,7 +176,7 @@ describe('a module task is seen only by a request that holds its module', () => 
         const ids = await runInTenantReadContext(ctxFor(HOLD, ['CRM']), async (db) =>
             (await db.task.findMany({ where: { tenantId: HOLD }, select: { id: true } })).map((t) => t.id).sort(),
         );
-        expect(ids).toEqual([task.legacy, task.crm].sort());
+        expect(ids).toEqual([task.legacy, task.crm, task.privateCrm].sort());
         const none = await runInTenantReadContext(ctxFor(HOLD, []), async (db) =>
             db.task.count({ where: { tenantId: HOLD } }),
         );
@@ -237,10 +261,10 @@ describe('a task keeps its module', () => {
 
 describe('an API key carries what its workspace holds', () => {
     it('a key of the holding workspace sees the CRM task; one of the switched-off workspace does not', async () => {
-        const keyFor = async (tenantId: string) => {
+        const keyFor = async (tenantId: string, scopes = ['tasks:read', 'crm:read']) => {
             const { plaintext, keyHash, keyPrefix } = generateApiKey();
             await prisma.tenantApiKey.create({
-                data: { tenantId, name: `tasks-${SUITE}`, keyPrefix, keyHash, scopes: ['tasks:read'], createdById: userId },
+                data: { tenantId, name: `tasks-${SUITE}`, keyPrefix, keyHash, scopes, createdById: userId },
             });
             const result = await verifyApiKey(plaintext, null);
             if (!result.valid) throw new Error(`key refused: ${result.reason}`);
@@ -248,7 +272,12 @@ describe('an API key carries what its workspace holds', () => {
         };
         const holding = await keyFor(HOLD);
         expect(holding.heldModules).toEqual(['CRM']);
-        expect(await visibleIds(holding)).toEqual([task.legacy, task.crm].sort());
+        expect(await visibleIds(holding)).toEqual([task.legacy, task.crm, task.privateCrm].sort());
+
+        // P05.1a: a key without `crm:read` holds CRM and reads none of its tasks.
+        const tasksOnly = await keyFor(HOLD, ['tasks:read']);
+        expect(tasksOnly.heldModules).toEqual(['CRM']);
+        expect(await visibleIds(tasksOnly)).toEqual([task.legacy]);
 
         const opted = await keyFor(OPTED);
         expect(opted.heldModules).toEqual([]);
@@ -264,5 +293,84 @@ describe('an API key carries what its workspace holds', () => {
         } finally {
             await prisma.tenantModuleOptOut.deleteMany({ where: { tenantId: HOLD, module: 'CRM' } });
         }
+    });
+});
+
+describe('who may read a module\'s tasks narrows by its read key (P05.1a)', () => {
+    const auditor = () => makeRequestContext(Role.AUDITOR, { tenantId: HOLD, tenantSlug: HOLD, userId, heldModules: ['CRM'] });
+    const adminWithout = () => {
+        const ctx = ctxFor(HOLD, ['CRM']);
+        return { ...ctx, appPermissions: { ...ctx.appPermissions, crm: { ...ctx.appPermissions.crm, view: false } } } as RequestContext;
+    };
+
+    it('an auditor in a workspace holding CRM sees the legacy task alone', async () => {
+        expect(auditor().appPermissions.crm.view).toBe(false);
+        expect(await visibleIds(auditor())).toEqual([task.legacy]);
+        expect(await childCounts(auditor(), task.crm)).toEqual({ links: 0, comments: 0, watchers: 0 });
+    });
+
+    it('the task list leaves the CRM task out, and opening it is a 404', async () => {
+        expect((await listTasks(auditor())).map((t) => t.id)).toEqual([task.legacy]);
+        expect(await refusal(getTask(auditor(), task.crm))).toBe('Task not found');
+    });
+
+    it('the key decides, not the role: an admin whose custom role drops crm.view sees no CRM task', async () => {
+        expect(await visibleIds(adminWithout())).toEqual([task.legacy]);
+    });
+
+    it('nor may such a request write a CRM task', async () => {
+        const message = await refusal(
+            runInTenantContext(adminWithout(), (db) =>
+                db.task.create({ data: { tenantId: HOLD, title: 'No read key', createdByUserId: userId, sourceModule: 'CRM' } }),
+            ),
+        );
+        expect(message).toMatch(/row-level security/);
+    });
+});
+
+describe('a private module task is its person\'s alone (P05.1a)', () => {
+    const ownerCtx = () => makeRequestContext(Role.OWNER, { tenantId: HOLD, tenantSlug: HOLD, userId: otherId, heldModules: ['CRM'] });
+
+    it('the person it names sees it and its comment', async () => {
+        expect(await visibleIds(ctxFor(HOLD, ['CRM']))).toContain(task.privateCrm);
+        expect((await childCounts(ctxFor(HOLD, ['CRM']), task.privateCrm)).comments).toBe(1);
+    });
+
+    it('nobody else does, the workspace OWNER included: not the task, not its comment', async () => {
+        expect(await visibleIds(ownerCtx())).toEqual([task.legacy, task.crm].sort());
+        expect(await childCounts(ownerCtx(), task.privateCrm)).toEqual({ links: 0, comments: 0, watchers: 0 });
+        expect(await refusal(getTask(ownerCtx(), task.privateCrm))).toBe('Task not found');
+        expect((await listTasks(ownerCtx())).map((t) => t.id)).not.toContain(task.privateCrm);
+    });
+
+    it('a transaction naming no person (a job, withTenantDb) sees none', async () => {
+        const noPerson = { ...ctxFor(HOLD, ['CRM']), userId: undefined } as unknown as RequestContext;
+        expect(await visibleIds(noPerson)).toEqual([task.legacy, task.crm].sort());
+        const viaTenantDb = await withTenantDb(HOLD, async (db) => db.task.count({ where: { id: task.privateCrm } }));
+        expect(viaTenantDb).toBe(0);
+    });
+
+    it('nobody can change it, or make a task private to somebody else', async () => {
+        const changed = await runInTenantContext(ownerCtx(), (db) =>
+            db.task.updateMany({ where: { id: task.privateCrm }, data: { title: 'Taken over' } }),
+        );
+        expect(changed.count).toBe(0);
+        const message = await refusal(
+            runInTenantContext(ownerCtx(), (db) =>
+                db.task.create({
+                    data: { tenantId: HOLD, title: 'For somebody else', createdByUserId: otherId, sourceModule: 'CRM', visibleToUserId: userId },
+                }),
+            ),
+        );
+        expect(message).toMatch(/row-level security/);
+        expect((await prisma.task.findUniqueOrThrow({ where: { id: task.privateCrm } })).title).toBe('A CRM task on a private account');
+    });
+
+    it('only a module task is ever private: the database refuses a private legacy task', async () => {
+        expect(
+            await refusal(
+                prisma.task.create({ data: { tenantId: HOLD, title: 'Private legacy', createdByUserId: userId, visibleToUserId: userId } }),
+            ),
+        ).toMatch(/Task_visible_to_only_on_module_task/);
     });
 });

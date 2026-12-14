@@ -51,6 +51,15 @@ model Task {
   /// whose request holds the module (`app.held_modules`, bound by
   /// `runInTenantContext` from `RequestContext.heldModules`).
   sourceModule              GrantedModule?
+  /// When set, this person alone reads the task (Inflect Business P05.1a): a
+  /// module task on a record private to its owner, such as a CRM task on a
+  /// PRIVATE account. The RESTRICTIVE row policy `task_visible_to` hides it
+  /// from everybody else, an OWNER included, on every read path, against the
+  /// request's user (`app.user_id`, bound by `runInTenantContext`). Only a
+  /// module task carries one (CHECK `Task_visible_to_only_on_module_task`),
+  /// and only its module writes it. No foreign key, on purpose: removing a
+  /// person must never widen the task to the whole workspace.
+  visibleToUserId           String?
   assignee                  User?                @relation("TaskAssignee", fields: [assigneeUserId], references: [id])
   control                   Control?             @relation(fields: [controlId], references: [id])
   finding                   Finding?             @relation("FindingTasks", fields: [findingId, tenantId], references: [id, tenantId])
@@ -97,6 +106,7 @@ model Task {
   // prefix of `[tenantId, dueAt, status]` below, so the planner
   // never needs both.
   @@index([tenantId, dueAt, status])
+  @@index([tenantId, visibleToUserId])
   /// Composite parent key for tenant-carrying child foreign keys.
   /// Postgres runs FK checks as the table owner, which bypasses RLS, so a
   /// single-column child `xId -> Task(id)` leaves a cross-tenant reference

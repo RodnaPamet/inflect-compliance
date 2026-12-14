@@ -12043,7 +12043,9 @@
       "FILE": "Файл",
       "AUDIT_PACK": "Одитен пакет",
       "VENDOR": "Доставчик",
-      "INCIDENT": "Инцидент"
+      "INCIDENT": "Инцидент",
+      "ACCOUNT": "Акаунт",
+      "DEAL": "Сделка"
     },
     "checklist": {
       "heading": "Стъпки",

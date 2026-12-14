@@ -58,6 +58,45 @@ export function heldModulesSetting(held: readonly string[] | null | undefined): 
 }
 
 /**
+ * The key in a module's own permission domain (named for its root, `crm`)
+ * that reading its task-engine rows takes (Inflect Business P05.1a), or
+ * `null` where holding the module is enough. CRM: `crm.view`. ERP has no
+ * read key yet (its domain holds only the restricted payroll, bank and
+ * treasury keys); the phase that adds one names it here.
+ */
+export const MODULE_TASK_READ_KEY: Readonly<Record<GrantedModuleId, string | null>> = {
+    CRM: 'view',
+    ERP: null,
+};
+
+/**
+ * The modules whose task-engine rows a request may read (Inflect Business
+ * P05.1a): the modules it holds, less any whose read key
+ * (`MODULE_TASK_READ_KEY`) the person lacks. An auditor without `crm.view`
+ * in a workspace holding CRM sees no CRM task through any list, route or
+ * tool, because this, not the held list, is what `runInTenantContext` binds
+ * as `app.held_modules`. A key is held only when it reads exactly `true`:
+ * a missing domain, a missing key and no permission set at all read as not
+ * held (fail closed).
+ */
+export function modulesReadableBy(
+    held: readonly string[] | null | undefined,
+    permissions: Readonly<Record<string, unknown>> | null | undefined,
+): GrantedModuleId[] {
+    const list = held ?? [];
+    return (Object.entries(GRANTED_MODULE_ROOTS) as Array<[GrantedModuleRoot, GrantedModuleId]>)
+        .filter(([, id]) => list.includes(id))
+        .filter(([root, id]) => {
+            const key = MODULE_TASK_READ_KEY[id];
+            if (key === null) return true;
+            const domain = permissions?.[root];
+            if (domain === null || typeof domain !== 'object') return false;
+            return (domain as Record<string, unknown>)[key] === true;
+        })
+        .map(([, id]) => id);
+}
+
+/**
  * The module a background job belongs to, read from its name (Inflect Business
  * P02.3): a module's jobs are named `crm-…` / `erp-…` (the boundary checks
  * hold that, and the module registry test holds every such job to its
