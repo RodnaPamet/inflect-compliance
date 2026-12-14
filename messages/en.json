@@ -6219,7 +6219,8 @@
         "import": "Import",
         "forms_manage": "Manage intake forms",
         "deals_manage": "Manage deals",
-        "quotes_approve": "Approve quotes"
+        "quotes_approve": "Approve quotes",
+        "finance_review": "Review the finance queue"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -20747,6 +20748,9 @@
       "CRM_QUOTE_DOCUMENT_LINK_REVOKED": "CRM quote customer link revoked",
       "CRM_QUOTE_DOCUMENT_OPENED": "CRM quote customer link opened",
       "CRM_QUOTE_PRESENTATION_LOGGED": "CRM quote presentation logged",
+      "CRM_INVOICE_INTENT_OFFERED": "CRM accepted quote handed to finance",
+      "CRM_INVOICE_INTENT_HELD": "CRM finance queue entry held for review",
+      "CRM_INVOICE_INTENT_RELEASED": "CRM finance queue entry released",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21111,6 +21115,8 @@
       "crm_quote_document": "CRM quote document",
       "crm_quote_document_link": "CRM quote customer link",
       "crm_quote_presentation": "CRM quote presentation",
+      "crm_invoice_intent": "CRM finance queue entry",
+      "crm_invoice_intent_event": "CRM finance queue step",
       "task_reminder": "Task reminder"
     }
   },

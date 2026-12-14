@@ -202,7 +202,9 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     // switched off where the workspace does not hold CRM (`withHeldModules`).
     // `quotes_approve` (P06.2) is in no group: a commercial approval is a
     // person's act, and the quote decision usecase refuses a key whatever it
-    // holds, so no named scope carries it.
+    // holds, so no named scope carries it. `finance_review` (P06.3b) is in
+    // no group either: reading the finance queue and releasing a held entry
+    // is finance's own review, and those usecases refuse a key.
     crm:        { read: ['view'], write: ['leads_manage', 'accounts_manage', 'deals_manage'], admin: ['team_manage', 'import', 'forms_manage'] },
     // `external_tools` is its OWN action, not part of `write`. The permission
     // it carries decides whether this credential may leave the tenant at all —

@@ -2810,6 +2810,22 @@ enum CrmQuotePresentationChannel {
   OTHER
 }
 
+/// Where an accepted quote revision stands in the finance queue (P06.3b).
+/// QUEUED waits for finance; HELD was stopped for review (a price, tax or
+/// buyer error, a duplicate or the customer's change) until finance releases
+/// it. Later phases add the states of invoicing it.
+enum CrmInvoiceIntentStatus {
+  QUEUED
+  HELD
+}
+
+/// One step of an invoice intent's history (P06.3b).
+enum CrmInvoiceIntentEventKind {
+  OFFERED
+  HELD
+  RELEASED
+}
+
 /// Whether a revision's unit prices exclude tax (NET) or include it (GROSS).
 enum CrmQuotePriceBasis {
   NET

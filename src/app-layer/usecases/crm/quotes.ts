@@ -55,6 +55,7 @@ import {
     type QuoteRevisionRow,
 } from './quote-views';
 import { quoteDecisionPanelInTx, type CrmQuoteDecisionPanel } from './quote-decisions';
+import { quoteFinanceViewInTx, type CrmQuoteFinanceView } from './invoice-intents';
 
 /** A line's label, as printed. */
 export const CRM_QUOTE_LINE_LABEL_MAX = 500;
@@ -225,6 +226,8 @@ export interface CrmQuoteDetail {
     current: CrmQuoteRevisionView;
     /** The newest revision's approval need, decisions and the caller's affordances (P06.2). */
     decision: CrmQuoteDecisionPanel;
+    /** The accepted revision's place in the finance queue, and whether the caller may offer it (P06.3b). */
+    finance: CrmQuoteFinanceView;
 }
 
 /** One revision in full, with its decision panel (P06.2). */
@@ -247,11 +250,17 @@ async function quoteDetail(db: PrismaTx, ctx: RequestContext, quoteId: string): 
     ]);
     if (!current) throw internal('CRM quote has no current revision');
     const currentView = toRevisionView(ctx.tenantId, quote.quoteNumber, current, today);
+    const deal = await readVisibleDeal(db, ctx, quote.dealId);
+    const currentWithQuote = {
+        ...current,
+        quote: { id: quote.id, quoteNumber: quote.quoteNumber, latestRevision: quote.latestRevision, dealId: quote.dealId },
+    };
     return {
         quote: toQuoteView(ctx, quote, revisions[0] ?? null, today),
         revisions: revisions.map((r) => toSummary(r, today)),
         current: currentView,
         decision: await quoteDecisionPanelInTx(db, ctx, currentView, quote),
+        finance: await quoteFinanceViewInTx(db, ctx, currentWithQuote, deal),
     };
 }
 

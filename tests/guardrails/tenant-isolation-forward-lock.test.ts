@@ -253,6 +253,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CrmQuoteDocument: 'tests/integration/crm-quote-documents.test.ts',
     CrmQuoteDocumentLink: 'tests/integration/crm-quote-documents.test.ts',
     CrmQuotePresentation: 'tests/integration/crm-quote-documents.test.ts',
+    // P06.3b — another workspace holding CRM reads, offers, holds and
+    // releases nothing of A's finance queue.
+    CrmInvoiceIntent: 'tests/integration/crm-invoice-intents.test.ts',
+    CrmInvoiceIntentEvent: 'tests/integration/crm-invoice-intents.test.ts',
     // P05.3 — a task reminder: another workspace holding the same module
     // reads none, settles none and writes none for a task it does not hold.
     TaskReminder: 'tests/integration/task-reminders.test.ts',

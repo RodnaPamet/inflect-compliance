@@ -691,6 +691,19 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/quote-documents.ts reads one revision\'s customer links newest first (equality on tenantId ' +
         'and revisionId, ORDER BY createdAt DESC, take 100), served by [tenantId, revisionId, createdAt]; a ' +
         'replayed command is read by the unique [tenantId, commandId] and a public open by the unique tokenHash.',
+    CrmQuoteDocument:
+        'usecases/crm/invoice-intents.ts reads one revision\'s stored offer PDFs (equality on tenantId and revisionId, ' +
+        'at most one per language, take 10), served by the unique [tenantId, revisionId, locale]; usecases/crm/' +
+        'quote-documents.ts reads one language\'s document by that same unique key.',
+    CrmInvoiceIntent:
+        'usecases/crm/invoice-intents.ts reads the finance queue newest first (equality on tenantId and an optional ' +
+        'status, ORDER BY offeredAt DESC, id DESC, keyset paged, take 101), served by [tenantId, status, offeredAt]; a ' +
+        'revision\'s entry is read by the unique [tenantId, revisionId] and the quote page\'s by quoteId within one ' +
+        'workspace\'s handful of accepted quotes.',
+    CrmInvoiceIntentEvent:
+        'usecases/crm/invoice-intents.ts reads one entry\'s history in order (equality on tenantId and intentId, ORDER ' +
+        'BY toVersion, take 500), served by the unique [tenantId, intentId, toVersion]; a replayed command is read by ' +
+        'the unique [tenantId, commandId].',
     CrmQuotePresentation:
         'usecases/crm/quote-presentations.ts reads one revision\'s presentation log newest first (equality on ' +
         'tenantId and revisionId, ORDER BY presentedAt DESC, take 200), served by [tenantId, revisionId, ' +

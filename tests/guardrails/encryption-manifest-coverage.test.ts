@@ -119,6 +119,17 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'The revision\'s content hash a presentation was logged against (Inflect Business P06.3a): an ' +
         'identifier, never the content. Plaintext because the presentation trigger compares it with the ' +
         'revision\'s own hash by equality, which an encrypted column could not be.',
+    'CrmInvoiceIntent.contentHash':
+        'The accepted revision\'s content hash a finance queue entry was offered on (Inflect Business P06.3b): ' +
+        'an identifier, never the content. Plaintext because the intent trigger compares it with the ' +
+        'revision\'s own hash by equality, and the entry is reconciled against the revision and the PDF by it.',
+    'CrmInvoiceIntent.holdReasonCode':
+        'Why a finance queue entry is held (Inflect Business P06.3b): a code from a closed list (PRICE_ERROR, ' +
+        'TAX_ERROR, BUYER_DETAILS, DUPLICATE, CUSTOMER_CHANGE, OTHER) that a CHECK pins, never free text; the ' +
+        'free-text note beside it is CrmInvoiceIntentEvent.intentNote, which is encrypted.',
+    'CrmInvoiceIntentEvent.reasonCode':
+        'The hold reason a finance queue step recorded (Inflect Business P06.3b): the same closed list, pinned by ' +
+        'the event CHECK, never free text; the step\'s note is the encrypted intentNote.',
     'TenantSkillVersion.contentHash':
         'A `sha256:` digest of the instructions, CHECKed to that format — an identifier, not content. ' +
         'It must be plaintext: the evaluation set names it, the run pin records it, the approval ' +
