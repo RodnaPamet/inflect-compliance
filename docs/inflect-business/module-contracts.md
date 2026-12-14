@@ -216,6 +216,19 @@ stays isolated, and what each module may assume about the others.
   workspace stops holding CRM. Every presentation is logged with its
   channel and time, and the first one on an approved revision records the
   presentation decision. CRM sends no email and issues nothing.
+- **CRM hands accepted quotes to finance (P06.3b).** A seller offers an
+  accepted revision to the finance queue as an invoice intent: one per
+  workspace and accepted revision, whoever offers it and however often, under
+  a versioned contract (`crm-invoice-intent/1`). The intent copies the
+  revision's figures and content hash and names its stored offer PDFs by
+  their SHA-256, so the screen, the PDF and the handoff can be reconciled. A
+  revision is not offered from a private account, a lost deal or by somebody
+  who may not work the deal. Finance (`crm.finance_review`, a person, never a
+  key) reads the queue and every entry in it; a seller who may work the deal
+  holds an entry for review with a closed reason, and only finance releases
+  it. A later order or invoice path extends the same intent rather than
+  making another. The queue issues no invoice, sends no message and posts
+  nothing.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

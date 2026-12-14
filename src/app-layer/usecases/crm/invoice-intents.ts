@@ -1,0 +1,805 @@
+/**
+ * CRM's finance queue (Inflect Business P06.3b): an accepted quote revision
+ * is offered to finance as an INVOICE INTENT, the one entry per workspace and
+ * accepted revision that a later direct handoff, or one through an order,
+ * shares. Nothing here issues an invoice, sends a message or calls a book.
+ *
+ * Offering (`offerCrmInvoiceIntents`) takes up to 20 revision ids and answers
+ * one row per id: the intent CREATED, the intent that already EXISTS (a
+ * second offer, by anybody, returns the first), or the reason it is
+ * EXCLUDED. Only an ACCEPTED revision whose stored content still checks out
+ * is eligible (an accepted revision is final: its quote takes no newer
+ * revision), at a team account (a private account's finance would not see
+ * it), on a deal that was not lost, offered by somebody who may work the
+ * deal. A revision the caller cannot see is `NOT_FOUND`, never named. The
+ * offer stores the offer PDF in the language asked for (`bg` by default) if
+ * it is not stored yet, and the intent names every stored document of the
+ * revision with its SHA-256, so the figures finance reads, the PDF and the
+ * accepted revision can be reconciled. The database checks every copied
+ * value against the revision (trigger `crm_invoice_intent_guard`).
+ *
+ * The queue (`listCrmInvoiceIntents`) and every intent in it are read by a
+ * finance reviewer: a person holding `crm.finance_review` (never a key).
+ * Finance keeps seeing an intent if its account is made private after the
+ * offer: the owner handed it over. Anybody else reads an intent only where
+ * they see its deal.
+ *
+ * A seller who may work the deal, or finance, HOLDS a queued intent for
+ * review with a closed reason (an error in the accepted offer is routed to
+ * finance this way, never fixed by editing the revision); only finance
+ * RELEASES it back to the queue. Both name the version they read (409
+ * `CRM_STALE_VERSION` with the latest) and a workspace-unique command id
+ * (the same command again answers `replayed`).
+ */
+import { createHash } from 'node:crypto';
+import type { CrmInvoiceIntentStatus, Prisma } from '@prisma/client';
+import type { RequestContext } from '@/app-layer/types';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { logEvent } from '@/app-layer/events/audit';
+import { badRequest, ConflictError, ForbiddenError, notFound } from '@/lib/errors/types';
+import { canonicalJson } from '@/lib/canonical-json';
+import type { QuoteDocumentLocale } from '@/lib/crm/quote-document/format';
+import {
+    assertCrm,
+    assertCrmFinanceReviewer,
+    assertMayWorkDeal,
+    isCrmFinanceReviewer,
+    isRecordId,
+    mayWorkDeal,
+    visibleDealWhere,
+} from './policy';
+import { CRM_COMMAND_KEY, readVisibleDeal } from './deals';
+import { revisionWithQuoteSelect, viewOf, type RevisionWithQuote } from './quote-decisions';
+import { ensureStoredQuoteDocument, parseQuoteDocumentLocale } from './quote-documents';
+import { quoteReference, type CrmQuoteRevisionView, type QuoteIntegrity } from './quote-views';
+import { quoteText, utcToday } from './quote-values';
+
+/** The handoff contract an intent is written under; a later shape is a new version. */
+export const CRM_INVOICE_INTENT_CONTRACT = 'crm-invoice-intent/1';
+export const CRM_INVOICE_INTENT_BATCH_MAX = 20;
+export const CRM_INVOICE_INTENT_NOTE_MAX = 2000;
+export const CRM_INVOICE_INTENT_PAGE_MAX = 100;
+/** Why an intent is held for review. A CHECK holds the same list; a new code widens it in a migration. */
+export const CRM_INVOICE_INTENT_HOLD_REASONS = ['PRICE_ERROR', 'TAX_ERROR', 'BUYER_DETAILS', 'DUPLICATE', 'CUSTOMER_CHANGE', 'OTHER'] as const;
+export type CrmInvoiceIntentHoldReason = (typeof CRM_INVOICE_INTENT_HOLD_REASONS)[number];
+export const CRM_INVOICE_INTENT_STATUSES = ['QUEUED', 'HELD'] as const satisfies readonly CrmInvoiceIntentStatus[];
+
+/** Why a revision is not offered to finance. */
+export type CrmInvoiceIntentExclusion =
+    | 'NOT_FOUND'
+    | 'NOT_ACCEPTED'
+    | 'INTEGRITY'
+    | 'ACCOUNT_PRIVATE'
+    | 'DEAL_LOST'
+    | 'NOT_YOURS';
+
+const EXCLUSION_MESSAGE: Record<CrmInvoiceIntentExclusion, string> = {
+    NOT_FOUND: 'Quote revision not found.',
+    NOT_ACCEPTED: 'Only a revision the customer accepted is handed to finance.',
+    INTEGRITY: 'The revision’s stored content does not check out; it cannot be handed to finance.',
+    ACCOUNT_PRIVATE: 'The account is private: make it a team account so finance can see it.',
+    DEAL_LOST: 'The deal was lost; its quote is not handed to finance.',
+    NOT_YOURS: 'Only the deal’s owner or a sales manager hands its quote to finance.',
+};
+
+export interface CrmInvoiceIntentDocument {
+    documentId: string;
+    locale: 'BG' | 'EN';
+    sha256: string;
+}
+
+export interface CrmInvoiceIntentView {
+    id: string;
+    quoteId: string;
+    revisionId: string;
+    dealId: string;
+    accountId: string;
+    contractVersion: string;
+    /** `Q-0001`. */
+    quoteReference: string;
+    quoteNumber: number;
+    revisionNumber: number;
+    currency: string;
+    netMinor: number;
+    taxMinor: number;
+    grossMinor: number;
+    contentHash: string;
+    acceptanceDecisionId: string;
+    documents: CrmInvoiceIntentDocument[];
+    status: CrmInvoiceIntentStatus;
+    holdReasonCode: CrmInvoiceIntentHoldReason | null;
+    version: number;
+    offeredByUserId: string;
+    offeredAt: Date;
+    updatedAt: Date;
+}
+
+export interface CrmInvoiceIntentEventView {
+    id: string;
+    kind: 'OFFERED' | 'HELD' | 'RELEASED';
+    fromStatus: CrmInvoiceIntentStatus | null;
+    toStatus: CrmInvoiceIntentStatus;
+    toVersion: number;
+    reasonCode: CrmInvoiceIntentHoldReason | null;
+    note: string | null;
+    actorUserId: string;
+    createdAt: Date;
+}
+
+export type CrmInvoiceIntentDocumentState = 'MATCH' | 'MISSING' | 'ALTERED';
+
+/** How the intent, the accepted revision and the stored PDFs agree, read now. */
+export interface CrmInvoiceIntentReconciliation {
+    state: 'RECONCILED' | 'NEEDS_REVIEW';
+    /** The revision's stored content re-priced and re-hashed now. */
+    revisionIntegrity: QuoteIntegrity;
+    /** The intent's currency, amounts and hash are the revision's. */
+    matchesRevision: boolean;
+    documents: Array<CrmInvoiceIntentDocument & { state: CrmInvoiceIntentDocumentState }>;
+}
+
+export interface CrmInvoiceIntentDetail {
+    intent: CrmInvoiceIntentView;
+    events: CrmInvoiceIntentEventView[];
+    reconciliation: CrmInvoiceIntentReconciliation;
+    /** The accepted revision in full: lines, buyer, seller and tax breakdown as offered. */
+    revision: CrmQuoteRevisionView;
+    /** How and when the customer accepted, and their reference (an order number or similar). */
+    acceptance: { method: string; customerAcceptedAt: Date; reference: string | null } | null;
+    /** What the caller may do with it now. */
+    can: { hold: boolean; release: boolean };
+}
+
+export type CrmInvoiceIntentOutcome =
+    | { revisionId: string; outcome: 'CREATED' | 'EXISTING'; intent: CrmInvoiceIntentView; exclusion: null }
+    | { revisionId: string; outcome: 'EXCLUDED'; intent: null; exclusion: { code: CrmInvoiceIntentExclusion; message: string } };
+
+export interface OfferCrmInvoiceIntentsInput {
+    revisionIds: string[];
+    /** The language of the PDF stored with the offer if none is stored yet (`bg` by default). */
+    documentLocale?: string | null;
+}
+
+export interface CrmInvoiceIntentListInput {
+    status?: string | null;
+    currency?: string | null;
+    cursor?: string | null;
+    limit?: number | null;
+}
+
+export interface CrmInvoiceIntentPage {
+    items: CrmInvoiceIntentView[];
+    nextCursor: string | null;
+}
+
+export interface HoldCrmInvoiceIntentInput {
+    reasonCode: string;
+    note?: string | null;
+    expectedVersion: number;
+    commandId: string;
+}
+
+export interface ReleaseCrmInvoiceIntentInput {
+    note?: string | null;
+    expectedVersion: number;
+    commandId: string;
+}
+
+export interface CrmInvoiceIntentCommandResult {
+    intent: CrmInvoiceIntentView;
+    event: CrmInvoiceIntentEventView;
+    replayed: boolean;
+}
+
+/** What the quote page shows of its accepted revision's place in the finance queue. */
+export interface CrmQuoteFinanceView {
+    intent: Pick<CrmInvoiceIntentView, 'id' | 'revisionId' | 'status' | 'holdReasonCode' | 'version' | 'offeredAt' | 'grossMinor' | 'currency'> | null;
+    /** Whether the caller may offer the current revision now, and if not, why. */
+    offer: { allowed: boolean; refusal: CrmInvoiceIntentExclusion | 'ALREADY_OFFERED' | null };
+}
+
+// ─── Rows ───────────────────────────────────────────────────────────────────
+
+const intentSelect = {
+    id: true,
+    quoteId: true,
+    revisionId: true,
+    dealId: true,
+    accountId: true,
+    contractVersion: true,
+    quoteNumber: true,
+    revisionNumber: true,
+    currency: true,
+    netMinor: true,
+    taxMinor: true,
+    grossMinor: true,
+    contentHash: true,
+    acceptanceDecisionId: true,
+    documentsJson: true,
+    status: true,
+    holdReasonCode: true,
+    version: true,
+    offeredByUserId: true,
+    offeredAt: true,
+    updatedAt: true,
+} as const;
+
+type IntentRow = Prisma.CrmInvoiceIntentGetPayload<{ select: typeof intentSelect }>;
+
+const eventSelect = {
+    id: true,
+    intentId: true,
+    kind: true,
+    fromStatus: true,
+    toStatus: true,
+    toVersion: true,
+    reasonCode: true,
+    intentNote: true,
+    actorUserId: true,
+    commandId: true,
+    commandFingerprint: true,
+    createdAt: true,
+} as const;
+
+type EventRow = Prisma.CrmInvoiceIntentEventGetPayload<{ select: typeof eventSelect }>;
+
+function holdReasonOf(value: string | null): CrmInvoiceIntentHoldReason | null {
+    return value !== null && (CRM_INVOICE_INTENT_HOLD_REASONS as readonly string[]).includes(value)
+        ? (value as CrmInvoiceIntentHoldReason)
+        : null;
+}
+
+function documentsOf(json: Prisma.JsonValue): CrmInvoiceIntentDocument[] {
+    if (!Array.isArray(json)) return [];
+    const out: CrmInvoiceIntentDocument[] = [];
+    for (const entry of json) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        const e = entry as Record<string, unknown>;
+        if (typeof e.documentId === 'string' && typeof e.sha256 === 'string' && (e.locale === 'BG' || e.locale === 'EN')) {
+            out.push({ documentId: e.documentId, locale: e.locale, sha256: e.sha256 });
+        }
+    }
+    return out;
+}
+
+function toView(row: IntentRow): CrmInvoiceIntentView {
+    return {
+        id: row.id,
+        quoteId: row.quoteId,
+        revisionId: row.revisionId,
+        dealId: row.dealId,
+        accountId: row.accountId,
+        contractVersion: row.contractVersion,
+        quoteReference: quoteReference(row.quoteNumber),
+        quoteNumber: row.quoteNumber,
+        revisionNumber: row.revisionNumber,
+        currency: row.currency,
+        netMinor: row.netMinor,
+        taxMinor: row.taxMinor,
+        grossMinor: row.grossMinor,
+        contentHash: row.contentHash,
+        acceptanceDecisionId: row.acceptanceDecisionId,
+        documents: documentsOf(row.documentsJson),
+        status: row.status,
+        holdReasonCode: holdReasonOf(row.holdReasonCode),
+        version: row.version,
+        offeredByUserId: row.offeredByUserId,
+        offeredAt: row.offeredAt,
+        updatedAt: row.updatedAt,
+    };
+}
+
+function toEventView(row: EventRow): CrmInvoiceIntentEventView {
+    return {
+        id: row.id,
+        kind: row.kind,
+        fromStatus: row.fromStatus,
+        toStatus: row.toStatus,
+        toVersion: row.toVersion,
+        reasonCode: holdReasonOf(row.reasonCode),
+        note: row.intentNote,
+        actorUserId: row.actorUserId,
+        createdAt: row.createdAt,
+    };
+}
+
+function sha256Of(value: unknown): string {
+    return createHash('sha256').update(canonicalJson(value), 'utf8').digest('hex');
+}
+
+// ─── Eligibility ────────────────────────────────────────────────────────────
+
+/**
+ * Why a revision the caller can see is not offered, or null. The caller's
+ * right to work the deal is asked last, and separately, so its refusal is
+ * recorded.
+ */
+function exclusionOf(
+    ctx: RequestContext,
+    row: RevisionWithQuote,
+    deal: { stage: { kind: string }; account: { visibility: string } },
+): Exclude<CrmInvoiceIntentExclusion, 'NOT_FOUND' | 'NOT_YOURS'> | null {
+    if (row.status !== 'ACCEPTED') return 'NOT_ACCEPTED';
+    if (viewOf(ctx, row, utcToday()).integrity !== 'VERIFIED') return 'INTEGRITY';
+    if (deal.account.visibility !== 'TEAM') return 'ACCOUNT_PRIVATE';
+    if (deal.stage.kind === 'LOST') return 'DEAL_LOST';
+    return null;
+}
+
+function excluded(revisionId: string, code: CrmInvoiceIntentExclusion): CrmInvoiceIntentOutcome {
+    return { revisionId, outcome: 'EXCLUDED', intent: null, exclusion: { code, message: EXCLUSION_MESSAGE[code] } };
+}
+
+async function readIntentByRevision(db: PrismaTx, tenantId: string, revisionId: string): Promise<IntentRow | null> {
+    return db.crmInvoiceIntent.findFirst({ where: { tenantId, revisionId }, select: intentSelect });
+}
+
+type Checked =
+    | { kind: 'existing'; intent: IntentRow }
+    | { kind: 'excluded'; code: CrmInvoiceIntentExclusion }
+    | { kind: 'eligible'; row: RevisionWithQuote };
+
+/** The revision with its quote under the deal's visibility, or null. */
+function readVisibleRevision(db: PrismaTx, ctx: RequestContext, revisionId: string): Promise<RevisionWithQuote | null> {
+    return db.crmQuoteRevision.findFirst({
+        where: { id: revisionId, tenantId: ctx.tenantId, quote: { deal: visibleDealWhere(ctx) } },
+        select: revisionWithQuoteSelect,
+    });
+}
+
+async function checkOne(ctx: RequestContext, revisionId: string): Promise<Checked> {
+    if (!isRecordId(revisionId)) return { kind: 'excluded', code: 'NOT_FOUND' };
+    return runInTenantContext(ctx, async (db): Promise<Checked> => {
+        const row = await readVisibleRevision(db, ctx, revisionId);
+        if (!row) return { kind: 'excluded', code: 'NOT_FOUND' };
+        const existing = await readIntentByRevision(db, ctx.tenantId, revisionId);
+        if (existing) return { kind: 'existing', intent: existing };
+        const deal = await readVisibleDeal(db, ctx, row.quote.dealId);
+        const code = exclusionOf(ctx, row, deal);
+        if (code) return { kind: 'excluded', code };
+        try {
+            await assertMayWorkDeal(ctx, deal);
+        } catch (err) {
+            if (err instanceof ForbiddenError) return { kind: 'excluded', code: 'NOT_YOURS' };
+            throw err;
+        }
+        return { kind: 'eligible', row };
+    });
+}
+
+async function offerOne(ctx: RequestContext, revisionId: string, locale: QuoteDocumentLocale): Promise<CrmInvoiceIntentOutcome> {
+    const checked = await checkOne(ctx, revisionId);
+    if (checked.kind === 'excluded') return excluded(revisionId, checked.code);
+    if (checked.kind === 'existing') return { revisionId, outcome: 'EXISTING', intent: toView(checked.intent), exclusion: null };
+
+    // The offer PDF the handoff names, stored before the intent is written
+    // (rendering and the object-store write stay outside the transaction).
+    await ensureStoredQuoteDocument(ctx, checked.row, locale);
+
+    return runInTenantContext(ctx, async (db): Promise<CrmInvoiceIntentOutcome> => {
+        await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `crm-invoice-intent:${ctx.tenantId}:${revisionId}`);
+        const raced = await readIntentByRevision(db, ctx.tenantId, revisionId);
+        if (raced) return { revisionId, outcome: 'EXISTING', intent: toView(raced), exclusion: null };
+
+        // Asked again under the lock: an accepted revision is final, but the
+        // deal and its account can move while the PDF was being stored.
+        const row = await readVisibleRevision(db, ctx, revisionId);
+        if (!row) return excluded(revisionId, 'NOT_FOUND');
+        const deal = await readVisibleDeal(db, ctx, row.quote.dealId);
+        const code = exclusionOf(ctx, row, deal);
+        if (code) return excluded(revisionId, code);
+        if (!mayWorkDeal(ctx, deal)) return excluded(revisionId, 'NOT_YOURS');
+
+        const [acceptance, documents] = await Promise.all([
+            db.crmQuoteDecision.findFirst({
+                where: { tenantId: ctx.tenantId, revisionId, action: 'ACCEPT' },
+                orderBy: { decisionNumber: 'desc' },
+                select: { id: true },
+            }),
+            db.crmQuoteDocument.findMany({
+                where: { tenantId: ctx.tenantId, revisionId, contentHash: row.contentHash },
+                orderBy: { locale: 'asc' },
+                take: 10,
+                select: { id: true, locale: true, sha256: true },
+            }),
+        ]);
+        if (!acceptance) return excluded(revisionId, 'NOT_ACCEPTED');
+        const documentsJson = documents.map((d) => ({ documentId: d.id, locale: d.locale, sha256: d.sha256 }));
+
+        const intent = await db.crmInvoiceIntent.create({
+            data: {
+                tenantId: ctx.tenantId,
+                quoteId: row.quote.id,
+                revisionId,
+                dealId: deal.id,
+                accountId: deal.accountId,
+                contractVersion: CRM_INVOICE_INTENT_CONTRACT,
+                quoteNumber: row.quote.quoteNumber,
+                revisionNumber: row.revisionNumber,
+                currency: row.currency,
+                netMinor: row.netMinor,
+                taxMinor: row.taxMinor,
+                grossMinor: row.grossMinor,
+                contentHash: row.contentHash,
+                acceptanceDecisionId: acceptance.id,
+                documentsJson,
+                offeredByUserId: ctx.userId,
+            },
+            select: intentSelect,
+        });
+        await db.crmInvoiceIntentEvent.create({
+            data: {
+                tenantId: ctx.tenantId,
+                intentId: intent.id,
+                kind: 'OFFERED',
+                fromStatus: null,
+                toStatus: 'QUEUED',
+                toVersion: 1,
+                actorUserId: ctx.userId,
+                // `/` is outside every caller's key alphabet: the offer's own step.
+                commandId: `offer/${revisionId}`,
+                commandFingerprint: sha256Of({ scope: 'offer', revisionId, contentHash: row.contentHash }),
+            },
+        });
+        await logEvent(db, ctx, {
+            action: 'CRM_INVOICE_INTENT_OFFERED',
+            entityType: 'CrmInvoiceIntent',
+            entityId: intent.id,
+            details: 'Accepted quote handed to finance',
+            detailsJson: {
+                category: 'custom',
+                event: 'crm_invoice_intent_offered',
+                quoteId: row.quote.id,
+                dealId: deal.id,
+                revisionId,
+                contractVersion: CRM_INVOICE_INTENT_CONTRACT,
+                currency: row.currency,
+                netMinor: row.netMinor,
+                taxMinor: row.taxMinor,
+                grossMinor: row.grossMinor,
+                contentHash: row.contentHash,
+                acceptanceDecisionId: acceptance.id,
+                documents: documentsJson.map((d) => ({ locale: d.locale, sha256: d.sha256 })),
+            },
+        });
+        return { revisionId, outcome: 'CREATED', intent: toView(intent), exclusion: null };
+    });
+}
+
+/**
+ * Offer accepted quote revisions to finance, one row per id in the order
+ * given. The same revision offered again, by anybody, answers the intent it
+ * already has (`EXISTING`).
+ */
+export async function offerCrmInvoiceIntents(ctx: RequestContext, input: OfferCrmInvoiceIntentsInput): Promise<{ rows: CrmInvoiceIntentOutcome[] }> {
+    await assertCrm(ctx, 'view', 'CrmInvoiceIntent');
+    await assertCrm(ctx, 'deals_manage', 'CrmInvoiceIntent');
+    const ids = Array.isArray(input.revisionIds) ? input.revisionIds : [];
+    if (ids.length === 0 || ids.length > CRM_INVOICE_INTENT_BATCH_MAX) {
+        throw badRequest(`Name 1 to ${CRM_INVOICE_INTENT_BATCH_MAX} revisions.`, { reason: 'CRM_INVOICE_INTENT_BATCH', max: CRM_INVOICE_INTENT_BATCH_MAX });
+    }
+    if (new Set(ids).size !== ids.length) {
+        throw badRequest('A revision is named once.', { reason: 'CRM_INVOICE_INTENT_BATCH_DUPLICATE' });
+    }
+    const locale = parseQuoteDocumentLocale(input.documentLocale ?? 'bg');
+    const rows: CrmInvoiceIntentOutcome[] = [];
+    for (const revisionId of ids) {
+        rows.push(await offerOne(ctx, revisionId, locale));
+    }
+    return { rows };
+}
+
+// ─── Reads ──────────────────────────────────────────────────────────────────
+
+/**
+ * Read an intent the caller may see: any intent for a finance reviewer,
+ * otherwise only one whose deal the caller sees (404 alike).
+ */
+async function readVisibleIntent(db: PrismaTx, ctx: RequestContext, intentId: string): Promise<IntentRow> {
+    if (!isRecordId(intentId)) throw notFound('Invoice intent not found.', { reason: 'CRM_INVOICE_INTENT_NOT_FOUND' });
+    const where: Prisma.CrmInvoiceIntentWhereInput = isCrmFinanceReviewer(ctx)
+        ? { id: intentId, tenantId: ctx.tenantId }
+        : { id: intentId, tenantId: ctx.tenantId, revision: { quote: { deal: visibleDealWhere(ctx) } } };
+    const row = await db.crmInvoiceIntent.findFirst({ where, select: intentSelect });
+    if (!row) throw notFound('Invoice intent not found.', { reason: 'CRM_INVOICE_INTENT_NOT_FOUND' });
+    return row;
+}
+
+function parseCursor(cursor: string | null | undefined): { offeredAt: Date; id: string } | null {
+    if (!cursor) return null;
+    const [at, id] = cursor.split('_');
+    const when = at ? new Date(Number(at)) : null;
+    if (!when || Number.isNaN(when.getTime()) || !isRecordId(id)) {
+        throw badRequest('That is not a page cursor.', { reason: 'CRM_CURSOR_INVALID', field: 'cursor' });
+    }
+    return { offeredAt: when, id };
+}
+
+/** The finance queue, newest offer first. Finance reviewers only. */
+export async function listCrmInvoiceIntents(ctx: RequestContext, input: CrmInvoiceIntentListInput = {}): Promise<CrmInvoiceIntentPage> {
+    await assertCrmFinanceReviewer(ctx);
+    const status = input.status ?? null;
+    if (status !== null && !(CRM_INVOICE_INTENT_STATUSES as readonly string[]).includes(status)) {
+        throw badRequest('That is not a finance queue status.', { reason: 'CRM_INVOICE_INTENT_STATUS', field: 'status' });
+    }
+    const currency = input.currency ? input.currency.trim().toUpperCase() : null;
+    if (currency !== null && !/^[A-Z]{3}$/.test(currency)) {
+        throw badRequest('That is not a currency code.', { reason: 'CRM_INVOICE_INTENT_CURRENCY', field: 'currency' });
+    }
+    const limit = Math.min(Math.max(Math.trunc(input.limit ?? 50), 1), CRM_INVOICE_INTENT_PAGE_MAX);
+    const after = parseCursor(input.cursor);
+    return runInTenantContext(ctx, async (db) => {
+        const rows = await db.crmInvoiceIntent.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                ...(status ? { status: status as CrmInvoiceIntentStatus } : {}),
+                ...(currency ? { currency } : {}),
+                ...(after
+                    ? { OR: [{ offeredAt: { lt: after.offeredAt } }, { offeredAt: after.offeredAt, id: { lt: after.id } }] }
+                    : {}),
+            },
+            orderBy: [{ offeredAt: 'desc' }, { id: 'desc' }],
+            take: limit + 1,
+            select: intentSelect,
+        });
+        const page = rows.slice(0, limit);
+        const last = page[page.length - 1];
+        return {
+            items: page.map(toView),
+            nextCursor: rows.length > limit && last ? `${last.offeredAt.getTime()}_${last.id}` : null,
+        };
+    });
+}
+
+async function reconcile(db: PrismaTx, ctx: RequestContext, intent: IntentRow, row: RevisionWithQuote): Promise<CrmInvoiceIntentReconciliation> {
+    const integrity = viewOf(ctx, row, utcToday()).integrity;
+    const matchesRevision = intent.currency === row.currency
+        && intent.netMinor === row.netMinor
+        && intent.taxMinor === row.taxMinor
+        && intent.grossMinor === row.grossMinor
+        && intent.contentHash === row.contentHash
+        && intent.revisionNumber === row.revisionNumber;
+    const named = documentsOf(intent.documentsJson);
+    const stored = await db.crmQuoteDocument.findMany({
+        where: { tenantId: ctx.tenantId, revisionId: intent.revisionId },
+        take: 10,
+        select: { id: true, locale: true, sha256: true, contentHash: true, fileRecord: { select: { sha256: true } } },
+    });
+    const byId = new Map(stored.map((d) => [d.id, d]));
+    const documents = named.map((d) => {
+        const found = byId.get(d.documentId);
+        const state: CrmInvoiceIntentDocumentState = !found
+            ? 'MISSING'
+            : found.sha256 === d.sha256 && found.fileRecord.sha256 === d.sha256 && found.contentHash === intent.contentHash && found.locale === d.locale
+                ? 'MATCH'
+                : 'ALTERED';
+        return { ...d, state };
+    });
+    const reconciled = integrity === 'VERIFIED' && matchesRevision && documents.length > 0 && documents.every((d) => d.state === 'MATCH');
+    return { state: reconciled ? 'RECONCILED' : 'NEEDS_REVIEW', revisionIntegrity: integrity, matchesRevision, documents };
+}
+
+function mayHold(ctx: RequestContext, intent: IntentRow, deal: { ownerUserId: string | null } | null): boolean {
+    if (intent.status !== 'QUEUED') return false;
+    if (isCrmFinanceReviewer(ctx)) return true;
+    return deal !== null && mayWorkDeal(ctx, deal);
+}
+
+/** One intent with its history, its reconciliation and the accepted revision. */
+export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string): Promise<CrmInvoiceIntentDetail> {
+    await assertCrm(ctx, 'view', 'CrmInvoiceIntent', intentId);
+    return runInTenantContext(ctx, async (db) => {
+        const intent = await readVisibleIntent(db, ctx, intentId);
+        const [row, events, decision, deal] = await Promise.all([
+            db.crmQuoteRevision.findFirst({
+                where: { id: intent.revisionId, tenantId: ctx.tenantId },
+                select: revisionWithQuoteSelect,
+            }),
+            db.crmInvoiceIntentEvent.findMany({
+                where: { tenantId: ctx.tenantId, intentId: intent.id },
+                orderBy: { toVersion: 'asc' },
+                take: 500,
+                select: eventSelect,
+            }),
+            db.crmQuoteDecision.findFirst({
+                where: { tenantId: ctx.tenantId, id: intent.acceptanceDecisionId },
+                select: { acceptanceMethod: true, customerAcceptedAt: true, acceptanceReference: true },
+            }),
+            db.crmDeal.findFirst({
+                where: { tenantId: ctx.tenantId, id: intent.dealId, ...visibleDealWhere(ctx) },
+                select: { ownerUserId: true },
+            }),
+        ]);
+        if (!row) throw notFound('Invoice intent not found.', { reason: 'CRM_INVOICE_INTENT_NOT_FOUND' });
+        return {
+            intent: toView(intent),
+            events: events.map(toEventView),
+            reconciliation: await reconcile(db, ctx, intent, row),
+            revision: viewOf(ctx, row, utcToday()),
+            acceptance: decision?.acceptanceMethod && decision.customerAcceptedAt
+                ? { method: decision.acceptanceMethod, customerAcceptedAt: decision.customerAcceptedAt, reference: decision.acceptanceReference }
+                : null,
+            can: {
+                hold: mayHold(ctx, intent, deal),
+                release: intent.status === 'HELD' && isCrmFinanceReviewer(ctx),
+            },
+        };
+    });
+}
+
+/**
+ * The quote page's view of its accepted revision in the finance queue: the
+ * intent if it has one, and whether the caller may offer the current
+ * revision now. Called inside the quote read's transaction.
+ */
+export async function quoteFinanceViewInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    current: RevisionWithQuote,
+    deal: { ownerUserId: string | null; stage: { kind: string }; account: { visibility: string } },
+): Promise<CrmQuoteFinanceView> {
+    const intent = await db.crmInvoiceIntent.findFirst({
+        where: { tenantId: ctx.tenantId, quoteId: current.quote.id },
+        select: intentSelect,
+    });
+    if (intent) {
+        return {
+            intent: {
+                id: intent.id,
+                revisionId: intent.revisionId,
+                status: intent.status,
+                holdReasonCode: holdReasonOf(intent.holdReasonCode),
+                version: intent.version,
+                offeredAt: intent.offeredAt,
+                grossMinor: intent.grossMinor,
+                currency: intent.currency,
+            },
+            offer: { allowed: false, refusal: 'ALREADY_OFFERED' },
+        };
+    }
+    const code = exclusionOf(ctx, current, deal) ?? (mayWorkDeal(ctx, deal) ? null : 'NOT_YOURS');
+    return { intent: null, offer: { allowed: code === null, refusal: code } };
+}
+
+// ─── Hold and release ───────────────────────────────────────────────────────
+
+const STATUS_STEP = {
+    HELD: { kind: 'HELD', from: 'QUEUED', to: 'HELD' },
+    RELEASED: { kind: 'RELEASED', from: 'HELD', to: 'QUEUED' },
+} as const;
+
+interface StepInput {
+    kind: 'HELD' | 'RELEASED';
+    reasonCode: CrmInvoiceIntentHoldReason | null;
+    note: string | null;
+    expectedVersion: number;
+    commandId: string;
+}
+
+function parseStep(kind: 'HELD' | 'RELEASED', input: { reasonCode?: string; note?: string | null; expectedVersion: number; commandId: string }): StepInput {
+    if (!CRM_COMMAND_KEY.test(input.commandId ?? '')) {
+        throw badRequest('A command key is 8 to 200 letters, digits or . _ : -', { reason: 'CRM_COMMAND_ID_INVALID', field: 'commandId' });
+    }
+    if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) {
+        throw badRequest('Name the version you read.', { reason: 'CRM_VERSION_INVALID', field: 'expectedVersion' });
+    }
+    const note = quoteText(input.note, CRM_INVOICE_INTENT_NOTE_MAX, 'note');
+    let reasonCode: CrmInvoiceIntentHoldReason | null = null;
+    if (kind === 'HELD') {
+        reasonCode = holdReasonOf(input.reasonCode ?? null);
+        if (!reasonCode) {
+            throw badRequest('Choose why it is held.', { reason: 'CRM_INVOICE_INTENT_HOLD_REASON', field: 'reasonCode' });
+        }
+        if (reasonCode === 'OTHER' && !note) {
+            throw badRequest('Say why it is held.', { reason: 'CRM_INVOICE_INTENT_HOLD_NOTE_REQUIRED', field: 'note' });
+        }
+    }
+    return { kind, reasonCode, note, expectedVersion: input.expectedVersion, commandId: input.commandId };
+}
+
+async function applyStep(ctx: RequestContext, intentId: string, step: StepInput): Promise<CrmInvoiceIntentCommandResult> {
+    const fingerprint = sha256Of({
+        scope: step.kind,
+        userId: ctx.userId ?? null,
+        intentId,
+        reasonCode: step.reasonCode,
+        note: step.note,
+        expectedVersion: step.expectedVersion,
+    });
+    const { from, to } = STATUS_STEP[step.kind];
+
+    return runInTenantContext(ctx, async (db) => {
+        const replayOf = async (recorded: EventRow): Promise<CrmInvoiceIntentCommandResult> => {
+            if (recorded.intentId !== intentId || recorded.actorUserId !== ctx.userId || recorded.commandFingerprint !== fingerprint) {
+                throw new ConflictError('That command id was already used for another step.', { reason: 'CRM_INVOICE_INTENT_COMMAND_REUSED' });
+            }
+            return { intent: toView(await readVisibleIntent(db, ctx, intentId)), event: toEventView(recorded), replayed: true };
+        };
+        const recordedCommand = () => db.crmInvoiceIntentEvent.findFirst({
+            where: { tenantId: ctx.tenantId, commandId: step.commandId },
+            select: eventSelect,
+        });
+
+        const prior = await recordedCommand();
+        if (prior) return replayOf(prior);
+        const intent = await readVisibleIntent(db, ctx, intentId);
+        if (step.kind === 'RELEASED') {
+            await assertCrmFinanceReviewer(ctx, 'CrmInvoiceIntent', intent.id);
+        } else if (!isCrmFinanceReviewer(ctx)) {
+            const deal = await readVisibleDeal(db, ctx, intent.dealId);
+            await assertMayWorkDeal(ctx, deal);
+        }
+
+        const moved = await db.crmInvoiceIntent.updateMany({
+            where: { id: intent.id, tenantId: ctx.tenantId, version: step.expectedVersion, status: from },
+            data: {
+                status: to,
+                holdReasonCode: step.kind === 'HELD' ? step.reasonCode : null,
+                version: { increment: 1 },
+            },
+        });
+        if (moved.count === 0) {
+            const raced = await recordedCommand();
+            if (raced) return replayOf(raced);
+            const latest = await readVisibleIntent(db, ctx, intentId);
+            if (latest.version !== step.expectedVersion) {
+                throw new ConflictError('The finance queue entry changed since you read it.', {
+                    reason: 'CRM_STALE_VERSION',
+                    latest: toView(latest),
+                });
+            }
+            throw new ConflictError(step.kind === 'HELD' ? 'Only a queued entry is held.' : 'Only a held entry is released.', {
+                reason: 'CRM_INVOICE_INTENT_STATE',
+                status: latest.status,
+            });
+        }
+        const event = await db.crmInvoiceIntentEvent.create({
+            data: {
+                tenantId: ctx.tenantId,
+                intentId: intent.id,
+                kind: step.kind,
+                fromStatus: from,
+                toStatus: to,
+                toVersion: step.expectedVersion + 1,
+                reasonCode: step.reasonCode,
+                intentNote: step.note,
+                actorUserId: ctx.userId,
+                commandId: step.commandId,
+                commandFingerprint: fingerprint,
+            },
+            select: eventSelect,
+        });
+        await logEvent(db, ctx, {
+            action: step.kind === 'HELD' ? 'CRM_INVOICE_INTENT_HELD' : 'CRM_INVOICE_INTENT_RELEASED',
+            entityType: 'CrmInvoiceIntent',
+            entityId: intent.id,
+            details: step.kind === 'HELD' ? 'Finance queue entry held for review' : 'Finance queue entry released',
+            detailsJson: {
+                category: 'custom',
+                event: step.kind === 'HELD' ? 'crm_invoice_intent_held' : 'crm_invoice_intent_released',
+                revisionId: intent.revisionId,
+                dealId: intent.dealId,
+                fromStatus: from,
+                toStatus: to,
+                toVersion: step.expectedVersion + 1,
+                reasonCode: step.reasonCode,
+            },
+        });
+        return { intent: toView(await readVisibleIntent(db, ctx, intentId)), event: toEventView(event), replayed: false };
+    });
+}
+
+/**
+ * Hold a queued intent for review with a closed reason (`OTHER` needs a
+ * note): the deal's owner or a sales manager, or finance.
+ */
+export async function holdCrmInvoiceIntent(ctx: RequestContext, intentId: string, input: HoldCrmInvoiceIntentInput): Promise<CrmInvoiceIntentCommandResult> {
+    await assertCrm(ctx, 'view', 'CrmInvoiceIntent', intentId);
+    return applyStep(ctx, intentId, parseStep('HELD', input));
+}
+
+/** Release a held intent back to the queue: finance only. */
+export async function releaseCrmInvoiceIntent(ctx: RequestContext, intentId: string, input: ReleaseCrmInvoiceIntentInput): Promise<CrmInvoiceIntentCommandResult> {
+    await assertCrmFinanceReviewer(ctx, 'CrmInvoiceIntent', intentId);
+    return applyStep(ctx, intentId, parseStep('RELEASED', input));
+}

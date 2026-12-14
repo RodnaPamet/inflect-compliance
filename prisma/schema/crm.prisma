@@ -825,6 +825,7 @@ model CrmQuoteRevision {
   decisions     CrmQuoteDecision[]
   documents     CrmQuoteDocument[]
   presentations CrmQuotePresentation[]
+  invoiceIntent CrmInvoiceIntent?
 
   @@unique([tenantId, id])
   @@unique([tenantId, quoteId, revisionNumber])
@@ -1019,4 +1020,85 @@ model CrmQuotePresentation {
   @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@index([tenantId, revisionId, presentedAt])
+}
+
+/// An accepted quote revision handed to finance (P06.3b): the finance queue's
+/// entry, and the one invoice intent per workspace and accepted revision that
+/// both later paths share (a direct handoff, or one through an order). A second
+/// offer of the same revision, by anybody, returns the first. Its amounts,
+/// currency and content hash are the revision's, copied when it is offered and
+/// checked by the database (trigger), so the figures finance sees are the
+/// figures the customer accepted and the PDF prints. Its terms never change:
+/// only its status, its hold reason and its version move, each with an event.
+/// Nothing here issues an invoice, sends a message or calls a book.
+model CrmInvoiceIntent {
+  id                   String                 @id @default(cuid())
+  tenantId             String
+  quoteId              String
+  revisionId           String
+  /// The deal and account when it was offered, for the queue's filters.
+  dealId               String
+  accountId            String
+  /// The handoff contract it was written under (`crm-invoice-intent/1`).
+  contractVersion      String
+  quoteNumber          Int
+  revisionNumber       Int
+  currency             String
+  netMinor             Int
+  taxMinor             Int
+  grossMinor           Int
+  /// The revision's content hash (trigger: equal).
+  contentHash          String
+  /// The revision's ACCEPT decision (trigger: its own).
+  acceptanceDecisionId String
+  /// The stored offer documents when it was offered:
+  /// `[{ documentId, locale, sha256 }]`, each its revision's.
+  documentsJson        Json
+  status               CrmInvoiceIntentStatus @default(QUEUED)
+  /// The closed code it was held for (exactly when HELD).
+  holdReasonCode       String?
+  /// Optimistic concurrency: every hold and release names the version it read.
+  version              Int                    @default(1)
+  offeredByUserId      String
+  offeredAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  tenant   Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  revision CrmQuoteRevision        @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
+  events   CrmInvoiceIntentEvent[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, revisionId])
+  @@index([tenantId, status, offeredAt])
+}
+
+/// One step of an invoice intent's history (P06.3b): offered, held or
+/// released, by whom, with the version it left the intent at. Written once
+/// (trigger; no DELETE for `app_user`); the note is encrypted and in no audit
+/// row.
+model CrmInvoiceIntentEvent {
+  id                 String                    @id @default(cuid())
+  tenantId           String
+  intentId           String
+  kind               CrmInvoiceIntentEventKind
+  fromStatus         CrmInvoiceIntentStatus?
+  toStatus           CrmInvoiceIntentStatus
+  /// The intent's version after the step (trigger: the intent's own).
+  toVersion          Int
+  /// A hold's closed code.
+  reasonCode         String?
+  /// Why, in the actor's words (encrypted).
+  intentNote         String?
+  actorUserId        String
+  /// The caller's id for the command, unique per workspace.
+  commandId          String
+  commandFingerprint String
+  createdAt          DateTime                  @default(now())
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  intent CrmInvoiceIntent @relation(fields: [tenantId, intentId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, intentId, toVersion])
 }

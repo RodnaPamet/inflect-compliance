@@ -738,6 +738,11 @@ api	crm/deals	POST	REFUSE	REFUSE	REFUSE
 api	crm/deals/[dealId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/deals/[dealId]	PATCH	REFUSE	REFUSE	REFUSE
 api	crm/deals/[dealId]/moves	POST	REFUSE	REFUSE	REFUSE
+api	crm/finance/intents	GET	REFUSE	REFUSE	REFUSE
+api	crm/finance/intents	POST	REFUSE	REFUSE	REFUSE
+api	crm/finance/intents/[intentId]	GET	REFUSE	REFUSE	REFUSE
+api	crm/finance/intents/[intentId]/hold	POST	REFUSE	REFUSE	REFUSE
+api	crm/finance/intents/[intentId]/release	POST	REFUSE	REFUSE	REFUSE
 api	crm/forms	GET	REFUSE	REFUSE	REFUSE
 api	crm/forms	POST	REFUSE	REFUSE	REFUSE
 api	crm/forms/[formId]	GET	REFUSE	REFUSE	REFUSE

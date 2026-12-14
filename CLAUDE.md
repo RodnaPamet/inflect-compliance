@@ -5526,6 +5526,36 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `applyDecision`, in the same transaction. The brake pauses links and
   presentations and never the reading of what was stored. No email is sent
   and nothing is issued.
+- **CRM's finance queue** (P06.3b, `CrmInvoiceIntent` /
+  `CrmInvoiceIntentEvent`, `usecases/crm/invoice-intents.ts`, routes
+  `crm/finance/intents…`). An accepted revision is offered to finance as an
+  INVOICE INTENT, CRM.md's own model, one per workspace and revision (unique,
+  under an advisory lock): a second offer, by anybody, or two at once, answer
+  the one intent (`EXISTING`); P07's order path and batch preview extend it,
+  never a parallel model. An offer takes 1 to 20 revision ids and answers one
+  row per id, CREATED, EXISTING or EXCLUDED with a code (`NOT_ACCEPTED`,
+  `INTEGRITY`, `ACCOUNT_PRIVATE`, `DEAL_LOST`, `NOT_YOURS`, and `NOT_FOUND`
+  for anything out of sight, never named); it takes `crm.deals_manage` and
+  being able to work the deal, stores the offer PDF in the asked language
+  first, and names every stored document of the revision with its SHA-256.
+  The trigger `crm_invoice_intent_guard` admits an intent only for an
+  ACCEPTED revision, with that revision's quote, number, currency, amounts
+  and hash, the quote's number and deal, the deal's account, the revision's
+  own ACCEPT decision and only its own documents, and afterwards moves only
+  the status, the hold reason and the version (one step at a time). Finance
+  is `crm.finance_review` (OWNER and ADMIN by default, a person, never a key;
+  `isCrmFinanceReviewer`), which reads the queue and every intent, also after
+  its account is made private (the owner handed it over); anybody else reads
+  an intent only where they see its deal. The detail's reconciliation
+  re-prices the revision and compares the intent and every named PDF
+  (`RECONCILED` / `NEEDS_REVIEW`). A seller who may work the deal, or
+  finance, HOLDS a queued intent with a closed reason (`OTHER` needs a note;
+  a CHECK holds the list); only finance RELEASES it. Both name the version
+  read (409 `CRM_STALE_VERSION` with the latest) and a command id (replayed,
+  or 409 `CRM_INVOICE_INTENT_COMMAND_REUSED`); the history is written once
+  (trigger), its note encrypted and in no audit row. Nothing issues an
+  invoice, sends a message or posts to a ledger, and the presentation brake
+  does not stop the handoff (recovery routes errors to finance).
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

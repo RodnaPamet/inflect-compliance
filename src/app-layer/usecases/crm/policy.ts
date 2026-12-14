@@ -25,7 +25,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { assertActiveMember } from './records';
 
-export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve';
+export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve' | 'finance_review';
 
 async function recordDenial(ctx: RequestContext, entity: string, entityId: string, reason: string): Promise<void> {
     await appendAuditEntry({
@@ -150,6 +150,27 @@ export async function assertMayApproveQuote(
             ? 'You do not have permission to do this in CRM.'
             : 'A quote approval is made by a person, not a key.';
     throw forbidden(message, { reason: refusal });
+}
+
+/**
+ * Whether the caller reviews the finance queue (P06.3b): a person holding
+ * `crm.finance_review`. A key never does, whatever its scopes: the queue's
+ * review is finance's own act.
+ */
+export function isCrmFinanceReviewer(ctx: RequestContext): boolean {
+    return !ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'finance_review');
+}
+
+/** Refuse a finance-queue act to anybody but a finance reviewer, recorded. */
+export async function assertCrmFinanceReviewer(ctx: RequestContext, entity = 'CrmInvoiceIntent', entityId = '-'): Promise<void> {
+    await crmGate(ctx);
+    if (isCrmFinanceReviewer(ctx)) return;
+    const reason = ctx.apiKeyId || !ctx.userId ? 'CRM_FINANCE_NEEDS_A_PERSON' : 'CRM_FINANCE_REVIEW_REQUIRED';
+    await recordDenial(ctx, entity, entityId, reason);
+    throw forbidden(
+        reason === 'CRM_FINANCE_NEEDS_A_PERSON' ? 'The finance queue is reviewed by a person, not a key.' : 'You do not have permission to do this in CRM.',
+        { reason },
+    );
 }
 
 /** Refuse changing a private record that is not the caller's. */
