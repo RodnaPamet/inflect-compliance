@@ -7,7 +7,7 @@
  *              and the leads the account was converted from
  *   People     who works there, and in what role
  *   Timeline   what happened to the account, and notes
- *   Deals      the pipeline arrives in P04; until then the tab says so
+ *   Deals      the account's deals, each opening on the pipeline board
  *   Documents  no CRM documents yet; the tab says so
  *
  * Changes are offered to somebody the server would let make them:
@@ -36,6 +36,8 @@ import { useCrmHref, useCrmT, useMemberName } from '../../_shared/use-crm-ui';
 import { TimelinePanel } from '../../_shared/TimelinePanel';
 import { PersonFormModal } from '../../people/PersonFormModal';
 import { AccountFormModal } from '../AccountFormModal';
+import { AccountDealsPanel } from './AccountDealsPanel';
+import type { CrmDealRow } from '../../deals/deal-ui';
 
 type TabKey = 'details' | 'people' | 'timeline' | 'deals' | 'documents';
 
@@ -56,6 +58,12 @@ export interface AccountProfileProps {
     timeline: CrmTimelineRow[];
     timelineCapped: boolean;
     mayEdit: boolean;
+    deals: CrmDealRow[];
+    dealsTruncated: boolean;
+    /** Holds `crm.deals_manage`: may add a deal for this account. */
+    mayCreateDeal: boolean;
+    /** Holds `crm.team_manage`: may choose a new deal's owner. */
+    mayAssignDeal: boolean;
 }
 
 type PersonRow = AccountProfileProps['people'][number];
@@ -68,6 +76,10 @@ export function AccountProfileClient({
     timeline,
     timelineCapped,
     mayEdit,
+    deals,
+    dealsTruncated,
+    mayCreateDeal,
+    mayAssignDeal,
 }: AccountProfileProps) {
     const t = useCrmT();
     const href = useCrmHref();
@@ -275,7 +287,17 @@ export function AccountProfileClient({
                 />
             )}
             {tab === 'deals' && (
-                <EmptyState title={t('crm.accounts.dealsTitle')} description={t('crm.accounts.dealsDesc')} data-testid="crm-account-deals" />
+                <AccountDealsPanel
+                    account={{ id: account.id, name: account.name }}
+                    deals={deals}
+                    truncated={dealsTruncated}
+                    mayCreate={mayCreateDeal}
+                    mayAssign={mayAssignDeal}
+                    onChanged={() => {
+                        toast.success(t('crm.deals.form.created'));
+                        router.refresh();
+                    }}
+                />
             )}
             {tab === 'documents' && (
                 <EmptyState title={t('crm.accounts.documentsTitle')} description={t('crm.accounts.documentsDesc')} data-testid="crm-account-documents" />

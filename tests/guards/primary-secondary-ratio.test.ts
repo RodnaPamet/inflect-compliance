@@ -562,7 +562,14 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // The retire dialog's last action is destructive, not primary. The page's
 // "Pipeline" and each card's "Stage" triggers only open the dialog and are
 // secondary (the #3687 precedent).
-const MAX_PRIMARY_COUNT = 177;
+// 2026-12-13 — Inflect Business P04.3 CRM deal board and list: 177 -> 179,
+// two genuinely-earned primaries, each the LAST action of its dialog as
+// `modal-action-order` requires: the move dialog's "Move" (asked only when a
+// move needs a lost reason or a note) and the deal form's "Save". The page's
+// and the account tab's "Deal" triggers only open the form and are secondary
+// (the #3687 precedent); the card's Move menu, the sheet's Move, Edit and
+// Correct, and the move notice's "Retry" are secondary.
+const MAX_PRIMARY_COUNT = 179;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

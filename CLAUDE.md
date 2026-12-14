@@ -5314,6 +5314,25 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   the pipelines and asks the person to make the change again, never retries
   it alone. Its client code that both surfaces need lives in `src/lib/crm/`
   (`send.ts`), because one route surface never imports another's.
+  The board and the list (P04.3) are one page, `crm/deals`, reading ONE
+  list (the same API pages, the same key) under one set of URL filters
+  (owner, stage, expected close, outcome, currency, search; `view=list` and
+  `deal=<id>` beside them), and the totals above them are the pipeline
+  report for exactly those filters, per currency, EUR first, never
+  converted: every deal on screen, the open pipeline and what was won. A
+  column shows a total in every currency on screen, zero where it holds no
+  deal. A move, by drag or by the card's Move menu (`role="menu"`, the
+  keyboard path), is the move command alone: shown at once
+  (`OPTIMISTIC_MOVES` in `use-deal-moves.ts`, the rollback switch), then
+  laid over with the server's answer until the list reads the deal at that
+  version; a stale refusal shows the deal as the server holds it
+  (`details.latest`), and an unanswered move is sent again only by the
+  person, under the SAME command id. A move needing a lost reason or a
+  note opens the move dialog first; a correction sends `correctsChangeId`
+  from the deal sheet. The totals are re-read after each answer, so a
+  column total lags a move still on its way. A transfer between pipelines
+  is the API's alone. The account's Deals tab reads `listCrmAccountDeals`
+  under the same visibility.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
