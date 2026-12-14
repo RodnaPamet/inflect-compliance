@@ -94,6 +94,10 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/pipelines/[pipelineId]/stage-order/route.ts',
     'admin/crm/stages/[stageId]/route.ts',
     'admin/crm/stages/[stageId]/retire/route.ts',
+    // CRM's products and quote settings (P06.1), the same section and key.
+    'admin/crm/products/route.ts',
+    'admin/crm/products/[productId]/route.ts',
+    'admin/crm/quote-settings/route.ts',
     // /admin/* routes
     'admin/members/route.ts',
     'admin/members/[membershipId]/route.ts',

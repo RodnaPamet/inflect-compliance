@@ -595,6 +595,7 @@ model CrmDeal {
   account  CrmAccount       @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: NoAction)
   changes  CrmStageChange[]
   privateNotes CrmPrivateNote[]
+  quotes   CrmQuote[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, createKey])
@@ -670,4 +671,188 @@ model CrmPrivateNote {
   @@index([tenantId, authorUserId, accountId, createdAt])
   @@index([tenantId, accountId])
   @@index([tenantId, dealId])
+}
+
+// ─── Quotes (P06) ───────────────────────────────────────────────────────────
+//
+// A deal's offer: a numbered quote with numbered revisions. A revision is
+// frozen the moment it is written (its lines, prices, buyer and seller
+// snapshots, template and rounding rule, totals and content hash), so
+// repricing always makes a new revision, which supersedes the live one. An
+// approval, a presentation and an acceptance each apply to one revision and
+// its content hash (P06.2). A product is a catalogue entry a line may start
+// from; the line copies what it offers, so a later product change never moves
+// a revision.
+
+/// A saleable item in the workspace's catalogue. Retired (`active` false),
+/// never deleted, because lines name it as their source.
+model CrmProduct {
+  id              String   @id @default(cuid())
+  tenantId        String
+  productName     String
+  /// `productName` lower-cased with diacritics removed, for Unicode search.
+  productNameKey  String
+  /// The unit a quantity counts, as shown on a quote (`pc`, `h`, `бр.`).
+  unitLabel       String
+  /// Decimal text in major units of `currency`, as entered (source decimals kept).
+  unitPrice       String
+  /// ISO 4217, three upper-case letters (CHECK).
+  currency        String   @default("EUR")
+  /// 0..10000 basis points (2000 = 20%). A synthetic rate until finance approves tax codes.
+  taxRateBp       Int
+  active          Boolean  @default(true)
+  /// Optimistic concurrency: every edit names the version it read.
+  version         Int      @default(1)
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines  CrmQuoteLine[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, active, productNameKey])
+}
+
+/// The workspace's quote settings: who sells (copied into every revision when
+/// it is written) and the defaults a new revision starts from. One row per
+/// workspace, made on first use.
+model CrmQuoteSettings {
+  id                  String   @id @default(cuid())
+  tenantId            String   @unique
+  /// The seller as printed on a quote: legal name, address, company and VAT
+  /// numbers, contact address and phone. Configuration, copied into
+  /// `CrmQuoteRevision.sellerJson`.
+  sellerJson          Json     @default("{}")
+  /// Days from a revision's writing to its `validUntil`, unless it names a date.
+  defaultValidityDays Int      @default(30)
+  /// The tax rate a line starts from when neither it nor its product names one.
+  defaultTaxRateBp    Int      @default(2000)
+  version             Int      @default(1)
+  updatedByUserId     String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+/// A numbered offer on a deal. Seen exactly where its deal is seen.
+model CrmQuote {
+  id                String   @id @default(cuid())
+  tenantId          String
+  dealId            String
+  /// Per workspace, from 1 (printed `Q-0001`).
+  quoteNumber       Int
+  /// ISO 4217. Every revision of the quote is priced in it.
+  currency          String
+  /// The newest revision's number.
+  latestRevision    Int      @default(1)
+  /// Optimistic concurrency: a reprice names the version it read; every
+  /// revision and decision moves it by one.
+  version           Int      @default(1)
+  /// The caller's idempotency key for the command that opened the quote.
+  createKey         String?
+  createFingerprint String?
+  createdByUserId   String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deal      CrmDeal            @relation(fields: [tenantId, dealId], references: [tenantId, id], onDelete: NoAction)
+  revisions CrmQuoteRevision[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, quoteNumber])
+  @@unique([tenantId, createKey])
+  @@index([tenantId, dealId])
+  @@index([tenantId, updatedAt])
+}
+
+/// One priced version of a quote, frozen when written (trigger): only its
+/// status and the stamps of each step move. At most one revision of a quote
+/// is live (draft, pending approval, approved or presented), and at most one
+/// is ever accepted (partial uniques).
+model CrmQuoteRevision {
+  id                 String                 @id @default(cuid())
+  tenantId           String
+  quoteId            String
+  /// 1, 2, 3… within the quote.
+  revisionNumber     Int
+  status             CrmQuoteRevisionStatus @default(DRAFT)
+  statusChangedAt    DateTime               @default(now())
+  currency           String
+  priceBasis         CrmQuotePriceBasis
+  /// The rounding rule its totals were computed under (`HALF_UP_PER_LINE/1`).
+  roundingRule       String
+  /// The document template it renders with (`crm-quote/1`).
+  templateVersion    String
+  /// The last day the offer stands (inclusive).
+  validUntil         DateTime               @db.Date
+  /// The buyer as offered: the account's name and identifiers, the contact
+  /// person and billing address. A person column (audit diffs withhold it).
+  buyerJson          Json
+  /// The seller as offered, copied from the quote settings.
+  sellerJson         Json
+  /// How many lines the revision has; a line beyond it is refused (trigger).
+  lineCount          Int
+  netMinor           Int
+  taxMinor           Int
+  grossMinor         Int
+  /// One bucket per tax rate: `[{ taxRateBp, netMinor, taxMinor, grossMinor }]`.
+  taxBreakdownJson   Json
+  /// The largest line discount, in basis points.
+  maxDiscountBp      Int
+  /// SHA-256 of the revision's canonical content (lowercase hex). Every
+  /// decision names it, and every read recomputes it from the stored rows.
+  contentHash        String
+  /// The caller's command id for the command that wrote it, unique per workspace.
+  commandId          String
+  commandFingerprint String
+  createdByUserId    String?
+  createdAt          DateTime               @default(now())
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  quote  CrmQuote       @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Cascade)
+  lines  CrmQuoteLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, quoteId, revisionNumber])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, status, statusChangedAt])
+}
+
+/// One line of a revision, written with it and never changed (trigger; no
+/// DELETE for `app_user`). Its amounts are the pricing rule's output.
+model CrmQuoteLine {
+  id         String   @id @default(cuid())
+  tenantId   String
+  revisionId String
+  /// 1..lineCount, the order printed.
+  position   Int
+  /// The catalogue entry it started from, for provenance only: nothing reads
+  /// the product to price or print the line.
+  productId  String?
+  /// What is offered, as printed.
+  lineLabel  String
+  unitLabel  String
+  /// Decimal text, as entered.
+  quantity   String
+  /// Decimal text in major units, as entered.
+  unitPrice  String
+  /// The product's price when the line was written, the reference its
+  /// effective discount is measured against. NULL for a line of its own.
+  listUnitPrice String?
+  discountBp Int
+  taxRateBp  Int
+  netMinor   Int
+  taxMinor   Int
+  grossMinor Int
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  revision CrmQuoteRevision @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
+  product  CrmProduct?      @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, revisionId, position])
+  @@index([tenantId, productId])
 }

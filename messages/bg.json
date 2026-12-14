@@ -20729,6 +20729,11 @@
       "CRM_PRIVATE_NOTE_ADDED": "Добавена лична бележка в продажбите",
       "CRM_PRIVATE_NOTE_CHANGED": "Променена лична бележка в продажбите",
       "CRM_PRIVATE_NOTE_DELETED": "Премахната лична бележка в продажбите",
+      "CRM_PRODUCT_CREATED": "Създаден продукт в продажбите",
+      "CRM_PRODUCT_UPDATED": "Променен продукт в продажбите",
+      "CRM_QUOTE_SETTINGS_UPDATED": "Променени настройки на офертите",
+      "CRM_QUOTE_CREATED": "Създадена оферта",
+      "CRM_QUOTE_REVISED": "Нова редакция на оферта",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Променени настройки за напомняния за задачи"
     },
     "entity": {
@@ -21084,6 +21089,11 @@
       "crm_deal": "Сделка",
       "crm_stage_change": "Смяна на етап на сделка",
       "crm_private_note": "Лична бележка в продажбите",
+      "crm_product": "Продукт в продажбите",
+      "crm_quote_settings": "Настройки на офертите",
+      "crm_quote": "Оферта",
+      "crm_quote_revision": "Редакция на оферта",
+      "crm_quote_line": "Ред от оферта",
       "task_reminder": "Напомняне за задача"
     }
   },

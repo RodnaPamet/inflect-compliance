@@ -99,6 +99,10 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'stored body is the one that arrived, and the replay unique index ' +
         '(tenant, consumer, jti, digest) — an encrypted column could not be ' +
         'compared by the database at all.',
+    'CrmQuoteRevision.contentHash':
+        'The hex SHA-256 of a quote revision\'s canonical content (Inflect Business P06.1), never the ' +
+        'content: an identifier, frozen by the revision trigger. It must be plaintext because every read ' +
+        'recomputes it to report integrity and the approval (P06.2) binds to it by equality.',
     'TenantSkillVersion.contentHash':
         'A `sha256:` digest of the instructions, CHECKed to that format — an identifier, not content. ' +
         'It must be plaintext: the evaluation set names it, the run pin records it, the approval ' +

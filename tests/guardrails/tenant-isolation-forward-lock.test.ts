@@ -240,6 +240,13 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // P05.1b — a private note: B reads none of A's, and inside A nobody but
     // its author reads it, the OWNER included.
     CrmPrivateNote: 'tests/integration/crm-tasks.test.ts',
+    // P06.1 — quotes: another workspace holding CRM reads, reprices and
+    // borrows none of A's quotes, revisions, lines, products or settings.
+    CrmProduct: 'tests/integration/crm-quotes.test.ts',
+    CrmQuoteSettings: 'tests/integration/crm-quotes.test.ts',
+    CrmQuote: 'tests/integration/crm-quotes.test.ts',
+    CrmQuoteRevision: 'tests/integration/crm-quotes.test.ts',
+    CrmQuoteLine: 'tests/integration/crm-quotes.test.ts',
     // P05.3 — a task reminder: another workspace holding the same module
     // reads none, settles none and writes none for a task it does not hold.
     TaskReminder: 'tests/integration/task-reminders.test.ts',

@@ -5434,6 +5434,34 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   only, never a key), and CRM's My day follows that zone. Legacy tasks keep
   the daily due email. Owning-client declines run inside
   `runWithAuditContext` with the tenant, or the RLS tripwire logs them.
+- **CRM's quotes** (P06.1, `crm.prisma` `CrmProduct` / `CrmQuoteSettings` /
+  `CrmQuote` / `CrmQuoteRevision` / `CrmQuoteLine`, `src/lib/crm/quote-pricing.ts`,
+  `usecases/crm/{quotes,quote-views,products,quote-settings}.ts`). A quote
+  belongs to a deal and is seen and written as its deal is
+  (`visibleDealWhere`, `assertMayWorkDeal`), only while the deal is OPEN. A
+  REVISION is frozen at creation: a reprice is a NEW revision that
+  supersedes the live one in the same transaction (one live revision per
+  quote, partial unique), and a trigger admits only its status moving along
+  the quote graph, never a total, a line, the buyer or the hash. Pricing is
+  pure BigInt over decimal TEXT (never a float), each amount rounded once
+  per line under the rule the revision names (`HALF_UP_PER_LINE/1`), totals
+  the sums of the rounded lines; the rule is not finance-reviewed (U05). A
+  product line copies its product's price as `listUnitPrice`, so a lowered
+  price counts as a discount (`effectiveDiscountBp`, rounded up) and a later
+  product edit moves no revision. The seller's legal details come from
+  `CrmQuoteSettings` (409 `CRM_QUOTE_SELLER_MISSING` until named) and the
+  buyer is snapshotted into the revision (`buyerJson`, a person column). The
+  `contentHash` is SHA-256 of the canonical content (`quote-content.ts`), and
+  every read re-prices the stored lines and recomputes it (`integrity`:
+  VERIFIED, MISMATCH, RULE_UNKNOWN): P06.2's approval binds to that hash.
+  Quote numbers are allocated under an advisory lock; opening takes a
+  `createKey` (or `Idempotency-Key`) and a revision a `commandId`, each
+  replayed for the same input and 409 otherwise. Expiry is read, not swept
+  (`effectiveRevisionStatus`). An ACCEPTED revision is final, and its quote
+  takes no new revision (usecase and trigger). Products and quote settings
+  are CRM's admin section (`admin/crm/products`, `admin/crm/quote-settings`,
+  `crm.team_manage`); the seller reads them at `crm/products` and
+  `crm/quote-settings`.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

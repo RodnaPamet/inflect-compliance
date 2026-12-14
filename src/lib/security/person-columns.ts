@@ -109,6 +109,10 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // P03.3 — an import row's cells as received: whatever names, addresses and
     // numbers the file carried. Named, never valued, in the audit diff.
     CrmImportRow: ['stagedCells'],
+    // P06.1 — a quote revision's buyer as offered: the account's name and
+    // identifiers, a contact person's name and a billing address. Frozen
+    // with the revision, so named, never valued, in the audit diff.
+    CrmQuoteRevision: ['buyerJson'],
 } as const;
 
 /**
@@ -139,6 +143,8 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
         'The background job that consumes a module event (`crm-…` / `erp-…`): a code, never a person.',
     'CrmPipeline.name': "A sales pipeline's name (CRM P04): configuration a sales manager writes, like a workspace name.",
     'CrmStage.name': "A pipeline stage's name (CRM P04): configuration, such as New, Quote or Won.",
+    'CrmProduct.productName': "A catalogue product's name (CRM P06.1): what is sold, such as a service package.",
+    'CrmProduct.productNameKey': "The same product name folded for search (CRM P06.1).",
 
     // ─── Groups and directory objects that are not people ───
     'ScimGroup.displayName': 'A directory group name.',
