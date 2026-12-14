@@ -29,7 +29,7 @@ import { renderTable } from '@/lib/pdf/table';
 import type { TableColumn } from '@/lib/pdf/types';
 import {
     formatDay,
-    formatMoney,
+    formatDocumentAmount,
     formatPercent,
     formatQuantity,
     formatUnitPrice,
@@ -102,7 +102,7 @@ export function buildQuoteDocumentModel(input: QuoteDocumentInput): QuoteDocumen
         });
     }
     const l = QUOTE_DOCUMENT_LABELS[locale];
-    const money = (minor: number) => formatMoney(minor, q.currency, locale);
+    const money = (minor: number) => formatDocumentAmount(minor, q.currency, locale);
 
     const sellerDetails = [
         q.seller.address,

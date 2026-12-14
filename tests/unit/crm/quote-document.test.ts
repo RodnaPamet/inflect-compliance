@@ -9,7 +9,7 @@ import { priceQuote } from '@/lib/crm/quote-pricing';
 import { CRM_QUOTE_TEMPLATE_VERSION, revisionContentHash, type QuoteContentInput } from '@/lib/crm/quote-content';
 import {
     formatDay,
-    formatMoney,
+    formatDocumentAmount,
     formatPercent,
     formatUnitPrice,
     NBSP,
@@ -90,11 +90,11 @@ async function textOf(bytes: Buffer): Promise<string> {
 
 describe('quote document formats', () => {
     it('writes money digit by digit in each locale', () => {
-        expect(formatMoney(480000, 'EUR', 'en')).toBe('4,800.00 EUR');
-        expect(formatMoney(480000, 'EUR', 'bg')).toBe(`4${NBSP}800,00 EUR`);
-        expect(formatMoney(5, 'EUR', 'en')).toBe('0.05 EUR');
-        expect(formatMoney(123456789, 'JPY', 'en')).toBe('123,456,789 JPY');
-        expect(formatMoney(-150, 'EUR', 'bg')).toBe('-1,50 EUR');
+        expect(formatDocumentAmount(480000, 'EUR', 'en')).toBe('4,800.00 EUR');
+        expect(formatDocumentAmount(480000, 'EUR', 'bg')).toBe(`4${NBSP}800,00 EUR`);
+        expect(formatDocumentAmount(5, 'EUR', 'en')).toBe('0.05 EUR');
+        expect(formatDocumentAmount(123456789, 'JPY', 'en')).toBe('123,456,789 JPY');
+        expect(formatDocumentAmount(-150, 'EUR', 'bg')).toBe('-1,50 EUR');
     });
 
     it('pads a unit price to the currency, never shortening it', () => {

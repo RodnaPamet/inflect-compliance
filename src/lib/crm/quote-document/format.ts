@@ -52,7 +52,7 @@ export function formatDecimalText(text: string, locale: QuoteDocumentLocale, min
 }
 
 /** Minor units as an amount with its currency code: `480000, 'EUR'` → `4,800.00 EUR`. */
-export function formatMoney(minor: number, currency: string, locale: QuoteDocumentLocale): string {
+export function formatDocumentAmount(minor: number, currency: string, locale: QuoteDocumentLocale): string {
     const digits = minorUnitDigits(currency);
     const negative = minor < 0;
     const text = String(Math.abs(Math.trunc(minor)));

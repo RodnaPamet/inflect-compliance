@@ -93,7 +93,7 @@ export async function openCrmQuoteDocumentLink(token: string): Promise<PublicQuo
                 contentHash: true,
                 sha256: true,
                 sizeBytes: true,
-                fileRecord: { select: { pathKey: true, sha256: true, storageProvider: true } },
+                fileRecord: { select: { pathKey: true, sha256: true, storageProvider: true, scanStatus: true } },
             },
         });
         if (!document) return null;
