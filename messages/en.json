@@ -6218,7 +6218,8 @@
         "team_manage": "Manage the sales team",
         "import": "Import",
         "forms_manage": "Manage intake forms",
-        "deals_manage": "Manage deals"
+        "deals_manage": "Manage deals",
+        "quotes_approve": "Approve quotes"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -20734,6 +20735,13 @@
       "CRM_QUOTE_SETTINGS_UPDATED": "CRM quote settings updated",
       "CRM_QUOTE_CREATED": "CRM quote created",
       "CRM_QUOTE_REVISED": "CRM quote revised",
+      "CRM_QUOTE_SUBMITTED": "CRM quote submitted",
+      "CRM_QUOTE_APPROVED": "CRM quote approved",
+      "CRM_QUOTE_RETURNED": "CRM quote returned for changes",
+      "CRM_QUOTE_PRESENTED": "CRM quote presented",
+      "CRM_QUOTE_ACCEPTED": "CRM quote accepted",
+      "CRM_QUOTE_DECLINED": "CRM quote declined",
+      "CRM_QUOTE_EXPIRED": "CRM quote expired",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21094,6 +21102,7 @@
       "crm_quote": "CRM quote",
       "crm_quote_revision": "CRM quote revision",
       "crm_quote_line": "CRM quote line",
+      "crm_quote_decision": "CRM quote decision",
       "task_reminder": "Task reminder"
     }
   },

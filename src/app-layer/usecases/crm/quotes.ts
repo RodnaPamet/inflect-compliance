@@ -54,6 +54,7 @@ import {
     type CrmQuoteRevisionView,
     type QuoteRevisionRow,
 } from './quote-views';
+import { quoteDecisionPanelInTx, type CrmQuoteDecisionPanel } from './quote-decisions';
 
 /** A line's label, as printed. */
 export const CRM_QUOTE_LINE_LABEL_MAX = 500;
@@ -222,7 +223,12 @@ export interface CrmQuoteDetail {
     revisions: CrmQuoteRevisionSummary[];
     /** The newest revision in full. */
     current: CrmQuoteRevisionView;
+    /** The newest revision's approval need, decisions and the caller's affordances (P06.2). */
+    decision: CrmQuoteDecisionPanel;
 }
+
+/** One revision in full, with its decision panel (P06.2). */
+export type CrmQuoteRevisionDetail = CrmQuoteRevisionView & { decision: CrmQuoteDecisionPanel };
 
 async function quoteDetail(db: PrismaTx, ctx: RequestContext, quoteId: string): Promise<CrmQuoteDetail> {
     const quote = await readVisibleQuote(db, ctx, quoteId);
@@ -240,10 +246,12 @@ async function quoteDetail(db: PrismaTx, ctx: RequestContext, quoteId: string): 
         }),
     ]);
     if (!current) throw internal('CRM quote has no current revision');
+    const currentView = toRevisionView(ctx.tenantId, quote.quoteNumber, current, today);
     return {
         quote: toQuoteView(ctx, quote, revisions[0] ?? null, today),
         revisions: revisions.map((r) => toSummary(r, today)),
-        current: toRevisionView(ctx.tenantId, quote.quoteNumber, current, today),
+        current: currentView,
+        decision: await quoteDecisionPanelInTx(db, ctx, currentView, quote),
     };
 }
 
@@ -303,18 +311,19 @@ export async function getCrmQuote(ctx: RequestContext, quoteId: string): Promise
     return runInTenantContext(ctx, (db) => quoteDetail(db, ctx, quoteId));
 }
 
-/** One revision in full, under its quote's visibility. */
-export async function getCrmQuoteRevision(ctx: RequestContext, revisionId: string): Promise<CrmQuoteRevisionView> {
+/** One revision in full, under its quote's visibility, with its decision panel. */
+export async function getCrmQuoteRevision(ctx: RequestContext, revisionId: string): Promise<CrmQuoteRevisionDetail> {
     await assertCrm(ctx, 'view', 'CrmQuoteRevision', revisionId);
     if (!isRecordId(revisionId)) throw notFound('Quote revision not found.', { reason: 'CRM_QUOTE_REVISION_NOT_FOUND' });
     return runInTenantContext(ctx, async (db) => {
         const row = await db.crmQuoteRevision.findFirst({
             where: { id: revisionId, tenantId: ctx.tenantId, quote: { deal: visibleDealWhere(ctx) } },
-            select: { ...quoteRevisionSelect, quote: { select: { quoteNumber: true } } },
+            select: { ...quoteRevisionSelect, quote: { select: { quoteNumber: true, dealId: true, latestRevision: true } } },
         });
         if (!row) throw notFound('Quote revision not found.', { reason: 'CRM_QUOTE_REVISION_NOT_FOUND' });
         const { quote, ...revision } = row;
-        return toRevisionView(ctx.tenantId, quote.quoteNumber, revision as QuoteRevisionRow);
+        const view = toRevisionView(ctx.tenantId, quote.quoteNumber, revision as QuoteRevisionRow);
+        return { ...view, decision: await quoteDecisionPanelInTx(db, ctx, view, quote) };
     });
 }
 

@@ -1,6 +1,7 @@
 /**
  * CRM's quote settings (Inflect Business P06.1): who sells, as printed on
- * every quote, and the defaults a new revision starts from. One row per
+ * every quote, the defaults a new revision starts from, and (P06.2) when a
+ * revision needs a commercial approval. One row per
  * workspace, made on first use. Every CRM user reads them (a quote names its
  * seller); a sales manager (`crm.team_manage`) changes them. A change never
  * moves a revision already written: each revision copies the seller when it
@@ -30,6 +31,8 @@ const settingsSelect = {
     sellerJson: true,
     defaultValidityDays: true,
     defaultTaxRateBp: true,
+    approvalDiscountBp: true,
+    approvalForCustomLines: true,
     version: true,
     updatedAt: true,
 } as const;
@@ -44,6 +47,11 @@ export interface CrmQuoteSettingsView {
     defaultValidityDays: number;
     defaultTaxRateBp: number;
     defaultTaxRatePercent: string;
+    /** P06.2: a discount above this needs an approval (`quoteApprovalRequirement`). */
+    approvalDiscountBp: number;
+    approvalDiscountPercent: string;
+    /** P06.2: whether a line of its own needs an approval. */
+    approvalForCustomLines: boolean;
     version: number;
     updatedAt: Date;
 }
@@ -70,6 +78,9 @@ function toView(row: SettingsRow): CrmQuoteSettingsView {
         defaultValidityDays: row.defaultValidityDays,
         defaultTaxRateBp: row.defaultTaxRateBp,
         defaultTaxRatePercent: formatBpAsPercent(row.defaultTaxRateBp),
+        approvalDiscountBp: row.approvalDiscountBp,
+        approvalDiscountPercent: formatBpAsPercent(row.approvalDiscountBp),
+        approvalForCustomLines: row.approvalForCustomLines,
         version: row.version,
         updatedAt: row.updatedAt,
     };
@@ -94,6 +105,9 @@ export interface UpdateCrmQuoteSettingsInput {
     defaultValidityDays?: number;
     /** Percentage text (`"20"`). */
     defaultTaxRatePercent?: string;
+    /** Percentage text: a discount above it needs an approval (P06.2). */
+    approvalDiscountPercent?: string;
+    approvalForCustomLines?: boolean;
 }
 
 /** A sales manager sets the seller and the defaults. */
@@ -108,6 +122,9 @@ export async function updateCrmQuoteSettings(
     }
     const taxRateBp = input.defaultTaxRatePercent !== undefined
         ? percentField(input.defaultTaxRatePercent, 'defaultTaxRatePercent')
+        : undefined;
+    const approvalDiscountBp = input.approvalDiscountPercent !== undefined
+        ? percentField(input.approvalDiscountPercent, 'approvalDiscountPercent')
         : undefined;
     return runInTenantContext(ctx, async (db) => {
         const before = await ensureQuoteSettingsInTx(db, ctx);
@@ -132,6 +149,14 @@ export async function updateCrmQuoteSettings(
             data.defaultTaxRateBp = taxRateBp;
             changed.push('defaultTaxRateBp');
         }
+        if (approvalDiscountBp !== undefined) {
+            data.approvalDiscountBp = approvalDiscountBp;
+            changed.push('approvalDiscountBp');
+        }
+        if (input.approvalForCustomLines !== undefined) {
+            data.approvalForCustomLines = input.approvalForCustomLines;
+            changed.push('approvalForCustomLines');
+        }
         const moved = await db.crmQuoteSettings.updateMany({
             where: { tenantId: ctx.tenantId, version: input.expectedVersion },
             data: { ...data, version: { increment: 1 }, updatedByUserId: ctx.userId ?? null },
@@ -142,7 +167,14 @@ export async function updateCrmQuoteSettings(
             entityType: 'CrmQuoteSettings',
             entityId: ctx.tenantId,
             details: 'Quote settings updated',
-            detailsJson: { category: 'custom', event: 'crm_quote_settings_updated', changedFields: changed },
+            detailsJson: {
+                category: 'custom',
+                event: 'crm_quote_settings_updated',
+                changedFields: changed,
+                // The approval limits are a control: their values are recorded, not just their names.
+                ...(approvalDiscountBp !== undefined ? { approvalDiscountBp } : {}),
+                ...(input.approvalForCustomLines !== undefined ? { approvalForCustomLines: input.approvalForCustomLines } : {}),
+            },
         });
         return toView(await ensureQuoteSettingsInTx(db, ctx));
     });

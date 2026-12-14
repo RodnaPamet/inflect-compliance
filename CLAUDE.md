@@ -5462,6 +5462,37 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   are CRM's admin section (`admin/crm/products`, `admin/crm/quote-settings`,
   `crm.team_manage`); the seller reads them at `crm/products` and
   `crm/quote-settings`.
+- **CRM's quote approval** (P06.2, `CrmQuoteDecision`,
+  `src/lib/crm/quote-approval.ts`, `usecases/crm/quote-decisions.ts`, route
+  `crm/quote-revisions/[revisionId]/decisions`). A revision moves only by a
+  recorded decision (SUBMIT, APPROVE, RETURN, PRESENT, ACCEPT, DECLINE and
+  the server's own EXPIRE), each naming the revision's content hash, its
+  from and to status and a workspace-unique command id; the revision trigger
+  refuses a status move (supersession apart) that its newest decision does
+  not name (`CRM_QUOTE_DECISION_REQUIRED`), and the decision trigger
+  refuses another hash, another status, a step out of order, an approval by
+  the author or the deal's owner, an acceptance of a revision that is not
+  current, and any change after insert (a key-rotation re-wrap of its three
+  encrypted columns apart). Within the workspace's limits
+  (`CrmQuoteSettings.approvalDiscountBp`, a discount strictly ABOVE it needs
+  approval; `approvalForCustomLines`) a SUBMIT goes straight to APPROVED;
+  otherwise to PENDING_APPROVAL, refused at a PRIVATE account
+  (`CRM_QUOTE_APPROVAL_NEEDS_TEAM_ACCOUNT`), where only `crm.quotes_approve`
+  (OWNER and ADMIN by default, no API-key scope) approves or returns, and
+  never a key, the author or the deal's owner. RETURN and DECLINE take a
+  code from closed lists; ACCEPT takes how, when (not past now plus five
+  minutes, not before the revision, not after its last valid day), who
+  signed and the customer's reference (`signatoryName` is a person column;
+  the note, signatory and reference are encrypted and in no audit row). A
+  decision takes the quote row's lock and bumps its version, so a repricing
+  from a stale page reloads and an acceptance and a repricing never both
+  win; a live revision past its last valid day is stamped EXPIRED by the
+  first decision that meets it (committed, then 409 `CRM_QUOTE_EXPIRED`).
+  An acceptance moves no deal and creates no invoice.
+  `CRM_QUOTE_PRESENTATION_ACTIVE` (`src/lib/crm/quote-brake.ts`) is the
+  brake on PRESENT and ACCEPT. A read carries the decision panel
+  (`quoteDecisionPanelInTx`): the approval need, the decisions and
+  `canDecide`, computed as the usecase decides.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

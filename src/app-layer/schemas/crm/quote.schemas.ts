@@ -11,6 +11,7 @@
  */
 import { z } from 'zod';
 import type { CrmQuotePriceBasis } from '@prisma/client';
+import { QUOTE_ACCEPTANCE_METHODS, QUOTE_DECISION_ACTIONS } from '@/lib/crm/quote-approval';
 
 const id = z.string().min(1).max(64);
 const version = z.number().int().min(1);
@@ -118,5 +119,34 @@ export const CrmQuoteSettingsBody = z
             .optional(),
         defaultValidityDays: z.number().int().optional(),
         defaultTaxRatePercent: percent.optional(),
+        /** P06.2: a discount above this percentage needs an approval. */
+        approvalDiscountPercent: percent.optional(),
+        approvalForCustomLines: z.boolean().optional(),
+    })
+    .strict();
+
+/**
+ * A decision on a revision (P06.2): the action, the content hash the caller
+ * read, and what the action needs. EXPIRE is the server's own step, so it is
+ * not an action a body may name. A reason code and an acceptance method are
+ * closed lists the usecase checks; the acceptance time is an ISO date-time.
+ */
+export const CrmQuoteDecisionBody = z
+    .object({
+        action: z.enum(QUOTE_DECISION_ACTIONS),
+        expectedHash: z.string().max(64),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+        reasonCode: z.string().max(40).optional(),
+        note: z.string().max(4000).optional(),
+        acceptance: z
+            .object({
+                method: z.enum(QUOTE_ACCEPTANCE_METHODS),
+                customerAcceptedAt: z.string().max(40),
+                signatoryName: z.string().max(300).optional(),
+                reference: z.string().max(300).optional(),
+            })
+            .strict()
+            .optional(),
     })
     .strict();

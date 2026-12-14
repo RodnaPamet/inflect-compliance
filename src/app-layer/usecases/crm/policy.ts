@@ -25,7 +25,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { assertActiveMember } from './records';
 
-export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage';
+export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve';
 
 async function recordDenial(ctx: RequestContext, entity: string, entityId: string, reason: string): Promise<void> {
     await appendAuditEntry({
@@ -116,6 +116,40 @@ export async function assertMayWorkDeal(ctx: RequestContext, deal: { id: string;
         await recordDenial(ctx, 'CrmDeal', deal.id, 'CRM_DEAL_NOT_YOURS');
         throw forbidden('Only the deal’s owner or a sales manager can change this deal.', { reason: 'CRM_DEAL_NOT_YOURS' });
     }
+}
+
+/**
+ * Whether the caller may approve or return a quote revision (P06.2): a
+ * person holding `crm.quotes_approve` who neither wrote the revision nor owns
+ * its deal. The database refuses the same approval (trigger
+ * `crm_quote_decision_guard`); this is the refusal that records who asked.
+ */
+export function quoteApprovalRefusal(
+    ctx: RequestContext,
+    revision: { createdByUserId: string | null },
+    deal: { ownerUserId: string | null },
+): 'CRM_QUOTE_DECISION_NEEDS_A_PERSON' | 'CRM_QUOTES_APPROVE_REQUIRED' | 'CRM_QUOTE_SELF_APPROVAL' | null {
+    if (ctx.apiKeyId || !ctx.userId) return 'CRM_QUOTE_DECISION_NEEDS_A_PERSON';
+    if (!holdsCrmKey(ctx, 'quotes_approve')) return 'CRM_QUOTES_APPROVE_REQUIRED';
+    if (ctx.userId === revision.createdByUserId || ctx.userId === deal.ownerUserId) return 'CRM_QUOTE_SELF_APPROVAL';
+    return null;
+}
+
+/** Refuse an approval or a return the caller may not make, recorded. */
+export async function assertMayApproveQuote(
+    ctx: RequestContext,
+    revision: { id: string; createdByUserId: string | null },
+    deal: { ownerUserId: string | null },
+): Promise<void> {
+    const refusal = quoteApprovalRefusal(ctx, revision, deal);
+    if (refusal === null) return;
+    await recordDenial(ctx, 'CrmQuoteRevision', revision.id, refusal);
+    const message = refusal === 'CRM_QUOTE_SELF_APPROVAL'
+        ? 'A quote is approved by somebody other than its author and its deal’s owner.'
+        : refusal === 'CRM_QUOTES_APPROVE_REQUIRED'
+            ? 'You do not have permission to do this in CRM.'
+            : 'A quote approval is made by a person, not a key.';
+    throw forbidden(message, { reason: refusal });
 }
 
 /** Refuse changing a private record that is not the caller's. */

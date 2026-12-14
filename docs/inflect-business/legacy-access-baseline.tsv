@@ -777,6 +777,7 @@ api	crm/private-notes/[noteId]	PATCH	REFUSE	REFUSE	REFUSE
 api	crm/private-notes/[noteId]	DELETE	REFUSE	REFUSE	REFUSE
 api	crm/products	GET	REFUSE	REFUSE	REFUSE
 api	crm/quote-revisions/[revisionId]	GET	REFUSE	REFUSE	REFUSE
+api	crm/quote-revisions/[revisionId]/decisions	POST	REFUSE	REFUSE	REFUSE
 api	crm/quote-settings	GET	REFUSE	REFUSE	REFUSE
 api	crm/quotes	GET	REFUSE	REFUSE	REFUSE
 api	crm/quotes	POST	REFUSE	REFUSE	REFUSE
