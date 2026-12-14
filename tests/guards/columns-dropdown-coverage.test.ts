@@ -90,6 +90,8 @@ const EXEMPTIONS: Record<string, string> = {
         '(a) sub-component — the rows of one CRM import (Inflect Business P03.3c), five fixed columns; EntityDetailLayout owns chrome.',
     'crm/imports/[importId]/ImportKeptPanel.tsx':
         '(a) sub-component — the records a CRM import reversal kept (Inflect Business P03.3c), two columns; EntityDetailLayout owns chrome.',
+    'crm/quotes/QuoteLinesTable.tsx':
+        '(a) sub-component — the stored lines of one CRM quote revision (Inflect Business P06.3c), fixed columns in the order they were priced; EntityDetailLayout owns chrome.',
     'controls/[controlId]/page.tsx':
         '(a) sub-component — control-detail tasks sub-table (R11-PR6); EntityDetailLayout owns chrome.',
     'assets/[id]/page.tsx':

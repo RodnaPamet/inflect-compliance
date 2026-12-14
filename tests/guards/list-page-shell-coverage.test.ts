@@ -191,6 +191,9 @@ const EXEMPTIONS: Record<string, string> = {
         'detail page — DataTable is the inner rows sub-table of one CRM import',
     'crm/imports/[importId]/ImportKeptPanel.tsx':
         'detail page — DataTable is the inner kept-records sub-table of one CRM import reversal',
+    // Inflect Business P06.3c — the lines of one CRM quote revision.
+    'crm/quotes/QuoteLinesTable.tsx':
+        'detail page — DataTable is the inner lines sub-table of one CRM quote revision',
 
     // Asset 360° detail page mounts DataTable for the Vulnerabilities
     // sub-tab. Detail page (EntityDetailLayout), not a list page.

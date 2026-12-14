@@ -2,11 +2,12 @@
 
 /**
  * One deal beside the board or the list (Inflect Business P04.3): its
- * account, amount, owner, expected close and outcome, and its stage history
- * newest first. A person who may work it moves it, changes it, or corrects
- * its latest move (a compensating change with a recorded reason; the history
- * is never rewritten). The deal is read from the API, so the sheet shows the
- * deal as the server holds it, and it is read again after every move.
+ * account, amount, owner, expected close and outcome, its quotes (P06.3c),
+ * and its stage history newest first. A person who may work it moves it,
+ * changes it, or corrects its latest move (a compensating change with a
+ * recorded reason; the history is never rewritten). The deal is read from
+ * the API, so the sheet shows the deal as the server holds it, and it is read
+ * again after every move.
  */
 import { Heading } from '@/components/ui/typography';
 import { useEffect, useMemo } from 'react';
@@ -21,6 +22,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useCrmHref, useCrmT } from '../_shared/use-crm-ui';
+import { DealQuotes } from './DealQuotes';
 import {
     dealRowOf,
     formatDealAmount,
@@ -161,6 +163,7 @@ export function DealSheet({
                                 <dt className="text-content-muted">{t('crm.deals.field.created')}</dt>
                                 <dd>{formatDate(deal.createdAt)}</dd>
                             </dl>
+                            <DealQuotes deal={deal} />
                             <section aria-labelledby="crm-deal-history-title" className="space-y-default">
                                 <Heading level={3} id="crm-deal-history-title">
                                     {t('crm.deals.history.title')}

@@ -334,7 +334,8 @@
       "nis2External": "External assessments",
       "crmAccounts": "CRM accounts",
       "crmLeads": "CRM leads",
-      "crmImports": "Imports"
+      "crmImports": "Imports",
+      "crmDeals": "CRM deals"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -23524,6 +23525,318 @@
         "next": {
           "title": "Next task",
           "none": "No open task on this account."
+        }
+      },
+      "quotes": {
+        "title": "Quote {reference} · {deal}",
+        "loadingAria": "Loading quote",
+        "listTitle": "Quotes",
+        "listEmpty": "No quotes on this deal yet.",
+        "listFailed": "The quotes could not be loaded.",
+        "newTrigger": "Quote",
+        "revisionLabel": "Revision {number}",
+        "tab": {
+          "offer": "Offer",
+          "document": "Document",
+          "presentations": "Presentations",
+          "history": "History"
+        },
+        "status": {
+          "DRAFT": "Draft",
+          "PENDING_APPROVAL": "Awaiting approval",
+          "APPROVED": "Approved",
+          "PRESENTED": "Presented",
+          "ACCEPTED": "Accepted",
+          "DECLINED": "Declined",
+          "EXPIRED": "Expired",
+          "SUPERSEDED": "Replaced"
+        },
+        "basis": {
+          "NET": "Prices exclude tax",
+          "GROSS": "Prices include tax"
+        },
+        "basisNote": {
+          "NET": "Unit prices exclude tax; tax is added per line.",
+          "GROSS": "Unit prices include tax; the tax in each line is shown separately."
+        },
+        "locale": {
+          "bg": "Bulgarian",
+          "en": "English"
+        },
+        "field": {
+          "product": "Product",
+          "lineLabel": "Description",
+          "quantity": "Quantity",
+          "unitLabel": "Unit",
+          "unitPrice": "Unit price ({currency})",
+          "discountPercent": "Discount %",
+          "taxRatePercent": "Tax %",
+          "validUntil": "Valid until",
+          "contact": "Contact",
+          "billingAddress": "Billing address",
+          "status": "Status",
+          "revision": "Revision",
+          "account": "Account",
+          "reason": "Reason",
+          "note": "Note",
+          "acceptanceMethod": "How the customer accepted",
+          "acceptedOn": "Accepted on",
+          "acceptedAt": "At",
+          "signatory": "Signed by",
+          "customerReference": "Customer’s reference",
+          "language": "Language",
+          "linkExpiry": "Link lasts",
+          "channel": "How it was presented",
+          "link": "Customer link",
+          "presentedOn": "Presented on",
+          "presentedAt": "At",
+          "presentedTo": "Presented to"
+        },
+        "form": {
+          "newTitle": "New quote",
+          "reviseTitle": "Revise quote",
+          "reviseOpen": "Revise",
+          "description": "{deal} for {account}, priced in {currency}.",
+          "sellerMissing": "Your workspace has not named its legal details for quotes yet. An administrator sets them in the CRM settings.",
+          "lines": "Lines",
+          "basis": "Prices",
+          "productPlaceholder": "Own line, no product",
+          "productSearch": "Search products…",
+          "lineLabelHint": "Shown on the quote as the line’s description.",
+          "unitPlaceholder": "pcs",
+          "removeLine": "Remove line {line}",
+          "addLine": "Line",
+          "needsApproval": "Needs approval: {reasons}.",
+          "withinLimits": "Within your workspace’s limits: it is approved when you submit it.",
+          "validUntilHint": "The last day the customer may accept this offer.",
+          "contactPlaceholder": "Choose a person",
+          "needLabel": "Line {line} needs a description.",
+          "needQuantity": "Line {line} needs a quantity.",
+          "needPrice": "Line {line} needs a price.",
+          "createFailed": "The quote could not be created.",
+          "reviseFailed": "The revision could not be saved.",
+          "saveQuote": "Create quote",
+          "saveRevision": "Save revision",
+          "revised": "Revision saved"
+        },
+        "estimate": {
+          "NO_LINES": "Add at least one line.",
+          "TOO_MANY_LINES": "This quote has too many lines.",
+          "QUANTITY_FORMAT": "Line {line}: the quantity is not a valid number.",
+          "QUANTITY_ZERO": "Line {line}: the quantity must be more than zero.",
+          "PRICE_FORMAT": "Line {line}: the price is not a valid amount.",
+          "LIST_PRICE_FORMAT": "Line {line}: the product’s list price is not a valid amount.",
+          "DISCOUNT_RANGE": "Line {line}: the discount is out of range.",
+          "TAX_RATE_RANGE": "Line {line}: the tax rate is out of range.",
+          "LINE_TOO_LARGE": "Line {line}: the amount is too large.",
+          "TOTAL_TOO_LARGE": "The quote’s total is too large.",
+          "DISCOUNT_FORMAT": "Line {line}: the discount is not a valid percentage.",
+          "TAX_RATE_FORMAT": "Line {line}: the tax rate is not a valid percentage."
+        },
+        "total": {
+          "net": "Net",
+          "tax": "Tax",
+          "taxAt": "Tax at {rate}%",
+          "gross": "Gross"
+        },
+        "approvalReason": {
+          "DISCOUNT_ABOVE_LIMIT": "a discount above the limit",
+          "CUSTOM_LINES": "lines with no product"
+        },
+        "approval": {
+          "needed": "This revision needs approval: {reasons}. The discount limit is {limit}%."
+        },
+        "integrity": {
+          "VERIFIED": "The stored lines and totals check out.",
+          "MISMATCH": "The stored lines no longer match this revision’s totals. Do not present or accept it; revise the quote.",
+          "RULE_UNKNOWN": "This revision was priced under a rounding rule this version does not know, so it cannot be checked."
+        },
+        "offer": {
+          "buyer": "Buyer",
+          "seller": "Seller",
+          "contact": "Contact: {name}",
+          "companyNumber": "Company number {value}",
+          "vatNumber": "VAT number {value}",
+          "validUntil": "Valid until {date}"
+        },
+        "lines": {
+          "unitPrice": "Unit price",
+          "discount": "Discount",
+          "taxRate": "Tax",
+          "ownLine": "Own line"
+        },
+        "decision": {
+          "failed": "The decision could not be recorded.",
+          "referenceHint": "The customer’s own order or reference number, if they gave one.",
+          "need": {
+            "reason": "Choose a reason.",
+            "method": "Choose how the customer accepted.",
+            "time": "Give a valid date and time that is not in the future."
+          },
+          "SUBMIT": {
+            "action": "Submit",
+            "toast": "Submitting…",
+            "done": "Submitted"
+          },
+          "APPROVE": {
+            "action": "Approve",
+            "toast": "Approving…",
+            "done": "Approved"
+          },
+          "RETURN": {
+            "action": "Return",
+            "title": "Return for changes",
+            "description": "The seller revises the quote and submits it again.",
+            "confirm": "Return quote",
+            "toast": "Returning…",
+            "done": "Returned for changes"
+          },
+          "DECLINE": {
+            "action": "Customer declined",
+            "title": "Record a decline",
+            "description": "Record that the customer declined this revision. It cannot be accepted afterwards.",
+            "confirm": "Record decline",
+            "toast": "Recording…",
+            "done": "Declined by the customer"
+          },
+          "ACCEPT": {
+            "action": "Customer accepted",
+            "title": "Record acceptance",
+            "description": "Record how and when the customer accepted this revision. Only the current revision can be accepted.",
+            "confirm": "Record acceptance",
+            "toast": "Recording…",
+            "done": "Accepted by the customer"
+          },
+          "PRESENT": {
+            "done": "Presented"
+          },
+          "EXPIRE": {
+            "done": "Expired"
+          }
+        },
+        "reason": {
+          "RETURN": {
+            "DISCOUNT_TOO_HIGH": "Discount too high",
+            "PRICING_ERROR": "Pricing error",
+            "TERMS": "Terms need changes",
+            "BUYER_DETAILS": "Buyer details are wrong",
+            "OTHER": "Other reason"
+          },
+          "DECLINE": {
+            "PRICE": "Price",
+            "TIMING": "Timing",
+            "COMPETITOR": "Chose a competitor",
+            "SCOPE": "Scope did not fit",
+            "NO_DECISION": "No decision made",
+            "OTHER": "Other reason"
+          }
+        },
+        "acceptanceMethod": {
+          "SIGNED_DOCUMENT": "Signed document",
+          "EMAIL": "By email",
+          "PURCHASE_ORDER": "Purchase order",
+          "VERBAL": "Verbally",
+          "OTHER": "Another way"
+        },
+        "channel": {
+          "IN_PERSON": "In person",
+          "EMAIL": "By email, sent by you",
+          "POST": "By post",
+          "PHONE": "By phone",
+          "LINK": "Customer link",
+          "OTHER": "Another way"
+        },
+        "document": {
+          "pdfTitle": "PDF",
+          "offerHint": "The approved offer is stored once per language, and every download serves that same file.",
+          "draftHint": "Not approved yet: the PDF is a watermarked draft and is not stored.",
+          "open": "Open the {language} PDF"
+        },
+        "link": {
+          "listTitle": "Customer links",
+          "new": "Customer link",
+          "emptyTitle": "No customer links",
+          "emptyDesc": "A link lets the customer open the stored PDF without signing in, until it expires or is revoked.",
+          "state": {
+            "LIVE": "Live",
+            "EXPIRED": "Expired",
+            "REVOKED": "Revoked"
+          },
+          "made": "Made by {who} on {when}, valid until {expires}",
+          "opened": "Opened {count, plural, one {# time} other {# times}}, last on {last}",
+          "neverOpened": "Not opened yet",
+          "revoke": "Revoke",
+          "revokeTitle": "Revoke this link?",
+          "revokeBody": "The customer can no longer open the PDF with it. The stored document stays readable here.",
+          "revokeConfirm": "Revoke link",
+          "revoked": "Link revoked",
+          "revokeFailed": "The link could not be revoked.",
+          "title": "Customer link",
+          "description": "Make a link to the stored PDF. Nothing is sent from here: share the address yourself.",
+          "days": "{days} days",
+          "make": "Make link",
+          "done": "Done",
+          "failed": "The link could not be made.",
+          "shownOnce": "Copy the address now. It is shown once and cannot be shown again.",
+          "address": "Address",
+          "copy": "Copy address",
+          "replayed": "This link was already made. Its address was shown then and cannot be shown again."
+        },
+        "presentation": {
+          "listTitle": "Presentation log",
+          "new": "Log presentation",
+          "emptyTitle": "Not presented yet",
+          "emptyDesc": "Log each time you present this revision. The first entry marks it presented.",
+          "title": "Log a presentation",
+          "description": "Record how and when you presented this revision. Nothing is sent from here.",
+          "confirm": "Log presentation",
+          "failed": "The presentation could not be logged.",
+          "logged": "Presentation logged",
+          "loggedBy": "Logged by {who} on {when}",
+          "madePresented": "marked the revision presented",
+          "linkOption": "{language} link made {made}",
+          "need": {
+            "channel": "Choose how it was presented.",
+            "time": "Give a valid date and time that is not in the future."
+          }
+        },
+        "finance": {
+          "title": "Finance",
+          "status": {
+            "QUEUED": "In the finance queue",
+            "HELD": "On hold for review"
+          },
+          "offeredAt": "Offered on {when} for {amount}",
+          "holdReason": {
+            "PRICE_ERROR": "Price error",
+            "TAX_ERROR": "Tax error",
+            "BUYER_DETAILS": "Buyer details",
+            "DUPLICATE": "Duplicate",
+            "CUSTOMER_CHANGE": "Customer’s change",
+            "OTHER": "Other reason"
+          },
+          "offerHint": "Hand the accepted revision and its stored PDF to finance for invoicing.",
+          "offer": "Offer to finance",
+          "offered": "Offered to finance",
+          "offerFailed": "The revision could not be offered to finance.",
+          "invoiceNote": "No invoice is issued from here: finance invoices it.",
+          "refusal": {
+            "NOT_FOUND": "This revision is not available.",
+            "NOT_ACCEPTED": "Only an accepted revision can be offered to finance.",
+            "INTEGRITY": "The revision’s stored content does not check out.",
+            "ACCOUNT_PRIVATE": "The account is private. Make it a team account first.",
+            "DEAL_LOST": "The deal is lost.",
+            "NOT_YOURS": "Only someone who works this deal can offer it.",
+            "ALREADY_OFFERED": "Already offered to finance."
+          }
+        },
+        "history": {
+          "decisionsTitle": "Revision {revision}: decisions",
+          "noDecisions": "No decisions yet",
+          "moved": "{from} to {to}",
+          "byServer": "recorded automatically",
+          "acceptance": "{method} on {when}",
+          "revisionsTitle": "Revisions"
         }
       }
     },

@@ -5556,6 +5556,23 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   (trigger), its note encrypted and in no audit row. Nothing issues an
   invoice, sends a message or posts to a ledger, and the presentation brake
   does not stop the handoff (recovery routes errors to finance).
+  The screens (P06.3c) are `crm/quotes/[quoteId]`, reached from the deal
+  sheet's quote list (a quote opens from its deal, never from the rail):
+  the offer (buyer, seller, the stored lines and totals per tax rate, the
+  integrity and approval notices, finance's handoff), the document (the
+  PDF per language, customer links), the presentation log and the
+  decision history. Every action is offered as the server decides it:
+  the decisions by the read's `canDecide`, a presentation and a customer
+  link by `canRecord` (`quoteDecisionPanelInTx`: the current, VERIFIED
+  revision, a seller who may work the deal, the brake off; presenting
+  only an APPROVED or PRESENTED revision on an OPEN deal), the finance
+  offer by the read's `finance.offer`. The quote form prices its lines
+  with the server's own `priceQuote` (`estimateQuote`), so the estimate
+  and the approval need on screen are the revision the server would
+  store; the form and every dialog keep one command id per opening, so a
+  retry replays the first answer. A customer link's address is shown
+  once, when it is made, and never again. Nothing on the page sends a
+  message or issues an invoice.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

@@ -17,6 +17,19 @@ import { CRM_DEAL_LOST_REASONS as SCREEN_LOST_REASONS, STAGE_KIND_VARIANT } from
 import { CRM_TASK_STATUSES } from '@/app-layer/usecases/crm/tasks';
 import { CRM_TASK_VIEW_VALUES } from '@/app-layer/schemas/crm/task.schemas';
 import { TASK_BOARD_COLUMNS, TASK_STATUS_VARIANT, TASK_WHEN_VALUES } from '@/app/t/[tenantSlug]/(app)/crm/tasks/task-ui';
+import { CrmQuoteRevisionStatus } from '@prisma/client';
+import { QUOTE_ACCEPTANCE_METHODS, QUOTE_DECLINE_REASONS, QUOTE_RETURN_REASONS } from '@/lib/crm/quote-approval';
+import { CRM_QUOTE_PRESENTATION_CHANNELS } from '@/app-layer/usecases/crm/quote-presentations';
+import { CRM_QUOTE_DOCUMENT_LOCALE_VALUES } from '@/app-layer/schemas/crm/quote.schemas';
+import {
+    QUOTE_ACCEPTANCE_METHOD_VALUES,
+    QUOTE_DECLINE_REASON_VALUES,
+    QUOTE_DOCUMENT_LOCALES,
+    QUOTE_PRESENTATION_CHANNEL_VALUES,
+    QUOTE_RETURN_REASON_VALUES,
+    QUOTE_STATUSES,
+    QUOTE_STATUS_VARIANT,
+} from '@/app/t/[tenantSlug]/(app)/crm/quotes/quote-ui';
 
 describe("the CRM screens' value lists are the server's", () => {
     it('account statuses', () => {
@@ -50,6 +63,16 @@ describe("the CRM screens' value lists are the server's", () => {
         // The board's columns are every status but cancelled, in working order.
         expect([...TASK_BOARD_COLUMNS]).toEqual(CRM_TASK_STATUSES.filter((s) => s !== 'CANCELLED'));
         for (const view of TASK_WHEN_VALUES) expect(CRM_TASK_VIEW_VALUES).toContain(view);
+    });
+
+    it('quote statuses, reasons, acceptance methods, channels and languages (P06.3c)', () => {
+        expect([...QUOTE_STATUSES]).toEqual(Object.values(CrmQuoteRevisionStatus));
+        expect(Object.keys(QUOTE_STATUS_VARIANT).sort()).toEqual(Object.values(CrmQuoteRevisionStatus).sort());
+        expect([...QUOTE_RETURN_REASON_VALUES]).toEqual([...QUOTE_RETURN_REASONS]);
+        expect([...QUOTE_DECLINE_REASON_VALUES]).toEqual([...QUOTE_DECLINE_REASONS]);
+        expect([...QUOTE_ACCEPTANCE_METHOD_VALUES]).toEqual([...QUOTE_ACCEPTANCE_METHODS]);
+        expect([...QUOTE_PRESENTATION_CHANNEL_VALUES]).toEqual([...CRM_QUOTE_PRESENTATION_CHANNELS]);
+        expect([...QUOTE_DOCUMENT_LOCALES]).toEqual([...CRM_QUOTE_DOCUMENT_LOCALE_VALUES]);
     });
 
     it('"open" leads are the new and the qualified, both lead statuses', () => {

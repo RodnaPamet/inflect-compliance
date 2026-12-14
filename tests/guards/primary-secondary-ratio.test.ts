@@ -575,7 +575,16 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Task" triggers only open the dialog and are secondary (the #3687
 // precedent); the board cards' and the sheet's task commands (start,
 // complete, reopen, cancel, assign to me) are secondary.
-const MAX_PRIMARY_COUNT = 180;
+// 2026-12-14 — Inflect Business P06.3c CRM quote screens: 180 -> 184, four
+// genuinely-earned primaries, each the LAST action of its dialog as
+// `modal-action-order` requires: the quote form's "Create quote" / "Save
+// revision", the decision dialog's confirm (return, decline, acceptance),
+// the customer-link dialog's "Make link" (then "Done", the same button), and
+// the presentation dialog's "Log presentation". The deal sheet's "Quote"
+// trigger and the quote page's Revise, Present, Customer link, Return, Accept
+// and Decline only open a dialog and are secondary (the #3687 precedent);
+// Submit, Approve, Offer to finance and Revoke are secondary.
+const MAX_PRIMARY_COUNT = 184;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

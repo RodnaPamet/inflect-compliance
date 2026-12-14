@@ -77,6 +77,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/crm/people/[personId]/PersonProfileClient.tsx", entity: "CRM person" },
   // Inflect Business P03.3c — one CRM import.
   { page: "src/app/t/[tenantSlug]/(app)/crm/imports/[importId]/ImportDetailClient.tsx", entity: "CRM import" },
+  // Inflect Business P06.3c — one CRM quote.
+  { page: "src/app/t/[tenantSlug]/(app)/crm/quotes/[quoteId]/QuoteClient.tsx", entity: "CRM quote" },
   // One agent, read-only, on the process canvas (Phase 2 of
   // docs/ai-architecture/langflow.md). Server page delegates to
   // AgentCanvasClient, which mounts <EntityDetailLayout>.
