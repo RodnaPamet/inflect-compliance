@@ -335,7 +335,8 @@
       "crmAccounts": "CRM accounts",
       "crmLeads": "CRM leads",
       "crmImports": "Imports",
-      "crmDeals": "CRM deals"
+      "crmDeals": "CRM deals",
+      "crmHome": "CRM"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -22732,7 +22733,8 @@
         "kpiUnassigned": "Waiting for an owner",
         "kpiCustomers": "Customers",
         "kpiProspects": "Prospects",
-        "kpiAccounts": "Accounts"
+        "kpiAccounts": "Accounts",
+        "openFinance": "Open the finance queue"
       },
       "leads": {
         "title": "Leads",
@@ -23837,6 +23839,108 @@
           "byServer": "recorded automatically",
           "acceptance": "{method} on {when}",
           "revisionsTitle": "Revisions"
+        }
+      },
+      "finance": {
+        "title": "Finance queue",
+        "description": "Accepted quotes waiting to be invoiced. Check each one against its stored PDF, then hold or release it.",
+        "forbidden": "Only finance reviewers can open the finance queue.",
+        "colQuote": "Quote",
+        "colBuyer": "Buyer",
+        "colGross": "Gross",
+        "colStatus": "Status",
+        "colOffered": "Handed over",
+        "colOfferedBy": "Handed over by",
+        "reference": "{reference} · revision {revision}",
+        "resourceSingular": "quote",
+        "resourcePlural": "quotes",
+        "emptyTitle": "Nothing waiting for finance yet",
+        "emptyDesc": "A quote appears here when a seller hands an accepted revision to finance.",
+        "emptyMatchingTitle": "No matching quotes",
+        "emptyMatchingDesc": "Change the filter to see more of the queue.",
+        "filters": {
+          "status": "Status",
+          "statusDesc": "Waiting in the queue or held for review"
+        },
+        "status": {
+          "QUEUED": "In the queue",
+          "HELD": "Held for review"
+        },
+        "holdReason": {
+          "PRICE_ERROR": "Price error",
+          "TAX_ERROR": "Tax error",
+          "BUYER_DETAILS": "Buyer details",
+          "DUPLICATE": "Duplicate",
+          "CUSTOMER_CHANGE": "Customer change",
+          "OTHER": "Another reason"
+        },
+        "sheet": {
+          "loading": "Loading the quote…",
+          "loadFailed": "This quote could not be loaded. Close it and try again.",
+          "openQuote": "Open the quote",
+          "offeredBy": "{when} by {who}",
+          "accepted": "{method} on {when}",
+          "noAcceptance": "No acceptance recorded",
+          "customerReference": "Customer reference: {reference}",
+          "privateNote": "This quote’s deal is on a private account, so its PDF opens only for the account’s owner."
+        },
+        "field": {
+          "buyer": "Buyer",
+          "gross": "Gross",
+          "offered": "Handed over",
+          "acceptance": "Accepted",
+          "holdReason": "Reason",
+          "note": "Note"
+        },
+        "reconciliation": {
+          "title": "Reconciliation",
+          "state": {
+            "RECONCILED": "Reconciled",
+            "NEEDS_REVIEW": "Needs review"
+          },
+          "needsReview": "The quote, its stored content or a PDF does not match what was handed over. Hold it until it is checked.",
+          "integrity": {
+            "VERIFIED": "Stored content verified",
+            "MISMATCH": "Stored content does not match",
+            "RULE_UNKNOWN": "Pricing rule not recognised"
+          },
+          "matches": "Matches the accepted revision",
+          "differs": "Differs from the accepted revision",
+          "document": "PDF in {language}",
+          "documentState": {
+            "MATCH": "Matches",
+            "MISSING": "Missing",
+            "ALTERED": "Altered"
+          },
+          "openPdf": "Open the PDF"
+        },
+        "history": {
+          "title": "History",
+          "kind": {
+            "OFFERED": "Handed to finance",
+            "HELD": "Held",
+            "RELEASED": "Released"
+          }
+        },
+        "invoiceNote": "Nothing here issues an invoice: finance invoices it in its own system.",
+        "stale": "Someone changed this quote meanwhile. It has been reloaded: make your change again.",
+        "hold": {
+          "action": "Hold",
+          "title": "Hold this quote",
+          "description": "A held quote stays out of invoicing until a finance reviewer releases it.",
+          "confirm": "Hold quote",
+          "failed": "The quote could not be held. Try again.",
+          "need": {
+            "reason": "Choose a reason.",
+            "note": "Write a note for another reason."
+          }
+        },
+        "release": {
+          "action": "Release",
+          "title": "Release this quote",
+          "description": "Releasing puts the quote back in the queue for invoicing.",
+          "confirm": "Release quote",
+          "failed": "The quote could not be released. Try again."
         }
       }
     },

@@ -61,6 +61,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.crmLeads',
     'parentLabels.crmImports',
     'parentLabels.crmDeals',
+    'parentLabels.crmHome',
     'parentLabels.externalTools',
     'parentLabels.framework',
     'parentLabels.integrations',
@@ -302,6 +303,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/crm/imports/[importId]': { href: '/crm/imports', labelKey: 'parentLabels.crmImports' },
     // P06.3c: a quote belongs to a deal and is reached from the deal sheet.
     '/crm/quotes/[quoteId]': { href: '/crm/deals', labelKey: 'parentLabels.crmDeals' },
+    // P06.3d: the finance queue is reached from the CRM home.
+    '/crm/finance': { href: '/crm', labelKey: 'parentLabels.crmHome' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

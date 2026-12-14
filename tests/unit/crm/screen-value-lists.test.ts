@@ -30,6 +30,9 @@ import {
     QUOTE_STATUSES,
     QUOTE_STATUS_VARIANT,
 } from '@/app/t/[tenantSlug]/(app)/crm/quotes/quote-ui';
+import { CRM_INVOICE_INTENT_HOLD_REASONS } from '@/app-layer/usecases/crm/invoice-intents';
+import { CRM_INVOICE_INTENT_HOLD_REASON_VALUES, CRM_INVOICE_INTENT_STATUS_VALUES } from '@/app-layer/schemas/crm/invoice-intent.schemas';
+import { INTENT_HOLD_REASON_VALUES, INTENT_STATUS_VALUES, INTENT_STATUS_VARIANT } from '@/app/t/[tenantSlug]/(app)/crm/finance/finance-ui';
 
 describe("the CRM screens' value lists are the server's", () => {
     it('account statuses', () => {
@@ -73,6 +76,13 @@ describe("the CRM screens' value lists are the server's", () => {
         expect([...QUOTE_ACCEPTANCE_METHOD_VALUES]).toEqual([...QUOTE_ACCEPTANCE_METHODS]);
         expect([...QUOTE_PRESENTATION_CHANNEL_VALUES]).toEqual([...CRM_QUOTE_PRESENTATION_CHANNELS]);
         expect([...QUOTE_DOCUMENT_LOCALES]).toEqual([...CRM_QUOTE_DOCUMENT_LOCALE_VALUES]);
+    });
+
+    it('finance queue statuses and hold reasons (P06.3d)', () => {
+        expect([...INTENT_STATUS_VALUES]).toEqual([...CRM_INVOICE_INTENT_STATUS_VALUES]);
+        expect(Object.keys(INTENT_STATUS_VARIANT).sort()).toEqual([...CRM_INVOICE_INTENT_STATUS_VALUES].sort());
+        expect([...INTENT_HOLD_REASON_VALUES]).toEqual([...CRM_INVOICE_INTENT_HOLD_REASONS]);
+        expect([...INTENT_HOLD_REASON_VALUES]).toEqual([...CRM_INVOICE_INTENT_HOLD_REASON_VALUES]);
     });
 
     it('"open" leads are the new and the qualified, both lead statuses', () => {
