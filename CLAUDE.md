@@ -5376,7 +5376,16 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   reversal learns only WHICH accounts carry one, through the SECURITY
   DEFINER `crm_accounts_with_private_notes`. The legacy due email skips
   module tasks (`sourceModule: null`), so a CRM task is reminded only by
-  P05.3's per-due-version notices.
+  P05.3's per-due-version notices. The routes (P05.1c) are `crm/tasks`
+  (GET list, POST create), `crm/tasks/[taskId]` (GET, PATCH title and
+  description) and one POST per command (`start`, `complete`, `reopen`,
+  `cancel`, `reassign`, `reschedule`), each a literal `requirePermission`
+  with a strict body naming `expectedVersion`
+  (`schemas/crm/task.schemas.ts`); a command already applied answers 200
+  with `replayed: true`, a create takes `createKey` or the
+  `Idempotency-Key` header (201, or 200 for a replay). Private notes are
+  `crm/accounts/[accountId]/private-notes` and `crm/private-notes/[noteId]`,
+  the account named by the path, never the body.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
