@@ -441,7 +441,8 @@ describe('presentation and acceptance', () => {
             `SELECT "decisionNote", "signatoryName", "acceptanceReference" FROM "CrmQuoteDecision" WHERE "id" = $1`,
             res.decision.id,
         );
-        for (const value of Object.values(raw)) expect(value).toMatch(/^v[12]:/);
+        const sealed = expect.stringMatching(/^v[12]:/);
+        expect(raw).toEqual({ decisionNote: sealed, signatoryName: sealed, acceptanceReference: sealed });
         const [{ leaked }] = await prisma.$queryRawUnsafe<{ leaked: bigint }[]>(
             `SELECT count(*) AS leaked FROM "AuditLog" WHERE "tenantId" = $1 AND (
                 coalesce("details", '') || coalesce("detailsJson"::text, '') || coalesce("diffJson"::text, '') || coalesce("metadataJson"::text, '')
