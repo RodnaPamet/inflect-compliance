@@ -16,6 +16,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/accounts/[accountId]',
         'crm/deals',
         'crm/finance',
+        'crm/finance/accounting',
         'crm/imports',
         'crm/imports/[importId]',
         'crm/leads',
@@ -104,7 +105,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
     ],
     // Pipeline stage settings (P04.2b), the product catalogue and the quote
     // settings (P06.1): the sales manager's, `crm.team_manage`.
-    adminPages: ['admin/crm', 'admin/crm/products', 'admin/crm/quote-settings'],
+    adminPages: ['admin/crm', 'admin/crm/accounting', 'admin/crm/products', 'admin/crm/quote-settings'],
     adminApis: [
         'admin/crm/accounting-connections',
         'admin/crm/accounting-connections/[connectionId]',
@@ -122,6 +123,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         { href: 'admin/crm', labelKey: 'crm.settings.navLabel', permission: 'crm.team_manage' },
         { href: 'admin/crm/products', labelKey: 'crm.settings.products.navLabel', permission: 'crm.team_manage' },
         { href: 'admin/crm/quote-settings', labelKey: 'crm.settings.quoteSettings.navLabel', permission: 'crm.team_manage' },
+        { href: 'admin/crm/accounting', labelKey: 'crm.settings.accounting.navLabel', permission: 'crm.finance_review' },
     ],
     orgPages: ['crm'],
     navigation: [

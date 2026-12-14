@@ -126,6 +126,7 @@ const reads = {
         version: 1,
         updatedAt: new Date('2026-12-01T00:00:00Z'),
     })),
+    listCrmAccountingConnections: jest.fn(async (_ctx: unknown, _opts?: { includeDisabled?: boolean }) => ({ connections: [] })),
 };
 
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
@@ -160,6 +161,11 @@ jest.mock('@/app-layer/usecases/crm/pipelines', () => ({
 jest.mock('@/app-layer/usecases/crm/products', () => ({
     __esModule: true,
     listCrmProducts: () => reads.listCrmProducts(),
+}));
+// The accounting connections (P07.2b).
+jest.mock('@/app-layer/usecases/crm/accounting-connections', () => ({
+    __esModule: true,
+    listCrmAccountingConnections: (ctx: unknown, opts?: { includeDisabled?: boolean }) => reads.listCrmAccountingConnections(ctx, opts),
 }));
 jest.mock('@/app-layer/usecases/crm/quote-settings', () => ({
     __esModule: true,
@@ -225,6 +231,12 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/products/ProductsClient', () => 
         return null;
     },
 }));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/accounting/AccountingConnectionsClient', () => ({
+    __esModule: true,
+    AccountingConnectionsClient: function AccountingConnectionsClient() {
+        return null;
+    },
+}));
 jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/QuoteSettingsClient', () => ({
     __esModule: true,
     QuoteSettingsClient: function QuoteSettingsClient() {
@@ -234,6 +246,7 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/QuoteSettingsClie
 import CrmPipelineSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/page';
 import CrmProductSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/products/page';
 import CrmQuoteSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/page';
+import CrmAccountingSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/accounting/page';
 import ReconciliationPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/page';
 import { ReconciliationQueueClient } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -272,6 +285,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/crm': CrmPipelineSettingsPage,
     '/admin/crm/products': CrmProductSettingsPage,
     '/admin/crm/quote-settings': CrmQuoteSettingsPage,
+    '/admin/crm/accounting': CrmAccountingSettingsPage,
     '/admin/devices': DevicesPage,
     '/admin/integrations/[connectionId]/reconciliation': ReconciliationPage,
     '/admin/dsar-requests': DsarPage,
@@ -546,6 +560,35 @@ describe('CRM products and quote settings — the sales manager key (P06.3d)', (
         const el = await render('/admin/crm/quote-settings', role);
         expect(el.type).not.toBe(ForbiddenPage);
         expect(reads.getCrmQuoteSettings).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('CRM accounting connections — the finance key (P07.2b)', () => {
+    test.each(['EDITOR', 'AUDITOR', 'AI_ADMIN'])('a %s gets the forbidden page and nothing is read', async (role) => {
+        expectAdminForbidden(await render('/admin/crm/accounting', role));
+        expect(readsStarted()).toEqual([]);
+    });
+
+    test('an ADMIN whose custom role withholds crm.finance_review gets the forbidden page', async () => {
+        const base = getPermissionsForRole('ADMIN');
+        currentCtx = makeRequestContext('ADMIN', {
+            tenantSlug: 'acme',
+            membershipRole: 'ADMIN',
+            appPermissions: { ...base, crm: { ...base.crm, finance_review: false } },
+        });
+        const el = await (CrmAccountingSettingsPage as unknown as PageFn)({
+            params: Promise.resolve({ tenantSlug: 'acme' }),
+            searchParams: Promise.resolve({}),
+        });
+        expectAdminForbidden(el);
+        expect(reads.listCrmAccountingConnections).not.toHaveBeenCalled();
+    });
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads every connection, stopped ones too, and gets the page', async (role) => {
+        const el = await render('/admin/crm/accounting', role);
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(reads.listCrmAccountingConnections).toHaveBeenCalledTimes(1);
+        expect(reads.listCrmAccountingConnections.mock.calls[0][1]).toEqual({ includeDisabled: true });
     });
 });
 

@@ -140,7 +140,7 @@ describe("the admin hub and a module's section of the console (P04.2c, U24)", ()
 
     const crmLink = () => document.getElementById('admin-crm-pill-btn');
 
-    it('offers CRM pipeline stages, products and quote settings, under the module name, where the workspace holds CRM and the person holds the key', async () => {
+    it('offers CRM pipeline stages, products, quote settings and accounting connections, under the module name, where the workspace holds CRM and the person holds the keys', async () => {
         mockCtx.shape = (ctx) => ({ ...ctx, heldModules: ['CRM'] });
         await renderHub();
         expect(crmLink()?.getAttribute('href')).toBe('/t/acme/admin/crm');
@@ -150,6 +150,7 @@ describe("the admin hub and a module's section of the console (P04.2c, U24)", ()
             '/t/acme/admin/crm',
             '/t/acme/admin/crm/products',
             '/t/acme/admin/crm/quote-settings',
+            '/t/acme/admin/crm/accounting',
         ]);
     });
 
@@ -159,13 +160,26 @@ describe("the admin hub and a module's section of the console (P04.2c, U24)", ()
         expect(screen.queryByRole('region', { name: 'CRM' })).toBeNull();
     });
 
-    it('offers nothing of CRM to a person without crm.team_manage', async () => {
+    it('offers only the accounting connections to finance without crm.team_manage (P07.2b)', async () => {
         mockCtx.shape = (ctx) => ({
             ...ctx,
             heldModules: ['CRM'],
-            appPermissions: { ...ctx.appPermissions, crm: { ...ctx.appPermissions.crm, team_manage: false } },
+            appPermissions: { ...ctx.appPermissions, crm: { ...ctx.appPermissions.crm, team_manage: false, finance_review: true } },
         });
         await renderHub();
         expect(crmLink()).toBeNull();
+        const section = within(screen.getByRole('region', { name: 'CRM' })).getAllByRole('link');
+        expect(section.map((a) => a.getAttribute('href'))).toEqual(['/t/acme/admin/crm/accounting']);
+    });
+
+    it('offers nothing of CRM to a person without crm.team_manage or crm.finance_review', async () => {
+        mockCtx.shape = (ctx) => ({
+            ...ctx,
+            heldModules: ['CRM'],
+            appPermissions: { ...ctx.appPermissions, crm: { ...ctx.appPermissions.crm, team_manage: false, finance_review: false } },
+        });
+        await renderHub();
+        expect(crmLink()).toBeNull();
+        expect(screen.queryByRole('region', { name: 'CRM' })).toBeNull();
     });
 });

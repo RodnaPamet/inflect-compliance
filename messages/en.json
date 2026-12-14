@@ -336,7 +336,8 @@
       "crmLeads": "CRM leads",
       "crmImports": "Imports",
       "crmDeals": "CRM deals",
-      "crmHome": "CRM"
+      "crmHome": "CRM",
+      "crmFinance": "Finance queue"
     },
     "sections": {
       "accessReviews": "Access reviews",
@@ -23450,6 +23451,116 @@
           "saved": "The quote settings are saved.",
           "stale": "Someone changed the quote settings while you were working. The latest settings are shown now: make your change again.",
           "lastSaved": "Last saved {when}"
+        },
+        "accounting": {
+          "navLabel": "Accounting connections",
+          "breadcrumb": "Accounting connections",
+          "heading": "Accounting connections",
+          "intro": "Name the accounting books finance issues invoices from. Customers and items are linked to each book’s own records, and nothing is written to a book until its writes are turned on.",
+          "credentialNote": "No connection here holds a credential. The synthetic test company answers inside Inflect, and a real book is not contacted until it has been checked in an authorized test company.",
+          "add": "Connection",
+          "emptyTitle": "No accounting connections yet",
+          "emptyDesc": "Add the synthetic test company to try linking customers and items, or name a real book to see what must be settled before it is used.",
+          "providerName": {
+            "FIXTURE": "Synthetic test company",
+            "NULA": "Nula"
+          },
+          "providerHint": {
+            "FIXTURE": "Answers inside Inflect with made-up customers and items. Use it to rehearse linking and checks.",
+            "NULA": "The accounting book the guide describes. Inflect does not contact it yet: its check stays blocked until an authorized test company is available."
+          },
+          "linkCounts": "{customers, plural, one {# customer} other {# customers}} and {items, plural, one {# item} other {# items}} linked",
+          "inUse": "In use",
+          "stopped": "Not in use",
+          "writesOn": "Writes on",
+          "writesOff": "Writes off",
+          "checkedOutcome": "{outcome}, checked {when}",
+          "outcome": {
+            "PASSED": "Passed",
+            "FAILED": "Failed",
+            "BLOCKED": "Blocked"
+          },
+          "notChecked": "Not checked",
+          "added": "{name} added.",
+          "addTitle": "Add an accounting connection",
+          "addBody": "Choose the book and give the connection a name finance will recognise.",
+          "needProvider": "Choose a book.",
+          "providerLabel": "Book",
+          "labelField": "Name",
+          "addSave": "Add connection",
+          "loading": "Loading the connection…",
+          "stale": "Somebody changed this connection meanwhile. It has been reloaded: make the change again.",
+          "checkHeading": "Capability check",
+          "checkBody": "Reads the book’s customers, items, document templates and invoice lookup, and records what each answered. Nothing is written to the book.",
+          "runCheck": "Run check",
+          "checked": "Check finished: {outcome}.",
+          "checkName": {
+            "CUSTOMERS_LIST": "List customers",
+            "CUSTOMERS_PAGING": "Page through customers",
+            "CUSTOMER_READ": "Read one customer",
+            "ITEMS_LIST": "List items",
+            "TEMPLATES_LIST": "List document templates",
+            "INVOICE_LOOKUP": "Look up an invoice by number",
+            "INVOICE_CREATE": "Issue an invoice"
+          },
+          "checkCode": {
+            "NO_CUSTOMERS": "The book listed no customers, so nothing more could be read.",
+            "PAGES_OVERLAP": "Two pages of customers repeated a record.",
+            "SINGLE_PAGE": "The book holds one page of customers, so paging was not shown.",
+            "CUSTOMER_UNSTABLE": "One customer read differently from the list.",
+            "ANSWERED_IN_TEXT": "The book answered in text, not in a record.",
+            "NOT_RUN": "Not run, because an earlier step did not finish.",
+            "SYNTHETIC_TEST_COMPANY": "Shown with the synthetic test company only.",
+            "NO_AUTHORIZED_TEST_COMPANY": "Waits for an authorized test company. Inflect never issues a test invoice in a real book.",
+            "NOT_REACHABLE": "Inflect does not contact this book yet.",
+            "TIMEOUT": "The book did not answer in time.",
+            "REFUSED": "The book refused the request.",
+            "NOT_FOUND": "The book did not find what was asked.",
+            "RATE_LIMITED": "The book asked Inflect to slow down.",
+            "UNAVAILABLE": "The book was unavailable.",
+            "UNEXPECTED_SHAPE": "The book answered in a shape Inflect does not read.",
+            "TOO_LARGE": "The book’s answer was too large to read."
+          },
+          "neverChecked": "This connection has not been checked yet.",
+          "questionsHeading": "To settle before use",
+          "questionsBody": "These are open in the guide and must be answered in an authorized test company before this book’s writes can be turned on.",
+          "question": {
+            "WORKSPACE_SCOPE": "Which company and workspace a key reaches.",
+            "PAGINATION_STABILITY": "Whether customer pages stay stable while records change.",
+            "IDENTIFIER_USE": "Which field the book uses for a customer’s company number.",
+            "ADDRESS_CONTACT_LIMITS": "The limits on addresses and contact fields.",
+            "WAREHOUSE_BATCH": "Whether items carry a warehouse or batch.",
+            "CURRENCIES": "Which currencies an invoice may use.",
+            "USER_PERMISSIONS": "What the book’s user permissions allow.",
+            "FISCAL_EFFECT": "Whether issuing an invoice has a fiscal effect.",
+            "NUMBER_OWNERSHIP": "Who allocates the invoice number.",
+            "TAX_FIELDS": "How tax is given on each line.",
+            "DATE_FORMAT": "Which date format the book reads.",
+            "DUPLICATE_DETECTION": "Whether the book detects a duplicate invoice.",
+            "RESPONSE_TYPE": "Whether every answer is a record.",
+            "TEXT_ANSWERS": "What a text answer means.",
+            "NUMBER_NOT_UNIQUE": "Why an invoice number may not find exactly one invoice.",
+            "BALANCE_SEMANTICS": "What an invoice’s unpaid balance counts."
+          },
+          "writesHeading": "Writes",
+          "writesSwitch": "Allow this connection to issue invoices",
+          "writesHelp": "Only the synthetic test company can have writes on, after a check that passed in the last 24 hours. No invoice is issued from here yet.",
+          "writesRefusal": {
+            "CRM_ACCOUNTING_CONNECTION_DISABLED": "The connection is not in use.",
+            "CRM_ACCOUNTING_PROVIDER_UNVERIFIED": "This book has not been checked in an authorized test company.",
+            "CRM_ACCOUNTING_CHECK_REQUIRED": "Run a check that passes first.",
+            "CRM_ACCOUNTING_CHECK_STALE": "The last passing check is older than 24 hours. Run it again."
+          },
+          "writesTurnedOn": "Writes turned on.",
+          "writesTurnedOff": "Writes turned off.",
+          "rename": "Rename",
+          "renameTitle": "Rename the connection",
+          "renameBody": "The name finance sees on the links page and beside each link.",
+          "renamed": "Renamed to {name}.",
+          "stopUsing": "Stop using",
+          "useAgain": "Use again",
+          "usedAgain": "The connection is in use again.",
+          "stoppedNotice": "The connection is no longer in use. Its links are kept."
         }
       },
       "deals": {
@@ -24254,6 +24365,103 @@
             "decision": "Choose whether to keep or dismiss the number.",
             "reason": "Choose a reason.",
             "note": "Write a note for another reason."
+          }
+        },
+        "accounting": {
+          "openLink": "Accounting links",
+          "breadcrumb": "Accounting links",
+          "title": "Accounting links",
+          "intro": "Link customers and products to the records the accounting book already holds, so a handoff names the book’s own customer and item. Linking writes nothing to the book.",
+          "linkNoun": "Link",
+          "noConnectionTitle": "No accounting connection yet",
+          "noConnectionDesc": "An administrator adds one in the accounting connections settings.",
+          "kindLabel": "Records",
+          "kind": {
+            "CUSTOMER": "Customers",
+            "ITEM": "Items"
+          },
+          "bookHeading": "In the book",
+          "loading": "Reading the book…",
+          "bookFailure": {
+            "NOT_REACHABLE": "Inflect does not contact this book yet. Link a record by typing its id in the book.",
+            "TIMEOUT": "The book did not answer in time. Try again.",
+            "REFUSED": "The book refused the request.",
+            "NOT_FOUND": "The book did not find that page.",
+            "RATE_LIMITED": "The book asked Inflect to slow down. Try again in a minute.",
+            "UNAVAILABLE": "The book is unavailable. Try again later.",
+            "UNEXPECTED_SHAPE": "The book answered in a shape Inflect does not read.",
+            "TOO_LARGE": "The book’s answer was too large to read."
+          },
+          "bookEmpty": {
+            "CUSTOMER": "The book lists no customers on this page.",
+            "ITEM": "The book lists no items on this page."
+          },
+          "noBookName": "No name in the book",
+          "bookId": "Book id {id}",
+          "companyNumber": "Company number {number}",
+          "linkedTo": "Linked to {name}",
+          "linkedHidden": "Linked to a record you cannot see",
+          "unlink": "Unlink",
+          "suggestion": {
+            "COMPANY_NUMBER": "Same company number as {name}",
+            "NAME": "Same name as {name}"
+          },
+          "confirmLink": "Link to suggestion",
+          "link": "Link",
+          "previousPage": "Previous page",
+          "nextPage": "Next page",
+          "pageOf": "Page {page} of {last}",
+          "pageAlone": "Page {page}",
+          "linkedHeading": "Linked",
+          "noLinks": {
+            "CUSTOMER": "No customers linked yet",
+            "ITEM": "No items linked yet"
+          },
+          "hiddenRecord": "A record you cannot see",
+          "linkedOn": "Linked {when}",
+          "basis": {
+            "PROVIDER_CHECKED": "Checked in the book",
+            "TYPED": "Typed, not checked"
+          },
+          "replace": "Replace",
+          "sendFailed": "The change was not saved. Try again.",
+          "unlinked": "Unlinked book id {id}.",
+          "changedMeanwhile": "Somebody changed this link meanwhile. The lists have been reloaded: check it and try again.",
+          "unchanged": "That link was already in place.",
+          "linked": "Linked to book id {id}.",
+          "unlinkTitle": "Unlink this record?",
+          "unlinkBody": "{name} stops pointing at book id {id}. The link is kept in its history, and nothing changes in the book.",
+          "unlinkConfirm": "Unlink record",
+          "form": {
+            "title": {
+              "CUSTOMER": "Link a customer",
+              "ITEM": "Link an item"
+            },
+            "body": "Choose the record and give its id in the book. Inflect checks the id against the book when it can reach it.",
+            "record": {
+              "CUSTOMER": "Customer",
+              "ITEM": "Product"
+            },
+            "recordPlaceholder": {
+              "CUSTOMER": "Choose a customer",
+              "ITEM": "Choose a product"
+            },
+            "recordSearch": "Search by name…",
+            "replaces": "Replaces the link to book id {id}.",
+            "externalId": "Id in the book",
+            "externalIdHint": {
+              "CUSTOMER": "The book’s customer number, digits only.",
+              "ITEM": "The book’s item code: letters, digits, dot, dash or underscore."
+            },
+            "currentUnread": "The record’s current link could not be read. Close and try again.",
+            "missing": {
+              "CUSTOMER": "Choose a customer.",
+              "ITEM": "Choose a product.",
+              "required": "Enter the id in the book.",
+              "invalid": "That is not an id this book uses."
+            },
+            "changed": "The record’s link changed meanwhile. The current link is shown now: check it and save again.",
+            "save": "Link record"
           }
         }
       }

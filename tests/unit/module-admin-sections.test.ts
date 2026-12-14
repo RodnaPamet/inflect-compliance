@@ -26,7 +26,16 @@ describe('moduleAdminSections', () => {
             },
         ]);
         // Each entry asks its own key, so a later section behind another key is read as written.
-        expect(keys).toEqual(['crm.team_manage', 'crm.team_manage', 'crm.team_manage']);
+        expect(keys).toEqual(['crm.team_manage', 'crm.team_manage', 'crm.team_manage', 'crm.finance_review']);
+    });
+
+    it('offers the accounting connections to a holder of crm.finance_review alone (P07.2b)', () => {
+        expect(moduleAdminSections(['CRM'], (key) => key === 'crm.finance_review')).toEqual([
+            {
+                module: 'CRM',
+                items: [{ href: 'admin/crm/accounting', labelKey: 'crm.settings.accounting.navLabel', permission: 'crm.finance_review' }],
+            },
+        ]);
     });
 
     it('offers nothing without the key', () => {
