@@ -62,6 +62,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.crmImports',
     'parentLabels.crmDeals',
     'parentLabels.crmHome',
+    'parentLabels.crmFinance',
     'parentLabels.externalTools',
     'parentLabels.framework',
     'parentLabels.integrations',
@@ -226,6 +227,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // P06.3d: the product catalogue and quote settings are reached from the admin landing too.
     '/admin/crm/products': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/crm/quote-settings': { href: '/admin', labelKey: 'sections.admin' },
+    '/admin/crm/accounting': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/members': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/notifications': { href: '/admin', labelKey: 'sections.admin' },
@@ -308,6 +310,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/crm/quotes/[quoteId]': { href: '/crm/deals', labelKey: 'parentLabels.crmDeals' },
     // P06.3d: the finance queue is reached from the CRM home.
     '/crm/finance': { href: '/crm', labelKey: 'parentLabels.crmHome' },
+    '/crm/finance/accounting': { href: '/crm/finance', labelKey: 'parentLabels.crmFinance' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

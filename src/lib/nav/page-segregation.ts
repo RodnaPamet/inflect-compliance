@@ -223,6 +223,8 @@ export const SUBPAGES: readonly string[] = [
     // P06.3d: its product catalogue and quote settings.
     '/admin/crm/products',
     '/admin/crm/quote-settings',
+    // P07.2b: its accounting connections.
+    '/admin/crm/accounting',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',
@@ -326,6 +328,8 @@ export const SUBPAGES: readonly string[] = [
     '/crm/quotes/[quoteId]',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
     '/crm/finance',
+    // P07.2b: finance's accounting links open from the finance queue.
+    '/crm/finance/accounting',
 
     // Incidents (NIS2 Article 23) — subpage of Internal Audit
     '/incidents',

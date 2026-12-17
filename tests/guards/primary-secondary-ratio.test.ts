@@ -606,7 +606,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // dialog's "Record decision". The queue's "Hand off" and "Handoffs" and the
 // sheet's Attach and Decide only open a dialog or a sheet and are secondary
 // (the #3687 precedent).
-const MAX_PRIMARY_COUNT = 192;
+// 2026-12-14 — Inflect Business P07.2b CRM accounting connections and links:
+// 192 -> 194, two genuinely-earned primaries, each the LAST action of its
+// dialog: the add-connection dialog's "Add connection" and the link dialog's
+// "Link record". The page triggers ("Connection", "Link"), the book's
+// per-row Link and the sheet's check, rename and stop buttons only open a
+// dialog or make one reversible change and are secondary or ghost.
+const MAX_PRIMARY_COUNT = 194;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

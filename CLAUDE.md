@@ -5746,6 +5746,28 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   it or an invoice intent names it. An import reversal keeps an account
   with any accounting link. The invoice link gains its connection when
   issuance does (P07.3).
+  The screens (P07.2b) are two pages, both `crm.finance_review`. CRM's
+  admin section gains `admin/crm/accounting` (an `ADMIN_PAGE_REQUIREMENTS`
+  row naming `admin.view` and the finance key, and an `adminNavigation`
+  entry behind the finance key, so an ADMIN whose custom role lacks it sees
+  neither): the connections, stopped ones too, one dialog to add one
+  (provider and label; no credential field exists), and a sheet per
+  connection with its link counts, the capability check (run on demand,
+  each result in the check's order with its code, and the provider's open
+  questions), the writes switch offered only as `can.enableWrites` says,
+  rename, and stop or use again, each naming the version on screen (a stale
+  refusal reloads the sheet and asks again). Finance's `crm/finance/accounting`,
+  linked from the finance queue, reads the book of one connection at a time,
+  customers or items, a page at a time: each book record shows the record it
+  is linked to, or the server's suggestion, which a person confirms; the
+  connection's links are listed beside it. Linking, replacing and unlinking
+  are one command each with a command id kept while the change is the same
+  (`commandFor`), so a lost answer sent again replays; before a replacement
+  or a confirmed suggestion the page reads the record's current link, so the
+  command names the link it replaces, and 409 `CRM_ACCOUNTING_LINK_CHANGED`
+  shows the link the server holds and asks again under a new id. Unlinking
+  asks first. A book this deployment cannot reach reads as such, never as
+  empty. Nothing on either page issues an invoice or writes to a book.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

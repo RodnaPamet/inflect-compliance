@@ -122,6 +122,9 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     // that changes either takes `crm.team_manage`, as the stage settings do.
     '/admin/crm/products': { keys: ['admin.view', 'crm.team_manage'] },
     '/admin/crm/quote-settings': { keys: ['admin.view', 'crm.team_manage'] },
+    // The accounting connections (P07.2b): every connection route takes
+    // `crm.finance_review`, finance's key, held by a person and never a key.
+    '/admin/crm/accounting': { keys: ['admin.view', 'crm.finance_review'] },
     // `listAgentCredentials` asserts `canAdmin`.
     '/admin/mcp': { keys: ['admin.view'], tier: 'canAdmin' },
     // The legacy reconciliation queue (#5695, owner decisions 2026-11-15: the
