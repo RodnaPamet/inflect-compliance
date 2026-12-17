@@ -30,6 +30,8 @@ export const CLIENT_WRITE_TEMPLATES: ReadonlyArray<{ method: 'POST' | 'DELETE'; 
     { method: 'POST', template: '/api/t/[slug]/client/requests/*/colleagues' },
     // Infleqt Audit 3e: marking one of its own bells read.
     { method: 'POST', template: '/api/t/[slug]/client/notifications/*/read' },
+    // Infleqt Audit 3e part 2: its own Monday summary switch (decision 76).
+    { method: 'POST', template: '/api/t/[slug]/client/notification-settings' },
 ];
 
 /** Whether a canonical tenant template matches a write template, segment by segment. */

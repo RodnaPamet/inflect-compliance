@@ -777,7 +777,29 @@ executorRegistry.register('evidence-request-due-notification', async (payload) =
         r.scanned,
         r.created,
         r.skippedDuplicate,
-        { byWindow: r.byWindow },
+        { byWindow: r.byWindow, emailed: r.emailed },
+    );
+});
+
+// ── client-request-digest (Infleqt Audit 3e part 2, #6240) ───────────
+
+executorRegistry.register('client-request-digest', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { processClientRequestDigest } = await import('./client-request-digest');
+    const { prisma } = await import('@/lib/prisma');
+    const r = await processClientRequestDigest(prisma, {
+        tenantId: payload.tenantId,
+        tz: env.NOTIFICATIONS_TZ,
+    });
+    return makeResult(
+        'client-request-digest',
+        startedAt,
+        startMs,
+        r.readers,
+        r.sent,
+        r.skippedNothingWaiting + r.skippedDuplicate,
+        { skippedNothingWaiting: r.skippedNothingWaiting, skippedDuplicate: r.skippedDuplicate },
     );
 });
 

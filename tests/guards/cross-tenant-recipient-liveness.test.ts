@@ -138,7 +138,9 @@ describe('cross-tenant recipient resolution requires a live tenant', () => {
         console.log(`recipient-resolving jobs: ${files.length}\n  ${files.join('\n  ')}`);
         expect(files.sort()).toEqual([
             'src/app-layer/jobs/access-review-overdue-escalation.ts',
+            'src/app-layer/jobs/client-request-digest.ts',
             'src/app-layer/jobs/compliance-digest.ts',
+            'src/app-layer/jobs/evidence-request-due-notification.ts',
             'src/app-layer/jobs/retention-notifications.ts',
             'src/app-layer/notifications/digest-dispatcher.ts',
             'src/app-layer/notifications/leaver.ts',

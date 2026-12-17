@@ -1168,8 +1168,20 @@ new tenant-membership creation path).
   the eighth write template. Every bell writer that may tell a Client about a
   request asks `readClientUserIds` (`notifications/client-links.ts`, the role
   read fresh) and links a Client to `/t/:slug/client/requests/:id`; a comment
-  on a request rings the Clients it is asked of. The returned, due and digest
-  email types exist with no writer yet (rule 4; part 2 writes them).
+  on a request rings the Clients it is asked of.
+  **Its emails** (3e part 2, #6240; decisions 73-76): only a Client is emailed,
+  in the workspace's language. A RETURN or REOPEN emails the ACTIVE Clients
+  asked (`emailReturnedRequest`, after the step commits, keyed on the return's
+  time); the daily due scan emails them at each window (keyed on the run-day);
+  the Monday `client-request-digest` job (08:10 `NOTIFICATIONS_TZ`) emails each
+  ACTIVE Client of a live audit-edition workspace with requests asked of them
+  and waiting, and nobody with nothing waiting. Both jobs filter out a
+  soft-deleted tenant (`tests/guards/cross-tenant-recipient-liveness.test.ts`).
+  The summary is the only one a Client turns off:
+  `TenantMembership.clientWeeklySummary` (default on), one writer
+  `setClientWeeklySummary` (`usecases/client-weekly-summary.ts`), read and set
+  at `…/client/notification-settings` (the ninth write template), from Email
+  settings on the requests page.
   **Its level and scope** (2b, #6232): `TenantMembership.clientLevel`
   (`MANAGER` / `CONTRIBUTOR`), set exactly when the role is CLIENT (CHECK
   `TenantMembership_client_level_iff_client`), read fresh by `getClientCtx`

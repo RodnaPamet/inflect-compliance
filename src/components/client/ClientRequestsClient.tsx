@@ -13,6 +13,7 @@ import { useTranslations } from 'next-intl';
 import { CalendarClock, ClipboardList, ListChecks, UserRound } from 'lucide-react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
+import { ClientEmailSettings } from './ClientEmailSettings';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { createTypedFilterDefs, optionsFromEnum } from '@/components/ui/filter/filter-definitions';
@@ -231,7 +232,12 @@ function ClientRequestsInner({
 
     return (
         <EntityListPage<ClientRequestRow>
-            header={{ title: tList('title'), count: rows.length, description: truncated ? tList('truncated') : tList('about') }}
+            header={{
+                title: tList('title'),
+                count: rows.length,
+                description: truncated ? tList('truncated') : tList('about'),
+                actions: <ClientEmailSettings tenantSlug={tenantSlug} />,
+            }}
             filters={{ defs: filters, searchId: 'client-requests-search', searchPlaceholder: tList('searchPlaceholder') }}
             table={{
                 data: rows,

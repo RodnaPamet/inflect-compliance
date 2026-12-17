@@ -156,9 +156,12 @@ describe('an executor that computes a refusal must report one', () => {
             // (P05.3), which refuse nothing: a declined reminder is the engine
             // working, counted in `skipped` / `cancelled`, and a row or a
             // workspace that failed is left for the next pass and counted.
-            callSites: 65,
+            // 66 since `client-request-digest` (Infleqt Audit 3e part 2), which
+            // refuses nothing: a reader with nothing waiting is the summary
+            // working, counted in `skippedNothingWaiting`.
+            callSites: 66,
             carryingASignal: 15,
-            withoutASignal: 50,
+            withoutASignal: 51,
         });
     });
 

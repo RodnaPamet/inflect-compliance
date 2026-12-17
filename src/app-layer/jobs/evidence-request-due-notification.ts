@@ -15,10 +15,17 @@
  * person asked who is still an ACTIVE member of the tenant. The dedupe key
  * names the window and the run-day, so a re-run the same day rings nobody
  * twice. The row carries the number and title only, never the description.
+ *
+ * A Client asked of the request is also EMAILED at each window (Infleqt Audit
+ * 3e part 2, #6240; owner decision 73), in the workspace's language: the
+ * client side of an audit lives in its inbox, not in the product. Auditors are
+ * not emailed. The email's dedupe key names the request, the window and the
+ * run-day, so a re-run the same day sends nothing twice.
  */
 import type { PrismaClient, Prisma } from '@prisma/client';
 import { logger } from '@/lib/observability/logger';
-import { MS_PER_DAY, classifyDueWindow, startOfUtcDay, type TaskDueWindow } from '../notifications/task-due';
+import { MS_PER_DAY, classifyDueWindow, dayKeyInTz, startOfUtcDay, type TaskDueWindow } from '../notifications/task-due';
+import { enqueueEmail } from '../notifications/enqueue';
 import {
     EVIDENCE_REQUEST_DUE_KIND,
     buildEvidenceRequestDueDedupeKey,
@@ -44,6 +51,8 @@ export interface EvidenceRequestDueNotificationResult {
     skippedDuplicate: number;
     /** Created notifications, by reminder window. */
     byWindow: Record<TaskDueWindow, number>;
+    /** Due emails queued to Clients asked of a request (3e part 2). */
+    emailed: number;
 }
 
 /** At most this many requests are read in one scan; more is logged as capped. */
@@ -71,6 +80,9 @@ export async function processEvidenceRequestDueNotifications(
     const where: Prisma.AuditEvidenceRequestWhereInput = {
         status: { in: ['OPEN', 'RETURNED'] },
         audit: { deletedAt: null },
+        // A removed workspace keeps its memberships ACTIVE (#3178): its people
+        // are not reminded, and not emailed.
+        tenant: { deletedAt: null },
         dueDate: {
             gte: new Date(utcMidnight.getTime() - MS_PER_DAY),
             lt: new Date(utcMidnight.getTime() + 9 * MS_PER_DAY),
@@ -86,6 +98,7 @@ export async function processEvidenceRequestDueNotifications(
             number: true,
             title: true,
             dueDate: true,
+            audit: { select: { title: true } },
             tenant: { select: { slug: true } },
             requesters: { select: { userId: true } },
             requestees: { select: { userId: true } },
@@ -108,21 +121,26 @@ export async function processEvidenceRequestDueNotifications(
     // Who is still a member, read once for every tenant the reminders touch.
     const people = [...new Set(due.flatMap(({ r }) => [...r.requesters, ...r.requestees].map((p) => p.userId)))];
     const tenants = [...new Set(due.map(({ r }) => r.tenantId))];
-    const active = new Set(
-        people.length === 0
-            ? []
-            : (
-                  await db.tenantMembership.findMany({
-                      where: { tenantId: { in: tenants }, userId: { in: people }, status: 'ACTIVE' },
-                      select: { tenantId: true, userId: true },
-                      take: tenants.length * people.length,
-                  })
-              ).map((m) => `${m.tenantId}:${m.userId}`),
+    const memberships = people.length === 0
+        ? []
+        : await db.tenantMembership.findMany({
+              where: { tenantId: { in: tenants }, userId: { in: people }, status: 'ACTIVE' },
+              select: { tenantId: true, userId: true, role: true, user: { select: { email: true, name: true } } },
+              take: tenants.length * people.length,
+          });
+    const active = new Set(memberships.map((m) => `${m.tenantId}:${m.userId}`));
+    // The Clients among them, who are also emailed (3e part 2).
+    const clients = new Map(
+        memberships
+            .filter((m) => m.role === 'CLIENT' && m.user.email)
+            .map((m) => [`${m.tenantId}:${m.userId}`, { email: m.user.email as string, name: m.user.name }]),
     );
+    const runDay = dayKeyInTz(now, tz);
 
     const byWindow: Record<TaskDueWindow, number> = { week: 0, day: 0, today: 0 };
     let created = 0;
     let skippedDuplicate = 0;
+    let emailed = 0;
 
     for (const { r, window } of due) {
         const kind = EVIDENCE_REQUEST_DUE_KIND[window];
@@ -147,6 +165,30 @@ export async function processEvidenceRequestDueNotifications(
         } else {
             skippedDuplicate++;
         }
+        for (const p of r.requestees) {
+            const client = clients.get(`${r.tenantId}:${p.userId}`);
+            if (!client) continue;
+            // guardrail-allow: n+1 — one outbox row per Client asked; at most five people per request
+            const queued = await enqueueEmail(db, {
+                tenantId: r.tenantId,
+                type: 'EVIDENCE_REQUEST_DUE',
+                toEmail: client.email,
+                entityId: `${r.id}:${window}:${runDay}`,
+                payload: {
+                    recipientName: client.name || client.email,
+                    auditTitle: r.audit.title,
+                    tenantSlug: r.tenant.slug,
+                    requestId: r.id,
+                    window,
+                    request: {
+                        number: r.number,
+                        title: r.title,
+                        dueDate: r.dueDate ? r.dueDate.toISOString() : null,
+                    },
+                },
+            });
+            if (queued) emailed++;
+        }
     }
 
     logger.info('evidence-request-due notification scan complete', {
@@ -156,7 +198,8 @@ export async function processEvidenceRequestDueNotifications(
         created,
         skippedDuplicate,
         byWindow,
+        emailed,
     });
 
-    return { scanned: requests.length, created, skippedDuplicate, byWindow };
+    return { scanned: requests.length, created, skippedDuplicate, byWindow, emailed };
 }

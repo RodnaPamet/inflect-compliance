@@ -17,6 +17,7 @@
  *   - policy-review-reminder:  daily at 08:00 UTC (overdue review audit)
  *   - task-due-notification:   daily at 08:00 local (NOTIFICATIONS_TZ) (in-app task deadline reminders)
  *   - evidence-request-due-notification: daily at 08:05 local (NOTIFICATIONS_TZ) (in-app evidence request deadline reminders)
+ *   - client-request-digest: Mondays at 08:10 local (NOTIFICATIONS_TZ) (the client users' weekly summary email)
  *   - retention-sweep:         daily at 04:00 UTC (evidence archival)
  *   - notification-dispatch:   daily at 07:00 UTC (single-pass: monitors + digest dispatch)
  *
@@ -614,6 +615,19 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         tz: env.NOTIFICATIONS_TZ,
         description:
             'Create in-app evidence request reminders for open or returned requests one week before, one day before, and on their due date.',
+        defaultPayload: {},
+    },
+    {
+        name: 'client-request-digest',
+        // Mondays at 08:10 in NOTIFICATIONS_TZ (Infleqt Audit 3e part 2,
+        // #6240; owner decision 75): the start of the working week, five
+        // minutes after the evidence request reminders so the two do not
+        // share a tick. Emails each client user the requests still waiting
+        // for them, only when there are any. Idempotent by local-tz day.
+        pattern: '10 8 * * 1',
+        tz: env.NOTIFICATIONS_TZ,
+        description:
+            'Email each client user, every Monday, the evidence requests still waiting for them; nothing when none are.',
         defaultPayload: {},
     },
     {

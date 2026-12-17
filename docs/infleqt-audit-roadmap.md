@@ -199,12 +199,16 @@
   has its own Request button, for somebody doing fieldwork: it asks which of
   the workspace's open audits the request belongs to, newest first, then
   opens the audit's request form.
-- **Telling the client** (3e, part 1 of 2). The client area has a bell of
-  its own, and every bell to a client user, a comment on a request asked of
-  them included, opens the client's own request page. The "opened for you"
-  email sends them to their request list. The emails for a returned request,
-  a request coming due and the Monday summary exist in both languages and
-  are not sent yet: part 2 sends them and adds the summary's switch.
+- **Telling the client** (3e). The client area has a bell of its own, and
+  every bell to a client user, a comment on a request asked of them included,
+  opens the client's own request page. A client user is emailed, in the
+  workspace's language, when a request is asked of them, when it is returned
+  to them for more (a reopened request too), and as it comes due: a week
+  before, the day before and on the day. Auditors are not emailed for these;
+  their bell is their notice. Every Monday morning a client user with
+  requests waiting is emailed a summary of them, overdue first; somebody with
+  nothing waiting gets nothing. The summary is the one client email they can
+  switch off, under Email settings on their requests page.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 

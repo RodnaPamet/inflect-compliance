@@ -515,6 +515,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/org-product-edition.ts': reader('RULE', 'The one writer of the edition'),
     'src/app-layer/usecases/peer-invitations.ts': reader('DOOR', 'a2a'),
     'src/app-layer/usecases/request-status-bells.ts': reader('GATE', 'The status bell switch, audit edition only'),
+    'src/app-layer/jobs/client-request-digest.ts': reader('NARROWS', 'The Monday summary goes only to Clients in an audit edition workspace'),
     'src/app-layer/usecases/scim-users.ts': reader('ROLE', 'A SCIM role outside the edition is written as AUDITOR'),
     'src/app-layer/usecases/search.ts': reader('RULE', 'Drops a search hit whose link the rule refuses'),
     'src/app-layer/usecases/sso.ts': reader('ROLE', 'JIT provisioning refuses a role outside the edition'),

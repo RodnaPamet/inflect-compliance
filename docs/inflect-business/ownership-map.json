@@ -327,6 +327,7 @@
     "azure-posture-collect": {"owner": "GRC"},
     "calendar-push-dispatch": {"owner": "PLATFORM"},
     "calendar-push-tenant": {"owner": "PLATFORM"},
+    "client-request-digest": {"owner": "AUDIT", "note": "The Monday summary to client users: reads only Client memberships in audit-edition workspaces (3e part 2)."},
     "cloud-posture-collect-dispatch": {"owner": "GRC"},
     "compliance-digest": {"owner": "GRC"},
     "compliance-posture-summary": {"owner": "GRC"},
