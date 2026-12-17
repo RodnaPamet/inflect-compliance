@@ -1,16 +1,23 @@
-# The `inflect-agent-harness` report contract (`/2` and `/3`)
+# The `inflect-agent-harness` report contract (`/2` to `/7`)
 
 How a harness scanner reports what it found in a client environment. A scanner
 runs inside the client's perimeter, enumerates agent-shaped principals and the
 harness each one runs under, and returns one signed report. This document is
 normative: `MUST`, `MUST NOT`, `SHOULD` and `MAY` carry their RFC 2119 meanings.
 
-Three contract ids are in force:
+Six contract ids are in force:
 - `inflect-agent-harness/2` (#3754): the first id, `inflect-agent-harness/1`
   (#3660), plus five additions.
 - `inflect-agent-harness/3` (#3785): `/2` plus one source kind, `gcp-sa`.
 - `inflect-agent-harness/4` (Agent Pay Phase 2): `/3` plus one optional
   per-agent member, `paymentCapabilities[]`.
+- `inflect-agent-harness/5` (#6089): `/4`, signed with both Ed25519 and
+  ML-DSA-65.
+- `inflect-agent-harness/6` (#6339, scanent 0.29.0): `/4` plus two source
+  kinds, `agent365` (the agents a Microsoft 365 tenant's Agent 365 catalogue
+  lists) and `entra-agent-id` (the Entra agent identities a directory holds). A
+  scanner writes it only when a report carries one of the two kinds.
+- `inflect-agent-harness/7`: `/6`, signed with both halves, as `/5` is `/4`.
 
 `/1` is retired (#3686): the ingest refuses a report that names it.
 [The ids](#the-ids) says what each id added and how `/1` was retired.
@@ -154,7 +161,12 @@ refusal.
 ### Sources
 
 `kind` is one of `entra-sp`, `okta-app`, `vault`, `mcp`, `runtime`, `cicd`,
-`inflect-register` and `code`, and in `/3` also `gcp-sa`. An `INCOMPLETE` source MUST name
+`inflect-register` and `code`, in `/3` and later also `gcp-sa`, and in `/6` and `/7`
+also `agent365` and `entra-agent-id`. A report under an earlier id that names either
+of the last two is refused as `SCHEMA`. Neither of them is identity-bearing: they
+report no credential, so an incomplete read of one holds back no `ORPHAN_CREDENTIAL`.
+An agent found through either carries the model sign `LISTED_AS_AN_AGENT`, so an
+unregistered one is a shadow agent, not an unregistered identity. An `INCOMPLETE` source MUST name
 one of `BYTE_CAP`, `TIME_BOX`, `AUTH_FAILED`, `UNREACHABLE`, `PAGINATION_TORN`,
 `RATE_LIMITED`, and in `/2` also `UNPARSEABLE`. A `COMPLETE` source MUST NOT
 carry a reason. A scanner MUST NOT drop a source it could not read: an unread

@@ -14642,7 +14642,9 @@
             "cicd": "GitHub Actions",
             "inflect-register": "Inflect register",
             "code": "LangChain and LangGraph code",
-            "gcp-sa": "Google Cloud service accounts"
+            "gcp-sa": "Google Cloud service accounts",
+            "agent365": "Agent 365 agents",
+            "entra-agent-id": "Entra agent identities"
           }
         }
       },

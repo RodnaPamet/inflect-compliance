@@ -20,7 +20,14 @@ import { prismaTestClient } from '../helpers/db';
 import { hashForLookup } from '@/lib/security/encryption';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
-import { createFakeScanner, validReportBody, type FakeScanner } from '../helpers/agent-harness-fake-scanner';
+import {
+    LISTED_AGENT_OBJECT_ID,
+    PACKAGE_ONLY_AGENT_ID,
+    createFakeScanner,
+    validReportBody,
+    validV6ReportBody,
+    type FakeScanner,
+} from '../helpers/agent-harness-fake-scanner';
 import { createRegisteredAgent, retireRegisteredAgent } from '@/app-layer/usecases/agent-registry';
 import { ingestHarnessReport } from '@/app-layer/usecases/agent-harness-scans';
 import { addHarnessScannerKey } from '@/app-layer/usecases/agent-harness-scanner-keys';
@@ -307,5 +314,47 @@ describe('a later scan keeps the link', () => {
         await scan();
         expect((await da('complete')).registeredAgentId).toBe(agentFor.complete);
         expect((await shadowFinding('complete')).status).toBe('CLOSED');
+    });
+});
+
+describe('a /6 report: Microsoft-side agents read in through agent365 and entra-agent-id (scanent 0.29.0, #6339)', () => {
+    const LISTED_ID = `entra:sp:${LISTED_AGENT_OBJECT_ID}`;
+
+    function v6Body() {
+        const s = seeded[T1];
+        const body = validV6ReportBody();
+        body.scan.id = `scan_${T1}_${++scanSeq}`;
+        body.scan.scanner.agentId = s.scannerAgentId;
+        body.agents[0].registeredAgentId = s.targetAgentId;
+        body.findings = [];
+        return body;
+    }
+
+    it('is accepted with both new sources stored; an agent the directory lists is a shadow agent until Inflect\'s own identity links it', async () => {
+        const body = v6Body();
+        const first = await ingestHarnessReport(ctxFor(T1), seeded[T1].scanner.serialise(body));
+        expect(first.complete).toBe(true);
+        const stored = await prisma.agentHarnessScan.findFirstOrThrow({ where: { tenantId: T1, scanRef: body.scan.id } });
+        const kinds = (stored.sourcesJson as Array<{ kind: string }>).map((src) => src.kind);
+        expect(kinds).toEqual(expect.arrayContaining(['agent365', 'entra-agent-id']));
+
+        const listed = await prisma.discoveredAgent.findFirstOrThrow({ where: { tenantId: T1, discoveredId: LISTED_ID } });
+        expect(listed.registeredAgentId).toBeNull();
+        for (const id of [LISTED_ID, PACKAGE_ONLY_AGENT_ID]) {
+            const shadow = await prisma.finding.findFirstOrThrow({ where: { tenantId: T1, sourceRef: `SHADOW_AGENT:${id}` } });
+            expect({ id, status: shadow.status }).toEqual({ id, status: 'OPEN' });
+            // LISTED_AS_AN_AGENT: no UNREGISTERED_IDENTITY for a principal the directory lists as an agent.
+            const unregistered = await prisma.finding.findFirst({ where: { tenantId: T1, sourceRef: `UNREGISTERED_IDENTITY:${id}` } });
+            expect({ id, unregistered }).toEqual({ id, unregistered: null });
+        }
+
+        // Inflect created this identity (Step 2): the next complete scan links it and closes SHADOW_AGENT.
+        const agent = await registerAgent(T1, 'Agent listed in Agent 365');
+        await identityFor(T1, agent.id, LISTED_AGENT_OBJECT_ID);
+        await ingestHarnessReport(ctxFor(T1), seeded[T1].scanner.serialise(v6Body()));
+        expect((await prisma.discoveredAgent.findFirstOrThrow({ where: { tenantId: T1, discoveredId: LISTED_ID } })).registeredAgentId).toBe(agent.id);
+        expect((await prisma.finding.findFirstOrThrow({ where: { tenantId: T1, sourceRef: `SHADOW_AGENT:${LISTED_ID}` } })).status).toBe('CLOSED');
+        // The package with no identity has nothing to link it, so its finding stays open.
+        expect((await prisma.finding.findFirstOrThrow({ where: { tenantId: T1, sourceRef: `SHADOW_AGENT:${PACKAGE_ONLY_AGENT_ID}` } })).status).toBe('OPEN');
     });
 });

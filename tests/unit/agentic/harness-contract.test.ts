@@ -15,6 +15,8 @@ import {
     HARNESS_CONTRACT_V3,
     HARNESS_CONTRACT_V4,
     HARNESS_CONTRACT_V5,
+    HARNESS_CONTRACT_V6,
+    HARNESS_CONTRACT_V7,
     INCOMPLETE_REASONS,
     INCOMPLETE_REASONS_V2,
     SOURCE_KINDS,
@@ -41,7 +43,10 @@ import {
     PAYING_AGENT_PAYMENT_AT,
     UNBOUND_VAULT_REF,
     V2_MODEL_ENDPOINTS,
+    LISTED_AGENT_OBJECT_ID,
+    PACKAGE_ONLY_AGENT_ID,
     createFakeScanner,
+    createHybridFakeScanner,
     malformedReport,
     retiredV1ReportBody,
     validIncompleteReportBody,
@@ -49,6 +54,7 @@ import {
     validV2ReportBody,
     validV3ReportBody,
     validV4ReportBody,
+    validV6ReportBody,
     type Malformation,
 } from '../../helpers/agent-harness-fake-scanner';
 import { REPO_ROOT, repoFiles } from '../../helpers/repo-files';
@@ -174,6 +180,40 @@ describe('looksLikeSecret', () => {
         'https://graph.example.com/servicePrincipals/1',
     ])('accepts the reference %s', (value) => {
         expect(looksLikeSecret(value)).toBe(false);
+    });
+});
+
+describe('inflect-agent-harness/6 and /7: the Agent 365 source kinds (scanent 0.29.0, #6339)', () => {
+    const scanner6 = createFakeScanner();
+    const verify = (body: unknown) => verifyAndParseHarnessReport(scanner6.serialise(body), [scanner6.publicKeyHex]);
+
+    it('verifies a /6 report naming agent365 and entra-agent-id, with the merged identity and the package-only agent', () => {
+        const result = verify(validV6ReportBody());
+        if (!result.ok) throw new Error(`${result.reason}: ${result.issues?.join('; ')}`);
+        expect(result.body.contract).toBe(HARNESS_CONTRACT_V6);
+        expect(result.complete).toBe(true);
+        const ids = result.body.agents.map((a) => a.discoveredId);
+        expect(ids).toEqual(expect.arrayContaining([`entra:sp:${LISTED_AGENT_OBJECT_ID}`, PACKAGE_ONLY_AGENT_ID]));
+    });
+
+    it('refuses a /4 report that names either new kind: the kinds are a closed list per id', () => {
+        for (const kind of ['agent365', 'entra-agent-id'] as const) {
+            const body = { ...validV4ReportBody() } as unknown as { population: { sources: unknown[] } };
+            body.population = { ...body.population, sources: [...body.population.sources, { kind, status: 'COMPLETE', rows: 1 }] };
+            const result = verify(body);
+            expect({ kind, ok: result.ok, reason: result.ok ? null : result.reason }).toEqual({ kind, ok: false, reason: 'SCHEMA' });
+        }
+    });
+
+    it('verifies /7, the same body signed with both key halves, and a key held with both refuses its Ed25519 half alone', () => {
+        const hybrid = createHybridFakeScanner();
+        const body = { ...validV6ReportBody(), contract: HARNESS_CONTRACT_V7 };
+        const key = { ed25519: hybrid.publicKeyHex, mlDsa65: hybrid.mlDsaPublicKeyHex };
+        const result = verifyAndParseHarnessReport(hybrid.serialise(body), [key]);
+        if (!result.ok) throw new Error(`${result.reason}: ${result.issues?.join('; ')}`);
+        expect(result.body.contract).toBe(HARNESS_CONTRACT_V7);
+        const downgraded = verifyAndParseHarnessReport(hybrid.serialiseEd25519Only({ ...validV6ReportBody() }), [key]);
+        expect(downgraded).toMatchObject({ ok: false, reason: 'DOWNGRADED_SIGNATURE' });
     });
 });
 
@@ -474,9 +514,16 @@ describe('inflect-agent-harness/2 (#3754)', () => {
         });
     });
 
-    it('/2 to /5 are the accepted ids (/5 is /4 signed with both key halves, #6089), and stored rows, a /1 scan\'s included, are read against /3\'s lists', () => {
-        expect(HARNESS_CONTRACT_IDS).toEqual([HARNESS_CONTRACT_V2, HARNESS_CONTRACT_V3, HARNESS_CONTRACT_V4, HARNESS_CONTRACT_V5]);
-        expect(SOURCE_KINDS).toEqual(SOURCE_KINDS_V3);
+    it('/2 to /7 are the accepted ids (/5 is /4 signed with both key halves, #6089; /6 is /4 plus the two Agent 365 kinds and /7 is /6 signed hybrid, #6339), and stored rows, a /1 scan\'s included, are read against the newest lists', () => {
+        expect(HARNESS_CONTRACT_IDS).toEqual([
+            HARNESS_CONTRACT_V2,
+            HARNESS_CONTRACT_V3,
+            HARNESS_CONTRACT_V4,
+            HARNESS_CONTRACT_V5,
+            HARNESS_CONTRACT_V6,
+            HARNESS_CONTRACT_V7,
+        ]);
+        expect(SOURCE_KINDS).toEqual([...SOURCE_KINDS_V3, 'agent365', 'entra-agent-id']);
         expect(INCOMPLETE_REASONS).toEqual(INCOMPLETE_REASONS_V2);
         const v1Sources = JSON.parse(JSON.stringify(retiredV1ReportBody().population.sources)) as unknown;
         expect(parseStoredHarnessSources(v1Sources)?.map((s) => s.kind)).toEqual(['entra-sp', 'vault', 'mcp', 'inflect-register']);
