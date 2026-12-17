@@ -26,6 +26,8 @@ import { generateKeyPairSync } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
 import { LIBRARY_V1_PROCEDURE_IDS } from '@/lib/agentic/audit-procedure-library';
 import type { ResolveContext } from './resolve';
+import { CLIENT_TENANT_SLUG } from './routes';
+import { CLIENT_FIRM_USER } from './users';
 
 /** The tokens minted this run, raw. Only their hashes are stored. */
 export interface MintedTokens {
@@ -581,6 +583,37 @@ export const FIXTURES: readonly Fixture[] = [
             const token = tokenFromUrl(invite.url, '/invite/');
             const asAuditor = await sessions.signIn(auditor);
             await asAuditor.post(`/api/invites/${encodeURIComponent(token)}`);
+        },
+    },
+    {
+        /**
+         * The Client's request page (Infleqt Audit 3b) is measured as the
+         * seed's Client in the audit firm's client workspace (`client`
+         * audience). The seed's partner, who owns that workspace, opens one
+         * request there asked of the Client, as an auditor does: an audit,
+         * then a request opened at once. Both through the product's own API.
+         */
+        what: 'Client request',
+        audience: 'tenant',
+        exists: async ({ db }) => {
+            const { clientRequestId } = await import('./resolve');
+            return (await clientRequestId(db)) !== null;
+        },
+        run: async ({ c, sessions }) => {
+            if (!sessions) throw new Error('needs the partner\'s own session to open a request in the client workspace');
+            const { clientUserId } = await import('./resolve');
+            const clientId = await clientUserId(c.db);
+            if (!clientId) throw new Error(`the database holds no Client in ${CLIENT_TENANT_SLUG}`);
+            const partner = await sessions.signIn(CLIENT_FIRM_USER);
+            const base = `/api/t/${CLIENT_TENANT_SLUG}`;
+            const audit = await partner.post<{ id: string }>(`${base}/audits`, { title: 'Mobile audit FY2026' });
+            await partner.post(`${base}/audits/evidence-requests`, {
+                auditId: audit.id,
+                title: 'Leaver list for the year',
+                description: 'Everyone who left in the year, with their last working day.',
+                requesteeIds: [clientId],
+                open: true,
+            });
         },
     },
 ];
