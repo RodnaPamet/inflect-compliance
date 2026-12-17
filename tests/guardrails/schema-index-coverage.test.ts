@@ -712,6 +712,28 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/invoice-intents.ts reads one entry\'s references newest first (equality on tenantId and ' +
         'intentId, take 50), served by [tenantId, intentId, state]; invoice-links.ts finds a number effective ' +
         'elsewhere by [tenantId, externalReferenceKey, state] and a replayed command by the unique [tenantId, commandId].',
+    CrmQuoteLine:
+        'usecases/crm/invoice-issue.ts reads one accepted revision\'s lines in order to build the invoice draft ' +
+        '(equality on tenantId and revisionId, ORDER BY position, take 500), served by the unique ' +
+        '[tenantId, revisionId, position].',
+    CrmInvoiceAttempt:
+        'usecases/crm/invoice-intents.ts reads one entry\'s attempts newest first (equality on tenantId and intentId, ' +
+        'ORDER BY attemptNumber DESC, take 50), served by the unique [tenantId, intentId, attemptNumber]; ' +
+        'invoice-issue.ts reads a replayed command by the unique [tenantId, commandId] or [tenantId, resolveCommandId].',
+    CrmInvoiceBalanceObservation:
+        'usecases/crm/invoice-status-view.ts reads one entry\'s balance observations newest first (equality on ' +
+        'tenantId and intentId, ORDER BY observedAt DESC, id DESC, take 501; an entry keeps at most 500), served by ' +
+        '[tenantId, intentId, observedAt]; invoice-status.ts reads one invoice\'s rows by [tenantId, linkId] and a ' +
+        'replayed command by the unique [tenantId, commandId].',
+    CrmInvoiceStatusFact:
+        'usecases/crm/invoice-status-view.ts reads one entry\'s facts newest first (equality on tenantId and ' +
+        'intentId, ORDER BY recordedAt DESC, id DESC, take 501; an entry keeps at most 500), served by ' +
+        '[tenantId, intentId, recordedAt]; invoice-status.ts reads one invoice\'s facts by [tenantId, linkId] and a ' +
+        'replayed command by the unique [tenantId, commandId].',
+    CrmAccountingFixtureInvoice:
+        'usecases/crm/invoice-issue.ts reads the synthetic book of one fixture connection (equality on tenantId and ' +
+        'connectionId, ORDER BY createdAt, bookNumber, take 1000), served by [tenantId, connectionId, createdAt]; one ' +
+        'invoice is read by the unique [tenantId, connectionId, bookInvoiceId].',
     CrmAccountingConnection:
         'usecases/crm/accounting-connections.ts lists a workspace\'s connections (equality on tenantId, at most 20 ' +
         'rows by a creation limit, ORDER BY connectionLabel, take 20); the label is checked by the unique ' +

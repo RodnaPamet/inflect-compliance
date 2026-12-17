@@ -7,12 +7,13 @@
  */
 import { z } from 'zod';
 import type { CrmInvoiceIntentStatus } from '@prisma/client';
+import { CRM_INVOICE_BALANCE_CORRECTIONS, CRM_INVOICE_FACT_KINDS } from '@/lib/crm/invoice-status';
 
 const id = z.string().min(1).max(64);
 const commandKey = z.string().max(200);
 
 /** Spelled out so a request never depends on which build of the client runs; a unit test holds them to the enum and the CHECK. */
-export const CRM_INVOICE_INTENT_STATUS_VALUES = ['QUEUED', 'HELD', 'HANDED_OFF', 'LINKED', 'IN_REVIEW'] as const satisfies readonly CrmInvoiceIntentStatus[];
+export const CRM_INVOICE_INTENT_STATUS_VALUES = ['QUEUED', 'HELD', 'HANDED_OFF', 'ISSUING', 'LINKED', 'IN_REVIEW'] as const satisfies readonly CrmInvoiceIntentStatus[];
 export const CRM_INVOICE_INTENT_HOLD_REASON_VALUES = ['PRICE_ERROR', 'TAX_ERROR', 'BUYER_DETAILS', 'DUPLICATE', 'CUSTOMER_CHANGE', 'OTHER'] as const;
 
 /** Offer 1 to 20 accepted revisions to finance; the PDF language stored with them if none is yet. */
@@ -104,6 +105,89 @@ export const CrmInvoiceReviewBody = z
         reasonCode: z.enum(CRM_INVOICE_REVIEW_REASON_VALUES),
         note: z.string().max(4000).optional(),
         expectedVersion: z.number().int().min(1),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/** Spelled out like the statuses above; a unit test holds them to the usecase's own lists. */
+export const CRM_INVOICE_RECONCILE_RESOLUTION_VALUES = ['LINK', 'NOT_ISSUED'] as const;
+export const CRM_INVOICE_RECONCILE_REASON_VALUES = ['NOT_IN_BOOK', 'OTHER'] as const;
+
+/**
+ * Issue the entry through one accounting connection (P07.3). The body names
+ * the connection and nothing it would send: the server builds the invoice
+ * from the entry, the customer link and the item links.
+ */
+export const CrmInvoiceIssueBody = z
+    .object({
+        connectionId: id,
+        expectedVersion: z.number().int().min(1),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/**
+ * Settle an attempt whose outcome is unknown, from the book (P07.3): `LINK`
+ * names the invoice id the book holds and the time its record carries;
+ * `NOT_ISSUED` gives a reason (`OTHER` needs a note) and names no invoice.
+ */
+export const CrmInvoiceReconcileBody = z
+    .object({
+        attemptId: id,
+        /** The attempt's version as read. */
+        expectedVersion: z.number().int().min(1),
+        resolution: z.enum(CRM_INVOICE_RECONCILE_RESOLUTION_VALUES),
+        externalReference: z.string().max(64).optional(),
+        sourceTimestamp: z.string().max(40).optional(),
+        reasonCode: z.enum(CRM_INVOICE_RECONCILE_REASON_VALUES).optional(),
+        note: z.string().max(4000).optional(),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/** Read the invoice's balance from the book that issued it (P07.3b). */
+export const CrmInvoiceBalanceRefreshBody = z
+    .object({
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/**
+ * Record what finance's own books show is unpaid (P07.3b), as decimal text in
+ * the entry's currency, with the time those books show it at; or correct an
+ * earlier check, naming it and why (`ENTERED_IN_ERROR` withdraws it and states
+ * no figures; `OTHER` needs a note).
+ */
+export const CrmInvoiceBalanceCheckBody = z
+    .object({
+        unpaid: z.string().max(40).optional(),
+        sourceTimestamp: z.string().max(40).optional(),
+        correctsObservationId: id.optional(),
+        correctionCode: z.enum(CRM_INVOICE_BALANCE_CORRECTIONS).optional(),
+        note: z.string().max(4000).optional(),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/**
+ * Record that the invoice was delivered, voided, disputed or that a dispute
+ * ended, with when and a code from the kind's list (`OTHER` needs a note); or
+ * retract a fact recorded in error, naming it (P07.3b).
+ */
+export const CrmInvoiceFactBody = z
+    .object({
+        kind: z.enum(CRM_INVOICE_FACT_KINDS),
+        code: z.string().min(1).max(40),
+        occurredAt: z.string().max(40).optional(),
+        /** A void's credit note number. */
+        externalReference: z.string().max(400).optional(),
+        retractsFactId: id.optional(),
+        note: z.string().max(4000).optional(),
         /** Or the `Idempotency-Key` header. */
         commandId: commandKey.optional(),
     })

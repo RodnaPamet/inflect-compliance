@@ -2830,17 +2830,20 @@ enum CrmQuotePresentationChannel {
 /// tax or buyer error, a duplicate or the customer's change) until finance
 /// releases it. HANDED_OFF was taken to finance's own books by hand (a
 /// handoff file); LINKED names the invoice it became there; IN_REVIEW holds
-/// a conflicting invoice reference until finance decides it. From
-/// HANDED_OFF on, its issuer is fixed.
+/// a conflicting invoice reference until finance decides it. ISSUING
+/// (P07.3) is being issued through an accounting connection: an attempt is
+/// on its way, unsettled or refused, and LINKED follows once the book's
+/// invoice is confirmed. From HANDED_OFF or ISSUING on, its issuer is fixed.
 enum CrmInvoiceIntentStatus {
   QUEUED
   HELD
   HANDED_OFF
   LINKED
   IN_REVIEW
+  ISSUING
 }
 
-/// One step of an invoice intent's history (P06.3b, P07.1).
+/// One step of an invoice intent's history (P06.3b, P07.1, P07.3).
 enum CrmInvoiceIntentEventKind {
   OFFERED
   HELD
@@ -2849,6 +2852,7 @@ enum CrmInvoiceIntentEventKind {
   LINKED
   REVIEW_OPENED
   REVIEW_RESOLVED
+  ISSUE_STARTED
 }
 
 /// An external invoice reference's standing on its intent (P07.1). One
@@ -2860,6 +2864,25 @@ enum CrmInvoiceLinkState {
   IN_REVIEW
   DISMISSED
   SUPERSEDED
+}
+
+/// Where one try to issue an intent's invoice through an accounting
+/// connection stands (P07.3). DISPATCHING is written, and committed, before
+/// anything is sent. The book's answer settles it: ACCEPTED (an invoice id the
+/// book confirmed), REFUSED (the book answered no), NOT_SENT (the request never
+/// left), or UNKNOWN (it may have reached the book: a timeout, a server error,
+/// an answer CRM cannot read). An UNKNOWN attempt, or a DISPATCHING one past
+/// its grace period (the process died), blocks every other issue of the intent
+/// until finance reconciles it: RESOLVED_LINKED (the invoice found in the
+/// book) or RESOLVED_NOT_ISSUED (the book shows none, and finance says why).
+enum CrmInvoiceAttemptState {
+  DISPATCHING
+  ACCEPTED
+  REFUSED
+  NOT_SENT
+  UNKNOWN
+  RESOLVED_LINKED
+  RESOLVED_NOT_ISSUED
 }
 
 /// What a manual handoff did with one intent it was asked to take (P07.1).

@@ -5774,6 +5774,95 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   shows the link the server holds and asks again under a new id. Unlinking
   asks first. A book this deployment cannot reach reads as such, never as
   empty. Nothing on either page issues an invoice or writes to a book.
+- **CRM's invoice issuing through an accounting connection** (P07.3a,
+  `CrmInvoiceAttempt` / `CrmAccountingFixtureInvoice`,
+  `src/lib/crm/accounting/issue{,-policy}.ts`, `usecases/crm/invoice-issue.ts`,
+  routes `crm/finance/intents/[intentId]/{issue,reconcile}` and
+  `…/attempts/[attemptId]/candidates`, all `crm.finance_review`, a person,
+  never a key). Finance issues a QUEUED intent's invoice through ONE
+  connection whose writes are on (`writesRefusal`), naming the version read
+  and a command id (replayed for the same input, 409 otherwise). The ATTEMPT
+  is written BEFORE anything is sent (its number, the request's hash, the tag
+  `inflect:<id>` sent with it, who and when; DISPATCHING), and the first
+  attempt fixes the intent's issuer to `CONNECTION` with its
+  `issuerConnectionId` (QUEUED to ISSUING, event `ISSUE_STARTED`) in the same
+  transaction, so from then on a handoff excludes it (`ISSUING`), a typed
+  reference is refused (409 `CRM_INVOICE_ISSUER_CONNECTION`) and so is another
+  connection (409 `CRM_INVOICE_ISSUER_LOCKED`). The request goes out after the
+  commit, outside any transaction, and the answer settles the attempt
+  (`classifyIssueAnswer`): ACCEPTED only when the book named an invoice and
+  CRM read it back with the intent's currency and gross (`confirmReadBack`;
+  the invoice link, carrying the connection, the attempt and the book's id,
+  and the intent's LINKED move are one transaction), REFUSED for a plain
+  refusal, NOT_SENT when the request never left, and UNKNOWN for everything
+  else: a timeout, a dropped reply, a server error, an answer in text. A
+  status code alone never settles one. An attempt still DISPATCHING past
+  `CRM_INVOICE_DISPATCH_GRACE_MS` (its caller died) reads UNKNOWN
+  (`effectiveAttemptState`). An intent has at most one open attempt
+  (DISPATCHING or UNKNOWN, a partial unique), so no retry, queue or second
+  click sends another request while one may have reached the book (409
+  `CRM_INVOICE_ATTEMPT_OPEN`); a REFUSED or NOT_SENT attempt lets finance try
+  again on the same connection. Reconciling an UNKNOWN attempt decides from
+  the book, never from what the attempt was told: LINK names the book's
+  invoice id, which CRM reads back (currency and gross), `TAGGED_IN_BOOK` when
+  it carries the attempt's tag, `MATCHED_IN_BOOK` with finance's note when it
+  does not; NOT_ISSUED is `NOT_IN_BOOK` only after a COMPLETE search of the
+  book from the attempt less `CRM_INVOICE_SEARCH_OVERLAP_MS` found neither the
+  tag nor the figures, or `OTHER` with finance's written reason, and never
+  while the tag is in the book. An invoice linked to another intent, other
+  figures, a book that cannot be read in full or a found tag leave the attempt
+  UNRESOLVED (audited with the reason, nothing else written); the candidates
+  route shows what the search found, and nothing links by itself. An attempt
+  only moves forward (trigger: its request, hash and tag are frozen, a settled
+  attempt never changes, numbers follow on; no DELETE for `app_user`), its
+  note is encrypted (`attemptNote`) and in no audit row. The synthetic
+  company's book is `CrmAccountingFixtureInvoice`, each invoice written in a
+  transaction of its own as a provider would, so a crash after it leaves the
+  invoice in the book and the attempt DISPATCHING; `NULA` still has no
+  transport, so nothing reaches a real book. `CRM_ACCOUNTING_WRITES_ACTIVE`
+  (`issue-policy.ts`) is the brake on new attempts; reading and reconciling
+  continue. Nothing issues a fiscal receipt or files a return, and no
+  document is deleted or issued again by itself.
+- **CRM's issued invoice standing** (P07.3b, `CrmInvoiceBalanceObservation` /
+  `CrmInvoiceStatusFact`, `src/lib/crm/invoice-status.ts`,
+  `usecases/crm/invoice-status{,-view}.ts`, routes
+  `crm/finance/intents/[intentId]/{balance/refresh,balance/checks,facts}`, all
+  `crm.finance_review`, a person, never a key). An issued invoice reads as
+  separate dimensions, never one status (`invoiceDimensions`): issued,
+  delivered, payment (NOT_OBSERVED, UNPAID, PARTIAL, PAID, with what is
+  settled), void and dispute, each from its own facts (evidence E11), so a
+  delivered invoice is not thereby paid and a void one keeps its payment
+  history. Payment comes from BALANCE OBSERVATIONS: a read of the connected
+  book's closing operations (`CONNECTION_READ`, only for an invoice issued
+  through a connection; one recorded by hand is 409
+  `CRM_INVOICE_BALANCE_NOT_CONNECTED`) or a check finance recorded from its
+  own books (`FINANCE_CHECK`, with the time its books show), each kept with
+  its source time and where it came from. The book is read outside any
+  transaction; an answer that cannot be read, or names another currency or
+  amount than the intent's, records NOTHING (audited `…_UNREADABLE` /
+  `…_MISMATCH`), so the last reading stands. The latest live observation by
+  source time decides; one older than `CRM_INVOICE_BALANCE_STALE_MS` (24 h)
+  is shown stale with its time, never replaced by a zero. A finance check is
+  corrected by a NEW observation naming it with a closed code
+  (`ENTERED_IN_ERROR` withdraws it and states no figures), never edited, and
+  only a check by finance on the effective invoice that still counts can be
+  corrected. Delivery, void and dispute are STATUS FACTS with when they
+  happened and a closed code (a void may name its credit note; one void, one
+  open dispute at a time); a fact recorded in error is RETRACTED by a new fact
+  naming it, a dispute fact only while it is the last one (`factRefusal`). Only the intent's EFFECTIVE invoice reference counts: a row
+  about a superseded one stays in the history and decides nothing. Each write
+  takes a command id (replayed for the same input, 409 otherwise) and locks
+  the intent; an intent keeps at most `CRM_INVOICE_STATUS_ROWS_MAX` (500)
+  observations and facts each, and a write past it is 409
+  `CRM_INVOICE_STATUS_HISTORY_FULL`. Both tables are written once (triggers:
+  the row is the intent's, about one of its links, a correction or retraction
+  names a row of the same invoice; no DELETE for `app_user`), and the notes
+  are encrypted (`observationNote`, `factNote`) and in no audit row. The
+  intent's detail carries the dimensions for every reader of the intent and
+  the history for finance only. Only a count of the book's closing operations
+  is kept, never what each one means: units, offsets, reversals and
+  timestamp semantics are an accountant's question (CRM.md). Nothing here
+  issues, voids or sends anything in a book.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

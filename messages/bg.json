@@ -20775,6 +20775,17 @@
       "CRM_ACCOUNTING_CONNECTION_CHECKED": "Проверена е връзка със счетоводство",
       "CRM_ACCOUNTING_LINK_SET": "Зададено е съответствие в счетоводството",
       "CRM_ACCOUNTING_LINK_REMOVED": "Премахнато е съответствие в счетоводството",
+      "CRM_INVOICE_ISSUE_STARTED": "Започнат е опит за издаване на фактура",
+      "CRM_INVOICE_ISSUED": "Издадена е фактура през счетоводна връзка",
+      "CRM_INVOICE_ISSUE_ATTEMPT_SETTLED": "Опитът за издаване на фактура приключи без фактура",
+      "CRM_INVOICE_ATTEMPT_UNRESOLVED": "Опитът за издаване на фактура остава неизяснен",
+      "CRM_INVOICE_ATTEMPT_RECONCILED": "Опитът за издаване на фактура е изяснен",
+      "CRM_INVOICE_BALANCE_RECORDED": "Записано е неплатеното по фактура",
+      "CRM_INVOICE_BALANCE_CORRECTED": "Поправена е проверка на неплатеното по фактура",
+      "CRM_INVOICE_BALANCE_UNREADABLE": "Неплатеното по фактура не можа да бъде прочетено",
+      "CRM_INVOICE_BALANCE_MISMATCH": "Счетоводството посочи друга сума по фактурата",
+      "CRM_INVOICE_FACT_RECORDED": "Записан е факт за фактура",
+      "CRM_INVOICE_FACT_RETRACTED": "Оттеглен е факт за фактура",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Променени настройки за напомняния за задачи"
     },
     "entity": {
@@ -21147,6 +21158,10 @@
       "crm_accounting_connection": "Връзка със счетоводство",
       "crm_accounting_customer_link": "Съответствие на клиент в счетоводството",
       "crm_accounting_item_link": "Съответствие на артикул в счетоводството",
+      "crm_invoice_attempt": "Опит за издаване на фактура",
+      "crm_invoice_balance_observation": "Наблюдение на неплатеното по фактура",
+      "crm_invoice_status_fact": "Факт за състоянието на фактура",
+      "crm_accounting_fixture_invoice": "Фактура в тестова счетоводна книга",
       "task_reminder": "Напомняне за задача"
     }
   },
@@ -24188,6 +24203,7 @@
           "QUEUED": "На опашката",
           "HELD": "Задържана за преглед",
           "HANDED_OFF": "Предадена",
+          "ISSUING": "Издава се",
           "LINKED": "С фактура",
           "IN_REVIEW": "Фактура за преглед"
         },
@@ -24264,6 +24280,7 @@
             "HELD": "Задържана",
             "RELEASED": "Освободена",
             "HANDED_OFF": "Предадена за фактуриране",
+            "ISSUE_STARTED": "Издаване през счетоводна връзка",
             "LINKED": "Добавена е фактура",
             "REVIEW_OPENED": "Номер на фактура е задържан за преглед",
             "REVIEW_RESOLVED": "Прегледът е решен"
@@ -24302,6 +24319,7 @@
             "NOT_FOUND": "Не е намерена",
             "HELD": "Задържана за преглед: първо я освободете",
             "HANDED_OFF": "Вече е предадена",
+            "ISSUING": "Издава се през счетоводна връзка",
             "LINKED": "Фактурата ѝ вече е добавена",
             "IN_REVIEW": "Номерът на фактурата ѝ е за преглед",
             "NEEDS_REVIEW": "Вече не съвпада с офертата или PDF файла си"
@@ -24337,7 +24355,8 @@
         "invoice": {
           "title": "Фактура",
           "issuer": {
-            "MANUAL": "Ръчно, във вашата система за фактуриране"
+            "MANUAL": "Ръчно, във вашата система за фактуриране",
+            "CONNECTION": "През счетоводна връзка"
           },
           "issuerOpen": "Още не е избран: определя се при предаването на офертата",
           "handedOff": "В {reference}, {when}",

@@ -115,11 +115,11 @@ describe('the Nula readers', () => {
     });
 
     it('report a lookup answered in text as text, never as no invoice', async () => {
-        const text = nulaAdapter(fixtureTransport(CONNECTION, { text: ['invoicesByNumber'] }));
+        const text = nulaAdapter(fixtureTransport(CONNECTION, { faults: { text: ['invoicesByNumber'] } }));
         expect(await text.findInvoicesByNumber('1')).toEqual({ ok: true, value: { matches: [], answeredInText: true } });
-        const jsonString = nulaAdapter(fixtureTransport(CONNECTION, { body: { invoicesByNumber: 'Invoice not found' } }));
+        const jsonString = nulaAdapter(fixtureTransport(CONNECTION, { faults: { body: { invoicesByNumber: 'Invoice not found' } } }));
         expect(await jsonString.findInvoicesByNumber('1')).toEqual({ ok: true, value: { matches: [], answeredInText: true } });
-        const two = nulaAdapter(fixtureTransport(CONNECTION, { body: { invoicesByNumber: { data: [{ id: 1, number: '7' }, { id: 2, number: '7' }] } } }));
+        const two = nulaAdapter(fixtureTransport(CONNECTION, { faults: { body: { invoicesByNumber: { data: [{ id: 1, number: '7' }, { id: 2, number: '7' }] } } } }));
         const answer = await two.findInvoicesByNumber('7');
         expect(answer.ok && answer.value.matches.map((m) => m.externalId)).toEqual(['1', '2']);
     });
@@ -127,12 +127,12 @@ describe('the Nula readers', () => {
     it('map statuses and transport failures to closed codes', async () => {
         const cases: Array<[number, string]> = [[401, 'REFUSED'], [403, 'REFUSED'], [404, 'NOT_FOUND'], [500, 'UNAVAILABLE'], [503, 'UNAVAILABLE'], [302, 'UNEXPECTED_SHAPE'], [418, 'UNEXPECTED_SHAPE']];
         for (const [status, code] of cases) {
-            const adapter = nulaAdapter(fixtureTransport(CONNECTION, { status: { templates: status } }));
+            const adapter = nulaAdapter(fixtureTransport(CONNECTION, { faults: { status: { templates: status } } }));
             expect(await adapter.listTemplates()).toEqual({ ok: false, code });
         }
-        const busy = nulaAdapter(fixtureTransport(CONNECTION, { status: { items: 429 } }));
+        const busy = nulaAdapter(fixtureTransport(CONNECTION, { faults: { status: { items: 429 } } }));
         expect(await busy.listItems(1)).toEqual({ ok: false, code: 'RATE_LIMITED', retryAfterSeconds: 30 });
-        const slow = nulaAdapter(fixtureTransport(CONNECTION, { transport: { customers: 'TIMEOUT' } }));
+        const slow = nulaAdapter(fixtureTransport(CONNECTION, { faults: { transport: { customers: 'TIMEOUT' } } }));
         expect(await slow.listCustomers(1)).toEqual({ ok: false, code: 'TIMEOUT' });
         const broken: AccountingTransport = async () => {
             throw new Error('socket');
@@ -189,7 +189,7 @@ describe('the capability check', () => {
 
     it('fails a book with no customers, overlapping pages, an unstable customer or a lookup in text', async () => {
         const empty = await runCapabilityCheck(
-            nulaAdapter(fixtureTransport(CONNECTION, { body: { customers: { current_page: 1, next_page: null, last_page: 1, data: [] } } })),
+            nulaAdapter(fixtureTransport(CONNECTION, { faults: { body: { customers: { current_page: 1, next_page: null, last_page: 1, data: [] } } } })),
             'FIXTURE',
         );
         expect(empty.outcome).toBe('FAILED');
@@ -207,20 +207,20 @@ describe('the capability check', () => {
 
         const company = fixtureCompany(CONNECTION);
         const unstable = await runCapabilityCheck(
-            nulaAdapter(fixtureTransport(CONNECTION, { body: { customer: { data: { ...company.customers[0], name: 'Renamed' } } } })),
+            nulaAdapter(fixtureTransport(CONNECTION, { faults: { body: { customer: { data: { ...company.customers[0], name: 'Renamed' } } } } })),
             'FIXTURE',
         );
         expect(unstable.results.find((r) => r.checkId === 'CUSTOMER_READ')).toEqual({ checkId: 'CUSTOMER_READ', outcome: 'FAILED', code: 'CUSTOMER_UNSTABLE' });
 
-        const text = await runCapabilityCheck(nulaAdapter(fixtureTransport(CONNECTION, { text: ['invoicesByNumber'] })), 'FIXTURE');
+        const text = await runCapabilityCheck(nulaAdapter(fixtureTransport(CONNECTION, { faults: { text: ['invoicesByNumber'] } })), 'FIXTURE');
         expect(text.outcome).toBe('FAILED');
         expect(text.results.find((r) => r.checkId === 'INVOICE_LOOKUP')).toEqual({ checkId: 'INVOICE_LOOKUP', outcome: 'FAILED', code: 'ANSWERED_IN_TEXT' });
     });
 
     it('blocks rather than fails what could not be asked', async () => {
-        const busy = await runCapabilityCheck(nulaAdapter(fixtureTransport(CONNECTION, { status: { items: 429 } })), 'FIXTURE');
+        const busy = await runCapabilityCheck(nulaAdapter(fixtureTransport(CONNECTION, { faults: { status: { items: 429 } } })), 'FIXTURE');
         expect(busy.outcome).toBe('BLOCKED');
-        const refused = await runCapabilityCheck(nulaAdapter(fixtureTransport(CONNECTION, { status: { templates: 403 } })), 'FIXTURE');
+        const refused = await runCapabilityCheck(nulaAdapter(fixtureTransport(CONNECTION, { faults: { status: { templates: 403 } } })), 'FIXTURE');
         expect(refused.outcome).toBe('FAILED');
         expect(overallOutcome([])).toBe('BLOCKED');
     });

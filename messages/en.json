@@ -20775,6 +20775,17 @@
       "CRM_ACCOUNTING_CONNECTION_CHECKED": "CRM accounting connection checked",
       "CRM_ACCOUNTING_LINK_SET": "CRM accounting link set",
       "CRM_ACCOUNTING_LINK_REMOVED": "CRM accounting link removed",
+      "CRM_INVOICE_ISSUE_STARTED": "CRM invoice issue attempt started",
+      "CRM_INVOICE_ISSUED": "CRM invoice issued through an accounting connection",
+      "CRM_INVOICE_ISSUE_ATTEMPT_SETTLED": "CRM invoice issue attempt settled without an invoice",
+      "CRM_INVOICE_ATTEMPT_UNRESOLVED": "CRM invoice issue attempt left unresolved",
+      "CRM_INVOICE_ATTEMPT_RECONCILED": "CRM invoice issue attempt reconciled",
+      "CRM_INVOICE_BALANCE_RECORDED": "CRM invoice balance recorded",
+      "CRM_INVOICE_BALANCE_CORRECTED": "CRM invoice balance check corrected",
+      "CRM_INVOICE_BALANCE_UNREADABLE": "CRM invoice balance could not be read",
+      "CRM_INVOICE_BALANCE_MISMATCH": "CRM invoice balance answered another amount",
+      "CRM_INVOICE_FACT_RECORDED": "CRM invoice fact recorded",
+      "CRM_INVOICE_FACT_RETRACTED": "CRM invoice fact retracted",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21147,6 +21158,10 @@
       "crm_accounting_connection": "CRM accounting connection",
       "crm_accounting_customer_link": "CRM accounting customer link",
       "crm_accounting_item_link": "CRM accounting item link",
+      "crm_invoice_attempt": "CRM invoice issue attempt",
+      "crm_invoice_balance_observation": "CRM invoice balance observation",
+      "crm_invoice_status_fact": "CRM invoice status fact",
+      "crm_accounting_fixture_invoice": "CRM test accounting book invoice",
       "task_reminder": "Task reminder"
     }
   },
@@ -24188,6 +24203,7 @@
           "QUEUED": "In the queue",
           "HELD": "Held for review",
           "HANDED_OFF": "Handed off",
+          "ISSUING": "Being issued",
           "LINKED": "Invoice attached",
           "IN_REVIEW": "Invoice in review"
         },
@@ -24264,6 +24280,7 @@
             "HELD": "Held",
             "RELEASED": "Released",
             "HANDED_OFF": "Handed off for invoicing",
+            "ISSUE_STARTED": "Issuing through an accounting connection",
             "LINKED": "Invoice attached",
             "REVIEW_OPENED": "Invoice reference held for review",
             "REVIEW_RESOLVED": "Review decided"
@@ -24302,6 +24319,7 @@
             "NOT_FOUND": "Not found",
             "HELD": "Held for review: release it first",
             "HANDED_OFF": "Already handed off",
+            "ISSUING": "Being issued through an accounting connection",
             "LINKED": "Its invoice is already attached",
             "IN_REVIEW": "Its invoice number is in review",
             "NEEDS_REVIEW": "No longer matches its quote or PDF"
@@ -24337,7 +24355,8 @@
         "invoice": {
           "title": "Invoice",
           "issuer": {
-            "MANUAL": "By hand, in your own invoicing system"
+            "MANUAL": "By hand, in your own invoicing system",
+            "CONNECTION": "Through an accounting connection"
           },
           "issuerOpen": "Not chosen yet: it is fixed when the quote is handed off",
           "handedOff": "In {reference}, {when}",
