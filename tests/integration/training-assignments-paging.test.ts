@@ -10,7 +10,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { randomUUID } from 'crypto';
+import { randomInt } from 'crypto';
 
 import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
@@ -22,7 +22,10 @@ import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 jest.setTimeout(60_000);
 
-const SUITE = `trpg-${randomUUID().slice(0, 8)}`;
+// Digits only: the suite id is part of every work email, and the search below
+// matches emails too. A hex id once read `ac232ada`, so `grace-…ada@` matched
+// the search for 'ada' and the test failed on that draw alone.
+const SUITE = `trpg-${String(randomInt(1_000_000_000)).padStart(9, '0')}`;
 const TENANT = `t-${SUITE}`;
 const OTHER_TENANT = `t-${SUITE}-other`;
 
