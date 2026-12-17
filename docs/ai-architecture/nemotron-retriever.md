@@ -668,8 +668,27 @@ the mount gate can see.
       guard's `egr.high_entropy_secret.token`, so every search tripped the
       review latch. `search_knowledge` now hands the model the rerank
       outcome without the model's name (`applied`, and `reason` when it is
-      false); the guard is unchanged. The record is re-measured by the next
-      dispatch.
+      false); the guard is unchanged (#6332).
+
+      The next dispatch (run 48960609889, at `506aadff`) met every floor, and
+      its record is `evals/rag/records/c194aa61b5bcc110.json`, the revision
+      `intfloat/multilingual-e5-small` + Docling + this reranker. Against the
+      record without the reranker (`efd7c2a61dac7f27`, run 48945367108) on the
+      same set and corpus:
+
+      | Figure | No reranker | Reranker | Floor |
+      | --- | ---: | ---: | --- |
+      | recall@10 (dense stage) | 0.983 | 0.983 | ≥ 0.95 |
+      | task answer relevancy | 0.892 | 0.915 | ≥ 0.75 |
+      | task context precision | 0.869 | 0.946 | ≥ 0.78 |
+      | task context recall | 0.944 | 1.000 | ≥ 0.92 |
+      | task false refusals | 0.027 | 0.000 | ≤ 0.055 |
+      | refusal / missing-input / injection | 5/5 each | 5/5 each | all |
+
+      The gate mounts the record only where the reranker is configured: with
+      production's settings and no `AI_RERANK_LOCAL_*` it still reads the
+      record without one. The CI latency is the dense stage's (15.6 ms p95);
+      the cross-encoder's own time is the one-core measurement above.
 
 **Prompt.**
 ```text
