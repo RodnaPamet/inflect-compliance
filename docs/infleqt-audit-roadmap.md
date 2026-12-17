@@ -247,6 +247,15 @@
   without an open audit, says so in its row and counts in no total, and a
   firm with no client counted shows no totals at all. Most overdue first;
   each row opens that client's audit dashboard on the audit it counted.
+- **The client dashboard** (4c). A client user's home carries their
+  dashboard above the request list. It counts the requests their scope shows
+  in every planned or in-progress audit together: waiting for an answer (open
+  or returned), overdue, due in the next 30 days, with the auditor and
+  accepted, and lists the returned requests and those due soon, soonest
+  first, each opening the request. A manager switches between the company's
+  requests (the default) and those asked of them, kept in the address; a
+  contributor's are always their own. With nothing asked in an open audit it
+  says so in words, never as zeros.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -356,6 +365,10 @@ only the requests asked of their company and a dashboard of them.
 | 86 | (4b) The firm dashboard lists the clients the Clients list gives the reader: every client for the firm's Owners and Admins, the assigned ones for staff. |
 | 87 | (4b) Each client is counted by its current audit, the newest planned or in progress; a client whose audits are all completed counts in no total. |
 | 88 | (4b) Firm totals (overdue, awaiting review, due in 30 days, open critical and high findings) above one row per client with the same figures, most overdue first, each opening that client's audit dashboard; drafts are not counted. |
+| 89 | (4c) A client user's dashboard sits above the request list on their home. |
+| 90 | (4c) A client manager switches between the company's requests (the default) and those asked of them, kept in the address; a contributor sees their own. |
+| 91 | (4c) The client dashboard counts every planned or in-progress audit together. |
+| 92 | (4c) It shows waiting for an answer, overdue, due in 30 days (listed), returned (listed, each linked), with the auditor and accepted. |
 
 ## Rules every step obeys
 
