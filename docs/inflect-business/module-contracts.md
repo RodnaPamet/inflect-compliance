@@ -405,6 +405,13 @@ stay in scope. See [journeys.md](journeys.md).
 
 ### D11. One task engine spans every module
 
+> **Reversed by owner decision 799 (2026-12-17, Islestone's sequence).** The
+> Islestone module keeps its own work-item engine, separate from `Task`; the
+> code and the guardrail below still hold the rule until pull request P1 of
+> [islestone-module.md](islestone-module.md) rewrites this section and
+> `tests/guardrails/module-task-engine.test.ts`. What the reversal does and
+> does not license is in that map, "799: D11 reversed".
+
 Owner decision, 2026-12-13: tasks are the glue between the modules, current
 and future, so they belong to Platform and are never forked per module.
 
