@@ -108,7 +108,7 @@ export async function clientRequestId(db: PrismaClient): Promise<string | null> 
 /** An ACTIVE Client of the seed's audit-firm client workspace. */
 export async function clientUserId(db: PrismaClient): Promise<string | null> {
     const row = await db.tenantMembership.findFirst({
-        where: { tenant: { slug: CLIENT_TENANT_SLUG }, role: 'CLIENT', status: 'ACTIVE' },
+        where: { tenant: { slug: CLIENT_TENANT_SLUG }, role: { equals: 'CLIENT' }, status: 'ACTIVE' },
         orderBy: { createdAt: 'asc' },
         select: { userId: true },
     });
