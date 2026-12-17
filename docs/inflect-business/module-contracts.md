@@ -270,6 +270,14 @@ stays isolated, and what each module may assume about the others.
   never a key) see it. Linking a conversation to an account changes only CRM's
   link, never the provider's mail, and bodies are kept only while the content
   switch is on: turning it off or revoking removes them.
+- **CRM replies through a reviewed outbox (P08.2).** A reply is stored and
+  queued, and the job that sends it asks again, under locks, whether its
+  author may still reply, the mailbox may still send and the recipient has
+  not asked not to be written to. The attempt is on record before the
+  provider is asked. An answer CRM cannot read as sent or as not sent leaves
+  the reply UNKNOWN, and nothing sends it again on a guess: its author or a
+  manager records what the mailbox shows. A bounce is a failed delivery, not
+  a withdrawal of consent.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
@@ -632,6 +640,11 @@ was queued.
     effect is idempotent on its own (one message per connection and provider
     id, the cursor moved only from the value it read), so a second run writes
     nothing twice, and the event is stamped once the run has finished.
+    CRM's reply sender (`crm-mail-reply-send`, P08.2) spans two
+    transactions too: it commits the reply SENDING before the provider is
+    asked, and stamps the event in the transaction that settles the answer.
+    Between the two the reply's own status holds the effect once (only a
+    QUEUED reply is sent), so a second run sends nothing.
   - *Policy revision.* Every event records `MODULE_POLICY_REVISION`, the
     revision of the module access rules its writer enforced, and so does every
     worker decision the registry logs. A dispatcher or worker running older

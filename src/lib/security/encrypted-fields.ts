@@ -790,6 +790,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // model's columns, as above.
     CrmMailThread: ['threadSubject'],
     CrmMailMessage: ['senderAddress', 'recipientAddresses', 'messageSubject', 'messageBody'],
+    // P08.2 — a reply written in the inbox: its recipient (matched only by
+    // the keyed hash beside it), subject and text (removed with the mailbox's
+    // content). Named apart from every other model's columns, as above.
+    CrmMailReply: ['replyRecipient', 'replySubject', 'replyBody'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

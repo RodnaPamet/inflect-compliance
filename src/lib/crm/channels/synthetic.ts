@@ -13,6 +13,16 @@
  *   - `+revoked`     authorize grants, and a probe answers GRANT_REVOKED
  * Any other address is granted.
  *
+ * A REPLY's recipient chooses how its send goes, by the recipient's `+tag`:
+ *   - `+refuse`      the send answers REFUSED
+ *   - `+unavailable` the send answers UNAVAILABLE
+ *   - `+timeout`     the send answers TIMEOUT (it may have been sent)
+ *   - `+bounce`      it is sent, and its delivery FAILED
+ *   - `+deferred`    it is sent, and its delivery stays PENDING
+ * Any other recipient is sent and DELIVERED. Sending needs a grant holding
+ * `MAIL_SEND`, else REFUSED. The provider keeps nothing of a sent message:
+ * its id carries what its delivery will be.
+ *
  * Its MAILBOX (P08.2) is kept by CRM in its own table and passed in as a
  * `SyntheticMailbox`: a list of messages in the order the provider received
  * them (`seq`, 1, 2, 3…). A cursor names the last place read. Messages removed
@@ -22,14 +32,19 @@
  */
 import { randomBytes } from 'crypto';
 import {
+    CHANNEL_DELIVERY_ASK_MAX,
     CHANNEL_MAIL_PAGE_MAX,
     CRM_CHANNEL_SCOPES,
     type ChannelAdapter,
     type ChannelFailure,
+    type ChannelMailDelivery,
     type ChannelMailMessage,
     type ChannelMailPage,
+    type ChannelMailReply,
+    type ChannelMailSent,
     type ChannelResult,
     type CrmChannelScope,
+    type CrmMailDeliveryStateName,
 } from './contract';
 
 /** A message in the synthetic mailbox, at its place in the list. */
@@ -129,6 +144,43 @@ export async function readSyntheticMail(
     };
 }
 
+const SENT_ID = /^syn-sent\.([dpf])\.[A-Za-z0-9_-]{8,64}$/;
+const DELIVERY_OF: Readonly<Record<string, CrmMailDeliveryStateName>> = { d: 'DELIVERED', p: 'PENDING', f: 'FAILED' };
+
+/** Send a reply for a grant: refused without MAIL_SEND; the recipient's tag chooses the rest. */
+export async function sendSyntheticMail(token: string, reply: ChannelMailReply): Promise<ChannelResult<ChannelMailSent>> {
+    const read = readSyntheticToken(token);
+    if (!read) return { ok: false, failure: 'UNEXPECTED_SHAPE' };
+    const failure = failureForTag(read.tag);
+    if (failure) return { ok: false, failure };
+    if (read.tag === 'revoked') return { ok: false, failure: 'GRANT_REVOKED' };
+    if (!read.scopes.includes('MAIL_SEND')) return { ok: false, failure: 'REFUSED' };
+    const tag = syntheticTag(reply.recipient);
+    if (tag === 'refuse') return { ok: false, failure: 'REFUSED' };
+    const recipientFailure = failureForTag(tag);
+    if (recipientFailure) return { ok: false, failure: recipientFailure };
+    const delivery = tag === 'bounce' ? 'f' : tag === 'deferred' ? 'p' : 'd';
+    return { ok: true, value: { providerMessageId: `syn-sent.${delivery}.${randomBytes(12).toString('base64url')}`, sentAt: new Date() } };
+}
+
+/** The delivery of messages the synthetic provider sent; an id it did not issue is not reported. */
+export async function syntheticMailDelivery(
+    token: string,
+    providerMessageIds: readonly string[],
+): Promise<ChannelResult<ChannelMailDelivery[]>> {
+    const read = readSyntheticToken(token);
+    if (!read) return { ok: false, failure: 'UNEXPECTED_SHAPE' };
+    const failure = failureForTag(read.tag);
+    if (failure) return { ok: false, failure };
+    if (read.tag === 'revoked') return { ok: false, failure: 'GRANT_REVOKED' };
+    const out: ChannelMailDelivery[] = [];
+    for (const id of providerMessageIds.slice(0, CHANNEL_DELIVERY_ASK_MAX)) {
+        const m = SENT_ID.exec(id);
+        if (m) out.push({ providerMessageId: id, state: DELIVERY_OF[m[1]] });
+    }
+    return { ok: true, value: out };
+}
+
 /**
  * The synthetic adapter reading `mailbox`. Each call goes through
  * `syntheticChannelAdapter`, so a test that replaces one of its operations
@@ -140,6 +192,8 @@ export function syntheticChannelAdapterWith(mailbox: SyntheticMailbox): ChannelA
         revoke: (token) => syntheticChannelAdapter.revoke(token),
         probe: (token) => syntheticChannelAdapter.probe(token),
         listMail: (token, request) => syntheticChannelAdapter.listMail(token, request, mailbox),
+        sendMail: (token, reply) => syntheticChannelAdapter.sendMail(token, reply),
+        mailDelivery: (token, ids) => syntheticChannelAdapter.mailDelivery(token, ids),
     };
 }
 
@@ -178,5 +232,11 @@ export const syntheticChannelAdapter: SyntheticChannelAdapter = {
     },
     async listMail(token, request, mailbox): Promise<ChannelResult<ChannelMailPage>> {
         return readSyntheticMail(token, request, mailbox);
+    },
+    async sendMail(token, reply): Promise<ChannelResult<ChannelMailSent>> {
+        return sendSyntheticMail(token, reply);
+    },
+    async mailDelivery(token, ids): Promise<ChannelResult<ChannelMailDelivery[]>> {
+        return syntheticMailDelivery(token, ids);
     },
 };

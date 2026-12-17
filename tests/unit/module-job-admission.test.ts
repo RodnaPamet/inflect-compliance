@@ -63,8 +63,8 @@ describe('moduleOfJobName', () => {
             .listRegistered()
             .filter((n) => n !== CRM_JOB && moduleOfJobName(n) !== null);
         // P04.1: CRM's first job, the consumer of its deal-stage events;
-        // P08.2: its mailbox synchronisation.
-        expect(moduleJobs).toEqual(['crm-deal-stage-changed', 'crm-channel-sync']);
+        // P08.2: its mailbox synchronisation and its reply outbox.
+        expect(moduleJobs).toEqual(['crm-deal-stage-changed', 'crm-channel-sync', 'crm-mail-reply-send']);
     });
 });
 

@@ -751,6 +751,11 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/mail-threads.ts reads one conversation\'s messages (equality on tenantId and threadId, ORDER ' +
         'BY sentAt, id, take 201), served by [tenantId, threadId, sentAt]; mail-sync.ts deduplicates a page by the ' +
         'unique [tenantId, connectionId, providerMessageId], at most 100 per page.',
+    CrmMailReply:
+        'usecases/crm/mail-replies.ts reads one conversation\'s replies (equality on tenantId and threadId, ORDER BY ' +
+        'createdAt DESC, id DESC, take 51), served by [tenantId, threadId, createdAt]; a mailbox\'s sent replies ' +
+        'awaiting delivery (equality on tenantId, connectionId and status, take 50), served by ' +
+        '[tenantId, connectionId, status]; a command by the unique [tenantId, commandId].',
     CrmChannelFixtureMessage:
         'usecases/crm/mail-sync.ts reads the synthetic mailbox of one connection (equality on tenantId and ' +
         'connectionId, seq after the cursor, ORDER BY seq, take one page), served by the unique ' +

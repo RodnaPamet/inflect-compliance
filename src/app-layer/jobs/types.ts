@@ -1026,6 +1026,8 @@ export interface JobPayloadMap {
     'crm-deal-stage-changed': ModuleEventJobPayload;
     /** Inflect Business P08.2: CRM reads one team mailbox into its inbox. */
     'crm-channel-sync': ModuleEventJobPayload;
+    /** Inflect Business P08.2: CRM sends one queued inbox reply. */
+    'crm-mail-reply-send': ModuleEventJobPayload;
     'sync-pull': SyncPullPayload;
     'compliance-snapshot': ComplianceSnapshotPayload;
     'sla-monitor': SlaMonitorPayload;
@@ -2152,6 +2154,15 @@ export const JOB_DEFAULTS: Record<JobName, {
         // Retried: every message is stored once per provider id and every
         // page is written only from the cursor it was read from, so a retry
         // of a run that failed part way writes nothing twice.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'crm-mail-reply-send': {
+        // Retried, and still never sent twice: a retry finds the reply no
+        // longer QUEUED once a run has claimed it, and leaves it. A reply
+        // claimed by a run that then failed reads UNKNOWN for a person.
         attempts: 3,
         backoff: { type: 'exponential', delay: 30_000 },
         removeOnComplete: 100,

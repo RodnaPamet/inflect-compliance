@@ -29,11 +29,13 @@ import {
     holdsCrmKey,
     isCrmMailReviewer,
     isRecordId,
+    mayReplyOnMailThread,
     visibleMailThreadWhere,
     visiblePersonWhere,
     visibleRecordWhere,
 } from './policy';
 import { staleVersion } from './records';
+import { listCrmMailRepliesInTx, type CrmMailReplyView } from './mail-replies';
 
 /** Conversations per page. */
 export const CRM_MAIL_THREAD_PAGE_MAX = 100;
@@ -63,7 +65,9 @@ const threadSelect = {
     lastInboundAt: true,
     messageCount: true,
     version: true,
-    connection: { select: { connectionLabel: true, assigneeUserIds: true, revokedAt: true } },
+    connection: {
+        select: { connectionLabel: true, assigneeUserIds: true, revokedAt: true, syncPausedAt: true, replyEnabledAt: true },
+    },
 } satisfies Prisma.CrmMailThreadSelect;
 
 type ThreadRow = Prisma.CrmMailThreadGetPayload<{ select: typeof threadSelect }>;
@@ -116,11 +120,16 @@ export interface CrmMailThreadCan {
     close: boolean;
     reopen: boolean;
     share: boolean;
+    /** Write a reply: the conversation is open, worked by the caller (or they manage the team), and its mailbox may send. */
+    reply: boolean;
 }
 
 export interface CrmMailThreadDetail extends CrmMailThreadItem {
     messages: CrmMailMessageItem[];
     messagesTruncated: boolean;
+    /** The replies written here, newest last. */
+    replies: CrmMailReplyView[];
+    repliesTruncated: boolean;
     can: CrmMailThreadCan;
 }
 
@@ -190,6 +199,12 @@ function canOf(ctx: RequestContext, row: ThreadRow): CrmMailThreadCan {
         close: row.status === 'OPEN',
         reopen: row.status === 'CLOSED',
         share: row.visibility === 'PRIVATE' && isCrmMailReviewer(ctx),
+        reply:
+            row.status === 'OPEN' &&
+            mayReplyOnMailThread(ctx, row.assigneeUserId) &&
+            row.connection.revokedAt === null &&
+            row.connection.syncPausedAt === null &&
+            row.connection.replyEnabledAt !== null,
     };
 }
 
@@ -269,7 +284,7 @@ function recipientsOf(value: string): string[] {
 }
 
 async function detailOf(db: PrismaTx, ctx: RequestContext, row: ThreadRow): Promise<CrmMailThreadDetail> {
-    const [names, messages] = await Promise.all([
+    const [names, messages, replies] = await Promise.all([
         linkedNames(db, ctx, [row]),
         db.crmMailMessage.findMany({
             where: { tenantId: ctx.tenantId, threadId: row.id },
@@ -286,6 +301,7 @@ async function detailOf(db: PrismaTx, ctx: RequestContext, row: ThreadRow): Prom
                 sentAt: true,
             },
         }),
+        listCrmMailRepliesInTx(db, ctx, row.id),
     ]);
     return {
         ...toItem(row, names),
@@ -300,6 +316,8 @@ async function detailOf(db: PrismaTx, ctx: RequestContext, row: ThreadRow): Prom
             sentAt: m.sentAt,
         })),
         messagesTruncated: messages.length > CRM_MAIL_MESSAGES_SHOWN,
+        replies: replies.replies,
+        repliesTruncated: replies.truncated,
         can: canOf(ctx, row),
     };
 }

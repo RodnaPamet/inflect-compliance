@@ -100,6 +100,43 @@ export interface ChannelMailPage {
 /** The most messages one page may ask for. */
 export const CHANNEL_MAIL_PAGE_MAX = 200;
 
+/**
+ * A reply to send from a mailbox (P08.2): one recipient, the conversation it
+ * belongs to and the message it answers, by the provider's ids.
+ */
+export interface ChannelMailReply {
+    providerThreadId: string;
+    inReplyToProviderMessageId: string;
+    recipient: string;
+    subject: string;
+    body: string;
+}
+
+/** What the provider says it did with a reply it accepted. */
+export interface ChannelMailSent {
+    providerMessageId: string;
+    sentAt: Date;
+}
+
+export const CRM_MAIL_DELIVERY_STATES = ['PENDING', 'DELIVERED', 'FAILED'] as const;
+export type CrmMailDeliveryStateName = (typeof CRM_MAIL_DELIVERY_STATES)[number];
+
+/** A sent message's delivery as the provider reports it. */
+export interface ChannelMailDelivery {
+    providerMessageId: string;
+    state: CrmMailDeliveryStateName;
+}
+
+/** The most sent messages one delivery question may name. */
+export const CHANNEL_DELIVERY_ASK_MAX = 100;
+
+/**
+ * Which failures of a send say the provider did NOT send it. Any other
+ * failure (no answer in time, an answer out of shape, a throw) leaves the
+ * outcome unknown: it may have been sent, and is never sent again on a guess.
+ */
+export const SEND_FAILURES_NOT_SENT: readonly ChannelFailure[] = ['REFUSED', 'GRANT_REVOKED', 'UNAVAILABLE'];
+
 export interface ChannelAdapter {
     /** Ask the provider for a grant on one address, naming every scope wanted. */
     authorize(input: { kind: CrmChannelKindName; address: string; scopes: readonly CrmChannelScope[] }): Promise<ChannelResult<ChannelGrant>>;
@@ -113,6 +150,17 @@ export interface ChannelAdapter {
      * it once.
      */
     listMail(token: string, request: { cursor: string | null; limit: number }): Promise<ChannelResult<ChannelMailPage>>;
+    /**
+     * Send one reply from the mailbox (P08.2); needs `MAIL_SEND`. A failure
+     * in `SEND_FAILURES_NOT_SENT` means it was not sent; any other answer but
+     * `ok` leaves the outcome unknown.
+     */
+    sendMail(token: string, reply: ChannelMailReply): Promise<ChannelResult<ChannelMailSent>>;
+    /**
+     * How far the messages it sent have got, by the provider's ids (at most
+     * `CHANNEL_DELIVERY_ASK_MAX`). A message it does not report is still pending.
+     */
+    mailDelivery(token: string, providerMessageIds: readonly string[]): Promise<ChannelResult<ChannelMailDelivery[]>>;
 }
 
 /** The scopes a connection holds, from its opt-ins. */

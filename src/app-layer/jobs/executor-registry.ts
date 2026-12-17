@@ -1077,6 +1077,38 @@ executorRegistry.register('crm-channel-sync', async (payload) => {
     );
 });
 
+// ── crm-mail-reply-send ──────────────────────────────────────────────
+//
+// Inflect Business P08.2. Sends one queued inbox reply, as one published
+// event from the CRM outbox asks, through the seam into
+// `src/lib/modules/crm/jobs`. The admission check above runs first. A reply
+// refused when the job asked again (the author's standing, the mailbox, a
+// suppressed recipient) or cancelled is the outbox working, reported as its
+// `outcome`; one the provider would not send is an ERROR without a retry;
+// one whose outcome is unknown waits for a person and is never retried.
+
+executorRegistry.register('crm-mail-reply-send', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, outboxEventId } = payload;
+    const { runCrmMailReplySend } = await import('@/lib/modules/crm/jobs');
+    const outcome = await runCrmMailReplySend(payload);
+    const sent = outcome === 'SENT' ? 1 : 0;
+    const providerFailed = outcome === 'FAILED' || outcome === 'UNKNOWN';
+    return makeResult(
+        'crm-mail-reply-send',
+        startedAt,
+        startMs,
+        1,
+        sent,
+        1 - sent,
+        { outcome, tenantId, outboxEventId },
+        providerFailed
+            ? { status: 'ERROR', errorMessage: `The inbox reply settled ${outcome}`, noRetry: true }
+            : { status: 'PASSED' },
+    );
+});
+
 // ── notification-dispatch ────────────────────────────────────────────
 
 executorRegistry.register('notification-dispatch', async (payload) => {

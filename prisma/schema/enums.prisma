@@ -2936,6 +2936,32 @@ enum CrmMailThreadStatus {
   CLOSED
 }
 
+/// Where a reply written in CRM's inbox stands (P08.2). Written QUEUED; the
+/// send job records SENDING before it asks the provider, then the answer
+/// settles it once: SENT, FAILED (refused at send or by the provider),
+/// SUPPRESSED (its recipient withdrew) or UNKNOWN (it may have been sent).
+/// An UNKNOWN reply is never sent again: a person says whether it went
+/// (RESOLVED_SENT, RESOLVED_NOT_SENT). Only a QUEUED reply may be CANCELLED.
+enum CrmMailReplyStatus {
+  QUEUED
+  SENDING
+  SENT
+  FAILED
+  SUPPRESSED
+  CANCELLED
+  UNKNOWN
+  RESOLVED_SENT
+  RESOLVED_NOT_SENT
+}
+
+/// A sent reply's delivery as the provider last reported it (P08.2):
+/// PENDING until it says DELIVERED or FAILED (a bounce), then final.
+enum CrmMailDeliveryState {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
 /// A customer or item link's standing (P07.2): one EFFECTIVE link per CRM
 /// record and per external id on a connection; a replaced or removed link is
 /// RETIRED, never deleted.

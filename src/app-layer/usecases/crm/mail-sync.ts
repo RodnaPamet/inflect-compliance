@@ -54,6 +54,7 @@ import type { SyntheticMailbox, SyntheticMailboxMessage } from '@/lib/crm/channe
 import { assertCrmChannelManager } from './policy';
 import { crmEmailHash } from './records';
 import { readChannelConnection, toChannelConnectionView, type CrmChannelConnectionView } from './channel-connections';
+import { checkCrmMailDeliveries } from './mail-replies';
 
 /** The job that reads a mailbox, one outbox event per request. */
 export const CRM_CHANNEL_SYNC_JOB = 'crm-channel-sync';
@@ -538,6 +539,9 @@ export async function syncCrmMailbox(ctx: RequestContext, connectionId: string):
     );
     if (recorded.count === 0) return done('OVERTAKEN');
     await logSync(ctx, connectionId, { ...result, outcome });
+    // The sent replies' delivery is asked about with each synchronisation; a
+    // question that fails waits for the next one and fails nothing here.
+    await checkCrmMailDeliveries(ctx, connectionId).catch(() => undefined);
     return done(outcome);
 }
 

@@ -195,11 +195,13 @@ describe('owners', () => {
         // first job, the consumer of its deal-stage events. No role or side
         // door belongs to a module yet. P04.2b gives CRM its section of the
         // one admin console (U24), behind the module gate like its root, and
-        // P04.2c the page of that section. A later phase that adds one widens
-        // this list in the same diff.
+        // P04.2c the page of that section. P08.2 adds the mailbox read and
+        // the reply sender. A later phase that adds one widens this list in
+        // the same diff.
         expect([...touching, ...files].sort()).toEqual([
             'jobs.crm-channel-sync',
             'jobs.crm-deal-stage-changed',
+            'jobs.crm-mail-reply-send',
             'routes.api:admin/crm',
             'routes.api:crm',
             'routes.api:erp',

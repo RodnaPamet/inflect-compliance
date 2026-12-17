@@ -75,6 +75,7 @@ model CrmChannelConnection {
   tenant          Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   mailThreads     CrmMailThread[]
   fixtureMessages CrmChannelFixtureMessage[]
+  mailReplies     CrmMailReply[]
 
   @@unique([tenantId, id])
   @@index([tenantId, kind, createdAt])
@@ -126,6 +127,7 @@ model CrmMailThread {
   account    CrmAccount?          @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: NoAction)
   person     CrmPerson?           @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
   messages   CrmMailMessage[]
+  replies    CrmMailReply[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, connectionId, providerThreadId])
@@ -162,12 +164,83 @@ model CrmMailMessage {
   sentAt             DateTime
   createdAt          DateTime         @default(now())
 
-  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  thread CrmMailThread @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: NoAction)
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  thread      CrmMailThread  @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: NoAction)
+  answeredBy  CrmMailReply[] @relation("CrmMailReplyAnswers")
+  sentReplies CrmMailReply[] @relation("CrmMailReplySent")
 
   @@unique([tenantId, id])
   @@unique([tenantId, connectionId, providerMessageId])
   @@index([tenantId, threadId, sentAt])
+}
+
+/// A reply a member writes on an inbox conversation (P08.2), held in CRM's
+/// outbox until the `crm-mail-reply-send` job sends it. Its recipient is the
+/// sender of the conversation's latest inbound message when it was written.
+/// The job asks again, AS THE AUTHOR, before sending: still a member who sees
+/// the conversation and works it, the mailbox still live, unpaused and allowed
+/// to send, and the recipient not suppressed. It records SENDING, and commits,
+/// before it asks the provider, so a process that dies mid-call leaves a
+/// record; the answer settles it once (see `CrmMailReplyStatus`). Nothing
+/// sends a reply twice: an UNKNOWN reply, or a SENDING one past its grace,
+/// waits for its author or a sales manager to say whether it went. A sent
+/// reply's copy is the OUTBOUND message it names, and its delivery is kept as
+/// the provider reports it. The recipient, subject and text are encrypted and
+/// in no audit row; the text is removed with the mailbox's other content.
+model CrmMailReply {
+  id                 String                @id @default(cuid())
+  tenantId           String
+  connectionId       String
+  threadId           String
+  /// The inbound message it answers.
+  inReplyToMessageId String
+  authorUserId       String
+  /// The reply command's id, unique per workspace, and the SHA-256 of what it asked.
+  commandId          String
+  commandFingerprint String
+  /// Whom it is sent to (encrypted) and that address's keyed hash, by which
+  /// its suppression is read.
+  replyRecipient     String
+  replyRecipientHash String
+  /// Its subject and plain text (encrypted); the text is removed
+  /// (`bodyRemovedAt`) when the mailbox's content is turned off or revoked.
+  replySubject       String
+  replyBody          String?
+  bodyRemovedAt      DateTime?
+  status             CrmMailReplyStatus    @default(QUEUED)
+  /// Why it did not plainly go, from a closed list: a refusal at send, the
+  /// provider's failure, a suppression, or why its outcome is unknown (kept
+  /// through the resolution).
+  outcomeCode        String?
+  /// When the send job claimed it, and when it settled.
+  sendingAt          DateTime?
+  settledAt          DateTime?
+  /// The provider's id for the sent message, and CRM's copy of it.
+  providerMessageId  String?
+  sentMessageId      String?
+  /// A sent reply's delivery, and when the provider was last asked.
+  deliveryState      CrmMailDeliveryState?
+  deliveryCheckedAt  DateTime?
+  cancelledByUserId  String?
+  /// Who said whether an UNKNOWN reply went, and when.
+  resolvedByUserId   String?
+  resolvedAt         DateTime?
+  version            Int                   @default(1)
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection  CrmChannelConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+  thread      CrmMailThread        @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: NoAction)
+  inReplyTo   CrmMailMessage       @relation("CrmMailReplyAnswers", fields: [tenantId, inReplyToMessageId], references: [tenantId, id], onDelete: NoAction)
+  sentMessage CrmMailMessage?      @relation("CrmMailReplySent", fields: [tenantId, sentMessageId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, threadId, createdAt])
+  @@index([tenantId, connectionId, status])
+  @@index([tenantId, inReplyToMessageId])
+  @@index([tenantId, sentMessageId])
 }
 
 /// The SYNTHETIC provider's own mailbox (P08.2): the messages it answers a
