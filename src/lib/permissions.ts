@@ -242,7 +242,10 @@ export type PermissionSet = {
      * whose deal they own, and no API-key scope carries it; `finance_review`
      * reads the finance queue of accepted quotes handed to finance and
      * releases an entry held for review (P06.3b), and no API-key scope
-     * carries it either.
+     * carries it either; `mail_review` reads and decides the team inbox's
+     * private review, the conversations whose sender matched more than one
+     * person or a private record (P08.2), on the mailboxes that name the
+     * member, and no API-key scope carries it.
      */
     crm: {
         view: boolean;
@@ -254,6 +257,7 @@ export type PermissionSet = {
         deals_manage: boolean;
         quotes_approve: boolean;
         finance_review: boolean;
+        mail_review: boolean;
     };
     admin: {
         view: boolean;
@@ -640,7 +644,7 @@ export const PERMISSION_SCHEMA: Record<keyof PermissionSet, string[]> = {
     audits: ['view', 'manage', 'freeze', 'share', 'workpaper_view', 'fieldwork'],
     reports: ['view', 'export', 'schedule_external'],
     erp: ['payroll_view', 'bank_view', 'treasury_view'],
-    crm: ['view', 'leads_manage', 'accounts_manage', 'team_manage', 'import', 'forms_manage', 'deals_manage', 'quotes_approve', 'finance_review'],
+    crm: ['view', 'leads_manage', 'accounts_manage', 'team_manage', 'import', 'forms_manage', 'deals_manage', 'quotes_approve', 'finance_review', 'mail_review'],
     admin: [
         'view', 'manage', 'members', 'sso', 'scim',
         'tenant_lifecycle', 'owner_management',
@@ -811,7 +815,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 // Explicit false (U20): an OWNER or ADMIN sees no payroll, bank or
                 // treasury data until an OWNER grants the key to their membership.
                 erp: { payroll_view: false, bank_view: false, treasury_view: false },
-                crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: true, import: true, forms_manage: true, deals_manage: true, quotes_approve: true, finance_review: true },
+                crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: true, import: true, forms_manage: true, deals_manage: true, quotes_approve: true, finance_review: true, mail_review: true },
                 admin: {
                     view: true, manage: true, members: true, sso: true, scim: true,
                     tenant_lifecycle: true, owner_management: true,
@@ -852,7 +856,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 // Explicit false (U20): an OWNER or ADMIN sees no payroll, bank or
                 // treasury data until an OWNER grants the key to their membership.
                 erp: { payroll_view: false, bank_view: false, treasury_view: false },
-                crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: true, import: true, forms_manage: true, deals_manage: true, quotes_approve: true, finance_review: true },
+                crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: true, import: true, forms_manage: true, deals_manage: true, quotes_approve: true, finance_review: true, mail_review: true },
                 admin: {
                     view: true, manage: true, members: true, sso: true, scim: true,
                     // Explicit false: ADMIN is NOT the tenant owner.
@@ -920,7 +924,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: false },
                 erp: { payroll_view: false, bank_view: false, treasury_view: false },
-                crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: false, import: false, forms_manage: false, deals_manage: true, quotes_approve: false, finance_review: false },
+                crm: { view: true, leads_manage: true, accounts_manage: true, team_manage: false, import: false, forms_manage: false, deals_manage: true, quotes_approve: false, finance_review: false, mail_review: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: false, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: false, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };
         case 'AUDITOR':
@@ -952,7 +956,7 @@ export function getPermissionsForRole(role: Role): PermissionSet {
                 audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: true, fieldwork: true },
                 reports: { view: true, export: true, schedule_external: false },
                 erp: { payroll_view: false, bank_view: false, treasury_view: false },
-                crm: { view: false, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false },
+                crm: { view: false, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false },
                 admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: true, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: true, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
             };
         case 'READER':
@@ -1064,7 +1068,7 @@ function readerPermissions(): PermissionSet {
         audits: { view: true, manage: false, freeze: false, share: false, workpaper_view: false, fieldwork: false },
         reports: { view: true, export: false, schedule_external: false },
         erp: { payroll_view: false, bank_view: false, treasury_view: false },
-        crm: { view: true, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false },
+        crm: { view: true, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false },
         admin: { view: false, manage: false, members: false, sso: false, scim: false, tenant_lifecycle: false, owner_management: false, compliance_dsar_view: false, compliance_dsar_manage: false, agent_registry: false, agent_registry_view: false, agent_tool_exposure: false, agent_policy_card: false, agent_kill_switch: false, agent_external_tools: false, agent_harness_ingest: false, integrations_ingest: false, agent_rules_ingest: false, agent_probes_ingest: false, agent_ownership: false, agent_skill_review: false, agent_skill_author: false },
     };
 }

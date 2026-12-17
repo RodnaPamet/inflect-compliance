@@ -1024,6 +1024,8 @@ export interface JobPayloadMap {
     'task-reminder-rebuild': TaskReminderRebuildPayload;
     /** Inflect Business P04.1: CRM applies one published deal-stage event. */
     'crm-deal-stage-changed': ModuleEventJobPayload;
+    /** Inflect Business P08.2: CRM reads one team mailbox into its inbox. */
+    'crm-channel-sync': ModuleEventJobPayload;
     'sync-pull': SyncPullPayload;
     'compliance-snapshot': ComplianceSnapshotPayload;
     'sla-monitor': SlaMonitorPayload;
@@ -2143,6 +2145,15 @@ export const JOB_DEFAULTS: Record<JobName, {
         // applies the event once.
         attempts: 5,
         backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+    },
+    'crm-channel-sync': {
+        // Retried: every message is stored once per provider id and every
+        // page is written only from the cursor it was read from, so a retry
+        // of a run that failed part way writes nothing twice.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
         removeOnComplete: 100,
         removeOnFail: 500,
     },

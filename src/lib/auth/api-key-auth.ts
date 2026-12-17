@@ -204,7 +204,8 @@ const SCOPE_ACTION_MAP: Record<string, Record<string, string[]>> = {
     // person's act, and the quote decision usecase refuses a key whatever it
     // holds, so no named scope carries it. `finance_review` (P06.3b) is in
     // no group either: reading the finance queue and releasing a held entry
-    // is finance's own review, and those usecases refuse a key.
+    // is finance's own review, and those usecases refuse a key. Nor is
+    // `mail_review` (P08.2): private mail is read by a named person only.
     crm:        { read: ['view'], write: ['leads_manage', 'accounts_manage', 'deals_manage'], admin: ['team_manage', 'import', 'forms_manage'] },
     // `external_tools` is its OWN action, not part of `write`. The permission
     // it carries decides whether this credential may leave the tenant at all —

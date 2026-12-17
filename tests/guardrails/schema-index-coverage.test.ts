@@ -742,6 +742,19 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/channel-connections.ts lists a workspace\'s connections (equality on tenantId, live ones at ' +
         'most 20 by a creation limit, revoked ones only on request, take 200), served by [tenantId, kind, createdAt]; ' +
         'an address is checked by the partial unique live index on [tenantId, kind, channelAddressHash].',
+    CrmMailThread:
+        'usecases/crm/mail-threads.ts lists the conversations of the mailboxes a member is named on (equality on ' +
+        'tenantId, a connection join and a view, ORDER BY lastMessageAt DESC, id DESC, take 101), served by ' +
+        '[tenantId, connectionId, lastMessageAt], with [tenantId, assigneeUserId] for "mine"; mail-sync.ts reads a ' +
+        'page\'s threads by the unique [tenantId, connectionId, providerThreadId], at most 100 per page.',
+    CrmMailMessage:
+        'usecases/crm/mail-threads.ts reads one conversation\'s messages (equality on tenantId and threadId, ORDER ' +
+        'BY sentAt, id, take 201), served by [tenantId, threadId, sentAt]; mail-sync.ts deduplicates a page by the ' +
+        'unique [tenantId, connectionId, providerMessageId], at most 100 per page.',
+    CrmChannelFixtureMessage:
+        'usecases/crm/mail-sync.ts reads the synthetic mailbox of one connection (equality on tenantId and ' +
+        'connectionId, seq after the cursor, ORDER BY seq, take one page), served by the unique ' +
+        '[tenantId, connectionId, seq].',
     CrmAccountingCustomerLink:
         'usecases/crm/accounting-links.ts lists one connection\'s links (equality on tenantId, connectionId and ' +
         'state, keyset paged by linkedAt and id, take 101), served by [tenantId, connectionId, state]; one account\'s ' +

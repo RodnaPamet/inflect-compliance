@@ -259,6 +259,17 @@ stays isolated, and what each module may assume about the others.
   at the provider and freezes the connection. The only provider is a
   synthetic one inside Inflect: each real mailbox or calendar provider is a
   new sub-processor with its own notice window, so none is contacted.
+- **CRM reads a team mailbox into a shared inbox, and keeps private mail
+  private (P08.2).** A manager asks for a mailbox to be read; the workspace's
+  system principal reads it through CRM's outbox, page by page, and asks again
+  before writing each page whether the connection is still live, unpaused and
+  holding the same grant, so a revocation stops a read already under way. The
+  same message read again is stored once. A conversation whose other side is a
+  private record, or an address CRM cannot tell apart, is private: only the
+  mailbox's reviewers of private mail (`crm.mail_review`, OWNER and ADMIN,
+  never a key) see it. Linking a conversation to an account changes only CRM's
+  link, never the provider's mail, and bodies are kept only while the content
+  switch is on: turning it off or revoking removes them.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.
@@ -614,7 +625,13 @@ was queued.
   - *Applied once.* The consumer reloads the record under the context the
     registry admitted and calls `consumeModuleEventInTx` in the transaction of
     its effect; a second run (a retry, a duplicate delivery) finds it stamped
-    and rolls its effect back.
+    and rolls its effect back. One consumer stamps AFTER its effect instead:
+    CRM's mailbox synchronisation (`crm-channel-sync`, P08.2) reads a
+    provider page by page outside any transaction and writes each page in a
+    transaction of its own, so no one transaction holds the whole effect. Its
+    effect is idempotent on its own (one message per connection and provider
+    id, the cursor moved only from the value it read), so a second run writes
+    nothing twice, and the event is stamped once the run has finished.
   - *Policy revision.* Every event records `MODULE_POLICY_REVISION`, the
     revision of the module access rules its writer enforced, and so does every
     worker decision the registry logs. A dispatcher or worker running older

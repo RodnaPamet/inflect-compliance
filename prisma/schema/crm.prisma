@@ -46,6 +46,7 @@ model CrmAccount {
   deals          CrmDeal[]
   privateNotes   CrmPrivateNote[]
   accountingLinks CrmAccountingCustomerLink[]
+  mailThreads     CrmMailThread[]
 
   @@unique([tenantId, id])
   @@index([tenantId, updatedAt])
@@ -83,6 +84,7 @@ model CrmPerson {
   convertedLeads CrmLead[]          @relation("CrmLeadConvertedPerson")
   timeline       CrmTimelineEvent[]
   importAliases  CrmImportAlias[]
+  mailThreads    CrmMailThread[]
 
   @@unique([tenantId, id])
   @@index([tenantId, updatedAt])

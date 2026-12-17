@@ -159,9 +159,11 @@ describe('an executor that computes a refusal must report one', () => {
             // 66 since `client-request-digest` (Infleqt Audit 3e part 2), which
             // refuses nothing: a reader with nothing waiting is the summary
             // working, counted in `skippedNothingWaiting`.
-            callSites: 66,
+            // 67 since `crm-channel-sync` (P08.2), which passes its outcome:
+            // ERROR when the mailbox provider failed, PASSED otherwise.
+            callSites: 67,
             carryingASignal: 15,
-            withoutASignal: 51,
+            withoutASignal: 52,
         });
     });
 

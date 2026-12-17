@@ -12,15 +12,52 @@
  *   - `+timeout`     every call answers TIMEOUT
  *   - `+revoked`     authorize grants, and a probe answers GRANT_REVOKED
  * Any other address is granted.
+ *
+ * Its MAILBOX (P08.2) is kept by CRM in its own table and passed in as a
+ * `SyntheticMailbox`: a list of messages in the order the provider received
+ * them (`seq`, 1, 2, 3…). A cursor names the last place read. Messages removed
+ * from the front of the list (the provider keeping less) expire a cursor that
+ * pointed before them, as a real provider's history does. Without a mailbox
+ * it reads as empty.
  */
 import { randomBytes } from 'crypto';
 import {
+    CHANNEL_MAIL_PAGE_MAX,
     CRM_CHANNEL_SCOPES,
     type ChannelAdapter,
     type ChannelFailure,
+    type ChannelMailMessage,
+    type ChannelMailPage,
     type ChannelResult,
     type CrmChannelScope,
 } from './contract';
+
+/** A message in the synthetic mailbox, at its place in the list. */
+export interface SyntheticMailboxMessage extends Omit<ChannelMailMessage, 'body'> {
+    seq: number;
+    body: string | null;
+}
+
+/** Where the synthetic provider keeps a connection's messages (CRM's own table). */
+export interface SyntheticMailbox {
+    /**
+     * Up to `take` messages after place `afterSeq`, in order, and the first
+     * place still kept (null when the mailbox is empty).
+     */
+    read(afterSeq: number, take: number): Promise<{ messages: SyntheticMailboxMessage[]; firstSeq: number | null }>;
+}
+
+const MAIL_CURSOR = /^syn-mail\.(0|[1-9][0-9]{0,8})$/;
+
+/** The place a synthetic cursor names, or null when it is not one. */
+export function readSyntheticMailCursor(cursor: string): number | null {
+    const m = MAIL_CURSOR.exec(cursor);
+    return m ? Number(m[1]) : null;
+}
+
+export function syntheticMailCursor(seq: number): string {
+    return `syn-mail.${seq}`;
+}
 
 const TOKEN_PREFIX = 'syn1.';
 const SCOPE_SET = new Set<string>(CRM_CHANNEL_SCOPES);
@@ -60,7 +97,62 @@ export function readSyntheticToken(token: string): { scopes: CrmChannelScope[]; 
     }
 }
 
-export const syntheticChannelAdapter: ChannelAdapter = {
+/** Read the synthetic mailbox for a grant: metadata always, a body only with MAIL_CONTENT. */
+export async function readSyntheticMail(
+    token: string,
+    request: { cursor: string | null; limit: number },
+    mailbox: SyntheticMailbox | undefined,
+): Promise<ChannelResult<ChannelMailPage>> {
+    const read = readSyntheticToken(token);
+    if (!read) return { ok: false, failure: 'UNEXPECTED_SHAPE' };
+    const failure = failureForTag(read.tag);
+    if (failure) return { ok: false, failure };
+    if (read.tag === 'revoked') return { ok: false, failure: 'GRANT_REVOKED' };
+    if (!read.scopes.includes('MAIL_METADATA')) return { ok: false, failure: 'REFUSED' };
+    const after = request.cursor === null ? 0 : readSyntheticMailCursor(request.cursor);
+    if (after === null) return { ok: false, failure: 'CURSOR_EXPIRED' };
+    const limit = Math.max(1, Math.min(CHANNEL_MAIL_PAGE_MAX, Math.trunc(request.limit)));
+    if (!mailbox) return { ok: true, value: { messages: [], nextCursor: syntheticMailCursor(after), more: false } };
+    const { messages, firstSeq } = await mailbox.read(after, limit + 1);
+    // The messages just after a held cursor are no longer kept: it has expired.
+    // A read from the start begins at the first message still kept.
+    if (request.cursor !== null && firstSeq !== null && firstSeq > after + 1) return { ok: false, failure: 'CURSOR_EXPIRED' };
+    const page = messages.slice(0, limit);
+    const content = read.scopes.includes('MAIL_CONTENT');
+    return {
+        ok: true,
+        value: {
+            messages: page.map(({ seq: _seq, body, ...m }) => ({ ...m, recipients: [...m.recipients], body: content ? body : null })),
+            nextCursor: syntheticMailCursor(page.length > 0 ? page[page.length - 1].seq : after),
+            more: messages.length > limit,
+        },
+    };
+}
+
+/**
+ * The synthetic adapter reading `mailbox`. Each call goes through
+ * `syntheticChannelAdapter`, so a test that replaces one of its operations
+ * replaces it here too.
+ */
+export function syntheticChannelAdapterWith(mailbox: SyntheticMailbox): ChannelAdapter {
+    return {
+        authorize: (input) => syntheticChannelAdapter.authorize(input),
+        revoke: (token) => syntheticChannelAdapter.revoke(token),
+        probe: (token) => syntheticChannelAdapter.probe(token),
+        listMail: (token, request) => syntheticChannelAdapter.listMail(token, request, mailbox),
+    };
+}
+
+/** The synthetic adapter, whose mailbox read takes the mailbox it reads. */
+export interface SyntheticChannelAdapter extends ChannelAdapter {
+    listMail(
+        token: string,
+        request: { cursor: string | null; limit: number },
+        mailbox?: SyntheticMailbox,
+    ): Promise<ChannelResult<ChannelMailPage>>;
+}
+
+export const syntheticChannelAdapter: SyntheticChannelAdapter = {
     async authorize({ address, scopes }): Promise<ChannelResult<{ token: string; scopes: CrmChannelScope[] }>> {
         const tag = syntheticTag(address);
         const failure = failureForTag(tag);
@@ -83,5 +175,8 @@ export const syntheticChannelAdapter: ChannelAdapter = {
         if (failure) return { ok: false, failure };
         if (read.tag === 'revoked') return { ok: false, failure: 'GRANT_REVOKED' };
         return { ok: true, value: { scopes: read.scopes } };
+    },
+    async listMail(token, request, mailbox): Promise<ChannelResult<ChannelMailPage>> {
+        return readSyntheticMail(token, request, mailbox);
     },
 };

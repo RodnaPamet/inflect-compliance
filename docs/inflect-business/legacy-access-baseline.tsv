@@ -378,6 +378,7 @@ api	admin/crm/channels/[connectionId]	GET	REFUSE	REFUSE	REFUSE
 api	admin/crm/channels/[connectionId]	PATCH	REFUSE	REFUSE	REFUSE
 api	admin/crm/channels/[connectionId]/check	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/channels/[connectionId]/revoke	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/channels/[connectionId]/sync	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines/[pipelineId]/stage-order	PUT	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines/[pipelineId]/stages	POST	REFUSE	REFUSE	REFUSE
@@ -799,6 +800,14 @@ api	crm/imports/[importId]/reversal	POST	REFUSE	REFUSE	REFUSE
 api	crm/imports/[importId]/rows	GET	REFUSE	REFUSE	REFUSE
 api	crm/imports/[importId]/rows/[rowId]/decision	PUT	REFUSE	REFUSE	REFUSE
 api	crm/imports/[importId]/status	POST	REFUSE	REFUSE	REFUSE
+api	crm/inbox/threads	GET	REFUSE	REFUSE	REFUSE
+api	crm/inbox/threads/[threadId]	GET	REFUSE	REFUSE	REFUSE
+api	crm/inbox/threads/[threadId]/assign	POST	REFUSE	REFUSE	REFUSE
+api	crm/inbox/threads/[threadId]/close	POST	REFUSE	REFUSE	REFUSE
+api	crm/inbox/threads/[threadId]/link	POST	REFUSE	REFUSE	REFUSE
+api	crm/inbox/threads/[threadId]/reopen	POST	REFUSE	REFUSE	REFUSE
+api	crm/inbox/threads/[threadId]/share	POST	REFUSE	REFUSE	REFUSE
+api	crm/inbox/threads/[threadId]/unlink	POST	REFUSE	REFUSE	REFUSE
 api	crm/leads	GET	REFUSE	REFUSE	REFUSE
 api	crm/leads	POST	REFUSE	REFUSE	REFUSE
 api	crm/leads/[leadId]	GET	REFUSE	REFUSE	REFUSE

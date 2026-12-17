@@ -270,6 +270,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // P08.1 — another workspace holding CRM reads, changes, checks and
     // revokes none of A's mailbox and calendar connections.
     CrmChannelConnection: 'tests/integration/crm-channel-connections.test.ts',
+    // P08.2 — another workspace holding CRM synchronises into, reads, triages
+    // and lists none of A's conversations, messages or test mailbox.
+    CrmMailThread: 'tests/integration/crm-mail-sync.test.ts',
+    CrmMailMessage: 'tests/integration/crm-mail-sync.test.ts',
+    CrmChannelFixtureMessage: 'tests/integration/crm-mail-sync.test.ts',
     // P07.3 — another workspace holding CRM issues, reads and reconciles
     // nothing of A's, and its synthetic book holds none of A's invoices.
     CrmInvoiceAttempt: 'tests/integration/crm-invoice-issue.test.ts',

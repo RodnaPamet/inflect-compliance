@@ -1044,6 +1044,39 @@ executorRegistry.register('crm-deal-stage-changed', async (payload) => {
     });
 });
 
+// ── crm-channel-sync ─────────────────────────────────────────────────
+//
+// Inflect Business P08.2. Reads one team mailbox into CRM's inbox, as one
+// published request from the CRM outbox asks, through the seam into
+// `src/lib/modules/crm/jobs`. The admission check above runs first, so a
+// workspace that no longer holds CRM reads nothing. A revoked, paused or
+// overtaken connection is the synchronisation stopping as it should, reported
+// as its `outcome`; a provider that failed is recorded on the connection and
+// reported as an ERROR without a retry (the next request reads it again); a
+// failure of our own throws and is retried, which writes nothing twice.
+
+executorRegistry.register('crm-channel-sync', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, outboxEventId } = payload;
+    const { runCrmChannelSync } = await import('@/lib/modules/crm/jobs');
+    const outcome = await runCrmChannelSync(payload);
+    const read = outcome === 'SYNCED' || outcome === 'MORE_TO_READ' ? 1 : 0;
+    const providerFailed = outcome === 'PROVIDER_FAILED' || outcome === 'GRANT_REVOKED';
+    return makeResult(
+        'crm-channel-sync',
+        startedAt,
+        startMs,
+        1,
+        read,
+        1 - read,
+        { outcome, tenantId, outboxEventId },
+        providerFailed
+            ? { status: 'ERROR', errorMessage: `The mailbox provider answered ${outcome}`, noRetry: true }
+            : { status: 'PASSED' },
+    );
+});
+
 // ── notification-dispatch ────────────────────────────────────────────
 
 executorRegistry.register('notification-dispatch', async (payload) => {

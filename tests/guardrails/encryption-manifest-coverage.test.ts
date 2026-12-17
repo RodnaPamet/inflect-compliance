@@ -123,6 +123,15 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'The accepted revision\'s content hash a finance queue entry was offered on (Inflect Business P06.3b): ' +
         'an identifier, never the content. Plaintext because the intent trigger compares it with the ' +
         'revision\'s own hash by equality, and the entry is reconciled against the revision and the PDF by it.',
+    'CrmMailThread.privateReason':
+        'Why a sales conversation is private (Inflect Business P08.2): a code from a closed list (AMBIGUOUS_SENDER, ' +
+        'PRIVATE_RECORD) that a CHECK pins, set only by the mailbox synchronisation, never free text. The ' +
+        'conversation\'s subject and its messages\' addresses and bodies are the encrypted columns.',
+    'CrmChannelFixtureMessage.fixtureBody':
+        'The SYNTHETIC mailbox provider\'s own store (Inflect Business P08.2): it stands in for a provider\'s ' +
+        'mailbox, holds only test and seed messages, and no application path writes it (the usecases only read ' +
+        'it, through the synthetic adapter). What CRM keeps from it is CrmMailMessage.messageBody, which is ' +
+        'encrypted. A real provider is a new sub-processor and keeps its mail at the provider, not here.',
     'CrmInvoiceIntent.holdReasonCode':
         'Why a finance queue entry is held (Inflect Business P06.3b): a code from a closed list (PRICE_ERROR, ' +
         'TAX_ERROR, BUYER_DETAILS, DUPLICATE, CUSTOMER_CHANGE, OTHER) that a CHECK pins, never free text; the ' +
