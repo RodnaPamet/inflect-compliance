@@ -36,6 +36,7 @@ const READERS: Readonly<Record<string, string>> = {
     'src/lib/audit-evidence-requests/rules.ts': 'the evidence-request rules: a requester is on the floor; drafts are for the floor (#6038)',
     'src/app/t/[tenantSlug]/(app)/audits/requests/page.tsx': 'someone off the floor starts on the requests asked of them (#6039)',
     'src/app/t/[tenantSlug]/(app)/audits/requests/import/page.tsx': 'only people doing fieldwork import evidence requests (#6039)',
+    'src/app-layer/usecases/audit-dashboard.ts': 'the audit dashboard counts drafts only for the floor, as the request list shows them (#6242)',
 };
 
 function sourceFiles(): string[] {

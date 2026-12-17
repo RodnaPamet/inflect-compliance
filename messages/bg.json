@@ -24331,5 +24331,38 @@
     "runDidNotFinish": "Изпълнението не приключи.",
     "proposalsWaiting": "{count, plural, one {# предложена промяна очаква} other {# предложени промени очакват}} преглед в Inflect. Нищо не е променено, докато някой не я одобри.",
     "openRun": "Отворете изпълнението: {url}"
+  },
+  "auditDashboard": {
+    "title": "Табло на одита",
+    "description": "{audit} · {status}",
+    "pickAudit": "Изберете одит",
+    "noAuditTitle": "Още няма одит",
+    "noAuditDescription": "Този клиент още няма одит.",
+    "noAuditBody": "Отворете одит за този клиент и неговите искания и констатации ще се появят тук.",
+    "openAudits": "Към одитите",
+    "auditStatus": {
+      "PLANNED": "Планиран",
+      "IN_PROGRESS": "В ход",
+      "COMPLETED": "Завършен",
+      "CANCELLED": "Отменен"
+    },
+    "kpi": {
+      "total": "Искания",
+      "awaitingReview": "Очакват вашия преглед",
+      "awaitingReviewHint": "Изпратени от клиента",
+      "overdue": "Просрочени",
+      "overdueHint": "Отворени или върнати, с изтекъл срок",
+      "upcoming": "Със срок в следващите {days} дни",
+      "upcomingHint": "Отворени или върнати"
+    },
+    "byStatusTitle": "Искания по състояние",
+    "noRequests": "В този одит още няма искания",
+    "findingsTitle": "Отворени констатации по сериозност",
+    "noOpenFindings": "В този одит няма отворени констатации",
+    "closedFindings": "Затворени констатации: {count}",
+    "findingsHidden": "Вашата роля не показва констатации.",
+    "upcomingTitle": "Със срок в следващите {days} дни",
+    "noUpcoming": "Нищо отворено или върнато няма срок в следващите {days} дни",
+    "upcomingMore": "Още {count} със срок в този период."
   }
 }
