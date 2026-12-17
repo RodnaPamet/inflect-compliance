@@ -55,6 +55,22 @@ jest.mock('@/app/t/[tenantSlug]/(app)/dashboard/AgenticGovernanceCard', () => ({
     },
 }));
 
+// Infleqt Audit 4a: the page asks the workspace's edition first.
+let mockEdition: 'COMPLIANCE' | 'AUDIT' = 'COMPLIANCE';
+jest.mock('@/lib/edition/tenant-edition', () => ({
+    readTenantEdition: jest.fn(async () => mockEdition),
+}));
+const mockAuditDashboard = jest.fn(async () => ({ stub: 'audit-dashboard' }));
+jest.mock('@/app-layer/usecases/audit-dashboard', () => ({
+    getAuditDashboard: (...args: unknown[]) => mockAuditDashboard(...(args as [])),
+}));
+jest.mock('@/app/t/[tenantSlug]/(app)/dashboard/AuditDashboardClient', () => ({
+    __esModule: true,
+    default: function AuditDashboardClient() {
+        return null;
+    },
+}));
+
 import DashboardPage from '@/app/t/[tenantSlug]/(app)/dashboard/page';
 import RecentActivityCard from '@/app/t/[tenantSlug]/(app)/dashboard/RecentActivityCard';
 
@@ -74,6 +90,7 @@ async function renderPageFor(role: string): Promise<AnyElement> {
     mockCtx = makeRequestContext(role, { tenantSlug: 'acme' });
     return (await DashboardPage({
         params: Promise.resolve({ tenantSlug: 'acme' }),
+        searchParams: Promise.resolve({}),
     })) as AnyElement;
 }
 
@@ -130,5 +147,22 @@ describe('Quick-add links follow the create routes', () => {
     it.each(['READER', 'AUDITOR', 'AI_ADMIN'])('%s is offered none', async (role) => {
         const page = await renderPageFor(role);
         expect(page.props.quickAdds).toEqual({ risk: false, evidence: false, policy: false });
+    });
+});
+
+describe('an audit-edition workspace (Infleqt Audit 4a, decision 81)', () => {
+    afterEach(() => {
+        mockEdition = 'COMPLIANCE';
+    });
+
+    it('renders the audit dashboard for the audit the URL names, and no executive payload', async () => {
+        mockEdition = 'AUDIT';
+        mockCtx = makeRequestContext('AUDITOR', { tenantSlug: 'acme' });
+        const el = (await DashboardPage({
+            params: Promise.resolve({ tenantSlug: 'acme' }),
+            searchParams: Promise.resolve({ audit: 'a-25' }),
+        })) as AnyElement;
+        expect(el.props).toEqual({ tenantSlug: 'acme', data: { stub: 'audit-dashboard' } });
+        expect(mockAuditDashboard).toHaveBeenCalledWith(mockCtx, { auditId: 'a-25' });
     });
 });

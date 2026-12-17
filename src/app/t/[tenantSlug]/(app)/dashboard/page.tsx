@@ -19,6 +19,13 @@ import AgenticGovernanceCard from './AgenticGovernanceCard';
 import { dashboardQuickAddGates, mayReadRecentActivity } from './dashboard-gates';
 import { Card } from '@/components/ui/card';
 import { getTranslations } from 'next-intl/server';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { getAuditDashboard } from '@/app-layer/usecases/audit-dashboard';
+import nextDynamic from 'next/dynamic';
+
+// Its own chunk: an audit-edition workspace is the only one that renders it, so
+// the picker and charts never weigh on every other workspace's dashboard.
+const AuditDashboardClient = nextDynamic(() => import('./AuditDashboardClient'));
 
 export const dynamic = 'force-dynamic';
 
@@ -39,12 +46,25 @@ export const dynamic = 'force-dynamic';
  */
 export default async function DashboardPage({
     params,
+    searchParams,
 }: {
     params: Promise<{ tenantSlug: string }>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const { tenantSlug } = await params;
-    const t = await getTranslations('dashboard');
     const ctx = await getTenantCtx({ tenantSlug });
+
+    // An audit-edition workspace's dashboard is the audit dashboard for one
+    // client (Infleqt Audit 4a, decision 81), read fresh: its figures are a
+    // handful of counts, and a request moved a moment ago must show.
+    if ((await readTenantEdition({ tenantId: ctx.tenantId })) === 'AUDIT') {
+        const sp = await searchParams;
+        const auditId = typeof sp.audit === 'string' && sp.audit ? sp.audit : null;
+        const data = await getAuditDashboard(ctx, { auditId });
+        return <AuditDashboardClient tenantSlug={tenantSlug} data={data} />;
+    }
+
+    const t = await getTranslations('dashboard');
 
     // One parallel batch. Trends and the posture summary are best-effort:
     // a fresh tenant has neither yet, and the client renders their empty

@@ -223,6 +223,16 @@
   its own request: not through another request, not by somebody the request
   is not shared with, and not through the general evidence routes, which a
   client user is refused outright.
+- **The audit dashboard** (4a). In an audit firm's client workspace the
+  workspace dashboard is the dashboard of one audit: the newest one planned or
+  in progress, or another chosen from a picker that keeps the choice in the
+  address. It counts that audit's requests by status (drafts only for
+  somebody doing fieldwork, as the request list shows them), the overdue ones
+  (open or returned, past their due date), those waiting for the auditor's
+  review, and those due in the next 30 days, soonest first; and the audit's
+  open findings by severity, with the closed ones counted beside them. Each
+  request figure opens the request list filtered to what it counted. A client
+  with no audit yet is told so, never shown a dashboard of zeros.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -324,6 +334,10 @@ only the requests asked of their company and a dashboard of them.
 | 78 | (3H) When the virus scan flags an upload, only the client user uploading is told, plainly, that the file was not kept. Auditors are not notified; the audit log records it as before. |
 | 79 | (3H) When the virus scanner cannot be reached, the upload is kept and shown to the client and the auditors as waiting for its safety check; in strict mode nobody can open it until a check clears it. |
 | 80 | (3H) The browser test of the whole exchange runs on every pull request, in the normal E2E suite. |
+| 81 | (4a) In an audit firm's client workspace the workspace dashboard is the audit dashboard; Inflect Compliance keeps its dashboard. |
+| 82 | (4a) The dashboard shows one audit: the newest planned or in progress by default, any other from a picker kept in the address. |
+| 83 | (4a) Findings by severity are the audit's open findings, with the closed ones counted beside them. |
+| 84 | (4a) "Due soon" looks 30 days ahead: open or returned requests due from today, soonest first. |
 
 ## Rules every step obeys
 
