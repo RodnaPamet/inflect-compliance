@@ -24213,5 +24213,38 @@
     "runDidNotFinish": "The run did not finish.",
     "proposalsWaiting": "{count, plural, one {# proposed change is} other {# proposed changes are}} waiting for review in Inflect. Nothing has been changed until someone approves it.",
     "openRun": "Open the run: {url}"
+  },
+  "auditDashboard": {
+    "title": "Audit dashboard",
+    "description": "{audit} · {status}",
+    "pickAudit": "Choose an audit",
+    "noAuditTitle": "No audit yet",
+    "noAuditDescription": "This client has no audit yet.",
+    "noAuditBody": "Open an audit for this client, and its requests and findings appear here.",
+    "openAudits": "Go to audits",
+    "auditStatus": {
+      "PLANNED": "Planned",
+      "IN_PROGRESS": "In progress",
+      "COMPLETED": "Completed",
+      "CANCELLED": "Cancelled"
+    },
+    "kpi": {
+      "total": "Requests",
+      "awaitingReview": "Awaiting your review",
+      "awaitingReviewHint": "Submitted by the client",
+      "overdue": "Overdue",
+      "overdueHint": "Open or returned, past their due date",
+      "upcoming": "Due in the next {days} days",
+      "upcomingHint": "Open or returned"
+    },
+    "byStatusTitle": "Requests by status",
+    "noRequests": "No requests in this audit yet",
+    "findingsTitle": "Open findings by severity",
+    "noOpenFindings": "No open findings in this audit",
+    "closedFindings": "Closed findings: {count}",
+    "findingsHidden": "Your role does not show findings.",
+    "upcomingTitle": "Due in the next {days} days",
+    "noUpcoming": "Nothing open or returned is due in the next {days} days",
+    "upcomingMore": "{count} more due in this window."
   }
 }
