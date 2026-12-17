@@ -226,10 +226,28 @@ dry-run)
         | docker run --rm -i --network none --entrypoint node "$IMAGE" -e '
 let s = "";
 process.stdin.on("data", (d) => (s += d)).on("end", () => {
+    // A line that is not a report is described by its SHAPE only: its
+    // number, length, first and last character class and the kind of parse
+    // error. Never its text, and never the parser message, which quotes the
+    // text: this log is public. A report cut short on its way out of the
+    // container reads as "truncated" with a "{" start and no "}" end.
     const reports = [];
-    for (const line of s.split("\n")) {
-        if (line.trim() === "") continue;
-        try { reports.push(JSON.parse(line)); } catch { console.log("dry run: a line that is not a report"); process.exit(1); }
+    const refused = [];
+    const lines = s.split("\n");
+    const cls = (c) => (c === undefined ? "none" : c === "{" || c === "}" ? c : /[A-Za-z]/.test(c) ? "letter" : "other");
+    lines.forEach((line, i) => {
+        if (line.trim() === "") return;
+        try { reports.push(JSON.parse(line)); } catch (e) {
+            const m = String(e && e.message);
+            const kind = /end of (JSON )?input|Unterminated/.test(m) ? "truncated" : "unexpected token";
+            const t = line.trim();
+            refused.push(`line ${i + 1}: length ${line.length}, starts ${cls(t[0])}, ends ${cls(t[t.length - 1])}, ${kind}`);
+        }
+    });
+    console.log(`dry run: ${lines.filter((l) => l.trim() !== "").length} line(s); reports: ${reports.map((r) => String(r.contract || "no contract")).join(", ") || "none"}`);
+    if (refused.length > 0) {
+        refused.forEach((r) => console.log(`dry run: a line that is not a report (${r})`));
+        process.exit(1);
     }
     const agents = reports.find((r) => String(r.contract || "").startsWith("inflect-agent-harness/"));
     const integrations = reports.find((r) => String(r.contract || "").startsWith("scanent-integrations/"));
