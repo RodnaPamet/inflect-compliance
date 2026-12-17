@@ -800,12 +800,15 @@ api	crm/imports/[importId]/reversal	POST	REFUSE	REFUSE	REFUSE
 api	crm/imports/[importId]/rows	GET	REFUSE	REFUSE	REFUSE
 api	crm/imports/[importId]/rows/[rowId]/decision	PUT	REFUSE	REFUSE	REFUSE
 api	crm/imports/[importId]/status	POST	REFUSE	REFUSE	REFUSE
+api	crm/inbox/replies/[replyId]/cancel	POST	REFUSE	REFUSE	REFUSE
+api	crm/inbox/replies/[replyId]/resolve	POST	REFUSE	REFUSE	REFUSE
 api	crm/inbox/threads	GET	REFUSE	REFUSE	REFUSE
 api	crm/inbox/threads/[threadId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/inbox/threads/[threadId]/assign	POST	REFUSE	REFUSE	REFUSE
 api	crm/inbox/threads/[threadId]/close	POST	REFUSE	REFUSE	REFUSE
 api	crm/inbox/threads/[threadId]/link	POST	REFUSE	REFUSE	REFUSE
 api	crm/inbox/threads/[threadId]/reopen	POST	REFUSE	REFUSE	REFUSE
+api	crm/inbox/threads/[threadId]/replies	POST	REFUSE	REFUSE	REFUSE
 api	crm/inbox/threads/[threadId]/share	POST	REFUSE	REFUSE	REFUSE
 api	crm/inbox/threads/[threadId]/unlink	POST	REFUSE	REFUSE	REFUSE
 api	crm/leads	GET	REFUSE	REFUSE	REFUSE

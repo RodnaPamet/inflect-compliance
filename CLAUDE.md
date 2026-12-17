@@ -5960,7 +5960,38 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   Addresses are `sanitizePlainText` and capped, and are person columns. The
   thread and message triggers freeze what the provider said (a message moves
   only by having its body removed); `app_user` has no DELETE. Replies, the
-  reviewed outbox and a periodic read are P08.2a2; nothing is sent.
+  reviewed outbox are the next bullet; a periodic read is deferred.
+- **CRM's inbox replies** (P08.2a2, `CrmMailReply`,
+  `usecases/crm/mail-replies.ts`, routes `crm/inbox/threads/[threadId]/replies`,
+  `crm/inbox/replies/[replyId]/{cancel,resolve}`). A reply is a REVIEWED
+  OUTBOX: queueing stores it QUEUED with a `crm-mail-reply-send` outbox event
+  in one transaction, and nothing leaves CRM then. Only the conversation's
+  assignee or a sales manager replies, only on an open conversation of a
+  mailbox whose reply switch is on, and the recipient is the sender of the
+  latest inbound message, never an address the caller names. The send job
+  asks everything again under the connection's and the reply's locks (author
+  still active, sees the conversation and may reply; mailbox live, unpaused
+  and still allowed to send; text still kept; recipient not suppressed) and
+  settles a refusal FAILED or SUPPRESSED with its code. Suppression is the
+  latest consent fact for the address under purpose `mail_reply` or `*`;
+  no record is not suppression. Before the provider is asked the reply is
+  committed SENDING, so the attempt is on record first. The answer settles it
+  once: SENT (with the provider's id and an OUTBOUND copy on the
+  conversation), FAILED only for the failures that say nothing was sent
+  (`SEND_FAILURES_NOT_SENT`), UNKNOWN for anything else, a throw and a reply
+  left SENDING past `CRM_MAIL_REPLY_SEND_GRACE_MS` included. An UNKNOWN
+  reply is NEVER sent again on a guess: its author or a sales manager records
+  what the mailbox shows (`resolveCrmMailReply`, RESOLVED_SENT or
+  RESOLVED_NOT_SENT, keeping the unknown's code). Delivery is asked
+  afterwards (after a send and after each sync); a bounce is delivery FAILED
+  and audited, never a consent withdrawal. Queueing takes a command id
+  (replayed for the same author, conversation and text, 409 otherwise);
+  cancel (a QUEUED reply only) and resolve name the version read, by its
+  author or a sales manager. The trigger `crm_mail_reply_guard` freezes the text, the
+  author and the conversation, holds the version chain and the step graph,
+  and lets delivery move only from PENDING; `app_user` has no DELETE.
+  Turning the content switch off or revoking removes reply bodies with the
+  messages'. Only the synthetic provider sends, inside Inflect.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

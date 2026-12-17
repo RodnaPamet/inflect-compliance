@@ -20800,6 +20800,11 @@
       "CRM_MAIL_THREAD_CLOSED": "Разговор по пощата е затворен",
       "CRM_MAIL_THREAD_REOPENED": "Разговор по пощата е отворен отново",
       "CRM_MAIL_THREAD_SHARED": "Личен разговор по пощата е споделен с екипа",
+      "CRM_MAIL_REPLY_QUEUED": "Отговор от входящата поща е в опашката",
+      "CRM_MAIL_REPLY_SETTLED": "Отговор от входящата поща е изпратен, отказан или неуспешен",
+      "CRM_MAIL_REPLY_CANCELLED": "Отговор от входящата поща е отменен",
+      "CRM_MAIL_REPLY_RESOLVED": "Записан е изходът на отговор от входящата поща",
+      "CRM_MAIL_REPLY_DELIVERY_FAILED": "Отговор от входящата поща не е доставен",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Променени настройки за напомняния за задачи"
     },
     "entity": {
@@ -21180,6 +21185,7 @@
       "crm_mail_thread": "Разговор по пощата в продажбите",
       "crm_mail_message": "Писмо в продажбите",
       "crm_channel_fixture_message": "Писмо в тестова пощенска кутия",
+      "crm_mail_reply": "Отговор от входящата поща",
       "task_reminder": "Напомняне за задача"
     }
   },

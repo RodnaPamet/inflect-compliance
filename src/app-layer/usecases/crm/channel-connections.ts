@@ -317,14 +317,19 @@ async function releaseGrant(provider: CrmChannelProvider, token: string): Promis
  * Remove the message bodies CRM kept from a mailbox (P08.2): when its content
  * opt-in is turned off and when it is revoked. Each message keeps its
  * metadata and is stamped with when its body went; the provider's mail is
- * not touched.
+ * not touched. The text of the replies written on it goes too, so a reply
+ * still waiting is refused when the send job asks again.
  */
 async function removeMailBodiesInTx(db: PrismaTx, ctx: RequestContext, connectionId: string, at: Date): Promise<number> {
     const removed = await db.crmMailMessage.updateMany({
         where: { tenantId: ctx.tenantId, connectionId, bodyRemovedAt: null, messageBody: { not: null } },
         data: { messageBody: null, bodyRemovedAt: at },
     });
-    return removed.count;
+    const replies = await db.crmMailReply.updateMany({
+        where: { tenantId: ctx.tenantId, connectionId, bodyRemovedAt: null, replyBody: { not: null } },
+        data: { replyBody: null, bodyRemovedAt: at },
+    });
+    return removed.count + replies.count;
 }
 
 /** The workspace's connections, live first, then by kind and name. */

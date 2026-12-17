@@ -20800,6 +20800,11 @@
       "CRM_MAIL_THREAD_CLOSED": "CRM mail conversation closed",
       "CRM_MAIL_THREAD_REOPENED": "CRM mail conversation reopened",
       "CRM_MAIL_THREAD_SHARED": "Private CRM mail conversation shared with the team",
+      "CRM_MAIL_REPLY_QUEUED": "CRM inbox reply queued",
+      "CRM_MAIL_REPLY_SETTLED": "CRM inbox reply sent, refused or failed",
+      "CRM_MAIL_REPLY_CANCELLED": "CRM inbox reply cancelled",
+      "CRM_MAIL_REPLY_RESOLVED": "Outcome of a CRM inbox reply recorded",
+      "CRM_MAIL_REPLY_DELIVERY_FAILED": "CRM inbox reply not delivered",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21180,6 +21185,7 @@
       "crm_mail_thread": "CRM mail conversation",
       "crm_mail_message": "CRM mail message",
       "crm_channel_fixture_message": "CRM test mailbox message",
+      "crm_mail_reply": "CRM inbox reply",
       "task_reminder": "Task reminder"
     }
   },

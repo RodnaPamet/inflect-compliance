@@ -9,6 +9,7 @@
 import type { ModuleEventJobPayload } from '@/app-layer/automation/module-outbox';
 import type { CrmDealStageChangedOutcome } from '@/app-layer/usecases/crm/deal-outcomes';
 import type { CrmChannelSyncJobOutcome } from '@/app-layer/usecases/crm/mail-sync';
+import type { CrmMailReplySendOutcome } from '@/app-layer/usecases/crm/mail-replies';
 
 /** Apply one published deal-stage event (`crm-deal-stage-changed`). */
 export async function runCrmDealStageChanged(payload: ModuleEventJobPayload): Promise<CrmDealStageChangedOutcome> {
@@ -20,4 +21,10 @@ export async function runCrmDealStageChanged(payload: ModuleEventJobPayload): Pr
 export async function runCrmChannelSync(payload: ModuleEventJobPayload): Promise<CrmChannelSyncJobOutcome> {
     const { applyCrmChannelSync } = await import('@/app-layer/usecases/crm/mail-sync');
     return applyCrmChannelSync(payload);
+}
+
+/** Send one queued inbox reply, as one published event asks (`crm-mail-reply-send`, P08.2). */
+export async function runCrmMailReplySend(payload: ModuleEventJobPayload): Promise<CrmMailReplySendOutcome> {
+    const { applyCrmMailReplySend } = await import('@/app-layer/usecases/crm/mail-replies');
+    return applyCrmMailReplySend(payload);
 }
