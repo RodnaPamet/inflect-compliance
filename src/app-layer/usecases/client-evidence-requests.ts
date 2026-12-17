@@ -150,7 +150,12 @@ function factsOf(row: Pick<RequestRow, 'status' | 'requestees' | 'audit'>): Clie
     };
 }
 
-function isOverdue(row: Pick<RequestRow, 'dueDate' | 'status'>, now: Date): boolean {
+/**
+ * Overdue as the client's request list shows it: an open or returned request
+ * whose due day has passed. Also read by the Monday summary (3e part 2), so
+ * the email and the page agree.
+ */
+export function isOverdue(row: { dueDate: Date | null; status: string }, now: Date): boolean {
     if (!row.dueDate) return false;
     if (row.status !== 'OPEN' && row.status !== 'RETURNED') return false;
     return row.dueDate.getTime() < Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());

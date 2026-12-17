@@ -652,6 +652,8 @@ api	calendar/upcoming-count	GET	ADMIT	ADMIT	ADMIT
 api	clauses	GET	ADMIT	ADMIT	ADMIT
 api	clauses/[id]	PUT	ADMIT	ADMIT	ADMIT
 api	client/colleagues	GET	REFUSE	REFUSE	ADMIT
+api	client/notification-settings	GET	REFUSE	REFUSE	ADMIT
+api	client/notification-settings	POST	REFUSE	REFUSE	ADMIT
 api	client/notifications	GET	REFUSE	REFUSE	ADMIT
 api	client/notifications/[id]/read	POST	REFUSE	REFUSE	ADMIT
 api	client/requests	GET	REFUSE	REFUSE	ADMIT

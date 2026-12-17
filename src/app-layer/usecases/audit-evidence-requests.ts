@@ -796,6 +796,7 @@ export async function transitionEvidenceRequest(
         return viewOf(db, ctx, await loadRequest(db, ctx, requestId));
     });
     await notifyEvidenceRequestStep(ctx, [requestId], TRANSITION_BELL[input.transition]);
+    if (input.transition === 'RETURN' || input.transition === 'REOPEN') await emailReturnedRequest(ctx, requestId);
     return view;
 }
 
@@ -1185,6 +1186,74 @@ export async function emailOpenedRequests(ctx: RequestContext, requestIds: reado
         logger.warn('failed to email opened evidence requests', {
             component: 'audit-evidence-requests',
             count: requestIds.length,
+            error: err instanceof Error ? err.message : String(err),
+        });
+    }
+}
+
+/**
+ * Email the Clients asked of a request that was just sent back to them for
+ * more (Infleqt Audit 3e part 2, #6240; owner decision 73): a RETURN, or a
+ * REOPEN of an accepted request, both of which leave it RETURNED. Auditors are
+ * not emailed; their bell is their notice. Written in the workspace's
+ * language. The return's own time names the act, so a retry sends nothing
+ * twice and a later return is a new email. Best-effort, after the step has
+ * committed: a failure is logged and never undoes the step.
+ */
+export async function emailReturnedRequest(ctx: RequestContext, requestId: string): Promise<void> {
+    if (!ctx.tenantSlug) return;
+    try {
+        await runInTenantContext(ctx, async (db) => {
+            const row = await db.auditEvidenceRequest.findFirst({
+                where: { tenantId: ctx.tenantId, id: requestId, status: 'RETURNED' },
+                select: {
+                    id: true,
+                    number: true,
+                    title: true,
+                    dueDate: true,
+                    decidedAt: true,
+                    audit: { select: { title: true } },
+                    requestees: { select: { userId: true } },
+                },
+            });
+            if (!row || row.requestees.length === 0) return;
+            const clients = await db.tenantMembership.findMany({
+                where: {
+                    tenantId: ctx.tenantId,
+                    userId: { in: row.requestees.map((p) => p.userId) },
+                    status: 'ACTIVE',
+                    role: { equals: 'CLIENT' },
+                },
+                select: { user: { select: { email: true, name: true } } },
+                take: row.requestees.length,
+            });
+            const act = (row.decidedAt ?? new Date()).toISOString();
+            for (const m of clients) {
+                if (!m.user.email) continue;
+                // guardrail-allow: n+1 — one outbox row per Client asked; at most five people per request
+                await enqueueEmail(db, {
+                    tenantId: ctx.tenantId,
+                    type: 'EVIDENCE_REQUEST_RETURNED',
+                    toEmail: m.user.email,
+                    entityId: `${row.id}:${act}`,
+                    requestId: ctx.requestId,
+                    payload: {
+                        recipientName: m.user.name || m.user.email,
+                        auditTitle: row.audit.title,
+                        tenantSlug: ctx.tenantSlug!,
+                        requestId: row.id,
+                        request: {
+                            number: row.number,
+                            title: row.title,
+                            dueDate: row.dueDate ? row.dueDate.toISOString() : null,
+                        },
+                    },
+                });
+            }
+        });
+    } catch (err) {
+        logger.warn('failed to email a returned evidence request', {
+            component: 'audit-evidence-requests',
             error: err instanceof Error ? err.message : String(err),
         });
     }

@@ -224,6 +224,13 @@ export interface EvidenceRequestDueNotificationPayload {
     tenantId?: string;
 }
 
+/** Infleqt Audit 3e part 2 — the Monday summary email to client users (#6240) */
+export interface ClientRequestDigestPayload {
+    /** Optional: scope the run to a single tenant. Omit for the
+     *  system-wide Monday run. */
+    tenantId?: string;
+}
+
 /** Epic G-5 — exception expiry monitor */
 export interface ExceptionExpiryMonitorPayload {
     /** Optional: scope the scan to a single tenant. Omit for the
@@ -1039,6 +1046,7 @@ export interface JobPayloadMap {
     'access-review-overdue-escalation': AccessReviewOverdueEscalationPayload;
     'task-due-notification': TaskDueNotificationPayload;
     'evidence-request-due-notification': EvidenceRequestDueNotificationPayload;
+    'client-request-digest': ClientRequestDigestPayload;
     'sharepoint-delta-sync': SharePointDeltaSyncPayload;
     'sharepoint-delta-sync-dispatch': SharePointDeltaSyncDispatchPayload;
     'sharepoint-policy-pull': SharePointPolicyPullPayload;
@@ -1936,6 +1944,13 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnFail: 500,
     },
     'evidence-request-due-notification': {
+        attempts: 2,
+        backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: 200,
+        removeOnFail: 500,
+    },
+    'client-request-digest': {
+        // A retry is safe: the outbox dedupe key names the reader and run-day.
         attempts: 2,
         backoff: { type: 'exponential', delay: 5000 },
         removeOnComplete: 200,

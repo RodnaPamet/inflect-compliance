@@ -120,6 +120,7 @@ const EXPECTED_SCHEDULED_JOB_NAMES: readonly string[] = [
     'audit-workpaper-sample-review',
     'automation-runner',
     'calendar-push-dispatch',
+    'client-request-digest',
     'cloud-posture-collect-dispatch',
     'compliance-digest',
     'compliance-posture-summary-dispatch',
