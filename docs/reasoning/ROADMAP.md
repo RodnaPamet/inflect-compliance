@@ -15,13 +15,15 @@
   (`src/lib/compliance/coverage-evidence.ts:33-56`). `expiredAt` is written by the retention sweep
   (`src/app-layer/jobs/retention.ts:38-78`); the future dates `retentionUntil` and `nextReviewDate` are not read by
   this predicate. `evidenceFreshnessBucket` (`src/lib/evidence-review-currency.ts:105-133`) is a second definition.
-- **Bounded reads.** Inherited coverage reads at most 2,000 mapping edges (`MAPPING_EDGE_CAP`,
-  `src/app-layer/services/inherited-requirement-coverage.ts:86`), one past the cap, and reports `truncated`; the read
-  orders by `id` explicitly and judges its temporal window at a `now` the caller may pass (default: the call's
-  clock). Every consumer carries the cut: the Frameworks list hint (`summariseInheritedReach`), per-agent and tenant
-  agent coverage, and the ASI governance report (`docs/implementation-notes/2026-12-13-inherited-coverage-edge-cap.md`).
-  The multi-hop resolver
-  (`src/app-layer/services/mapping-resolution.ts:45-46`) stops at its depth bound with **no truncation marker**.
+- **Bounded reads.** Inherited coverage reads at most 2,000 mapping edges (`MAPPING_EDGE_CAP`, declared in
+  `src/lib/mapping-edge-cap.ts` and applied in `src/app-layer/services/inherited-requirement-coverage.ts`), one past
+  the cap, and reports `truncated`; the read orders by `id` explicitly and judges its temporal window at a `now` the
+  caller may pass (default: the call's clock). Every consumer carries the cut: the Frameworks list hint
+  (`summariseInheritedReach`), per-agent and tenant agent coverage, and the ASI governance report
+  (`docs/implementation-notes/2026-12-13-inherited-coverage-edge-cap.md`), and every page that shows those figures
+  says so when it fires (`docs/implementation-notes/2026-12-17-show-the-cut.md`). The multi-hop resolver
+  (`src/app-layer/services/mapping-resolution.ts`) stops at its depth bound and reports `stats.depthLimited` when a
+  reportable path lies one hop past it; the traceability report and the gap analysis carry it as `depthLimited`.
 - **No history.** Evidence↔control links are hard-deleted; mapping strength is overwritten in place by the importer;
   mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
 - **Overlapping features.** Evidence expiry monitor (30/7/1-day windows, accepts `now`), retention notifications,
@@ -81,8 +83,13 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 - **Deterministic edge cap** (done 13 December 2026, owner-approved scope). The 2,000-edge read already orders by id
   under Prisma 7 and reported `truncated`; what changed is that the order is written in the source, the clock is a
   parameter (`now`, default the call's own), and the two consumers that dropped the flag carry it: the Frameworks
-  list hint and agent coverage (per agent, tenant matrix, ASI report). No coverage figure changes. The mapping BFS's
-  missing truncation marker (F4) is a separate follow-up.
+  list hint and agent coverage (per agent, tenant matrix, ASI report). No coverage figure changes.
+- **Show the cut** (done 17 December 2026). The flag reaches the reader: the Frameworks list shows a banner when the
+  hint was built from a cut read, the agent Coverage tab when its mapping-edge read was cut, and the ASI report on
+  the agent reports page names which bound fired (the agent row cap or the mapping edges), in the page and in the
+  filed pack document. The framework Coverage tab's inherited panel already said so. The mapping BFS's depth bound
+  (finding F4) now reports `stats.depthLimited` from one batched probe of the nodes at the bound, carried into the
+  traceability report and the gap analysis; no page renders those two results yet, so nothing shows it.
 
 ### Parked behind owner decisions
 

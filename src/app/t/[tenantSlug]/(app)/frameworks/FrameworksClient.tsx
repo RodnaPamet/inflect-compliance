@@ -43,6 +43,8 @@ import { ViewToggle } from '@/components/ui/view-toggle';
 import { useViewMode } from '@/components/ui/hooks';
 import { Heading } from '@/components/ui/typography';
 import { InlineNotice } from '@/components/ui/inline-notice';
+import { TruncationBanner } from '@/components/ui/TruncationBanner';
+import { MAPPING_EDGE_CAP } from '@/lib/mapping-edge-cap';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { usePublishDisplayedOrder } from '@/lib/hooks/use-entity-list-ids';
 import { CACHE_KEYS } from '@/lib/swr-keys';
@@ -75,6 +77,14 @@ export interface FrameworksClientProps {
      * coverage. Absent or zero shows no hint.
      */
     inheritedReach?: Record<string, number>;
+    /**
+     * TRUE when the hints above were worked out from a cut read — the mapping
+     * edges or requirements of a framework hit their cap, or more frameworks
+     * qualified than the summary computes — so a count may be lower than the
+     * truth, and a framework with no hint may have one. Shown as a banner over
+     * the list; absent reads as not cut.
+     */
+    inheritedTruncated?: boolean;
     tenantSlug: string;
     /**
      * Whether the viewer holds `frameworks.install` — the key the install API
@@ -163,6 +173,7 @@ export function FrameworksClient({
     coverages,
     coverageErrors = [],
     inheritedReach = {},
+    inheritedTruncated = false,
     tenantSlug,
     canInstall = false,
     newUpdates = 0,
@@ -359,6 +370,12 @@ export function FrameworksClient({
                     </Link>
                 </InlineNotice>
             )}
+
+            <TruncationBanner
+                truncated={inheritedTruncated}
+                cap={MAPPING_EDGE_CAP}
+                hint={t('list.inheritedTruncated')}
+            />
 
             {view === 'cards' && (
                 <CardList aria-label={t('list.ariaLabel')} data-testid="frameworks-card-list">

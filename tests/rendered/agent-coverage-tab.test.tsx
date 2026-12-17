@@ -685,3 +685,35 @@ describe('explicit scoping no longer gates COVERED', () => {
         ).toBeInTheDocument();
     });
 });
+
+// ─── A cut inherited-coverage read (#6381 follow-up) ─────────────────
+//
+// The inherited routes come from a mapping-edge read capped at
+// MAPPING_EDGE_CAP. When it was cut, a risk shown uncovered or review-needed
+// may have a route the read missed, and the panel says so above the figures.
+describe('a cut mapping-edge read', () => {
+    const entries = [entry('ASI01', 'NOT_COVERED'), entry('ASI02', 'REVIEW_NEEDED')];
+
+    it('shows the banner, above the summary and the groups, when the report is truncated', () => {
+        mockReport({ ...makeReport(entries), truncated: true } as WireReport);
+        renderTab();
+        const banner = screen.getByTestId('list-truncation-banner');
+        expect(banner.textContent).toContain(en('inheritedTruncated'));
+        // Above the first group: the cut qualifies every figure below it.
+        const gaps = screen.getByText(fill(en('gapsHeading'), { count: 1 }));
+        expect(banner.compareDocumentPosition(gaps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('shows no banner when the report was whole, or carries no flag', () => {
+        mockReport({ ...makeReport(entries), truncated: false } as WireReport);
+        const { unmount } = renderTab();
+        expect(screen.getByText(fill(en('gapsHeading'), { count: 1 }))).toBeInTheDocument();
+        expect(screen.queryByTestId('list-truncation-banner')).toBeNull();
+        unmount();
+
+        mockReport(makeReport(entries));
+        renderTab();
+        expect(screen.getByText(fill(en('gapsHeading'), { count: 1 }))).toBeInTheDocument();
+        expect(screen.queryByTestId('list-truncation-banner')).toBeNull();
+    });
+});

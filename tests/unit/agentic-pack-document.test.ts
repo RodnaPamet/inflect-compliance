@@ -233,6 +233,41 @@ describe('the document carries its own meaning', () => {
         expect(doc).toContain('TRUNCATED');
     });
 
+    it('names WHICH bound cut the ASI report, never calling a mapping-edge cut a row cap', () => {
+        const asi = (cut: { agentsTruncated: boolean; mappingEdgesTruncated: boolean }) =>
+            renderGovernancePackDocument(
+                input({
+                    pack: {
+                        ...input().pack,
+                        asiCoverage: env('asi-coverage', {
+                            truncated: cut.agentsTruncated || cut.mappingEdgesTruncated,
+                            body: { frameworkInstalled: false, framework: null, agents: [], risks: [], ...cut },
+                        }),
+                    },
+                }),
+            );
+        const asiSection = (doc: string) => {
+            const start = doc.indexOf('2 — ASI RISK COVERAGE');
+            const end = doc.indexOf('3 — APPROVAL QUALITY', start);
+            // A selector that found nothing would make every `not.toContain` pass.
+            expect(start).toBeGreaterThanOrEqual(0);
+            expect(end).toBeGreaterThan(start);
+            return doc.slice(start, end);
+        };
+
+        const edgesOnly = asiSection(asi({ agentsTruncated: false, mappingEdgesTruncated: true }));
+        expect(edgesOnly).toContain('mappings between frameworks');
+        expect(edgesOnly).toContain('2,000');
+        expect(edgesOnly).not.toContain("this pack's row cap");
+
+        const rowsOnly = asiSection(asi({ agentsTruncated: true, mappingEdgesTruncated: false }));
+        expect(rowsOnly).toContain("this pack's row cap");
+        expect(rowsOnly).not.toContain('mappings between frameworks');
+
+        const neither = asiSection(asi({ agentsTruncated: false, mappingEdgesTruncated: false }));
+        expect(neither).not.toContain('TRUNCATED');
+    });
+
     it('names the legacy placeholder rather than dropping it silently', () => {
         const doc = renderGovernancePackDocument(
             input({
