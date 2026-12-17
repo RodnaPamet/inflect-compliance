@@ -225,6 +225,8 @@ export const SUBPAGES: readonly string[] = [
     '/admin/crm/quote-settings',
     // P07.2b: its accounting connections.
     '/admin/crm/accounting',
+    // P08.1b: its mailbox and calendar connections.
+    '/admin/crm/channels',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',

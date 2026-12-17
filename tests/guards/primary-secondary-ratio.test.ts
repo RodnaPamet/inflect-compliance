@@ -620,7 +620,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // "Retract fact". The sheet's Issue, Reconcile, Read balance, Record balance
 // and Record fact, and the history rows' Correct and Retract, only open a
 // dialog or read the book and are secondary or ghost.
-const MAX_PRIMARY_COUNT = 198;
+// 2026-12-17 — Inflect Business P08.1b CRM mailbox and calendar connections:
+// 198 -> 199, one genuinely-earned primary, the LAST action of its dialog: the
+// add-connection dialog's "Connect". The page's "Connection" trigger and the
+// sheet's pause, check, save-people, rename and revoke buttons only open a
+// dialog or make one reversible change and are secondary or ghost.
+const MAX_PRIMARY_COUNT = 199;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

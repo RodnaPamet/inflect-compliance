@@ -140,7 +140,7 @@ describe("the admin hub and a module's section of the console (P04.2c, U24)", ()
 
     const crmLink = () => document.getElementById('admin-crm-pill-btn');
 
-    it('offers CRM pipeline stages, products, quote settings and accounting connections, under the module name, where the workspace holds CRM and the person holds the keys', async () => {
+    it('offers CRM pipeline stages, products, quote settings, accounting connections and mailbox and calendar connections, under the module name, where the workspace holds CRM and the person holds the keys', async () => {
         mockCtx.shape = (ctx) => ({ ...ctx, heldModules: ['CRM'] });
         await renderHub();
         expect(crmLink()?.getAttribute('href')).toBe('/t/acme/admin/crm');
@@ -151,6 +151,7 @@ describe("the admin hub and a module's section of the console (P04.2c, U24)", ()
             '/t/acme/admin/crm/products',
             '/t/acme/admin/crm/quote-settings',
             '/t/acme/admin/crm/accounting',
+            '/t/acme/admin/crm/channels',
         ]);
     });
 
