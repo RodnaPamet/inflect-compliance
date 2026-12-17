@@ -117,6 +117,80 @@ export interface AccountingInvoiceLookup {
     answeredInText: boolean;
 }
 
+/** One line of an invoice CRM asks the book to create, as decimal text. */
+export interface AccountingInvoiceItem {
+    quantity: string;
+    price: string;
+    description: string;
+}
+
+/**
+ * An invoice CRM asks the book to create (P07.3). Amounts are decimal text in
+ * the currency's major unit: the item prices exclude VAT (`priceType: 'net'`),
+ * and `vatAmount` is the VAT the revision priced. `tags` carries the attempt's
+ * own tag, which is how the book's record is found again when its answer is
+ * lost.
+ */
+export interface AccountingInvoiceDraft {
+    customerExternalId: string;
+    currency: string;
+    /** The invoice date, `YYYY-MM-DD`. */
+    invoicedOn: string;
+    paymentMethod: 'bank_transfer';
+    priceType: 'net';
+    vatAmount: string;
+    items: AccountingInvoiceItem[];
+    tags: string[];
+}
+
+/**
+ * What came of asking the book to create an invoice. `NOT_SENT`: the request
+ * never left (the book could not be reached). `NO_ANSWER`: it may have
+ * arrived, and nothing came back (a deadline passed). `ANSWERED`: the book's
+ * status, the invoice id and number its body named (if any could be read),
+ * and what the body was. None of these proves an invoice exists, and none
+ * proves one does not: CRM confirms an invoice by reading it back.
+ */
+export type AccountingIssueAnswer =
+    | { kind: 'NOT_SENT' }
+    | { kind: 'NO_ANSWER' }
+    | {
+          kind: 'ANSWERED';
+          status: number;
+          invoiceId: string | null;
+          invoiceNumber: string | null;
+          body: 'JSON' | 'TEXT' | 'TOO_LARGE';
+      };
+
+/** An invoice's amount and what is unpaid on it, as the book's closing operations state them, in minor units. */
+export interface AccountingInvoiceClosing {
+    externalId: string;
+    currency: string;
+    amountMinor: number;
+    unpaidMinor: number;
+}
+
+/** An invoice the book lists. Its gross is in minor units of its currency, when the book gave both. */
+export interface AccountingInvoiceRecord {
+    externalId: string;
+    invoiceNumber: string | null;
+    customerExternalId: string | null;
+    currency: string | null;
+    grossMinor: number | null;
+    tags: string[];
+}
+
+/**
+ * A page of the book's invoices updated since a time. `answeredInText`: the
+ * book answered with text, so CRM cannot tell "none" from "could not say", and
+ * `records` means nothing.
+ */
+export interface AccountingInvoiceListPage {
+    records: AccountingInvoiceRecord[];
+    nextPage: number | null;
+    answeredInText: boolean;
+}
+
 /** What CRM can ask a connected book. */
 export interface AccountingAdapter {
     listCustomers(page: number): Promise<AccountingResult<AccountingPage<AccountingCustomer>>>;
@@ -124,6 +198,17 @@ export interface AccountingAdapter {
     listItems(page: number): Promise<AccountingResult<AccountingPage<AccountingItem>>>;
     listTemplates(): Promise<AccountingResult<AccountingTemplate[]>>;
     findInvoicesByNumber(invoiceNumber: string): Promise<AccountingResult<AccountingInvoiceLookup>>;
+    /**
+     * Ask the book to create an invoice (P07.3). It throws only what the
+     * transport threw that is not an `AccountingTransportError`: CRM cannot
+     * tell how far such a request got, so the caller leaves the attempt as it
+     * was written (being sent) rather than guess.
+     */
+    createInvoice(draft: AccountingInvoiceDraft): Promise<AccountingIssueAnswer>;
+    /** Read an invoice's amount and unpaid amount back by its id. */
+    getInvoiceClosing(externalId: string): Promise<AccountingResult<AccountingInvoiceClosing>>;
+    /** List the book's invoices updated since `updatedFrom` (an ISO time), one page at a time. */
+    listInvoices(page: number, updatedFrom: string): Promise<AccountingResult<AccountingInvoiceListPage>>;
 }
 
 /** A customer id as the book keys it: digits only, at most 18. */

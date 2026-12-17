@@ -65,13 +65,14 @@ export const CRM_INVOICE_HANDOFF_MAX = 100;
 export const CRM_INVOICE_HANDOFF_PAGE_MAX = 100;
 
 /** Why an intent is left out of a handoff. A CHECK holds the same list. */
-export const CRM_INVOICE_HANDOFF_EXCLUSIONS = ['NOT_FOUND', 'HELD', 'HANDED_OFF', 'LINKED', 'IN_REVIEW', 'NEEDS_REVIEW'] as const;
+export const CRM_INVOICE_HANDOFF_EXCLUSIONS = ['NOT_FOUND', 'HELD', 'HANDED_OFF', 'ISSUING', 'LINKED', 'IN_REVIEW', 'NEEDS_REVIEW'] as const;
 export type CrmInvoiceHandoffExclusion = (typeof CRM_INVOICE_HANDOFF_EXCLUSIONS)[number];
 
 const EXCLUSION_MESSAGE: Record<CrmInvoiceHandoffExclusion, string> = {
     NOT_FOUND: 'Finance queue entry not found.',
     HELD: 'It is held for review: release it first.',
     HANDED_OFF: 'It was already handed off.',
+    ISSUING: 'It is being issued through an accounting connection.',
     LINKED: 'It already names its invoice.',
     IN_REVIEW: 'Its invoice reference is in review.',
     NEEDS_REVIEW: 'It no longer matches its accepted quote or stored offer: check it before handing it off.',

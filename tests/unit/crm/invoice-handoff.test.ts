@@ -98,9 +98,15 @@ const MIGRATION = codeOf(readFileSync(
     'utf8',
 ));
 
+// P07.3a replaced the row CHECK to add ISSUING to the exclusions; the newest CHECK is the one in force.
+const ISSUE_MIGRATION = codeOf(readFileSync(
+    path.join(__dirname, '../../../prisma/migrations/20261214070100_crm_invoice_issue/migration.sql'),
+    'utf8',
+));
+
 /** The quoted values of the one `IN (…)` list that follows `column` in a CHECK. */
-function checkList(column: string): string[] {
-    const shape = new RegExp(`"${column}" IN \\(([^)]*)\\)`).exec(MIGRATION);
+function checkList(column: string, migration: string = MIGRATION): string[] {
+    const shape = new RegExp(`"${column}" IN \\(([^)]*)\\)`).exec(migration);
     expect(shape).not.toBeNull();
     return shape![1].split(',').map((s) => s.trim().replace(/'/g, ''));
 }
@@ -137,14 +143,14 @@ describe('the closed vocabularies', () => {
     it('the statuses, step kinds, link states and row outcomes are the database enums', () => {
         expect([...CRM_INVOICE_INTENT_STATUSES].sort()).toEqual(Object.values(CrmInvoiceIntentStatus).sort());
         expect(Object.values(CrmInvoiceIntentEventKind).sort()).toEqual(
-            ['HANDED_OFF', 'HELD', 'LINKED', 'OFFERED', 'RELEASED', 'REVIEW_OPENED', 'REVIEW_RESOLVED'],
+            ['HANDED_OFF', 'HELD', 'ISSUE_STARTED', 'LINKED', 'OFFERED', 'RELEASED', 'REVIEW_OPENED', 'REVIEW_RESOLVED'],
         );
         expect(Object.values(CrmInvoiceLinkState).sort()).toEqual(['DISMISSED', 'EFFECTIVE', 'IN_REVIEW', 'SUPERSEDED']);
         expect(Object.values(CrmInvoiceHandoffRowOutcome).sort()).toEqual(['EXCLUDED', 'INCLUDED']);
     });
 
     it('the exclusions, review reasons and settle reasons are the CHECKs’ lists', () => {
-        expect([...CRM_INVOICE_HANDOFF_EXCLUSIONS]).toEqual(checkList('exclusionCode'));
+        expect([...CRM_INVOICE_HANDOFF_EXCLUSIONS]).toEqual(checkList('exclusionCode', ISSUE_MIGRATION));
         expect(checkList('reviewReasonCode')).toEqual([...CRM_INVOICE_REVIEW_REASONS]);
         expect(checkList('settleReasonCode').sort()).toEqual(
             [...new Set([...CRM_INVOICE_DISMISS_REASONS, 'PRIOR_REFERENCE_WRONG'])].sort(),

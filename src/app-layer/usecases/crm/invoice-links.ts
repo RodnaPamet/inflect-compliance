@@ -176,7 +176,8 @@ const COMMAND_REUSED = () =>
 
 // ─── Recording a reference ──────────────────────────────────────────────────
 
-function parseSourceTimestamp(value: unknown): Date {
+/** The time an external invoice record carries: an ISO time, not more than five minutes ahead. */
+export function parseSourceTimestamp(value: unknown): Date {
     const when = typeof value === 'string' && value.trim() ? new Date(value) : null;
     if (!when || Number.isNaN(when.getTime())) {
         throw badRequest('Give the time the invoice record carries.', { reason: 'CRM_INVOICE_SOURCE_TIME', field: 'sourceTimestamp' });
@@ -255,6 +256,14 @@ export async function recordCrmInvoiceReference(
         const raced = await recorded();
         if (raced) return replayOf(raced);
         const intent = await readVisibleIntent(db, ctx, intentId);
+        if (intent.issuer === 'CONNECTION') {
+            // P07.3a: an entry issued through an accounting connection takes
+            // its invoice from its attempts (or their reconciliation), never
+            // a typed number: the route is fixed once the first attempt starts.
+            throw new ConflictError('This entry is issued through an accounting connection: reconcile its attempt instead.', {
+                reason: 'CRM_INVOICE_ISSUER_CONNECTION',
+            });
+        }
         if (intent.version !== expectedVersion || !CRM_INVOICE_REFERENCE_FROM.includes(intent.status)) {
             throw staleOrState(intent, expectedVersion, 'An invoice is named only for a handed-off or linked entry.');
         }

@@ -71,7 +71,7 @@ describe('the closed vocabularies', () => {
         expect([...CRM_INVOICE_INTENT_STATUS_VALUES].sort()).toEqual(Object.values(CrmInvoiceIntentStatus).sort());
         expect([...CRM_INVOICE_INTENT_STATUSES].sort()).toEqual(Object.values(CrmInvoiceIntentStatus).sort());
         expect(Object.values(CrmInvoiceIntentEventKind).sort()).toEqual(
-            ['HANDED_OFF', 'HELD', 'LINKED', 'OFFERED', 'RELEASED', 'REVIEW_OPENED', 'REVIEW_RESOLVED'],
+            ['HANDED_OFF', 'HELD', 'ISSUE_STARTED', 'LINKED', 'OFFERED', 'RELEASED', 'REVIEW_OPENED', 'REVIEW_RESOLVED'],
         );
     });
 

@@ -145,6 +145,10 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'Why an invoice reference was dismissed or superseded (Inflect Business P07.1): a code from a closed list ' +
         '(PRIOR_REFERENCE_WRONG, ENTERED_IN_ERROR, DUPLICATE, OTHER) that a CHECK pins, never free text; the ' +
         'decision\'s note is the encrypted CrmInvoiceIntentEvent.intentNote.',
+    'CrmInvoiceAttempt.resolutionReasonCode':
+        'How an issue attempt whose outcome was unknown was settled (Inflect Business P07.3): a code from a closed ' +
+        'list (TAGGED_IN_BOOK, MATCHED_IN_BOOK, NOT_IN_BOOK, OTHER) that the attempt CHECK pins to its state, never ' +
+        'free text; the operator\'s note beside it is the encrypted attemptNote.',
     'CrmAccountingCustomerLink.retireReasonCode':
         'Why a customer link to an accounting book was retired (Inflect Business P07.2): a code from a closed list ' +
         '(REPLACED, UNLINKED) that a CHECK pins, never free text, read by the partial unique on unlink commands.',

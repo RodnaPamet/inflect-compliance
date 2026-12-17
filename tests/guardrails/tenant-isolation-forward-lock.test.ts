@@ -267,6 +267,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CrmAccountingConnection: 'tests/integration/crm-accounting-connections.test.ts',
     CrmAccountingCustomerLink: 'tests/integration/crm-accounting-connections.test.ts',
     CrmAccountingItemLink: 'tests/integration/crm-accounting-connections.test.ts',
+    // P07.3 — another workspace holding CRM issues, reads and reconciles
+    // nothing of A's, and its synthetic book holds none of A's invoices.
+    CrmInvoiceAttempt: 'tests/integration/crm-invoice-issue.test.ts',
+    CrmAccountingFixtureInvoice: 'tests/integration/crm-invoice-issue.test.ts',
     // P05.3 — a task reminder: another workspace holding the same module
     // reads none, settles none and writes none for a task it does not hold.
     TaskReminder: 'tests/integration/task-reminders.test.ts',

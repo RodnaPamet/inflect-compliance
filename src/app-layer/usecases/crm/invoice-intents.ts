@@ -30,6 +30,12 @@
  * RELEASES it back to the queue. Both name the version they read (409
  * `CRM_STALE_VERSION` with the latest) and a workspace-unique command id
  * (the same command again answers `replayed`).
+ *
+ * P07.3a: finance may instead ISSUE a queued intent through an accounting
+ * connection (`invoice-issue.ts`). The first attempt fixes the issuer to that
+ * connection (ISSUING), so neither a handoff nor a manually recorded
+ * reference can reach it afterwards; its attempts are read here with the
+ * intent.
  */
 import { createHash } from 'node:crypto';
 import type { CrmInvoiceIntentStatus, Prisma } from '@prisma/client';
@@ -54,6 +60,8 @@ import { ensureStoredQuoteDocument, parseQuoteDocumentLocale } from './quote-doc
 import { buyerOf, quoteReference, type CrmQuoteRevisionView, type QuoteIntegrity } from './quote-views';
 import { quoteText, utcToday } from './quote-values';
 import { singleLineText } from '@/lib/crm/invoice-reference';
+import { effectiveAttemptState, type CrmInvoiceAttemptStateValue } from '@/lib/crm/accounting/issue';
+import { CRM_ACCOUNTING_WRITES_ACTIVE, CRM_INVOICE_DISPATCH_GRACE_MS } from '@/lib/crm/accounting/issue-policy';
 
 /** The handoff contract an intent is written under; a later shape is a new version. */
 export const CRM_INVOICE_INTENT_CONTRACT = 'crm-invoice-intent/1';
@@ -73,11 +81,17 @@ export const CRM_INVOICE_REFERENCE_FROM: readonly CrmInvoiceIntentStatus[] = ['H
 /** Why an intent is held for review. A CHECK holds the same list; a new code widens it in a migration. */
 export const CRM_INVOICE_INTENT_HOLD_REASONS = ['PRICE_ERROR', 'TAX_ERROR', 'BUYER_DETAILS', 'DUPLICATE', 'CUSTOMER_CHANGE', 'OTHER'] as const;
 export type CrmInvoiceIntentHoldReason = (typeof CRM_INVOICE_INTENT_HOLD_REASONS)[number];
-export const CRM_INVOICE_INTENT_STATUSES = ['QUEUED', 'HELD', 'HANDED_OFF', 'LINKED', 'IN_REVIEW'] as const satisfies readonly CrmInvoiceIntentStatus[];
+export const CRM_INVOICE_INTENT_STATUSES = ['QUEUED', 'HELD', 'HANDED_OFF', 'ISSUING', 'LINKED', 'IN_REVIEW'] as const satisfies readonly CrmInvoiceIntentStatus[];
 /** An order reference given with an offer (P07.1): up to 100 printable characters. */
 export const CRM_INVOICE_INTENT_ORDER_REFERENCE_MAX = 100;
-/** The route an intent is issued through once finance takes it (P07.1). */
-export const CRM_INVOICE_ISSUERS = ['MANUAL'] as const;
+/**
+ * The route an intent is issued through once finance takes it: MANUAL by a
+ * handoff (P07.1), CONNECTION by a first issue attempt through an accounting
+ * connection (P07.3a). Fixed once set.
+ */
+export const CRM_INVOICE_ISSUERS = ['MANUAL', 'CONNECTION'] as const;
+/** How many issue attempts an intent's detail lists (P07.3a). */
+export const CRM_INVOICE_ATTEMPTS_SHOWN = 50;
 export type CrmInvoiceIssuer = (typeof CRM_INVOICE_ISSUERS)[number];
 
 /** Why a revision is not offered to finance. */
@@ -130,6 +144,8 @@ export interface CrmInvoiceIntentView {
     orderReference: string | null;
     /** The route it is issued through, fixed once finance takes it (P07.1), or null while queued or held. */
     issuer: CrmInvoiceIssuer | null;
+    /** The accounting connection it is issued through (P07.3a): set exactly when the issuer is CONNECTION. */
+    issuerConnectionId: string | null;
     issuerLockedAt: Date | null;
     version: number;
     offeredByUserId: string;
@@ -137,7 +153,15 @@ export interface CrmInvoiceIntentView {
     updatedAt: Date;
 }
 
-export type CrmInvoiceIntentEventKind = 'OFFERED' | 'HELD' | 'RELEASED' | 'HANDED_OFF' | 'LINKED' | 'REVIEW_OPENED' | 'REVIEW_RESOLVED';
+export type CrmInvoiceIntentEventKind =
+    | 'OFFERED'
+    | 'HELD'
+    | 'RELEASED'
+    | 'HANDED_OFF'
+    | 'ISSUE_STARTED'
+    | 'LINKED'
+    | 'REVIEW_OPENED'
+    | 'REVIEW_RESOLVED';
 
 export interface CrmInvoiceIntentEventView {
     id: string;
@@ -151,6 +175,8 @@ export interface CrmInvoiceIntentEventView {
     batchId: string | null;
     /** The external reference the step recorded or decided. */
     linkId: string | null;
+    /** The issue attempt the step started or linked (P07.3a). */
+    attemptId: string | null;
     note: string | null;
     actorUserId: string;
     createdAt: Date;
@@ -162,7 +188,12 @@ export type CrmInvoiceLinkStateValue = 'EFFECTIVE' | 'IN_REVIEW' | 'DISMISSED' |
 export interface CrmInvoiceLinkView {
     id: string;
     intentId: string;
-    linkSource: 'MANUAL';
+    /** MANUAL: finance typed it (P07.1). PROVIDER: an issue attempt made it (P07.3a). */
+    linkSource: 'MANUAL' | 'PROVIDER';
+    /** The accounting connection, attempt and book's invoice id of a PROVIDER link. */
+    connectionId: string | null;
+    attemptId: string | null;
+    providerInvoiceId: string | null;
     externalIssuer: string;
     externalReference: string;
     sourceTimestamp: Date;
@@ -176,6 +207,36 @@ export interface CrmInvoiceLinkView {
     settledAt: Date | null;
     settleReasonCode: string | null;
     supersededByLinkId: string | null;
+}
+
+/** One attempt to issue the intent through an accounting connection (P07.3a). */
+export interface CrmInvoiceAttemptView {
+    id: string;
+    intentId: string;
+    connectionId: string;
+    attemptNumber: number;
+    contractVersion: string;
+    requestHash: string;
+    /** The tag sent with the request (`inflect:<id>`), searched for in the book. */
+    attemptReference: string;
+    /** As stored. */
+    state: CrmInvoiceAttemptStateValue;
+    /** As read now: one still being sent after the grace period reads UNKNOWN. */
+    effectiveState: CrmInvoiceAttemptStateValue;
+    outcomeCode: string | null;
+    answerStatus: number | null;
+    providerInvoiceId: string | null;
+    providerInvoiceNumber: string | null;
+    linkId: string | null;
+    dispatchedAt: Date;
+    answeredAt: Date | null;
+    startedByUserId: string;
+    version: number;
+    resolvedByUserId: string | null;
+    resolvedAt: Date | null;
+    resolutionReasonCode: string | null;
+    note: string | null;
+    bookCheckedAt: Date | null;
 }
 
 /** The handoff that took an intent (P07.1). */
@@ -210,6 +271,8 @@ export interface CrmInvoiceIntentDetail {
     handoff: CrmInvoiceIntentHandoffRef | null;
     /** The external invoice references finance recorded, newest first (P07.1). */
     links: CrmInvoiceLinkView[];
+    /** The attempts to issue it through an accounting connection, newest first (P07.3a). */
+    attempts: CrmInvoiceAttemptView[];
     /**
      * What the caller may do with it now. `openQuote` (P06.3d): the caller
      * sees the deal, so the quote page and its PDFs open for them; finance
@@ -223,6 +286,10 @@ export interface CrmInvoiceIntentDetail {
         recordReference: boolean;
         /** Finance may decide the reference in review (P07.1). */
         decideReview: boolean;
+        /** Finance may start an issue attempt through a connection now (P07.3a). */
+        issue: boolean;
+        /** Finance may reconcile the attempt whose outcome is unknown (P07.3a). */
+        reconcile: boolean;
     };
 }
 
@@ -309,6 +376,7 @@ export const intentSelect = {
     holdReasonCode: true,
     orderReference: true,
     issuer: true,
+    issuerConnectionId: true,
     issuerLockedAt: true,
     version: true,
     offeredByUserId: true,
@@ -330,6 +398,7 @@ export const eventSelect = {
     reasonCode: true,
     batchId: true,
     linkId: true,
+    attemptId: true,
     intentNote: true,
     actorUserId: true,
     commandId: true,
@@ -385,6 +454,7 @@ export function toView(row: IntentRow): CrmInvoiceIntentView {
         holdReasonCode: holdReasonOf(row.holdReasonCode),
         orderReference: row.orderReference,
         issuer: issuerOf(row.issuer),
+        issuerConnectionId: row.issuerConnectionId,
         issuerLockedAt: row.issuerLockedAt,
         version: row.version,
         offeredByUserId: row.offeredByUserId,
@@ -403,6 +473,7 @@ export function toEventView(row: EventRow): CrmInvoiceIntentEventView {
         reasonCode: row.reasonCode,
         batchId: row.batchId,
         linkId: row.linkId,
+        attemptId: row.attemptId,
         note: row.intentNote,
         actorUserId: row.actorUserId,
         createdAt: row.createdAt,
@@ -413,6 +484,9 @@ export const linkSelect = {
     id: true,
     intentId: true,
     linkSource: true,
+    connectionId: true,
+    attemptId: true,
+    providerInvoiceId: true,
     externalIssuer: true,
     externalIssuerKey: true,
     externalReference: true,
@@ -438,7 +512,10 @@ export function toLinkView(row: LinkRow): CrmInvoiceLinkView {
     return {
         id: row.id,
         intentId: row.intentId,
-        linkSource: 'MANUAL',
+        linkSource: row.linkSource === 'PROVIDER' ? 'PROVIDER' : 'MANUAL',
+        connectionId: row.connectionId,
+        attemptId: row.attemptId,
+        providerInvoiceId: row.providerInvoiceId,
         externalIssuer: row.externalIssuer,
         externalReference: row.externalReference,
         sourceTimestamp: row.sourceTimestamp,
@@ -455,6 +532,80 @@ export function toLinkView(row: LinkRow): CrmInvoiceLinkView {
         settleReasonCode: row.settleReasonCode,
         supersededByLinkId: row.supersededByLinkId,
     };
+}
+
+export const attemptSelect = {
+    id: true,
+    intentId: true,
+    connectionId: true,
+    attemptNumber: true,
+    contractVersion: true,
+    requestHash: true,
+    attemptReference: true,
+    state: true,
+    outcomeCode: true,
+    answerStatus: true,
+    providerInvoiceId: true,
+    providerInvoiceNumber: true,
+    linkId: true,
+    dispatchedAt: true,
+    answeredAt: true,
+    startedByUserId: true,
+    commandId: true,
+    commandFingerprint: true,
+    version: true,
+    resolvedByUserId: true,
+    resolvedAt: true,
+    resolutionReasonCode: true,
+    attemptNote: true,
+    bookCheckedAt: true,
+    resolveCommandId: true,
+    resolveCommandFingerprint: true,
+} as const;
+
+export type AttemptRow = Prisma.CrmInvoiceAttemptGetPayload<{ select: typeof attemptSelect }>;
+
+export function toAttemptView(row: AttemptRow, now: Date = new Date()): CrmInvoiceAttemptView {
+    return {
+        id: row.id,
+        intentId: row.intentId,
+        connectionId: row.connectionId,
+        attemptNumber: row.attemptNumber,
+        contractVersion: row.contractVersion,
+        requestHash: row.requestHash,
+        attemptReference: row.attemptReference,
+        state: row.state,
+        effectiveState: effectiveAttemptState(row, now, CRM_INVOICE_DISPATCH_GRACE_MS),
+        outcomeCode: row.outcomeCode,
+        answerStatus: row.answerStatus,
+        providerInvoiceId: row.providerInvoiceId,
+        providerInvoiceNumber: row.providerInvoiceNumber,
+        linkId: row.linkId,
+        dispatchedAt: row.dispatchedAt,
+        answeredAt: row.answeredAt,
+        startedByUserId: row.startedByUserId,
+        version: row.version,
+        resolvedByUserId: row.resolvedByUserId,
+        resolvedAt: row.resolvedAt,
+        resolutionReasonCode: row.resolutionReasonCode,
+        note: row.attemptNote,
+        bookCheckedAt: row.bookCheckedAt,
+    };
+}
+
+/**
+ * Whether finance may start an issue attempt on the intent now (P07.3a): a
+ * queued intent whose issuer is not fixed yet, or one issuing through a
+ * connection whose attempts all ended without an invoice (refused, not sent,
+ * or reconciled as not issued). An attempt being sent or unknown blocks it
+ * until it is reconciled.
+ */
+export function mayStartIssue(intent: Pick<IntentRow, 'status' | 'issuer'>, attempts: readonly CrmInvoiceAttemptView[]): boolean {
+    if (!CRM_ACCOUNTING_WRITES_ACTIVE) return false;
+    const blocked = attempts.some((a) => a.effectiveState === 'DISPATCHING' || a.effectiveState === 'UNKNOWN' || a.effectiveState === 'ACCEPTED' || a.effectiveState === 'RESOLVED_LINKED');
+    if (blocked) return false;
+    if (intent.status === 'QUEUED') return intent.issuer === null;
+    return intent.status === 'ISSUING' && intent.issuer === 'CONNECTION';
 }
 
 /** `H-0001`. */
@@ -816,7 +967,7 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
     await assertCrm(ctx, 'view', 'CrmInvoiceIntent', intentId);
     return runInTenantContext(ctx, async (db) => {
         const intent = await readVisibleIntent(db, ctx, intentId);
-        const [row, events, decision, deal, links, handoffRow] = await Promise.all([
+        const [row, events, decision, deal, links, handoffRow, attemptRows] = await Promise.all([
             db.crmQuoteRevision.findFirst({
                 where: { id: intent.revisionId, tenantId: ctx.tenantId },
                 select: revisionWithQuoteSelect,
@@ -845,13 +996,22 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
                 where: { tenantId: ctx.tenantId, intentId: intent.id, outcome: 'INCLUDED' },
                 select: { batch: { select: { id: true, batchNumber: true, createdAt: true } } },
             }),
+            db.crmInvoiceAttempt.findMany({
+                where: { tenantId: ctx.tenantId, intentId: intent.id },
+                orderBy: { attemptNumber: 'desc' },
+                take: CRM_INVOICE_ATTEMPTS_SHOWN,
+                select: attemptSelect,
+            }),
         ]);
         const finance = isCrmFinanceReviewer(ctx);
         if (!row) throw notFound('Invoice intent not found.', { reason: 'CRM_INVOICE_INTENT_NOT_FOUND' });
+        const now = new Date();
+        const attempts = attemptRows.map((a) => toAttemptView(a, now));
+        const reconciliation = await reconcile(db, ctx, intent, row);
         return {
             intent: toView(intent),
             events: events.map(toEventView),
-            reconciliation: await reconcile(db, ctx, intent, row),
+            reconciliation,
             revision: viewOf(ctx, row, utcToday()),
             acceptance: decision?.acceptanceMethod && decision.customerAcceptedAt
                 ? { method: decision.acceptanceMethod, customerAcceptedAt: decision.customerAcceptedAt, reference: decision.acceptanceReference }
@@ -864,12 +1024,16 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
                 }
                 : null,
             links: links.map(toLinkView),
+            attempts,
             can: {
                 hold: mayHold(ctx, intent, deal),
                 release: intent.status === 'HELD' && finance,
                 openQuote: deal !== null,
-                recordReference: finance && CRM_INVOICE_REFERENCE_FROM.includes(intent.status),
+                // A connection's intent takes its invoice from its attempts, never a typed reference.
+                recordReference: finance && intent.issuer !== 'CONNECTION' && CRM_INVOICE_REFERENCE_FROM.includes(intent.status),
                 decideReview: finance && intent.status === 'IN_REVIEW',
+                issue: finance && reconciliation.state === 'RECONCILED' && mayStartIssue(intent, attempts),
+                reconcile: finance && attempts.some((a) => a.effectiveState === 'UNKNOWN'),
             },
         };
     });

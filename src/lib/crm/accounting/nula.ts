@@ -13,15 +13,28 @@
  * under `data` (the documentation shows both); an invoice lookup may answer
  * with text, which is reported as text, never as "no invoice". A name the
  * book returns is passed to the caller and never logged here.
+ *
+ * Creating an invoice (P07.3) is reported as what happened to the request,
+ * never as an outcome: a request that may have arrived and got no answer is
+ * `NO_ANSWER`, and an answer naming an invoice is only a claim until the
+ * invoice is read back (`getInvoiceClosing`). Amounts the book states are read
+ * as decimal text (or a plain JSON number) into minor units, refused rather
+ * than rounded.
  */
+import { normaliseCurrency, parseAmountToMinor } from '../money';
 import {
     ACCOUNTING_RESPONSE_MAX_BYTES,
     AccountingTransportError,
     type AccountingAdapter,
     type AccountingCustomer,
     type AccountingFailure,
+    type AccountingInvoiceClosing,
+    type AccountingInvoiceDraft,
+    type AccountingInvoiceListPage,
     type AccountingInvoiceLookup,
     type AccountingInvoiceMatch,
+    type AccountingInvoiceRecord,
+    type AccountingIssueAnswer,
     type AccountingItem,
     type AccountingPage,
     type AccountingRequest,
@@ -37,6 +50,9 @@ export const NULA_PATHS = {
     items: '/api/v1/getItems',
     templates: '/api/v1/getDocumentTemplates',
     invoicesByNumber: '/api/v1/getInvoicesByNumber',
+    createInvoice: '/api/v1/createInvoice',
+    invoices: '/api/v1/getInvoices',
+    closing: (id: string) => `/api/v1/invoice/${id}/closingOperations`,
 } as const;
 
 /** The most records one page may carry before the answer is refused as too large. */
@@ -199,6 +215,141 @@ export function readInvoiceLookup(parsed: Parsed): AccountingResult<AccountingIn
     return { ok: true, value: { matches, answeredInText: false } };
 }
 
+/** The most tags of an invoice passed on, and the most characters of one. */
+const TAGS_MAX = 20;
+const TAG_MAX = 100;
+
+/** An amount the book states (decimal text, or a plain JSON number) as minor units of `currency`, or null. */
+export function amountMinor(value: unknown, currency: string): number | null {
+    const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+    if (typeof text !== 'string') return null;
+    const parsed = parseAmountToMinor(text, currency);
+    return parsed.ok ? parsed.minor : null;
+}
+
+function invoiceNumberOf(value: unknown): string | null | undefined {
+    return typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : optionalText(value);
+}
+
+/** The invoice a create answer names: its id (under `id` or `invoice_id`) and number, bare or under `data`. */
+export function readCreatedInvoice(value: unknown): { invoiceId: string; invoiceNumber: string | null } | null {
+    const record = recordOf(value);
+    if (!record) return null;
+    const invoiceId = numericKey(record.id ?? record.invoice_id);
+    const invoiceNumber = invoiceNumberOf(record.number ?? record.invoice_number);
+    if (!invoiceId || invoiceNumber === undefined) return null;
+    return { invoiceId, invoiceNumber };
+}
+
+/**
+ * Read an invoice's closing operations: it must be the invoice asked for, in a
+ * currency, with an amount and an unpaid amount CRM can read exactly (unpaid
+ * at most the amount), and its operations a list.
+ */
+export function readInvoiceClosing(value: unknown, externalId: string): AccountingInvoiceClosing | null {
+    const record = recordOf(value);
+    if (!record) return null;
+    if (numericKey(record.invoice_id ?? record.id) !== externalId) return null;
+    const currency = typeof record.currency_code === 'string' ? normaliseCurrency(record.currency_code) : null;
+    if (!currency) return null;
+    const amount = amountMinor(record.amount, currency);
+    const unpaid = amountMinor(record.unpaid_amount, currency);
+    if (amount === null || unpaid === null || unpaid > amount) return null;
+    if (record.closing_operations !== undefined && !Array.isArray(record.closing_operations)) return null;
+    return { externalId, currency, amountMinor: amount, unpaidMinor: unpaid };
+}
+
+/** Read an invoice from the book's list, or null when it is not one. */
+export function readInvoiceRecord(value: unknown): AccountingInvoiceRecord | null {
+    if (!isObject(value)) return null;
+    const externalId = numericKey(value.id);
+    const invoiceNumber = invoiceNumberOf(value.number ?? value.invoice_number);
+    const customerExternalId = value.customer_id === undefined || value.customer_id === null ? null : numericKey(value.customer_id);
+    if (!externalId || invoiceNumber === undefined) return null;
+    if (value.customer_id !== undefined && value.customer_id !== null && customerExternalId === null) return null;
+    let currency: string | null = null;
+    if (value.currency_code !== undefined && value.currency_code !== null) {
+        currency = typeof value.currency_code === 'string' ? normaliseCurrency(value.currency_code) : null;
+        if (!currency) return null;
+    }
+    const total = value.total ?? value.amount;
+    let grossMinor: number | null = null;
+    if (total !== undefined && total !== null) {
+        if (!currency) return null;
+        grossMinor = amountMinor(total, currency);
+        if (grossMinor === null) return null;
+    }
+    let tags: string[] = [];
+    if (value.tags !== undefined && value.tags !== null) {
+        if (!Array.isArray(value.tags) || value.tags.length > TAGS_MAX) return null;
+        if (!value.tags.every((tag): tag is string => typeof tag === 'string' && tag.length >= 1 && tag.length <= TAG_MAX)) return null;
+        tags = value.tags;
+    }
+    return { externalId, invoiceNumber, customerExternalId, currency, grossMinor, tags };
+}
+
+/**
+ * Read a page of the invoice list: a paged answer as for customers, or a bare
+ * list (one page); text, or a JSON string, is `answeredInText` and means
+ * nothing.
+ */
+export function readInvoiceListPage(parsed: Parsed): AccountingResult<AccountingInvoiceListPage> {
+    if (parsed.kind === 'text' || typeof parsed.value === 'string') {
+        return { ok: true, value: { records: [], nextPage: null, answeredInText: true } };
+    }
+    if (Array.isArray(parsed.value)) {
+        if (parsed.value.length > PAGE_RECORDS_MAX) return fail('TOO_LARGE');
+        const records: AccountingInvoiceRecord[] = [];
+        for (const row of parsed.value) {
+            const record = readInvoiceRecord(row);
+            if (!record) return fail('UNEXPECTED_SHAPE');
+            records.push(record);
+        }
+        return { ok: true, value: { records, nextPage: null, answeredInText: false } };
+    }
+    const page = readPage(parsed.value, readInvoiceRecord);
+    if (!page.ok) return page;
+    return { ok: true, value: { records: page.value.records, nextPage: page.value.nextPage, answeredInText: false } };
+}
+
+/** The create request's body, in the documented field names. */
+export function createInvoiceBody(draft: AccountingInvoiceDraft): Record<string, unknown> {
+    return {
+        customerID: draft.customerExternalId,
+        payment_method: draft.paymentMethod,
+        invoiced_at: draft.invoicedOn,
+        created_at: draft.invoicedOn,
+        currency_code: draft.currency,
+        vat_amount: draft.vatAmount,
+        price_type: draft.priceType,
+        items: draft.items.map((item) => ({ quantity: item.quantity, price: item.price, description: item.description })),
+        tags: draft.tags,
+    };
+}
+
+/**
+ * Send a create request and report what happened to it. Only a transport
+ * that says it could not reach the book makes it `NOT_SENT`; a deadline is
+ * `NO_ANSWER`; any other throw is passed on, because how far that request got
+ * is not known.
+ */
+async function sendCreate(transport: AccountingTransport, request: AccountingRequest): Promise<AccountingIssueAnswer> {
+    let response;
+    try {
+        response = await transport(request);
+    } catch (err) {
+        if (err instanceof AccountingTransportError) return err.code === 'NOT_REACHABLE' ? { kind: 'NOT_SENT' } : { kind: 'NO_ANSWER' };
+        throw err;
+    }
+    const answered = { kind: 'ANSWERED' as const, status: response.status, invoiceId: null, invoiceNumber: null };
+    if (new TextEncoder().encode(response.text).length > ACCOUNTING_RESPONSE_MAX_BYTES) return { ...answered, body: 'TOO_LARGE' };
+    const parsed = parseBody(response.text);
+    if (parsed.kind === 'text' || typeof parsed.value === 'string') return { ...answered, body: 'TEXT' };
+    if (response.status < 200 || response.status > 299) return { ...answered, body: 'JSON' };
+    const created = readCreatedInvoice(parsed.value);
+    return { ...answered, invoiceId: created?.invoiceId ?? null, invoiceNumber: created?.invoiceNumber ?? null, body: 'JSON' };
+}
+
 /** Send a request and turn the answer into a parsed body, or a failure. */
 async function send(transport: AccountingTransport, request: AccountingRequest): Promise<AccountingResult<Parsed>> {
     let response;
@@ -266,6 +417,25 @@ export function nulaAdapter(transport: AccountingTransport): AccountingAdapter {
             });
             if (!answer.ok) return answer;
             return readInvoiceLookup(answer.value);
+        },
+        async createInvoice(draft) {
+            return sendCreate(transport, { method: 'POST', path: NULA_PATHS.createInvoice, body: createInvoiceBody(draft) });
+        },
+        async getInvoiceClosing(externalId) {
+            if (!numericKey(externalId)) return fail('NOT_FOUND');
+            const answer = await send(transport, { method: 'GET', path: NULA_PATHS.closing(externalId) });
+            if (!answer.ok) return answer;
+            const closing = readInvoiceClosing(json(answer.value), externalId);
+            return closing ? { ok: true, value: closing } : fail('UNEXPECTED_SHAPE');
+        },
+        async listInvoices(page, updatedFrom) {
+            const answer = await send(transport, {
+                method: 'GET',
+                path: NULA_PATHS.invoices,
+                query: { page: String(page), updated_from: updatedFrom },
+            });
+            if (!answer.ok) return answer;
+            return readInvoiceListPage(answer.value);
         },
     };
 }
