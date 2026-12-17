@@ -2239,6 +2239,12 @@ properties that are each one careless edit from being undone:
 verified in one order: size, JSON, signature by a TRUSTED key, then the strict
 schema OF THE ID THE REPORT NAMES. `/3` (#3785) is `/2` plus the `gcp-sa`
 source kind and nothing else, so a `/2` report naming `gcp-sa` is refused.
+`/6` (scanent 0.29.0, #6339) is `/4` plus `agent365` (Microsoft 365's Agent 365
+catalogue) and `entra-agent-id` (Entra agent identities), and `/7` is `/6` signed
+hybrid. Neither kind is identity-bearing (they report no credential), and an
+agent found through either carries the model sign `LISTED_AS_AN_AGENT`, so an
+unregistered one is a shadow agent; a listed identity is `entra:sp:<objectId>`,
+which Agent 365 Step 4a's own-identity link already keys on.
 `/1` was retired with the scanner container
 (#3686), and a report naming it is a `SCHEMA` refusal that writes nothing. A
 new id is a new strict schema beside the others, never a lenient one that reads
