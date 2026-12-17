@@ -547,6 +547,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app/org/[orgSlug]/layout.tsx': reader('RULE', 'The organization layout applies editionAdmitsOrgPath'),
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': reader('BEHAVIOUR', 'Role options and labels'),
     'src/app/t/[tenantSlug]/(app)/admin/page.tsx': reader('RULE', 'Hides an admin link the rule refuses'),
+    'src/app/t/[tenantSlug]/(app)/dashboard/page.tsx': reader('BEHAVIOUR', 'An audit edition workspace dashboard is the audit dashboard (Infleqt Audit 4a)'),
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': reader('BEHAVIOUR', 'Role options and labels'),
     'src/app/t/[tenantSlug]/(app)/admin/roles/page.tsx': reader('BEHAVIOUR', 'Role options and labels'),
     'src/app/t/[tenantSlug]/(app)/admin/security/page.tsx': reader('BEHAVIOUR', 'Shows a firm-only section'),
