@@ -28,8 +28,8 @@ const OURS = 'ghcr.io/rodnapamet/postgres-pgvector';
 /** pgvector v0.8.7, released 2026-10-01: the tag and the commit it names. */
 const PGVECTOR_VERSION = 'v0.8.7';
 const PGVECTOR_COMMIT = 'f37c13f68b57d2c3472b2214fbcff699d6d34876';
-/** The Go that rebuilds gosu, by tag and digest (2026-11-15). */
-const GO_BUILDER = 'golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf';
+/** The Go that rebuilds gosu, by tag and digest (1.27.5, 2026-12-17). */
+const GO_BUILDER = 'golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d';
 /** gosu 1.19, the release upstream ships: the tag and the commit it names. */
 const GOSU_VERSION = '1.19';
 const GOSU_COMMIT = '6456aaa0f3c854d199d0f037f068eb97515b7513';
