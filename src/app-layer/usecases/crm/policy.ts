@@ -173,6 +173,29 @@ export async function assertCrmFinanceReviewer(ctx: RequestContext, entity = 'Cr
     );
 }
 
+/**
+ * Whether the caller manages CRM's mailbox and calendar connections (P08.1):
+ * a person holding `crm.team_manage`. A key never does: connecting a team
+ * mailbox or widening what CRM may read of it is a manager's own act.
+ */
+export function isCrmChannelManager(ctx: RequestContext): boolean {
+    return !ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'team_manage');
+}
+
+/** Refuse a channel connection act to anybody but a channel manager, recorded. */
+export async function assertCrmChannelManager(ctx: RequestContext, entityId = '-'): Promise<void> {
+    await crmGate(ctx);
+    if (isCrmChannelManager(ctx)) return;
+    if (ctx.apiKeyId || !ctx.userId) {
+        await recordDenial(ctx, 'CrmChannelConnection', entityId, 'CRM_CHANNELS_NEED_A_PERSON');
+        throw forbidden('Mailbox and calendar connections are managed by a person, not a key.', {
+            reason: 'CRM_CHANNELS_NEED_A_PERSON',
+        });
+    }
+    await recordDenial(ctx, 'CrmChannelConnection', entityId, 'CRM_TEAM_MANAGE_REQUIRED');
+    throw forbidden('You do not have permission to do this in CRM.', { reason: 'CRM_TEAM_MANAGE_REQUIRED' });
+}
+
 /** Refuse changing a private record that is not the caller's. */
 export async function assertMayEditRecord(
     ctx: RequestContext,

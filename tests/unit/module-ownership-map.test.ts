@@ -209,6 +209,7 @@ describe('owners', () => {
             'routes.page:admin/crm',
             'routes.page:crm',
             'routes.page:erp',
+            'schemaFiles.crm-channels.prisma',
             'schemaFiles.crm.prisma',
         ]);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP' });

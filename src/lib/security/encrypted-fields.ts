@@ -778,6 +778,11 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // plaintext: they are compared and summed).
     CrmInvoiceBalanceObservation: ['observationNote'],
     CrmInvoiceStatusFact: ['factNote'],
+    // P08.1 — a team mailbox's or calendar's address at the provider
+    // (matched only by the keyed hash beside it) and the provider's grant
+    // token. Named apart from every other model's columns, because this
+    // manifest's field NAMES are encrypted on any model outside it.
+    CrmChannelConnection: ['channelAddress', 'grantToken'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

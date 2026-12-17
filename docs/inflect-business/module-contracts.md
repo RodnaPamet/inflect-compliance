@@ -250,6 +250,15 @@ stays isolated, and what each module may assume about the others.
   checks are blocked and its ids are recorded as typed. Issuing through a
   connection stays off unless the synthetic company passed a check in the
   last day, and nothing in P07.2 issues, posts or sends.
+- **CRM connects shared mailboxes and calendars, with the least access
+  (P08.1).** A manager, in person, connects one address of a kind; the
+  connection holds its header or free/busy grant only, and reading bodies,
+  sending as the mailbox and writing events are each a switch turned on
+  separately, granted by the provider before CRM stores it. The address and
+  the grant are encrypted, the grant is never shown, and revoking releases it
+  at the provider and freezes the connection. The only provider is a
+  synthetic one inside Inflect: each real mailbox or calendar provider is a
+  new sub-processor with its own notice window, so none is contacted.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

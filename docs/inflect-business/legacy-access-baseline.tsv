@@ -371,6 +371,12 @@ api	admin/crm/accounting-connections	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/accounting-connections/[connectionId]	GET	REFUSE	REFUSE	REFUSE
 api	admin/crm/accounting-connections/[connectionId]	PATCH	REFUSE	REFUSE	REFUSE
 api	admin/crm/accounting-connections/[connectionId]/capability-check	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/channels	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/channels	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/channels/[connectionId]	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/channels/[connectionId]	PATCH	REFUSE	REFUSE	REFUSE
+api	admin/crm/channels/[connectionId]/check	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/channels/[connectionId]/revoke	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines/[pipelineId]/stage-order	PUT	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines/[pipelineId]/stages	POST	REFUSE	REFUSE	REFUSE

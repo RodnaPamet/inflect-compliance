@@ -2900,6 +2900,20 @@ enum CrmAccountingProvider {
   NULA
 }
 
+/// What a CRM channel connection reads (P08.1): a team MAILBOX or a CALENDAR.
+/// Each is its own grant, so a mailbox never carries calendar access or the reverse.
+enum CrmChannelKind {
+  MAILBOX
+  CALENDAR
+}
+
+/// Who answers a CRM channel connection (P08.1). SYNTHETIC answers in process
+/// from the workspace's own fixtures; a real mailbox or calendar provider is a
+/// new sub-processor and is added only after its notice window.
+enum CrmChannelProvider {
+  SYNTHETIC
+}
+
 /// A customer or item link's standing (P07.2): one EFFECTIVE link per CRM
 /// record and per external id on a connection; a replaced or removed link is
 /// RETIRED, never deleted.

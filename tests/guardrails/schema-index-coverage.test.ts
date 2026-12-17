@@ -738,6 +738,10 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/accounting-connections.ts lists a workspace\'s connections (equality on tenantId, at most 20 ' +
         'rows by a creation limit, ORDER BY connectionLabel, take 20); the label is checked by the unique ' +
         '[tenantId, connectionLabelKey] and the workspace\'s rows are served by [tenantId, createdAt].',
+    CrmChannelConnection:
+        'usecases/crm/channel-connections.ts lists a workspace\'s connections (equality on tenantId, live ones at ' +
+        'most 20 by a creation limit, revoked ones only on request, take 200), served by [tenantId, kind, createdAt]; ' +
+        'an address is checked by the partial unique live index on [tenantId, kind, channelAddressHash].',
     CrmAccountingCustomerLink:
         'usecases/crm/accounting-links.ts lists one connection\'s links (equality on tenantId, connectionId and ' +
         'state, keyset paged by linkedAt and id, take 101), served by [tenantId, connectionId, state]; one account\'s ' +

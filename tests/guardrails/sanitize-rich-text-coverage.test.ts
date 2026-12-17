@@ -298,6 +298,11 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     CrmPerson:
         'An e-mail address and a phone number (Inflect Business P03.1): validated to that shape by ' +
         'crmEmail / crmPhone in usecases/crm/records.ts before they are stored, never free text.',
+    CrmChannelConnection:
+        'A mailbox or calendar address and the grant token its provider issued (Inflect Business P08.1): ' +
+        'the address is normalised to an e-mail shape by channelAddressField in ' +
+        'usecases/crm/channel-connections.ts before it is stored, and the token is an opaque provider ' +
+        'credential no person types and no screen shows; neither is free text.',
     AuditPackItem:
         'snapshotJson is a machine-built JSON string (#5150) — `JSON.stringify` '
         + 'of a frozen row, never typed by a person and never rendered as markup. '

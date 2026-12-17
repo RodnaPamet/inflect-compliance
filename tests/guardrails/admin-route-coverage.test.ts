@@ -103,6 +103,12 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/accounting-connections/route.ts',
     'admin/crm/accounting-connections/[connectionId]/route.ts',
     'admin/crm/accounting-connections/[connectionId]/capability-check/route.ts',
+    // CRM's mailbox and calendar connections (P08.1), the sales manager's
+    // key, `crm.team_manage`, held by a person and never by an API key.
+    'admin/crm/channels/route.ts',
+    'admin/crm/channels/[connectionId]/route.ts',
+    'admin/crm/channels/[connectionId]/check/route.ts',
+    'admin/crm/channels/[connectionId]/revoke/route.ts',
     // /admin/* routes
     'admin/members/route.ts',
     'admin/members/[membershipId]/route.ts',

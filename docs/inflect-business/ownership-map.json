@@ -404,6 +404,7 @@
     "compliance.prisma": "GRC",
     "controls.prisma": "GRC",
     "crm.prisma": "CRM",
+    "crm-channels.prisma": "CRM",
     "enums.prisma": "PLATFORM",
     "evals.prisma": "PLATFORM",
     "evidence.prisma": "GRC",

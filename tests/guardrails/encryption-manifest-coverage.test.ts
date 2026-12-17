@@ -155,6 +155,10 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'CrmAccountingItemLink.retireReasonCode':
         'Why an item link to an accounting book was retired (Inflect Business P07.2): a code from a closed list ' +
         '(REPLACED, UNLINKED) that a CHECK pins, never free text, read by the partial unique on unlink commands.',
+    'CrmChannelConnection.contentEnabledByUserId':
+        'Who turned on reading message bodies for a mailbox connection (Inflect Business P08.1): a user id, ' +
+        'never content; "content" names the access switch it stamps, and the connection\'s address and grant ' +
+        'token are the encrypted columns.',
     'TenantSkillVersion.contentHash':
         'A `sha256:` digest of the instructions, CHECKed to that format — an identifier, not content. ' +
         'It must be plaintext: the evaluation set names it, the run pin records it, the approval ' +
