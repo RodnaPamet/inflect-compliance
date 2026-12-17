@@ -239,7 +239,10 @@ export function ChecklistGearButton({
                     // old 36px they were the largest thing in a row of 28px
                     // pills, reading as the most important control in it.
                     // 24px puts them a step below the row they garnish.
-                    'size-6 shrink-0 whitespace-nowrap rounded-[8px] p-0 [&_svg]:size-[13px]',
+                    // On a touch screen both sides reach 44px (#6295): the
+                    // gear was 24px wide on every list page's toolbar, too
+                    // narrow to hit with a finger, as the mobile audit found.
+                    'size-6 shrink-0 whitespace-nowrap rounded-[8px] p-0 [&_svg]:size-[13px] pointer-coarse:min-w-11',
                     someModified && 'ring-1 ring-[var(--brand-default)]/30',
                     className,
                 )}

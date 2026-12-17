@@ -121,7 +121,7 @@ const EVERYTHING = {
     vendor: { id: 'v1' }, incident: { id: 'i1' }, businessImpactAnalysis: { id: 'b1' }, aiSystem: { id: 'a1' },
     evidence: { id: 'e1' }, controlTestRun: { id: 'r1' }, accessReview: { id: 'ar1' }, registeredAgent: { id: 'ag1' },
     workflowRun: { id: 'wr1' }, peerAgent: { id: 'p1' }, integrationConnection: { id: 'c1' }, trustCenter: { id: 'tc1', slug: 'acme-corp' },
-    nis2GapAssignment: { id: 'n1' }, orgSecurityInitiative: { id: 'oi1' }, auditPack: { id: 'pk1' },
+    nis2GapAssignment: { id: 'n1' }, nis2ExternalAssessment: { id: 'nx1' }, orgSecurityInitiative: { id: 'oi1' }, auditPack: { id: 'pk1' },
     vendorAssessmentTemplate: { id: 'tpl1' },
     auditEvidenceRequest: { id: 'er1' }, auditWorkpaper: { id: 'wp1' },
     // An ACTIVE External auditor membership (and, for the other fixtures, a member).
@@ -163,11 +163,12 @@ describe('fixture setup', () => {
             [/\/rerun$/, { id: 'nis2-run' }],
             [/\/assignments$/, {}],
             [/\/trust-center(\/enable)?$/, {}],
+            [/\/nis2-gap\/external$/, { id: 'nx-new' }],
         ], calls);
-        const missing = { ...EVERYTHING, registeredAgent: null, workflowRun: null, trustCenter: null, nis2GapAssignment: null };
+        const missing = { ...EVERYTHING, registeredAgent: null, workflowRun: null, trustCenter: null, nis2GapAssignment: null, nis2ExternalAssessment: null };
         const out = await setUpAuditFixtures(api, api, ctx(missing));
         expect(out.failed).toEqual(new Map());
-        expect(out.created).toEqual(['registered agent', 'workflow run', 'trust center', 'NIS2 gap assignment']);
+        expect(out.created).toEqual(['registered agent', 'workflow run', 'trust center', 'NIS2 gap assignment', 'external NIS2 assessment']);
         expect(calls).toEqual(expect.arrayContaining([
             'GET /api/auth/session',
             'POST /api/t/acme-corp/admin/agents',
@@ -175,6 +176,7 @@ describe('fixture setup', () => {
             'PUT /api/t/acme-corp/admin/trust-center',
             'POST /api/t/acme-corp/admin/trust-center/enable',
             'POST /api/t/acme-corp/gap-assessments/nis2-run/assignments',
+            'POST /api/t/acme-corp/audits/nis2-gap/external',
         ]));
     });
 
