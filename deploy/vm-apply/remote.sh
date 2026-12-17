@@ -3,11 +3,12 @@
 # NAMED CHANGES TO THE PRODUCTION VM — the VM half.
 #
 # Runs ON the VM, as root, from `vm.sh`, which the dispatch-only `VM apply`
-# workflow runs (.github/workflows/vm-apply.yml). It carries the ten actions
-# `deploy/apply.sh` has no mode for, from the capacity budget C1 runbook
-# (docs/implementation-notes/2026-11-12-capacity-c1.md), C1b, #5308, the two
-# TEI services' rollbacks, the DSAR erasure (#5940), the image prune (#6178)
-# and the proving server's recreation and retirement:
+# workflow runs (.github/workflows/vm-apply.yml). It carries the twelve
+# actions `deploy/apply.sh` has no mode for, from the capacity budget C1
+# runbook (docs/implementation-notes/2026-11-12-capacity-c1.md), C1b, #5308,
+# the two TEI services' rollbacks, the DSAR erasure (#5940), the image prune
+# (#6178), the Postgres image refresh and the proving server's recreation and
+# retirement:
 #
 #   remote.sh <action> <stage-dir>
 #
@@ -59,6 +60,18 @@
 #                                image a container took up meanwhile, or one
 #                                a used image is built on, is refused, not
 #                                removed
+#   postgres-refresh-preflight   reports, by digest, the image the running
+#                                postgres container was started from and the
+#                                one its line tag names in the registry now;
+#                                pulls nothing and changes nothing
+#   postgres-refresh             the same report, then, only if the two
+#                                differ, pulls that one service's image and
+#                                recreates that one container on its volume
+#                                (`up -d --no-deps postgres`), and fails unless
+#                                it is healthy on the image it pulled. `apply`
+#                                never moves it: the service names a moving
+#                                tag with no pull_policy, so `up -d` keeps
+#                                whatever image the VM already has
 #
 # Each checks its preconditions before it changes anything, and stops if one
 # fails.
@@ -224,6 +237,47 @@ retire_tei_service() {
     echo "volume $VOLUME present: before $vol_before, after $vol_after"
     [ -z "$ids" ] || { echo "a $SERVICE container is still present" >&2; exit 1; }
     [ "$vol_after" = "$vol_before" ] || { echo "the $VOLUME volume changed" >&2; exit 1; }
+}
+
+# The Postgres image refresh. `postgres` names its image by the moving line tag
+# (the owner's 2026-10-10 rule, kept by D-L4-8) and has no pull_policy, so
+# `up -d` keeps whatever image the VM already holds under that tag: a weekly
+# rebuild reaches the VM only when something pulls it. Until 2026-12-17
+# nothing did, and production ran the image of 2026-11-15 a month later.
+PG_SERVICE=postgres
+PG_IMAGE=ghcr.io/rodnapamet/postgres-pgvector:16-alpine
+PG_REPO="${PG_IMAGE%:*}"
+
+# The one postgres container, by its two compose labels (as retire_tei_service
+# selects). A plain assignment, so a `docker ps` that fails stops the run.
+postgres_ids() {
+    docker ps -aq --filter "label=com.docker.compose.project=$(basename "$PWD")" \
+        --filter "label=com.docker.compose.service=$PG_SERVICE"
+}
+
+# Sets PG_RUNNING (the digest the registry gives the image the container was
+# started from) and PG_LATEST (the digest the line tag names in the registry
+# now), and prints both with the container's state. Digests, never tags or
+# image IDs: under the containerd image store an image's ID is its index
+# digest, under the classic one it is not, and RepoDigests is the registry's
+# own name in both.
+postgres_state() {
+    local ids n img
+    [ "$(grep -cF "image: $PG_IMAGE" docker-compose.prod.yml)" -eq 1 ] \
+        || { echo "precondition: the live compose file does not name $PG_IMAGE exactly once. Nothing was changed." >&2; exit 1; }
+    ids="$(postgres_ids)"
+    n="$(echo "$ids" | grep -c .)"
+    [ "$n" -eq 1 ] || { echo "precondition: expected one $PG_SERVICE container, found $n. Nothing was changed." >&2; exit 1; }
+    img="$(docker inspect -f '{{.Image}}' "$ids")"
+    PG_RUNNING="$(docker inspect -f '{{.RepoDigests}}' "$img" | tr ' []' '\n' | grep -F "$PG_REPO@" | head -n 1 | sed 's/.*@//' || true)"
+    PG_LATEST="$(docker buildx imagetools inspect "$PG_IMAGE" --format '{{.Manifest.Digest}}')"
+    case "$PG_LATEST" in
+        sha256:*) ;;
+        *) echo "precondition: the registry gave no digest for $PG_IMAGE. Nothing was changed." >&2; exit 1 ;;
+    esac
+    echo "  $(docker inspect -f '{{.Name}}' "$ids" | sed 's#^/##') $(docker inspect -f '{{.State.Status}}' "$ids") $(docker inspect -f '{{.State.Health.Status}}' "$ids")"
+    echo "  running  ${PG_RUNNING:-unknown (the image carries no $PG_REPO digest)}"
+    echo "  registry $PG_LATEST"
 }
 
 case "$ACTION" in
@@ -529,6 +583,45 @@ prune-images)
     done <<< "$rows"
     echo "removed $removed reference(s); refused $refused; kept $kept; already gone $gone"
     disk after
+    ;;
+
+postgres-refresh-preflight)
+    # Reads only: inspects and one registry lookup. It never pulls, so the
+    # next `apply` is not left holding an image this run put there.
+    postgres_state
+    if [ "$PG_RUNNING" = "$PG_LATEST" ]; then
+        echo "postgres runs the registry's current image: postgres-refresh would change nothing"
+    else
+        echo "postgres-refresh would pull $PG_IMAGE and recreate the $PG_SERVICE container on its volume (a few seconds of database downtime)"
+    fi
+    ;;
+
+postgres-refresh)
+    # The report, then the write only if the images differ. `--no-deps`: only
+    # the postgres container is recreated; PgBouncer, app and worker reconnect
+    # on their own. Never `down`, never `-v`: the pgdata volume is the
+    # database. The same Alpine base means the same musl collation, so the
+    # data directory mounts unchanged (docs/deployment.md).
+    postgres_state
+    if [ "$PG_RUNNING" = "$PG_LATEST" ]; then
+        echo "nothing to refresh: postgres already runs $PG_LATEST"
+        exit 0
+    fi
+    WANT="$PG_LATEST"
+    compose -f docker-compose.prod.yml pull "$PG_SERVICE" 2>&1 | shape
+    compose -f docker-compose.prod.yml up -d --no-deps "$PG_SERVICE" 2>&1 | shape
+    health=""
+    for _ in $(seq 1 90); do
+        ids="$(postgres_ids)"
+        health="$(docker inspect -f '{{.State.Health.Status}}' "$ids" 2>/dev/null || true)"
+        [ "$health" = healthy ] && break
+        sleep 1
+    done
+    echo "after:"
+    postgres_state
+    [ "$health" = healthy ] || { echo "postgres is not healthy 90 s after the recreate" >&2; exit 1; }
+    [ "$PG_RUNNING" = "$WANT" ] || { echo "postgres runs ${PG_RUNNING:-an image with no $PG_REPO digest}, not the $WANT this run pulled; the registry may have moved meanwhile, so run postgres-refresh-preflight" >&2; exit 1; }
+    echo "postgres refreshed to $WANT"
     ;;
 
 *)

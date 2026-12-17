@@ -36,7 +36,7 @@ set -euo pipefail
 
 ACTION="${1:?action}"
 case "$ACTION" in
-    preflight | apply | caddy-preflight | caddy-apply | retire-lab-vhosts-preflight | retire-lab-vhosts | host-config-preflight | host-config-apply | rollback-preflight | rollback | retire-lab-containers | recreate-legacy-mcp-proving | retire-legacy-mcp-proving | retire-capacity-recorder | refresh-env-prod-example | retire-tei-embed | retire-tei-rerank | dsar-erase-preflight | dsar-erase | prune-images) ;;
+    preflight | apply | caddy-preflight | caddy-apply | retire-lab-vhosts-preflight | retire-lab-vhosts | host-config-preflight | host-config-apply | rollback-preflight | rollback | retire-lab-containers | recreate-legacy-mcp-proving | retire-legacy-mcp-proving | retire-capacity-recorder | refresh-env-prod-example | retire-tei-embed | retire-tei-rerank | dsar-erase-preflight | dsar-erase | prune-images | postgres-refresh-preflight | postgres-refresh) ;;
     *) echo "unknown action: $ACTION" >&2; exit 2 ;;
 esac
 
@@ -117,6 +117,8 @@ case "$ACTION" in
     dsar-erase-preflight)        on_vm ;;
     dsar-erase)                  on_vm ;;
     prune-images)                on_vm ;;
+    postgres-refresh-preflight)  on_vm ;;
+    postgres-refresh)            on_vm ;;
 esac
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

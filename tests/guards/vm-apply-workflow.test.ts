@@ -161,7 +161,7 @@ describe('the action list is the same in the workflow and the script', () => {
 });
 
 describe('every write is preceded by its preflight, in the same run', () => {
-    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'prune-images'];
+    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh'];
     const isPreflight = (a: string) => a === 'preflight' || a.endsWith('-preflight');
 
     it('a preflight action never writes', () => {
@@ -349,6 +349,60 @@ describe('the DSAR erasure runs the one due request, with fixed arguments, prefl
     });
 });
 
+describe('the Postgres image refresh recreates one container, only when the registry moved', () => {
+    /** remote.sh's branch for `action`, to its LAST `;;` at branch depth, trimmed. */
+    const branch = (action: string) => {
+        const lines = code(REMOTE_SH);
+        const start = lines.findIndex((l) => l === `${action})`);
+        const end = lines.findIndex((l, i) => i > start && l === '    ;;');
+        if (start < 0 || end < 0) throw new Error(`remote.sh has no ${action} branch`);
+        return lines.slice(start + 1, end).map((l) => l.trim());
+    };
+    const composeCalls = (body: string[]) => body.filter((l) => /(^|[\s;&|(!{])compose\s/.test(l.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""')));
+
+    it('names the image the canonical compose file gives the postgres service', () => {
+        const compose = yaml.load(read('deploy/docker-compose.prod.yml')) as { services: Record<string, { image?: string }> };
+        const pg = code(REMOTE_SH).map((l) => /^PG_IMAGE=(\S+)$/.exec(l)?.[1]).filter(Boolean);
+        expect(pg).toEqual([compose.services.postgres.image]);
+        expect(code(REMOTE_SH).filter((l) => /^PG_SERVICE=/.test(l))).toEqual(['PG_SERVICE=postgres']);
+    });
+
+    it('the preflight reads and never pulls or recreates', () => {
+        const body = branch('postgres-refresh-preflight');
+        expect(body[0]).toBe('postgres_state');
+        expect(composeCalls(body)).toEqual([]);
+        expect(body.filter((l) => /\bdocker\b/.test(l))).toEqual([]);
+    });
+
+    it('the refresh reports first, stops when nothing moved, then pulls and recreates postgres alone', () => {
+        const body = branch('postgres-refresh');
+        expect(body.slice(0, 5)).toEqual([
+            'postgres_state',
+            'if [ "$PG_RUNNING" = "$PG_LATEST" ]; then',
+            'echo "nothing to refresh: postgres already runs $PG_LATEST"',
+            'exit 0',
+            'fi',
+        ]);
+        expect(composeCalls(body)).toEqual([
+            'compose -f docker-compose.prod.yml pull "$PG_SERVICE" 2>&1 | shape',
+            'compose -f docker-compose.prod.yml up -d --no-deps "$PG_SERVICE" 2>&1 | shape',
+        ]);
+        // Never the whole project, never a volume.
+        expect(body.filter((l) => /\bdown\b|\s-v\b|--volumes|--remove-orphans|--force-recreate/.test(l))).toEqual([]);
+    });
+
+    it('fails unless postgres is healthy afterwards on the digest it pulled', () => {
+        const body = branch('postgres-refresh');
+        const after = body.indexOf('echo "after:"');
+        expect(after).toBeGreaterThan(body.findIndex((l) => l.includes('up -d --no-deps')));
+        expect(body[after + 1]).toBe('postgres_state');
+        expect(body.slice(after + 2, after + 4).map((l) => l.split(' ||')[0])).toEqual([
+            '[ "$health" = healthy ]',
+            '[ "$PG_RUNNING" = "$WANT" ]',
+        ]);
+    });
+});
+
 describe('the capacity recorder is retired through the same path it was installed by', () => {
     /** remote.sh's `retire-capacity-recorder)` branch, to its `;;`. */
     const branch = () => {
@@ -437,7 +491,7 @@ describe('the scripts it runs print shape, never content', () => {
         // word is not a call).
         const unquoted = (l: string) => l.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
         const calls = lines.filter((l) => l.trim() !== DEFINITION && /(^|[\s;&|(!{])compose\s/.test(unquoted(l)));
-        expect(calls.length).toBe(7);
+        expect(calls.length).toBe(9);
         // One exception, the DSAR erasure command (#5940), whose own lines are
         // the report and which `dsar_lines` keeps by their prefix: held below.
         const DSAR_RUN = 'compose -f docker-compose.prod.yml exec -T app node dist/dsar-erase.mjs "$@" 2>&1 | dsar_lines';
@@ -448,7 +502,12 @@ describe('the scripts it runs print shape, never content', () => {
     it('remote.sh calls docker only to list, inspect named fields, remove containers and unused images, and run compose', () => {
         const remote = code(REMOTE_SH);
         const verbs = [...new Set(remote.flatMap((l) => l.match(/\bdocker\s+[a-z]+/g) ?? []).map((c) => c.split(/\s+/)[1]))];
-        expect(verbs.sort()).toEqual(['compose', 'image', 'images', 'inspect', 'ps', 'rm', 'system', 'volume']);
+        expect(verbs.sort()).toEqual(['buildx', 'compose', 'image', 'images', 'inspect', 'ps', 'rm', 'system', 'volume']);
+        // The Postgres refresh asks the registry for one digest, and nothing
+        // else of buildx.
+        expect(remote.filter((l) => /\bdocker\s+buildx\b/.test(l)).map((l) => l.trim())).toEqual([
+            `PG_LATEST="$(docker buildx imagetools inspect "$PG_IMAGE" --format '{{.Manifest.Digest}}')"`,
+        ]);
         // prune-images (#6178): one reference at a time, never forced and never
         // a prune, which decides by its own rules; the image list and the disk
         // report only through fixed formats.
@@ -465,7 +524,7 @@ describe('the scripts it runs print shape, never content', () => {
         const inspected = remote.flatMap((l) => [...l.matchAll(/docker inspect -f '\{\{(\.[A-Za-z.]+)\}\}'/g)].map((m) => m[1]));
         expect(remote.filter((l) => /\bdocker\s+inspect\b/.test(l)).length).toBeGreaterThan(0);
         expect(remote.filter((l) => /\bdocker\s+inspect\b/.test(l) && !/docker inspect -f '\{\{\.[A-Za-z.]+\}\}'/.test(l))).toEqual([]);
-        expect([...new Set(inspected)].sort()).toEqual(['.HostConfig.Memory', '.HostConfig.NanoCpus', '.Image', '.Name', '.State.Health.Status', '.State.Status']);
+        expect([...new Set(inspected)].sort()).toEqual(['.HostConfig.Memory', '.HostConfig.NanoCpus', '.Image', '.Name', '.RepoDigests', '.State.Health.Status', '.State.Status']);
         expect(remote.filter((l) => /\bdocker\s+(volume\s+ls|ps)\b/.test(l) && !/--format '\{\{\.Name\}\}'|-aq\b/.test(l))).toEqual([]);
     });
 

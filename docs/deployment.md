@@ -955,18 +955,33 @@ every Wednesday, on any day the upstream `16-alpine` digest moves, and on
 dispatch, after the same smoke test and Trivy gate as ci.yml's `Postgres
 image` job. Each build also gets an immutable tag,
 `16-alpine-pgvector<version>-<yyyymmdd>-<commit>`, which the run summary
-prints. Watchtower does not manage `postgres`, so a new build reaches the VM
-only on the next `VM apply` → `apply` (or `CONFIRM=1 deploy/apply.sh`).
+prints. Watchtower does not manage `postgres`.
 
-**Reaching the VM.** The first apply after the image change **recreates the
-`postgres` container**: a few seconds of database downtime while the new
-container starts on the same volume, with PgBouncer, `app` and `worker`
-reconnecting. Order:
+**`apply` does not deliver a rebuild.** The service names the line tag and has
+no `pull_policy`, so `docker compose up -d` keeps whatever image the VM already
+holds under that tag, and `apply.sh` pulls only Docling's. A republished build
+therefore never reached the VM through `apply`: on 2026-12-17 production was
+still running the image of 2026-11-15, whose `gosu` the image gate had since
+refused. An `apply` moves `postgres` only when the compose file's `image:` line
+itself changes.
 
-1. `VM apply` → `preflight`: the diff shows only the `postgres` image line
-   (and its comment), and `up -d --dry-run` recreates `postgres` alone.
-2. `VM apply` → `apply`: the backup, `up -d`, the health checks.
-3. `VM check` → `containers`: `postgres` running and healthy.
+**Reaching the VM.** A rebuild reaches the VM through its own two actions,
+which recreate the `postgres` container alone: a few seconds of database
+downtime while the new container starts on the same volume, with PgBouncer,
+`app` and `worker` reconnecting.
+
+1. `VM apply` → `postgres-refresh-preflight`: the digest the running container
+   was started from and the digest the line tag names in the registry now.
+   Pulls nothing.
+2. `VM apply` → `postgres-refresh`: the same report; if the two digests are
+   equal it stops there, otherwise it pulls the `postgres` image, runs
+   `up -d --no-deps postgres` and fails unless the container is healthy on the
+   digest it pulled within 90 seconds.
+3. `VM check` → `containers`: `postgres` running and healthy, and `app` and
+   `worker` up.
+
+Run it after each image workflow run that published, which the run summary
+reports; the weekly rebuild usually does.
 
 The extension is created by the migration that first needs it,
 `20261115190000_knowledge_vector_store`, not by the image. pgvector is not a
@@ -980,9 +995,10 @@ which role the URL names before that apply; the repository cannot see it.
 
 **Rolling back.** Point the line tag at the previous build
 (`docker buildx imagetools create -t ghcr.io/rodnapamet/postgres-pgvector:16-alpine
-ghcr.io/rodnapamet/postgres-pgvector:<previous build tag>`) and apply, or
-revert the reference to `postgres:16-alpine` and apply. Either keeps the
-volume. Once a migration has run `CREATE EXTENSION vector`, the official image
+ghcr.io/rodnapamet/postgres-pgvector:<previous build tag>`) and run
+`postgres-refresh`, which then sees a registry digest that differs from the
+running one, or revert the reference to `postgres:16-alpine` and apply (a
+changed `image:` line is one `apply` does act on). Either keeps the volume. Once a migration has run `CREATE EXTENSION vector`, the official image
 can still start on the volume, but any query touching a `vector` column fails
 until an image with the extension returns.
 
@@ -1402,6 +1418,8 @@ owner's to make.
 | `retire-tei-rerank` | the same, for the `tei-rerank` service and its `inflect_tei-rerank-data` volume (one function, `retire_tei_service`, carries both) |
 | `dsar-erase-preflight` | `deploy/vm-apply/remote.sh`: checks the running app image carries `dist/dsar-erase.mjs`, then `docker compose exec -T app node dist/dsar-erase.mjs --due`: the DSAR erasure's plan for the ONE erasure request the register holds as due, writing nothing but the preflight stamp on that request, and failing unless exactly one is due and the erasure would be admitted (#5940) |
 | `dsar-erase` | the same image check, then `--due --check` (the erase's own decision, writing nothing), then — only if it passed — `--due --confirm`: the erasure of that request's subject, which completes the request. Both refuse a request the preflight did not stamp in the last 24 hours. The runbook is `docs/runbooks/dsar-erasure.md` |
+| `postgres-refresh-preflight` | `deploy/vm-apply/remote.sh`: the running `postgres` container's image digest (its `RepoDigests`) and the digest `ghcr.io/rodnapamet/postgres-pgvector:16-alpine` names in the registry (`docker buildx imagetools inspect`); pulls nothing, changes nothing |
+| `postgres-refresh` | `deploy/vm-apply/remote.sh`: the same report, then, only if the digests differ, `docker compose pull postgres` and `docker compose up -d --no-deps postgres` on the same volume (never `down`, never `-v`); fails unless `postgres` is healthy within 90 s on the digest it pulled. See "Reaching the VM" under the Postgres image |
 | `prune-images` | `deploy/vm-apply/remote.sh` (#6178): `docker image rm` of each image no container, running or stopped, uses, by its own reference (`repo:tag`, or the id of an untagged image), never `--force` and never `image prune` / `system prune`, so docker refuses one a container took up meanwhile; Docling's image (`ghcr.io/docling-project/docling-serve-cpu`) is kept, because its container exists only in the nightly parser window. It walks `docker images --all`, so images the default listing hides are included: docker refuses one that a used image is built on, and one already removed with the image above it is reported as gone. Prints the disk use before and after and each image's outcome. The `VM check` action `images` lists what it would remove. A removed image is pulled again by the next `up` that names it. Unnamed leftovers are also removed daily by the unnamed-image prune timer; this action is for the named ones |
 
 Every action that writes runs its preflight first in the same run and writes
