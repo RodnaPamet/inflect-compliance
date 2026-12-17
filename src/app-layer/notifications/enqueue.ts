@@ -30,6 +30,9 @@ import {
     buildAccessReviewOverdueEscalationEmail,
     buildExceptionExpiringEmail,
     buildEvidenceRequestsOpenedEmail,
+    buildEvidenceRequestReturnedEmail,
+    buildEvidenceRequestDueEmail,
+    buildClientRequestDigestEmail,
     TASK_ASSIGNED_EMAIL_NAMESPACE,
     type TaskAssignedPayload,
     type TaskAssignedDigestPayload,
@@ -44,6 +47,9 @@ import {
     type AccessReviewOverdueEscalationPayload,
     type ExceptionExpiringPayload,
     type EvidenceRequestsOpenedPayload,
+    type EvidenceRequestReturnedPayload,
+    type EvidenceRequestDuePayload,
+    type ClientRequestDigestPayload,
 } from './templates';
 import {
     buildIdentityLeaverDisabledEmail,
@@ -73,6 +79,9 @@ export interface EnqueueEmailInput {
         | AccessReviewOverdueEscalationPayload
         | ExceptionExpiringPayload
         | EvidenceRequestsOpenedPayload
+        | EvidenceRequestReturnedPayload
+        | EvidenceRequestDuePayload
+        | ClientRequestDigestPayload
         | IdentityLeaverDisabledPayload
         | IdentityLeaverUnconfirmedPayload
         | IdentityLeaverNeedsActionPayload;
@@ -285,6 +294,13 @@ async function buildEmailContent(
             );
         case 'EVIDENCE_REQUESTS_OPENED':
             return buildEvidenceRequestsOpenedEmail(payload as EvidenceRequestsOpenedPayload, w);
+        // Infleqt Audit 3e: emails to a client user, written by 3e part 2.
+        case 'EVIDENCE_REQUEST_RETURNED':
+            return buildEvidenceRequestReturnedEmail(payload as EvidenceRequestReturnedPayload, w);
+        case 'EVIDENCE_REQUEST_DUE':
+            return buildEvidenceRequestDueEmail(payload as EvidenceRequestDuePayload, w);
+        case 'CLIENT_REQUEST_DIGEST':
+            return buildClientRequestDigestEmail(payload as ClientRequestDigestPayload, w);
         // JML leaver offboarding. Three types rather than one because the
         // outbox dedupe key includes the type, and the "we could not confirm
         // it" mail and the later "we have now confirmed it" mail address the

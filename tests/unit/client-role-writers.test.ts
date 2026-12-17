@@ -87,6 +87,8 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/tenant-admin.ts': 'updateTenantMemberRole refuses a change OUT of it',
     'src/app-layer/usecases/membership-restricted-access.ts': 'a payroll, bank or treasury grant is refused to it (U20); reads only',
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
+    'src/app-layer/notifications/client-links.ts': 'readClientUserIds: which bell recipients are Clients, to link them to the client page (3e); reads only',
+    'src/app-layer/usecases/comments.ts': 'a comment bell reaches the Clients a request is asked of (3e); reads only',
     'src/app-layer/usecases/audit-evidence-requests.ts': 'readEligibility: an ACTIVE Client is an eligible requestee (2b); reads only',
     'src/app-layer/jobs/agent-kill-switch-drill.ts': 'resolveDrillActor never picks it',
     'src/app-layer/usecases/agent-365-messages.ts': 'a Teams or Outlook message from it starts no run (ROLES_THAT_RUN_NO_AGENT); reads only',

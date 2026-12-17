@@ -1143,7 +1143,7 @@ export async function emailOpenedRequests(ctx: RequestContext, requestIds: reado
             if (people.length === 0) return;
             const memberships = await db.tenantMembership.findMany({
                 where: { tenantId: ctx.tenantId, userId: { in: people }, status: 'ACTIVE' },
-                select: { userId: true, user: { select: { email: true, name: true } } },
+                select: { userId: true, role: true, user: { select: { email: true, name: true } } },
                 take: people.length,
             });
             const sender = await db.user.findUnique({ where: { id: ctx.userId }, select: { name: true } });
@@ -1167,6 +1167,8 @@ export async function emailOpenedRequests(ctx: RequestContext, requestIds: reado
                         auditTitle: audit.audit.title,
                         auditId: audit.auditId,
                         tenantSlug: ctx.tenantSlug!,
+                        // A Client is sent to its own request list (Infleqt Audit 3e).
+                        toClient: m.role === 'CLIENT',
                         requests: theirs.map((r) => ({
                             number: r.number,
                             title: r.title,
