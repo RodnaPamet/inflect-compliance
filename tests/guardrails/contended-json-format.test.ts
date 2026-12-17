@@ -392,7 +392,14 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // and docs/reasoning/ROADMAP.md (the evidence-gap projection
         // experiment), one block after `docs/rate-limiting.md` and before
         // `docs/requirement-mapping-sets.md` ('rat' < 'rea' < 'req'), +6/-0.
-        keyOrderSha: 'd2353747d68f77c479bbd54744164e7ef04d423a12d0287721885ddd0cc45a3f',
+        //
+        // Moved 2026-12-17 by one sorted ADDITION,
+        // docs/inflect-business/islestone-module.md (the Islestone module
+        // migration map), after `docs/inflect-business/acceptance-cases.md`
+        // and before `docs/inflect-business/journeys.md` ('a' < 'i' < 'j'),
+        // +3/-0 against main; the previous digest matched main's file before
+        // the insert.
+        keyOrderSha: '474b0f10d9ba53ce8c72091237f19803dc47dc2e95c3e5d8b120e906cfb7a33a',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
