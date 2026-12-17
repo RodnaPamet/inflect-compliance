@@ -6231,7 +6231,8 @@
         "forms_manage": "Manage intake forms",
         "deals_manage": "Manage deals",
         "quotes_approve": "Approve quotes",
-        "finance_review": "Review the finance queue"
+        "finance_review": "Review the finance queue",
+        "mail_review": "Review private mail"
       },
       "manageRefusedNotice": "Only an Owner, or an Admin whose role lets them manage the workspace, can create, change or delete custom roles. Your role here, or the custom role you carry, does not allow it.",
       "adminMembershipOnlyNotice": "{count, plural, one {# member carrying this role is not an Admin} other {# members carrying this role are not Admins}}. While they carry it, it cannot be built on {admin} or grant {permissions}: only an Admin member can carry such a role. Those are locked below. A permission the role already grants can still be switched off.",
@@ -20791,6 +20792,14 @@
       "CRM_CHANNEL_CONNECTION_REVOKED": "CRM mailbox or calendar connection revoked",
       "CRM_CHANNEL_CONNECTION_CHECKED": "CRM mailbox or calendar connection checked",
       "CRM_CHANNEL_GRANT_RELEASE_FAILED": "CRM mailbox or calendar grant not released by the provider",
+      "CRM_MAILBOX_SYNC_REQUESTED": "CRM mailbox synchronisation requested",
+      "CRM_MAILBOX_SYNCED": "CRM mailbox synchronised",
+      "CRM_MAIL_THREAD_ASSIGNED": "CRM mail conversation assigned",
+      "CRM_MAIL_THREAD_LINKED": "CRM mail conversation linked to a record",
+      "CRM_MAIL_THREAD_UNLINKED": "CRM mail conversation unlinked from its record",
+      "CRM_MAIL_THREAD_CLOSED": "CRM mail conversation closed",
+      "CRM_MAIL_THREAD_REOPENED": "CRM mail conversation reopened",
+      "CRM_MAIL_THREAD_SHARED": "Private CRM mail conversation shared with the team",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21168,6 +21177,9 @@
       "crm_invoice_status_fact": "CRM invoice status fact",
       "crm_accounting_fixture_invoice": "CRM test accounting book invoice",
       "crm_channel_connection": "CRM mailbox or calendar connection",
+      "crm_mail_thread": "CRM mail conversation",
+      "crm_mail_message": "CRM mail message",
+      "crm_channel_fixture_message": "CRM test mailbox message",
       "task_reminder": "Task reminder"
     }
   },

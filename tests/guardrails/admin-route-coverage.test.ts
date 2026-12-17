@@ -109,6 +109,7 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/channels/[connectionId]/route.ts',
     'admin/crm/channels/[connectionId]/check/route.ts',
     'admin/crm/channels/[connectionId]/revoke/route.ts',
+    'admin/crm/channels/[connectionId]/sync/route.ts',
     // /admin/* routes
     'admin/members/route.ts',
     'admin/members/[membershipId]/route.ts',

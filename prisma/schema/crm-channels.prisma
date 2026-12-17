@@ -72,9 +72,129 @@ model CrmChannelConnection {
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant          Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  mailThreads     CrmMailThread[]
+  fixtureMessages CrmChannelFixtureMessage[]
 
   @@unique([tenantId, id])
   @@index([tenantId, kind, createdAt])
   @@index([tenantId, channelAddressHash])
+}
+
+/// A conversation read from a team mailbox (P08.2), one per provider thread
+/// and connection. It is SHARED with the connection's named members, or
+/// PRIVATE (its sender matched more than one CRM person, or a private record)
+/// and seen only by those of them who hold `crm.mail_review`. A shared
+/// conversation that later brings in such a sender becomes private again. It
+/// links to at most one account and one person, by the synchronisation when
+/// the sender matched exactly one shared person, or by a member; unlinking
+/// leaves the messages as they were. Every change moves the version by one.
+model CrmMailThread {
+  id               String                  @id @default(cuid())
+  tenantId         String
+  connectionId     String
+  /// The provider's id for the conversation, unique per connection.
+  providerThreadId String
+  /// The subject of its first message (encrypted).
+  threadSubject    String?
+  visibility       CrmMailThreadVisibility @default(SHARED)
+  /// Why a PRIVATE conversation is private: `AMBIGUOUS_SENDER` or `PRIVATE_RECORD`.
+  privateReason    String?
+  status           CrmMailThreadStatus     @default(OPEN)
+  /// The member working it, one of its connection's named members.
+  assigneeUserId   String?
+  accountId        String?
+  personId         String?
+  /// When it was linked, and by whom (NULL when the synchronisation linked it).
+  linkedAt         DateTime?
+  linkedByUserId   String?
+  /// When a reviewer moved it from private review to the shared inbox, and who.
+  sharedAt         DateTime?
+  sharedByUserId   String?
+  closedAt         DateTime?
+  closedByUserId   String?
+  firstMessageAt   DateTime
+  lastMessageAt    DateTime
+  lastInboundAt    DateTime?
+  messageCount     Int                     @default(0)
+  version          Int                     @default(1)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmChannelConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+  account    CrmAccount?          @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: NoAction)
+  person     CrmPerson?           @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
+  messages   CrmMailMessage[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, connectionId, providerThreadId])
+  @@index([tenantId, connectionId, lastMessageAt])
+  @@index([tenantId, assigneeUserId])
+  @@index([tenantId, accountId])
+  @@index([tenantId, personId])
+}
+
+/// One message of a conversation (P08.2), written once per connection and
+/// provider message id, so a message read again (a replayed page, a cursor
+/// started over) is the same row. The sender, recipients and subject are
+/// metadata and kept; the plain-text body is kept only while the connection
+/// reads content, and is removed (`bodyRemovedAt`) when content is turned off
+/// or the connection is revoked. Nothing else about a message ever changes.
+model CrmMailMessage {
+  id                 String           @id @default(cuid())
+  tenantId           String
+  connectionId       String
+  threadId           String
+  /// The provider's id for the message, unique per connection.
+  providerMessageId  String
+  direction          CrmMailDirection
+  /// Who sent it (encrypted) and its keyed hash in CRM's address domain.
+  senderAddress      String
+  senderHash         String?
+  /// Whom it was sent to, a JSON list of addresses (encrypted).
+  recipientAddresses String
+  /// Its subject (encrypted).
+  messageSubject     String?
+  /// Its plain text (encrypted), only while the connection reads content.
+  messageBody        String?
+  bodyRemovedAt      DateTime?
+  sentAt             DateTime
+  createdAt          DateTime         @default(now())
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  thread CrmMailThread @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, connectionId, providerMessageId])
+  @@index([tenantId, threadId, sentAt])
+}
+
+/// The SYNTHETIC provider's own mailbox (P08.2): the messages it answers a
+/// mailbox connection with, in the order it received them (`seq`), so a sync
+/// can be rehearsed with no provider. The same provider message id may arrive
+/// twice (a provider redelivering); rows removed from the front of the
+/// sequence expire a cursor that pointed before them. Synthetic test data
+/// only; written once, never by a person.
+model CrmChannelFixtureMessage {
+  id                String           @id @default(cuid())
+  tenantId          String
+  connectionId      String
+  /// Its place in the mailbox, 1, 2, 3… per connection.
+  seq               Int
+  providerMessageId String
+  providerThreadId  String
+  direction         CrmMailDirection
+  fixtureSender     String
+  fixtureRecipients String[]
+  fixtureSubject    String?
+  fixtureBody       String?
+  fixtureSentAt     DateTime
+  createdAt         DateTime         @default(now())
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmChannelConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, connectionId, seq])
 }

@@ -2914,6 +2914,28 @@ enum CrmChannelProvider {
   SYNTHETIC
 }
 
+/// Which way a message read from a team mailbox went (P08.2): INBOUND to the
+/// mailbox, or OUTBOUND from it.
+enum CrmMailDirection {
+  INBOUND
+  OUTBOUND
+}
+
+/// Who sees a mailbox conversation (P08.2): SHARED with the connection's
+/// named members, or PRIVATE, in review by those of them who hold
+/// `crm.mail_review`.
+enum CrmMailThreadVisibility {
+  SHARED
+  PRIVATE
+}
+
+/// A mailbox conversation's state (P08.2). A new inbound message reopens a
+/// CLOSED one.
+enum CrmMailThreadStatus {
+  OPEN
+  CLOSED
+}
+
 /// A customer or item link's standing (P07.2): one EFFECTIVE link per CRM
 /// record and per external id on a connection; a replaced or removed link is
 /// RETIRED, never deleted.

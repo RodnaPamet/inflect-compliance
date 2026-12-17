@@ -62,8 +62,9 @@ describe('moduleOfJobName', () => {
         const moduleJobs = executorRegistry
             .listRegistered()
             .filter((n) => n !== CRM_JOB && moduleOfJobName(n) !== null);
-        // P04.1: CRM's first job, the consumer of its deal-stage events.
-        expect(moduleJobs).toEqual(['crm-deal-stage-changed']);
+        // P04.1: CRM's first job, the consumer of its deal-stage events;
+        // P08.2: its mailbox synchronisation.
+        expect(moduleJobs).toEqual(['crm-deal-stage-changed', 'crm-channel-sync']);
     });
 });
 

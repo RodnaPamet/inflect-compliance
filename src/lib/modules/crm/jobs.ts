@@ -8,9 +8,16 @@
  */
 import type { ModuleEventJobPayload } from '@/app-layer/automation/module-outbox';
 import type { CrmDealStageChangedOutcome } from '@/app-layer/usecases/crm/deal-outcomes';
+import type { CrmChannelSyncJobOutcome } from '@/app-layer/usecases/crm/mail-sync';
 
 /** Apply one published deal-stage event (`crm-deal-stage-changed`). */
 export async function runCrmDealStageChanged(payload: ModuleEventJobPayload): Promise<CrmDealStageChangedOutcome> {
     const { applyCrmDealStageChanged } = await import('@/app-layer/usecases/crm/deal-outcomes');
     return applyCrmDealStageChanged(payload);
+}
+
+/** Read one mailbox into CRM's inbox, as one published request asks (`crm-channel-sync`, P08.2). */
+export async function runCrmChannelSync(payload: ModuleEventJobPayload): Promise<CrmChannelSyncJobOutcome> {
+    const { applyCrmChannelSync } = await import('@/app-layer/usecases/crm/mail-sync');
+    return applyCrmChannelSync(payload);
 }

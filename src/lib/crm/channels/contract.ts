@@ -51,6 +51,12 @@ export const CHANNEL_FAILURES = [
     'TIMEOUT',
     /** An answer CRM could not read in the documented shape. */
     'UNEXPECTED_SHAPE',
+    /**
+     * The provider can no longer resume from the cursor CRM held (it kept
+     * fewer changes than CRM missed): CRM reads the mailbox again from the
+     * start, which writes nothing twice.
+     */
+    'CURSOR_EXPIRED',
 ] as const;
 export type ChannelFailure = (typeof CHANNEL_FAILURES)[number];
 
@@ -63,6 +69,37 @@ export interface ChannelGrant {
     scopes: CrmChannelScope[];
 }
 
+export const CRM_MAIL_DIRECTIONS = ['INBOUND', 'OUTBOUND'] as const;
+export type CrmMailDirectionName = (typeof CRM_MAIL_DIRECTIONS)[number];
+
+/**
+ * One message as a mailbox provider reports it (P08.2). The sender, the
+ * recipients and the subject are metadata; the body comes only with a grant
+ * holding `MAIL_CONTENT`, and is null otherwise.
+ */
+export interface ChannelMailMessage {
+    providerMessageId: string;
+    providerThreadId: string;
+    direction: CrmMailDirectionName;
+    sender: string;
+    recipients: string[];
+    subject: string | null;
+    body: string | null;
+    sentAt: Date;
+}
+
+/** One page of a mailbox read from a cursor (null: from the start). */
+export interface ChannelMailPage {
+    messages: ChannelMailMessage[];
+    /** Where the next read resumes. */
+    nextCursor: string;
+    /** Whether more messages wait after this page. */
+    more: boolean;
+}
+
+/** The most messages one page may ask for. */
+export const CHANNEL_MAIL_PAGE_MAX = 200;
+
 export interface ChannelAdapter {
     /** Ask the provider for a grant on one address, naming every scope wanted. */
     authorize(input: { kind: CrmChannelKindName; address: string; scopes: readonly CrmChannelScope[] }): Promise<ChannelResult<ChannelGrant>>;
@@ -70,6 +107,12 @@ export interface ChannelAdapter {
     revoke(token: string): Promise<ChannelResult<null>>;
     /** Ask the provider what a grant still allows. */
     probe(token: string): Promise<ChannelResult<{ scopes: CrmChannelScope[] }>>;
+    /**
+     * Read a mailbox's messages after `cursor`, oldest first, at most `limit`
+     * (P08.2). A message may come again (a provider redelivering); CRM keeps
+     * it once.
+     */
+    listMail(token: string, request: { cursor: string | null; limit: number }): Promise<ChannelResult<ChannelMailPage>>;
 }
 
 /** The scopes a connection holds, from its opt-ins. */

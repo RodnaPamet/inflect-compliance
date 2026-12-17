@@ -5912,7 +5912,7 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   own membership reads CRM. Revoking clears the token and freezes the row in
   one transaction, then releases the grant at the provider; a release that
   fails is audited `CRM_CHANNEL_GRANT_RELEASE_FAILED`, never retried
-  silently. Nothing here reads a message or an event (P08.2, P08.3).
+  silently. Reading a mailbox is P08.2 (below) and a calendar P08.3.
   The page (P08.1b) is `admin/crm/channels`, a page of CRM's admin section
   (`ADMIN_PAGE_REQUIREMENTS`: `admin.view` and `crm.team_manage`, an
   `adminNavigation` entry behind the same key): one list, revoked
@@ -5924,6 +5924,43 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   the connection again and asks the person to act again, never retries
   alone. The provider's own answers are said, not hidden: a narrowing it
   could not make, a release it could not confirm.
+- **CRM's inbox** (P08.2a, `CrmMailThread` / `CrmMailMessage` /
+  `CrmChannelFixtureMessage`, `usecases/crm/{mail-sync,mail-threads}.ts`,
+  routes `crm/inbox/threads…` and `admin/crm/channels/[connectionId]/sync`).
+  A manager asks for a mailbox to be read (`requestCrmMailboxSync`): ONE
+  `crm-channel-sync` outbox event per connection at a time (a request while
+  one waits joins it), and the job (`applyCrmChannelSync`) runs
+  `syncCrmMailbox` as the workspace's system principal, the workspace taken
+  from the outbox row. The read is page by page from the cursor OUTSIDE any
+  transaction (at most 10 pages of 100 a run, `MORE_TO_READ` beyond); each
+  page is written in its own transaction that locks the connection and asks
+  again (live, unpaused, the same `grantedAt`, the same cursor), so a revocation or
+  pause during a run writes nothing more. A message is stored once per
+  connection and provider id (unique); an expired cursor is read again from
+  the start, once. The event is consumed AFTER the run, not in its
+  transaction, because the effect spans transactions and is idempotent on its
+  own (module-contracts.md). Routing reads the OTHER side's addresses (an
+  inbound sender, an outbound message's recipients, never the mailbox) by
+  `crmEmailHash`: an address two people share, more than 20 counterparts, a
+  private person or a person at a private account makes the conversation
+  PRIVATE (`privateReason`); otherwise it is SHARED and linked to the one
+  person it matched (and that person's one team account). A shared
+  conversation that brings in a private or ambiguous address goes private
+  again; a private one leaves only by a reviewer's share. Who sees a
+  conversation is `visibleMailThreadWhere`: a member the mailbox names sees
+  its SHARED ones, a member who also holds `crm.mail_review` (OWNER and
+  ADMIN, never a key) its PRIVATE ones too; a key sees none, an unseen one is
+  a 404. Subjects are metadata and kept; a body only while the content switch
+  is on, checked under the lock, and turning the switch off or revoking
+  removes every body of the connection in the same transaction. Removing a
+  member from a mailbox unassigns their conversations. Triage (take, assign,
+  link, unlink, close, reopen, share) names the version read (409
+  `CRM_STALE_VERSION`), replays a command already in effect, and changes only
+  CRM's association: the messages and the provider's mail are never altered.
+  Addresses are `sanitizePlainText` and capped, and are person columns. The
+  thread and message triggers freeze what the provider said (a message moves
+  only by having its body removed); `app_user` has no DELETE. Replies, the
+  reviewed outbox and a periodic read are P08.2a2; nothing is sent.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

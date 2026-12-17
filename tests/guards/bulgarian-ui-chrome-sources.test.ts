@@ -465,6 +465,18 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         ],
         why: 'the item and step loggers take a union of their actions (Infleqt Audit 3b)',
     },
+    'src/app-layer/usecases/crm/mail-threads.ts': {
+        sites: 1,
+        codes: [
+            'CRM_MAIL_THREAD_ASSIGNED',
+            'CRM_MAIL_THREAD_LINKED',
+            'CRM_MAIL_THREAD_UNLINKED',
+            'CRM_MAIL_THREAD_CLOSED',
+            'CRM_MAIL_THREAD_REOPENED',
+            'CRM_MAIL_THREAD_SHARED',
+        ],
+        why: 'each inbox command names its audit action to the one command runner (Inflect Business P08.2)',
+    },
     'src/app-layer/usecases/crm/pipelines.ts': {
         sites: 1,
         codes: ['CRM_STAGE_ADDED', 'CRM_STAGE_RENAMED', 'CRM_STAGES_REORDERED', 'CRM_STAGE_RETIRED'],

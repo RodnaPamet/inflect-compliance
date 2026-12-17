@@ -313,6 +313,20 @@ async function releaseGrant(provider: CrmChannelProvider, token: string): Promis
     }
 }
 
+/**
+ * Remove the message bodies CRM kept from a mailbox (P08.2): when its content
+ * opt-in is turned off and when it is revoked. Each message keeps its
+ * metadata and is stamped with when its body went; the provider's mail is
+ * not touched.
+ */
+async function removeMailBodiesInTx(db: PrismaTx, ctx: RequestContext, connectionId: string, at: Date): Promise<number> {
+    const removed = await db.crmMailMessage.updateMany({
+        where: { tenantId: ctx.tenantId, connectionId, bodyRemovedAt: null, messageBody: { not: null } },
+        data: { messageBody: null, bodyRemovedAt: at },
+    });
+    return removed.count;
+}
+
 /** The workspace's connections, live first, then by kind and name. */
 export async function listCrmChannelConnections(
     ctx: RequestContext,
@@ -544,11 +558,13 @@ export async function updateCrmChannelConnection(
                 data.grantToken = newToken;
                 data.grantedAt = now;
             }
+            let unnamed: string[] = [];
             if (input.assigneeUserIds !== undefined) {
                 const assignees = await assigneesField(db, ctx, input.assigneeUserIds);
                 if (assignees.join('\u0000') !== before.assigneeUserIds.join('\u0000')) {
                     data.assigneeUserIds = assignees;
                     changed.push('assigneeUserIds');
+                    unnamed = before.assigneeUserIds.filter((id) => !assignees.includes(id));
                 }
             }
             if (input.syncPaused === true && before.syncPausedAt === null) {
@@ -570,6 +586,19 @@ export async function updateCrmChannelConnection(
                 assertLive(latest);
                 throw staleVersion('CrmChannelConnection', latest.version);
             }
+            // A member no longer named stops seeing the mailbox's conversations at
+            // once (`visibleMailThreadWhere`); those assigned to them go back to
+            // the inbox unassigned.
+            const unassigned = unnamed.length === 0
+                ? 0
+                : (
+                      await db.crmMailThread.updateMany({
+                          where: { tenantId: ctx.tenantId, connectionId, assigneeUserId: { in: unnamed } },
+                          data: { assigneeUserId: null, version: { increment: 1 } },
+                      })
+                  ).count;
+            // Content turned off: the bodies CRM kept go with it.
+            const bodiesRemoved = current.content && !next.content ? await removeMailBodiesInTx(db, ctx, connectionId, now) : 0;
             const after = await readChannelConnection(db, ctx, connectionId);
             await logEvent(db, ctx, {
                 action: 'CRM_CHANNEL_CONNECTION_UPDATED',
@@ -584,6 +613,8 @@ export async function updateCrmChannelConnection(
                     providerNarrowed,
                     assigneeCount: after.assigneeUserIds.length,
                     syncPaused: after.syncPausedAt !== null,
+                    conversationsUnassigned: unassigned,
+                    bodiesRemoved,
                 },
             });
             return { connection: toDetail(after), providerNarrowed };
@@ -622,11 +653,12 @@ export async function revokeCrmChannelConnection(
         const before = await readWithToken(db, ctx, connectionId);
         if (before.revokedAt) return { row: before as ChannelConnectionRow, token: null, provider: before.provider };
         if (before.version !== expectedVersion) throw staleVersion('CrmChannelConnection', before.version);
+        const at = new Date();
         const moved = await db.crmChannelConnection.updateMany({
             where: { id: connectionId, tenantId: ctx.tenantId, version: expectedVersion, revokedAt: null },
             data: {
                 grantToken: null,
-                revokedAt: new Date(),
+                revokedAt: at,
                 revokedByUserId: ctx.userId as string,
                 version: { increment: 1 },
             },
@@ -636,13 +668,22 @@ export async function revokeCrmChannelConnection(
             if (latest.revokedAt) return { row: latest, token: null, provider: latest.provider };
             throw staleVersion('CrmChannelConnection', latest.version);
         }
+        // The bodies CRM kept go with the grant; the conversations, their
+        // metadata and their links to CRM records stay.
+        const bodiesRemoved = await removeMailBodiesInTx(db, ctx, connectionId, at);
         const after = await readChannelConnection(db, ctx, connectionId);
         await logEvent(db, ctx, {
             action: 'CRM_CHANNEL_CONNECTION_REVOKED',
             entityType: 'CrmChannelConnection',
             entityId: connectionId,
             details: 'Mailbox or calendar connection revoked',
-            detailsJson: { category: 'custom', event: 'crm_channel_connection_revoked', kind: after.kind, provider: after.provider },
+            detailsJson: {
+                category: 'custom',
+                event: 'crm_channel_connection_revoked',
+                kind: after.kind,
+                provider: after.provider,
+                bodiesRemoved,
+            },
         });
         return { row: after, token: before.grantToken, provider: before.provider };
     });

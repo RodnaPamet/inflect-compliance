@@ -119,6 +119,11 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // P06.3a — the person a quote was presented to, as the seller recorded
     // them. Named, never valued, in the audit diff.
     CrmQuotePresentation: ['presentedToName'],
+    // P08.2 — a synced message's sender and recipients as the mailbox
+    // reported them (the sender's keyed hash is the same address), and the
+    // synthetic mailbox's. Listed voluntarily: none is named like an address.
+    CrmMailMessage: ['senderAddress', 'senderHash', 'recipientAddresses'],
+    CrmChannelFixtureMessage: ['fixtureSender', 'fixtureRecipients'],
 } as const;
 
 /**

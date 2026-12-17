@@ -4,11 +4,18 @@
  * sub-processor notice) is added here and nowhere else.
  */
 import type { ChannelAdapter, CrmChannelProviderName } from './contract';
-import { syntheticChannelAdapter } from './synthetic';
+import { syntheticChannelAdapter, syntheticChannelAdapterWith, type SyntheticMailbox } from './synthetic';
 
-export function channelAdapterFor(connection: { provider: CrmChannelProviderName }): ChannelAdapter {
+/**
+ * `mailbox` is where the synthetic provider keeps a connection's messages
+ * (P08.2); a caller that reads mail passes it, and a real provider ignores it.
+ */
+export function channelAdapterFor(
+    connection: { provider: CrmChannelProviderName },
+    options: { mailbox?: SyntheticMailbox } = {},
+): ChannelAdapter {
     switch (connection.provider) {
         case 'SYNTHETIC':
-            return syntheticChannelAdapter;
+            return options.mailbox ? syntheticChannelAdapterWith(options.mailbox) : syntheticChannelAdapter;
     }
 }

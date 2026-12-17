@@ -25,7 +25,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { assertActiveMember } from './records';
 
-export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve' | 'finance_review';
+export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve' | 'finance_review' | 'mail_review';
 
 async function recordDenial(ctx: RequestContext, entity: string, entityId: string, reason: string): Promise<void> {
     await appendAuditEntry({
@@ -194,6 +194,43 @@ export async function assertCrmChannelManager(ctx: RequestContext, entityId = '-
     }
     await recordDenial(ctx, 'CrmChannelConnection', entityId, 'CRM_TEAM_MANAGE_REQUIRED');
     throw forbidden('You do not have permission to do this in CRM.', { reason: 'CRM_TEAM_MANAGE_REQUIRED' });
+}
+
+/**
+ * Whether the caller reviews private mail (P08.2): a person holding
+ * `crm.mail_review`. A key never does.
+ */
+export function isCrmMailReviewer(ctx: RequestContext): boolean {
+    return !ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'mail_review');
+}
+
+/**
+ * A mailbox conversation the caller may see (P08.2): one read from a mailbox
+ * that names them, SHARED, or PRIVATE too when they review private mail. A
+ * key, or a context naming no person, sees none: a conversation is the named
+ * members' own work, and removing a member from the mailbox removes every
+ * conversation from their sight at once.
+ */
+export function visibleMailThreadWhere(ctx: RequestContext): Prisma.CrmMailThreadWhereInput {
+    if (ctx.apiKeyId || !ctx.userId) return { id: { in: [] } };
+    return {
+        connection: { kind: 'MAILBOX', assigneeUserIds: { has: ctx.userId } },
+        ...(isCrmMailReviewer(ctx) ? {} : { visibility: 'SHARED' as const }),
+    };
+}
+
+/** Refuse, recorded, giving a conversation to somebody else without `crm.team_manage`. */
+export async function assertMayAssignMailToOthers(ctx: RequestContext, threadId: string): Promise<void> {
+    if (holdsCrmKey(ctx, 'team_manage')) return;
+    await recordDenial(ctx, 'CrmMailThread', threadId, 'CRM_TEAM_MANAGE_REQUIRED');
+    throw forbidden('Only a sales manager can give a conversation to somebody else.', { reason: 'CRM_TEAM_MANAGE_REQUIRED' });
+}
+
+/** Refuse, recorded, a private-review act to anybody who does not review private mail. */
+export async function assertCrmMailReviewer(ctx: RequestContext, threadId: string): Promise<void> {
+    if (isCrmMailReviewer(ctx)) return;
+    await recordDenial(ctx, 'CrmMailThread', threadId, 'CRM_MAIL_REVIEW_REQUIRED');
+    throw forbidden('Only a reviewer of private mail can share a private conversation.', { reason: 'CRM_MAIL_REVIEW_REQUIRED' });
 }
 
 /** Refuse changing a private record that is not the caller's. */

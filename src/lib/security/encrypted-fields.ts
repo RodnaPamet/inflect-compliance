@@ -783,6 +783,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // token. Named apart from every other model's columns, because this
     // manifest's field NAMES are encrypted on any model outside it.
     CrmChannelConnection: ['channelAddress', 'grantToken'],
+    // P08.2 — what CRM keeps of a team mailbox's mail: a conversation's
+    // subject, and each message's sender, recipients, subject and body (the
+    // body only while the mailbox's content opt-in is on). The sender is
+    // matched only by the keyed hash beside it. Named apart from every other
+    // model's columns, as above.
+    CrmMailThread: ['threadSubject'],
+    CrmMailMessage: ['senderAddress', 'recipientAddresses', 'messageSubject', 'messageBody'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

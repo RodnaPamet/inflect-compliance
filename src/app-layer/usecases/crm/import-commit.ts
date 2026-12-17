@@ -588,8 +588,8 @@ const journalSelect = {
  * ones that have CHANGED since: another version, or anything at all from
  * outside this import (a link, an identifier, an alias, a timeline entry, a
  * converted lead, a deal, a task through its timeline fact, anybody's
- * private note), or an identifier this import added that was verified
- * since. Records the import did not create are not considered.
+ * private note, a linked mail conversation), or an identifier this import
+ * added that was verified since. Records the import did not create are not considered.
  */
 async function changedCreatedRecords(
     db: PrismaTx,
@@ -643,7 +643,7 @@ async function changedCreatedRecords(
         const seen = new Set(rows.map((r) => r.id));
         for (const id of accounts) if (!seen.has(id)) gone.add(id);
         for (const r of rows) if (r.version !== created.get(r.id)) changed.add(r.id);
-        const [links, identifiers, aliases, leads, deals, privateNotes, accountingLinks] = await Promise.all([
+        const [links, identifiers, aliases, leads, deals, privateNotes, accountingLinks, mailThreads] = await Promise.all([
             db.crmAccountPerson.findMany({
                 where: { tenantId: ctx.tenantId, accountId: { in: accounts }, id: { notIn: ownLinks } },
                 select: { accountId: true },
@@ -693,8 +693,18 @@ async function changedCreatedRecords(
                 take: accounts.length * 2,
                 distinct: ['accountId'],
             }),
+            // A conversation linked to the account (P08.2), by a seller or by
+            // the sync, is mail somebody reads against it: the account is
+            // kept. Its existence is all the reverser asks.
+            db.crmMailThread.findMany({
+                where: { tenantId: ctx.tenantId, accountId: { in: accounts } },
+                select: { accountId: true },
+                take: accounts.length * 2,
+                distinct: ['accountId'],
+            }),
         ]);
         for (const d of deals) changed.add(d.accountId);
+        for (const t of mailThreads) if (t.accountId) changed.add(t.accountId);
         for (const l of accountingLinks) changed.add(l.accountId);
         for (const n of privateNotes) changed.add(n.accountId);
         for (const l of links) changed.add(l.accountId);
@@ -722,7 +732,7 @@ async function changedCreatedRecords(
         const seen = new Set(rows.map((r) => r.id));
         for (const id of persons) if (!seen.has(id)) gone.add(id);
         for (const r of rows) if (r.version !== created.get(r.id)) changed.add(r.id);
-        const [links, aliases, leads] = await Promise.all([
+        const [links, aliases, leads, mailThreads] = await Promise.all([
             db.crmAccountPerson.findMany({
                 where: { tenantId: ctx.tenantId, personId: { in: persons }, id: { notIn: ownLinks } },
                 select: { personId: true },
@@ -741,7 +751,14 @@ async function changedCreatedRecords(
                 take: persons.length * 2,
                 distinct: ['convertedPersonId'],
             }),
+            db.crmMailThread.findMany({
+                where: { tenantId: ctx.tenantId, personId: { in: persons } },
+                select: { personId: true },
+                take: persons.length * 2,
+                distinct: ['personId'],
+            }),
         ]);
+        for (const t of mailThreads) if (t.personId) changed.add(t.personId);
         for (const l of links) changed.add(l.personId);
         for (const a of aliases) if (a.personId) changed.add(a.personId);
         for (const l of leads) if (l.convertedPersonId) changed.add(l.convertedPersonId);

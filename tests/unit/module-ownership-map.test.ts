@@ -198,6 +198,7 @@ describe('owners', () => {
         // P04.2c the page of that section. A later phase that adds one widens
         // this list in the same diff.
         expect([...touching, ...files].sort()).toEqual([
+            'jobs.crm-channel-sync',
             'jobs.crm-deal-stage-changed',
             'routes.api:admin/crm',
             'routes.api:crm',
