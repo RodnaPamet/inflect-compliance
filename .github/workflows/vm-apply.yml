@@ -70,6 +70,8 @@ on:
                     - dsar-erase-preflight
                     - dsar-erase
                     - prune-images
+                    - postgres-refresh-preflight
+                    - postgres-refresh
 
 # One at a time: two applies to one VM at once would race on its compose
 # project. Its own group, not `vm-check`'s: VM check only reads and stages in
