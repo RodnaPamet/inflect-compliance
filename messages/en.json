@@ -22731,6 +22731,22 @@
       "loadFailed": "Your email settings could not be loaded.",
       "saveFailed": "Your choice could not be saved. Try again.",
       "close": "Close"
+    },
+    "uploadLimits": "Up to {size}. Accepted: {types}.",
+    "uploadRefused": {
+      "tooLarge": "This file is larger than {size}, the most one upload can be. Choose a smaller file, or split it into parts.",
+      "wrongType": "This kind of file cannot be uploaded. Accepted: {types}.",
+      "infected": "Our virus check flagged this file as unsafe, so it was not kept. Please check the file before trying again."
+    },
+    "fileKinds": {
+      "pdf": "PDF",
+      "word": "Word",
+      "excel": "Excel",
+      "csv": "CSV",
+      "text": "text",
+      "json": "JSON",
+      "zip": "ZIP",
+      "image": "images"
     }
   },
   "requestItems": {
@@ -22738,7 +22754,10 @@
     "accepted": "In the evidence register",
     "addedBy": "Added by {name} · {at}",
     "someone": "someone",
-    "remove": "Remove"
+    "remove": "Remove",
+    "waitingForCheck": "Waiting for its safety check",
+    "waitingForCheckHint": "It can be opened once the virus check has cleared it.",
+    "flagged": "Flagged as unsafe"
   },
   "modules": {
     "switcherTitle": "Modules",

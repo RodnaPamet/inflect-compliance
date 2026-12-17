@@ -1182,6 +1182,19 @@ new tenant-membership creation path).
   `setClientWeeklySummary` (`usecases/client-weekly-summary.ts`), read and set
   at `…/client/notification-settings` (the ninth write template), from Email
   settings on the requests page.
+  **Its proofs** (3H, #6241; decisions 77-80): a client request read carries
+  `uploadLimits` (`services/file-safety.ts`, the deployment's own
+  `FILE_MAX_SIZE_BYTES` / `FILE_ALLOWED_MIME`), shown before a file is chosen;
+  a refusal (`FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`, `FILE_INFECTED`) is
+  worded in place by `uploadRefusalOf` (`components/client/upload-limits.ts`).
+  Every file item on both sides carries `safety` (`fileSafetyOf`, the download
+  gate's own rule): AVAILABLE, WAITING_FOR_CHECK (an unreachable scanner keeps
+  the upload, decision 79) or FLAGGED, and only AVAILABLE renders a link.
+  `tests/integration/client-exchange-hardening.test.ts` proves decision 55 and
+  the hidden draft and firm-only fields; `tests/e2e/client-exchange.spec.ts`
+  runs the whole exchange with two auditors and two client users, in a client
+  workspace the seed's partner opens for the run. `makeRequestContext('CLIENT')`
+  has `canRead` false, as the real context builds it.
   **Its level and scope** (2b, #6232): `TenantMembership.clientLevel`
   (`MANAGER` / `CONTRIBUTOR`), set exactly when the role is CLIENT (CHECK
   `TenantMembership_client_level_iff_client`), read fresh by `getClientCtx`

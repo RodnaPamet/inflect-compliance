@@ -7,9 +7,9 @@
  * waits for a tenant dashboard) cannot be reused; `signInAnywhere` fills the
  * same `#credentials-form` and waits for the URL to leave `/login`.
  */
-import { createHmac } from 'node:crypto';
 import type { BrowserContext, Page } from '@playwright/test';
 import { DEFAULT_USER, loginAndGetTenant, safeGoto } from '../../tests/e2e/e2e-utils';
+import { totpAt } from '../../tests/e2e/totp';
 import { CLIENT_TENANT_SLUG } from './routes';
 import { CLIENT_USER } from './users';
 
@@ -43,24 +43,7 @@ export async function signInTenantContext(context: BrowserContext): Promise<stri
 }
 
 /** RFC 6238 TOTP (SHA-1, 6 digits, 30 s) for `step`, as an authenticator app computes it. */
-export function totpAt(base32Secret: string, step: number): string {
-    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-    let bits = '';
-    for (const ch of base32Secret.replace(/=+$/, '').toUpperCase()) {
-        const v = alphabet.indexOf(ch);
-        if (v < 0) throw new Error('the secret is not base32');
-        bits += v.toString(2).padStart(5, '0');
-    }
-    const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)));
-    const counter = Buffer.alloc(8);
-    counter.writeUInt32BE(Math.floor(step / 0x100000000), 0);
-    counter.writeUInt32BE(step % 0x100000000, 4);
-    const hmac = createHmac('sha1', key).update(counter).digest();
-    const offset = hmac[hmac.length - 1] & 0x0f;
-    const code =
-        ((hmac[offset] & 0x7f) << 24) | (hmac[offset + 1] << 16) | (hmac[offset + 2] << 8) | hmac[offset + 3];
-    return String(code % 1_000_000).padStart(6, '0');
-}
+export { totpAt };
 
 /**
  * Sign `context` in as the seed's Client and pass its MFA challenge (a Client

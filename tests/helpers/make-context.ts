@@ -27,13 +27,14 @@ export function makeRequestContext(
         tenantSlug: 'acme',
         role: r,
         permissions: {
-            // EXTERNAL_AUDITOR (#6041) sits on rung 0: no coarse flag at all.
-            canRead: r !== 'EXTERNAL_AUDITOR',
+            // EXTERNAL_AUDITOR (#6041) and CLIENT (Infleqt Audit 2a) sit on rung
+            // 0: no coarse flag at all, as `src/lib/tenant-context.ts` builds them.
+            canRead: r !== 'EXTERNAL_AUDITOR' && r !== 'CLIENT',
             canWrite: r === 'OWNER' || r === 'ADMIN' || r === 'EDITOR',
             canAdmin: r === 'OWNER' || r === 'ADMIN',
             canAudit: r === 'OWNER' || r === 'ADMIN' || r === 'AUDITOR',
             // AI_ADMIN (#3699) sits on READER's rung of the coarse ladder.
-            canExport: r !== 'READER' && r !== 'AI_ADMIN' && r !== 'EXTERNAL_AUDITOR',
+            canExport: r !== 'READER' && r !== 'AI_ADMIN' && r !== 'EXTERNAL_AUDITOR' && r !== 'CLIENT',
         },
         appPermissions: getPermissionsForRole(r),
         ...overrides,

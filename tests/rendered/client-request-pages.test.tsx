@@ -51,6 +51,7 @@ function detail(over: Partial<Detail> = {}): Detail {
         submittedAt: null,
         responseNote: null,
         returnReason: null,
+        uploadLimits: { maxBytes: 50 * 1024 * 1024, acceptedTypes: ['application/pdf', 'text/csv', 'image/png'] },
         items: [
             {
                 id: 'i-mine',

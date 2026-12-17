@@ -30,6 +30,17 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { RequestItemList, type RequestItem } from '@/components/evidence-requests/RequestItemList';
 
 import { CLIENT_STATUS_VARIANT, clientApi, type ClientRequestDetail as Detail } from './client-request-types';
+import {
+    acceptedKinds,
+    refusalBeforeSending,
+    sizeText,
+    uploadRefusalOf,
+    type FileKind,
+    type UploadLimits,
+    type UploadRefusal,
+} from './upload-limits';
+
+const KNOWN_KINDS: ReadonlySet<string> = new Set<FileKind>(['pdf', 'word', 'excel', 'csv', 'text', 'json', 'zip', 'image']);
 import { ClientCommentThread } from './ClientCommentThread';
 import { AddColleagues } from './AddColleagues';
 
@@ -71,13 +82,18 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
         void load();
     }, [load]);
 
-    /** POST/DELETE to the request's API, then reload. Returns whether it worked. */
+    /**
+     * POST/DELETE to the request's API, then reload. Returns whether it worked.
+     * `onRefused` may take a refusal itself (an upload shows it in place); when
+     * it returns true no toast is raised.
+     */
     const act = useCallback(
-        async (path: string, init: RequestInit, failed: string): Promise<boolean> => {
+        async (path: string, init: RequestInit, failed: string, onRefused?: (body: unknown) => boolean): Promise<boolean> => {
             try {
                 const res = await fetch(`${base}${path}`, init);
                 if (!res.ok) {
-                    toast.error(apiErrorMessage(await res.json().catch(() => null), failed));
+                    const body: unknown = await res.json().catch(() => null);
+                    if (!onRefused?.(body)) toast.error(apiErrorMessage(body, failed));
                     return false;
                 }
                 await load();
@@ -205,7 +221,7 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                             downloadHref={(item) => `${base}/items/${encodeURIComponent(item.id)}/download`}
                             onRemove={removeItem}
                         />
-                        {r.actions.LINK && <AddItems onAct={act} />}
+                        {r.actions.LINK && <AddItems onAct={act} limits={r.uploadLimits} />}
                     </section>
 
                     {(r.actions.SUBMIT || r.responseNote) && (
@@ -235,11 +251,32 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
     );
 }
 
-export type Act = (path: string, init: RequestInit, failed: string) => Promise<boolean>;
+export type Act = (
+    path: string,
+    init: RequestInit,
+    failed: string,
+    onRefused?: (body: unknown) => boolean,
+) => Promise<boolean>;
 
-/** Upload a file, or add a web link. Shown only while the request takes them. */
-function AddItems({ onAct }: { onAct: Act }) {
+/**
+ * Upload a file, or add a web link. Shown only while the request takes them.
+ * The upload states its limits before a file is chosen, and a refusal is said
+ * in place and in plain words (Infleqt Audit 3H, decisions 77 and 78): a file
+ * the limits refuse is not sent at all.
+ */
+function AddItems({ onAct, limits }: { onAct: Act; limits: UploadLimits }) {
     const t = useTranslations('clientRequests');
+    const kinds = acceptedKinds(limits.acceptedTypes)
+        .map((k) => (KNOWN_KINDS.has(k) ? t(`fileKinds.${k as FileKind}`) : k))
+        .join(', ');
+    const size = sizeText(limits.maxBytes);
+    const [refusal, setRefusal] = useState<UploadRefusal | null>(null);
+    const refusalText = (r: UploadRefusal) =>
+        r === 'TOO_LARGE'
+            ? t('uploadRefused.tooLarge', { size })
+            : r === 'WRONG_TYPE'
+                ? t('uploadRefused.wrongType', { types: kinds })
+                : t('uploadRefused.infected');
     const [file, setFile] = useState<File | null>(null);
     const [fileTitle, setFileTitle] = useState('');
     const [pickerKey, setPickerKey] = useState(0);
@@ -249,11 +286,22 @@ function AddItems({ onAct }: { onAct: Act }) {
 
     const upload = async () => {
         if (!file) return;
+        const before = refusalBeforeSending(file, limits);
+        if (before) {
+            setRefusal(before);
+            return;
+        }
+        setRefusal(null);
         setBusy('file');
         const form = new FormData();
         form.set('file', file);
         if (fileTitle.trim()) form.set('title', fileTitle.trim());
-        if (await onAct('/files', { method: 'POST', body: form }, t('uploadFailed'))) {
+        const kept = await onAct('/files', { method: 'POST', body: form }, t('uploadFailed'), (body) => {
+            const why = uploadRefusalOf(body);
+            if (why) setRefusal(why);
+            return why !== null;
+        });
+        if (kept) {
             setFile(null);
             setFileTitle('');
             setPickerKey((k) => k + 1);
@@ -290,9 +338,22 @@ function AddItems({ onAct }: { onAct: Act }) {
                 }}
                 id="client-request-upload"
             >
-                <FormField label={t('fileLabel')}>
-                    <FilePicker key={pickerKey} inputId="client-request-file" onFileChange={setFile} />
+                <FormField label={t('fileLabel')} description={t('uploadLimits', { size, types: kinds })}>
+                    <FilePicker
+                        key={pickerKey}
+                        inputId="client-request-file"
+                        accept={limits.acceptedTypes.join(',')}
+                        onFileChange={(f) => {
+                            setFile(f);
+                            setRefusal(f ? refusalBeforeSending(f, limits) : null);
+                        }}
+                    />
                 </FormField>
+                {refusal && (
+                    <InlineNotice variant="error" icon={null} id="client-request-upload-refused">
+                        {refusalText(refusal)}
+                    </InlineNotice>
+                )}
                 <FormField label={t('itemTitleLabel')} description={t('itemTitleHint')}>
                     <Input id="client-request-file-title" value={fileTitle} maxLength={200} onChange={(e) => setFileTitle(e.target.value)} />
                 </FormField>
