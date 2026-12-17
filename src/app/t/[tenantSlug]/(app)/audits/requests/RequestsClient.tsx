@@ -39,6 +39,7 @@ import {
     type EvidenceRequestRow,
 } from './_components/request-types';
 import { REQUEST_FILTER_KEYS, buildRequestFilters } from './filter-defs';
+import { NewRequestFromList } from './_components/NewRequestFromList';
 
 /** Narrow rows by the filter state and the search text. Exported for tests. */
 export function filterRequests(
@@ -222,6 +223,9 @@ function RequestsInner({
                 actions:
                     exportAudit || mayImport ? (
                         <div className="flex flex-wrap gap-tight">
+                            {/* Somebody doing fieldwork asks for evidence from here
+                                too, choosing the audit first (3d). */}
+                            {mayImport && <NewRequestFromList tenantSlug={tenantSlug} onSaved={() => void query.mutate()} />}
                             {mayImport && (
                                 <Link
                                     href={`/t/${tenantSlug}/audits/requests/import${exportAudit ? `?audit=${encodeURIComponent(exportAudit)}` : ''}`}

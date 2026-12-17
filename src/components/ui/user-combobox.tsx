@@ -91,9 +91,11 @@ interface BaseUserComboboxProps {
     /**
      * Server-side roster narrowing. `"task-reviewer"` lists only the
      * members a task's reviewer may be — those whose role can edit tasks
-     * (#4278). The server decides, from roles the client never sees.
+     * (#4278). `"evidence-requestee"` lists only the members an evidence
+     * request may be asked of (in an audit firm's client workspace, its
+     * Clients alone). The server decides, from roles the client never sees.
      */
-    audience?: "task-reviewer";
+    audience?: "task-reviewer" | "evidence-requestee";
     className?: string;
 }
 
@@ -117,7 +119,7 @@ export type UserComboboxProps = SingleProps | MultipleProps;
 
 export function useTenantMembers(
     tenantSlug: string,
-    options?: { enabled?: boolean; audience?: "task-reviewer" },
+    options?: { enabled?: boolean; audience?: "task-reviewer" | "evidence-requestee" },
 ) {
     const enabled = options?.enabled ?? true;
     const rosterUrl = `/api/t/${tenantSlug}/users/assignable`;
