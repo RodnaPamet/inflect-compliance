@@ -22,6 +22,13 @@ export type RouteAudience =
      * fixture setup invited (`AUDIT_EXTERNAL_AUDITOR`).
      */
     | 'external-auditor'
+    /**
+     * `/t/[tenantSlug]/client/…` — the Client's namespace (Infleqt Audit 2a,
+     * 3a-3c), which admits that role alone and exists only in an audit firm's
+     * client workspace: signed in as the seed's Client (`CLIENT_USER`) in
+     * `acme-client`, not in the audit's tenant.
+     */
+    | 'client'
     /** Sign-in, invitations and the public pages: no session. */
     | 'anonymous';
 
@@ -37,12 +44,17 @@ export interface AppRoute {
 
 /** The External auditor's namespace. */
 const EXTERNAL_AUDIT_ROOT = '/t/[tenantSlug]/external-audit';
+/** The Client's namespace. */
+const CLIENT_ROOT = '/t/[tenantSlug]/client';
+/** The seed's audit-firm client workspace, where the `client` audience's pages are measured. */
+export const CLIENT_TENANT_SLUG = 'acme-client';
 
 /** Pages outside a tenant or org that are reached with a session. */
 const SESSION_ROUTES = new Set(['/account/profile', '/account/security', '/dashboard', '/tenants', '/no-tenant']);
 
 export function audienceOf(pattern: string): RouteAudience {
     if (pattern === EXTERNAL_AUDIT_ROOT || pattern.startsWith(`${EXTERNAL_AUDIT_ROOT}/`)) return 'external-auditor';
+    if (pattern === CLIENT_ROOT || pattern.startsWith(`${CLIENT_ROOT}/`)) return 'client';
     if (pattern === '/t/[tenantSlug]' || pattern.startsWith('/t/[tenantSlug]/')) return 'tenant';
     if (pattern === '/org/[orgSlug]' || pattern.startsWith('/org/[orgSlug]/')) return 'org';
     if (SESSION_ROUTES.has(pattern)) return 'session';

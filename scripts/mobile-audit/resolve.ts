@@ -21,7 +21,7 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type { AppRoute } from './routes';
-import { fillPattern } from './routes';
+import { CLIENT_TENANT_SLUG, fillPattern } from './routes';
 import { optionLabels } from './leaks';
 import type { SetupOutcome } from './fixtures';
 
@@ -91,6 +91,30 @@ const externalAuditorMember = async ({ db, tenantId }: ResolveContext) =>
     !!(await db.tenantMembership.findFirst({ where: { tenantId, role: 'EXTERNAL_AUDITOR', status: 'ACTIVE' }, select: { id: true } }));
 const NO_EXTERNAL_AUDITOR = { uncaptured: 'the database holds no External auditor', fixture: 'External auditor' } as const;
 
+/**
+ * The OPEN request in the seed's audit-firm client workspace that is asked of
+ * somebody: the one the `Client request` fixture opens, asked of the seed's
+ * Client, who as a client manager reads every such request of the company.
+ */
+export async function clientRequestId(db: PrismaClient): Promise<string | null> {
+    const row = await db.auditEvidenceRequest.findFirst({
+        where: { tenant: { slug: CLIENT_TENANT_SLUG }, status: 'OPEN', requestees: { some: {} } },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+    });
+    return row?.id ?? null;
+}
+
+/** An ACTIVE Client of the seed's audit-firm client workspace. */
+export async function clientUserId(db: PrismaClient): Promise<string | null> {
+    const row = await db.tenantMembership.findFirst({
+        where: { tenant: { slug: CLIENT_TENANT_SLUG }, role: { equals: 'CLIENT' }, status: 'ACTIVE' },
+        orderBy: { createdAt: 'asc' },
+        select: { userId: true },
+    });
+    return row?.userId ?? null;
+}
+
 export const RESOLVERS: Readonly<Record<string, Resolver>> = {
     // One of the areas the setup shares (`AUDIT_EXTERNAL_AUDITOR_AREAS`).
     [`${T}/external-audit/[area]`]: async (c) => ((await externalAuditorMember(c)) ? { area: 'risks' } : NO_EXTERNAL_AUDITOR),
@@ -105,11 +129,11 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         });
         return pack ? { area: 'audit-packs', id: pack.id } : { uncaptured: 'the database holds no frozen audit pack', fixture: 'audit share link' };
     },
-    // The Client's request page (#6237) admits a Client alone, in an audit
-    // firm's client workspace, and the audit signs in as no Client: it is
-    // reported, not dropped, until a Client audience is added to the setup.
-    [`${T}/client/requests/[requestId]`]: async () =>
-        ({ uncaptured: 'the audit signs in as no Client', fixture: 'Client' }),
+    // The Client's request page (#6237), measured as the seed's Client in the
+    // audit firm's client workspace (`client` audience): the request the
+    // `Client request` fixture opens there, asked of that Client.
+    [`${T}/client/requests/[requestId]`]: async ({ db }) =>
+        one('requestId', 'evidence request asked of the seed Client', await clientRequestId(db), 'Client request'),
     // CRM's record pages (Inflect Business P03.2b) open only in a workspace
     // that holds CRM, and the seed workspace holds no module: each one is
     // reported, not dropped, until the audit runs with CRM granted to it.
@@ -372,7 +396,9 @@ export type ResolvedRoute =
 
 /** The concrete URL for `route`, or why there is none. */
 export async function resolveRoute(route: AppRoute, c: ResolveContext): Promise<ResolvedRoute> {
-    const base: Record<string, string> = { tenantSlug: c.tenantSlug, orgSlug: c.orgSlug };
+    // The Client's namespace exists only in an audit firm's client workspace.
+    const tenantSlug = route.audience === 'client' ? CLIENT_TENANT_SLUG : c.tenantSlug;
+    const base: Record<string, string> = { tenantSlug, orgSlug: c.orgSlug };
     const rest = route.params.filter((p) => !(p in base));
     let values: Record<string, string> = base;
     let search = '';

@@ -37,7 +37,7 @@ import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { assertNoUnknownArgs, readValueFlag } from '../lib/value-flag';
-import { signInAnywhere, signInOrgContext, signInTenantContext } from './auth';
+import { signInAnywhere, signInClientContext, signInOrgContext, signInTenantContext } from './auth';
 import { AUDIT_CONFIG_IDS, PHONE_CONFIGS, contextOptionsFor, preferenceCookies, type PhoneConfig, type PhoneConfigId } from './configs';
 import {
     findEnglishLeaks,
@@ -136,12 +136,22 @@ interface ConfigContexts {
     contexts: Map<RouteAudience, BrowserContext>;
 }
 
+/**
+ * The Client's session cookie, once it has passed its MFA challenge. A
+ * challenge pass belongs to the session that answered it, and a code is
+ * accepted once, so the Client signs in and passes it once per run and every
+ * configuration's context carries that same session.
+ */
+let clientSessionCookies: Awaited<ReturnType<BrowserContext['cookies']>> | null = null;
+
 async function openContexts(
     browser: Browser,
     config: PhoneConfig,
     opts: Options,
     /** Sign the `external-auditor` audience in; only once the setup has made the auditor. */
     externalAuditor = false,
+    /** Sign the `client` audience in; only once a Client route resolved. */
+    client = false,
 ): Promise<ConfigContexts> {
     const contexts = new Map<RouteAudience, BrowserContext>();
     const make = async () => {
@@ -170,6 +180,23 @@ async function openContexts(
             await auditor.close();
         } finally {
             await page.close().catch(() => {});
+        }
+    }
+    if (client) {
+        // A failed sign-in leaves the audience without a context, and its
+        // routes are reported uncaptured with the reason, never dropped.
+        const clientCtx = await make();
+        try {
+            if (!clientSessionCookies) {
+                await signInClientContext(clientCtx);
+                clientSessionCookies = (await clientCtx.cookies()).filter((c) => /session-token/.test(c.name));
+            } else {
+                await clientCtx.addCookies(clientSessionCookies);
+            }
+            contexts.set('client', clientCtx);
+        } catch (e) {
+            console.warn(`[mobile-audit] ${config.id}: the Client could not sign in: ${(e instanceof Error ? e.message : String(e)).split('\n')[0]}`);
+            await clientCtx.close();
         }
     }
     return { contexts };
@@ -303,6 +330,7 @@ async function main(): Promise<void> {
     let stateJobs: Array<Job | UncapturedPage> = [];
     let setup: SetupOutcome | undefined;
     let externalAuditor = false;
+    let client = false;
     const browser = await chromium.launch(opts.chromium ? { executablePath: opts.chromium } : {});
     try {
         const seeded = await resolveContext(db);
@@ -331,6 +359,8 @@ async function main(): Promise<void> {
         // Sign the External auditor in only when one of their routes resolved,
         // i.e. the database holds the membership the sign-in would carry.
         externalAuditor = resolved.some((r) => !('uncaptured' in r) && r.route.audience === 'external-auditor');
+        // The Client signs in only when one of their routes resolved.
+        client = resolved.some((r) => !('uncaptured' in r) && r.route.audience === 'client');
         names = await dataNames(db);
         library = await libraryTexts(db);
         questions = await questionOptions(db);
@@ -386,7 +416,7 @@ async function main(): Promise<void> {
     const captured: CapturedPage[] = [];
     try {
         for (const config of opts.configs) {
-            const { contexts } = await openContexts(browser, config, opts, externalAuditor);
+            const { contexts } = await openContexts(browser, config, opts, externalAuditor, client);
             const queue = [...jobs];
             let done = 0;
             const worker = async () => {
