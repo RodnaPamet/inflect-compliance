@@ -74,6 +74,8 @@ function captureDb() {
             }),
             findMany: jest.fn(async () => []),
         },
+        // Which recipients are Clients, whose links go to the client area (3e): none here.
+        tenantMembership: { findMany: jest.fn(async () => []) },
     };
     return { db, rows };
 }
