@@ -18,6 +18,26 @@ import { recordSlowQuery } from '@/lib/observability/metrics';
 // Tune in one place. See docs/implementation-notes/2026-06-26-perf-baseline.md.
 const SLOW_QUERY_THRESHOLD_MS = 50;
 
+/**
+ * Observers of every statement the client sends, for tests that hold a read
+ * to a fixed number of queries whatever the data's volume (Infleqt Audit 4H,
+ * decision 94). Kept on `globalThis` beside the cached client, so an observer
+ * reaches whichever module instance built it. Empty in production, where the
+ * fan-out below costs one iteration of an empty set per query.
+ */
+export type QueryObserver = (event: { query: string; durationMs: number }) => void;
+const queryObservers: Set<QueryObserver> = ((
+    globalThis as unknown as { inflectQueryObservers?: Set<QueryObserver> }
+).inflectQueryObservers ??= new Set<QueryObserver>());
+
+/** Adds an observer; returns the function that removes it. */
+export function observeQueries(observer: QueryObserver): () => void {
+    queryObservers.add(observer);
+    return () => {
+        queryObservers.delete(observer);
+    };
+}
+
 /** Best-effort model-name parse from a SQL string, for the metric label. */
 function parseModelFromSql(sql: string): string {
     const m = sql.match(/(?:FROM|INTO|UPDATE|JOIN)\s+"?([A-Za-z_][A-Za-z0-9_]*)"?/i);
@@ -493,6 +513,7 @@ function buildClient(url: string = env.DATABASE_URL ?? ''): PrismaClient {
     // and NEVER shipped to per-tenant SIEMs via the audit-stream — it's a
     // local operational log + a model-labelled counter for Grafana.
     client.$on('query', (e) => {
+        for (const observe of queryObservers) observe({ query: e.query, durationMs: e.duration });
         if (e.duration > SLOW_QUERY_THRESHOLD_MS) {
             auditMiddlewareLogger.warn('slow query', {
                 component: 'prisma',
