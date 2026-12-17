@@ -622,8 +622,15 @@ async function orgAtEdge(token: object, pathname: string): Promise<EdgeOutcome> 
             refusedByEdition = (body as { error?: string }).error === 'not_in_edition';
         }
     } else {
+        // Both gates send a page home (since 4b the edition's home is the
+        // firm dashboard, decision 85). A module page's redirect is the module
+        // gate's until a workspace holds the module (6b sets the allowlists).
+        const moduleGateOpen =
+            process.env.MODULE_PREVIEW_CRM_TENANTS !== undefined || process.env.MODULE_PREVIEW_ERP_TENANTS !== undefined;
         refusedByEdition =
-            res.status === 303 && new URL(res.headers.get('location') ?? 'http://x/').pathname === '/org/firm/tenants';
+            (orgModuleOfPathname(pathname) === null || moduleGateOpen) &&
+            res.status === 303 &&
+            new URL(res.headers.get('location') ?? 'http://x/').pathname === '/org/firm';
     }
     return { passed, refusedByEdition, refusedByModule };
 }

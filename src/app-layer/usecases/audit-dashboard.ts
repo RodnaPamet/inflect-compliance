@@ -21,7 +21,7 @@
  * outstanding.
  */
 import type { AuditEvidenceRequestStatus, AuditStatus, FindingSeverity } from '@prisma/client';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound } from '@/lib/errors/types';
 import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
 import { assertCanReadEvidenceRequests } from '../policies/audit-evidence-request.policies';
@@ -111,8 +111,6 @@ export async function getAuditDashboard(
     const seeDrafts = mayDoAuditFieldwork(ctx);
     const readsFindings = ctx.permissions.canRead === true;
     const now = options.now ?? new Date();
-    const today = startOfUtcDay(now);
-    const horizon = new Date(today.getTime() + (UPCOMING_DUE_DAYS + 1) * DAY_MS);
 
     return runInTenantContext(ctx, async (db) => {
         const auditSelect = { id: true, title: true, status: true, createdAt: true } as const;
@@ -155,76 +153,102 @@ export async function getAuditDashboard(
         // An audit past the picker's cap that is shown is still offered, so the picker can name it.
         if (!audits.some((a) => a.id === audit.id)) audits.push(audit);
 
-        const visible = {
-            tenantId: ctx.tenantId,
-            auditId: chosen.id,
-            ...(!seeDrafts ? { NOT: { status: 'DRAFT' as const } } : {}),
-        };
-        const answerableDue = { ...visible, status: { in: [...ANSWERABLE] } };
-
-        const [grouped, overdue, upcomingCount, upcomingRows, findingGroups, closed] = await Promise.all([
-            db.auditEvidenceRequest.groupBy({ by: ['status'], where: visible, _count: { _all: true } }),
-            db.auditEvidenceRequest.count({ where: { ...answerableDue, dueDate: { lt: today } } }),
-            db.auditEvidenceRequest.count({ where: { ...answerableDue, dueDate: { gte: today, lt: horizon } } }),
-            db.auditEvidenceRequest.findMany({
-                where: { ...answerableDue, dueDate: { gte: today, lt: horizon } },
-                select: { id: true, number: true, title: true, status: true, dueDate: true },
-                orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
-                take: UPCOMING_LIST_CAP,
-            }),
-            readsFindings
-                ? db.finding.groupBy({
-                      by: ['severity'],
-                      where: { tenantId: ctx.tenantId, auditId: chosen.id, deletedAt: null, status: { not: 'CLOSED' } },
-                      _count: { _all: true },
-                  })
-                : Promise.resolve([]),
-            readsFindings
-                ? db.finding.count({
-                      where: { tenantId: ctx.tenantId, auditId: chosen.id, deletedAt: null, status: 'CLOSED' },
-                  })
-                : Promise.resolve(0),
-        ]);
-
-        const byStatus = Object.fromEntries(
-            DASHBOARD_REQUEST_STATUSES.map((s) => [s, s === 'DRAFT' && !seeDrafts ? null : 0]),
-        ) as Record<AuditEvidenceRequestStatus, number | null>;
-        let total = 0;
-        for (const g of grouped) {
-            byStatus[g.status] = g._count._all;
-            total += g._count._all;
-        }
-
-        const open = Object.fromEntries(DASHBOARD_FINDING_SEVERITIES.map((s) => [s, 0])) as Record<FindingSeverity, number>;
-        let openTotal = 0;
-        for (const g of findingGroups) {
-            open[g.severity] = g._count._all;
-            openTotal += g._count._all;
-        }
-
-        return {
-            audits,
-            auditsTruncated,
-            audit,
-            requests: {
-                byStatus,
-                total,
-                overdue,
-                awaitingReview: byStatus.SUBMITTED ?? 0,
-                upcoming: {
-                    count: upcomingCount,
-                    days: UPCOMING_DUE_DAYS,
-                    items: upcomingRows.map((r) => ({
-                        id: r.id,
-                        number: r.number,
-                        title: r.title,
-                        status: r.status,
-                        // The query names a due date, so every row has one.
-                        dueDate: (r.dueDate as Date).toISOString(),
-                    })),
-                },
-            },
-            findings: readsFindings ? { open, openTotal, closed } : null,
-        };
+        const figures = await readAuditFigures(db, ctx.tenantId, chosen.id, { seeDrafts, readsFindings, now });
+        return { audits, auditsTruncated, audit, ...figures };
     });
+}
+
+/**
+ * One audit's figures, read in the caller's transaction: the 4a dashboard
+ * reads them for the audit it shows, and the 4b firm dashboard for each
+ * client's current audit, so a client's figures read the same on both.
+ */
+export async function readAuditFigures(
+    db: PrismaTx,
+    tenantId: string,
+    auditId: string,
+    options: { seeDrafts: boolean; readsFindings: boolean; now: Date; listUpcoming?: number },
+): Promise<Pick<AuditDashboard, 'requests' | 'findings'> & { requests: NonNullable<AuditDashboard['requests']> }> {
+    const { seeDrafts, readsFindings } = options;
+    const today = startOfUtcDay(options.now);
+    const horizon = new Date(today.getTime() + (UPCOMING_DUE_DAYS + 1) * DAY_MS);
+    const listUpcoming = options.listUpcoming ?? UPCOMING_LIST_CAP;
+    const visible = {
+        tenantId,
+        auditId,
+        ...(!seeDrafts ? { NOT: { status: 'DRAFT' as const } } : {}),
+    };
+    const answerableDue = { ...visible, status: { in: [...ANSWERABLE] } };
+
+    const [grouped, overdue, upcomingCount, upcomingRows, findingGroups, closed] = await Promise.all([
+        db.auditEvidenceRequest.groupBy({ by: ['status'], where: visible, _count: { _all: true } }),
+        db.auditEvidenceRequest.count({ where: { ...answerableDue, dueDate: { lt: today } } }),
+        db.auditEvidenceRequest.count({ where: { ...answerableDue, dueDate: { gte: today, lt: horizon } } }),
+        listUpcoming > 0
+            ? db.auditEvidenceRequest.findMany({
+                  where: { ...answerableDue, dueDate: { gte: today, lt: horizon } },
+                  select: { id: true, number: true, title: true, status: true, dueDate: true },
+                  orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
+                  take: listUpcoming,
+              })
+            : Promise.resolve([]),
+        readsFindings
+            ? db.finding.groupBy({
+                  by: ['severity'],
+                  where: { tenantId, auditId, deletedAt: null, status: { not: 'CLOSED' } },
+                  _count: { _all: true },
+              })
+            : Promise.resolve([]),
+        readsFindings
+            ? db.finding.count({ where: { tenantId, auditId, deletedAt: null, status: 'CLOSED' } })
+            : Promise.resolve(0),
+    ]);
+
+    const byStatus = Object.fromEntries(
+        DASHBOARD_REQUEST_STATUSES.map((s) => [s, s === 'DRAFT' && !seeDrafts ? null : 0]),
+    ) as Record<AuditEvidenceRequestStatus, number | null>;
+    let total = 0;
+    for (const g of grouped) {
+        byStatus[g.status] = g._count._all;
+        total += g._count._all;
+    }
+
+    const open = Object.fromEntries(DASHBOARD_FINDING_SEVERITIES.map((s) => [s, 0])) as Record<FindingSeverity, number>;
+    let openTotal = 0;
+    for (const g of findingGroups) {
+        open[g.severity] = g._count._all;
+        openTotal += g._count._all;
+    }
+
+    return {
+        requests: {
+            byStatus,
+            total,
+            overdue,
+            awaitingReview: byStatus.SUBMITTED ?? 0,
+            upcoming: {
+                count: upcomingCount,
+                days: UPCOMING_DUE_DAYS,
+                items: upcomingRows.map((r) => ({
+                    id: r.id,
+                    number: r.number,
+                    title: r.title,
+                    status: r.status,
+                    // The query names a due date, so every row has one.
+                    dueDate: (r.dueDate as Date).toISOString(),
+                })),
+            },
+        },
+        findings: readsFindings ? { open, openTotal, closed } : null,
+    };
+}
+
+/** A workspace's current audit: the newest planned or in progress (decisions 82, 87). */
+export async function readCurrentAudit(db: PrismaTx, tenantId: string): Promise<DashboardAudit | null> {
+    const row = await db.audit.findFirst({
+        where: { tenantId, deletedAt: null, status: { in: [...LIVE_AUDIT_STATUSES] } },
+        select: { id: true, title: true, status: true, createdAt: true },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    return row ? toAudit(row) : null;
 }

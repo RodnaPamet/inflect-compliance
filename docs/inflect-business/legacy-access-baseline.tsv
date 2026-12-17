@@ -1373,7 +1373,7 @@ flat	trust/download/[token]	GET	ADMIT	ADMIT	REFUSE
 flat	vendor-assessment/[assessmentId]	GET	ADMIT	ADMIT	REFUSE
 flat	vendor-assessment/[assessmentId]/submit	POST	ADMIT	ADMIT	REFUSE
 flat	webhooks/sharepoint	POST	ADMIT	ADMIT	REFUSE
-org-page	(root)	-	N/A	ADMIT	REFUSE
+org-page	(root)	-	N/A	ADMIT	ADMIT
 org-page	audit	-	N/A	ADMIT	ADMIT
 org-page	controls	-	N/A	ADMIT	REFUSE
 org-page	crm	-	N/A	REFUSE	REFUSE

@@ -82,7 +82,7 @@ export function useOrgNavSections(): OrgNavSectionDef[] {
             // visual hierarchy the tenant sidebar carries.
             title: audit ? t('nav.firm') : t('nav.portfolio'),
             items: [
-                { href: orgHref('/'), label: t('nav.portfolioOverview'), icon: GridIcon },
+                { href: orgHref('/'), label: audit ? t('nav.firmDashboard') : t('nav.portfolioOverview'), icon: GridIcon },
                 { href: orgHref('/tenants'), label: audit ? t('nav.clients') : t('nav.allTenants'), icon: OfficeBuilding },
                 {
                     href: orgHref('/controls'),

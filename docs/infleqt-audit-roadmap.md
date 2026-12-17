@@ -53,7 +53,8 @@
   door against the database. Only the platform operator's route writes the
   edition (`tests/guards/product-edition-single-writer.test.ts`).
 - **The firm's console** (1a). An audit firm's organization console keeps
-  Clients, Members, Settings and the audit log; the edge (from the session's
+  its home (the firm dashboard since 4b), Clients, Members, Settings and the
+  audit log; the edge (from the session's
   organization claim), `getOrgCtx` and the organization layout refuse the
   rest, and its menu offers only those. Clients lists each client with its
   financial year end. A firm Owner or Admin opens a client (`canCreateTenants`)
@@ -233,6 +234,19 @@
   open findings by severity, with the closed ones counted beside them. Each
   request figure opens the request list filtered to what it counted. A client
   with no audit yet is told so, never shown a dashboard of zeros.
+- **The firm dashboard** (4b). An audit firm's organization home is its
+  dashboard across clients, and the page the console opens on and sends a
+  refused page back to. It lists the clients the Clients list gives the reader
+  (every client for an Owner or Admin, the assigned ones for staff), each with
+  its current audit (the newest planned or in progress) and that audit's
+  requests overdue, waiting for review, due in the next 30 days and still
+  open, and its open findings; above them, firm totals over the clients
+  counted. Drafts are never counted, so the figures are what clients have
+  been asked. The figures are read in each client's workspace only where the
+  reader holds a membership that reads audits; a client without one, or
+  without an open audit, says so in its row and counts in no total, and a
+  firm with no client counted shows no totals at all. Most overdue first;
+  each row opens that client's audit dashboard on the audit it counted.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -338,6 +352,10 @@ only the requests asked of their company and a dashboard of them.
 | 82 | (4a) The dashboard shows one audit: the newest planned or in progress by default, any other from a picker kept in the address. |
 | 83 | (4a) Findings by severity are the audit's open findings, with the closed ones counted beside them. |
 | 84 | (4a) "Due soon" looks 30 days ahead: open or returned requests due from today, soonest first. |
+| 85 | (4b) The organization home of an audit firm is the firm dashboard, and the console's default page. |
+| 86 | (4b) The firm dashboard lists the clients the Clients list gives the reader: every client for the firm's Owners and Admins, the assigned ones for staff. |
+| 87 | (4b) Each client is counted by its current audit, the newest planned or in progress; a client whose audits are all completed counts in no total. |
+| 88 | (4b) Firm totals (overdue, awaiting review, due in 30 days, open critical and high findings) above one row per client with the same figures, most overdue first, each opening that client's audit dashboard; drafts are not counted. |
 
 ## Rules every step obeys
 
