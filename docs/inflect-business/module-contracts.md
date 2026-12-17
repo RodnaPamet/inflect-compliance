@@ -411,17 +411,14 @@ generation, its provider accounts, credit reservations, render jobs, media
 library, approvals and publishing. Ordinary campaigns and document attachments
 stay in scope. See [journeys.md](journeys.md).
 
-### D11. One task engine spans every module
+### D11. One task engine spans GRC, Audit, CRM and ERP
 
-> **Reversed by owner decision 799 (2026-12-17, Islestone's sequence).** The
-> Islestone module keeps its own work-item engine, separate from `Task`; the
-> code and the guardrail below still hold the rule until pull request P1 of
-> [islestone-module.md](islestone-module.md) rewrites this section and
-> `tests/guardrails/module-task-engine.test.ts`. What the reversal does and
-> does not license is in that map, "799: D11 reversed".
-
-Owner decision, 2026-12-13: tasks are the glue between the modules, current
-and future, so they belong to Platform and are never forked per module.
+Owner decision, 2026-12-13: tasks are the glue between the modules, so they
+belong to Platform and are never forked per module. Owner decision 799
+(2026-12-17, Islestone's sequence) narrowed it: the Islestone module (root
+`pm`) keeps a work-item engine of its own, separate from `Task`. What that
+reversal does and does not license is in
+[islestone-module.md](islestone-module.md), "799: D11 reversed".
 
 - **One engine.** `Task` and its children (`TaskLink`, `TaskComment`,
   `TaskWatcher`, `TaskKeySequence`), the task usecases, the due-date
@@ -431,6 +428,18 @@ and future, so they belong to Platform and are never forked per module.
   model: CRM follow-ups (P05), automation-created tasks (P11), the period-close
   checklist (P18), payment approvals (P21), employment steps (P22), stock
   counts (P25) and the cutover checklist (P27) are all tasks.
+- **One module runs a separate engine, by decision.** The Islestone module
+  keeps Islestone's work-item engine (`WorkItem`, its projects, workflow
+  states, relations, cycles, milestones, reviews and the transition record).
+  The two engines never link but through a versioned contract (D8): module
+  code never reads, writes or imports the task engine (the import rule's
+  `exceptFor` on the task entries of `PLATFORM_APP_LAYER`), and no Platform,
+  GRC, Audit, CRM or ERP code reads or writes a module table.
+  `tests/guardrails/module-task-engine.test.ts` names the module in
+  `SEPARATE_WORK_ENGINES`, with the decision: its schema files are not judged
+  as task look-alikes, and it holds no key into a task table. Another module
+  joins that list only by a recorded decision of its own; the list never
+  reads "any module".
 - **Modules plug in by registration.** A module attaches a task to its records
   through a `TaskLink` entity type that its manifest declares, together with
   the read rule for that record type. A new module adds entity types and
