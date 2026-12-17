@@ -256,7 +256,8 @@ export function readInvoiceClosing(value: unknown, externalId: string): Accounti
     const unpaid = amountMinor(record.unpaid_amount, currency);
     if (amount === null || unpaid === null || unpaid > amount) return null;
     if (record.closing_operations !== undefined && !Array.isArray(record.closing_operations)) return null;
-    return { externalId, currency, amountMinor: amount, unpaidMinor: unpaid };
+    const operationCount = Array.isArray(record.closing_operations) ? record.closing_operations.length : null;
+    return { externalId, currency, amountMinor: amount, unpaidMinor: unpaid, operationCount };
 }
 
 /** Read an invoice from the book's list, or null when it is not one. */

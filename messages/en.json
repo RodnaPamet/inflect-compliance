@@ -20779,6 +20779,12 @@
       "CRM_INVOICE_ISSUE_ATTEMPT_SETTLED": "CRM invoice issue attempt settled without an invoice",
       "CRM_INVOICE_ATTEMPT_UNRESOLVED": "CRM invoice issue attempt left unresolved",
       "CRM_INVOICE_ATTEMPT_RECONCILED": "CRM invoice issue attempt reconciled",
+      "CRM_INVOICE_BALANCE_RECORDED": "CRM invoice balance recorded",
+      "CRM_INVOICE_BALANCE_CORRECTED": "CRM invoice balance check corrected",
+      "CRM_INVOICE_BALANCE_UNREADABLE": "CRM invoice balance could not be read",
+      "CRM_INVOICE_BALANCE_MISMATCH": "CRM invoice balance answered another amount",
+      "CRM_INVOICE_FACT_RECORDED": "CRM invoice fact recorded",
+      "CRM_INVOICE_FACT_RETRACTED": "CRM invoice fact retracted",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21152,6 +21158,8 @@
       "crm_accounting_customer_link": "CRM accounting customer link",
       "crm_accounting_item_link": "CRM accounting item link",
       "crm_invoice_attempt": "CRM invoice issue attempt",
+      "crm_invoice_balance_observation": "CRM invoice balance observation",
+      "crm_invoice_status_fact": "CRM invoice status fact",
       "crm_accounting_fixture_invoice": "CRM test accounting book invoice",
       "task_reminder": "Task reminder"
     }
@@ -24322,7 +24330,8 @@
         "invoice": {
           "title": "Invoice",
           "issuer": {
-            "MANUAL": "By hand, in your own invoicing system"
+            "MANUAL": "By hand, in your own invoicing system",
+            "CONNECTION": "Through an accounting connection"
           },
           "issuerOpen": "Not chosen yet: it is fixed when the quote is handed off",
           "handedOff": "In {reference}, {when}",

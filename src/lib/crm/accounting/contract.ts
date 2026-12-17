@@ -168,6 +168,12 @@ export interface AccountingInvoiceClosing {
     currency: string;
     amountMinor: number;
     unpaidMinor: number;
+    /**
+     * How many closing operations (payments, offsets, reversals) the book
+     * listed, or null when it listed none at all. A count, never the
+     * operations: what each one means is unverified (an accountant's question).
+     */
+    operationCount: number | null;
 }
 
 /** An invoice the book lists. Its gross is in minor units of its currency, when the book gave both. */

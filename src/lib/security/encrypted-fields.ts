@@ -773,6 +773,11 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P07.3 — finance's own note on why an issue attempt whose outcome was
     // unknown made no invoice, or is linked to an untagged one.
     CrmInvoiceAttempt: ['attemptNote'],
+    // P07.3b — finance's note on a balance check or a correction, and on a
+    // delivery, void or dispute fact (the figures, codes and times stay
+    // plaintext: they are compared and summed).
+    CrmInvoiceBalanceObservation: ['observationNote'],
+    CrmInvoiceStatusFact: ['factNote'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */
