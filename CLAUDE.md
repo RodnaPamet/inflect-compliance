@@ -1161,6 +1161,15 @@ new tenant-membership creation path).
   audience (`listAssignableUsers`), so the "Asked of" picker offers exactly
   whom the write accepts; elsewhere it is `evidence.upload`, as before. The
   all-requests list's Request button asks which OPEN audit first.
+  **Its bell** (3e part 1, #6240; decisions 73-76): the client frame carries
+  the shared bell in `client` mode, reading `GET …/client/notifications`
+  (`usecases/client-notifications.ts`: the caller's own rows whose link is in
+  the client namespace) and marking with `POST …/client/notifications/:id/read`,
+  the eighth write template. Every bell writer that may tell a Client about a
+  request asks `readClientUserIds` (`notifications/client-links.ts`, the role
+  read fresh) and links a Client to `/t/:slug/client/requests/:id`; a comment
+  on a request rings the Clients it is asked of. The returned, due and digest
+  email types exist with no writer yet (rule 4; part 2 writes them).
   **Its level and scope** (2b, #6232): `TenantMembership.clientLevel`
   (`MANAGER` / `CONTRIBUTOR`), set exactly when the role is CLIENT (CHECK
   `TenantMembership_client_level_iff_client`), read fresh by `getClientCtx`

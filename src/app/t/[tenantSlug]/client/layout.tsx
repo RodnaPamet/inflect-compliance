@@ -1,8 +1,9 @@
 /**
  * The Client's frame (Infleqt Audit 2a, #6231; 3a, #6236): beside the
  * product's `(app)` frame, never inside it, as the External auditor's is
- * (owner decision 2026-12-11), so the product's sidebar, bell, assistant and
- * user menu are never a Client's.
+ * (owner decision 2026-12-11), so the product's sidebar, assistant and user
+ * menu are never a Client's. Its bell is the client's own (3e, #6240): the
+ * shared bell reading the client namespace's notifications.
  *
  * It names the two parties (owner decision 57): the client company, which is
  * this workspace, leads, and the audit firm, its organization, stands beside
@@ -12,6 +13,7 @@
  */
 import { getTranslations } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/layout/LocaleSwitcher';
+import { NotificationsBell } from '@/components/layout/notifications-bell';
 import { TextLink } from '@/components/ui/text-link';
 import { loadClient } from './load';
 import { SignOutButton } from './SignOutButton';
@@ -49,6 +51,7 @@ export default async function ClientLayout({
                         </TextLink>
                     </nav>
                     <div className="flex flex-wrap items-center gap-default">
+                        <NotificationsBell client />
                         <LocaleSwitcher />
                         <TextLink href="/account/profile" id="client-area-account" tone="muted" className="text-sm">
                             {t('account')}

@@ -813,16 +813,23 @@ export interface EvidenceRequestsOpenedPayload {
     auditId: string;
     tenantSlug: string;
     requests: Array<{ number: number; title: string; dueDate?: string | null }>;
+    /**
+     * The recipient is a Client (Infleqt Audit 3e): the link goes to the
+     * client's own request list, the only page of the workspace it reaches.
+     */
+    toClient?: boolean;
 }
 
 export function buildEvidenceRequestsOpenedEmail(
     payload: EvidenceRequestsOpenedPayload,
     w: EmailWording,
 ): EmailTemplateResult {
-    const { recipientName, requesterName, auditTitle, auditId, tenantSlug, requests } = payload;
+    const { recipientName, requesterName, auditTitle, auditId, tenantSlug, requests, toClient } = payload;
     const { t } = w;
     const count = requests.length;
-    const link = appLink(`/t/${tenantSlug}/audits?selected=${encodeURIComponent(auditId)}`);
+    const link = appLink(toClient ? `/t/${tenantSlug}/client` : `/t/${tenantSlug}/audits?selected=${encodeURIComponent(auditId)}`);
+    const viewText = toClient ? 'evidenceRequestsOpened.viewClientText' : 'evidenceRequestsOpened.viewText';
+    const viewButton = toClient ? 'evidenceRequestsOpened.viewClientButton' : 'evidenceRequestsOpened.viewButton';
     const bodyKey = requesterName ? 'evidenceRequestsOpened.body' : 'evidenceRequestsOpened.bodyNoRequester';
     const line = (r: EvidenceRequestsOpenedPayload['requests'][number]) =>
         r.dueDate
@@ -838,7 +845,7 @@ export function buildEvidenceRequestsOpenedEmail(
             '',
             ...requests.map((r) => `  ${line(r)}`),
             '',
-            t('evidenceRequestsOpened.viewText', { link }),
+            t(viewText, { link }),
             '',
             t('common.signOff'),
         ].join('\n'),
@@ -853,9 +860,203 @@ export function buildEvidenceRequestsOpenedEmail(
   <div style="background: #f4f6fa; border-left: 4px solid #4f46e5; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">
     ${requests.map((r) => `<div style="padding: 2px 0;">${escapeHtml(line(r))}</div>`).join('\n    ')}
   </div>
-  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t('evidenceRequestsOpened.viewButton'))}</a>
+  <a href="${escapeHtml(link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(t(viewButton))}</a>
   <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(t('common.signOff'))}</p>
 </div>`.trim(),
+    };
+}
+
+// ─── Infleqt Audit 3e: emails to a client user ───
+//
+// Every one goes to a CLIENT (`/t/<slug>/client/**` is the only part of the
+// workspace it reaches), names a request by its number, title and audit, and
+// never carries a description, a response or a return reason: those are
+// encrypted at rest and an outbox body is not.
+
+/** A request as a client email names it. */
+interface ClientEmailRequest {
+    number: number;
+    title: string;
+    dueDate?: string | null;
+}
+
+function clientRequestLine(w: EmailWording, r: ClientEmailRequest): string {
+    return r.dueDate
+        ? w.t('evidenceRequestsOpened.lineDue', { number: r.number, title: r.title, date: emailDate(w.locale, r.dueDate) })
+        : w.t('evidenceRequestsOpened.line', { number: r.number, title: r.title });
+}
+
+function clientEmailHtml(w: EmailWording, parts: {
+    heading: string;
+    recipientName: string;
+    body: string;
+    lines: string[];
+    link: string;
+    button: string;
+    footer?: string;
+}): string {
+    const footer = parts.footer
+        ? `\n  <p style="color: #999; font-size: 12px; margin-top: 16px;">${escapeHtml(parts.footer)}</p>`
+        : '';
+    return `
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
+  <h2 style="color: #1a1a2e; font-size: 18px; margin-bottom: 16px;">${escapeHtml(parts.heading)}</h2>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(w.t('common.greeting', { name: parts.recipientName }))}</p>
+  <p style="color: #444; line-height: 1.5;">${escapeHtml(parts.body)}</p>
+  <div style="background: #f4f6fa; border-left: 4px solid #4f46e5; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">
+    ${parts.lines.map((l) => `<div style="padding: 2px 0;">${escapeHtml(l)}</div>`).join('\n    ')}
+  </div>
+  <a href="${escapeHtml(parts.link)}" style="display: inline-block; background: #4f46e5; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 500;">${escapeHtml(parts.button)}</a>${footer}
+  <p style="color: #999; font-size: 12px; margin-top: 24px;">${escapeHtml(w.t('common.signOff'))}</p>
+</div>`.trim();
+}
+
+export interface EvidenceRequestReturnedPayload {
+    recipientName: string;
+    auditTitle: string;
+    tenantSlug: string;
+    requestId: string;
+    request: ClientEmailRequest;
+}
+
+/** A request was returned to a client user for more (decision 73). */
+export function buildEvidenceRequestReturnedEmail(
+    payload: EvidenceRequestReturnedPayload,
+    w: EmailWording,
+): EmailTemplateResult {
+    const { t } = w;
+    const link = appLink(`/t/${payload.tenantSlug}/client/requests/${encodeURIComponent(payload.requestId)}`);
+    const line = clientRequestLine(w, payload.request);
+    const body = t('clientRequests.returned.body', { audit: payload.auditTitle });
+    return {
+        subject: t('clientRequests.returned.subject', { number: payload.request.number, audit: payload.auditTitle }),
+        bodyText: [
+            t('common.greeting', { name: payload.recipientName }),
+            '',
+            body,
+            '',
+            `  ${line}`,
+            '',
+            t('clientRequests.openRequestText', { link }),
+            '',
+            t('common.signOff'),
+        ].join('\n'),
+        bodyHtml: clientEmailHtml(w, {
+            heading: t('clientRequests.returned.heading'),
+            recipientName: payload.recipientName,
+            body,
+            lines: [line],
+            link,
+            button: t('clientRequests.openRequestButton'),
+        }),
+    };
+}
+
+/** Which reminder a due email is: the daily scan's own windows. */
+export type ClientDueWindow = 'week' | 'day' | 'today';
+
+export interface EvidenceRequestDuePayload {
+    recipientName: string;
+    auditTitle: string;
+    tenantSlug: string;
+    requestId: string;
+    window: ClientDueWindow;
+    request: ClientEmailRequest;
+}
+
+/** A request asked of a client user is coming due (decision 73). */
+export function buildEvidenceRequestDueEmail(
+    payload: EvidenceRequestDuePayload,
+    w: EmailWording,
+): EmailTemplateResult {
+    const { t } = w;
+    const link = appLink(`/t/${payload.tenantSlug}/client/requests/${encodeURIComponent(payload.requestId)}`);
+    const line = clientRequestLine(w, payload.request);
+    const body = t(`clientRequests.due.body.${payload.window}`, { audit: payload.auditTitle });
+    return {
+        subject: t(`clientRequests.due.subject.${payload.window}`, { number: payload.request.number, audit: payload.auditTitle }),
+        bodyText: [
+            t('common.greeting', { name: payload.recipientName }),
+            '',
+            body,
+            '',
+            `  ${line}`,
+            '',
+            t('clientRequests.openRequestText', { link }),
+            '',
+            t('common.signOff'),
+        ].join('\n'),
+        bodyHtml: clientEmailHtml(w, {
+            heading: t(`clientRequests.due.heading.${payload.window}`),
+            recipientName: payload.recipientName,
+            body,
+            lines: [line],
+            link,
+            button: t('clientRequests.openRequestButton'),
+        }),
+    };
+}
+
+export interface ClientRequestDigestPayload {
+    recipientName: string;
+    tenantSlug: string;
+    /** Every outstanding request asked of the reader, overdue first. */
+    requests: Array<ClientEmailRequest & {
+        auditTitle: string;
+        status: 'OPEN' | 'RETURNED';
+        overdue: boolean;
+    }>;
+}
+
+/**
+ * Monday's summary of what a client user still has to answer (decisions 75 and
+ * 76). The writer sends it only when `requests` is not empty: an empty summary
+ * is no news, and zero is never reported as done.
+ */
+export function buildClientRequestDigestEmail(
+    payload: ClientRequestDigestPayload,
+    w: EmailWording,
+): EmailTemplateResult {
+    const { t } = w;
+    const link = appLink(`/t/${payload.tenantSlug}/client`);
+    const count = payload.requests.length;
+    const overdue = payload.requests.filter((r) => r.overdue).length;
+    const returned = payload.requests.filter((r) => r.status === 'RETURNED').length;
+    const lines = payload.requests.map((r) => {
+        const base = clientRequestLine(w, r);
+        const tag = r.overdue
+            ? t('clientRequests.digest.overdueTag')
+            : r.status === 'RETURNED'
+                ? t('clientRequests.digest.returnedTag')
+                : '';
+        return t('clientRequests.digest.line', { request: base, audit: r.auditTitle, tag });
+    });
+    const body = t('clientRequests.digest.body', { count, overdue, returned });
+    const footer = t('clientRequests.digest.optOut');
+    return {
+        subject: t('clientRequests.digest.subject', { count }),
+        bodyText: [
+            t('common.greeting', { name: payload.recipientName }),
+            '',
+            body,
+            '',
+            ...lines.map((l) => `  ${l}`),
+            '',
+            t('clientRequests.openListText', { link }),
+            '',
+            footer,
+            '',
+            t('common.signOff'),
+        ].join('\n'),
+        bodyHtml: clientEmailHtml(w, {
+            heading: t('clientRequests.digest.heading', { count }),
+            recipientName: payload.recipientName,
+            body,
+            lines,
+            link,
+            button: t('clientRequests.openListButton'),
+            footer,
+        }),
     };
 }
 

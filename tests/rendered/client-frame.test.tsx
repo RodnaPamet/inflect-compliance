@@ -4,7 +4,10 @@
  * The client company leads and the audit firm stands beside it as the
  * auditor; the header carries the language switch, a link to the person's
  * own account and a sign-out, and nothing of the auditor's product: no
- * sidebar, no bell, no assistant, no user menu, no navigation yet.
+ * sidebar, no assistant, no user menu. Since 3e it carries the shared bell in
+ * its client mode; the bell's own behaviour is tested in
+ * `notifications-bell-client.test.tsx`, so here it is a stand-in that records
+ * the mode it was given.
  */
 import { render, screen, within } from '@testing-library/react';
 
@@ -16,6 +19,11 @@ jest.mock('next-intl/server', () => {
 });
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
 jest.mock('next-auth/react', () => ({ signOut: jest.fn() }));
+jest.mock('@/components/layout/notifications-bell', () => ({
+    NotificationsBell: ({ client }: { client?: boolean }) => (
+        <div data-testid="notifications-bell" data-client={String(Boolean(client))} />
+    ),
+}));
 
 const loadClientMock = jest.fn();
 jest.mock('@/app/t/[tenantSlug]/client/load', () => ({
@@ -69,6 +77,11 @@ describe('the client frame', () => {
         const account = within(header).getByRole('link', { name: 'Account' });
         expect(account.getAttribute('href')).toBe('/account/profile');
         expect(within(header).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    });
+
+    it('carries the bell in its client mode, which reads the client namespace (3e)', async () => {
+        const header = await renderFrame();
+        expect(within(header).getByTestId('notifications-bell').getAttribute('data-client')).toBe('true');
     });
 
     it('holds nothing of the auditor’s product: one navigation link, to its own requests (3b), and the account', async () => {

@@ -37,7 +37,7 @@ import {
     type EvidenceRequestStatus,
 } from '@/lib/audit-evidence-requests/rules';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
-import { clientRefusal } from '@/lib/client/scope-rules';
+import { clientRefusal, isClientVisibleStatus } from '@/lib/client/scope-rules';
 import { assertClientMay, clientEvidenceRequestWhere, clientViewerOf } from '../policies/client-scope';
 import {
     COMMENT_MAX_LENGTH,
@@ -57,6 +57,7 @@ import {
     assertCanRemoveComment,
 } from '../policies/comment.policies';
 import { createCommentNotifications } from '../notifications/comment';
+import { clientRequestPath } from '../notifications/client-links';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 
@@ -84,6 +85,28 @@ interface LoadedTarget {
     path: string;
     /** Its owner or assignee: whom a new comment notifies. */
     ownerIds: string[];
+    /**
+     * A request's Clients who are told of a new comment, and their page
+     * (Infleqt Audit 3e): the people it is asked of while a Client may read it.
+     * A Client holds no comment key, so the permission filter that admits the
+     * firm's members would leave them out. Their link is the request's client
+     * page (`clientRequestPath`).
+     */
+    clientAskedIds?: string[];
+}
+
+/**
+ * A request's Client audience for a comment bell: the people it is asked of,
+ * while the status is one a Client sees (a draft or a cancelled request tells
+ * no Client). Which of them really are Clients is decided by their membership
+ * in `commentRecipients`.
+ */
+function clientAudienceOf(
+    status: EvidenceRequestStatus,
+    requestees: ReadonlyArray<{ userId: string }>,
+): Pick<LoadedTarget, 'clientAskedIds'> {
+    if (!isClientVisibleStatus(status)) return {};
+    return { clientAskedIds: requestees.map((p) => p.userId) };
 }
 
 /** The item, read in the tenant, or a 404. Never a removed (soft-deleted) one. */
@@ -148,7 +171,12 @@ async function loadTarget(db: PrismaTx, ctx: RequestContext, target: CommentTarg
                 ...r.requesters.map((p) => p.userId),
                 ...(r.status === 'DRAFT' ? [] : r.requestees.map((p) => p.userId)),
             ];
-            return { label: evidenceRequestLabel(r.number), path: `/audits?selected=${r.auditId}`, ownerIds };
+            return {
+                label: evidenceRequestLabel(r.number),
+                path: `/audits?selected=${r.auditId}`,
+                ownerIds,
+                ...clientAudienceOf(r.status as EvidenceRequestStatus, r.requestees),
+            };
         }
     }
 }
@@ -349,6 +377,7 @@ async function loadClientRequestTarget(db: PrismaTx, ctx: RequestContext, reques
         label: evidenceRequestLabel(r.number),
         path: `/audits?selected=${r.auditId}`,
         ownerIds: [...r.requesters.map((p) => p.userId), ...r.requestees.map((p) => p.userId)],
+        ...clientAudienceOf(r.status as EvidenceRequestStatus, r.requestees),
     };
     return { facts, loaded };
 }
@@ -514,8 +543,10 @@ export async function commentRecipients(
     target: CommentTarget,
     ownerIds: readonly string[],
     threadId: string | null,
+    clientAskedIds: readonly string[] = [],
 ): Promise<string[]> {
-    const candidates = new Set(ownerIds);
+    const clientsAsked = new Set(clientAskedIds);
+    const candidates = new Set([...ownerIds, ...clientAskedIds]);
     if (threadId) {
         const earlier = await db.comment.findMany({
             where: { tenantId: ctx.tenantId, OR: [{ id: threadId }, { parentId: threadId }] },
@@ -535,6 +566,9 @@ export async function commentRecipients(
     });
     return memberships
         .filter((m) => {
+            // A Client is told only of a request asked of it (Infleqt Audit 3e);
+            // it holds no key, so the reader rule below would never admit it.
+            if (m.role === 'CLIENT') return target.type === 'EVIDENCE_REQUEST' && clientsAsked.has(m.userId);
             const role = m.customRole?.baseRole ?? m.role;
             const viewer: CommentViewer = {
                 userId: m.userId,
@@ -559,13 +593,17 @@ async function notifyCommentRecipients(
     if (!ctx.tenantSlug) return;
     try {
         await runInTenantContext(ctx, async (db) => {
-            const recipients = await commentRecipients(db, ctx, target, loaded.ownerIds, threadId);
+            const clientAskedIds = loaded.clientAskedIds ?? [];
+            const recipients = await commentRecipients(db, ctx, target, loaded.ownerIds, threadId, clientAskedIds);
             await createCommentNotifications(db, recipients, {
                 tenantId: ctx.tenantId,
                 commentId,
                 isReply: threadId !== null,
                 label: loaded.label,
                 linkUrl: `/t/${ctx.tenantSlug}${loaded.path}`,
+                ...(clientAskedIds.length > 0
+                    ? { clientLinkUrl: clientRequestPath(ctx.tenantSlug!, target.id), clientUserIds: clientAskedIds }
+                    : {}),
             });
         });
     } catch (err) {
