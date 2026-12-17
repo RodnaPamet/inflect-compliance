@@ -20793,6 +20793,8 @@
       "CRM_CHANNEL_GRANT_RELEASE_FAILED": "Доставчикът не потвърди освобождаването на достъпа до пощенска кутия или календар",
       "CRM_MAILBOX_SYNC_REQUESTED": "Поискано е синхронизиране на пощенска кутия",
       "CRM_MAILBOX_SYNCED": "Синхронизирана е пощенска кутия",
+      "CRM_CALENDAR_SYNC_REQUESTED": "Поискано е синхронизиране на календар",
+      "CRM_CALENDAR_SYNCED": "Синхронизирано е заето време от календар",
       "CRM_MAIL_THREAD_ASSIGNED": "Разговор по пощата е възложен",
       "CRM_MAIL_THREAD_LINKED": "Разговор по пощата е свързан със запис",
       "CRM_MAIL_THREAD_UNLINKED": "Разговор по пощата е откачен от записа си",
@@ -21185,6 +21187,8 @@
       "crm_mail_message": "Писмо в продажбите",
       "crm_channel_fixture_message": "Писмо в тестова пощенска кутия",
       "crm_mail_reply": "Отговор от входящата поща",
+      "crm_calendar_event": "Заето време в календар",
+      "crm_channel_fixture_event": "Промяна в тестов календар",
       "task_reminder": "Напомняне за задача"
     }
   },

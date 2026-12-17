@@ -8,7 +8,7 @@
  */
 import type { ModuleEventJobPayload } from '@/app-layer/automation/module-outbox';
 import type { CrmDealStageChangedOutcome } from '@/app-layer/usecases/crm/deal-outcomes';
-import type { CrmChannelSyncJobOutcome } from '@/app-layer/usecases/crm/mail-sync';
+import type { CrmChannelSyncJobOutcome } from '@/app-layer/usecases/crm/channel-sync-job';
 import type { CrmMailReplySendOutcome } from '@/app-layer/usecases/crm/mail-replies';
 
 /** Apply one published deal-stage event (`crm-deal-stage-changed`). */
@@ -17,9 +17,12 @@ export async function runCrmDealStageChanged(payload: ModuleEventJobPayload): Pr
     return applyCrmDealStageChanged(payload);
 }
 
-/** Read one mailbox into CRM's inbox, as one published request asks (`crm-channel-sync`, P08.2). */
+/**
+ * Read one connection, as one published request asks (`crm-channel-sync`): a
+ * mailbox into CRM's inbox (P08.2), a calendar's busy times into CRM (P08.3).
+ */
 export async function runCrmChannelSync(payload: ModuleEventJobPayload): Promise<CrmChannelSyncJobOutcome> {
-    const { applyCrmChannelSync } = await import('@/app-layer/usecases/crm/mail-sync');
+    const { applyCrmChannelSync } = await import('@/app-layer/usecases/crm/channel-sync-job');
     return applyCrmChannelSync(payload);
 }
 

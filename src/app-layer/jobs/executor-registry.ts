@@ -1046,8 +1046,9 @@ executorRegistry.register('crm-deal-stage-changed', async (payload) => {
 
 // ── crm-channel-sync ─────────────────────────────────────────────────
 //
-// Inflect Business P08.2. Reads one team mailbox into CRM's inbox, as one
-// published request from the CRM outbox asks, through the seam into
+// Inflect Business P08.2, P08.3. Reads one team mailbox into CRM's inbox, or
+// one calendar's busy times into CRM, as one published request from the CRM
+// outbox asks, through the seam into
 // `src/lib/modules/crm/jobs`. The admission check above runs first, so a
 // workspace that no longer holds CRM reads nothing. A revoked, paused or
 // overtaken connection is the synchronisation stopping as it should, reported
@@ -1072,7 +1073,7 @@ executorRegistry.register('crm-channel-sync', async (payload) => {
         1 - read,
         { outcome, tenantId, outboxEventId },
         providerFailed
-            ? { status: 'ERROR', errorMessage: `The mailbox provider answered ${outcome}`, noRetry: true }
+            ? { status: 'ERROR', errorMessage: `The mailbox or calendar provider answered ${outcome}`, noRetry: true }
             : { status: 'PASSED' },
     );
 });

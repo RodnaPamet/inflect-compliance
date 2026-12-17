@@ -460,6 +460,8 @@ model Tenant {
   crmMailThreads                    CrmMailThread[]
   crmMailMessages                   CrmMailMessage[]
   crmChannelFixtureMessages         CrmChannelFixtureMessage[]
+  crmCalendarEvents                 CrmCalendarEvent[]
+  crmChannelFixtureEvents           CrmChannelFixtureEvent[]
   crmMailReplies                    CrmMailReply[]
   crmAccountingCustomerLinks        CrmAccountingCustomerLink[]
   crmAccountingItemLinks            CrmAccountingItemLink[]

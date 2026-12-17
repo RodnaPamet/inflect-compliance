@@ -760,6 +760,15 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/mail-sync.ts reads the synthetic mailbox of one connection (equality on tenantId and ' +
         'connectionId, seq after the cursor, ORDER BY seq, take one page), served by the unique ' +
         '[tenantId, connectionId, seq].',
+    CrmCalendarEvent:
+        'usecases/crm/calendar-sync.ts reads one calendar\'s busy times over a range (equality on tenantId and ' +
+        'connectionId, live rows, a start before the range end, ORDER BY startsAt, take 5001), served by ' +
+        '[tenantId, connectionId, startsAt]; a page\'s events by the unique [tenantId, connectionId, providerEventId], ' +
+        'at most 100 per page.',
+    CrmChannelFixtureEvent:
+        'usecases/crm/calendar-sync.ts reads the synthetic calendar of one connection (equality on tenantId and ' +
+        'connectionId, seq after the cursor, ORDER BY seq, take one page), served by the unique ' +
+        '[tenantId, connectionId, seq].',
     CrmAccountingCustomerLink:
         'usecases/crm/accounting-links.ts lists one connection\'s links (equality on tenantId, connectionId and ' +
         'state, keyset paged by linkedAt and id, take 101), served by [tenantId, connectionId, state]; one account\'s ' +

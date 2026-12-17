@@ -275,6 +275,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CrmMailThread: 'tests/integration/crm-mail-sync.test.ts',
     CrmMailMessage: 'tests/integration/crm-mail-sync.test.ts',
     CrmChannelFixtureMessage: 'tests/integration/crm-mail-sync.test.ts',
+    // P08.3 — another workspace holding CRM synchronises into, reads and
+    // revokes none of A's calendar busy times or test calendar.
+    CrmCalendarEvent: 'tests/integration/crm-calendar-sync.test.ts',
+    CrmChannelFixtureEvent: 'tests/integration/crm-calendar-sync.test.ts',
     // P08.2 — another workspace holding CRM queues, cancels, resolves and
     // reads none of A's replies.
     CrmMailReply: 'tests/integration/crm-mail-replies.test.ts',
