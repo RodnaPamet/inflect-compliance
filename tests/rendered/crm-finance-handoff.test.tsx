@@ -398,6 +398,28 @@ function detail(over: Partial<IntentDetailWire> = {}): IntentDetailWire {
         handoff: { batchId: 'b1', batchReference: 'H-0001', createdAt: '2026-12-14T09:00:00.000Z' },
         links: [],
         attempts: [],
+        status: {
+            dimensions: {
+                issued: 'IN_PROGRESS',
+                delivery: { state: 'NOT_RECORDED', factId: null, code: null, occurredAt: null },
+                payment: {
+                    state: 'NOT_OBSERVED',
+                    observationId: null,
+                    source: null,
+                    currency: null,
+                    amountMinor: null,
+                    unpaidMinor: null,
+                    settledMinor: null,
+                    asOf: null,
+                    observedAt: null,
+                    stale: false,
+                },
+                void: { state: 'NOT_VOID', factId: null, code: null, occurredAt: null },
+                dispute: { state: 'NONE', factId: null, code: null, occurredAt: null },
+            },
+            staleAfterMs: 86_400_000,
+            history: { observations: [], facts: [], truncated: false },
+        },
         can: { hold: false, release: false, openQuote: false, recordReference: true, decideReview: false, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false },
         ...over,
     } as IntentDetailWire;
