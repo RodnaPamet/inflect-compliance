@@ -14,6 +14,8 @@ import { CalendarClock, ClipboardList, ListChecks, UserRound } from 'lucide-reac
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { ClientEmailSettings } from './ClientEmailSettings';
+import { ClientDashboard } from './ClientDashboard';
+import type { ClientDashboard as ClientDashboardData } from '@/app-layer/usecases/client-dashboard';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
 import { createTypedFilterDefs, optionsFromEnum } from '@/components/ui/filter/filter-definitions';
@@ -50,7 +52,7 @@ export function filterClientRequests(rows: readonly ClientRequestRow[], state: F
     );
 }
 
-export function ClientRequestsClient({ tenantSlug }: { tenantSlug: string }) {
+export function ClientRequestsClient({ tenantSlug, dashboard }: { tenantSlug: string; dashboard?: ClientDashboardData }) {
     const t = useTranslations('clientRequests');
     const tGroup = useTranslations('common.filterGroups');
     const [rows, setRows] = useState<ClientRequestRow[]>([]);
@@ -137,6 +139,7 @@ export function ClientRequestsClient({ tenantSlug }: { tenantSlug: string }) {
         <FilterProvider value={filterCtx}>
             <ClientRequestsInner
                 tenantSlug={tenantSlug}
+                dashboard={dashboard}
                 rows={rows}
                 truncated={truncated}
                 loading={loading}
@@ -149,6 +152,7 @@ export function ClientRequestsClient({ tenantSlug }: { tenantSlug: string }) {
 
 function ClientRequestsInner({
     tenantSlug,
+    dashboard,
     rows: allRows,
     truncated,
     loading,
@@ -156,6 +160,7 @@ function ClientRequestsInner({
     filters,
 }: {
     tenantSlug: string;
+    dashboard?: ClientDashboardData;
     rows: ClientRequestRow[];
     truncated: boolean;
     loading: boolean;
@@ -238,6 +243,7 @@ function ClientRequestsInner({
                 description: truncated ? tList('truncated') : tList('about'),
                 actions: <ClientEmailSettings tenantSlug={tenantSlug} />,
             }}
+            kpis={dashboard ? <ClientDashboard tenantSlug={tenantSlug} data={dashboard} /> : undefined}
             filters={{ defs: filters, searchId: 'client-requests-search', searchPlaceholder: tList('searchPlaceholder') }}
             table={{
                 data: rows,

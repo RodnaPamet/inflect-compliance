@@ -1195,6 +1195,12 @@ new tenant-membership creation path).
   runs the whole exchange with two auditors and two client users, in a client
   workspace the seed's partner opens for the run. `makeRequestContext('CLIENT')`
   has `canRead` false, as the real context builds it.
+  **Its dashboard** (4c, #6244; decisions 89-92): `getClientDashboard`
+  (`usecases/client-dashboard.ts`) reads only through
+  `clientEvidenceRequestWhere`, over planned and in-progress audits, and the
+  home renders it above the request list (`ClientDashboard`). A manager's view
+  is the company's or, with `?view=mine`, their own; a contributor's is always
+  their own. Nothing asked is `figures: null`, never zeros.
   **Its level and scope** (2b, #6232): `TenantMembership.clientLevel`
   (`MANAGER` / `CONTRIBUTOR`), set exactly when the role is CLIENT (CHECK
   `TenantMembership_client_level_iff_client`), read fresh by `getClientCtx`

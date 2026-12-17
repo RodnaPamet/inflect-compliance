@@ -22774,6 +22774,30 @@
       "image": "images"
     }
   },
+  "clientDashboard": {
+    "viewAria": "Whose requests",
+    "viewCompany": "Company",
+    "viewMine": "Asked of me",
+    "figuresAria": "Requests in open audits",
+    "nothingCompany": "Nothing has been asked of your company in an open audit yet.",
+    "nothingMine": "Nothing has been asked of you in an open audit yet.",
+    "waiting": "Waiting for an answer",
+    "waitingHint": "Open or returned",
+    "overdueTile": "Overdue",
+    "overdueHint": "Past their due date",
+    "upcomingTile": "Due in {days} days",
+    "upcomingHint": "Open or returned",
+    "withAuditor": "With the auditor",
+    "withAuditorHint": "Submitted, awaiting a decision",
+    "accepted": "Accepted",
+    "acceptedHint": "In open audits",
+    "returnedTitle": "Returned by the auditor",
+    "returnedEmpty": "Nothing has been returned",
+    "upcomingTitle": "Due in the next {days} days",
+    "upcomingEmpty": "Nothing is due in the next {days} days",
+    "overdue": "Overdue",
+    "more": "{count} more not shown"
+  },
   "requestItems": {
     "empty": "Nothing provided yet.",
     "accepted": "In the evidence register",

@@ -22774,6 +22774,30 @@
       "image": "изображения"
     }
   },
+  "clientDashboard": {
+    "viewAria": "Чии заявки",
+    "viewCompany": "Компанията",
+    "viewMine": "Отправени към мен",
+    "figuresAria": "Заявки в отворени одити",
+    "nothingCompany": "Все още нищо не е поискано от компанията ви в отворен одит.",
+    "nothingMine": "Все още нищо не е поискано от вас в отворен одит.",
+    "waiting": "Чакат отговор",
+    "waitingHint": "Отворени или върнати",
+    "overdueTile": "Просрочени",
+    "overdueHint": "След крайния срок",
+    "upcomingTile": "Срок до {days} дни",
+    "upcomingHint": "Отворени или върнати",
+    "withAuditor": "При одитора",
+    "withAuditorHint": "Изпратени, чакат решение",
+    "accepted": "Приети",
+    "acceptedHint": "В отворени одити",
+    "returnedTitle": "Върнати от одитора",
+    "returnedEmpty": "Нищо не е върнато",
+    "upcomingTitle": "Срок през следващите {days} дни",
+    "upcomingEmpty": "Нищо няма срок през следващите {days} дни",
+    "overdue": "Просрочена",
+    "more": "Още {count}, които не са показани"
+  },
   "requestItems": {
     "empty": "Все още нищо не е предоставено.",
     "accepted": "В регистъра на доказателствата",
