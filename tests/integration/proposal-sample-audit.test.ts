@@ -273,10 +273,19 @@ describeFn('approved agent proposals are sample-audited, and disagreement is rec
             expect(b.map((p) => p.id)).toStrictEqual(a.map((p) => p.id));
         });
 
+        // The two "draws differently" cases use a FIXED seed and FIXED ids. With
+        // the suite's random seed and the database's random ids, two draws of 3
+        // from 20 coincide about once in 6,840 runs, and the merge queue met one
+        // (2026-12-17). Fixed inputs make each case one deterministic fact about
+        // the keyed sampler, true on every run or on none.
+        const FIXED_SEED = 'psam-fixed-seed';
+        const fixedPopulation = () =>
+            Array.from({ length: 20 }, (_, n) => ({ id: `psam-fixed-${String(n).padStart(2, '0')}` }));
+
         it('a different EPOCH draws differently — there is no single "am I safe?" answer', () => {
-            const today = selectSample(population(), { seed: TEST_SEED, epoch: EPOCH, count: 3 });
-            const tomorrow = selectSample(population(), {
-                seed: TEST_SEED,
+            const today = selectSample(fixedPopulation(), { seed: FIXED_SEED, epoch: EPOCH, count: 3 });
+            const tomorrow = selectSample(fixedPopulation(), {
+                seed: FIXED_SEED,
                 epoch: '2026-09-13',
                 count: 3,
             });
@@ -284,9 +293,9 @@ describeFn('approved agent proposals are sample-audited, and disagreement is rec
         });
 
         it('a different SEED draws differently — reading the algorithm is not enough', () => {
-            const mine = selectSample(population(), { seed: TEST_SEED, epoch: EPOCH, count: 3 });
-            const theirs = selectSample(population(), {
-                seed: `${TEST_SEED}-other-tenant`,
+            const mine = selectSample(fixedPopulation(), { seed: FIXED_SEED, epoch: EPOCH, count: 3 });
+            const theirs = selectSample(fixedPopulation(), {
+                seed: `${FIXED_SEED}-other-tenant`,
                 epoch: EPOCH,
                 count: 3,
             });
