@@ -2,11 +2,13 @@
 
 /**
  * CRM's finance queue (Inflect Business P06.3d): every accepted quote
- * revision handed to finance, newest first, queued or held. A finance
- * reviewer opens an entry beside the list (`intent=<id>` in the URL) to
- * check it against the accepted revision and its stored PDFs, and holds or
- * releases it. Nothing here issues an invoice or sends a message: finance
- * invoices outside Inflect.
+ * revision handed to finance, newest first, by status. A finance reviewer
+ * opens an entry beside the list (`intent=<id>` in the URL) to check it
+ * against the accepted revision and its stored PDFs, and holds or releases
+ * it. Since P07.1b the reviewer also hands queued entries off to their own
+ * invoicing system (one numbered handoff and its file), reads every handoff
+ * made, and attaches the invoice each entry became. Nothing here issues an
+ * invoice or sends a message: finance invoices outside Inflect.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -16,8 +18,10 @@ import { createColumns } from '@/components/ui/table';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
+import { Button } from '@/components/ui/button';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { OfficeBuilding } from '@inflect/ui/components/ui/icons/glyphs/office-building';
+import { FileStack, Send } from 'lucide-react';
 import type { CrmPage } from '../_shared/crm-ui';
 import { useCrmT, useMemberName } from '../_shared/use-crm-ui';
 import { useCrmList } from '../_shared/use-crm-list';
@@ -25,6 +29,8 @@ import { LoadMoreFooter } from '../_shared/LoadMoreFooter';
 import { formatQuoteMinor } from '../quotes/quote-ui';
 import { buildCrmFinanceFilters, CRM_FINANCE_FILTER_KEYS } from './filter-defs';
 import { INTENT_STATUS_VARIANT, intentListPath, intentListQuery, type IntentWire } from './finance-ui';
+import { HandoffModal } from './HandoffModal';
+import { HandoffsSheet } from './HandoffsSheet';
 import { IntentSheet } from './IntentSheet';
 
 interface Props {
@@ -67,6 +73,8 @@ function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
     const { state, hasActive } = useFilters();
     const memberName = useMemberName(t('crm.common.unknownMember'));
     const [openId, setOpenId] = useState<string | null>(initialIntentId);
+    const [handingOff, setHandingOff] = useState(false);
+    const [listingHandoffs, setListingHandoffs] = useState(false);
 
     const query = useMemo(() => intentListQuery({ status: state.status?.[0] }), [state.status]);
     const path = intentListPath(query);
@@ -146,6 +154,16 @@ function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
                 back: { smart: true },
                 title: t('crm.finance.title'),
                 description: t('crm.finance.description'),
+                actions: (
+                    <>
+                        <Button variant="secondary" icon={<FileStack />} onClick={() => setListingHandoffs(true)} id="crm-finance-handoffs-open">
+                            {t('crm.finance.handoffs.action')}
+                        </Button>
+                        <Button variant="secondary" icon={<Send />} onClick={() => setHandingOff(true)} id="crm-finance-handoff-open">
+                            {t('crm.finance.handoff.action')}
+                        </Button>
+                    </>
+                ),
             }}
             filters={{ defs: filterDefs }}
             banner={
@@ -173,7 +191,27 @@ function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
             }}
             tableFooter={<LoadMoreFooter list={list} id="crm-finance-more" />}
         >
-            {openId && <IntentSheet key={openId} intentId={openId} memberName={memberName} onClose={() => open(null)} onChanged={list.reload} />}
+            {openId && (
+                <IntentSheet
+                    key={openId}
+                    intentId={openId}
+                    memberName={memberName}
+                    onClose={() => open(null)}
+                    onChanged={list.reload}
+                    onOpenIntent={(id) => open(id)}
+                />
+            )}
+            {listingHandoffs && (
+                <HandoffsSheet
+                    memberName={memberName}
+                    onClose={() => setListingHandoffs(false)}
+                    onOpenIntent={(id) => {
+                        setListingHandoffs(false);
+                        open(id);
+                    }}
+                />
+            )}
+            <HandoffModal open={handingOff} onClose={() => setHandingOff(false)} onDone={list.reload} />
         </EntityListPage>
     );
 }

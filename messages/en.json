@@ -24021,7 +24021,7 @@
       },
       "finance": {
         "title": "Finance queue",
-        "description": "Accepted quotes waiting to be invoiced. Check each one against its stored PDF, then hold or release it.",
+        "description": "Accepted quotes on their way to an invoice. Check each against its stored PDF, hand them to your invoicing system, then attach each invoice’s number.",
         "forbidden": "Only finance reviewers can open the finance queue.",
         "colQuote": "Quote",
         "colBuyer": "Buyer",
@@ -24038,7 +24038,7 @@
         "emptyMatchingDesc": "Change the filter to see more of the queue.",
         "filters": {
           "status": "Status",
-          "statusDesc": "Waiting in the queue or held for review"
+          "statusDesc": "Where the quote is on its way to an invoice"
         },
         "status": {
           "QUEUED": "In the queue",
@@ -24082,7 +24082,14 @@
           "offered": "Handed over",
           "acceptance": "Accepted",
           "holdReason": "Reason",
-          "note": "Note"
+          "note": "Note",
+          "issuer": "Issued by",
+          "invoiceNumber": "Invoice number",
+          "invoiceDate": "Invoice date",
+          "handoff": "Handoff",
+          "orderReference": "Order reference",
+          "decision": "Decision",
+          "decisionReason": "Reason"
         },
         "reconciliation": {
           "title": "Reconciliation",
@@ -24137,6 +24144,109 @@
           "description": "Releasing puts the quote back in the queue for invoicing.",
           "confirm": "Release quote",
           "failed": "The quote could not be released. Try again."
+        },
+        "handoff": {
+          "action": "Hand off",
+          "title": "Hand off for invoicing",
+          "description": "Choose the queued quotes to hand to your invoicing system. Each one becomes one instruction in a file you download. Nothing is invoiced or sent from here.",
+          "loading": "Loading the queue…",
+          "loadFailed": "The queue could not be loaded. Close this and try again.",
+          "empty": "Nothing is queued for invoicing.",
+          "selectAll": "All queued quotes ({count})",
+          "capped": "Only the first {max} queued quotes are listed. Hand these off, then the rest.",
+          "exclusion": {
+            "NOT_FOUND": "Not found",
+            "HELD": "Held for review: release it first",
+            "HANDED_OFF": "Already handed off",
+            "LINKED": "Its invoice is already attached",
+            "IN_REVIEW": "Its invoice number is in review",
+            "NEEDS_REVIEW": "No longer matches its quote or PDF"
+          },
+          "summaryTitle": "What the handoff holds",
+          "noneChosen": "Choose at least one quote.",
+          "previewing": "Checking the selection…",
+          "previewFailed": "The selection could not be checked. Try again.",
+          "nothingIncluded": "Nothing in the selection can be handed off.",
+          "total": "{count, plural, one {# instruction} other {# instructions}} · {gross}",
+          "confirm": "Create handoff",
+          "failed": "The handoff could not be made. Try again.",
+          "done": "Done",
+          "made": "Handoff {reference} is ready.",
+          "replayed": "Handoff {reference} was already made. Here it is again.",
+          "download": "Download {reference}",
+          "nextStep": "Enter each instruction in your invoicing system, then attach each invoice’s number to its quote in this queue."
+        },
+        "handoffs": {
+          "action": "Handoffs",
+          "title": "Handoffs",
+          "description": "Every handoff to your invoicing system, newest first.",
+          "loadFailed": "The handoffs could not be loaded. Close this and try again.",
+          "noHandoffs": "No handoffs yet",
+          "madeBy": "{when} by {who}",
+          "showEntries": "Show entries",
+          "hideEntries": "Hide entries",
+          "entriesLoading": "Loading the entries…",
+          "entriesFailed": "The entries could not be loaded.",
+          "unknownEntry": "An entry that was not found",
+          "openEntry": "Open"
+        },
+        "invoice": {
+          "title": "Invoice",
+          "issuer": {
+            "MANUAL": "By hand, in your own invoicing system"
+          },
+          "issuerOpen": "Not chosen yet: it is fixed when the quote is handed off",
+          "handedOff": "In {reference}, {when}",
+          "notHandedOff": "Not handed off yet",
+          "noReferences": "No invoice number attached yet",
+          "number": "{issuer} · {reference}",
+          "state": {
+            "EFFECTIVE": "Attached",
+            "IN_REVIEW": "In review",
+            "DISMISSED": "Dismissed",
+            "SUPERSEDED": "Replaced"
+          },
+          "recorded": "Dated {date} · recorded {when} by {who}",
+          "settled": "Decided {when} by {who}",
+          "openOther": "Open the other entry"
+        },
+        "attach": {
+          "action": "Attach invoice",
+          "title": "Attach the invoice",
+          "description": "Record the invoice your invoicing system issued for this quote: who issued it, its number and its date. A number different from the one attached, or already on another entry, waits for a review.",
+          "issuerHint": "The company or system that issued the invoice.",
+          "confirm": "Attach invoice",
+          "failed": "The invoice could not be attached. Try again.",
+          "need": {
+            "issuer": "Name who issued the invoice.",
+            "reference": "Enter the invoice number.",
+            "day": "Choose the invoice date."
+          },
+          "outcome": {
+            "LINKED": "The invoice is attached.",
+            "UNCHANGED": "That invoice was already attached.",
+            "IN_REVIEW": "The number is recorded and waits for a review: it differs from the one attached or is on another entry."
+          }
+        },
+        "review": {
+          "action": "Decide",
+          "title": "Decide the invoice in review",
+          "description": "{issuer} · {reference} waits for a decision.",
+          "decision": {
+            "CONFIRM": "Keep this number",
+            "DISMISS": "Dismiss this number"
+          },
+          "decisionHint": {
+            "CONFIRM": "It becomes the entry’s invoice and replaces the number attached before.",
+            "DISMISS": "The number attached before stays the entry’s invoice."
+          },
+          "confirm": "Record decision",
+          "failed": "The decision could not be recorded. Try again.",
+          "need": {
+            "decision": "Choose whether to keep or dismiss the number.",
+            "reason": "Choose a reason.",
+            "note": "Write a note for another reason."
+          }
         }
       }
     },

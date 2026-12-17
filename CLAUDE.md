@@ -5685,6 +5685,22 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   calls a provider. An offer may carry an optional `orderReferences` entry
   per revision (one line, up to 100 characters), frozen on the intent and
   copied to its handoff row.
+  The screens (P07.1b) are on `crm/finance`. "Hand off" opens a dialog
+  listing up to 100 queued entries, all chosen by default; every change of
+  selection asks the preview route for the chosen ids in queue order (an
+  answer for an older selection is dropped), so the exclusions and the
+  totals per currency are what the commit would write now. Its command id
+  follows the ordered selection (`handoffSelectionKey`): the same selection
+  sent again after a lost answer replays the batch, a changed one is a new
+  command; the done step offers the batch's file. "Handoffs" opens a sheet
+  of the batches, each with its file and its entries. The entry's sheet
+  shows its issuer, the handoff that took it, the order reference and the
+  invoice numbers with their states; Attach and Decide are offered by
+  `can.recordReference` / `can.decideReview`, each a dialog with one command
+  id per opening that names the version on screen, and a number in review
+  links to the entry already holding it. The invoice date is a day, sent as
+  its UTC midnight and never after now (`sourceTimestampOf`). Nothing on the
+  page issues or sends an invoice.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
