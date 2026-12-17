@@ -24371,7 +24371,8 @@
           },
           "recorded": "Dated {date} · recorded {when} by {who}",
           "settled": "Decided {when} by {who}",
-          "openOther": "Open the other entry"
+          "openOther": "Open the other entry",
+          "issuerConnection": "Through the accounting book {book}"
         },
         "attach": {
           "action": "Attach invoice",
@@ -24506,6 +24507,309 @@
             },
             "changed": "The record’s link changed meanwhile. The current link is shown now: check it and save again.",
             "save": "Link record"
+          }
+        },
+        "issueNote": "An invoice is issued from here only when finance sends it through an accounting connection. Nothing here sends the invoice to the customer, records a payment or files anything with the tax authority.",
+        "issue": {
+          "action": "Issue invoice",
+          "title": "Issue the invoice",
+          "description": "Send this entry’s invoice to an accounting book. Inflect records the attempt before it sends anything and reads the invoice back from the book.",
+          "connection": "Accounting book",
+          "connectionHint": "Once an attempt goes through a book, this entry’s invoice is issued only there.",
+          "connectionOption": "{label} ({provider})",
+          "what": "The book creates the invoice with the buyer, lines and totals of the accepted revision. If its answer is lost, nothing is sent again until finance reconciles the attempt against the book.",
+          "needConnection": "Choose the accounting book.",
+          "noConnection": "No accounting connection can issue invoices yet",
+          "noConnectionHint": "An administrator allows writes on one in the accounting connection settings.",
+          "issuerUnavailable": "The book this entry issues through is disabled or no longer accepts writes. It has to be enabled again before the invoice can be issued.",
+          "failed": "The invoice could not be issued. Try again.",
+          "unanswered": "No answer reached this page, and the book may have created the invoice. Send again to read the result: the same request is replayed, never issued twice.",
+          "sendAgain": "Send again",
+          "confirm": "Issue invoice",
+          "outcome": {
+            "ISSUED": "The invoice was issued and read back from the book.",
+            "REFUSED": "The book refused the invoice and created nothing. The attempt says why.",
+            "NOT_SENT": "The request never reached the book and nothing was created. You can try again.",
+            "UNKNOWN": "The book’s answer is unknown, so it may hold the invoice. Reconcile the attempt against the book before anything else."
+          }
+        },
+        "attempt": {
+          "title": "Issue attempts",
+          "unknownNotice": "An attempt’s outcome is unknown, so the book may hold its invoice. Nothing else can issue or attach an invoice for this entry until finance reconciles it.",
+          "heading": "Attempt {number} · {book}",
+          "state": {
+            "DISPATCHING": "Sending",
+            "ACCEPTED": "Issued",
+            "REFUSED": "Refused",
+            "NOT_SENT": "Not sent",
+            "UNKNOWN": "Outcome unknown",
+            "RESOLVED_LINKED": "Reconciled: issued",
+            "RESOLVED_NOT_ISSUED": "Reconciled: not issued"
+          },
+          "sentBy": "Sent {when} by {who}",
+          "tagHint": "The tag this attempt carried, which the book keeps with the invoice",
+          "outcome": {
+            "NOT_REACHABLE": "Inflect could not reach the book.",
+            "INVALID_REQUEST": "The book said the request was not valid.",
+            "REFUSED": "The book refused the request.",
+            "NOT_FOUND": "The book did not find what the request named.",
+            "TIMEOUT": "The book did not answer in time.",
+            "CONFLICT": "The book reported a conflict.",
+            "RATE_LIMITED": "The book asked Inflect to slow down.",
+            "UNAVAILABLE": "The book was unavailable.",
+            "UNEXPECTED_STATUS": "The book answered with an unexpected status.",
+            "TOO_LARGE": "The book’s answer was too large to read.",
+            "ANSWERED_IN_TEXT": "The book answered in a form Inflect does not read.",
+            "NO_INVOICE_ID": "The book answered without naming an invoice.",
+            "UNVERIFIED": "The invoice the book named could not be read back.",
+            "AMOUNT_MISMATCH": "The invoice the book named reads back with other amounts.",
+            "NO_ANSWER": "The attempt was never answered.",
+            "INVOICE_ALREADY_LINKED": "The invoice the book named is already attached to another entry."
+          },
+          "invoice": "Invoice {number} · book id {id}",
+          "invoiceNoNumber": "Invoice with book id {id}",
+          "reconciled": "Reconciled {when} by {who}",
+          "resolution": {
+            "TAGGED_IN_BOOK": "the book’s invoice carries this attempt’s tag",
+            "MATCHED_IN_BOOK": "finance matched the book’s invoice",
+            "NOT_IN_BOOK": "the book holds no such invoice",
+            "OTHER": "another reason, noted below"
+          },
+          "book": "Book",
+          "sent": "Sent",
+          "tag": "Tag",
+          "why": "Why unknown",
+          "unknownBook": "A book no longer listed"
+        },
+        "reconcile": {
+          "action": "Reconcile",
+          "title": "Reconcile attempt {number}",
+          "description": "Settle what the book did with this attempt. Inflect checks your answer against the book before it records anything, and never issues the invoice again.",
+          "searchTitle": "In the book",
+          "searching": "Searching the book…",
+          "searchFailed": "The book could not be searched. You can still name the invoice by its book id.",
+          "searched": "Invoices since {from}, read {when}",
+          "searchIncomplete": {
+            "BOOK_UNREADABLE": "The book could not be read in full, so an invoice may be missing from this list.",
+            "ANSWERED_IN_TEXT": "The book answered in a form Inflect does not read, so an invoice may be missing from this list.",
+            "TRUNCATED": "The book holds more invoices than one search reads, so an invoice may be missing from this list."
+          },
+          "noneFound": "No invoice in the book since the attempt could be this one.",
+          "noneRead": "No invoice was read from the book.",
+          "candidate": "Invoice {number} · book id {id}",
+          "noNumber": "without a number",
+          "tagged": "Carries this attempt’s tag",
+          "sameFigures": "Same currency and gross",
+          "otherFigures": "Other figures",
+          "otherCustomer": "Another customer",
+          "onAnotherEntry": "On another entry",
+          "choose": "Choose",
+          "decision": "What the book did",
+          "choice": {
+            "LINK": "The book issued it",
+            "NOT_ISSUED": "The book did not issue it"
+          },
+          "choiceHint": {
+            "LINK": "Name the book’s invoice. Inflect reads it back and attaches it.",
+            "NOT_ISSUED": "Record that no invoice exists, so a new attempt can be made."
+          },
+          "bookId": "Book id of the invoice",
+          "bookIdHint": "The invoice’s id in the book, digits only.",
+          "reason": "Why there is no invoice",
+          "notIssuedReason": {
+            "NOT_IN_BOOK": "The book holds no such invoice",
+            "OTHER": "Another reason"
+          },
+          "noteWhySafe": "Say why another attempt is safe.",
+          "noteWhyThisOne": "Say why this invoice is this attempt’s: it does not carry the attempt’s tag.",
+          "unresolved": {
+            "BOOK_UNREADABLE": "The book could not be read, so nothing was recorded. Try again later.",
+            "NOT_IN_BOOK": "The book holds no invoice with that id. Nothing was recorded.",
+            "AMOUNT_MISMATCH": "That invoice reads back with other figures, so it is not this entry’s. Nothing was recorded.",
+            "INVOICE_ON_ANOTHER_INTENT": "That invoice is already attached to another entry. Nothing was recorded.",
+            "DIFFERS_FROM_NAMED_INVOICE": "The book named another invoice for this attempt. Nothing was recorded.",
+            "TAGGED_INVOICE_FOUND": "The book holds an invoice carrying this attempt’s tag, so it was issued. Choose that invoice.",
+            "CANDIDATES_FOUND": "The book holds invoices with this entry’s figures. Check them before recording that none was issued.",
+            "SEARCH_INCOMPLETE": "The book could not be searched in full, so Inflect cannot confirm that no invoice was issued. Try again later.",
+            "NAMED_INVOICE_EXISTS": "The invoice the book named for this attempt exists, so it was issued. Choose it."
+          },
+          "unresolvedOther": "The book did not bear this out. Nothing was recorded.",
+          "need": {
+            "resolution": "Choose what the book did.",
+            "reference": "Enter the invoice’s book id, digits only.",
+            "day": "Choose the invoice date.",
+            "reason": "Choose why there is no invoice.",
+            "note": "Add a note."
+          },
+          "failed": "The attempt could not be reconciled. Try again.",
+          "stale": "Someone changed this attempt meanwhile. The entry has been reloaded: check it and reconcile again.",
+          "confirm": "Reconcile",
+          "outcome": {
+            "LINKED": "Reconciled: the book’s invoice is attached to this entry.",
+            "NOT_ISSUED": "Reconciled: no invoice was issued, and a new attempt can be made."
+          }
+        },
+        "balance": {
+          "recordTitle": "Record a balance check",
+          "correctTitle": "Correct a balance check",
+          "recordDescription": "Write down what is still unpaid on this invoice, as you checked it in your books. A check is a fact with its date: it never changes the invoice.",
+          "correctDescription": "A check is never edited. The correction is recorded beside it and replaces it from now on.",
+          "invoiceAmount": "Invoice amount {amount}",
+          "correcting": "Correcting the check of {unpaid} unpaid on {date}",
+          "correctingWithdrawal": "Correcting a check",
+          "correctionLabel": "What was wrong",
+          "correction": {
+            "ENTERED_IN_ERROR": "Entered in error: withdraw it",
+            "WRONG_AMOUNT": "Wrong amount",
+            "WRONG_DATE": "Wrong date",
+            "OTHER": "Something else"
+          },
+          "unpaid": "Unpaid ({currency})",
+          "unpaidHint": "From zero up to the invoice amount.",
+          "asOf": "Checked on",
+          "asOfHint": "The day the books showed this balance.",
+          "need": {
+            "correction": "Choose what was wrong.",
+            "unpaid": "Enter the unpaid amount, from zero up to the invoice amount.",
+            "day": "Choose the day of the check.",
+            "note": "Add a note."
+          },
+          "failed": "The balance check could not be recorded. Try again.",
+          "recordConfirm": "Record check",
+          "correctConfirm": "Record correction",
+          "recordAction": "Record balance",
+          "correctAction": "Correct"
+        },
+        "fact": {
+          "recordTitle": "Record what happened to the invoice",
+          "retractTitle": "Retract a recorded fact",
+          "recordDescription": "Record a delivery, a void or a dispute as finance learned it. Each fact keeps its date and who recorded it; nothing here contacts the customer.",
+          "retractDescription": "A fact is never edited. The retraction is recorded beside it, and the invoice’s standing is read without it.",
+          "retracting": "Retracting: {fact}, {code}, {date}",
+          "kindLabel": "What happened",
+          "kind": {
+            "DELIVERED": "Delivered",
+            "VOIDED": "Voided",
+            "DISPUTE_OPENED": "Disputed",
+            "DISPUTE_CLOSED": "Dispute closed",
+            "RETRACTED": "Retracted"
+          },
+          "codeLabel": {
+            "DELIVERED": "How it was delivered",
+            "VOIDED": "How it was voided",
+            "DISPUTE_OPENED": "What is disputed",
+            "DISPUTE_CLOSED": "How the dispute closed",
+            "RETRACTED": "Why it is retracted"
+          },
+          "code": {
+            "DELIVERED": {
+              "EMAIL": "By email",
+              "POST": "By post",
+              "HAND": "By hand",
+              "PORTAL": "Through a portal",
+              "OTHER": "Another way"
+            },
+            "VOIDED": {
+              "CREDIT_NOTE": "By a credit note",
+              "CANCELLED_IN_BOOK": "Cancelled in the book",
+              "OTHER": "Another way"
+            },
+            "DISPUTE_OPENED": {
+              "PRICE": "The price",
+              "QUANTITY": "The quantity",
+              "QUALITY": "The quality",
+              "NOT_RECEIVED": "Not received",
+              "OTHER": "Something else"
+            },
+            "DISPUTE_CLOSED": {
+              "SETTLED": "Settled",
+              "CREDIT_NOTE": "By a credit note",
+              "WITHDRAWN": "Withdrawn by the customer",
+              "OTHER": "Another way"
+            },
+            "RETRACTED": {
+              "ENTERED_IN_ERROR": "Entered in error",
+              "OTHER": "Another reason"
+            }
+          },
+          "when": {
+            "DELIVERED": "Delivered on",
+            "VOIDED": "Voided on",
+            "DISPUTE_OPENED": "Disputed on",
+            "DISPUTE_CLOSED": "Closed on"
+          },
+          "creditNote": "Credit note number",
+          "creditNoteHint": "Optional: the document that voided the invoice, as the book numbers it.",
+          "need": {
+            "kind": "Choose what happened.",
+            "code": "Choose one of the options.",
+            "day": "Choose the date.",
+            "note": "Add a note."
+          },
+          "failed": "The fact could not be recorded. Try again.",
+          "recordConfirm": "Record fact",
+          "retractConfirm": "Retract fact",
+          "recordAction": "Record fact",
+          "retractAction": "Retract"
+        },
+        "standing": {
+          "title": "Invoice standing",
+          "issuedLabel": "Issued",
+          "issued": {
+            "ISSUED": "Issued",
+            "IN_PROGRESS": "Being issued",
+            "NOT_ISSUED": "Not issued"
+          },
+          "paymentLabel": "Payment",
+          "paymentNotObserved": "No balance observed yet",
+          "payment": {
+            "UNPAID": "Unpaid",
+            "PARTIAL": "Partly paid",
+            "PAID": "Paid"
+          },
+          "balance": "{unpaid} unpaid of {amount}",
+          "stale": "Out of date",
+          "staleHint": "This balance is more than a day old. Read the book again or record a fresh check before relying on it.",
+          "asOf": "As of {when} · {source}",
+          "source": {
+            "CONNECTION_READ": "read from the book",
+            "FINANCE_CHECK": "checked by finance"
+          },
+          "deliveryLabel": "Delivery",
+          "delivered": "{how}, {date}",
+          "notDelivered": "No delivery recorded",
+          "voidLabel": "Void",
+          "void": "{why}, {date}",
+          "notVoid": "Not voided",
+          "disputeLabel": "Dispute",
+          "disputeOpen": "Open: {what}, since {date}",
+          "disputeClosed": "Closed: {how}, {date}",
+          "noDispute": "No dispute recorded",
+          "beforeIssue": "Payment, delivery and disputes are recorded once the invoice is issued.",
+          "refresh": {
+            "action": "Read balance",
+            "failed": "The book could not be read. Try again.",
+            "RECORDED": "The balance was read from the book.",
+            "UNREADABLE": "The book could not be read, so the last balance stands.",
+            "mismatch": {
+              "AMOUNT_MISMATCH": "The book shows this invoice with another amount, so its balance was not recorded.",
+              "CURRENCY_MISMATCH": "The book shows this invoice in another currency, so its balance was not recorded."
+            }
+          },
+          "history": {
+            "balances": "Balance observations",
+            "withdrawal": "Check withdrawn",
+            "corrected": "Corrected",
+            "readFrom": "Read from {book}",
+            "asOf": "as of {when}",
+            "operations": "{count, plural, one {# operation} other {# operations}}",
+            "recorded": "Recorded {when} by {who}",
+            "corrects": "Corrects an earlier check: {why}",
+            "facts": "Recorded facts",
+            "retracted": "Retracted",
+            "on": "on {date}",
+            "creditNote": "Credit note {reference}",
+            "truncated": "Only the latest entries are shown."
           }
         }
       }

@@ -5863,6 +5863,26 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   is kept, never what each one means: units, offsets, reversals and
   timestamp semantics are an accountant's question (CRM.md). Nothing here
   issues, voids or sends anything in a book.
+  The screens (P07.3c) are the finance sheet on `crm/finance`. An Issue
+  dialog offers the connections whose writes are on (fixed to the intent's
+  issuer once one is set) and sends one command id per opening; an answer
+  that never arrived is sent again only by the person, under the SAME id, so
+  the server replays the attempt rather than sending another. The attempts
+  list shows every attempt with its state, outcome and tag; an UNKNOWN one
+  carries a notice and a Reconcile dialog that reads the book's candidates
+  (the candidates route) and sends LINK with a named book invoice (an untagged
+  one needs a note) or NOT_ISSUED with a reason, and shows an UNRESOLVED
+  answer in place without closing. The standing panel shows the dimensions
+  (payment with what is unpaid and settled, its source and time, stale or
+  never observed, never a zero) and, for finance, the history, with Refresh
+  (a book read), a finance check, a correction of one, a fact and a
+  retraction of one. Every action is offered as the detail's `can` says
+  (`issue`, `reconcile`, `refreshBalance`, `recordBalance`, `recordFact`),
+  and the fact kinds, the correctable checks and the retractable facts are
+  computed with the server's own pure rules (`factRefusal`, `liveFacts`,
+  `liveObservations`). A stale refusal reloads the sheet and asks the person
+  to act again. Nothing on the page sends a message, issues a fiscal receipt
+  or files a return.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
