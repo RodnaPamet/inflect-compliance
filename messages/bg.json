@@ -14637,7 +14637,9 @@
             "cicd": "GitHub Actions",
             "inflect-register": "Регистърът на Inflect",
             "code": "Код на LangChain и LangGraph",
-            "gcp-sa": "Сервизни акаунти в Google Cloud"
+            "gcp-sa": "Сервизни акаунти в Google Cloud",
+            "agent365": "Агенти в Agent 365",
+            "entra-agent-id": "Агентски идентичности в Entra"
           }
         }
       },

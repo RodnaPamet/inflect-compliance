@@ -27,6 +27,7 @@ import {
     HARNESS_CONTRACT_V2,
     HARNESS_CONTRACT_V3,
     HARNESS_CONTRACT_V4,
+    HARNESS_CONTRACT_V6,
     MAX_REPORT_BYTES,
     rawPublicKeyHexOf,
     signReportEnvelope,
@@ -35,6 +36,7 @@ import {
     type HarnessReportBodyV2,
     type HarnessReportBodyV3,
     type HarnessReportBodyV4,
+    type HarnessReportBodyV6,
 } from '@/lib/agentic/harness-contract';
 
 export interface FakeScanner {
@@ -442,6 +444,60 @@ export function validV4ReportBody(): HarnessReportBodyV4 {
             },
         ],
     } as HarnessReportBodyV4;
+}
+
+/** The Entra agent identity the `/6` body reports, found through both new kinds. */
+export const LISTED_AGENT_OBJECT_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+/** A Copilot package with no agent identity, reported under its own id. */
+export const PACKAGE_ONLY_AGENT_ID = 'm365:package:pkg-hr-assistant';
+
+/**
+ * `inflect-agent-harness/6` (scanent 0.29.0, #6339): `/4` plus the two source
+ * kinds `agent365` and `entra-agent-id`, as scanent writes it when a report
+ * carries either. Two agents show the two shapes scanent reports:
+ *   • an Entra agent identity that the Agent 365 catalogue also lists, merged
+ *     into one agent under `entra:sp:<objectId>` with both kinds in
+ *     `discoveredVia`;
+ *   • a catalogue package with no agent identity, under `m365:package:<id>`.
+ * Neither source reports a credential, so both agents carry none.
+ */
+export function validV6ReportBody(): HarnessReportBodyV6 {
+    const v4 = validV4ReportBody();
+    return {
+        ...v4,
+        contract: HARNESS_CONTRACT_V6,
+        population: {
+            ...v4.population,
+            sources: [
+                ...v4.population.sources,
+                { kind: 'agent365', status: 'COMPLETE', rows: 2 },
+                { kind: 'entra-agent-id', status: 'COMPLETE', rows: 1 },
+            ],
+        },
+        agents: [
+            ...v4.agents,
+            {
+                discoveredId: `entra:sp:${LISTED_AGENT_OBJECT_ID}`,
+                discoveredVia: ['entra-agent-id', 'agent365'],
+                registeredAgentId: null,
+                owner: null,
+                credentials: [],
+                tools: [],
+                skills: [],
+                verdicts: [],
+            },
+            {
+                discoveredId: PACKAGE_ONLY_AGENT_ID,
+                discoveredVia: ['agent365'],
+                registeredAgentId: null,
+                owner: null,
+                credentials: [],
+                tools: [],
+                skills: [],
+                verdicts: [],
+            },
+        ],
+    } as HarnessReportBodyV6;
 }
 
 /** A credential-shaped string, built at runtime. Never a real credential. */
