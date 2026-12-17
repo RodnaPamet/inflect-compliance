@@ -563,7 +563,22 @@ const BUDGETS_KB: Record<string, number> = {
     // the rest is the regrouping, which every route but the risk pages takes
     // alike. Local builds read within 0.1 KB of CI here. 705 is measured + ~4,
     // the convention.
-    'controls': 705,
+    //
+    // Raised by the client dashboard (Infleqt Audit 4c, #6437). The client
+    // home renders `ClientDashboard` (KPI tiles, a view toggle, two request
+    // lists) above its request list, and webpack regroups the shared chunks
+    // those primitives sit in. No 4c module is in this route's chunks: its
+    // chunks were searched for the dashboard's ids and message keys, and none
+    // is there. Local webpack builds, same route
+    // (`controls/[controlId]/tests/[planId]/page`), KB:
+    //       main (ce872cf22)                                700.4
+    //       branch, dashboard loaded with next/dynamic      706.6
+    //       branch (static import)                          706.6   (CI 707.2)
+    // Lazy-loading the dashboard did not help here and cost the policy pages
+    // 6 KB (`policies/[policyId]/page` 714.3 -> 720.1, against 710.5 with the
+    // static import), so it is a static import, as in #5853. 711 is CI's
+    // 707.2 + ~4, the convention.
+    'controls': 711,
     // Catch-all for any other tenant page.
     //
     // Raised 682 → 688 by the AI-roadmap integration (#5323, owner decision
