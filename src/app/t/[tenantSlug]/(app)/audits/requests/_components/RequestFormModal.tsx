@@ -276,6 +276,9 @@ export function RequestFormModal({
                                 <UserCombobox
                                     id="evidence-request-requestees"
                                     tenantSlug={tenantSlug}
+                                    // Only the people a request may be asked of: in an
+                                    // audit firm's client workspace, its Clients (3d).
+                                    audience="evidence-requestee"
                                     multiple
                                     selectedIds={form.requesteeIds}
                                     maxSelected={MAX_PEOPLE_PER_SIDE}

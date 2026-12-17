@@ -594,7 +594,12 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // the product dialog's "Save" (the LAST action of its dialog) and the quote
 // settings form's "Save". The catalogue's "Product" trigger only opens the
 // dialog and is secondary, as CRM's other create triggers are.
-const MAX_PRIMARY_COUNT = 188;
+// 2026-12-17 — Infleqt Audit 3d, the all-requests list's Request button:
+// 188 -> 189, one genuinely-earned primary, the audit chooser's "Continue",
+// the LAST action of its dialog as `modal-action-order` requires. The list's
+// "Request" trigger only opens the dialog and is secondary (the #3687
+// precedent).
+const MAX_PRIMARY_COUNT = 189;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

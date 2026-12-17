@@ -5263,6 +5263,14 @@
         "unnamed": "a person with no name",
         "done": "Done",
         "failed": "The requests could not be copied. Try again."
+      },
+      "chooseAudit": {
+        "title": "Which audit is this request for?",
+        "hint": "A request belongs to one audit. Only audits still in progress take new requests.",
+        "label": "Audit",
+        "placeholder": "Choose an audit…",
+        "none": "There is no open audit to add a request to.",
+        "continue": "Continue"
       }
     },
     "auditorsMoved": {
