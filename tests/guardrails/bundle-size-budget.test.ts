@@ -334,7 +334,19 @@ const BUDGETS_KB: Record<string, number> = {
     // a single-variable build of each package was not reachable. Local
     // builds read within 0.1 KB of CI here. 653 is measured + ~4, the
     // convention.
-    'dashboard': 653,
+    //
+    // Raised by the client user's bell (Infleqt Audit 3e part 1, #6423). The
+    // client frame now renders the shared `NotificationsBell`, a second frame
+    // beside the product's shell, and webpack regroups the shared chunks the
+    // bell and its popover sit in. Local webpack builds, same route, KB:
+    //       main (b22058b17, CI)                     651.1
+    //       branch, bell left out of the client frame 651.1
+    //       branch                                   653.3
+    // The bell's own new code (a `client` prop, two URLs) is the first 0.1 KB;
+    // the rest is the regrouping, which every route but the risk pages takes
+    // alike. Local builds read within 0.1 KB of CI here. 657 is measured + ~4,
+    // the convention.
+    'dashboard': 657,
     // Raised 653 → 654 in the Tasks list fixes (#4300, #4278; owner decision).
     // Main measured this route at 652.9 KB (0.1 KB left); the PR measured
     // 653.2. The growth is in the task form and edit panel that the risk
@@ -539,7 +551,19 @@ const BUDGETS_KB: Record<string, number> = {
     // a single-variable build of each package was not reachable. Local
     // builds read within 0.1 KB of CI here. 700 is measured + ~4, the
     // convention.
-    'controls': 700,
+    //
+    // Raised by the client user's bell (Infleqt Audit 3e part 1, #6423). The
+    // client frame now renders the shared `NotificationsBell`, a second frame
+    // beside the product's shell, and webpack regroups the shared chunks the
+    // bell and its popover sit in. Local webpack builds, same route, KB:
+    //       main (b22058b17, CI)                     698.5
+    //       branch, bell left out of the client frame 698.6
+    //       branch                                   700.7
+    // The bell's own new code (a `client` prop, two URLs) is the first 0.1 KB;
+    // the rest is the regrouping, which every route but the risk pages takes
+    // alike. Local builds read within 0.1 KB of CI here. 705 is measured + ~4,
+    // the convention.
+    'controls': 705,
     // Catch-all for any other tenant page.
     //
     // Raised 682 → 688 by the AI-roadmap integration (#5323, owner decision
@@ -584,7 +608,19 @@ const BUDGETS_KB: Record<string, number> = {
     // a single-variable build of each package was not reachable. Local
     // builds read within 0.1 KB of CI here. 713 is measured + ~4, the
     // convention.
-    'tenant-default': 713,
+    //
+    // Raised by the client user's bell (Infleqt Audit 3e part 1, #6423). The
+    // client frame now renders the shared `NotificationsBell`, a second frame
+    // beside the product's shell, and webpack regroups the shared chunks the
+    // bell and its popover sit in. Local webpack builds, same route, KB:
+    //       main (b22058b17, CI)                     712.0
+    //       branch, bell left out of the client frame 712.0
+    //       branch                                   714.0
+    // The bell's own new code (a `client` prop, two URLs) is the first 0.1 KB;
+    // the rest is the regrouping, which every route but the risk pages takes
+    // alike. Local builds read within 0.1 KB of CI here. 718 is measured + ~4,
+    // the convention.
+    'tenant-default': 718,
     // Auth / public / org pages.
     //
     // RAISED 575 -> 580 on 2026-10-23, and this entry is the cautionary one.
@@ -652,7 +688,19 @@ const BUDGETS_KB: Record<string, number> = {
     // 576.2 KB: every org route is 26 KB lighter than the branch before the
     // change, and about 17 KB lighter than main. 581 is measured + ~4, the
     // convention, so the room this freed is not left for the next regression.
-    'root': 581,
+    //
+    // Raised by the client user's bell (Infleqt Audit 3e part 1, #6423). The
+    // client frame now renders the shared `NotificationsBell`, a second frame
+    // beside the product's shell, and webpack regroups the shared chunks the
+    // bell and its popover sit in. Local webpack builds, same route, KB:
+    //       main (b22058b17, CI)                     579.4
+    //       branch, bell left out of the client frame 579.5
+    //       branch                                   581.6
+    // The bell's own new code (a `client` prop, two URLs) is the first 0.1 KB;
+    // the rest is the regrouping, which every route but the risk pages takes
+    // alike. Local builds read within 0.1 KB of CI here. 586 is measured + ~4,
+    // the convention.
+    'root': 586,
 };
 
 /** Map an app route key to a budget key. */
