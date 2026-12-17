@@ -143,6 +143,14 @@ DATABASE_URL=… npm run mobile:audit -- --base-url http://localhost:3006 --crea
   External auditors pane's route (Risks and Audit packs, view only), and it
   redeems the invitation in its own session. When it cannot sign in, its
   routes are listed as not captured with that reason.
+  The Client's namespace (`/t/[tenantSlug]/client/**`) admits that role alone
+  and exists only in an audit firm's client workspace, so its pages are
+  measured in the seed's `acme-client` workspace, signed in as the seed's
+  Client (`client@acme.com`). A Client always owes an MFA code, so the audit
+  enrols an authenticator and answers the challenge through the app's own
+  API once per run, and every configuration reuses that session. The setup's
+  `Client request` fixture has the seed's partner, who owns `acme-client`,
+  open one request there asked of the Client.
 - **Configurations** (`configs.ts`): 390 px dark Bulgarian, 390 px light
   English, and 360 px dark Bulgarian, all touch. `--configs` picks others.
 - **Open states** (`states.ts`): the navigation drawer, user menu, command

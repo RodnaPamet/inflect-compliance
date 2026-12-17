@@ -1154,6 +1154,22 @@ new tenant-membership creation path).
   `setRequestStatusBells`, on the notifications page), applied in
   `notifyEvidenceRequestStep`; somebody asked to answer is always told, and a
   comment's bell is never held back.
+  **Who is asked** (3d, #6239; decisions 71-72): in an audit-edition workspace
+  a request is asked of ACTIVE Clients only. `mayAnswerEvidenceRequest`
+  (`usecases/evidence-requestee-eligibility.ts`) is the ONE rule, read by
+  `readEligibility` (every write) and by the roster's `evidence-requestee`
+  audience (`listAssignableUsers`), so the "Asked of" picker offers exactly
+  whom the write accepts; elsewhere it is `evidence.upload`, as before. The
+  all-requests list's Request button asks which OPEN audit first.
+  **Its bell** (3e part 1, #6240; decisions 73-76): the client frame carries
+  the shared bell in `client` mode, reading `GET …/client/notifications`
+  (`usecases/client-notifications.ts`: the caller's own rows whose link is in
+  the client namespace) and marking with `POST …/client/notifications/:id/read`,
+  the eighth write template. Every bell writer that may tell a Client about a
+  request asks `readClientUserIds` (`notifications/client-links.ts`, the role
+  read fresh) and links a Client to `/t/:slug/client/requests/:id`; a comment
+  on a request rings the Clients it is asked of. The returned, due and digest
+  email types exist with no writer yet (rule 4; part 2 writes them).
   **Its level and scope** (2b, #6232): `TenantMembership.clientLevel`
   (`MANAGER` / `CONTRIBUTOR`), set exactly when the role is CLIENT (CHECK
   `TenantMembership_client_level_iff_client`), read fresh by `getClientCtx`
@@ -1167,7 +1183,8 @@ new tenant-membership creation path).
   manager's, only adds, and keeps the five-person cap. An unseen request is a
   404, a WHO refusal writes `AUTHZ_DENIED`, a WHEN refusal does not, and no
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
-  `readEligibility` without `evidence.upload`.
+  `readEligibility` without `evidence.upload` (and, since 3d, the only one in
+  an audit-edition workspace).
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **Payroll, bank and treasury keys are held by a person, never by a role**
   (Inflect Business P02.1c; U20, owner decision 2026-12-13). `erp.payroll_view`,

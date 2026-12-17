@@ -957,6 +957,21 @@ enum EmailNotificationType {
   /// title and audit, never its description, which is encrypted at rest while an
   /// outbox body is not. Added one release before its writer.
   EVIDENCE_REQUESTS_OPENED
+  /// Infleqt Audit 3e (#6240, owner decision 73) — an auditor returned a request
+  /// to a client user for more. Sent to the CLIENTS it is asked of only: a firm
+  /// member hears it on the bell, as before. Names the request's number, title
+  /// and audit, never the return reason, which is encrypted at rest. Added one
+  /// release before its writer.
+  EVIDENCE_REQUEST_RETURNED
+  /// Infleqt Audit 3e (decision 73) — a request asked of a client user is due in
+  /// a week, tomorrow or today, beside the bell the daily scan already rings.
+  /// Clients only. Added one release before its writer.
+  EVIDENCE_REQUEST_DUE
+  /// Infleqt Audit 3e (decisions 75 and 76) — Monday's summary of a client
+  /// user's outstanding requests: open, returned, overdue and due this week.
+  /// Sent only when something is outstanding, and the one client email its
+  /// reader can switch off. Added one release before its writer.
+  CLIENT_REQUEST_DIGEST
 }
 
 enum EmailOutboxStatus {

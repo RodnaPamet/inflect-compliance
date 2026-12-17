@@ -77,6 +77,8 @@ describe('writing the rows', () => {
                 createMany: jest.fn(async () => ({ count })),
                 findMany: jest.fn(async () => inserted.map((r) => ({ ...r, createdAt: new Date('2026-12-10T09:00:00Z') }))),
             },
+            // Which recipients are Clients, whose links go to the client area (3e): none here.
+            tenantMembership: { findMany: jest.fn(async () => []) },
         };
     }
 

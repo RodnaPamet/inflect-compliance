@@ -506,6 +506,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/client-people.ts': reader('GATE', 'Client people, audit edition only'),
     'src/app-layer/usecases/custom-roles.ts': reader('ROLE', 'A custom role is based only on a role the edition admits'),
     'src/app-layer/usecases/entra-grant-auth.ts': reader('DOOR', 'integration-inbound'),
+    'src/app-layer/usecases/evidence-requestee-eligibility.ts': reader('NARROWS', 'Only a Client is asked an evidence request in the audit edition'),
     'src/app-layer/usecases/firm-client-team.ts': reader('GATE', 'Client team assignment, audit edition only'),
     'src/app-layer/usecases/notification.ts': reader('RULE', 'Hides a notification whose link the rule refuses'),
     'src/app-layer/usecases/org-invites.ts': reader('ROLE', 'Which organization roles an invitation carries'),

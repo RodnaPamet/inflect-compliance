@@ -194,8 +194,9 @@ flowchart LR
   record it writes is the one the gate looks up. Its answer stage asks the
   assistant in process with the tool mounted by the evaluation's own scoped
   decision (`services/rag-evaluation-mount.ts`), which no deployed app can
-  open; keyed runs produce records (both floors met on 2026-12-05 and
-  2026-12-10), and none is committed, so the gate stays closed
+  open; keyed runs produce records, and the first for production's revision
+  (Docling configured) is committed (2026-12-12,
+  `evals/rag/records/efd7c2a61dac7f27.json`), so the gate opens in production
   ([note](../implementation-notes/2026-11-16-rag-eval-gate-wiring.md),
   [answer stage](../implementation-notes/2026-11-16-rag-eval-answer-stage.md)).
   The questionnaire feature still grounds answers from the answer library and
@@ -708,10 +709,13 @@ all. The same record measures the floors that decide whether Phase 4 ever runs.
       the nightly's answer stage asks the real assistant in process, with
       `search_knowledge` mounted for its answer tenant alone by the
       evaluation's scoped decision, which nothing under `src/` can open and a
-      production process refuses (Ragas 1.2). **No record is committed**:
-      keyed runs produce one (revision `44ed03006fe705b2` meets both floors,
-      recall@10 0.973, on 2026-12-05 and 2026-12-10), and the gate stays
-      closed until a reviewed pull request commits it. Since 2026-12-10
+      production process refuses (Ragas 1.2). **The record is committed**
+      (2026-12-12, by a reviewed pull request): revision `efd7c2a61dac7f27`,
+      production's (`paragraph@1;sections@1+docling-serve@1.38.2+stitch@1`),
+      from run 48945367108, meets both floors (recall@10 0.983, p95 20.0 ms on
+      a runner) and every answer-quality floor. Revision `44ed03006fe705b2`
+      (no parser) met them too on 2026-12-05 and 2026-12-10, but production
+      does not run it, so it was not committed. Since 2026-12-10
       the gate also holds the record to Ragas Phase 2's answer-quality floors
       (D-EV-12, `src/lib/ai/evals/rag-answer-floors.ts`). The latency a CI runner measures is
       not the VM's, which D-L4-9 states its ceiling for.

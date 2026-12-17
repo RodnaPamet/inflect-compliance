@@ -5263,6 +5263,14 @@
         "unnamed": "a person with no name",
         "done": "Done",
         "failed": "The requests could not be copied. Try again."
+      },
+      "chooseAudit": {
+        "title": "Which audit is this request for?",
+        "hint": "A request belongs to one audit. Only audits still in progress take new requests.",
+        "label": "Audit",
+        "placeholder": "Choose an audit…",
+        "none": "There is no open audit to add a request to.",
+        "continue": "Continue"
       }
     },
     "auditorsMoved": {
@@ -21340,7 +21348,46 @@
         "line": "R-{number} — {title}",
         "lineDue": "R-{number} — {title} (due {date})",
         "viewText": "Open the audit: {link}",
-        "viewButton": "Open the audit"
+        "viewButton": "Open the audit",
+        "viewClientText": "See your requests: {link}",
+        "viewClientButton": "See your requests"
+      },
+      "clientRequests": {
+        "openRequestText": "Open the request: {link}",
+        "openRequestButton": "Open the request",
+        "openListText": "See your requests: {link}",
+        "openListButton": "See your requests",
+        "returned": {
+          "subject": "R-{number} returned for more — {audit}",
+          "heading": "A request was returned to you",
+          "body": "Your auditor has returned this request for {audit} and asks for more:"
+        },
+        "due": {
+          "subject": {
+            "week": "R-{number} is due in one week — {audit}",
+            "day": "R-{number} is due tomorrow — {audit}",
+            "today": "R-{number} is due today — {audit}"
+          },
+          "heading": {
+            "week": "A request is due in one week",
+            "day": "A request is due tomorrow",
+            "today": "A request is due today"
+          },
+          "body": {
+            "week": "This request for {audit} is due in one week:",
+            "day": "This request for {audit} is due tomorrow:",
+            "today": "This request for {audit} is due today:"
+          }
+        },
+        "digest": {
+          "subject": "{count, plural, one {# request} other {# requests}} waiting for you",
+          "heading": "Your requests this week: {count}",
+          "body": "{count, plural, one {# request is} other {# requests are}} waiting for you: {overdue} overdue, {returned} returned for more.",
+          "line": "{request} · {audit}{tag}",
+          "overdueTag": " — overdue",
+          "returnedTag": " — returned for more",
+          "optOut": "You receive this summary every Monday while requests are waiting for you. You can switch it off from the bell in your client area."
+        }
       },
       "leaver": {
         "happened": {

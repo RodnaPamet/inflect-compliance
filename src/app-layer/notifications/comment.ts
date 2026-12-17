@@ -34,6 +34,13 @@ export interface CommentActivity {
     label: string;
     /** Where the bell opens the item. */
     linkUrl: string;
+    /**
+     * Where a Client recipient is sent instead (Infleqt Audit 3e): the client's
+     * own request page, the only one a Client reaches. Set only for a request.
+     */
+    clientLinkUrl?: string;
+    /** The recipients that link is for. */
+    clientUserIds?: readonly string[];
 }
 
 export function buildCommentDedupeKey(a: CommentActivity, recipientUserId: string): string {
@@ -51,13 +58,14 @@ export async function createCommentNotifications(
     const title = STOCK_NOTIFICATIONS[kind].title;
     const message = stockNotificationText(kind, { label: a.label });
 
+    const clients = new Set(a.clientLinkUrl ? (a.clientUserIds ?? []) : []);
     const rows = recipientUserIds.map((userId) => ({
         tenantId: a.tenantId,
         userId,
         type: 'COMMENT_ADDED' as const,
         title,
         message,
-        linkUrl: a.linkUrl,
+        linkUrl: clients.has(userId) && a.clientLinkUrl ? a.clientLinkUrl : a.linkUrl,
         dedupeKey: buildCommentDedupeKey(a, userId),
     }));
 

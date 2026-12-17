@@ -28,6 +28,8 @@ import {
 } from '../policies/admin.policies';
 import { assertCanRead } from '../policies/common';
 import { memberCanSignOffTasks, REVIEWER_ELIGIBILITY_SELECT } from './task-reviewer-eligibility';
+import { mayAnswerEvidenceRequest } from './evidence-requestee-eligibility';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { logEvent } from '../events/audit';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, forbidden, ConflictError } from '@/lib/errors/types';
@@ -149,9 +151,18 @@ export async function listAssignableUsers(
          * The roster shape is unchanged — no role leaves the server.
          */
         taskReviewersOnly?: boolean;
+        /**
+         * Only the members an evidence request may be asked of: the same rule
+         * the request write paths enforce (`mayAnswerEvidenceRequest`), so
+         * the "Asked of" picker offers exactly the people a write accepts. In
+         * an audit firm's client workspace that is the ACTIVE Clients alone
+         * (Infleqt Audit 3d, owner decision 71).
+         */
+        evidenceRequesteesOnly?: boolean;
     } = {},
 ): Promise<AssignableUser[]> {
     assertCanRead(ctx);
+    const edition = options.evidenceRequesteesOnly ? await readTenantEdition({ tenantId: ctx.tenantId }) : null;
     const memberships = await runInTenantContext(ctx, (db) =>
         db.tenantMembership.findMany({
             where: {
@@ -175,7 +186,9 @@ export async function listAssignableUsers(
     );
     const eligible = options.taskReviewersOnly
         ? memberships.filter((m) => memberCanSignOffTasks(m))
-        : memberships;
+        : edition
+          ? memberships.filter((m) => mayAnswerEvidenceRequest(m, edition))
+          : memberships;
     return eligible.map((m) => ({
         id: m.user.id,
         name: m.user.name,

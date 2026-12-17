@@ -9,7 +9,10 @@
  * `assertCanRead`.
  *
  * `?audience=task-reviewer` narrows the roster to the members a task's
- * reviewer may be — those whose role can edit tasks (#4278). Any other
+ * reviewer may be — those whose role can edit tasks (#4278).
+ * `?audience=evidence-requestee` narrows it to the members an evidence
+ * request may be asked of — in an audit firm's client workspace, its Clients
+ * alone (Infleqt Audit 3d). Any other
  * `audience` value is a 400, not a silently full roster.
  *
  * Cache: edge read-tier rate-limit applies automatically (GAP-17 —
@@ -23,7 +26,7 @@ import { jsonResponse } from '@/lib/api-response';
 import { z } from 'zod';
 
 const AssignableQuerySchema = z
-    .object({ audience: z.enum(['task-reviewer']).optional() })
+    .object({ audience: z.enum(['task-reviewer', 'evidence-requestee']).optional() })
     .strip();
 
 export const GET = withApiErrorHandling(
@@ -38,6 +41,7 @@ export const GET = withApiErrorHandling(
         );
         const users = await listAssignableUsers(ctx, {
             taskReviewersOnly: query.audience === 'task-reviewer',
+            evidenceRequesteesOnly: query.audience === 'evidence-requestee',
         });
         return jsonResponse(users);
     },

@@ -674,6 +674,7 @@
   "Note not found.": "Бележката не е намерена.",
   "Nothing in the selection can be handed off.": "Нищо от избраното не може да бъде предадено.",
   "Nothing was imported from this file yet.": "От този файл още нищо не е импортирано.",
+  "Notifications not found": "Известията не са намерени",
   "Onboarding must be in progress to finish.": "Въвеждането трябва да е в ход, за да бъде приключено.",
   "Onboarding must be started before completing steps.": "Въвеждането трябва да е започнато, преди да се приключват стъпки.",
   "Onboarding must be started before saving step data.": "Въвеждането трябва да е започнато, преди да се записват данни за стъпки.",

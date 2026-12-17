@@ -146,17 +146,28 @@ function formatRelativeTime(iso: string, t: (key: string, values?: Record<string
  * hang off this one base, so they cannot disagree about whose notifications
  * they are.
  */
-function notificationsUrlFor(tenantSlug: string | null): string {
+function notificationsUrlFor(tenantSlug: string | null, client: boolean): string {
+    if (client && tenantSlug) return `/api/t/${encodeURIComponent(tenantSlug)}/client/notifications`;
     return tenantSlug
         ? `/api/t/${encodeURIComponent(tenantSlug)}/notifications`
         : '/api/notifications';
 }
 
 /**
+ * The URL that marks one notification read. A client user's bell (Infleqt
+ * Audit 3e) posts to `…/client/notifications/:id/read`: the client namespace
+ * admits a write only at an exact template, and a PUT on the id is not one.
+ */
+function markReadUrl(notificationsUrl: string, id: string, client: boolean): string {
+    return client ? `${notificationsUrl}/${id}/read` : `${notificationsUrl}/${id}`;
+}
+
+/**
  * Mark-read for each base: the workspace route takes `PUT` with an empty body
  * (the shape the inbox page sends), the flat route `PATCH`.
  */
-function markReadRequest(tenantSlug: string | null): RequestInit {
+function markReadRequest(tenantSlug: string | null, client = false): RequestInit {
+    if (client) return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', credentials: 'same-origin' };
     return tenantSlug
         ? { ...MARK_NOTIFICATION_READ_REQUEST, credentials: 'same-origin' }
         : { method: 'PATCH', credentials: 'same-origin' };
@@ -164,7 +175,16 @@ function markReadRequest(tenantSlug: string | null): RequestInit {
 
 // ─── Component ─────────────────────────────────────────────────────
 
-export function NotificationsBell() {
+export interface NotificationsBellProps {
+    /**
+     * A client user's bell, in the client frame (Infleqt Audit 3e): it reads
+     * and marks its notifications inside the client namespace, the only part
+     * of the workspace a Client reaches, and opens no stream.
+     */
+    client?: boolean;
+}
+
+export function NotificationsBell({ client = false }: NotificationsBellProps = {}) {
     const t = useTranslations('panels.bell');
     const tTitles = useTranslations('notificationTitles');
     const tBodies = useTranslations('notificationBodies');
@@ -174,7 +194,7 @@ export function NotificationsBell() {
     const params = useParams();
     const currentTenantSlug =
         typeof params?.tenantSlug === 'string' ? params.tenantSlug : null;
-    const notificationsUrl = notificationsUrlFor(currentTenantSlug);
+    const notificationsUrl = notificationsUrlFor(currentTenantSlug, client);
     const [open, setOpen] = useState(false);
     const [items, setItems] = useState<NotificationRow[] | null>(null);
     const [loading, setLoading] = useState(false);
@@ -307,7 +327,7 @@ export function NotificationsBell() {
         // never lets the page settle. Flip when the client integration
         // has been manually verified end-to-end (browser → bell →
         // event arriving inside <1s).
-        const sseEnabled = env.NEXT_PUBLIC_NOTIFICATIONS_SSE === '1';
+        const sseEnabled = env.NEXT_PUBLIC_NOTIFICATIONS_SSE === '1' && !client;
         if (sseEnabled && typeof EventSource !== 'undefined') {
             try {
                 es = new EventSource(`${notificationsUrl}/stream`, {
@@ -434,7 +454,7 @@ export function NotificationsBell() {
             onSseHealthChange = null;
             if (es) es.close();
         };
-    }, [fetchList, notificationsUrl]);
+    }, [fetchList, notificationsUrl, client]);
 
     // Opening the popover always pulls a fresh list — the user is
     // looking now, so show current data, not the last poll's.
@@ -457,14 +477,14 @@ export function NotificationsBell() {
                     : prev,
             );
             try {
-                await fetch(`${notificationsUrl}/${n.id}`, markReadRequest(currentTenantSlug));
+                await fetch(markReadUrl(notificationsUrl, n.id, client), markReadRequest(currentTenantSlug, client));
             } catch {
                 // Server-side mark failed; the local optimistic
                 // update remains so the user perceives the row as
                 // handled. Next fetch will reconcile if needed.
             }
         },
-        [notificationsUrl, currentTenantSlug],
+        [notificationsUrl, currentTenantSlug, client],
     );
 
     const handleMarkAllRead = useCallback(async () => {
@@ -475,10 +495,10 @@ export function NotificationsBell() {
         );
         await Promise.all(
             unread.map((n) =>
-                fetch(`${notificationsUrl}/${n.id}`, markReadRequest(currentTenantSlug)).catch(() => {}),
+                fetch(markReadUrl(notificationsUrl, n.id, client), markReadRequest(currentTenantSlug, client)).catch(() => {}),
             ),
         );
-    }, [items, notificationsUrl, currentTenantSlug]);
+    }, [items, notificationsUrl, currentTenantSlug, client]);
 
     return (
         <Popover
@@ -598,8 +618,9 @@ export function NotificationsBell() {
 
                     {/* The workspace's full inbox (#4643, owner decision): the
                         one place it is linked from. Only inside a workspace —
-                        the inbox is a workspace page. */}
-                    {currentTenantSlug && !sessionExpired && (
+                        the inbox is a workspace page, which a client user's
+                        bell never links to: a Client is refused it. */}
+                    {currentTenantSlug && !sessionExpired && !client && (
                         <>
                             <Popover.Separator />
                             <Link

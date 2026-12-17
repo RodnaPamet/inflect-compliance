@@ -40,6 +40,7 @@ import { computePermissions } from '@/lib/tenant-context';
 import { permissionsForMembership } from '@/lib/permissions';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { mayDoAuditFieldwork } from '@/lib/audit-fieldwork';
+import { mayAnswerEvidenceRequest } from './evidence-requestee-eligibility';
 import {
     EVIDENCE_REQUEST_TEXT_MAX,
     EVIDENCE_REQUEST_TITLE_MAX,
@@ -349,11 +350,12 @@ interface Eligibility {
 
 /**
  * Who among `userIds` may stand on each side, from their own permissions: a
- * requester is an ACTIVE member on the audit fieldwork floor, a requestee an
- * ACTIVE member holding `evidence.upload`, or an ACTIVE Client (Infleqt Audit
- * 2b): a Client holds no permission key and answers only the requests asked of
- * it, through its own namespace (`src/lib/client/scope-rules.ts`). One read
- * for any number of people.
+ * requester is an ACTIVE member on the audit fieldwork floor; a requestee is
+ * `mayAnswerEvidenceRequest`'s (an ACTIVE member holding `evidence.upload`, or
+ * an ACTIVE Client; in an audit firm's client workspace, an ACTIVE Client
+ * only: Infleqt Audit 2b, 3d). A Client holds no permission key and answers
+ * only the requests asked of it, through its own namespace
+ * (`src/lib/client/scope-rules.ts`). One read for any number of people.
  */
 async function readEligibility(db: PrismaTx, ctx: RequestContext, userIds: readonly string[]): Promise<Eligibility> {
     const ids = [...new Set(userIds)];
@@ -363,6 +365,7 @@ async function readEligibility(db: PrismaTx, ctx: RequestContext, userIds: reado
         select: { userId: true, role: true, customRole: { select: { baseRole: true, permissionsJson: true } } },
         take: ids.length,
     });
+    const edition = await readTenantEdition({ tenantId: ctx.tenantId });
     const requester = new Set<string>();
     const requestee = new Set<string>();
     for (const m of memberships) {
@@ -370,7 +373,7 @@ async function readEligibility(db: PrismaTx, ctx: RequestContext, userIds: reado
         if (mayDoAuditFieldwork({ permissions: computePermissions(m.customRole?.baseRole ?? m.role), appPermissions })) {
             requester.add(m.userId);
         }
-        if (appPermissions.evidence.upload === true || m.role === 'CLIENT') requestee.add(m.userId);
+        if (mayAnswerEvidenceRequest(m, edition)) requestee.add(m.userId);
     }
     return { requester, requestee };
 }
@@ -1143,7 +1146,7 @@ export async function emailOpenedRequests(ctx: RequestContext, requestIds: reado
             if (people.length === 0) return;
             const memberships = await db.tenantMembership.findMany({
                 where: { tenantId: ctx.tenantId, userId: { in: people }, status: 'ACTIVE' },
-                select: { userId: true, user: { select: { email: true, name: true } } },
+                select: { userId: true, role: true, user: { select: { email: true, name: true } } },
                 take: people.length,
             });
             const sender = await db.user.findUnique({ where: { id: ctx.userId }, select: { name: true } });
@@ -1167,6 +1170,8 @@ export async function emailOpenedRequests(ctx: RequestContext, requestIds: reado
                         auditTitle: audit.audit.title,
                         auditId: audit.auditId,
                         tenantSlug: ctx.tenantSlug!,
+                        // A Client is sent to its own request list (Infleqt Audit 3e).
+                        toClient: m.role === 'CLIENT',
                         requests: theirs.map((r) => ({
                             number: r.number,
                             title: r.title,

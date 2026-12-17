@@ -206,7 +206,9 @@ describe('fixture setup', () => {
             control: { id: 'c1' },
         };
         runWritesWorkpaperInto(missing);
-        const out = await setUpAuditFixtures(api, api, ctx(missing));
+        // The Client request fixture reads the same model, in another
+        // workspace, as another person; it has its own tests below.
+        const out = await setUpAuditFixtures(api, api, ctx(missing), FIXTURES.filter((f) => f.what !== 'Client request'));
         expect(out.failed).toEqual(new Map());
         expect(out.created).toEqual(expect.arrayContaining(['evidence request', 'audit workpaper']));
         // The pilot registers the auditor, the owner scores it, the pilot's
@@ -329,6 +331,49 @@ describe('fixture setup', () => {
     });
 });
 
+
+describe('the Client request fixture', () => {
+    const fixture = FIXTURES.find((f) => f.what === 'Client request')!;
+
+    it('has the partner open a request in the client workspace, asked of the seed Client', async () => {
+        const calls: string[] = [];
+        const bodies: Array<[string, unknown]> = [];
+        const partner = fakeApi([
+            [/\/api\/t\/acme-client\/audits\/evidence-requests$/, { id: 'er-c' }],
+            [/\/api\/t\/acme-client\/audits$/, { id: 'audit-c' }],
+        ], calls, bodies);
+        const signedIn: string[] = [];
+        const sessions = { anonymous: fakeApi([], []), signIn: async (u: { email: string }) => { signedIn.push(u.email); return partner; } };
+        const rows = { auditEvidenceRequest: null, tenantMembership: { userId: 'client-1' } };
+        const owner = fakeApi([], []);
+        const out = await setUpAuditFixtures(owner, owner, ctx(rows), [fixture], sessions);
+        expect(out.failed).toEqual(new Map());
+        expect(out.created).toEqual(['Client request']);
+        expect(signedIn).toEqual(['partner@acme.com']);
+        expect(calls).toEqual(['POST /api/t/acme-client/audits', 'POST /api/t/acme-client/audits/evidence-requests']);
+        const request = bodies.find(([k]) => k.endsWith('/evidence-requests'))![1] as {
+            auditId: string; requesteeIds: string[]; open: boolean;
+        };
+        expect(request).toMatchObject({ auditId: 'audit-c', requesteeIds: ['client-1'], open: true });
+    });
+
+    it('creates nothing when the client workspace already holds such a request', async () => {
+        const owner = fakeApi([], []);
+        const out = await setUpAuditFixtures(owner, owner, ctx({ auditEvidenceRequest: { id: 'er-c' } }), [fixture]);
+        expect(out.created).toEqual([]);
+        expect(out.failed).toEqual(new Map());
+    });
+
+    it('measures the Client\'s pages in the client workspace, as the Client', async () => {
+        expect(audienceOf('/t/[tenantSlug]/client')).toBe('client');
+        expect(audienceOf('/t/[tenantSlug]/client/requests/[requestId]')).toBe('client');
+        expect(audienceOf('/t/[tenantSlug]/clients')).toBe('tenant');
+        const home = await resolveRoute(route('/t/[tenantSlug]/client'), ctx());
+        expect('url' in home && home.url).toBe('/t/acme-client/client');
+        const page = await resolveRoute(route('/t/[tenantSlug]/client/requests/[requestId]'), ctx({ auditEvidenceRequest: { id: 'er-c' } }));
+        expect('url' in page && page.url).toBe('/t/acme-client/client/requests/er-c');
+    });
+});
 
 describe('the External auditor fixture', () => {
     const fixture = FIXTURES.find((f) => f.what === 'External auditor')!;

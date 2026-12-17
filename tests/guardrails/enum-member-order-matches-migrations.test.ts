@@ -190,6 +190,9 @@ const SIGNED_OFF: ReadonlyArray<{
             'IDENTITY_LEAVER_UNCONFIRMED',
             'IDENTITY_LEAVER_NEEDS_ACTION',
             'EVIDENCE_REQUESTS_OPENED',
+            'EVIDENCE_REQUEST_RETURNED',
+            'EVIDENCE_REQUEST_DUE',
+            'CLIENT_REQUEST_DIGEST',
         ],
         migrationOrder: [
             'TASK_ASSIGNED',
@@ -212,6 +215,9 @@ const SIGNED_OFF: ReadonlyArray<{
             'IDENTITY_LEAVER_UNCONFIRMED',
             'IDENTITY_LEAVER_NEEDS_ACTION',
             'EVIDENCE_REQUESTS_OPENED',
+            'EVIDENCE_REQUEST_RETURNED',
+            'EVIDENCE_REQUEST_DUE',
+            'CLIENT_REQUEST_DIGEST',
         ],
     },
     {
