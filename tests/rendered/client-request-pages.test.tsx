@@ -2,8 +2,9 @@
  * Infleqt Audit 3b (#6237) — the Client's request pages and the auditor's
  * "Provided by the client" list (owner decisions 61-66).
  *
- * The list is one table over the namespace's GET route, filtered in the page
- * by status, audit, "Asked of me" and overdue. The request page offers exactly
+ * The list reads the namespace's GET route once and is filtered in the page by
+ * status, audit, overdue, whose requests and "Show accepted" (grouping: see
+ * request-groups.test.tsx). The request page offers exactly
  * what the server's `actions` and each item's `canRemove` say: the upload and
  * link forms only while the request takes items, Submit only while it can be
  * submitted, Recall only while it can be recalled, Remove only on an item the
@@ -38,6 +39,7 @@ const actions = (over: Partial<Detail['actions']> = {}): Detail['actions'] => ({
 function detail(over: Partial<Detail> = {}): Detail {
     return {
         id: 'r-1',
+        number: 1,
         label: 'R-1',
         title: 'Leaver list',
         auditId: 'a-1',
@@ -141,7 +143,7 @@ describe('the list page', () => {
     it('renders the namespace\'s rows in one table, with no tenant context of the product mounted', async () => {
         const list = {
             requests: [
-                { id: 'r-1', label: 'R-1', title: 'Leaver list', auditId: 'a', auditTitle: 'FY2026', status: 'OPEN', dueDate: null, overdue: false, askedOfMe: true },
+                { id: 'r-1', number: 1, label: 'R-1', title: 'Leaver list', description: null, auditId: 'a', auditTitle: 'FY2026', status: 'OPEN', dueDate: null, overdue: false, askedOfMe: true },
             ],
             truncated: false,
         };
@@ -151,7 +153,7 @@ describe('the list page', () => {
             return { ok: true, status: 200, json: async () => list } as unknown as Response;
         }) as unknown as typeof fetch;
         render(<ClientRequestsClient tenantSlug="acme" />);
-        expect((await screen.findAllByText('Leaver list')).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText('R-1 - Leaver list')).length).toBeGreaterThan(0);
         expect(screen.getAllByText(t.askedOfMe).length).toBeGreaterThan(0);
         // One read: the fetch depends on its URL, not on the translator's identity.
         await new Promise((r) => setTimeout(r, 50));
@@ -161,15 +163,25 @@ describe('the list page', () => {
 
 describe('the list filters', () => {
     const rows: ClientRequestRow[] = [
-        { id: '1', label: 'R-1', title: 'Leavers', auditId: 'a', auditTitle: 'A', status: 'OPEN', dueDate: null, overdue: true, askedOfMe: true },
-        { id: '2', label: 'R-2', title: 'Joiners', auditId: 'b', auditTitle: 'B', status: 'SUBMITTED', dueDate: null, overdue: false, askedOfMe: false },
+        { id: '1', number: 1, label: 'R-1', title: 'Leavers', description: null, auditId: 'a', auditTitle: 'A', status: 'OPEN', dueDate: null, overdue: true, askedOfMe: true },
+        { id: '2', number: 2, label: 'R-2', title: 'Joiners', description: 'Starters since July', auditId: 'b', auditTitle: 'B', status: 'SUBMITTED', dueDate: null, overdue: false, askedOfMe: false },
+        { id: '3', number: 3, label: 'R-3', title: 'Bank letters', description: null, auditId: 'a', auditTitle: 'A', status: 'ACCEPTED', dueDate: null, overdue: false, askedOfMe: true },
     ];
-    it('by status, audit, asked of me, overdue and text', () => {
-        expect(filterClientRequests(rows, { status: ['SUBMITTED'] }, '').map((r) => r.id)).toEqual(['2']);
-        expect(filterClientRequests(rows, { audit: ['a'] }, '').map((r) => r.id)).toEqual(['1']);
-        expect(filterClientRequests(rows, { mine: ['MINE'] }, '').map((r) => r.id)).toEqual(['1']);
-        expect(filterClientRequests(rows, { overdue: ['OVERDUE'] }, '').map((r) => r.id)).toEqual(['1']);
-        expect(filterClientRequests(rows, {}, 'join').map((r) => r.id)).toEqual(['2']);
+    const ids = (out: ClientRequestRow[]) => out.map((r) => r.id);
+    const team = { view: 'TEAM' as const, showFinished: true };
+    it('by status, audit, overdue and text, the description included', () => {
+        expect(ids(filterClientRequests(rows, { status: ['SUBMITTED'] }, '', team))).toEqual(['2']);
+        expect(ids(filterClientRequests(rows, { audit: ['a'] }, '', team))).toEqual(['1', '3']);
+        expect(ids(filterClientRequests(rows, { overdue: ['OVERDUE'] }, '', team))).toEqual(['1']);
+        expect(ids(filterClientRequests(rows, {}, 'join', team))).toEqual(['2']);
+        expect(ids(filterClientRequests(rows, {}, 'starters', team))).toEqual(['2']);
+    });
+    it('"My requests" keeps the ones asked of me', () => {
+        expect(ids(filterClientRequests(rows, {}, '', { view: 'MINE', showFinished: true }))).toEqual(['1', '3']);
+    });
+    it('leaves accepted ones out until "Show accepted", unless the status filter names them', () => {
+        expect(ids(filterClientRequests(rows, {}, '', { view: 'TEAM', showFinished: false }))).toEqual(['1', '2']);
+        expect(ids(filterClientRequests(rows, { status: ['ACCEPTED'] }, '', { view: 'TEAM', showFinished: false }))).toEqual(['3']);
     });
 });
 

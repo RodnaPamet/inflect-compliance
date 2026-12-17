@@ -58,17 +58,6 @@ describe('a Client’s dashboard', () => {
         expect(document.getElementById('client-dashboard-returned-more')).toBeNull();
     });
 
-    it('offers a manager the company and their own requests, in the address', () => {
-        render(<ClientDashboard tenantSlug="acme" data={data()} />);
-        expect(screen.getByRole('link', { name: t.viewCompany })).toHaveAttribute('href', '/t/acme/client');
-        expect(screen.getByRole('link', { name: t.viewMine })).toHaveAttribute('href', '/t/acme/client?view=mine');
-    });
-
-    it('offers a contributor no switch', () => {
-        render(<ClientDashboard tenantSlug="acme" data={data({ view: 'MINE', canChooseView: false })} />);
-        expect(screen.queryByRole('link', { name: t.viewCompany })).toBeNull();
-    });
-
     it('says nothing is asked rather than showing zeros', () => {
         render(<ClientDashboard tenantSlug="acme" data={data({ view: 'MINE', canChooseView: false, figures: null })} />);
         expect(document.getElementById('client-dashboard-nothing')).toHaveTextContent(t.nothingMine);

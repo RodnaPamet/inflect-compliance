@@ -207,11 +207,10 @@ export type EntityListPageTable<TRow extends TableRowData> = Pick<
     fillBody?: boolean;
 };
 
-export interface EntityListPageProps<TRow extends TableRowData> {
+interface EntityListPageBaseProps {
     header: EntityListPageHeader;
     /** Omit when the page doesn't have any filter UI. */
     filters?: EntityListPageFilters;
-    table: EntityListPageTable<TRow>;
     /**
      * PR-5 — optional render slot above the table, below the filters.
      * Used by the SWR-backed pages to surface
@@ -266,6 +265,18 @@ export interface EntityListPageProps<TRow extends TableRowData> {
     className?: string;
 }
 
+/**
+ * The page's body is EITHER its one table, OR (`body`) content the page
+ * draws itself inside the same clamped body slot, for a list that is not one
+ * table: the evidence-request lists are a folding section of tables per audit
+ * (Infleqt Audit 4Ua). Keeping those pages on this shell, rather than on a
+ * hand-composed `ListPageShell`, keeps one shape for every list page; a body
+ * that scrolls should be `md:min-h-0 md:flex-1 md:overflow-y-auto`, because
+ * the slot clips.
+ */
+export type EntityListPageProps<TRow extends TableRowData> = EntityListPageBaseProps &
+    ({ table: EntityListPageTable<TRow>; body?: never } | { body: ReactNode; table?: never });
+
 // ─── Component ──────────────────────────────────────────────────
 
 export function EntityListPage<TRow extends TableRowData>(
@@ -275,6 +286,7 @@ export function EntityListPage<TRow extends TableRowData>(
         header,
         filters,
         table,
+        body,
         banner,
         kpis,
         aside,
@@ -363,10 +375,14 @@ export function EntityListPage<TRow extends TableRowData>(
             )}
 
             <ListPageShell.Body aside={aside} leftRail={leftRail}>
-                <DataTable<TRow>
-                    fillBody={table.fillBody ?? true}
-                    {...table}
-                />
+                {table ? (
+                    <DataTable<TRow>
+                        fillBody={table.fillBody ?? true}
+                        {...table}
+                    />
+                ) : (
+                    body
+                )}
                 {/* PR-1 — Load-more footer slot. Pass a
                     `<TableLoadMoreFooter>` driven by either
                     `useThresholdLoadMore` (tenant in-memory) or

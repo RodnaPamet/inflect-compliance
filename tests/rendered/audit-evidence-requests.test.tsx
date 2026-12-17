@@ -133,14 +133,28 @@ describe('the list filter', () => {
     ];
     const ids = (out: EvidenceRequestRow[]) => out.map((r) => r.id);
 
-    it('narrows by audit, status, mine, overdue and search', () => {
-        expect(ids(filterRequests(rows, {}, '', 'auditor-1'))).toEqual(['a', 'b', 'c']);
-        expect(ids(filterRequests(rows, { audit: ['a-1'] }, '', 'auditor-1'))).toEqual(['a', 'c']);
-        expect(ids(filterRequests(rows, { status: ['SUBMITTED', 'ACCEPTED'] }, '', 'auditor-1'))).toEqual(['b', 'c']);
-        expect(ids(filterRequests(rows, { mine: ['REQUESTEE'] }, '', 'auditor-1'))).toEqual(['b']);
-        expect(ids(filterRequests(rows, { mine: ['REQUESTER'] }, '', 'auditor-1'))).toEqual(['a', 'b']);
-        expect(ids(filterRequests(rows, { overdue: ['OVERDUE'] }, '', 'auditor-1'))).toEqual(['a']);
-        expect(ids(filterRequests(rows, {}, 'firewall', 'auditor-1'))).toEqual(['b']);
+    const team = { view: 'TEAM' as const, showFinished: true };
+
+    it('narrows by audit, status, overdue and search', () => {
+        expect(ids(filterRequests(rows, {}, '', 'auditor-1', team))).toEqual(['a', 'b', 'c']);
+        expect(ids(filterRequests(rows, { audit: ['a-1'] }, '', 'auditor-1', team))).toEqual(['a', 'c']);
+        expect(ids(filterRequests(rows, { status: ['SUBMITTED', 'ACCEPTED'] }, '', 'auditor-1', team))).toEqual(['b', 'c']);
+        expect(ids(filterRequests(rows, { overdue: ['OVERDUE'] }, '', 'auditor-1', team))).toEqual(['a']);
+        expect(ids(filterRequests(rows, {}, 'firewall', 'auditor-1', team))).toEqual(['b']);
+    });
+
+    it('"My requests" are those I ask or am asked', () => {
+        const mine = { view: 'MINE' as const, showFinished: true };
+        expect(ids(filterRequests(rows, {}, '', 'auditor-1', mine))).toEqual(['a', 'b']);
+        expect(ids(filterRequests(rows, {}, '', 'someone', mine))).toEqual(['c']);
+        expect(ids(filterRequests(rows, {}, '', 'nobody', mine))).toEqual([]);
+    });
+
+    it('leaves accepted and cancelled requests out until shown, unless the status filter names them', () => {
+        const hidden = { view: 'TEAM' as const, showFinished: false };
+        const more = [...rows, row({ id: 'd', status: 'CANCELLED' })];
+        expect(ids(filterRequests(more, {}, '', 'auditor-1', hidden))).toEqual(['a', 'b']);
+        expect(ids(filterRequests(more, { status: ['CANCELLED'] }, '', 'auditor-1', hidden))).toEqual(['d']);
     });
 });
 

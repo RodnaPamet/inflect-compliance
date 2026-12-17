@@ -29,6 +29,7 @@ const t = en.clientRequests;
 function detail(reassign: boolean): Detail {
     return {
         id: 'r-1',
+        number: 1,
         label: 'R-1',
         title: 'Leaver list',
         auditId: 'a-1',

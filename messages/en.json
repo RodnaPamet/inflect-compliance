@@ -5053,7 +5053,6 @@
       "resourcePlural": "evidence requests",
       "colRequest": "Request",
       "colTitle": "Title",
-      "colAudit": "Audit",
       "colStatus": "Status",
       "colDue": "Due",
       "colRequestees": "Asked of",
@@ -5065,14 +5064,8 @@
       "filterAuditDesc": "Requests of these audits",
       "filterStatus": "Status",
       "filterStatusDesc": "Requests in these statuses",
-      "filterMine": "Mine",
-      "filterMineDesc": "Requests you are named on",
       "filterOverdue": "Due date",
       "filterOverdueDesc": "Requests past their due date",
-      "mine": {
-        "REQUESTEE": "Asked of me",
-        "REQUESTER": "Requested by me"
-      },
       "overdueOption": "Overdue",
       "status": {
         "DRAFT": "Draft",
@@ -5272,7 +5265,8 @@
         "placeholder": "Choose an audit…",
         "none": "There is no open audit to add a request to.",
         "continue": "Continue"
-      }
+      },
+      "showFinished": "Show accepted and cancelled"
     },
     "auditorsMoved": {
       "title": "The auditor list has moved",
@@ -22695,8 +22689,6 @@
     "emptyTitle": "No requests yet",
     "emptyDesc": "Your auditors have not asked you for anything yet. When they do, their requests will appear here.",
     "colRequest": "Request",
-    "colTitle": "Title",
-    "colAudit": "Audit",
     "colStatus": "Status",
     "colDue": "Due",
     "colAskedOf": "Asked of",
@@ -22708,9 +22700,6 @@
     "filterStatusDesc": "Show requests in these states",
     "filterAudit": "Audit",
     "filterAuditDesc": "Show requests from these audits",
-    "filterMine": "Asked of me",
-    "filterMineDesc": "Show only the requests asked of you",
-    "mineOption": "Asked of me",
     "filterOverdue": "Overdue",
     "filterOverdueDesc": "Show only requests past their due date",
     "overdueOption": "Overdue",
@@ -22790,12 +22779,10 @@
       "json": "JSON",
       "zip": "ZIP",
       "image": "images"
-    }
+    },
+    "showAccepted": "Show accepted"
   },
   "clientDashboard": {
-    "viewAria": "Whose requests",
-    "viewCompany": "Company",
-    "viewMine": "Asked of me",
     "figuresAria": "Requests in open audits",
     "nothingCompany": "Nothing has been asked of your company in an open audit yet.",
     "nothingMine": "Nothing has been asked of you in an open audit yet.",
@@ -25085,5 +25072,12 @@
       "NO_AUDIT_VIEW": "Your role here does not show audits"
     },
     "findingsCell": "{critical} critical · {high} high · {other} other"
+  },
+  "requestGroups": {
+    "viewAria": "Whose requests",
+    "mine": "My requests",
+    "team": "Team requests",
+    "showDetails": "Show details",
+    "count": "{count, plural, one {# request} other {# requests}}"
   }
 }

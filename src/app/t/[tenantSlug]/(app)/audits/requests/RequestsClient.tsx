@@ -1,21 +1,34 @@
 'use client';
 
 /**
- * EVIDENCE REQUESTS (#6039).
+ * EVIDENCE REQUESTS (#6039; Infleqt Audit 4Ua, #6444).
  *
- * Every request the viewer may see, across audits: what is asked, of whom, its
- * status and due date. A row opens the request. Someone not doing audit
- * fieldwork lands on the requests asked of them ("My requests" in #6039), and
- * can clear that filter to see the rest. Drafts are listed only for people
- * doing fieldwork; the API leaves them out for everyone else.
+ * Every request the viewer may see, grouped by audit in folding sections (one
+ * list for Inflect Compliance and Infleqt Audit, owner decision 104): each row
+ * "number - title" with the description beneath it, its status, due date, who
+ * is asked and the evidence linked. Accepted and cancelled requests are out of
+ * the way until "Show accepted and cancelled" is on. "My requests" are those
+ * the viewer asks or is asked; "Team requests" every one they may see.
+ * Someone not doing audit fieldwork lands on "My requests". Drafts are listed
+ * only for people doing fieldwork; the API leaves them out for everyone else.
  *
  * Exporting takes one audit: choose it in the audit filter.
  */
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
+import {
+    RequestGroups,
+    RequestListSwitchControls,
+    RequestTitleCell,
+    RequestViewTabs,
+    groupRequestsByAudit,
+    useRequestListSwitches,
+    withoutFinished,
+    type RequestListView,
+} from '@/components/evidence-requests/RequestGroups';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
@@ -41,27 +54,36 @@ import {
 import { REQUEST_FILTER_KEYS, buildRequestFilters } from './filter-defs';
 import { NewRequestFromList } from './_components/NewRequestFromList';
 
-/** Narrow rows by the filter state and the search text. Exported for tests. */
+/** Finished requests: out of the list until "Show accepted and cancelled" is on. */
+const FINISHED_STATUSES = ['ACCEPTED', 'CANCELLED'] as const;
+
+/**
+ * Narrow rows by the filter state, the search text, whose requests are shown
+ * ("My requests": the viewer asks or is asked) and the finished switch.
+ * Exported for tests.
+ */
 export function filterRequests(
     rows: readonly EvidenceRequestRow[],
     state: Partial<Record<(typeof REQUEST_FILTER_KEYS)[number], string[]>>,
     search: string,
     me: string,
+    options: { view: RequestListView; showFinished: boolean } = { view: 'TEAM', showFinished: true },
 ): EvidenceRequestRow[] {
     const audits = state.audit ?? [];
     const statuses = state.status ?? [];
-    const mine = state.mine?.[0];
     const overdue = (state.overdue ?? []).length > 0;
     const needle = search.trim().toLowerCase();
-    return rows.filter(
+    const matched = rows.filter(
         (r) =>
             (audits.length === 0 || audits.includes(r.auditId)) &&
             (statuses.length === 0 || statuses.includes(r.status)) &&
-            (mine !== 'REQUESTEE' || r.requestees.some((p) => p.id === me)) &&
-            (mine !== 'REQUESTER' || r.requesters.some((p) => p.id === me)) &&
+            (options.view !== 'MINE' ||
+                r.requesters.some((p) => p.id === me) ||
+                r.requestees.some((p) => p.id === me)) &&
             (!overdue || r.overdue) &&
-            (!needle || `${r.label} ${r.title} ${r.auditTitle}`.toLowerCase().includes(needle)),
+            (!needle || `${r.label} ${r.title} ${r.auditTitle} ${r.description ?? ''}`.toLowerCase().includes(needle)),
     );
+    return withoutFinished(matched, options.showFinished, FINISHED_STATUSES, statuses);
 }
 
 export function RequestsClient({
@@ -70,7 +92,7 @@ export function RequestsClient({
     mayImport = false,
 }: {
     tenantSlug: string;
-    /** Open on "Asked of me": the viewer does no fieldwork and named no filter. */
+    /** Open on "My requests": the viewer does no fieldwork and named no filter. */
     startOnMine: boolean;
     /** The viewer does audit fieldwork, so may import requests from a CSV. */
     mayImport?: boolean;
@@ -93,14 +115,20 @@ export function RequestsClient({
             ),
         [tAudits, tGroup, audits],
     );
-    const filterCtx = useFilterContext(
-        filters,
-        [...REQUEST_FILTER_KEYS],
-        startOnMine ? { initialState: { mine: ['REQUESTEE'] } } : {},
-    );
+    const filterCtx = useFilterContext(filters, [...REQUEST_FILTER_KEYS]);
+    // Read once: a filter moved later re-renders the server page, and the
+    // default must not flip under the person while they work.
+    const [defaultView] = useState<RequestListView>(startOnMine ? 'MINE' : 'TEAM');
     return (
         <FilterProvider value={filterCtx}>
-            <RequestsInner tenantSlug={tenantSlug} query={query} rows={rows} filters={filters} mayImport={mayImport} />
+            <RequestsInner
+                tenantSlug={tenantSlug}
+                query={query}
+                rows={rows}
+                filters={filters}
+                mayImport={mayImport}
+                defaultView={defaultView}
+            />
         </FilterProvider>
     );
 }
@@ -111,9 +139,11 @@ function RequestsInner({
     rows: allRows,
     filters,
     mayImport,
+    defaultView,
 }: {
     tenantSlug: string;
     mayImport: boolean;
+    defaultView: RequestListView;
     query: ReturnType<typeof useTenantSWR<EvidenceRequestListPayload>>;
     rows: EvidenceRequestRow[];
     filters: ReturnType<typeof buildRequestFilters>;
@@ -124,37 +154,42 @@ function RequestsInner({
     const apiUrl = useTenantApiUrl();
     const me = useCurrentUserId();
     const { state, search } = useFilters();
+    const { switches, setShowFinished, setShowDetails, viewHref } = useRequestListSwitches(defaultView);
+    const showDetails = switches.showDetails;
 
-    const rows = useMemo(() => filterRequests(allRows, state, search, me), [allRows, state, search, me]);
+    const rows = useMemo(
+        () => filterRequests(allRows, state, search, me, { view: switches.view, showFinished: switches.showFinished }),
+        [allRows, state, search, me, switches.view, switches.showFinished],
+    );
+    const groups = useMemo(() => groupRequestsByAudit(rows), [rows]);
+    const rowHref = useCallback(
+        (r: EvidenceRequestRow) => `/t/${tenantSlug}/audits/requests/${encodeURIComponent(r.id)}`,
+        [tenantSlug],
+    );
     const exportAudit = state.audit?.length === 1 ? state.audit[0] : null;
 
     const columns = useMemo(
         () =>
             createColumns<EvidenceRequestRow>([
                 {
-                    id: 'label',
+                    id: 'request',
                     header: t('evidenceRequests.colRequest'),
                     accessorFn: (r) => r.number,
                     cell: ({ row }) => (
-                        <span className="whitespace-nowrap font-medium text-content-default" data-testid={`request-row-${row.original.id}`}>
-                            {row.original.label}
-                        </span>
+                        <RequestTitleCell
+                            href={rowHref(row.original)}
+                            label={row.original.label}
+                            title={row.original.title}
+                            description={row.original.description}
+                            showDetails={showDetails}
+                        />
                     ),
                 },
                 {
-                    id: 'title',
-                    header: t('evidenceRequests.colTitle'),
-                    accessorFn: (r) => r.title,
-                    cell: ({ row }) => <span className="text-content-default">{row.original.title}</span>,
-                },
-                {
-                    id: 'audit',
-                    header: t('evidenceRequests.colAudit'),
-                    accessorFn: (r) => r.auditTitle,
-                    cell: ({ row }) => <span className="text-content-muted">{row.original.auditTitle}</span>,
-                },
-                {
                     id: 'status',
+                    // Fixed, so every audit's table lines up under the one before it.
+                    minSize: 140,
+                    maxSize: 140,
                     header: t('evidenceRequests.colStatus'),
                     accessorFn: (r) => r.status,
                     cell: ({ row }) => (
@@ -163,6 +198,8 @@ function RequestsInner({
                 },
                 {
                     id: 'due',
+                    minSize: 210,
+                    maxSize: 210,
                     header: t('evidenceRequests.colDue'),
                     accessorFn: (r) => r.dueDate ?? '',
                     cell: ({ row }) =>
@@ -181,6 +218,8 @@ function RequestsInner({
                 },
                 {
                     id: 'requestees',
+                    minSize: 220,
+                    maxSize: 220,
                     header: t('evidenceRequests.colRequestees'),
                     accessorFn: (r) => r.requestees.map((p) => p.name ?? '').join(', '),
                     cell: ({ row }) => (
@@ -193,20 +232,16 @@ function RequestsInner({
                 },
                 {
                     id: 'evidence',
+                    minSize: 110,
+                    maxSize: 110,
                     header: t('evidenceRequests.colEvidence'),
                     accessorFn: (r) => r.evidence.length,
                     cell: ({ row }) => <span className="text-content-muted">{row.original.evidence.length}</span>,
                 },
             ]),
-        [t, statusLabel],
+        [t, statusLabel, rowHref, showDetails],
     );
 
-    const getRowId = useCallback((r: EvidenceRequestRow) => r.id, []);
-    const onRowClick = useCallback(
-        (row: { original: EvidenceRequestRow }) =>
-            guardedPush(`/t/${tenantSlug}/audits/requests/${encodeURIComponent(row.original.id)}`),
-        [guardedPush, tenantSlug],
-    );
     const loadError = query.error ? extractMutationError(query.error, t('evidenceRequests.loadFailed')) : undefined;
 
     return (
@@ -248,10 +283,20 @@ function RequestsInner({
                         </div>
                     ) : undefined,
             }}
+            kpis={<RequestViewTabs idPrefix="evidence-requests" view={switches.view} viewHref={viewHref} />}
             filters={{
                 defs: filters,
                 searchId: 'evidence-requests-search',
                 searchPlaceholder: t('evidenceRequests.searchPlaceholder'),
+                toolbarActions: (
+                    <RequestListSwitchControls
+                        idPrefix="evidence-requests"
+                        switches={switches}
+                        finishedLabel={t('evidenceRequests.showFinished')}
+                        onShowFinished={setShowFinished}
+                        onShowDetails={setShowDetails}
+                    />
+                ),
             }}
             banner={
                 <div className="space-y-default">
@@ -266,25 +311,27 @@ function RequestsInner({
                     )}
                 </div>
             }
-            table={{
-                'data-testid': 'evidence-requests-table',
-                data: rows,
-                columns,
-                getRowId,
-                onRowClick,
-                selectionEnabled: false,
-                loading: query.isLoading,
-                error: loadError,
-                resourceName: (plural) =>
-                    plural ? t('evidenceRequests.resourcePlural') : t('evidenceRequests.resourceSingular'),
-                emptyState: (
-                    <EmptyState
-                        icon={FileContent}
-                        title={t('evidenceRequests.emptyTitle')}
-                        description={t('evidenceRequests.emptyDesc')}
-                    />
-                ),
-            }}
+            body={
+                <RequestGroups<EvidenceRequestRow>
+                    id="evidence-requests-table"
+                    groups={groups}
+                    columns={columns}
+                    rowHref={rowHref}
+                    onNavigate={guardedPush}
+                    loading={query.isLoading}
+                    error={loadError}
+                    resourceName={(plural) =>
+                        plural ? t('evidenceRequests.resourcePlural') : t('evidenceRequests.resourceSingular')
+                    }
+                    emptyState={
+                        <EmptyState
+                            icon={FileContent}
+                            title={t('evidenceRequests.emptyTitle')}
+                            description={t('evidenceRequests.emptyDesc')}
+                        />
+                    }
+                />
+            }
         />
     );
 }

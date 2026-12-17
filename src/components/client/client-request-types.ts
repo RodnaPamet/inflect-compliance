@@ -16,8 +16,10 @@ export const CLIENT_REQUEST_STATUSES: readonly ClientRequestStatus[] = ['OPEN', 
 
 export interface ClientRequestRow {
     id: string;
+    number: number;
     label: string;
     title: string;
+    description: string | null;
     auditId: string;
     auditTitle: string;
     status: ClientRequestStatus;
@@ -27,7 +29,6 @@ export interface ClientRequestRow {
 }
 
 export interface ClientRequestDetail extends ClientRequestRow {
-    description: string | null;
     requestees: Array<{ id: string; name: string | null }>;
     submittedAt: string | null;
     responseNote: string | null;

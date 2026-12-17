@@ -100,8 +100,9 @@ test.describe('Client exchange', () => {
 
             await test.step('the contributor sees the open request and not the draft', async () => {
                 const table = b.locator('#client-requests-table');
-                await expect(table.getByText(title)).toBeVisible({ timeout: 30_000 });
-                await expect(table.getByText(draftTitle)).toHaveCount(0);
+                // A row reads "R-<n> - <title>" (4Ua).
+                await expect(table.getByText(title, { exact: false })).toBeVisible({ timeout: 30_000 });
+                await expect(table.getByText(draftTitle, { exact: false })).toHaveCount(0);
                 await safeGoto(b, `/t/${slug}/client/requests/${draft.id}`, { waitUntil: 'domcontentloaded' });
                 await expect(b.getByText('This request does not exist, or it is not shared with you.')).toBeVisible({ timeout: 30_000 });
             });
@@ -119,7 +120,7 @@ test.describe('Client exchange', () => {
 
             await test.step('the contributor is refused a file of the wrong kind, uploads one, comments and submits', async () => {
                 await safeGoto(b, `/t/${slug}/client`, { waitUntil: 'domcontentloaded' });
-                await b.locator('#client-requests-table').getByText(title).click();
+                await b.locator('#client-requests-table').getByText(title, { exact: false }).click();
                 await b.waitForURL(`**${clientUrl}`);
                 await expect(status(b)).toHaveText('Open', { timeout: 30_000 });
 
@@ -183,7 +184,11 @@ test.describe('Client exchange', () => {
                 const anaSession = await signInClient(browser, testInfo, ana, slug);
                 contexts.push(anaSession.ctx);
                 const m = anaSession.page;
-                await m.locator('#client-requests-table').getByText(title).click();
+                // Accepted requests are out of the list until "Show accepted" (4Ua, decision 101).
+                await expect(m.locator('#client-requests-table').getByText(title, { exact: false })).toHaveCount(0);
+                await m.locator('#client-requests-show-accepted').click();
+                await m.waitForURL(`**/t/${slug}/client?accepted=1`);
+                await m.locator('#client-requests-table').getByText(title, { exact: false }).click();
                 await m.waitForURL(`**${clientUrl}`);
                 await expect(status(m)).toHaveText('Accepted', { timeout: 30_000 });
                 await expect(m.locator('#client-request-submit')).toHaveCount(0);

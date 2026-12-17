@@ -125,8 +125,12 @@ export interface ClientRequestItemView {
 
 export interface ClientRequestListRow {
     id: string;
+    /** The request's number in its audit; the list orders a group by it (4Ua). */
+    number: number;
     label: string;
     title: string;
+    /** Shown under the title while "Show details" is on (4Ua, decision 102). */
+    description: string | null;
     auditId: string;
     auditTitle: string;
     status: EvidenceRequestStatus;
@@ -136,7 +140,6 @@ export interface ClientRequestListRow {
 }
 
 export interface ClientRequestView extends ClientRequestListRow {
-    description: string | null;
     requestees: Array<{ id: string; name: string | null }>;
     submittedAt: string | null;
     responseNote: string | null;
@@ -169,8 +172,10 @@ export function isOverdue(row: { dueDate: Date | null; status: string }, now: Da
 function listRowOf(ctx: RequestContext, row: RequestRow, now: Date): ClientRequestListRow {
     return {
         id: row.id,
+        number: row.number,
         label: evidenceRequestLabel(row.number),
         title: row.title,
+        description: row.description,
         auditId: row.auditId,
         auditTitle: row.audit.title,
         status: row.status as EvidenceRequestStatus,
@@ -269,7 +274,6 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
         });
         return {
             ...listRowOf(ctx, row, new Date()),
-            description: row.description,
             requestees: facts.requesteeIds.map((id) => ({ id, name: names.get(id) ?? null })),
             submittedAt: row.submittedAt ? row.submittedAt.toISOString() : null,
             responseNote: row.responseNote,
