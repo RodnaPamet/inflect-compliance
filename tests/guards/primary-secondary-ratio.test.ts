@@ -625,7 +625,14 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // add-connection dialog's "Connect". The page's "Connection" trigger and the
 // sheet's pause, check, save-people, rename and revoke buttons only open a
 // dialog or make one reversible change and are secondary or ghost.
-const MAX_PRIMARY_COUNT = 199;
+// 2026-12-17 — Inflect Business P08.2b CRM inbox: 199 -> 202, three
+// genuinely-earned primaries: the reply box's "Send reply" (the one action of the
+// conversation's composer, which queues the reply for the outbox), the link
+// dialog's "Link" and the record-outcome dialog's "Record", each the LAST
+// action of its dialog. The sheet's take, leave, share, close, reopen, link,
+// unlink, discard and record buttons only open a dialog or make one
+// reversible, version-checked change and are secondary or ghost.
+const MAX_PRIMARY_COUNT = 202;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

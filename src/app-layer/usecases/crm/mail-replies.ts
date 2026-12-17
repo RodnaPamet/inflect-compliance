@@ -99,19 +99,21 @@ export type CrmMailReplyStatusName =
     | 'RESOLVED_SENT'
     | 'RESOLVED_NOT_SENT';
 
-/** Why a reply was refused at send, failed, or is unknown; the database holds the same list. */
-export type CrmMailReplyOutcomeCode =
-    | 'AUTHOR_NOT_ALLOWED'
-    | 'CONNECTION_REVOKED'
-    | 'CONNECTION_PAUSED'
-    | 'SENDING_NOT_GRANTED'
-    | 'PROVIDER_REFUSED'
-    | 'GRANT_REVOKED'
-    | 'PROVIDER_UNAVAILABLE'
-    | 'RECIPIENT_SUPPRESSED'
-    | 'TIMEOUT'
-    | 'UNEXPECTED_ANSWER'
-    | 'STALLED';
+/** Why a reply was refused at send, failed, or is unknown; the database holds the same list, and the inbox page a copy. */
+export const CRM_MAIL_REPLY_OUTCOME_CODES = [
+    'AUTHOR_NOT_ALLOWED',
+    'CONNECTION_REVOKED',
+    'CONNECTION_PAUSED',
+    'SENDING_NOT_GRANTED',
+    'PROVIDER_REFUSED',
+    'GRANT_REVOKED',
+    'PROVIDER_UNAVAILABLE',
+    'RECIPIENT_SUPPRESSED',
+    'TIMEOUT',
+    'UNEXPECTED_ANSWER',
+    'STALLED',
+] as const;
+export type CrmMailReplyOutcomeCode = (typeof CRM_MAIL_REPLY_OUTCOME_CODES)[number];
 
 const replySelect = {
     id: true,
