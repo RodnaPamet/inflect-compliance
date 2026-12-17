@@ -14,7 +14,7 @@ import { CalendarClock, ClipboardList, ListChecks, UserRound } from 'lucide-reac
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { ClientEmailSettings } from './ClientEmailSettings';
-import { ClientDashboard } from './ClientDashboard';
+import nextDynamic from 'next/dynamic';
 import type { ClientDashboard as ClientDashboardData } from '@/app-layer/usecases/client-dashboard';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
@@ -31,6 +31,10 @@ import {
     clientApi,
     type ClientRequestRow,
 } from './client-request-types';
+
+// Its own chunk (4c): only a client's home renders it, and as a static import
+// its shared primitives regrouped the chunks other routes load first.
+const ClientDashboard = nextDynamic(() => import('./ClientDashboard').then((m) => m.ClientDashboard));
 
 export const CLIENT_REQUEST_FILTER_KEYS = ['status', 'audit', 'mine', 'overdue'] as const;
 type FilterState = Partial<Record<(typeof CLIENT_REQUEST_FILTER_KEYS)[number], string[]>>;
