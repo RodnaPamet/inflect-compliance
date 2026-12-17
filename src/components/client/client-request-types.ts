@@ -8,6 +8,7 @@
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { RequestItem } from '@/components/evidence-requests/RequestItemList';
 import type { UploadLimits } from './upload-limits';
+import type { RequestHistoryEntry } from '@/lib/audit-evidence-requests/history';
 
 export type ClientRequestStatus = 'OPEN' | 'SUBMITTED' | 'RETURNED' | 'ACCEPTED';
 
@@ -29,7 +30,9 @@ export interface ClientRequestRow {
 }
 
 export interface ClientRequestDetail extends ClientRequestRow {
+    requesters: Array<{ id: string; name: string | null }>;
     requestees: Array<{ id: string; name: string | null }>;
+    history: Array<RequestHistoryEntry & { byName: string | null }>;
     submittedAt: string | null;
     responseNote: string | null;
     returnReason: string | null;

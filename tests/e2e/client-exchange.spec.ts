@@ -140,12 +140,16 @@ test.describe('Client exchange', () => {
                 await b.click('#client-request-upload-submit');
                 await expect(b.locator('#client-request-items-list [data-testid="request-item"]')).toHaveCount(1, { timeout: 30_000 });
 
+                // The discussion is its own tab (4Ub, decision 106).
+                await b.click('#client-request-tab-discussion');
                 await b.fill('#client-request-comments-new', comment);
                 await b.click('#client-request-comments-post');
                 await expect(b.getByRole('main').getByText(comment)).toBeVisible({ timeout: 30_000 });
 
-                await b.fill('#client-request-note', 'Attached the list from HR.');
+                // Submit is the header's step, and asks for the note (decision 107).
                 await b.click('#client-request-submit');
+                await b.fill('#client-request-note', 'Attached the list from HR.');
+                await b.click('#client-request-submit-confirm');
                 await expect(status(b)).toHaveText('Submitted', { timeout: 30_000 });
             });
 
@@ -156,6 +160,7 @@ test.describe('Client exchange', () => {
             await test.step("the second auditor sees the client's file and comment, and returns it", async () => {
                 await safeGoto(a, firmUrl, { waitUntil: 'domcontentloaded' });
                 await expect(a.locator('#evidence-request-client-items-list')).toContainText(`leavers-${uid}.csv`, { timeout: 30_000 });
+                await a.click('#evidence-request-tab-discussion');
                 await expect(a.getByRole('main').getByText(comment)).toBeVisible({ timeout: 30_000 });
                 await a.click('#evidence-request-return');
                 await a.fill('#evidence-request-act-text', reason);
@@ -166,7 +171,11 @@ test.describe('Client exchange', () => {
             await test.step('the contributor reads the reason and submits again', async () => {
                 await safeGoto(b, clientUrl, { waitUntil: 'domcontentloaded' });
                 await expect(b.locator('#client-request-returned')).toContainText(reason, { timeout: 30_000 });
+                // The History tab tells the same story, with the auditor named (decision 108).
+                await b.click('#client-request-tab-history');
+                await expect(b.locator('#client-request-timeline [data-step="RETURNED"]')).toContainText(reason);
                 await b.click('#client-request-submit');
+                await b.click('#client-request-submit-confirm');
                 await expect(status(b)).toHaveText('Submitted', { timeout: 30_000 });
             });
 
