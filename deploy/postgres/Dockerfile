@@ -39,9 +39,11 @@
 # The Go toolchain never reaches the published image.
 #
 # The builder is pinned by tag AND digest, as every new image here is
-# (tests/guardrails/runtime-image-pinning.test.ts). Go 1.27.4 (2026-11-10) is
-# the current security release; 1.27.3 lacks its net/http fix, which the gate
-# would report. Moving it is a reviewed diff; a weekly rebuild whose gate
+# (tests/guardrails/runtime-image-pinning.test.ts). Go 1.27.5 is the current
+# security release: on 2026-12-16 the scheduled rebuild's gate found five HIGH
+# standard-library findings in the gosu built with 1.27.4 (CVE-2026-97044,
+# -97047, -97048, -97049 and -97053, fixed in 1.27.5), and failed until the
+# pin moved. Moving it is a reviewed diff; a scheduled rebuild whose gate
 # finds a newer Go fix fails, visibly, until it moves.
 #
 # ALPINE PACKAGES ARE UPGRADED AT BUILD (2026-11-22, #5790). The upstream
@@ -56,7 +58,7 @@
 # the upstream entrypoint, its environment variables and the data directory
 # behave exactly as they do in postgres:16-alpine.
 # `tests/guards/postgres-pgvector-image.test.ts` holds the instruction set.
-FROM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS gosu-build
+FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS gosu-build
 
 # gosu 1.19 (2025-09-23), the release the upstream image ships.
 ARG GOSU_VERSION=1.19
