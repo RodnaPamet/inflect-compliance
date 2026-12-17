@@ -7,8 +7,9 @@
 > decisions, Islestone as it stands, and the parts of this repository that
 > decide how a module joins. "Roadmap (future direction)" is the plan: the
 > platform changes, the module's foundations and every Islestone subsystem in
-> order, then Islestone's retirement. The questions the owner still has to
-> answer are at the end, numbered from 807.
+> order, then Islestone's retirement. The owner answered the map's thirty
+> questions the same day, each on its recommendation (decisions 807 to 836,
+> recorded at the end).
 
 Islestone is a project-management product: one work-item table with many
 views, planning, time, pages with real-time collaboration, a canvas, files,
@@ -30,12 +31,10 @@ because the owner took them in Islestone's conversation. This folder's own
 decisions are `U…` and `D…`; a later change that applies one of 798 to 802
 names both ("owner decision 799, reversing D11").
 
-**The module's names.** This map writes the module's root as `pm` and its
-product name as "Islestone" throughout. Both are the recommendation of question
-807, not a decision: every name below that is spelled from the root (`pm_…`
+**The module's names.** The module's root is `pm` and its product name
+"Islestone" (decision 807). Every name below that is spelled from the root (`pm_…`
 permission domains, `pm-…` jobs, the `pm` Postgres schema, the `Pm…` Prisma
-prefix, `PM` in the `GrantedModule` enum) changes with the answer, by the same
-rule.
+prefix, `PM` in the `GrantedModule` enum) follows that rule.
 
 ## Current state (true today)
 
@@ -167,10 +166,10 @@ research summary said 39; this is the measured list):
 - **Names the module keeps a thing of its own for** (2): `Comment` (an
   item's and a page's comments) and `InitiativeStatus` (Islestone's
   initiatives; this repository's is a security programme's).
-- **The automation family, decided by question 811** (5): `AutomationRule`,
+- **The automation family, decided by decision 811** (5): `AutomationRule`,
   `AutomationExecution`, `AutomationActionType`, `AutomationExecutionStatus`,
   `AutomationRuleStatus`.
-- **The notification family, decided by question 812** (5): `Notification`,
+- **The notification family, decided by decision 812** (5): `Notification`,
   `NotificationType`, `NotificationOutbox`, `EmailNotificationType`,
   `TenantNotificationSettings`.
 
@@ -221,7 +220,7 @@ module.
   planned work (the period-close checklist P18, payment approvals P21,
   employment steps P22, stock counts P25, the cutover checklist P27) stays on
   `Task` as their own design, until a decision of their own says otherwise
-  (question 809 asks whether a guard keeps holding them to it).
+  (decision 809: the guard keeps holding them to it, the module exempt by name).
 - A third engine without its own recorded decision: the guardrail's exemption
   names the module and the decision, not "any module".
 - Any change to the Task engine's vocabulary (`Task`, never `WorkItem`, in
@@ -232,7 +231,7 @@ module.
 - [module-contracts.md](module-contracts.md) D11 is rewritten: the Task
   engine spans GRC, Audit, CRM and ERP; the Islestone module owns a separate
   work-item engine by owner decision 799; the two never link except through a
-  versioned contract (D8, question 810).
+  versioned contract (D8, decision 810).
 - `tests/guardrails/module-task-engine.test.ts`: a `SEPARATE_WORK_ENGINES`
   map (`{ PM: 'owner decision 799 …' }`) exempts that module's schema files
   from the look-alike rule (its rule 2); every other schema file stays held.
@@ -264,11 +263,11 @@ module.
 - **D8** (modules share only Platform services and versioned contracts)
   stands. The module adds four gaps the Platform must close before the module
   can use a service: a member-removal hook, the tenant purge and erasure across
-  Postgres schemas, notifications (question 812), and the agent engine's
-  models' ownership (question 831). Each is a pull request below.
+  Postgres schemas, notifications (decision 812), and the agent engine's
+  models' ownership (decision 831). Each is a pull request below.
 - **D2** (policy mode): an organization that holds only the module is
   `EXPLICIT`; its Platform surfaces include inflect's tasks list, which would
-  sit beside the module's My Work (question 821). A legacy Compliance
+  sit beside the module's My Work (decision 821). A legacy Compliance
   organization holds the module by grant, as it may hold CRM.
 - **D3** (deny before the Compliance fallback) applies unchanged once `pm` is a
   root: every path under `/t/<slug>/pm` and `/api/t/<slug>/pm` needs the grant.
@@ -277,7 +276,7 @@ module.
   per-person entries (`src/components/layout/nav-config.ts`), which
   `ModuleNavItem` (`href`, `labelKey`) cannot say; the manifest type grows a
   section heading and a key per entry (pull request F1).
-- **D12** (one admin console): see question 822. Islestone's Settings pages
+- **D12** (one admin console): see decision 822. Islestone's Settings pages
   are opened by module roles that inflect's edge does not know.
 - **D13** (one agentic engine): the module adds its agent tools by declaration
   (`src/lib/modules/pm/agent-tools.ts`). Today only read tools are offered to a
@@ -290,8 +289,8 @@ module.
 - **D16** (background work follows the module): Islestone's 59 jobs become
   `pm-…` jobs (the Platform ones drop), declared in the manifest and admitted
   by `readModuleJobAdmission`. Islestone's own automation outbox is decided by
-  question 811.
-- **U16** (combinations): rows for the module are proposed in question 836.
+  decision 811.
+- **U16** (combinations): rows for the module are decision 836.
 - **U19** (no staging, flags in production on internal workspaces): the
   module runs behind `MODULE_PREVIEW_PM_TENANTS` and its organization's grant,
   and every external effect (public forms, inbound email, calendar sync,
@@ -329,18 +328,18 @@ The mechanism is section 5. What it changes here: a Platform table and one
 step in permission resolution, the PermissionSet type gains the module's
 domains, custom roles never carry them, the members page gains a module-role
 column, and `admin/**` admits a module's admin section by the module's key
-rather than by inflect's built-in role (question 822).
+rather than by inflect's built-in role (decision 822).
 
 ## 2. The module's identity
 
-| Thing | Value (question 807) | Rule it follows |
+| Thing | Value (decision 807) | Rule it follows |
 |---|---|---|
 | Product name | Islestone | The switcher's label (`modules.pm` in `messages/en.json` and `bg.json`) |
 | Root (path segment) | `pm`: `/t/<slug>/pm/…`, `/api/t/<slug>/pm/…`, `/org/<slug>/pm` | `GRANTED_MODULE_ROOTS`; a segment `pm` or `pm-…` anywhere in a file path makes the file module code (`modulesOfPath`) |
 | Module id | `PM` in `GrantedModule` | `GRANTED_MODULE_ROOTS` value, `ModuleId` |
 | Permission domains | `pm`, `pm_<area>` | `moduleOfPermissionDomain`: root, or root and an underscore |
 | Job names | `pm-<name>` | `moduleOfJobName`; the `ModuleOutboxEvent` CHECK `"jobName" LIKE lower("module"::text) || '-%'` |
-| Postgres schema | `pm` | Question 808 |
+| Postgres schema | `pm` | Decision 808 |
 | Prisma names | Islestone's own names, except a name this repository already holds in Prisma, which takes the `Pm` prefix (`PmComment`) | Section 4 |
 | Schema files | `prisma/schema/pm-<area>.prisma` | `module-route-placement`: a schema file is a module's exactly when its name says so |
 | Release flag | `MODULE_PREVIEW_PM_TENANTS` | U19, D14 |
@@ -392,7 +391,7 @@ one flag: the literals in steps 4 to 6 are gone.
 
 **Deploy 2 (pull request P3): writers.** The grant command and the
 workspace opt-out accept `PM` for a Compliance organization (an audit-edition
-one stays refused, D14, question 836).
+one stays refused, D14, decision 836).
 
 ## 3. Every Islestone subsystem
 
@@ -415,7 +414,7 @@ the gap it must close is named), **Merge** (how is said), **Drop**.
 | Application shell | Sidebar, top chrome, palette, theme, page shells | **Replace.** inflect's `AppShell`, palette and theme; the module's rail from its manifest; the palette's module search through the manifest's `search` provider. |
 | Shared UI | `packages/ui` mirror of `@inflect/ui`, part-B mirror under `src/components/ui` and `src/lib/hooks` | **Drop the mirrors.** The originals are here. Islestone-owned UI (board, timeline, calendar grid, workload grid, editor, canvas) ports to `src/components/pm/`. |
 | Delivery | Dockerfile, release workflow, `deploy/`, backups | **Drop.** inflect's images, release, VM and backups. The `collab` service is added to inflect's compose (A25). |
-| i18n | English only | **Merge.** inflect's next-intl with Bulgarian; question 827. |
+| i18n | English only | **Merge.** inflect's next-intl with Bulgarian; decision 827. |
 
 ### Phase 2: the work core
 
@@ -423,13 +422,13 @@ the gap it must close is named), **Merge** (how is said), **Drop**.
 |---|---|
 | Teams, workflow states, projects, keys, types, work items, sub-items, relations, labels, watchers, links (2.1–2.2) | **Port.** The engine of decision 799. `Comment` becomes `PmComment`. The write queues (`write-queue.ts`), the graph lock, id-order locking, versioned writes and the purge and rebalance jobs come with it. |
 | List, board, detail, My Work (2.3) | **Port**, on `@inflect/ui` directly. |
-| Settings (decision 55) | **Port**, placed by question 822. |
+| Settings (decision 55) | **Port**, placed by decision 822. |
 | Custom fields, saved views (2.4) | **Port.** |
 | Cycles, transitions record, burn-up, rollover; milestones; templates; repeats (2.5) | **Port.** `WorkItemTransition` stays written only by its trigger. |
-| Intake: internal forms, public forms, inbound email through Resend (2.6) | **Port.** Public paths placed by question 823; public forms and inbound email stay off in production. Resend joins `docs/sub-processors.md`. |
+| Intake: internal forms, public forms, inbound email through Resend (2.6) | **Port.** Public paths placed by decision 823; public forms and inbound email stay off in production. Resend joins `docs/sub-processors.md`. |
 | Waiting on, field sets, questions (2.4b) | **Port.** |
 | Search over titles, contents, pages and file names; the Bulgarian configuration (2.7b, 2.7f, 4.1f, 4.4b–c) | **Port.** Module-owned SECURITY DEFINER functions owned by `app_search_definer`, in the `pm` schema; the dictionary in inflect's Postgres image (P7). This repository's `/api/t/<slug>/search` is GRC's fan-out (`src/app-layer/usecases/search.ts`), so the module's search routes stay under `pm` and the palette reaches them through the manifest's `search` provider. |
-| Inbox, preferences, digest, retention (2.7c) | **Merge**, by question 812. |
+| Inbox, preferences, digest, retention (2.7c) | **Merge**, by decision 812. |
 | Mentions, recipient lists (2.7d–e) | **Port.** |
 | Reviews (2.8) | **Port.** |
 
@@ -441,7 +440,7 @@ the gap it must close is named), **Merge** (how is said), **Drop**.
 | Timeline with SVAR React Gantt 2.8.3 (3.1b–c) | **Port**, with `svar-core-only` (MIT core only, the one adapter, `fonts={false}`). |
 | Goals, initiatives, roadmap (3.2) | **Port.** `InitiativeStatus` becomes `PmInitiativeStatus`. |
 | Calendar view (3.3a) | **Port.** |
-| Calendar sync and read-back (3.3b–c) | **Port** for the preview; question 825 asks whether it shares a person's connection with this repository's calendar push (`UserCalendarConnection`, `src/app-layer/usecases/calendar-push-*`) before general availability. |
+| Calendar sync and read-back (3.3b–c) | **Port** for the preview; by decision 825 it is unified with this repository's calendar push (`UserCalendarConnection`, `src/app-layer/usecases/calendar-push-*`) before general availability. |
 | Estimates, time entries, timers, timesheets, rates, export (3.4) | **Port.** `write-excel-file` 4.1.1 arrives pinned. |
 | Capacity, time off, workload, ways to rebalance (3.5) | **Port.** |
 | Analytics, time waiting, forecasting, dashboards (3.6) | **Port.** `Dashboard` and `DashboardWidget` do not collide (this repository's analytics models are snapshots). |
@@ -453,20 +452,20 @@ the gap it must close is named), **Merge** (how is said), **Drop**.
 | Pages and the tree (4.1a) | **Port.** |
 | Collaboration server and editor (4.1b) | **Port.** A new service in inflect's compose (`collab`, 384 MB), routed by inflect's Caddy, its private port unrouted. Nothing here does this today. |
 | Page mentions, comments, versions, export, page search, item rich text (4.1c–g) | **Port.** |
-| Canvas on tldraw 3.15.6 (4.2) | **Port.** One tldraw for the module and the process canvas: this repository's `^3.15.6` is tightened to exactly `3.15.6` (question 828), the watermark stays visible (Islestone's ADR 0001 D3; tldraw's 3.x licence binds the process canvas the same way), and the module's assets are self-hosted as Islestone does. |
+| Canvas on tldraw 3.15.6 (4.2) | **Port.** One tldraw for the module and the process canvas: this repository's `^3.15.6` is tightened to exactly `3.15.6` (decision 828), the watermark stays visible (Islestone's ADR 0001 D3; tldraw's 3.x licence binds the process canvas the same way), and the module's assets are self-hosted as Islestone does. |
 | Live updates: change notices, the stream, live views (4.3a–b) | **Port.** Module-owned, on inflect's Redis, carrying module kinds only. inflect's bell keeps its own stream (`src/app/api/notifications/stream/route.ts`); a tab holding a module page opens two streams. Islestone's notice for the bell (`notification`) is not carried. |
 | Presence (4.3c) | **Port**, on the collaboration server. |
-| Files: storage, file check, uploads, attachments, previews (4.4a–c) | **Merge.** The storage providers are this repository's `src/lib/storage/` (Islestone copied them from here); ClamAV is the one `clamav` service (pinned by digest, question 826); the module keeps `StoredFile`, `Attachment`, `FileUpload`, the held/`files/` split, tus (`@tus/server`, `@uppy/*`), `sharp` thumbnails and PDF.js previews, which this repository's `FileRecord` (GRC's, `evidence.prisma`) and `av-scan.ts` do not provide. |
+| Files: storage, file check, uploads, attachments, previews (4.4a–c) | **Merge.** The storage providers are this repository's `src/lib/storage/` (Islestone copied them from here); ClamAV is the one `clamav` service (pinned by digest, decision 826); the module keeps `StoredFile`, `Attachment`, `FileUpload`, the held/`files/` split, tus (`@tus/server`, `@uppy/*`), `sharp` thumbnails and PDF.js previews, which this repository's `FileRecord` (GRC's, `evidence.prisma`) and `av-scan.ts` do not provide. |
 | Checklists, records, sign-offs, PDFs (4.5) | **Port.** |
-| Electrical design (4.6) | **Port** by default; question 832. |
+| Electrical design (4.6) | **Port** by default; decision 832. |
 
 ### Phase 5: automation and integrations
 
 | Subsystem | Disposition |
 |---|---|
-| Automation engine and builder (5.1) | Question 811. Recommended: **Port** as module-owned (`PmAutomationRule` …), separate from inflect's `AutomationRule`, whose actions (`CREATE_TASK`, `UPDATE_STATUS`) act on GRC records and `Task`. |
-| API keys (5.2a) | **Replace.** inflect's `TenantApiKey` (`iflk_`), with module scopes; Islestone's per-project restriction stays as a module table naming the Platform key (question 824). |
-| Public API v1 and idempotent requests (5.2b) | **Port**, placed under `/api/t/<slug>/pm/v1/` (question 823). |
+| Automation engine and builder (5.1) | Decision 811: **Port** as module-owned (`PmAutomationRule` …), separate from inflect's `AutomationRule`, whose actions (`CREATE_TASK`, `UPDATE_STATUS`) act on GRC records and `Task`. |
+| API keys (5.2a) | **Replace.** inflect's `TenantApiKey` (`iflk_`), with module scopes; Islestone's per-project restriction stays as a module table naming the Platform key (decision 824). |
+| Public API v1 and idempotent requests (5.2b) | **Port**, placed under `/api/t/<slug>/pm/v1/` (decision 823). |
 | Webhooks and signed deliveries (5.2c) | **Port**, on this repository's `src/app-layer/events/webhook-headers.ts` (the same origin). |
 | Slack: connection, linked accounts, previews, channel posts (5.4a–b) | **Port.** Nothing here speaks Slack. Slack joins the sub-processor register. |
 | Comment by email (5.4d) | **Port**, beside inbound intake email. |
@@ -475,15 +474,15 @@ the gap it must close is named), **Merge** (how is said), **Drop**.
 ### What Islestone drops
 
 Islestone's copy of every Platform service named above; its `/api/v1`
-slug-less entry (question 823); its own guards that duplicate inflect's
-(question 814); its `@inflect/ui` mirror; its deployment, release workflow,
+slug-less entry (decision 823); its own guards that duplicate inflect's
+(decision 814); its `@inflect/ui` mirror; its deployment, release workflow,
 backups and Postgres image; its `docs/HANDOFF.md`.
 
 ## 4. The data model in one database
 
 ### The module's own Postgres schema
 
-Recommended (question 808, option A): the module's tables, enums, functions,
+Decided (decision 808, option A): the module's tables, enums, functions,
 triggers and text-search objects live in a Postgres schema `pm`, through
 Prisma's multi-schema support:
 
@@ -525,10 +524,10 @@ so the rule is:
   `WorkflowState`, `Page`, `Checklist`, `TimeEntry`, …);
 - a name this repository already holds in Prisma takes the `Pm` prefix, and
   the physical name equals the Prisma name (no `@@map`, Islestone's ADR 0006
-  rule 3): `PmComment`, `PmInitiativeStatus`, and, if question 811 keeps the
+  rule 3): `PmComment`, `PmInitiativeStatus`, and, if decision 811 keeps the
   module's automation engine, `PmAutomationRule`, `PmAutomationExecution`,
   `PmAutomationActionType`, `PmAutomationExecutionStatus`,
-  `PmAutomationRuleStatus`; if question 812 keeps any notification table of
+  `PmAutomationRuleStatus`; if decision 812 keeps any notification table of
   the module's own, the same;
 - every later module name is checked against the client before its first
   migration (a guard: a model or enum in a `pm-…` file whose name exists in a
@@ -541,8 +540,8 @@ so the rule is:
 | The 26 Platform concepts | Dropped; the module uses inflect's. Islestone's `Role` becomes the module role layer's values (section 5), not a Prisma enum named `Role`. |
 | `Comment` | `PmComment` (work-item and page comments, `bodyJson`, anchors, answers). inflect's `Comment` (GRC's, `comments.prisma`) is untouched. |
 | `InitiativeStatus` | `PmInitiativeStatus`. |
-| The automation family (5 names) | Question 811: `Pm…` if kept, gone if merged. |
-| The notification family (`Notification`, `NotificationType`, `NotificationOutbox`, `EmailNotificationType`, `TenantNotificationSettings`) | Question 812: recommended, the module writes Platform's tables (one bell), adding its types to `NotificationType` and `EmailNotificationType` readers-first, and keeps `PmNotificationPreference` (Islestone's per-type matrix; this repository's `UserNotificationPreference` is a dead model). |
+| The automation family (5 names) | Decision 811: `Pm…` if kept, gone if merged. |
+| The notification family (`Notification`, `NotificationType`, `NotificationOutbox`, `EmailNotificationType`, `TenantNotificationSettings`) | Decision 812: recommended, the module writes Platform's tables (one bell), adding its types to `NotificationType` and `EmailNotificationType` readers-first, and keeps `PmNotificationPreference` (Islestone's per-type matrix; this repository's `UserNotificationPreference` is a dead model). |
 
 ### Reaching Platform tables
 
@@ -565,7 +564,7 @@ so the rule is:
 - **Files**: the module's `StoredFile` is its own; it reads inflect's
   storage provider by name.
 - **Agent runs** (Phase 6): a module key into `WorkflowRun` (6.3's waiting on
-  an agent session) needs the engine's models to be PLATFORM's (question 831).
+  an agent session) needs the engine's models to be PLATFORM's (decision 831).
 - **Purge and erasure**: the tenant purge and a user's erasure walk the `pm`
   schema too (P8), and every module model is classified in
   `docs/data-retention.md` (the `retention-policy-coverage` guard) in the pull
@@ -596,7 +595,7 @@ model TenantModuleRole {
 - The manifest declares the layer: `roles` (the module's role ids in
   seniority order), `permissionsForModuleRole(role)` (the slice of the
   `PermissionSet` holding only the module's domains), `defaultModuleRole(
-  inflectRole)` (question 817) and `systemModuleRole` (what a job's system
+  inflectRole)` (decision 817) and `systemModuleRole` (what a job's system
   context holds).
 - A row cascades with the membership, so removal leaves nothing behind.
   Withdrawing the module leaves the rows; the grant brings them back as they
@@ -638,7 +637,7 @@ GUEST); those read `ctx.moduleRoles.PM` through one helper, `pmRoleOf(ctx)`.
 | `admin.view`, `admin.manage` | `pm_admin.view`, `pm_admin.manage` (the module's configuration) |
 | `admin.tenant_lifecycle` as used by "Allow this file" | `pm_admin.allow_files`, module OWNER only |
 | `admin.members`, `sso`, `scim`, `tenant_lifecycle` (key rotations), `owner_management` | inflect's `admin.*` |
-| `api_keys` | inflect's API keys (question 824) |
+| `api_keys` | inflect's API keys (decision 824) |
 | `agents` | inflect's agent keys (Phase 6) |
 | `billing` | inflect's billing (8.1) |
 
@@ -650,7 +649,7 @@ GUEST); those read `ctx.moduleRoles.PM` through one helper, `pmRoleOf(ctx)`.
 - **Custom roles never carry a layered module's domains.** inflect's
   `validatePermissionsJson` refuses a custom role that sets a `pm_…` key and
   `parsePermissionsJson` never reads one, as for the restricted keys; a module
-  custom role is question 819.
+  custom role is decision 819.
 - **`EXTERNAL_AUDITOR` and `CLIENT` hold no module role**: a CHECK on
   `TenantModuleRole` refuses a row for a confined membership, the writer
   refuses it, and the default for those roles is "none".
@@ -660,13 +659,13 @@ GUEST); those read `ctx.moduleRoles.PM` through one helper, `pmRoleOf(ctx)`.
   `ASSIGNABLE_TENANT_ROLES` leaves it out). A person who is only a guest of the
   module would need an inflect role that reaches nothing else; READER reads all
   of GRC in a Compliance workspace. 8.4 decides a confined inflect role for
-  module guests (question 820).
+  module guests (decision 820).
 
 ### Writers
 
 One usecase, `setMembershipModuleRole` (new: `src/app-layer/usecases/module-roles.ts`),
 behind `PUT /api/t/:slug/admin/members/:membershipId/module-roles` with a
-literal `requirePermission('admin.members')` (question 818): a person, never a
+literal `requirePermission('admin.members')` (decision 818): a person, never a
 key, an agent or a job; the workspace holds the module; the role is one the
 module offers; not GUEST until 8.4; not a confined membership; a move to
 module OWNER needs `admin.owner_management`; conditional on the row's version
@@ -687,7 +686,7 @@ layered module.
   gate, as for CRM; the handler decides the key.
 - The edge's admin gate (`checkAdminAccess`) admits `admin/**` by inflect's
   built-in role, so a module Admin who is inflect's EDITOR could not reach
-  `admin/pm`. Question 822 recommends that a path the module gate classifies
+  `admin/pm`. Decision 822 recommends that a path the module gate classifies
   as a layered module's admin section (`adminSection: true`) is deferred to
   the handler at the edge and in the admin layout, the module gate still
   applying first.
@@ -704,12 +703,12 @@ The two vocabularies are opposite on purpose, and each is right for its own
 engine: Islestone's ADR 0006 bans `Task`, `Issue`, `Ticket`, `CANCELED` (one
 L), "Pass", "Note", "Message" in identifiers and makes "Workflow" mean a
 team's workflow states; this repository's rule is `Task`, never `WorkItem`,
-with `CANCELED`. Inside one repository they coexist by scope (question 815):
+with `CANCELED`. Inside one repository they coexist by scope (decision 815):
 
 - **Islestone's ADR 0006 binds the module**: files the path rule calls `PM`,
   the `pm-…` schema files, the `pm.*` catalogue keys and the module's
   documentation. It moves into this repository as the module's ADR
-  (`docs/pm/adr/0006-vocabulary.md`, question 835), amended: its rule 3 (no
+  (`docs/pm/adr/0006-vocabulary.md`, decision 835), amended: its rule 3 (no
   `@@map`) holds, its rule 8 (ports translate on the way in) applies to
   Platform patterns re-implemented inside the module, and a new rule says that
   a Platform name is used as the Platform spells it where module code calls the
@@ -733,15 +732,15 @@ with `CANCELED`. Inside one repository they coexist by scope (question 815):
 
 | Area | Islestone | Here | Plan |
 |---|---|---|---|
-| PostgreSQL | 17, Debian, pgvector 0.8.7, the Bulgarian dictionary | 16, Alpine, pgvector 0.8.7 | Question 813, recommended: stay on 16 and add the dictionary to this repository's image (P7). Islestone's migrations use no 17-only feature (no `MERGE`, `JSON_TABLE`, `json_value` or `MAINTAIN`; measured). The dictionary's files, their SHA-256 record (`deploy/postgres/dictionary.json`), the MPL-1.1/2.0 record (Islestone's ADR 0007 E10), `PROVENANCE` and `NOTICE` lines and the pin guard come over; `btree_gin` and `btree_gist` join `pg_trgm` and `vector`; the image's tag moves and `ci.yml` builds it. A 16 → 17 upgrade is its own decision, later. |
+| PostgreSQL | 17, Debian, pgvector 0.8.7, the Bulgarian dictionary | 16, Alpine, pgvector 0.8.7 | Decision 813, recommended: stay on 16 and add the dictionary to this repository's image (P7). Islestone's migrations use no 17-only feature (no `MERGE`, `JSON_TABLE`, `json_value` or `MAINTAIN`; measured). The dictionary's files, their SHA-256 record (`deploy/postgres/dictionary.json`), the MPL-1.1/2.0 record (Islestone's ADR 0007 E10), `PROVENANCE` and `NOTICE` lines and the pin guard come over; `btree_gin` and `btree_gist` join `pg_trgm` and `vector`; the image's tag moves and `ci.yml` builds it. A 16 → 17 upgrade is its own decision, later. |
 | Search configuration | Startup and `/api/readyz` refuse a database without it | The module's check joins the web startup (`src/instrumentation.ts`), the worker's (`scripts/worker.ts`) and `/api/readyz` only while the module is enabled for some workspace, so a deployment without the dictionary keeps serving GRC | P7 |
 | Collaboration | `collab` from the worker image, public port under `/collab` through Agrent's Caddy, HMAC-signed private port | none | A25: `collab` service in `deploy/docker-compose.prod.yml` (384 MB, a 256 MB heap), the `/collab` route in `deploy/caddy/Caddyfile`, `COLLAB_INTERNAL_URL` for app and worker, `connect-src` in `src/lib/security/csp.ts`, the service in `deploy/check-drift.sh`, its memory in the capacity budget. The worker image's bundle gains `collab.mjs`. |
-| Storage and ClamAV | local or S3 (GCS's XML API), clamd 1.4.7 by digest, 1.5 GB, `islestone-uploads` staging volume | the same storage code, `clamav/clamav:1.4` by tag, 3 GB | One ClamAV, pinned by digest (question 826); the module's staging volume on app and worker; the bucket is inflect's. |
+| Storage and ClamAV | local or S3 (GCS's XML API), clamd 1.4.7 by digest, 1.5 GB, `islestone-uploads` staging volume | the same storage code, `clamav/clamav:1.4` by tag, 3 GB | One ClamAV, pinned by digest (decision 826); the module's staging volume on app and worker; the bucket is inflect's. |
 | Redis | 7.4, `ioredis` 5.11.1, `noeviction` | 7, `ioredis` ^6.1.1, `noeviction`, `maxmemory 256mb` | The module's Redis code (the change-notice hub and the OAuth states' single-use claims) is ported to ioredis 6. Its channels are prefixed `pm:`. The 256 MB ceiling is measured against the module's load before the internal preview (A41). |
-| Pins | every dependency exact | 159 of 170 ranged | Question 828, recommended: the module's new dependencies arrive exact (`@hocuspocus/server`, `@hocuspocus/provider`, `yjs`, `@svar-ui/react-gantt`, `@tus/server`, `@uppy/core`, `@uppy/tus`, `pdfjs-dist`, `sharp`, `file-type`, `@dagrejs/dagre`, `write-excel-file`, `diff`), tldraw tightened to exactly 3.15.6; the rest of this repository's ranges are not changed here. |
-| Licence gate | allowlist, exemptions backed by an ADR | `license-checker` denylist | Question 829. |
+| Pins | every dependency exact | 159 of 170 ranged | Decision 828, recommended: the module's new dependencies arrive exact (`@hocuspocus/server`, `@hocuspocus/provider`, `yjs`, `@svar-ui/react-gantt`, `@tus/server`, `@uppy/core`, `@uppy/tus`, `pdfjs-dist`, `sharp`, `file-type`, `@dagrejs/dagre`, `write-excel-file`, `diff`), tldraw tightened to exactly 3.15.6; the rest of this repository's ranges are not changed here. |
+| Licence gate | allowlist, exemptions backed by an ADR | `license-checker` denylist | Decision 829. |
 | Provenance | `PROVENANCE.md`, `NOTICE` | `NOTICE` only | The module's third-party material (SVAR, tldraw's exemptions, dagre, PDF.js, the bgOffice dictionary, code copied from MIT projects, pattern-only rows) comes with its rows into a new `PROVENANCE.md` here; the rows for files Islestone copied from this repository do not, since that code is home. |
-| CI | `Performance (10k)`, the nightly concurrency stress, isolation and fuzz runs | its own `ci.yml`, perf and load jobs | Question 830. |
+| CI | `Performance (10k)`, the nightly concurrency stress, isolation and fuzz runs | its own `ci.yml`, perf and load jobs | Decision 830. |
 | Deployment | `/opt/islestone` on `agrent` | `/opt/inflect` on `inflect-compliance` | The module runs in inflect's app, worker and `collab`. No new VM. |
 
 ## Roadmap (future direction)
@@ -764,16 +763,16 @@ and its behaviour tests ported from Islestone.
 | PR | Scope | Size | Depends on | Checks it adds or changes |
 |---|---|---|---|---|
 | I0 | This map | S | — | docs-accuracy, classification |
-| P1 | D11 reversed: module-contracts D11, `module-task-engine` (`SEPARATE_WORK_ENGINES`), `module-boundaries` task entries `exceptFor`, `task-repository-seam` scope, CLAUDE.md | S | I0, question 809 | Fixtures: a `pm-…` schema may hold `WorkItem`; a `crm` one may not; PM code touching a task table or importing the task usecases fails |
-| P2 | The module set, deploy 1: `PM` in `GrantedModule`, every reader, data-driven lists, ownership map, `Task.sourceModule` refuses `PM` | M | P1, question 807 | module-gate rows for `pm`; legacy baseline refuses every profile under `pm`; registry equals disk |
+| P1 | D11 reversed: module-contracts D11, `module-task-engine` (`SEPARATE_WORK_ENGINES`), `module-boundaries` task entries `exceptFor`, `task-repository-seam` scope, CLAUDE.md | S | I0, decision 809 | Fixtures: a `pm-…` schema may hold `WorkItem`; a `crm` one may not; PM code touching a task table or importing the task usecases fails |
+| P2 | The module set, deploy 1: `PM` in `GrantedModule`, every reader, data-driven lists, ownership map, `Task.sourceModule` refuses `PM` | M | P1, decision 807 | module-gate rows for `pm`; legacy baseline refuses every profile under `pm`; registry equals disk |
 | P3 | The module set, deploy 2: grant and opt-out accept `PM` | S | P2 deployed | Grant round trip; audit-edition refusal |
-| P4 | Role layer, deploy 1: `TenantModuleRole`, `withModuleRoles` in every resolver, the module domains in `PermissionSet`, custom roles refuse them, `moduleRoles` on the context | M–L | P2, questions 817 to 819 | Resolution property tests; one resolver path; custom-role refusal; confined-role CHECK |
-| P5 | Role layer, deploy 2: the writer, the members page column, the census | M | P4 deployed, question 818 | Writer census; audit row by id; version conflict |
-| P6 | The `pm` Postgres schema: `schemas`, `@@schema` on every declaration, the twelve files that assume `public` widened | L (mechanical), SIGNIFICANT | P2, question 808 | RLS coverage and drift over both schemas; a guard that module raw SQL qualifies `pm` |
-| P7 | Postgres image: the dictionary, `btree_gin`, `btree_gist`; the search configuration in `pm`; the conditional startup and readiness checks | M, SIGNIFICANT | P6, question 813 | Dictionary pin guard; image pin; configuration fixtures |
-| P8 | Platform hooks: member removal, tenant purge and user erasure across schemas, the edge and admin layout defer a layered module's admin section | M, SIGNIFICANT | P4, P6, question 822 | Removal with a module row naming the member; purge leaves nothing in `pm`; edge cases for `admin/pm` |
-| P9 | Notifications: `readAt`, `archivedAt`, the module's types readers-first, the bell's module rows | M | P2, question 812 | Enum isolation; bell hides a module's rows where it is not held |
-| P10 | Agent engine models' ownership: `agentic.prisma` and `knowledge.prisma` models the engine shares become PLATFORM in the map | S | question 831 | `module-data-access` and `module-schema-relations` stay green with the module's keys |
+| P4 | Role layer, deploy 1: `TenantModuleRole`, `withModuleRoles` in every resolver, the module domains in `PermissionSet`, custom roles refuse them, `moduleRoles` on the context | M–L | P2, decisions 817 to 819 | Resolution property tests; one resolver path; custom-role refusal; confined-role CHECK |
+| P5 | Role layer, deploy 2: the writer, the members page column, the census | M | P4 deployed, decision 818 | Writer census; audit row by id; version conflict |
+| P6 | The `pm` Postgres schema: `schemas`, `@@schema` on every declaration, the twelve files that assume `public` widened | L (mechanical), SIGNIFICANT | P2, decision 808 | RLS coverage and drift over both schemas; a guard that module raw SQL qualifies `pm` |
+| P7 | Postgres image: the dictionary, `btree_gin`, `btree_gist`; the search configuration in `pm`; the conditional startup and readiness checks | M, SIGNIFICANT | P6, decision 813 | Dictionary pin guard; image pin; configuration fixtures |
+| P8 | Platform hooks: member removal, tenant purge and user erasure across schemas, the edge and admin layout defer a layered module's admin section | M, SIGNIFICANT | P4, P6, decision 822 | Removal with a module row naming the member; purge leaves nothing in `pm`; edge cases for `admin/pm` |
+| P9 | Notifications: `readAt`, `archivedAt`, the module's types readers-first, the bell's module rows | M | P2, decision 812 | Enum isolation; bell hides a module's rows where it is not held |
+| P10 | Agent engine models' ownership: `agentic.prisma` and `knowledge.prisma` models the engine shares become PLATFORM in the map | S | decision 831 | `module-data-access` and `module-schema-relations` stay green with the module's keys |
 
 P9 and P10 are needed only by A12 and Phase 6 respectively, and may land later.
 
@@ -782,8 +781,8 @@ P9 and P10 are needed only by A12 and Phase 6 respectively, and may land later.
 | PR | Scope | Size | Depends on |
 |---|---|---|---|
 | F1 | Skeleton: `src/lib/modules/pm/` (manifest with sections, `agent-tools.ts` empty, `jobs.ts` empty), the home page and access probe, the rail, the schema file convention, the module copy namespace | S | P3, P6 |
-| F2 | Module infrastructure: the write queues, the clock seam (`todayClock`), the item-text sanitiser extension, the change-notice collector and stream (Islestone's 4.3a core, moved forward so every later writer records its notices as it lands), the module's Redis channels, the guards of question 814's first group, the name-collision guard, the raw-SQL qualification guard | M | F1 |
-| F3 | The module's perf project: the scale seed's skeleton and the plan-check harness for `pm` tables (question 830) | M | F2 |
+| F2 | Module infrastructure: the write queues, the clock seam (`todayClock`), the item-text sanitiser extension, the change-notice collector and stream (Islestone's 4.3a core, moved forward so every later writer records its notices as it lands), the module's Redis channels, the guards of decision 814's first group, the name-collision guard, the raw-SQL qualification guard | M | F1 |
+| F3 | The module's perf project: the scale seed's skeleton and the plan-check harness for `pm` tables (decision 830) | M | F2 |
 
 **Feature areas, in Islestone's build order.** Each row names the Islestone
 sub-phases it brings and its rough size.
@@ -833,7 +832,7 @@ sub-phases it brings and its rough size.
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
 | H | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran | — | M |
 
-Question 816 asks whether this order holds. The internal preview can start
+Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.
 
 ### Islestone's remaining phases inside the module
@@ -847,15 +846,15 @@ What this repository already holds for each, from the research:
 | 5.5c Linear | — | Built in A40 on the ported framework |
 | 6.1 Engine | High | Not ported: the module runs on this repository's engine (Tool Runner, static driver, Flue, caps, budgets, kill switch, the AI guard, the decision log). Islestone's 6.1 map (`docs/porting/maps/6.1.md`) and its renames (`AgentRun`, `Agent`) are superseded. |
 | 6.2 MCP and proposals | Medium–high | The MCP server, funnel and proposal queue are this repository's. The module declares its tools in `src/lib/modules/pm/agent-tools.ts`; D13 offers module read tools only, so a propose tool for a module (a proposed work-item change) is a Platform change to D13's seam. The tools themselves are new. |
-| 6.3 Agents as delegates | Low–medium | Islestone's ADR 0003 (an agent works as a delegate of an accountable person; writes through proposals unless a workspace owner raises a rung and the item's assignee started the session) is module design on Platform proposals and rungs. Waiting on an agent session needs a module key into the engine's run table (question 831). |
+| 6.3 Agents as delegates | Low–medium | Islestone's ADR 0003 (an agent works as a delegate of an accountable person; writes through proposals unless a workspace owner raises a rung and the item's assignee started the session) is module design on Platform proposals and rungs. Waiting on an agent session needs a module key into the engine's run table (decision 831). |
 | 6.4 Assistant | Medium | This repository's assistant surface, given the module's tools and context. |
-| 6.5 Knowledge | Medium | This repository's knowledge store (pgvector, `tei-embed`), with the module's pages and items as sources; its models are GRC's today (question 831). |
+| 6.5 Knowledge | Medium | This repository's knowledge store (pgvector, `tei-embed`), with the module's pages and items as sources; its models are GRC's today (decision 831). |
 | 6.6 Evaluation | Medium–high | This repository's evaluation records, skills and mount gate. |
 | Phase 7 | 10 to 15 % | Built as module features on Phase 6 (plan generation, triage, natural-language views, digests, rescheduling proposals on the scheduling engine, meetings to actions, MCP Apps, drafted answers). |
 | 8.1 Billing | Medium | This repository's Stripe billing and `PLAN_LIMITS`; per-module plans are a gap. |
 | 8.2 Onboarding | Low | Module work. |
 | 8.3 SSO, SCIM, Entra, organizations | High | Already here; nothing to build for the module beyond module roles in group mappings, if wanted. |
-| 8.4 Sharing and guests | Low | The module GUEST and a confined inflect role (question 820), public read-only roadmap links. |
+| 8.4 Sharing and guests | Low | The module GUEST and a confined inflect role (decision 820), public read-only roadmap links. |
 | 8.5 Reach | Low | Module work; Bulgarian is already here. |
 | 8.6 Documentation | High | This repository's help and developer sites; the module's guides under `docs/user/guide/…` and its manifests. |
 | 9 Launch | — | The module's general availability: the release flag removed (a reviewed change to `tenant-modules.ts`, D14) |
@@ -864,7 +863,7 @@ What this repository already holds for each, from the research:
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
    follow-up merge, Islestone's `main` takes nothing but what the move needs.
-2. **The deployment** (decision 800, "once the module ships"; question 833
+2. **The deployment** (decision 800, "once the module ships"; decision 833
    asks which moment): on `agrent`, stop and remove the Compose project
    `islestone` in `/opt/islestone`, remove `/opt/caddy-sites/islestone.caddy`
    and reload Agrent's Caddy after `caddy validate`, take one last backup and
@@ -872,7 +871,7 @@ What this repository already holds for each, from the research:
    route and the Google and Microsoft calendar redirect URIs, and remove the
    GHCR packages `islestone`, `islestone-worker` and `islestone-postgres` once
    nothing pulls them.
-3. **The domain** `islestone.cloud`: question 834.
+3. **The domain** `islestone.cloud`: decision 834.
 4. **The repository**: archived on GitHub, read-only, once every built
    Islestone feature is ported (A41), so the porting rows here can cite its
    commits. Its ADRs and feature docs come here as the module's (question
@@ -898,17 +897,19 @@ What this repository already holds for each, from the research:
    changes them; a conflict with a Platform rule is a question for the owner,
    not a silent choice.
 
-## Questions for the owner
+## Decided by the owner (807 to 836)
 
-Numbered in Islestone's sequence from 807 (803 to 806 are taken). Each has a
-recommendation.
+The owner answered all thirty questions on 2026-12-17, each on its
+recommendation (decisions 807 to 836, numbered in Islestone's sequence; 803 to
+806 are Islestone's own). The options are kept as the record of what was
+weighed; the decision is the option marked under each.
 
 **807. The module's name and root.**
 - A. Product name "Islestone", root `pm` (enum `PM`, domains `pm_…`, jobs
   `pm-…`, schema `pm`, Prisma prefix `Pm`).
 - B. Root `islestone` (prefix `Islestone`).
 - C. Root `projects`.
-- *Recommended: A.* `work` was the natural word and collides with 16 files;
+- *Decided, as recommended: A.* `work` was the natural word and collides with 16 files;
   `projects` doubles Islestone's own projects page in every URL; `islestone`
   is unambiguous but makes every prefixed name long. The product keeps its
   name in the switcher either way.
@@ -919,7 +920,7 @@ recommendation.
 - B. `public`, every module model prefixed `Pm`.
 - C. `public`, only names already taken prefixed, including the two physical
   collisions (`PmWorkItemType`, `PmWorkItemPriority`).
-- *Recommended: A.* It removes the physical collisions without renaming
+- *Decided, as recommended: A.* It removes the physical collisions without renaming
   Islestone's vocabulary, keeps the module's objects apart for purge, backup
   and review, and costs one mechanical pull request. C is the cheaper
   fallback.
@@ -928,7 +929,7 @@ recommendation.
 - A. Yes: the look-alike rule stays for every schema file but the module's,
   which is exempt by name and by decision 799.
 - B. No: the rule goes entirely; each future module decides its engine.
-- *Recommended: A.* CRM's and ERP's plans are written on `Task` and their
+- *Decided, as recommended: A.* CRM's and ERP's plans are written on `Task` and their
   work is half built on it; a rule that held them silently stopping would let a
   CRM follow-up model in unnoticed.
 
@@ -938,7 +939,7 @@ inflect record (a GRC control, a CRM account) during the move?
   both directions, decided then.
 - B. Now: a `TaskLinkEntityType` for work items and a `WorkItemLink` type for
   inflect records.
-- *Recommended: A.* No current journey needs it, and B would couple the two
+- *Decided, as recommended: A.* No current journey needs it, and B would couple the two
   engines decision 799 keeps apart.
 
 **811. Automation engines.**
@@ -947,7 +948,7 @@ inflect record (a GRC control, a CRM account) during the move?
 - B. Merge into inflect's `AutomationRule`, adding the module's triggers and
   actions.
 - C. Replace Islestone's with inflect's as it is.
-- *Recommended: A.* inflect's actions act on GRC records and `Task`;
+- *Decided, as recommended: A.* inflect's actions act on GRC records and `Task`;
   Islestone's act on work items, with chains, schedules, a watchdog and
   limits of its own (ADR 0019). Merging is a separate decision once both are in
   one place.
@@ -960,13 +961,13 @@ inflect record (a GRC control, a CRM account) during the move?
 - B. The module keeps its own tables and its own bell (two bells).
 - C. The module uses inflect's notifications as they are (no Done, no
   per-type preferences, no digest).
-- *Recommended: A.* One bell per person; nothing of Islestone's Inbox is lost;
+- *Decided, as recommended: A.* One bell per person; nothing of Islestone's Inbox is lost;
   GRC's bell gains read and done states it lacks.
 
 **813. PostgreSQL version.**
 - A. Stay on 16; add the Bulgarian dictionary to this repository's image.
 - B. Upgrade to 17 first, then add the dictionary.
-- *Recommended: A.* Islestone uses no 17-only feature (measured); a major
+- *Decided, as recommended: A.* Islestone uses no 17-only feature (measured); a major
   upgrade of production's database is its own change with its own drill.
 
 **814. Which of Islestone's guards come over.**
@@ -978,7 +979,7 @@ inflect record (a GRC control, a CRM account) during the move?
   stack, CSP, secrets, RLS migrations, env boundary and the rest) are dropped.
 - B. All 146, scoped to `pm`.
 - C. None; rely on this repository's.
-- *Recommended: A,* each area's guards in that area's pull request, so a
+- *Decided, as recommended: A,* each area's guards in that area's pull request, so a
   guard arrives with the code it holds.
 
 **815. The vocabulary's scope.**
@@ -986,7 +987,7 @@ inflect record (a GRC control, a CRM account) during the move?
   docs; this repository's rules bind everything else; Platform names are used
   as the Platform spells them.
 - B. One vocabulary for the whole repository.
-- *Recommended: A.* The two engines are separate by 799, and their words are
+- *Decided, as recommended: A.* The two engines are separate by 799, and their words are
   each right for their own engine.
 
 **816. The order of feature areas.**
@@ -994,7 +995,7 @@ inflect record (a GRC control, a CRM account) during the move?
   (F2); the internal preview from A4.
 - B. Pages and the canvas before planning and time.
 - C. Phase 5 integrations before Phase 4.
-- *Recommended: A.* Each area's dependencies are already satisfied in that
+- *Decided, as recommended: A.* Each area's dependencies are already satisfied in that
   order, and the map follows how each was built and tested.
 
 **817. A member with no module role row.**
@@ -1002,34 +1003,34 @@ inflect record (a GRC control, a CRM account) during the move?
   ADMIN, EDITOR → MEMBER, READER and AUDITOR → VIEWER, AI_ADMIN,
   EXTERNAL_AUDITOR and CLIENT → none; a row overrides it, except for OWNER.
 - B. No access until a row is written.
-- *Recommended: A.* A workspace that buys the module works at once; an admin
+- *Decided, as recommended: A.* A workspace that buys the module works at once; an admin
   narrows or widens per person.
 
 **818. Who sets module roles.**
 - A. A holder of `admin.members`; module OWNER only with
   `admin.owner_management`.
 - B. Also the module's own Admins (`pm_admin.manage`), for Member and Viewer.
-- *Recommended: A* for the preview: one place manages people. B can follow.
+- *Decided, as recommended: A* for the preview: one place manages people. B can follow.
 
 **819. Custom roles for the module.**
 - A. inflect's custom roles never carry the module's domains; module custom
   roles wait until a customer needs one.
 - B. Port Islestone's custom roles now, as `PmCustomRole` on a module base
   role.
-- *Recommended: A.*
+- *Decided, as recommended: A.*
 
 **820. Guests.**
 - A. The module GUEST stays unassignable until 8.4; 8.4 decides a confined
   inflect role for module guests, beside EXTERNAL_AUDITOR and CLIENT.
 - B. A module guest is an inflect READER.
-- *Recommended: A.* A READER reads all of GRC in a Compliance workspace.
+- *Decided, as recommended: A.* A READER reads all of GRC in a Compliance workspace.
 
 **821. inflect's Tasks list in a workspace that holds only the module.**
 - A. Reachable by its URL (D2 lists tasks as a Platform surface), not shown in
   the module's rail.
 - B. Shown in the navigation beside My Work.
 - C. Removed from the Platform surfaces of such a workspace.
-- *Recommended: A.* Nothing writes an inflect task there, and two "my work"
+- *Decided, as recommended: A.* Nothing writes an inflect task there, and two "my work"
   lists in one rail confuse.
 
 **822. Where the module's settings live (D12 and 802 meet).**
@@ -1038,7 +1039,7 @@ inflect record (a GRC control, a CRM account) during the move?
 - B. In the console, reachable only by inflect OWNER and ADMIN (D12 as it is;
   the module's Admin role then configures nothing).
 - C. Under `/pm/settings` (amends U24 and its guard).
-- *Recommended: A.* One console, and the module's Admin role keeps its
+- *Decided, as recommended: A.* One console, and the module's Admin role keeps its
   meaning. It changes the edge (SIGNIFICANT).
 
 **823. The module's routes outside the workspace tree.**
@@ -1047,7 +1048,7 @@ inflect record (a GRC control, a CRM account) during the move?
   `/pm-forms/[publicId]`; the public API under `/api/t/<slug>/pm/v1/…` on
   inflect's `iflk_` keys.
 - B. Keep `/api/v1/…` with the workspace taken from the key.
-- *Recommended: A.* The module gate refuses a `pm` root outside the workspace
+- *Decided, as recommended: A.* The module gate refuses a `pm` root outside the workspace
   tree; a key here already reaches `/api/t/**` through the edge's API-key
   path; there are no API customers to keep (decision 800).
 
@@ -1055,33 +1056,33 @@ inflect record (a GRC control, a CRM account) during the move?
 - A. inflect's keys with module scopes; a module table restricts a key to
   projects.
 - B. The module keeps its own keys.
-- *Recommended: A.*
+- *Decided, as recommended: A.*
 
 **825. Calendar connections.**
 - A. Port the module's calendar sync as it is for the preview; before general
   availability, one connection per person serves both this repository's
   calendar push and the module's.
 - B. Rebuild the module's sync on this repository's connection now.
-- *Recommended: A.* Both are off in production; unifying them is easier once
+- *Decided, as recommended: A.* Both are off in production; unifying them is easier once
   both are here.
 
 **826. ClamAV.**
 - A. One ClamAV, pinned by digest at 1.4.7, used by both.
 - B. A second ClamAV for the module.
-- *Recommended: A.*
+- *Decided, as recommended: A.*
 
 **827. Bulgarian copy.**
 - A. Each area's pull request translates its keys (about 5,800 in all).
 - B. A temporary exemption list for `pm.*` keys while the module is in
   preview.
-- *Recommended: A.* The guard exists because untranslated values shipped
+- *Decided, as recommended: A.* The guard exists because untranslated values shipped
   unnoticed; an exemption list of thousands of keys would be the same defect.
 
 **828. Exact versions.**
 - A. The module's new dependencies arrive exact, tldraw tightened to exactly
   3.15.6; the rest unchanged.
 - B. Follow this repository's ranges.
-- *Recommended: A.* tldraw's licence holds at the version its exemption names;
+- *Decided, as recommended: A.* tldraw's licence holds at the version its exemption names;
   the collaboration packages move together or break.
 
 **829. The licence check.**
@@ -1089,14 +1090,14 @@ inflect record (a GRC control, a CRM account) during the move?
   licence in its pull request and in the new `PROVENANCE.md`; tldraw's
   exemption record comes over.
 - B. Adopt Islestone's allowlist gate for the whole repository.
-- *Recommended: A* now, B as its own change.
+- *Decided, as recommended: A* now, B as its own change.
 
 **830. Islestone's performance harness.**
 - A. Bring the plan checks, the statements per request and the scale seed for
   the module (F3, A41), run nightly; latency budgets later.
 - B. Bring all of it, enforced on every pull request.
 - C. Drop it.
-- *Recommended: A.* The checks found real defects (F1 to F4) and the seed
+- *Decided, as recommended: A.* The checks found real defects (F1 to F4) and the seed
   makes each area's plans measurable.
 
 **831. The agent engine's models.**
@@ -1104,13 +1105,13 @@ inflect record (a GRC control, a CRM account) during the move?
   the ownership map (D13 already calls the engine Platform's), so the module
   may key to them.
 - B. Keep them GRC's and grant each module key by name.
-- *Recommended: A.*
+- *Decided, as recommended: A.*
 
 **832. Electrical design.**
 - A. Port it in the module's order (A34).
 - B. Postpone it until a customer asks.
 - C. Drop it.
-- *Recommended: A,* unless the owner no longer wants it: it is built and
+- *Decided, as recommended: A,* unless the owner no longer wants it: it is built and
   tested.
 
 **833. When Islestone's deployment is retired.** Decision 800 says "once
@@ -1119,25 +1120,25 @@ the module ships"; this asks which moment that is.
   settings).
 - B. When every built Islestone feature is ported (after A41).
 - C. At once, after the in-flight merges: it holds no data and serves nobody.
-- *Recommended: A.* It keeps a running Islestone to compare against while the
+- *Decided, as recommended: A.* It keeps a running Islestone to compare against while the
   core moves, and frees the shared VM's memory as soon as the module can be
   used. C is possible, since nothing depends on it.
 
 **834. The domain `islestone.cloud`.**
 - A. Keep it, redirecting to this application's sign-in.
 - B. Let it lapse.
-- *Recommended: A,* while the product keeps the name.
+- *Decided, as recommended: A,* while the product keeps the name.
 
 **835. Islestone's ADRs and documentation.**
 - A. Move them as the module's (`docs/pm/adr/`, `docs/pm/…`) with the area
   that needs each, amended where this repository changes them; the archive
   keeps the originals.
 - B. Leave them in the archived repository.
-- *Recommended: A.* The module's rules have to be readable where the code is.
+- *Decided, as recommended: A.* The module's rules have to be readable where the code is.
 
 **836. Module combinations (U16).**
 - A. The module alone in an `EXPLICIT` organization; the module with GRC in a
   legacy Compliance organization, by grant; never in an audit-edition
   workspace; with CRM or ERP only after U16 is decided for them.
 - B. The module alone only.
-- *Recommended: A.*
+- *Decided, as recommended: A.*
