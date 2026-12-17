@@ -712,6 +712,20 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/invoice-intents.ts reads one entry\'s references newest first (equality on tenantId and ' +
         'intentId, take 50), served by [tenantId, intentId, state]; invoice-links.ts finds a number effective ' +
         'elsewhere by [tenantId, externalReferenceKey, state] and a replayed command by the unique [tenantId, commandId].',
+    CrmAccountingConnection:
+        'usecases/crm/accounting-connections.ts lists a workspace\'s connections (equality on tenantId, at most 20 ' +
+        'rows by a creation limit, ORDER BY connectionLabel, take 20); the label is checked by the unique ' +
+        '[tenantId, connectionLabelKey] and the workspace\'s rows are served by [tenantId, createdAt].',
+    CrmAccountingCustomerLink:
+        'usecases/crm/accounting-links.ts lists one connection\'s links (equality on tenantId, connectionId and ' +
+        'state, keyset paged by linkedAt and id, take 101), served by [tenantId, connectionId, state]; one account\'s ' +
+        'link is read through the partial unique effective index and [tenantId, accountId], a replayed command by the ' +
+        'unique [tenantId, commandId].',
+    CrmAccountingItemLink:
+        'usecases/crm/accounting-links.ts lists one connection\'s item links (equality on tenantId, connectionId and ' +
+        'state, keyset paged by linkedAt and id, take 101), served by [tenantId, connectionId, state]; one product\'s ' +
+        'link is read through the partial unique effective index and [tenantId, productId], a replayed command by the ' +
+        'unique [tenantId, commandId].',
     CrmInvoiceIntentEvent:
         'usecases/crm/invoice-intents.ts reads one entry\'s history in order (equality on tenantId and intentId, ORDER ' +
         'BY toVersion, take 500), served by the unique [tenantId, intentId, toVersion]; a replayed command is read by ' +

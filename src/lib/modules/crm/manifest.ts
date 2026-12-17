@@ -38,6 +38,9 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/deals',
         'crm/deals/[dealId]',
         'crm/deals/[dealId]/moves',
+        'crm/finance/accounting',
+        'crm/finance/accounting/[connectionId]/links',
+        'crm/finance/accounting/[connectionId]/provider-records',
         'crm/finance/handoffs',
         'crm/finance/handoffs/[batchId]',
         'crm/finance/handoffs/[batchId]/download',
@@ -103,6 +106,9 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
     // settings (P06.1): the sales manager's, `crm.team_manage`.
     adminPages: ['admin/crm', 'admin/crm/products', 'admin/crm/quote-settings'],
     adminApis: [
+        'admin/crm/accounting-connections',
+        'admin/crm/accounting-connections/[connectionId]',
+        'admin/crm/accounting-connections/[connectionId]/capability-check',
         'admin/crm/pipelines',
         'admin/crm/pipelines/[pipelineId]/stage-order',
         'admin/crm/pipelines/[pipelineId]/stages',

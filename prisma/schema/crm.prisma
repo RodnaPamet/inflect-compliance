@@ -45,6 +45,7 @@ model CrmAccount {
   importAliases  CrmImportAlias[]
   deals          CrmDeal[]
   privateNotes   CrmPrivateNote[]
+  accountingLinks CrmAccountingCustomerLink[]
 
   @@unique([tenantId, id])
   @@index([tenantId, updatedAt])
@@ -707,8 +708,9 @@ model CrmProduct {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  lines  CrmQuoteLine[]
+  tenant          Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines           CrmQuoteLine[]
+  accountingLinks CrmAccountingItemLink[]
 
   @@unique([tenantId, id])
   @@index([tenantId, active, productNameKey])
@@ -1244,4 +1246,116 @@ model CrmInvoiceLink {
   @@unique([tenantId, commandId])
   @@index([tenantId, intentId, state])
   @@index([tenantId, externalReferenceKey, state])
+}
+
+/// An accounting book finance connects CRM to (P07.2): a provider and finance's
+/// own label for it (unique per workspace). It holds no credential: this
+/// deployment collects none. A connection READS the book (customers, items,
+/// templates, invoices by number) through the provider adapter
+/// (`src/lib/crm/accounting/`); NULA is not contacted from here, so its reads
+/// answer unreachable. `writesEnabled` (issuing invoices, P07.3) is off by
+/// default, and a CHECK admits it only on the synthetic test company
+/// (FIXTURE), after a capability check that passed, while the connection is
+/// in use. Disabling keeps its links. Never deleted by the application.
+model CrmAccountingConnection {
+  id                        String                @id @default(cuid())
+  tenantId                  String
+  provider                  CrmAccountingProvider
+  /// As finance named it, and its folded key (unique per workspace).
+  connectionLabel           String
+  connectionLabelKey        String
+  writesEnabled             Boolean               @default(false)
+  /// The latest capability check: when, by whom, its outcome (`PASSED`,
+  /// `FAILED`, `BLOCKED`) and one result per check
+  /// (`[{ checkId, outcome, code }]`).
+  capabilityCheckedAt       DateTime?
+  capabilityCheckedByUserId String?
+  capabilityOutcome         String?
+  capabilityResultsJson     Json?
+  /// When finance stopped using it, and who. A disabled connection reads
+  /// nothing, issues nothing and takes no new link.
+  disabledAt                DateTime?
+  disabledByUserId          String?
+  /// Optimistic concurrency: every change names the version it read.
+  version                   Int                   @default(1)
+  createdByUserId           String
+  createdAt                 DateTime              @default(now())
+  updatedAt                 DateTime              @updatedAt
+
+  tenant        Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customerLinks CrmAccountingCustomerLink[]
+  itemLinks     CrmAccountingItemLink[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, connectionLabelKey])
+  @@index([tenantId, createdAt])
+}
+
+/// A CRM account's customer in a connected book (P07.2): the customer's
+/// numeric id there. One EFFECTIVE link per account and per customer id on a
+/// connection (partial uniques); linking again RETIRES the link it replaces,
+/// unlinking retires it, and nothing is deleted, so which customer an invoice
+/// was issued to stays answerable. PROVIDER_CHECKED: the book answered with
+/// that customer when it was linked; TYPED: the book could not be read and
+/// finance typed the id. Only the state and the retirement's stamps move
+/// (trigger). The provider's names are not copied here.
+model CrmAccountingCustomerLink {
+  id                 String                 @id @default(cuid())
+  tenantId           String
+  connectionId       String
+  accountId          String
+  externalCustomerId String
+  linkBasis          String
+  state              CrmAccountingLinkState @default(EFFECTIVE)
+  linkedByUserId     String
+  linkedAt           DateTime               @default(now())
+  /// The retirement: who, when, why (`REPLACED`, `UNLINKED`) and the command
+  /// that did it (an unlink's own command id, or the replacing link's).
+  retiredByUserId    String?
+  retiredAt          DateTime?
+  retireReasonCode   String?
+  retiredCommandId   String?
+  /// The caller's command id for the link, unique per workspace.
+  commandId          String
+  commandFingerprint String
+
+  tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmAccountingConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+  account    CrmAccount              @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, connectionId, state])
+  @@index([tenantId, accountId])
+}
+
+/// A CRM product's item in a connected book (P07.2), with the same rules as
+/// a customer link: one EFFECTIVE link per product and per item id on a
+/// connection, retired rather than deleted. A quote line with no product, or
+/// a product with no link, is issued by its description alone.
+model CrmAccountingItemLink {
+  id                 String                 @id @default(cuid())
+  tenantId           String
+  connectionId       String
+  productId          String
+  externalItemId     String
+  linkBasis          String
+  state              CrmAccountingLinkState @default(EFFECTIVE)
+  linkedByUserId     String
+  linkedAt           DateTime               @default(now())
+  retiredByUserId    String?
+  retiredAt          DateTime?
+  retireReasonCode   String?
+  retiredCommandId   String?
+  commandId          String
+  commandFingerprint String
+
+  tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection CrmAccountingConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+  product    CrmProduct              @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, connectionId, state])
+  @@index([tenantId, productId])
 }

@@ -98,6 +98,11 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/products/route.ts',
     'admin/crm/products/[productId]/route.ts',
     'admin/crm/quote-settings/route.ts',
+    // CRM's accounting connections (P07.2), the same section on finance's key,
+    // `crm.finance_review` (OWNER and ADMIN by default, never an API key).
+    'admin/crm/accounting-connections/route.ts',
+    'admin/crm/accounting-connections/[connectionId]/route.ts',
+    'admin/crm/accounting-connections/[connectionId]/capability-check/route.ts',
     // /admin/* routes
     'admin/members/route.ts',
     'admin/members/[membershipId]/route.ts',

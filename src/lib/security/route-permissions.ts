@@ -274,6 +274,19 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'settings; it changes no one\'s interface language.',
     },
 
+    // ── CRM's accounting connections (Inflect Business P07.2) ──
+    // Before the section's catch-all below: matching is first-wins, and that
+    // rule names the sales manager's key.
+    {
+        path: new RegExp(`^${T}\\/admin\\/crm\\/accounting-connections(\\/.*)?$`),
+        permission: 'crm.finance_review',
+        note:
+            'The books finance connects CRM to, and their capability checks. ' +
+            'Finance\'s key, held by a person and never by an API key, which ' +
+            'every usecase behind these routes asserts too. Behind the module ' +
+            'gate, like the rest of the section.',
+    },
+
     // ── CRM's section of the admin console (Inflect Business P04.2b, U24) ──
     {
         path: new RegExp(`^${T}\\/admin\\/crm(-[^/]+)?(\\/.*)?$`),

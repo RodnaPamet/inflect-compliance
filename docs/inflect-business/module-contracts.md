@@ -240,6 +240,16 @@ stays isolated, and what each module may assume about the others.
   already names, waits in review for finance's decision instead of replacing
   anything. CRM issues no fiscal document, submits nothing to a tax
   authority and calls no accounting product.
+- **CRM maps its records to external books, read only (P07.2).** Finance
+  connects a book (a provider and a name; no credential is collected),
+  checks what it answers, and links each CRM account to the book's numeric
+  customer id and each product to its item id, one effective link per record
+  and per external id on a connection, retired and never deleted. The only
+  book that answers is a synthetic test company inside Inflect, in the
+  provider's documented shapes; a real provider is never contacted, so its
+  checks are blocked and its ids are recorded as typed. Issuing through a
+  connection stays off unless the synthetic company passed a check in the
+  last day, and nothing in P07.2 issues, posts or sends.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

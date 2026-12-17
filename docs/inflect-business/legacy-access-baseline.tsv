@@ -364,6 +364,11 @@ api	admin/calendar/consent	DELETE	ADMIT	ADMIT	ADMIT
 api	admin/client-people	GET	REFUSE	REFUSE	ADMIT
 api	admin/client-people	POST	REFUSE	REFUSE	ADMIT
 api	admin/client-people/[membershipId]	PATCH	REFUSE	REFUSE	ADMIT
+api	admin/crm/accounting-connections	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/accounting-connections	POST	REFUSE	REFUSE	REFUSE
+api	admin/crm/accounting-connections/[connectionId]	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/accounting-connections/[connectionId]	PATCH	REFUSE	REFUSE	REFUSE
+api	admin/crm/accounting-connections/[connectionId]/capability-check	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines/[pipelineId]/stage-order	PUT	REFUSE	REFUSE	REFUSE
 api	admin/crm/pipelines/[pipelineId]/stages	POST	REFUSE	REFUSE	REFUSE
@@ -746,6 +751,10 @@ api	crm/deals	POST	REFUSE	REFUSE	REFUSE
 api	crm/deals/[dealId]	GET	REFUSE	REFUSE	REFUSE
 api	crm/deals/[dealId]	PATCH	REFUSE	REFUSE	REFUSE
 api	crm/deals/[dealId]/moves	POST	REFUSE	REFUSE	REFUSE
+api	crm/finance/accounting	GET	REFUSE	REFUSE	REFUSE
+api	crm/finance/accounting/[connectionId]/links	GET	REFUSE	REFUSE	REFUSE
+api	crm/finance/accounting/[connectionId]/links	POST	REFUSE	REFUSE	REFUSE
+api	crm/finance/accounting/[connectionId]/provider-records	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/handoffs	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/handoffs	POST	REFUSE	REFUSE	REFUSE
 api	crm/finance/handoffs/[batchId]	GET	REFUSE	REFUSE	REFUSE

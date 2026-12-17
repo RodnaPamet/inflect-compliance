@@ -455,6 +455,9 @@ model Tenant {
   crmInvoiceHandoffBatches          CrmInvoiceHandoffBatch[]
   crmInvoiceHandoffRows             CrmInvoiceHandoffRow[]
   crmInvoiceLinks                   CrmInvoiceLink[]
+  crmAccountingConnections          CrmAccountingConnection[]
+  crmAccountingCustomerLinks        CrmAccountingCustomerLink[]
+  crmAccountingItemLinks            CrmAccountingItemLink[]
   taskReminders                     TaskReminder[]
 }
 

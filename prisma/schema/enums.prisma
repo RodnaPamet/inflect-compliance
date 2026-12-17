@@ -2868,6 +2868,23 @@ enum CrmInvoiceHandoffRowOutcome {
   EXCLUDED
 }
 
+/// The accounting book a CRM accounting connection reads (P07.2). FIXTURE is
+/// a synthetic test company inside Inflect that answers in the provider's
+/// documented shapes; NULA is the real service, which this deployment does
+/// not contact (every read answers unreachable, and writes stay off).
+enum CrmAccountingProvider {
+  FIXTURE
+  NULA
+}
+
+/// A customer or item link's standing (P07.2): one EFFECTIVE link per CRM
+/// record and per external id on a connection; a replaced or removed link is
+/// RETIRED, never deleted.
+enum CrmAccountingLinkState {
+  EFFECTIVE
+  RETIRED
+}
+
 /// Whether a revision's unit prices exclude tax (NET) or include it (GROSS).
 enum CrmQuotePriceBasis {
   NET
