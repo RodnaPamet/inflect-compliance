@@ -17,11 +17,14 @@
  * The firm's totals are shared with every other spec running against the
  * seed's firm, so only this client's row is read there.
  */
-import type { BrowserContext } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { safeGoto } from './e2e-utils';
 import { created, tenantApi } from './tenant-members';
 import { FIRM_SLUG, PARTNER, SAME_ORIGIN, addClient, signInClient, signedInContext } from './audit-firm-session';
+
+/** The page's own content: a streamed duplicate of the page can sit outside it. */
+const main = (page: Page) => page.getByRole('main');
 
 /** A UTC day, as the request API takes it, `days` from today. */
 function day(days: number): string {
@@ -62,20 +65,20 @@ test.describe('Audit dashboards', () => {
             contexts.push(clientSession.ctx);
             const client = clientSession.page;
             const firmRow = () =>
-                partner.locator('#firm-dashboard-table tr', { has: partner.getByRole('link', { name: clientName }) });
+                main(partner).locator('#firm-dashboard-table tr', { has: partner.getByRole('link', { name: clientName }) });
 
             await test.step('before any audit, every dashboard says so, and none shows zeros', async () => {
                 await safeGoto(partner, `/t/${slug}/dashboard`, { waitUntil: 'domcontentloaded' });
-                await expect(partner.locator('#audit-dashboard-no-audit')).toBeVisible({ timeout: 30_000 });
-                await expect(partner.locator('#audit-dashboard-overdue')).toHaveCount(0);
+                await expect(main(partner).locator('#audit-dashboard-no-audit')).toBeVisible({ timeout: 30_000 });
+                await expect(main(partner).locator('#audit-dashboard-overdue')).toHaveCount(0);
 
                 await safeGoto(partner, `/org/${FIRM_SLUG}`, { waitUntil: 'domcontentloaded' });
-                await expect(partner.getByTestId(`firm-dashboard-gap-${tenantId}`)).toHaveText('No open audit', {
+                await expect(main(partner).getByTestId(`firm-dashboard-gap-${tenantId}`)).toHaveText('No open audit', {
                     timeout: 30_000,
                 });
 
-                await expect(client.locator('#client-dashboard-nothing')).toBeVisible({ timeout: 30_000 });
-                await expect(client.locator('#client-dashboard-waiting')).toHaveCount(0);
+                await expect(main(client).locator('#client-dashboard-nothing')).toBeVisible({ timeout: 30_000 });
+                await expect(main(client).locator('#client-dashboard-waiting')).toHaveCount(0);
             });
 
             const api = tenantApi(partner, slug);
@@ -94,11 +97,11 @@ test.describe('Audit dashboards', () => {
 
             await test.step('the audit dashboard shows the audit and its figures', async () => {
                 await safeGoto(partner, `/t/${slug}/dashboard`, { waitUntil: 'domcontentloaded' });
-                const value = (id: string) => partner.locator(`#${id} [data-metric-card-value]`);
+                const value = (id: string) => main(partner).locator(`#${id} [data-metric-card-value]`);
                 await expect(value('audit-dashboard-overdue')).toHaveText('1', { timeout: 30_000 });
                 await expect(value('audit-dashboard-upcoming')).toHaveText('1');
                 await expect(value('audit-dashboard-awaiting')).toHaveText('0');
-                await expect(partner.locator('#audit-dashboard-upcoming-list')).toContainText(`Payroll ${uid}`);
+                await expect(main(partner).locator('#audit-dashboard-upcoming-list')).toContainText(`Payroll ${uid}`);
             });
 
             await test.step("the firm dashboard's row for this client counts the opened requests, not the draft", async () => {
@@ -117,12 +120,12 @@ test.describe('Audit dashboards', () => {
 
             await test.step("the client's dashboard shows what is asked of them", async () => {
                 await safeGoto(client, `/t/${slug}/client`, { waitUntil: 'domcontentloaded' });
-                await expect(client.locator('#client-dashboard-waiting')).toHaveText('2', { timeout: 30_000 });
-                await expect(client.locator('#client-dashboard-overdue')).toHaveText('1');
-                await expect(client.locator('#client-dashboard-upcoming')).toHaveText('1');
-                await expect(client.locator('#client-dashboard-with-auditor')).toHaveText('0');
-                await expect(client.locator('#client-dashboard-upcoming-list')).toContainText(`Payroll ${uid}`);
-                await expect(client.locator('#client-dashboard')).not.toContainText(`Board minutes ${uid}`);
+                await expect(main(client).locator('#client-dashboard-waiting')).toHaveText('2', { timeout: 30_000 });
+                await expect(main(client).locator('#client-dashboard-overdue')).toHaveText('1');
+                await expect(main(client).locator('#client-dashboard-upcoming')).toHaveText('1');
+                await expect(main(client).locator('#client-dashboard-with-auditor')).toHaveText('0');
+                await expect(main(client).locator('#client-dashboard-upcoming-list')).toContainText(`Payroll ${uid}`);
+                await expect(main(client).locator('#client-dashboard')).not.toContainText(`Board minutes ${uid}`);
             });
         } finally {
             for (const ctx of contexts) await ctx.close().catch(() => undefined);
