@@ -7135,7 +7135,8 @@
           "zeroToolGrants": "This agent holds no tool grants, so it can call no tool. That is about the tool boundary only — it does not mean the agent touches nothing.",
           "suggestOnly": "This agent is registered at autonomy 0 — it suggests only and takes no action of its own."
         },
-        "applicableSplitNone": "Every risk in the framework applies to this agent"
+        "applicableSplitNone": "Every risk in the framework applies to this agent",
+        "inheritedTruncated": "Inherited coverage was worked out from part of the mappings between frameworks, so some risks shown as uncovered or needing review may in fact be partly covered."
       },
       "breaker": {
         "handClosed": "This breaker was closed by hand on {at} as {reason}. The verdict below is the one that tripped it: it predates the close and is not a judgement that the behaviour resolved.",
@@ -11387,7 +11388,8 @@
       "coverageUnknownShort": "—",
       "coverageBelowOnePercent": "<1%",
       "coverageAria": "{name} coverage",
-      "inheritedReach": "{count, plural, one {# requirement} other {# requirements}} partly covered from your other frameworks"
+      "inheritedReach": "{count, plural, one {# requirement} other {# requirements}} partly covered from your other frameworks",
+      "inheritedTruncated": "The “partly covered from your other frameworks” counts were worked out from part of the mappings between frameworks, so they may be lower than the truth."
     },
     "kinds": {
       "isoStandard": "ISO standard",
@@ -13417,7 +13419,8 @@
       "behaviourNone": "No anomalies in the window. The detector last scored a day on {day} (UTC).",
       "unobservableQuestion": {
         "DIFF_EXPANSION": "whether the proposed content was looked at before it was approved"
-      }
+      },
+      "asiInheritedTruncated": "The inherited coverage behind these figures was worked out from part of the mappings between frameworks, so some risks shown as uncovered or needing review may in fact be partly covered."
     },
     "crumbDashboard": "Dashboard",
     "crumbAdmin": "Admin",

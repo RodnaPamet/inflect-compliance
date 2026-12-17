@@ -344,6 +344,17 @@ export interface AsiCoverageBody {
     framework: { key: string; name: string } | null;
     agents: AsiAgentRow[];
     risks: AsiRiskRow[];
+    /**
+     * The two `take:` bounds the envelope's `truncated` folds together, kept
+     * apart so a reader can say which one fired: `agentsTruncated` is the agent
+     * row cap (the population is the most recent `AGENT_ROW_CAP` agents), and
+     * `mappingEdgesTruncated` is the mapping-edge read behind every inherited
+     * route (`MAPPING_EDGE_CAP`), which can leave a risk uncovered or
+     * review-needed that a route past the cut would reach. They need different
+     * sentences, and one flag cannot carry both.
+     */
+    agentsTruncated: boolean;
+    mappingEdgesTruncated: boolean;
 }
 
 export async function buildAsiCoverageReport(
@@ -466,7 +477,14 @@ export async function buildAsiCoverageReport(
                 ).length,
             ),
         },
-        { frameworkInstalled, framework, agents, risks },
+        {
+            frameworkInstalled,
+            framework,
+            agents,
+            risks,
+            agentsTruncated: truncated,
+            mappingEdgesTruncated: coverage.truncated,
+        },
     );
 }
 

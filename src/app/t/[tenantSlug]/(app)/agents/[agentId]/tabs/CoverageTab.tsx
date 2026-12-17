@@ -9,6 +9,8 @@ import { ErrorState } from '@/components/ui/error-state';
 import { ShieldSlash } from '@inflect/ui/components/ui/icons/glyphs';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
+import { TruncationBanner } from '@/components/ui/TruncationBanner';
+import { MAPPING_EDGE_CAP } from '@/lib/mapping-edge-cap';
 import { KPIStat } from '@/components/ui/metric';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { SkeletonCard } from '@/components/ui/skeleton';
@@ -166,6 +168,14 @@ interface AgentRiskCoverageReport {
     framework: { key: string; name: string } | null;
     entries: CoverageEntry[];
     summary: CoverageSummary;
+    /**
+     * TRUE when the mapping edges behind the inherited routes hit their cap
+     * (`MAPPING_EDGE_CAP`), so a risk reading uncovered or review-needed may
+     * have a route that was not read. Optional on the wire: the not-installed
+     * report carries `false`, and an older response carries nothing — which
+     * reads as not cut, the same answer the panel gave before the flag existed.
+     */
+    truncated?: boolean;
 }
 
 /**
@@ -406,6 +416,15 @@ export function CoverageTab({ tenantSlug, agentId, refreshToken }: AgentTabProps
                     <p>{t('agentDetail.coverage.unassessedNotice')}</p>
                 </InlineNotice>
             )}
+
+            {/* Above the summary and the groups, because the cut can move both:
+                every inherited route the read missed would have lifted a risk
+                out of the uncovered or review-needed groups. */}
+            <TruncationBanner
+                truncated={data.truncated === true}
+                cap={MAPPING_EDGE_CAP}
+                hint={t('agentDetail.coverage.inheritedTruncated')}
+            />
 
             <Card density="compact">
                 <div className="space-y-compact">
