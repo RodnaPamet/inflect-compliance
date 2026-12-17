@@ -20,6 +20,7 @@ import {
     listEvidenceRequests,
     transitionEvidenceRequest,
 } from '@/app-layer/usecases/audit-evidence-requests';
+import { submitClientEvidenceRequest } from '@/app-layer/usecases/client-evidence-requests';
 import type { RequestContext } from '@/app-layer/types';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -56,9 +57,18 @@ async function clear() {
 async function person(key: string, tenantId: string, role: Role) {
     const email = `${key}${EMAIL}`;
     const user = await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: key } });
-    await prisma.tenantMembership.create({ data: { tenantId, userId: user.id, role } });
+    // In an audit firm's client workspace only a Client is asked to answer a
+    // request (3d), and a Client carries a level.
+    await prisma.tenantMembership.create({
+        data: { tenantId, userId: user.id, role, ...(role === Role.CLIENT ? { clientLevel: 'CONTRIBUTOR' as const } : {}) },
+    });
     people[key] = user.id;
-    ctx[key] = makeRequestContext(role, { tenantId, tenantSlug: tenantId, userId: user.id });
+    ctx[key] = makeRequestContext(role, {
+        tenantId,
+        tenantSlug: tenantId,
+        userId: user.id,
+        ...(role === Role.CLIENT ? { client: { level: 'CONTRIBUTOR' as const } } : {}),
+    });
 }
 
 const requestsIn = (auditId: string) =>
@@ -86,8 +96,8 @@ beforeAll(async () => {
     await person('auditor', A, Role.AUDITOR);
     await person('auditor2', A, Role.AUDITOR);
     await person('leaver', A, Role.AUDITOR);
-    await person('client', A, Role.ADMIN);
-    await person('client2', A, Role.ADMIN);
+    await person('client', A, Role.CLIENT);
+    await person('client2', A, Role.CLIENT);
     await person('compAuditor', C, Role.AUDITOR);
 
     const kept = await prisma.control.create({ data: { tenantId: A, name: 'Stock count', code: 'INV-1' } });
@@ -124,7 +134,7 @@ beforeAll(async () => {
     // Last year ran its course: one answered and accepted, one cancelled, the
     // audit completed. Since then a requester and a client user have left, and
     // the bank control was deleted.
-    await transitionEvidenceRequest(ctx.client, prior.stock, { transition: 'SUBMIT', responseNote: 'Attached.' });
+    await submitClientEvidenceRequest(ctx.client, prior.stock, { responseNote: 'Attached.' });
     await transitionEvidenceRequest(ctx.auditor2, prior.stock, { transition: 'ACCEPT' });
     await transitionEvidenceRequest(ctx.auditor2, prior.bank, { transition: 'CANCEL' });
     await prisma.audit.update({ where: { id: lastYear }, data: { status: 'COMPLETED' } });
