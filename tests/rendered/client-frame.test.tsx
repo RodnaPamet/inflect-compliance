@@ -35,7 +35,7 @@ import ClientLayout from '@/app/t/[tenantSlug]/client/layout';
 async function renderFrame() {
     render(
         await ClientLayout({
-            children: <main>page body</main>,
+            children: <div>page body</div>,
             params: Promise.resolve({ tenantSlug: 'acme-client' }),
         }),
     );
@@ -51,6 +51,11 @@ beforeEach(() => {
 });
 
 describe('the client frame', () => {
+    it('holds the page in a main landmark (3H)', async () => {
+        await renderFrame();
+        expect(screen.getByRole('main')).toHaveTextContent('page body');
+    });
+
     it('reads the workspace of the URL, through the namespace’s own loader', async () => {
         await renderFrame();
         expect(loadClientMock).toHaveBeenCalledWith('acme-client');

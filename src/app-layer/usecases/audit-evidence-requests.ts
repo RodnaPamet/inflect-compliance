@@ -72,6 +72,7 @@ import {
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 import { CLIENT_ITEM_CAP, CLIENT_ITEM_FILE_SELECT, serveClientItemFile } from '../services/client-request-files';
+import { fileSafetyOf, type FileSafety } from '../services/file-safety';
 
 /** At most this many requests are read in one list; one more says it was cut. */
 export const EVIDENCE_REQUEST_READ_CAP = 500;
@@ -120,7 +121,7 @@ const requestSelect = {
             addedByUserId: true,
             createdAt: true,
             promotedEvidenceId: true,
-            fileRecord: { select: { originalName: true, sizeBytes: true } },
+            fileRecord: { select: { originalName: true, sizeBytes: true, scanStatus: true } },
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: CLIENT_ITEM_CAP,
@@ -157,6 +158,8 @@ export interface EvidenceRequestView {
         url: string | null;
         fileName: string | null;
         sizeBytes: number | null;
+        /** FILE only: whether its virus check lets it be opened (3H, decision 79). */
+        safety: FileSafety | null;
         addedBy: { id: string; name: string | null };
         createdAt: string;
         promotedEvidenceId: string | null;
@@ -238,6 +241,7 @@ function toView(ctx: RequestContext, row: RequestRow, names: NameMap, now = new 
             url: i.kind === 'LINK' ? i.webAddress : null,
             fileName: i.fileRecord?.originalName ?? null,
             sizeBytes: i.fileRecord?.sizeBytes ?? null,
+            safety: i.kind === 'FILE' ? fileSafetyOf(i.fileRecord?.scanStatus) : null,
             addedBy: { id: i.addedByUserId, name: names.get(i.addedByUserId) ?? null },
             createdAt: i.createdAt.toISOString(),
             promotedEvidenceId: i.promotedEvidenceId,

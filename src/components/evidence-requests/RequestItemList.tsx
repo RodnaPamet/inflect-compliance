@@ -10,6 +10,10 @@
  * A link opens in a new tab with no opener and no referrer; its text is the
  * item's title and its address is shown beside it, as text, so what it points
  * at is never hidden behind a label. Nothing is rendered as HTML.
+ *
+ * A file the virus check has not cleared (Infleqt Audit 3H, decision 79) is
+ * named, not linked, with a label saying why: in strict mode it cannot be
+ * opened yet, and a link to a refusal tells nobody anything.
  */
 import { useTranslations } from 'next-intl';
 import { ExternalLink, Paperclip } from 'lucide-react';
@@ -18,6 +22,9 @@ import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 
+/** The server's reading of a file's virus check (`fileSafetyOf`). */
+export type FileSafetyState = 'AVAILABLE' | 'WAITING_FOR_CHECK' | 'FLAGGED';
+
 export interface RequestItem {
     id: string;
     kind: 'FILE' | 'LINK';
@@ -25,6 +32,8 @@ export interface RequestItem {
     url: string | null;
     fileName: string | null;
     sizeBytes: number | null;
+    /** FILE only: absent or AVAILABLE means it can be opened. */
+    safety?: FileSafetyState | null;
     addedBy: { id: string; name: string | null };
     createdAt: string;
     /** An acceptance put it into the evidence register. */
@@ -88,7 +97,11 @@ export function RequestItemList({
                             ) : (
                                 <ExternalLink className="size-4 shrink-0 text-content-muted" aria-hidden="true" />
                             )}
-                            {item.kind === 'FILE' ? (
+                            {item.kind === 'FILE' && item.safety && item.safety !== 'AVAILABLE' ? (
+                                <span className="font-medium text-content-default wrap-anywhere" data-testid="request-item-unopenable">
+                                    {item.title}
+                                </span>
+                            ) : item.kind === 'FILE' ? (
                                 <a
                                     href={downloadHref(item)}
                                     className="font-medium text-content-emphasis underline-offset-2 hover:underline wrap-anywhere"
@@ -114,7 +127,20 @@ export function RequestItemList({
                                     {t('accepted')}
                                 </StatusBadge>
                             )}
+                            {item.kind === 'FILE' && item.safety === 'WAITING_FOR_CHECK' && (
+                                <StatusBadge variant="warning" size="sm" data-testid="request-item-waiting-check">
+                                    {t('waitingForCheck')}
+                                </StatusBadge>
+                            )}
+                            {item.kind === 'FILE' && item.safety === 'FLAGGED' && (
+                                <StatusBadge variant="error" size="sm" data-testid="request-item-flagged">
+                                    {t('flagged')}
+                                </StatusBadge>
+                            )}
                         </div>
+                        {item.kind === 'FILE' && item.safety === 'WAITING_FOR_CHECK' && (
+                            <p className="text-xs text-content-muted">{t('waitingForCheckHint')}</p>
+                        )}
                         <p className="text-xs text-content-muted wrap-anywhere">
                             {item.kind === 'FILE'
                                 ? [item.fileName, sizeLabel(item.sizeBytes)].filter(Boolean).join(' · ')

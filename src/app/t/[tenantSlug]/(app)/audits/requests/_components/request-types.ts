@@ -6,6 +6,7 @@
  * what the API sends. `actions` is the server's own answer to what this viewer
  * may do on this request, so a page offers exactly those and computes none.
  */
+import type { FileSafetyState } from '@/components/evidence-requests/RequestItemList';
 import { useTranslations } from 'next-intl';
 import { useCallback } from 'react';
 
@@ -51,6 +52,8 @@ export interface EvidenceRequestRow {
         url: string | null;
         fileName: string | null;
         sizeBytes: number | null;
+        /** FILE only: whether its virus check lets it be opened (Infleqt Audit 3H). */
+        safety?: FileSafetyState | null;
         addedBy: PersonRef;
         createdAt: string;
         promotedEvidenceId: string | null;

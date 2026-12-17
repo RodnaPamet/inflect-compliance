@@ -42,6 +42,7 @@ function detail(reassign: boolean): Detail {
         submittedAt: null,
         responseNote: null,
         returnReason: null,
+        uploadLimits: { maxBytes: 50 * 1024 * 1024, acceptedTypes: ['application/pdf', 'text/csv', 'image/png'] },
         items: [],
         actions: { LINK: false, SUBMIT: false, COMMENT: true, REASSIGN: reassign, RECALL: false },
     };

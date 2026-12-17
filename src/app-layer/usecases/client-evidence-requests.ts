@@ -58,6 +58,7 @@ import {
     clientViewerOf,
 } from '../policies/client-scope';
 import { discardScannedWrite, storeScannedUploadAlone } from '../services/scanned-upload';
+import { fileSafetyOf, uploadLimits, type FileSafety, type UploadLimits } from '../services/file-safety';
 import { CLIENT_ITEM_CAP, CLIENT_ITEM_FILE_SELECT, serveClientItemFile } from '../services/client-request-files';
 
 export { CLIENT_ITEM_CAP };
@@ -98,7 +99,7 @@ const itemSelect = {
     addedByUserId: true,
     createdAt: true,
     promotedAt: true,
-    fileRecord: { select: { originalName: true, sizeBytes: true, mimeType: true } },
+    fileRecord: { select: { originalName: true, sizeBytes: true, mimeType: true, scanStatus: true } },
 } satisfies Prisma.AuditEvidenceRequestClientItemSelect;
 
 type ItemRow = Prisma.AuditEvidenceRequestClientItemGetPayload<{ select: typeof itemSelect }>;
@@ -112,6 +113,8 @@ export interface ClientRequestItemView {
     /** FILE only. */
     fileName: string | null;
     sizeBytes: number | null;
+    /** FILE only: whether its virus check lets it be opened (3H, decision 79). */
+    safety: FileSafety | null;
     addedBy: { id: string; name: string | null };
     addedByMe: boolean;
     createdAt: string;
@@ -140,6 +143,8 @@ export interface ClientRequestView extends ClientRequestListRow {
     returnReason: string | null;
     items: ClientRequestItemView[];
     actions: ClientOfferedActions;
+    /** What an upload is held to, shown before a file is chosen (3H, decision 77). */
+    uploadLimits: UploadLimits;
 }
 
 function factsOf(row: Pick<RequestRow, 'status' | 'requestees' | 'audit'>): ClientRequestFacts {
@@ -253,6 +258,7 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             url: i.kind === 'LINK' ? i.webAddress : null,
             fileName: i.fileRecord?.originalName ?? null,
             sizeBytes: i.fileRecord?.sizeBytes ?? null,
+            safety: i.kind === 'FILE' ? fileSafetyOf(i.fileRecord?.scanStatus) : null,
             addedBy: { id: i.addedByUserId, name: names.get(i.addedByUserId) ?? null },
             addedByMe: i.addedByUserId === ctx.userId,
             createdAt: i.createdAt.toISOString(),
@@ -272,6 +278,7 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             actions: viewer
                 ? clientOfferedActions(viewer, facts)
                 : { LINK: false, SUBMIT: false, COMMENT: false, REASSIGN: false, RECALL: false },
+            uploadLimits: uploadLimits(),
         };
     });
 }

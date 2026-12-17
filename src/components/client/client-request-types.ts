@@ -7,6 +7,7 @@
  */
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { RequestItem } from '@/components/evidence-requests/RequestItemList';
+import type { UploadLimits } from './upload-limits';
 
 export type ClientRequestStatus = 'OPEN' | 'SUBMITTED' | 'RETURNED' | 'ACCEPTED';
 
@@ -33,6 +34,8 @@ export interface ClientRequestDetail extends ClientRequestRow {
     returnReason: string | null;
     items: Array<RequestItem & { addedByMe: boolean; canRemove: boolean }>;
     actions: { LINK: boolean; SUBMIT: boolean; COMMENT: boolean; REASSIGN: boolean; RECALL: boolean };
+    /** What an upload is held to (Infleqt Audit 3H). */
+    uploadLimits: UploadLimits;
 }
 
 export const CLIENT_STATUS_VARIANT: Readonly<Record<ClientRequestStatus, StatusBadgeVariant>> = {

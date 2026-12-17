@@ -209,6 +209,20 @@
   requests waiting is emailed a summary of them, overdue first; somebody with
   nothing waiting gets nothing. The summary is the one client email they can
   switch off, under Email settings on their requests page.
+- **Proved end to end** (3H). The upload says its limits (largest size and
+  accepted kinds) before a file is chosen; a file they refuse is never sent,
+  and a refusal from the server, a file the virus scan flagged included, is
+  said in place in plain words. A file the scan flags at upload is not kept,
+  and only the person uploading is told; one a later check flags stays listed
+  as flagged and cannot be opened. While the virus scanner cannot be reached an
+  upload is kept and reads "waiting for its safety check" on both sides; in
+  strict mode it cannot be opened until a check clears it. A browser test
+  runs the whole exchange on every pull request, with two auditors and two
+  client users, and finds the client frame reaching no draft and none of the
+  firm's pages or APIs. A file a client user uploads is readable only through
+  its own request: not through another request, not by somebody the request
+  is not shared with, and not through the general evidence routes, which a
+  client user is refused outright.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -306,6 +320,10 @@ only the requests asked of their company and a dashboard of them.
 | 74 | (3e) Emails to a client user are in the workspace's default language, as every email is. |
 | 75 | (3e) A client user gets a summary of what waits for them every Monday morning, only when something does. |
 | 76 | (3e) The summary is the one client email its reader can switch off; the request emails always go. |
+| 77 | (3H) The upload states its limits, the largest size and the accepted kinds, before a file is chosen, and again when a file is refused. |
+| 78 | (3H) When the virus scan flags an upload, only the client user uploading is told, plainly, that the file was not kept. Auditors are not notified; the audit log records it as before. |
+| 79 | (3H) When the virus scanner cannot be reached, the upload is kept and shown to the client and the auditors as waiting for its safety check; in strict mode nobody can open it until a check clears it. |
+| 80 | (3H) The browser test of the whole exchange runs on every pull request, in the normal E2E suite. |
 
 ## Rules every step obeys
 

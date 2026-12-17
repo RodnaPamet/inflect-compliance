@@ -60,7 +60,9 @@ export default async function ClientLayout({
                     </div>
                 </div>
             </header>
-            <div className="mx-auto max-w-6xl px-4 py-6">{children}</div>
+            {/* The page's main content is a landmark, as the product frame's is
+                (`AppShellFrame`): assistive technology jumps to it (3H). */}
+            <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
         </div>
     );
 }
