@@ -382,6 +382,9 @@ only the requests asked of their company and a dashboard of them.
 | 94 | (4H) "Holds" means a fixed number of database statements whatever the volume, counted, plus a generous time ceiling at volume. |
 | 95 | (4H) A dashboard too slow at that volume may gain database indexes, in a migration with its rollback plan and risk assessment. |
 | 96 | (4H) Each of the three dashboards has a browser test. |
+| 97 | (4U) Before the first release the request screens are redesigned so that a client user finds and answers a request quickly. They follow the interaction patterns of an established audit-exchange portal, drawn in Inflect's own design system; nothing of that portal's branding is copied. |
+| 98 | (4U) The screens that exist are redesigned first (list, request page, new-request form, My Day); the new features follow, one pull request each. |
+| 99 | (4U) Twelve features join the request: notes, template files, three firm-named fields, tags, a primary owner and a primary requestee, a release date, following, per-request restrictions, a description on each uploaded file, export with details, related requests, and find and replace. |
 
 ## Rules every step obeys
 
@@ -398,7 +401,7 @@ only the requests asked of their company and a dashboard of them.
 
 ## Roadmap (future direction)
 
-Phases 0 to 5 are the first release. Each subphase is one pull request and one
+Phases 0 to 5, with Phase 4U, are the first release. Each subphase is one pull request and one
 issue.
 
 
@@ -466,6 +469,33 @@ issue.
 
 **Prompt:**
 > Build Phase 4 of `docs/infleqt-audit-roadmap.md` using `DashboardLayout` and the shared chart platform. In the audit edition the dashboard shows evidence-request and finding figures for the workspace; the organization page shows the same across the firm's clients; the client frame shows a Client's own view, scoped by the Phase 2 scope module. Finish with 4H: each figure asserted against seeded data, the empty case, and a query-count and timing check at volume.
+
+### Phase 4U: request screens for speed
+
+Decisions 97 to 99. The screens first, then the features, then the hardening.
+
+| Sub | What |
+| --- | --- |
+| 4Ua | The request list, for the auditor and the client: requests grouped by audit in folding groups with a count; each row shows "number - title" as one link with the description beneath it; a status icon with its word; due date; "Show accepted" and "Show details" switches; "My requests" and "Team requests". |
+| 4Ub | The request page: a header with the status, number, due date and the one next action (submit, accept, return); a details column (audit, number, title, due date, requesters, requestees); the description in a folding panel; tabs for the response documents (name, size, uploaded when and by whom), the discussion and the history. |
+| 4Uc | The new-request form as one page in sections: the request, its files, its fields, its people. |
+| 4Ud | My Day: a side panel, for the auditor and the client, of what is overdue, due today and due in the next seven days, each with the working days left. |
+| 4Ue | Notes on a request, beside the description. |
+| 4Uf | Template files the auditor attaches for the client to download. |
+| 4Ug | Three fields the firm names and fills from its own lists; list columns and filters. |
+| 4Uh | Tags on a request, created by typing; a filter. |
+| 4Ui | A primary owner among the requesters and a primary requestee among the requestees. |
+| 4Uj | A release date: a drafted request reaches the client on that day by itself. |
+| 4Uk | Following a request: its notifications reach a follower who is neither asking nor asked. |
+| 4Ul | Per-request restrictions: who sees the request, whether clients may reassign it, whether its files may be downloaded. |
+| 4Um | A description on each uploaded file, up to 500 characters. |
+| 4Un | Export of the request list with its details, as a spreadsheet. |
+| 4Uo | Related requests, linked to each other and shown as a tab. |
+| 4Up | Find and replace across an audit's request titles and descriptions. |
+| 4UH | Hardening: every new screen on a 360 px phone and in both languages; each feature's refusals proved for a client user and for another client's workspace; a browser test of the redesigned exchange; Inflect Compliance unchanged. |
+
+**Prompt:**
+> Build Phase 4U of `docs/infleqt-audit-roadmap.md`, one pull request per subphase, in order. Redesign the evidence-request list, request page and new-request form, for auditors and client users, with the shared list, detail and form primitives, and add a My Day panel. Then add the twelve features one at a time, each through the evidence-request usecase, scoped for Clients by the Phase 2 scope module, with its migration's rollback plan and risk assessment. Copy no third party's branding. Finish with 4UH.
 
 ### Phase 5: first release
 
