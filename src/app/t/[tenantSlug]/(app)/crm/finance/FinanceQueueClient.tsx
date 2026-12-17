@@ -11,6 +11,7 @@
  * invoice or sends a message: finance invoices outside Inflect.
  */
 import { useCallback, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/filter';
@@ -19,11 +20,12 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { OfficeBuilding } from '@inflect/ui/components/ui/icons/glyphs/office-building';
 import { FileStack, Send } from 'lucide-react';
 import type { CrmPage } from '../_shared/crm-ui';
-import { useCrmT, useMemberName } from '../_shared/use-crm-ui';
+import { useCrmHref, useCrmT, useMemberName } from '../_shared/use-crm-ui';
 import { useCrmList } from '../_shared/use-crm-list';
 import { LoadMoreFooter } from '../_shared/LoadMoreFooter';
 import { formatQuoteMinor } from '../quotes/quote-ui';
@@ -68,6 +70,7 @@ function writeOpenIntent(id: string | null): void {
 
 function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
     const t = useCrmT();
+    const href = useCrmHref();
     const locale = useLocale();
     const filterDefs = useFilterDefs();
     const { state, hasActive } = useFilters();
@@ -156,6 +159,9 @@ function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
                 description: t('crm.finance.description'),
                 actions: (
                     <>
+                        <Link href={href('crm/finance/accounting')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-finance-accounting-open">
+                            {t('crm.finance.accounting.openLink')}
+                        </Link>
                         <Button variant="secondary" icon={<FileStack />} onClick={() => setListingHandoffs(true)} id="crm-finance-handoffs-open">
                             {t('crm.finance.handoffs.action')}
                         </Button>
