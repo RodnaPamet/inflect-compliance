@@ -79,8 +79,15 @@ afterEach(() => {
 });
 
 describe('the firm’s menu', () => {
-    it('offers clients, members, the audit log and settings, and no portfolio view', () => {
-        expect(menuLinks()).toEqual(['/org/firm/audit', '/org/firm/members', '/org/firm/settings', '/org/firm/tenants']);
+    it('offers its dashboard, clients, members, the audit log and settings, and no portfolio view', () => {
+        // Since 4b the console's home is the firm dashboard (decision 85).
+        expect(menuLinks()).toEqual(['/org/firm', '/org/firm/audit', '/org/firm/members', '/org/firm/settings', '/org/firm/tenants']);
+    });
+
+    it('calls the home the dashboard, not the portfolio overview', () => {
+        render(<OrgSidebarContent user={{ name: 'Ada' }} onLogout={() => {}} onToggleCollapse={() => {}} />);
+        expect(screen.getAllByText(EN.org.nav.firmDashboard).length).toBeGreaterThan(0);
+        expect(screen.queryByText(EN.org.nav.portfolioOverview)).toBeNull();
     });
 
     it('calls the workspaces clients', () => {

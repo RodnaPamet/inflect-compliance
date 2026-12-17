@@ -104,6 +104,10 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // organization into a client workspace the caller need not be a
         // member of, the provisioning service's shape.
         'firm-client-team.ts',
+        // Infleqt Audit 4b — the firm dashboard reads the caller's own
+        // memberships of the firm's clients from the organization, then each
+        // client's figures inside `withTenantDb`, the portfolio drill-downs' shape.
+        'firm-dashboard.ts',
         // Epic B — org audit ledger is org-scoped (not tenant-scoped).
         // The `OrgAuditLog` table has no `tenantId`; reads filter on
         // `organizationId` against the global prisma instance. Same
@@ -256,6 +260,10 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // read/review paths (list/get/review/materialize) all use
         // `runInTenantContext`. Same shape as portfolio.ts / org-security-initiative.ts.
         'framework-delta.ts',
+        // Infleqt Audit 4b — the firm dashboard reads each client the caller
+        // is a member of inside `withTenantDb(tid, ...)`, one workspace at a
+        // time (same shape as portfolio.ts).
+        'firm-dashboard.ts',
     ];
 
     const usecases = readFilesInDir(path.join(SRC_ROOT, 'app-layer/usecases'));
@@ -292,6 +300,10 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // inside `withTenantDb(tid, ...)`. Cross-tenant fan-out can't fit
         // `runInTenantContext`'s single-tenant shape (same as portfolio.ts).
         'framework-delta.ts',
+        // Infleqt Audit 4b — the firm dashboard reads each client the caller
+        // is a member of inside `withTenantDb(tid, ...)`, one workspace at a
+        // time (same shape as portfolio.ts).
+        'firm-dashboard.ts',
     ];
 
     for (const file of usecases) {

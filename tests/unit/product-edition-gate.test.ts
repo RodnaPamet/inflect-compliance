@@ -196,8 +196,8 @@ describe('the edge middleware', () => {
 });
 
 describe('the organization console of an audit firm (1a)', () => {
-    it('keeps clients, members, settings and the audit log, and their API', () => {
-        for (const path of ['/org/firm/tenants', '/org/firm/tenants/new', '/org/firm/members', '/org/firm/settings', '/org/firm/audit']) {
+    it('keeps its home (the firm dashboard, 4b), clients, members, settings and the audit log, and their API', () => {
+        for (const path of ['/org/firm', '/org/firm/', '/org/firm/tenants', '/org/firm/tenants/new', '/org/firm/members', '/org/firm/settings', '/org/firm/audit']) {
             expect([path, editionAdmitsOrgPath('AUDIT', path)]).toEqual([path, true]);
         }
         for (const path of ['/api/org/firm', '/api/org/firm/tenants', '/api/org/firm/members', '/api/org/firm/invites/i-1', '/api/org/firm/audit-log']) {
@@ -207,8 +207,6 @@ describe('the organization console of an audit firm (1a)', () => {
 
     it('refuses the portfolio, its roll-ups, initiatives and the AI switches', () => {
         for (const path of [
-            '/org/firm',
-            '/org/firm/',
             '/org/firm/controls',
             '/org/firm/risks',
             '/org/firm/evidence',
@@ -231,7 +229,7 @@ describe('the organization console of an audit firm (1a)', () => {
             expect([path, editionAdmitsOrgPath('AUDIT', path)]).toEqual([path, false]);
         }
         expect(editionAdmitsOrgPath('COMPLIANCE', '/org/firm/initiatives')).toBe(true);
-        expect(orgEditionHome('firm')).toBe('/org/firm/tenants');
+        expect(orgEditionHome('firm')).toBe('/org/firm');
     });
 
     it('finds the refusing organization from the claim, and leaves every other one alone', () => {
@@ -262,7 +260,7 @@ describe('the organization console of an audit firm (1a)', () => {
         };
         const page = await run('/org/firm/initiatives');
         expect(page.status).toBe(303);
-        expect(new URL(page.headers.get('location') ?? '').pathname).toBe('/org/firm/tenants');
+        expect(new URL(page.headers.get('location') ?? '').pathname).toBe('/org/firm');
         const api = await run('/api/org/firm/portfolio');
         expect(api.status).toBe(403);
         expect(await api.json()).toEqual({ error: 'not_in_edition' });

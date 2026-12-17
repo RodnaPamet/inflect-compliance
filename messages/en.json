@@ -17453,6 +17453,7 @@
       "portfolio": "Portfolio",
       "manage": "Manage",
       "portfolioOverview": "Portfolio Overview",
+      "firmDashboard": "Dashboard",
       "allTenants": "Workspaces",
       "nonPerformingControls": "Non-Performing Controls",
       "criticalRisks": "Critical Risks",
@@ -24591,5 +24592,41 @@
     "upcomingTitle": "Due in the next {days} days",
     "noUpcoming": "Nothing open or returned is due in the next {days} days",
     "upcomingMore": "{count} more due in this window."
+  },
+  "firmDashboard": {
+    "title": "Firm dashboard",
+    "description": "What is waiting across your clients' current audits.",
+    "noClientsTitle": "No clients yet",
+    "noClientsBody": "Add a client, open its audit, and its figures appear here.",
+    "openClients": "Go to clients",
+    "noneCountedTitle": "No open audits yet",
+    "noneCountedBody": "None of the clients you can see has a planned or in-progress audit, so there is nothing to add up.",
+    "kpi": {
+      "overdue": "Overdue",
+      "overdueHint": "Open or returned, past their due date",
+      "awaitingReview": "Awaiting your review",
+      "awaitingReviewHint": "Submitted by clients",
+      "upcoming": "Due in the next {days} days",
+      "upcomingHint": "Open or returned",
+      "findings": "Critical and high findings",
+      "findingsHint": "Open, on current audits"
+    },
+    "countedClients": "Across {count} clients with an open audit. Drafts are not counted.",
+    "truncated": "Only the first clients are shown.",
+    "table": {
+      "client": "Client",
+      "audit": "Current audit",
+      "overdue": "Overdue",
+      "awaitingReview": "Awaiting review",
+      "upcoming": "Due soon",
+      "openRequests": "Open requests",
+      "findings": "Open findings"
+    },
+    "gap": {
+      "NO_OPEN_AUDIT": "No open audit",
+      "NOT_A_MEMBER": "Not on this client",
+      "NO_AUDIT_VIEW": "Your role here does not show audits"
+    },
+    "findingsCell": "{critical} critical · {high} high · {other} other"
   }
 }

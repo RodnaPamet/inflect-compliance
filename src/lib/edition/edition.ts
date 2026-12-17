@@ -311,11 +311,12 @@ export function sideDoorTenantWhere(door: EditionSideDoor): {
 
 /**
  * The organization-console pages an audit firm keeps (owner decision
- * 2026-12-10, 1a): its clients, its people, its settings and its audit log.
- * The compliance-programme views (portfolio dashboard, cross-workspace
- * roll-ups, initiatives) are not part of Infleqt Audit.
+ * 2026-12-10, 1a): its clients, its people, its settings and its audit log,
+ * and since 4b (decision 85) its home, `''`, where the console's root page is
+ * the firm dashboard rather than the portfolio. The compliance-programme views
+ * (cross-workspace roll-ups, initiatives) are not part of Infleqt Audit.
  */
-export const AUDIT_EDITION_ORG_PAGE_ROOTS: readonly string[] = ['tenants', 'members', 'settings', 'audit'];
+export const AUDIT_EDITION_ORG_PAGE_ROOTS: readonly string[] = ['', 'tenants', 'members', 'settings', 'audit'];
 
 /**
  * The organization API an audit firm keeps. `''` is the organization itself
@@ -345,9 +346,9 @@ export function isEditionGatedOrgPath(pathname: string): boolean {
 }
 
 /**
- * Whether an edition admits an organization-console path. The console's own
- * root page (the portfolio dashboard) is not in the audit edition: a firm's
- * console opens on its clients (`orgEditionHome`).
+ * Whether an edition admits an organization-console path. A firm's console
+ * opens on its own home (`orgEditionHome`), which renders the firm dashboard
+ * in place of the portfolio (Infleqt Audit 4b).
  */
 export function editionAdmitsOrgPath(edition: ProductEdition, pathname: string): boolean {
     if (edition === 'COMPLIANCE') return true;
@@ -356,9 +357,9 @@ export function editionAdmitsOrgPath(edition: ProductEdition, pathname: string):
     return (path.api ? AUDIT_EDITION_ORG_API_ROOTS : AUDIT_EDITION_ORG_PAGE_ROOTS).includes(path.first);
 }
 
-/** Where a refused organization page sends its reader: the firm's clients. */
+/** Where a refused organization page sends its reader: the firm dashboard (4b, decision 85). */
 export function orgEditionHome(orgSlug: string): string {
-    return `/org/${orgSlug}/tenants`;
+    return `/org/${orgSlug}`;
 }
 
 /**

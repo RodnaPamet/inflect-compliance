@@ -9,6 +9,11 @@ import { getInitiativesForWidget } from '@/app-layer/usecases/org-security-initi
 import { toPlainJson } from '@/lib/server/to-plain-json';
 
 import { PortfolioDashboard } from './PortfolioDashboard';
+import { getFirmDashboard } from '@/app-layer/usecases/firm-dashboard';
+import nextDynamic from 'next/dynamic';
+
+// Its own chunk: only an audit firm's home renders it (Infleqt Audit 4b).
+const FirmDashboardClient = nextDynamic(() => import('./FirmDashboardClient'));
 
 /**
  * Epic O-4 + Epic 41 — portfolio overview (CISO landing page).
@@ -49,6 +54,13 @@ export default async function PortfolioOverviewPage({ params }: PageProps) {
         ctx = await getOrgCtx({ orgSlug });
     } catch {
         notFound();
+    }
+
+    // An audit firm's home is the firm dashboard (Infleqt Audit 4b, decision
+    // 85); the portfolio reads below are not part of the edition.
+    if (ctx.edition === 'AUDIT') {
+        const firm = toPlainJson(await getFirmDashboard(ctx));
+        return <FirmDashboardClient orgSlug={orgSlug} data={firm} />;
     }
 
     // Fetch widgets + live portfolio data concurrently. Both reads
