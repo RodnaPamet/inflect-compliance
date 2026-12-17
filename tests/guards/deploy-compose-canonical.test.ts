@@ -1182,5 +1182,32 @@ describe('the scripts it runs print no credential', () => {
         for (const name of ['secret-agent', 'reg-secret', 'shadow-agent', 'receipt-pointer', 'sample-pointer']) {
             expect(out).not.toContain(name);
         }
+        expect(out).toContain('dry run: 2 line(s); reports: inflect-agent-harness/5, scanent-integrations/2\n');
+    });
+
+    /**
+     * A line that is not a report is described by its SHAPE, never its text:
+     * a report cut short on its way out of the container reads as
+     * "truncated", and nothing it carried reaches the public log.
+     */
+    it('the dry run describes a line that is not a report by its shape only', () => {
+        const all = read('deploy/harness-scanner/remote.sh').split('\n');
+        const open = all.findIndex((l) => l.includes('--entrypoint node "$IMAGE" -e \''));
+        const close = all.findIndex((l, i) => i > open && l === "});'");
+        const program = [...all.slice(open + 1, close), '});'].join('\n');
+        const agentReport = JSON.stringify({ contract: 'inflect-agent-harness/5', population: { sources: [] }, agents: [] });
+        const cut = JSON.stringify({ contract: 'scanent-integrations/2', secretName: 'leaked-app-name' }).slice(0, 50);
+        const run = spawnSync(process.execPath, ['-e', program], {
+            input: `${agentReport}\n${cut}\nWARN stray-word\n`,
+            encoding: 'utf8',
+        });
+        expect(run.status).toBe(1);
+        const out = run.stdout;
+        expect(out).toContain('dry run: 3 line(s); reports: inflect-agent-harness/5\n');
+        expect(out).toContain(`dry run: a line that is not a report (line 2: length ${cut.length}, starts {, ends other, truncated)\n`);
+        expect(out).toContain('dry run: a line that is not a report (line 3: length 15, starts letter, ends letter, unexpected token)\n');
+        for (const text of ['leaked-app', 'stray-word', 'WARN', 'secretName']) {
+            expect(out).not.toContain(text);
+        }
     });
 });
