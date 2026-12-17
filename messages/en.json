@@ -20786,6 +20786,11 @@
       "CRM_INVOICE_BALANCE_MISMATCH": "CRM invoice balance answered another amount",
       "CRM_INVOICE_FACT_RECORDED": "CRM invoice fact recorded",
       "CRM_INVOICE_FACT_RETRACTED": "CRM invoice fact retracted",
+      "CRM_CHANNEL_CONNECTION_CREATED": "CRM mailbox or calendar connected",
+      "CRM_CHANNEL_CONNECTION_UPDATED": "CRM mailbox or calendar connection changed",
+      "CRM_CHANNEL_CONNECTION_REVOKED": "CRM mailbox or calendar connection revoked",
+      "CRM_CHANNEL_CONNECTION_CHECKED": "CRM mailbox or calendar connection checked",
+      "CRM_CHANNEL_GRANT_RELEASE_FAILED": "CRM mailbox or calendar grant not released by the provider",
       "TASK_REMINDER_PREFERENCES_CHANGED": "Task reminder preferences changed"
     },
     "entity": {
@@ -21162,6 +21167,7 @@
       "crm_invoice_balance_observation": "CRM invoice balance observation",
       "crm_invoice_status_fact": "CRM invoice status fact",
       "crm_accounting_fixture_invoice": "CRM test accounting book invoice",
+      "crm_channel_connection": "CRM mailbox or calendar connection",
       "task_reminder": "Task reminder"
     }
   },

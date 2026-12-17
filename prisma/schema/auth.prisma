@@ -456,6 +456,7 @@ model Tenant {
   crmInvoiceHandoffRows             CrmInvoiceHandoffRow[]
   crmInvoiceLinks                   CrmInvoiceLink[]
   crmAccountingConnections          CrmAccountingConnection[]
+  crmChannelConnections             CrmChannelConnection[]
   crmAccountingCustomerLinks        CrmAccountingCustomerLink[]
   crmAccountingItemLinks            CrmAccountingItemLink[]
   crmInvoiceAttempts                CrmInvoiceAttempt[]

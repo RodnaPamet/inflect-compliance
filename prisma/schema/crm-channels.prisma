@@ -1,0 +1,80 @@
+// Inflect Business CRM channels (P08): the team mailboxes and calendars CRM
+// reads, the conversations triaged from them and the appointments booked into
+// them. Owned by the CRM module (docs/inflect-business/ownership-map.json),
+// read and written only by CRM's usecases and jobs, each behind the module
+// gate; every table carries the RESTRICTIVE `module_visibility` policy.
+//
+// A connection is a GRANT the provider gave this workspace: mailbox and
+// calendar are separate connections, each starting at the least access its
+// kind has (a mailbox's message metadata, a calendar's free and busy times).
+// Reading message content, sending replies and writing calendar events are
+// each a further opt-in, stamped with who turned it on. The provider's token
+// is encrypted (Epic B) and nulled when the grant is revoked.
+//
+// This deployment builds only the SYNTHETIC provider, which answers in
+// process. A real mailbox or calendar provider is a new sub-processor, with
+// its own notice window, before it may be added.
+
+/// A team mailbox or calendar connected to CRM (P08.1). The address it names
+/// at the provider is encrypted and matched by its keyed hash; one live
+/// connection per workspace, kind and address. A manager's change names the
+/// version read and moves it by one (trigger); synchronisation and check
+/// results move no version. Kind, provider, address and creation never change. Revoking nulls the token and is final: reconnecting is a new
+/// connection. Shared conversations are seen only by the members named in
+/// `assigneeUserIds`.
+model CrmChannelConnection {
+  id                     String             @id @default(cuid())
+  tenantId               String
+  kind                   CrmChannelKind
+  provider               CrmChannelProvider
+  /// As the manager named it, and its folded key.
+  connectionLabel        String
+  connectionLabelKey     String
+  /// The mailbox or calendar address at the provider (encrypted) and its keyed hash.
+  channelAddress         String
+  channelAddressHash     String
+  /// The provider's grant token (encrypted); NULL once revoked.
+  grantToken             String?
+  grantedAt              DateTime           @default(now())
+  /// Opt-ins beyond the kind's least access: a mailbox's message content and
+  /// replies (replies need content), a calendar's event writes. Each with who
+  /// turned it on; turning one off clears both.
+  contentEnabledAt       DateTime?
+  contentEnabledByUserId String?
+  replyEnabledAt         DateTime?
+  replyEnabledByUserId   String?
+  writeEnabledAt         DateTime?
+  writeEnabledByUserId   String?
+  /// The members who may see the mailbox's shared conversations and work them
+  /// (at most 50); a calendar names whose bookings it holds.
+  assigneeUserIds        String[]           @default([])
+  /// The last synchronisation: when, its outcome (`OK`, `FAILED`, `REVOKED`)
+  /// and code, how many failed in a row, and the provider's cursor to resume from.
+  lastSyncAt             DateTime?
+  lastSyncOutcome        String?
+  lastSyncCode           String?
+  syncFailureCount       Int                @default(0)
+  syncCursor             String?
+  /// The last access check a manager ran (what the grant still allows):
+  /// when, by whom, its outcome (`OK`, `FAILED`, `REVOKED`) and code.
+  lastCheckedAt          DateTime?
+  lastCheckedByUserId    String?
+  lastCheckOutcome       String?
+  lastCheckCode          String?
+  /// Synchronisation paused by a manager (the recovery switch), and who.
+  syncPausedAt           DateTime?
+  syncPausedByUserId     String?
+  /// The grant revoked, and who; final.
+  revokedAt              DateTime?
+  revokedByUserId        String?
+  version                Int                @default(1)
+  createdByUserId        String
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, kind, createdAt])
+  @@index([tenantId, channelAddressHash])
+}

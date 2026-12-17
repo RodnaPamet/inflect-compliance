@@ -5883,6 +5883,36 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `liveObservations`). A stale refusal reloads the sheet and asks the person
   to act again. Nothing on the page sends a message, issues a fiscal receipt
   or files a return.
+- **CRM's mailbox and calendar connections** (P08.1a, `crm-channels.prisma`
+  `CrmChannelConnection`, `src/lib/crm/channels/`,
+  `usecases/crm/channel-connections.ts`, routes `admin/crm/channels…`). A
+  connection is one address of a kind (MAILBOX or CALENDAR) at a provider,
+  managed by a PERSON holding `crm.team_manage` (`assertCrmChannelManager`:
+  an API key is refused `CRM_CHANNELS_NEED_A_PERSON`). The only provider is
+  `SYNTHETIC`, in process, with no network: each real mailbox or calendar
+  provider is a new sub-processor with its own notice window, so adding one
+  is that step's diff and `channelAdapterFor` (`resolve.ts`) is the one seam.
+  Access is scopes from three switches (`scopesFor`): the base scope always
+  (mail headers, calendar free/busy), bodies (`content`), sending as the
+  mailbox (`reply`, only with `content`) and writing events (`write`, a
+  calendar's only); a switch a kind does not offer is a 400. A widening is
+  granted by the provider FIRST, outside any transaction, and a refusal or a
+  narrower grant stores nothing (409 `CRM_CHANNEL_GRANT_FAILED`); a narrowing
+  the provider cannot make still turns the switch off and answers
+  `providerNarrowed: false`. `channelAddress` and `grantToken` are encrypted
+  (names unique to the model; never add `syncCursor`, which another model
+  uses), the address is matched by `hashForLookup('crm:channel:' + address)`,
+  one LIVE connection per kind and address (partial unique), at most 20 live
+  per workspace, and the token is in no read (`channelConnectionSelect`) and
+  no audit row. Every manager's change names the version it read (409
+  `CRM_STALE_VERSION`) and moves it by one; a sync or a check records its
+  result and moves NO version, so background work never makes a manager's
+  page stale (the trigger `crm_channel_connection_guard` holds the split and
+  admits the key-rotation re-wrap first). Assignees are ACTIVE members whose
+  own membership reads CRM. Revoking clears the token and freezes the row in
+  one transaction, then releases the grant at the provider; a release that
+  fails is audited `CRM_CHANNEL_GRANT_RELEASE_FAILED`, never retried
+  silently. Nothing here reads a message or an event (P08.2, P08.3).
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
