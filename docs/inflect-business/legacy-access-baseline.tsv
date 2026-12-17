@@ -19,6 +19,7 @@ page	admin/audit-log	-	ADMIT	ADMIT	ADMIT
 page	admin/billing	-	ADMIT	ADMIT	REFUSE
 page	admin/crm	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/accounting	-	REFUSE	REFUSE	REFUSE
+page	admin/crm/channels	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/products	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/quote-settings	-	REFUSE	REFUSE	REFUSE
 page	admin/devices	-	ADMIT	ADMIT	REFUSE

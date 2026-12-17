@@ -5913,6 +5913,17 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   one transaction, then releases the grant at the provider; a release that
   fails is audited `CRM_CHANNEL_GRANT_RELEASE_FAILED`, never retried
   silently. Nothing here reads a message or an event (P08.2, P08.3).
+  The page (P08.1b) is `admin/crm/channels`, a page of CRM's admin section
+  (`ADMIN_PAGE_REQUIREMENTS`: `admin.view` and `crm.team_manage`, an
+  `adminNavigation` entry behind the same key): one list, revoked
+  connections included, and a sheet per connection. The sheet shows the
+  access in use, the last sync and the last check, and offers each switch,
+  the people, pause, check, rename and revoke as the server's `can` and
+  `optIns` say (replies only once bodies are on; turning one off always
+  offered). Every change names the version on screen; a stale refusal reads
+  the connection again and asks the person to act again, never retries
+  alone. The provider's own answers are said, not hidden: a narrowing it
+  could not make, a release it could not confirm.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

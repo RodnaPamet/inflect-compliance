@@ -23607,6 +23607,117 @@
           "useAgain": "Use again",
           "usedAgain": "The connection is in use again.",
           "stoppedNotice": "The connection is no longer in use. Its links are kept."
+        },
+        "channels": {
+          "navLabel": "Mailboxes and calendars",
+          "breadcrumb": "Mailboxes and calendars",
+          "heading": "Mailboxes and calendars",
+          "intro": "Connect a shared team mailbox or calendar to CRM. Each connection starts with the least access its kind has, message headers or free and busy times. Reading message bodies, replying and booking events are each turned on separately.",
+          "providerNote": "Only the synthetic provider is available. It answers inside Inflect and reads no real mailbox or calendar. Each real provider is added separately, after its own sub-processor notice.",
+          "add": "Connection",
+          "emptyTitle": "No mailboxes or calendars connected yet",
+          "emptyDesc": "Connect a team mailbox or a calendar. CRM uses only the access the connection grants, and only the people you name see what comes through it.",
+          "truncated": "Showing the first {count, plural, one {# connection} other {# connections}}. Revoke the ones no longer used to see the rest.",
+          "kindName": {
+            "MAILBOX": "Team mailbox",
+            "CALENDAR": "Calendar"
+          },
+          "kindHint": {
+            "MAILBOX": "A shared inbox. CRM starts with message headers only: senders, recipients, subjects and times.",
+            "CALENDAR": "A calendar for appointments. CRM starts with free and busy times only."
+          },
+          "providerName": {
+            "SYNTHETIC": "Synthetic provider"
+          },
+          "providerLine": "Provider: {provider}. It answers inside Inflect and reads no real mailbox or calendar.",
+          "kindLabel": "What to connect",
+          "labelField": "Name",
+          "addressField": "Address",
+          "addressHint": "The shared mailbox or calendar address at the provider.",
+          "needKind": "Choose a mailbox or a calendar.",
+          "needAddress": "Enter the address.",
+          "addTitle": "Connect a mailbox or calendar",
+          "addBody": "Choose what to connect, give it a name your team will recognise and enter its address. The connection starts with the least access.",
+          "addSave": "Connect",
+          "added": "{name} connected.",
+          "state": {
+            "LIVE": "Connected",
+            "PAUSED": "Synchronisation paused",
+            "REVOKED": "Revoked"
+          },
+          "scope": {
+            "MAIL_METADATA": "Message headers",
+            "MAIL_CONTENT": "Message bodies",
+            "MAIL_SEND": "Replies as the mailbox",
+            "CALENDAR_FREEBUSY": "Free and busy times",
+            "CALENDAR_EVENTS_WRITE": "Booking events"
+          },
+          "accessNone": "Access released",
+          "outcome": {
+            "OK": "Succeeded",
+            "FAILED": "Failed",
+            "REVOKED": "Revoked at the provider"
+          },
+          "syncedOutcome": "{outcome}, synchronised {when}",
+          "syncNever": "Not synchronised yet",
+          "failures": "{count, plural, one {# failure in a row} other {# failures in a row}}",
+          "loading": "Loading the connection…",
+          "stale": "Somebody changed this connection meanwhile. It has been reloaded: make the change again.",
+          "statusHeading": "Status",
+          "connectedLabel": "Connected",
+          "revokedLabel": "Revoked",
+          "revokedNote": "Nothing is read through this connection any more. To use the address again, connect it anew.",
+          "syncHeading": "Synchronisation",
+          "syncBody": "Pausing stops CRM reading through this connection without giving up its access.",
+          "pause": "Pause",
+          "resume": "Resume",
+          "paused": "Synchronisation paused.",
+          "resumed": "Synchronisation resumed.",
+          "checkHeading": "Grant check",
+          "checkBody": "Asks the provider what this connection’s grant still allows. Nothing is read from the mailbox or calendar.",
+          "runCheck": "Check now",
+          "checked": "Check finished: {outcome}.",
+          "checkedAt": "checked {when}",
+          "checkNever": "Not checked yet",
+          "checkCode": {
+            "CRM_CHANNEL_GRANT_NARROWER": "The provider now grants less than this connection uses.",
+            "REFUSED": "The provider refused the check.",
+            "GRANT_REVOKED": "The provider no longer knows this grant.",
+            "UNAVAILABLE": "The provider was unavailable.",
+            "TIMEOUT": "The provider did not answer in time.",
+            "UNEXPECTED_SHAPE": "The provider answered in a shape CRM does not read."
+          },
+          "accessHeading": "Access",
+          "accessBody": "Each kind of access is asked of the provider before it is turned on, and given back when it is turned off.",
+          "optIn": {
+            "content": "Read message bodies and attachments",
+            "reply": "Reply as the mailbox",
+            "write": "Create and move events"
+          },
+          "optInHelp": {
+            "content": "Needed to show a conversation’s text in CRM.",
+            "reply": "Lets sellers send reviewed replies from this mailbox. Needs message bodies.",
+            "write": "Lets CRM book appointments in this calendar."
+          },
+          "optInSince": "On since {when}",
+          "turnedOn": "{access}: turned on.",
+          "turnedOff": "{access}: turned off.",
+          "notNarrowed": "{access}: turned off in CRM. The provider did not confirm it narrowed the grant, so run a check.",
+          "peopleHeading": "Shared with",
+          "peopleBody": "Only these people see what comes through this connection. Each must be an active member who can read CRM.",
+          "peoplePlaceholder": "Choose people",
+          "peopleSave": "Save people",
+          "peopleSaved": "People saved.",
+          "rename": "Rename",
+          "renameTitle": "Rename the connection",
+          "renameBody": "Give the connection a name your team will recognise.",
+          "renamed": "Renamed to {name}.",
+          "revoke": "Revoke",
+          "revokeTitle": "Revoke this connection?",
+          "revokeBody": "CRM stops using {name} at once and asks the provider to release the grant. A revoked connection cannot be used again: connect the address anew to restore it.",
+          "revokeConfirm": "Revoke access",
+          "revoked": "{name} revoked.",
+          "revokedNotReleased": "{name} revoked in CRM. The provider did not confirm it released the grant: release it at the provider."
         }
       },
       "deals": {
