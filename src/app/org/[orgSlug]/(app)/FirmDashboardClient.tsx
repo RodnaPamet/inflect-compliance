@@ -139,6 +139,7 @@ export default function FirmDashboardClient({ orgSlug, data }: { orgSlug: string
                 data={data.clients}
                 columns={columns}
                 getRowId={(r) => r.tenantId}
+                selectionEnabled={false}
                 data-testid="firm-dashboard-table"
             />
         </DashboardLayout>

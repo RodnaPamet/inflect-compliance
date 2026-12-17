@@ -256,6 +256,15 @@
   requests (the default) and those asked of them, kept in the address; a
   contributor's are always their own. With nothing asked in an open audit it
   says so in words, never as zeros.
+- **The dashboards at volume** (4H). Every figure of the three dashboards is
+  checked against seeded rows by the dashboards' own rules, at the volume
+  decision 93 sets: a firm of 20 clients with 200 requests each, one of them
+  with 1,000. Each dashboard's read makes the same number of database
+  statements at that volume as over a handful of rows, counted rather than
+  timed, and finishes inside a generous time ceiling. A browser test opens
+  each dashboard on the seed's audit firm, first before any audit (each says
+  so, none shows zeros) and then with an overdue request, one due soon and a
+  draft.
 - **Unchanged for everyone else.** A workspace under a `COMPLIANCE`
   organization, or with no organization, is Inflect Compliance as before.
 
@@ -369,6 +378,10 @@ only the requests asked of their company and a dashboard of them.
 | 90 | (4c) A client manager switches between the company's requests (the default) and those asked of them, kept in the address; a contributor sees their own. |
 | 91 | (4c) The client dashboard counts every planned or in-progress audit together. |
 | 92 | (4c) It shows waiting for an answer, overdue, due in 30 days (listed), returned (listed, each linked), with the auditor and accepted. |
+| 93 | (4H) The dashboards are held at 1,000 requests in one client's audit and 200 in each of 20 clients for the firm. |
+| 94 | (4H) "Holds" means a fixed number of database statements whatever the volume, counted, plus a generous time ceiling at volume. |
+| 95 | (4H) A dashboard too slow at that volume may gain database indexes, in a migration with its rollback plan and risk assessment. |
+| 96 | (4H) Each of the three dashboards has a browser test. |
 
 ## Rules every step obeys
 
