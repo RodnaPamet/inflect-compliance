@@ -61,7 +61,14 @@ import {
     type ParseResult,
     type ParsedDocument,
 } from '@/lib/ai/parsing';
-import { createDoclingParser, DOCLING_CONVERT_PATH, DOCLING_QUEUE_WAIT_MS } from '@/lib/ai/parsing/docling-provider';
+import {
+    createDoclingParser,
+    DOCLING_CONVERT_PATH,
+    DOCLING_DOCUMENT_TIMEOUT_S,
+    DOCLING_QUEUE_WAIT_MS,
+    DOCLING_REQUEST_TIMEOUT_MS,
+} from '@/lib/ai/parsing/docling-provider';
+import { DEFAULT_PARSER_LIMITS } from '@/lib/ai/parsing/types';
 import {
     GuardedParsedDocument,
     guardParsedDocument,
@@ -231,6 +238,41 @@ describe('the Docling backend maps a whole conversion and nothing else', () => {
         expect(body.target).toEqual({ kind: 'inbody' });
         expect(body.options.to_formats).toEqual(['json']);
         expect(String(calls[0].init.body)).not.toContain('Board minutes');
+    });
+
+    /*
+     * 2026-12-18: a 482 KB PDF ran past the seam's 120 s default on all three
+     * attempts of its night. A Docling request now gets its own ceiling, and
+     * the parser is told a slightly shorter one, so a document too slow to
+     * finish stops inside the parser instead of running on after the client.
+     */
+    it('a request is allowed DOCLING_REQUEST_TIMEOUT_MS, and the parser is told to stop before it', async () => {
+        const timeout = jest.spyOn(AbortSignal, 'timeout');
+        try {
+            const { parser, calls } = docling(() => jsonResponse(convertResponse(doclingDoc())));
+            expect((await parser.parse(PDF)).ok).toBe(true);
+            expect(timeout).toHaveBeenCalledWith(DOCLING_REQUEST_TIMEOUT_MS);
+            expect(DOCLING_REQUEST_TIMEOUT_MS).toBeGreaterThan(DEFAULT_PARSER_LIMITS.timeoutMs);
+            const body = JSON.parse(String(calls[0].init.body));
+            expect(body.options.document_timeout).toBe(DOCLING_DOCUMENT_TIMEOUT_S);
+            expect(DOCLING_DOCUMENT_TIMEOUT_S * 1000).toBeLessThan(DOCLING_REQUEST_TIMEOUT_MS);
+            // A slow parse holds the one-at-a-time gate for its whole deadline,
+            // so the next one in the queue must be able to wait longer than that.
+            expect(DOCLING_QUEUE_WAIT_MS).toBeGreaterThan(DOCLING_REQUEST_TIMEOUT_MS);
+        } finally {
+            timeout.mockRestore();
+        }
+    });
+
+    it('an explicit limit still wins over the Docling default', async () => {
+        const timeout = jest.spyOn(AbortSignal, 'timeout');
+        try {
+            const { parser } = docling(() => jsonResponse(convertResponse(doclingDoc())), { limits: { timeoutMs: 1_234 } });
+            await parser.parse(PDF);
+            expect(timeout).toHaveBeenCalledWith(1_234);
+        } finally {
+            timeout.mockRestore();
+        }
     });
 
     it('refuses a partial conversion rather than reporting it complete', async () => {
