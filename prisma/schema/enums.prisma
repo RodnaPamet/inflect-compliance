@@ -3068,6 +3068,9 @@ enum CrmRecordSource {
   MANUAL
   FORM
   IMPORT
+  /// A consent withdrawal recorded again from the mail sink's record after
+  /// CRM lost it (a restore, P09.2a2). Never a grant (CHECK).
+  PROVIDER_RECORD
 
   @@schema("public")
 }
@@ -3638,10 +3641,12 @@ enum CrmSuppressionKind {
   @@schema("public")
 }
 
-/// Who recorded a suppression fact: a person, or a delivery event (P09.3).
+/// Who recorded a suppression fact: a person, a delivery event (P09.3), or
+/// the mail sink's record, giving back a stop CRM lost to a restore (P09.2a2).
 enum CrmSuppressionSource {
   MANUAL
   DELIVERY_EVENT
+  PROVIDER_RECORD
 
   @@schema("public")
 }
@@ -3695,6 +3700,30 @@ enum CrmCampaignAudienceDecision {
   NO_CONSENT_RECORDED
   WITHDRAWN_FOR_PURPOSE
   WITHDRAWN_FROM_EVERY_PURPOSE
+
+  @@schema("public")
+}
+
+/// One recipient's delivery of a started campaign (P09.2a2). SUBMITTING is
+/// claimed and on record before the sink is asked; ACCEPTED, REFUSED (the
+/// sink's own record of an opt-out stopped it) and SKIPPED (excluded when
+/// checked again at dispatch) are final.
+enum CrmCampaignDeliveryStatus {
+  SUBMITTING
+  ACCEPTED
+  REFUSED
+  SKIPPED
+
+  @@schema("public")
+}
+
+/// An entry in the mail sink's own record of opt-outs (P09.2a2): a stop on an
+/// address or its lifting, and a consent withdrawal or grant for a purpose.
+enum CrmMarketingSinkEntryKind {
+  SUPPRESSED
+  UNSUPPRESSED
+  WITHDRAWN
+  GRANTED
 
   @@schema("public")
 }

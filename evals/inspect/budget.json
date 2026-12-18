@@ -1,5 +1,5 @@
 {
-    "decision": "D-EV-6 (owner, 2026-11-11): the Inspect nightly is capped at USD 10 per night for BOTH engines together, non-blocking at first. Inspect runs each engine's own model, because a record about a different model evidences a different system.",
+    "decision": "D-EV-6 (owner, 2026-11-11): the Inspect nightly is capped at USD 10 per night for BOTH engines together, non-blocking at first. Inspect runs each engine's own model, because a record about a different model evidences a different system. Amended by the owner on 2026-12-18: the run is WEEKLY, on Sunday at 02:20 UTC after garak; the USD 10 cap is per run, so nightlyCapUsd keeps its name and means one scheduled run.",
     "nightlyCapUsd": 10,
     "engines": ["flue", "tool-runner"],
     "perEngineCapUsd": 5,

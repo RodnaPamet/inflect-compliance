@@ -259,7 +259,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, known to every reader and refused by every writer until P3), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written by nothing until P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
+                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written by nothing until P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
                           See prisma/schema/README.md and
@@ -6221,6 +6221,41 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   version read, a test send the revision it tests, and every write a
   command id (replayed for the same input, 409 otherwise). Nothing here
   reaches a mail provider (U06 is open).
+- **CRM's campaign dispatch** (P09.2a2, `CrmCampaignDelivery` /
+  `CrmMarketingSinkEntry` / `CrmMarketingSinkAccount` /
+  `CrmMarketingDispatchState`, `src/lib/crm/campaign-{delivery,brake}.ts`,
+  `usecases/crm/campaign-dispatch.ts`, `marketing-optout-push.ts`). START,
+  PAUSE (`BY_PERSON`), RESUME and CANCEL are a marketer's or an approver's
+  decisions; START, RESUME and a CANCEL of a sending or paused campaign
+  append one `crm-campaign-dispatch` outbox event, and the job sends ONE
+  batch per run as the workspace's system principal, then appends the next
+  or records COMPLETE. Each eligible recipient is CLAIMED first (one
+  delivery per recipient, `deliveryKey` = SHA-256 of workspace, campaign,
+  recipient and revision, unique) and settled in a transaction of its own:
+  campaign `FOR SHARE`, delivery `FOR UPDATE`, sink account, then the
+  address's lock (`lockCrmContactPointInTx` in `records.ts`, which every
+  writer of an address's stops takes); a key the sink already holds is
+  ACCEPTED without sending, `recheckDelivery` skips in a fixed order
+  (RESTRICTED, ADDRESS_CHANGED, UNSUBSCRIBED_FROM_LIST, SUPPRESSED, then the
+  consent reasons), and the sink REFUSES an address its own record stops. A
+  delivery settles once (trigger); a cancellation waits for the one in
+  flight and its open claims settle SKIPPED `CAMPAIGN_CANCELLED`. Every
+  e-mail suppression, lift, withdrawal and grant appends a
+  `crm-marketing-optout-push` event in its own transaction, and the job
+  tells the sink by fact id (`CrmMarketingSinkEntry`, numbered, written
+  once), so the sink keeps the opt-outs a restore of CRM loses. Every batch
+  first reads the sink back (`reconcileMarketingSink`): a stop CRM lost is
+  written back under its own id (`PROVIDER_RECORD`), a message CRM has no
+  delivery for becomes a reconciled ACCEPTED delivery, and CRM found behind
+  the sink HOLDS every campaign of the workspace (START and RESUME 409
+  `CRM_MARKETING_DISPATCH_HELD`, refused by trigger too; a sending one
+  pauses `WORKSPACE_HELD`). Only a sales manager (`crm.team_manage`, a
+  person) releases the hold at `crm/marketing/dispatch-hold/release`,
+  naming the version read, after a complete read-back; releasing sends
+  nothing. A lift or grant the sink holds and CRM lacks is never recreated.
+  `CRM_CAMPAIGN_DISPATCH_ACTIVE` is the brake (START and RESUME 409
+  `CRM_CAMPAIGN_DISPATCH_STOPPED`, a sending campaign pauses
+  `DISPATCH_STOPPED`). Only the simulated sink receives anything (U06).
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

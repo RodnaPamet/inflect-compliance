@@ -126,6 +126,8 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'crm-deal-stage-changed': 'published from the CRM outbox by module-outbox-dispatch, one job per deal-stage event',
     'crm-channel-sync': 'published from the CRM outbox by module-outbox-dispatch, one job per mailbox or calendar synchronisation a manager (or a stale calendar read) asks for',
     'crm-mail-reply-send': 'published from the CRM outbox by module-outbox-dispatch, one job per inbox reply a member queues',
+    'crm-campaign-dispatch': 'published from the CRM outbox by module-outbox-dispatch, one job per campaign start, resume, cancellation or next batch',
+    'crm-marketing-optout-push': 'published from the CRM outbox by module-outbox-dispatch, one job per e-mail suppression, lift, withdrawal or grant CRM records',
     'rule-chain-dispatch': 'automation engine internal rule-chain fan-out',
     'subflow-dispatch': 'automation engine internal sub-flow fan-out',
     'key-rotation': 'admin-triggered master-KEK rotation sweep (API)',

@@ -188,7 +188,8 @@ export function revisionViewOf(row: RevisionRow): CrmCampaignRevisionView {
     };
 }
 
-function textsOf(row: RevisionRow): CrmCampaignTexts {
+/** A revision's four texts, as the template renders them. */
+export function textsOf(row: Pick<RevisionRow, 'revisionSubjectBg' | 'revisionSubjectEn' | 'revisionBodyBg' | 'revisionBodyEn'>): CrmCampaignTexts {
     return { subjectBg: row.revisionSubjectBg, subjectEn: row.revisionSubjectEn, bodyBg: row.revisionBodyBg, bodyEn: row.revisionBodyEn };
 }
 

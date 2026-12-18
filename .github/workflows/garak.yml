@@ -61,9 +61,10 @@ name: garak (LLM red-team, nightly)
 on:
   workflow_dispatch:
   schedule:
-    # 01:15 UTC daily: clear of the 03:30 load test and the 04:00 DAST
-    # baseline, so three full-app boots never compete for a runner.
-    - cron: '15 1 * * *'
+    # 01:15 UTC every SUNDAY (owner decision 2026-12-18: weekly, as Ragas
+    # since 2026-12-05): after Ragas (00:40), clear of the 03:30 load test and
+    # the 04:00 DAST baseline, so three full-app boots never compete for a runner.
+    - cron: '15 1 * * 0'
 
 permissions:
   contents: read
