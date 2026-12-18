@@ -1,0 +1,16 @@
+-- The PM module (Islestone, owner decisions 798 and 807), deploy 1 of 2
+-- (pull request P2 of docs/inflect-business/islestone-module.md).
+--
+-- `ALTER TYPE ... ADD VALUE` is the additive half of the enum hazard: an added
+-- value affects only readers that meet it, and a Prisma client meeting a stored
+-- value it was not generated with fails the whole read. So this release teaches
+-- every reader the value and nothing writes it: the grant and the workspace
+-- opt-out refuse PM by name (`MODULES_NOT_OFFERED_YET`,
+-- 409 `MODULE_NOT_OFFERED_YET`) until deploy 2.
+--
+-- In a migration of its own: PostgreSQL forbids using an added value in the
+-- transaction that adds it, and the next migration's CHECKs name it.
+--
+-- Rollback: PostgreSQL cannot drop an enum value without recreating the type,
+-- so the value outlives a rollback of the application; nothing writes it.
+ALTER TYPE "GrantedModule" ADD VALUE IF NOT EXISTS 'PM';

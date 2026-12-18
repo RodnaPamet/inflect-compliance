@@ -78,7 +78,7 @@
 const path = require('node:path');
 
 /** The modules whose code is isolated by path. GRC, Audit and Platform are legacy. */
-const PATH_MODULES = ['CRM', 'ERP'];
+const PATH_MODULES = ['CRM', 'ERP', 'PM'];
 
 /**
  * Modules that run a work engine of their own instead of the Platform task
@@ -110,7 +110,7 @@ const SEAMS = [
     {
         importer: 'src/app-layer/jobs/executor-registry',
         target: 'src/lib/modules/{m}/jobs',
-        reason: "P04.1 (D16): the one job runner imports each module's declared jobs and runs a `crm-…` / `erp-…` job only while the workspace holds the module (readModuleJobAdmission). The dependency points from the runner to the module, never back.",
+        reason: "P04.1 (D16): the one job runner imports each module's declared jobs and runs a `crm-…` / `erp-…` / `pm-…` job only while the workspace holds the module (readModuleJobAdmission). The dependency points from the runner to the module, never back.",
     },
 ];
 

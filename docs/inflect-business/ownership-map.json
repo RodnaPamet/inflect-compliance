@@ -1,7 +1,7 @@
 {
   "$comment": "Inflect Business P00/P01: one owner per resource. Rules in docs/inflect-business/ownership-map.md; held by tests/unit/module-ownership-map.test.ts.",
-  "modules": ["PLATFORM", "GRC", "AUDIT", "CRM", "ERP"],
-  "reservedRoots": {"crm": "CRM", "erp": "ERP"},
+  "modules": ["PLATFORM", "GRC", "AUDIT", "CRM", "ERP", "PM"],
+  "reservedRoots": {"crm": "CRM", "erp": "ERP", "pm": "PM"},
   "routes": {
     "api:access-reviews": {"owner": "GRC"},
     "api:admin/a2a": {"owner": "GRC"},

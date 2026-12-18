@@ -28,6 +28,7 @@ import {
     CircleUser,
     InvoiceDollar,
     ShieldCheck,
+    SquareCheck,
 } from '@inflect/ui/components/ui/icons/glyphs';
 import type { NavGlyph } from '@/components/layout/nav-item';
 import { Popover } from '@/components/ui/popover';
@@ -42,7 +43,7 @@ import {
     type GrantedModuleRoot,
 } from '@/lib/modules/gate';
 
-const MODULE_GLYPH: Record<GrantedModuleId, NavGlyph> = { CRM: CircleUser, ERP: InvoiceDollar };
+const MODULE_GLYPH: Record<GrantedModuleId, NavGlyph> = { CRM: CircleUser, ERP: InvoiceDollar, PM: SquareCheck };
 
 const ROOT_OF = Object.fromEntries(
     (Object.keys(GRANTED_MODULE_ROOTS) as GrantedModuleRoot[]).map((root) => [GRANTED_MODULE_ROOTS[root], root]),

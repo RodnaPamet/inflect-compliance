@@ -59,7 +59,7 @@ afterEach(() => setAllowlists(undefined, undefined));
 describe('what an organization holds', () => {
     it('holds nothing, and reads nothing, while the deployment names no workspace', async () => {
         expect(await orgGrantedModules('org-1')).toEqual([]);
-        expect(await orgModuleFlags('org-1')).toEqual({ crm: false, erp: false });
+        expect(await orgModuleFlags('org-1')).toEqual({ crm: false, erp: false, pm: false });
         expect(mockPrisma.tenant.findMany).not.toHaveBeenCalled();
         expect(mockPrisma.organizationModuleGrant.findMany).not.toHaveBeenCalled();
     });
@@ -78,7 +78,7 @@ describe('what an organization holds', () => {
         grants(['ERP']);
         expect(await orgGrantedModules('org-1')).toEqual(['ERP']);
         grants([]);
-        expect(await orgModuleFlags('org-1')).toEqual({ crm: false, erp: false });
+        expect(await orgModuleFlags('org-1')).toEqual({ crm: false, erp: false, pm: false });
         // Only live grants are asked for.
         expect(mockPrisma.organizationModuleGrant.findMany.mock.calls[0][0]).toMatchObject({
             where: { organizationId: 'org-1', revokedAt: null },

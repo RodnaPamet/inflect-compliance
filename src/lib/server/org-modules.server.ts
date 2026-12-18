@@ -15,7 +15,7 @@
  */
 import prisma from '@/lib/prisma';
 import { isOrgAdminTier } from '@/lib/org-roles';
-import { GRANTED_MODULES, type GrantedModuleId, type HeldModuleFlags } from '@/lib/modules/gate';
+import { GRANTED_MODULES, heldModuleFlagsOf, type GrantedModuleId, type HeldModuleFlags } from '@/lib/modules/gate';
 import { moduleNamesAnyWorkspace } from '@/lib/modules/tenant-modules';
 import { heldByWorkspace } from './module-grants.server';
 
@@ -60,7 +60,7 @@ export async function orgGrantedModules(organizationId: string): Promise<Granted
 /** The same answer, in the shape the organization's context carries. */
 export async function orgModuleFlags(organizationId: string): Promise<HeldModuleFlags> {
     const held = await orgGrantedModules(organizationId);
-    return { crm: held.includes('CRM'), erp: held.includes('ERP') };
+    return heldModuleFlagsOf(held);
 }
 
 /** Whether the organization holds `module`. */

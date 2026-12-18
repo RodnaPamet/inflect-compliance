@@ -11,10 +11,10 @@ import { z } from 'zod';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { verifyPlatformApiKey, PlatformAdminError } from '@/lib/auth/platform-admin';
 import { setOrganizationModuleGrantAsPlatform } from '@/app-layer/usecases/org-module-grants';
-import type { GrantedModuleId } from '@/lib/modules/gate';
+import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 
 /** The granted modules, as the body names them. */
-const MODULE_VALUES = ['CRM', 'ERP'] as const satisfies readonly GrantedModuleId[];
+const MODULE_VALUES = GRANTED_MODULES as readonly [GrantedModuleId, ...GrantedModuleId[]];
 
 const Body = z
     .object({
