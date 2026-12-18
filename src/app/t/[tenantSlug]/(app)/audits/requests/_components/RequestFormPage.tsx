@@ -1,0 +1,439 @@
+'use client';
+
+/**
+ * CREATE OR EDIT AN EVIDENCE REQUEST, ON ITS OWN PAGE (#6039; Infleqt Audit
+ * 4Uc, #6446; owner decisions 10 and 109-111).
+ *
+ * `/audits/requests/new` and `/audits/requests/:id/edit`, one form in
+ * sections: the request (which audit, title, description, due date, checklist
+ * item) and its people (who asks, who is asked). Files and the firm's fields
+ * join it in 4Uf and 4Ug. Each page file draws the header (its smart back
+ * link, its breadcrumbs) above this form.
+ *
+ * Creating offers two endings: **Save as draft** (nobody is told; only people
+ * doing audit fieldwork see it) and **Request** (it goes to the people asked,
+ * after the email question). Either returns to where the person started (the
+ * `back` address, held to this workspace), unless "Add another after saving"
+ * is ticked: then the audit and the people stay and the rest is cleared, for
+ * entering a year's list quickly (decision 110). Editing saves the changed
+ * fields and returns.
+ *
+ * The pickers keep the rules the server holds: at most five on each side, and
+ * nobody on both. The caller is always a requester on a new request, so the
+ * requester picker offers up to four more. Whether each person may stand on
+ * their side is the server's question, and its answer is shown if it refuses.
+ */
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+
+import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
+import { DatePicker } from '@/components/ui/date-picker/date-picker';
+import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
+import { FormField } from '@/components/ui/form-field';
+import { FormSection } from '@/components/ui/form-section';
+import { useToast } from '@/components/ui/hooks';
+import { InlineNotice } from '@/components/ui/inline-notice';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { UserCombobox } from '@/components/ui/user-combobox';
+import { isAuditReadOnly } from '@/lib/audit-lifecycle';
+import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { unwrapCappedList, type CappedList } from '@/lib/list-backfill-cap';
+import { useGuardedPush } from '@/lib/nav/use-guarded-push';
+import { CACHE_KEYS } from '@/lib/swr-keys';
+import { useCurrentUserId, useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { cn } from '@inflect/ui/lib/cn';
+import { checklistPromptText } from '@/app/t/[tenantSlug]/(app)/audits/_lib/checklist-prompt';
+
+import { EmailChoiceModal } from './EmailChoiceModal';
+import { EVIDENCE_REQUESTS_ENDPOINT, MAX_PEOPLE_PER_SIDE, refusalMessage, type EvidenceRequestRow } from './request-types';
+
+interface AuditChoice {
+    id: string;
+    title: string;
+    status: string;
+    createdAt?: string;
+}
+
+/** The audits a new request may belong to: open ones, newest first. */
+export function openAuditChoices(audits: readonly AuditChoice[]): AuditChoice[] {
+    return audits
+        .filter((a) => !isAuditReadOnly(a.status))
+        .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+}
+
+/**
+ * Where the page returns to: the `back` address when it is a page of this
+ * workspace, the request list otherwise. Never another site, another
+ * workspace or a protocol-relative address. Exported for tests.
+ */
+export function safeBackHref(tenantSlug: string, back: string | null | undefined): string {
+    const fallback = `/t/${tenantSlug}/audits/requests`;
+    if (!back) return fallback;
+    // The workspace's own prefix (spelled out, not as a page path).
+    const prefix = '/t/' + tenantSlug + '/';
+    if (!back.startsWith(prefix) || back.startsWith('//') || back.includes('\\') || /[\u0000-\u001f]/.test(back)) {
+        return fallback;
+    }
+    return back;
+}
+
+/** The address of the form page, for a link to it. */
+export function requestFormHref(
+    tenantSlug: string,
+    { requestId, auditId, back }: { requestId?: string; auditId?: string; back?: string },
+): string {
+    const base = requestId
+        ? `/t/${tenantSlug}/audits/requests/${encodeURIComponent(requestId)}/edit`
+        : `/t/${tenantSlug}/audits/requests/new`;
+    const qs = new URLSearchParams();
+    if (auditId) qs.set('audit', auditId);
+    if (back) qs.set('back', back);
+    const s = qs.toString();
+    return s ? `${base}?${s}` : base;
+}
+
+interface FormState {
+    title: string;
+    description: string;
+    dueDate: string;
+    requesterIds: string[];
+    requesteeIds: string[];
+    auditChecklistItemId: string;
+}
+
+const EMPTY: FormState = { title: '', description: '', dueDate: '', requesterIds: [], requesteeIds: [], auditChecklistItemId: '' };
+
+/** What "Add another" keeps: the people; everything about the request itself is cleared. */
+export function nextRequestForm(previous: FormState): FormState {
+    return { ...EMPTY, requesterIds: previous.requesterIds, requesteeIds: previous.requesteeIds };
+}
+
+export function RequestFormPage({
+    tenantSlug,
+    requestId,
+    initialAuditId,
+    back,
+}: {
+    tenantSlug: string;
+    /** Editing this request; absent, a new one is created. */
+    requestId?: string;
+    /** A new request's audit when the person started from one. */
+    initialAuditId?: string;
+    back?: string;
+}) {
+    const t = useTranslations('audits');
+    const tc = useContentText();
+    const apiUrl = useTenantApiUrl();
+    const me = useCurrentUserId();
+    const push = useGuardedPush();
+    const toast = useToast();
+    const editing = requestId !== undefined;
+    const backHref = safeBackHref(tenantSlug, back);
+
+    const existingQuery = useTenantSWR<EvidenceRequestRow>(
+        editing ? `${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId)}` : null,
+    );
+    const existing = existingQuery.data;
+    const auditsQuery = useTenantSWR<CappedList<AuditChoice> | AuditChoice[]>(editing ? null : CACHE_KEYS.audits.list());
+    const auditOptions = useMemo<ComboboxOption[] | undefined>(() => {
+        if (!auditsQuery.data) return undefined;
+        return openAuditChoices(unwrapCappedList(auditsQuery.data)).map((a) => ({ value: a.id, label: a.title }));
+    }, [auditsQuery.data]);
+
+    const [auditId, setAuditId] = useState<string>(initialAuditId ?? '');
+    const effectiveAuditId = editing ? (existing?.auditId ?? '') : auditId;
+    const auditQuery = useTenantSWR<{ id: string; title: string; checklist?: Array<{ id: string; prompt: string }> }>(
+        effectiveAuditId ? `/audits/${encodeURIComponent(effectiveAuditId)}` : null,
+    );
+    const checklistItems = useMemo(() => auditQuery.data?.checklist ?? [], [auditQuery.data]);
+
+    const [form, setForm] = useState<FormState>(EMPTY);
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [askEmail, setAskEmail] = useState(false);
+    const [addAnother, setAddAnother] = useState(false);
+    const titleRef = useRef<HTMLInputElement>(null);
+    const loadedFor = useRef<string | null>(null);
+
+    // Fill the form once from the request being edited.
+    useEffect(() => {
+        if (!existing || loadedFor.current === existing.id) return;
+        loadedFor.current = existing.id;
+        setForm({
+            title: existing.title,
+            description: existing.description ?? '',
+            dueDate: existing.dueDate ? existing.dueDate.slice(0, 10) : '',
+            requesterIds: existing.requesters.map((p) => p.id),
+            requesteeIds: existing.requestees.map((p) => p.id),
+            auditChecklistItemId: existing.checklistItem?.id ?? '',
+        });
+    }, [existing]);
+
+    const update = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+    const checklistOptions = useMemo<ComboboxOption[]>(
+        () => [
+            { value: '', label: t('evidenceRequests.form.none') },
+            ...checklistItems.map((i) => ({ value: i.id, label: checklistPromptText(i.prompt, tc) })),
+        ],
+        [checklistItems, t, tc],
+    );
+
+    // On a new request the caller is a requester already; the picker holds the others.
+    const otherRequesterCap = editing ? MAX_PEOPLE_PER_SIDE : MAX_PEOPLE_PER_SIDE - 1;
+    const requesterPicks = editing ? form.requesterIds : form.requesterIds.filter((id) => id !== me);
+    const allRequesters = editing ? form.requesterIds : [me, ...requesterPicks];
+
+    const canSave =
+        form.title.trim().length > 0 && !busy && !!effectiveAuditId && (!editing || form.requesterIds.length > 0);
+
+    function body(extra: Record<string, unknown>) {
+        return {
+            title: form.title.trim(),
+            description: form.description.trim() || null,
+            dueDate: form.dueDate || null,
+            auditChecklistItemId: form.auditChecklistItemId || null,
+            requesteeIds: form.requesteeIds,
+            requesterIds: editing ? form.requesterIds : requesterPicks,
+            ...extra,
+        };
+    }
+
+    async function send(extra: Record<string, unknown>) {
+        setBusy(true);
+        setError('');
+        try {
+            const res = editing
+                ? await fetch(apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId)}`), {
+                      method: 'PATCH',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify(body({})),
+                  })
+                : await fetch(apiUrl(EVIDENCE_REQUESTS_ENDPOINT), {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify(body({ auditId: effectiveAuditId, ...extra })),
+                  });
+            setAskEmail(false);
+            if (!res.ok) {
+                setError(await refusalMessage(res, t('evidenceRequests.form.failed')));
+                return;
+            }
+            const row = (await res.json()) as EvidenceRequestRow;
+            toast.success(editing ? t('evidenceRequests.form.updated') : t('evidenceRequests.form.created', { label: row.label }));
+            if (!editing && addAnother) {
+                setForm((f) => nextRequestForm(f));
+                titleRef.current?.focus();
+                return;
+            }
+            push(backHref);
+        } catch {
+            setError(t('evidenceRequests.form.failed'));
+            setAskEmail(false);
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    function submit(e: FormEvent) {
+        e.preventDefault();
+        if (!canSave) return;
+        if (editing) void send({});
+        else void send({ open: false });
+    }
+
+    function request() {
+        if (!canSave) return;
+        if (form.requesteeIds.length === 0) {
+            setError(t('evidenceRequests.form.needRequestee'));
+            return;
+        }
+        setAskEmail(true);
+    }
+
+    const lockedAudit = editing || !!initialAuditId;
+    const editRefused = editing && existing && !existing.actions.edit;
+    const notFound = editing && (existingQuery.error as { status?: number } | undefined)?.status === 404;
+
+    return (
+        <div className="space-y-section" id="evidence-request-form-page">
+            {notFound || editRefused ? (
+                <InlineNotice variant="warning" id="evidence-request-form-unavailable">
+                    {notFound ? t('evidenceRequests.detail.notFound') : t('evidenceRequests.form.notEditable')}
+                </InlineNotice>
+            ) : (
+                <form id="evidence-request-form" onSubmit={submit} className="space-y-section">
+                    {error && (
+                        <InlineNotice variant="error" id="evidence-request-form-error">
+                            {error}
+                        </InlineNotice>
+                    )}
+                    <fieldset disabled={busy || (editing && !existing)} className="m-0 space-y-section border-0 p-0">
+                        <FormSection eyebrow={t('evidenceRequests.form.sectionRequest')} data-testid="evidence-request-form-request">
+                            {lockedAudit ? (
+                                <FormField label={t('evidenceRequests.form.labelAudit')}>
+                                    <p className="text-sm text-content-default" id="evidence-request-audit-fixed">
+                                        {existing?.auditTitle ?? auditQuery.data?.title ?? '…'}
+                                    </p>
+                                </FormField>
+                            ) : auditOptions && auditOptions.length === 0 ? (
+                                <InlineNotice variant="info" id="evidence-requests-new-no-audit">
+                                    {t('evidenceRequests.chooseAudit.none')}
+                                </InlineNotice>
+                            ) : (
+                                <FormField label={t('evidenceRequests.form.labelAudit')} required>
+                                    <Combobox
+                                        id="evidence-requests-new-audit"
+                                        options={auditOptions}
+                                        selected={auditOptions?.find((o) => o.value === auditId) ?? null}
+                                        setSelected={(o) => {
+                                            setAuditId(o?.value ?? '');
+                                            update('auditChecklistItemId', '');
+                                        }}
+                                        placeholder={t('evidenceRequests.chooseAudit.placeholder')}
+                                        matchTriggerWidth
+                                        forceDropdown
+                                        buttonProps={{ className: 'w-full' }}
+                                        caret
+                                    />
+                                </FormField>
+                            )}
+                            <FormField label={t('evidenceRequests.form.labelTitle')} required>
+                                <Input
+                                    ref={titleRef}
+                                    id="evidence-request-title"
+                                    value={form.title}
+                                    maxLength={200}
+                                    placeholder={t('evidenceRequests.form.placeholderTitle')}
+                                    onChange={(e) => update('title', e.target.value)}
+                                    autoComplete="off"
+                                    required
+                                />
+                            </FormField>
+                            <FormField label={t('evidenceRequests.form.labelDescription')}>
+                                <Textarea
+                                    id="evidence-request-description"
+                                    rows={5}
+                                    maxLength={5000}
+                                    value={form.description}
+                                    placeholder={t('evidenceRequests.form.placeholderDescription')}
+                                    onChange={(e) => update('description', e.target.value)}
+                                />
+                            </FormField>
+                            <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
+                                <FormField label={t('evidenceRequests.form.labelDue')}>
+                                    <DatePicker
+                                        id="evidence-request-due"
+                                        value={parseYMD(form.dueDate)}
+                                        onChange={(next) => update('dueDate', toYMD(next) ?? '')}
+                                        clearable
+                                    />
+                                </FormField>
+                                {checklistItems.length > 0 && (
+                                    <FormField label={t('evidenceRequests.form.labelChecklistItem')}>
+                                        <Combobox
+                                            id="evidence-request-checklist-item"
+                                            options={checklistOptions}
+                                            selected={checklistOptions.find((o) => o.value === form.auditChecklistItemId) ?? null}
+                                            setSelected={(o) => update('auditChecklistItemId', o?.value ?? '')}
+                                            matchTriggerWidth
+                                            forceDropdown
+                                            buttonProps={{ className: 'w-full' }}
+                                            caret
+                                        />
+                                    </FormField>
+                                )}
+                            </div>
+                        </FormSection>
+
+                        <FormSection eyebrow={t('evidenceRequests.form.sectionPeople')} data-testid="evidence-request-form-people">
+                            <FormField label={t('evidenceRequests.form.labelRequesters')} hint={t('evidenceRequests.form.requestersHint')}>
+                                <UserCombobox
+                                    id="evidence-request-requesters"
+                                    tenantSlug={tenantSlug}
+                                    multiple
+                                    selectedIds={requesterPicks}
+                                    maxSelected={otherRequesterCap}
+                                    // Nobody stands on both sides; on a new request the caller is implied.
+                                    filter={(m) => !form.requesteeIds.includes(m.id) && (editing || m.id !== me)}
+                                    onChange={(ids) => update('requesterIds', ids)}
+                                    forceDropdown
+                                    matchTriggerWidth
+                                />
+                            </FormField>
+                            <FormField label={t('evidenceRequests.form.labelRequestees')} hint={t('evidenceRequests.form.requesteesHint')}>
+                                <UserCombobox
+                                    id="evidence-request-requestees"
+                                    tenantSlug={tenantSlug}
+                                    // Only the people a request may be asked of: in an
+                                    // audit firm's client workspace, its Clients (3d).
+                                    audience="evidence-requestee"
+                                    multiple
+                                    selectedIds={form.requesteeIds}
+                                    maxSelected={MAX_PEOPLE_PER_SIDE}
+                                    filter={(m) => !allRequesters.includes(m.id)}
+                                    onChange={(ids) => update('requesteeIds', ids)}
+                                    forceDropdown
+                                    matchTriggerWidth
+                                />
+                            </FormField>
+                        </FormSection>
+                    </fieldset>
+
+                    <div className="flex flex-wrap items-center justify-between gap-default border-t border-border-subtle pt-default">
+                        {!editing ? (
+                            <label className="flex items-center gap-tight text-sm text-content-default" htmlFor="evidence-request-add-another">
+                                <Checkbox
+                                    id="evidence-request-add-another"
+                                    checked={addAnother}
+                                    onCheckedChange={(v) => setAddAnother(v === true)}
+                                />
+                                {t('evidenceRequests.form.addAnother')}
+                            </label>
+                        ) : (
+                            <span />
+                        )}
+                        <div className="flex flex-wrap items-center gap-tight">
+                            <Link href={backHref} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))} id="evidence-request-cancel">
+                                {t('evidenceRequests.form.cancel')}
+                            </Link>
+                            {!editing && (
+                                <Button type="submit" variant="secondary" size="sm" disabled={!canSave} id="evidence-request-save-draft">
+                                    {t('evidenceRequests.form.saveDraft')}
+                                </Button>
+                            )}
+                            {/* One primary: Save when editing, Request when creating. */}
+                            <Button
+                                type={editing ? 'submit' : 'button'}
+                                variant="primary"
+                                size="sm"
+                                disabled={!canSave}
+                                onClick={editing ? undefined : request}
+                                id={editing ? 'evidence-request-save' : 'evidence-request-request'}
+                            >
+                                {busy
+                                    ? t('evidenceRequests.form.saving')
+                                    : editing
+                                      ? t('evidenceRequests.form.save')
+                                      : t('evidenceRequests.form.request')}
+                            </Button>
+                        </div>
+                    </div>
+                </form>
+            )}
+            <EmailChoiceModal
+                open={askEmail}
+                count={1}
+                busy={busy}
+                onChoose={(notifyByEmail) => void send({ open: true, notifyByEmail })}
+                onClose={() => setAskEmail(false)}
+            />
+        </div>
+    );
+}

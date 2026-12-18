@@ -22,7 +22,9 @@ import { Plus } from '@inflect/ui/components/ui/icons/glyphs';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useEdition } from '@/lib/edition/use-edition';
 
-import { RequestFormModal, type ChecklistItemChoice } from './RequestFormModal';
+import { requestFormHref } from './RequestFormPage';
+import { buttonVariants } from '@/components/ui/button-variants';
+import { cn } from '@inflect/ui/lib/cn';
 import {
     EVIDENCE_REQUESTS_ENDPOINT,
     STATUS_VARIANT,
@@ -45,17 +47,14 @@ export function AuditRequestsPanel({
     auditId,
     readOnly,
     mayDoFieldwork,
-    checklistItems,
 }: {
     tenantSlug: string;
     auditId: string;
     readOnly: boolean;
     mayDoFieldwork: boolean;
-    checklistItems: ChecklistItemChoice[];
 }) {
     const t = useTranslations('audits');
     const statusLabel = useRequestStatusLabel();
-    const [formOpen, setFormOpen] = useState(false);
     const [copyOpen, setCopyOpen] = useState(false);
     const mayCopyForward = useEdition() === 'AUDIT' && mayDoFieldwork && !readOnly;
     const query = useTenantSWR<EvidenceRequestListPayload>(
@@ -82,15 +81,18 @@ export function AuditRequestsPanel({
                         </Button>
                     )}
                     {mayDoFieldwork && !readOnly && (
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            icon={<Plus />}
-                            onClick={() => setFormOpen(true)}
+                        // The form is a page of its own (4Uc), coming back to this audit.
+                        <Link
+                            href={requestFormHref(tenantSlug, {
+                                auditId,
+                                back: `/t/${tenantSlug}/audits?selected=${encodeURIComponent(auditId)}`,
+                            })}
+                            className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'gap-tight')}
                             id="new-audit-evidence-request-btn"
                         >
+                            <Plus aria-hidden className="size-4" />
                             {t('evidenceRequests.panel.new')}
-                        </Button>
+                        </Link>
                     )}
                 </div>
             </div>
@@ -114,14 +116,6 @@ export function AuditRequestsPanel({
                     </ShadedRow>
                 ))
             )}
-            <RequestFormModal
-                open={formOpen}
-                setOpen={setFormOpen}
-                tenantSlug={tenantSlug}
-                auditId={auditId}
-                checklistItems={checklistItems}
-                onSaved={() => void query.mutate()}
-            />
             {mayCopyForward && copyOpen && (
                 <CopyForwardModal open={copyOpen} setOpen={setCopyOpen} auditId={auditId} onCopied={() => void query.mutate()} />
             )}

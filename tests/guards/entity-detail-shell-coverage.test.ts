@@ -220,6 +220,9 @@ describe("EntityDetailLayout adoption — PR-4", () => {
       // NIS2 gap-assessment assignee answer page — a scoped question FORM, not
       // an entity-detail surface; carries its own PageHeader + BackAffordance.
       "src/app/t/[tenantSlug]/(app)/audits/nis2-gap/respond/[assignmentId]/page.tsx",
+      // Infleqt Audit 4Uc — the evidence request's EDIT form, the same page as
+      // creating one (owner decision 111); the request's detail is its parent.
+      "src/app/t/[tenantSlug]/(app)/audits/requests/[requestId]/edit/page.tsx",
       // #2861 — a scoped SETTINGS surface for one MCP connection (how far an
       // agent may go when driving a write to it), not the connection's detail
       // page. Same shape as the NIS2 respond form above: its own

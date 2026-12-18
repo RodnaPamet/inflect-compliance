@@ -115,22 +115,22 @@ describe('the panel button', () => {
     const button = () => document.getElementById('copy-forward-evidence-requests-btn');
 
     it('is offered in Infleqt Audit to someone doing fieldwork on an open audit', () => {
-        render(<AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly={false} mayDoFieldwork checklistItems={[]} />);
+        render(<AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly={false} mayDoFieldwork />);
         expect(button()?.textContent).toBe('Copy from a prior audit');
     });
 
     it('is not offered in Inflect Compliance, off the fieldwork floor or on a completed audit', () => {
         edition = undefined;
-        const first = render(<AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly={false} mayDoFieldwork checklistItems={[]} />);
+        const first = render(<AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly={false} mayDoFieldwork />);
         expect(button()).toBeNull();
         first.unmount();
         edition = 'AUDIT';
         const second = render(
-            <AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly={false} mayDoFieldwork={false} checklistItems={[]} />,
+            <AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly={false} mayDoFieldwork={false} />,
         );
         expect(button()).toBeNull();
         second.unmount();
-        render(<AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly mayDoFieldwork checklistItems={[]} />);
+        render(<AuditRequestsPanel tenantSlug="acme" auditId="a-1" readOnly mayDoFieldwork />);
         expect(button()).toBeNull();
     });
 });

@@ -5109,7 +5109,12 @@
         "failed": "The request could not be saved.",
         "needRequestee": "Choose at least one person to ask before requesting.",
         "created": "Evidence request {label} saved.",
-        "updated": "Evidence request updated."
+        "updated": "Evidence request updated.",
+        "labelAudit": "Audit",
+        "sectionRequest": "The request",
+        "sectionPeople": "Who asks, and who is asked",
+        "addAnother": "Add another after saving",
+        "notEditable": "This request can no longer be edited."
       },
       "email": {
         "title": "Email the people asked?",
@@ -5243,12 +5248,8 @@
         "failed": "The requests could not be copied. Try again."
       },
       "chooseAudit": {
-        "title": "Which audit is this request for?",
-        "hint": "A request belongs to one audit. Only audits still in progress take new requests.",
-        "label": "Audit",
         "placeholder": "Choose an audit…",
-        "none": "There is no open audit to add a request to.",
-        "continue": "Continue"
+        "none": "There is no open audit to add a request to."
       },
       "showFinished": "Show accepted and cancelled"
     },

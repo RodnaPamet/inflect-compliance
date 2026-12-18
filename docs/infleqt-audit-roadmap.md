@@ -394,6 +394,9 @@ only the requests asked of their company and a dashboard of them.
 | 106 | (4Ub) The request page is a column of the request's facts (audit, number, due date, who asks, who is asked) beside the description in a folding panel and tabs for the documents, the discussion and the history; on a phone the column stacks above. |
 | 107 | (4Ub) The header carries the one next step (Submit for a client; Accept, with Return beside it, on a submitted request; Open on a draft) and puts everything else (Edit, Cancel, Recall) in a "More" menu. |
 | 108 | (4Ub) A client user sees the request's history (sent, submitted, returned with its reason, accepted), with who took each step by name, auditors included, as the auditors see it. |
+| 109 | (4Uc) A new request is written on a page of its own, in sections (the request, its people; files and the firm's fields join it later); the audit is chosen at the top, or fixed when the person started from an audit. |
+| 110 | (4Uc) Saving returns to where the person started, unless "Add another after saving" is ticked: then the audit and the people stay and the rest is cleared. |
+| 111 | (4Uc) Editing a request uses the same page, filled in, at an address of its own. |
 
 ## Rules every step obeys
 
