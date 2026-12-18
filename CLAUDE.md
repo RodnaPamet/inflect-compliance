@@ -6283,8 +6283,14 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   e-mail suppression, lift, withdrawal and grant appends a
   `crm-marketing-optout-push` event in its own transaction, and the job
   tells the sink by fact id (`CrmMarketingSinkEntry`, numbered, written
-  once), so the sink keeps the opt-outs a restore of CRM loses. Every batch
-  first reads the sink back (`reconcileMarketingSink`): a stop CRM lost is
+  once), so the sink keeps the opt-outs a restore of CRM loses. A push
+  whose job never ran (held back or paused while CRM was switched off, or
+  lost) leaves its fact OWED, so every batch first hands the sink each
+  e-mail suppression or consent fact it does not hold, read from the facts
+  and never from the outbox (`pushOwedOptOuts`, at most
+  `CRM_OWED_PUSH_RUN_MAX` a run; more waiting: the run pushes them and asks
+  for another, sending nothing, `STOPS_PENDING`; P09.H). Every batch then
+  reads the sink back (`reconcileMarketingSink`): a stop CRM lost is
   written back under its own id (`PROVIDER_RECORD`), a message CRM has no
   delivery for becomes a reconciled ACCEPTED delivery, and CRM found behind
   the sink HOLDS every campaign of the workspace (START and RESUME 409
