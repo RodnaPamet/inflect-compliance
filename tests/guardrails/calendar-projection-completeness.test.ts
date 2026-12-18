@@ -106,6 +106,8 @@ const EXCLUSIONS: Record<string, string> = {
         'Lifetime of a CRM customer link to one stored offer PDF (Inflect Business P06.3a), a bounded exposure window on an unauthenticated URL like `AuditPackShare.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link, and the quote page lists each link with its expiry.',
     'CrmBookingLink.expiresAt':
         'Lifetime of a CRM customer link to confirm, move or cancel one booking (Inflect Business P08.3b), a bounded exposure window on an unauthenticated URL like `CrmQuoteDocumentLink.expiresAt`. Lapsing IS the designed outcome; the remedy is a new link the seller issues from the booking, which shows each link\'s state.',
+    'WorkItem.dueDate':
+        'A PM module work item\'s due date (Islestone module A1, `pm` schema). The module keeps its own work-item engine (owner decision 799), and its due dates belong to that engine\'s own surfaces, ported from Islestone in the module roadmap\'s later steps: My Work\'s "Due soon", the calendar and timeline views and the 08:00 due reminders. The compliance calendar is the GRC product\'s, which a workspace holding PM under an explicit module policy does not reach; projecting every work item there would put a project tracker\'s whole backlog among compliance obligations.',
     'CrmBooking.holdExpiresAt':
         'How long a held time waits for the customer\'s confirmation (Inflect Business P08.3b), a bound like `AgentOwnershipTransfer.expiresAt` on how long a standing offer may wait, not an obligation with an owner. Lapsing IS the designed outcome: the time is freed for somebody else. The meeting itself, once confirmed, is on the host\'s own calendar, which is where it belongs.',
     'TrustCenterAccessRequest.expiresAt':

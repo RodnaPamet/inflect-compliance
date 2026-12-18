@@ -1120,7 +1120,7 @@ sub-phases it brings and its rough size.
 
 | PR | Area | Islestone | Size |
 |---|---|---|---|
-| A1 | Work core model: teams, states, projects, keys, types, items, relations, labels, `PmComment`, watchers, links | 2.1 | L |
+| A1 (built) | Work core model: teams, states, projects, keys, types, items, relations, labels, `PmComment`, watchers, links | 2.1 | L |
 | A2 | Work core usecases, routes, activity, purge and rebalance jobs, the graph lock | 2.2 | L |
 | A3 | List, board, detail, My Work | 2.3 | L |
 | A4 | The module's settings | decision 55 | M |
@@ -1162,6 +1162,43 @@ sub-phases it brings and its rough size.
 | A40 | Linear importer (new) | 5.5c | M |
 | A41 | Perf: the scale seed's module data, the remaining plan checks, latency scenarios, the Redis and memory measurement | H2 to H5 | M |
 | H | The module's hardening gate before internal workspaces use it daily: Islestone's H-gate checks that apply, the manual screen-reader pass Islestone never ran | — | M |
+
+As built (A1):
+- **The model.** `prisma/schema/pm-work.prisma`, every declaration
+  `@@schema("pm")`: Islestone's 2.1 tables (`Team`, `WorkflowState`,
+  `Project`, `ProjectKeyPrefix`, `ProjectKeySequence`, `WorkItemType`,
+  `WorkItem`, `WorkItemKeyAlias`, `WorkItemRelation`, `Label`,
+  `WorkItemLabel`, `PmComment`, `WorkItemWatcher`, `WorkItemLink`) and three
+  enums, with only the columns 2.1 owns: a later area adds its own (cycles,
+  milestones, estimates, goals and the rest) in its own migration. Back
+  relations on `Tenant`, `TenantMembership` and `User` carry the `pm` prefix.
+  An item's description and a comment's body are stored as Islestone's 4.1g
+  pair from the first row: the plain-text projection and the item-text
+  document, both encrypted (`ENCRYPTED_FIELDS`), sanitised by F2b's
+  `sanitizeItemTextDocument`.
+- **Migration `20261218210000_pm_work_core`**: the generated statements with
+  `COLLATE "C"` on every `sortKey` and the parent link `DEFERRABLE INITIALLY
+  DEFERRED`; key bookkeeping (prefixes, sequences, aliases) takes no DELETE
+  from `app_user`; the three canonical policies and the module's RESTRICTIVE
+  `module_visibility` on every table; the relation CHECKs (never one item to
+  itself, `RELATES` stored once, smaller id first), one default state per
+  team, one workspace label per name, positive numbers and versions; and the
+  trigger `pm.workflow_state_category_immutable`. Each is read from the
+  catalogue and proved by behaviour in `tests/integration/pm-work-core.test.ts`,
+  which also holds every table's two-workspace isolation.
+- **A member's removal.** The assignee key is RESTRICT, so PM's hook in
+  `MEMBER_REMOVAL_HOOKS` (`src/lib/modules/pm/member-removal.ts`, a SEAM;
+  `src/app-layer/usecases/pm/member-removal.ts`) runs both of P8's passes:
+  the items assigned to the person locked in id order, unassigned, each
+  version increased, one `WORK_ITEMS_UNASSIGNED_ON_MEMBER_REMOVAL` entry by
+  count. It adds `PM` to the transaction's `app.held_modules` for its own
+  statements, so the rows are reached when the remover's context does not
+  hold PM, and puts the setting back.
+- **The guards it met.** The enum-order guard reads schema-qualified types
+  (`pm.WorkItemPriority` beside `public`'s `WorkItemPriority`, the task
+  engine's `@@map`); the isolation forward-lock, the person-column
+  classification, the calendar projection, the retention inventory and the
+  audit codes' Bulgarian labels list the new tables and columns.
 
 Decision 816 keeps this order. The internal preview can start
 after A4 (work core, views, settings); each later area widens it.

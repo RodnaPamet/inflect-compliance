@@ -61,6 +61,7 @@
 
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { modelTable } from '@/lib/db/model-table';
 import { runJob } from '@/lib/observability/job-runner';
 import { resolveApiKeyForJob } from '@/lib/auth/api-key-auth';
 import { logger } from '@/lib/observability/logger';
@@ -238,7 +239,7 @@ async function rewriteV1Field(
     const selectSql = scoped
         ? `
         SELECT id, "${field}" AS value
-        FROM "${model}"
+        FROM ${modelTable(model)}
         WHERE "tenantId" = $1
           AND "${field}" IS NOT NULL
           AND "${field}" LIKE 'v1:%'
@@ -248,7 +249,7 @@ async function rewriteV1Field(
     `
         : `
         SELECT id, "${field}" AS value
-        FROM "${model}"
+        FROM ${modelTable(model)}
         WHERE "${field}" IS NOT NULL
           AND "${field}" LIKE 'v1:%'
           AND ($2::text IS NULL OR id > $2)
@@ -323,7 +324,7 @@ async function rewriteV1Field(
                 // was written by the middleware under the current key, so
                 // it needs nothing from this sweep.
                 const updated = await prisma.$executeRawUnsafe(
-                    `UPDATE "${model}" SET "${field}" = $1 WHERE id = $2 AND "${field}" = $3`,
+                    `UPDATE ${modelTable(model)} SET "${field}" = $1 WHERE id = $2 AND "${field}" = $3`,
                     fresh,
                     row.id,
                     row.value,
@@ -554,7 +555,7 @@ async function modelHasTenantIdColumn(model: string): Promise<boolean> {
     if (cached !== undefined) return cached;
     try {
         await prisma.$queryRawUnsafe(
-            `SELECT "tenantId" FROM "${model}" LIMIT 0`,
+            `SELECT "tenantId" FROM ${modelTable(model)} LIMIT 0`,
         );
         _modelHasTenantIdCache.set(model, true);
         return true;

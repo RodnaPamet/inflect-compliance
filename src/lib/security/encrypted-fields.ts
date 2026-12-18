@@ -820,6 +820,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
         'revisionBodyBg',
         'revisionBodyEn',
     ],
+    // The PM module's work core (Islestone; module map, A1): a work item's
+    // description and an item comment's body, each a plain-text projection
+    // beside its item-text document (Islestone's decision 369), written
+    // together through `sanitizeItemTextDocument`. Titles stay plaintext
+    // (searched, shown in notifications).
+    WorkItem: ['description', 'descriptionJson'],
+    PmComment: ['body', 'bodyJson'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

@@ -86,7 +86,10 @@ export interface DanglingAnchor {
 export interface DeclaredEnum {
     /** The name Prisma uses, e.g. `TaskPriority`. */
     prismaName: string;
-    /** The Postgres type name — `@@map()` if present, else `prismaName`. */
+    /**
+     * The Postgres type name — `@@map()` if present, else `prismaName` —
+     * prefixed `schema.` when its `@@schema` is not `public`.
+     */
     physicalName: string;
     /** Members in declaration order. */
     members: string[];
@@ -267,22 +270,41 @@ export function stripPlpgsqlPreamble(stmt: string): string {
 }
 
 const IDENT = '(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))';
-const RE_CREATE = new RegExp(`^CREATE\\s+TYPE\\s+${IDENT}\\s+AS\\s+ENUM\\s*\\((.*)\\)$`, 'i');
+/**
+ * A type name, optionally schema-qualified (`"pm"."WorkItemPriority"`): four
+ * groups, the schema's two then the name's two. The Islestone module's enums
+ * live in `pm` (owner decision 808), and one of them shares its name with a
+ * `public` type, so the two are kept apart by `typeKey`.
+ */
+const QIDENT = `(?:${IDENT}\\.)?${IDENT}`;
+const RE_CREATE = new RegExp(`^CREATE\\s+TYPE\\s+${QIDENT}\\s+AS\\s+ENUM\\s*\\((.*)\\)$`, 'i');
 const RE_ADD = new RegExp(
-    `^ALTER\\s+TYPE\\s+${IDENT}\\s+ADD\\s+VALUE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?'((?:[^']|'')*)'` +
+    `^ALTER\\s+TYPE\\s+${QIDENT}\\s+ADD\\s+VALUE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?'((?:[^']|'')*)'` +
         `(?:\\s+(BEFORE|AFTER)\\s+'((?:[^']|'')*)')?$`,
     'i',
 );
 const RE_RENAME_VALUE = new RegExp(
-    `^ALTER\\s+TYPE\\s+${IDENT}\\s+RENAME\\s+VALUE\\s+'((?:[^']|'')*)'\\s+TO\\s+'((?:[^']|'')*)'$`,
+    `^ALTER\\s+TYPE\\s+${QIDENT}\\s+RENAME\\s+VALUE\\s+'((?:[^']|'')*)'\\s+TO\\s+'((?:[^']|'')*)'$`,
     'i',
 );
-const RE_RENAME_TYPE = new RegExp(`^ALTER\\s+TYPE\\s+${IDENT}\\s+RENAME\\s+TO\\s+${IDENT}$`, 'i');
+const RE_RENAME_TYPE = new RegExp(`^ALTER\\s+TYPE\\s+${QIDENT}\\s+RENAME\\s+TO\\s+${IDENT}$`, 'i');
 const RE_DROP = /^DROP\s+TYPE\s+(?:IF\s+EXISTS\s+)?(.*)$/i;
 const RE_TYPEISH = /\b(?:CREATE|ALTER|DROP)\s+TYPE\b/i;
 
 const unquote = (v: string): string => v.replace(/''/g, "'");
 const identOf = (m: RegExpExecArray, a: number, b: number): string => m[a] ?? m[b];
+
+/**
+ * The key a type is reconstructed and compared under: its name in `public`
+ * (where every enum lived before the PM module, so existing names are
+ * unchanged), `schema.name` anywhere else.
+ */
+export const typeKey = (schema: string | undefined, name: string): string =>
+    schema === undefined || schema === 'public' ? name : `${schema}.${name}`;
+
+/** The key of a `QIDENT` match starting at group `at`. */
+const qualifiedOf = (m: RegExpMatchArray, at: number): string =>
+    typeKey(m[at] ?? m[at + 1], m[at + 2] ?? m[at + 3]);
 
 /** Every `'...'` literal inside a `CREATE TYPE … AS ENUM ( … )` body. */
 function enumLiterals(body: string): string[] {
@@ -323,25 +345,25 @@ export function reconstructEnumOrder(): {
 
             const created = RE_CREATE.exec(stmt);
             if (created !== null) {
-                reconstructed.set(identOf(created, 1, 2), enumLiterals(created[3]));
+                reconstructed.set(qualifiedOf(created, 1), enumLiterals(created[5]));
                 continue;
             }
 
             const added = RE_ADD.exec(stmt);
             if (added !== null) {
-                const type = identOf(added, 1, 2);
+                const type = qualifiedOf(added, 1);
                 const members = reconstructed.get(type) ?? [];
                 if (!reconstructed.has(type)) reconstructed.set(type, members);
-                const value = unquote(added[3]);
+                const value = unquote(added[5]);
                 // `ADD VALUE IF NOT EXISTS` on a member already present is a
                 // no-op in Postgres, and the ordinal it already has is kept.
                 if (members.includes(value)) continue;
-                const position = added[4];
+                const position = added[6];
                 if (position === undefined) {
                     members.push(value);
                     continue;
                 }
-                const anchor = unquote(added[5]);
+                const anchor = unquote(added[7]);
                 const at = members.indexOf(anchor);
                 if (at === -1) {
                     // Postgres would raise here; record it rather than
@@ -356,18 +378,20 @@ export function reconstructEnumOrder(): {
 
             const renamedValue = RE_RENAME_VALUE.exec(stmt);
             if (renamedValue !== null) {
-                const members = reconstructed.get(identOf(renamedValue, 1, 2));
-                const at = members?.indexOf(unquote(renamedValue[3])) ?? -1;
+                const members = reconstructed.get(qualifiedOf(renamedValue, 1));
+                const at = members?.indexOf(unquote(renamedValue[5])) ?? -1;
                 // A rename keeps the ordinal — that is exactly why the schema
                 // header recommends it over drop-and-re-add.
-                if (members !== undefined && at !== -1) members[at] = unquote(renamedValue[4]);
+                if (members !== undefined && at !== -1) members[at] = unquote(renamedValue[6]);
                 continue;
             }
 
             const renamedType = RE_RENAME_TYPE.exec(stmt);
             if (renamedType !== null) {
-                const from = identOf(renamedType, 1, 2);
-                const to = identOf(renamedType, 3, 4);
+                // RENAME TO names no schema: the type stays in its own.
+                const from = qualifiedOf(renamedType, 1);
+                const schema = renamedType[1] ?? renamedType[2];
+                const to = typeKey(schema, identOf(renamedType, 5, 6));
                 const members = reconstructed.get(from);
                 if (members !== undefined) {
                     reconstructed.delete(from);
@@ -378,10 +402,10 @@ export function reconstructEnumOrder(): {
 
             const dropped = RE_DROP.exec(stmt);
             if (dropped !== null) {
-                for (const m of dropped[1].matchAll(new RegExp(IDENT, 'g'))) {
-                    const name = m[1] ?? m[2];
+                for (const m of dropped[1].matchAll(new RegExp(QIDENT, 'g'))) {
+                    const name = m[3] ?? m[4];
                     if (/^(?:CASCADE|RESTRICT)$/i.test(name)) continue;
-                    reconstructed.delete(name);
+                    reconstructed.delete(qualifiedOf(m, 1));
                 }
                 continue;
             }
@@ -399,6 +423,7 @@ export function parseDeclaredEnums(): DeclaredEnum[] {
     for (const block of schema.matchAll(/^enum\s+(\w+)\s*\{([^}]*)\}/gm)) {
         const members: string[] = [];
         let physicalName: string | null = null;
+        let schemaName: string | undefined;
         for (const line of block[2].split('\n')) {
             const text = line.trim();
             if (text === '') continue;
@@ -407,13 +432,18 @@ export function parseDeclaredEnums(): DeclaredEnum[] {
                 physicalName = mapped[1];
                 continue;
             }
+            const inSchema = /^@@schema\(\s*"([^"]+)"\s*\)$/.exec(text);
+            if (inSchema !== null) {
+                schemaName = inSchema[1];
+                continue;
+            }
             if (text.startsWith('@@')) continue;
             const member = /^([A-Za-z_][A-Za-z0-9_]*)/.exec(text);
             if (member !== null) members.push(member[1]);
         }
         out.push({
             prismaName: block[1],
-            physicalName: physicalName ?? block[1],
+            physicalName: typeKey(schemaName, physicalName ?? block[1]),
             members,
         });
     }

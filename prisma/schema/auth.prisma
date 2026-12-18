@@ -503,6 +503,22 @@ model Tenant {
   crmDeliveryNotes              CrmDeliveryNote[]
   taskReminders                 TaskReminder[]
 
+  // The PM module's work core (Islestone; module map, A1), in the `pm` schema.
+  pmTeams               Team[]
+  pmWorkflowStates      WorkflowState[]
+  pmProjects            Project[]
+  pmProjectKeyPrefixes  ProjectKeyPrefix[]
+  pmProjectKeySequences ProjectKeySequence[]
+  pmWorkItemTypes       WorkItemType[]
+  pmWorkItems           WorkItem[]
+  pmWorkItemKeyAliases  WorkItemKeyAlias[]
+  pmWorkItemRelations   WorkItemRelation[]
+  pmLabels              Label[]
+  pmWorkItemLabels      WorkItemLabel[]
+  pmComments            PmComment[]
+  pmWorkItemWatchers    WorkItemWatcher[]
+  pmWorkItemLinks       WorkItemLink[]
+
   @@index([organizationId])
   /// Per-region operational scans (e.g. "list every EU tenant").
   @@index([region])
@@ -1151,6 +1167,10 @@ model TenantMembership {
   // Owner decision 802 — the member's role in each role-layered module.
   moduleRoles                TenantModuleRole[]
 
+  // The PM module's work items this member is accountable for, and watches (A1).
+  pmAssignedWorkItems WorkItem[]        @relation("PmWorkItemAssignee")
+  pmWatchedWorkItems  WorkItemWatcher[] @relation("PmWorkItemWatcherMember")
+
   @@unique([tenantId, userId])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child
   /// references. `id` alone is already unique; this exists so Postgres
@@ -1513,6 +1533,12 @@ model User {
   /// The evaluation nightlies this user last switched (owner decision
   /// 2026-11-27). `SET NULL` on the switch side.
   evalNightlySwitchesChanged    EvalNightlySwitch[]             @relation("EvalNightlySwitchChangedBy")
+
+  // What this person made in the PM module (A1): actor stamps the module keeps.
+  pmCreatedWorkItems         WorkItem[]         @relation("PmWorkItemCreator")
+  pmCreatedWorkItemRelations WorkItemRelation[] @relation("PmWorkItemRelationCreator")
+  pmComments                 PmComment[]        @relation("PmCommentAuthor")
+  pmCreatedWorkItemLinks     WorkItemLink[]     @relation("PmWorkItemLinkCreator")
 
   @@schema("public")
 }

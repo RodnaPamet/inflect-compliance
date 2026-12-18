@@ -1,0 +1,442 @@
+// ─────────────────────────────────────────────────────────────────
+//  The PM module's work core (Islestone; module map, A1; Islestone's 2.1
+//  and its ADR 0002, ADR 0006 for the names)
+//
+//  Teams and their workflows, projects and their keys, work item types,
+//  work items with sub-items, relations, labels, comments, watchers and
+//  links, in the Postgres schema `pm` (owner decision 808). Islestone's
+//  names, but `Comment`, which this repository holds: the module's is
+//  `PmComment` (the module map, section 4).
+//
+//  Every child references its parent by `(id, tenantId)` (or a wider
+//  composite), never by id alone: Postgres runs foreign-key checks as the
+//  table owner, which bypasses row-level security, so a key by id alone could
+//  name another workspace's row.
+//
+//  Migration `20261218210000_pm_work_core` holds what Prisma cannot declare,
+//  each with a catalogue test (tests/integration/pm-work-core.test.ts):
+//    - `COLLATE "C"` on every `sortKey`;
+//    - the parent link `NO ACTION DEFERRABLE INITIALLY DEFERRED`;
+//    - the relation CHECKs and the one-duplicate partial unique;
+//    - the one-default-state partial unique, the workspace-label partial
+//      unique;
+//    - the `pm.workflow_state_category_immutable` trigger;
+//    - row-level security, the module-visibility policy and the grants for
+//      every table; key bookkeeping takes no DELETE.
+//
+//  Columns later feature areas own (a cycle, a milestone, waiting on, an
+//  answer, a goal, an estimate, the priority's sort rank, a project's due date
+//  and initiative) arrive with them.
+// ─────────────────────────────────────────────────────────────────
+
+/// A group of members in a workspace. A team owns its workflow (its
+/// `WorkflowState` rows) and its projects. Deleting a team is refused while
+/// it has projects.
+model Team {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workflowStates WorkflowState[]
+  projects       Project[]
+  labels         Label[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, name])
+  @@schema("pm")
+}
+
+/// One named step in a team's workflow ("Status" in the UI). The category is
+/// fixed at creation (trigger `pm.workflow_state_category_immutable`): that is
+/// what lets `WorkItem.stateCategory` be held by a foreign key.
+model WorkflowState {
+  id         String                @id @default(cuid())
+  tenantId   String
+  teamId     String
+  name       String
+  category   WorkflowStateCategory
+  /// Fractional index within the team; `COLLATE "C"` in SQL.
+  sortKey    String
+  /// Exactly one live default per team: the partial unique
+  /// `WorkflowState_one_default_per_team` (SQL).
+  isDefault  Boolean               @default(false)
+  archivedAt DateTime?
+  createdAt  DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team      Team       @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItems WorkItem[]
+
+  @@unique([tenantId, teamId, name])
+  /// Target of WorkItem's composite FK: a state of another team, or a stale
+  /// category, cannot be stored on an item.
+  @@unique([id, teamId, category, tenantId])
+  @@index([tenantId, teamId, sortKey])
+  @@schema("pm")
+}
+
+/// A body of work owned by one team, with its own key prefix. Soft delete
+/// hides the project's items through the visibility predicate; the items' own
+/// `deletedAt` is not touched, so a project restore brings every item back as
+/// it was.
+model Project {
+  id              String    @id @default(cuid())
+  tenantId        String
+  teamId          String
+  name            String
+  /// The current prefix of the project's keys (`ISL` in `ISL-123`). Every
+  /// prefix it has had is in `ProjectKeyPrefix`; no prefix is ever reused.
+  keyPrefix       String
+  version         Int       @default(1)
+  archivedAt      DateTime?
+  deletedAt       DateTime?
+  /// An actor stamp, like an audit row's user id: a plain column, no FK.
+  deletedByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team      Team       @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  workItems WorkItem[]
+
+  @@unique([id, tenantId])
+  /// Target of WorkItem's composite FK: an item's team is its project's team.
+  @@unique([id, teamId, tenantId])
+  @@unique([tenantId, keyPrefix])
+  @@index([tenantId, teamId])
+  /// The purge sweep across every workspace (Islestone's ADR 0002 §13's one exception).
+  @@index([deletedAt])
+  @@schema("pm")
+}
+
+/// Every prefix a project has had. The primary key makes a prefix unique in
+/// the workspace for ever. No FK to `Project`: the row survives the project's
+/// purge, so the prefix stays retired and old keys of moved items keep
+/// resolving through `WorkItemKeyAlias`.
+model ProjectKeyPrefix {
+  tenantId  String
+  prefix    String
+  projectId String
+  createdAt DateTime  @default(now())
+  retiredAt DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, prefix])
+  @@index([tenantId, projectId])
+  @@schema("pm")
+}
+
+/// A project's key counter, incremented atomically (`INSERT … ON CONFLICT DO
+/// UPDATE`) in the transaction that inserts the item, so a failed create uses
+/// no number and numbers are never reused. No FK to `Project`, for the reason
+/// on `ProjectKeyPrefix`: key bookkeeping is never pruned.
+model ProjectKeySequence {
+  projectId String   @id
+  tenantId  String
+  lastValue Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@schema("pm")
+}
+
+/// A workspace-configured kind of work item. An archived type is refused for
+/// new items and kept on old ones.
+model WorkItemType {
+  id         String    @id @default(cuid())
+  tenantId   String
+  name       String
+  /// A key of the shared icon set, never a URL or markup.
+  icon       String?
+  /// A token name or `#RRGGBB`.
+  color      String?
+  /// Fractional index; `COLLATE "C"` in SQL.
+  sortKey    String
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItems WorkItem[]
+
+  @@unique([tenantId, name])
+  @@unique([id, tenantId])
+  @@schema("pm")
+}
+
+/// The single unit of tracked work. Sub-items are work items whose
+/// `parentId` names another item of the same project.
+model WorkItem {
+  id              String                @id @default(cuid())
+  tenantId        String
+  /// The project's team, held by the composite FK to `Project`.
+  teamId          String
+  projectId       String
+  /// Key = `Project.keyPrefix` + "-" + number. Never reused.
+  number          Int
+  typeId          String
+  /// Plaintext: searched, shown in notifications, quoted in commits.
+  title           String
+  /// ENCRYPTED (manifest `src/lib/security/encrypted-fields.ts`): the
+  /// plain-text projection of `descriptionJson`, written with it. Audit
+  /// entries record that it changed, never its text.
+  description     String?
+  /// The description as an item-text document (JSON, ENCRYPTED), validated
+  /// by `sanitizeItemTextDocument` (`src/lib/pm/item-text-sanitize.ts`).
+  descriptionJson String?
+  stateId         String
+  /// Denormalised; held by the composite FK to `WorkflowState`.
+  stateCategory   WorkflowStateCategory
+  priority        WorkItemPriority      @default(NONE)
+  /// The one accountable person (Islestone's ADR 0003): a member, FK to
+  /// `TenantMembership(tenantId, userId)`, ON DELETE RESTRICT; the module's
+  /// member-removal hook clears it first.
+  assigneeId      String?
+  createdByUserId String
+  /// `NO ACTION DEFERRABLE INITIALLY DEFERRED` in SQL, so a move updates a
+  /// parent and its sub-items in one transaction.
+  parentId        String?
+  /// Fractional index; `COLLATE "C"` in SQL. Not part of `version`.
+  sortKey         String
+  startDate       DateTime?             @db.Date
+  dueDate         DateTime?             @db.Date
+  startedAt       DateTime?
+  completedAt     DateTime?
+  cancelledAt     DateTime?
+  /// Optimistic concurrency: every write that changes what the item shows
+  /// increases it; `sortKey` does not.
+  version         Int                   @default(1)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  deletedAt       DateTime?
+  /// An actor stamp: a plain column, no FK.
+  deletedByUserId String?
+  /// Rows deleted together share it, so a restore brings back exactly them.
+  deletionId      String?
+
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project   Project           @relation(fields: [projectId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Cascade)
+  state     WorkflowState     @relation(fields: [stateId, teamId, stateCategory, tenantId], references: [id, teamId, category, tenantId], onDelete: Restrict)
+  type      WorkItemType      @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  assignee  TenantMembership? @relation("PmWorkItemAssignee", fields: [tenantId, assigneeId], references: [tenantId, userId], onDelete: Restrict)
+  createdBy User              @relation("PmWorkItemCreator", fields: [createdByUserId], references: [id])
+  parent    WorkItem?         @relation("PmWorkItemParent", fields: [parentId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  subItems  WorkItem[]        @relation("PmWorkItemParent")
+
+  relationsFrom WorkItemRelation[] @relation("PmWorkItemRelationFrom")
+  relationsTo   WorkItemRelation[] @relation("PmWorkItemRelationTo")
+  labels        WorkItemLabel[]
+  comments      PmComment[]
+  watchers      WorkItemWatcher[]
+  links         WorkItemLink[]
+
+  @@unique([tenantId, projectId, number])
+  @@unique([id, tenantId])
+  /// Target of the parent link: a parent in another project cannot be stored.
+  @@unique([id, projectId, tenantId])
+  // List indexes (Islestone's ADR 0002 §13; each backs a named query).
+  @@index([tenantId, projectId, sortKey, id])
+  @@index([tenantId, projectId, stateId, sortKey])
+  @@index([tenantId, teamId, stateCategory, sortKey])
+  @@index([tenantId, assigneeId, stateCategory, dueDate])
+  @@index([tenantId, parentId, sortKey])
+  @@index([tenantId, createdByUserId, createdAt])
+  @@index([tenantId, projectId, updatedAt, id])
+  @@index([tenantId, typeId])
+  /// Deleting or merging a state finds its items across projects.
+  @@index([tenantId, stateId])
+  @@index([tenantId, deletionId])
+  /// The purge sweep across every workspace (Islestone's ADR 0002 §13's one exception).
+  @@index([deletedAt])
+  @@schema("pm")
+}
+
+/// The old key of an item that moved to another project. No FK: key
+/// bookkeeping survives the purge, and a lookup that reaches a purged item
+/// answers 404.
+model WorkItemKeyAlias {
+  tenantId   String
+  projectId  String
+  number     Int
+  workItemId String
+  createdAt  DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, projectId, number])
+  @@index([tenantId, workItemId])
+  @@schema("pm")
+}
+
+/// A typed link between two work items. BLOCKS is directed; RELATES is
+/// stored once with `fromId < toId`; DUPLICATES points from the duplicate to
+/// the original. Both foreign keys sit second after `tenantId` in an index.
+model WorkItemRelation {
+  id              String               @id @default(cuid())
+  tenantId        String
+  type            WorkItemRelationType
+  fromId          String
+  toId            String
+  createdByUserId String
+  createdAt       DateTime             @default(now())
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  from      WorkItem @relation("PmWorkItemRelationFrom", fields: [fromId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  to        WorkItem @relation("PmWorkItemRelationTo", fields: [toId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  createdBy User     @relation("PmWorkItemRelationCreator", fields: [createdByUserId], references: [id])
+
+  @@unique([tenantId, fromId, type, toId])
+  @@index([tenantId, toId, type])
+  @@index([tenantId, createdByUserId])
+  @@schema("pm")
+}
+
+/// A workspace-defined label, optionally limited to one team.
+model Label {
+  id                String    @id @default(cuid())
+  tenantId          String
+  /// NULL: a workspace label.
+  teamId            String?
+  name              String
+  color             String?
+  /// Fractional index; `COLLATE "C"` in SQL.
+  sortKey           String
+  /// Set while a delete detaches the label; attach refuses it (409).
+  deletionStartedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team      Team?           @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItems WorkItemLabel[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, teamId, name])
+  @@index([tenantId, teamId])
+  @@schema("pm")
+}
+
+/// A label on a work item.
+model WorkItemLabel {
+  tenantId   String
+  workItemId String
+  labelId    String
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  label    Label    @relation(fields: [labelId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@id([workItemId, labelId])
+  @@index([tenantId, labelId, workItemId])
+  @@index([tenantId, workItemId])
+  @@schema("pm")
+}
+
+/// A person's comment on a work item (Islestone's `Comment`; this repository
+/// holds that name). `body` is ENCRYPTED (manifest) and sanitised on write: the
+/// plain-text projection of `bodyJson`, the item-text document (ENCRYPTED),
+/// written together. A delete is soft. A page's comments (A26) widen it with a
+/// page parent.
+model PmComment {
+  id           String    @id @default(cuid())
+  tenantId     String
+  workItemId   String
+  authorUserId String
+  /// The plain-text projection (ENCRYPTED) of `bodyJson`, written with it.
+  body         String
+  /// The item-text document as JSON, ENCRYPTED, written with `body`.
+  bodyJson     String
+  editedAt     DateTime?
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  author   User     @relation("PmCommentAuthor", fields: [authorUserId], references: [id])
+
+  /// Target of a later answer link: another item's comment cannot be stored.
+  @@unique([id, workItemId, tenantId])
+  @@index([tenantId, workItemId, createdAt])
+  @@index([tenantId, authorUserId])
+  @@schema("pm")
+}
+
+/// A member who follows an item's activity. Cascades with the membership, so
+/// a removed member leaves every item they watched.
+model WorkItemWatcher {
+  tenantId   String
+  workItemId String
+  userId     String
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem         @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  member   TenantMembership @relation("PmWorkItemWatcherMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+
+  @@id([workItemId, userId])
+  @@index([tenantId, userId])
+  @@index([tenantId, workItemId])
+  @@schema("pm")
+}
+
+/// A reference from a work item to something that is not a work item: a URL,
+/// pull request or commit (a page from A26). `type` is one of the module's
+/// link types, validated in the usecase; `location` is the URL.
+model WorkItemLink {
+  id              String   @id @default(cuid())
+  tenantId        String
+  workItemId      String
+  type            String
+  location        String
+  title           String?
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem  WorkItem @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  createdBy User     @relation("PmWorkItemLinkCreator", fields: [createdByUserId], references: [id])
+
+  @@index([tenantId, workItemId])
+  @@index([tenantId, createdByUserId])
+  @@schema("pm")
+}
+
+/// A workflow state's category: what the state means for the item's progress.
+enum WorkflowStateCategory {
+  BACKLOG
+  UNSTARTED
+  STARTED
+  DONE
+  CANCELLED
+
+  @@schema("pm")
+}
+
+/// A work item's priority: a fixed scale ("Priority").
+enum WorkItemPriority {
+  NONE
+  URGENT
+  HIGH
+  MEDIUM
+  LOW
+
+  @@schema("pm")
+}
+
+/// The type of a `WorkItemRelation`.
+enum WorkItemRelationType {
+  BLOCKS
+  RELATES
+  DUPLICATES
+
+  @@schema("pm")
+}

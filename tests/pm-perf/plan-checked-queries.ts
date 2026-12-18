@@ -50,7 +50,10 @@ export interface PlanCheckedQuery {
 export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [];
 
 /** A repository method that reads a guarded table and is not a list query, with why. */
-export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {};
+export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
+    'WorkItemMemberRepository.lockItemsAssignedTo':
+        "Not a list read: it runs only inside a member's removal, twice, and locks the items assigned to one person on `WorkItem_tenantId_assigneeId_stateCategory_dueDate_idx` (A1).",
+};
 
 /** The buffer budget a query is judged by at `shape`, or `null` where buffers are only reported. */
 export function bufferBudgetAt(q: PlanCheckedQuery, shape: string): number | null {

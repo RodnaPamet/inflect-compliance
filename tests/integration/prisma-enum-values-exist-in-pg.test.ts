@@ -101,9 +101,15 @@ function schemaEnums(): SchemaEnum[] {
     const out: SchemaEnum[] = [];
     for (const m of schemaSource().matchAll(/enum\s+(\w+)\s*\{([\s\S]*?)\n\}/g)) {
         const mapped = /@@map\("([^"]+)"\)/.exec(m[2]);
+        // The Postgres schema the type lives in (owner decision 808: the
+        // Islestone module's are in `pm`), named `pm.<type>` beside the bare
+        // names of `public`: a module enum may share a name with a `public`
+        // type (`WorkItemPriority` is also Task's `@@map`ped priority).
+        const schema = /@@schema\("([^"]+)"\)/.exec(m[2])?.[1] ?? 'public';
+        const type = mapped === null ? m[1] : mapped[1];
         out.push({
             name: m[1],
-            pgType: mapped === null ? m[1] : mapped[1],
+            pgType: schema === 'public' ? type : `${schema}.${type}`,
             mapped: mapped !== null,
         });
     }
@@ -155,20 +161,24 @@ export function missingValues(
     return missing;
 }
 
-/** Every enum type in `public`, with its values. ONE query, not 163. */
+/**
+ * Every enum type in `public` and `pm`, with its values: `public`'s by their
+ * bare names, `pm`'s as `pm.<type>` (see `schemaEnums`). ONE query, not 163.
+ */
 async function pgEnums(): Promise<Map<string, Set<string>>> {
-    const rows = await prisma.$queryRaw<Array<{ typname: string; enumlabel: string }>>`
-        SELECT t.typname, e.enumlabel
+    const rows = await prisma.$queryRaw<Array<{ nspname: string; typname: string; enumlabel: string }>>`
+        SELECT n.nspname, t.typname, e.enumlabel
         FROM pg_type t
         JOIN pg_enum e ON e.enumtypid = t.oid
         JOIN pg_namespace n ON n.oid = t.typnamespace
-        WHERE n.nspname = 'public'
+        WHERE n.nspname IN ('public', 'pm')
     `;
     const out = new Map<string, Set<string>>();
     for (const r of rows) {
-        const set = out.get(r.typname) ?? new Set<string>();
+        const key = r.nspname === 'public' ? r.typname : `${r.nspname}.${r.typname}`;
+        const set = out.get(key) ?? new Set<string>();
         set.add(r.enumlabel);
-        out.set(r.typname, set);
+        out.set(key, set);
     }
     return out;
 }
