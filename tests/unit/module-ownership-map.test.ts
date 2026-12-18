@@ -198,7 +198,8 @@ describe('owners', () => {
         // P04.2c the page of that section. P08.2 adds the mailbox read and
         // the reply sender, and P08.3d the page a customer's booking link
         // opens at, beside the link's public route. P09.2a2 adds campaign
-        // dispatch and the opt-out push; P09.3a the sink's event reader. PM (Islestone, P2)
+        // dispatch and the opt-out push; P09.3a the sink's event reader; P10.1a
+        // the orders' schema file. PM (Islestone, P2)
         // reserves its root and owns nothing yet; F1 adds its first page and
         // API route. A later phase that adds one widens this list in the same
         // diff.
@@ -226,6 +227,7 @@ describe('owners', () => {
             'routes.public:crm-booking',
             'schemaFiles.crm-channels.prisma',
             'schemaFiles.crm-marketing.prisma',
+            'schemaFiles.crm-orders.prisma',
             'schemaFiles.crm.prisma',
         ]);
         expect(map.reservedRoots).toEqual({ crm: 'CRM', erp: 'ERP', pm: 'PM' });

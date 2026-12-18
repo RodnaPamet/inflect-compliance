@@ -259,6 +259,7 @@ const RICH_TEXT_COVERAGE: Readonly<
     CrmQuotePresentation: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3b — a finance queue step's note goes through `quoteText` too.
     CrmInvoiceIntentEvent: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
+    CrmSalesOrderEvent: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // P07.1 — an invoice reference's note goes through `quoteText` too.
     CrmInvoiceLink: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // P07.3 — a reconciled issue attempt's note goes through `quoteText` too.
