@@ -6,6 +6,7 @@ import {
     parseClosedDates,
     parseWeeklyHours,
     startsOnDay,
+    wallClockOf,
     type BookingRules,
 } from '@/lib/crm/booking-slots';
 
@@ -194,5 +195,18 @@ describe('the Sofia clock changes', () => {
         const october = new Date('2027-10-01T00:00:00Z');
         expect(offeredStart(r, new Date('2027-10-31T00:30:00Z'), october)?.localTime).toBe('03:30');
         expect(offeredStart(r, new Date('2027-10-31T01:30:00Z'), october)).toBeNull();
+    });
+});
+
+describe('the wall clock a booking is shown in', () => {
+    it('reads the host zone, not UTC, on either side of a clock change', () => {
+        expect(wallClockOf(new Date('2027-02-01T07:00:00Z'), SOFIA)).toEqual({ localDate: '2027-02-01', localTime: '09:00' });
+        expect(wallClockOf(new Date('2027-07-01T06:00:00Z'), SOFIA)).toEqual({ localDate: '2027-07-01', localTime: '09:00' });
+        expect(wallClockOf(new Date('2027-01-31T22:30:00Z'), SOFIA)).toEqual({ localDate: '2027-02-01', localTime: '00:30' });
+    });
+
+    it('names both instants of the repeated autumn hour by the same wall time', () => {
+        expect(wallClockOf(new Date('2027-10-31T00:30:00Z'), SOFIA).localTime).toBe('03:30');
+        expect(wallClockOf(new Date('2027-10-31T01:30:00Z'), SOFIA).localTime).toBe('03:30');
     });
 });

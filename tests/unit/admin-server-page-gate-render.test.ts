@@ -128,6 +128,7 @@ const reads = {
     })),
     listCrmAccountingConnections: jest.fn(async (_ctx: unknown, _opts?: { includeDisabled?: boolean }) => ({ connections: [] })),
     listCrmChannelConnections: jest.fn(async (_ctx: unknown, _opts?: { includeRevoked?: boolean }) => ({ connections: [], truncated: false })),
+    listCrmBookingSchedules: jest.fn(async (_ctx: unknown, _opts?: { includeInactive?: boolean }) => ({ items: [] })),
 };
 
 jest.mock('@/app-layer/usecases/personnel', () => ({ __esModule: true, listEmployees: () => reads.listEmployees() }));
@@ -172,6 +173,11 @@ jest.mock('@/app-layer/usecases/crm/accounting-connections', () => ({
 jest.mock('@/app-layer/usecases/crm/channel-connections', () => ({
     __esModule: true,
     listCrmChannelConnections: (ctx: unknown, opts?: { includeRevoked?: boolean }) => reads.listCrmChannelConnections(ctx, opts),
+}));
+// The booking schedules (P08.3c).
+jest.mock('@/app-layer/usecases/crm/booking-schedules', () => ({
+    __esModule: true,
+    listCrmBookingSchedules: (ctx: unknown, opts?: { includeInactive?: boolean }) => reads.listCrmBookingSchedules(ctx, opts),
 }));
 jest.mock('@/app-layer/usecases/crm/quote-settings', () => ({
     __esModule: true,
@@ -249,6 +255,12 @@ jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/channels/ChannelConnectionsClien
         return null;
     },
 }));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/booking-schedules/BookingSchedulesClient', () => ({
+    __esModule: true,
+    BookingSchedulesClient: function BookingSchedulesClient() {
+        return null;
+    },
+}));
 jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/QuoteSettingsClient', () => ({
     __esModule: true,
     QuoteSettingsClient: function QuoteSettingsClient() {
@@ -260,6 +272,7 @@ import CrmProductSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/product
 import CrmQuoteSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/quote-settings/page';
 import CrmAccountingSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/accounting/page';
 import CrmChannelSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/channels/page';
+import CrmBookingScheduleSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/crm/booking-schedules/page';
 import ReconciliationPage from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/page';
 import { ReconciliationQueueClient } from '@/app/t/[tenantSlug]/(app)/admin/integrations/[connectionId]/reconciliation/ReconciliationQueueClient';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -300,6 +313,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/crm/quote-settings': CrmQuoteSettingsPage,
     '/admin/crm/accounting': CrmAccountingSettingsPage,
     '/admin/crm/channels': CrmChannelSettingsPage,
+    '/admin/crm/booking-schedules': CrmBookingScheduleSettingsPage,
     '/admin/devices': DevicesPage,
     '/admin/integrations/[connectionId]/reconciliation': ReconciliationPage,
     '/admin/dsar-requests': DsarPage,
@@ -632,6 +646,36 @@ describe('CRM mailbox and calendar connections — the sales manager key (P08.1b
         expect(el.type).not.toBe(ForbiddenPage);
         expect(reads.listCrmChannelConnections).toHaveBeenCalledTimes(1);
         expect(reads.listCrmChannelConnections.mock.calls[0][1]).toEqual({ includeRevoked: true });
+    });
+});
+
+describe('CRM booking schedules — the sales manager key (P08.3c)', () => {
+    test.each(['EDITOR', 'AUDITOR', 'AI_ADMIN'])('a %s gets the forbidden page and nothing is read', async (role) => {
+        expectAdminForbidden(await render('/admin/crm/booking-schedules', role));
+        expect(readsStarted()).toEqual([]);
+    });
+
+    test('an ADMIN whose custom role withholds crm.team_manage gets the forbidden page', async () => {
+        const base = getPermissionsForRole('ADMIN');
+        currentCtx = makeRequestContext('ADMIN', {
+            tenantSlug: 'acme',
+            membershipRole: 'ADMIN',
+            appPermissions: { ...base, crm: { ...base.crm, team_manage: false } },
+        });
+        const el = await (CrmBookingScheduleSettingsPage as unknown as PageFn)({
+            params: Promise.resolve({ tenantSlug: 'acme' }),
+            searchParams: Promise.resolve({}),
+        });
+        expectAdminForbidden(el);
+        expect(reads.listCrmBookingSchedules).not.toHaveBeenCalled();
+    });
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads every schedule, paused and archived ones too, and the live calendars', async (role) => {
+        const el = await render('/admin/crm/booking-schedules', role);
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(reads.listCrmBookingSchedules).toHaveBeenCalledTimes(1);
+        expect(reads.listCrmBookingSchedules.mock.calls[0][1]).toEqual({ includeInactive: true });
+        expect(reads.listCrmChannelConnections.mock.calls[0][1]).toEqual({ includeRevoked: false });
     });
 });
 

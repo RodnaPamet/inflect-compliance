@@ -22869,7 +22869,8 @@
         "deals": "Deals",
         "tasks": "Tasks",
         "search": "Search",
-        "inbox": "Inbox"
+        "inbox": "Inbox",
+        "bookings": "Bookings"
       },
       "common": {
         "unknownMember": "A former member",
@@ -23745,6 +23746,123 @@
           "revokeConfirm": "Revoke access",
           "revoked": "{name} revoked.",
           "revokedNotReleased": "{name} revoked in CRM. The provider did not confirm it released the grant: release it at the provider."
+        },
+        "bookingSchedules": {
+          "navLabel": "Booking schedules",
+          "breadcrumb": "Booking schedules",
+          "heading": "Booking schedules",
+          "intro": "A schedule offers one team member’s time on one team calendar: the hours, the meeting length, the gaps around it and how far ahead customers may book. Sellers hold times from these schedules.",
+          "calendarNote": "Times are offered only while the calendar has been read recently, and never over anything busy on it.",
+          "add": "Schedule",
+          "noCalendarHint": "Connect a team calendar under CRM channels first. A schedule needs one.",
+          "emptyTitle": "No booking schedules yet",
+          "emptyDesc": "Add a schedule to let sellers hold a team member’s time for a customer.",
+          "rowWho": "{host} on {calendar}",
+          "rowRules": "{minutes} minute meetings, {zone}",
+          "weekdayShort": {
+            "1": "Mon",
+            "2": "Tue",
+            "3": "Wed",
+            "4": "Thu",
+            "5": "Fri",
+            "6": "Sat",
+            "7": "Sun"
+          },
+          "weekday": {
+            "1": "Monday",
+            "2": "Tuesday",
+            "3": "Wednesday",
+            "4": "Thursday",
+            "5": "Friday",
+            "6": "Saturday",
+            "7": "Sunday"
+          },
+          "status": {
+            "ACTIVE": "Open",
+            "PAUSED": "Paused",
+            "RETIRED": "Archived"
+          },
+          "statusBody": {
+            "ACTIVE": "Open: sellers can hold its times.",
+            "PAUSED": "Paused: no new times are offered. Bookings already made stay.",
+            "RETIRED": "Archived: it offers nothing and can’t be changed. Bookings already made stay."
+          },
+          "stale": "Someone changed this schedule while you were editing. The latest version is shown; make your change again.",
+          "addTitle": "New booking schedule",
+          "addBody": "Choose whose time it offers and on which calendar. Both are fixed once saved.",
+          "editBody": "Change the hours and rules. Times already held or booked stay as they are.",
+          "archivedBody": "This schedule is archived and can’t be changed.",
+          "labelField": "Name",
+          "calendarField": "Calendar",
+          "hostField": "Host",
+          "hostHint": "Only people the calendar is shared with can host.",
+          "hostPlaceholder": "Choose a host",
+          "zoneField": "Time zone",
+          "zoneHint": "Hours and closed days are read on this clock, daylight saving included.",
+          "hoursHeading": "Weekly hours",
+          "hoursBody": "Up to three ranges a day. A meeting must fit inside a range.",
+          "rangeStart": "{day} from",
+          "rangeEnd": "{day} until",
+          "removeRange": "Remove a range on {day}",
+          "addRange": "Range",
+          "addRangeLabel": "Add a range on {day}",
+          "closedDay": "Closed",
+          "rulesHeading": "Meeting rules",
+          "number": {
+            "durationMinutes": "Meeting length (minutes)",
+            "slotStepMinutes": "Start times every (minutes)",
+            "bufferBeforeMinutes": "Gap before (minutes)",
+            "bufferAfterMinutes": "Gap after (minutes)",
+            "minimumNoticeMinutes": "Least notice (minutes)",
+            "horizonDays": "Book up to (days ahead)",
+            "holdMinutes": "Hold lasts (minutes)"
+          },
+          "numberHint": {
+            "durationMinutes": "How long each meeting is.",
+            "slotStepMinutes": "How far apart the offered start times are.",
+            "bufferBeforeMinutes": "Free time kept before each meeting.",
+            "bufferAfterMinutes": "Free time kept after each meeting.",
+            "minimumNoticeMinutes": "How soon a time can start after it is offered.",
+            "horizonDays": "How far ahead times are offered.",
+            "holdMinutes": "How long a customer has to confirm a held time."
+          },
+          "closedHeading": "Closed days",
+          "closedBody": "Days on the schedule’s clock when nothing is offered, such as public holidays.",
+          "closedAdd": "Day",
+          "closedNone": "No closed days",
+          "closedRemove": "Remove {day}",
+          "statusHeading": "Status",
+          "pause": "Pause",
+          "resume": "Open again",
+          "archive": "Archive",
+          "archiveTitle": "Archive this schedule?",
+          "archiveBody": "{name} stops offering times for good. Bookings already made stay, and an archived schedule can’t be opened again.",
+          "archiveConfirm": "Archive schedule",
+          "calendarGone": "a calendar that is no longer connected",
+          "fixedNote": "Calendar: {calendar}. The calendar and host are fixed once a schedule is saved.",
+          "close": "Close",
+          "addSave": "Add schedule",
+          "added": "{name} added.",
+          "saved": "{name} saved.",
+          "moved": {
+            "ACTIVE": "{name} is open again.",
+            "PAUSED": "{name} is paused.",
+            "RETIRED": "{name} is archived."
+          },
+          "problem": {
+            "label": "Give the schedule a name of up to {max} characters.",
+            "calendar": "Choose a calendar.",
+            "host": "Choose a host the calendar is shared with.",
+            "zone": "Choose a time zone from the list.",
+            "number": "{field} must be a whole number from {min} to {max}.",
+            "numberStep": "{field} must be from {min} to {max}, in steps of {step}.",
+            "hoursMissing": "Add at least one range of weekly hours.",
+            "tooManyHours": "A schedule takes at most 21 ranges a week.",
+            "windowTIME": "Write the times on {day} as HH:MM.",
+            "windowORDER": "On {day}, each range must end after it starts.",
+            "windowOVERLAP": "On {day}, ranges must not overlap.",
+            "closed": "A schedule takes at most 366 closed days."
+          }
         }
       },
       "deals": {
@@ -25138,6 +25256,169 @@
             "creditNote": "Credit note {reference}",
             "truncated": "Only the latest entries are shown."
           }
+        }
+      },
+      "bookings": {
+        "title": "Bookings",
+        "description": "Meetings held for customers on a team member’s calendar. A customer confirms a hold from the link you pass on; nothing is sent from here.",
+        "colWhen": "When",
+        "colPerson": "Person",
+        "colStatus": "Status",
+        "colSchedule": "Schedule",
+        "colHost": "Host",
+        "timesInZone": "{times} ({zone})",
+        "conflictBadge": "Calendar clash",
+        "newBooking": "Booking",
+        "noScheduleHint": "No schedule is open for booking yet. A sales manager adds one under CRM booking schedules in Admin.",
+        "truncated": "Showing the first {count} bookings. Narrow the filters to see the rest.",
+        "resourcePlural": "bookings",
+        "resourceSingular": "booking",
+        "view": {
+          "label": "Show",
+          "upcoming": "Coming up",
+          "conflicts": "Calendar clashes",
+          "past": "Past 30 days"
+        },
+        "empty": {
+          "upcoming": {
+            "title": "No bookings coming up",
+            "desc": "Hold a time for a customer, and it appears here until the meeting is over."
+          },
+          "conflicts": {
+            "title": "No calendar clashes",
+            "desc": "A coming booking shows here when the host’s calendar takes the same time."
+          },
+          "past": {
+            "title": "No bookings in the past 30 days",
+            "desc": "Bookings that ended in the last thirty days show here."
+          }
+        },
+        "filters": {
+          "schedule": "Schedule",
+          "scheduleDesc": "Bookings of one schedule",
+          "status": "Status",
+          "statusDesc": "Bookings in one state"
+        },
+        "status": {
+          "HELD": "Held",
+          "CONFIRMED": "Confirmed",
+          "EXPIRED": "Lapsed",
+          "CANCELLED": "Cancelled",
+          "RESCHEDULED": "Moved",
+          "ATTENDED": "Attended",
+          "NO_SHOW": "No-show"
+        },
+        "cancelReason": {
+          "CUSTOMER_REQUEST": "The customer asked",
+          "SELLER_REQUEST": "We asked",
+          "HOST_UNAVAILABLE": "The host can’t make it",
+          "CALENDAR_CONFLICT": "The calendar clashes",
+          "OTHER": "Another reason"
+        },
+        "cancelledBy": {
+          "SELLER": "a team member",
+          "CUSTOMER": "the customer",
+          "SYSTEM": "Inflect"
+        },
+        "field": {
+          "person": "Person",
+          "when": "When",
+          "status": "Status",
+          "host": "Host",
+          "createdBy": "Held by",
+          "confirmedAt": "Confirmed",
+          "cancelledAt": "Cancelled",
+          "outcomeAt": "Outcome recorded",
+          "movedFrom": "Moved from",
+          "movedTo": "Moved to"
+        },
+        "book": {
+          "title": "Hold a time",
+          "description": "Choose a schedule, the person and a time. The time is held until the customer confirms it from the link shown next, or the hold lapses.",
+          "schedule": "Schedule",
+          "person": "Person",
+          "personPlaceholder": "Choose a person",
+          "personSearch": "Search people…",
+          "slotsHeading": "Open times ({zone})",
+          "earlier": "Earlier week",
+          "later": "Later week",
+          "reload": "Read the times again",
+          "slotsFailed": "The times could not be read. Try again.",
+          "state": {
+            "OPEN": "Times are open.",
+            "SCHEDULE_PAUSED": "This schedule is paused and offers no times.",
+            "SCHEDULE_RETIRED": "This schedule is archived and offers no times.",
+            "HOST_UNAVAILABLE": "The host can no longer use this calendar, so no times are offered.",
+            "CALENDAR_NOT_FRESH": "The host’s calendar hasn’t been read recently, so no times are offered.",
+            "TOO_MANY_BOOKINGS": "The host has too many bookings this week to work out the open times."
+          },
+          "refreshAsked": "A fresh read of the calendar has been asked for; try again in a minute.",
+          "noSlots": "No open times this week",
+          "slotsLoading": "Reading the times…",
+          "needPerson": "Choose the person the meeting is with.",
+          "needSlot": "Choose a time.",
+          "failed": "The time could not be held. Try again.",
+          "hold": "Hold time",
+          "done": "Done",
+          "heldTitle": "Time held",
+          "heldDescription": "Pass the customer the link below. Nothing has been sent to them.",
+          "heldSummary": "Held for {person} on {day}, {times} ({zone}).",
+          "replayed": "This time was already held. Its confirm link was shown when it was first held; make new links from the booking if the customer needs one.",
+          "heldNotice": "Time held for {person}."
+        },
+        "cancel": {
+          "title": "Cancel this booking?",
+          "description": "The time is freed at once and the customer’s links stop working. Nothing is sent to the customer, so let them know.",
+          "reason": "Why",
+          "keep": "Keep booking",
+          "confirm": "Cancel booking"
+        },
+        "links": {
+          "shownOnce": "Copy these now: they are shown only once. Each works once.",
+          "copy": "Copy link",
+          "purpose": {
+            "CONFIRM": "Confirm link",
+            "RESCHEDULE": "Move link",
+            "CANCEL": "Cancel link"
+          },
+          "until": "Works until {day}, {time} ({zone})."
+        },
+        "sheet": {
+          "loading": "Loading the booking…",
+          "loadFailed": "The booking could not be read.",
+          "failed": "The change could not be made. Try again.",
+          "stale": "Someone changed this booking meanwhile. It is shown as it is now; look again before you act.",
+          "cancelled": "Booking cancelled.",
+          "recorded": {
+            "ATTENDED": "Recorded as attended.",
+            "NO_SHOW": "Recorded as a no-show."
+          },
+          "linksReplayed": "Those links were already made; they were shown at the time.",
+          "conflict": "The host’s calendar now has something else at this time. Check with the host, and cancel or move the booking if needed.",
+          "newLinks": "New customer links",
+          "outcomeButton": {
+            "ATTENDED": "Attended",
+            "NO_SHOW": "No-show"
+          },
+          "cancel": "Cancel booking",
+          "holdUntil": "held until {day}, {time}",
+          "createdBy": "{who}, {when}",
+          "cancelledBy": "{when}, by {by}: {reason}",
+          "openEarlier": "Open the earlier booking",
+          "openLater": "Open the new booking",
+          "outcomeTitle": "Record the outcome?",
+          "outcomeBody": {
+            "ATTENDED": "Record that the meeting took place. This can’t be changed afterwards.",
+            "NO_SHOW": "Record that the customer didn’t come. This can’t be changed afterwards."
+          },
+          "outcomeConfirm": {
+            "ATTENDED": "Record attended",
+            "NO_SHOW": "Record no-show"
+          },
+          "linksTitle": "Make new customer links?",
+          "linksBodyHeld": "A new confirm link is made, and any earlier unused one stops working.",
+          "linksBodyConfirmed": "New links to move and to cancel the meeting are made, and any earlier unused ones stop working.",
+          "linksConfirm": "Make links"
         }
       }
     },

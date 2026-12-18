@@ -27,6 +27,7 @@ import { useTranslations } from 'next-intl';
 import {
     BadgeCheck,
     BulletList,
+    Calendar6,
     CircleUser,
     GridIcon,
     InvoiceDollar,
@@ -69,6 +70,7 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'crm/deals': MoneyBills2,
     'crm/tasks': BulletList,
     'crm/inbox': Msgs,
+    'crm/bookings': Calendar6,
     'crm/search': Magnifier,
     erp: SquareLayoutGrid5,
     'erp/accounting': Receipt2,

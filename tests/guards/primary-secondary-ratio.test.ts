@@ -632,7 +632,16 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // action of its dialog. The sheet's take, leave, share, close, reopen, link,
 // unlink, discard and record buttons only open a dialog or make one
 // reversible, version-checked change and are secondary or ghost.
-const MAX_PRIMARY_COUNT = 202;
+// 2026-12-18 — Inflect Business P08.3c CRM bookings: 202 -> 204, two
+// genuinely-earned primaries, each the LAST action of its dialog: the booking
+// schedule form's "Save" / "Add schedule" and the hold dialog's "Hold time"
+// (which turns into its "Done" once the customer's link is shown, in the same
+// button). The list's "Booking" and "Schedule" triggers, the slot buttons, the
+// sheet's new-links, outcome and cancel buttons and the schedule's pause,
+// resume and archive only open a dialog or a confirmation and are secondary or
+// ghost; the outcome and new-links confirmations and the archive use the shared
+// confirm dialog, and cancelling a booking ends in a destructive button.
+const MAX_PRIMARY_COUNT = 204;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

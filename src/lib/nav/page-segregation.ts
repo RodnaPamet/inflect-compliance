@@ -148,6 +148,7 @@ export const MAIN_PAGES: readonly string[] = [
     '/crm/accounts',
     '/crm/deals',
     '/crm/inbox',
+    '/crm/bookings',
     '/crm/leads',
     '/crm/search',
     '/crm/tasks',
@@ -228,6 +229,8 @@ export const SUBPAGES: readonly string[] = [
     '/admin/crm/accounting',
     // P08.1b: its mailbox and calendar connections.
     '/admin/crm/channels',
+    // P08.3c: its booking schedules.
+    '/admin/crm/booking-schedules',
     '/admin/members',
     '/admin/notifications',
     '/admin/personnel',

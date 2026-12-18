@@ -285,3 +285,12 @@ export function offeredStart(rules: BookingRules, startsAt: Date, now: Date): Bo
 export function scheduleLocalDate(rules: Pick<BookingRules, 'timeZone'>, instant: Date): LocalDate {
     return localDateOf(instant, rules.timeZone);
 }
+
+/**
+ * The local day and wall time an instant reads in a zone, for showing a
+ * booking in its host's time rather than the reader's or UTC.
+ */
+export function wallClockOf(instant: Date, timeZone: string): { localDate: LocalDate; localTime: string } {
+    const m = minuteOfDay(instant, timeZone);
+    return { localDate: localDateOf(instant, timeZone), localTime: `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}` };
+}
