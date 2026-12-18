@@ -44,7 +44,17 @@ export type { CrmMarketingLanguage, CrmSegmentAccountStatus, CrmSegmentRules };
 export const MARKETING_RECORD_STATUS_VALUES = ['ACTIVE', 'ARCHIVED'] as const;
 export const SUBSCRIPTION_STATUS_VALUES = ['ACTIVE', 'REMOVED'] as const;
 export const SUBSCRIPTION_SOURCE_VALUES = ['MANUAL', 'CONSENT'] as const;
-export const CAMPAIGN_STATUS_VALUES = ['DRAFT', 'ARCHIVED'] as const;
+export const CAMPAIGN_STATUS_VALUES = [
+    'DRAFT',
+    'READY',
+    'PENDING_APPROVAL',
+    'APPROVED',
+    'SENDING',
+    'PAUSED',
+    'SENT',
+    'CANCELLED',
+    'ARCHIVED',
+] as const;
 export const SUPPRESSION_KIND_VALUES = ['SUPPRESSED', 'LIFTED'] as const;
 export const SUPPRESSION_SOURCE_VALUES = ['MANUAL', 'DELIVERY_EVENT'] as const;
 /** The codes a person records a stop with, and lifts one with; a unit test holds them to the server's. */
@@ -55,6 +65,13 @@ export type SuppressionLiftCode = (typeof SUPPRESSION_LIFT_CODES)[number];
 
 export const CAMPAIGN_STATUS_VARIANT: Record<(typeof CAMPAIGN_STATUS_VALUES)[number], StatusBadgeVariant> = {
     DRAFT: 'info',
+    READY: 'info',
+    PENDING_APPROVAL: 'warning',
+    APPROVED: 'success',
+    SENDING: 'success',
+    PAUSED: 'warning',
+    SENT: 'neutral',
+    CANCELLED: 'neutral',
     ARCHIVED: 'neutral',
 };
 
