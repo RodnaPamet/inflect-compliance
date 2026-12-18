@@ -2930,6 +2930,9 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestCopyForwar
       },
       "minItems": 1,
       "maxItems": 500
+    },
+    "copyTemplates": {
+      "type": "boolean"
     }
   },
   "required": [
@@ -2938,7 +2941,7 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestCopyForwar
     "requestIds"
   ],
   "additionalProperties": false,
-  "description": "Infleqt Audit only: copy chosen evidence requests of a prior audit into another audit of the same workspace as drafts. Each draft keeps the title, description, the control while it exists, and the people while they still qualify. A title already in the audit is skipped."
+  "description": "Infleqt Audit only: copy chosen evidence requests of a prior audit into another audit of the same workspace as drafts. Each draft keeps the title, description, the control while it exists, the people while they still qualify, and its template files unless copyTemplates is false. A title already in the audit is skipped."
 }"
 `;
 

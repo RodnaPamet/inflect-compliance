@@ -15,6 +15,7 @@ import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Modal } from '@/components/ui/modal';
@@ -49,6 +50,8 @@ export interface CopyForwardResult {
         peopleDropped: Array<{ id: string; name: string | null }>;
         controlDropped: boolean;
     }>;
+    /** Template files the copies brought along (4Uf). */
+    templatesCopied?: number;
 }
 
 /** The other audits, newest first: last year's is the likeliest source. */
@@ -70,6 +73,7 @@ export function CopyForwardModal({
     onCopied: () => void;
 }) {
     const t = useTranslations('audits');
+    const tTemplates = useTranslations('requestTemplates');
     const statusLabel = useRequestStatusLabel();
     const apiUrl = useTenantApiUrl();
 
@@ -89,6 +93,8 @@ export function CopyForwardModal({
     const [unticked, setUnticked] = useState<ReadonlySet<string> | null>(null);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
+    // Bring each request's template files along (4Uf, decision 122): on by default.
+    const [copyTemplates, setCopyTemplates] = useState(true);
     const [result, setResult] = useState<CopyForwardResult | null>(null);
 
     useEffect(() => {
@@ -131,7 +137,7 @@ export function CopyForwardModal({
             const res = await fetch(apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/copy-forward`), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ fromAuditId: sourceId, toAuditId: auditId, requestIds: chosen }),
+                body: JSON.stringify({ fromAuditId: sourceId, toAuditId: auditId, requestIds: chosen, copyTemplates }),
             });
             if (!res.ok) {
                 setError(await refusalMessage(res, t('evidenceRequests.copyForward.failed')));
@@ -176,6 +182,11 @@ export function CopyForwardModal({
                 {result ? (
                     <div className="space-y-default text-sm" id="copy-forward-result">
                         <p id="copy-forward-created">{t('evidenceRequests.copyForward.created', { count: result.created })}</p>
+                        {(result.templatesCopied ?? 0) > 0 && (
+                            <p id="copy-forward-templates-copied">
+                                {tTemplates('copied', { count: result.templatesCopied ?? 0 })}
+                            </p>
+                        )}
                         {result.skipped.length > 0 && (
                             <div id="copy-forward-skipped">
                                 <p className="font-medium">
@@ -267,6 +278,20 @@ export function CopyForwardModal({
                                             </li>
                                         ))}
                                     </ul>
+                                    <label
+                                        className="mt-default flex items-start gap-compact text-sm"
+                                        htmlFor="copy-forward-templates"
+                                    >
+                                        <Switch
+                                            id="copy-forward-templates"
+                                            checked={copyTemplates}
+                                            onCheckedChange={setCopyTemplates}
+                                        />
+                                        <span>
+                                            <span className="block text-content-default">{tTemplates('copyLabel')}</span>
+                                            <span className="block text-content-muted">{tTemplates('copyHint')}</span>
+                                        </span>
+                                    </label>
                                     {requestsQuery.data?.truncated && (
                                         <p className="mt-2 text-sm text-content-muted" id="copy-forward-truncated">
                                             {t('evidenceRequests.copyForward.truncated', { count: rows.length })}

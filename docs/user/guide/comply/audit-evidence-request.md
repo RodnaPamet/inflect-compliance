@@ -17,6 +17,7 @@ Click a request on [{{ui:audits.evidenceRequests.title}}](audit-evidence-request
 | See the request | Everyone who can see audits; a draft, only people doing audit fieldwork |
 | Link or upload evidence, and submit | The people the request asks, while it is open or returned |
 | Edit, send, accept, return, reopen or cancel | The requesters |
+| Attach or remove template files | The requesters, while it is a draft, open or returned |
 | Discuss it | Everyone who can see it |
 
 The buttons on the page are exactly what you can do now. A button you do not see is something the request's status, or your part in it, does not allow. Nobody accepts their own answer: if a requester also submitted it, another requester accepts it.
@@ -33,7 +34,7 @@ The buttons on the page are exactly what you can do now. A button you do not see
 
 **The tabs.**
 
-- **{{ui:requestPage.tabs.documents}}**: what the company provided through its own pages (**{{ui:audits.evidenceRequests.detail.clientItemsHeading}}**), the **{{ui:audits.evidenceRequests.detail.evidenceHeading}}** linked to the request, and **{{ui:audits.evidenceRequests.detail.responseHeading}}** given with the answer. Linking evidence to a request lets the people who can see the request download it.
+- **{{ui:requestPage.tabs.documents}}**: first the **{{ui:requestTemplates.heading}}**, files your firm attached for the company to download and fill in, then what the company provided through its own pages (**{{ui:audits.evidenceRequests.detail.clientItemsHeading}}**), the **{{ui:audits.evidenceRequests.detail.evidenceHeading}}** linked to the request, and **{{ui:audits.evidenceRequests.detail.responseHeading}}** given with the answer. Linking evidence to a request lets the people who can see the request download it.
 - **{{ui:requestPage.tabs.discussion}}**: a thread for questions about the request. The company's users asked see it too.
 - **{{ui:requestPage.tabs.history}}**: when the request was created, sent, submitted and decided, and by whom, with the **{{ui:requestPage.returnReason}}** when it was returned.
 
@@ -55,6 +56,10 @@ To take back a link, click **{{ui:audits.evidenceRequests.evidence.unlink}}**. Y
 ### Send a draft
 
 Click **{{ui:audits.evidenceRequests.transition.OPEN}}**. You are asked whether to email the people asked: **{{ui:audits.evidenceRequests.email.send}}** or **{{ui:audits.evidenceRequests.email.skip}}**.
+
+### Attach templates
+
+While the request is a draft, open or returned, a requester can attach up to ten files for the company to download and fill in, such as a blank workbook. On the **{{ui:requestPage.tabs.documents}}** tab, under **{{ui:requestTemplates.heading}}**, choose a file and click **{{ui:requestTemplates.attach}}**; click **{{ui:requestTemplates.remove}}** to take one away, and you have a few seconds to click **{{ui:requestTemplates.undo}}**. The company's users see the templates on their own page of the request. A file still waiting for its virus check is named but cannot be opened yet. Once the request is submitted or accepted its templates no longer change. When requests are copied to next year's audit, **{{ui:requestTemplates.copyLabel}}** brings their templates along.
 
 ### Change or cancel it
 

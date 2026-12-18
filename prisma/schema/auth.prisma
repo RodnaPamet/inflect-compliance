@@ -316,6 +316,7 @@ model Tenant {
   auditEvidenceRequestEvidence         AuditEvidenceRequestEvidence[]
   auditEvidenceRequestClientItems      AuditEvidenceRequestClientItem[]
   auditEvidenceRequestNotes            AuditEvidenceRequestNote[]
+  auditEvidenceRequestTemplates        AuditEvidenceRequestTemplate[]
   auditEvidenceRequestSequences        AuditEvidenceRequestSequence[]
   taskLinks                            TaskLink[]
   taskWatchers                         TaskWatcher[]

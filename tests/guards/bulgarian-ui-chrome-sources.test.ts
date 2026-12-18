@@ -505,6 +505,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['POLICY_DRAFT_UPDATED', 'POLICY_PUBLISHED', 'POLICY_VERSION_CREATED', 'POLICY_REVERTED', 'POLICY_ARCHIVED'],
         why: 'buildAction(<prefix>, <operation>); the policy adapter is the one config',
     },
+    'src/app-layer/usecases/evidence-request-templates.ts': {
+        sites: 1,
+        codes: ['EVIDENCE_REQUEST_TEMPLATE_ADDED', 'EVIDENCE_REQUEST_TEMPLATE_REMOVED'],
+        why: 'one logTemplate for the template file attached and removed (4Uf)',
+    },
     'src/app-layer/usecases/finding-review.ts': {
         sites: 1,
         codes: ['FINDING_REVIEW_PREPARE', 'FINDING_REVIEW_APPROVE', 'FINDING_REVIEW_RETURN'],

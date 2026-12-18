@@ -5,6 +5,7 @@
  * `actions` is the server's answer to what this person may do, so a page
  * offers exactly those and computes none.
  */
+import type { RequestTemplate } from '@/components/evidence-requests/RequestTemplateList';
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { RequestItem } from '@/components/evidence-requests/RequestItemList';
 import type { UploadLimits } from './upload-limits';
@@ -37,6 +38,8 @@ export interface ClientRequestDetail extends ClientRequestRow {
     responseNote: string | null;
     returnReason: string | null;
     items: Array<RequestItem & { addedByMe: boolean; canRemove: boolean }>;
+    /** Files the auditors attached for the company to download and fill (Infleqt Audit 4Uf). */
+    templates?: RequestTemplate[];
     actions: { LINK: boolean; SUBMIT: boolean; COMMENT: boolean; REASSIGN: boolean; RECALL: boolean };
     /** What an upload is held to (Infleqt Audit 3H). */
     uploadLimits: UploadLimits;

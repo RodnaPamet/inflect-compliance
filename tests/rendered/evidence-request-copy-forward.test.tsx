@@ -170,11 +170,30 @@ describe('the copy-forward modal', () => {
             '/api/t/acme/audits/evidence-requests/copy-forward',
             expect.objectContaining({ method: 'POST' }),
         );
-        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ fromAuditId: 'a-9', toAuditId: 'a-1', requestIds: ['r-1'] });
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+            fromAuditId: 'a-9',
+            toAuditId: 'a-1',
+            requestIds: ['r-1'],
+            // Template files come along by default (4Uf, decision 122).
+            copyTemplates: true,
+        });
         await waitFor(() => expect(document.getElementById('copy-forward-result')).not.toBeNull());
         expect(screen.getByText('Drafts created: 1')).toBeTruthy();
         expect(document.getElementById('copy-forward-adjusted')?.textContent).toContain('Lea');
         expect(onCopied).toHaveBeenCalled();
+    });
+
+    it('turning off "Copy template files" sends copyTemplates false', async () => {
+        answer({ '/audits': { rows: audits, truncated: false }, '/audits/evidence-requests?auditId=a-9': priorRequests });
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ created: 1, createdIds: [], skipped: [], adjusted: [] }) });
+        render(<CopyForwardModal open setOpen={jest.fn()} auditId="a-1" onCopied={jest.fn()} />);
+        const toggle = document.getElementById('copy-forward-templates')!;
+        expect(toggle.getAttribute('aria-checked')).toBe('true');
+        fireEvent.click(toggle);
+        await act(async () => {
+            fireEvent.click(document.getElementById('copy-forward-submit')!);
+        });
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body).copyTemplates).toBe(false);
     });
 
     it('ticking the cancelled request too sends both', async () => {

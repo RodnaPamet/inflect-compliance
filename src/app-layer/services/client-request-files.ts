@@ -4,7 +4,7 @@
  * Client's download (`usecases/client-evidence-requests.ts`) and the auditors'
  * (`usecases/audit-evidence-requests.ts`).
  *
- * `serveClientItemFile` READS NOTHING: each caller reads the item beside its
+ * `serveClientItemFile` and `serveTemplateFile` READ NOTHING: each caller reads the item beside its
  * own gate on the request (the Client's scope, or the auditor side's read of
  * the request) and hands it here, so no path reaches a file without having
  * asked who may see the request first.
@@ -43,34 +43,20 @@ export const CLIENT_ITEM_FILE_SELECT = {
 
 export type ClientItemFile = Prisma.AuditEvidenceRequestClientItemGetPayload<{ select: typeof CLIENT_ITEM_FILE_SELECT }>;
 
-/**
- * Serve an item's file that its caller has already read beside its own gate on
- * the request (the Client's scope, or an auditor's read of the request). It
- * reads nothing itself: a STORED record, the tenant key, the AV verdict, then
- * the record of the read (`EVIDENCE_REQUEST_CLIENT_FILE_DOWNLOADED`).
- */
-export async function serveClientItemFile(
-    db: PrismaTx,
-    ctx: RequestContext,
-    row: { id: string; number: number },
-    item: ClientItemFile | null,
-) {
-    const file = item?.fileRecord;
-    if (!item || !file || file.status !== 'STORED') throw notFound('File not found');
+/** The columns serving a stored file reads, for any holder of one. */
+export const SERVABLE_FILE_SELECT = CLIENT_ITEM_FILE_SELECT.fileRecord.select;
+
+export type ServableFile = Prisma.FileRecordGetPayload<{ select: typeof SERVABLE_FILE_SELECT }>;
+
+/** A STORED record of this tenant whose virus check lets it be opened, or the refusal. */
+function assertServable(ctx: RequestContext, file: ServableFile | null | undefined): asserts file is ServableFile {
+    if (!file || file.status !== 'STORED') throw notFound('File not found');
     assertTenantKey(file.pathKey, ctx.tenantId);
     if (!isDownloadAllowed(file.scanStatus)) throw forbidden(getBlockedReason(file.scanStatus));
-    await logEvent(db, ctx, {
-        action: 'EVIDENCE_REQUEST_CLIENT_FILE_DOWNLOADED',
-        entityType: 'AuditEvidenceRequest',
-        entityId: row.id,
-        details: `File downloaded from ${evidenceRequestLabel(row.number)}`,
-        detailsJson: {
-            category: 'access',
-            event: 'evidence_request_client_file_downloaded',
-            itemId: item.id,
-            fileRecordId: file.id,
-        },
-    });
+}
+
+/** The bytes of a record already passed by `assertServable`: a signed redirect or a stream. */
+async function openServable(file: ServableFile) {
     const { getProviderByName } = await import('@/lib/storage/index');
     const provider = getProviderByName((file.storageProvider || 'local') as import('@/lib/storage/types').StorageProviderType);
     const base = {
@@ -90,3 +76,43 @@ export async function serveClientItemFile(
     return { ...base, mode: 'stream' as const, stream: provider.readStream(file.pathKey) };
 }
 
+/**
+ * Serve an item's file that its caller has already read beside its own gate on
+ * the request (the Client's scope, or an auditor's read of the request). It
+ * reads nothing itself: a STORED record, the tenant key, the AV verdict, then
+ * the record of the read (`EVIDENCE_REQUEST_CLIENT_FILE_DOWNLOADED`).
+ */
+export async function serveClientItemFile(
+    db: PrismaTx,
+    ctx: RequestContext,
+    row: { id: string; number: number },
+    item: ClientItemFile | null,
+) {
+    if (!item) throw notFound('File not found');
+    const file = item.fileRecord;
+    assertServable(ctx, file);
+    await logEvent(db, ctx, {
+        action: 'EVIDENCE_REQUEST_CLIENT_FILE_DOWNLOADED',
+        entityType: 'AuditEvidenceRequest',
+        entityId: row.id,
+        details: `File downloaded from ${evidenceRequestLabel(row.number)}`,
+        detailsJson: {
+            category: 'access',
+            event: 'evidence_request_client_file_downloaded',
+            itemId: item.id,
+            fileRecordId: file.id,
+        },
+    });
+    return openServable(file);
+}
+
+/**
+ * Serve a template file (Infleqt Audit 4Uf) its caller read beside its own gate
+ * on the request. The same gates as an item's file, and no audit row: a
+ * template download is recorded nowhere but the file-egress ledger, which the
+ * route writes (owner decision 123).
+ */
+export async function serveTemplateFile(ctx: RequestContext, file: ServableFile | null | undefined) {
+    assertServable(ctx, file);
+    return openServable(file);
+}

@@ -994,11 +994,13 @@ export const CopyEvidenceRequestsForwardSchema = z
         fromAuditId: z.string().min(1).max(64),
         toAuditId: z.string().min(1).max(64),
         requestIds: z.array(z.string().min(1).max(64)).min(1).max(500),
+        /** Infleqt Audit 4Uf: bring each request's template files along. On unless false. */
+        copyTemplates: z.boolean().optional(),
     })
     .strict()
     .openapi('EvidenceRequestCopyForwardRequest', {
         description:
-            "Infleqt Audit only: copy chosen evidence requests of a prior audit into another audit of the same workspace as drafts. Each draft keeps the title, description, the control while it exists, and the people while they still qualify. A title already in the audit is skipped.",
+            "Infleqt Audit only: copy chosen evidence requests of a prior audit into another audit of the same workspace as drafts. Each draft keeps the title, description, the control while it exists, the people while they still qualify, and its template files unless copyTemplates is false. A title already in the audit is skipped.",
     });
 
 export const EvidenceRequestExportQuerySchema = z.object({ auditId: z.string().min(1).max(64) }).strict();

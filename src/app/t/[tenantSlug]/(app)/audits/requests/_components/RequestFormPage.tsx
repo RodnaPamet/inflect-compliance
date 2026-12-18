@@ -6,9 +6,16 @@
  *
  * `/audits/requests/new` and `/audits/requests/:id/edit`, one form in
  * sections: the request (which audit, title, description, due date, checklist
- * item) and its people (who asks, who is asked). Files and the firm's fields
- * join it in 4Uf and 4Ug. Each page file draws the header (its smart back
- * link, its breadcrumbs) above this form.
+ * item), its template files for the client (4Uf), and its people (who asks,
+ * who is asked). The firm's fields join it in 4Ug. Each page file draws the
+ * header (its smart back link, its breadcrumbs) above this form.
+ *
+ * Template files are sent after the request is saved (decision 121). A new
+ * request that is asked of the client with templates chosen is saved as a
+ * draft first, its files attached, and only then opened, so nobody is told of
+ * a request whose files are still on their way. A file that does not go
+ * through is named, and the person is taken to the request's page, where the
+ * same section offers it again.
  *
  * Creating offers two endings: **Save as draft** (nobody is told; only people
  * doing audit fieldwork see it) and **Request** (it goes to the people asked,
@@ -51,6 +58,13 @@ import { cn } from '@inflect/ui/lib/cn';
 import { checklistPromptText } from '@/app/t/[tenantSlug]/(app)/audits/_lib/checklist-prompt';
 
 import { EmailChoiceModal } from './EmailChoiceModal';
+import {
+    NO_TEMPLATE_CHANGES,
+    RequestFormTemplates,
+    applyTemplateChanges,
+    hasTemplateChanges,
+    type TemplateChanges,
+} from './RequestFormTemplates';
 import { EVIDENCE_REQUESTS_ENDPOINT, MAX_PEOPLE_PER_SIDE, refusalMessage, type EvidenceRequestRow } from './request-types';
 
 interface AuditChoice {
@@ -128,6 +142,7 @@ export function RequestFormPage({
     back?: string;
 }) {
     const t = useTranslations('audits');
+    const tTemplates = useTranslations('requestTemplates');
     const tc = useContentText();
     const apiUrl = useTenantApiUrl();
     const me = useCurrentUserId();
@@ -158,6 +173,8 @@ export function RequestFormPage({
     const [busy, setBusy] = useState(false);
     const [askEmail, setAskEmail] = useState(false);
     const [addAnother, setAddAnother] = useState(false);
+    const [templates, setTemplates] = useState<TemplateChanges>(NO_TEMPLATE_CHANGES);
+    const [pickerKey, setPickerKey] = useState(0);
     const titleRef = useRef<HTMLInputElement>(null);
     const loadedFor = useRef<string | null>(null);
 
@@ -208,6 +225,9 @@ export function RequestFormPage({
     async function send(extra: Record<string, unknown>) {
         setBusy(true);
         setError('');
+        // Asked of the client with files to attach: save as a draft, attach, then open.
+        const openAfterFiles = !editing && extra.open === true && templates.pending.length > 0;
+        const createExtra = openAfterFiles ? { open: false } : extra;
         try {
             const res = editing
                 ? await fetch(apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/${encodeURIComponent(requestId)}`), {
@@ -218,7 +238,7 @@ export function RequestFormPage({
                 : await fetch(apiUrl(EVIDENCE_REQUESTS_ENDPOINT), {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify(body({ auditId: effectiveAuditId, ...extra })),
+                      body: JSON.stringify(body({ auditId: effectiveAuditId, ...createExtra })),
                   });
             setAskEmail(false);
             if (!res.ok) {
@@ -226,7 +246,27 @@ export function RequestFormPage({
                 return;
             }
             const row = (await res.json()) as EvidenceRequestRow;
+            const failed = hasTemplateChanges(templates)
+                ? await applyTemplateChanges(apiUrl, row.id, templates, existing?.templates ?? [])
+                : [];
+            let openFailed = false;
+            if (openAfterFiles) {
+                const opened = await fetch(apiUrl(`${EVIDENCE_REQUESTS_ENDPOINT}/open`), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ requestIds: [row.id], notifyByEmail: extra.notifyByEmail === true }),
+                }).catch(() => null);
+                openFailed = !opened?.ok;
+            }
             toast.success(editing ? t('evidenceRequests.form.updated') : t('evidenceRequests.form.created', { label: row.label }));
+            setTemplates(NO_TEMPLATE_CHANGES);
+            setPickerKey((k) => k + 1);
+            if (failed.length > 0 || openFailed) {
+                if (failed.length > 0) toast.error(tTemplates('formFailed', { names: failed.join(', ') }));
+                if (openFailed) toast.error(tTemplates('openFailed', { label: row.label }));
+                push(`/t/${tenantSlug}/audits/requests/${encodeURIComponent(row.id)}`);
+                return;
+            }
             if (!editing && addAnother) {
                 setForm((f) => nextRequestForm(f));
                 titleRef.current?.focus();
@@ -351,6 +391,14 @@ export function RequestFormPage({
                                 )}
                             </div>
                         </FormSection>
+
+                        <RequestFormTemplates
+                            existing={existing?.templates ?? []}
+                            changes={templates}
+                            onChange={setTemplates}
+                            pickerKey={pickerKey}
+                            onPicked={() => setPickerKey((k) => k + 1)}
+                        />
 
                         <FormSection eyebrow={t('evidenceRequests.form.sectionPeople')} data-testid="evidence-request-form-people">
                             <FormField label={t('evidenceRequests.form.labelRequesters')} hint={t('evidenceRequests.form.requestersHint')}>

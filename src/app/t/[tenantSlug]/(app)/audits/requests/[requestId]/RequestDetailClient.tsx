@@ -7,7 +7,8 @@
  * `RequestPageBody` (decision 106): the request's facts in a column, the
  * description in a folding panel, then tabs for the documents (the evidence
  * linked, the response note, what the client provided), the discussion and
- * the history. The header carries the status, the due date and the next step,
+ * the history. The documents begin with the template files the firm
+ * attached for the client (4Uf). The header carries the status, the due date and the next step,
  * with everything else in a "More" menu (decision 107). The buttons come from
  * the request's own `actions`, so this page offers exactly what the server
  * would take from this viewer. A draft the viewer may not see reads as not
@@ -31,6 +32,7 @@ import { RequestHistoryList, RequestPageBody } from '@/components/evidence-reque
 
 import { EvidenceLinker } from '../_components/EvidenceLinker';
 import { RequestNotesPanel } from '../_components/RequestNotesPanel';
+import { RequestTemplatesSection } from '../_components/RequestTemplatesSection';
 import { RequestActions } from '../_components/RequestActions';
 import { requestFormHref } from '../_components/RequestFormPage';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
@@ -143,9 +145,10 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                             {
                                 key: 'documents',
                                 label: tp('tabs.documents'),
-                                count: r.evidence.length + (r.clientItems?.length ?? 0),
+                                count: r.evidence.length + (r.clientItems?.length ?? 0) + (r.templates?.length ?? 0),
                                 content: (
                                     <div className="space-y-section">
+                                        <RequestTemplatesSection tenantSlug={tenantSlug} request={r} onReload={() => mutate()} />
                                         {(r.clientItems?.length ?? 0) > 0 && (
                                             <section className="space-y-default" aria-labelledby="evidence-request-client-items-heading">
                                                 <Heading level={3} as="h2" id="evidence-request-client-items-heading">

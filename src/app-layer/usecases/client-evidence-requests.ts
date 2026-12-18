@@ -59,7 +59,19 @@ import {
 } from '../policies/client-scope';
 import { discardScannedWrite, storeScannedUploadAlone } from '../services/scanned-upload';
 import { fileSafetyOf, uploadLimits, type FileSafety, type UploadLimits } from '../services/file-safety';
-import { CLIENT_ITEM_CAP, CLIENT_ITEM_FILE_SELECT, serveClientItemFile } from '../services/client-request-files';
+import {
+    CLIENT_ITEM_CAP,
+    CLIENT_ITEM_FILE_SELECT,
+    SERVABLE_FILE_SELECT,
+    serveClientItemFile,
+    serveTemplateFile,
+} from '../services/client-request-files';
+import {
+    clientTemplateViewOf,
+    REQUEST_TEMPLATE_CAP,
+    TEMPLATE_SELECT,
+    type ClientRequestTemplateView,
+} from './evidence-request-templates';
 
 export { CLIENT_ITEM_CAP };
 import { notifyEvidenceRequestStep } from './audit-evidence-requests';
@@ -155,6 +167,8 @@ export interface ClientRequestView extends ClientRequestListRow {
     responseNote: string | null;
     returnReason: string | null;
     items: ClientRequestItemView[];
+    /** Files the firm attached for the company to download and fill (4Uf). */
+    templates: ClientRequestTemplateView[];
     actions: ClientOfferedActions;
     /** What an upload is held to, shown before a file is chosen (3H, decision 77). */
     uploadLimits: UploadLimits;
@@ -260,6 +274,12 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: CLIENT_ITEM_CAP,
         });
+        const templates = await db.auditEvidenceRequestTemplate.findMany({
+            where: { tenantId: ctx.tenantId, requestId },
+            select: TEMPLATE_SELECT,
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: REQUEST_TEMPLATE_CAP,
+        });
         // The request is visible (read above); its stamps and requesters, for
         // the page's facts and history.
         const stamps = await db.auditEvidenceRequest.findFirst({
@@ -324,6 +344,7 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
             responseNote: row.responseNote,
             returnReason: row.returnReason,
             items: items.map(itemView),
+            templates: templates.map(clientTemplateViewOf),
             actions: viewer
                 ? clientOfferedActions(viewer, facts)
                 : { LINK: false, SUBMIT: false, COMMENT: false, REASSIGN: false, RECALL: false },
@@ -502,14 +523,15 @@ export async function removeClientRequestItem(ctx: RequestContext, requestId: st
         await logItem(db, ctx, row, 'EVIDENCE_REQUEST_CLIENT_ITEM_REMOVED', item.id, item.kind);
         if (!item.fileRecordId) return null;
         const fileRecordId = item.fileRecordId;
-        const [evidence, items, nis2Files, nis2Archives, reviews] = await Promise.all([
+        const [evidence, items, templates, nis2Files, nis2Archives, reviews] = await Promise.all([
             db.evidence.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
             db.auditEvidenceRequestClientItem.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
+            db.auditEvidenceRequestTemplate.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
             db.nis2ExternalAssessmentFile.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
             db.nis2ExternalAssessmentArchive.count({ where: { tenantId: ctx.tenantId, fileRecordId } }),
             db.accessReview.count({ where: { tenantId: ctx.tenantId, evidenceFileRecordId: fileRecordId } }),
         ]);
-        if (evidence + items + nis2Files + nis2Archives + reviews > 0) return null;
+        if (evidence + items + templates + nis2Files + nis2Archives + reviews > 0) return null;
         const record = await db.fileRecord.findFirst({
             where: { id: fileRecordId, tenantId: ctx.tenantId, uploadedByUserId: ctx.userId, status: 'STORED' },
             select: { id: true, pathKey: true, storageProvider: true },
@@ -716,6 +738,24 @@ export async function downloadClientRequestFile(ctx: RequestContext, requestId: 
             select: CLIENT_ITEM_FILE_SELECT,
         });
         return serveClientItemFile(db, ctx, row, item);
+    });
+}
+
+/**
+ * The bytes of a template the firm attached (Infleqt Audit 4Uf), for a Client
+ * who sees the request. Read beside the request scope; no audit row (owner
+ * decision 123).
+ */
+export async function downloadClientRequestTemplate(ctx: RequestContext, requestId: string, templateId: string) {
+    return runInTenantContext(ctx, async (db) => {
+        const row = await loadVisibleRequest(db, ctx, requestId);
+        await assertClientMay(ctx, requestId, factsOf(row), 'READ');
+        const template = await db.auditEvidenceRequestTemplate.findFirst({
+            where: { id: templateId, tenantId: ctx.tenantId, requestId: row.id },
+            select: { fileRecord: { select: SERVABLE_FILE_SELECT } },
+        });
+        if (!template) throw notFound('Template not found');
+        return serveTemplateFile(ctx, template.fileRecord);
     });
 }
 

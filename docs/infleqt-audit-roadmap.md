@@ -405,6 +405,10 @@ only the requests asked of their company and a dashboard of them.
 | 117 | (4Ue) Notes are a dated list: each note keeps its author and the time written; its author alone edits it (marked edited) or deletes it. |
 | 118 | (4Ue) Anybody on the firm side doing audit fieldwork who can see the request reads and writes its notes, not only its requesters. |
 | 119 | (4Ue) Notes sit beside the description on the request page; the request list shows how many a request has, with its details. |
+| 120 | (4Uf) Template files are added and removed by anybody who may edit the request, while it is Draft, Open or Returned; once it is Submitted or Accepted they stay as they are. |
+| 121 | (4Uf) Templates can be chosen on the request form as well as on the request page; they are attached when the form is saved, and a file that does not go through is named and can be added again on the request page. |
+| 122 | (4Uf) The copy-forward dialog has a switch, on by default, that brings each request's template files with its copy. |
+| 123 | (4Uf) Downloading a template writes no audit-log row and nobody is shown who downloaded it; the file-egress security ledger still records it, as it does every file that leaves. |
 
 ## Rules every step obeys
 
