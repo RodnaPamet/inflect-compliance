@@ -7167,7 +7167,32 @@
           "suggestOnly": "This agent is registered at autonomy 0 — it suggests only and takes no action of its own."
         },
         "applicableSplitNone": "Every risk in the framework applies to this agent",
-        "inheritedTruncated": "Inherited coverage was worked out from part of the mappings between frameworks, so some risks shown as uncovered or needing review may in fact be partly covered."
+        "inheritedTruncated": "Inherited coverage was worked out from part of the mappings between frameworks, so some risks shown as uncovered or needing review may in fact be partly covered.",
+        "inspect": {
+          "title": "Evaluated engine",
+          "description": "This workspace runs the {engine} engine. The product's own agent engines are evaluated by Inspect: fixed tasks run against a test deployment, scored from the record each run leaves. The record below is the one committed to the repository, not a live run.",
+          "record": "Record",
+          "sha256": "SHA-256",
+          "taskSet": "Task set",
+          "ranAt": "Ran at",
+          "model": "Model",
+          "committedNote": "The verdicts are recomputed from the record's raw facts, never read from a stored result.",
+          "engineNotEvaluated": "This workspace runs the {engine} engine. No Inspect record covers it: Inspect evaluates the Flue and Tool Runner engines only.",
+          "passingRecordMissing": "No committed Inspect record passes for the {engine} engine on the current task set.",
+          "unreadable": "The committed Inspect records could not be read, so no record is cited.",
+          "engine": {
+            "static": "built-in",
+            "flue": "Flue",
+            "tool-runner": "Tool Runner",
+            "managed-agents": "Managed Agents"
+          },
+          "verdict": {
+            "PASS": "Pass",
+            "FAIL": "Fail",
+            "NOT_EVIDENCED": "Not evidenced",
+            "NOT_MAPPED": "Not measured"
+          }
+        }
       },
       "breaker": {
         "handClosed": "This breaker was closed by hand on {at} as {reason}. The verdict below is the one that tripped it: it predates the close and is not a judgement that the behaviour resolved.",

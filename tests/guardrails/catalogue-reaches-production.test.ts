@@ -472,13 +472,16 @@ describe('every directory production reads from the working directory is in the 
         // copies a directory with its SKILL.md files missing.
         const isIgnored = ignoredBy(read('.dockerignore'));
         const tracked = repoRelativeFiles();
-        const dropped = dirs.flatMap((dir) => tracked.filter((f) => f.startsWith(`${dir}/`) && isIgnored(f)));
+        const dropped = dirs.flatMap((dir) => tracked.filter((f) => (f === dir || f.startsWith(`${dir}/`)) && isIgnored(f)));
         expect(dropped).toEqual([]);
     });
 
     it('every directory read holds files, so the copy carries something', () => {
+        // A read may name ONE tracked file rather than a directory (the Inspect
+        // task set, `services/inspect-evidence.ts`): the copy of that exact
+        // path carries it, so the file itself counts.
         const tracked = repoRelativeFiles();
-        const empty = dirs.filter((dir) => !tracked.some((f) => f.startsWith(`${dir}/`)));
+        const empty = dirs.filter((dir) => !tracked.some((f) => f === dir || f.startsWith(`${dir}/`)));
         expect(empty).toEqual([]);
     });
 
