@@ -49,6 +49,16 @@ export type {
     InheritedRequirementStatus,
 } from './inherited-coverage';
 
+// The mapping walk's two reports on the framework page: a requirement's
+// traceability and "Compare with…" (both carry `depthLimited`)
+export { traceRequirement, compareFrameworks } from './mapping-reports';
+export type {
+    RequirementTraceView,
+    RequirementTraceFinding,
+    FrameworkComparisonView,
+    FrameworkComparisonEntry,
+} from './mapping-reports';
+
 // The evidence-gap panel (F2): advisory, admins only, never coverage
 export { getFrameworkEvidenceGaps, EVIDENCE_GAP_PANEL_HORIZON_DAYS } from './evidence-gaps';
 export type { FrameworkEvidenceGaps } from './evidence-gaps';

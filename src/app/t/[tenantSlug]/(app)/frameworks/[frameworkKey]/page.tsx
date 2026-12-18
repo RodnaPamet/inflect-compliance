@@ -3,11 +3,14 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import { SkeletonCard } from '@/components/ui/skeleton';
 import { RequirePermission } from '@/components/require-permission';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { FrameworkExplorer } from '@/components/frameworks/FrameworkExplorer';
 import { FrameworkBuilder } from '@/components/ui/FrameworkBuilder';
 import { InheritedCoveragePanel } from '@/components/frameworks/InheritedCoveragePanel';
+
 import { EvidenceGapPanel } from '@/components/frameworks/EvidenceGapPanel';
 import { IsoEstimatePanel } from '@/components/frameworks/IsoEstimatePanel';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -31,6 +34,18 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { frameworkKindLabel } from '../framework-kind-label';
 import { frameworkHasClauseTracker, isIso27001Framework } from '@/lib/compliance/iso27001-clauses';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
+
+// The two mapping reports (a requirement's traceability, "Compare with…")
+// load on demand: the sheet opens on a click and the panel sits at the foot
+// of the Coverage tab, so neither belongs in the page's first load.
+const RequirementTraceabilitySheet = dynamic(
+    () => import('@/components/frameworks/RequirementTraceabilitySheet').then((m) => m.RequirementTraceabilitySheet),
+    { ssr: false },
+);
+const FrameworkComparePanel = dynamic(
+    () => import('@/components/frameworks/FrameworkComparePanel').then((m) => m.FrameworkComparePanel),
+    { ssr: false, loading: () => <SkeletonCard lines={3} /> },
+);
 
 type Tab = 'requirements' | 'packs' | 'coverage' | 'builder';
 
@@ -115,6 +130,8 @@ export default function FrameworkDetailPage() {
     // an empty answer: a blank Coverage tab, "No packs", or "Loading tree…"
     // for good.
     const [failed, setFailed] = useState({ tree: false, packs: false, coverage: false });
+    // The requirement whose traceability sheet is open, by code; null = closed.
+    const [traceCode, setTraceCode] = useState<string | null>(null);
     const toast = useToast();
     const triggerUndoToast = useToastWithUndo();
 
@@ -363,7 +380,11 @@ export default function FrameworkDetailPage() {
             {activeTab === 'requirements' && (
                 <div id="requirements-panel">
                     {tree ? (
-                        <FrameworkExplorer tree={tree} coverage={coverage ?? null} />
+                        <FrameworkExplorer
+                            tree={tree}
+                            coverage={coverage ?? null}
+                            onTraceRequirement={(node) => setTraceCode(node.code ?? null)}
+                        />
                     ) : failed.tree ? (
                         loadFailedNotice(t('detail.treeLoadFailed'), 'framework-tree-load-failed')
                     ) : (
@@ -543,6 +564,11 @@ export default function FrameworkDetailPage() {
                         nothing; never added to the figures above. */}
                     <InheritedCoveragePanel tenantSlug={tenantSlug} frameworkKey={frameworkKey} />
 
+                    {/* What another framework adds to this one: its
+                        requirements this one's mappings reach, and the rest.
+                        Nothing is read until a framework is chosen. */}
+                    <FrameworkComparePanel tenantSlug={tenantSlug} frameworkKey={frameworkKey} />
+
                     {/* F2 — the evidence-gap panel, beside the inherited one:
                         controls that hold current evidence now and none in 30
                         days. Admins only and behind the workspace's switch; it
@@ -558,6 +584,14 @@ export default function FrameworkDetailPage() {
 
                 </div>
             )}
+
+            {/* A requirement's traceability, opened from its detail pane. */}
+            <RequirementTraceabilitySheet
+                tenantSlug={tenantSlug}
+                frameworkKey={frameworkKey}
+                requirementCode={traceCode}
+                onClose={() => setTraceCode(null)}
+            />
 
             {/* Builder Tab — Epic 46.4 MVP */}
             {activeTab === 'builder' && (

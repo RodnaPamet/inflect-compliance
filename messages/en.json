@@ -11657,6 +11657,63 @@
         "errorTitle": "Could not load the SOC 2 and NIS2 estimate",
         "errorLoad": "The estimate did not load. Try again.",
         "retry": "Try again"
+      },
+      "mappingDepth": {
+        "depthLimited": "The mapping walk stopped at depth {depth}, so more mappings may exist beyond it.",
+        "truncatedBy": {
+          "FINDINGS": "Only the strongest mappings are listed, so more requirements in other frameworks may map to this one.",
+          "REQUIREMENTS": "Only the compared framework's first requirements are included, so the counts cover part of it."
+        },
+        "strength": {
+          "EQUAL": "Equivalent",
+          "SUPERSET": "Broader",
+          "SUBSET": "Narrower",
+          "INTERSECT": "Overlapping",
+          "RELATED": "Related"
+        },
+        "direct": "Direct",
+        "viaHops": "Through {count} mappings",
+        "noControls": "None of your controls",
+        "errorLoad": "Couldn't load the mappings. Try again in a moment.",
+        "retry": "Retry"
+      },
+      "trace": {
+        "title": "Traceability for {code}",
+        "description": "Requirements in other frameworks this one maps to, and your controls on them. A mapping is a starting point, not coverage.",
+        "frameworksHeading": "Maps into",
+        "frameworkCount": "{name} · {count, plural, one {# requirement} other {# requirements}}",
+        "colFramework": "Framework",
+        "colRequirement": "Requirement",
+        "colStrength": "Mapping",
+        "colRoute": "Route",
+        "colControls": "Your controls",
+        "emptyTitle": "Nothing to trace",
+        "emptyDescription": "No curated mapping leads from this requirement to another framework.",
+        "close": "Close"
+      },
+      "compare": {
+        "heading": "Compare with another framework",
+        "description": "Choose a framework to see which of its requirements this framework's mappings reach, and what it adds on top. A mapping is a starting point, not coverage, and nothing here changes the figures above.",
+        "choose": "Choose a framework",
+        "search": "Search frameworks…",
+        "chooseHint": "Choose a framework to compare with.",
+        "countAdds": "Not reached — what it adds",
+        "countPartial": "Partially reached",
+        "countReview": "Related only",
+        "countCovered": "Reached",
+        "status": {
+          "COVERED": "Reached",
+          "PARTIALLY_COVERED": "Partially reached",
+          "REVIEW_NEEDED": "Review needed",
+          "NOT_COVERED": "Not reached"
+        },
+        "colRequirement": "Requirement",
+        "colStatus": "Status",
+        "colFrom": "Reached from",
+        "colControls": "Your controls",
+        "emptyTitle": "Nothing to compare",
+        "emptyDescription": "One of the two frameworks has no requirements to compare.",
+        "sameFramework": "Choose a different framework to compare with."
       }
     },
     "diff": {
@@ -17328,7 +17385,8 @@
       "mappedControls": "Mapped Controls ({count})",
       "mappedControlsEmpty": "No controls are currently mapped to this requirement.",
       "outOfScope": "Out of scope",
-      "outOfScopeDetail": "No pack you installed covers this requirement, so coverage does not count it. It counts once you install a pack that does."
+      "outOfScopeDetail": "No pack you installed covers this requirement, so coverage does not count it. It counts once you install a pack that does.",
+      "traceability": "Traceability"
     },
     "reverseLookup": {
       "title": "Where this control is used",

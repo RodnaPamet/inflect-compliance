@@ -188,8 +188,12 @@ export interface TraceabilityReport {
         readonly frameworkKey: string;
         readonly frameworkName: string;
     };
-    /** Target framework key */
-    readonly targetFrameworkKey: string;
+    /**
+     * Target framework key, or NULL for a report across EVERY framework
+     * outside the source requirement's own family (the framework page's
+     * per-requirement traceability sheet).
+     */
+    readonly targetFrameworkKey: string | null;
     /** All findings, ordered by confidence (highest first) */
     readonly findings: readonly TraceabilityFinding[];
     /** Summary statistics */
@@ -461,6 +465,21 @@ function familyOf(frameworkKey: string, frameworks?: FrameworkIdentityRegistry):
 }
 
 /**
+ * Every `Framework.key` the registry holds that is NOT in `frameworkKey`'s
+ * family — the target list for a walk that asks "where else does this lead",
+ * rather than about one framework. Empty when the registry knows no other
+ * framework; a caller must not hand an empty list to `resolveMapping`, which
+ * reads an empty filter as no filter at all.
+ */
+export function frameworkKeysOutsideFamily(
+    frameworkKey: string,
+    frameworks: FrameworkIdentityRegistry,
+): string[] {
+    const family = familyOf(frameworkKey, frameworks);
+    return [...frameworks.keys()].filter((key) => familyOf(key, frameworks) !== family);
+}
+
+/**
  * Every `Framework.key` in the same family as `frameworkKey`.
  *
  * The BFS in `mapping-resolution.ts` filters candidate paths by target
@@ -491,17 +510,21 @@ export function frameworkFamilyKeys(
  */
 export function buildTraceabilityReport(
     trace: MappingTraceResult,
-    targetFrameworkKey: string,
+    targetFrameworkKey: string | null,
     frameworks?: FrameworkIdentityRegistry,
 ): TraceabilityReport {
     const findings: TraceabilityFinding[] = [];
-    const targetFamily = familyOf(targetFrameworkKey, frameworks);
+    // NULL asks about every framework but the source's own: a path back into
+    // the source's family (either representation) is not "somewhere else".
+    const targetFamily = targetFrameworkKey === null ? null : familyOf(targetFrameworkKey, frameworks);
+    const sourceFamily = familyOf(trace.source.frameworkKey, frameworks);
 
     for (const path of trace.paths) {
         // Only include paths targeting the specified framework — as a FAMILY,
         // so a mapping authored against the library representation still
         // answers for a caller asking about the seeded one.
-        if (familyOf(path.target.frameworkKey, frameworks) !== targetFamily) continue;
+        const pathFamily = familyOf(path.target.frameworkKey, frameworks);
+        if (targetFamily === null ? pathFamily === sourceFamily : pathFamily !== targetFamily) continue;
 
         const confidence = strengthToConfidence(path.effectiveStrength);
 

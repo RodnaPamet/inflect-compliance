@@ -7,6 +7,7 @@ import {
     listTemplates, installSingleTemplate, bulkMapControls,
     bulkInstallTemplates, exportCoverageData,
     computeRequirementsDiff, exportReadinessReport,
+    traceRequirement, compareFrameworks,
 } from '@/app-layer/usecases/framework';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { z } from 'zod';
@@ -40,6 +41,17 @@ const BulkInstallSchema = z.object({
     templateCodes: z.array(z.string().min(1)).min(1).max(100),
 }).strip();
 
+// The mapping walk's two reports (they carry `depthLimited`). A requirement
+// code or framework key is an identifier, not prose: bounded and trimmed, and
+// an unknown one is the usecase's 404.
+const TraceabilityQuerySchema = z.object({
+    requirement: z.string().trim().min(1).max(200),
+}).strict();
+
+const GapAnalysisQuerySchema = z.object({
+    against: z.string().trim().min(1).max(200),
+}).strict();
+
 // GET /api/t/[tenantSlug]/frameworks/[frameworkKey]?action=...
 export const GET = withApiErrorHandling(async (req: NextRequest, { params: paramsPromise }: { params: Promise<{ tenantSlug: string; frameworkKey: string }> }) => {
     const params = await paramsPromise;
@@ -59,6 +71,14 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: param
     }
     if (action === 'inherited-coverage') {
         return jsonResponse(await computeInheritedCoverage(ctx, params.frameworkKey));
+    }
+    if (action === 'traceability') {
+        const query = TraceabilityQuerySchema.parse({ requirement: url.searchParams.get('requirement') ?? undefined });
+        return jsonResponse(await traceRequirement(ctx, params.frameworkKey, query.requirement));
+    }
+    if (action === 'gap-analysis') {
+        const query = GapAnalysisQuerySchema.parse({ against: url.searchParams.get('against') ?? undefined });
+        return jsonResponse(await compareFrameworks(ctx, params.frameworkKey, query.against));
     }
     if (action === 'preview') {
         const packKeys = url.searchParams.get('packKeys');

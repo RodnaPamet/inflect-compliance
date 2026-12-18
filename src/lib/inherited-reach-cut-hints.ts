@@ -21,6 +21,7 @@
  * `useTranslations('frameworks')`.
  */
 import type { InheritedReachCut, InheritedReportCut } from './inherited-reach-bounds';
+import type { MappingReportCut } from './mapping-report-bounds';
 
 /** The Frameworks list's banner, relative to the `frameworks` namespace (#6464). */
 export const INHERITED_LIST_CUT_HINT: Readonly<Record<InheritedReachCut, string>> = {
@@ -33,4 +34,20 @@ export const INHERITED_LIST_CUT_HINT: Readonly<Record<InheritedReachCut, string>
 export const INHERITED_PANEL_CUT_HINT: Readonly<Record<InheritedReportCut, string>> = {
     MAPPING_EDGES: 'detail.inherited.truncatedBy.MAPPING_EDGES',
     REQUIREMENTS: 'detail.inherited.truncatedBy.REQUIREMENTS',
+};
+
+/**
+ * The mapping walk's DEPTH cut, worded beside the read cuts above (#6495
+ * follow-up). It is not a read that stopped at a row count but a walk that
+ * stopped at `MAPPING_WALK_MAX_DEPTH` hops with a reportable mapping one hop
+ * further (`depthLimited`), so it has no "first N" line: one sentence with the
+ * depth in it, shown by both reports that carry the marker — a requirement's
+ * traceability sheet and "Compare with…".
+ */
+export const MAPPING_DEPTH_CUT_HINT = 'detail.mappingDepth.depthLimited';
+
+/** The two mapping reports' read cuts, relative to the `frameworks` namespace. */
+export const MAPPING_REPORT_CUT_HINT: Readonly<Record<MappingReportCut, string>> = {
+    FINDINGS: 'detail.mappingDepth.truncatedBy.FINDINGS',
+    REQUIREMENTS: 'detail.mappingDepth.truncatedBy.REQUIREMENTS',
 };

@@ -24,8 +24,9 @@
   says so when it fires (`docs/implementation-notes/2026-12-17-show-the-cut.md`). The multi-hop resolver
   (`src/app-layer/services/mapping-resolution.ts`) stops at its depth bound and reports `stats.depthLimited` when a
   reportable path lies one hop past it; the traceability report and the gap analysis carry it as `depthLimited`.
-  Nothing shows it: no route or page calls `getRequirementTraceability` or `performGapAnalysis`
-  (`src/app-layer/usecases/gap-analysis.ts`), so the flag is computed and read by tests alone.
+  Both reach the framework page and say so when it fires: a requirement's Traceability sheet
+  (`?action=traceability&requirement=<code>`) and "Compare with another framework" on the Coverage tab
+  (`?action=gap-analysis&against=<key>`), through `src/app-layer/usecases/framework/mapping-reports.ts`.
 - **Each cut is named where it is shown.** The Frameworks list and a framework's Coverage tab panel ("Coverage from
   your other frameworks") both read `truncatedBy` and show one banner per bound that fired, with that bound's own
   limit; the cause → sentence tables for both live in `src/lib/inherited-reach-cut-hints.ts`. A panel report that is
@@ -97,7 +98,8 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   the agent reports page names which bound fired (the agent row cap or the mapping edges), in the page and in the
   filed pack document. The framework Coverage tab's inherited panel already said so. The mapping BFS's depth bound
   (finding F4) now reports `stats.depthLimited` from one batched probe of the nodes at the bound, carried into the
-  traceability report and the gap analysis; no page renders those two results yet, so nothing shows it.
+  traceability report and the gap analysis; both now reach a page and show it (Done, below: "Show the depth
+  bound").
 - **Name the bound** (done 18 December 2026, #6464). The Frameworks list's hint carries `truncatedBy` beside
   `truncated` — `MAPPING_EDGES`, `REQUIREMENTS` or `CANDIDATE_FRAMEWORKS`, each once — and the page shows one banner
   per bound that fired, with that bound's own limit (2,000 edges, 2,000 requirements, 12 frameworks) and sentence
@@ -121,14 +123,22 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   NO_GAPS or GAPS with witnesses. No coverage figure changes.
   (`docs/implementation-notes/2026-12-18-evidence-gap-panel.md`.)
 
+- **Show the depth bound** (done 18 December 2026; owner decision of the same day: expose both reports that carry
+  the marker). Two actions on the framework route, each behind the framework read policy: `?action=traceability
+  &requirement=<code>` (where a requirement leads in every other framework, walked from both representations of
+  it, at most 500 findings) and `?action=gap-analysis&against=<key>` (what another framework adds, at most 2,000 of
+  its requirements). The walks run in the global context on catalogue rows; the tenant's controls on what they
+  return are read afterwards in the tenant's own context, across both representations of each target. The page
+  shows them as a requirement's Traceability sheet and a "Compare with another framework" panel on the Coverage
+  tab; each names a cut read with its bound and, when `depthLimited`, says the walk stopped at depth 3 and more
+  mappings may exist beyond it. An empty result reads as nothing to trace or compare, never as a percentage
+  (`docs/implementation-notes/2026-12-18-mapping-depth-routes.md`).
+
 ### Parked behind owner decisions
 
 - **Historical comparison (past A).** Needs history for links and mapping strength — a schema decision.
 - **F2 · reviewer-time study.** The panel is built (Done, above); whether it saves review work is not measured.
   That needs real reviewers on real tenants, counted in tasks and classifications, not minutes alone.
-- **Showing `depthLimited`** (finding F4, the C4 mapping area). The mapping BFS reports when a path lies one hop past
-  its depth bound, and the traceability report and gap analysis carry it, but neither usecase has a route or a page.
-  Exposing either is a product decision about those reports, not a rendering fix; nothing is built for it.
 
 ### F3–F6 re-plan (18 December 2026)
 
