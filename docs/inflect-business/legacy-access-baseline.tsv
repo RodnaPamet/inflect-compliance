@@ -99,7 +99,9 @@ page	audits/packs/[packId]	-	ADMIT	ADMIT	ADMIT
 page	audits/readiness	-	ADMIT	ADMIT	ADMIT
 page	audits/requests	-	ADMIT	ADMIT	ADMIT
 page	audits/requests/[requestId]	-	ADMIT	ADMIT	ADMIT
+page	audits/requests/[requestId]/edit	-	ADMIT	ADMIT	ADMIT
 page	audits/requests/import	-	ADMIT	ADMIT	ADMIT
+page	audits/requests/new	-	ADMIT	ADMIT	ADMIT
 page	audits/workpaper-reviews	-	ADMIT	ADMIT	ADMIT
 page	audits/workpapers	-	ADMIT	ADMIT	ADMIT
 page	audits/workpapers/[workpaperId]	-	ADMIT	ADMIT	ADMIT
