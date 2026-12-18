@@ -226,7 +226,8 @@ module.
 - Any change to the Task engine's vocabulary (`Task`, never `WorkItem`, in
   Platform code) or to its `@@map` pins.
 
-**What changes in the repository** (pull request P1 below):
+**What changed in the repository** (pull request P1, built; the eight task entries
+and `vector/`, a Platform subdirectory of the repositories layer, as found):
 
 - [module-contracts.md](module-contracts.md) D11 is rewritten: the Task
   engine spans GRC, Audit, CRM and ERP; the Islestone module owns a separate

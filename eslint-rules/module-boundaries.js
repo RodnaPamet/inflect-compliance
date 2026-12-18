@@ -80,6 +80,16 @@ const path = require('node:path');
 /** The modules whose code is isolated by path. GRC, Audit and Platform are legacy. */
 const PATH_MODULES = ['CRM', 'ERP'];
 
+/**
+ * Modules that run a work engine of their own instead of the Platform task
+ * engine, so are refused the task engine's entries in PLATFORM_APP_LAYER.
+ * Owner decision 799 (2026-12-17) reversed D11 for the Islestone module, whose
+ * root is `pm`; `tests/guardrails/module-task-engine.test.ts` holds the same
+ * list (`SEPARATE_WORK_ENGINES`) with its reason. A module joins only by a
+ * recorded decision of its own, never as "any module".
+ */
+const SEPARATE_WORK_ENGINE_MODULES = ['PM'];
+
 const SOURCE_EXTENSIONS = /\.(?:d\.ts|tsx|ts|jsx|js|mjs|cjs|json|prisma)$/;
 
 /**
@@ -123,17 +133,20 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/jobs/types', reason: 'Job payload and executor types.' },
     { path: 'src/app-layer/jobs/queue', reason: 'Enqueueing a BullMQ job.' },
     { path: 'src/app-layer/utils/', reason: 'Shared app-layer utilities.' },
-    // The task engine is Platform (owner decision 2026-12-13): every module's
+    // The task engine is Platform (owner decision 2026-12-13): CRM's and ERP's
     // work items are Tasks, attached through TaskLink. A module calls these;
     // it never touches a task table itself (module-task-engine guardrail).
-    { path: 'src/app-layer/usecases/task', reason: 'The task engine: create, assign, link (TaskLink), status, comments, watchers.' },
-    { path: 'src/app-layer/usecases/task-checklist', reason: "A task's checklist items, re-exported by the task usecases." },
-    { path: 'src/app-layer/usecases/task-module', reason: "A module's own tasks (P05.1b): the one writer of a task with a sourceModule, called inside the module's transaction." },
-    { path: 'src/app-layer/usecases/task-reminders', reason: "Task reminders (P05.3): a person's own reminder time zone, which a module's day view reads." },
-    { path: 'src/app-layer/repositories/TaskRepository', reason: "Task writes inside a module's own transaction; key minting lives here. A caller asserts policies/task.policies and writes the task's audit row, as the usecase does." },
-    { path: 'src/app-layer/policies/task.policies', reason: 'Who may read, write, create, assign and comment on tasks.' },
-    { path: 'src/app-layer/domain/task-status', reason: 'Task status values and the transition check.' },
-    { path: 'src/app-layer/schemas/task-checklist.schemas', reason: 'The checklist item shape.' },
+    // `exceptFor` names a module with a separate work engine of its own (owner
+    // decision 799, reversing D11 for the Islestone module): it is refused the
+    // task engine, as the task engine is refused its tables.
+    { path: 'src/app-layer/usecases/task', reason: 'The task engine: create, assign, link (TaskLink), status, comments, watchers.', exceptFor: SEPARATE_WORK_ENGINE_MODULES },
+    { path: 'src/app-layer/usecases/task-checklist', reason: "A task's checklist items, re-exported by the task usecases.", exceptFor: SEPARATE_WORK_ENGINE_MODULES },
+    { path: 'src/app-layer/usecases/task-module', reason: "A module's own tasks (P05.1b): the one writer of a task with a sourceModule, called inside the module's transaction.", exceptFor: SEPARATE_WORK_ENGINE_MODULES },
+    { path: 'src/app-layer/usecases/task-reminders', reason: "Task reminders (P05.3): a person's own reminder time zone, which a module's day view reads.", exceptFor: SEPARATE_WORK_ENGINE_MODULES },
+    { path: 'src/app-layer/repositories/TaskRepository', reason: "Task writes inside a module's own transaction; key minting lives here. A caller asserts policies/task.policies and writes the task's audit row, as the usecase does.", exceptFor: SEPARATE_WORK_ENGINE_MODULES },
+    { path: 'src/app-layer/policies/task.policies', reason: 'Who may read, write, create, assign and comment on tasks.', exceptFor: SEPARATE_WORK_ENGINE_MODULES },
+    { path: 'src/app-layer/domain/task-status', reason: 'Task status values and the transition check.', exceptFor: SEPARATE_WORK_ENGINE_MODULES },
+    { path: 'src/app-layer/schemas/task-checklist.schemas', reason: 'The checklist item shape.', exceptFor: SEPARATE_WORK_ENGINE_MODULES },
 ];
 
 /**
@@ -264,7 +277,7 @@ function seamAllows(importerRel, targetRel, targetModule) {
 /** May code of `module` import this legacy path under `src/app-layer/`? */
 function appLayerGrantFor(module, targetRel) {
     return (
-        PLATFORM_APP_LAYER.find((e) => matchesEntry(targetRel, e)) ??
+        PLATFORM_APP_LAYER.find((e) => matchesEntry(targetRel, e) && !(e.exceptFor ?? []).includes(module)) ??
         (FOREIGN_APP_LAYER[module] ?? []).find((e) => matchesEntry(targetRel, e)) ??
         null
     );
@@ -285,6 +298,7 @@ function resolveSpecifier(importerRel, specifier) {
 
 module.exports = {
     PATH_MODULES,
+    SEPARATE_WORK_ENGINE_MODULES,
     SEAMS,
     PLATFORM_APP_LAYER,
     FOREIGN_APP_LAYER,

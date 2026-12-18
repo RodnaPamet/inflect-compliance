@@ -6441,6 +6441,16 @@ stands for that PR only — not as a precedent.
   every Prisma accessor (`db.task` → `db.workItem`) and the physical
   table name in the RLS policies.
 
+  This rule is the Platform task engine's. The Islestone module (root
+  `pm`) keeps a separate work-item engine of its own by owner decision
+  799, reversing D11 for it (`docs/inflect-business/islestone-module.md`):
+  its `WorkItem` is that engine's model, in its own `pm-…` schema files
+  and `src/app-layer/repositories/pm/`, never a second name for `Task`.
+  Module code never imports the task engine (`exceptFor` in
+  `eslint-rules/module-boundaries.js`), and
+  `tests/guardrails/module-task-engine.test.ts` and
+  `tests/unit/task-repository-seam.test.ts` hold the two apart.
+
   New code uses `Task*` for everything in this subsystem. The five
   enums were renamed on 2026-08-12 (`WorkItemStatus` → `TaskStatus`,
   and likewise Type / Severity / Priority / Source), joining the

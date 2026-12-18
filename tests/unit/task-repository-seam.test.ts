@@ -23,20 +23,59 @@
  *
  * The second assertion is what makes this durable: re-adding the alias
  * under some other name (`WorkItemRepo`, `IssueRepository`, …) still fails.
+ *
+ * ITS POPULATION IS STATED, NOT ACCIDENTAL. The checks above read the files at
+ * the TOP LEVEL of `src/app-layer/repositories/`, where the Platform task
+ * engine's repository lives. The Islestone module keeps a work-item engine of
+ * its own (owner decision 799, reversing D11), and its repositories live in
+ * `src/app-layer/repositories/pm/`, where a `WorkItemRepository` is the
+ * module's own class. That directory is read by a case of its own, held to the
+ * opposite rule: nothing it exports is the same object as anything the top
+ * level exports, so the module's engine can never be a second name for the
+ * task engine. A Platform subdirectory (PLATFORM_DIRS) is read with the top
+ * level. Any other subdirectory is refused, so no repository escapes every
+ * case by the accident of `readdirSync` not recursing.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
 const REPO_DIR = path.resolve(__dirname, '../../src/app-layer/repositories');
+/** Platform subdirectories, read with the top level by the checks above. */
+const PLATFORM_DIRS: Readonly<Record<string, string>> = {
+    vector: "The knowledge store's vector backends (pgvector and in-process), Platform's.",
+};
+/** Separate engines' subdirectories, read by a case of their own. */
+const SEPARATE_ENGINE_DIRS: Readonly<Record<string, string>> = {
+    pm: 'The Islestone module\'s repositories (owner decision 799): its own work-item engine, held apart from the task engine below.',
+};
+
+/** Pairs `name (dir) === name (top level)` where a module export IS a top-level export. */
+function sharedIdentities(
+    topLevel: ReadonlyArray<{ name: string; value: unknown }>,
+    module: ReadonlyArray<{ file: string; name: string; value: unknown }>,
+): string[] {
+    const byValue = new Map<unknown, string[]>();
+    for (const { name, value } of topLevel) {
+        if (typeof value !== 'function') continue;
+        byValue.set(value, [...(byValue.get(value) ?? []), name]);
+    }
+    return module
+        .filter((e) => typeof e.value === 'function' && byValue.has(e.value))
+        .map((e) => `${e.file}:${e.name} === ${(byValue.get(e.value) ?? []).join(', ')}`);
+}
 
 describe('task repository seam', () => {
     /** Every exported binding in the layer: module file → export name → value. */
     let exportsByModule: Array<{ file: string; name: string; value: unknown }>;
 
     beforeAll(async () => {
-        const files = fs
-            .readdirSync(REPO_DIR)
-            .filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'));
+        const isSource = (f: string) => f.endsWith('.ts') && !f.endsWith('.d.ts');
+        const files = [
+            ...fs.readdirSync(REPO_DIR).filter(isSource),
+            ...Object.keys(PLATFORM_DIRS).flatMap((dir) =>
+                fs.readdirSync(path.join(REPO_DIR, dir)).filter(isSource).map((f) => `${dir}/${f}`),
+            ),
+        ];
 
         // Parser sanity — if the directory read broke, every assertion
         // below would vacuously pass.
@@ -124,6 +163,46 @@ describe('task repository seam', () => {
         for (const reason of Object.values(KNOWN_ALIASES)) {
             expect(reason.length).toBeGreaterThan(20);
         }
+    });
+
+    it('reads every subdirectory of the layer by a case of its own', () => {
+        const dirs = fs
+            .readdirSync(REPO_DIR, { withFileTypes: true })
+            .filter((d) => d.isDirectory())
+            .map((d) => d.name);
+        expect(dirs.filter((d) => PLATFORM_DIRS[d] === undefined && SEPARATE_ENGINE_DIRS[d] === undefined)).toEqual([]);
+        expect(dirs).toEqual(expect.arrayContaining(Object.keys(PLATFORM_DIRS)));
+    });
+
+    it("a separate engine's repositories share no class with the task engine's layer", async () => {
+        for (const dir of Object.keys(SEPARATE_ENGINE_DIRS)) {
+            const abs = path.join(REPO_DIR, dir);
+            if (!fs.existsSync(abs)) continue;
+            const moduleExports: Array<{ file: string; name: string; value: unknown }> = [];
+            for (const file of fs.readdirSync(abs).filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'))) {
+                const mod: Record<string, unknown> = await import(path.join(abs, file));
+                for (const [name, value] of Object.entries(mod)) moduleExports.push({ file: `${dir}/${file}`, name, value });
+            }
+            expect(sharedIdentities(exportsByModule, moduleExports)).toEqual([]);
+        }
+    });
+
+    it('the shared-class check finds a module export that IS a task-engine class, whatever it is called', () => {
+        class TaskRepository {}
+        class Unrelated {}
+        class WorkItemRepository {}
+        const top = [
+            { name: 'TaskRepository', value: TaskRepository },
+            { name: 'Unrelated', value: Unrelated },
+        ];
+        expect(
+            sharedIdentities(top, [
+                { file: 'pm/WorkItemRepository.ts', name: 'WorkItemRepository', value: WorkItemRepository },
+                { file: 'pm/aliases.ts', name: 'WorkItemRepository', value: TaskRepository },
+                { file: 'pm/aliases.ts', name: 'Helper', value: Unrelated },
+                { file: 'pm/aliases.ts', name: 'LIMIT', value: 5 },
+            ]),
+        ).toEqual(['pm/aliases.ts:WorkItemRepository === TaskRepository', 'pm/aliases.ts:Helper === Unrelated']);
     });
 
     it('TaskRepository is present and is the task seam', async () => {
