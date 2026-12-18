@@ -23,6 +23,7 @@ import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { previewAndCommitHandoff } from '../helpers/crm-invoice-handoff';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -36,6 +37,7 @@ import {
     getCrmInvoiceIntent,
     holdCrmInvoiceIntent,
     offerCrmInvoiceIntents,
+    releaseCrmInvoiceIntent,
     type CrmInvoiceIntentView,
 } from '@/app-layer/usecases/crm/invoice-intents';
 import {
@@ -150,7 +152,7 @@ async function queued(seller: RequestContext, productId = fixture.kitchenId, dea
 async function handedOff(seller: RequestContext, finance: RequestContext, n: number): Promise<CrmInvoiceIntentView[]> {
     const intents: CrmInvoiceIntentView[] = [];
     for (let i = 0; i < n; i++) intents.push(await queued(seller));
-    const { rows } = await commitCrmInvoiceHandoff(finance, { intentIds: intents.map((i) => i.id), commandId: command() });
+    const { rows } = await previewAndCommitHandoff(finance, { intentIds: intents.map((i) => i.id), commandId: command() });
     expect(rows.every((r) => r.outcome === 'INCLUDED')).toBe(true);
     return Promise.all(intents.map(async (i) => (await getCrmInvoiceIntent(finance, i.id)).intent));
 }
@@ -341,7 +343,7 @@ describe('the handoff', () => {
         expect(await prisma.crmInvoiceHandoffRow.count({ where: { intentId: { in: [first.id, second.id] } } })).toBe(0);
 
         const commandId = command();
-        const made = await commitCrmInvoiceHandoff(finance, { intentIds: [first.id, second.id], commandId });
+        const made = await commitCrmInvoiceHandoff(finance, { intentIds: [first.id, second.id], commandId, expectedContentHash: preview.contentHash });
         expect(made.replayed).toBe(false);
         expect(made.batch).toMatchObject({ issuer: 'MANUAL', contractVersion: 'crm-invoice-handoff/1', instructionCount: 2 });
         expect(made.batch.reference).toMatch(/^H-\d{4}$/);
@@ -361,21 +363,107 @@ describe('the handoff', () => {
             expect(can).toMatchObject({ hold: false, recordReference: true, decideReview: false });
         }
 
-        // The same command again answers the same handoff.
-        const replay = await commitCrmInvoiceHandoff(finance, { intentIds: [first.id, second.id], commandId });
+        // The same command again answers the same handoff: the body the
+        // screen sends again after a lost answer names the preview it was
+        // confirmed against, which the queue no longer matches, and the
+        // replay is answered before the preview is compared.
+        const replay = await commitCrmInvoiceHandoff(finance, { intentIds: [first.id, second.id], commandId, expectedContentHash: preview.contentHash });
         expect(replay.replayed).toBe(true);
         expect(replay.batch.id).toBe(made.batch.id);
+        const now = await previewCrmInvoiceHandoff(finance, { intentIds: [first.id, second.id] });
+        expect(now.contentHash).not.toBe(preview.contentHash);
+        expect((await commitCrmInvoiceHandoff(finance, { intentIds: [first.id, second.id], commandId, expectedContentHash: now.contentHash })).batch.id)
+            .toBe(made.batch.id);
         // Another command over the same entries hands off nothing more.
-        await expect(commitCrmInvoiceHandoff(finance, { intentIds: [first.id, second.id], commandId: command() }))
+        await expect(previewAndCommitHandoff(finance, { intentIds: [first.id, second.id], commandId: command() }))
             .rejects.toMatchObject({ status: 409, details: { reason: 'CRM_INVOICE_HANDOFF_EMPTY' } });
         // The command id is the first handoff's, for other entries or another person.
-        await expect(commitCrmInvoiceHandoff(finance, { intentIds: [first.id], commandId }))
+        await expect(previewAndCommitHandoff(finance, { intentIds: [first.id], commandId }))
             .rejects.toMatchObject({ status: 409, details: { reason: 'CRM_INVOICE_HANDOFF_COMMAND_REUSED' } });
-        await expect(commitCrmInvoiceHandoff(await ctxOf(T1, user.owner), { intentIds: [first.id, second.id], commandId }))
+        await expect(previewAndCommitHandoff(await ctxOf(T1, user.owner), { intentIds: [first.id, second.id], commandId }))
             .rejects.toMatchObject({ status: 409, details: { reason: 'CRM_INVOICE_HANDOFF_COMMAND_REUSED' } });
 
         expect(await prisma.crmInvoiceHandoffRow.count({ where: { intentId: { in: [first.id, second.id] }, outcome: 'INCLUDED' } })).toBe(2);
         expect(await prisma.crmInvoiceIntent.count({ where: { revisionId: pending.revisionId } })).toBe(0);
+    });
+
+    it('a handoff confirms the preview finance saw: an entry held after it refuses the commit, writes nothing, and the queue as it is now is shown', async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const finance = await ctxOf(T1, user.manager);
+        const kitchen = await queued(seller, fixture.kitchenId);
+        const office = await queued(seller, fixture.officeId);
+        expect([kitchen.grossMinor, office.grossMinor]).toEqual([790000, 1260000]);
+        const ids = [kitchen.id, office.id];
+
+        const seen = await previewCrmInvoiceHandoff(finance, { intentIds: ids });
+        expect(seen.totals).toEqual([expect.objectContaining({ currency: 'EUR', count: 2, grossMinor: 2050000 })]);
+        // A seller holds the €12,600 entry before finance confirms.
+        await holdCrmInvoiceIntent(seller, office.id, { reasonCode: 'PRICE_ERROR', expectedVersion: office.version, commandId: command() });
+
+        const batchesBefore = await prisma.crmInvoiceHandoffBatch.count({ where: { tenantId: T1 } });
+        const commandId = command();
+        const refusal = await commitCrmInvoiceHandoff(finance, { intentIds: ids, commandId, expectedContentHash: seen.contentHash }).then(
+            () => null,
+            (err: unknown) => err as { status: number; details: { reason: string; preview: Awaited<ReturnType<typeof previewCrmInvoiceHandoff>> } },
+        );
+        expect(refusal).toMatchObject({ status: 409, details: { reason: 'CRM_INVOICE_HANDOFF_PREVIEW_CHANGED' } });
+        const now = refusal!.details.preview;
+        expect(now.contentHash).not.toBe(seen.contentHash);
+        expect(now.instructionCount).toBe(1);
+        expect(now.totals).toEqual([expect.objectContaining({ currency: 'EUR', count: 1, grossMinor: 790000 })]);
+        expect(now.rows.map((r) => [r.requestedId, r.outcome, r.exclusion?.code ?? null])).toEqual([
+            [kitchen.id, 'INCLUDED', null],
+            [office.id, 'EXCLUDED', 'HELD'],
+        ]);
+        // The refused commit is the preview route's answer, to the byte.
+        expect(now).toEqual(await previewCrmInvoiceHandoff(finance, { intentIds: ids }));
+        // Nothing was written: no batch, no row, and both entries keep their status.
+        expect(await prisma.crmInvoiceHandoffBatch.count({ where: { tenantId: T1 } })).toBe(batchesBefore);
+        expect(await prisma.crmInvoiceHandoffBatch.count({ where: { tenantId: T1, commandId } })).toBe(0);
+        expect(await prisma.crmInvoiceHandoffRow.count({ where: { intentId: { in: ids } } })).toBe(0);
+        expect((await getCrmInvoiceIntent(finance, kitchen.id)).intent).toMatchObject({ status: 'QUEUED', issuer: null });
+        expect((await getCrmInvoiceIntent(finance, office.id)).intent).toMatchObject({ status: 'HELD', issuer: null });
+
+        // Confirming what is shown now hands off the €7,900 entry alone, under
+        // the same command, which the refusal did not spend.
+        const made = await commitCrmInvoiceHandoff(finance, { intentIds: ids, commandId, expectedContentHash: now.contentHash });
+        expect(made.replayed).toBe(false);
+        expect(made.batch).toMatchObject({ instructionCount: 1, contentHash: now.contentHash });
+        expect(made.batch.totals).toEqual(now.totals);
+        expect(made.rows.map((r) => [r.intentId, r.outcome, r.exclusionCode])).toEqual([
+            [kitchen.id, 'INCLUDED', null],
+            [office.id, 'EXCLUDED', 'HELD'],
+        ]);
+        expect((await getCrmInvoiceIntent(finance, office.id)).intent).toMatchObject({ status: 'HELD', issuer: null });
+    });
+
+    it('an entry released after the preview never joins the handoff silently', async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const finance = await ctxOf(T1, user.manager);
+        const ready = await queued(seller);
+        const held = await queued(seller);
+        const hold = await holdCrmInvoiceIntent(seller, held.id, { reasonCode: 'PRICE_ERROR', expectedVersion: held.version, commandId: command() });
+        const ids = [ready.id, held.id];
+
+        const seen = await previewCrmInvoiceHandoff(finance, { intentIds: ids });
+        expect(seen.instructionCount).toBe(1);
+        // Released while the person looks at the preview that leaves it out.
+        await releaseCrmInvoiceIntent(finance, held.id, { expectedVersion: hold.intent.version, commandId: command() });
+
+        await expect(commitCrmInvoiceHandoff(finance, { intentIds: ids, commandId: command(), expectedContentHash: seen.contentHash })).rejects.toMatchObject({
+            status: 409,
+            details: { reason: 'CRM_INVOICE_HANDOFF_PREVIEW_CHANGED', preview: { instructionCount: 2 } },
+        });
+        expect(await prisma.crmInvoiceHandoffRow.count({ where: { intentId: { in: ids } } })).toBe(0);
+        // A commit that names no preview, or not a SHA-256, is refused before anything is read.
+        for (const expectedContentHash of [undefined, '', 'A'.repeat(64), seen.contentHash.slice(1)]) {
+            await expect(commitCrmInvoiceHandoff(finance, { intentIds: ids, commandId: command(), expectedContentHash } as never)).rejects.toMatchObject({
+                status: 400,
+                details: { reason: 'CRM_INVOICE_HANDOFF_PREVIEW_REQUIRED' },
+            });
+        }
+        expect(await prisma.crmInvoiceHandoffRow.count({ where: { intentId: { in: ids } } })).toBe(0);
+        expect((await previewAndCommitHandoff(finance, { intentIds: ids, commandId: command() })).batch.instructionCount).toBe(2);
     });
 
     it('lists every entry it leaves out with its reason; one that no longer reconciles stays visible and blocked', async () => {
@@ -412,10 +500,10 @@ describe('the handoff', () => {
             expect(preview.instructionCount).toBe(1);
 
             // The entry that no longer reconciles is blocked on its own too.
-            await expect(commitCrmInvoiceHandoff(finance, { intentIds: [drifted.id], commandId: command() }))
+            await expect(previewAndCommitHandoff(finance, { intentIds: [drifted.id], commandId: command() }))
                 .rejects.toMatchObject({ status: 409, details: { reason: 'CRM_INVOICE_HANDOFF_EMPTY', rows: [{ exclusion: 'NEEDS_REVIEW' }] } });
 
-            const made = await commitCrmInvoiceHandoff(finance, { intentIds: ids, commandId: command() });
+            const made = await commitCrmInvoiceHandoff(finance, { intentIds: ids, commandId: command(), expectedContentHash: preview.contentHash });
             expect(made.batch.instructionCount).toBe(1);
             expect(made.batch.contentHash).toBe(preview.contentHash);
             expect(made.rows.map((r) => [r.outcome, r.exclusionCode, r.intentId])).toEqual([
@@ -432,30 +520,39 @@ describe('the handoff', () => {
         expect((await getCrmInvoiceIntent(finance, drifted.id)).intent.status).toBe('QUEUED');
         expect((await getCrmInvoiceIntent(await ctxOf(T3, user.owner3), foreign.id)).intent.status).toBe('QUEUED');
         // Repaired, it is handed off like any other.
-        expect((await commitCrmInvoiceHandoff(finance, { intentIds: [drifted.id], commandId: command() })).batch.instructionCount).toBe(1);
+        expect((await previewAndCommitHandoff(finance, { intentIds: [drifted.id], commandId: command() })).batch.instructionCount).toBe(1);
     });
 
     it('two finance reviewers at once make one instruction per entry', async () => {
         const seller = await ctxOf(T1, user.seller);
         const a = await queued(seller);
         const b = await queued(seller);
+        // Both looked at the queue before either confirmed.
+        const manager = await ctxOf(T1, user.manager);
+        const owner = await ctxOf(T1, user.owner);
+        const seenByManager = await previewCrmInvoiceHandoff(manager, { intentIds: [a.id, b.id] });
+        const seenByOwner = await previewCrmInvoiceHandoff(owner, { intentIds: [b.id, a.id] });
         const [one, two] = await Promise.allSettled([
-            commitCrmInvoiceHandoff(await ctxOf(T1, user.manager), { intentIds: [a.id, b.id], commandId: command() }),
-            commitCrmInvoiceHandoff(await ctxOf(T1, user.owner), { intentIds: [b.id, a.id], commandId: command() }),
+            commitCrmInvoiceHandoff(manager, { intentIds: [a.id, b.id], commandId: command(), expectedContentHash: seenByManager.contentHash }),
+            commitCrmInvoiceHandoff(owner, { intentIds: [b.id, a.id], commandId: command(), expectedContentHash: seenByOwner.contentHash }),
         ]);
         const fulfilled = [one, two].filter((r) => r.status === 'fulfilled');
         const rejected = [one, two].filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
         expect(fulfilled).toHaveLength(1);
         expect(rejected).toHaveLength(1);
-        expect(rejected[0].reason).toMatchObject({ status: 409, details: { reason: 'CRM_INVOICE_HANDOFF_EMPTY' } });
+        // The second finds its preview out of date and is shown the queue as it is.
+        expect(rejected[0].reason).toMatchObject({
+            status: 409,
+            details: { reason: 'CRM_INVOICE_HANDOFF_PREVIEW_CHANGED', preview: { instructionCount: 0 } },
+        });
         expect(await prisma.crmInvoiceHandoffRow.count({ where: { intentId: { in: [a.id, b.id] }, outcome: 'INCLUDED' } })).toBe(2);
     });
 
     it('numbers handoffs per workspace, lists them newest first, and reads each as written', async () => {
         const seller = await ctxOf(T1, user.seller);
         const finance = await ctxOf(T1, user.manager);
-        const a = await commitCrmInvoiceHandoff(finance, { intentIds: [(await queued(seller)).id], commandId: command() });
-        const b = await commitCrmInvoiceHandoff(finance, { intentIds: [(await queued(seller)).id], commandId: command() });
+        const a = await previewAndCommitHandoff(finance, { intentIds: [(await queued(seller)).id], commandId: command() });
+        const b = await previewAndCommitHandoff(finance, { intentIds: [(await queued(seller)).id], commandId: command() });
         expect(b.batch.batchNumber).toBe(a.batch.batchNumber + 1);
 
         const page1 = await listCrmInvoiceHandoffs(finance, { limit: 1 });
@@ -477,7 +574,7 @@ describe('the handoff', () => {
         const q = await acceptedQuote(seller, fixture.kitchenId);
         const { rows } = await offerCrmInvoiceIntents(seller, { revisionIds: [q.revisionId], orderReferences: { [q.revisionId]: '=HYPERLINK("x")' } });
         const intent = rows[0].intent!;
-        const made = await commitCrmInvoiceHandoff(finance, { intentIds: [intent.id], commandId: command() });
+        const made = await previewAndCommitHandoff(finance, { intentIds: [intent.id], commandId: command() });
 
         const file = await downloadCrmInvoiceHandoff(finance, made.batch.id, { locale: 'en' });
         expect(file.filename).toBe(`invoice-handoff-${made.batch.reference}.csv`);
@@ -755,7 +852,7 @@ describe('isolation', () => {
             () => listCrmInvoiceHandoffs(noCrm),
             () => getCrmInvoiceHandoff(noCrm, batchId),
             () => previewCrmInvoiceHandoff(noCrm, { intentIds: [intent.id] }),
-            () => commitCrmInvoiceHandoff(noCrm, { intentIds: [intent.id], commandId: command() }),
+            () => commitCrmInvoiceHandoff(noCrm, { intentIds: [intent.id], commandId: command(), expectedContentHash: '0'.repeat(64) }),
             () => recordCrmInvoiceReference(noCrm, intent.id, reference('Microinvest', 'ISO-2', intent.version)),
         ]) {
             await expect(attempt()).rejects.toMatchObject({ status: 404 });

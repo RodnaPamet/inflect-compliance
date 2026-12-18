@@ -57,7 +57,9 @@ async function clear() {
     }
     await deleteAuditRowsForTenants(prisma, [A, B]);
     await prisma.tenant.deleteMany({ where: { id: { in: [A, B] } } });
-    await prisma.user.deleteMany({ where: { email: { endsWith: EMAIL } } });
+    // The address is encrypted at rest, so a leftover is found by its hash.
+    const keys = ['auditor', 'auditor2', 'client', 'client2', 'reader', 'outsider'];
+    await prisma.user.deleteMany({ where: { emailHash: { in: keys.map((k) => hashForLookup(`${k}${EMAIL}`)) } } });
 }
 
 async function person(key: string, tenantId: string, role: Role) {

@@ -6,8 +6,8 @@
  *
  * `/audits/requests/new` and `/audits/requests/:id/edit`, one form in
  * sections: the request (which audit, title, description, due date, checklist
- * item), its template files for the client (4Uf), and its people (who asks,
- * who is asked). The firm's fields join it in 4Ug. Each page file draws the
+ * item), its template files for the client (4Uf), the audit firm's fields
+ * (4Ug), and its people (who asks, who is asked). Each page file draws the
  * header (its smart back link, its breadcrumbs) above this form.
  *
  * Template files are sent after the request is saved (decision 121). A new
@@ -58,6 +58,14 @@ import { cn } from '@inflect/ui/lib/cn';
 import { checklistPromptText } from '@/app/t/[tenantSlug]/(app)/audits/_lib/checklist-prompt';
 
 import { EmailChoiceModal } from './EmailChoiceModal';
+import {
+    NO_FIRM_FIELD_PICKS,
+    RequestFormFirmFields,
+    firmFieldsBody,
+    type FirmFieldPicks,
+} from './RequestFormFirmFields';
+import { RequestFormTags } from './RequestTagsField';
+import type { FirmFieldDefinition } from '@/lib/audit-evidence-requests/firm-fields-shape';
 import {
     NO_TEMPLATE_CHANGES,
     RequestFormTemplates,
@@ -118,14 +126,50 @@ interface FormState {
     dueDate: string;
     requesterIds: string[];
     requesteeIds: string[];
+    /** Each side's primary (4Ui); '' or somebody no longer on the side reads as its first person. */
+    primaryRequesterId: string;
+    primaryRequesteeId: string;
     auditChecklistItemId: string;
+    /** The audit firm's request fields (4Ug): a value id per slot, '' for none. */
+    firmValues: FirmFieldPicks;
+    /** Tags typed or picked for a new request (4Uh); an edit changes them on the request page. */
+    tags: string[];
 }
 
-const EMPTY: FormState = { title: '', description: '', dueDate: '', requesterIds: [], requesteeIds: [], auditChecklistItemId: '' };
+const EMPTY: FormState = {
+    title: '',
+    description: '',
+    dueDate: '',
+    requesterIds: [],
+    requesteeIds: [],
+    primaryRequesterId: '',
+    primaryRequesteeId: '',
+    auditChecklistItemId: '',
+    firmValues: NO_FIRM_FIELD_PICKS,
+    tags: [],
+};
 
-/** What "Add another" keeps: the people; everything about the request itself is cleared. */
+/** A request's field values as the form holds them. */
+function picksOf(r: EvidenceRequestRow): FirmFieldPicks {
+    const picks = { ...NO_FIRM_FIELD_PICKS };
+    for (const f of r.firmFields ?? []) picks[String(f.slot) as '1' | '2' | '3'] = f.value?.id ?? '';
+    return picks;
+}
+
+/** What "Add another" keeps: the people and their primaries; everything about the request itself is cleared. */
 export function nextRequestForm(previous: FormState): FormState {
-    return { ...EMPTY, requesterIds: previous.requesterIds, requesteeIds: previous.requesteeIds };
+    return {
+        ...EMPTY,
+        requesterIds: previous.requesterIds,
+        requesteeIds: previous.requesteeIds,
+        primaryRequesterId: previous.primaryRequesterId,
+        primaryRequesteeId: previous.primaryRequesteeId,
+    };
+}
+
+/** A side's primary as the form will send it (4Ui): the one chosen while on the side, else its first person. */
+export function effectivePrimary(chosen: string, side: readonly string[]): string | null {
+    return chosen && side.includes(chosen) ? chosen : (side[0] ?? null);
 }
 
 export function RequestFormPage({
@@ -188,11 +232,19 @@ export function RequestFormPage({
             dueDate: existing.dueDate ? existing.dueDate.slice(0, 10) : '',
             requesterIds: existing.requesters.map((p) => p.id),
             requesteeIds: existing.requestees.map((p) => p.id),
+            primaryRequesterId: existing.requesters.find((p) => p.primary)?.id ?? '',
+            primaryRequesteeId: existing.requestees.find((p) => p.primary)?.id ?? '',
             auditChecklistItemId: existing.checklistItem?.id ?? '',
+            firmValues: picksOf(existing),
+            tags: [],
         });
     }, [existing]);
 
     const update = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+    // The firm's named fields and their lists (4Ug); none outside an audit firm.
+    const firmFieldsQuery = useTenantSWR<{ fields: FirmFieldDefinition[] }>(`${EVIDENCE_REQUESTS_ENDPOINT}/firm-fields`);
+    const firmFields = firmFieldsQuery.data?.fields ?? [];
 
     const checklistOptions = useMemo<ComboboxOption[]>(
         () => [
@@ -206,6 +258,8 @@ export function RequestFormPage({
     const otherRequesterCap = editing ? MAX_PEOPLE_PER_SIDE : MAX_PEOPLE_PER_SIDE - 1;
     const requesterPicks = editing ? form.requesterIds : form.requesterIds.filter((id) => id !== me);
     const allRequesters = editing ? form.requesterIds : [me, ...requesterPicks];
+    const primaryRequester = effectivePrimary(form.primaryRequesterId, allRequesters);
+    const primaryRequestee = effectivePrimary(form.primaryRequesteeId, form.requesteeIds);
 
     const canSave =
         form.title.trim().length > 0 && !busy && !!effectiveAuditId && (!editing || form.requesterIds.length > 0);
@@ -218,6 +272,10 @@ export function RequestFormPage({
             auditChecklistItemId: form.auditChecklistItemId || null,
             requesteeIds: form.requesteeIds,
             requesterIds: editing ? form.requesterIds : requesterPicks,
+            ...(primaryRequester ? { primaryRequesterId: primaryRequester } : {}),
+            ...(primaryRequestee ? { primaryRequesteeId: primaryRequestee } : {}),
+            firmFields: firmFieldsBody(firmFields, form.firmValues, editing && existing ? picksOf(existing) : null),
+            ...(!editing && form.tags.length > 0 ? { tags: form.tags } : {}),
             ...extra,
         };
     }
@@ -400,6 +458,18 @@ export function RequestFormPage({
                             onPicked={() => setPickerKey((k) => k + 1)}
                         />
 
+                        <RequestFormFirmFields
+                            fields={firmFields}
+                            picks={form.firmValues}
+                            onChange={(next) => update('firmValues', next)}
+                        />
+
+                        {!editing && (
+                            <FormSection eyebrow={t('evidenceRequests.tags.formSection')} data-testid="evidence-request-form-tags">
+                                <RequestFormTags labels={form.tags} onChange={(next) => update('tags', next)} />
+                            </FormSection>
+                        )}
+
                         <FormSection eyebrow={t('evidenceRequests.form.sectionPeople')} data-testid="evidence-request-form-people">
                             <FormField label={t('evidenceRequests.form.labelRequesters')} hint={t('evidenceRequests.form.requestersHint')}>
                                 <UserCombobox
@@ -431,6 +501,34 @@ export function RequestFormPage({
                                     matchTriggerWidth
                                 />
                             </FormField>
+                            {/* Each side's primary (4Ui), once there is a choice to make. */}
+                            {allRequesters.length > 1 && (
+                                <FormField label={t('evidenceRequests.form.labelPrimaryRequester')} hint={t('evidenceRequests.form.primaryHint')}>
+                                    <UserCombobox
+                                        id="evidence-request-primary-requester"
+                                        tenantSlug={tenantSlug}
+                                        selectedId={primaryRequester}
+                                        filter={(m) => allRequesters.includes(m.id)}
+                                        onChange={(id) => update('primaryRequesterId', id ?? '')}
+                                        forceDropdown
+                                        matchTriggerWidth
+                                    />
+                                </FormField>
+                            )}
+                            {form.requesteeIds.length > 1 && (
+                                <FormField label={t('evidenceRequests.form.labelPrimaryRequestee')} hint={t('evidenceRequests.form.primaryHint')}>
+                                    <UserCombobox
+                                        id="evidence-request-primary-requestee"
+                                        tenantSlug={tenantSlug}
+                                        audience="evidence-requestee"
+                                        selectedId={primaryRequestee}
+                                        filter={(m) => form.requesteeIds.includes(m.id)}
+                                        onChange={(id) => update('primaryRequesteeId', id ?? '')}
+                                        forceDropdown
+                                        matchTriggerWidth
+                                    />
+                                </FormField>
+                            )}
                         </FormSection>
                     </fieldset>
 

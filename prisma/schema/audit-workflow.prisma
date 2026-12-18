@@ -890,10 +890,19 @@ model AuditEvidenceRequest {
   returnReason         String?
   cancelledAt          DateTime?
   cancelledByUserId    String?
+  /// The values of the firm's three request fields (Infleqt Audit 4Ug): each
+  /// a value of the field in that slot, of this workspace's firm (trigger
+  /// `audit_evidence_request_firm_field_values`).
+  firmFieldValue1Id    String?
+  firmFieldValue2Id    String?
+  firmFieldValue3Id    String?
   createdAt            DateTime                   @default(now())
   updatedAt            DateTime                   @updatedAt
 
   tenant             Tenant                           @relation(fields: [tenantId], references: [id])
+  firmFieldValue1    AuditFirmRequestFieldValue?      @relation("FirmFieldValue1", fields: [firmFieldValue1Id], references: [id], onDelete: Restrict)
+  firmFieldValue2    AuditFirmRequestFieldValue?      @relation("FirmFieldValue2", fields: [firmFieldValue2Id], references: [id], onDelete: Restrict)
+  firmFieldValue3    AuditFirmRequestFieldValue?      @relation("FirmFieldValue3", fields: [firmFieldValue3Id], references: [id], onDelete: Restrict)
   audit              Audit                            @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
   control            Control?                         @relation(fields: [controlId, tenantId], references: [id, tenantId])
   auditChecklistItem AuditChecklistItem?              @relation(fields: [auditChecklistItemId, tenantId], references: [id, tenantId])
@@ -903,6 +912,7 @@ model AuditEvidenceRequest {
   clientItems        AuditEvidenceRequestClientItem[]
   notes              AuditEvidenceRequestNote[]
   templates          AuditEvidenceRequestTemplate[]
+  tags               AuditEvidenceRequestTag[]
   comments           Comment[]
 
   @@unique([id, tenantId])
@@ -910,6 +920,56 @@ model AuditEvidenceRequest {
   @@index([tenantId, status, dueDate])
   @@index([tenantId, controlId])
   @@index([tenantId, auditChecklistItemId])
+  @@index([tenantId, firmFieldValue1Id])
+  @@index([tenantId, firmFieldValue2Id])
+  @@index([tenantId, firmFieldValue3Id])
+  @@schema("public")
+}
+
+/// One of an audit firm's three request fields (Infleqt Audit 4Ug; owner
+/// decisions 124-127): named once for the whole firm, by its owners and
+/// admins, and filled on each request from the field's own list. A field with
+/// no name is not in use and is shown nowhere. Organization-scoped: read
+/// through `services/firm-request-fields.ts`, never joined from a workspace's
+/// session.
+model AuditFirmRequestField {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// 1, 2 or 3: which of the request's three columns it fills.
+  slot           Int
+  fieldName      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  values       AuditFirmRequestFieldValue[]
+
+  @@unique([organizationId, slot])
+  @@schema("public")
+}
+
+/// A value on a firm request field's list. Retired, never deleted: a request
+/// that has it keeps it, and it is no longer offered. One live value per label
+/// (any case) on a field (partial unique index in the migration).
+model AuditFirmRequestFieldValue {
+  id             String    @id @default(cuid())
+  organizationId String
+  fieldId        String
+  valueLabel     String
+  /// `valueLabel` trimmed and lower-cased, for the one-live-label rule.
+  labelKey       String
+  retiredAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  field        AuditFirmRequestField  @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  requests1    AuditEvidenceRequest[] @relation("FirmFieldValue1")
+  requests2    AuditEvidenceRequest[] @relation("FirmFieldValue2")
+  requests3    AuditEvidenceRequest[] @relation("FirmFieldValue3")
+
+  @@index([organizationId, fieldId])
+  @@index([fieldId])
   @@schema("public")
 }
 
@@ -963,6 +1023,30 @@ model AuditEvidenceRequestTemplate {
   @@schema("public")
 }
 
+/// A tag the firm puts on a request to sort its work (Infleqt Audit 4Uh; owner
+/// decisions 128-131). Created by typing, and offered again from the tags the
+/// workspace already uses: there is no list of tags apart from these rows.
+/// Firm only: no client read selects one. `tagKey` is the label folded to
+/// lower case with its spaces collapsed, unique per request; a new tag whose
+/// key the workspace already uses takes that tag's label, so one tag reads one
+/// way. A row never changes (trigger `audit_evidence_request_tag_frozen`).
+model AuditEvidenceRequestTag {
+  id            String   @id @default(cuid())
+  tenantId      String
+  requestId     String
+  tagLabel      String
+  tagKey        String
+  addedByUserId String
+  createdAt     DateTime @default(now())
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id])
+  request AuditEvidenceRequest @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, requestId, tagKey])
+  @@index([tenantId, tagKey])
+  @@schema("public")
+}
+
 /// A member on the auditor side of a request: the one who created it plus up
 /// to four more, all notified, any of whom decides it. At most five and never a
 /// requestee of the same request (trigger `audit_evidence_request_people`).
@@ -971,6 +1055,11 @@ model AuditEvidenceRequestRequester {
   tenantId  String
   requestId String
   userId    String
+  /// The primary person of this side (Infleqt Audit 4Ui): exactly one while
+  /// the side has anybody, the first added unless chosen. Held by the
+  /// database (partial unique index, insert default, promotion on delete,
+  /// deferred check); a writer only ever moves it.
+  isPrimary Boolean  @default(false)
   createdAt DateTime @default(now())
 
   tenant  Tenant               @relation(fields: [tenantId], references: [id])
@@ -988,6 +1077,11 @@ model AuditEvidenceRequestRequestee {
   tenantId  String
   requestId String
   userId    String
+  /// The primary person of this side (Infleqt Audit 4Ui): exactly one while
+  /// the side has anybody, the first added unless chosen. Held by the
+  /// database (partial unique index, insert default, promotion on delete,
+  /// deferred check); a writer only ever moves it.
+  isPrimary Boolean  @default(false)
   createdAt DateTime @default(now())
 
   tenant  Tenant               @relation(fields: [tenantId], references: [id])

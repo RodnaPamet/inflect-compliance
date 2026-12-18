@@ -34,6 +34,7 @@ import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
 import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
+import { previewAndCommitHandoff } from '../helpers/crm-invoice-handoff';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -305,7 +306,7 @@ async function linkByProviderReference(finance: RequestContext, intentId: string
 
 /** A queued entry handed to the manual route and linked by the reference finance typed. */
 async function manuallyLinked(finance: RequestContext, intent: CrmInvoiceIntentView) {
-    await commitCrmInvoiceHandoff(finance, { intentIds: [intent.id], commandId: command() });
+    await previewAndCommitHandoff(finance, { intentIds: [intent.id], commandId: command() });
     const handed = (await getCrmInvoiceIntent(finance, intent.id)).intent;
     expect(handed).toMatchObject({ status: 'HANDED_OFF', issuer: 'MANUAL' });
     const linked = await recordCrmInvoiceReference(finance, intent.id, {
@@ -498,12 +499,12 @@ describe('the challenge: the issuer accepts, drops its reply, then a manual expo
         const preview = await previewCrmInvoiceHandoff(finance, { intentIds: [intent.id] });
         expect(preview.rows[0]).toMatchObject({ outcome: 'EXCLUDED', exclusion: { code: 'ISSUING' } });
         expect(preview.instructionCount).toBe(0);
-        await expect(commitCrmInvoiceHandoff(finance, { intentIds: [intent.id], commandId: command() })).rejects.toMatchObject({
+        await expect(previewAndCommitHandoff(finance, { intentIds: [intent.id], commandId: command() })).rejects.toMatchObject({
             status: 409,
             details: { reason: 'CRM_INVOICE_HANDOFF_EMPTY', rows: [{ requestedId: intent.id, exclusion: 'ISSUING' }] },
         });
         const clean = await queued();
-        const batch = await commitCrmInvoiceHandoff(finance, { intentIds: [intent.id, clean.id], commandId: command() });
+        const batch = await previewAndCommitHandoff(finance, { intentIds: [intent.id, clean.id], commandId: command() });
         expect(batch.rows.map((r) => [r.requestedId, r.outcome, r.exclusionCode])).toEqual([
             [intent.id, 'EXCLUDED', 'ISSUING'],
             [clean.id, 'INCLUDED', null],
@@ -695,7 +696,7 @@ describe('the drills', () => {
         });
         const ready = await queued(ALONE, 'officeId');
 
-        const batch = await commitCrmInvoiceHandoff(finance, { intentIds: [timedOut.id, held.id, ready.id], commandId: command() });
+        const batch = await previewAndCommitHandoff(finance, { intentIds: [timedOut.id, held.id, ready.id], commandId: command() });
         expect(batch.rows.map((r) => [r.requestedId, r.outcome, r.exclusionCode])).toEqual([
             [timedOut.id, 'EXCLUDED', 'ISSUING'],
             [held.id, 'EXCLUDED', 'HELD'],
@@ -703,7 +704,7 @@ describe('the drills', () => {
         ]);
         expect(batch.batch).toMatchObject({ instructionCount: 1, totals: [{ currency: 'EUR', count: 1, grossMinor: 1260000 }] });
         // The same batch again holds nothing new.
-        await expect(commitCrmInvoiceHandoff(finance, { intentIds: [timedOut.id, held.id, ready.id], commandId: command() }))
+        await expect(previewAndCommitHandoff(finance, { intentIds: [timedOut.id, held.id, ready.id], commandId: command() }))
             .rejects.toMatchObject({ status: 409, details: { reason: 'CRM_INVOICE_HANDOFF_EMPTY' } });
         // Each left-out entry is where it was: the timed-out one unknown and blocked, the held one held.
         const waiting = await getCrmInvoiceIntent(finance, timedOut.id);
@@ -712,7 +713,7 @@ describe('the drills', () => {
         expect((await getCrmInvoiceIntent(finance, held.id)).intent).toMatchObject({ status: 'HELD', version: holding.intent.version });
         // Released, the held one goes in the next batch.
         const released = await releaseCrmInvoiceIntent(finance, held.id, { expectedVersion: holding.intent.version, commandId: command() });
-        const next = await commitCrmInvoiceHandoff(finance, { intentIds: [held.id], commandId: command() });
+        const next = await previewAndCommitHandoff(finance, { intentIds: [held.id], commandId: command() });
         expect(next.batch.instructionCount).toBe(1);
         expect(released.intent.status).toBe('QUEUED');
         expect(await bookOf(conn.id)).toHaveLength(1);
@@ -896,7 +897,7 @@ function p07Routes(ids: { connectionId: string; batchId: string; intentId: strin
         [linksRoute.POST, 'POST', `crm/finance/accounting/${connectionId}/links`, { connectionId }, { kind: 'CUSTOMER', localId: 'x', externalId: '1', expectedLinkId: null, commandId: 'c1' }],
         [providerRecordsRoute.GET, 'GET', `crm/finance/accounting/${connectionId}/provider-records?kind=CUSTOMER`, { connectionId }],
         [handoffsRoute.GET, 'GET', 'crm/finance/handoffs', {}],
-        [handoffsRoute.POST, 'POST', 'crm/finance/handoffs', {}, { intentIds: [intentId], commandId: 'c2' }],
+        [handoffsRoute.POST, 'POST', 'crm/finance/handoffs', {}, { intentIds: [intentId], commandId: 'c2', expectedContentHash: '0'.repeat(64) }],
         [handoffPreviewRoute.POST, 'POST', 'crm/finance/handoffs/preview', {}, { intentIds: [intentId] }],
         [handoffRoute.GET, 'GET', `crm/finance/handoffs/${batchId}`, { batchId }],
         [handoffDownloadRoute.GET, 'GET', `crm/finance/handoffs/${batchId}/download`, { batchId }],
@@ -918,7 +919,7 @@ async function finished(tenantId: string) {
     const issued = await issue(finance, await queued(tenantId, 'fittingId'), conn.id);
     const reading = await refreshCrmInvoiceBalance(finance, issued.intent.id, { commandId: command() });
     const handed = await queued(tenantId);
-    const batch = await commitCrmInvoiceHandoff(finance, { intentIds: [handed.id], commandId: command() });
+    const batch = await previewAndCommitHandoff(finance, { intentIds: [handed.id], commandId: command() });
     const csv = (await downloadCrmInvoiceHandoff(finance, batch.batch.id, { locale: 'en' })).csv;
     return { finance, conn, issued, reading, batch, csv };
 }
@@ -1006,7 +1007,7 @@ async function refusesEveryP07Usecase(c: RequestContext, ids: { connectionId: st
         ['listIntents', () => listCrmInvoiceIntents(c)],
         ['getIntent', () => getCrmInvoiceIntent(c, intentId)],
         ['preview', () => previewCrmInvoiceHandoff(c, { intentIds: [intentId] })],
-        ['commit', () => commitCrmInvoiceHandoff(c, { intentIds: [intentId], commandId: command() })],
+        ['commit', () => commitCrmInvoiceHandoff(c, { intentIds: [intentId], commandId: command(), expectedContentHash: '0'.repeat(64) })],
         ['listHandoffs', () => listCrmInvoiceHandoffs(c)],
         ['getHandoff', () => getCrmInvoiceHandoff(c, batchId)],
         ['download', () => downloadCrmInvoiceHandoff(c, batchId, { locale: 'en' })],

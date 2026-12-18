@@ -8,6 +8,8 @@
  */
 import type { FileSafetyState } from '@/components/evidence-requests/RequestItemList';
 import type { RequestTemplate } from '@/components/evidence-requests/RequestTemplateList';
+import type { RequestFirmField } from '@/lib/audit-evidence-requests/firm-fields-shape';
+import type { RequestTagView } from '@/lib/audit-evidence-requests/tags';
 import { useTranslations } from 'next-intl';
 import { useCallback } from 'react';
 
@@ -27,6 +29,8 @@ export const MAX_PEOPLE_PER_SIDE = 5;
 export interface PersonRef {
     id: string;
     name: string | null;
+    /** On a request's requesters or requestees: the side's primary (Infleqt Audit 4Ui). */
+    primary?: boolean;
 }
 
 export interface EvidenceRequestRow {
@@ -61,6 +65,12 @@ export interface EvidenceRequestRow {
     }>;
     /** Files the firm attached for the client to download (Infleqt Audit 4Uf). */
     templates?: RequestTemplate[];
+    /** The firm's named request fields and this request's values (Infleqt Audit 4Ug). */
+    firmFields?: RequestFirmField[];
+    /** The firm's tags on it (Infleqt Audit 4Uh); never sent to a client. */
+    tags?: RequestTagView[];
+    /** Whether the caller may put tags on and take them off (4Uh). */
+    tagsEditable?: boolean;
     createdByUserId: string;
     createdAt: string;
     openedAt: string | null;

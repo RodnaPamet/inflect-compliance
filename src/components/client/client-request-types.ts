@@ -6,6 +6,7 @@
  * offers exactly those and computes none.
  */
 import type { RequestTemplate } from '@/components/evidence-requests/RequestTemplateList';
+import type { RequestFirmField } from '@/lib/audit-evidence-requests/firm-fields-shape';
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { RequestItem } from '@/components/evidence-requests/RequestItemList';
 import type { UploadLimits } from './upload-limits';
@@ -28,11 +29,15 @@ export interface ClientRequestRow {
     dueDate: string | null;
     overdue: boolean;
     askedOfMe: boolean;
+    /** The audit firm's named request fields, read only (Infleqt Audit 4Ug). */
+    firmFields?: RequestFirmField[];
 }
 
 export interface ClientRequestDetail extends ClientRequestRow {
-    requesters: Array<{ id: string; name: string | null }>;
-    requestees: Array<{ id: string; name: string | null }>;
+    /** The primary owner first and marked (Infleqt Audit 4Ui). */
+    requesters: Array<{ id: string; name: string | null; primary: boolean }>;
+    /** The primary requestee first and marked (4Ui). */
+    requestees: Array<{ id: string; name: string | null; primary: boolean }>;
     history: Array<RequestHistoryEntry & { byName: string | null }>;
     submittedAt: string | null;
     responseNote: string | null;

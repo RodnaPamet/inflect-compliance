@@ -79,7 +79,9 @@ describeFn('Epic D.1 — UserSession RLS', () => {
     beforeAll(async () => {
         // Ensure the user FK target exists. Reuse an existing seeded
         // user if one is already in the DB, otherwise create one.
-        const existing = await globalPrisma.user.findFirst();
+        // Never a tenant's system user (#4400): `UserSession_not_system_user`
+        // refuses a session for one, and other suites leave them behind.
+        const existing = await globalPrisma.user.findFirst({ where: { NOT: { id: { startsWith: 'sys_' } } } });
         if (existing) {
             USER_ID = existing.id;
         } else {

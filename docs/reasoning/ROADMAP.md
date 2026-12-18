@@ -24,12 +24,19 @@
   says so when it fires (`docs/implementation-notes/2026-12-17-show-the-cut.md`). The multi-hop resolver
   (`src/app-layer/services/mapping-resolution.ts`) stops at its depth bound and reports `stats.depthLimited` when a
   reportable path lies one hop past it; the traceability report and the gap analysis carry it as `depthLimited`.
+  Nothing shows it: no route or page calls `getRequirementTraceability` or `performGapAnalysis`
+  (`src/app-layer/usecases/gap-analysis.ts`), so the flag is computed and read by tests alone.
+- **Each cut is named where it is shown.** The Frameworks list and a framework's Coverage tab panel ("Coverage from
+  your other frameworks") both read `truncatedBy` and show one banner per bound that fired, with that bound's own
+  limit; the cause → sentence tables for both live in `src/lib/inherited-reach-cut-hints.ts`. A panel report that is
+  cut but names no cause keeps the plain lower-bound notice, which states no limit.
 - **No history.** Evidence↔control links are hard-deleted; mapping strength is overwritten in place by the importer;
   mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
 - **Overlapping features.** Evidence expiry monitor (30/7/1-day windows, accepts `now`), retention notifications,
   the readiness report's `missingEvidence`, control health's freshness gate.
-- **Not built.** ERP books, VAT ledger, payroll D1/D6, SAF-T, CRM handoff, audit snapshot receiver. No generic
-  feature-flag table.
+- **Not built.** ERP books, VAT ledger, payroll D1/D6, SAF-T, the audit snapshot receiver, an audit engagement
+  model, the CRM-only release (P13). No generic feature-flag table. The CRM side of the invoice handoff IS built
+  (Business P06–P07, `prisma/schema/crm.prisma`); see F5 below.
 - **The F0′ / F1′ projection has one reader: the F2 evidence-gap panel.** `projectEvidenceGaps`
   (`src/app-layer/services/evidence-gap-projection.ts`) and the `reach` operation it is built on
   (`src/app-layer/services/reach.ts`) are read by `getFrameworkEvidenceGaps`
@@ -95,6 +102,13 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   `truncated` — `MAPPING_EDGES`, `REQUIREMENTS` or `CANDIDATE_FRAMEWORKS`, each once — and the page shows one banner
   per bound that fired, with that bound's own limit (2,000 edges, 2,000 requirements, 12 frameworks) and sentence
   (`src/lib/inherited-reach-bounds.ts`). A payload without it still shows the general banner.
+- **Name the bound on the Coverage tab** (done 18 December 2026). The framework Coverage tab's inherited panel read
+  `truncated` only and showed one generic notice although its report already carried `truncatedBy`. It now shows one
+  banner per cut (`MAPPING_EDGES`, `REQUIREMENTS`; a single report cannot carry the list's candidate cap), each with
+  that bound's limit and its own sentence about the requirements listed; a cut report with no cause keeps the plain
+  notice. The cause → message-key tables of the list and the panel moved into one module,
+  `src/lib/inherited-reach-cut-hints.ts`, typed over the cause unions
+  (`docs/implementation-notes/2026-12-18-inherited-panel-cut-and-f-replan.md`).
 
 - **F2 · evidence-gap panel** (done 18 December 2026; owner decisions of the same day). "Evidence gap" is stated
   beside coverage as an advisory policy; "current" is the coverage predicate (`isCoverageQualifyingEvidence`, the
@@ -112,8 +126,54 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 - **Historical comparison (past A).** Needs history for links and mapping strength — a schema decision.
 - **F2 · reviewer-time study.** The panel is built (Done, above); whether it saves review work is not measured.
   That needs real reviewers on real tenants, counted in tasks and classifications, not minutes alone.
+- **Showing `depthLimited`** (finding F4, the C4 mapping area). The mapping BFS reports when a path lies one hop past
+  its depth bound, and the traceability report and gap analysis carry it, but neither usecase has a route or a page.
+  Exposing either is a product decision about those reports, not a rendering fix; nothing is built for it.
 
-### Blocked
+### F3–F6 re-plan (18 December 2026)
 
-F3 (Audit), F4 (ERP and Bulgarian filings), F5 (CRM handoff), F6 (per-module release): the modules they read do not
-exist. Re-plan when Business phases P03–P26 and the audit snapshot receiver land.
+Re-planned per phase against `origin/main` on 18 December 2026. The single "blocked" line this replaces held all four
+behind Business P03–P26 and the audit snapshot receiver; that was true of F3 and F4 and no longer of F5 or F6.
+
+#### F3 · Audit — still blocked
+
+- **Built.** Infleqt Audit phases 0–4: the edition gates, the CLIENT role and its namespace, evidence requests
+  (`src/app-layer/usecases/audit-evidence-requests.ts`), external auditor grants, and workpapers written by the
+  registered auditor agent; the models are in `prisma/schema/audit-workflow.prisma`.
+- **Missing.** The audit snapshot receiver (Audit roadmap Phase 6, client data intake,
+  `docs/infleqt-audit-roadmap.md`), stock count against book (Phase 7), and an engagement model with a released
+  manifest. The cross-module snapshot contract exists only as prose (`docs/inflect-business/module-contracts.md`, D7
+  and D8).
+- **Re-plan trigger.** Audit Phase 6 lands with a snapshot model and its contract in code.
+
+#### F4 · ERP and Bulgarian filings — still blocked
+
+- **Built.** Only the P01.3 preview: `src/app-layer/usecases/erp/{access,accounting-preview,preview-fixtures}.ts` and
+  `src/lib/modules/erp/manifest.ts`.
+- **Missing.** Every model it would read: there is no `erp*.prisma`, no ledger, VAT, SAF-T, payroll, D1/D6 or bank
+  model. Business P14–P26 have not started.
+- **Re-plan trigger.** The first ERP schema file with a ledger lands.
+
+#### F5 · CRM handoff — mostly unblocked
+
+- **Built.** Business P06–P07 in `prisma/schema/crm.prisma`: `CrmInvoiceIntent` (with `CrmInvoiceIntentEvent`),
+  `CrmInvoiceHandoffBatch` / `CrmInvoiceHandoffRow`, `CrmInvoiceLink`, `CrmInvoiceAttempt`,
+  `CrmInvoiceBalanceObservation`, `CrmInvoiceStatusFact` and `CrmAccountingConnection`, with the usecases under
+  `src/app-layer/usecases/crm/invoice-*.ts`.
+- **Missing.** P13 (the CRM-only release on external books) and the ERP side of the status message, which D8
+  describes in prose only.
+- **First gate (not built; only on the owner's go-ahead).** Per invoice intent, the evidence chain *accepted revision
+  → intent → handoff row or issuing attempt → effective invoice link → status facts or balance observation*, with
+  each gap named: for example an intent HANDED_OFF with no link after N days, or LINKED with no status observation.
+  Counts and ids only, in a read-only view; it writes nothing and changes no intent. Measured like F1′: an oracle
+  over fixtures, zero mismatches, an empty population refused rather than reported clean, and a truncated read never
+  yielding "no gap".
+
+#### F6 · Per-module release — partly unblocked
+
+- **Built.** `OrganizationModuleGrant`, `TenantModuleOptOut`, `ModuleOutboxEvent` and `TenantModuleRole`
+  (`prisma/schema/modules.prisma`), the organization's module policy mode, the module gate and registry, the
+  `MODULE_POLICY_REVISION` constant, and F2's own switch (`TenantSecuritySettings.evidenceGapPanelEnabled`).
+- **Missing.** A release for anything but the GRC / F2 slice: that slice is the only one with everything it reads.
+  F3 and F4 have nothing to release, F5 waits on P13, and there is no generic feature-flag table.
+- **Re-plan trigger.** F5's first gate is approved, or P13 lands.

@@ -60,6 +60,7 @@ import {
     assertCanEditEvidenceRequest,
     assertCanLinkEvidence,
     assertCanReadEvidenceRequests,
+    assertCanTagEvidenceRequests,
     assertCanTransitionEvidenceRequest,
 } from '../policies/audit-evidence-request.policies';
 import { enqueueEmail } from '../notifications/enqueue';
@@ -72,6 +73,15 @@ import {
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
 import {
+    readFirmRequestFields,
+    requestFirmFields,
+    resolveFirmFieldInput,
+    type FirmFieldDefinition,
+    type FirmFieldInput,
+    type FirmValueIds,
+    type RequestFirmField,
+} from '@/lib/audit-evidence-requests/firm-fields';
+import {
     copyTemplatesInTx,
     REQUEST_TEMPLATE_CAP,
     TEMPLATE_SELECT,
@@ -81,6 +91,8 @@ import {
 import { CLIENT_ITEM_CAP, CLIENT_ITEM_FILE_SELECT, serveClientItemFile } from '../services/client-request-files';
 import { fileSafetyOf, type FileSafety } from '../services/file-safety';
 import { countRequestNotes } from './evidence-request-notes';
+import { addTagsInTx, cleanTag, copyTagsInTx, TAG_SELECT, tagViewOf } from './evidence-request-tags';
+import { REQUEST_TAG_CAP, tagKeyOf, type RequestTagView } from '@/lib/audit-evidence-requests/tags';
 
 /** At most this many requests are read in one list; one more says it was cut. */
 export const EVIDENCE_REQUEST_READ_CAP = 500;
@@ -110,11 +122,15 @@ const requestSelect = {
     decidedByUserId: true,
     returnReason: true,
     cancelledAt: true,
+    firmFieldValue1Id: true,
+    firmFieldValue2Id: true,
+    firmFieldValue3Id: true,
     audit: { select: { title: true, status: true } },
     control: { select: { id: true, code: true, name: true } },
     auditChecklistItem: { select: { id: true, prompt: true } },
-    requesters: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
-    requestees: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
+    // The primary first (4Ui), then in the order added.
+    requesters: { select: { userId: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
+    requestees: { select: { userId: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
     evidenceLinks: {
         select: { evidenceId: true, evidence: { select: { title: true } } },
         orderBy: { createdAt: 'asc' },
@@ -139,6 +155,11 @@ const requestSelect = {
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: REQUEST_TEMPLATE_CAP,
     },
+    tags: {
+        select: TAG_SELECT,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: REQUEST_TAG_CAP,
+    },
 } satisfies Prisma.AuditEvidenceRequestSelect;
 
 type RequestRow = Prisma.AuditEvidenceRequestGetPayload<{ select: typeof requestSelect }>;
@@ -156,8 +177,10 @@ export interface EvidenceRequestView {
     dueDate: string | null;
     overdue: boolean;
     status: EvidenceRequestStatus;
-    requesters: Array<{ id: string; name: string | null }>;
-    requestees: Array<{ id: string; name: string | null }>;
+    /** The primary owner first, marked `primary` (4Ui); then in the order added. */
+    requesters: Array<{ id: string; name: string | null; primary: boolean }>;
+    /** The primary requestee first, marked `primary` (4Ui); then in the order added. */
+    requestees: Array<{ id: string; name: string | null; primary: boolean }>;
     evidence: Array<{ id: string; title: string }>;
     /**
      * What the company provided through the Client namespace (Infleqt Audit
@@ -182,6 +205,19 @@ export interface EvidenceRequestView {
      * Changed by whoever may edit the request (`actions.edit`).
      */
     templates: RequestTemplateView[];
+    /**
+     * The firm's named request fields and this request's value of each
+     * (Infleqt Audit 4Ug). Empty outside an audit firm, or while the firm has
+     * named none.
+     */
+    firmFields: RequestFirmField[];
+    /**
+     * The firm's tags on it (Infleqt Audit 4Uh), oldest first. Firm only: the
+     * client's reads carry none.
+     */
+    tags: RequestTagView[];
+    /** Whether the caller may put tags on and take them off (fieldwork, audit not closed). */
+    tagsEditable: boolean;
     createdByUserId: string;
     createdAt: string;
     openedAt: string | null;
@@ -240,7 +276,13 @@ async function namesFor(db: PrismaTx, rows: readonly RequestRow[]): Promise<Name
     return new Map(users.map((u) => [u.id, u.name]));
 }
 
-function toView(ctx: RequestContext, row: RequestRow, names: NameMap, now = new Date()): EvidenceRequestView {
+function toView(
+    ctx: RequestContext,
+    row: RequestRow,
+    names: NameMap,
+    now = new Date(),
+    firmDefs: readonly FirmFieldDefinition[] = [],
+): EvidenceRequestView {
     const iso = (d: Date | null) => (d ? d.toISOString() : null);
     return {
         id: row.id,
@@ -257,8 +299,8 @@ function toView(ctx: RequestContext, row: RequestRow, names: NameMap, now = new 
         dueDate: iso(row.dueDate),
         overdue: isOverdue(row, now),
         status: row.status as EvidenceRequestStatus,
-        requesters: row.requesters.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null })),
-        requestees: row.requestees.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null })),
+        requesters: row.requesters.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null, primary: p.isPrimary })),
+        requestees: row.requestees.map((p) => ({ id: p.userId, name: names.get(p.userId) ?? null, primary: p.isPrimary })),
         evidence: row.evidenceLinks.map((l) => ({ id: l.evidenceId, title: l.evidence.title })),
         clientItems: row.clientItems.map((i) => ({
             id: i.id,
@@ -273,6 +315,9 @@ function toView(ctx: RequestContext, row: RequestRow, names: NameMap, now = new 
             promotedEvidenceId: i.promotedEvidenceId,
         })),
         templates: row.templates.map((t) => templateViewOf(t, names)),
+        firmFields: requestFirmFields(firmDefs, row),
+        tags: row.tags.map(tagViewOf),
+        tagsEditable: mayDoAuditFieldwork(ctx) && !isAuditReadOnly(row.audit.status),
         createdByUserId: row.createdByUserId,
         createdAt: row.createdAt.toISOString(),
         openedAt: iso(row.openedAt),
@@ -308,7 +353,7 @@ function cleanTitle(title: string): string {
 }
 
 async function viewOf(db: PrismaTx, ctx: RequestContext, row: RequestRow): Promise<EvidenceRequestView> {
-    return toView(ctx, row, await namesFor(db, [row]));
+    return toView(ctx, row, await namesFor(db, [row]), new Date(), await readFirmRequestFields(ctx.tenantId));
 }
 
 async function loadRequest(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestRow> {
@@ -331,6 +376,12 @@ export interface EvidenceRequestListFilters {
     /** Requests the caller is a requester or a requestee on. */
     mine?: 'REQUESTER' | 'REQUESTEE';
     overdue?: boolean;
+    /** Requests holding this value of the firm's field in that slot (4Ug). */
+    firmField1?: string;
+    firmField2?: string;
+    firmField3?: string;
+    /** Requests carrying this tag, by key (4Uh). */
+    tag?: string;
 }
 
 export async function listEvidenceRequests(
@@ -352,6 +403,10 @@ export async function listEvidenceRequests(
         ...(filters.overdue
             ? { dueDate: { lt: today }, status: { in: ['OPEN', 'RETURNED'] } }
             : {}),
+        ...(filters.firmField1 ? { firmFieldValue1Id: filters.firmField1 } : {}),
+        ...(filters.firmField2 ? { firmFieldValue2Id: filters.firmField2 } : {}),
+        ...(filters.firmField3 ? { firmFieldValue3Id: filters.firmField3 } : {}),
+        ...(filters.tag ? { tags: { some: { tagKey: tagKeyOf(filters.tag) } } } : {}),
     };
     if (filters.status === 'DRAFT' && !seeDrafts) return { requests: [], truncated: false };
     return runInTenantContext(ctx, async (db) => {
@@ -364,14 +419,26 @@ export async function listEvidenceRequests(
         const truncated = rows.length > EVIDENCE_REQUEST_READ_CAP;
         const kept = rows.slice(0, EVIDENCE_REQUEST_READ_CAP);
         const names = await namesFor(db, kept);
+        const firmDefs = await readFirmRequestFields(ctx.tenantId);
         // The firm's notes are counted only for someone who may read them (4Ue).
         const noteCounts = seeDrafts ? await countRequestNotes(db, ctx, kept.map((r) => r.id)) : null;
         const requests = kept.map((r) => ({
-            ...toView(ctx, r, names, now),
+            ...toView(ctx, r, names, now, firmDefs),
             noteCount: noteCounts ? (noteCounts.get(r.id) ?? 0) : null,
         }));
         return { requests, truncated };
     });
+}
+
+/**
+ * The firm's named request fields with their lists (Infleqt Audit 4Ug), for
+ * the request form and anybody who reads requests: empty outside an audit
+ * firm. Retired values are included, marked, so a form can show one a request
+ * still holds; it offers only live ones.
+ */
+export async function listFirmRequestFields(ctx: RequestContext): Promise<{ fields: FirmFieldDefinition[] }> {
+    assertCanReadEvidenceRequests(ctx);
+    return { fields: await readFirmRequestFields(ctx.tenantId) };
 }
 
 export async function getEvidenceRequest(ctx: RequestContext, requestId: string): Promise<EvidenceRequestView> {
@@ -472,16 +539,70 @@ async function replacePeople(
     await db.auditEvidenceRequestRequestee.deleteMany({
         where: { tenantId: ctx.tenantId, requestId, userId: { notIn: [...requesteeIds] } },
     });
+    // A millisecond apart in the order given, so "the order added" is an order
+    // (4Ui: the next person in it becomes primary when the primary leaves).
+    const at = Date.now();
     if (requesterIds.length > 0) {
         await db.auditEvidenceRequestRequester.createMany({
-            data: requesterIds.map((userId) => ({ tenantId: ctx.tenantId, requestId, userId })),
+            data: requesterIds.map((userId, i) => ({ tenantId: ctx.tenantId, requestId, userId, createdAt: new Date(at + i) })),
             skipDuplicates: true,
         });
     }
     if (requesteeIds.length > 0) {
         await db.auditEvidenceRequestRequestee.createMany({
-            data: requesteeIds.map((userId) => ({ tenantId: ctx.tenantId, requestId, userId })),
+            data: requesteeIds.map((userId, i) => ({ tenantId: ctx.tenantId, requestId, userId, createdAt: new Date(at + i) })),
             skipDuplicates: true,
+        });
+    }
+}
+
+/**
+ * Move a side's primary to the person chosen (4Ui). The database keeps one
+ * primary on every side with people (first added by default, the next in
+ * order when the primary leaves), so a writer only ever moves it: unset the
+ * current one, then set the chosen one; the deferred check holds the pair.
+ */
+async function movePrimaries(
+    db: PrismaTx,
+    ctx: RequestContext,
+    requestId: string,
+    chosen: { requester?: string | null; requestee?: string | null },
+): Promise<void> {
+    const where = { tenantId: ctx.tenantId, requestId };
+    if (chosen.requester) {
+        await db.auditEvidenceRequestRequester.updateMany({
+            where: { ...where, isPrimary: true, userId: { not: chosen.requester } },
+            data: { isPrimary: false },
+        });
+        await db.auditEvidenceRequestRequester.updateMany({
+            where: { ...where, userId: chosen.requester, isPrimary: false },
+            data: { isPrimary: true },
+        });
+    }
+    if (chosen.requestee) {
+        await db.auditEvidenceRequestRequestee.updateMany({
+            where: { ...where, isPrimary: true, userId: { not: chosen.requestee } },
+            data: { isPrimary: false },
+        });
+        await db.auditEvidenceRequestRequestee.updateMany({
+            where: { ...where, userId: chosen.requestee, isPrimary: false },
+            data: { isPrimary: true },
+        });
+    }
+}
+
+/** A chosen primary must be one of that side's people (4Ui). */
+function assertPrimariesOnRequest(
+    chosen: { requester?: string | null; requestee?: string | null },
+    requesterIds: readonly string[],
+    requesteeIds: readonly string[],
+): void {
+    if (
+        (chosen.requester && !requesterIds.includes(chosen.requester)) ||
+        (chosen.requestee && !requesteeIds.includes(chosen.requestee))
+    ) {
+        throw badRequest('The primary person must be one of the people on that side of the request.', {
+            reason: 'PRIMARY_NOT_ON_REQUEST',
         });
     }
 }
@@ -498,12 +619,21 @@ export interface CreateEvidenceRequestInput {
     /** The creator is always a requester; these are the others. */
     requesterIds?: string[];
     requesteeIds?: string[];
+    /** The primary owner and primary requestee (4Ui); the first of each side when absent. */
+    primaryRequesterId?: string | null;
+    primaryRequesteeId?: string | null;
     /** Open it now rather than keep it as a draft. */
     open?: boolean;
     /** When opening: email the people it is sent to. */
     notifyByEmail?: boolean;
     /** Year-on-year (1d): the prior audit's request this draft was copied from, recorded on its audit row. */
     copiedFrom?: { auditId: string; requestId: string };
+    /** The firm's request fields (4Ug): a value id per slot. Checked by the caller (`firmValuesFor`). */
+    firmValues?: Partial<FirmValueIds>;
+    /** As the API sends them; `createEvidenceRequest` resolves them into `firmValues`. */
+    firmFields?: FirmFieldInput;
+    /** Tags typed on the form (4Uh); put on by `createEvidenceRequest` for someone doing fieldwork. */
+    tags?: string[];
 }
 
 async function assertAuditWritable(db: PrismaTx, ctx: RequestContext, auditId: string) {
@@ -560,6 +690,8 @@ export async function createEvidenceRequestInTx(
     const requesterIds = [...new Set([ctx.userId, ...(input.requesterIds ?? [])])];
     const requesteeIds = [...new Set(input.requesteeIds ?? [])];
     await assertPeople(db, ctx, requesterIds, requesteeIds, status);
+    const primaries = { requester: input.primaryRequesterId, requestee: input.primaryRequesteeId };
+    assertPrimariesOnRequest(primaries, requesterIds, requesteeIds);
     await assertPointers(db, ctx, input.auditId, input.controlId, input.auditChecklistItemId);
 
     const seq = await db.auditEvidenceRequestSequence.upsert({
@@ -581,10 +713,12 @@ export async function createEvidenceRequestInTx(
             status,
             createdByUserId: ctx.userId,
             ...(status === 'OPEN' ? { openedAt: now, openedByUserId: ctx.userId } : {}),
+            ...(input.firmValues ?? {}),
         },
         select: { id: true, number: true },
     });
     await replacePeople(db, ctx, row.id, requesterIds, requesteeIds);
+    await movePrimaries(db, ctx, row.id, primaries);
     await logEvent(db, ctx, {
         action: 'EVIDENCE_REQUEST_CREATED',
         entityType: 'AuditEvidenceRequest',
@@ -611,9 +745,25 @@ export async function createEvidenceRequest(
     input: CreateEvidenceRequestInput,
 ): Promise<EvidenceRequestView> {
     await assertCanCreateEvidenceRequest(ctx, input.auditId);
+    const firmValues = input.firmFields ? await firmValuesFor(ctx, input.firmFields) : undefined;
+    const tags = input.tags ?? [];
+    if (tags.length > 0) {
+        await assertCanTagEvidenceRequests(ctx, input.auditId);
+        tags.forEach(cleanTag);
+    }
     const view = await runInTenantContext(ctx, async (db) => {
         await assertAuditWritable(db, ctx, input.auditId);
-        const id = await createEvidenceRequestInTx(db, ctx, input);
+        const id = await createEvidenceRequestInTx(db, ctx, { ...input, firmValues });
+        const tagged = await addTagsInTx(db, ctx, id, tags);
+        if (tagged > 0) {
+            await logEvent(db, ctx, {
+                action: 'EVIDENCE_REQUEST_TAG_ADDED',
+                entityType: 'AuditEvidenceRequest',
+                entityId: id,
+                details: `${tagged} tag(s) put on a new evidence request`,
+                detailsJson: { category: 'custom', event: 'evidence_request_tag_added', auditId: input.auditId, tagCount: tagged },
+            });
+        }
         return viewOf(db, ctx, await loadRequest(db, ctx, id));
     });
     if (input.open && input.notifyByEmail) await emailOpenedRequests(ctx, [view.id]);
@@ -631,6 +781,50 @@ export interface UpdateEvidenceRequestInput {
     dueDate?: string | null;
     requesterIds?: string[];
     requesteeIds?: string[];
+    /** Move a side's primary (4Ui) to one of its people; absent keeps it. */
+    primaryRequesterId?: string;
+    primaryRequesteeId?: string;
+    /** The firm's request fields (4Ug): a value id per slot, null to clear, absent to keep. */
+    firmFields?: FirmFieldInput;
+}
+
+/**
+ * The column values a write's field input asks for, held to the firm's own
+ * fields: a live value of the named field in each slot (`current` lets a
+ * write keep a value retired since it was set). Refused with 400 otherwise.
+ */
+async function firmValuesFor(
+    ctx: RequestContext,
+    input: FirmFieldInput,
+    current?: Partial<FirmValueIds>,
+): Promise<Partial<FirmValueIds>> {
+    const defs = await readFirmRequestFields(ctx.tenantId);
+    const out = resolveFirmFieldInput(defs, input, current);
+    if ('refusal' in out) {
+        throw badRequest('That value is not on the firm’s list for this field.', {
+            reason: out.refusal.reason,
+            slot: out.refusal.slot,
+        });
+    }
+    return out.data;
+}
+
+/** The prior request's primary on a side, when the copy keeps that person (4Ui). */
+function keptPrimary(prior: ReadonlyArray<{ userId: string; isPrimary: boolean }>, kept: readonly string[]): string | null {
+    const primary = prior.find((p) => p.isPrimary)?.userId;
+    return primary && kept.includes(primary) ? primary : null;
+}
+
+/** A copied request's values that are still live values of a named field of the firm. */
+function liveFirmValues(defs: readonly FirmFieldDefinition[], row: Partial<FirmValueIds>): Partial<FirmValueIds> {
+    const kept: Partial<FirmValueIds> = {};
+    for (const d of defs) {
+        if (!d.name) continue;
+        const column = `firmFieldValue${d.slot}Id` as keyof FirmValueIds;
+        const id = row[column];
+        if (id && d.values.some((v) => v.id === id && !v.retired)) kept[column] = id;
+    }
+    return kept;
 }
 
 export async function updateEvidenceRequest(
@@ -646,6 +840,7 @@ export async function updateEvidenceRequest(
         await assertPointers(db, ctx, row.auditId, input.controlId, input.auditChecklistItemId);
 
         const peopleChanged = input.requesterIds !== undefined || input.requesteeIds !== undefined;
+        const primaries = { requester: input.primaryRequesterId, requestee: input.primaryRequesteeId };
         const requesterIds = input.requesterIds !== undefined
             ? [...new Set(input.requesterIds)]
             : row.requesters.map((p) => p.userId);
@@ -658,16 +853,21 @@ export async function updateEvidenceRequest(
             }
             await assertPeople(db, ctx, requesterIds, requesteeIds, row.status as EvidenceRequestStatus);
         }
+        assertPrimariesOnRequest(primaries, requesterIds, requesteeIds);
+        const primaryChanged =
+            (!!primaries.requester && row.requesters.find((p) => p.isPrimary)?.userId !== primaries.requester) ||
+            (!!primaries.requestee && row.requestees.find((p) => p.isPrimary)?.userId !== primaries.requestee);
 
         const data: Prisma.AuditEvidenceRequestUpdateManyMutationInput & {
             controlId?: string | null;
             auditChecklistItemId?: string | null;
-        } = {};
+        } & Partial<FirmValueIds> = {};
         if (input.title !== undefined) data.title = cleanTitle(input.title);
         if (input.description !== undefined) data.description = cleanText(input.description);
         if (input.dueDate !== undefined) data.dueDate = parseDue(input.dueDate);
         if (input.controlId !== undefined) data.controlId = input.controlId;
         if (input.auditChecklistItemId !== undefined) data.auditChecklistItemId = input.auditChecklistItemId;
+        if (input.firmFields) Object.assign(data, await firmValuesFor(ctx, input.firmFields, row));
 
         const changed = await db.auditEvidenceRequest.updateMany({
             where: { id: requestId, tenantId: ctx.tenantId, status: row.status },
@@ -675,6 +875,7 @@ export async function updateEvidenceRequest(
         });
         if (changed.count !== 1) throwChanged();
         if (peopleChanged) await replacePeople(db, ctx, requestId, requesterIds, requesteeIds);
+        if (primaryChanged || peopleChanged) await movePrimaries(db, ctx, requestId, primaries);
 
         await logEvent(db, ctx, {
             action: 'EVIDENCE_REQUEST_UPDATED',
@@ -685,7 +886,11 @@ export async function updateEvidenceRequest(
                 category: 'custom',
                 event: 'evidence_request_updated',
                 auditId: row.auditId,
-                changedFields: [...Object.keys(data), ...(peopleChanged ? ['people'] : [])].sort(),
+                changedFields: [
+                    ...Object.keys(data),
+                    ...(peopleChanged ? ['people'] : []),
+                    ...(primaryChanged ? ['primary'] : []),
+                ].sort(),
             },
         });
         // People newly asked on a request that is out with the client hear of it
@@ -767,7 +972,8 @@ export async function openEvidenceRequests(
             take: ids.length,
         });
         const names = await namesFor(db, after);
-        return after.map((r) => toView(ctx, r, names));
+        const firmDefs = await readFirmRequestFields(ctx.tenantId);
+        return after.map((r) => toView(ctx, r, names, new Date(), firmDefs));
     });
     if (input.notifyByEmail) await emailOpenedRequests(ctx, opened.map((v) => v.id));
     // The bell rings whatever the email choice: Skip suppresses only the email.
@@ -1511,6 +1717,8 @@ export interface EvidenceRequestCopyResult {
     }>;
     /** Template files the copies took from the requests they were copied from (4Uf). */
     templatesCopied: number;
+    /** How many tags came with the copies (4Uh, decision 131: always). */
+    tagsCopied: number;
 }
 
 /**
@@ -1561,8 +1769,11 @@ export async function copyEvidenceRequestsForward(
                 description: true,
                 controlId: true,
                 control: { select: { deletedAt: true } },
-                requesters: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
-                requestees: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
+                firmFieldValue1Id: true,
+                firmFieldValue2Id: true,
+                firmFieldValue3Id: true,
+                requesters: { select: { userId: true, isPrimary: true }, orderBy: { createdAt: 'asc' } },
+                requestees: { select: { userId: true, isPrimary: true }, orderBy: { createdAt: 'asc' } },
             },
             orderBy: { number: 'asc' },
             take: ids.length,
@@ -1586,7 +1797,9 @@ export async function copyEvidenceRequestsForward(
         const people = rows.flatMap((r) => [...r.requesters, ...r.requestees].map((p) => p.userId));
         const eligibility = await readEligibility(db, ctx, [ctx.userId, ...people]);
 
-        const out: EvidenceRequestCopyResult = { created: 0, createdIds: [], skipped: [], adjusted: [], templatesCopied: 0 };
+        const out: EvidenceRequestCopyResult = { created: 0, createdIds: [], skipped: [], adjusted: [], templatesCopied: 0, tagsCopied: 0 };
+        // The firm's field values come along while they are still live values of a named field (4Ug).
+        const firmDefs = await readFirmRequestFields(ctx.tenantId);
         const copiedPairs: Array<{ fromRequestId: string; toRequestId: string }> = [];
         const dropsByRow: Array<{ label: string; title: string; dropped: string[]; controlDropped: boolean }> = [];
         for (const row of rows) {
@@ -1620,8 +1833,12 @@ export async function copyEvidenceRequestsForward(
                 controlId: controlDropped ? null : row.controlId,
                 requesterIds: requesterIds.filter((u) => u !== ctx.userId),
                 requesteeIds,
+                // The prior primaries come along while they are still on the copy (4Ui).
+                primaryRequesterId: keptPrimary(row.requesters, requesterIds),
+                primaryRequesteeId: keptPrimary(row.requestees, requesteeIds),
                 open: false,
                 copiedFrom: { auditId: input.fromAuditId, requestId: row.id },
+                firmValues: liveFirmValues(firmDefs, row),
             });
             out.createdIds.push(id);
             copiedPairs.push({ fromRequestId: row.id, toRequestId: id });
@@ -1630,6 +1847,7 @@ export async function copyEvidenceRequestsForward(
         out.created = out.createdIds.length;
         // On unless the copier turned it off (decision 122).
         if (input.copyTemplates !== false) out.templatesCopied = await copyTemplatesInTx(db, ctx, copiedPairs);
+        out.tagsCopied = await copyTagsInTx(db, ctx, copiedPairs);
 
         const droppedIds = [...new Set(dropsByRow.flatMap((d) => d.dropped))];
         const users = droppedIds.length
@@ -1657,6 +1875,7 @@ export async function copyEvidenceRequestsForward(
                 skipped: out.skipped.length,
                 adjusted: out.adjusted.length,
                 templatesCopied: out.templatesCopied,
+                tagsCopied: out.tagsCopied,
             },
         });
         return out;

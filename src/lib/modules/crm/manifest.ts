@@ -113,6 +113,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/marketing/campaigns/[campaignId]/freeze',
         'crm/marketing/campaigns/[campaignId]/preview',
         'crm/marketing/campaigns/[campaignId]/recipients',
+        'crm/marketing/campaigns/[campaignId]/report',
         'crm/marketing/campaigns/[campaignId]/revisions',
         'crm/marketing/campaigns/[campaignId]/test-sends',
         'crm/marketing/dispatch-hold',
@@ -199,7 +200,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         { href: 'crm/search', labelKey: 'crm.nav.search' },
     ],
     permissions: ['crm.view', 'crm.leads_manage', 'crm.accounts_manage', 'crm.team_manage', 'crm.import', 'crm.forms_manage', 'crm.deals_manage', 'crm.quotes_approve', 'crm.finance_review', 'crm.mail_review', 'crm.campaigns_manage', 'crm.campaigns_approve'],
-    jobs: ['crm-deal-stage-changed', 'crm-channel-sync', 'crm-mail-reply-send', 'crm-campaign-dispatch', 'crm-marketing-optout-push'],
+    jobs: ['crm-deal-stage-changed', 'crm-channel-sync', 'crm-mail-reply-send', 'crm-campaign-dispatch', 'crm-marketing-optout-push', 'crm-marketing-sink-events'],
     search: [],
     taskPage: 'crm/tasks',
 };

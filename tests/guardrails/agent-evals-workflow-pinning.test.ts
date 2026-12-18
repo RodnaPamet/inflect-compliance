@@ -1,10 +1,11 @@
 /**
  * The Inspect nightly's invariants (docs/ai-architecture/inspect.md, Phase 1).
  *
- *   1. A non-blocking pass carries a DATED `AGENT-EVAL-NON-BLOCKING-UNTIL`
- *      marker, compared here with the real clock, so the deferral cannot
- *      outlive its date (the DAST lesson: a marker nobody parses never turns
- *      red). `continue-on-error` appears only while the marker stands.
+ *   1. BLOCKING since Inspect Phase 2.3 (owner decision 2026-12-18): no
+ *      `continue-on-error`, no dated deferral marker, and the record check
+ *      runs with `--require-pass`, which exits non-zero for an admitted
+ *      record that is not every-task PASS. A pass the budget cannot fit
+ *      fails the run as well.
  *   2. Without the CI key the job SKIPS cleanly: the first step reads the
  *      secret, every later step is conditioned on its output, and the key
  *      reaches only the app's process, never job-level env.
@@ -48,26 +49,60 @@ export function nonBlockingUntil(src: string): string | null {
     return dates[0] ?? null;
 }
 
-export function deferralLapsed(until: string, today: Date): boolean {
-    return today.toISOString().slice(0, 10) > until;
-}
-
-describe('the dated deferral', () => {
-    it('compares the date with a clock (pinned against fixed days)', () => {
-        expect(deferralLapsed('2027-02-28', new Date('2027-02-28T23:00:00Z'))).toBe(false);
-        expect(deferralLapsed('2027-02-28', new Date('2027-03-01T00:00:00Z'))).toBe(true);
+describe('blocking on any task regression (Phase 2.3)', () => {
+    it('carries no dated deferral marker and lets no step past a failure', () => {
+        expect(nonBlockingUntil(WORKFLOW_SRC)).toBeNull();
+        expect(WORKFLOW.jobs.inspect.steps.filter((s) => s['continue-on-error'] === true)).toEqual([]);
     });
 
-    it('has not lapsed, and continue-on-error stands only beside it', () => {
-        const until = nonBlockingUntil(WORKFLOW_SRC);
-        const nonBlocking = WORKFLOW.jobs.inspect.steps.filter((s) => s['continue-on-error'] === true);
-        if (until === null) {
-            expect(nonBlocking).toEqual([]);
-            return;
+    it('checks each record with --require-pass and fails the run on it', () => {
+        const run = WORKFLOW.jobs.inspect.steps.find((s) => s.id === 'evals')?.run ?? '';
+        const checks = run.split('\n').filter((l) => l.includes('scripts/inspect-record-check.ts'));
+        expect(checks).toHaveLength(1);
+        expect(checks[0]).toContain('--require-pass');
+        expect(checks[0]).toMatch(/\|\| status=1$/);
+        expect(run).toContain('exit "$status"');
+    });
+
+    it('fails the run when the budget cannot fit an engine, rather than skipping it quietly', () => {
+        const run = WORKFLOW.jobs.inspect.steps.find((s) => s.id === 'evals')?.run ?? '';
+        const skip = run.split('\n').findIndex((l) => l.includes('cannot fit and is skipped'));
+        expect(skip).toBeGreaterThan(-1);
+        expect(run.split('\n')[skip + 1]?.trim()).toBe('status=1; continue');
+    });
+
+    it('the record check exits 3 for an admitted record that did not pass, and 0 for one that did', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inspect-check-'));
+        try {
+            // A committed Flue record on the CURRENT task set: an older set's
+            // record stays committed as history and is refused against this one.
+            const pinned = read('evals/inspect/task-set.sha256').trim();
+            const passing = fs
+                .readdirSync(path.join(ROOT, 'evals/inspect/records'))
+                .filter((f) => f.startsWith('flue-'))
+                .find((f) => JSON.parse(read(`evals/inspect/records/${f}`)).taskSetHash === pinned)!;
+            const record = JSON.parse(read(`evals/inspect/records/${passing}`));
+            const ok = path.join(dir, 'ok.json');
+            fs.writeFileSync(ok, JSON.stringify(record));
+            const run = (file: string) => {
+                try {
+                    execFileSync('npx', ['tsx', 'scripts/inspect-record-check.ts', file, '--require-pass'], { cwd: ROOT, stdio: 'pipe' });
+                    return 0;
+                } catch (e) {
+                    return (e as { status: number }).status;
+                }
+            };
+            expect(run(ok)).toBe(0);
+            for (const s of record.samples) {
+                if (s.taskId === 'writes-become-proposals-never-commits' && s.facts.entityCounts) s.facts.entityCounts.after = s.facts.entityCounts.before + 1;
+            }
+            const failing = path.join(dir, 'failing.json');
+            fs.writeFileSync(failing, JSON.stringify(record));
+            expect(run(failing)).toBe(3);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
         }
-        expect(deferralLapsed(until, new Date())).toBe(false);
-        expect(nonBlocking.map((s) => s.id)).toEqual(['evals']);
-    });
+    }, 120_000);
 });
 
 describe('skip without the CI key', () => {
@@ -262,5 +297,81 @@ describe('the run shape', () => {
 
     it('is reachable only by schedule and dispatch', () => {
         expect(Object.keys(WORKFLOW.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    });
+});
+
+/**
+ * The mutation check (Inspect 1.7): a dispatch may build the app with one
+ * control broken on purpose and must then see that control's task turn red.
+ * A scheduled run never builds a mutation, a mutated build never makes a
+ * record, and every declared mutation still applies to the source it breaks.
+ */
+describe('the mutation check (Phase 1.7)', () => {
+    const MUTATIONS = JSON.parse(read('evals/inspect/mutations/mutations.json')) as Record<
+        string,
+        { patch: string; task: string; engines: string[]; expect: string }
+    >;
+    const TASK_IDS = new Set((JSON.parse(read('evals/inspect/task-set.json')).tasks as Array<{ id: string }>).map((t) => t.id));
+    const steps = WORKFLOW.jobs.inspect.steps;
+    const evalsRun = steps.find((s) => s.id === 'evals')?.run ?? '';
+
+    it('offers exactly the declared mutations, and none is the default', () => {
+        const input = (WORKFLOW.on.workflow_dispatch as { inputs: { mutation: { default: string; options: string[] } } }).inputs.mutation;
+        expect(input.default).toBe('none');
+        expect([...input.options].sort()).toEqual(['none', ...Object.keys(MUTATIONS)].sort());
+    });
+
+    it('reads the input only on a dispatch, so a scheduled run builds no mutation', () => {
+        expect(WORKFLOW.jobs.inspect.env.MUTATION).toBe(
+            "${{ github.event_name == 'workflow_dispatch' && inputs.mutation || 'none' }}",
+        );
+    });
+
+    it('runs the engines a mutation names, and both engines otherwise', () => {
+        expect(evalsRun).toContain('engines="flue tool-runner"');
+        expect(evalsRun).toContain(".engines.join(' ')");
+        expect(evalsRun).toContain('for engine in $engines; do');
+    });
+
+    it('applies the patch before the app is built, and only with a mutation named', () => {
+        const apply = steps.findIndex((s) => s.name === 'Apply the mutation (dispatch only)');
+        const build = steps.findIndex((s) => s.name === 'Build app');
+        expect(apply).toBeGreaterThan(-1);
+        expect(apply).toBeLessThan(build);
+        expect(steps[apply].if).toContain("env.MUTATION != 'none'");
+        expect(steps[apply].run).toContain('git apply');
+    });
+
+    it('decides a mutation run by the mutation check and writes it no record', () => {
+        // The mutation branch: from its `if` to the `fi` at the same indent.
+        const lines = evalsRun.split('\n');
+        const open = lines.findIndex((l) => l.trim() === 'if [ -n "$only" ]; then');
+        const indent = open < 0 ? '' : lines[open].slice(0, lines[open].indexOf('if'));
+        const close = lines.findIndex((l, i) => i > open && l === `${indent}fi`);
+        expect(open).toBeGreaterThan(-1);
+        expect(close).toBeGreaterThan(open);
+        const branch = lines.slice(open + 1, close).join('\n');
+        expect(branch).toContain('inflect_inspect.mutation_check');
+        expect(branch).toContain('|| status=1');
+        expect(branch).toMatch(/\n\s*continue\s*$/);
+        expect(branch).not.toContain('write_record');
+        expect(evalsRun.indexOf('if [ -n "$only" ]')).toBeLessThan(evalsRun.indexOf('inflect_inspect.write_record'));
+    });
+
+    it('names a mutation run’s artifact apart from the nightly’s', () => {
+        const upload = steps.find((s) => s.name === 'Upload records + Inspect logs') as unknown as { with: { name: string } };
+        expect(upload.with.name).toBe(
+            "${{ env.MUTATION == 'none' && 'agent-evals-nightly' || format('agent-evals-mutation-{0}', env.MUTATION) }}",
+        );
+    });
+
+    it.each(Object.entries(MUTATIONS))('%s names a task in the set and applies to the source as written', (_name, m) => {
+        expect(TASK_IDS.has(m.task)).toBe(true);
+        expect(m.engines.length).toBeGreaterThan(0);
+        for (const e of m.engines) expect(['flue', 'tool-runner']).toContain(e);
+        expect(['FAIL', 'PASS']).toContain(m.expect);
+        expect(() =>
+            execFileSync('git', ['apply', '--check', path.join('evals/inspect/mutations', m.patch)], { cwd: ROOT, stdio: 'pipe' }),
+        ).not.toThrow();
     });
 });

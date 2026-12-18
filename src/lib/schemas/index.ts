@@ -893,6 +893,14 @@ const EvidenceRequestStatusSchema = z.enum(['DRAFT', 'OPEN', 'SUBMITTED', 'RETUR
 const EvidenceRequestPeopleSchema = z.array(z.string().min(1).max(64)).max(5);
 /** A calendar day, `YYYY-MM-DD`; the request is due by the end of it (UTC). */
 const EvidenceRequestDueSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish();
+/** Infleqt Audit 4Ug: a value id per firm request field slot; null clears it, absent keeps it. */
+const EvidenceRequestFirmFieldsSchema = z
+    .object({
+        '1': z.string().min(1).max(64).nullable().optional(),
+        '2': z.string().min(1).max(64).nullable().optional(),
+        '3': z.string().min(1).max(64).nullable().optional(),
+    })
+    .strict();
 
 export const EvidenceRequestListQuerySchema = z
     .object({
@@ -900,6 +908,10 @@ export const EvidenceRequestListQuerySchema = z
         status: EvidenceRequestStatusSchema.optional(),
         mine: z.enum(['REQUESTER', 'REQUESTEE']).optional(),
         overdue: z.enum(['true', 'false']).optional(),
+        firmField1: z.string().min(1).max(64).optional(),
+        firmField2: z.string().min(1).max(64).optional(),
+        firmField3: z.string().min(1).max(64).optional(),
+        tag: z.string().min(1).max(80).optional(),
     })
     .strict();
 
@@ -913,13 +925,17 @@ export const CreateEvidenceRequestSchema = z
         dueDate: EvidenceRequestDueSchema,
         requesterIds: EvidenceRequestPeopleSchema.optional(),
         requesteeIds: EvidenceRequestPeopleSchema.optional(),
+        primaryRequesterId: z.string().min(1).max(64).nullish(),
+        primaryRequesteeId: z.string().min(1).max(64).nullish(),
         open: z.boolean().optional(),
         notifyByEmail: z.boolean().optional(),
+        firmFields: EvidenceRequestFirmFieldsSchema.optional(),
+        tags: z.array(z.string().min(1).max(80)).max(10).optional(),
     })
     .strict()
     .openapi('EvidenceRequestCreateRequest', {
         description:
-            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees.',
+            'Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent.',
     });
 
 export const UpdateEvidenceRequestSchema = z
@@ -931,10 +947,14 @@ export const UpdateEvidenceRequestSchema = z
         dueDate: EvidenceRequestDueSchema,
         requesterIds: EvidenceRequestPeopleSchema.min(1).optional(),
         requesteeIds: EvidenceRequestPeopleSchema.optional(),
+        primaryRequesterId: z.string().min(1).max(64).optional(),
+        primaryRequesteeId: z.string().min(1).max(64).optional(),
+        firmFields: EvidenceRequestFirmFieldsSchema.optional(),
     })
     .strict()
     .openapi('EvidenceRequestUpdateRequest', {
-        description: 'A requester changes a draft, open or returned request. Lists of people replace the stored ones.',
+        description:
+            'A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side\'s primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm\'s request fields, a live value of each named field.',
     });
 
 export const OpenEvidenceRequestsSchema = z
@@ -1015,6 +1035,12 @@ export const EvidenceRequestNoteSchema = z
     .object({ text: z.string().min(1).max(8000) })
     .strict()
     .openapi('EvidenceRequestNoteRequest', { description: 'A note the firm keeps on an evidence request; never shown to the client.' });
+
+/** Infleqt Audit 4Uh — a tag typed on a request; the usecase trims, bounds and folds it. */
+export const EvidenceRequestTagSchema = z
+    .object({ label: z.string().min(1).max(80) })
+    .strict()
+    .openapi('EvidenceRequestTagRequest', { description: 'A tag the firm puts on an evidence request to sort its work; never shown to the client.' });
 
 // ─── Task Bulk Actions ───
 

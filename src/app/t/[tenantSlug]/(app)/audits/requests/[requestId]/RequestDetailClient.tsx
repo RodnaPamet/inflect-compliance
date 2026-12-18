@@ -29,10 +29,14 @@ import { requestHistory } from '@/lib/audit-evidence-requests/history';
 
 import { RequestItemList } from '@/components/evidence-requests/RequestItemList';
 import { RequestHistoryList, RequestPageBody } from '@/components/evidence-requests/RequestPageBody';
+import { RequestPeople, type RequestPerson } from '@/components/evidence-requests/RequestPeople';
+import { useToast } from '@/components/ui/hooks';
+import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { EvidenceLinker } from '../_components/EvidenceLinker';
 import { RequestNotesPanel } from '../_components/RequestNotesPanel';
 import { RequestTemplatesSection } from '../_components/RequestTemplatesSection';
+import { RequestTagsField } from '../_components/RequestTagsField';
 import { RequestActions } from '../_components/RequestActions';
 import { requestFormHref } from '../_components/RequestFormPage';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
@@ -40,6 +44,7 @@ import {
     EVIDENCE_REQUESTS_ENDPOINT,
     STATUS_VARIANT,
     personName,
+    refusalMessage,
     useRequestStatusLabel,
     type EvidenceRequestRow,
 } from '../_components/request-types';
@@ -57,6 +62,32 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
     const onChanged = (row: EvidenceRequestRow) => {
         setOptimistic(null);
         void mutate(row, { revalidate: false });
+    };
+
+    // Move a side's primary (4Ui, decision 134): whoever may edit the request's people.
+    const toast = useToast();
+    const apiUrl = useTenantApiUrl();
+    const [movingPrimary, setMovingPrimary] = useState(false);
+    const makePrimary = async (side: 'requester' | 'requestee', person: RequestPerson) => {
+        setMovingPrimary(true);
+        try {
+            const res = await fetch(apiUrl(key), {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(
+                    side === 'requester' ? { primaryRequesterId: person.id } : { primaryRequesteeId: person.id },
+                ),
+            });
+            if (!res.ok) {
+                toast.error(await refusalMessage(res, tp('primaryFailed')));
+                return;
+            }
+            onChanged((await res.json()) as EvidenceRequestRow);
+        } catch {
+            toast.error(tp('primaryFailed'));
+        } finally {
+            setMovingPrimary(false);
+        }
     };
 
     const history = useMemo(() => (r ? requestHistory(r) : []), [r]);
@@ -124,12 +155,45 @@ export function RequestDetailClient({ tenantSlug, requestId }: { tenantSlug: str
                             {
                                 key: 'requesters',
                                 label: tp('fact.askedBy'),
-                                value: r.requesters.map((p) => personName(p, tp('someone'))).join(', ') || tp('nobody'),
+                                value: (
+                                    <RequestPeople
+                                        people={r.requesters}
+                                        idPrefix="evidence-request-requesters"
+                                        onMakePrimary={r.actions.edit ? (p) => void makePrimary('requester', p) : undefined}
+                                        busy={movingPrimary}
+                                    />
+                                ),
                             },
                             {
                                 key: 'requestees',
                                 label: tp('fact.askedOf'),
-                                value: r.requestees.map((p) => personName(p, tp('someone'))).join(', ') || tp('nobody'),
+                                value: (
+                                    <RequestPeople
+                                        people={r.requestees}
+                                        idPrefix="evidence-request-requestees"
+                                        onMakePrimary={r.actions.edit ? (p) => void makePrimary('requestee', p) : undefined}
+                                        busy={movingPrimary}
+                                    />
+                                ),
+                            },
+                            // The firm's named fields (4Ug); each name is the firm's own words.
+                            ...(r.firmFields ?? []).map((f) => ({
+                                key: `firm-field-${f.slot}`,
+                                label: f.name,
+                                value: f.value?.label ?? tp('noValue'),
+                            })),
+                            // The firm's tags (4Uh): firm only, so on this page and never the client's.
+                            {
+                                key: 'tags',
+                                label: tp('fact.tags'),
+                                value: (
+                                    <RequestTagsField
+                                        requestId={r.id}
+                                        tags={r.tags ?? []}
+                                        editable={r.tagsEditable === true}
+                                        onReload={() => mutate()}
+                                    />
+                                ),
                             },
                         ]}
                         notice={

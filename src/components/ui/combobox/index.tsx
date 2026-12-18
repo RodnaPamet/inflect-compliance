@@ -384,8 +384,14 @@ export function Combobox<
 
     const effectiveInvalid = invalid || ariaInvalid === true || ariaInvalid === "true";
 
+    // `forceMount`: whether the create row shows is the Combobox's own choice
+    // (`onCreate` set), never cmdk's to filter. Left to cmdk's scoring of the
+    // search against the row's text, the row vanished for some searches that
+    // hold a space, so "Cut off" could not be created as a tag (Infleqt Audit
+    // 4Uh; `tests/rendered/request-tags.test.tsx` fails without this).
     const createOptionItem = (
         <Command.Item
+            forceMount
             className={cn(
                 // Wrap the full "Create …" label — never truncate (canonical rule).
                 "text-content-default flex cursor-pointer items-center gap-compact whitespace-normal rounded-md px-3 py-2 text-left text-sm",

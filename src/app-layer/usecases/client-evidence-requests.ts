@@ -67,6 +67,12 @@ import {
     serveTemplateFile,
 } from '../services/client-request-files';
 import {
+    readFirmRequestFields,
+    requestFirmFields,
+    type FirmFieldDefinition,
+    type RequestFirmField,
+} from '@/lib/audit-evidence-requests/firm-fields';
+import {
     clientTemplateViewOf,
     REQUEST_TEMPLATE_CAP,
     TEMPLATE_SELECT,
@@ -98,8 +104,12 @@ const requestSelect = {
     submittedByUserId: true,
     responseNote: true,
     returnReason: true,
+    firmFieldValue1Id: true,
+    firmFieldValue2Id: true,
+    firmFieldValue3Id: true,
     audit: { select: { title: true, status: true } },
-    requestees: { select: { userId: true }, orderBy: { createdAt: 'asc' } },
+    // The primary requestee first (4Ui), then in the order added.
+    requestees: { select: { userId: true, isPrimary: true }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
 } satisfies Prisma.AuditEvidenceRequestSelect;
 
 type RequestRow = Prisma.AuditEvidenceRequestGetPayload<{ select: typeof requestSelect }>;
@@ -150,6 +160,8 @@ export interface ClientRequestListRow {
     dueDate: string | null;
     overdue: boolean;
     askedOfMe: boolean;
+    /** The audit firm's named request fields, read only (4Ug, decision 127). */
+    firmFields: RequestFirmField[];
 }
 
 /** A step of the request's history, with the name of who took it (4Ub, decision 108). */
@@ -158,9 +170,13 @@ export interface ClientRequestHistoryEntry extends RequestHistoryEntry {
 }
 
 export interface ClientRequestView extends ClientRequestListRow {
-    /** The auditors asking: their names are the client's to see (4Ub, decision 108). */
-    requesters: Array<{ id: string; name: string | null }>;
-    requestees: Array<{ id: string; name: string | null }>;
+    /**
+     * The auditors asking: their names are the client's to see (4Ub, decision
+     * 108); the primary owner first and marked (4Ui, decision 135).
+     */
+    requesters: Array<{ id: string; name: string | null; primary: boolean }>;
+    /** The primary requestee first and marked (4Ui). */
+    requestees: Array<{ id: string; name: string | null; primary: boolean }>;
     /** Opened, submitted, accepted or returned: the auditors' own story of it, without the drafting. */
     history: ClientRequestHistoryEntry[];
     submittedAt: string | null;
@@ -193,7 +209,12 @@ export function isOverdue(row: { dueDate: Date | null; status: string }, now: Da
     return row.dueDate.getTime() < Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
 }
 
-function listRowOf(ctx: RequestContext, row: RequestRow, now: Date): ClientRequestListRow {
+function listRowOf(
+    ctx: RequestContext,
+    row: RequestRow,
+    now: Date,
+    firmDefs: readonly FirmFieldDefinition[] = [],
+): ClientRequestListRow {
     return {
         id: row.id,
         number: row.number,
@@ -206,6 +227,7 @@ function listRowOf(ctx: RequestContext, row: RequestRow, now: Date): ClientReque
         dueDate: row.dueDate ? row.dueDate.toISOString() : null,
         overdue: isOverdue(row, now),
         askedOfMe: row.requestees.some((p) => p.userId === ctx.userId),
+        firmFields: requestFirmFields(firmDefs, row),
     };
 }
 
@@ -258,7 +280,8 @@ export async function listClientEvidenceRequests(
             take: CLIENT_REQUEST_READ_CAP + 1,
         });
         const truncated = rows.length > CLIENT_REQUEST_READ_CAP;
-        return { requests: rows.slice(0, CLIENT_REQUEST_READ_CAP).map((r) => listRowOf(ctx, r, now)), truncated };
+        const firmDefs = await readFirmRequestFields(ctx.tenantId);
+        return { requests: rows.slice(0, CLIENT_REQUEST_READ_CAP).map((r) => listRowOf(ctx, r, now, firmDefs)), truncated };
     });
 }
 
@@ -289,10 +312,15 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
                 openedByUserId: true,
                 decidedAt: true,
                 decidedByUserId: true,
-                requesters: { select: { userId: true }, orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }] },
+                requesters: {
+                    select: { userId: true, isPrimary: true },
+                    orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }, { userId: 'asc' }],
+                },
             },
         });
         const requesterIds = stamps?.requesters.map((p) => p.userId) ?? [];
+        const primaryRequesterId = stamps?.requesters.find((p) => p.isPrimary)?.userId ?? null;
+        const primaryRequesteeId = row.requestees.find((p) => p.isPrimary)?.userId ?? null;
         const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
         const history = requestHistory({
             status: row.status,
@@ -336,9 +364,9 @@ export async function getClientEvidenceRequest(ctx: RequestContext, requestId: s
                 clientItemRemovalRefusal(viewer, facts, { addedByUserId: i.addedByUserId, promoted: i.promotedAt !== null }) === null,
         });
         return {
-            ...listRowOf(ctx, row, new Date()),
-            requesters: requesterIds.map((id) => ({ id, name: names.get(id) ?? null })),
-            requestees: facts.requesteeIds.map((id) => ({ id, name: names.get(id) ?? null })),
+            ...listRowOf(ctx, row, new Date(), await readFirmRequestFields(ctx.tenantId)),
+            requesters: requesterIds.map((id) => ({ id, name: names.get(id) ?? null, primary: id === primaryRequesterId })),
+            requestees: facts.requesteeIds.map((id) => ({ id, name: names.get(id) ?? null, primary: id === primaryRequesteeId })),
             history: history.map((h) => ({ ...h, byName: h.byUserId ? (names.get(h.byUserId) ?? null) : null })),
             submittedAt: row.submittedAt ? row.submittedAt.toISOString() : null,
             responseNote: row.responseNote,
@@ -662,7 +690,9 @@ export async function addClientRequestColleagues(
         const activeClientIds = new Set(members.map((m) => m.userId));
         const toAdd = await assertClientMayAddColleagues(ctx, requestId, factsOf(row), wanted, activeClientIds);
         const inserted = await db.auditEvidenceRequestRequestee.createMany({
-            data: toAdd.map((userId) => ({ tenantId: ctx.tenantId, requestId, userId })),
+            // In the order given, a millisecond apart: the order added is the order
+            // the next primary is taken from (4Ui).
+            data: toAdd.map((userId, i) => ({ tenantId: ctx.tenantId, requestId, userId, createdAt: new Date(at.getTime() + i) })),
             skipDuplicates: true,
         });
         // A colleague somebody else added in the meantime is on it already; the

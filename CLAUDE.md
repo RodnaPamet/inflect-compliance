@@ -1133,7 +1133,7 @@ new tenant-membership creation path).
   and a sign-out, and one navigation link, Requests (3b).
   **Its requests** (3b, #6237; owner decisions 61-66):
   `usecases/client-evidence-requests.ts`, each act behind `getClientCtx` and the
-  2b scope. The home is the grouped request list (4Ua, #6444: `RequestGroups`, shared with the auditor's list; by audit, folding; "My" / "Team" requests, one switch with the dashboard; accepted hidden until shown), with My Day beside it (4Ud, #6447: `usecases/evidence-request-my-day.ts`, the auditor's `getMyDay` and the client's `getClientMyDay`; late, due today and the next seven days in the person's own zone, working days from `src/lib/working-days.ts`, Bulgarian holidays included); the firm keeps notes on a request (4Ue, #6448: `AuditEvidenceRequestNote`, one writer `usecases/evidence-request-notes.ts`, fieldwork only, each note its author's to edit or delete, `noteText` encrypted, never selected by a client read); the firm attaches template files for the client to download (4Uf, #6449: `AuditEvidenceRequestTemplate`, one writer `usecases/evidence-request-templates.ts`, changed under the request's own edit rule, its record shared only by copy-forward and deleted with its last holder, a download writing no audit row but still the egress ledger); the request page is the shared `RequestPageBody` (4Ub, #6445: facts column, folding description, Documents / Discussion / History tabs, the next step in the header via `ActionCluster`), and a client's read carries the requesters and a `history` built by `requestHistory` (`src/lib/audit-evidence-requests/history.ts`) from the same stamps the auditor's tab reads, never the drafting; an
+  2b scope. The home is the grouped request list (4Ua, #6444: `RequestGroups`, shared with the auditor's list; by audit, folding; "My" / "Team" requests, one switch with the dashboard; accepted hidden until shown), with My Day beside it (4Ud, #6447: `usecases/evidence-request-my-day.ts`, the auditor's `getMyDay` and the client's `getClientMyDay`; late, due today and the next seven days in the person's own zone, working days from `src/lib/working-days.ts`, Bulgarian holidays included); the firm keeps notes on a request (4Ue, #6448: `AuditEvidenceRequestNote`, one writer `usecases/evidence-request-notes.ts`, fieldwork only, each note its author's to edit or delete, `noteText` encrypted, never selected by a client read); the firm attaches template files for the client to download (4Uf, #6449: `AuditEvidenceRequestTemplate`, one writer `usecases/evidence-request-templates.ts`, changed under the request's own edit rule, its record shared only by copy-forward and deleted with its last holder, a download writing no audit row but still the egress ledger); the firm names three request fields once for all its clients (4Ug, #6450: `AuditFirmRequestField` / `…Value`, organization rows, one writer `usecases/firm-request-fields.ts` for the firm's owners and admins, read by a workspace only through `lib/audit-evidence-requests/firm-fields.ts`; a request's `firmFieldValue1Id`..`3Id` hold a live value of its own firm's field in that slot, held by a SECURITY DEFINER trigger; values retire, never delete; clients read them); the firm tags its requests (4Uh, #6451: `AuditEvidenceRequestTag`, one writer `usecases/evidence-request-tags.ts`, created by typing and offered from the tags the workspace's own requests carry, one per request by its lower-case key, put on and taken off by fieldwork at any status, copied forward always, never selected by a client read); each side of a request has a primary (4Ui, #6452: `isPrimary` on the requester and requestee rows, exactly one while the side has anybody, held by the database alone (partial unique index, a row added to an empty side becomes it, deleting it promotes the next by `createdAt`, a move checked at commit); a writer only moves it, through the request's edit (`primaryRequesterId` / `primaryRequesteeId`), firm only; a label and an order, never a recipient rule; the client sees both); the request page is the shared `RequestPageBody` (4Ub, #6445: facts column, folding description, Documents / Discussion / History tabs, the next step in the header via `ActionCluster`), and a client's read carries the requesters and a `history` built by `requestHistory` (`src/lib/audit-evidence-requests/history.ts`) from the same stamps the auditor's tab reads, never the drafting; an
   item is an upload or a web link (`AuditEvidenceRequestClientItem`, `webAddress`
   encrypted, CHECK `…_kind_shape`, frozen by trigger), held on the request ALONE
   until an acceptance promotes each into the register (`promoteClientItemsInTx`
@@ -4300,9 +4300,13 @@ one careless edit from being undone:
     `execute.ts` starts a runner (`tests/unit/agentic/tool-runner-locked-params.test.ts`
     pins the values and the key set). `thread: false` is also enforced by the
     client, which refuses any request carrying a thread.
-  - **Tool calls run one at a time** through a per-run queue in `tools.ts`. The
-    runner starts a turn's calls together, and `disable_parallel_tool_use` is a
-    request to the model, not a guarantee.
+  - **Tool calls run one at a time** through a per-run queue
+    (`engine-tools/serial-queue.ts`, re-exported by `tools.ts`). The runner
+    starts a turn's calls together, and `disable_parallel_tool_use` is a
+    request to the model, not a guarantee. Flue's calls go through the same
+    queue since Inspect 1.7: the review latch refuses only a call that STARTS
+    after a flag, and two calls started together let the second through (a
+    read completed 5 ms after a flagged one, run 50328498677).
   - **A stop between calls aborts the next request.** A cap, a guard verdict or
     a kill read when a tool call ends aborts the run's signal; the loop body
     also reads the kill switch after every message, before that turn's tools.
@@ -5256,6 +5260,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `Notification.sourceModule`, and the bell list leaves it out while the
   module is not held. A new legacy side effect that can act or show later
   about a module's record names the module and asks the same way.
+- **The bell's read and done times, and the module's types** (Islestone P9,
+  owner decisions 812 and 842). `Notification.readAt` follows `read` by the
+  trigger `notification_read_at_follows_read` for every writer (CHECK
+  `Notification_read_at_with_read`), so never set one without the other in raw
+  SQL; `archivedAt` is the Inbox's Done, and the bell (`listMine`) lists no row
+  that has it. The PM module's types are `PM_`-prefixed values of Platform's
+  `NotificationType` and `EmailNotificationType`, added readers-first: nothing
+  writes them until A12, and `tests/guards/pm-notification-types-not-written.test.ts`
+  refuses a writer outside the module. A new module's types take its own prefix.
 - **CRM's records** (P03.1a, `prisma/schema/crm.prisma`,
   `src/app-layer/usecases/crm/`). Every usecase asks `crmGate` /
   `assertCrm` first (the module gate, then one `crm.*` key; a WHO refusal
@@ -5713,7 +5726,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   three batched reads. The commit takes the workspace's handoff advisory lock,
   replays a command id for the same person and ids (409
   `CRM_INVOICE_HANDOFF_COMMAND_REUSED` otherwise), locks the named intents
-  `FOR UPDATE` in id order, plans again, refuses an empty plan (409
+  `FOR UPDATE` in id order, plans again, refuses a plan whose `contentHash`
+  is not the preview's the commit names (`expectedContentHash`, required; 409
+  `CRM_INVOICE_HANDOFF_PREVIEW_CHANGED` carrying the plan as a `preview`, and
+  nothing written), refuses an empty plan (409
   `CRM_INVOICE_HANDOFF_EMPTY`), and writes the batch, its rows, every
   included intent's QUEUED to HANDED_OFF move and one `HANDED_OFF` event each.
   The move fixes the intent's `issuer` to `MANUAL` FOR GOOD (CHECK: an issuer
@@ -5748,10 +5764,15 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   listing up to 100 queued entries, all chosen by default; every change of
   selection asks the preview route for the chosen ids in queue order (an
   answer for an older selection is dropped), so the exclusions and the
-  totals per currency are what the commit would write now. Its command id
-  follows the ordered selection (`handoffSelectionKey`): the same selection
-  sent again after a lost answer replays the batch, a changed one is a new
-  command; the done step offers the batch's file. "Handoffs" opens a sheet
+  totals per currency are what the commit would write now. The queued list
+  is read once per opening (no re-read on focus or reconnect), and the commit
+  names the preview shown; a `PREVIEW_CHANGED` refusal shows the preview it
+  carries with a notice and waits for another click. Its command id follows
+  the ordered selection (`handoffSelectionKey`): when no answer arrives (a
+  dropped connection, a 5xx) the dialog offers "Send again", which sends the
+  same body and replays the batch if one was made, never a re-read and a new
+  command; a changed selection is a new command; the done step offers the
+  batch's file. "Handoffs" opens a sheet
   of the batches, each with its file and its entries. The entry's sheet
   shows its issuer, the handoff that took it, the order reference and the
   invoice numbers with their states; Attach and Decide are offered by
@@ -6302,6 +6323,50 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   revision. The workspace's hold is shown above every marketing view and
   page, its release offered only where the read's `canRelease` says.
   Nothing on the pages sends a message to anybody.
+- **CRM's campaign outcomes** (P09.3a, `CrmMarketingSinkEvent` /
+  `CrmCampaignDeliveryEvent`, `src/lib/crm/campaign-outcomes.ts`,
+  `usecases/crm/campaign-outcomes.ts`, route
+  `crm/marketing/campaigns/[campaignId]/report`). The sink reports events
+  about the messages it accepted as a provider's webhook would (delivered,
+  soft bounce, hard bounce, complaint, unsubscribe) into its OWN log, which
+  a restore of CRM does not touch; a report appends one
+  `crm-marketing-sink-events` request (coalesced while one waits), and
+  campaign dispatch also records them before every batch, after its
+  read-back and before its claim, so a stop the sink reported is in force
+  before CRM sends again (more than `CRM_SINK_EVENT_RUN_MAX` waiting: the
+  run records them and asks for another, sending nothing, `EVENTS_PENDING`).
+  CRM records each event ONCE (`CrmCampaignDeliveryEvent`, unique per
+  provider event id, written once by trigger, no UPDATE or DELETE for
+  `app_user`), under a lock per event and then the address's lock
+  (`lockCrmContactPointInTx`). An event about a test send changes nothing.
+  A hard bounce or a complaint suppresses the address (source
+  `DELIVERY_EVENT`, CHECK-held to those two codes and no person), an
+  unsubscribe withdraws consent for the message's purpose at the time it
+  happened (`UNSUBSCRIBED`, never `*`); each is audited and pushed to the
+  sink like every stop. A late event never overrides a later decision: a
+  stop a person lifted AFTER the event stays lifted (`LIFTED_SINCE`), a
+  person who agreed again after an unsubscribe stays agreed
+  (`GRANTED_SINCE`), and an address already stopped or withdrawn is not
+  stopped twice. The stop or withdrawal takes its id from the event
+  (`deliveryEventFactId`), so recording an event again after CRM was
+  restored finds the fact the read-back wrote back under that id
+  (`ALREADY_STOPPED`) rather than writing a second one. Delivery is never
+  read off a status code: a delivery, complaint or unsubscribe is
+  DELIVERED, a hard bounce FAILED (it wins), a soft bounce alone is still
+  awaiting a result. The report (`crm.view`, a campaign reader, a frozen
+  campaign: 409 `CRM_CAMPAIGN_NOT_FROZEN`) is aggregates only: every
+  recipient of the frozen audience in exactly one bucket (excluded,
+  queued, sending, awaiting a result, delivered, failed, not sent, with
+  the codes), and `reconciles` only when the audience is not empty and the
+  buckets add up to it. No open or click is recorded, and no person's
+  outcome is read out. The page (P09.3b) shows it on the campaign's
+  sending tab once the audience is frozen (`CampaignResultsPanel`, read
+  again after every step on the campaign and on request): the buckets in
+  the server's order, whether they add up as the server decided (never
+  recomputed in the browser), why messages were not sent (the sink's
+  refusals first, then in the order dispatch asks), what the sink reported
+  with the stops and withdrawals it caused, and the reports still waiting
+  to be recorded. Before the freeze it reads no report.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

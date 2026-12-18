@@ -317,6 +317,7 @@ model Tenant {
   auditEvidenceRequestClientItems      AuditEvidenceRequestClientItem[]
   auditEvidenceRequestNotes            AuditEvidenceRequestNote[]
   auditEvidenceRequestTemplates        AuditEvidenceRequestTemplate[]
+  auditEvidenceRequestTags             AuditEvidenceRequestTag[]
   auditEvidenceRequestSequences        AuditEvidenceRequestSequence[]
   taskLinks                            TaskLink[]
   taskWatchers                         TaskWatcher[]
@@ -477,6 +478,8 @@ model Tenant {
   crmMarketingSinkAccount       CrmMarketingSinkAccount?
   crmCampaignDeliveries         CrmCampaignDelivery[]
   crmMarketingDispatchState     CrmMarketingDispatchState?
+  crmMarketingSinkEvents        CrmMarketingSinkEvent[]
+  crmCampaignDeliveryEvents     CrmCampaignDeliveryEvent[]
   crmMailReplies                CrmMailReply[]
   crmAccountingCustomerLinks    CrmAccountingCustomerLink[]
   crmAccountingItemLinks        CrmAccountingItemLink[]
@@ -555,10 +558,12 @@ model Organization {
   tenants                      Tenant[]
   memberships                  OrgMembership[]
   invites                      OrgInvite[]
-  provisionedTenantMemberships TenantMembership[]        @relation("OrgProvisionedTenantMemberships")
+  provisionedTenantMemberships TenantMembership[]           @relation("OrgProvisionedTenantMemberships")
   auditLogs                    OrgAuditLog[]
   dashboardWidgets             OrgDashboardWidget[]
   threatLevels                 OrgThreatLevel[]
+  auditFirmRequestFields       AuditFirmRequestField[]
+  auditFirmRequestFieldValues  AuditFirmRequestFieldValue[]
   maturityRatings              OrgMaturityRating[]
   securityInitiatives          OrgSecurityInitiative[]
   initiativeLinks              OrgInitiativeLink[]

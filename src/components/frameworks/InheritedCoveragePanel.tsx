@@ -10,10 +10,13 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { KPIStat } from '@/components/ui/metric';
 import { SkeletonCard } from '@/components/ui/skeleton';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
+import { TruncationBanner } from '@/components/ui/TruncationBanner';
 import { Heading, textLinkVariants } from '@/components/ui/typography';
 import { cn } from '@inflect/ui/lib/cn';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
+import { INHERITED_REACH_CUT_CAP, type InheritedReportCut } from '@/lib/inherited-reach-bounds';
+import { INHERITED_PANEL_CUT_HINT } from '@/lib/inherited-reach-cut-hints';
 
 /**
  * "Coverage from your other frameworks" — the framework Coverage tab's second
@@ -28,6 +31,12 @@ import { useContentText } from '@/lib/content-i18n/use-content-text';
  * Requirements that DO have their own control are left out of the list even
  * when routes reach them — the direct figures above already account for them,
  * and listing them here would bury the requirements this panel is for.
+ *
+ * A cut report names its cut: one `TruncationBanner` per read that stopped at
+ * its bound (`truncatedBy`), each with that bound's own limit, as the
+ * Frameworks list does. A report that says it was cut but names no cause (a
+ * response from before `truncatedBy` existed) keeps the plain lower-bound
+ * notice, which claims no limit it cannot know.
  */
 
 type MappingStrength = 'EQUAL' | 'SUPERSET' | 'SUBSET' | 'INTERSECT' | 'RELATED';
@@ -63,6 +72,11 @@ export interface InheritedCoveragePayload {
     sourceFrameworks: { key: string; name: string; requirements: number }[];
     requirements: InheritedRequirement[];
     truncated: boolean;
+    /**
+     * Which reads stopped at their bound, when `truncated`. Optional on the
+     * wire: an older response carries only `truncated`.
+     */
+    truncatedBy?: readonly InheritedReportCut[];
 }
 
 const STATUS_VARIANT: Record<string, StatusBadgeVariant> = {
@@ -109,6 +123,10 @@ export function InheritedCoveragePanel({
     };
 
     const open = data.requirements.filter((r) => r.status !== 'DIRECT');
+    // Only causes this panel can word, each once, in the bounds' own order.
+    const cuts = (Object.keys(INHERITED_PANEL_CUT_HINT) as InheritedReportCut[]).filter((cut) =>
+        (data.truncatedBy ?? []).includes(cut),
+    );
 
     return (
         <Card density="compact" id="inherited-coverage-panel" data-testid="inherited-coverage-panel">
@@ -118,11 +136,21 @@ export function InheritedCoveragePanel({
                     <p className="text-sm text-content-muted">{t('detail.inherited.description')}</p>
                 </div>
 
-                {data.truncated && (
-                    <InlineNotice variant="warning" data-testid="inherited-coverage-truncated">
-                        <p>{t('detail.inherited.truncated')}</p>
-                    </InlineNotice>
-                )}
+                {data.truncated && cuts.length > 0
+                    ? cuts.map((cut) => (
+                          <div key={cut} data-testid={`inherited-coverage-cut-${cut}`}>
+                              <TruncationBanner
+                                  truncated
+                                  cap={INHERITED_REACH_CUT_CAP[cut]}
+                                  hint={t(INHERITED_PANEL_CUT_HINT[cut])}
+                              />
+                          </div>
+                      ))
+                    : data.truncated && (
+                          <InlineNotice variant="warning" data-testid="inherited-coverage-truncated">
+                              <p>{t('detail.inherited.truncated')}</p>
+                          </InlineNotice>
+                      )}
 
                 {open.length === 0 ? (
                     // Two different absences: nothing reached at all, and

@@ -8,7 +8,10 @@
  *   2. A REQUIREMENT WITH ITS OWN CONTROL IS LEFT OUT, even when routes reach
  *      it: the direct figures above already account for it.
  *   3. NOTHING REACHED IS SAID IN WORDS, not rendered as an empty list.
- *   4. A TRUNCATED REPORT SAYS ITS COUNTS ARE LOWER BOUNDS.
+ *   4. A TRUNCATED REPORT SAYS ITS COUNTS ARE LOWER BOUNDS, AND NAMES ITS CUT:
+ *      one banner per read that stopped (`truncatedBy`), each with that
+ *      bound's own limit and sentence; a cut report naming no cause keeps the
+ *      plain lower-bound notice, and a complete report shows neither.
  *   5. IT ASKS FOR THE RIGHT REPORT: the framework's own route, `inherited-coverage` action.
  */
 import * as React from 'react';
@@ -17,14 +20,18 @@ import { render, screen, within } from '@testing-library/react';
 jest.mock('next-intl', () => {
     const en = require('../../messages/en.json');
     const make = (ns: string) => {
-        const dict = (en as Record<string, unknown>)[ns] ?? {};
+        // A dotted namespace (`common.truncationBanner`) walks down, as next-intl does.
+        const dict = ns.split('.').reduce<unknown>(
+            (o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined),
+            en,
+        ) ?? {};
         const t = (key: string, values?: Record<string, string | number>) => {
             const v = key.split('.').reduce<unknown>(
                 (o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined),
                 dict,
             );
             if (typeof v !== 'string') return key;
-            return values ? v.replace(/\{(\w+)\}/g, (m, name) => (name in values ? String(values[name]) : m)) : v;
+            return values ? v.replace(/\{(\w+)(?:, number)?\}/g, (m, name) => (name in values ? String(values[name]) : m)) : v;
         };
         t.rich = t;
         return t;
@@ -42,6 +49,10 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({
 }));
 
 import { InheritedCoveragePanel } from '@/components/frameworks/InheritedCoveragePanel';
+import { INHERITED_REACH_CUT_CAP } from '@/lib/inherited-reach-bounds';
+
+const en = require('../../messages/en.json');
+const cutHint = (cut: 'MAPPING_EDGES' | 'REQUIREMENTS'): string => en.frameworks.detail.inherited.truncatedBy[cut];
 
 const control = (id: string, code: string | null, name: string) => ({ id, code, name, status: 'IMPLEMENTED' });
 
@@ -165,18 +176,56 @@ describe('InheritedCoveragePanel', () => {
         expect(screen.queryByText('No other framework reaches this one yet')).toBeNull();
     });
 
-    it('says the counts are lower bounds when the report is truncated', () => {
-        payload = report({ truncated: true });
+    it.each(['MAPPING_EDGES', 'REQUIREMENTS'] as const)(
+        'names a report cut at %s, with that bound\'s own limit and sentence',
+        (cut) => {
+            payload = report({ truncated: true, truncatedBy: [cut] });
+            render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="AIUC-1" />);
+
+            const banner = screen.getByTestId(`inherited-coverage-cut-${cut}`);
+            expect(within(banner).getByText(`Showing the first ${INHERITED_REACH_CUT_CAP[cut]} results.`)).toBeTruthy();
+            expect(within(banner).getByText(cutHint(cut))).toBeTruthy();
+            // The named cut replaces the generic notice; it does not sit beside it.
+            expect(screen.queryByTestId('inherited-coverage-truncated')).toBeNull();
+            expect(screen.getAllByTestId('list-truncation-banner')).toHaveLength(1);
+        },
+    );
+
+    it('shows one banner per cut when both reads stopped, in the bounds\' order', () => {
+        payload = report({ truncated: true, truncatedBy: ['REQUIREMENTS', 'MAPPING_EDGES'] });
         render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="AIUC-1" />);
 
-        expect(screen.getByTestId('inherited-coverage-truncated')).toBeTruthy();
+        const banners = screen.getAllByTestId(/^inherited-coverage-cut-/);
+        expect(banners.map((b) => b.getAttribute('data-testid'))).toEqual([
+            'inherited-coverage-cut-MAPPING_EDGES',
+            'inherited-coverage-cut-REQUIREMENTS',
+        ]);
+        expect(within(banners[0]).getByText(cutHint('MAPPING_EDGES'))).toBeTruthy();
+        expect(within(banners[1]).getByText(cutHint('REQUIREMENTS'))).toBeTruthy();
+        expect(screen.queryByTestId('inherited-coverage-truncated')).toBeNull();
     });
 
-    it('shows no truncation notice on a complete report', () => {
-        payload = report();
+    it('keeps the plain lower-bound notice when a cut report names no cause', () => {
+        // An older response: `truncated` and no `truncatedBy`, or an empty one.
+        for (const over of [{ truncated: true }, { truncated: true, truncatedBy: [] }]) {
+            payload = report(over);
+            const { unmount } = render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="AIUC-1" />);
+
+            expect(screen.getByTestId('inherited-coverage-truncated')).toBeTruthy();
+            expect(screen.getByText(en.frameworks.detail.inherited.truncated)).toBeTruthy();
+            // No limit is claimed when the cause is unknown.
+            expect(screen.queryByTestId('list-truncation-banner')).toBeNull();
+            unmount();
+        }
+    });
+
+    it('shows no truncation notice or banner on a complete report', () => {
+        payload = report({ truncatedBy: [] });
         render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="AIUC-1" />);
 
         expect(screen.queryByTestId('inherited-coverage-truncated')).toBeNull();
+        expect(screen.queryByTestId('list-truncation-banner')).toBeNull();
+        expect(screen.queryAllByTestId(/^inherited-coverage-cut-/)).toHaveLength(0);
     });
 
     it('asks the framework route for its inherited-coverage report', () => {

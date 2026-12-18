@@ -3007,11 +3007,66 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestCreateRequ
       },
       "maxItems": 5
     },
+    "primaryRequesterId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "primaryRequesteeId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+    },
     "open": {
       "type": "boolean"
     },
     "notifyByEmail": {
       "type": "boolean"
+    },
+    "firmFields": {
+      "type": "object",
+      "properties": {
+        "1": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "2": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "3": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "maxItems": 10
     }
   },
   "required": [
@@ -3019,7 +3074,7 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestCreateRequ
     "title"
   ],
   "additionalProperties": false,
-  "description": "Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless \`open\` is true; when opening, \`notifyByEmail\` emails the requestees."
+  "description": "Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless \`open\` is true; when opening, \`notifyByEmail\` emails the requestees. \`primaryRequesterId\` and \`primaryRequesteeId\` choose the primary of each side, one of its people; the first of each side when absent."
 }"
 `;
 
@@ -3172,6 +3227,24 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestOpenReques
 }"
 `;
 
+exports[`API contract — per-schema snapshots schema: EvidenceRequestTagRequest 1`] = `
+"{
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    }
+  },
+  "required": [
+    "label"
+  ],
+  "additionalProperties": false,
+  "description": "A tag the firm puts on an evidence request to sort its work; never shown to the client."
+}"
+`;
+
 exports[`API contract — per-schema snapshots schema: EvidenceRequestTransitionRequest 1`] = `
 "{
   "type": "object",
@@ -3266,10 +3339,50 @@ exports[`API contract — per-schema snapshots schema: EvidenceRequestUpdateRequ
         "maxLength": 64
       },
       "maxItems": 5
+    },
+    "primaryRequesterId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "primaryRequesteeId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "firmFields": {
+      "type": "object",
+      "properties": {
+        "1": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "2": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "3": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false,
-  "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones."
+  "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones; \`primaryRequesterId\` / \`primaryRequesteeId\` move a side's primary to one of its people, and a side whose primary is removed takes the next person in order. \`firmFields\` sets the audit firm's request fields, a live value of each named field."
 }"
 `;
 

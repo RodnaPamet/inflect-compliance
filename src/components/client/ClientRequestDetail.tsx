@@ -37,6 +37,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { RequestItemList, type RequestItem } from '@/components/evidence-requests/RequestItemList';
 import { RequestTemplateList } from '@/components/evidence-requests/RequestTemplateList';
 import { RequestHistoryList, RequestPageBody } from '@/components/evidence-requests/RequestPageBody';
+import { RequestPeople } from '@/components/evidence-requests/RequestPeople';
 
 import { CLIENT_STATUS_VARIANT, clientApi, type ClientRequestDetail as Detail } from './client-request-types';
 import {
@@ -210,13 +211,20 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                             {
                                 key: 'requesters',
                                 label: tp('fact.askedBy'),
-                                value: r.requesters.map((p) => p.name ?? tp('someone')).join(', ') || tp('nobody'),
+                                // The primary owner is marked for the client too (4Ui, decision 135).
+                                value: <RequestPeople people={r.requesters} idPrefix="client-request-requesters" />,
                             },
                             {
                                 key: 'requestees',
                                 label: tp('fact.askedOf'),
-                                value: r.requestees.map((p) => p.name ?? tp('someone')).join(', ') || tp('nobody'),
+                                value: <RequestPeople people={r.requestees} idPrefix="client-request-requestees" />,
                             },
+                            // The audit firm's named fields, read only (4Ug, decision 127).
+                            ...(r.firmFields ?? []).map((f) => ({
+                                key: `firm-field-${f.slot}`,
+                                label: f.name,
+                                value: f.value?.label ?? tp('noValue'),
+                            })),
                         ]}
                         factsFooter={
                             r.actions.REASSIGN ? (

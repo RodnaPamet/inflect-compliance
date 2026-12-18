@@ -178,9 +178,10 @@ describe('drafts and the firm side stay out of the client frame', () => {
             expect({ key, present: key in view }).toEqual({ key, present: false });
         }
         // The auditors asking are named, as decision 22 allows (4Ub, decision 108),
-        // and named only: an id and a name.
+        // and named only: an id and a name,
         expect(view.requesters.length).toBeGreaterThan(0);
-        for (const p of view.requesters) expect(Object.keys(p).sort()).toEqual(['id', 'name']);
+        // and whether they are the primary owner, which the client sees (4Ui, decision 135).
+        for (const p of view.requesters) expect(Object.keys(p).sort()).toEqual(['id', 'name', 'primary']);
         // Its history never shows the drafting.
         expect(view.history.map((h) => h.step)).not.toContain('CREATED');
     });

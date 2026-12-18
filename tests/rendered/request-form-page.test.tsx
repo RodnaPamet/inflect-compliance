@@ -119,10 +119,35 @@ describe('the rules', () => {
         expect(requestFormHref('acme', { requestId: 'r-1' })).toBe('/t/acme/audits/requests/r-1/edit');
     });
 
-    it('"Add another" keeps the people and clears the request itself', () => {
+    it('"Add another" keeps the people and their primaries, and clears the request itself', () => {
         expect(
-            nextRequestForm({ title: 'x', description: 'y', dueDate: '2026-12-31', requesterIds: ['a'], requesteeIds: ['b'], auditChecklistItemId: 'c' }),
-        ).toEqual({ title: '', description: '', dueDate: '', requesterIds: ['a'], requesteeIds: ['b'], auditChecklistItemId: '' });
+            nextRequestForm({
+                title: 'x',
+                description: 'y',
+                dueDate: '2026-12-31',
+                requesterIds: ['a'],
+                requesteeIds: ['b'],
+                primaryRequesterId: 'a',
+                primaryRequesteeId: 'b',
+                auditChecklistItemId: 'c',
+                firmValues: { '1': 'v-1', '2': '', '3': '' },
+                tags: ['Stock'],
+            }),
+        ).toEqual({
+            title: '',
+            description: '',
+            dueDate: '',
+            requesterIds: ['a'],
+            requesteeIds: ['b'],
+            // The people's primaries stay with them (4Ui).
+            primaryRequesterId: 'a',
+            primaryRequesteeId: 'b',
+            auditChecklistItemId: '',
+            // The firm's field values are about the request, so they clear too (4Ug).
+            firmValues: { '1': '', '2': '', '3': '' },
+            // So are its tags (4Uh).
+            tags: [],
+        });
     });
 });
 

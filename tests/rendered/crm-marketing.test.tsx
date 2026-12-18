@@ -28,6 +28,11 @@
  *                  its command id while the same message is sent again. The
  *                  frozen audience and the sending figures are the server's
  *                  counts, and a paused campaign says why.
+ *
+ * And a campaign's results (P09.3b): once the audience is frozen, the sending
+ * tab reads the report path and shows the server's buckets, whether they add
+ * up to the frozen audience, why messages were not sent and what the sink
+ * reported; before the freeze it reads no report.
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -158,10 +163,12 @@ import {
     campaignAudiencePath,
     campaignDetailPath,
     campaignRecipientsPath,
+    campaignReportPath,
     marketingListPath,
     segmentsPath,
     subscriptionsPath,
     type CampaignDetailWire,
+    type CampaignReportWire,
     type CampaignWire,
     type DispatchHoldWire,
     type MarketingAccess,
@@ -928,5 +935,108 @@ describe('a campaign’s audience, sending and history', () => {
         expect(document.getElementById('crm-marketing-campaign-sending-remaining')?.textContent).toContain('2');
         fireEvent.click(screen.getByRole('tab', { name: new RegExp(msg('crm.marketing.campaign.tabHistory')) }));
         expect(screen.getByText(msg('crm.marketing.campaign.pauseCode.WORKSPACE_HELD'))).toBeTruthy();
+    });
+});
+
+// ─── A campaign's results (P09.3b) ──────────────────────────────────────
+
+function report(over: Partial<CampaignReportWire> = {}): CampaignReportWire {
+    const zero = (codes: readonly string[]) => codes.map((code) => ({ code, count: 0 }));
+    return {
+        campaignId: 'k-1',
+        status: 'SENT',
+        frozen: 10,
+        eligible: 7,
+        excludedBy: [
+            { reason: 'SUPPRESSED', count: 2 },
+            { reason: 'WITHDRAWN_FOR_PURPOSE', count: 1 },
+        ],
+        buckets: { excluded: 3, queued: 0, sending: 0, awaitingResult: 1, delivered: 4, failed: 1, notSent: 1 },
+        accepted: 6,
+        notSentBy: zero(['RESTRICTED', 'ADDRESS_CHANGED', 'UNSUBSCRIBED_FROM_LIST', 'NO_CONSENT_RECORDED', 'WITHDRAWN_FOR_PURPOSE', 'WITHDRAWN_FROM_EVERY_PURPOSE', 'CAMPAIGN_CANCELLED', 'SUPPRESSED_AT_PROVIDER']).concat([
+            { code: 'SUPPRESSED', count: 0 },
+            { code: 'WITHDRAWN_AT_PROVIDER', count: 1 },
+        ]),
+        delayed: 1,
+        complaints: 0,
+        unsubscribes: 1,
+        reconciles: true,
+        events: {
+            byKind: [
+                { kind: 'DELIVERED', count: 4 },
+                { kind: 'SOFT_BOUNCE', count: 1 },
+                { kind: 'HARD_BOUNCE', count: 1 },
+                { kind: 'COMPLAINT', count: 0 },
+                { kind: 'UNSUBSCRIBED', count: 1 },
+            ],
+            stopped: 1,
+            withdrawn: 1,
+            pending: 0,
+            pendingCap: 1000,
+        },
+        ...over,
+    } as CampaignReportWire;
+}
+
+const REPORT_PATH = campaignReportPath('k-1');
+const sentCampaign = () => detail({ campaign: campaign({ status: 'SENT' }), deliveries: { submitting: 0, accepted: 6, refused: 1, skipped: 0 } });
+const figureOf = (bucket: string) => document.getElementById(`crm-marketing-campaign-results-${bucket}`)?.textContent ?? '';
+
+describe('a campaign’s results', () => {
+    it('shows the server’s buckets for the frozen ten, says they add up, and lists why one message was not sent', () => {
+        mockSwrStore.set(REPORT_PATH, report());
+        renderCampaign(sentCampaign());
+        expect(mockSwrPaths).toContain(REPORT_PATH);
+        expect(figureOf('excluded')).toContain('3');
+        expect(figureOf('delivered')).toContain('4');
+        expect(figureOf('failed')).toContain('1');
+        expect(figureOf('awaitingResult')).toContain('1');
+        expect(document.getElementById('crm-marketing-campaign-results-reconciles')?.textContent).toBe(
+            msg('crm.marketing.campaign.results.reconciles').replace('{frozen}', '10'),
+        );
+        expect(document.getElementById('crm-marketing-campaign-results-unreconciled')).toBeNull();
+        const notSent = document.getElementById('crm-marketing-campaign-results-not-sent')!;
+        expect(within(notSent).getAllByRole('listitem').map((li) => li.getAttribute('data-code'))).toEqual(['WITHDRAWN_AT_PROVIDER']);
+        expect(within(notSent).getByText(msg('crm.marketing.campaign.results.notSentCode.WITHDRAWN_AT_PROVIDER'))).toBeTruthy();
+        const events = document.getElementById('crm-marketing-campaign-results-events')!;
+        expect(within(events).getByText(msg('crm.marketing.campaign.results.eventKind.HARD_BOUNCE'))).toBeTruthy();
+        expect(document.getElementById('crm-marketing-campaign-results-stopped')?.textContent).toBe(
+            msg('crm.marketing.campaign.results.stopped').replace('{count}', '1'),
+        );
+        expect(document.getElementById('crm-marketing-campaign-results-pending')).toBeNull();
+    });
+
+    it('warns when the buckets do not add up to the frozen audience, and says how many reports wait', () => {
+        mockSwrStore.set(REPORT_PATH, report({ reconciles: false, events: { ...report().events, pending: 1000 } }));
+        renderCampaign(sentCampaign());
+        expect(document.getElementById('crm-marketing-campaign-results-unreconciled')?.textContent).toContain(
+            msg('crm.marketing.campaign.results.unreconciled').replace('{frozen}', '10'),
+        );
+        expect(document.getElementById('crm-marketing-campaign-results-pending')?.textContent).toContain(
+            msg('crm.marketing.campaign.results.pendingAtLeast').replace('{count}', '1000'),
+        );
+    });
+
+    it('reads the report again on request', () => {
+        mockSwrStore.set(REPORT_PATH, report());
+        renderCampaign(sentCampaign());
+        click('crm-marketing-campaign-results-reread');
+        expect(mockRereads).toEqual([REPORT_PATH]);
+    });
+
+    it('says nothing was reported before the sink reports, and reads no report before the freeze', () => {
+        mockSwrStore.set(
+            REPORT_PATH,
+            report({ events: { byKind: report().events.byKind.map((k) => ({ ...k, count: 0 })), stopped: 0, withdrawn: 0, pending: 0, pendingCap: 1000 } }),
+        );
+        const view = renderCampaign(sentCampaign());
+        expect(document.getElementById('crm-marketing-campaign-results-events-none')).toBeTruthy();
+        expect(document.getElementById('crm-marketing-campaign-results-stopped')).toBeNull();
+        view.unmount();
+        mockSwrPaths.length = 0;
+        renderCampaign(detail({ campaign: campaign({ status: 'DRAFT', frozenAt: null }), audience: null }));
+        fireEvent.click(screen.getByRole('tab', { name: new RegExp(msg('crm.marketing.campaign.tabSending')) }));
+        expect(document.getElementById('crm-marketing-campaign-results')).toBeNull();
+        expect(mockSwrPaths).not.toContain(REPORT_PATH);
     });
 });

@@ -9,16 +9,78 @@
  * The audit options are the audits the rows belong to.
  */
 import { createTypedFilterDefs, optionsFromEnum } from '@/components/ui/filter/filter-definitions';
-import { CalendarClock, ClipboardList, ListChecks } from 'lucide-react';
+import { CalendarClock, ClipboardList, ListChecks, Star, Tag, Tags, UserCheck } from 'lucide-react';
 
 type T = (key: string, values?: Record<string, unknown>) => string;
 type TGroup = (key: string) => string;
 
-export const REQUEST_FILTER_KEYS = ['audit', 'status', 'overdue'] as const;
+export const REQUEST_FILTER_KEYS = [
+    'audit',
+    'status',
+    'overdue',
+    'field1',
+    'field2',
+    'field3',
+    'tag',
+    'owner',
+    'requestee',
+] as const;
+
+/** The primary owners and primary requestees the rows carry (4Ui), by name. */
+export interface PrimaryPeopleFilter {
+    owners: ReadonlyArray<{ id: string; name: string }>;
+    requestees: ReadonlyArray<{ id: string; name: string }>;
+}
+
+/** One of the firm's named request fields (4Ug): its slot, name and the values the rows hold. */
+export interface FirmFieldFilter {
+    slot: 1 | 2 | 3;
+    name: string;
+    values: ReadonlyArray<{ id: string; label: string }>;
+}
 
 const STATUS_KEYS = ['DRAFT', 'OPEN', 'SUBMITTED', 'RETURNED', 'ACCEPTED', 'CANCELLED'] as const;
 
-export function buildRequestFilters(t: T, tGroup: TGroup, audits: ReadonlyArray<{ id: string; title: string }>) {
+export function buildRequestFilters(
+    t: T,
+    tGroup: TGroup,
+    audits: ReadonlyArray<{ id: string; title: string }>,
+    firmFields: readonly FirmFieldFilter[] = [],
+    tags: ReadonlyArray<{ key: string; label: string }> = [],
+    primaries: PrimaryPeopleFilter = { owners: [], requestees: [] },
+) {
+    // Each side's primary (4Ui, decision 132), from the people the rows carry.
+    const person = (key: 'owner' | 'requestee', people: PrimaryPeopleFilter['owners']) =>
+        people.length === 0
+            ? {}
+            : {
+                  [key]: {
+                      label: t(`evidenceRequests.primary.${key}Filter`),
+                      description: t(`evidenceRequests.primary.${key}FilterDesc`),
+                      group: tGroup('people'),
+                      icon: key === 'owner' ? Star : UserCheck,
+                      options: people.map((p) => ({ value: p.id, label: p.name })),
+                      multiple: true,
+                      resetBehavior: 'clearable' as const,
+                  },
+              };
+    // The firm's named fields (4Ug) filter by the values the rows hold; the
+    // name is the firm's own words, so it is not translated.
+    const field = (slot: 1 | 2 | 3) => {
+        const f = firmFields.find((x) => x.slot === slot);
+        if (!f || f.values.length === 0) return {};
+        return {
+            [`field${slot}`]: {
+                label: f.name,
+                description: t('evidenceRequests.firmFields.filterDesc', { name: f.name }),
+                group: tGroup('attributes'),
+                icon: Tag,
+                options: f.values.map((v) => ({ value: v.id, label: v.label })),
+                multiple: true,
+                resetBehavior: 'clearable' as const,
+            },
+        };
+    };
     return createTypedFilterDefs()({
         audit: {
             label: t('evidenceRequests.filterAudit'),
@@ -47,5 +109,24 @@ export function buildRequestFilters(t: T, tGroup: TGroup, audits: ReadonlyArray<
             multiple: false,
             resetBehavior: 'clearable',
         },
+        ...field(1),
+        ...field(2),
+        ...field(3),
+        // The firm's tags (4Uh), as the rows carry them; any one of those picked.
+        ...(tags.length > 0
+            ? {
+                  tag: {
+                      label: t('evidenceRequests.tags.filter'),
+                      description: t('evidenceRequests.tags.filterDesc'),
+                      group: tGroup('attributes'),
+                      icon: Tags,
+                      options: tags.map((x) => ({ value: x.key, label: x.label })),
+                      multiple: true,
+                      resetBehavior: 'clearable' as const,
+                  },
+              }
+            : {}),
+        ...person('owner', primaries.owners),
+        ...person('requestee', primaries.requestees),
     } as const).filters;
 }

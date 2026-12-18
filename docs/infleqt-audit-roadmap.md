@@ -409,6 +409,18 @@ only the requests asked of their company and a dashboard of them.
 | 121 | (4Uf) Templates can be chosen on the request form as well as on the request page; they are attached when the form is saved, and a file that does not go through is named and can be added again on the request page. |
 | 122 | (4Uf) The copy-forward dialog has a switch, on by default, that brings each request's template files with its copy. |
 | 123 | (4Uf) Downloading a template writes no audit-log row and nobody is shown who downloaded it; the file-egress security ledger still records it, as it does every file that leaves. |
+| 124 | (4Ug) The three request fields are named once for the whole firm and used in every client workspace, so a value means the same across clients. |
+| 125 | (4Ug) Only the firm's owners and admins (partners and managers) name the fields and keep their lists; auditors pick values on requests. |
+| 126 | (4Ug) A field holds one value from its list, or none. A value is retired, never deleted: requests that have it keep it, and it is no longer offered. |
+| 127 | (4Ug) Client users see the values on their list and request page, read only; only the firm sets them. |
+| 128 | (4Uh) Tags belong to each client workspace: typed on a request, and offered again from the tags that workspace's requests already carry, never another client's. |
+| 129 | (4Uh) Tags are the firm's own working labels: client users never see them, on any page. |
+| 130 | (4Uh) Anybody on the firm side doing audit fieldwork puts tags on a request or takes them off, at any status of the request, Accepted and Cancelled included. |
+| 131 | (4Uh) Copying requests forward always brings their tags, with no switch in the dialog. |
+| 132 | (4Ui) A primary owner and a primary requestee are a label and an order only: each is marked and listed first, and the list filters and sorts by them. Every requester and requestee still gets the same emails, bells, My Day entries and "My requests" matches. |
+| 133 | (4Ui) Whenever a side of a request has anybody, exactly one of them is primary: the first person added unless somebody chooses another; when the primary leaves the side, the next person in order becomes primary. |
+| 134 | (4Ui) Only the firm sets the primaries: whoever may edit the request's people, in the form and on the request page. A client user sees them and cannot change them. |
+| 135 | (4Ui) The client sees which requester is the primary owner, as well as the primary requestee. |
 
 ## Rules every step obeys
 

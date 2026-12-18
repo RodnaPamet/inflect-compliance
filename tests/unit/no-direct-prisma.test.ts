@@ -108,6 +108,9 @@ describe('CI Guard: No direct prisma in tenant-scoped code', () => {
         // memberships of the firm's clients from the organization, then each
         // client's figures inside `withTenantDb`, the portfolio drill-downs' shape.
         'firm-dashboard.ts',
+        // Infleqt Audit 4Ug — an audit firm's request fields are organization
+        // rows (no tenantId), read and written by the firm's owners and admins.
+        'firm-request-fields.ts',
         // Epic B — org audit ledger is org-scoped (not tenant-scoped).
         // The `OrgAuditLog` table has no `tenantId`; reads filter on
         // `organizationId` against the global prisma instance. Same

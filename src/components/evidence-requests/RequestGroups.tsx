@@ -21,6 +21,7 @@
  * a reload or a shared link keeps them. Everything here is presentation: the
  * rows come already scoped by the server.
  */
+import type { RequestFirmField } from '@/lib/audit-evidence-requests/firm-fields-shape';
 import { useCallback, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -168,6 +169,21 @@ export function RequestTitleCell({
             )}
             {showDetails && detailsExtra}
         </div>
+    );
+}
+
+/**
+ * The audit firm's named request fields of one request, as one line under its
+ * title (Infleqt Audit 4Ug): "Area: Inventory · Line: Stock". The names and
+ * values are the firm's own words; a field without a value is left out.
+ */
+export function FirmFieldsLine({ fields }: { fields?: ReadonlyArray<RequestFirmField> }) {
+    const set = (fields ?? []).filter((f) => f.value);
+    if (set.length === 0) return null;
+    return (
+        <p className="text-xs text-content-muted wrap-anywhere" data-testid="request-firm-fields">
+            {set.map((f) => `${f.name}: ${f.value!.label}`).join(' · ')}
+        </p>
     );
 }
 

@@ -65,6 +65,18 @@ export async function assertCanUseRequestNotes(ctx: RequestContext, requestId: s
     }
 }
 
+/**
+ * The firm's tags on a request (Infleqt Audit 4Uh, decision 130): put on and
+ * taken off by anybody doing audit fieldwork, at any status of the request.
+ */
+export async function assertCanTagEvidenceRequests(ctx: RequestContext, requestId: string): Promise<void> {
+    assertCanReadEvidenceRequests(ctx);
+    if (!mayDoAuditFieldwork(ctx)) {
+        await recordDenial(ctx, requestId, 'NOT_FIELDWORK');
+        throw forbidden('Only someone doing fieldwork on audits can tag evidence requests.', { reason: 'NOT_FIELDWORK' });
+    }
+}
+
 /** Only a note's author changes or deletes it. */
 export async function assertNoteAuthor(ctx: RequestContext, requestId: string, authorUserId: string): Promise<void> {
     if (!ctx.userId || ctx.userId !== authorUserId) {

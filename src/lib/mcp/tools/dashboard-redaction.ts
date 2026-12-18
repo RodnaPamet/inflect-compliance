@@ -148,11 +148,16 @@ export const ACTIVITY_DOMAIN_ENTITIES = {
         'ReadinessReport',
         // Evidence requests (#6038): a request, its two sides, its evidence
         // links, its numbering, what the client added to it (3b) and the
-        // firm's notes on it (4Ue) and its template files (4Uf). A row names
-        // the entity, id and action only.
+        // firm's notes on it (4Ue), its template files (4Uf) and its tags
+        // (4Uh). A row names the entity, id and action only.
         'AuditEvidenceRequest', 'AuditEvidenceRequestRequester', 'AuditEvidenceRequestRequestee',
         'AuditEvidenceRequestEvidence', 'AuditEvidenceRequestSequence', 'AuditEvidenceRequestClientItem',
-        'AuditEvidenceRequestNote', 'AuditEvidenceRequestTemplate',
+        'AuditEvidenceRequestNote', 'AuditEvidenceRequestTemplate', 'AuditEvidenceRequestTag',
+        // The firm's own request fields and their values (4Ug). They are the
+        // organization's rows and are audited in the org trail, so a tenant
+        // row naming one is not expected; were one written, it is the audit
+        // register's.
+        'AuditFirmRequestField', 'AuditFirmRequestFieldValue',
         // External auditor grants (#6042): what an outside auditor may read.
         // A row names the entity, id and action only.
         'ExternalAuditorGrant', 'ExternalAuditorGrantArea', 'ExternalAuditorGrantCycle',

@@ -21,6 +21,7 @@
 import { randomUUID } from 'crypto';
 import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
+import { previewAndCommitHandoff } from '../helpers/crm-invoice-handoff';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -62,7 +63,6 @@ import { getCrmQuoteSettings, updateCrmQuoteSettings } from '@/app-layer/usecase
 import { createCrmQuote } from '@/app-layer/usecases/crm/quotes';
 import { decideCrmQuoteRevision } from '@/app-layer/usecases/crm/quote-decisions';
 import { getCrmInvoiceIntent, offerCrmInvoiceIntents, type CrmInvoiceIntentView } from '@/app-layer/usecases/crm/invoice-intents';
-import { commitCrmInvoiceHandoff } from '@/app-layer/usecases/crm/invoice-handoffs';
 import { recordCrmInvoiceReference } from '@/app-layer/usecases/crm/invoice-links';
 import {
     checkCrmAccountingConnection,
@@ -358,7 +358,7 @@ function closingAnswer(invoiceId: string, unpaid: string, operations: number, ov
 /** A €7,900 entry handed off to manual books and linked by a typed reference. */
 async function manuallyLinked(finance: RequestContext) {
     const intent = await queued(fixture.kitchenId);
-    await commitCrmInvoiceHandoff(finance, { intentIds: [intent.id], commandId: command() });
+    await previewAndCommitHandoff(finance, { intentIds: [intent.id], commandId: command() });
     const handed = (await getCrmInvoiceIntent(finance, intent.id)).intent;
     const linked = await recordCrmInvoiceReference(finance, intent.id, {
         externalIssuer: 'Manual books',

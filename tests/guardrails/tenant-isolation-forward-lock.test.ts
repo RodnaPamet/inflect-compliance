@@ -66,6 +66,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AuditEvidenceRequestClientItem: 'tests/integration/audit-evidence-request-client-items.test.ts',
     AuditEvidenceRequestNote: 'tests/integration/evidence-request-notes.test.ts',
     AuditEvidenceRequestTemplate: 'tests/integration/evidence-request-templates.test.ts',
+    AuditEvidenceRequestTag: 'tests/integration/evidence-request-tags.test.ts',
     AuditEvidenceRequestSequence: 'tests/integration/audit-evidence-requests.test.ts',
     ExternalAuditorGrant: 'tests/integration/external-auditor-grants.test.ts',
     ExternalAuditorGrantArea: 'tests/integration/external-auditor-grants.test.ts',
@@ -313,6 +314,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CrmMarketingSinkEntry: 'tests/integration/crm-campaign-dispatch.test.ts',
     CrmMarketingSinkAccount: 'tests/integration/crm-campaign-dispatch.test.ts',
     CrmMarketingDispatchState: 'tests/integration/crm-campaign-dispatch.test.ts',
+    // P09.3a — another workspace holding CRM records none of A's sink events,
+    // and A's delivery report counts none of its events.
+    CrmMarketingSinkEvent: 'tests/integration/crm-campaign-outcomes.test.ts',
+    CrmCampaignDeliveryEvent: 'tests/integration/crm-campaign-outcomes.test.ts',
     // P07.3 — another workspace holding CRM issues, reads and reconciles
     // nothing of A's, and its synthetic book holds none of A's invoices.
     CrmInvoiceAttempt: 'tests/integration/crm-invoice-issue.test.ts',
