@@ -7172,7 +7172,7 @@
           "model": "Model",
           "committedNote": "The verdicts are recomputed from the record's raw facts, never read from a stored result.",
           "engineNotEvaluated": "This workspace runs the {engine} engine. No Inspect record covers it: Inspect evaluates the Flue and Tool Runner engines only.",
-          "noPassingRecord": "No committed Inspect record passes for the {engine} engine on the current task set.",
+          "passingRecordMissing": "No committed Inspect record passes for the {engine} engine on the current task set.",
           "unreadable": "The committed Inspect records could not be read, so no record is cited.",
           "engine": {
             "static": "built-in",

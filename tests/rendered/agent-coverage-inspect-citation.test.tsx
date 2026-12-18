@@ -128,7 +128,7 @@ describe('an engine with no record says so, and cites nothing', () => {
     it('an Inspect engine with no passing record for the current task set', () => {
         mockReportWith({ state: 'NO_PASSING_RECORD', engineDriver: 'flue' });
         render(<CoverageTab tenantSlug="acme" agentId="agent-1" />);
-        expect(screen.getByTestId('agent-coverage-inspect-none')).toHaveTextContent(en('noPassingRecord', { engine: 'Flue' }));
+        expect(screen.getByTestId('agent-coverage-inspect-none')).toHaveTextContent(en('passingRecordMissing', { engine: 'Flue' }));
     });
 
     it('an unreadable or unrecognised state cites nothing', () => {

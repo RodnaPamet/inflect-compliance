@@ -109,7 +109,7 @@ export function InspectEvidenceCard({ citation }: { citation: InspectCitationWir
                             {citation.state === 'ENGINE_NOT_EVALUATED'
                                 ? t('engineNotEvaluated', { engine })
                                 : citation.state === 'NO_PASSING_RECORD'
-                                  ? t('noPassingRecord', { engine })
+                                  ? t('passingRecordMissing', { engine })
                                   : t('unreadable')}
                         </p>
                     </InlineNotice>
