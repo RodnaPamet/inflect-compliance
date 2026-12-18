@@ -154,7 +154,14 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # 2026-12-02: raised to OpenSSL 3.5.10-r0 (CVE-2026-107494, QUIC DoS) and given
 # a busybox floor, 1.37.0-r32 with its ssl_client (CVE-2026-140044): both HIGH,
 # against the unchanged base image, and red on main's Trivy scan.
-RUN apk add --no-cache "openssl>=3.5.10-r0" "busybox>=1.37.0-r32" "ssl_client>=1.37.0-r32"
+#
+# 2026-12-18: busybox raised to 1.38.0-r12 (CVE-2026-124747, HIGH, a heap
+# overflow in wget's FTP resume). The base had moved to Alpine 3.25, whose
+# busybox 1.38.0-r9 still satisfied the old 1.37 floor, so the floor stopped
+# doing its job silently. busybox-binsh is named too: it ships from the same
+# source package, Trivy reports it under the same advisory, and a floor on
+# busybox alone does not promise the subpackage moves with it.
+RUN apk add --no-cache "openssl>=3.5.10-r0" "busybox>=1.38.0-r12" "busybox-binsh>=1.38.0-r12" "ssl_client>=1.38.0-r12"
 
 # REMOVE the npm CLI from the runtime image.
 #
