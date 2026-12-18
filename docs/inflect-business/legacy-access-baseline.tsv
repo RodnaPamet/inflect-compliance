@@ -603,6 +603,10 @@ api	audits/evidence-requests/[requestId]	PATCH	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/client-items/[itemId]/download	GET	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/evidence	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/evidence/[evidenceId]	DELETE	ADMIT	ADMIT	ADMIT
+api	audits/evidence-requests/[requestId]/notes	GET	ADMIT	ADMIT	ADMIT
+api	audits/evidence-requests/[requestId]/notes	POST	ADMIT	ADMIT	ADMIT
+api	audits/evidence-requests/[requestId]/notes/[noteId]	PATCH	ADMIT	ADMIT	ADMIT
+api	audits/evidence-requests/[requestId]/notes/[noteId]	DELETE	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/[requestId]/transition	POST	ADMIT	ADMIT	ADMIT
 api	audits/evidence-requests/copy-forward	POST	REFUSE	REFUSE	ADMIT
 api	audits/evidence-requests/export	GET	ADMIT	ADMIT	ADMIT
