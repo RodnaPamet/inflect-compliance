@@ -1,13 +1,16 @@
 /**
- * What CRM's marketing screens share (Inflect Business P09.1b): the shapes the
- * marketing routes answer, the hub's views and scopes read the same way on the
- * server and in the browser, the API paths each one reads, each status's badge
- * tone, and a segment's rules said as words.
+ * What CRM's marketing screens share (Inflect Business P09.1b, P09.2b): the
+ * shapes the marketing routes answer, the hub's views and scopes read the same
+ * way on the server and in the browser, the API paths each one reads, each
+ * status's badge tone, a segment's rules said as words, and a campaign's
+ * decisions, frozen audience and deliveries as its page reads them.
  *
  * Pure, so the server pages and the client islands import the same shapes.
  */
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { CrmAudienceSummary, CrmAudienceRow } from '@/app-layer/usecases/crm/marketing-audience';
+import type { CrmCampaignDetail, CrmCampaignRecipientRow } from '@/app-layer/usecases/crm/campaign-decisions';
+import type { CrmMarketingDispatchStateView } from '@/app-layer/usecases/crm/campaign-dispatch';
 import type { CrmCampaignView } from '@/app-layer/usecases/crm/marketing-campaigns';
 import type {
     CrmConsentedAddSkip,
@@ -26,6 +29,7 @@ import {
     type CrmSegmentAccountStatus,
     type CrmSegmentRules,
 } from '@/lib/crm/marketing-audience';
+import type { CrmCampaignLanguage, CrmCampaignMessage } from '@/lib/crm/campaign-template';
 
 export type MarketingListWire = CrmMarketingListView;
 export type CampaignWire = CrmCampaignView;
@@ -36,6 +40,10 @@ export type AudienceWire = CrmAudienceSummary;
 export type AudienceRowWire = CrmAudienceRow;
 export type SubscriptionAddRowWire = CrmSubscriptionAddRow;
 export type ConsentedAddWire = { list: MarketingListWire; added: number; skipped: Array<{ reason: CrmConsentedAddSkip; count: number }> };
+export type CampaignDetailWire = CrmCampaignDetail;
+export type CampaignRecipientWire = CrmCampaignRecipientRow;
+export type DispatchHoldWire = CrmMarketingDispatchStateView;
+export type CampaignPreviewWire = { revisionId: string; revisionNumber: number; language: CrmCampaignLanguage; message: CrmCampaignMessage };
 
 export { CRM_ACCOUNT_STATUSES, CRM_AUDIENCE_EXCLUSIONS, CRM_MARKETING_LANGUAGES };
 export type { CrmMarketingLanguage, CrmSegmentAccountStatus, CrmSegmentRules };
@@ -87,9 +95,27 @@ export const SUPPRESSION_KIND_VARIANT: Record<(typeof SUPPRESSION_KIND_VALUES)[n
 
 // ─── The hub's location ─────────────────────────────────────────────────
 
-/** The hub's views: a marketer's lists and campaigns, and the suppression list. */
+/** The hub's views: a marketer's lists, the campaigns, and the suppression list. */
 export const MARKETING_VIEWS = ['lists', 'campaigns', 'suppressions'] as const;
 export type MarketingView = (typeof MARKETING_VIEWS)[number];
+
+/**
+ * What a reader may open on the hub, as the server decides it: lists are a
+ * marketer's, campaigns a marketer's or an approver's, the suppression list a
+ * marketer's or a sales manager's.
+ */
+export interface MarketingAccess {
+    marketer: boolean;
+    campaignReader: boolean;
+    suppressionReader: boolean;
+}
+
+/** The views a reader may open, in the hub's order. */
+export function marketingViewsFor(access: MarketingAccess): MarketingView[] {
+    return MARKETING_VIEWS.filter((view) =>
+        view === 'lists' ? access.marketer : view === 'campaigns' ? access.campaignReader : access.suppressionReader,
+    );
+}
 
 /**
  * Each view's second switch: the records in use or the archived ones; for
@@ -99,23 +125,17 @@ export const MARKETING_SCOPES = ['current', 'past'] as const;
 export type MarketingScope = (typeof MARKETING_SCOPES)[number];
 
 /**
- * The view a URL names, among the ones the reader may open. A person who reads
- * only the suppression list (a sales manager who is not a marketer) always
- * lands on it.
+ * The view a URL names, among the ones the reader may open; otherwise the
+ * first one they may. A sales manager who is neither a marketer nor an
+ * approver lands on the suppression list, an approver on the campaigns.
  */
-export function marketingViewOf(raw: string | null | undefined, marketer: boolean): MarketingView {
-    if (!marketer) return 'suppressions';
-    return (MARKETING_VIEWS as readonly string[]).includes(raw ?? '') ? (raw as MarketingView) : 'lists';
+export function marketingViewOf(raw: string | null | undefined, access: MarketingAccess): MarketingView {
+    const views = marketingViewsFor(access);
+    return (views as readonly string[]).includes(raw ?? '') ? (raw as MarketingView) : (views[0] ?? 'suppressions');
 }
 
 export function marketingScopeOf(raw: string | null | undefined): MarketingScope {
     return raw === 'past' ? 'past' : 'current';
-}
-
-const RECORD_ID = /^[A-Za-z0-9_-]{1,64}$/;
-
-export function marketingRecordIdOf(raw: string | null | undefined): string | null {
-    return raw && RECORD_ID.test(raw) ? raw : null;
 }
 
 /** Rows per page of every hub list. */
@@ -260,4 +280,133 @@ const PURPOSE_KEY = /^[a-z][a-z0-9_]{1,39}$/;
 
 export function isPurposeKey(value: string): boolean {
     return PURPOSE_KEY.test(value);
+}
+
+// ─── A campaign (P09.2b) ────────────────────────────────────────────────
+
+/** The codes a return and a cancellation are given with; a unit test holds them to the server's. */
+export const CAMPAIGN_RETURN_CODES = ['CONTENT_CHANGES', 'TEST_SEND_PROBLEM', 'OTHER'] as const;
+export const CAMPAIGN_CANCEL_CODES = ['NO_LONGER_NEEDED', 'CONTENT_ERROR', 'AUDIENCE_ERROR', 'OTHER'] as const;
+/** Why a campaign paused, as the server records it. */
+export const CAMPAIGN_PAUSE_CODES = ['BY_PERSON', 'DISPATCH_STOPPED', 'PROVIDER_UNAVAILABLE', 'WORKSPACE_HELD', 'FORM_NOT_PUBLISHED'] as const;
+export const CAMPAIGN_LANGUAGES = ['bg', 'en'] as const;
+
+/** The steps a person takes on a campaign's page, each one decision of the API. */
+export const CAMPAIGN_ONE_CLICK_DECISIONS = ['SUBMIT', 'WITHDRAW', 'APPROVE', 'PAUSE', 'RESUME'] as const;
+export type CampaignOneClickDecision = (typeof CAMPAIGN_ONE_CLICK_DECISIONS)[number];
+/** The steps that ask first: freezing and starting are said in numbers, a return and a cancellation need a code. */
+export type CampaignAskedStep = 'FREEZE' | 'START' | 'RETURN' | 'CANCEL';
+
+/** The `can` key each one-click decision is offered by. */
+export const CAMPAIGN_DECISION_CAN: Record<CampaignOneClickDecision | 'RETURN' | 'CANCEL' | 'START' | 'ARCHIVE', keyof CampaignDetailWire['can']> = {
+    SUBMIT: 'submit',
+    WITHDRAW: 'withdraw',
+    APPROVE: 'approve',
+    PAUSE: 'pause',
+    RESUME: 'resume',
+    RETURN: 'return',
+    CANCEL: 'cancel',
+    START: 'start',
+    ARCHIVE: 'archive',
+};
+
+type CampaignCan = CampaignDetailWire['can'];
+
+/** A step a person takes from the header: one click, or a step that asks first. */
+export type HeaderStep = { kind: 'decide'; step: CampaignOneClickDecision } | { kind: 'ask'; step: CampaignAskedStep };
+
+/** The steps that move a campaign on, in the order one is chosen as the primary. */
+const CAMPAIGN_FORWARD_STEPS: ReadonlyArray<{ can: keyof CampaignCan; step: HeaderStep }> = [
+    { can: 'approve', step: { kind: 'decide', step: 'APPROVE' } },
+    { can: 'submit', step: { kind: 'decide', step: 'SUBMIT' } },
+    { can: 'freeze', step: { kind: 'ask', step: 'FREEZE' } },
+    { can: 'start', step: { kind: 'ask', step: 'START' } },
+    { can: 'resume', step: { kind: 'decide', step: 'RESUME' } },
+];
+
+/** The other steps, always secondary. */
+const CAMPAIGN_OTHER_STEPS: ReadonlyArray<{ can: keyof CampaignCan; step: HeaderStep }> = [
+    { can: 'return', step: { kind: 'ask', step: 'RETURN' } },
+    { can: 'withdraw', step: { kind: 'decide', step: 'WITHDRAW' } },
+    { can: 'pause', step: { kind: 'decide', step: 'PAUSE' } },
+    { can: 'cancel', step: { kind: 'ask', step: 'CANCEL' } },
+];
+
+/** The steps the person may take now: the primary one, and the rest. */
+export function headerStepsOf(can: CampaignCan): { primary: HeaderStep | null; others: HeaderStep[] } {
+    const forward = CAMPAIGN_FORWARD_STEPS.filter((f) => can[f.can]).map((f) => f.step);
+    return { primary: forward[0] ?? null, others: [...forward.slice(1), ...CAMPAIGN_OTHER_STEPS.filter((o) => can[o.can]).map((o) => o.step)] };
+}
+
+/** A campaign's page, under the tenant. */
+export function campaignPagePath(campaignId: string): string {
+    return `crm/marketing/campaigns/${campaignId}`;
+}
+
+/** The API paths a campaign's page reads. */
+export function campaignDetailPath(campaignId: string): string {
+    return `/crm/marketing/campaigns/${campaignId}/detail`;
+}
+
+export function campaignPreviewPath(campaignId: string, language: CrmCampaignLanguage, revisionId?: string): string {
+    const params = new URLSearchParams({ language });
+    if (revisionId) params.set('revisionId', revisionId);
+    return `/crm/marketing/campaigns/${campaignId}/preview?${params.toString()}`;
+}
+
+export function campaignRecipientsPath(campaignId: string, cursor?: string): string {
+    return `/crm/marketing/campaigns/${campaignId}/recipients${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`;
+}
+
+export const DISPATCH_HOLD_PATH = '/crm/marketing/dispatch-hold';
+
+/** A fresh command id: one per click, or one per opening of a window that may be sent again. */
+export function newCampaignCommandId(prefix: string): string {
+    const c = globalThis.crypto;
+    if (c && typeof c.randomUUID === 'function') return `${prefix}-${c.randomUUID()}`;
+    const bytes = new Uint8Array(16);
+    c.getRandomValues(bytes);
+    return `${prefix}-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** The frozen audience's people left out, with anybody in them, in the order they are asked. */
+export function frozenExclusions(audience: NonNullable<CampaignDetailWire['audience']>): Array<{ reason: string; count: number }> {
+    const order = CRM_AUDIENCE_EXCLUSIONS as readonly string[];
+    return audience.excluded.filter((e) => e.count > 0).sort((a, b) => order.indexOf(a.reason) - order.indexOf(b.reason));
+}
+
+/** Whether a frozen audience's counts add up: every kept person is eligible or counted under one reason. */
+export function frozenAudienceReconciles(audience: NonNullable<CampaignDetailWire['audience']>): boolean {
+    const excluded = audience.excluded.reduce((sum, e) => sum + e.count, 0);
+    return (
+        audience.eligibleCount + excluded === audience.recipientCount &&
+        audience.eligibleByLanguage.bg + audience.eligibleByLanguage.en === audience.eligibleCount
+    );
+}
+
+/**
+ * How a campaign's sending stands against its frozen audience: what was
+ * handed to the sink, what the sink refused, who was left out when it came to
+ * them, and who has not been reached yet. Nothing still to send is never a
+ * negative number: more deliveries than eligible people is reported as such.
+ */
+export function deliveryProgress(
+    eligibleCount: number,
+    deliveries: NonNullable<CampaignDetailWire['deliveries']>,
+): { decided: number; remaining: number; overCounted: boolean } {
+    const decided = deliveries.accepted + deliveries.refused + deliveries.skipped;
+    const started = decided + deliveries.submitting;
+    return { decided, remaining: Math.max(0, eligibleCount - started), overCounted: started > eligibleCount };
+}
+
+/** A content hash shortened for reading (the whole hash is the record). */
+export function shortHash(hash: string | null | undefined): string {
+    return hash ? hash.slice(0, 12) : '';
+}
+
+/** Why a paused campaign is paused, as its latest pause recorded it; null for a code this page does not know. */
+export function campaignPauseCodeOf(decisions: CampaignDetailWire['decisions']): (typeof CAMPAIGN_PAUSE_CODES)[number] | null {
+    const latest = decisions.find((d) => d.kind === 'PAUSE');
+    const code = latest?.decisionCode ?? null;
+    return code && (CAMPAIGN_PAUSE_CODES as readonly string[]).includes(code) ? (code as (typeof CAMPAIGN_PAUSE_CODES)[number]) : null;
 }

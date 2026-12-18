@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * A marketer's campaigns (Inflect Business P09.1b): drafts, each naming one
- * list and, optionally, one of its segments. Opening one shows its audience
- * in a sheet. Nothing here writes or sends a message: a campaign's content,
- * test send and approval come later.
+ * The campaigns (Inflect Business P09.1b, P09.2b), each naming one list and,
+ * optionally, one of its segments, with where it stands. A marketer drafts a
+ * new one; a marketer or an approver opens one on its own page, where its
+ * message, audience, approval and sending are.
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
@@ -18,25 +18,29 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import type { CrmPage } from '../_shared/crm-ui';
 import { LoadMoreFooter } from '../_shared/LoadMoreFooter';
 import { useCrmList } from '../_shared/use-crm-list';
-import { useCrmT } from '../_shared/use-crm-ui';
-import { CampaignSheet } from './CampaignSheet';
-import { CAMPAIGN_STATUS_VARIANT, marketingListPath, type CampaignWire, type MarketingScope } from './marketing-ui';
+import { useCrmHref, useCrmT } from '../_shared/use-crm-ui';
+import { useGuardedPush } from '@/lib/nav/use-guarded-push';
+import { CAMPAIGN_STATUS_VARIANT, campaignPagePath, marketingListPath, type CampaignWire, type MarketingScope } from './marketing-ui';
 import { NewCampaignModal } from './NewCampaignModal';
 
 export function CampaignsView({
     scope,
     initial,
     switches,
-    openCampaign,
-    onOpenCampaign,
+    hold,
+    creates,
 }: {
     scope: MarketingScope;
     initial: { path: string; page: CrmPage<CampaignWire> };
     switches: ReactNode;
-    openCampaign: string | null;
-    onOpenCampaign: (campaignId: string | null) => void;
+    /** The workspace's campaign hold, when there is one. */
+    hold: ReactNode;
+    /** Whether the reader drafts campaigns (a marketer). */
+    creates: boolean;
 }) {
     const t = useCrmT();
+    const href = useCrmHref();
+    const push = useGuardedPush();
     const [creating, setCreating] = useState(false);
 
     const path = marketingListPath('campaigns', scope);
@@ -98,32 +102,41 @@ export function CampaignsView({
                 back: { smart: true },
                 title: t('crm.marketing.title'),
                 description: t('crm.marketing.description'),
-                actions: (
+                actions: creates ? (
                     <Button variant="secondary" icon={<Plus />} onClick={() => setCreating(true)} id="crm-marketing-campaign-new">
                         {t('crm.marketing.campaigns.newCampaign')}
                     </Button>
-                ),
+                ) : undefined,
             }}
             kpis={switches}
             banner={
-                list.failed ? (
-                    <InlineNotice variant="error" id="crm-marketing-campaigns-error">
-                        {t('crm.common.loadFailed')}
-                    </InlineNotice>
-                ) : undefined
+                <>
+                    {hold}
+                    {list.failed && (
+                        <InlineNotice variant="error" id="crm-marketing-campaigns-error">
+                            {t('crm.common.loadFailed')}
+                        </InlineNotice>
+                    )}
+                </>
             }
             table={{
                 data: list.rows,
                 columns,
                 getRowId: (r) => r.id,
-                onRowClick: (row) => onOpenCampaign(row.original.id),
+                onRowClick: (row) => push(href(campaignPagePath(row.original.id))),
                 selectionEnabled: false,
                 'data-testid': 'crm-marketing-campaigns-table',
                 resourceName: (plural) => (plural ? t('crm.marketing.campaigns.resourcePlural') : t('crm.marketing.campaigns.resourceSingular')),
                 emptyState: (
                     <EmptyState
                         title={t(scope === 'past' ? 'crm.marketing.campaigns.emptyPastTitle' : 'crm.marketing.campaigns.emptyTitle')}
-                        description={t(scope === 'past' ? 'crm.marketing.campaigns.emptyPastDesc' : 'crm.marketing.campaigns.emptyDesc')}
+                        description={t(
+                            scope === 'past'
+                                ? 'crm.marketing.campaigns.emptyPastDesc'
+                                : creates
+                                  ? 'crm.marketing.campaigns.emptyDesc'
+                                  : 'crm.marketing.campaigns.emptyApproverDesc',
+                        )}
                     />
                 ),
             }}
@@ -134,12 +147,10 @@ export function CampaignsView({
                     onClose={() => setCreating(false)}
                     onCreated={(created) => {
                         setCreating(false);
-                        list.reload();
-                        onOpenCampaign(created.id);
+                        push(href(campaignPagePath(created.id)));
                     }}
                 />
             )}
-            {openCampaign && <CampaignSheet campaignId={openCampaign} onChanged={list.reload} onClose={() => onOpenCampaign(null)} />}
         </EntityListPage>
     );
 }
