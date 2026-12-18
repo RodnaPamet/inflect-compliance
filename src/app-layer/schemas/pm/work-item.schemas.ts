@@ -132,3 +132,17 @@ export const BulkWorkItemStateSchema = z
     .strict()
     .refine((b) => !b.stateId !== !b.stateCategory, 'Give either stateId or stateCategory.');
 export const BulkWorkItemDueDateSchema = z.object({ workItemIds: BulkIds, dueDate: DateOnly.nullable() }).strict();
+
+// ── A2c: comments, watchers and links ──
+
+export const AddCommentSchema = z.object({ body: itemTextInputSchema(20_000) }).strict();
+export const EditCommentSchema = z.object({ body: itemTextInputSchema(20_000) }).strict();
+
+export const WORK_ITEM_LINK_TYPE_VALUES = ['URL', 'PULL_REQUEST', 'COMMIT'] as const;
+export const AddWorkItemLinkSchema = z
+    .object({
+        type: z.enum(WORK_ITEM_LINK_TYPE_VALUES),
+        location: z.string().trim().min(1).max(2_000),
+        title: z.string().max(500).nullish(),
+    })
+    .strict();

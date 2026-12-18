@@ -1,0 +1,123 @@
+/**
+ * Comments, watchers and links on the PM module's work items (Islestone module
+ * A2c; Islestone's `CommentRepository`, `WorkItemWatcherRepository` and
+ * `WorkItemLinkRepository`, same licensor). Every query carries `tenantId`;
+ * every write records the item's part notice. A comment's body is encrypted
+ * by the manifest (`PmComment`), its document beside its projection.
+ */
+import type { Prisma } from '@prisma/client';
+
+import type { PrismaTx } from '@/lib/db-context';
+import { recordNotice } from '@/lib/pm/live/collector';
+import { buildKeysetWhere, keysetOrderBy, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
+import type { RequestContext } from '@/app-layer/types';
+
+import { itemPartNotices } from './work-item-notices';
+
+/** Watchers and links listed on an item's detail. */
+export const DETAIL_COLLAB_TAKE = 50;
+
+export const COMMENT_ORDER: KeysetOrder = { column: 'createdAt', direction: 'desc', kind: 'date' };
+
+const commentSelect = { id: true, workItemId: true, authorUserId: true, body: true, bodyJson: true, editedAt: true, createdAt: true } as const;
+
+export class CommentRepository {
+    /** A page of an item's live comments, newest first (the caller checks the item). */
+    static async list(db: PrismaTx, ctx: RequestContext, workItemId: string, page: { limit: number; cursor?: CursorPayload }) {
+        return db.pmComment.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                workItemId,
+                deletedAt: null,
+                ...(page.cursor ? (buildKeysetWhere(COMMENT_ORDER, page.cursor) as Prisma.PmCommentWhereInput) : {}),
+            },
+            orderBy: keysetOrderBy(COMMENT_ORDER) as Prisma.PmCommentOrderByWithRelationInput[],
+            take: page.limit + 1,
+            select: commentSelect,
+        });
+    }
+
+    static async get(db: PrismaTx, ctx: RequestContext, workItemId: string, id: string) {
+        return db.pmComment.findFirst({
+            where: { id, workItemId, tenantId: ctx.tenantId, deletedAt: null },
+            select: { id: true, workItemId: true, authorUserId: true, createdAt: true },
+        });
+    }
+
+    /** A new comment by the caller: its item-text document and its projection, together. */
+    static async create(db: PrismaTx, ctx: RequestContext, workItemId: string, text: { body: string; bodyJson: string }) {
+        const row = await db.pmComment.create({
+            data: { tenantId: ctx.tenantId, workItemId, authorUserId: ctx.userId, body: text.body, bodyJson: text.bodyJson },
+            select: commentSelect,
+        });
+        recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+        return row;
+    }
+
+    static async edit(db: PrismaTx, ctx: RequestContext, workItemId: string, id: string, text: { body: string; bodyJson: string }) {
+        const result = await db.pmComment.updateMany({
+            where: { id, workItemId, tenantId: ctx.tenantId, deletedAt: null },
+            data: { body: text.body, bodyJson: text.bodyJson, editedAt: new Date() },
+        });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+        return result;
+    }
+
+    /** Soft: the text stays until the item's purge. */
+    static async softDelete(db: PrismaTx, ctx: RequestContext, workItemId: string, id: string) {
+        const result = await db.pmComment.updateMany({ where: { id, workItemId, tenantId: ctx.tenantId, deletedAt: null }, data: { deletedAt: new Date() } });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('comments', [workItemId]));
+        return result;
+    }
+}
+
+export class WorkItemWatcherRepository {
+    static async list(db: PrismaTx, ctx: RequestContext, workItemId: string) {
+        return db.workItemWatcher.findMany({
+            where: { tenantId: ctx.tenantId, workItemId },
+            orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
+            take: DETAIL_COLLAB_TAKE,
+            select: { userId: true, createdAt: true },
+        });
+    }
+
+    static async add(db: PrismaTx, ctx: RequestContext, workItemId: string, userId: string) {
+        const result = await db.workItemWatcher.createMany({ data: [{ tenantId: ctx.tenantId, workItemId, userId }], skipDuplicates: true });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('watchers', [workItemId]));
+        return result;
+    }
+
+    static async remove(db: PrismaTx, ctx: RequestContext, workItemId: string, userId: string) {
+        const result = await db.workItemWatcher.deleteMany({ where: { tenantId: ctx.tenantId, workItemId, userId } });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('watchers', [workItemId]));
+        return result;
+    }
+}
+
+const linkSelect = { id: true, type: true, location: true, title: true, createdByUserId: true, createdAt: true } as const;
+
+export class WorkItemLinkRepository {
+    static async listByWorkItem(db: PrismaTx, ctx: RequestContext, workItemId: string) {
+        return db.workItemLink.findMany({
+            where: { tenantId: ctx.tenantId, workItemId },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: DETAIL_COLLAB_TAKE,
+            select: linkSelect,
+        });
+    }
+
+    static async link(db: PrismaTx, ctx: RequestContext, workItemId: string, data: { type: string; location: string; title: string | null }) {
+        const row = await db.workItemLink.create({ data: { tenantId: ctx.tenantId, workItemId, createdByUserId: ctx.userId, ...data }, select: linkSelect });
+        recordNotice(db, ctx.tenantId, ...itemPartNotices('links', [workItemId]));
+        return row;
+    }
+
+    /** Delete a link scoped to the item that owns it. */
+    static async unlink(db: PrismaTx, ctx: RequestContext, workItemId: string, linkId: string) {
+        const link = await db.workItemLink.findFirst({ where: { id: linkId, workItemId, tenantId: ctx.tenantId }, select: { id: true, type: true } });
+        if (!link) return null;
+        const result = await db.workItemLink.deleteMany({ where: { id: linkId, workItemId, tenantId: ctx.tenantId } });
+        if (result.count > 0) recordNotice(db, ctx.tenantId, ...itemPartNotices('links', [workItemId]));
+        return link;
+    }
+}

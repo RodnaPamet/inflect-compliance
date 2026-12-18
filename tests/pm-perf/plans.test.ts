@@ -32,6 +32,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { conditionMisses, judgePlans } from './plan-capture';
 import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { LIST_ORDERS, WorkItemRepository, type WorkItemFilters } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { CommentRepository } from '@/app-layer/repositories/pm/WorkItemCollabRepository';
 import { SEEDED } from '../../scripts/pm-seed-scale/work';
 import { bufferBudgetAt, PM_PLAN_CHECKED_QUERIES } from './plan-checked-queries';
 
@@ -80,6 +81,7 @@ const RUNNERS: Record<string, Runner> = {
     'my work: created': (db, c) => list({ createdById: w.heavyUserId, stateCategory: open })(db, c),
     'my work: due soon': (db, c) => list({ assigneeId: w.heavyUserId, due: 'soon' })(db, c),
     'detail: the item': async (db, c) => WorkItemRepository.getById(db, c, await visibleProjects(c, db), w.itemId),
+    'detail: comments': (db, c) => CommentRepository.list(db, c, w.itemId, { limit: 50 }),
     'detail: sub-items': async (db, c) => WorkItemRepository.listSubItems(db, c, await visibleProjects(c, db), w.itemId, { limit: 50 }),
     'detail: the subtree and ancestors': async (db, c) => {
         await WorkItemRepository.liveSubtree(db, c, [w.itemId]);

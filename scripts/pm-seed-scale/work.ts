@@ -15,7 +15,9 @@
  * `STATE_MIX` and `RATIOS`): states by its mix, eight in ten assigned with the
  * assignee drawn by a Zipf rank over the writers (the owner, the heavy
  * member, first), the creator drawn evenly from the writers, half with a due
- * date within 180 days of today. Beside them what the plan checks name: a big
+ * date within 180 days of today, up to four comments each (two on average,
+ * written through the encrypting client so a read decrypts them). Beside them
+ * what the plan checks name: a big
  * project and smaller ones, sub-items two levels deep under every fiftieth
  * item of the big project, and deleted items in groups of ten at the end of
  * one project. Every draw comes from a named stream (`./random.ts`), so the
@@ -278,12 +280,44 @@ export async function ensureWorkItems(tenantId: string, slug: string, count: num
             });
         }
     });
+    await insertComments(tenantId, slug, w, rows);
     // VACUUM as well as ANALYZE: a table just written has no visibility map, so
     // the first plans after a seed would fetch every heap page an index names
     // (2,942 buffers for a list whose settled plan reads 1,369). The nightly
     // checks plans straight after the seed.
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItem"');
     await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."WorkItemLabel"');
+    await prisma.$executeRawUnsafe('VACUUM (ANALYZE) "pm"."PmComment"');
+}
+
+/** Up to four comments on each live item, by writers, after the item was made. */
+async function insertComments(tenantId: string, slug: string, w: World, rows: readonly Row[]): Promise<void> {
+    const rng = stream(slug, 'comments');
+    const data: Array<{ tenantId: string; workItemId: string; authorUserId: string; body: string; bodyJson: string; createdAt: Date }> = [];
+    for (const row of rows) {
+        if (row.deletedAt) continue;
+        const n = rng.int(0, 4);
+        for (let k = 0; k < n; k++) {
+            const text = `Comment ${k + 1} on ${row.title}`;
+            data.push({
+                tenantId,
+                workItemId: row.id,
+                authorUserId: rng.pick(w.writerIds),
+                body: text,
+                bodyJson: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }),
+                createdAt: new Date(row.createdAt.getTime() + (k + 1) * 3_600_000),
+            });
+        }
+    }
+    // Through the client, which encrypts each body under the workspace's own
+    // key, as production does: not the `seed` source, which the encryption
+    // extension writes under the global key (`KEK_BYPASS_SOURCES`).
+    await runWithAuditContext({ tenantId, source: 'pm-seed-scale' }, async () => {
+        for (let at = 0; at < data.length; at += CHUNK) {
+            // guardrail-allow: n+1 — a bulk insert in chunks, once.
+            await prisma.pmComment.createMany({ data: data.slice(at, at + CHUNK) });
+        }
+    });
 }
 
 /** What the work rows promise, as problems (none when they hold). */
@@ -306,6 +340,10 @@ export async function verifyWork(tenantId: string, slug: string, count: number, 
         if (deleted !== deletedCount(count)) problems.push(`${slug} has ${deleted} deleted items, the seed ${deletedCount(count)}`);
         const nested = await prisma.workItem.count({ where: { tenantId, parentId: { not: null } } });
         if (nested === 0) problems.push(`${slug} has no sub-items`);
+        const comments = await prisma.pmComment.count({ where: { tenantId } });
+        if (comments < count) problems.push(`${slug} has ${comments} comments, fewer than one an item on average`);
+        const globalKey = await prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM "pm"."PmComment" WHERE "tenantId" = ${tenantId} AND "body" NOT LIKE 'v2:%'`;
+        if (Number(globalKey[0]?.n ?? 0) > 0) problems.push(`${slug} has comments not under the workspace's own key`);
     }
     return problems;
 }

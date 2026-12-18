@@ -21203,7 +21203,13 @@
       "CRM_AUTOMATION_RULE_STATUS_CHANGED": "CRM idle-deal rule switched on or off",
       "CRM_AUTOMATION_RULE_FIRED": "CRM idle-deal rule created a follow-up",
       "CRM_RULE_TEMPLATE_APPLIED": "CRM rule template applied",
-      "CRM_RULE_TEMPLATE_ROLLED_BACK": "CRM rule template rolled back"
+      "CRM_RULE_TEMPLATE_ROLLED_BACK": "CRM rule template rolled back",
+      "COMMENT_DELETED": "Comment deleted",
+      "COMMENT_MODERATED": "Comment deleted by an administrator",
+      "WORK_ITEM_WATCHER_ADDED": "Work item watcher added",
+      "WORK_ITEM_WATCHER_REMOVED": "Work item watcher removed",
+      "WORK_ITEM_LINKED": "Link added to a work item",
+      "WORK_ITEM_UNLINKED": "Link removed from a work item"
     },
     "entity": {
       "access_review": "Access review",

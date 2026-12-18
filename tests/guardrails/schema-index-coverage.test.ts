@@ -305,6 +305,11 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         justification: "WorkItemRepository.list of one state's items in a project (a board column).",
     },
     {
+        model: 'PmComment',
+        fields: ['tenantId', 'workItemId', 'createdAt'],
+        justification: "repositories/pm/WorkItemCollabRepository.ts::CommentRepository.list pages an item's live comments newest first (A2c).",
+    },
+    {
         model: 'WorkItem',
         fields: ['tenantId', 'parentId', 'sortKey'],
         justification: "WorkItemRepository.listSubItems pages an item's sub-items in manual order; the subtree reads walk it.",
@@ -738,6 +743,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     Label:
         'repositories/pm/LabelRepository.ts lists the workspace\'s and a team\'s labels (equality on tenantId, an optional ' +
         'teamId, ORDER BY sortKey, id, take 500), served by [tenantId, teamId].',
+    WorkItemWatcher:
+        "repositories/pm/WorkItemCollabRepository.ts lists one item's watchers (equality on tenantId and workItemId, ORDER BY "
+        + 'createdAt, userId, take 50), served by [tenantId, workItemId] (A2c).',
+    WorkItemLink:
+        "repositories/pm/WorkItemCollabRepository.ts lists one item's links (equality on tenantId and workItemId, ORDER BY "
+        + 'createdAt DESC, id DESC, take 50), served by [tenantId, workItemId] (A2c).',
     WorkItemRelation:
         "repositories/pm/WorkItemRelationRepository.ts lists one item's relations in each direction (equality on tenantId and "
         + 'fromId, or tenantId and toId, ORDER BY createdAt, id, take 100), served by the unique [tenantId, fromId, type, toId] '
