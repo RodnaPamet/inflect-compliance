@@ -302,6 +302,12 @@ async function pinnedFetch(url: string, init: RequestInit): Promise<Response> {
         // Short-lived: this Agent serves only this one pinned request.
         keepAliveTimeout: 1,
         keepAliveMaxTimeout: 1,
+        // undici's own per-phase timers (300 s each by default) are off: the
+        // caller's deadline (`bounds.deadlineMs`, an AbortSignal over the whole
+        // request) is the one bound. Left on, they cut a 600 s Docling parse
+        // at 300 s whatever its deadline said.
+        headersTimeout: 0,
+        bodyTimeout: 0,
         connect: {
             lookup: (
                 _hostname: string,
