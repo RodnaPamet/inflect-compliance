@@ -171,9 +171,12 @@ describe('an executor that computes a refusal must report one', () => {
             // 71 since `crm-marketing-sink-events` (P09.3a), which refuses
             // nothing: an event another run recorded first is counted as a
             // duplicate, and every effect is recorded.
-            callSites: 71,
+            // 72 since `evidence-request-release` (Infleqt Audit 4Uj), which
+            // refuses nothing: a draft that could not be released is the job
+            // working, recorded on the draft and counted in `failed`.
+            callSites: 72,
             carryingASignal: 15,
-            withoutASignal: 56,
+            withoutASignal: 57,
         });
     });
 

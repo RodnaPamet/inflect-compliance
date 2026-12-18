@@ -781,6 +781,28 @@ executorRegistry.register('evidence-request-due-notification', async (payload) =
     );
 });
 
+// ── evidence-request-release (Infleqt Audit 4Uj, #6453) ──────────────
+
+executorRegistry.register('evidence-request-release', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { processEvidenceRequestReleases } = await import('./evidence-request-release');
+    const { prisma } = await import('@/lib/prisma');
+    const r = await processEvidenceRequestReleases(prisma, {
+        tenantId: payload.tenantId,
+        tz: env.NOTIFICATIONS_TZ,
+    });
+    return makeResult(
+        'evidence-request-release',
+        startedAt,
+        startMs,
+        r.scanned,
+        r.released,
+        r.left,
+        { failed: r.failed, byFailure: r.byFailure },
+    );
+});
+
 // ── client-request-digest (Infleqt Audit 3e part 2, #6240) ───────────
 
 executorRegistry.register('client-request-digest', async (payload) => {

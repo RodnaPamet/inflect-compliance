@@ -2971,6 +2971,26 @@
               "maxLength": 80
             },
             "maxItems": 10
+          },
+          "release": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "on": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "notifyByEmail": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "on",
+              "notifyByEmail"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -2978,7 +2998,7 @@
           "title"
         ],
         "additionalProperties": false,
-        "description": "Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent."
+        "description": "Request evidence from the client for an audit. The caller is always a requester; up to four more may be named, each doing audit fieldwork. Up to five requestees, each able to upload evidence, never a requester. Saved as a draft unless `open` is true; when opening, `notifyByEmail` emails the requestees. `primaryRequesterId` and `primaryRequesteeId` choose the primary of each side, one of its people; the first of each side when absent. A draft may carry `release`, the day (tomorrow or later) it opens by itself as the caller, with or without the opening email."
       },
       "EvidenceRequestImportRequest": {
         "type": "object",
@@ -3116,6 +3136,47 @@
         ],
         "additionalProperties": false,
         "description": "Open drafts of one audit. With `notifyByEmail`, each requestee gets one email listing every request this act opened for them."
+      },
+      "EvidenceRequestReleaseRequest": {
+        "type": "object",
+        "properties": {
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "release": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "on": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "notifyByEmail": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "on",
+              "notifyByEmail"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "requestIds",
+          "release"
+        ],
+        "additionalProperties": false,
+        "description": "Give drafts of one audit a release date, all or none: each opens by itself from 08:00 on that day, as the caller, with or without the opening email. The caller must be able to open each draft now. `release: null` takes the dates off."
       },
       "EvidenceRequestTagRequest": {
         "type": "object",
@@ -3262,10 +3323,30 @@
               }
             },
             "additionalProperties": false
+          },
+          "release": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "on": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "notifyByEmail": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "on",
+              "notifyByEmail"
+            ],
+            "additionalProperties": false
           }
         },
         "additionalProperties": false,
-        "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side's primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm's request fields, a live value of each named field."
+        "description": "A requester changes a draft, open or returned request. Lists of people replace the stored ones; `primaryRequesterId` / `primaryRequesteeId` move a side's primary to one of its people, and a side whose primary is removed takes the next person in order. `firmFields` sets the audit firm's request fields, a live value of each named field. On a draft, `release` sets the day it opens by itself (null takes the date off)."
       },
       "EvidenceReview": {
         "type": "object",
@@ -27537,6 +27618,41 @@
     "/api/t/{tenantSlug}/audits/evidence-requests/open": {
       "post": {
         "summary": "POST /api/t/{tenantSlug}/audits/evidence-requests/open",
+        "description": "Stub entry — this route exists but its request/response schema is not yet published in the machine-readable contract. The path, method, and required path parameters are accurate; the body and success shape are not yet formally documented. See `docs/api-consumer-guide.md`. (The critical-endpoint set carries full request/response/permission/rate-limit entries.)",
+        "tags": [
+          "audits"
+        ],
+        "x-stub": true,
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "tenantSlug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful response. The success schema is not yet published in the contract."
+          },
+          "default": {
+            "description": "Error — see the ErrorResponse envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/t/{tenantSlug}/audits/evidence-requests/release": {
+      "post": {
+        "summary": "POST /api/t/{tenantSlug}/audits/evidence-requests/release",
         "description": "Stub entry — this route exists but its request/response schema is not yet published in the machine-readable contract. The path, method, and required path parameters are accurate; the body and success shape are not yet formally documented. See `docs/api-consumer-guide.md`. (The critical-endpoint set carries full request/response/permission/rate-limit entries.)",
         "tags": [
           "audits"

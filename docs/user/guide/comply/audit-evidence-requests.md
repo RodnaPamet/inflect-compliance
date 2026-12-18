@@ -67,9 +67,22 @@ Click **{{ui:audits.evidenceRequests.panel.new}}** above the list and choose the
 3. Under **{{ui:audits.evidenceRequests.form.labelRequestees}}**, choose one to five people who can upload evidence. Nobody can be on both sides. Once a side has more than one person, choose its **{{ui:audits.evidenceRequests.form.labelPrimaryRequester}}** or **{{ui:audits.evidenceRequests.form.labelPrimaryRequestee}}**: the one who answers for the request. Otherwise it is the first person on that side, and on a new request you are the primary owner.
 4. Under **{{ui:requestTemplates.formSection}}**, choose any files the company should download and fill in, such as a blank workbook, up to ten. They are attached when you save; when you send the request, they are attached first, so the people asked never see it without them. A file that does not go through is named, and you are taken to the request's page to add it again.
 5. In an audit firm, under **{{ui:audits.evidenceRequests.firmFields.formSection}}**, choose a value for each of the firm's request fields, or leave it empty. Only the values the firm offers are listed. Under **{{ui:audits.evidenceRequests.tags.formSection}}**, pick tags your workspace already uses or type new ones, up to ten. A request's tags are changed afterwards on its page.
-6. Click **{{ui:audits.evidenceRequests.form.saveDraft}}** to keep it to yourselves for now, or **{{ui:audits.evidenceRequests.form.request}}** to send it.
+6. Click **{{ui:audits.evidenceRequests.form.saveDraft}}** to keep it to yourselves for now, or **{{ui:audits.evidenceRequests.form.request}}** to send it. To send it later by itself, choose a day under **{{ui:audits.evidenceRequests.release.formSection}}**, choose whether it emails the people asked, and save it as a draft; see [Send drafts on a set day](#send-drafts-on-a-set-day).
 7. Tick **{{ui:audits.evidenceRequests.form.addAnother}}** to stay on the page for the next request, keeping the audit and the people; otherwise you go back to where you started.
 8. When you send it, you are asked whether to email the people asked. **{{ui:audits.evidenceRequests.email.send}}** emails them; **{{ui:audits.evidenceRequests.email.skip}}** does not. Either way they see the request in Inflect. **{{ui:audits.evidenceRequests.email.back}}** sends nothing.
+
+### Send drafts on a set day
+
+A draft can be given a day it is sent by itself: from 08:00 that day it is sent as if you had clicked **{{ui:audits.evidenceRequests.transition.OPEN}}**, in your name, emailing the people asked or not, as you chose. The day is tomorrow or later, within a year; to send a draft today, send it now.
+
+- For one draft, choose the day in the request's form, or on its page under **{{ui:common.ui.moreActions}}** with **{{ui:audits.evidenceRequests.release.scheduleAction}}**.
+- For several drafts of one audit, tick them in that audit's list and click **{{ui:audits.evidenceRequests.release.scheduleAction}}**. Only drafts you could send yourself are scheduled; if one of them cannot be, none is.
+
+The list shows the day under the draft's status. You can schedule a draft only if you could send it now: you are one of its requesters and somebody is asked. Anybody who may change the draft can take the day off.
+
+If on the day it cannot be sent, because nobody is asked, somebody on it can no longer take part, the audit was closed, or you are no longer here to send it, it stays a draft, its day is taken off, and its requesters and you are told on the bell. The request shows **{{ui:audits.evidenceRequests.release.notReleased}}** in the list and the reason on its page. It is not tried again: set a new day or send it.
+
+A request copied to next year's audit never brings its day along.
 
 ### Import requests from a spreadsheet
 

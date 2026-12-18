@@ -5296,6 +5296,43 @@
         "requesteeFilter": "Primary requestee",
         "requesteeFilterDesc": "Requests whose primary requestee is one of these people.",
         "ownerColumn": "Primary owner"
+      },
+      "release": {
+        "title": "Schedule release",
+        "body": "{count, plural, one {# draft opens by itself on the day you choose, from 08:00, as you.} other {# drafts open by themselves on the day you choose, from 08:00, as you.}}",
+        "dateLabel": "Release on",
+        "dateHint": "Tomorrow or later, within a year.",
+        "formHint": "Save the request as a draft and it opens by itself from 08:00 that day, as you. To send it now, leave this empty.",
+        "datePlaceholder": "Pick a day",
+        "formSection": "Release",
+        "emailLabel": "When it opens",
+        "email": {
+          "send": "Email the people asked",
+          "skip": "No email; the bell still rings"
+        },
+        "schedule": "Schedule",
+        "scheduleAction": "Schedule release",
+        "change": "Change release date",
+        "clear": "Take release date off",
+        "scheduled": "{count, plural, one {# release scheduled} other {# releases scheduled}}",
+        "cleared": "Release date taken off",
+        "nothingToSchedule": "Only drafts you may send can be scheduled.",
+        "fact": "Release on",
+        "factValueEmail": "{date}, with email, scheduled by {name}",
+        "factValueQuiet": "{date}, without email, scheduled by {name}",
+        "none": "Not scheduled",
+        "someone": "someone",
+        "chip": "Releases {date}",
+        "notReleased": "Not released",
+        "failedTitle": "Not released on {date}",
+        "failure": {
+          "SCHEDULER_NOT_A_MEMBER": "The person who scheduled it is no longer in this workspace. Check it, then schedule it again or send it.",
+          "SCHEDULER_NOT_ACTIVE": "The person who scheduled it is no longer active here. Check it, then schedule it again or send it.",
+          "SCHEDULER_MAY_NOT_OPEN": "The person who scheduled it could no longer send it. Somebody who asks for it can schedule it again or send it.",
+          "NO_REQUESTEE": "Nobody was asked to answer it. Name somebody, then schedule it again or send it.",
+          "PEOPLE_NOT_ELIGIBLE": "Somebody on it could no longer take part. Check the people, then schedule it again or send it.",
+          "AUDIT_READ_ONLY": "Its audit was completed or cancelled."
+        }
       }
     },
     "auditorsMoved": {
@@ -20230,7 +20267,8 @@
       "EVIDENCE_REQUEST_COLLEAGUES_ADDED": "Client added colleagues",
       "EVIDENCE_REQUEST_DUE_WEEK": "Evidence request due in one week",
       "EVIDENCE_REQUEST_DUE_DAY": "Evidence request due tomorrow",
-      "EVIDENCE_REQUEST_DUE_TODAY": "Evidence request due today"
+      "EVIDENCE_REQUEST_DUE_TODAY": "Evidence request due today",
+      "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released"
     }
   },
   "auditCodes": {
@@ -20989,7 +21027,10 @@
       "EVIDENCE_REQUEST_TEMPLATE_ADDED": "Template file attached to an evidence request",
       "EVIDENCE_REQUEST_TEMPLATE_REMOVED": "Template file removed from an evidence request",
       "EVIDENCE_REQUEST_TAG_ADDED": "Tag put on an evidence request",
-      "EVIDENCE_REQUEST_TAG_REMOVED": "Tag taken off an evidence request"
+      "EVIDENCE_REQUEST_TAG_REMOVED": "Tag taken off an evidence request",
+      "EVIDENCE_REQUEST_RELEASE_SCHEDULED": "Release date set on an evidence request",
+      "EVIDENCE_REQUEST_RELEASE_CLEARED": "Release date taken off an evidence request",
+      "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released on its date"
     },
     "entity": {
       "access_review": "Access review",
@@ -22252,7 +22293,8 @@
       "EVIDENCE_REQUEST_COLLEAGUES_ADDED": "The client added people to answer {label}.",
       "EVIDENCE_REQUEST_DUE_WEEK": "{label} is due in one week.",
       "EVIDENCE_REQUEST_DUE_DAY": "{label} is due tomorrow.",
-      "EVIDENCE_REQUEST_DUE_TODAY": "{label} is due today."
+      "EVIDENCE_REQUEST_DUE_TODAY": "{label} is due today.",
+      "EVIDENCE_REQUEST_RELEASE_FAILED": "{label} was not released on its date. Open it to see why."
     }
   },
   "agentMetrics": {

@@ -421,6 +421,13 @@ only the requests asked of their company and a dashboard of them.
 | 133 | (4Ui) Whenever a side of a request has anybody, exactly one of them is primary: the first person added unless somebody chooses another; when the primary leaves the side, the next person in order becomes primary. |
 | 134 | (4Ui) Only the firm sets the primaries: whoever may edit the request's people, in the form and on the request page. A client user sees them and cannot change them. |
 | 135 | (4Ui) The client sees which requester is the primary owner, as well as the primary requestee. |
+| 136 | (4Uj) A release is the act of the person who scheduled it: the release job opens the draft as them, their authority read again on the day. If they have left, or can no longer open it, it stays a draft and its owners are told why. |
+| 137 | (4Uj) A release date is a calendar day. The draft opens from 08:00 on that day in the deployment's notification time zone (Europe/Sofia), the hour the due reminders run. The earliest is tomorrow; a draft wanted today is opened now. |
+| 138 | (4Uj) A release that cannot be done on its day (nobody asked, somebody no longer able to take part, the audit closed, the scheduler gone) is not retried: the draft stays a draft, its date is cleared, the day and the reason are kept on it, and its requesters and the scheduler hear of it on the bell. Setting a new date is a person's act. |
+| 139 | (4Uj) Whether the release emails the people asked is chosen when it is scheduled, as the Open dialog asks; the bell rings either way. Email is the default. |
+| 140 | (4Uj) Only somebody who could open a draft now may schedule it (the same rule as Open, asked when it is set and again on the day). Anybody who may edit the draft may take the date off. |
+| 141 | (4Uj) A release date is set in the new and edit request form, on the request page (schedule, change, take off), and for many drafts of one audit at once from the list. |
+| 142 | (4Uj) Copying a request forward never copies its release date: a date belongs to one year's fieldwork. |
 
 ## Rules every step obeys
 

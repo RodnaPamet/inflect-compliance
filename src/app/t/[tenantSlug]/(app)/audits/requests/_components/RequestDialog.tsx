@@ -8,6 +8,7 @@
  * secondary or ghost, before it. Sharing one dialog keeps every such question
  * on one primary button (`primary-secondary-ratio`).
  */
+import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,7 @@ export function RequestDialog({
     body,
     error,
     text,
+    fields,
     secondary,
     primary,
     busy,
@@ -41,6 +43,8 @@ export function RequestDialog({
     error?: string;
     /** A reason or note to write before the primary action. */
     text?: DialogText;
+    /** Other fields the question asks (a release date, 4Uj). */
+    fields?: ReactNode;
     /** Shown before the primary action, after Back. */
     secondary?: { label: string; onClick: () => void; id: string };
     primary: { label: string; onClick: () => void; disabled?: boolean; id: string };
@@ -83,6 +87,7 @@ export function RequestDialog({
                         />
                     </FormField>
                 )}
+                {fields && <div className={body ? 'mt-default' : undefined}>{fields}</div>}
             </Modal.Body>
             <Modal.Actions>
                 <Button variant="ghost" size="sm" onClick={onClose} disabled={busy} id={`${idPrefix}-back`}>

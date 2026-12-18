@@ -58,6 +58,7 @@ import { cn } from '@inflect/ui/lib/cn';
 import { checklistPromptText } from '@/app/t/[tenantSlug]/(app)/audits/_lib/checklist-prompt';
 
 import { EmailChoiceModal } from './EmailChoiceModal';
+import { ReleaseFields, type ReleaseValue } from './ReleaseFields';
 import {
     NO_FIRM_FIELD_PICKS,
     RequestFormFirmFields,
@@ -134,6 +135,8 @@ interface FormState {
     firmValues: FirmFieldPicks;
     /** Tags typed or picked for a new request (4Uh); an edit changes them on the request page. */
     tags: string[];
+    /** A draft's release date (4Uj): the day it opens by itself; none while `on` is null. */
+    release: ReleaseValue;
 }
 
 const EMPTY: FormState = {
@@ -147,7 +150,27 @@ const EMPTY: FormState = {
     auditChecklistItemId: '',
     firmValues: NO_FIRM_FIELD_PICKS,
     tags: [],
+    release: { on: null, notifyByEmail: true },
 };
+
+/**
+ * What a save sends for the release date (4Uj): a new draft its chosen day;
+ * an edited draft only a change (a new day, a new email choice, or none), so
+ * saving an unrelated change leaves the schedule, and who made it, alone.
+ * Exported for tests.
+ */
+export function releaseBody(
+    form: ReleaseValue,
+    existing: { status: string; release?: { on: string; notifyByEmail: boolean } | null } | null,
+): { release?: { on: string; notifyByEmail: boolean } | null } {
+    const chosen = form.on ? { on: form.on, notifyByEmail: form.notifyByEmail } : null;
+    if (!existing) return chosen ? { release: chosen } : {};
+    if (existing.status !== 'DRAFT') return {};
+    const before = existing.release ?? null;
+    if (!chosen) return before ? { release: null } : {};
+    if (before && before.on === chosen.on && before.notifyByEmail === chosen.notifyByEmail) return {};
+    return { release: chosen };
+}
 
 /** A request's field values as the form holds them. */
 function picksOf(r: EvidenceRequestRow): FirmFieldPicks {
@@ -237,6 +260,9 @@ export function RequestFormPage({
             auditChecklistItemId: existing.checklistItem?.id ?? '',
             firmValues: picksOf(existing),
             tags: [],
+            release: existing.release
+                ? { on: existing.release.on, notifyByEmail: existing.release.notifyByEmail }
+                : { on: null, notifyByEmail: true },
         });
     }, [existing]);
 
@@ -276,6 +302,8 @@ export function RequestFormPage({
             ...(primaryRequestee ? { primaryRequesteeId: primaryRequestee } : {}),
             firmFields: firmFieldsBody(firmFields, form.firmValues, editing && existing ? picksOf(existing) : null),
             ...(!editing && form.tags.length > 0 ? { tags: form.tags } : {}),
+            // A release date belongs to a draft (4Uj): never sent with "Request", which opens it now.
+            ...(extra.open === true ? {} : releaseBody(form.release, editing ? (existing ?? null) : null)),
             ...extra,
         };
     }
@@ -470,6 +498,19 @@ export function RequestFormPage({
                             </FormSection>
                         )}
 
+                        {/* A release date (4Uj): for a new request saved as a draft, or a draft. */}
+                        {(!editing || existing?.status === 'DRAFT') && (
+                            <FormSection eyebrow={t('evidenceRequests.release.formSection')} data-testid="evidence-request-form-release">
+                                <ReleaseFields
+                                    idPrefix="evidence-request-form-release"
+                                    value={form.release}
+                                    onChange={(next) => update('release', next)}
+                                    hint={editing ? undefined : t('evidenceRequests.release.formHint')}
+                                    clearable
+                                />
+                            </FormSection>
+                        )}
+
                         <FormSection eyebrow={t('evidenceRequests.form.sectionPeople')} data-testid="evidence-request-form-people">
                             <FormField label={t('evidenceRequests.form.labelRequesters')} hint={t('evidenceRequests.form.requestersHint')}>
                                 <UserCombobox
@@ -559,7 +600,8 @@ export function RequestFormPage({
                                 type={editing ? 'submit' : 'button'}
                                 variant="primary"
                                 size="sm"
-                                disabled={!canSave}
+                                // A new request with a release date is saved as a draft (4Uj).
+                                disabled={!canSave || (!editing && !!form.release.on)}
                                 onClick={editing ? undefined : request}
                                 id={editing ? 'evidence-request-save' : 'evidence-request-request'}
                             >

@@ -224,6 +224,13 @@ export interface EvidenceRequestDueNotificationPayload {
     tenantId?: string;
 }
 
+/** Infleqt Audit 4Uj — open drafts on their release date, as their scheduler (#6453) */
+export interface EvidenceRequestReleasePayload {
+    /** Optional: scope the run to a single tenant. Omit for the
+     *  system-wide hourly run. */
+    tenantId?: string;
+}
+
 /** Infleqt Audit 3e part 2 — the Monday summary email to client users (#6240) */
 export interface ClientRequestDigestPayload {
     /** Optional: scope the run to a single tenant. Omit for the
@@ -1057,6 +1064,7 @@ export interface JobPayloadMap {
     'task-due-notification': TaskDueNotificationPayload;
     'evidence-request-due-notification': EvidenceRequestDueNotificationPayload;
     'client-request-digest': ClientRequestDigestPayload;
+    'evidence-request-release': EvidenceRequestReleasePayload;
     'sharepoint-delta-sync': SharePointDeltaSyncPayload;
     'sharepoint-delta-sync-dispatch': SharePointDeltaSyncDispatchPayload;
     'sharepoint-policy-pull': SharePointPolicyPullPayload;
@@ -1954,6 +1962,15 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnFail: 500,
     },
     'evidence-request-due-notification': {
+        attempts: 2,
+        backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: 200,
+        removeOnFail: 500,
+    },
+    'evidence-request-release': {
+        // A retry is safe: each opening asks that the draft is still the one
+        // its scheduler dated for today, and a failure is recorded only on a
+        // draft still carrying the same date.
         attempts: 2,
         backoff: { type: 'exponential', delay: 5000 },
         removeOnComplete: 200,

@@ -13,6 +13,8 @@
  *   Submit  → an optional note, then POST …/transition
  *   Return / Reopen → a reason (required), then POST …/transition
  *   Accept / Cancel → a confirmation, then POST …/transition
+ *   Schedule / change release (4Uj) → a day and the email choice, then POST …/release
+ *   Take release off (4Uj) → POST …/release with `release: null`
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -23,6 +25,7 @@ import { useToast } from '@/components/ui/hooks';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { EmailChoiceModal } from './EmailChoiceModal';
+import { ReleaseModal } from './ReleaseFields';
 import { RequestDialog } from './RequestDialog';
 import {
     EVIDENCE_REQUESTS_ENDPOINT,
@@ -76,6 +79,7 @@ export function RequestActions({
     const apiUrl = useTenantApiUrl();
     const [busy, setBusy] = useState(false);
     const [askEmail, setAskEmail] = useState(false);
+    const [askRelease, setAskRelease] = useState(false);
     const [textStep, setTextStep] = useState<TextStep | null>(null);
     const [confirmStep, setConfirmStep] = useState<ConfirmStep | null>(null);
     const [text, setText] = useState('');
@@ -99,8 +103,11 @@ export function RequestActions({
                 toast.error(message);
                 return false;
             }
-            const data = (await res.json()) as EvidenceRequestRow | { opened: EvidenceRequestRow[] };
-            const row = 'opened' in data ? data.opened[0] : data;
+            const data = (await res.json()) as
+                | EvidenceRequestRow
+                | { opened: EvidenceRequestRow[] }
+                | { requests: EvidenceRequestRow[] };
+            const row = 'opened' in data ? data.opened[0] : 'requests' in data ? data.requests[0] : data;
             if (row) onChanged(row);
             return true;
         } catch {
@@ -115,6 +122,14 @@ export function RequestActions({
         if (await post(`${EVIDENCE_REQUESTS_ENDPOINT}/open`, { requestIds: [request.id], notifyByEmail })) {
             setAskEmail(false);
             toast.success(t('evidenceRequests.email.opened', { count: 1 }));
+        }
+    }
+
+    /** Schedule (or, with null, take off) this draft's release (4Uj). */
+    async function setRelease(release: { on: string; notifyByEmail: boolean } | null) {
+        if (await post(`${EVIDENCE_REQUESTS_ENDPOINT}/release`, { requestIds: [request.id], release })) {
+            setAskRelease(false);
+            toast.success(release ? t('evidenceRequests.release.scheduled', { count: 1 }) : t('evidenceRequests.release.cleared'));
         }
     }
 
@@ -167,18 +182,58 @@ export function RequestActions({
                           }
                         : undefined
                 }
-                overflow={layout.overflow.map(
-                    (entry): ActionClusterOverflowItem =>
-                        entry === 'EDIT'
-                            ? { label: t('evidenceRequests.detail.edit'), onClick: () => onEdit?.(), id: 'evidence-request-edit' }
-                            : {
-                                  label: t(`evidenceRequests.transition.${entry}`),
-                                  onClick: () => start(entry),
+                overflow={[
+                    ...layout.overflow.map(
+                        (entry): ActionClusterOverflowItem =>
+                            entry === 'EDIT'
+                                ? { label: t('evidenceRequests.detail.edit'), onClick: () => onEdit?.(), id: 'evidence-request-edit' }
+                                : {
+                                      label: t(`evidenceRequests.transition.${entry}`),
+                                      onClick: () => start(entry),
+                                      disabled: busy,
+                                      id: `evidence-request-${entry.toLowerCase()}`,
+                                      tone: entry === 'CANCEL' ? 'destructive' : 'default',
+                                  },
+                    ),
+                    // A release date (4Uj): offered to whoever may open the draft now.
+                    ...(request.actions.transitions.includes('OPEN')
+                        ? [
+                              {
+                                  label: request.release
+                                      ? t('evidenceRequests.release.change')
+                                      : t('evidenceRequests.release.scheduleAction'),
+                                  onClick: () => {
+                                      setError('');
+                                      setAskRelease(true);
+                                  },
                                   disabled: busy,
-                                  id: `evidence-request-${entry.toLowerCase()}`,
-                                  tone: entry === 'CANCEL' ? 'destructive' : 'default',
+                                  id: 'evidence-request-release',
                               },
-                )}
+                          ]
+                        : []),
+                    ...(request.release && request.actions.edit
+                        ? [
+                              {
+                                  label: t('evidenceRequests.release.clear'),
+                                  onClick: () => void setRelease(null),
+                                  disabled: busy,
+                                  id: 'evidence-request-release-clear',
+                              },
+                          ]
+                        : []),
+                ]}
+            />
+
+            <ReleaseModal
+                // A fresh dialog each time it opens, starting from the draft's release.
+                key={askRelease ? `open:${request.release?.on ?? ''}` : 'closed'}
+                open={askRelease}
+                count={1}
+                initial={request.release ?? null}
+                busy={busy}
+                error={error}
+                onSchedule={(release) => void setRelease(release)}
+                onClose={() => setAskRelease(false)}
             />
 
             <EmailChoiceModal

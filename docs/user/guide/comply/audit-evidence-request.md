@@ -58,6 +58,8 @@ To take back a link, click **{{ui:audits.evidenceRequests.evidence.unlink}}**. Y
 
 Click **{{ui:audits.evidenceRequests.transition.OPEN}}**. You are asked whether to email the people asked: **{{ui:audits.evidenceRequests.email.send}}** or **{{ui:audits.evidenceRequests.email.skip}}**.
 
+To send it later by itself, choose **{{ui:audits.evidenceRequests.release.scheduleAction}}** under **{{ui:common.ui.moreActions}}**, pick the day and whether it emails the people asked, and click **{{ui:audits.evidenceRequests.release.schedule}}**. The day shows under **{{ui:audits.evidenceRequests.release.fact}}**, and from 08:00 that day the draft is sent in your name. **{{ui:audits.evidenceRequests.release.change}}** moves it; **{{ui:audits.evidenceRequests.release.clear}}** keeps it a draft. If it could not be sent on its day, the page says why. See [Send drafts on a set day](audit-evidence-requests.md#send-drafts-on-a-set-day).
+
 ### Attach templates
 
 While the request is a draft, open or returned, a requester can attach up to ten files for the company to download and fill in, such as a blank workbook. On the **{{ui:requestPage.tabs.documents}}** tab, under **{{ui:requestTemplates.heading}}**, choose a file and click **{{ui:requestTemplates.attach}}**; click **{{ui:requestTemplates.remove}}** to take one away, and you have a few seconds to click **{{ui:requestTemplates.undo}}**. The company's users see the templates on their own page of the request. A file still waiting for its virus check is named but cannot be opened yet. Once the request is submitted or accepted its templates no longer change. When requests are copied to next year's audit, **{{ui:requestTemplates.copyLabel}}** brings their templates along.
