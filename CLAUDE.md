@@ -6184,8 +6184,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   reader of the suppression list (`isCrmSuppressionReader`: a marketer or a
   `crm.team_manage` holder, in person). `crm/marketing` is one hub whose view
   (lists, campaigns, suppressions), scope (in use or archived; for stops, in
-  force or every fact) and open campaign live in the URL; a sales manager who
-  is not a marketer sees the suppression view alone, and Lift is offered only
+  force or every fact) live in the URL; a reader sees the views the server
+  lets them read (`MarketingAccess`: a sales manager who is neither a
+  marketer nor an approver sees the suppression view alone), and Lift is offered only
   to a `crm.team_manage` person (`mayLiftCrmSuppression`) and only on a stop
   that decides now. `crm/marketing/lists/[listId]` is a marketer's: the
   audience (counts by reason, eligible people a page at a time, masked
@@ -6266,6 +6267,29 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `CRM_CAMPAIGN_DISPATCH_ACTIVE` is the brake (START and RESUME 409
   `CRM_CAMPAIGN_DISPATCH_STOPPED`, a sending campaign pauses
   `DISPATCH_STOPPED`). Only the simulated sink receives anything (U06).
+  The screens (P09.2b): a campaign is its own page,
+  `crm/marketing/campaigns/[campaignId]`, for a campaign reader (a marketer
+  or an approver, in person); the hub's campaign list opens it, and an
+  approver who is not a marketer sees the campaigns alone. The header offers
+  each step as the read's `can` says, the first of approve, submit, freeze,
+  start and resume as the ONE primary (`headerStepsOf` in `marketing-ui.ts`),
+  return, withdraw, pause and cancel beside it; freeze, start, return and
+  cancel ask first (freezing says how many can be reached now, starting how
+  many will be written to, a return or cancellation takes a code from the
+  closed list). Every step names the version on screen and a command id; a
+  stale refusal reads the campaign again and asks the person to act again.
+  The tabs are the message (the server's preview in either language, its
+  links and test sends; the editor writes both languages, a published form
+  and its page, a review page, checks them as the server does and shows the
+  server's problems by part, keeping one command id while the message is
+  the same), the audience (live before the freeze, for a marketer only;
+  then the frozen counts by reason and the recipients a page at a time, a
+  person since made private unnamed), sending (the frozen eligible count
+  against what the sink took, refused or skipped, never a negative
+  remainder, and why a paused campaign paused) and every decision and
+  revision. The workspace's hold is shown above every marketing view and
+  page, its release offered only where the read's `canRelease` says.
+  Nothing on the pages sends a message to anybody.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

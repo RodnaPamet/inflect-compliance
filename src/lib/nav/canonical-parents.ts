@@ -319,6 +319,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // P09.1b: marketing is reached from the CRM home, a list from marketing.
     '/crm/marketing': { href: '/crm', labelKey: 'parentLabels.crmHome' },
     '/crm/marketing/lists/[listId]': { href: '/crm/marketing', labelKey: 'parentLabels.crmMarketing' },
+    '/crm/marketing/campaigns/[campaignId]': { href: '/crm/marketing', labelKey: 'parentLabels.crmMarketing' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).

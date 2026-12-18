@@ -1,28 +1,31 @@
 'use client';
 
 /**
- * CRM marketing's hub (Inflect Business P09.1b): a marketer's lists and draft
- * campaigns, and the suppression list, one view at a time. The view, its
- * scope (in use or archived; for stops, in force or every fact) and the open
- * campaign live in the URL, written with `replaceState`, so a reload or a
- * shared link opens the same thing.
+ * CRM marketing's hub (Inflect Business P09.1b, P09.2b): a marketer's lists,
+ * the campaigns, and the suppression list, one view at a time. The view and
+ * its scope (in use or archived; for stops, in force or every fact) live in
+ * the URL, written with `replaceState`, so a reload or a shared link opens the
+ * same thing. A campaign opens on its own page.
  *
- * A person who reads only the suppression list (a sales manager who is not a
- * marketer) sees that view alone, without the switch.
+ * Each reader sees the views the server lets them open (`MarketingAccess`):
+ * a sales manager who reads only the suppression list sees it alone, without
+ * the switch. Above every view, the workspace's campaign hold, when there is
+ * one, with its release for a sales manager.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import type { CrmPage } from '../_shared/crm-ui';
 import { useCrmT } from '../_shared/use-crm-ui';
 import { CampaignsView } from './CampaignsView';
+import { DispatchHoldBanner } from './DispatchHoldBanner';
 import { ListsView } from './ListsView';
 import { SuppressionsView } from './SuppressionsView';
 import {
     MARKETING_SCOPES,
-    MARKETING_VIEWS,
-    marketingRecordIdOf,
     marketingScopeOf,
     marketingViewOf,
+    marketingViewsFor,
+    type MarketingAccess,
     type CampaignWire,
     type MarketingListWire,
     type MarketingScope,
@@ -39,8 +42,6 @@ export type MarketingFirstPage =
 export interface MarketingLocation {
     view: MarketingView;
     scope: MarketingScope;
-    /** The campaign open in its sheet (campaigns view only). */
-    campaign: string | null;
 }
 
 interface Props {
@@ -48,31 +49,25 @@ interface Props {
     /** The API path the server read `initial` with. */
     initialPath: string;
     initialLocation: MarketingLocation;
-    /** Holds `crm.campaigns_manage` in person: sees lists and campaigns. */
-    marketer: boolean;
+    /** Which views the reader may open. */
+    access: MarketingAccess;
     /** Holds `crm.team_manage` in person: may lift a stop. */
     liftsSuppressions: boolean;
 }
 
-function readLocation(marketer: boolean): MarketingLocation {
+function readLocation(access: MarketingAccess): MarketingLocation {
     const params = new URLSearchParams(window.location.search);
-    const view = marketingViewOf(params.get('view'), marketer);
-    return {
-        view,
-        scope: marketingScopeOf(params.get('scope')),
-        campaign: view === 'campaigns' ? marketingRecordIdOf(params.get('campaign')) : null,
-    };
+    return { view: marketingViewOf(params.get('view'), access), scope: marketingScopeOf(params.get('scope')) };
 }
 
-/** Writes the location back; the lists, records in use and no open campaign leave the URL bare. */
+/** Writes the location back; the lists and records in use leave the URL bare. */
 function writeLocation(next: MarketingLocation): void {
     const url = new URL(window.location.href);
     if (next.view !== 'lists') url.searchParams.set('view', next.view);
     else url.searchParams.delete('view');
     if (next.scope !== 'current') url.searchParams.set('scope', next.scope);
     else url.searchParams.delete('scope');
-    if (next.campaign) url.searchParams.set('campaign', next.campaign);
-    else url.searchParams.delete('campaign');
+    url.searchParams.delete('campaign');
     window.history.replaceState(window.history.state, '', url.toString());
 }
 
@@ -82,15 +77,16 @@ export function firstPageFor<T>(initial: MarketingFirstPage, initialPath: string
     return { path: initialPath, page: { items: initial.items as unknown as T[], nextCursor: initial.nextCursor } };
 }
 
-export function MarketingClient({ initial, initialPath, initialLocation, marketer, liftsSuppressions }: Props) {
+export function MarketingClient({ initial, initialPath, initialLocation, access, liftsSuppressions }: Props) {
     const t = useCrmT();
     const [location, setLocation] = useState<MarketingLocation>(initialLocation);
+    const views = marketingViewsFor(access);
 
     useEffect(() => {
-        const sync = () => setLocation(readLocation(marketer));
+        const sync = () => setLocation(readLocation(access));
         window.addEventListener('popstate', sync);
         return () => window.removeEventListener('popstate', sync);
-    }, [marketer]);
+    }, [access]);
     const go = useCallback((next: MarketingLocation) => {
         writeLocation(next);
         setLocation(next);
@@ -98,20 +94,20 @@ export function MarketingClient({ initial, initialPath, initialLocation, markete
 
     const switches = (
         <div className="flex flex-wrap items-center gap-default">
-            {marketer && (
+            {views.length > 1 && (
                 <ToggleGroup
                     size="sm"
                     ariaLabel={t('crm.marketing.view.label')}
                     selected={location.view}
-                    selectAction={(value) => go({ view: marketingViewOf(value, marketer), scope: 'current', campaign: null })}
-                    options={MARKETING_VIEWS.map((value) => ({ value, id: `crm-marketing-view-${value}`, label: t(`crm.marketing.view.${value}`) }))}
+                    selectAction={(value) => go({ view: marketingViewOf(value, access), scope: 'current' })}
+                    options={views.map((value) => ({ value, id: `crm-marketing-view-${value}`, label: t(`crm.marketing.view.${value}`) }))}
                 />
             )}
             <ToggleGroup
                 size="sm"
                 ariaLabel={t('crm.marketing.scope.label')}
                 selected={location.scope}
-                selectAction={(value) => go({ ...location, scope: marketingScopeOf(value), campaign: null })}
+                selectAction={(value) => go({ ...location, scope: marketingScopeOf(value) })}
                 options={MARKETING_SCOPES.map((value) => ({
                     value,
                     id: `crm-marketing-scope-${value}`,
@@ -120,6 +116,7 @@ export function MarketingClient({ initial, initialPath, initialLocation, markete
             />
         </div>
     );
+    const hold = <DispatchHoldBanner idPrefix="crm-marketing-hold" />;
 
     if (location.view === 'campaigns') {
         return (
@@ -127,8 +124,8 @@ export function MarketingClient({ initial, initialPath, initialLocation, markete
                 scope={location.scope}
                 initial={firstPageFor<CampaignWire>(initial, initialPath, 'campaigns')}
                 switches={switches}
-                openCampaign={location.campaign}
-                onOpenCampaign={(campaign) => go({ ...location, campaign })}
+                hold={hold}
+                creates={access.marketer}
             />
         );
     }
@@ -138,9 +135,10 @@ export function MarketingClient({ initial, initialPath, initialLocation, markete
                 scope={location.scope}
                 initial={firstPageFor<SuppressionWire>(initial, initialPath, 'suppressions')}
                 switches={switches}
+                hold={hold}
                 liftsSuppressions={liftsSuppressions}
             />
         );
     }
-    return <ListsView scope={location.scope} initial={firstPageFor<MarketingListWire>(initial, initialPath, 'lists')} switches={switches} />;
+    return <ListsView scope={location.scope} initial={firstPageFor<MarketingListWire>(initial, initialPath, 'lists')} switches={switches} hold={hold} />;
 }
