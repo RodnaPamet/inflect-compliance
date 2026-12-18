@@ -8,7 +8,9 @@
  * it. Since P07.1b the reviewer also hands queued entries off to their own
  * invoicing system (one numbered handoff and its file), reads every handoff
  * made, and attaches the invoice each entry became. Nothing here issues an
- * invoice or sends a message: finance invoices outside Inflect.
+ * invoice or sends a message: finance invoices outside Inflect. The
+ * evidence chain sheet (roadmap F5) lists, read-only, the entries whose
+ * record has a gap since finance took them.
  */
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -23,7 +25,7 @@ import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { OfficeBuilding } from '@inflect/ui/components/ui/icons/glyphs/office-building';
-import { FileStack, Send } from 'lucide-react';
+import { FileStack, ListChecks, Send } from 'lucide-react';
 import type { CrmPage } from '../_shared/crm-ui';
 import { useCrmHref, useCrmT, useMemberName } from '../_shared/use-crm-ui';
 import { useCrmList } from '../_shared/use-crm-list';
@@ -33,6 +35,7 @@ import { buildCrmFinanceFilters, CRM_FINANCE_FILTER_KEYS } from './filter-defs';
 import { INTENT_STATUS_VARIANT, intentListPath, intentListQuery, type IntentWire } from './finance-ui';
 import { HandoffModal } from './HandoffModal';
 import { HandoffsSheet } from './HandoffsSheet';
+import { EvidenceChainSheet } from './EvidenceChainSheet';
 import { IntentSheet } from './IntentSheet';
 
 interface Props {
@@ -78,6 +81,7 @@ function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
     const [openId, setOpenId] = useState<string | null>(initialIntentId);
     const [handingOff, setHandingOff] = useState(false);
     const [listingHandoffs, setListingHandoffs] = useState(false);
+    const [readingChain, setReadingChain] = useState(false);
 
     const query = useMemo(() => intentListQuery({ status: state.status?.[0] }), [state.status]);
     const path = intentListPath(query);
@@ -162,6 +166,9 @@ function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
                         <Link href={href('crm/finance/accounting')} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="crm-finance-accounting-open">
                             {t('crm.finance.accounting.openLink')}
                         </Link>
+                        <Button variant="secondary" icon={<ListChecks />} onClick={() => setReadingChain(true)} id="crm-finance-evidence-chain-open">
+                            {t('crm.finance.evidenceChain.action')}
+                        </Button>
                         <Button variant="secondary" icon={<FileStack />} onClick={() => setListingHandoffs(true)} id="crm-finance-handoffs-open">
                             {t('crm.finance.handoffs.action')}
                         </Button>
@@ -213,6 +220,15 @@ function FinanceQueueInner({ initial, initialPath, initialIntentId }: Props) {
                     onClose={() => setListingHandoffs(false)}
                     onOpenIntent={(id) => {
                         setListingHandoffs(false);
+                        open(id);
+                    }}
+                />
+            )}
+            {readingChain && (
+                <EvidenceChainSheet
+                    onClose={() => setReadingChain(false)}
+                    onOpenIntent={(id) => {
+                        setReadingChain(false);
                         open(id);
                     }}
                 />

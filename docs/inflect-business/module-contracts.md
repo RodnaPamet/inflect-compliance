@@ -288,6 +288,18 @@ stays isolated, and what each module may assume about the others.
   only the eligible are named, with a masked address. A suppression is a
   fact written once, and only a sales manager lifts the latest one. Nothing
   is frozen, approved or sent in P09.1a.
+- **CRM may require a confirmed order before invoicing (P10.1a).** A
+  workspace hands an accepted revision straight to finance (`DIRECT`, the
+  default) or requires a sales order the customer confirmed first
+  (`ORDER_REQUIRED`); a sales manager in person changes the policy, naming
+  how many open orders they reviewed. An order copies its accepted
+  revision's figures and lines, at most one live order per revision, and
+  moves draft, confirmed, partially fulfilled, fulfilled or cancelled,
+  independently of the invoice. Both paths resolve to the same invoice
+  intent (one per accepted revision), so an order never makes a second
+  instruction. A draft order holds the offer back, and a cancelled one
+  stops it; an order is not cancelled once finance holds its intent. The
+  database refuses an intent the policy forbids, whatever path wrote it.
 - **Legacy access is archived.** `legacy-access-baseline.tsv` records what the
   gates admit for each legacy profile, route by route. It is an upper bound:
   role rules and per-workspace switches narrow it further, never widen it.

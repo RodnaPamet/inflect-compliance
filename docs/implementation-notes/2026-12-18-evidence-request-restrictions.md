@@ -50,7 +50,7 @@ row). Copy-forward passes the prior request's switches to the create.
 
 | File | Role |
 | --- | --- |
-| `prisma/migrations/20261218230000_audit_evidence_request_restrictions/` | three `BOOLEAN NOT NULL DEFAULT false` columns |
+| `prisma/migrations/20261219110000_audit_evidence_request_restrictions/` | three `BOOLEAN NOT NULL DEFAULT false` columns |
 | `src/lib/audit-evidence-requests/restrictions.ts` | the switches, column map, merge, diff, `RESTRICTION_STATUSES` |
 | `src/lib/audit-evidence-requests/rules.ts` | `restrictionRefusal`: the edit rule's person, statuses before acceptance |
 | `src/lib/client/scope-rules.ts` | visibility in `clientMayRead`, `COLLEAGUES_LOCKED`, `clientItemDownloadRefusal` |

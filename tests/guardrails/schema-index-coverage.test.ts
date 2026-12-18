@@ -840,6 +840,19 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/invoice-intents.ts reads one entry\'s history in order (equality on tenantId and intentId, ORDER ' +
         'BY toVersion, take 500), served by the unique [tenantId, intentId, toVersion]; a replayed command is read by ' +
         'the unique [tenantId, commandId].',
+    CrmSalesOrder:
+        'usecases/crm/orders.ts lists the orders a person may see newest first (equality on tenantId and optional ' +
+        'status, deal or revision, ORDER BY createdAt DESC, id DESC, keyset paged, take 101), served by [tenantId, ' +
+        'createdAt] and, with a status, [tenantId, status, createdAt]; a revision\'s live order is read through ' +
+        '[tenantId, revisionId] and the partial unique live-revision index, a replayed opening by the unique ' +
+        '[tenantId, createKey] and the next number by the unique [tenantId, orderNumber].',
+    CrmSalesOrderLine:
+        'usecases/crm/orders.ts reads one order\'s lines in order (equality on tenantId and orderId, ORDER BY ' +
+        'position, take 100), served by the unique [tenantId, orderId, position].',
+    CrmSalesOrderEvent:
+        'usecases/crm/orders.ts reads one order\'s history in order (equality on tenantId and orderId, ORDER BY ' +
+        'toVersion, take 200), served by the unique [tenantId, orderId, toVersion]; a replayed command is read by ' +
+        'the unique [tenantId, commandId].',
     CrmQuotePresentation:
         'usecases/crm/quote-presentations.ts reads one revision\'s presentation log newest first (equality on ' +
         'tenantId and revisionId, ORDER BY presentedAt DESC, take 200), served by [tenantId, revisionId, ' +

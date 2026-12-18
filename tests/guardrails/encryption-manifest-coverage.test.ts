@@ -147,6 +147,17 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'CrmInvoiceIntentEvent.reasonCode':
         'The hold reason a finance queue step recorded (Inflect Business P06.3b): the same closed list, pinned by ' +
         'the event CHECK, never free text; the step\'s note is the encrypted intentNote.',
+    'CrmSalesOrder.contentHash':
+        'The accepted revision\'s content hash a sales order was opened on (Inflect Business P10.1a): an ' +
+        'identifier, never the content. Plaintext because the order trigger compares it with the revision\'s own ' +
+        'hash by equality.',
+    'CrmSalesOrder.cancelReasonCode':
+        'Why a sales order was cancelled (Inflect Business P10.1a): a code from a closed list (CUSTOMER_REQUEST, ' +
+        'NOT_CONFIRMED, PRICE_ERROR, DUPLICATE, OTHER) that a CHECK pins, never free text; the note beside it is ' +
+        'the encrypted CrmSalesOrderEvent.orderNote.',
+    'CrmSalesOrderEvent.reasonCode':
+        'The cancel reason a sales order step recorded (Inflect Business P10.1a): the same closed list, pinned by ' +
+        'the event CHECK, never free text; the step\'s note is the encrypted orderNote.',
     'CrmInvoiceHandoffBatch.contentHash':
         'The SHA-256 of a handoff\'s rows (Inflect Business P07.1): an identifier, never the content, CHECKed to ' +
         'lowercase hex; plaintext so the stored rows can be re-hashed and compared with it.',

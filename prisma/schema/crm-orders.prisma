@@ -1,0 +1,155 @@
+// Inflect Business CRM orders (P10): an accepted quote revision becomes a
+// SALES ORDER when the workspace works through orders. Owned by the CRM module
+// (docs/inflect-business/ownership-map.json), read and written only by CRM's
+// usecases, each behind the module gate; every table carries the RESTRICTIVE
+// `module_visibility` policy.
+//
+// The workspace's ORDER POLICY decides how an accepted revision reaches
+// finance: DIRECT offers it straight to the finance queue, ORDER_REQUIRED only
+// once a sales order for it is confirmed. Both paths end in the SAME invoice
+// intent, the one per workspace and accepted revision (`CrmInvoiceIntent`):
+// the order never carries an invoice of its own. An order's status (draft,
+// confirmed, partially fulfilled, fulfilled, cancelled) is its own and moves
+// independently of the intent's.
+//
+// An order and its lines copy the accepted revision's terms and are frozen
+// (trigger); only its status, the confirmation's and the cancellation's facts
+// and its version move, each step with an event written once. Nothing here
+// writes stock, books an invoice or sends anything.
+
+/// How a workspace hands accepted quotes to finance (P10.1). One row per
+/// workspace, made on first use; DIRECT until a sales manager changes it, and
+/// a change names the version read and the number of open orders reviewed.
+model CrmOrderSettings {
+  id              String         @id @default(cuid())
+  tenantId        String         @unique
+  orderPolicy     CrmOrderPolicy @default(DIRECT)
+  version         Int            @default(1)
+  updatedByUserId String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@schema("public")
+}
+
+/// A sales order (P10.1): the accepted revision the customer orders. At most
+/// one order that is not cancelled per revision (partial unique). Its terms
+/// are the revision's (trigger); its status moves along the order graph only.
+model CrmSalesOrder {
+  id                  String              @id @default(cuid())
+  tenantId            String
+  /// Per workspace, from 1 (printed `SO-0001`).
+  orderNumber         Int
+  quoteId             String
+  revisionId          String
+  /// The deal and account when it was opened, for lists and visibility.
+  dealId              String
+  accountId           String
+  /// Copied from the revision (trigger: equal).
+  quoteNumber         Int
+  revisionNumber      Int
+  currency            String
+  netMinor            Int
+  taxMinor            Int
+  grossMinor          Int
+  contentHash         String
+  lineCount           Int
+  status              CrmSalesOrderStatus @default(DRAFT)
+  statusChangedAt     DateTime            @default(now())
+  /// The customer's own order reference (a purchase order number), one line,
+  /// or null. Frozen.
+  customerReference   String?
+  /// The shop or sales point the order was taken at, one line, or null: kept
+  /// for any Annex 38 reporting apart from the order, delivery and payment
+  /// dates. Frozen.
+  shopReference       String?
+  /// When the customer confirmed, as stated with the confirmation, and how
+  /// (a closed list); set exactly once, by the confirmation (trigger).
+  confirmedAt         DateTime?
+  confirmationChannel String?
+  /// Why it was cancelled (a closed list), set exactly once by the cancellation.
+  cancelReasonCode    String?
+  /// Optimistic concurrency: every step names the version it read.
+  version             Int                 @default(1)
+  /// The caller's idempotency key for the command that opened it.
+  createKey           String?
+  createFingerprint   String?
+  createdByUserId     String
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  tenant   Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  revision CrmQuoteRevision     @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: Cascade)
+  lines    CrmSalesOrderLine[]
+  events   CrmSalesOrderEvent[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderNumber])
+  @@unique([tenantId, createKey])
+  @@index([tenantId, revisionId])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, dealId])
+  @@schema("public")
+}
+
+/// One line of a sales order (P10.1): the revision's line at the same
+/// position, copied when the order is opened and never changed.
+model CrmSalesOrderLine {
+  id         String   @id @default(cuid())
+  tenantId   String
+  orderId    String
+  /// 1..lineCount, the revision line's position.
+  position   Int
+  /// The catalogue entry the revision line started from, for provenance.
+  productId  String?
+  lineLabel  String
+  unitLabel  String
+  /// Decimal text, as the revision line keeps it.
+  quantity   String
+  netMinor   Int
+  taxMinor   Int
+  grossMinor Int
+  createdAt  DateTime @default(now())
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order  CrmSalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderId, position])
+  @@schema("public")
+}
+
+/// One step of a sales order's history (P10.1), written once: it names the
+/// status and version the order holds after the step.
+model CrmSalesOrderEvent {
+  id                  String                 @id @default(cuid())
+  tenantId            String
+  orderId             String
+  kind                CrmSalesOrderEventKind
+  fromStatus          CrmSalesOrderStatus?
+  toStatus            CrmSalesOrderStatus
+  toVersion           Int
+  /// A confirmation's channel and the time it states.
+  channel             String?
+  occurredAt          DateTime?
+  /// A cancellation's reason (a closed list).
+  reasonCode          String?
+  /// The person's note (encrypted; in no audit row).
+  orderNote           String?
+  actorUserId         String
+  /// The caller's command id, unique per workspace.
+  commandId           String
+  commandFingerprint  String
+  createdAt           DateTime               @default(now())
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order  CrmSalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, orderId, toVersion])
+  @@schema("public")
+}

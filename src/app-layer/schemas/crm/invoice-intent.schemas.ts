@@ -16,15 +16,24 @@ const commandKey = z.string().max(200);
 export const CRM_INVOICE_INTENT_STATUS_VALUES = ['QUEUED', 'HELD', 'HANDED_OFF', 'ISSUING', 'LINKED', 'IN_REVIEW'] as const satisfies readonly CrmInvoiceIntentStatus[];
 export const CRM_INVOICE_INTENT_HOLD_REASON_VALUES = ['PRICE_ERROR', 'TAX_ERROR', 'BUYER_DETAILS', 'DUPLICATE', 'CUSTOMER_CHANGE', 'OTHER'] as const;
 
-/** Offer 1 to 20 accepted revisions to finance; the PDF language stored with them if none is yet. */
+/**
+ * Offer 1 to 20 accepted revisions, or (P10.1) confirmed sales orders, to
+ * finance; the PDF language stored with them if none is yet.
+ */
 export const CrmInvoiceIntentOfferBody = z
     .object({
-        revisionIds: z.array(id).min(1).max(20),
+        revisionIds: z.array(id).max(20).optional(),
+        /** P10.1: confirmed sales orders, each offering its revision. */
+        orderIds: z.array(id).max(20).optional(),
         documentLocale: z.enum(['bg', 'en']).optional(),
-        /** P07.1: an optional order reference per revision named above (one line, up to 100 characters). */
+        /** P07.1: an optional order reference per revision or order named above (one line, up to 100 characters). */
         orderReferences: z.record(id, z.string().max(400)).optional(),
     })
-    .strict();
+    .strict()
+    .refine((b) => (b.revisionIds?.length ?? 0) + (b.orderIds?.length ?? 0) >= 1, {
+        message: 'Name 1 to 20 revisions or orders.',
+        path: ['revisionIds'],
+    });
 
 /** The finance queue's filters and page. */
 export const CrmInvoiceIntentListQuery = z

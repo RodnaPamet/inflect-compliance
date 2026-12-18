@@ -21080,7 +21080,11 @@
       "EVIDENCE_REQUEST_RELEASE_CLEARED": "Release date taken off an evidence request",
       "EVIDENCE_REQUEST_RELEASE_FAILED": "Evidence request not released on its date",
       "EVIDENCE_REQUEST_BELL_CHANGED": "Evidence request bell changed",
-      "EVIDENCE_REQUEST_RESTRICTIONS_CHANGED": "Evidence request restrictions changed"
+      "EVIDENCE_REQUEST_RESTRICTIONS_CHANGED": "Evidence request restrictions changed",
+      "CRM_SALES_ORDER_CREATED": "CRM sales order opened",
+      "CRM_SALES_ORDER_CONFIRMED": "CRM sales order confirmed by the customer",
+      "CRM_SALES_ORDER_CANCELLED": "CRM sales order cancelled",
+      "CRM_ORDER_POLICY_CHANGED": "CRM order policy changed"
     },
     "entity": {
       "access_review": "Access review",
@@ -21489,7 +21493,11 @@
       "audit_evidence_request_tag": "Evidence request tag",
       "audit_firm_request_field": "Firm request field",
       "audit_firm_request_field_value": "Firm request field value",
-      "audit_evidence_request_bell": "Evidence request bell"
+      "audit_evidence_request_bell": "Evidence request bell",
+      "crm_order_settings": "CRM order policy",
+      "crm_sales_order": "CRM sales order",
+      "crm_sales_order_line": "CRM sales order line",
+      "crm_sales_order_event": "CRM sales order step"
     }
   },
   "workspaceText": {
@@ -23499,7 +23507,10 @@
           "TASK_REOPENED": "Task reopened",
           "TASK_CANCELLED": "Task cancelled",
           "TASK_REASSIGNED": "Task reassigned",
-          "TASK_RESCHEDULED": "Task deadline changed"
+          "TASK_RESCHEDULED": "Task deadline changed",
+          "ORDER_CREATED": "Sales order opened",
+          "ORDER_CONFIRMED": "Sales order confirmed",
+          "ORDER_CANCELLED": "Sales order cancelled"
         }
       },
       "search": {
@@ -24956,7 +24967,10 @@
             "ACCOUNT_PRIVATE": "The account is private. Make it a team account first.",
             "DEAL_LOST": "The deal is lost.",
             "NOT_YOURS": "Only someone who works this deal can offer it.",
-            "ALREADY_OFFERED": "Already offered to finance."
+            "ALREADY_OFFERED": "Already offered to finance.",
+            "ORDER_REQUIRED": "This workspace hands quotes to finance through a confirmed sales order. Open one first.",
+            "ORDER_NOT_CONFIRMED": "The sales order is not confirmed yet. Record the customer’s confirmation first.",
+            "ORDER_CANCELLED": "The sales order was cancelled. Open a new one if the customer orders after all."
           }
         },
         "history": {
@@ -25144,6 +25158,51 @@
           "entriesFailed": "The entries could not be loaded.",
           "unknownEntry": "An entry that was not found",
           "openEntry": "Open"
+        },
+        "evidenceChain": {
+          "action": "Evidence chain",
+          "title": "Evidence chain",
+          "description": "Entries finance has taken whose record has a gap: no invoice attached after a handoff, an issue attempt nobody has resolved, a reference waiting in review, or an attached invoice with nothing recorded about it. Read-only: nothing here changes an entry.",
+          "loading": "Reading the entries…",
+          "loadFailed": "The evidence chain could not be read. Close this and try again.",
+          "notAssessedTitle": "Nothing to assess yet",
+          "notAssessedDesc": "No entry has been handed off or issued yet, so there is no record to check. This is not a finding that the record is complete.",
+          "incompleteTitle": "Too many records to read in full",
+          "incompleteDesc": "These reads stopped at their limit. A record past the limit could close a gap, so no entry is listed rather than a partial list:",
+          "cutRead": "{read}: more than {cap}",
+          "read": {
+            "handedOff": "Entries handed off with no invoice attached",
+            "events": "Handoff steps",
+            "attempts": "Issue attempts not yet settled",
+            "reviewLinks": "Invoice references in review",
+            "recordLinks": "Attached invoices to check for records",
+            "observations": "Balance readings",
+            "facts": "Delivery, void and dispute facts"
+          },
+          "assessed": "{count, plural, one {# entry checked} other {# entries checked}}",
+          "gapCount": "{count, plural, one {# gap} other {# gaps}}",
+          "noGapsTitle": "No gaps in the record",
+          "thresholds": "A handed-off entry is a gap after {handoffDays} days without an invoice; an attached invoice after {linkDays} days with no balance reading and no recorded fact.",
+          "age": "{days, plural, one {# day} other {# days}} · since {since}",
+          "openEntry": "Open",
+          "code": {
+            "ATTEMPT_UNRESOLVED": {
+              "title": "Issue attempt not resolved",
+              "desc": "Nobody knows yet whether the book created an invoice. Reconcile the attempt in the entry."
+            },
+            "IN_REVIEW_OPEN": {
+              "title": "Invoice reference in review",
+              "desc": "A recorded invoice number waits for a decision."
+            },
+            "HANDED_OFF_NO_LINK": {
+              "title": "Handed off, no invoice attached",
+              "desc": "The entry went to your invoicing system and no invoice number has been attached since."
+            },
+            "LINKED_NO_RECORD": {
+              "title": "Invoice attached, nothing recorded since",
+              "desc": "No balance reading and no delivery, void or dispute fact has been recorded for the invoice."
+            }
+          }
         },
         "invoice": {
           "title": "Invoice",

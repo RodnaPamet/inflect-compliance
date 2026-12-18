@@ -858,6 +858,7 @@ model CrmQuoteRevision {
   documents     CrmQuoteDocument[]
   presentations CrmQuotePresentation[]
   invoiceIntent CrmInvoiceIntent?
+  salesOrders   CrmSalesOrder[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, quoteId, revisionNumber])

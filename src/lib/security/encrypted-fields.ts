@@ -784,6 +784,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // plaintext: they are compared and summed).
     CrmInvoiceBalanceObservation: ['observationNote'],
     CrmInvoiceStatusFact: ['factNote'],
+    // P10.1 — a seller's note on opening, confirming or cancelling a sales
+    // order (the channel, times and reason codes stay plaintext: they are
+    // compared). Named apart from every other model's columns.
+    CrmSalesOrderEvent: ['orderNote'],
     // P08.1 — a team mailbox's or calendar's address at the provider
     // (matched only by the keyed hash beside it) and the provider's grant
     // token. Named apart from every other model's columns, because this
