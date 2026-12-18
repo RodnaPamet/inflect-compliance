@@ -13,7 +13,8 @@
 // on an address (a bounce, a complaint, a request), separate from the
 // person's own withdrawal: the latest suppression decides, and only a person
 // holding `crm.team_manage` lifts one, never an import. A CAMPAIGN names a
-// list and optionally a segment; what it sends is P09.2's.
+// list and optionally a segment, and is prepared, frozen and approved below
+// (P09.2).
 
 /// A marketing list (P09.1): one consent purpose on one channel. The purpose
 /// and the channel are fixed at creation (trigger); every change names the
@@ -80,6 +81,7 @@ model CrmListSubscription {
   list         CrmMarketingList @relation(fields: [tenantId, listId], references: [tenantId, id], onDelete: NoAction)
   person       CrmPerson        @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
   consentEvent CrmConsentEvent? @relation(fields: [tenantId, consentEventId], references: [tenantId, id], onDelete: NoAction)
+  campaignRecipients CrmCampaignRecipient[]
 
   @@unique([tenantId, id])
   @@index([tenantId, listId, status, subscribedAt])
@@ -149,8 +151,12 @@ model CrmSuppression {
 
 /// A campaign (P09.1): a list, optionally narrowed by one of its segments,
 /// for the list's purpose and channel (copied at creation, never changed).
-/// What it sends, to whom and when is P09.2's. Every change names the version
-/// read and moves it by one; ARCHIVED is final.
+/// Every change names the version read and moves it by one; ARCHIVED is
+/// final. From P09.2 its status moves only to what its newest decision names
+/// (trigger), the segment changes only in DRAFT, `currentRevisionId` is its
+/// newest revision, `approvedRevisionId` the revision an approval was given
+/// for (cleared by a new revision), and the audience is frozen once, with the
+/// freeze's hash and counts, which equal its recipient rows (trigger).
 model CrmCampaign {
   id              String            @id @default(cuid())
   tenantId        String
@@ -164,14 +170,211 @@ model CrmCampaign {
   createdByUserId String
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
+  /// The newest revision of the message (P09.2), and the one approved.
+  currentRevisionId  String?
+  approvedRevisionId String?
+  /// The audience's freeze (P09.2): when, by whom, its hash, and its counts.
+  audienceFrozenAt    DateTime?
+  frozenByUserId      String?
+  audienceHash        String?
+  recipientCount      Int?
+  eligibleCount       Int?
+  outsideSegmentCount Int?
 
-  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  list    CrmMarketingList @relation(fields: [tenantId, listId], references: [tenantId, id], onDelete: NoAction)
-  segment CrmSegment?      @relation(fields: [tenantId, segmentId], references: [tenantId, id], onDelete: NoAction)
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  list       CrmMarketingList       @relation(fields: [tenantId, listId], references: [tenantId, id], onDelete: NoAction)
+  segment    CrmSegment?            @relation(fields: [tenantId, segmentId], references: [tenantId, id], onDelete: NoAction)
+  revisions  CrmCampaignRevision[]  @relation("CrmCampaignRevisions")
+  decisions  CrmCampaignDecision[]
+  testSends  CrmCampaignTestSend[]
+  recipients CrmCampaignRecipient[]
 
   @@unique([tenantId, id])
   @@index([tenantId, status, updatedAt])
   @@index([tenantId, listId])
   @@index([tenantId, segmentId])
+  @@schema("public")
+}
+
+// ─── Campaigns (P09.2) ──────────────────────────────────────────────────────
+//
+// A campaign moves only by a recorded DECISION, numbered per campaign, each
+// naming its from and to status (trigger). Its message is a REVISION,
+// written once; a new revision withdraws any approval. Its audience is
+// FROZEN once, every candidate kept with its decision, and never changed.
+// An approval binds the revision's content hash and the audience's hash,
+// and is never given by whoever wrote the revision, froze the audience or
+// submitted it. Messages go only to the simulated SINK below: nothing in this
+// release reaches a mail provider.
+
+/// One revision of a campaign's message (P09.2): both languages' subject and
+/// plain-text body, checked against `mergeVersion`'s closed fields, and the
+/// published form and the review page it links to, if any. Written once
+/// (trigger; a key rotation's re-wrap of the four encrypted texts apart).
+model CrmCampaignRevision {
+  id                 String   @id @default(cuid())
+  tenantId           String
+  campaignId         String
+  revisionNumber     Int
+  /// `crm-campaign-merge/1` (CHECK).
+  mergeVersion       String
+  /// Encrypted (Epic B); named apart from every other model's fields.
+  revisionSubjectBg  String
+  revisionSubjectEn  String
+  revisionBodyBg     String
+  revisionBodyEn     String
+  /// A published intake form the message invites people to, and the https page it is on.
+  formId             String?
+  formPageUrl        String?
+  /// The https page a neutral review request links to: the same for everybody.
+  reviewPageUrl      String?
+  /// SHA-256 of the canonical content (`campaignRevisionContent`).
+  contentHash        String
+  authorUserId       String
+  commandId          String
+  commandFingerprint String
+  createdAt          DateTime @default(now())
+
+  tenant    Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign  CrmCampaign           @relation("CrmCampaignRevisions", fields: [tenantId, campaignId], references: [tenantId, id], onDelete: NoAction)
+  form      CrmIntakeForm?        @relation(fields: [tenantId, formId], references: [tenantId, id], onDelete: NoAction)
+  testSends CrmCampaignTestSend[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, campaignId, revisionNumber])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, formId])
+  @@schema("public")
+}
+
+/// A step in a campaign's life (P09.2), numbered from 1 per campaign. The
+/// campaign's status moves only to what its newest decision names (trigger).
+/// A person's step names its command id (unique per workspace); the dispatch
+/// job's own steps (a pause, the completion) name nobody. Written once.
+model CrmCampaignDecision {
+  id                 String                  @id @default(cuid())
+  tenantId           String
+  campaignId         String
+  decisionNumber     Int
+  kind               CrmCampaignDecisionKind
+  fromStatus         CrmCampaignStatus
+  toStatus           CrmCampaignStatus
+  /// The revision the step is about, and its content hash.
+  revisionId         String?
+  contentHash        String?
+  /// The frozen audience's hash, from the freeze on.
+  audienceHash       String?
+  decidedByUserId    String?
+  /// A return's, pause's or cancellation's code (CHECK).
+  decisionCode       String?
+  commandId          String?
+  commandFingerprint String?
+  decidedAt          DateTime                @default(now())
+
+  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign CrmCampaign @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, campaignId, decisionNumber])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, decidedAt])
+  @@schema("public")
+}
+
+/// A test send of one language of a revision to the simulated sink (P09.2),
+/// written for the sample person and addressed to the member who asked. A
+/// campaign is submitted for approval only after one of its current revision
+/// in each language (trigger). Written once.
+model CrmCampaignTestSend {
+  id                 String   @id @default(cuid())
+  tenantId           String
+  campaignId         String
+  revisionId         String
+  /// `bg` or `en` (CHECK).
+  language           String
+  requestedByUserId  String
+  /// The sink's reference for the message it accepted.
+  sinkMessageId      String
+  /// SHA-256 of the subject and body as sent.
+  renderedHash       String
+  commandId          String
+  commandFingerprint String
+  sentAt             DateTime @default(now())
+
+  tenant   Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign CrmCampaign         @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: NoAction)
+  revision CrmCampaignRevision @relation(fields: [tenantId, revisionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, campaignId, revisionId])
+  @@index([tenantId, revisionId])
+  @@schema("public")
+}
+
+/// One candidate of a frozen audience (P09.2): every subscription the
+/// campaign's segment kept when it was frozen, in the order it was decided,
+/// with the decision and, for a person who could be reached, their address's
+/// hash then. Written once, while the campaign is frozen; never changed.
+model CrmCampaignRecipient {
+  id             String                      @id @default(cuid())
+  tenantId       String
+  campaignId     String
+  /// 1, 2, 3… in the order decided.
+  position       Int
+  personId       String
+  subscriptionId String
+  /// `bg` or `en` (CHECK).
+  language       String
+  /// The address's keyed hash at the freeze; NULL for a private person or one with no address.
+  contactHash    String?
+  decision       CrmCampaignAudienceDecision
+  frozenAt       DateTime                    @default(now())
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign     CrmCampaign         @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: NoAction)
+  person       CrmPerson           @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
+  subscription CrmListSubscription @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, campaignId, position])
+  @@unique([tenantId, campaignId, subscriptionId])
+  @@index([tenantId, campaignId, decision, position])
+  @@index([tenantId, personId])
+  @@index([tenantId, subscriptionId])
+  @@schema("public")
+}
+
+// ─── The simulated sink (P09.2) ──────────────────────────────────────────────
+//
+// The only "provider" a campaign is sent through in this release: it accepts
+// messages and keeps one per delivery key. It sends nothing anywhere. It
+// stands for the provider's own systems, so it is written only through
+// `usecases/crm/marketing-sink.ts`; a real provider is a new sub-processor,
+// and its adapter's step.
+
+/// A message the sink accepted, once per workspace and delivery key. It keeps
+/// hashes and references, never an address or the text. Written once.
+model CrmMarketingSinkMessage {
+  id           String   @id @default(cuid())
+  tenantId     String
+  deliveryKey  String
+  campaignId   String
+  revisionId   String
+  purposeKey   String
+  /// `bg` or `en`.
+  language     String
+  /// The recipient's address hash, or NULL for a test send to a member.
+  contactHash  String?
+  /// The member a test send was addressed to; NULL for a recipient's message.
+  testUserId   String?
+  renderedHash String
+  acceptedAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, deliveryKey])
+  @@index([tenantId, campaignId])
   @@schema("public")
 }

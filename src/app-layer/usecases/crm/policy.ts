@@ -25,7 +25,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { assertActiveMember } from './records';
 
-export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve' | 'finance_review' | 'mail_review' | 'campaigns_manage';
+export type CrmKey = 'view' | 'leads_manage' | 'accounts_manage' | 'team_manage' | 'import' | 'forms_manage' | 'deals_manage' | 'quotes_approve' | 'finance_review' | 'mail_review' | 'campaigns_manage' | 'campaigns_approve';
 
 async function recordDenial(ctx: RequestContext, entity: string, entityId: string, reason: string): Promise<void> {
     await appendAuditEntry({
@@ -292,6 +292,66 @@ export async function assertCrmMarketer(ctx: RequestContext, entity = 'CrmMarket
         reason === 'CRM_MARKETING_NEEDS_A_PERSON' ? 'Marketing is prepared by a person, not a key.' : 'You do not have permission to do this in CRM.',
         { reason },
     );
+}
+
+/**
+ * Whether the caller approves campaigns (P09.2): a person holding
+ * `crm.campaigns_approve`. A key never does, whatever its scopes.
+ */
+export function isCrmCampaignApprover(ctx: RequestContext): boolean {
+    return !ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'campaigns_approve');
+}
+
+/** Whether the caller reads campaigns: a marketer or an approver, in person (P09.2). */
+export function isCrmCampaignReader(ctx: RequestContext): boolean {
+    return isCrmMarketer(ctx) || isCrmCampaignApprover(ctx);
+}
+
+/** Refuse reading a campaign to anybody but a marketer or an approver, recorded. */
+export async function assertCrmCampaignReader(ctx: RequestContext, campaignId = '-'): Promise<void> {
+    await crmGate(ctx);
+    if (isCrmCampaignReader(ctx)) return;
+    const reason = ctx.apiKeyId || !ctx.userId ? 'CRM_MARKETING_NEEDS_A_PERSON' : 'CRM_CAMPAIGNS_MANAGE_REQUIRED';
+    await recordDenial(ctx, 'CrmCampaign', campaignId, reason);
+    throw forbidden(
+        reason === 'CRM_MARKETING_NEEDS_A_PERSON' ? 'Marketing is prepared by a person, not a key.' : 'You do not have permission to do this in CRM.',
+        { reason },
+    );
+}
+
+/**
+ * Refuse, recorded, an approval or a return of a campaign the caller may not
+ * make: a person holding `crm.campaigns_approve` who neither wrote the
+ * current revision, froze the audience nor submitted it. The database refuses
+ * the same approval (trigger `crm_campaign_decision_guard`); this is the
+ * refusal that records who asked.
+ */
+export async function assertMayApproveCampaign(
+    ctx: RequestContext,
+    campaignId: string,
+    ownWork: boolean,
+): Promise<void> {
+    await crmGate(ctx);
+    const refusal = ctx.apiKeyId || !ctx.userId
+        ? 'CRM_CAMPAIGN_DECISION_NEEDS_A_PERSON'
+        : !holdsCrmKey(ctx, 'campaigns_approve')
+            ? 'CRM_CAMPAIGNS_APPROVE_REQUIRED'
+            : ownWork
+                ? 'CRM_CAMPAIGN_SELF_APPROVAL'
+                : null;
+    if (refusal === null) return;
+    await recordDenial(ctx, 'CrmCampaign', campaignId, refusal);
+    const message = refusal === 'CRM_CAMPAIGN_SELF_APPROVAL'
+        ? 'A campaign is approved by somebody other than whoever wrote, froze or submitted it.'
+        : refusal === 'CRM_CAMPAIGNS_APPROVE_REQUIRED'
+            ? 'You do not have permission to do this in CRM.'
+            : 'A campaign approval is made by a person, not a key.';
+    throw forbidden(message, { reason: refusal });
+}
+
+/** Refuse cancelling a campaign to anybody but a marketer or an approver, recorded. */
+export async function assertMayCancelCampaign(ctx: RequestContext, campaignId: string): Promise<void> {
+    await assertCrmCampaignReader(ctx, campaignId);
 }
 
 /**

@@ -3642,10 +3642,55 @@ enum CrmSuppressionSource {
   @@schema("public")
 }
 
-/// A campaign's standing (P09.1). P09.2 adds the steps to a send.
+/// A campaign's standing (P09.1, P09.2). A campaign moves only by a recorded
+/// decision (`CrmCampaignDecision`): DRAFT is written, READY has its
+/// audience frozen, PENDING_APPROVAL waits for somebody who did not prepare
+/// it, APPROVED may be started, SENDING and PAUSED are dispatch's, SENT and
+/// CANCELLED end it, and ARCHIVED is final.
 enum CrmCampaignStatus {
   DRAFT
   ARCHIVED
+  READY
+  PENDING_APPROVAL
+  APPROVED
+  SENDING
+  PAUSED
+  SENT
+  CANCELLED
+
+  @@schema("public")
+}
+
+/// The steps a campaign takes (P09.2), each from and to the statuses the
+/// decision trigger allows for it.
+enum CrmCampaignDecisionKind {
+  FREEZE
+  REVISE
+  SUBMIT
+  WITHDRAW
+  APPROVE
+  RETURN
+  START
+  PAUSE
+  RESUME
+  CANCEL
+  COMPLETE
+  ARCHIVE
+
+  @@schema("public")
+}
+
+/// What a frozen audience decided for one candidate (P09.2): ELIGIBLE, or
+/// the first reason it was excluded, in `decideAudience`'s order.
+enum CrmCampaignAudienceDecision {
+  ELIGIBLE
+  RESTRICTED
+  NO_ADDRESS
+  DUPLICATE_ADDRESS
+  SUPPRESSED
+  NO_CONSENT_RECORDED
+  WITHDRAWN_FOR_PURPOSE
+  WITHDRAWN_FROM_EVERY_PURPOSE
 
   @@schema("public")
 }

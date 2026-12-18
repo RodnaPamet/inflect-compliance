@@ -30,8 +30,8 @@ Purple hexagon: the Phase 0 decision. Blue: a phase not yet on `main`; it turns 
 ```mermaid
 flowchart LR
   P0{{"Phase 0 · verify<br/>weights, licence, engine<br/>seed recall, then CPU latency<br/>D-L4-3 small models, EN and BG"}}:::gate
-  P1["Phase 1 · embedding seam, CPU<br/>tei-embed service<br/>EmbeddingProvider by residency<br/>builds nothing external"]:::todo
-  P2["Phase 2 · reranker<br/>RerankProvider on TEI<br/>hydrate under RLS, then rerank<br/>new revision key"]:::todo
+  P1["Phase 1 · embedding seam, CPU<br/>tei-embed service<br/>EmbeddingProvider by residency<br/>builds nothing external"]:::done
+  P2["Phase 2 · reranker<br/>RerankProvider on TEI<br/>hydrate under RLS, then rerank<br/>new revision key"]:::done
   P3["Phase 3 · GPU arm<br/>on the Layer 5 VM<br/>CPU and GPU parity"]:::optional
   SEED["Seed set, 250 cases<br/>200 EN, 50 BG, recall at 10"]:::eval
   MOD["Layer 5<br/>optional, after completion"]:::optional
@@ -695,9 +695,20 @@ the mount gate can see.
       set in the VM's env file and `app` and `worker` recreated, and both
       records on `main` (#6330, #6333). A search from the assistant reached
       `tei-embed` (77 ms) and then `tei-rerank` (157 ms) with no fallback
-      warning, so the gate is on under the reranked revision. Phase 2's "done
-      when" then needs only the weekly run's record under it, which every
-      scheduled run now produces.
+      warning, so the gate is on under the reranked revision.
+
+      Phase 2's "done when" was met on 2026-12-18 (owner, the same day): the
+      RAG eval, run with `rerank` ticked on `main` at `08bbb1e9` (run
+      50262055244, a dispatch of the workflow every Sunday run uses),
+      measured production's revision `c194aa61b5bcc110` and met every floor,
+      52 of 52 cases, USD 3.99 of the 10 share. Against the record without
+      the reranker it keeps the gain: context precision 0.869 to 0.938,
+      context recall 0.944 to 1.000, false refusals 0.027 to 0.000, answer
+      relevancy 0.892 to 0.890 (level), recall@10 0.983 both, refusal,
+      missing-input and injection 5/5 each. The revision is the one whose
+      record is on `main` (#6333), so the run confirms that record and adds
+      no file. The owner took this dispatch rather than waiting for the
+      first Sunday run, which measures the same revision.
 
 **Prompt.**
 ```text

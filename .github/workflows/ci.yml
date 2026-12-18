@@ -614,6 +614,16 @@ jobs:
       # main, and #4913, adding ~1% more types, aborted at it twice with zero
       # type errors (exit 134 from V8, not a tsc verdict). The runner has
       # 16 GB and this job runs one tsc at a time.
+      #
+      # 14336 since 2026-12-18, for the same reason a second time. Measured
+      # with `--incremental false --extendedDiagnostics` at 12288: main
+      # (1fe3fce7) reported "Memory used" 12,744,665K, about 12.2 GB of a
+      # 12 GB old-space cap, and #6506, adding five Prisma models (+0.4%
+      # files, +1% types), 12,802,564K. That run passed locally and aborted
+      # in CI with no type error ("Ineffective mark-compacts near heap
+      # limit"). 14336 leaves about 1.6 GB of the runner for everything
+      # else. If this ceiling is reached again, measure where the types
+      # come from before raising it a third time.
       - name: Run tsc --noEmit
         run: npm run typecheck
 
