@@ -1,6 +1,6 @@
-# 2026-12-18 — CRM campaign outcomes (Inflect Business P09.3a)
+# 2026-12-18 — CRM campaign outcomes (Inflect Business P09.3a, P09.3b)
 
-**Commit:** see the pull request for P09.3a.
+**Commit:** see the pull requests for P09.3a and P09.3b.
 
 ## Design
 
@@ -96,6 +96,28 @@ database, and nothing reaches a mailbox.
   add up to the audience. An empty audience never reconciles. It reads out
   no person's outcome, and nothing records an open or a click: individual
   tracking stays off (plan step 3).
+
+## The results view (P09.3b)
+
+The campaign page shows the report on its sending tab, below the sending
+figures, once the audience is frozen (`CampaignResultsPanel`). Sending says
+how the queue stands; results say what became of what was sent. Decisions:
+
+- **Shown where sending is, not in a fifth tab.** A person who opens a
+  campaign that is sending, paused or sent lands on that tab, so the
+  outcomes are where they look; the tab count stays the number of
+  deliveries.
+- **The server decides whether the counts add up.** The page shows
+  `reconciles` as given and never sums the buckets itself, so the page and
+  the report cannot disagree. An empty audience says there is nothing to
+  count rather than claiming a match.
+- **Read again after every step and on request.** The panel is keyed by the
+  campaign's version, so a pause, resume or cancel reads it again; outcomes
+  arrive from the sink with no step taken, so a "Read again" button reads it
+  on request. Nothing polls.
+- **Every code has a label in both languages.** A unit test holds the
+  bucket, not-sent and event-kind labels to the server's lists, so a new
+  code cannot reach the page as a raw key.
 
 ## Assumptions and open dependencies
 

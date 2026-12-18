@@ -3,7 +3,8 @@
 /**
  * One campaign (Inflect Business P09.2b). Four tabs: the message in both
  * languages with its test sends, the audience (who would be reached now
- * before the freeze; the frozen recipients after it), how sending stands, and
+ * before the freeze; the frozen recipients after it), how sending stands and,
+ * once the audience is frozen, what happened to the messages (P09.3b), and
  * every decision taken on it. The header offers each next step as the read's
  * `can` says: a marketer writes, freezes, tests and submits; another person
  * approves or returns it; either starts, pauses, resumes or cancels sending.
@@ -38,6 +39,7 @@ import { CampaignAudiencePanel } from './CampaignAudiencePanel';
 import { CampaignHistoryPanel } from './CampaignHistoryPanel';
 import { CampaignMessageModal, type CampaignMessageOutcome } from './CampaignMessageModal';
 import { CampaignMessagePanel } from './CampaignMessagePanel';
+import { CampaignResultsPanel } from './CampaignResultsPanel';
 import { CampaignSendingPanel } from './CampaignSendingPanel';
 import { CampaignStepModal, type CampaignStepOutcome } from './CampaignStepModal';
 import { EditCampaignModal, type EditCampaignOutcome } from './EditCampaignModal';
@@ -197,7 +199,13 @@ export function CampaignClient({ initial, marketer }: { initial: CampaignDetailW
                     />
                 )}
                 {tab === 'audience' && <CampaignAudiencePanel detail={detail} marketer={marketer} />}
-                {tab === 'sending' && <CampaignSendingPanel detail={detail} />}
+                {tab === 'sending' && (
+                    <div className="space-y-section">
+                        <CampaignSendingPanel detail={detail} />
+                        {/* Keyed by the version, so a step taken on the campaign reads its results again. */}
+                        {detail.audience && <CampaignResultsPanel key={campaign.version} campaignId={campaign.id} />}
+                    </div>
+                )}
                 {tab === 'history' && <CampaignHistoryPanel detail={detail} />}
             </div>
             {writing && (
