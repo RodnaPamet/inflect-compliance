@@ -1,5 +1,5 @@
 /**
- * CRM's invoice evidence chain (roadmap F5, first gate): the finance page's
+ * CRM's invoice evidence chain (roadmap F5, first and second gates): the finance page's
  * read-only answer to "where is the record of an invoice incomplete?". The
  * rules (population, gap codes, thresholds, completeness, and why each read
  * is bounded by outstanding work rather than by history) are the pure
@@ -11,9 +11,11 @@
  * finance queue is theirs and an entry is read by finance even after its
  * account was made private.
  *
- * NINE READS, whatever the population, in three rounds:
+ * TWELVE READS, whatever the population, in three rounds:
  *  1. the population COUNTED by status (one GROUP BY, never capped);
- *  2. the HANDED_OFF entries with no effective reference; the workspace's
+ *  2. the in-flight entries (HANDED_OFF, ISSUING, IN_REVIEW, at most
+ *     `EVIDENCE_RECONCILE_MAX`, one past it); the HANDED_OFF entries with no
+ *     effective reference; the workspace's
  *     attempts in DISPATCHING or UNKNOWN (`[tenantId, state, dispatchedAt]`);
  *     its references IN_REVIEW; and the LINKED entries' effective references
  *     recorded before the 7-day line that carry no record at all or carry a
@@ -21,8 +23,16 @@
  *     `balanceObservations` / `statusFacts`, each on its `[tenantId, linkId]`
  *     index);
  *  3. the HANDED_OFF events of round 2's entries; the entries the attempts and
- *     references name, by id, for display; and the observations and facts of
- *     round 2's references.
+ *     references name, by id, for display; the observations and facts of
+ *     round 2's references; and the in-flight entries' accepted revisions
+ *     (`revisionWithQuoteSelect`, lines included) and stored documents, by id,
+ *     as a handoff's planning reads them. Each in-flight entry is then judged
+ *     by the finance queue's own `reconcileWith`: pricing and document checks
+ *     are never derived here. A stored document is unique per revision and
+ *     language, so the document read (ten a revision) is never cut. The
+ *     revision's lines and quote, and a document's file record, are relation
+ *     loads of one statement each, sent when the parent read returns a row:
+ *     with no in-flight entry the call sends fewer statements, never more.
  * The reference reads are tenant-led on `[tenantId, intentId, state]` with
  * `state` filtered after the prefix: no `[tenantId, state]` index was added,
  * as the sets read are the outstanding work, small by construction. Every
@@ -34,6 +44,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import {
     CRM_EVIDENCE_CHAIN_READ_CAPS,
     CRM_EVIDENCE_CHAIN_STATUSES,
+    CRM_EVIDENCE_RECONCILE_STATUSES,
     evidenceChainVerdict,
     recordLinkCutoff,
     type CrmEvidenceChainCaps,
@@ -42,9 +53,12 @@ import {
     type CrmEvidenceChainVerdict,
     type CrmEvidenceGap,
     type EvidenceChainRead,
+    type EvidenceChainReconcileRow,
 } from '@/lib/crm/invoice-evidence-chain';
 import type { CrmInvoiceBalanceSource, CrmInvoiceFactKind } from '@/lib/crm/invoice-status';
 import { assertCrmFinanceReviewer } from './policy';
+import { intentSelect, reconcileWith, storedDocumentSelect } from './invoice-intents';
+import { revisionWithQuoteSelect } from './quote-decisions';
 import { quoteReference } from './quote-views';
 
 /** A gap as the sheet reads it: the core's, with the quote printed as `Q-0001`. */
@@ -78,11 +92,17 @@ export async function getCrmInvoiceEvidenceChain(
     const cutoff = recordLinkCutoff(now);
 
     return runInTenantContext(ctx, async (db) => {
-        const [byStatus, handedOff, attempts, reviewLinks, recordLinks] = await Promise.all([
+        const [byStatus, inFlight, handedOff, attempts, reviewLinks, recordLinks] = await Promise.all([
             db.crmInvoiceIntent.groupBy({
                 by: ['status'],
                 where: { tenantId: ctx.tenantId, status: { in: [...CRM_EVIDENCE_CHAIN_STATUSES] } },
                 _count: { _all: true },
+            }),
+            db.crmInvoiceIntent.findMany({
+                where: { tenantId: ctx.tenantId, status: { in: [...CRM_EVIDENCE_RECONCILE_STATUSES] } },
+                orderBy: [{ offeredAt: 'asc' }, { id: 'asc' }],
+                take: caps.reconcile + 1,
+                select: intentSelect,
             }),
             db.crmInvoiceIntent.findMany({
                 where: { tenantId: ctx.tenantId, status: 'HANDED_OFF', links: { none: { state: 'EFFECTIVE' } } },
@@ -125,10 +145,12 @@ export async function getCrmInvoiceEvidenceChain(
         const attemptRead = capped(attempts, caps.attempts);
         const reviewRead = capped(reviewLinks, caps.reviewLinks);
         const recordRead = capped(recordLinks, caps.recordLinks);
+        const inFlightRead = capped(inFlight, caps.reconcile);
+        const revisionIds = [...new Set(inFlightRead.rows.map((i) => i.revisionId))].sort();
         const recordLinkIds = recordRead.rows.map((l) => l.id);
         const named = [...new Set([...attemptRead.rows, ...reviewRead.rows, ...recordRead.rows].map((r) => r.intentId))].sort();
 
-        const [events, intents, observations, facts] = await Promise.all([
+        const [events, intents, observations, facts, revisions, documents] = await Promise.all([
             db.crmInvoiceIntentEvent.findMany({
                 where: { tenantId: ctx.tenantId, intentId: { in: handedOffRead.rows.map((i) => i.id) }, kind: 'HANDED_OFF' },
                 orderBy: [{ intentId: 'asc' }, { toVersion: 'asc' }],
@@ -170,7 +192,33 @@ export async function getCrmInvoiceEvidenceChain(
                     retractsFactId: true,
                 },
             }),
+            db.crmQuoteRevision.findMany({
+                where: { tenantId: ctx.tenantId, id: { in: revisionIds } },
+                take: revisionIds.length,
+                select: revisionWithQuoteSelect,
+            }),
+            db.crmQuoteDocument.findMany({
+                where: { tenantId: ctx.tenantId, revisionId: { in: revisionIds } },
+                // Unique per revision and language: two each, so ten never cuts.
+                take: revisionIds.length * 10,
+                select: storedDocumentSelect,
+            }),
         ]);
+        const revisionById = new Map(revisions.map((r) => [r.id, r]));
+        const reconciled: EvidenceChainReconcileRow[] = inFlightRead.rows.map((intent) => {
+            const revision = revisionById.get(intent.revisionId);
+            return {
+                intent: {
+                    id: intent.id,
+                    status: intent.status,
+                    quoteNumber: intent.quoteNumber,
+                    revisionNumber: intent.revisionNumber,
+                    issuerLockedAt: intent.issuerLockedAt,
+                },
+                // A revision that cannot be read does not reconcile, as a handoff's planning holds.
+                state: revision ? reconcileWith(ctx, intent, revision, documents).state : 'NEEDS_REVIEW',
+            };
+        });
 
         const counts: Partial<Record<CrmEvidenceChainStatus, number>> = {};
         for (const row of byStatus) counts[row.status as CrmEvidenceChainStatus] = row._count._all;
@@ -193,6 +241,7 @@ export async function getCrmInvoiceEvidenceChain(
                 facts.map((f) => ({ ...f, factKind: f.factKind as CrmInvoiceFactKind })),
                 caps.facts,
             ),
+            reconcile: { rows: reconciled, cut: inFlightRead.cut },
             intents,
         });
         if (verdict.status !== 'COMPLETE') return verdict;

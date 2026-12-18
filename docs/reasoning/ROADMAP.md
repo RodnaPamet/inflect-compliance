@@ -176,9 +176,17 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
   no record or carry a correction or retraction (exact, because the shape CHECKs make every other record live).
   Nine reads whatever the population. It writes nothing and changes no intent. Measured like F1′: an oracle
   worked out from each entry's own detail, zero mismatches (`tests/integration/crm-invoice-evidence-chain.test.ts`).
-  Whether the accepted revision and its PDFs still reconcile is NOT one of its gaps: that check re-prices every
-  revision (up to 100 lines each) of every entry, a read that grows with history; handoff and issuing both refuse an
-  entry that does not reconcile, and each entry's sheet shows it.
+  The first build left revision reconciliation out, as a read that grows with history.
+- **Second gate (built 18 December 2026, owner's choice the same day).** Revision reconciliation, bounded: a new gap
+  `REVISION_NOT_RECONCILED` for an entry still in flight (HANDED_OFF, ISSUING or IN_REVIEW) whose reconciliation
+  reads NEEDS_REVIEW, judged by the finance queue's own `reconcileWith` over its revision (lines included) and stored
+  PDFs. At most `EVIDENCE_RECONCILE_MAX` (200) in-flight entries are re-priced, read one past the cap; past it the
+  verdict is INCOMPLETE naming the read. Their revisions and documents are read in batched statements, as a handoff's
+  planning does, so the statement count does not grow with the entries (twelve reads; twenty-two statements per call
+  in the integration test, the same at two population sizes). LINKED entries are never re-priced: their invoice is
+  issued, so the set stays the work outstanding, and each entry's own sheet still shows its reconciliation. The gap is a
+  reading of the present ("read now"), not a clock. The oracle now includes it, with a handed-off entry and a linked
+  one each given an altered stored PDF: the first is a gap, the second is not.
 - **Next.** P13 (the CRM-only release on external books), and the ERP side of the status message once ERP has a
   ledger.
 

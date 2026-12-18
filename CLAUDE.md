@@ -5979,8 +5979,13 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   INCOMPLETE listing nobody, nothing written. Every read is the work
   OUTSTANDING, never history: a linked reference is read only with no record
   at all or with a correction or retraction (exact, by the two shape CHECKs);
-  do not widen a read to all LINKED entries. Revision reconciliation stays on
-  each entry's sheet.
+  do not widen a read to all LINKED entries. The second gate,
+  `REVISION_NOT_RECONCILED`, judges only entries still in flight (HANDED_OFF,
+  ISSUING, IN_REVIEW) by the queue's own `reconcileWith`, at most
+  `EVIDENCE_RECONCILE_MAX` (200, one past it INCOMPLETE), their revisions and
+  stored documents read in batched statements; it is "read now", never aged.
+  Never re-price LINKED entries here: that is the history read; their
+  reconciliation stays on each entry's sheet.
 - **CRM's mailbox and calendar connections** (P08.1a, `crm-channels.prisma`
   `CrmChannelConnection`, `src/lib/crm/channels/`,
   `usecases/crm/channel-connections.ts`, routes `admin/crm/channels…`). A

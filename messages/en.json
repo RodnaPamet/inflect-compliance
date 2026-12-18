@@ -25176,7 +25176,7 @@
         "evidenceChain": {
           "action": "Evidence chain",
           "title": "Evidence chain",
-          "description": "Entries finance has taken whose record has a gap: no invoice attached after a handoff, an issue attempt nobody has resolved, a reference waiting in review, or an attached invoice with nothing recorded about it. Read-only: nothing here changes an entry.",
+          "description": "Entries finance has taken whose record has a gap: no invoice attached after a handoff, an issue attempt nobody has resolved, a reference waiting in review, an attached invoice with nothing recorded about it, or an entry under way that no longer agrees with its accepted quote. Read-only: nothing here changes an entry.",
           "loading": "Reading the entries…",
           "loadFailed": "The evidence chain could not be read. Close this and try again.",
           "notAssessedTitle": "Nothing to assess yet",
@@ -25191,13 +25191,15 @@
             "reviewLinks": "Invoice references in review",
             "recordLinks": "Attached invoices to check for records",
             "observations": "Balance readings",
-            "facts": "Delivery, void and dispute facts"
+            "facts": "Delivery, void and dispute facts",
+            "reconcile": "Entries under way to check against their accepted quote"
           },
           "assessed": "{count, plural, one {# entry checked} other {# entries checked}}",
           "gapCount": "{count, plural, one {# gap} other {# gaps}}",
           "noGapsTitle": "No gaps in the record",
           "thresholds": "A handed-off entry is a gap after {handoffDays} days without an invoice; an attached invoice after {linkDays} days with no balance reading and no recorded fact.",
           "age": "{days, plural, one {# day} other {# days}} · since {since}",
+          "readNow": "Read now",
           "openEntry": "Open",
           "code": {
             "ATTEMPT_UNRESOLVED": {
@@ -25215,6 +25217,10 @@
             "LINKED_NO_RECORD": {
               "title": "Invoice attached, nothing recorded since",
               "desc": "No balance reading and no delivery, void or dispute fact has been recorded for the invoice."
+            },
+            "REVISION_NOT_RECONCILED": {
+              "title": "No longer matches the accepted quote",
+              "desc": "The entry is still under way, and it, its accepted quote and its stored PDFs no longer agree. Open the entry to see what differs."
             }
           }
         },
