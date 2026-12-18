@@ -6355,7 +6355,14 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   queued, sending, awaiting a result, delivered, failed, not sent, with
   the codes), and `reconciles` only when the audience is not empty and the
   buckets add up to it. No open or click is recorded, and no person's
-  outcome is read out.
+  outcome is read out. The page (P09.3b) shows it on the campaign's
+  sending tab once the audience is frozen (`CampaignResultsPanel`, read
+  again after every step on the campaign and on request): the buckets in
+  the server's order, whether they add up as the server decided (never
+  recomputed in the browser), why messages were not sent (the sink's
+  refusals first, then in the order dispatch asks), what the sink reported
+  with the stops and withdrawals it caused, and the reports still waiting
+  to be recorded. Before the freeze it reads no report.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

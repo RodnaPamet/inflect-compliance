@@ -12,6 +12,7 @@ import type { CrmAudienceSummary, CrmAudienceRow } from '@/app-layer/usecases/cr
 import type { CrmCampaignDetail, CrmCampaignRecipientRow } from '@/app-layer/usecases/crm/campaign-decisions';
 import type { CrmMarketingDispatchStateView } from '@/app-layer/usecases/crm/campaign-dispatch';
 import type { CrmCampaignView } from '@/app-layer/usecases/crm/marketing-campaigns';
+import type { CrmCampaignDeliveryReport } from '@/app-layer/usecases/crm/campaign-outcomes';
 import type {
     CrmConsentedAddSkip,
     CrmListSubscriptionView,
@@ -30,6 +31,8 @@ import {
     type CrmSegmentRules,
 } from '@/lib/crm/marketing-audience';
 import type { CrmCampaignLanguage, CrmCampaignMessage } from '@/lib/crm/campaign-template';
+import { CRM_CAMPAIGN_DELIVERY_REFUSAL_CODES, CRM_CAMPAIGN_DELIVERY_SKIP_CODES } from '@/lib/crm/campaign-delivery';
+import { CRM_CAMPAIGN_OUTCOME_BUCKETS, CRM_MARKETING_EVENT_KINDS } from '@/lib/crm/campaign-outcomes';
 
 export type MarketingListWire = CrmMarketingListView;
 export type CampaignWire = CrmCampaignView;
@@ -43,9 +46,18 @@ export type ConsentedAddWire = { list: MarketingListWire; added: number; skipped
 export type CampaignDetailWire = CrmCampaignDetail;
 export type CampaignRecipientWire = CrmCampaignRecipientRow;
 export type DispatchHoldWire = CrmMarketingDispatchStateView;
+export type CampaignReportWire = CrmCampaignDeliveryReport;
 export type CampaignPreviewWire = { revisionId: string; revisionNumber: number; language: CrmCampaignLanguage; message: CrmCampaignMessage };
 
-export { CRM_ACCOUNT_STATUSES, CRM_AUDIENCE_EXCLUSIONS, CRM_MARKETING_LANGUAGES };
+export {
+    CRM_ACCOUNT_STATUSES,
+    CRM_AUDIENCE_EXCLUSIONS,
+    CRM_CAMPAIGN_DELIVERY_REFUSAL_CODES,
+    CRM_CAMPAIGN_DELIVERY_SKIP_CODES,
+    CRM_CAMPAIGN_OUTCOME_BUCKETS,
+    CRM_MARKETING_EVENT_KINDS,
+    CRM_MARKETING_LANGUAGES,
+};
 export type { CrmMarketingLanguage, CrmSegmentAccountStatus, CrmSegmentRules };
 
 /** The server's values, spelled out; a unit test holds them to the request schemas and the enums. */
@@ -358,6 +370,11 @@ export function campaignRecipientsPath(campaignId: string, cursor?: string): str
     return `/crm/marketing/campaigns/${campaignId}/recipients${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`;
 }
 
+/** What happened to a campaign's messages, once its audience is frozen (P09.3a). */
+export function campaignReportPath(campaignId: string): string {
+    return `/crm/marketing/campaigns/${campaignId}/report`;
+}
+
 export const DISPATCH_HOLD_PATH = '/crm/marketing/dispatch-hold';
 
 /** A fresh command id: one per click, or one per opening of a window that may be sent again. */
@@ -409,4 +426,25 @@ export function campaignPauseCodeOf(decisions: CampaignDetailWire['decisions']):
     const latest = decisions.find((d) => d.kind === 'PAUSE');
     const code = latest?.decisionCode ?? null;
     return code && (CAMPAIGN_PAUSE_CODES as readonly string[]).includes(code) ? (code as (typeof CAMPAIGN_PAUSE_CODES)[number]) : null;
+}
+
+/**
+ * Why messages were not sent, with anybody in them: the sink's refusals
+ * first (its own record of the address said stop), then the people left out
+ * at sending, in the order dispatch asks.
+ */
+export function reportNotSentReasons(report: Pick<CampaignReportWire, 'notSentBy'>): CampaignReportWire['notSentBy'] {
+    const order: readonly string[] = [...CRM_CAMPAIGN_DELIVERY_REFUSAL_CODES, ...CRM_CAMPAIGN_DELIVERY_SKIP_CODES];
+    return report.notSentBy.filter((r) => r.count > 0).sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code));
+}
+
+/**
+ * The sink's events about a campaign's messages that CRM has not recorded
+ * yet, as the page says it: none, an exact number, or "at least" the cap
+ * when the count stopped there.
+ */
+export function pendingEventsOf(report: Pick<CampaignReportWire, 'events'>): { count: number; atLeast: boolean } | null {
+    const { pending, pendingCap } = report.events;
+    if (pending <= 0) return null;
+    return { count: Math.min(pending, pendingCap), atLeast: pending >= pendingCap };
 }

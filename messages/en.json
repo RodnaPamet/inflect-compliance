@@ -26279,6 +26279,55 @@
             "overCounted": "More messages were recorded than people in the frozen audience. Pause the campaign and report it.",
             "skippedNote": "A person is left out at sending when their consent was withdrawn or they were put on the stop list after the freeze."
           },
+          "results": {
+            "title": "Results",
+            "intro": "What the simulated mail sink reported about the campaign’s messages, as counts. Nothing is kept about one person, and no open or click is recorded.",
+            "readAgain": "Read again",
+            "failed": "The results could not be read.",
+            "bucket": {
+              "excluded": "Left out at the freeze",
+              "queued": "Waiting to be sent",
+              "sending": "Being handed over",
+              "awaitingResult": "Taken, no result yet",
+              "delivered": "Delivered",
+              "failed": "Bounced",
+              "notSent": "Not sent"
+            },
+            "reconciles": "Each person in the frozen audience is counted once above ({frozen} in all).",
+            "unreconciled": "These counts do not add up to the frozen audience ({frozen} in all). Pause the campaign and report it.",
+            "emptyAudience": "Nobody is in the frozen audience, so there is nothing to count.",
+            "delayed": "Delayed, no result since",
+            "complaints": "Marked as unwanted",
+            "unsubscribes": "Unsubscribed",
+            "notSentTitle": "Why messages were not sent",
+            "notSentEmpty": "Every message was handed to the mail sink or is still to be sent.",
+            "notSentCode": {
+              "SUPPRESSED_AT_PROVIDER": "Refused: on the mail sink’s own stop list",
+              "WITHDRAWN_AT_PROVIDER": "Refused: withdrawn on the mail sink’s record",
+              "RESTRICTED": "Made private after the freeze",
+              "ADDRESS_CHANGED": "Address changed after the freeze",
+              "UNSUBSCRIBED_FROM_LIST": "Taken off the list after the freeze",
+              "SUPPRESSED": "Put on the stop list after the freeze",
+              "NO_CONSENT_RECORDED": "No consent on record for this purpose",
+              "WITHDRAWN_FOR_PURPOSE": "Withdrew consent for this purpose",
+              "WITHDRAWN_FROM_EVERY_PURPOSE": "Withdrew consent for everything",
+              "CAMPAIGN_CANCELLED": "The campaign was cancelled first"
+            },
+            "eventsTitle": "What the mail sink reported",
+            "eventsEmpty": "The mail sink has reported nothing about these messages.",
+            "eventKind": {
+              "DELIVERED": "Delivered",
+              "SOFT_BOUNCE": "Delayed (soft bounce)",
+              "HARD_BOUNCE": "Bounced (hard bounce)",
+              "COMPLAINT": "Marked as unwanted",
+              "UNSUBSCRIBED": "Unsubscribed"
+            },
+            "eventsNote": "A report sent twice is counted once.",
+            "stopped": "Addresses put on the stop list because of these reports: {count}",
+            "withdrawn": "Consents withdrawn because of these reports: {count}",
+            "pending": "The mail sink reported {count} more events that are not recorded yet. They are recorded before the next messages are sent.",
+            "pendingAtLeast": "The mail sink reported at least {count} more events that are not recorded yet. They are recorded before the next messages are sent."
+          },
           "history": {
             "decisionsTitle": "Decisions",
             "noDecisions": "No decisions yet",
