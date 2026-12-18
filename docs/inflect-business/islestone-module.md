@@ -634,6 +634,35 @@ so the rule is:
   `docs/data-retention.md` (the `retention-policy-coverage` guard) in the pull
   request that adds it.
 
+As built (P8):
+- **Member removal.** `src/app-layer/usecases/member-removal-hooks.ts` holds
+  each granted module's hook (`MEMBER_REMOVAL_HOOKS`, exhaustive over the
+  gate's modules; PM's is `null` until a module table names a member).
+  `removeTenantMember` runs, after its guards: every hook's
+  `beforeMembershipLock`, the membership row `FOR UPDATE`, every hook's
+  `afterMembershipLock`, then the delete, all in its transaction; a hook that
+  throws rolls the removal back. A hook runs whether or not the workspace still
+  holds its module. Islestone's deactivation clears nothing, so a deactivation
+  has no hook point.
+- **The tenant purge** walks `TENANT_PURGE_SCHEMAS` (`public`, `pm`) in the
+  catalogue, foreign keys across the two included, and keys a module table as
+  `pm.<Table>` (a `public` one stays bare, so the retained set and `NEVER_DML`
+  are unchanged).
+- **The erasure plan** reads every foreign key to `public."User"` from any
+  schema, counts a module table by its qualified name and reports it as
+  `pm.<Table>`.
+- **Decision 822.** `src/lib/modules/layered-admin-section.ts`
+  (`layeredModuleAdminSectionOf`) names a role-layered module's admin section
+  as the module gate classifies it. The edge's `checkAdminAccess` admits any
+  product role there (never a confined one) for the handler's key to decide,
+  and the admin layout renders the page, whose server gate asks the module's
+  key. The module gate still refuses a workspace that does not hold the module.
+- Tests: `tests/integration/member-removal-hooks.test.ts` and
+  `tests/integration/tenant-purge-module-schema.test.ts` make a `pm` table for
+  the run; `tests/unit/member-removal-hooks.test.ts`,
+  `tests/unit/layered-module-admin-section-edge.test.ts` and a case in
+  `tests/unit/dsar-erasure-plan.test.ts`.
+
 ## 5. The module role layer (802)
 
 ### The model
@@ -885,7 +914,7 @@ and its behaviour tests ported from Islestone.
 | P5 (built) | Role layer, deploy 2: the writer, the members page column, the census | M | P4 deployed, decision 818 | Writer census; audit row by id; version conflict |
 | P6 (built) | The `pm` Postgres schema: `schemas`, `@@schema` on every declaration, the twelve files that assume `public` widened | L (mechanical), SIGNIFICANT | P2, decision 808 | RLS coverage and drift over both schemas; a guard that module raw SQL qualifies `pm` |
 | P7 (built) | Postgres image: the dictionary, `btree_gin`, `btree_gist` (the search configuration and its checks are A11's, decision 841) | M, SIGNIFICANT | P6, decision 813 | Dictionary pin guard; image pin; smoke-tested stems |
-| P8 | Platform hooks: member removal, tenant purge and user erasure across schemas, the edge and admin layout defer a layered module's admin section | M, SIGNIFICANT | P4, P6, decision 822 | Removal with a module row naming the member; purge leaves nothing in `pm`; edge cases for `admin/pm` |
+| P8 (built) | Platform hooks: member removal, tenant purge and user erasure across schemas, the edge and admin layout defer a layered module's admin section | M, SIGNIFICANT | P4, P6, decision 822 | Removal with a module row naming the member; purge leaves nothing in `pm`; edge cases for `admin/pm` |
 | P9 | Notifications: `readAt`, `archivedAt`, the module's types readers-first, the bell's module rows | M | P2, decision 812 | Enum isolation; bell hides a module's rows where it is not held |
 | P10 (built) | Agent engine models' ownership: `agentic.prisma` and `knowledge.prisma` models the engine shares become PLATFORM in the map | S | decision 831 | `module-data-access` and `module-schema-relations` stay green with the module's keys |
 

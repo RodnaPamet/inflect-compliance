@@ -1248,6 +1248,14 @@ new tenant-membership creation path).
   audited `MEMBER_MODULE_ROLE_CHANGED` by id
   (`tests/guards/module-role-single-writer.test.ts`). The Members page shows an
   inline picker per held layered module.
+  A layered module's admin section (`admin/pm…`) is its own Admins': the edge's
+  `checkAdminAccess` and the admin layout leave it to the handler's and page's
+  module key for any product role, never a confined one, the module gate still
+  first (decision 822, `layeredModuleAdminSectionOf`).
+  `removeTenantMember` runs each granted module's member-removal hook in its
+  transaction, around the membership's `FOR UPDATE` lock and before the delete
+  (`MEMBER_REMOVAL_HOOKS`, exhaustive over the gate's modules, P8); a module
+  table that names a member registers one there.
   The context carries `moduleRoles` (each held layered module's role, read fresh);
   module code asks keys, and reads a role only through `moduleRoleOf`. The layer
   is registered once in `src/lib/modules/role-layers.ts`, and the module's
@@ -1531,7 +1539,8 @@ confidentiality). Today only **Evidence** has an end-to-end retention flow
 `SOFT_DELETE_MODELS` (`src/lib/soft-delete.ts`) are purged after 90 days by the `data-lifecycle` job;
 `AuditLog`/`OrgAuditLog` are immutable + hash-chained and never deleted by default.
 The tenant purge (`usecases/tenant-purge.ts`, the last step of `data-lifecycle`, 90
-days after a tenant's soft-delete) deletes every tenant-scoped table except
+days after a tenant's soft-delete; it walks `public` and the Islestone module's `pm`
+schema, `TENANT_PURGE_SCHEMAS`, a module table keyed `pm.<Table>`) deletes every tenant-scoped table except
 `TENANT_PURGE_RETAINED`: each tenant-scoped Regulatory artefact plus the `Tenant`
 tombstone. **Skipping a table does not keep a row that `ON DELETE CASCADE`s from a
 purged parent** — Postgres deletes it with the parent. So a model is either

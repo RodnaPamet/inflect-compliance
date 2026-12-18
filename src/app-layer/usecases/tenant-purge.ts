@@ -183,7 +183,31 @@ interface TableNode {
 }
 
 /**
- * Every public table holding a `tenantId`, with the tables each one references.
+ * The Postgres schemas the purge walks: Platform's and GRC's `public`, and the
+ * Islestone module's `pm` (owner decision 808; the module map, P8). A module
+ * schema added later joins this list in the pull request that creates it.
+ */
+export const TENANT_PURGE_SCHEMAS: readonly string[] = ['public', 'pm'];
+
+/**
+ * A table's name as the purge keys it: bare for `public` (so the retained set
+ * and `NEVER_DML` keep naming Platform tables as before), `<schema>.<table>`
+ * for a module schema. Model names are unique across the Prisma client
+ * whatever the schema, so the two forms never collide.
+ */
+export function purgeTableKey(schema: string, table: string): string {
+    return schema === 'public' ? table : `${schema}.${table}`;
+}
+
+/** The quoted identifier of a purge key: `"Table"` or `"pm"."Table"`. */
+export function quotedPurgeTable(key: string): string {
+    const dot = key.indexOf('.');
+    return dot < 0 ? `"${key}"` : `"${key.slice(0, dot)}"."${key.slice(dot + 1)}"`;
+}
+
+/**
+ * Every table in the purged schemas holding a `tenantId`, with the tables each
+ * one references.
  *
  * Read from the live catalogue rather than from Prisma's schema so the order
  * reflects the constraints the database will actually enforce.
@@ -191,26 +215,33 @@ interface TableNode {
 async function tenantScopedTables(db: {
     $queryRawUnsafe: (q: string) => Promise<unknown>;
 }): Promise<TableNode[]> {
+    const schemas = TENANT_PURGE_SCHEMAS.map((s) => `'${s}'`).join(', ');
     const withTenant = (await db.$queryRawUnsafe(`
-        SELECT c.table_name AS table
+        SELECT c.table_schema AS schema, c.table_name AS table
           FROM information_schema.columns c
           JOIN information_schema.tables t
             ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-         WHERE c.table_schema = 'public'
+         WHERE c.table_schema IN (${schemas})
            AND c.column_name = 'tenantId'
            AND t.table_type = 'BASE TABLE'
-    `)) as Array<{ table: string }>;
+    `)) as Array<{ schema: string; table: string }>;
 
-    const fks = (await db.$queryRawUnsafe(`
-        SELECT child.relname AS child, parent.relname AS parent
+    const fksRaw = (await db.$queryRawUnsafe(`
+        SELECT cn.nspname AS "childSchema", child.relname AS child,
+               pn.nspname AS "parentSchema", parent.relname AS parent
           FROM pg_constraint con
           JOIN pg_class child  ON child.oid  = con.conrelid
           JOIN pg_class parent ON parent.oid = con.confrelid
-          JOIN pg_namespace n  ON n.oid = child.relnamespace
-         WHERE con.contype = 'f' AND n.nspname = 'public'
-    `)) as Array<{ child: string; parent: string }>;
+          JOIN pg_namespace cn ON cn.oid = child.relnamespace
+          JOIN pg_namespace pn ON pn.oid = parent.relnamespace
+         WHERE con.contype = 'f' AND cn.nspname IN (${schemas})
+    `)) as Array<{ childSchema: string; child: string; parentSchema: string; parent: string }>;
+    const fks = fksRaw.map((f) => ({
+        child: purgeTableKey(f.childSchema, f.child),
+        parent: purgeTableKey(f.parentSchema, f.parent),
+    }));
 
-    const names = new Set(withTenant.map((r) => r.table));
+    const names = new Set(withTenant.map((r) => purgeTableKey(r.schema, r.table)));
     const deps = new Map<string, Set<string>>();
     for (const t of names) deps.set(t, new Set());
     for (const { child, parent } of fks) {
@@ -387,10 +418,10 @@ async function purgeOneTenant(
         }
         const n = dryRun
             ? ((await raw.$queryRawUnsafe(
-                  `SELECT count(*)::int AS n FROM "${table}" WHERE "tenantId" = '${tenantId.replace(/'/g, "''")}'`,
+                  `SELECT count(*)::int AS n FROM ${quotedPurgeTable(table)} WHERE "tenantId" = '${tenantId.replace(/'/g, "''")}'`,
               )) as Array<{ n: number }>)[0]?.n ?? 0
             : await raw.$executeRawUnsafe(
-                  `DELETE FROM "${table}" WHERE "tenantId" = $1`,
+                  `DELETE FROM ${quotedPurgeTable(table)} WHERE "tenantId" = $1`,
                   tenantId,
               );
         if (n > 0) {
