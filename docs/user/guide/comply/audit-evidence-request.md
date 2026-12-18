@@ -23,17 +23,17 @@ The buttons on the page are exactly what you can do now. A button you do not see
 
 ## What you see
 
-**The header.** The request's title and number, and **{{ui:audits.evidenceRequests.detail.metaStatus}}**, **{{ui:audits.evidenceRequests.detail.metaAudit}}**, **{{ui:audits.evidenceRequests.detail.metaDue}}** and, when it has one, the **{{ui:audits.evidenceRequests.detail.metaChecklistItem}}**.
+**The header.** The request's title and number, its **{{ui:audits.evidenceRequests.detail.metaStatus}}** and **{{ui:audits.evidenceRequests.detail.metaDue}}**, and the one next step you can take: **{{ui:audits.evidenceRequests.transition.SUBMIT}}** for the people asked, **{{ui:audits.evidenceRequests.transition.ACCEPT}}** with **{{ui:audits.evidenceRequests.transition.RETURN}}** beside it on a submitted request, **{{ui:audits.evidenceRequests.transition.OPEN}}** on a draft. Everything else you may do, such as **{{ui:audits.evidenceRequests.detail.edit}}** and **{{ui:audits.evidenceRequests.transition.CANCEL}}**, is under **{{ui:common.ui.moreActions}}** (the ⋯ button).
 
-**{{ui:audits.evidenceRequests.detail.sectionDetails}}.** The details the requesters gave.
+**{{ui:requestPage.facts}}.** A column of the request's facts: the **{{ui:requestPage.fact.audit}}**, the **{{ui:requestPage.fact.request}}** number, the **{{ui:requestPage.fact.due}}** date, who it is **{{ui:requestPage.fact.askedBy}}** and who it is **{{ui:requestPage.fact.askedOf}}**. On a phone the column sits above the rest.
 
-**{{ui:audits.evidenceRequests.detail.sectionPeople}}.** The **{{ui:audits.evidenceRequests.detail.requesters}}** and the people it is **{{ui:audits.evidenceRequests.detail.requestees}}**.
+**{{ui:requestPage.description}}.** The details the requesters gave, in a panel you can fold away.
 
-**{{ui:audits.evidenceRequests.detail.sectionEvidence}}.** The evidence linked to it, and the note given with the answer under **{{ui:audits.evidenceRequests.detail.sectionResponse}}**. Linking evidence to a request lets the people who can see the request download it.
+**The tabs.**
 
-**{{ui:audits.evidenceRequests.detail.sectionTimeline}}.** When it was created, sent, submitted and decided, and by whom, with the **{{ui:audits.evidenceRequests.detail.returnReason}}** when it was returned.
-
-**{{ui:audits.evidenceRequests.detail.sectionComments}}.** A thread for questions about the request.
+- **{{ui:requestPage.tabs.documents}}**: what the company provided through its own pages (**{{ui:audits.evidenceRequests.detail.clientItemsHeading}}**), the **{{ui:audits.evidenceRequests.detail.evidenceHeading}}** linked to the request, and **{{ui:audits.evidenceRequests.detail.responseHeading}}** given with the answer. Linking evidence to a request lets the people who can see the request download it.
+- **{{ui:requestPage.tabs.discussion}}**: a thread for questions about the request. The company's users asked see it too.
+- **{{ui:requestPage.tabs.history}}**: when the request was created, sent, submitted and decided, and by whom, with the **{{ui:requestPage.returnReason}}** when it was returned.
 
 ## What you can do
 
@@ -56,7 +56,7 @@ Click **{{ui:audits.evidenceRequests.transition.OPEN}}**. You are asked whether 
 
 ### Change or cancel it
 
-**{{ui:audits.evidenceRequests.detail.edit}}** changes what is asked, the due date and the people, while the request is a draft, open or returned. **{{ui:audits.evidenceRequests.transition.CANCEL}}** closes it for good; it keeps its history.
+Under **{{ui:common.ui.moreActions}}**, **{{ui:audits.evidenceRequests.detail.edit}}** changes what is asked, the due date and the people, while the request is a draft, open or returned. **{{ui:audits.evidenceRequests.transition.CANCEL}}** closes it for good; it keeps its history.
 
 ## What happens next
 

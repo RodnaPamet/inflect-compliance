@@ -24,19 +24,19 @@ If your workspace uses custom roles, these follow the permissions your custom ro
 
 ## What you see
 
-When you do no audit fieldwork, the page opens on **{{ui:audits.evidenceRequests.mine.REQUESTEE}}**: the requests waiting on you. Clear that filter to see the rest.
+Two tabs choose whose requests you see: **{{ui:requestGroups.mine}}**, the requests you ask or are asked, and **{{ui:requestGroups.team}}**, every request you may see. When you do no audit fieldwork, the page opens on **{{ui:requestGroups.mine}}**.
 
-Each row shows:
+The requests are grouped by audit, each audit a section you can fold away. Each row shows:
 
-- **{{ui:audits.evidenceRequests.colRequest}}**: the request's number in its audit.
-- **{{ui:audits.evidenceRequests.colTitle}}**: what is asked.
-- **{{ui:audits.evidenceRequests.colAudit}}**.
+- **{{ui:audits.evidenceRequests.colTitle}}**: the request's number in its audit and what is asked, as one link, with the details beneath it.
 - **{{ui:audits.evidenceRequests.colStatus}}**: **{{ui:audits.evidenceRequests.status.DRAFT}}**, **{{ui:audits.evidenceRequests.status.OPEN}}**, **{{ui:audits.evidenceRequests.status.SUBMITTED}}**, **{{ui:audits.evidenceRequests.status.RETURNED}}**, **{{ui:audits.evidenceRequests.status.ACCEPTED}}** or **{{ui:audits.evidenceRequests.status.CANCELLED}}**.
 - **{{ui:audits.evidenceRequests.colDue}}**, marked **{{ui:audits.evidenceRequests.overdue}}** once it has passed.
 - **{{ui:audits.evidenceRequests.colRequestees}}**: the people asked.
 - **{{ui:audits.evidenceRequests.colEvidence}}**: how many pieces of evidence are linked.
 
-Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}**, **{{ui:audits.evidenceRequests.filterMine}}** (**{{ui:audits.evidenceRequests.mine.REQUESTEE}}** or **{{ui:audits.evidenceRequests.mine.REQUESTER}}**) and **{{ui:audits.evidenceRequests.filterOverdue}}**. The search box finds a request by its number, title or audit.
+Accepted and cancelled requests are left out until you switch on **{{ui:audits.evidenceRequests.showFinished}}**, or filter on one of those statuses. **{{ui:requestGroups.showDetails}}** (on at first) shows each request's details under its title; switch it off for a shorter list.
+
+Narrow the list with the filter: **{{ui:audits.evidenceRequests.filterAudit}}**, **{{ui:audits.evidenceRequests.filterStatus}}** and **{{ui:audits.evidenceRequests.filterOverdue}}**. The search box finds a request by its number, title or audit.
 
 A draft is seen only by people doing audit fieldwork. Nobody is asked anything until it is sent.
 
